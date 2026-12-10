@@ -3,6 +3,7 @@
 //! A command the model names must exist here. That is what stops a model
 //! trained on one Omarchy release from running a route a later release removed.
 
+use crate::renames::{Rename, RENAMES};
 use crate::system::{words, System};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -97,12 +98,28 @@ impl Catalog {
     }
 
     /// True when this Omarchy has the command a rule starts with and Makase
-    /// may run it.
+    /// may run it, under its own name or under the name a newer Omarchy gave it.
+    pub fn supports(&self, prefix: &[&str]) -> bool {
+        self.has(prefix) || self.renamed(prefix).is_some()
+    }
+
+    /// The rename this Omarchy needs for a command: it hides or lacks the old
+    /// name and has the new one.
+    pub fn renamed<S: AsRef<str>>(&self, argv: &[S]) -> Option<&'static Rename> {
+        RENAMES.iter().find(|r| r.applies_to(argv) && !self.has(r.old) && self.has(r.new))
+    }
+
+    /// `argv` as this Omarchy names it.
+    pub fn modern(&self, argv: &[String]) -> Vec<String> {
+        self.renamed(argv).map_or_else(|| argv.to_vec(), |r| r.to_new(argv))
+    }
+
+    /// True when this Omarchy has the command under exactly this name.
     ///
     /// A rule such as `bar position` is a subcommand of the `bar` route, so
     /// every word past the route must show up in that command's usage text.
     /// That keeps a rule for a subcommand this release lacks off the menu.
-    pub fn supports(&self, prefix: &[&str]) -> bool {
+    fn has(&self, prefix: &[&str]) -> bool {
         let argv: Vec<String> = prefix.iter().map(|w| w.to_string()).collect();
         let Some((cmd, matched)) = self.resolve_len(&argv) else {
             return false;
@@ -310,6 +327,32 @@ pub mod tests {
         let cat = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
         assert!(!cat.sets_theme_colors());
         assert!(!cat.read_from_programs());
+    }
+
+    /// The command list of Omarchy 4.6.0, which renamed four commands Makase
+    /// runs. Every rule and launcher still has to be on offer.
+    #[test]
+    fn every_rule_exists_on_omarchy_4_6() {
+        let cat = Catalog::from_json(include_str!("../tests/fixtures/commands-4.6.0.json")).unwrap();
+        for rule in crate::policy::RULES {
+            assert!(cat.supports(crate::policy::route(rule)), "omarchy {}", rule.prefix.join(" "));
+        }
+        for name in crate::policy::LAUNCHERS {
+            assert!(cat.supports(&["launch", name]), "omarchy launch {name}");
+        }
+    }
+
+    #[test]
+    fn renames_only_where_the_old_name_is_gone() {
+        let old = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
+        let new = Catalog::from_json(include_str!("../tests/fixtures/commands-4.6.0.json")).unwrap();
+        for rename in crate::renames::RENAMES {
+            assert!(old.renamed(rename.old).is_none(), "4.5 still has omarchy {}", rename.old.join(" "));
+            assert!(new.renamed(rename.old).is_some(), "4.6 renamed omarchy {}", rename.old.join(" "));
+        }
+        assert_eq!(new.modern(&argv("toggle touchpad off")), argv("device touchpad off"));
+        assert_eq!(old.modern(&argv("toggle touchpad off")), argv("toggle touchpad off"));
+        assert_eq!(new.modern(&argv("theme set nord")), argv("theme set nord"));
     }
 
     #[test]

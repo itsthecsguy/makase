@@ -5,6 +5,7 @@ use crate::action::{Action, BindTarget};
 use crate::bind;
 use crate::catalog::Catalog;
 use crate::policy::{self, Arg, Rule, Tier};
+use crate::renames::Rename;
 use crate::settings;
 use crate::system::{words, Paths, System};
 use crate::wire::{is_talk, MAX_ACTIONS};
@@ -22,6 +23,10 @@ pub struct Step {
     pub detail: String,
     /// For a keybinding, what the keys do today.
     pub replaces: Option<String>,
+    /// For a command this Omarchy knows under a newer name, that name. Worked
+    /// out each time the plan is built, never read back from a saved plan.
+    #[serde(skip)]
+    pub renamed: Option<&'static Rename>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -188,8 +193,11 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             Ok(Step {
                 tier: policy::tier(rule, &argv),
                 summary: policy::summary(rule, &argv),
-                detail: format!("omarchy {}", argv.join(" ")),
+                // The action keeps the words the rules know; the plan shows
+                // the command that will run.
+                detail: format!("omarchy {}", catalog.modern(&argv).join(" ")),
                 replaces: None,
+                renamed: catalog.renamed(&argv),
                 action: Action::Cmd { argv },
             })
         }
@@ -216,11 +224,22 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 _ => format!("Bind {keys} to {label}"),
             };
             let replaces = bind::find_conflict(listing(bindings, sys)?, &keys);
+            // The binding outlives this plan, so it names the command the way
+            // this Omarchy does.
+            let written = match &target {
+                BindTarget::Run(argv) => BindTarget::Run(catalog.modern(argv)),
+                BindTarget::Omarchy(name) => match catalog.modern(&words(&["launch", name.as_str()])).as_slice() {
+                    [_, new] => BindTarget::Omarchy(new.clone()),
+                    _ => target.clone(),
+                },
+                other => other.clone(),
+            };
             Ok(Step {
                 tier: Tier::Confirm,
                 summary,
-                detail: bind::render(&keys, &label, &target, replaces.is_some()),
+                detail: bind::render(&keys, &label, &written, replaces.is_some()),
                 replaces,
+                renamed: None,
                 action: Action::Bind { keys, label, target },
             })
         }
@@ -232,6 +251,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 summary: format!("Unbind {keys}"),
                 detail: bind::render_unbind(&keys),
                 replaces: Some(replaces),
+                renamed: None,
                 action: Action::Unbind { keys },
             })
         }
@@ -251,6 +271,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 summary: change.summary,
                 detail: change.detail,
                 replaces: None,
+                renamed: None,
                 action: Action::Set {
                     key: setting.key.into(),
                     to: to.clone(),
@@ -264,6 +285,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 summary: format!("Start {program} at every login"),
                 detail: format!("o.launch_on_start({})", bind::lua_string(program)),
                 replaces: None,
+                renamed: None,
                 action: action.clone(),
             })
         }
@@ -470,6 +492,21 @@ mod tests {
         assert_eq!(p.replaces, None);
         assert_eq!(p.summary, "Bind SUPER + SHIFT + E to Email");
         assert!(p.detail.starts_with("o.bind(\"SUPER + SHIFT + E\""), "{}", p.detail);
+    }
+
+    #[test]
+    fn a_renamed_launcher_is_bound_under_its_new_name() {
+        let action = Action::Bind {
+            keys: "SUPER + SHIFT + F".into(),
+            label: "Files".into(),
+            target: BindTarget::Omarchy("nautilus".into()),
+        };
+        let detail = |json: &str| match build_on(json, std::slice::from_ref(&action), &FakeSystem::default(), &temp_paths()) {
+            Ok(Outcome::Plan(p)) => p.detail,
+            other => panic!("expected a plan, got {other:?}"),
+        };
+        assert!(detail(include_str!("../tests/fixtures/commands-4.6.0.json")).contains("omarchy = \"files\""));
+        assert!(detail(OMARCHY_4_5).contains("omarchy = \"nautilus\""));
     }
 
     #[test]
