@@ -14,7 +14,13 @@ tags:
 
 # Makase 0.8B
 
-The model inside Makase, a text box for the Omarchy desktop. You type what you want changed, and the model turns it into one to three actions from a fixed list.
+The model inside [Makase](https://github.com/itsthecsguy/makase), a text box for the Omarchy desktop. You type what you want changed, and the model turns it into one to three actions from a fixed list.
+
+```
+omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
+```
+
+That one command installs Makase and downloads this model. You do not need to fetch the file yourself.
 
 ```
 move the bar to the bottom           ->  ["bar","position","bottom"]
@@ -145,7 +151,15 @@ Without the extra epoch the cut model gives the same replies as the 535 MB one o
 
 ## Use
 
-Put the file at `~/.local/share/makase/makase.gguf`, or point `MAKASE_MODEL` at it, then run `makase doctor`.
+Install the plugin on Omarchy 4.5 or newer:
+
+```
+omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
+```
+
+It binds `SUPER + CTRL + M`, downloads `makase-0.8B-32k-Q4_K_M.gguf` to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Press the key, type a request and press Enter. The source, the tests and the training code are at [github.com/itsthecsguy/makase](https://github.com/itsthecsguy/makase).
+
+To place the file by hand, put it at `~/.local/share/makase/makase.gguf`, or point `MAKASE_MODEL` at it, then run `makase doctor`.
 
 ## Limits
 
