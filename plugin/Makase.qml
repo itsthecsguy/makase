@@ -25,6 +25,8 @@ Item {
   property string phase: "input"
   // True while apply or undo runs. Closing the box does not stop those.
   property bool changing: false
+  // True when the box was closed during a change and the shell has not been told yet.
+  property bool leaving: false
   property string planId: ""
   property string headline: ""
   property string detail: ""
@@ -61,6 +63,7 @@ Item {
   }
 
   function open(payloadJson) {
+    root.leaving = false
     root.reset()
     root.pending = ""
     input.text = ""
@@ -78,6 +81,16 @@ Item {
 
   function dismiss() {
     root.close()
+    // The shell unloads this file on hide, which would kill a change that is
+    // still running. The window is hidden now and the shell hears once it ends.
+    if (root.changing) {
+      root.leaving = true
+      return
+    }
+    root.leave()
+  }
+
+  function leave() {
     if (root.shell && typeof root.shell.hide === "function")
       root.shell.hide((root.manifest && root.manifest.id) || root.pluginId)
   }
@@ -197,6 +210,11 @@ Item {
     }
     onExited: function(exitCode, exitStatus) {
       root.changing = false
+      if (root.leaving) {
+        root.leaving = false
+        if (!root.opened) root.leave()
+        return
+      }
       Qt.callLater(root.afterExit)
     }
   }

@@ -19,7 +19,7 @@ A small model runs on your CPU, inside the `makase` binary. Nothing leaves the m
 
 ## Status
 
-Early. The binary, the model and the training pipeline work and are tested. Version 0.2.0 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove.
+Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove.
 
 | Part | State |
 |---|---|
@@ -249,7 +249,7 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 
 1. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
 2. `install.sh`, the source build path, on a real desktop.
-3. Closing the box while a change is being applied, on a real desktop. On a Linux box with a stand-in `omarchy` that takes three seconds, `makase apply` and `makase undo` both finished after a SIGTERM and a SIGHUP, and the command they started kept its default signal handling.
+3. Closing the box while a change is being applied. On the laptop, 0.2.0 lost the change when Escape followed Enter with no gap, because Omarchy unloads the box on close and kills what it started. From 0.2.1, apply and undo work in a second process with its own session. On a Linux box with a stand-in `omarchy` that takes three seconds, the change finished after the started process got SIGKILL, and the command it ran kept its default signal handling.
 4. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
 5. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 6. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.

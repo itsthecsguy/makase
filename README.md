@@ -114,7 +114,7 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.2.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop.
+Version 0.2.1. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop.
 
 - The model scores 98.6% on 140 held-out requests written by hand, and 98.3% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
 - A request takes 0.2 to 0.6 seconds on a 2021 laptop with an i7-1185G7. The first one after a boot takes about a second while the model loads from disk.

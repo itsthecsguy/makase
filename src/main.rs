@@ -45,6 +45,9 @@ makase --version";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let sys = RealSystem;
+    if matches!(args.first().map(String::as_str), Some("apply" | "undo")) {
+        finish_what_started();
+    }
     let result = match args.first().map(String::as_str) {
         Some("ask") if args.len() > 1 => ask(&args[1..].join(" "), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
@@ -74,7 +77,7 @@ fn main() {
         if std::io::stdout().is_terminal() {
             eprintln!("makase: {message}");
         } else {
-            println!("{}", json!({ "event": "error", "message": message }));
+            tell(json!({ "event": "error", "message": message }));
         }
         std::process::exit(1);
     }
@@ -305,22 +308,51 @@ fn propose(request: &str, actions: &[Action], catalog: &Catalog, sys: &dyn Syste
     Ok(())
 }
 
-/// Closing the box stops the process it started. A change that stops halfway
-/// is worse than one that finishes, so apply and undo run to the end. This is
-/// a handler that does nothing, not SIG_IGN, so the commands they start keep
-/// the default and can still be stopped.
+/// Omarchy unloads the text box when it closes, and that kills the process
+/// the box started. A change that stops halfway is worse than one that
+/// finishes, so apply and undo do their work in a second process with its own
+/// session. This one only waits for it and passes on how it ended. If this
+/// one is killed, the work still runs to the end.
+///
+/// Called first thing in `main`, while there is one thread and nothing has
+/// been printed.
 fn finish_what_started() {
     extern "C" fn carry_on(_: i32) {}
     extern "C" {
+        fn fork() -> i32;
+        fn setsid() -> i32;
+        fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
         fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
     }
     const SIGHUP: i32 = 1;
     const SIGTERM: i32 = 15;
-    // SAFETY: the handler does nothing, so it is safe to run at any point.
+    // SAFETY: the process has one thread, so fork leaves the child whole.
+    let child = unsafe { fork() };
+    if child > 0 {
+        let mut status = 0;
+        // SAFETY: `status` outlives the call.
+        while unsafe { waitpid(child, &mut status, 0) } < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
+        let exited = status & 0x7f == 0;
+        std::process::exit(if exited { (status >> 8) & 0xff } else { 1 });
+    }
+    // In the worker, or in the only process if fork failed. A handler that
+    // does nothing, not SIG_IGN, so the commands it starts keep the default
+    // and can still be stopped.
+    // SAFETY: setsid takes no arguments, and the handler does nothing.
     unsafe {
+        if child == 0 {
+            setsid();
+        }
         signal(SIGHUP, carry_on);
         signal(SIGTERM, carry_on);
     }
+}
+
+/// Prints one event. The box may be gone by now, and that must not turn a
+/// finished change into a crash.
+fn tell(event: serde_json::Value) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stdout(), "{event}");
 }
 
 fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
@@ -331,18 +363,16 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     let Outcome::Plan(plan) = plan::build(&saved.id, &saved.request, &saved.actions(), &catalog, sys, &paths)? else {
         return Err("there is nothing to apply".into());
     };
-    finish_what_started();
     let done = apply::apply(&plan, sys, &paths)?;
     plan::discard(&paths, id);
-    println!("{}", json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable }));
+    tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable }));
     Ok(())
 }
 
 fn undo(sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
-    finish_what_started();
     let summary = apply::undo(sys, &paths)?;
-    println!("{}", json!({ "event": "undone", "summary": summary }));
+    tell(json!({ "event": "undone", "summary": summary }));
     Ok(())
 }
 
