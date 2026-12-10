@@ -45,12 +45,8 @@ pub struct Paths {
 impl Paths {
     pub fn from_env() -> Result<Self, String> {
         let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
-        let state = std::env::var_os("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/state"));
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".config"));
+        let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/state"));
+        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
         Ok(Paths {
             state_dir: state.join("makase"),
             hypr_dir: config.join("hypr"),
@@ -144,10 +140,7 @@ pub mod fake {
                 .rev()
                 .find(|(l, _)| *l == line)
                 .map(|(_, o)| o.clone())
-                .unwrap_or(Output {
-                    ok: true,
-                    ..Default::default()
-                }))
+                .unwrap_or(Output { ok: true, ..Default::default() }))
         }
     }
 

@@ -58,7 +58,10 @@ fn short(text: &str) -> String {
 }
 
 fn is_media(path: &Path) -> bool {
-    let known = path.extension().and_then(|e| e.to_str()).is_some_and(|e| MEDIA_TYPES.contains(&e.to_ascii_lowercase().as_str()));
+    let known = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| MEDIA_TYPES.contains(&e.to_ascii_lowercase().as_str()));
     known && path.is_file()
 }
 
@@ -293,10 +296,7 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 pub fn new_id() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     format!("{:x}{:04x}", nanos, std::process::id() & 0xffff)
 }
 
@@ -489,7 +489,10 @@ mod tests {
         let p = plan_of(&[set("input.sensitivity", "up 50%")], &sys, &paths);
         assert_eq!(p.summary, "Pointer speed: 0 to 0.5");
         assert_eq!(p.tier, Tier::Apply);
-        sys.reply("hyprctl getoption input:kb_options -j", r#"{"option": "input:kb_options", "str": "omarchy:shift_caps_compose", "set": true}"#);
+        sys.reply(
+            "hyprctl getoption input:kb_options -j",
+            r#"{"option": "input:kb_options", "str": "omarchy:shift_caps_compose", "set": true}"#,
+        );
         assert_eq!(plan_of(&[set("keyboard.caps_lock", "escape")], &sys, &paths).tier, Tier::Confirm);
         assert!(build_on(OMARCHY_4_5, &[set("exec", "rm")], &sys, &paths).unwrap_err().contains("not a setting"));
         assert!(build_on(OMARCHY_4_5, &[set("general.gaps_in", "os.execute()")], &sys, &paths).is_err());
@@ -498,7 +501,11 @@ mod tests {
     #[test]
     fn several_changes_share_one_plan_and_the_highest_tier() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
-        let p = plan_of(&[cmd("bar position bottom"), set("general.gaps_in", "0"), Action::Start { program: "slack".into() }], &sys, &paths);
+        let p = plan_of(
+            &[cmd("bar position bottom"), set("general.gaps_in", "0"), Action::Start { program: "slack".into() }],
+            &sys,
+            &paths,
+        );
         assert_eq!(p.summary, "Move the bar to the bottom\nGaps between windows: 0\nStart slack at every login");
         assert_eq!(p.steps.iter().map(|s| s.tier).collect::<Vec<_>>(), [Tier::Apply, Tier::Apply, Tier::Confirm]);
         assert_eq!(p.tier, Tier::Confirm);
@@ -519,7 +526,10 @@ mod tests {
         let p = plan_of(&[cmd("menu summon install.editor.zed")], &sys, &paths);
         assert_eq!((p.summary.as_str(), p.tier), ("Menu: Install > Editor > Zed", Tier::Confirm));
         assert_eq!(plan_of(&[cmd("menu summon appearance.theme")], &sys, &paths).tier, Tier::Apply);
-        assert_eq!(plan_of(&[cmd("shell shell toggle omarchy.network")], &sys, &paths).summary, "Open or close the omarchy.network panel");
+        assert_eq!(
+            plan_of(&[cmd("shell shell toggle omarchy.network")], &sys, &paths).summary,
+            "Open or close the omarchy.network panel"
+        );
     }
 
     fn background(words: &[&str]) -> Action {
@@ -535,7 +545,12 @@ mod tests {
         let theme = paths.omarchy_state.join("current/theme/backgrounds");
         std::fs::create_dir_all(&pictures).unwrap();
         std::fs::create_dir_all(&theme).unwrap();
-        for file in [pictures.join("tokyo-sunset.JPG"), pictures.join("notes.txt"), theme.join("1-mountains.png"), theme.join("2-mountain-lake.png")] {
+        for file in [
+            pictures.join("tokyo-sunset.JPG"),
+            pictures.join("notes.txt"),
+            theme.join("1-mountains.png"),
+            theme.join("2-mountain-lake.png"),
+        ] {
             std::fs::write(file, "x").unwrap();
         }
         let path_of = |p: &Plan| match &p.steps[0].action {
@@ -552,7 +567,10 @@ mod tests {
         assert_eq!(path_of(&plan_of(&[background(&[&full.to_string_lossy()])], &sys, &paths)), full.to_string_lossy());
         std::fs::write(paths.home.join("wall.webp"), "x").unwrap();
         assert!(path_of(&plan_of(&[background(&["~/wall.webp"])], &sys, &paths)).ends_with("/home/wall.webp"));
-        assert_eq!(path_of(&plan_of(&[background(&["lake"])], &sys, &paths)), theme.join("2-mountain-lake.png").to_string_lossy());
+        assert_eq!(
+            path_of(&plan_of(&[background(&["lake"])], &sys, &paths)),
+            theme.join("2-mountain-lake.png").to_string_lossy()
+        );
 
         let fails = |name: &str| build_on(OMARCHY_4_5, &[background(&[name])], &sys, &paths).unwrap_err();
         assert!(fails("mountain").contains("several pictures match"), "{}", fails("mountain"));

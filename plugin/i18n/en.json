@@ -4,10 +4,15 @@
   "applying": "Applying",
   "replaces": "Replaces: %1",
   "hint.apply": "Enter to apply, Esc to cancel",
+  "hint.confirm": "This one changes how your desktop behaves. Enter to go ahead, Esc to cancel.",
   "hint.close": "Esc to close",
   "applied": "Done. Type undo to reverse it.",
   "applied.noUndo": "Done. This one has no automatic undo.",
   "undone": "Reversed: %1",
-  "handoff": "Makase can't do that one. Ask your coding agent instead.",
-  "error.noAnswer": "Makase did not answer. Check that the makase binary is installed."
+  "handoff": "Makase cannot do that one.",
+  "setup.starting": "Getting the model ready",
+  "setup.downloading": "Downloading the model, %1 of %2 MB",
+  "setup.checking": "Checking the download",
+  "setup.hint": "This happens once. Your request runs when it finishes. Esc to close.",
+  "error.noAnswer": "Makase did not answer. Run makase doctor in a terminal to see why."
 }

@@ -16,6 +16,7 @@ mod policy;
 mod prompt;
 mod routes;
 mod settings;
+mod setup;
 mod system;
 mod talk;
 mod wire;
@@ -27,6 +28,7 @@ use hints::Hints;
 use model::Model;
 use plan::Outcome;
 use serde_json::json;
+use std::io::IsTerminal;
 use system::{words, Paths, RealSystem, System};
 
 const USAGE: &str = "\
@@ -34,6 +36,9 @@ makase ask <request>          Plan a change from plain English
 makase propose <action-json>  Plan a change from an action, skipping the model
 makase apply <plan-id>        Carry out a plan
 makase undo                   Reverse the last change
+makase setup                  Download the model and bind a key to open the box
+                              Options: --key \"SUPER + Y\", --no-key, --model-only
+makase setup --remove         Take out the key, the model and the undo history
 makase doctor                 Check this machine
 makase --version";
 
@@ -45,6 +50,7 @@ fn main() {
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
         Some("undo") if args.len() == 1 => undo(&sys),
+        Some("setup") => setup::run(&args[1..], &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),
         // Not in the usage text. These are for training and measuring the model.
         Some("grammar") => grammar_for_this_machine(&sys, args.get(1).map(String::as_str).unwrap_or("")),
@@ -64,7 +70,12 @@ fn main() {
         }
     };
     if let Err(message) = result {
-        println!("{}", json!({ "event": "error", "message": message }));
+        // The text box reads JSON lines. A person at a terminal gets plain words.
+        if std::io::stdout().is_terminal() {
+            eprintln!("makase: {message}");
+        } else {
+            println!("{}", json!({ "event": "error", "message": message }));
+        }
         std::process::exit(1);
     }
 }
@@ -95,6 +106,13 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
         return Err("type what you want changed".into());
     }
     let paths = Paths::from_env()?;
+    if setup::model_needed() {
+        // The text box answers this by running `makase setup --model-only`
+        // and then asking again.
+        println!("{}", json!({ "event": "setup", "need": "model", "bytes": setup::MODEL_BYTES }));
+        eprintln!("The model is not downloaded yet. Run: makase setup");
+        return Ok(());
+    }
     let catalog = Catalog::load(sys)?;
     let lists = read_lists(sys);
     let model = Model::open(Some(&paths))?;
@@ -352,8 +370,13 @@ fn doctor(sys: &dyn System) -> i32 {
         Err(e) => line(false, e),
     }
     match model::model_path() {
+        Ok(_) if setup::model_needed() => line(false, "the model is an older one. Run `makase setup` to update it".into()),
         Ok(path) => line(cfg!(feature = "llama"), format!("model at {}", path.display())),
         Err(e) => line(false, e),
+    }
+    match sys.run("omarchy", &words(&["plugin", "list", "--json"])) {
+        Ok(out) if out.ok && out.stdout.contains(bind::SELF_PANEL) => line(true, "the text box plugin is installed".into()),
+        _ => line(false, format!("the text box plugin `{}` is not installed", bind::SELF_PANEL)),
     }
     if !cfg!(feature = "llama") {
         line(false, "this build has no model in it. Rebuild with --features llama".into());

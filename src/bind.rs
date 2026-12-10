@@ -9,9 +9,35 @@ const MODIFIERS: &[&str] = &["SUPER", "SHIFT", "CTRL", "ALT"];
 /// Keys with a name. This is how a reply spells them, and how Omarchy's own
 /// keybinding list prints them.
 pub const NAMED_KEYS: &[&str] = &[
-    "RETURN", "SPACE", "TAB", "ESCAPE", "BACKSPACE", "DELETE", "INSERT", "HOME", "END", "PAGEUP", "PAGEDOWN", "LEFT",
-    "RIGHT", "UP", "DOWN", "COMMA", "PERIOD", "SLASH", "BACKSLASH", "SEMICOLON", "APOSTROPHE", "GRAVE", "MINUS", "EQUAL",
-    "BRACKETLEFT", "BRACKETRIGHT", "PRINT", "CAPSLOCK", "MENU",
+    "RETURN",
+    "SPACE",
+    "TAB",
+    "ESCAPE",
+    "BACKSPACE",
+    "DELETE",
+    "INSERT",
+    "HOME",
+    "END",
+    "PAGEUP",
+    "PAGEDOWN",
+    "LEFT",
+    "RIGHT",
+    "UP",
+    "DOWN",
+    "COMMA",
+    "PERIOD",
+    "SLASH",
+    "BACKSLASH",
+    "SEMICOLON",
+    "APOSTROPHE",
+    "GRAVE",
+    "MINUS",
+    "EQUAL",
+    "BRACKETLEFT",
+    "BRACKETRIGHT",
+    "PRINT",
+    "CAPSLOCK",
+    "MENU",
 ];
 
 /// Other things people call those keys.
@@ -65,7 +91,11 @@ pub const DO: &[(&str, &str, &str)] = &[
     ("window-to-left-monitor", "Move window to left monitor", "o.workspaces.move_window_to_monitor(\"l\")"),
     ("window-to-right-monitor", "Move window to right monitor", "o.workspaces.move_window_to_monitor(\"r\")"),
     ("scratchpad", "Toggle scratchpad", "hl.dsp.workspace.toggle_special(\"scratchpad\")"),
-    ("window-to-scratchpad", "Move window to scratchpad", "hl.dsp.window.move({ workspace = \"special:scratchpad\", follow = false })"),
+    (
+        "window-to-scratchpad",
+        "Move window to scratchpad",
+        "hl.dsp.window.move({ workspace = \"special:scratchpad\", follow = false })",
+    ),
     ("toggle-group", "Toggle window grouping", "hl.dsp.group.toggle()"),
     ("cycle-layout", "Cycle workspace layout", "\"omarchy-hyprland-workspace-layout-toggle\""),
     ("color-picker", "Color picker", "\"pkill hyprpicker || hyprpicker -a\""),
@@ -186,9 +216,9 @@ pub fn check_program(name: &str) -> Result<(), String> {
     }
 }
 
-/// This plugin's own id. `install.sh` binds a key to it. It is not in the
+/// This plugin's own id. `makase setup` binds a key to it. It is not in the
 /// grammar, so the model can never pick it.
-pub const SELF_PANEL: &str = "makase";
+pub const SELF_PANEL: &str = "io.github.itsthecsguy.makase";
 
 fn known(value: &str, list: &[&str], what: &str) -> Result<(), String> {
     if list.contains(&value) {
@@ -220,9 +250,7 @@ pub fn check_target(target: &BindTarget) -> Result<(), String> {
 }
 
 pub fn check_url(url: &str) -> Result<(), String> {
-    let ok = url.starts_with("https://")
-        && url.len() <= 200
-        && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\'' | '\\' | '`' | '<' | '>'));
+    let ok = url.starts_with("https://") && url.len() <= 200 && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\'' | '\\' | '`' | '<' | '>'));
     if ok {
         Ok(())
     } else {
@@ -282,7 +310,11 @@ fn send(chord: &str) -> String {
     let (mods, key) = split(chord).unwrap_or_default();
     let (mods, key) = (lua_string(&mods.join(" ")), lua_string(xkb(&key)));
     let state = |s: &str| format!("hl.dispatch(hl.dsp.send_key_state({{ mods = {mods}, key = {key}, state = \"{s}\" }}))");
-    format!("function() {} hl.timer(function() {} end, {{ timeout = 50, type = \"oneshot\" }}) end", state("down"), state("up"))
+    format!(
+        "function() {} hl.timer(function() {} end, {{ timeout = 50, type = \"oneshot\" }}) end",
+        state("down"),
+        state("up")
+    )
 }
 
 /// Every way Hyprland may have this chord on record. It matches an unbind by
@@ -302,7 +334,10 @@ fn spellings(keys: &str) -> Vec<String> {
         orders = orders
             .into_iter()
             .flat_map(|order| {
-                mods.iter().filter(|m| !order.contains(m)).map(|m| order.iter().cloned().chain([m.clone()]).collect()).collect::<Vec<Vec<String>>>()
+                mods.iter()
+                    .filter(|m| !order.contains(m))
+                    .map(|m| order.iter().cloned().chain([m.clone()]).collect())
+                    .collect::<Vec<Vec<String>>>()
             })
             .collect();
     }
@@ -398,7 +433,18 @@ mod tests {
 
     #[test]
     fn refuses_bad_keys() {
-        for bad in ["e", "SUPER", "SUPER + ", "HYPER + E", "SUPER + SUPER + E", "SUPER + SHIFT", "SUPER + \")", "SUPER + a b", "SPACE", "7"] {
+        for bad in [
+            "e",
+            "SUPER",
+            "SUPER + ",
+            "HYPER + E",
+            "SUPER + SUPER + E",
+            "SUPER + SHIFT",
+            "SUPER + \")",
+            "SUPER + a b",
+            "SPACE",
+            "7",
+        ] {
             assert!(normalize_keys(bad).is_err(), "{bad}");
         }
     }
@@ -430,7 +476,12 @@ mod tests {
     #[test]
     fn a_replacement_unbinds_every_spelling_of_the_chord() {
         let line = render("SUPER + SHIFT + 1", "Notes", &BindTarget::Launch("obsidian".into()), true);
-        for spelling in ["\"SUPER + SHIFT + 1\"", "\"SHIFT + SUPER + 1\"", "\"SUPER + SHIFT + code:10\"", "\"SHIFT + SUPER + code:10\""] {
+        for spelling in [
+            "\"SUPER + SHIFT + 1\"",
+            "\"SHIFT + SUPER + 1\"",
+            "\"SUPER + SHIFT + code:10\"",
+            "\"SHIFT + SUPER + code:10\"",
+        ] {
             assert!(line.contains(spelling), "{line}");
         }
         assert!(line.ends_with(r#"end o.bind("SUPER + SHIFT + 1", "Notes", { launch = "obsidian" })"#), "{line}");
@@ -463,7 +514,10 @@ mod tests {
         assert!(action("workspace-11").is_none() && action("workspace-03").is_none() && action("exec").is_none());
         let run = BindTarget::Run(vec!["theme".into(), "set".into(), "Tokyo Night".into()]);
         assert_eq!(render("F9", "Theme", &run, false), r#"o.bind("F9", "Theme", "omarchy theme set 'Tokyo Night'")"#);
-        assert_eq!(label_for(&BindTarget::Run(vec!["toggle".into(), "nightlight".into()])).as_deref(), Some("Toggle the night light"));
+        assert_eq!(
+            label_for(&BindTarget::Run(vec!["toggle".into(), "nightlight".into()])).as_deref(),
+            Some("Toggle the night light")
+        );
         assert_eq!(label_for(&BindTarget::Do("workspace-4".into())).as_deref(), Some("Switch to workspace 4"));
     }
 

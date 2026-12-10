@@ -28,20 +28,28 @@ pub struct Timing {
     pub decode_ms: f64,
 }
 
+/// Where `makase setup` puts the model: the user's data directory.
+pub fn user_model_path() -> Option<PathBuf> {
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
+        return Some(data.join("makase/makase.gguf"));
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share/makase/makase.gguf"))
+}
+
 /// `MAKASE_MODEL`, then the user's data directory, then the system one.
 pub fn model_path() -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os("MAKASE_MODEL").map(PathBuf::from) {
-        return if path.is_file() { Ok(path) } else { Err(format!("MAKASE_MODEL points at {}, which is not a file", path.display())) };
+        return if path.is_file() {
+            Ok(path)
+        } else {
+            Err(format!("MAKASE_MODEL points at {}, which is not a file", path.display()))
+        };
     }
-    let mut places = Vec::new();
-    if let Some(data) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
-        places.push(data.join("makase/makase.gguf"));
-    } else if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        places.push(home.join(".local/share/makase/makase.gguf"));
-    }
-    places.push(PathBuf::from("/usr/share/makase/makase.gguf"));
-    let first = places[0].clone();
-    places.into_iter().find(|p| p.is_file()).ok_or(format!("no model found. Put makase.gguf at {}", first.display()))
+    let places: Vec<PathBuf> = user_model_path().into_iter().chain([PathBuf::from("/usr/share/makase/makase.gguf")]).collect();
+    places
+        .into_iter()
+        .find(|p| p.is_file())
+        .ok_or_else(|| "no model found. Run `makase setup` to download it".to_string())
 }
 
 /// One state file per model file. A changed model gets a new name, and the

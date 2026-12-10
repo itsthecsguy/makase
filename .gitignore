@@ -5,3 +5,5 @@
 __pycache__/
 /vendor/
 /dist/
+.DS_Store
+/notes.md

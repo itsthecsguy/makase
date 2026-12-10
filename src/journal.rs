@@ -14,11 +14,7 @@ pub enum Undo {
     Run { argv: Vec<String> },
     /// Put back the line in `path` that ended with `marker`, or take the
     /// line out if there was none before.
-    Line {
-        path: PathBuf,
-        marker: String,
-        line: Option<String>,
-    },
+    Line { path: PathBuf, marker: String, line: Option<String> },
     /// Put back one value in a JSON file, or remove the key if it was new.
     Json {
         path: PathBuf,
@@ -80,10 +76,7 @@ pub fn last_change(paths: &Paths) -> Option<Entry> {
 }
 
 pub fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 #[cfg(test)]

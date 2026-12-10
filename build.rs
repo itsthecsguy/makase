@@ -101,14 +101,7 @@ mod llama {
         if arch == "x86_64" {
             match std::env::var("MAKASE_CPU").as_deref() {
                 Ok("native") => configure.arg("-DGGML_NATIVE=ON"),
-                _ => configure.args([
-                    "-DGGML_NATIVE=OFF",
-                    "-DGGML_AVX=ON",
-                    "-DGGML_AVX2=ON",
-                    "-DGGML_FMA=ON",
-                    "-DGGML_F16C=ON",
-                    "-DGGML_BMI2=ON",
-                ]),
+                _ => configure.args(["-DGGML_NATIVE=OFF", "-DGGML_AVX=ON", "-DGGML_AVX2=ON", "-DGGML_FMA=ON", "-DGGML_F16C=ON", "-DGGML_BMI2=ON"]),
             };
         }
         run(&mut configure);

@@ -1,0 +1,24 @@
+import Quickshell.Io
+import QtQuick
+
+// Runs once when the plugin is enabled and again each time the desktop starts.
+// `makase setup --auto` binds the key the first time only, and downloads the
+// model when it is missing or when an update expects a newer one.
+Item {
+  id: root
+
+  property var shell: null
+  property var manifest: null
+
+  readonly property string binary: decodeURIComponent(Qt.resolvedUrl("bin/makase").toString().replace(/^file:\/\//, ""))
+
+  Process {
+    id: setup
+    command: [root.binary, "setup", "--auto", "--json"]
+    running: true
+    // Read and drop the progress lines so the pipe never fills up.
+    stdout: SplitParser {
+      onRead: function(line) {}
+    }
+  }
+}

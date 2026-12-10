@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Puts the plugin folder together: the files in plugin/, the makase binary at
+# bin/makase, the license and the preview image.
+#
+#   tools/publish-plugin.sh --archive <binary> <out.tar.gz>
+#       Writes the folder as an archive. The release workflow uses this.
+#
+#   tools/publish-plugin.sh --dir <binary> <directory>
+#       Writes the folder into a directory.
+#
+#   tools/publish-plugin.sh --push <version>
+#       Downloads the binary of release v<version>, checks it against the
+#       release's checksum file, and commits the folder to the plugin
+#       repository that `omarchy plugin add` clones. Needs gh, signed in.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+SOURCE_REPO="itsthecsguy/makase"
+PLUGIN_REPO="itsthecsguy/omarchy-makase"
+
+assemble() { # <binary> <dir>
+  local binary="$1" dir="$2"
+  mkdir -p "$dir/bin" "$dir/i18n"
+  cp plugin/manifest.json plugin/Makase.qml plugin/Service.qml plugin/README.md "$dir/"
+  cp plugin/i18n/*.json "$dir/i18n/"
+  cp LICENSE "$dir/LICENSE"
+  if [ -f media/preview.png ]; then cp media/preview.png "$dir/preview.png"; fi
+  install -m 755 "$binary" "$dir/bin/makase"
+}
+
+case "${1:-}" in
+  --archive)
+    binary="${2:?binary}" out="${3:?output file}"
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    assemble "$binary" "$work/io.github.itsthecsguy.makase"
+    tar -C "$work" -czf "$out" io.github.itsthecsguy.makase
+    echo "Wrote $out"
+    ;;
+  --push)
+    version="${2:?version, such as 0.2.0}"
+    grep -q "\"version\": \"$version\"" plugin/manifest.json || { echo "plugin/manifest.json is not at $version" >&2; exit 1; }
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    gh release download "v$version" -R "$SOURCE_REPO" -D "$work/release" -p makase-x86_64-linux -p makase-x86_64-linux.sha256
+    (cd "$work/release" && shasum -a 256 -c makase-x86_64-linux.sha256)
+    gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
+    # Commit as whoever commits to the source repository.
+    git -C "$work/repo" config user.name "$(git config user.name)"
+    git -C "$work/repo" config user.email "$(git config user.email)"
+    # Start from an empty tree so a file dropped from plugin/ goes away here too.
+    git -C "$work/repo" rm -rq --ignore-unmatch .
+    assemble "$work/release/makase-x86_64-linux" "$work/repo"
+    git -C "$work/repo" add -A
+    if git -C "$work/repo" diff --cached --quiet; then
+      echo "The plugin repository already has $version."
+      exit 0
+    fi
+    git -C "$work/repo" commit -q -m "Makase $version" \
+      -m "Built from https://github.com/$SOURCE_REPO at v$version. bin/makase is that release's makase-x86_64-linux, sha256 $(cut -d' ' -f1 "$work/release/makase-x86_64-linux.sha256")."
+    git -C "$work/repo" tag "v$version"
+    git -C "$work/repo" push -q origin HEAD "v$version"
+    echo "Pushed $version to https://github.com/$PLUGIN_REPO"
+    ;;
+  --dir)
+    assemble "${2:?binary}" "${3:?directory}"
+    ;;
+  *)
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

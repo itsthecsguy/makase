@@ -12,11 +12,7 @@ pub enum Action {
     /// Run `omarchy <argv...>`. The words must match a policy rule.
     Cmd { argv: Vec<String> },
     /// Add a keybinding to `~/.config/hypr/bindings.lua`.
-    Bind {
-        keys: String,
-        label: String,
-        target: BindTarget,
-    },
+    Bind { keys: String, label: String, target: BindTarget },
     /// Take a keybinding away without putting anything in its place.
     Unbind { keys: String },
     /// Change a setting from `settings::SETTINGS`. `to` is a value such as
@@ -97,10 +93,7 @@ mod tests {
                 to: "up 50%".into()
             }
         );
-        let a: Action = serde_json::from_str(
-            r#"{"type":"bind","keys":"SUPER + N","label":"Night light","target":{"kind":"run","value":["toggle","nightlight"]}}"#,
-        )
-        .unwrap();
+        let a: Action = serde_json::from_str(r#"{"type":"bind","keys":"SUPER + N","label":"Night light","target":{"kind":"run","value":["toggle","nightlight"]}}"#).unwrap();
         let Action::Bind { target, .. } = a else { panic!() };
         assert_eq!(target, BindTarget::Run(vec!["toggle".into(), "nightlight".into()]));
     }
@@ -109,9 +102,6 @@ mod tests {
     fn rejects_unknown_type_and_extra_fields() {
         assert!(serde_json::from_str::<Action>(r#"{"type":"shell","argv":["rm"]}"#).is_err());
         assert!(serde_json::from_str::<Action>(r#"{"type":"cmd","argv":[],"sudo":true}"#).is_err());
-        assert!(serde_json::from_str::<Action>(
-            r#"{"type":"bind","keys":"SUPER + E","label":"x","target":{"kind":"exec","value":"rm -rf ~"}}"#
-        )
-        .is_err());
+        assert!(serde_json::from_str::<Action>(r#"{"type":"bind","keys":"SUPER + E","label":"x","target":{"kind":"exec","value":"rm -rf ~"}}"#).is_err());
     }
 }

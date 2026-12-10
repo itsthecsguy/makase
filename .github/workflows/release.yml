@@ -1,0 +1,46 @@
+name: Release
+
+# Push a tag like v0.2.0 to cut a release. The tag must match the version in
+# Cargo.toml and plugin/manifest.json, and CHANGELOG.md must have a section for it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: The tag matches the version everywhere
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$version\"$" Cargo.toml || { echo "Cargo.toml is not at $version"; exit 1; }
+          python3 tools/check-plugin.py
+          grep -q "^## $version" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+      - name: Unit tests
+        run: cargo test --locked
+      - name: Build
+        run: tools/build-release.sh
+      - name: Plugin folder as an archive
+        run: tools/publish-plugin.sh --archive dist/makase-x86_64-linux "dist/makase-plugin-${GITHUB_REF_NAME#v}.tar.gz"
+      - name: Sign the binary's origin
+        # Attestations are free for public repositories only.
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/makase-x86_64-linux
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 ~ "^## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Makase $version" --notes-file notes.md \
+            dist/makase-x86_64-linux dist/makase-x86_64-linux.sha256 "dist/makase-plugin-$version.tar.gz"

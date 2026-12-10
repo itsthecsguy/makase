@@ -15,7 +15,7 @@ let ctrl-a go to beginning of line
   and ctrl-e go to end of line          ->  CTRL + A presses HOME, CTRL + E presses END, in every app
 ```
 
-A small model runs on your CPU, inside the `makase` binary. Nothing leaves the machine, and there is no daemon.
+A small model runs on your CPU, inside the `makase` binary. Nothing leaves the machine. The only background work is setup, which runs when the plugin loads and exits when the key is bound and the model is in place.
 
 ## Status
 
@@ -34,7 +34,7 @@ Early. The binary, the model and the training pipeline work and are tested. The 
 
 ## How it works
 
-The text box in `plugin/Makase.qml` runs the `makase` binary and reads one JSON event per line.
+The text box in `plugin/Makase.qml` runs the `makase` binary that sits next to it in the plugin folder, and reads one JSON event per line.
 
 ```
 makase ask "move the bar to the bottom"
@@ -94,6 +94,26 @@ Keybindings can open an Omarchy launcher (browser, terminal, editor, file manage
 
 `makase policy` prints the full table.
 
+## Setup
+
+`omarchy plugin add` clones the plugin repository and runs nothing from it, so the plugin sets itself up when Omarchy loads it. The manifest declares two kinds. `overlay` is the text box. `service` is `plugin/Service.qml`, which Omarchy loads as soon as the plugin is enabled and again each time the desktop starts. It runs `makase setup --auto`.
+
+Setup does three things.
+
+1. Links `~/.local/bin/makase` to the binary in the plugin folder. A real file already at that path is left alone.
+2. Binds `SUPER + CTRL + M` to the text box through the same planner as any other keybinding, so a key that is taken is never replaced. This happens once. `~/.local/state/makase/setup-key` records it, and a key the user later removes stays removed.
+3. Downloads the model when the file in the data directory is missing or is not the size this build expects. `curl` writes to `makase.gguf.part` and resumes a cut-off download. The binary checks the size and the SHA-256, then renames the file into place.
+
+The address in `src/setup.rs` names one revision of the Hugging Face repository, so the file behind it cannot change. A release that ships a new model changes the address, the size and the hash, and the next setup run fetches it.
+
+One download runs at a time. Setup takes a lock on `makase.gguf.lock`. A second setup, such as the one the text box starts when a request arrives before the model, reports the first one's progress and returns when it finishes. `curl` is started so that it dies with the setup process that owns it.
+
+`makase ask` prints `{"event":"setup","need":"model"}` instead of a plan when the model is not there. The text box answers by running `makase setup --model-only`, draws the `download` events as a progress bar, and asks again on `ready`.
+
+`makase setup --remove` deletes the tagged binding line, the model, the command link and the state directory. `omarchy plugin remove` deletes the plugin folder.
+
+The plugin repository, [omarchy-makase](https://github.com/itsthecsguy/omarchy-makase), is built by `tools/publish-plugin.sh` from `plugin/`, the license and the binary of a release.
+
 ## Safety rules
 
 - **Default deny.** A command runs only if a rule in `src/policy.rs` matches it and accepts its arguments.
@@ -137,7 +157,9 @@ cargo build --release --features llama     # the real binary
 
 The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `vendor/llama.cpp`, or wherever `MAKASE_LLAMA_SRC` points, and links it statically. The binary is about 8 MB and depends on libc only.
 
-`install.sh` puts the model at `~/.local/share/makase/makase.gguf`. `MAKASE_MODEL` points the binary at another file. `makase doctor` checks the result.
+`makase setup` puts the model at `~/.local/share/makase/makase.gguf`. `MAKASE_MODEL` points the binary at another file. `makase doctor` checks the result.
+
+`tools/build-release.sh` is the build every release uses. It fetches llama.cpp at the commit in `llama.commit` and refuses a binary that needs a glibc newer than 2.39.
 
 | Variable | Meaning |
 |---|---|
@@ -167,10 +189,12 @@ src/bind.rs      keybinding checks and the Lua line
 src/apply.rs     runs a plan, records the undo step
 src/journal.rs   append-only change log
 src/system.rs    process and path access, with a fake for tests
-plugin/          the Omarchy shell plugin: manifest, one QML file, strings
+src/setup.rs     first-run setup: the model download, the key, the command link, removal
+plugin/          the Omarchy shell plugin: manifest, the text box, the setup service, strings
+tools/           the release build, the plugin repository publisher, the plugin checks
 train/           builds the training data and fine-tunes the model
 hf/              the Hugging Face model card and upload script
-install.sh       installs the binary, the model, the plugin and a key
+install.sh       builds from source and installs that build
 ```
 
 ## Training your own
@@ -223,6 +247,6 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - Monitor resolution, rotation and refresh rate, cursor and icon themes, and a night light temperature. Makase hands these off.
 - Keybindings that run a shell command or type text.
 - Follow-up turns. After a question, the user types the full request again.
-- An AUR package. `install.sh` is the only installer for now.
+- An AUR package.
+- Builds for ARM, or for x86-64 CPUs without AVX2.
 - A check for a desktop entry when binding an unknown program. Today the model guesses between a desktop app and a terminal program.
-- A license for this repository. The model weights are Apache 2.0, like the Qwen3.5 base.

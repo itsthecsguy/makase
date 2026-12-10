@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Copies this checkout to the training box and builds the model-enabled binary there.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 BOX="${MAKASE_BOX:-loopy-5090}"
 tmp="$(mktemp -t makase-src).tgz"
-COPYFILE_DISABLE=1 tar --no-xattrs -czf "$tmp" --exclude target --exclude .git --exclude '*.gguf' .
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$tmp" --exclude target --exclude .git --exclude vendor --exclude dist --exclude media --exclude '*.gguf' .
 instabox push "$BOX" "$tmp" /data/workspace/makase-src.tgz >/dev/null
 rm -f "$tmp"
+# shellcheck disable=SC2016
 instabox exec "$BOX" --timeout 600 -- bash -lc '
   set -e
   mkdir -p /data/workspace/makase && cd /data/workspace/makase && tar -xzf ../makase-src.tgz

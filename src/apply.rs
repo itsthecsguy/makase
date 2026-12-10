@@ -379,7 +379,10 @@ mod tests {
     #[test]
     fn text_size_undo_reads_the_labelled_line() {
         let sys = FakeSystem::default();
-        sys.reply("omarchy display text size", "text size: 12 (default) px\ngtk text-scaling-factor: 1.0\nterminal font: 9 pt\n");
+        sys.reply(
+            "omarchy display text size",
+            "text size: 12 (default) px\ngtk text-scaling-factor: 1.0\nterminal font: 9 pt\n",
+        );
         let paths = temp_paths();
         let done = apply(&plan_for("a6", cmd("display text size 16"), &sys), &sys, &paths).unwrap();
         assert!(done.undoable);
@@ -483,16 +486,25 @@ mod tests {
         std::fs::write(&input, "-- mine\n").unwrap();
         sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 0.0, "set": true}"#);
         apply(&plan_45("d1", &[set("input.sensitivity", "up 50%")], &sys, &paths), &sys, &paths).unwrap();
-        assert_eq!(read(input.clone()), "-- mine\nhl.config({ input = { sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n");
+        assert_eq!(
+            read(input.clone()),
+            "-- mine\nhl.config({ input = { sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n"
+        );
         assert!(sys.ran("hyprctl reload") && sys.ran("hyprctl configerrors"));
 
         std::fs::write(&input, format!("{}-- later\n", read(input.clone()))).unwrap();
         apply(&plan_45("d2", &[set("input.sensitivity", "-0.2")], &sys, &paths), &sys, &paths).unwrap();
-        assert_eq!(read(input.clone()), "-- mine\nhl.config({ input = { sensitivity = -0.2 } }) -- makase:set:input.sensitivity\n-- later\n");
+        assert_eq!(
+            read(input.clone()),
+            "-- mine\nhl.config({ input = { sensitivity = -0.2 } }) -- makase:set:input.sensitivity\n-- later\n"
+        );
 
         // Undo walks back to the earlier Makase value, then to none at all.
         undo(&sys, &paths).unwrap();
-        assert_eq!(read(input.clone()), "-- mine\nhl.config({ input = { sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n-- later\n");
+        assert_eq!(
+            read(input.clone()),
+            "-- mine\nhl.config({ input = { sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n-- later\n"
+        );
         undo(&sys, &paths).unwrap();
         assert_eq!(read(input), "-- mine\n-- later\n");
     }

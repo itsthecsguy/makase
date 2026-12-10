@@ -81,7 +81,7 @@ fn url(token: &str) -> Option<String> {
         0
     };
     let rest = &token[start..];
-    let cut = rest.find(|c| c == '/' || c == '?' || c == '#').unwrap_or(rest.len());
+    let cut = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (host, tail) = rest.split_at(cut);
     let host = host.to_ascii_lowercase();
     let labels: Vec<&str> = host.split('.').collect();
@@ -209,7 +209,7 @@ fn capital(word: &str) -> String {
 /// The name part of a host: `acme` in `https://app.acme.io/board`.
 fn site(link: &str) -> Option<String> {
     let host = link.strip_prefix("https://")?;
-    let host = &host[..host.find(|c| c == '/' || c == '?' || c == '#').unwrap_or(host.len())];
+    let host = &host[..host.find(['/', '?', '#']).unwrap_or(host.len())];
     let labels: Vec<&str> = host.split('.').collect();
     let n = labels.len();
     if n < 2 {

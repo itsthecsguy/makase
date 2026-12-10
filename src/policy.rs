@@ -18,13 +18,22 @@ pub enum Tier {
 
 pub enum Arg {
     OneOf(&'static [&'static str]),
-    Int { min: i64, max: i64 },
+    Int {
+        min: i64,
+        max: i64,
+    },
     /// A number in range, or one fixed word such as `reset`.
-    IntOr { min: i64, max: i64, word: &'static str },
+    IntOr {
+        min: i64,
+        max: i64,
+        word: &'static str,
+    },
     /// `1%` to `100%`, or one of a few fixed steps such as `+10%`.
     PercentOr(&'static [&'static str]),
     /// Free text such as a reminder message. Still screened by `clean_word`.
-    Free { max_len: usize },
+    Free {
+        max_len: usize,
+    },
     /// One of the names this machine reports, such as an installed theme.
     Listed(List),
     /// A plain program or desktop entry name, copied from the request.
@@ -117,7 +126,14 @@ pub const PANELS: &[&str] = &[
 /// A rule for a route the installed Omarchy lacks is skipped at run time.
 pub static RULES: &[Rule] = &[
     // Look
-    rule!(&["theme", "set"], &[Arg::Listed(List::Themes)], 1, Apply, Revert::Probe(&["theme", "current"]), "Set the theme to {}"),
+    rule!(
+        &["theme", "set"],
+        &[Arg::Listed(List::Themes)],
+        1,
+        Apply,
+        Revert::Probe(&["theme", "current"]),
+        "Set the theme to {}"
+    ),
     rule!(&["theme", "bg", "next"], &[], 0, Apply, Revert::None, "Switch to the next background"),
     rule!(&["theme", "bg", "set"], &[Arg::Media], 1, Apply, Revert::Background, "Set the background to {}"),
     rule!(
@@ -131,7 +147,14 @@ pub static RULES: &[Rule] = &[
     // A theme is a folder of config files from someone else's repository.
     rule!(&["theme", "install"], &[Arg::Url], 1, Confirm, Revert::None, "Install the theme at {}"),
     rule!(&["theme", "remove"], &[Arg::Listed(List::Themes)], 1, Confirm, Revert::None, "Remove the {} theme"),
-    rule!(&["font", "set"], &[Arg::Listed(List::Fonts)], 1, Apply, Revert::Probe(&["font", "current"]), "Set the font to {}"),
+    rule!(
+        &["font", "set"],
+        &[Arg::Listed(List::Fonts)],
+        1,
+        Apply,
+        Revert::Probe(&["font", "current"]),
+        "Set the font to {}"
+    ),
     rule!(
         &["display", "text", "size"],
         &[Arg::IntOr { min: 9, max: 20, word: "reset" }],
@@ -166,7 +189,14 @@ pub static RULES: &[Rule] = &[
     rule!(&["dock", "pin"], &[Arg::Id], 1, Apply, Revert::With(&["dock", "unpin"]), "Pin {} to the dock"),
     rule!(&["dock", "unpin"], &[Arg::Id], 1, Apply, Revert::With(&["dock", "pin"]), "Unpin {} from the dock"),
     rule!(&["bar", "reset"], &[], 0, Confirm, Revert::None, "Go back to the built-in bar"),
-    rule!(&["shell", "shell", "toggle"], &[Arg::OneOf(PANELS)], 1, Apply, Revert::SelfInverse, "Open or close the {} panel"),
+    rule!(
+        &["shell", "shell", "toggle"],
+        &[Arg::OneOf(PANELS)],
+        1,
+        Apply,
+        Revert::SelfInverse,
+        "Open or close the {} panel"
+    ),
     rule!(&["menu", "summon"], &[Arg::Route], 1, Apply, Revert::None, "Menu: {}"),
     rule!(&["launch", "about"], &[], 0, Apply, Revert::None, "Show the About window"),
     // Windows
@@ -220,7 +250,14 @@ pub static RULES: &[Rule] = &[
         UP_DOWN,
         "Display scaling: {}"
     ),
-    rule!(&["hyprland", "monitor", "internal"], &[Arg::OneOf(&["on", "off", "toggle"])], 1, Confirm, ON_OFF, "Laptop screen: {}"),
+    rule!(
+        &["hyprland", "monitor", "internal"],
+        &[Arg::OneOf(&["on", "off", "toggle"])],
+        1,
+        Confirm,
+        ON_OFF,
+        "Laptop screen: {}"
+    ),
     rule!(
         &["hyprland", "monitor", "internal", "mirror"],
         &[Arg::OneOf(&["on", "off", "toggle"])],
@@ -241,7 +278,14 @@ pub static RULES: &[Rule] = &[
         Revert::Swap(&[("+10%", "10%-"), ("10%-", "+10%")]),
         "Screen brightness: {}"
     ),
-    rule!(&["brightness", "keyboard"], &[Arg::OneOf(&["up", "down", "off"])], 1, Apply, UP_DOWN, "Keyboard backlight: {}"),
+    rule!(
+        &["brightness", "keyboard"],
+        &[Arg::OneOf(&["up", "down", "off"])],
+        1,
+        Apply,
+        UP_DOWN,
+        "Keyboard backlight: {}"
+    ),
     rule!(
         &["audio", "output", "volume"],
         &[Arg::OneOf(&["raise", "lower", "mute-toggle"])],
@@ -257,7 +301,14 @@ pub static RULES: &[Rule] = &[
     rule!(&["toggle", "touchpad"], &[SWITCH], 0, Confirm, ON_OFF, "Touchpad: {}"),
     rule!(&["toggle", "touchscreen"], &[SWITCH], 0, Confirm, ON_OFF, "Touchscreen: {}"),
     // These can drop the connection the user is on.
-    rule!(&["network", "band"], &[Arg::OneOf(&["auto", "2.4", "5", "6"])], 1, Confirm, Revert::ProbeSelf, "Wi-Fi band: {}"),
+    rule!(
+        &["network", "band"],
+        &[Arg::OneOf(&["auto", "2.4", "5", "6"])],
+        1,
+        Confirm,
+        Revert::ProbeSelf,
+        "Wi-Fi band: {}"
+    ),
     rule!(&["dns"], &[Arg::OneOf(&["Cloudflare", "Google", "DHCP"])], 1, Confirm, Revert::ProbeSelf, "DNS: {}"),
     rule!(
         &["powerprofiles", "set"],

@@ -20,11 +20,20 @@ pub enum File {
 }
 
 pub enum Kind {
-    Int { min: i64, max: i64, step: i64 },
+    Int {
+        min: i64,
+        max: i64,
+        step: i64,
+    },
     /// `unit` is what 100% means for a setting on a fixed scale, such as
     /// pointer speed from -1 to 1. Without it a percentage is taken of the
     /// value the setting has now.
-    Float { min: f64, max: f64, step: f64, unit: Option<f64> },
+    Float {
+        min: f64,
+        max: f64,
+        step: f64,
+        unit: Option<f64>,
+    },
     Bool,
     /// Words the user can pick from, each with the value it is stored as.
     Choice(&'static [(&'static str, &'static str)]),
@@ -32,7 +41,10 @@ pub enum Kind {
     /// Keyboard layouts: `de` replaces, `+de` adds, `-de` removes.
     Layouts,
     /// A length of time such as `90s`, `10m` or `1h`.
-    Seconds { min: i64, max: i64 },
+    Seconds {
+        min: i64,
+        max: i64,
+    },
     /// `40%`, or `up 10%` and `down 10%`.
     Percent,
 }
@@ -150,8 +162,18 @@ pub static SETTINGS: &[Setting] = &[
         Kind::Bool,
         hypr(Input, "input:touchpad:middle_button_emulation")
     ),
-    setting!("input.touchpad.drag_3fg", "Three-finger drag", Kind::Choice(FINGERS), hypr(Input, "input:touchpad:drag_3fg")),
-    setting!("gesture.workspace_swipe", "Swipe between workspaces", Kind::Choice(&[("off", ""), ("3", "3"), ("4", "4")]), Store::Gesture),
+    setting!(
+        "input.touchpad.drag_3fg",
+        "Three-finger drag",
+        Kind::Choice(FINGERS),
+        hypr(Input, "input:touchpad:drag_3fg")
+    ),
+    setting!(
+        "gesture.workspace_swipe",
+        "Swipe between workspaces",
+        Kind::Choice(&[("off", ""), ("3", "3"), ("4", "4")]),
+        Store::Gesture
+    ),
     // Keyboard
     setting!("input.repeat_rate", "Key repeat rate", int(1, 100, 5), hypr(Input, "input:repeat_rate")),
     setting!("input.repeat_delay", "Key repeat delay", int(100, 2000, 50), hypr(Input, "input:repeat_delay")),
@@ -190,7 +212,13 @@ pub static SETTINGS: &[Setting] = &[
     setting!(
         "keyboard.compose",
         "Compose key",
-        Kind::Choice(&[("default", ""), ("ralt", "compose:ralt"), ("rsuper", "compose:rwin"), ("rctrl", "compose:rctrl"), ("menu", "compose:menu")]),
+        Kind::Choice(&[
+            ("default", ""),
+            ("ralt", "compose:ralt"),
+            ("rsuper", "compose:rwin"),
+            ("rctrl", "compose:rctrl"),
+            ("menu", "compose:menu")
+        ]),
         Store::Xkb
     ),
     setting!(
@@ -209,8 +237,18 @@ pub static SETTINGS: &[Setting] = &[
     setting!("general.gaps_in", "Gaps between windows", int(0, 50, 2), hypr(Look, "general:gaps_in")),
     setting!("general.gaps_out", "Gaps at the screen edge", int(0, 100, 5), hypr(Look, "general:gaps_out")),
     setting!("general.border_size", "Window border width", int(0, 20, 1), hypr(Look, "general:border_size")),
-    setting!("general.col.active_border", "Border of the active window", Kind::Color, hypr(Look, "general:col.active_border")),
-    setting!("general.col.inactive_border", "Border of other windows", Kind::Color, hypr(Look, "general:col.inactive_border")),
+    setting!(
+        "general.col.active_border",
+        "Border of the active window",
+        Kind::Color,
+        hypr(Look, "general:col.active_border")
+    ),
+    setting!(
+        "general.col.inactive_border",
+        "Border of other windows",
+        Kind::Color,
+        hypr(Look, "general:col.inactive_border")
+    ),
     setting!("general.resize_on_border", "Resize by dragging borders", Kind::Bool, hypr(Look, "general:resize_on_border")),
     setting!("general.snap.enabled", "Snapping for floating windows", Kind::Bool, hypr(Look, "general:snap:enabled")),
     setting!("general.allow_tearing", "Screen tearing", Kind::Bool, hypr(Look, "general:allow_tearing")),
@@ -228,13 +266,23 @@ pub static SETTINGS: &[Setting] = &[
         hypr(Look, "decoration:inactive_opacity")
     ),
     setting!("decoration.dim_inactive", "Dimming of other windows", Kind::Bool, hypr(Look, "decoration:dim_inactive")),
-    setting!("decoration.dim_strength", "Dimming strength", float(0.0, 1.0, 0.1, Some(1.0)), hypr(Look, "decoration:dim_strength")),
+    setting!(
+        "decoration.dim_strength",
+        "Dimming strength",
+        float(0.0, 1.0, 0.1, Some(1.0)),
+        hypr(Look, "decoration:dim_strength")
+    ),
     setting!("decoration.blur.enabled", "Blur behind windows", Kind::Bool, hypr(Look, "decoration:blur:enabled")),
     setting!("decoration.blur.size", "Blur size", int(1, 20, 2), hypr(Look, "decoration:blur:size")),
     setting!("decoration.blur.passes", "Blur passes", int(1, 4, 1), hypr(Look, "decoration:blur:passes")),
     setting!("decoration.shadow.enabled", "Window shadows", Kind::Bool, hypr(Look, "decoration:shadow:enabled")),
     setting!("decoration.shadow.range", "Shadow size", int(0, 50, 4), hypr(Look, "decoration:shadow:range")),
-    setting!("scrolling.column_width", "Column width in the scrolling layout", float(0.1, 1.0, 0.1, Some(1.0)), hypr(Look, "scrolling:column_width")),
+    setting!(
+        "scrolling.column_width",
+        "Column width in the scrolling layout",
+        float(0.1, 1.0, 0.1, Some(1.0)),
+        hypr(Look, "scrolling:column_width")
+    ),
     setting!(
         "dwindle.force_split",
         "Side new windows open on",
@@ -256,10 +304,25 @@ pub static SETTINGS: &[Setting] = &[
         Kind::Choice(&[("off", "0"), ("on", "1"), ("fullscreen", "2")]),
         hypr(Look, "misc:vrr")
     ),
-    setting!("xwayland.force_zero_scaling", "Unscaled XWayland apps", Kind::Bool, hypr(Look, "xwayland:force_zero_scaling")),
+    setting!(
+        "xwayland.force_zero_scaling",
+        "Unscaled XWayland apps",
+        Kind::Bool,
+        hypr(Look, "xwayland:force_zero_scaling")
+    ),
     // Pointer
-    setting!("cursor.inactive_timeout", "Seconds before an idle pointer hides", float(0.0, 20.0, 1.0, None), hypr(Look, "cursor:inactive_timeout")),
-    setting!("cursor.hide_on_key_press", "Pointer hidden while typing", Kind::Bool, hypr(Look, "cursor:hide_on_key_press")),
+    setting!(
+        "cursor.inactive_timeout",
+        "Seconds before an idle pointer hides",
+        float(0.0, 20.0, 1.0, None),
+        hypr(Look, "cursor:inactive_timeout")
+    ),
+    setting!(
+        "cursor.hide_on_key_press",
+        "Pointer hidden while typing",
+        Kind::Bool,
+        hypr(Look, "cursor:hide_on_key_press")
+    ),
     setting!("cursor.no_warps", "Pointer stays put on focus changes", Kind::Bool, hypr(Look, "cursor:no_warps")),
     setting!("cursor.zoom_factor", "Screen zoom", float(1.0, 10.0, 0.5, None), hypr(Look, "cursor:zoom_factor")),
     // Shell
@@ -271,7 +334,12 @@ pub static SETTINGS: &[Setting] = &[
         Store::Shell(&["idle", "screensaver"])
     ),
     setting!("clock.hours", "Clock", Kind::Choice(&[("12", "12"), ("24", "24")]), Store::Clock(Clock::Hours)),
-    setting!("clock.seconds", "Seconds on the clock", Kind::Choice(&[("on", "on"), ("off", "off")]), Store::Clock(Clock::Seconds)),
+    setting!(
+        "clock.seconds",
+        "Seconds on the clock",
+        Kind::Choice(&[("on", "on"), ("off", "off")]),
+        Store::Clock(Clock::Seconds)
+    ),
     setting!(
         "clock.style",
         "Clock shows",
@@ -360,8 +428,7 @@ pub const LAYOUTS: &[(&str, &str, &str)] = &[
 /// first layout, so one of these alone would break every `SUPER + letter`.
 /// The list is Omarchy's own.
 const NOT_LATIN: &[&str] = &[
-    "af", "am", "ara", "bd", "bg", "by", "et", "ge", "gr", "il", "in", "iq", "ir", "kg", "kh", "kz", "la", "lk", "mk", "mm", "mn", "mv", "np",
-    "rs", "ru", "sy", "th", "tj", "ua",
+    "af", "am", "ara", "bd", "bg", "by", "et", "ge", "gr", "il", "in", "iq", "ir", "kg", "kh", "kz", "la", "lk", "mk", "mm", "mn", "mv", "np", "rs", "ru", "sy", "th", "tj", "ua",
 ];
 
 const OPTIONS_MARK: &str = "-- makase:set:input.kb_options";
@@ -383,9 +450,16 @@ pub struct LineEdit {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
     Lines(Vec<LineEdit>),
-    Json { path: PathBuf, keys: Vec<String>, value: serde_json::Value },
+    Json {
+        path: PathBuf,
+        keys: Vec<String>,
+        value: serde_json::Value,
+    },
     /// `omarchy` commands to run in order, and the ones that put things back.
-    Run { run: Vec<Vec<String>>, undo: Vec<Vec<String>> },
+    Run {
+        run: Vec<Vec<String>>,
+        undo: Vec<Vec<String>>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -400,7 +474,11 @@ pub fn number(value: f64) -> String {
     let rounded = (value * 100.0).round() / 100.0;
     let text = format!("{rounded:.2}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.to_string() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.to_string()
+    }
 }
 
 enum Amount {
@@ -413,7 +491,10 @@ enum Wanted {
     Exact(f64),
     /// `80%` of a fixed scale, as in an opacity of 80%.
     Share(f64),
-    Move { up: bool, amount: Amount },
+    Move {
+        up: bool,
+        amount: Amount,
+    },
 }
 
 fn wanted(to: &str) -> Result<Wanted, String> {
@@ -499,7 +580,11 @@ fn target(name: &str, r: &Range, to: &str, now: &dyn Fn() -> Option<f64>) -> Res
                     None if old == 0.0 => return Err(format!("{name} is 0 now, so a percentage of it is nothing. Give an exact number")),
                     None => {
                         let by = old.abs() * p / 100.0;
-                        if r.whole { by.max(1.0) } else { by }
+                        if r.whole {
+                            by.max(1.0)
+                        } else {
+                            by
+                        }
                     }
                 },
             };
@@ -554,7 +639,11 @@ fn percent(text: &str) -> Option<i64> {
 pub fn check(setting: &Setting, to: &str) -> Result<(), String> {
     let lines = matches!(setting.store, Store::Hypr { .. });
     if to == "reset" {
-        return if lines { Ok(()) } else { Err(format!("{} has no reset. Give it a value", setting.name)) };
+        return if lines {
+            Ok(())
+        } else {
+            Err(format!("{} has no reset. Give it a value", setting.name))
+        };
     }
     let bad = || format!("`{to}` is not a value for {}", setting.name);
     match &setting.kind {
@@ -586,7 +675,10 @@ pub fn check(setting: &Setting, to: &str) -> Result<(), String> {
 fn hypr_value(sys: &dyn System, option: &str) -> Option<serde_json::Value> {
     let out = sys.run("hyprctl", &words(&["getoption", option, "-j"])).ok().filter(|o| o.ok)?;
     let json: serde_json::Value = serde_json::from_str(&out.stdout).ok()?;
-    json.as_object()?.iter().find(|(name, _)| !matches!(name.as_str(), "option" | "set")).map(|(_, value)| value.clone())
+    json.as_object()?
+        .iter()
+        .find(|(name, _)| !matches!(name.as_str(), "option" | "set"))
+        .map(|(_, value)| value.clone())
 }
 
 fn hypr_number(sys: &dyn System, option: &str) -> Option<f64> {
@@ -652,7 +744,11 @@ fn lines(path: PathBuf, marker: String, line: Option<String>) -> Edit {
 }
 
 fn word_for<'a>(choices: &'a [(&'a str, &'a str)], to: &str) -> Result<&'a str, String> {
-    choices.iter().find(|(word, _)| *word == to).map(|(_, stored)| *stored).ok_or(format!("`{to}` is not one of the choices"))
+    choices
+        .iter()
+        .find(|(word, _)| *word == to)
+        .map(|(_, stored)| *stored)
+        .ok_or(format!("`{to}` is not one of the choices"))
 }
 
 fn options_now(sys: &dyn System, path: &std::path::Path) -> Result<Vec<String>, String> {
@@ -994,7 +1090,10 @@ mod tests {
     #[test]
     fn pointer_speed_up_by_half_is_half_the_scale() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 0.000000, "set": true}"#);
+        sys.reply(
+            "hyprctl getoption input:sensitivity -j",
+            r#"{"option": "input:sensitivity", "float": 0.000000, "set": true}"#,
+        );
         let c = change("input.sensitivity", "up 50%", &sys, &paths).unwrap();
         assert_eq!(c.summary, "Pointer speed: 0 to 0.5");
         assert_eq!(line_of(&c), "hl.config({ input = { sensitivity = 0.5 } }) -- makase:set:input.sensitivity");
@@ -1003,7 +1102,10 @@ mod tests {
         sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 0.8, "set": true}"#);
         assert_eq!(change("input.sensitivity", "up 50%", &sys, &paths).unwrap().summary, "Pointer speed: 0.8 to 1");
         // A bare percentage is that share of the scale, with nothing to read.
-        assert_eq!(change("decoration.active_opacity", "80%", &sys, &paths).unwrap().summary, "Opacity of the active window: 0.8");
+        assert_eq!(
+            change("decoration.active_opacity", "80%", &sys, &paths).unwrap().summary,
+            "Opacity of the active window: 0.8"
+        );
         assert!(change("decoration.active_opacity", "140%", &sys, &paths).is_err());
         assert!(change("general.gaps_in", "50%", &sys, &paths).unwrap_err().contains("not a percentage"));
         sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 1.0, "set": true}"#);
@@ -1049,11 +1151,18 @@ mod tests {
         assert_eq!(c.summary, "Tap to click: off");
         assert!(line_of(&c).starts_with("hl.config({ input = { touchpad = { tap_to_click = false } } })"));
         sys.reply("hyprctl getoption input:touchpad:natural_scroll -j", r#"{"option": "x", "int": 0, "set": false}"#);
-        assert_eq!(change("input.touchpad.natural_scroll", "toggle", &sys, &paths).unwrap().summary, "Natural scrolling on the touchpad: on");
+        assert_eq!(
+            change("input.touchpad.natural_scroll", "toggle", &sys, &paths).unwrap().summary,
+            "Natural scrolling on the touchpad: on"
+        );
         assert!(line_of(&change("input.accel_profile", "flat", &sys, &paths).unwrap()).contains("accel_profile = \"flat\""));
         assert!(line_of(&change("input.follow_mouse", "off", &sys, &paths).unwrap()).contains("follow_mouse = 0"));
         let c = change("general.col.active_border", "red", &sys, &paths).unwrap();
-        assert!(line_of(&c).starts_with("hl.config({ general = { col = { active_border = \"rgb(ff0000)\" } } })"), "{}", line_of(&c));
+        assert!(
+            line_of(&c).starts_with("hl.config({ general = { col = { active_border = \"rgb(ff0000)\" } } })"),
+            "{}",
+            line_of(&c)
+        );
         assert!(line_of(&change("general.col.active_border", "#A1B2C3", &sys, &paths).unwrap()).contains("rgb(a1b2c3)"));
         assert!(change("general.col.active_border", "#12345", &sys, &paths).is_err());
         assert!(change("general.col.active_border", "reddish", &sys, &paths).is_err());
@@ -1064,7 +1173,11 @@ mod tests {
     fn reset_takes_out_only_a_line_makase_wrote() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         assert!(change("decoration.rounding", "reset", &sys, &paths).unwrap_err().contains("nothing to reset"));
-        std::fs::write(paths.hypr_dir.join("looknfeel.lua"), "hl.config({ decoration = { rounding = 8 } }) -- makase:set:decoration.rounding\n").unwrap();
+        std::fs::write(
+            paths.hypr_dir.join("looknfeel.lua"),
+            "hl.config({ decoration = { rounding = 8 } }) -- makase:set:decoration.rounding\n",
+        )
+        .unwrap();
         let c = change("decoration.rounding", "reset", &sys, &paths).unwrap();
         assert_eq!(c.edit, lines(paths.hypr_dir.join("looknfeel.lua"), "-- makase:set:decoration.rounding".into(), None));
         assert!(change("idle.lock", "reset", &sys, &paths).is_err());
@@ -1073,7 +1186,10 @@ mod tests {
     #[test]
     fn caps_lock_swaps_within_its_own_group_of_options() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("hyprctl getoption input:kb_options -j", r#"{"option": "input:kb_options", "str": "omarchy:shift_caps_compose,grp:alts_toggle", "set": true}"#);
+        sys.reply(
+            "hyprctl getoption input:kb_options -j",
+            r#"{"option": "input:kb_options", "str": "omarchy:shift_caps_compose,grp:alts_toggle", "set": true}"#,
+        );
         let c = change("keyboard.caps_lock", "escape", &sys, &paths).unwrap();
         assert_eq!(c.summary, "Caps Lock: escape");
         assert_eq!(
@@ -1095,11 +1211,17 @@ mod tests {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("hyprctl getoption input:kb_layout -j", r#"{"option": "input:kb_layout", "str": "us", "set": true}"#);
         sys.reply("hyprctl getoption input:kb_variant -j", r#"{"option": "input:kb_variant", "str": "", "set": true}"#);
-        sys.reply("hyprctl getoption input:kb_options -j", r#"{"option": "input:kb_options", "str": "omarchy:shift_caps_compose", "set": true}"#);
+        sys.reply(
+            "hyprctl getoption input:kb_options -j",
+            r#"{"option": "input:kb_options", "str": "omarchy:shift_caps_compose", "set": true}"#,
+        );
         let c = change("input.kb_layout", "+de", &sys, &paths).unwrap();
         assert_eq!(c.summary, "Keyboard layout: us, de. Both Alt keys together switch layout");
         let Edit::Lines(edits) = &c.edit else { panic!() };
-        assert_eq!(edits[0].line.as_deref().unwrap(), "hl.config({ input = { kb_layout = \"us,de\", kb_variant = \",\" } }) -- makase:set:input.kb_layout");
+        assert_eq!(
+            edits[0].line.as_deref().unwrap(),
+            "hl.config({ input = { kb_layout = \"us,de\", kb_variant = \",\" } }) -- makase:set:input.kb_layout"
+        );
         assert!(edits[1].line.as_deref().unwrap().contains("omarchy:shift_caps_compose,grp:alts_toggle"));
 
         let c = change("input.kb_layout", "dvorak", &sys, &paths).unwrap();

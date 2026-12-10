@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --locked
+      - name: Every test row is something Makase may do
+        run: |
+          cargo build --locked
+          for file in train/testset*.jsonl train/names-*.jsonl; do
+            ./target/debug/makase check "$file"
+          done
+      - name: Python and Rust agree on the prompt, the hints and the wire format
+        run: |
+          python3 train/prompt.py
+          python3 train/hints.py
+          python3 train/wire.py
+      - name: Plugin files are consistent
+        run: python3 tools/check-plugin.py
+      - name: Shell scripts
+        run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh
+
+  build:
+    name: Release build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            vendor/llama.cpp
+          key: build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'llama.commit', 'build.rs') }}
+      - name: Build with the model runtime linked in
+        run: tools/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: makase-x86_64-linux
+          path: dist/makase-x86_64-linux*
+          retention-days: 14

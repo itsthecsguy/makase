@@ -329,7 +329,10 @@ mod tests {
     fn optional_values_are_optional() {
         let g = build(&lists(), &|_| true, &Hints::default());
         assert!(g.contains(r#""\"toggle\",\"animations\"" ( "," ( "\"toggle\"" | "\"on\"" | "\"off\"" ) )?"#));
-        assert!(g.contains("\"\\\"reminder\\\"\" \",\" int |") || g.contains("\"\\\"reminder\\\"\" \",\" int )"), "a reminder with no words to copy has no message");
+        assert!(
+            g.contains("\"\\\"reminder\\\"\" \",\" int |") || g.contains("\"\\\"reminder\\\"\" \",\" int )"),
+            "a reminder with no words to copy has no message"
+        );
         assert!(!g.contains("msg"));
     }
 
@@ -339,8 +342,16 @@ mod tests {
         assert!(g.contains(r#""\"reminder\"" "," int ( "," "\"" msg "\"" )?"#));
         assert!(g.contains("msg ::= ms0 | ms1 | ms2 | ms3 | ms4 | ms5 | ms6 | ms7\n"));
         // The quote in front of `call` and the quote and full stop after `mom` may be dropped at the ends of a run.
-        assert!(g.contains("ms6 ::= \"call\" mt7 | \"call\"\n"), "{}", g.lines().find(|l| l.starts_with("ms6")).unwrap_or(""));
-        assert!(g.contains("mt6 ::= \" \\\\\\\"call\" mt7 | \" \\\\\\\"call\"\n"), "{}", g.lines().find(|l| l.starts_with("mt6")).unwrap_or(""));
+        assert!(
+            g.contains("ms6 ::= \"call\" mt7 | \"call\"\n"),
+            "{}",
+            g.lines().find(|l| l.starts_with("ms6")).unwrap_or("")
+        );
+        assert!(
+            g.contains("mt6 ::= \" \\\\\\\"call\" mt7 | \" \\\\\\\"call\"\n"),
+            "{}",
+            g.lines().find(|l| l.starts_with("mt6")).unwrap_or("")
+        );
         assert!(g.contains("mt7 ::= \" mom\"\n"), "{}", g.lines().find(|l| l.starts_with("mt7")).unwrap_or(""));
         assert!(g.contains(&format!("ask ::= {} ( \"What would you like to change?\" |", lit("{\"ask\":\""))));
     }

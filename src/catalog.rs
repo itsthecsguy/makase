@@ -81,7 +81,7 @@ impl Catalog {
                 if route_words.is_empty() || route_words.len() > argv.len() {
                     continue;
                 }
-                if route_words.iter().zip(argv).all(|(r, a)| r == a) && best.map_or(true, |(_, n)| route_words.len() > n) {
+                if route_words.iter().zip(argv).all(|(r, a)| r == a) && best.is_none_or(|(_, n)| route_words.len() > n) {
                     best = Some((cmd, route_words.len()));
                 }
             }
