@@ -62,7 +62,11 @@ mod llama {
         } else {
             // The C++ runtime goes in statically, so the binary needs nothing
             // beyond glibc at run time.
-            let out = Command::new("c++").arg("-print-file-name=libstdc++.a").output().expect("c++ not found");
+            let target_env = std::env::var("TARGET").unwrap_or_default().replace('-', "_");
+            let cxx = std::env::var(format!("CXX_{target_env}"))
+                .or_else(|_| std::env::var("CXX"))
+                .unwrap_or_else(|_| "c++".into());
+            let out = Command::new(&cxx).arg("-print-file-name=libstdc++.a").output().expect("c++ not found");
             let archive = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim().to_string());
             match archive.parent().filter(|_| archive.is_absolute()) {
                 Some(dir) => {

@@ -123,7 +123,7 @@ Item {
     if (root.phase === "busy" || root.phase === "setup") return
     if (root.phase === "proposal" && root.planId) {
       root.run(["apply", root.planId], strings.t("applying"))
-    } else if (text.toLowerCase() === "undo") {
+    } else if (/^(undo|revert)(\s+(that|it|change|last(\s+change)?|the\s+last\s+change))?[.!?]*$/i.test(text)) {
       root.run(["undo"], strings.t("thinking"))
     } else if (text) {
       root.pending = text

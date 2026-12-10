@@ -103,10 +103,32 @@ fn grammar_for(lists: &Lists, catalog: &Catalog, hints: &Hints) -> String {
     grammar::build(lists, &|prefix| catalog.supports(prefix), hints)
 }
 
+fn is_undo_request(request: &str) -> bool {
+    let normalized = request.trim().trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
+    matches!(
+        normalized.as_str(),
+        "undo"
+            | "undo last"
+            | "undo that"
+            | "undo it"
+            | "undo change"
+            | "undo last change"
+            | "undo the last change"
+            | "revert"
+            | "revert last"
+            | "revert that"
+            | "revert last change"
+            | "revert the last change"
+    )
+}
+
 fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     let request = prompt::request(request);
     if request.is_empty() {
         return Err("type what you want changed".into());
+    }
+    if is_undo_request(&request) {
+        return undo(sys);
     }
     let paths = Paths::from_env()?;
     if setup::model_needed() {
@@ -432,4 +454,19 @@ fn doctor(sys: &dyn System) -> i32 {
         line(false, "this build has no model in it. Rebuild with --features llama".into());
     }
     i32::from(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_natural_undo_phrases() {
+        for yes in ["undo", "Undo last", "undo that!", "undo the last change.", "revert", "revert last"] {
+            assert!(is_undo_request(yes), "{yes}");
+        }
+        for no in ["undo border", "switch to nord", "reset theme colors"] {
+            assert!(!is_undo_request(no), "{no}");
+        }
+    }
 }
