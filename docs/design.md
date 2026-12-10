@@ -19,7 +19,7 @@ A small model runs on your CPU, inside the `makase` binary. Your requests never 
 
 ## Status
 
-Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove.
+Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The update to 0.3.0 ran on the same laptop.
 
 | Part | State |
 |---|---|
@@ -178,7 +178,7 @@ The hand tests are not clean. Their misses shaped the training data over several
 
 The unseen-names tests are requests built on Debian package names that no training request contains. They check that the model can copy a name it has never seen. The old model's misses there were all the choice between a desktop app and a terminal program, which nobody can settle from the name alone. The new training data settles it by rule: a program is a desktop app unless the request says terminal, and the program's desktop entry overrides that on the user's machine.
 
-On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 78 ms and writes its reply in about 62 ms. The 343 MB model takes about 228 ms and 152 ms there.
+On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 78 ms and writes its reply in about 62 ms. The 343 MB model takes about 228 ms and 152 ms there. On the i7-1185G7 laptop a whole `makase ask` still takes about 0.7 seconds, because the model was never most of it. See the laptop notes below.
 
 The weights come under the LFM Open License v1.0, which licenses commercial use only below 10 million US dollars of yearly revenue. The 343 MB model was Apache 2.0. `hf/stage` holds both license texts.
 
@@ -288,12 +288,18 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - `makase setup --remove` and `omarchy plugin remove` leave nothing behind. Compared with before the install, the only differences after a reinstall are one binding line and the plugin's entry in `shell.json`.
 - Omarchy 4.5 has no `Color.warning`. The text box falls back to the accent color there.
 - The running shell keeps the old QML after `omarchy plugin update` until `omarchy restart shell`.
+- The update from 0.2.1 to 0.3.0 with `omarchy plugin update --yes`, from a local copy of the plugin repository whose default branch was the release candidate. The old 343 MB model answered two requests right after the update. The first took 3.9 seconds, because the old file had no stamp yet and was hashed once, and the second took 1 second. The service then fetched the new model, resumed a download that a reload had cut off, and left no partial file.
+- After that update the state directory was 0700 and the undo history 0600, and the 9 requests that 0.2 had stored in the history were gone.
+- With the new text box loaded, the process list showed `makase ask` and no request text. Before the shell restart, the old text box still passed the request as an argument, and the new binary answered it.
+- Plan, apply and a typed "undo that" through the text box. Enter followed by Escape with no gap still applied the change.
+- The release notice. With a test tag above the running version, a request started the look and one desktop notification named the release and the update command.
+- With the 153 MB model, six requests took 676 to 911 ms each, and 1.3 seconds for a keybinding. The prompt took 26 to 41 ms with the cached prefix and the reply 47 to 182 ms. The rest of each run is starting the process, loading the model, and three `omarchy` calls for the command, theme and font lists.
 
 ## Not checked yet
 
 1. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
 2. `install.sh`, the source build path, on a real desktop.
-3. Closing the box while a change is being applied. On the laptop, 0.2.0 lost the change when Escape followed Enter with no gap, because Omarchy unloads the box on close and kills what it started. From 0.2.1, apply and undo work in a second process with its own session. On a Linux box with a stand-in `omarchy` that takes three seconds, the change finished after the started process got SIGKILL, and the command it ran kept its default signal handling.
+3. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
 4. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
 5. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 6. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.

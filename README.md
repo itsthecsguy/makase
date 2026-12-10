@@ -117,10 +117,10 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.3.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop.
+Version 0.3.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did the update from 0.2.1 to 0.3.0.
 
 - The model scores 99.3% on 140 held-out requests written by hand, and 100% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
-- On the test machine, an Intel Core Ultra 5 250K Plus, the model reads the prompt and writes its reply in about 140 ms. The 343 MB model of 0.2 took about 380 ms there, and about 0.75 seconds from Enter to plan on a 2021 laptop with an i7-1185G7, model load included.
+- A request takes about 0.7 seconds from Enter to plan on a 2021 laptop with an i7-1185G7, much the same as with the larger model of 0.2. The model's share of that is now about 100 ms. The rest is starting up and asking Omarchy for its command, theme and font lists, which happens on every request.
 - The model's most common miss is binding a key to something it has never heard of. A site it does not know comes back as an app. A program it does not know is taken for a window app unless you say terminal, and Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 
 If something fails, run `makase doctor` and open an issue with its output.
