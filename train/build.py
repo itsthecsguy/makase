@@ -9,6 +9,7 @@ a handoff.
 
 import collections
 import json
+import os
 import pathlib
 import random
 import re
@@ -230,7 +231,8 @@ def tidy(request, rng):
 
 
 def main():
-    rng = random.Random(11)
+    # union.py builds again with other seeds. 11 is the build every model started from.
+    rng = random.Random(int(os.environ.get("BUILD_SEED", 11)))
     items = {item["key"]: item for item in spec.items()}
     rows = [json.loads(line) for line in (DATA / "verified.jsonl").read_text().splitlines()]
     kept = [r for r in rows if r["ok"] and r["key"] in items]

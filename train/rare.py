@@ -1,15 +1,15 @@
 """rare.py: copies training rows that carry an app or file name, with the name
 swapped for a rare one, so the model practises copying names that the cut
 vocabulary splits into small pieces. Frames come from the training data.
-Names used by the names-*.jsonl stress test are kept out."""
+Names used by the names-*.jsonl and reminders.jsonl tests are kept out."""
 import json, os, random, re, sys
 import hints, prompt
 D = os.path.dirname(os.path.abspath(__file__)) + "/"
-rng = random.Random(11)
+rng = random.Random(int(os.environ.get("BUILD_SEED", 11)))
 # Keybindings keep the two-to-one split of apps to terminal programs that the training data has.
 CAPS = {"bind.launch": 800, "bind.tui": 400}
 held = set()
-for f in ["names-a.jsonl", "names-b.jsonl", "names-c.jsonl"] + [f"testset{n}.jsonl" for n in ("", 2, 3, 4, 5)]:
+for f in ["names-a.jsonl", "names-b.jsonl", "names-c.jsonl", "names-d.jsonl", "reminders.jsonl"] + [f"testset{n}.jsonl" for n in ("", 2, 3, 4, 5)]:
     for line in open(D + f):
         held.update(re.findall(r"[a-z0-9]+", json.loads(line)["request"].lower()))
 skip = ("lib", "python", "ruby", "node", "golang", "fonts", "php", "perl", "linux", "gir1", "texlive", "language", "firmware")

@@ -1,10 +1,10 @@
-"""Fine-tunes a Qwen3.5 text model on request -> action pairs.
+"""Fine-tunes a small text model on request -> action pairs.
 
 Loss is taken on the answer only. The prompt is tokenized in the same three
 pieces the binary uses, see prompt.encode.
 
-    python finetune.py --base models/Qwen3.5-2B --data data/train.jsonl \
-        --val data/val.jsonl --out runs/2B
+    python finetune.py --base models/LFM2.5-230M-Base --data data/union.jsonl \
+        --val data/val.jsonl --out runs/seed-7 --epochs 1 --lr 3e-5 --seed 7
 
 Each data line: {"themes": [...], "fonts": [...], "request": "...", "answer": "..."}
 """
