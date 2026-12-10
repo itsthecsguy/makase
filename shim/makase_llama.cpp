@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 extern "C" {
@@ -207,8 +208,10 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             return -1;
         }
         if (state_path != nullptr && state_path[0] != '\0') {
-            // Written beside the target and renamed, so a crash never leaves half a file.
-            const std::string tmp = std::string(state_path) + ".tmp";
+            // Written beside the target and renamed, so a crash never leaves half a
+            // file. The name is this process's own: the service at login and a
+            // request can both get here at once.
+            const std::string tmp = std::string(state_path) + "." + std::to_string((long) getpid()) + ".tmp";
             if (llama_state_save_file(m->ctx, tmp.c_str(), head.data(), head.size())) {
                 rename(tmp.c_str(), state_path);
             } else {

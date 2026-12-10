@@ -27,10 +27,24 @@ cd "$(dirname "$0")/.."
 SOURCE_REPO="itsthecsguy/makase"
 PLUGIN_REPO="itsthecsguy/omarchy-makase"
 
+# The running shell keeps every QML file it has loaded, by address, until it
+# restarts. After `omarchy plugin update` it reads the manifest again, but a
+# file at an address it already knows comes from memory, so an updated
+# Makase.qml would not show until `omarchy restart shell`. Each QML file is
+# therefore published under a name that carries a hash of its contents, and
+# the manifest points at that name. A changed file is a new address, and the
+# shell loads it at once.
 assemble() { # <binary> <dir>
-  local binary="$1" dir="$2"
+  local binary="$1" dir="$2" name tag
   mkdir -p "$dir/bin" "$dir/i18n"
-  cp plugin/manifest.json plugin/Makase.qml plugin/Service.qml plugin/README.md "$dir/"
+  cp plugin/manifest.json plugin/README.md "$dir/"
+  for name in Makase Service; do
+    tag="$(shasum -a 256 "plugin/$name.qml" | cut -c1-8)"
+    cp "plugin/$name.qml" "$dir/${name}_$tag.qml"
+    sed "s/\"$name\.qml\"/\"${name}_$tag.qml\"/" "$dir/manifest.json" > "$dir/manifest.json.new"
+    mv "$dir/manifest.json.new" "$dir/manifest.json"
+    grep -q "\"${name}_$tag.qml\"" "$dir/manifest.json" || { echo "manifest.json does not name $name.qml" >&2; exit 1; }
+  done
   cp plugin/i18n/*.json "$dir/i18n/"
   cp LICENSE "$dir/LICENSE"
   if [ -f media/preview.png ]; then cp media/preview.png "$dir/preview.png"; fi

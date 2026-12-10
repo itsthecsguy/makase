@@ -3,7 +3,8 @@
 //! The model runs inside this process through llama.cpp, on the CPU. Nothing
 //! stays resident between requests: the model file sits in the page cache and
 //! the evaluated system prompt sits in a small state file, so a new request
-//! only has to read its own few words.
+//! only has to read its own few words. The background service fills both at
+//! login, and the text box reads the model back in as it opens.
 //!
 //! Built without the `llama` feature, `Model::open` returns an error and the
 //! rest of the binary works as before.
@@ -78,6 +79,24 @@ fn state_path(paths: &Paths, model: &std::path::Path) -> PathBuf {
         }
     }
     paths.state_dir.join(name)
+}
+
+/// Reads the model, and the saved prompt state beside it, so both are in
+/// memory by the time a request needs them. The text box starts this as it
+/// opens. After a long time unused, or right after login, the 153 MB would
+/// otherwise come off the disk while the user waits for a plan.
+pub fn page_in(paths: &Paths) {
+    use std::io::Read;
+    let Ok(model) = model_path() else { return };
+    let mut files = vec![model];
+    if let Ok(dir) = std::fs::read_dir(&paths.state_dir) {
+        files.extend(dir.flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|ext| ext == "state")));
+    }
+    let mut buffer = vec![0u8; 1 << 20];
+    for file in files {
+        let Ok(mut file) = std::fs::File::open(file) else { continue };
+        while file.read(&mut buffer).is_ok_and(|n| n > 0) {}
+    }
 }
 
 /// Physical cores, capped. Hyperthreads slow llama.cpp down.
@@ -159,6 +178,17 @@ impl Model {
 
     /// The model's raw reply to one request, and how long it took.
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
+        self.generate(lists, grammar, request, REPLY_TOKENS)
+    }
+
+    /// Reads the fixed part of the prompt and saves its state, so the first
+    /// real request does not pay for it. Running the model once also pulls
+    /// the whole model file into memory.
+    pub fn prime(&self, lists: &Lists) -> Result<(), String> {
+        self.generate(lists, "", "hello", 0).map(|_| ())
+    }
+
+    fn generate(&self, lists: &Lists, grammar: &str, request: &str, reply_tokens: i32) -> Result<(String, Timing), String> {
         let prefix = cstring(&crate::prompt::prefix(lists))?;
         let request = cstring(request)?;
         let suffix = cstring(crate::prompt::SUFFIX)?;
@@ -175,7 +205,7 @@ impl Model {
                 suffix.as_ptr(),
                 grammar.as_ptr(),
                 state.as_ptr(),
-                REPLY_TOKENS,
+                reply_tokens,
                 out.as_mut_ptr().cast(),
                 out.len(),
                 &mut timing,
@@ -219,6 +249,10 @@ impl Model {
     }
 
     pub fn reply(&self, _lists: &Lists, _grammar: &str, _request: &str) -> Result<(String, Timing), String> {
+        Err("this build of makase has no model in it".into())
+    }
+
+    pub fn prime(&self, _lists: &Lists) -> Result<(), String> {
         Err("this build of makase has no model in it".into())
     }
 }

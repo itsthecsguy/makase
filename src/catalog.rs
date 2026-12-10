@@ -35,14 +35,21 @@ impl Catalog {
         Ok(Catalog { commands: raw.commands })
     }
 
-    pub fn load(sys: &dyn System) -> Result<Self, String> {
+    /// What `omarchy commands --all --json` prints on this machine, right now.
+    pub fn ask(sys: &dyn System) -> Result<String, String> {
         let out = sys
             .run("omarchy", &words(&["commands", "--all", "--json"]))
             .map_err(|e| format!("could not run omarchy: {e}"))?;
         if !out.ok {
             return Err(format!("omarchy commands failed: {}", out.stderr.trim()));
         }
-        Self::from_json(&out.stdout)
+        Ok(out.stdout)
+    }
+
+    /// Omarchy's own answer, never a kept copy. Everything that runs a
+    /// command is checked against this one.
+    pub fn load(sys: &dyn System) -> Result<Self, String> {
+        Self::from_json(&Self::ask(sys)?)
     }
 
     pub fn len(&self) -> usize {

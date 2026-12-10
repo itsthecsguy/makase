@@ -59,8 +59,11 @@ echo '{}' > "$HOME/.config/omarchy/shell.json"
 printf 'SUPER + B  \xe2\x86\x92 Browser\tbrowser\t0\n' > "$work/keys"
 cat > "$work/fakebin/omarchy" << SH
 #!/usr/bin/env bash
+echo "\$*" >> "$work/calls"
 case "\$*" in
   "commands --all --json") cat "$work/src/tests/fixtures/commands-4.5.0.json" ;;
+  "theme list") printf 'Nord\nTokyo Night\n' ;;
+  "font list") printf 'Hack Nerd Font\n' ;;
   "menu keybindings --print") cat "$work/keys" ;;
   "version") echo 4.5.0 ;;
   "bar position") echo top ;;
@@ -70,6 +73,7 @@ SH
 for name in hyprctl omarchy-shell; do printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/$name"; done
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/notified"\n' "$work" > "$work/fakebin/notify-send"
 : > "$work/notified"
+: > "$work/calls"
 chmod +x "$work/fakebin"/*
 export PATH="$work/fakebin:$real_path"
 
@@ -120,6 +124,34 @@ check "the stamp names it" grep -q "$(sha_of "$model_b")" "$model.sha256"
 check "nothing half-written is left" no_leftovers
 check "requests are answered by the new model" answers
 check "the background service has nothing left to do" "$makase" setup --auto --json
+
+echo "What the background service leaves ready for the first request"
+timing() { { MAKASE_TIMING=1 "$makase" ask "move the bar to the bottom" > /dev/null; } 2>&1; }
+check "the lists from Omarchy are kept" test -s "$state/lists.json"
+check "and closed to others" test "$(mode "$state/lists.json")" = 600
+check "the fixed part of the prompt is saved" compgen -G "$state/prefix-*.state"
+first="$(timing)"
+check "the first request reads the kept lists" grep -q "lists .*(kept)" <<< "$first"
+check "and none of the fixed prompt again" bash -c "grep -q 'cached)' <<< '$first' && ! grep -q '(0 cached)' <<< '$first'"
+
+echo "Lists kept between requests"
+asked_omarchy() { grep -c "^commands --all --json" "$work/calls"; }
+before="$(asked_omarchy)"
+id="$(ask | plan_id)"
+check "a request does not ask Omarchy for its commands" test "$(asked_omarchy)" = "$before"
+"$makase" apply "$id" > /dev/null
+check "apply asks Omarchy itself, every time" test "$(asked_omarchy)" = "$((before + 1))"
+"$makase" undo > /dev/null
+before="$(asked_omarchy)"
+printf '#!/usr/bin/env bash\n' > "$work/fakebin/omarchy-new-thing"
+chmod +x "$work/fakebin/omarchy-new-thing"
+check "a new script beside omarchy makes the next request ask" grep -q "lists .*(asked Omarchy)" <<< "$(timing)"
+check "and the one after reads what that kept" grep -q "lists .*(kept)" <<< "$(timing)"
+check "Omarchy was asked once for it" test "$(asked_omarchy)" = "$((before + 1))"
+rm -f "$state/lists.json"
+check "the text box warms up as it opens" "$makase" warm
+check "which brings the lists back" test -s "$state/lists.json"
+check "and leaves nothing half-written" bash -c "! compgen -G '$state/*.part' > /dev/null"
 
 echo "What the update cleaned up"
 check "the undo history holds no request" bash -c "! grep -q '\"request\"' '$state/journal.jsonl'"

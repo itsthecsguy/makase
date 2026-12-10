@@ -71,6 +71,7 @@ Item {
     root.pending = ""
     input.text = ""
     root.opened = true
+    warm.running = true
     Qt.callLater(function() { input.forceActiveFocus() })
   }
 
@@ -229,6 +230,13 @@ Item {
       }
       Qt.callLater(root.afterExit)
     }
+  }
+
+  // Started as the box opens. While the request is typed, the binary reads
+  // the model back into memory and looks whether Omarchy's lists have changed.
+  Process {
+    id: warm
+    command: [root.binary, "warm"]
   }
 
   OverlayWindow {

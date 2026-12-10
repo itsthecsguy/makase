@@ -10,6 +10,7 @@ mod catalog;
 mod grammar;
 mod hints;
 mod journal;
+mod lists;
 mod model;
 mod plan;
 mod policy;
@@ -25,11 +26,13 @@ use action::Action;
 use catalog::Catalog;
 use grammar::Lists;
 use hints::Hints;
+use lists::Sources;
 use model::Model;
 use plan::Outcome;
 use serde_json::json;
 use setup::ModelState;
 use std::io::IsTerminal;
+use std::time::Instant;
 use system::{words, Paths, RealSystem, System};
 
 const USAGE: &str = "\
@@ -65,10 +68,18 @@ fn main() {
         Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
-        Some("setup") => setup::run(&args[1..], &sys),
+        Some("setup") => setup::run(&args[1..], &sys).map(|()| {
+            // The background service. Once setup is through, it gets the
+            // first request of this login ready.
+            if args.iter().any(|arg| arg == "--auto") {
+                let _ = prime(&sys);
+            }
+        }),
         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),
-        // Not in the usage text. These are for training and measuring the model.
+        // Not in the usage text. The text box runs this as it opens.
+        Some("warm") if args.len() == 1 => warm(&sys),
+        // Nor are these. They are for training and measuring the model.
         Some("grammar") => grammar_for_this_machine(&sys, args.get(1).map(String::as_str).unwrap_or("")),
         Some("eval") if args.len() == 2 => eval(&args[1]),
         Some("policy") => {
@@ -94,21 +105,6 @@ fn main() {
         }
         std::process::exit(1);
     }
-}
-
-/// One name per line, as `omarchy theme list` and `omarchy font list` print them.
-fn names(sys: &dyn System, list: &[&str]) -> Vec<String> {
-    match sys.run("omarchy", &words(list)) {
-        Ok(out) if out.ok => out.stdout.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn read_lists(sys: &dyn System) -> Lists {
-    prompt::clean(&Lists {
-        themes: names(sys, &["theme", "list"]),
-        fonts: names(sys, &["font", "list"]),
-    })
 }
 
 /// The grammar offers a command only if this Omarchy has it and Makase may run it.
@@ -163,19 +159,59 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
         ModelState::Current => {}
     }
     setup::check_for_updates_in_background(&paths);
-    let catalog = Catalog::load(sys)?;
-    let lists = read_lists(sys);
+    let started = Instant::now();
+    // Kept from an earlier request unless something on disk has changed.
+    // `apply_plan` asks Omarchy again before anything runs.
+    let lists::Read { catalog, lists, kept } = lists::read(sys, &paths, &Sources::from_env(&paths))?;
+    let listed = Instant::now();
     let model = Model::open(Some(&paths))?;
+    let loaded = Instant::now();
     let hints = Hints::from_request(request);
     let (reply, timing) = model.reply(&lists, &grammar_for(&lists, &catalog, &hints), request)?;
+    let replied = Instant::now();
+    let actions: Vec<Action> = wire::parse(&reply)?.into_iter().map(|action| hints.tidy(action)).collect();
+    let result = propose(&actions, &catalog, sys);
     if std::env::var_os("MAKASE_TIMING").is_some() {
+        let ms = |from: Instant, to: Instant| to.duration_since(from).as_secs_f64() * 1000.0;
         eprintln!(
             "prompt {} tokens ({} cached) in {:.0} ms, reply {} tokens in {:.0} ms",
             timing.prompt_tokens, timing.cached_tokens, timing.prompt_ms, timing.output_tokens, timing.decode_ms
         );
+        eprintln!(
+            "lists {:.0} ms ({}), model load {:.0} ms, model {:.0} ms, plan {:.0} ms",
+            ms(started, listed),
+            if kept { "kept" } else { "asked Omarchy" },
+            ms(listed, loaded),
+            ms(loaded, replied),
+            ms(replied, Instant::now())
+        );
     }
-    let actions: Vec<Action> = wire::parse(&reply)?.into_iter().map(|action| hints.tidy(action)).collect();
-    propose(&actions, &catalog, sys)
+    result
+}
+
+/// Gets the next request ready while it is being typed: the lists, if a
+/// file they come from has changed, and the model back into memory.
+fn warm(sys: &dyn System) -> Result<(), String> {
+    let paths = Paths::from_env()?;
+    let _ = lists::read(sys, &paths, &Sources::from_env(&paths));
+    // Works out which model this is once, if no request has yet.
+    if setup::model_state() != ModelState::Missing {
+        model::page_in(&paths);
+    }
+    Ok(())
+}
+
+/// What the background service adds at login and after an update: the lists
+/// straight from Omarchy, and one run of the model. That run reads the model
+/// file into memory and saves the state of the fixed part of the prompt, the
+/// two things that made the first request slower than the ones after it.
+fn prime(sys: &dyn System) -> Result<(), String> {
+    let paths = Paths::from_env()?;
+    let read = lists::refresh(sys, &paths, &Sources::from_env(&paths))?;
+    if setup::model_state() == ModelState::Missing {
+        return Ok(());
+    }
+    Model::open(Some(&paths))?.prime(&read.lists)
 }
 
 fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
@@ -189,9 +225,10 @@ fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
 
 /// Prints the grammar this machine would use for `request`.
 fn grammar_for_this_machine(sys: &dyn System, request: &str) -> Result<(), String> {
-    let lists = read_lists(sys);
+    let paths = Paths::from_env()?;
+    let read = lists::read(sys, &paths, &Sources::from_env(&paths))?;
     let hints = Hints::from_request(&prompt::request(request));
-    print!("{}", grammar_for(&lists, &Catalog::load(sys)?, &hints));
+    print!("{}", grammar_for(&read.lists, &read.catalog, &hints));
     Ok(())
 }
 

@@ -7,7 +7,9 @@ the one the binary binds its key to.
 """
 import json
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -61,6 +63,29 @@ for event in re.findall(r'"event": "([a-z]+)"', setup + (root / "src/main.rs").r
         continue  # The text box has nothing to show for these.
     if f'event.event === "{event}"' not in (plugin / "Makase.qml").read_text():
         problems.append(f"Makase.qml does not handle the `{event}` event the binary prints")
+
+# The folder as it is published, where each QML file carries a hash of its
+# contents in its name. See tools/publish-plugin.sh.
+with tempfile.TemporaryDirectory() as out:
+    stand_in = Path(out) / "stand-in"
+    stand_in.write_text("#!/bin/sh\n")
+    built = Path(out) / "plugin"
+    done = subprocess.run([root / "tools/publish-plugin.sh", "--dir", stand_in, built], capture_output=True, text=True)
+    if done.returncode != 0:
+        problems.append(f"tools/publish-plugin.sh --dir failed: {done.stderr.strip()}")
+    else:
+        published = json.loads((built / "manifest.json").read_text())
+        for kind, file in published["entryPoints"].items():
+            source = plugin / manifest["entryPoints"][kind]
+            if not re.fullmatch(rf"{source.stem}_[0-9a-f]{{8}}\.qml", file):
+                problems.append(f"published manifest.json: `{kind}` points at {file}, which has no hash in its name")
+            elif not (built / file).is_file() or (built / file).read_bytes() != source.read_bytes():
+                problems.append(f"published manifest.json: {file} is not a copy of {source.name}")
+        if {k: v for k, v in published.items() if k != "entryPoints"} != {k: v for k, v in manifest.items() if k != "entryPoints"}:
+            problems.append("published manifest.json differs from plugin/manifest.json in more than its entry points")
+        extra = sorted(f.name for f in built.glob("*.qml") if f.name not in published["entryPoints"].values())
+        if extra:
+            problems.append(f"published folder has QML files the manifest does not name: {', '.join(extra)}")
 
 for line in problems:
     print("FAIL", line)

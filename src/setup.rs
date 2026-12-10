@@ -574,6 +574,12 @@ fn model_step(opts: &Options) -> Result<(), String> {
     // checks the whole file.
     let current = is_model(&target, MODEL_SHA256, MODEL_BYTES, opts.auto);
     if !current {
+        // A model from an earlier release answers requests while this one
+        // downloads. Working out here that it is one writes its stamp, so
+        // the first request does not have to hash a few hundred megabytes.
+        if opts.auto {
+            let _ = model_state();
+        }
         if !opts.json {
             println!("Model: downloading {} MB to {}", megabytes(MODEL_BYTES), target.display());
         }

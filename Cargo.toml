@@ -1,6 +1,6 @@
 [package]
 name = "makase"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "Type what you want changed on your Omarchy desktop, and it changes"
 repository = "https://github.com/itsthecsguy/makase"

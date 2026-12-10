@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.itsthecsguy.makase",
   "name": "Makase",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "itsthecsguy",
   "license": "MIT",
   "description": "Type what you want changed on your desktop, and a small local model changes it.",
