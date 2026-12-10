@@ -437,7 +437,7 @@ $('#mgrid').innerHTML = PAIRS.map(p => `<div class="mcard"><div class="mreq"></d
 const mcards = $$('.mcard');
 
 const TITLE_TEXT = 'Type what you want changed.';
-const INSTALL = 'git clone https://github.com/itsthecsguy/makase && cd makase && ./install.sh';
+const INSTALL = 'omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable';
 
 function cardState(t) {
   const s = { input: '', ph: true, head: '', detail: '', hint: '', pulse: 0 };
