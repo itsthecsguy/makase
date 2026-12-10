@@ -1,18 +1,42 @@
 [
   {
+    "style": "chatml-think",
     "themes": ["nord", "tokyo-night"],
     "fonts": ["Hack Nerd Font"],
     "prefix": "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\nThemes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n",
     "raw_request": "  move the\n bar\tdown  ",
     "request": "move the bar down",
-    "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "end": "<|im_end|>"
   },
   {
+    "style": "chatml-think",
     "themes": [],
     "fonts": [],
     "prefix": "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\nThemes: \nFonts: <|im_end|>\n<|im_start|>user\n",
     "raw_request": "night light",
     "request": "night light",
-    "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "end": "<|im_end|>"
+  },
+  {
+    "style": "chatml",
+    "themes": ["nord", "tokyo-night"],
+    "fonts": ["Hack Nerd Font"],
+    "prefix": "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\nThemes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n",
+    "raw_request": "  move the\n bar\tdown  ",
+    "request": "move the bar down",
+    "suffix": "<|im_end|>\n<|im_start|>assistant\n",
+    "end": "<|im_end|>"
+  },
+  {
+    "style": "granite",
+    "themes": ["nord", "tokyo-night"],
+    "fonts": ["Hack Nerd Font"],
+    "prefix": "<|start_of_role|>system<|end_of_role|>You are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\nThemes: nord, tokyo-night\nFonts: Hack Nerd Font<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>",
+    "raw_request": "  move the\n bar\tdown  ",
+    "request": "move the bar down",
+    "suffix": "<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+    "end": "<|end_of_text|>"
   }
 ]

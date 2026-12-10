@@ -11,7 +11,7 @@
     "service"
   ],
   "entryPoints": {
-    "overlay": "Makase.qml",
-    "service": "Service.qml"
+    "overlay": "ui/Makase.qml",
+    "service": "ui/Service.qml"
   }
 }

@@ -72,7 +72,8 @@ def answer_logits(model, ids, mask, labels):
         hidden = inner.model(input_ids=ids, attention_mask=mask).last_hidden_state
         keep = labels[:, 1:] != -100
         logits = inner.lm_head(hidden[:, :-1][keep])
-    return logits.float(), labels[:, 1:][keep], keep
+    # Granite divides its logits by a fixed number, as its own forward pass does.
+    return logits.float() / getattr(inner.config, "logits_scaling", 1.0), labels[:, 1:][keep], keep
 
 
 @torch.no_grad()
@@ -114,7 +115,7 @@ def main():
     pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
     train = load(args.data, tokenizer, args.limit)
     val = load(args.val, tokenizer)
-    print(f"{len(train)} training rows, {len(val)} validation rows, longest {max(len(r[0]) for r in train)} tokens", flush=True)
+    print(f"{len(train)} training rows, {len(val)} validation rows, longest {max(len(r[0]) for r in train)} tokens, {prompt.style(tokenizer)} turns", flush=True)
 
     # Text weights only. The vision tower is left out of the fine-tune and the release.
     # A full fine-tune keeps the weights in float32: a 2e-5 step is smaller than

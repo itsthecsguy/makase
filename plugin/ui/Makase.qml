@@ -6,8 +6,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// A centered text box. It runs the `makase` binary that ships in this folder
-// and shows what comes back. All decisions live in the binary: this file only
+// A centered text box. It runs the `makase` binary that ships in the plugin
+// folder, one level up, and shows what comes back. All decisions live in the binary: this file only
 // draws and forwards keys.
 //
 // Modeled on the built-in emoji picker (shell/plugins/emojis/Emojis.qml).
@@ -18,7 +18,7 @@ Item {
   property var manifest: null
 
   readonly property string pluginId: "io.github.itsthecsguy.makase"
-  readonly property string binary: decodeURIComponent(Qt.resolvedUrl("bin/makase").toString().replace(/^file:\/\//, ""))
+  readonly property string binary: decodeURIComponent(Qt.resolvedUrl("../bin/makase").toString().replace(/^file:\/\//, ""))
 
   property bool opened: false
   // input | busy | setup | proposal | note
@@ -52,7 +52,7 @@ Item {
   property var borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
   property int cardWidth: Math.min(Style.space(640), panel.width - Style.gapsOut * 2)
 
-  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
 
   function reset() {
     root.phase = "input"

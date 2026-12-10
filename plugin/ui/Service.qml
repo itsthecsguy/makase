@@ -12,7 +12,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property string binary: decodeURIComponent(Qt.resolvedUrl("bin/makase").toString().replace(/^file:\/\//, ""))
+  readonly property string binary: decodeURIComponent(Qt.resolvedUrl("../bin/makase").toString().replace(/^file:\/\//, ""))
 
   Process {
     id: setup

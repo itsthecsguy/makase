@@ -44,7 +44,7 @@ for file in sorted(plugin.rglob("*")):
         problems.append(f"{file.relative_to(root)}: symlinks are not allowed in a plugin")
 
 used = set()
-for file in sorted(plugin.glob("*.qml")):
+for file in sorted(plugin.glob("ui/*.qml")):
     text = file.read_text()
     used |= set(re.findall(r'strings\.t\("([^"]+)"\)', text))
     # Keys picked at run time: strings.t(flag ? "a" : "b")
@@ -61,11 +61,13 @@ setup = (root / "src/setup.rs").read_text()
 for event in re.findall(r'"event": "([a-z]+)"', setup + (root / "src/main.rs").read_text() + (root / "src/talk.rs").read_text()):
     if event in {"cli", "key", "removed"}:
         continue  # The text box has nothing to show for these.
-    if f'event.event === "{event}"' not in (plugin / "Makase.qml").read_text():
+    if f'event.event === "{event}"' not in (plugin / "ui/Makase.qml").read_text():
         problems.append(f"Makase.qml does not handle the `{event}` event the binary prints")
 
-# The folder as it is published, where each QML file carries a hash of its
-# contents in its name. See tools/publish-plugin.sh.
+# The folder as it is published, where the QML sits in a folder named after a
+# hash of its contents. See tools/publish-plugin.sh.
+for file in sorted(plugin.glob("*.qml")):
+    problems.append(f"{file.relative_to(root)}: QML belongs in plugin/ui")
 with tempfile.TemporaryDirectory() as out:
     stand_in = Path(out) / "stand-in"
     stand_in.write_text("#!/bin/sh\n")
@@ -75,17 +77,26 @@ with tempfile.TemporaryDirectory() as out:
         problems.append(f"tools/publish-plugin.sh --dir failed: {done.stderr.strip()}")
     else:
         published = json.loads((built / "manifest.json").read_text())
+        folders = set()
         for kind, file in published["entryPoints"].items():
             source = plugin / manifest["entryPoints"][kind]
-            if not re.fullmatch(rf"{source.stem}_[0-9a-f]{{8}}\.qml", file):
-                problems.append(f"published manifest.json: `{kind}` points at {file}, which has no hash in its name")
+            match = re.fullmatch(rf"(ui-[0-9a-f]{{8}})/{re.escape(source.name)}", file)
+            if not match:
+                problems.append(f"published manifest.json: `{kind}` points at {file}, outside a hashed folder")
             elif not (built / file).is_file() or (built / file).read_bytes() != source.read_bytes():
                 problems.append(f"published manifest.json: {file} is not a copy of {source.name}")
+            else:
+                folders.add(match.group(1))
+        if len(folders) > 1:
+            problems.append(f"published manifest.json names more than one QML folder: {sorted(folders)}")
         if {k: v for k, v in published.items() if k != "entryPoints"} != {k: v for k, v in manifest.items() if k != "entryPoints"}:
             problems.append("published manifest.json differs from plugin/manifest.json in more than its entry points")
-        extra = sorted(f.name for f in built.glob("*.qml") if f.name not in published["entryPoints"].values())
+        extra = sorted(str(f.relative_to(built)) for f in built.rglob("*.qml") if str(f.relative_to(built)) not in published["entryPoints"].values())
         if extra:
             problems.append(f"published folder has QML files the manifest does not name: {', '.join(extra)}")
+        for needed in ["bin/makase", "i18n/en.json", "LICENSE", "README.md"]:
+            if not (built / needed).is_file():
+                problems.append(f"published folder has no {needed}")
 
 for line in problems:
     print("FAIL", line)

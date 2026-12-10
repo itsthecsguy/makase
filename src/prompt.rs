@@ -6,10 +6,54 @@ use crate::grammar::Lists;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 const SYSTEM: &str = "You are Makase, the command box of an Omarchy desktop. Reply with one JSON action.";
 
-/// Everything after the request: end the user turn and open a reply with
-/// thinking switched off.
+/// How a model family marks the turns of a conversation. A model runs with
+/// the markers it was trained with, and `Model::open` reads which those are
+/// from the model's vocabulary. `train/prompt.py` picks by the same rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// `<|im_start|>` turns, and an empty `<think>` block before the reply.
+    /// Qwen 3.5 and LFM2.5, the models of 0.1 to 0.3.
+    ChatmlThink,
+    /// The same turns with no think block, for a model with no `<think>`
+    /// token. SmolLM2.
+    Chatml,
+    /// `<|start_of_role|>` turns. Granite 4.0.
+    Granite,
+}
+
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
-pub const SUFFIX: &str = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+impl Style {
+    /// The style of a model. `one` says whether a piece of text is a single
+    /// token in its vocabulary.
+    pub fn of(one: impl Fn(&str) -> bool) -> Option<Style> {
+        if one("<|im_start|>") && one("<|im_end|>") {
+            return Some(if one("<think>") { Style::ChatmlThink } else { Style::Chatml });
+        }
+        if one("<|start_of_role|>") && one("<|end_of_role|>") && one("<|end_of_text|>") {
+            return Some(Style::Granite);
+        }
+        None
+    }
+
+    /// What opens the system turn, and what closes it and opens the user turn.
+    fn turns(self) -> (&'static str, &'static str) {
+        match self {
+            Style::ChatmlThink | Style::Chatml => ("<|im_start|>system\n", "<|im_end|>\n<|im_start|>user\n"),
+            Style::Granite => ("<|start_of_role|>system<|end_of_role|>", "<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>"),
+        }
+    }
+
+    /// Everything after the request: end the user turn and open the reply.
+    /// A model that can think gets an empty think block, which switches
+    /// thinking off.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Style::ChatmlThink => "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+            Style::Chatml => "<|im_end|>\n<|im_start|>assistant\n",
+            Style::Granite => "<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+        }
+    }
+}
 
 /// Longest request passed to the model, in characters.
 pub const MAX_REQUEST: usize = 400;
@@ -31,12 +75,9 @@ pub fn clean(lists: &Lists) -> Lists {
 
 /// The part of the prompt that is the same for every request on this machine.
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
-pub fn prefix(lists: &Lists) -> String {
-    format!(
-        "<|im_start|>system\n{SYSTEM}\nThemes: {}\nFonts: {}<|im_end|>\n<|im_start|>user\n",
-        lists.themes.join(", "),
-        lists.fonts.join(", ")
-    )
+pub fn prefix(lists: &Lists, style: Style) -> String {
+    let (open, user) = style.turns();
+    format!("{open}{SYSTEM}\nThemes: {}\nFonts: {}{user}", lists.themes.join(", "), lists.fonts.join(", "))
 }
 
 /// One line, no control characters, bounded length.
@@ -56,7 +97,7 @@ mod tests {
             fonts: vec!["Hack Nerd Font".into()],
         };
         assert_eq!(
-            prefix(&lists),
+            prefix(&lists, Style::ChatmlThink),
             "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\n\
              Themes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n"
         );
@@ -67,6 +108,7 @@ mod tests {
     fn matches_the_shared_fixture() {
         #[derive(serde::Deserialize)]
         struct Case {
+            style: String,
             themes: Vec<String>,
             fonts: Vec<String>,
             prefix: String,
@@ -75,15 +117,40 @@ mod tests {
             suffix: String,
         }
         let cases: Vec<Case> = serde_json::from_str(include_str!("../tests/fixtures/prompt.json")).unwrap();
+        let mut seen = Vec::new();
         for case in cases {
+            let style = match case.style.as_str() {
+                "chatml-think" => Style::ChatmlThink,
+                "chatml" => Style::Chatml,
+                "granite" => Style::Granite,
+                other => panic!("the fixture names a style the binary does not have: {other}"),
+            };
             let lists = Lists {
                 themes: case.themes,
                 fonts: case.fonts,
             };
-            assert_eq!(prefix(&lists), case.prefix);
+            assert_eq!(prefix(&lists, style), case.prefix);
             assert_eq!(request(&case.raw_request), case.request);
-            assert_eq!(SUFFIX, case.suffix);
+            assert_eq!(style.suffix(), case.suffix);
+            seen.push(style);
         }
+        for style in [Style::ChatmlThink, Style::Chatml, Style::Granite] {
+            assert!(seen.contains(&style), "the fixture has no case for {style:?}");
+        }
+    }
+
+    #[test]
+    fn reads_the_style_from_the_vocabulary() {
+        let has = |tokens: &'static [&'static str]| move |piece: &str| tokens.contains(&piece);
+        assert_eq!(Style::of(has(&["<|im_start|>", "<|im_end|>", "<think>"])), Some(Style::ChatmlThink));
+        assert_eq!(Style::of(has(&["<|im_start|>", "<|im_end|>"])), Some(Style::Chatml));
+        // Granite has a <think> token of its own. Only the turn markers decide.
+        assert_eq!(
+            Style::of(has(&["<|start_of_role|>", "<|end_of_role|>", "<|end_of_text|>", "<think>"])),
+            Some(Style::Granite)
+        );
+        assert_eq!(Style::of(has(&["<|im_start|>", "<think>"])), None);
+        assert_eq!(Style::of(has(&[])), None);
     }
 
     #[test]

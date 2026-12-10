@@ -155,6 +155,13 @@ void mk_free(mk_model *m) {
     delete m;
 }
 
+// 1 when `text` is exactly one token of this model's vocabulary. The binary
+// asks this about turn markers to learn which family the model comes from.
+int32_t mk_one_token(mk_model *m, const char *text) {
+    std::vector<llama_token> ids;
+    return tokenize(m->vocab, text, true, ids) && ids.size() == 1 ? 1 : 0;
+}
+
 // Runs `prefix + request + suffix` and writes the reply into `out`.
 //
 // `prefix` is the part that is the same for every request on this machine.

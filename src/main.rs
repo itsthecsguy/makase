@@ -1,6 +1,6 @@
 //! makase: type what you want changed on an Omarchy desktop, and it changes.
 //!
-//! The text box in `plugin/Makase.qml` runs this binary and reads one JSON
+//! The text box in `plugin/ui/Makase.qml` runs this binary and reads one JSON
 //! event per line from stdout.
 
 mod action;

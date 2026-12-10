@@ -134,6 +134,7 @@ mod ffi {
     extern "C" {
         pub fn mk_load(path: *const c_char, n_ctx: i32, n_threads: i32, err: *mut c_char, err_cap: usize) -> *mut Raw;
         pub fn mk_free(model: *mut Raw);
+        pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
         #[allow(clippy::too_many_arguments)]
         pub fn mk_generate(
             model: *mut Raw,
@@ -156,6 +157,7 @@ mod ffi {
 pub struct Model {
     raw: *mut ffi::Raw,
     state: Option<PathBuf>,
+    style: crate::prompt::Style,
 }
 
 #[cfg(feature = "llama")]
@@ -173,7 +175,12 @@ impl Model {
         if raw.is_null() {
             return Err(format!("{}: {}", message(&err), path.display()));
         }
-        Ok(Model { raw, state })
+        let one = |piece: &str| cstring(piece).is_ok_and(|text| unsafe { ffi::mk_one_token(raw, text.as_ptr()) } == 1);
+        let Some(style) = crate::prompt::Style::of(one) else {
+            unsafe { ffi::mk_free(raw) };
+            return Err(format!("this is not a model Makase can talk to: {}", path.display()));
+        };
+        Ok(Model { raw, state, style })
     }
 
     /// The model's raw reply to one request, and how long it took.
@@ -189,9 +196,9 @@ impl Model {
     }
 
     fn generate(&self, lists: &Lists, grammar: &str, request: &str, reply_tokens: i32) -> Result<(String, Timing), String> {
-        let prefix = cstring(&crate::prompt::prefix(lists))?;
+        let prefix = cstring(&crate::prompt::prefix(lists, self.style))?;
         let request = cstring(request)?;
-        let suffix = cstring(crate::prompt::SUFFIX)?;
+        let suffix = cstring(self.style.suffix())?;
         let grammar = cstring(grammar)?;
         let state = cstring(&self.state.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())?;
         let mut out = vec![0u8; 4096];

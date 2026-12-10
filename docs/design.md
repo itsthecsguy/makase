@@ -35,7 +35,7 @@ Early. The binary, the model and the training pipeline work and are tested. Vers
 
 ## How it works
 
-The text box in `plugin/Makase.qml` runs the `makase` binary that sits next to it in the plugin folder, and reads one JSON event per line.
+The text box in `plugin/ui/Makase.qml` runs the `makase` binary in the plugin folder's `bin/`, and reads one JSON event per line.
 
 ```
 makase ask "move the bar to the bottom"
@@ -52,11 +52,29 @@ The text box runs `makase ask` with no words after it and writes the request to 
 
 `ask` does five things.
 
-1. Reads the machine's own lists with `omarchy commands --all --json`, `omarchy theme list` and `omarchy font list`.
+1. Reads the machine's own lists: what `omarchy commands --all --json`, `omarchy theme list` and `omarchy font list` print. They come from a kept copy while nothing on disk has changed. See the next section.
 2. Builds a grammar from the allowlist, those lists and the request. A command this Omarchy lacks, or a theme that is not installed, is not in the grammar.
 3. Runs the model under that grammar. The reply is one to three short lines, one action each.
 4. Parses each line into an action and checks it against the allowlist again.
 5. Prints a plan. Nothing changes until `makase apply`.
+
+### Lists kept between requests
+
+The three lists cost three runs of the `omarchy` script, and on the test laptop that was the larger part of the wait for a plan. `src/lists.rs` keeps the answers in `~/.local/state/makase/lists.json`, next to a mark of the files they are made from.
+
+- The command list is read out of the `omarchy-*` scripts in the folder `omarchy` runs from. The mark holds the name, size and modification time of each.
+- The theme list is the folders under `~/.config/omarchy/themes` and Omarchy's own `themes`. The mark holds their names.
+- The font list comes from fontconfig. The mark holds the modification time of every folder under the user's and the system's font folders, which changes when a font arrives or leaves.
+
+A request works the mark out again, which is a few hundred `stat` calls and no process. If it fits the kept one, the kept lists are used. If not, Makase asks Omarchy and keeps the new answer. A list that came back empty is used for that request and not kept, because a failed command should not be what later requests read. The background service asks Omarchy at every login whatever the mark says, so a change the mark cannot see lasts one session at most.
+
+Only planning reads the kept lists. `makase apply` runs `omarchy commands --all --json` itself every time and checks the plan against that. The rule that the installed Omarchy has the last word on what Makase may run does not rest on a copy.
+
+### The first request
+
+Three things used to make the first request after login slower than the rest: the model file had to come off the disk, the fixed part of the prompt had no saved state, and before 0.3.1 the lists were asked for anyway. The background service now ends by asking Omarchy for the lists and running the model once with an empty reply. That run reads the whole model into memory and writes the prompt state.
+
+Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box runs `makase warm` as it opens. It reads the model file and the prompt state front to back, which costs next to nothing when they are still in memory, and it brings the lists up to date if their mark has changed. The request is typed in the meantime.
 
 The model can say these things.
 
@@ -107,7 +125,7 @@ Keybindings can open an Omarchy launcher (browser, terminal, editor, file manage
 
 `omarchy plugin add` clones the plugin repository and runs nothing from it, so the plugin sets itself up when Omarchy loads it. The manifest declares two kinds. `overlay` is the text box. `service` is `plugin/Service.qml`, which Omarchy loads as soon as the plugin is enabled and again each time the desktop starts. It runs `makase setup --auto`.
 
-Setup does three things.
+Setup does three things. Run with `--auto`, it then gets the first request ready, as described above.
 
 1. Links `~/.local/bin/makase` to the binary in the plugin folder. A real file already at that path is left alone. So is a link that points anywhere but into the plugin folder, unless the user runs `makase setup --link`. Removal follows the same rule.
 2. Binds `SUPER + CTRL + M` to the text box through the same planner as any other keybinding, so a key that is taken is never replaced. This happens once. `~/.local/state/makase/setup-key` records it, and a key the user later removes stays removed.
@@ -128,6 +146,8 @@ The plugin repository, [omarchy-makase](https://github.com/itsthecsguy/omarchy-m
 ### Updates
 
 `omarchy update` does not touch plugins. A Makase update arrives when the user runs `omarchy plugin update`, which fast-forwards the plugin folder to the newest commit of the plugin repository, checks the manifest and reloads the plugins.
+
+That reload reads every manifest again and builds the plugins anew, but the running shell remembers each folder it has loaded QML from until it restarts. A changed file in a folder it knows still comes from memory. A new file in such a folder is refused with "File name case mismatch", which is what a first attempt with hashed file names ran into. So through 0.3.0 the old text box stayed in place after an update until `omarchy restart shell`. `tools/publish-plugin.sh` now publishes the QML in a folder whose name carries a hash of its contents, such as `ui-f97e7f0d/`, and points the manifest into it. Changed QML means a folder the shell has never seen, and the shell reads it from disk during the reload. `plugin/ui/` in this repository keeps the plain name.
 
 Nothing in Omarchy tells the user that a plugin has a newer release, so Makase looks for itself. The background service runs `git ls-remote --tags` against the repository the plugin folder was cloned from. So does a request when the last look is more than a day old, because a desktop that stays up for weeks never starts the service again. If the highest `vX.Y.Z` tag is above the running version, Makase sends one desktop notification with the update command, and `makase doctor` and `makase updates` repeat it. A look that fails is tried again after an hour. The call asks for a list of tags and sends nothing about the user, the desktop or the requests. `makase updates off` stops it. `~/.local/state/makase/updates.json` holds what it learned.
 
@@ -212,6 +232,7 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 src/action.rs    what the model may say
 src/policy.rs    the allowlist, risk tiers and undo methods
 src/catalog.rs   the machine's own Omarchy command list
+src/lists.rs     the command, theme and font lists, kept between requests
 src/grammar.rs   the grammar the model decodes under
 src/settings.rs  the settings table: value shapes, ranges and where each one is stored
 src/routes.rs    the Omarchy menu entries Makase may open
