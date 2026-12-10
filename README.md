@@ -2,6 +2,10 @@
 
 Press a key, type what you want changed on your Omarchy desktop, press Enter.
 
+[![The Makase text box on an Omarchy desktop](media/makase-launch-still.png)](media/makase-launch.mp4)
+
+The picture is a frame of the [49 second launch video](media/makase-launch.mp4), which is an animated mock-up.
+
 ```
 move the bar to the bottom
 tokyo night
@@ -40,7 +44,7 @@ It ends with `makase doctor`, which checks the machine and prints one line per f
 | `--key "SUPER + Y"` | Open the box with another key |
 | `--no-key` | Leave the keybindings alone |
 | `--build` | Build the binary from source instead of downloading it |
-| `--uninstall` | Remove the plugin, the model and the binary |
+| `--uninstall` | Remove the plugin, the model, the binary and the key |
 
 While this repository is private, step 1 downloads the binary through `gh`, so run `gh auth login` first. Without `gh` the script builds from source, which needs `sudo pacman -S --needed rust cmake base-devel git` and takes a few minutes.
 

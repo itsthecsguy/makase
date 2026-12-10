@@ -40,6 +40,7 @@ BIN_DIR="$HOME/.local/bin"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/makase"
 PLUGIN_DIR="$HOME/.config/omarchy/plugins/makase"
 MODEL="$DATA_DIR/makase.gguf"
+BINDINGS="$HOME/.config/hypr/bindings.lua"
 
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
@@ -52,7 +53,12 @@ if [ "$UNINSTALL" = 1 ]; then
   if have omarchy && [ -d "$PLUGIN_DIR" ]; then omarchy plugin disable makase >/dev/null 2>&1 || true; fi
   rm -rf "$PLUGIN_DIR" "$DATA_DIR" "$BIN_DIR/makase"
   note "Removed the plugin, the model and the binary."
-  note "A key bound to Makase stays in ~/.config/hypr/bindings.lua. Delete its line there."
+  # Only the line this script added: Makase tags every line it writes.
+  if grep -q '{ panel = "makase" }) -- makase:' "$BINDINGS" 2>/dev/null; then
+    sed -i '/{ panel = "makase" }) -- makase:/d' "$BINDINGS"
+    have hyprctl && hyprctl reload >/dev/null 2>&1 || true
+    note "Removed the key that opened it."
+  fi
   exit 0
 fi
 
@@ -151,8 +157,11 @@ step "4/4  A key to open it"
 opener="Run \`omarchy-shell shell toggle makase\`"
 if [ "$BIND" = 0 ]; then
   note "Skipped. Open the box with: omarchy-shell shell toggle makase"
+elif grep -qF "o.bind(\"$KEY\", \"Makase\", { panel = \"makase\" })" "$BINDINGS" 2>/dev/null; then
+  note "$KEY already opens Makase."
+  opener="Press $KEY"
 else
-  plan="$("$BIN_DIR/makase" propose "{\"bind\":\"$KEY\",\"label\":\"Makase\",\"panel\":\"makase\"}" 2>&1 || true)"
+  plan="$("$BIN_DIR/makase" propose "{\"type\":\"bind\",\"keys\":\"$KEY\",\"label\":\"Makase\",\"target\":{\"kind\":\"panel\",\"value\":\"makase\"}}" 2>&1 || true)"
   id="$(printf '%s' "$plan" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -n 1)"
   taken="$(printf '%s' "$plan" | sed -n 's/.*"replaces":"\([^"]*\)".*/\1/p' | head -n 1)"
   if [ -z "$id" ]; then
