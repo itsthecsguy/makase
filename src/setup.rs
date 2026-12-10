@@ -168,6 +168,10 @@ struct Options {
     auto: bool,
     /// `--no-key`: the user wants no key, so the service must not bind one later.
     no_key: bool,
+    /// `--replace`: take the key even when it already does something else.
+    replace: bool,
+    /// `--key` was given, so the user is choosing a key now.
+    key_given: bool,
     remove: bool,
 }
 
@@ -178,6 +182,8 @@ fn options(args: &[String]) -> Result<Options, String> {
         json: !std::io::stdout().is_terminal(),
         auto: false,
         no_key: false,
+        replace: false,
+        key_given: false,
         remove: false,
     };
     let mut rest = args.iter();
@@ -188,11 +194,15 @@ fn options(args: &[String]) -> Result<Options, String> {
                 opts.key = None;
                 opts.no_key = true;
             }
-            "--key" => opts.key = Some(rest.next().ok_or("--key needs a value, such as \"SUPER + Y\"")?.clone()),
+            "--key" => {
+                opts.key = Some(rest.next().ok_or("--key needs a value, such as \"SUPER + Y\"")?.clone());
+                opts.key_given = true;
+            }
             "--key-only" => opts.model = false,
             "--json" => opts.json = true,
             "--plain" => opts.json = false,
             "--auto" => opts.auto = true,
+            "--replace" => opts.replace = true,
             "--remove" => opts.remove = true,
             other => return Err(format!("unknown setup option `{other}`")),
         }
@@ -281,17 +291,32 @@ fn key_step(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
     let Outcome::Plan(plan) = plan::build(&plan::new_id(), "", &[action], &catalog, sys, paths)? else {
         return Err("could not plan the keybinding".into());
     };
-    if let Some(taken) = plan.replaces.as_deref() {
-        if taken != "Makase" {
+    let taken = plan.replaces.clone().filter(|label| label != "Makase");
+    match taken {
+        Some(taken) if !opts.replace => {
             say(
                 opts,
                 json!({ "event": "key", "keys": keys, "bound": false, "taken": taken }),
-                &format!("Key: {keys} is taken by \"{taken}\", so no key was bound.\n     Pick another one: makase setup --key \"SUPER + Y\""),
+                &format!(
+                    "Key: {keys} is taken by \"{taken}\", so no key was bound.\n     Pick another one: makase setup --key \"SUPER + Y\"\n     Or take it over:  makase setup --key \"{keys}\" --replace"
+                ),
             );
-            return Ok(Some(taken.to_string()));
+            return Ok(Some(taken));
         }
-    } else {
-        apply::apply(&plan, sys, paths)?;
+        Some(taken) => {
+            apply::apply(&plan, sys, paths)?;
+            say(
+                opts,
+                json!({ "event": "key", "keys": keys, "bound": true, "replaced": taken }),
+                &format!("Key: {keys} opens Makase. It used to be \"{taken}\". `makase undo` gives it back."),
+            );
+            return Ok(None);
+        }
+        // Bound to Makase already, by hand or by an older setup.
+        None if plan.replaces.is_some() => {}
+        None => {
+            apply::apply(&plan, sys, paths)?;
+        }
     }
     say(opts, json!({ "event": "key", "keys": keys, "bound": true }), &format!("Key: {keys} opens Makase"));
     Ok(None)
@@ -351,23 +376,36 @@ fn key_marker(paths: &Paths) -> PathBuf {
     paths.state_dir.join("setup-key")
 }
 
+/// Deletes the binding lines setup wrote for the text box, except the one for
+/// `keep`. A line that replaced another binding carries its own `hl.unbind`,
+/// so deleting it gives the key back to whatever had it. True when a line went.
+fn drop_keys(sys: &dyn System, paths: &Paths, keep: Option<&str>) -> Result<bool, String> {
+    let bindings = paths.bindings();
+    let Ok(text) = std::fs::read_to_string(&bindings) else {
+        return Ok(false);
+    };
+    let ours = format!("{{ panel = \"{SELF_PANEL}\" }})");
+    let kept_key = keep.map(|keys| format!("o.bind(\"{keys}\","));
+    let stays = |line: &str| !(line.contains(&ours) && line.contains("-- makase:")) || kept_key.as_deref().is_some_and(|key| line.contains(key));
+    let kept: Vec<&str> = text.lines().filter(|line| stays(line)).collect();
+    if kept.len() == text.lines().count() {
+        return Ok(false);
+    }
+    let mut out = kept.join("\n");
+    if text.ends_with('\n') && !out.is_empty() {
+        out.push('\n');
+    }
+    std::fs::write(&bindings, out).map_err(|e| format!("could not write {}: {e}", bindings.display()))?;
+    let _ = sys.run("hyprctl", &["reload".to_string()]);
+    Ok(true)
+}
+
 /// Takes out what setup put in: every key that opens the box, the model, the
 /// `makase` command link and the state directory. The plugin folder belongs
 /// to Omarchy, which removes it with `omarchy plugin remove`.
 fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf>) -> Result<(), String> {
-    let bindings = paths.bindings();
-    if let Ok(text) = std::fs::read_to_string(&bindings) {
-        let ours = format!("{{ panel = \"{SELF_PANEL}\" }})");
-        let kept: Vec<&str> = text.lines().filter(|line| !(line.contains(&ours) && line.contains("-- makase:"))).collect();
-        if kept.len() != text.lines().count() {
-            let mut out = kept.join("\n");
-            if text.ends_with('\n') && !out.is_empty() {
-                out.push('\n');
-            }
-            std::fs::write(&bindings, out).map_err(|e| format!("could not write {}: {e}", bindings.display()))?;
-            let _ = sys.run("hyprctl", &["reload".to_string()]);
-            say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase");
-        }
+    if drop_keys(sys, paths, None)? {
+        say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase");
     }
     if let Some(model) = model {
         let mut gone = false;
@@ -407,8 +445,23 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     link_step(&opts, &paths);
     let marker = key_marker(&paths);
     let first_run = opts.auto && !marker.exists();
-    if let Some(keys) = opts.key.clone().filter(|_| !opts.auto || first_run) {
+    // The key is chosen once. Later runs leave it alone unless `--key` names one,
+    // so a key the user picked or removed is never changed behind their back.
+    let choosing = opts.key_given || !marker.exists();
+    if opts.key.is_some() && !choosing && !opts.auto {
+        say(
+            &opts,
+            json!({ "event": "key", "unchanged": true }),
+            "Key: left as it is. Change it with: makase setup --key \"SUPER + Y\"",
+        );
+    }
+    if let Some(keys) = opts.key.clone().filter(|_| choosing) {
         let taken = key_step(&opts, &keys, sys, &paths)?;
+        if taken.is_none() && opts.key_given {
+            // Moving to a new key: the old one stops opening the box.
+            let keys = crate::bind::normalize_keys(&keys)?;
+            drop_keys(sys, &paths, Some(&keys))?;
+        }
         let _ = std::fs::create_dir_all(&paths.state_dir);
         let _ = std::fs::write(&marker, format!("{keys}\n"));
         if first_run {
@@ -524,6 +577,8 @@ mod tests {
             json: true,
             auto: false,
             no_key: false,
+            replace: false,
+            key_given: false,
             remove: false,
         }
     }
@@ -549,6 +604,20 @@ mod tests {
         // A key that opens something else is left alone.
         assert_eq!(key_step(&quiet(), "SUPER + B", &sys, &paths).unwrap().as_deref(), Some("Browser"));
         assert_eq!(std::fs::read_to_string(paths.bindings()).unwrap(), text);
+
+        // Unless the user asks for it by name. The old binding is unbound first.
+        let take = Options { replace: true, ..quiet() };
+        assert_eq!(key_step(&take, "SUPER + B", &sys, &paths).unwrap(), None);
+        let taken = std::fs::read_to_string(paths.bindings()).unwrap();
+        let line = format!("hl.unbind(\"SUPER + B\") o.bind(\"SUPER + B\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }}) -- makase:");
+        assert!(taken.contains(&line), "{taken}");
+        std::fs::write(paths.bindings(), &text).unwrap();
+
+        // Asking for another key by name moves the box to it.
+        assert_eq!(key_step(&quiet(), "SUPER + Y", &sys, &paths).unwrap(), None);
+        assert!(drop_keys(&sys, &paths, Some("SUPER + Y")).unwrap());
+        let moved = std::fs::read_to_string(paths.bindings()).unwrap();
+        assert!(moved.contains("o.bind(\"SUPER + Y\", \"Makase\"") && !moved.contains("SUPER + CTRL + M"), "{moved}");
 
         let model = paths.home.join("share/makase/makase.gguf");
         std::fs::create_dir_all(model.parent().unwrap()).unwrap();

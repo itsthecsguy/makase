@@ -40,6 +40,8 @@ Item {
 
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
+  // Omarchy 4.6 added a warning color. On 4.5 the accent stands in for it.
+  property color caution: Commons.Color.warning || Commons.Color.accent
   property var borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
   property int cardWidth: Math.min(Style.space(640), panel.width - Style.gapsOut * 2)
 
@@ -287,7 +289,7 @@ Item {
           width: parent.width
           textFormat: Text.PlainText
           text: root.replaces
-          color: Commons.Color.warning
+          color: root.caution
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -298,7 +300,7 @@ Item {
           width: parent.width
           textFormat: Text.PlainText
           text: root.hint
-          color: root.risky ? Commons.Color.warning : root.foreground
+          color: root.risky ? root.caution : root.foreground
           opacity: root.risky ? 1 : 0.5
           font.family: Style.font.family
           font.pixelSize: Style.font.body

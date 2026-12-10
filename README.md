@@ -51,6 +51,7 @@ Once enabled, the plugin sets itself up without sudo:
 | Command | What it does |
 |---|---|
 | `makase setup --key "SUPER + Y"` | Open the box with another key |
+| `makase setup --key "SUPER + M" --replace` | Take a key that already does something. `SUPER + M` minimizes a window on a stock Omarchy |
 | `makase setup` | Run the setup again, with a progress bar in the terminal |
 | `makase doctor` | Check the machine and print one line per finding |
 | `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads on its own |

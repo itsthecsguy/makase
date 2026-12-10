@@ -37,7 +37,7 @@ makase propose <action-json>  Plan a change from an action, skipping the model
 makase apply <plan-id>        Carry out a plan
 makase undo                   Reverse the last change
 makase setup                  Download the model and bind a key to open the box
-                              Options: --key \"SUPER + Y\", --no-key, --model-only
+                              Options: --key \"SUPER + Y\", --replace, --no-key, --model-only
 makase setup --remove         Take out the key, the model and the undo history
 makase doctor                 Check this machine
 makase --version";
