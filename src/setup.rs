@@ -8,8 +8,9 @@ use crate::action::{Action, BindTarget};
 use crate::bind::SELF_PANEL;
 use crate::catalog::Catalog;
 use crate::plan::{self, Outcome};
-use crate::system::{Paths, System};
-use crate::{apply, model};
+use crate::system::{open_private, private_dir, Paths, System};
+use crate::{apply, journal, model};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -18,24 +19,125 @@ use std::time::Duration;
 
 /// The model this build was tested with. The address names one revision of
 /// the Hugging Face repository, so the file behind it can never change.
-pub const MODEL_URL: &str = "https://huggingface.co/thecsguy/makase-GGUF/resolve/f940f0a5a8f34ce06bdbd260fe81eae3f243b2fe/makase-0.8B-32k-Q4_K_M.gguf";
-pub const MODEL_SHA256: &str = "969c7a77507c0c079a395dcaa907acb5779f1a0824eb48bc2e142d280584ec34";
-pub const MODEL_BYTES: u64 = 343_133_696;
+pub const MODEL_URL: &str = "https://huggingface.co/thecsguy/makase-GGUF/resolve/b65e88c771c8f4dd2690be06f8640627ab519e08/makase-230M-Q4_K_M.gguf";
+pub const MODEL_SHA256: &str = "ba81007a3fe8826b6f18bfae7106d910184f781561f8557f6c34909d437ba470";
+pub const MODEL_BYTES: u64 = 153_405_632;
 pub const DEFAULT_KEY: &str = "SUPER + CTRL + M";
+/// How long one run of the download may take. A slower one is stopped and
+/// continues from where it was on the next run.
+const DOWNLOAD_DEADLINE: Duration = Duration::from_secs(60 * 60);
+/// What a user types to get a newer Makase.
+pub const UPDATE_COMMAND: &str = "omarchy plugin update io.github.itsthecsguy.makase";
+/// A look for a newer release happens this often at most, and a failed one
+/// is tried again after the shorter wait.
+const CHECK_EVERY: u64 = 24 * 60 * 60;
+const RETRY_AFTER: u64 = 60 * 60;
 
-/// True when the model in the user's data directory is missing or is not the
-/// one this build expects. A model named by `MAKASE_MODEL` or installed
-/// system-wide is left alone.
-pub fn model_needed() -> bool {
+/// Models that earlier releases downloaded. After an update, one of these
+/// answers requests until the model this build expects has arrived, so the
+/// box never waits on a download it does not strictly need. A release that
+/// changes the model above moves the old hash and size down here.
+const EARLIER_MODELS: &[(&str, u64)] = &[
+    // 0.1 and 0.2: Qwen3.5-0.8B with its vocabulary cut to 32,000.
+    ("969c7a77507c0c079a395dcaa907acb5779f1a0824eb48bc2e142d280584ec34", 343_133_696),
+];
+
+/// What the user's data directory holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelState {
+    /// The model this build expects, or one the user chose with `MAKASE_MODEL`
+    /// or installed system-wide. Those two are left alone.
+    Current,
+    /// A model an earlier release shipped. It works, and a newer one is due.
+    Earlier,
+    /// No model, or a file that is none of the models Makase has shipped.
+    Missing,
+}
+
+pub fn model_state() -> ModelState {
     if std::env::var_os("MAKASE_MODEL").is_some() {
-        return false;
+        return ModelState::Current;
     }
     let Some(own) = model::user_model_path() else {
-        return false;
+        return ModelState::Current;
     };
-    match std::fs::metadata(&own) {
-        Ok(meta) => meta.len() != MODEL_BYTES,
-        Err(_) => model::model_path().is_err(),
+    if own.is_file() {
+        state_of(&own, (MODEL_SHA256, MODEL_BYTES), EARLIER_MODELS)
+    } else if model::model_path().is_ok() {
+        ModelState::Current
+    } else {
+        ModelState::Missing
+    }
+}
+
+fn state_of(model: &Path, current: (&str, u64), earlier: &[(&str, u64)]) -> ModelState {
+    if is_model(model, current.0, current.1, true) {
+        ModelState::Current
+    } else if earlier.iter().any(|(sha, bytes)| is_model(model, sha, *bytes, true)) {
+        ModelState::Earlier
+    } else {
+        ModelState::Missing
+    }
+}
+
+/// The note beside a model that says which one it is: its SHA-256, and the
+/// size and modification time the file had when that was worked out.
+fn stamp_path(model: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.sha256", model.display()))
+}
+
+/// Where a download of the model with this hash is kept until it is whole.
+/// The hash is in the name so a cut-off download of one model is never
+/// continued with the bytes of another.
+fn part_path(target: &Path, sha: &str) -> PathBuf {
+    PathBuf::from(format!("{}.{}.part", target.display(), &sha[..sha.len().min(12)]))
+}
+
+/// A file's size and modification time in nanoseconds.
+fn mark_of(file: &Path) -> Option<(u64, u128)> {
+    let meta = std::fs::metadata(file).ok()?;
+    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    Some((meta.len(), modified))
+}
+
+fn write_stamp(model: &Path, sha: &str) {
+    if let Some((size, modified)) = mark_of(model) {
+        let _ = std::fs::write(stamp_path(model), format!("{sha} {size} {modified}\n"));
+    }
+}
+
+/// The hash the stamp records, if the file has not changed since it was written.
+fn stamped(model: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(stamp_path(model)).ok()?;
+    let mut words = text.split_whitespace();
+    let (sha, size, modified) = (words.next()?, words.next()?.parse::<u64>().ok()?, words.next()?.parse::<u128>().ok()?);
+    (mark_of(model)? == (size, modified)).then(|| sha.to_string())
+}
+
+/// True when the file at `model` is the model with this size and hash. No
+/// file is loaded as a model before it passes this.
+///
+/// Two models of the same design are the same size to the byte, so the size
+/// alone cannot tell an update from the model before it. Hashing a few
+/// hundred megabytes on every request would be too slow, so the hash is
+/// worked out once and kept in a stamp, which stops counting as soon as the
+/// file's size or modification time changes. With `trust_stamp` off the file
+/// is hashed whatever the stamp says.
+fn is_model(model: &Path, sha: &str, bytes: u64, trust_stamp: bool) -> bool {
+    if mark_of(model).map(|(size, _)| size) != Some(bytes) {
+        return false;
+    }
+    if trust_stamp {
+        if let Some(known) = stamped(model) {
+            return known == sha;
+        }
+    }
+    match sha256(model) {
+        Ok(hash) => {
+            write_stamp(model, &hash);
+            hash == sha
+        }
+        Err(_) => false,
     }
 }
 
@@ -104,7 +206,7 @@ fn try_lock(_file: &std::fs::File) -> bool {
 pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
     let dir = target.parent().ok_or("the model path has no directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
-    let part = PathBuf::from(format!("{}.part", target.display()));
+    let part = part_path(target, sha);
     let on_disk = |file: &Path| std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
     // One download at a time. A second `makase setup` reports the first
     // one's progress and returns when it is done.
@@ -115,17 +217,31 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
         progress(on_disk(&part).min(bytes), bytes);
         std::thread::sleep(Duration::from_millis(250));
     }
-    if waited && on_disk(target) == bytes {
+    if waited && is_model(target, sha, bytes, true) {
         progress(bytes, bytes);
         return Ok(());
+    }
+    // What is left of a download of some other model is of no use now.
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let other = entry.file_name().to_string_lossy().into_owned();
+        if other.starts_with(&name) && other.ends_with(".part") && entry.path() != part {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
     if on_disk(&part) > bytes {
         let _ = std::fs::remove_file(&part);
     }
     if on_disk(&part) < bytes {
         let mut command = Command::new("curl");
+        command.args(["--fail", "--silent", "--show-error", "--location", "--retry", "3", "--continue-at", "-"]);
+        // The server gets to send what is left of the model and no more, over HTTPS only.
+        command.arg("--max-filesize").arg((bytes - on_disk(&part)).to_string());
+        if url.starts_with("https://") {
+            command.args(["--proto", "=https", "--proto-redir", "=https"]);
+        }
         command
-            .args(["--fail", "--silent", "--show-error", "--location", "--retry", "3", "--continue-at", "-", "--output"])
+            .arg("--output")
             .arg(&part)
             .arg(url)
             .stdin(Stdio::null())
@@ -133,8 +249,21 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
             .stderr(Stdio::piped());
         die_with_parent(&mut command);
         let mut child = command.spawn().map_err(|e| format!("could not start curl: {e}"))?;
+        let started = std::time::Instant::now();
         let status = loop {
             progress(on_disk(&part).min(bytes), bytes);
+            // Two limits curl cannot be trusted to keep on its own: no more
+            // bytes than the model has, and no longer than the deadline.
+            let too_big = on_disk(&part) > bytes;
+            if too_big || started.elapsed() > DOWNLOAD_DEADLINE {
+                let _ = child.kill();
+                let _ = child.wait();
+                if too_big {
+                    let _ = std::fs::remove_file(&part);
+                    return Err("the download is larger than the model, so it was thrown away".into());
+                }
+                return Err("the model download took too long and was stopped. Run `makase setup` to continue it".into());
+            }
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) => std::thread::sleep(Duration::from_millis(250)),
@@ -155,7 +284,217 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
         let _ = std::fs::remove_file(&part);
         return Err("the downloaded model does not match its checksum. Run `makase setup` again".into());
     }
-    std::fs::rename(&part, target).map_err(|e| format!("could not move the model into place: {e}"))
+    std::fs::rename(&part, target).map_err(|e| format!("could not move the model into place: {e}"))?;
+    write_stamp(target, sha);
+    Ok(())
+}
+
+/// Starts the model download in a process of its own, unless one is running.
+/// `makase ask` calls this when it answers with an earlier release's model,
+/// so the new one arrives even if the background service could not fetch it.
+pub fn fetch_in_background() {
+    let Some(target) = model::user_model_path() else { return };
+    // A held lock means a download is under way.
+    match std::fs::File::create(format!("{}.lock", target.display())) {
+        Ok(lock) if try_lock(&lock) => {}
+        _ => return,
+    }
+    detached(&["setup", "--model-only", "--json"]);
+}
+
+/// Runs this binary again with `args`, in a session of its own so it keeps
+/// going when the text box that started it is closed.
+fn detached(args: &[&str]) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut command = Command::new(exe);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        extern "C" {
+            fn setsid() -> i32;
+        }
+        // SAFETY: setsid is async-signal-safe and takes no arguments.
+        unsafe {
+            command.pre_exec(|| {
+                setsid();
+                Ok(())
+            });
+        }
+    }
+    let _ = command.spawn();
+}
+
+/// What Makase remembers about releases, in `updates.json` in its state directory.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Updates {
+    /// `makase updates off`: never look.
+    off: bool,
+    /// When the release list was last read, and when that was last tried.
+    checked: u64,
+    tried: u64,
+    /// The highest release the list had.
+    newest: Option<String>,
+    /// The release the user has had a notification about.
+    told: Option<String>,
+}
+
+fn read_updates(paths: &Paths) -> Updates {
+    std::fs::read_to_string(paths.state_dir.join("updates.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn write_updates(paths: &Paths, state: &Updates) {
+    let _ = private_dir(&paths.state_dir);
+    if let Ok(mut file) = open_private(&paths.state_dir.join("updates.json"), false) {
+        let _ = writeln!(file, "{}", serde_json::to_string(state).unwrap_or_default());
+    }
+}
+
+/// `0.3.1` or `v0.3.1` as numbers that compare the way releases do.
+fn version(text: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = text.trim().trim_start_matches('v').split('.').map(|part| part.parse::<u64>().ok());
+    let numbers = (parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(numbers)
+}
+
+/// The highest `vX.Y.Z` tag in what `git ls-remote --tags` printed.
+fn newest_release(listing: &str) -> Option<String> {
+    listing
+        .lines()
+        .filter_map(|line| line.split_once("refs/tags/v").map(|(_, tag)| tag.trim()))
+        .filter(|tag| version(tag).is_some())
+        .max_by_key(|tag| version(tag))
+        .map(String::from)
+}
+
+fn newer_than_this(state: &Updates) -> Option<String> {
+    let newest = state.newest.as_deref()?;
+    (version(newest)? > version(env!("CARGO_PKG_VERSION"))?).then(|| newest.to_string())
+}
+
+fn check_is_due(state: &Updates, now: u64) -> bool {
+    !state.off && now.saturating_sub(state.checked) >= CHECK_EVERY && now.saturating_sub(state.tried) >= RETRY_AFTER
+}
+
+/// The folder `omarchy plugin add` cloned, when this binary runs from it.
+fn plugin_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.parent()?;
+    (dir.join(".git").exists() && dir.join("manifest.json").is_file()).then(|| dir.to_path_buf())
+}
+
+/// The release tags of the repository the plugin was cloned from. This is
+/// the one thing Makase does on the network besides the model download: it
+/// asks for a list of tags and sends nothing about the user or the desktop.
+fn released_tags(dir: &Path) -> Option<String> {
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["ls-remote", "--tags", "--refs", "origin", "v*"])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if started.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut listing = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut listing).ok()?;
+    Some(listing)
+}
+
+/// Reads the release list now and remembers what it said. Returns the newer
+/// release, if there is one.
+fn check_for_updates(paths: &Paths) -> Result<Option<String>, String> {
+    let dir = plugin_dir().ok_or("this copy of Makase was not installed with `omarchy plugin add`, so it has no release list to read")?;
+    let mut state = read_updates(paths);
+    state.tried = journal::now();
+    let listing = released_tags(&dir);
+    if let Some(listing) = &listing {
+        state.checked = state.tried;
+        state.newest = newest_release(listing);
+    }
+    write_updates(paths, &state);
+    listing.ok_or("could not read the release list. Is the network up?")?;
+    Ok(newer_than_this(&state))
+}
+
+/// The daily look for a newer release. A release is announced once.
+fn notify_of_update(sys: &dyn System, paths: &Paths) {
+    if !check_is_due(&read_updates(paths), journal::now()) {
+        return;
+    }
+    let Ok(Some(newer)) = check_for_updates(paths) else { return };
+    let mut state = read_updates(paths);
+    if state.told.as_deref() == Some(newer.as_str()) {
+        return;
+    }
+    notify(sys, &format!("Makase {newer} is out"), &format!("Update it in a terminal: {UPDATE_COMMAND}"));
+    state.told = Some(newer);
+    write_updates(paths, &state);
+}
+
+/// The background service looks once at login. A desktop that stays up for
+/// weeks never logs in again, so a request starts the look when one is due.
+pub fn check_for_updates_in_background(paths: &Paths) {
+    if check_is_due(&read_updates(paths), journal::now()) && plugin_dir().is_some() {
+        detached(&["updates", "notify"]);
+    }
+}
+
+/// A newer release that an earlier look found.
+pub fn known_update(paths: &Paths) -> Option<String> {
+    newer_than_this(&read_updates(paths))
+}
+
+/// `makase updates`, with `check`, `on` or `off`.
+pub fn updates(arg: Option<&str>, sys: &dyn System) -> Result<(), String> {
+    let paths = Paths::from_env()?;
+    let mut state = read_updates(&paths);
+    let this = env!("CARGO_PKG_VERSION");
+    match arg {
+        Some("off") => {
+            state.off = true;
+            write_updates(&paths, &state);
+            println!("Makase will not look for new releases. Turn that back on with: makase updates on");
+        }
+        Some("on") => {
+            state.off = false;
+            write_updates(&paths, &state);
+            println!("Makase looks for a new release once a day and tells you when there is one.");
+        }
+        // Not in the usage text: what a request starts in the background.
+        Some("notify") => notify_of_update(sys, &paths),
+        Some("check") => match check_for_updates(&paths)? {
+            Some(newer) => println!("Makase {newer} is out. This is {this}. Update with: {UPDATE_COMMAND}"),
+            None => println!("Makase {this} is the newest release."),
+        },
+        None => {
+            match newer_than_this(&state) {
+                Some(newer) => println!("Makase {newer} is out. This is {this}. Update with: {UPDATE_COMMAND}"),
+                None if state.checked == 0 => println!("This is Makase {this}. It has not looked for a newer release yet. Look now with: makase updates check"),
+                None => println!("Makase {this} was the newest release at the last look."),
+            }
+            println!("The daily look for a new release is {}.", if state.off { "off" } else { "on" });
+        }
+        Some(other) => return Err(format!("`{other}` is not something `makase updates` knows. Use check, on or off")),
+    }
+    Ok(())
 }
 
 struct Options {
@@ -173,6 +512,9 @@ struct Options {
     /// `--key` was given, so the user is choosing a key now.
     key_given: bool,
     remove: bool,
+    /// `--link`: point `~/.local/bin/makase` here even when it is a link to
+    /// some other program.
+    link: bool,
 }
 
 fn options(args: &[String]) -> Result<Options, String> {
@@ -185,6 +527,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         replace: false,
         key_given: false,
         remove: false,
+        link: false,
     };
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -204,6 +547,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--auto" => opts.auto = true,
             "--replace" => opts.replace = true,
             "--remove" => opts.remove = true,
+            "--link" => opts.link = true,
             other => return Err(format!("unknown setup option `{other}`")),
         }
     }
@@ -225,9 +569,10 @@ fn model_step(opts: &Options) -> Result<(), String> {
         return Ok(());
     }
     let target = model::user_model_path().ok_or("HOME is not set")?;
-    // The background service runs at every login, so it trusts the size and
-    // skips hashing 343 MB. A setup the user runs checks the whole file.
-    let current = std::fs::metadata(&target).map(|m| m.len() == MODEL_BYTES).unwrap_or(false) && (opts.auto || sha256(&target)? == MODEL_SHA256);
+    // The background service runs at every login, so it trusts the stamp the
+    // last check left and skips hashing the file. A setup the user runs
+    // checks the whole file.
+    let current = is_model(&target, MODEL_SHA256, MODEL_BYTES, opts.auto);
     if !current {
         if !opts.json {
             println!("Model: downloading {} MB to {}", megabytes(MODEL_BYTES), target.display());
@@ -288,7 +633,7 @@ fn key_step(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
         target: BindTarget::Panel(SELF_PANEL.into()),
     };
     let catalog = Catalog::load(sys)?;
-    let Outcome::Plan(plan) = plan::build(&plan::new_id(), "", &[action], &catalog, sys, paths)? else {
+    let Outcome::Plan(plan) = plan::build(&plan::new_id(), &[action], &catalog, sys, paths)? else {
         return Err("could not plan the keybinding".into());
     };
     let taken = plan.replaces.clone().filter(|label| label != "Makase");
@@ -343,29 +688,44 @@ fn cli_link(paths: &Paths) -> PathBuf {
     paths.home.join(".local/bin/makase")
 }
 
+/// True when the link at `~/.local/bin/makase` is one this plugin made: it
+/// points at this binary, or into the plugin folder this binary runs from.
+fn link_is_ours(link: &Path, exe: &Path, paths: &Paths) -> bool {
+    let Ok(to) = std::fs::read_link(link) else { return false };
+    let folder = exe.parent().and_then(Path::parent).filter(|_| exe.starts_with(paths.omarchy_dir.join("plugins")));
+    to == exe || folder.is_some_and(|folder| to.starts_with(folder))
+}
+
 /// Puts `makase` on PATH when it runs from the plugin folder, where
-/// `omarchy plugin add` leaves it. A real file already at that path is left alone.
-fn link_step(opts: &Options, paths: &Paths) {
-    let Ok(exe) = std::env::current_exe() else { return };
+/// `omarchy plugin add` leaves it. A file already at that path is left
+/// alone, and so is a link to any other program unless `--link` asks for it.
+fn link_step(opts: &Options, paths: &Paths, exe: &Path) {
     if !exe.starts_with(paths.omarchy_dir.join("plugins")) {
         return;
     }
     let link = cli_link(paths);
-    if std::fs::read_link(&link).map(|to| to == exe).unwrap_or(false) {
-        return;
-    }
     match std::fs::symlink_metadata(&link) {
+        Err(_) => {}
         Ok(meta) if !meta.file_type().is_symlink() => return,
-        Ok(_) => {
+        Ok(_) if std::fs::read_link(&link).is_ok_and(|to| to == exe) => return,
+        Ok(_) if opts.link || link_is_ours(&link, exe, paths) => {
             let _ = std::fs::remove_file(&link);
         }
-        Err(_) => {}
+        Ok(_) => {
+            let path = link.display().to_string();
+            say(
+                opts,
+                json!({ "event": "cli", "path": path, "kept": true }),
+                &format!("Command: {path} is a link to another program, so it was left alone.\n     To point it at this Makase: makase setup --link"),
+            );
+            return;
+        }
     }
     if let Some(dir) = link.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     #[cfg(unix)]
-    if std::os::unix::fs::symlink(&exe, &link).is_ok() {
+    if std::os::unix::fs::symlink(exe, &link).is_ok() {
         let path = link.display().to_string();
         say(opts, json!({ "event": "cli", "path": path }), &format!("Command: makase is at {path}"));
     }
@@ -403,28 +763,30 @@ fn drop_keys(sys: &dyn System, paths: &Paths, keep: Option<&str>) -> Result<bool
 /// Takes out what setup put in: every key that opens the box, the model, the
 /// `makase` command link and the state directory. The plugin folder belongs
 /// to Omarchy, which removes it with `omarchy plugin remove`.
-fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf>) -> Result<(), String> {
+fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf>, exe: &Path) -> Result<(), String> {
     if drop_keys(sys, paths, None)? {
         say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase");
     }
     if let Some(model) = model {
+        // The model, its stamp, its lock and anything a cut-off download left.
         let mut gone = false;
-        for file in [
-            model.clone(),
-            PathBuf::from(format!("{}.part", model.display())),
-            PathBuf::from(format!("{}.lock", model.display())),
-        ] {
-            gone |= std::fs::remove_file(file).is_ok();
-        }
+        let name = model.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if let Some(dir) = model.parent() {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let other = entry.file_name().to_string_lossy().into_owned();
+                if other == name || other.strip_prefix(&name).is_some_and(|rest| rest.starts_with('.')) {
+                    gone |= std::fs::remove_file(entry.path()).is_ok();
+                }
+            }
             let _ = std::fs::remove_dir(dir);
         }
         if gone {
             say(opts, json!({ "event": "removed", "what": "model" }), "Removed the model");
         }
     }
+    // Only the link this plugin made. One that points at another program stays.
     let link = cli_link(paths);
-    if std::fs::symlink_metadata(&link).map(|meta| meta.file_type().is_symlink()).unwrap_or(false) && std::fs::remove_file(&link).is_ok() {
+    if link_is_ours(&link, exe, paths) && std::fs::remove_file(&link).is_ok() {
         say(opts, json!({ "event": "removed", "what": "cli" }), &format!("Removed {}", link.display()));
     }
     if std::fs::remove_dir_all(&paths.state_dir).is_ok() {
@@ -439,10 +801,14 @@ fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf
 pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     let opts = options(args)?;
     let paths = Paths::from_env()?;
+    let exe = std::env::current_exe().unwrap_or_default();
     if opts.remove {
-        return remove(&opts, sys, &paths, model::user_model_path());
+        return remove(&opts, sys, &paths, model::user_model_path(), &exe);
     }
-    link_step(&opts, &paths);
+    link_step(&opts, &paths, &exe);
+    // Releases before 0.3 kept the request in the undo history and left the
+    // state directory open to other users. This puts both right.
+    journal::tighten(&paths);
     let marker = key_marker(&paths);
     let first_run = opts.auto && !marker.exists();
     // The key is chosen once. Later runs leave it alone unless `--key` names one,
@@ -465,7 +831,11 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
         let _ = std::fs::create_dir_all(&paths.state_dir);
         let _ = std::fs::write(&marker, format!("{keys}\n"));
         if first_run {
-            let downloading = if opts.model && model_needed() { " The model is downloading now." } else { "" };
+            let downloading = if opts.model && model_state() != ModelState::Current {
+                " The model is downloading now."
+            } else {
+                ""
+            };
             match taken {
                 None => notify(sys, "Makase is installed", &format!("Press {} and type what you want changed.{downloading}", spoken(&keys))),
                 Some(taken) => notify(
@@ -482,6 +852,9 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     if opts.no_key {
         let _ = std::fs::create_dir_all(&paths.state_dir);
         let _ = std::fs::write(&marker, "none\n");
+    }
+    if opts.auto {
+        notify_of_update(sys, &paths);
     }
     if opts.model {
         model_step(&opts)?;
@@ -514,11 +887,13 @@ mod tests {
         fetch(&url, &sha, body.len() as u64, &target, &mut |done, total| seen.push((done, total))).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), body);
         assert_eq!(seen.last(), Some(&(body.len() as u64, body.len() as u64)));
-        assert!(!dir.join("data/makase.gguf.part").exists());
+        let part = part_path(&target, &sha);
+        assert!(!part.exists());
+        assert!(std::fs::read_to_string(stamp_path(&target)).unwrap().starts_with(&format!("{sha} {} ", body.len())));
 
         // Half a file left behind by a cut-off download is continued, not restarted.
         std::fs::remove_file(&target).unwrap();
-        std::fs::write(dir.join("data/makase.gguf.part"), &body[..90_000]).unwrap();
+        std::fs::write(&part, &body[..90_000]).unwrap();
         fetch(&url, &sha, body.len() as u64, &target, &mut |_, _| {}).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), body);
 
@@ -526,13 +901,222 @@ mod tests {
         std::fs::remove_file(&target).unwrap();
         let wrong = "0".repeat(64);
         assert!(fetch(&url, &wrong, body.len() as u64, &target, &mut |_, _| {}).is_err());
-        assert!(!target.exists() && !dir.join("data/makase.gguf.part").exists());
+        assert!(!target.exists() && !part_path(&target, &wrong).exists());
 
         // A missing source is an error that says how to continue.
         let gone = format!("file://{}", dir.join("nothing-here").display());
         let error = fetch(&gone, &sha, body.len() as u64, &target, &mut |_, _| {}).unwrap_err();
         assert!(error.contains("makase setup"), "{error}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_model_of_the_same_size_is_told_apart_and_replaced() {
+        let dir = scratch("update");
+        let size = 120_000usize;
+        let old: Vec<u8> = (0..size as u32).map(|n| (n % 251) as u8).collect();
+        let new: Vec<u8> = (0..size as u32).map(|n| (n % 241) as u8).collect();
+        let (old_file, new_file) = (dir.join("old.bin"), dir.join("new.bin"));
+        std::fs::write(&old_file, &old).unwrap();
+        std::fs::write(&new_file, &new).unwrap();
+        let (old_sha, new_sha) = (sha256(&old_file).unwrap(), sha256(&new_file).unwrap());
+        let bytes = size as u64;
+        let target = dir.join("data/makase.gguf");
+
+        // The release before this one put its model in place.
+        fetch(&format!("file://{}", old_file.display()), &old_sha, bytes, &target, &mut |_, _| {}).unwrap();
+        assert!(is_model(&target, &old_sha, bytes, true));
+
+        // An update expects another model of the very same size. The stamp says no.
+        assert!(!is_model(&target, &new_sha, bytes, true));
+        // The old download was cut off once: its leftovers must not be continued.
+        std::fs::write(part_path(&target, &old_sha), &old[..50_000]).unwrap();
+        fetch(&format!("file://{}", new_file.display()), &new_sha, bytes, &target, &mut |_, _| {}).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), new);
+        assert!(is_model(&target, &new_sha, bytes, true) && !is_model(&target, &old_sha, bytes, true));
+        assert!(!part_path(&target, &old_sha).exists());
+
+        // A model from before stamps existed is hashed once, then stamped.
+        // So is one whose stamp is the bare hash that 0.2 never wrote but an
+        // early build of this release did.
+        for leftover in [None, Some(format!("{old_sha}\n"))] {
+            std::fs::remove_file(stamp_path(&target)).unwrap();
+            if let Some(text) = leftover {
+                std::fs::write(stamp_path(&target), text).unwrap();
+            }
+            assert!(is_model(&target, &new_sha, bytes, true));
+            assert!(std::fs::read_to_string(stamp_path(&target)).unwrap().starts_with(&new_sha));
+        }
+
+        // A stamp speaks for the file it was written for. Other bytes in its
+        // place, even of the same size, are read before anything trusts them.
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&target, &old).unwrap();
+        assert!(!is_model(&target, &new_sha, bytes, true));
+        assert!(is_model(&target, &old_sha, bytes, true));
+        // And a check the user asks for reads the file whatever the stamp says.
+        std::fs::write(stamp_path(&target), std::fs::read_to_string(stamp_path(&target)).unwrap().replace(&old_sha, &new_sha)).unwrap();
+        assert!(is_model(&target, &new_sha, bytes, true));
+        assert!(!is_model(&target, &new_sha, bytes, false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_model_from_the_release_before_still_answers() {
+        let dir = scratch("earlier");
+        let model = dir.join("makase.gguf");
+        let files: Vec<(Vec<u8>, String)> = [b"old model".to_vec(), b"new model!".to_vec(), b"something else".to_vec()]
+            .into_iter()
+            .map(|body| {
+                std::fs::write(&model, &body).unwrap();
+                (body, sha256(&model).unwrap())
+            })
+            .collect();
+        let (old, new, other) = (&files[0], &files[1], &files[2]);
+        let state = |body: &[u8]| {
+            std::fs::write(&model, body).unwrap();
+            let _ = std::fs::remove_file(stamp_path(&model));
+            state_of(&model, (&new.1, new.0.len() as u64), &[(&old.1, old.0.len() as u64)])
+        };
+        assert_eq!(state(&new.0), ModelState::Current);
+        // After an update the old model is used, not thrown away.
+        assert_eq!(state(&old.0), ModelState::Earlier);
+        // A file Makase never shipped is not loaded at all.
+        assert_eq!(state(&other.0), ModelState::Missing);
+        assert_eq!(state(b"old modem"), ModelState::Missing);
+        std::fs::remove_file(&model).unwrap();
+        assert_eq!(state_of(&model, (&new.1, 10), &[(&old.1, 9)]), ModelState::Missing);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_download_that_sends_too_much_is_stopped() {
+        let dir = scratch("toobig");
+        let source = dir.join("source.bin");
+        std::fs::write(&source, vec![3u8; 80_000]).unwrap();
+        let target = dir.join("makase.gguf");
+        // The file behind the address is larger than the model is said to be.
+        let error = fetch(&format!("file://{}", source.display()), &"0".repeat(64), 50_000, &target, &mut |_, _| {}).unwrap_err();
+        assert!(!target.exists(), "{error}");
+        assert!(std::fs::metadata(part_path(&target, &"0".repeat(64))).map(|m| m.len()).unwrap_or(0) <= 50_000, "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn releases_are_compared_as_numbers() {
+        let listing = "aaa\trefs/tags/v0.2.0\nbbb\trefs/tags/v0.2.1\nccc\trefs/tags/v0.10.0\nddd\trefs/tags/v0.9.9\neee\trefs/tags/vnext\nfff\trefs/tags/v1.0.0-rc1\n";
+        assert_eq!(newest_release(listing).as_deref(), Some("0.10.0"));
+        assert_eq!(newest_release(""), None);
+        assert!(version("0.10.0") > version("0.9.9") && version("v1.2.3") == Some((1, 2, 3)));
+        assert_eq!((version("1.2"), version("1.2.3.4"), version("1.2.x")), (None, None, None));
+
+        let this = env!("CARGO_PKG_VERSION");
+        let known = |newest: &str| Updates {
+            newest: Some(newest.into()),
+            ..Updates::default()
+        };
+        assert_eq!(newer_than_this(&known("999.0.0")).as_deref(), Some("999.0.0"));
+        assert_eq!(newer_than_this(&known(this)), None);
+        assert_eq!(newer_than_this(&known("0.0.1")), None);
+        assert_eq!(newer_than_this(&Updates::default()), None);
+    }
+
+    #[test]
+    fn the_look_for_a_release_is_daily_and_can_be_turned_off() {
+        use crate::system::fake::temp_paths;
+        let day = CHECK_EVERY;
+        let never = Updates::default();
+        assert!(check_is_due(&never, 10 * day));
+        let checked = Updates {
+            checked: 10 * day,
+            tried: 10 * day,
+            ..Updates::default()
+        };
+        assert!(!check_is_due(&checked, 10 * day + day - 1));
+        assert!(check_is_due(&checked, 11 * day));
+        // One that failed is tried again in an hour, not at once.
+        let failed = Updates {
+            checked: 0,
+            tried: 10 * day,
+            ..Updates::default()
+        };
+        assert!(!check_is_due(&failed, 10 * day + 60));
+        assert!(check_is_due(&failed, 10 * day + RETRY_AFTER));
+        let off = Updates { off: true, ..Updates::default() };
+        assert!(!check_is_due(&off, 10 * day));
+
+        // What was learned is kept between runs, in a file only the user can read.
+        let paths = temp_paths();
+        write_updates(
+            &paths,
+            &Updates {
+                newest: Some("999.0.0".into()),
+                told: Some("999.0.0".into()),
+                ..checked
+            },
+        );
+        assert_eq!(known_update(&paths).as_deref(), Some("999.0.0"));
+        assert_eq!(read_updates(&paths).told.as_deref(), Some("999.0.0"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(paths.state_dir.join("updates.json")).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_command_link_is_only_touched_when_it_is_ours() {
+        use crate::system::fake::temp_paths;
+        use std::os::unix::fs::symlink;
+        let paths = temp_paths();
+        let plugin = paths.omarchy_dir.join("plugins").join(SELF_PANEL);
+        let exe = plugin.join("bin/makase");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "binary").unwrap();
+        let link = cli_link(&paths);
+        let target = || std::fs::read_link(&link).ok();
+
+        // Nothing there: the link is made.
+        link_step(&quiet(), &paths, &exe);
+        assert_eq!(target(), Some(exe.clone()));
+
+        // A link to some other program is left alone, here and on removal.
+        let other = paths.home.join("tools/makase");
+        std::fs::remove_file(&link).unwrap();
+        symlink(&other, &link).unwrap();
+        link_step(&quiet(), &paths, &exe);
+        assert_eq!(target(), Some(other.clone()));
+        let sys = crate::system::fake::FakeSystem::default();
+        remove(&quiet(), &sys, &paths, None, &exe).unwrap();
+        assert_eq!(target(), Some(other.clone()));
+
+        // Unless the user asks for it.
+        link_step(&Options { link: true, ..quiet() }, &paths, &exe);
+        assert_eq!(target(), Some(exe.clone()));
+
+        // A link into the plugin folder from an older layout is ours to move.
+        std::fs::remove_file(&link).unwrap();
+        symlink(plugin.join("makase-old"), &link).unwrap();
+        link_step(&quiet(), &paths, &exe);
+        assert_eq!(target(), Some(exe.clone()));
+
+        // A real file is never replaced or removed.
+        std::fs::remove_file(&link).unwrap();
+        std::fs::write(&link, "someone's script").unwrap();
+        link_step(&Options { link: true, ..quiet() }, &paths, &exe);
+        remove(&quiet(), &sys, &paths, None, &exe).unwrap();
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "someone's script");
+
+        // Our own link goes when Makase is removed. A binary outside the
+        // plugin folder removes a link only if it points at that binary.
+        std::fs::remove_file(&link).unwrap();
+        symlink(&exe, &link).unwrap();
+        remove(&quiet(), &sys, &paths, None, &paths.home.join("elsewhere/makase")).unwrap();
+        assert_eq!(target(), Some(exe.clone()));
+        remove(&quiet(), &sys, &paths, None, &exe).unwrap();
+        assert_eq!(target(), None);
     }
 
     #[test]
@@ -580,6 +1164,7 @@ mod tests {
             replace: false,
             key_given: false,
             remove: false,
+            link: false,
         }
     }
 
@@ -621,14 +1206,21 @@ mod tests {
 
         let model = paths.home.join("share/makase/makase.gguf");
         std::fs::create_dir_all(model.parent().unwrap()).unwrap();
-        std::fs::write(&model, "model").unwrap();
-        remove(&quiet(), &sys, &paths, Some(model.clone())).unwrap();
+        for file in [
+            model.clone(),
+            stamp_path(&model),
+            part_path(&model, "abc"),
+            PathBuf::from(format!("{}.lock", model.display())),
+        ] {
+            std::fs::write(file, "model").unwrap();
+        }
+        remove(&quiet(), &sys, &paths, Some(model.clone()), Path::new("/nowhere/makase")).unwrap();
         assert_eq!(
             std::fs::read_to_string(paths.bindings()).unwrap(),
             "o.bind(\"SUPER + B\", \"Browser\", { launch = \"browser\" })\n"
         );
         assert!(sys.ran("hyprctl reload"));
-        assert!(!model.exists() && !paths.state_dir.exists());
+        assert!(!model.exists() && !model.parent().unwrap().exists() && !paths.state_dir.exists());
     }
 
     #[test]
@@ -644,6 +1236,7 @@ mod tests {
         let auto = options(&words(&["--auto", "--json"])).unwrap();
         assert!(auto.auto && auto.model && auto.key.as_deref() == Some(DEFAULT_KEY));
         assert!(options(&words(&["--remove"])).unwrap().remove);
+        assert!(options(&words(&["--link"])).unwrap().link);
         assert_eq!(spoken("SUPER + CTRL + M"), "Super + Ctrl + M");
         assert!(options(&words(&["--key"])).is_err());
         assert!(options(&words(&["--nope"])).is_err());

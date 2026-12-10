@@ -11,7 +11,7 @@
   <a href="https://github.com/itsthecsguy/makase/actions/workflows/ci.yml"><img src="https://github.com/itsthecsguy/makase/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/itsthecsguy/makase/releases/latest"><img src="https://img.shields.io/github/v/release/itsthecsguy/makase" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
-  <a href="https://huggingface.co/thecsguy/makase-GGUF"><img src="https://img.shields.io/badge/model-343%20MB-orange" alt="Model, 343 MB"></a>
+  <a href="https://huggingface.co/thecsguy/makase-GGUF"><img src="https://img.shields.io/badge/model-153%20MB-orange" alt="Model, 153 MB"></a>
 </p>
 
 ![Makase on an Omarchy laptop: the bar moves to the bottom, the theme changes to Tokyo Night, and undo puts the theme back](media/makase-demo.gif)
@@ -28,7 +28,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-A 343 MB model runs on your CPU, inside the `makase` binary. Nothing leaves the machine. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings, and Makase shows a plan before it changes anything.
+A 153 MB model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings, and Makase shows a plan before it changes anything.
 
 "Makase" is Japanese for "leave it to me". Omarchy takes its name from omakase, the same word with an honorific.
 
@@ -43,8 +43,8 @@ That is the whole install. You need Omarchy 4.5 or newer on an x86-64 CPU with A
 Once enabled, the plugin sets itself up without sudo:
 
 1. **The key.** It binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
-2. **The model.** It downloads 343 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
-3. **The command.** It links `~/.local/bin/makase` to the binary in the plugin folder, so `makase` works in a terminal.
+2. **The model.** It downloads 153 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
+3. **The command.** It links `~/.local/bin/makase` to the binary in the plugin folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
 [omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: two QML files, the strings and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
 
@@ -54,7 +54,8 @@ Once enabled, the plugin sets itself up without sudo:
 | `makase setup --key "SUPER + M" --replace` | Take a key that already does something. `SUPER + M` minimizes a window on a stock Omarchy |
 | `makase setup` | Run the setup again, with a progress bar in the terminal |
 | `makase doctor` | Check the machine and print one line per finding |
-| `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads on its own. Run `omarchy restart shell` after it so the running shell loads the new text box |
+| `makase updates` | Say whether a newer release is out. Makase looks once a day and sends one notification per release. `makase updates off` stops that |
+| `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads in the background, and the one you have keeps answering until it is there. Run `omarchy restart shell` after it so the running shell loads the new text box |
 
 ## Use
 
@@ -88,7 +89,9 @@ makase undo
 - The binary checks every reply again before it shows a plan, and runs commands as argument lists with no shell.
 - Nothing changes until you press Enter on the plan. The plan is flagged when it touches something you rely on, such as Bluetooth, a default app or shutting down.
 - `undo` reverses the last change, and Makase says so when a change has no automatic undo.
-- The binary has no network code. `makase setup` runs `curl` once to fetch the model, pinned to one revision and one SHA-256.
+- Your request goes to the binary on standard input and is not stored. The undo history and the plan waiting for Enter are readable by you alone.
+- If the desktop changes between the plan and Enter, such as the key getting bound by something else, Makase shows the plan as it stands now and waits for another Enter.
+- The binary has no network code. It runs `curl` to fetch the model, pinned to one revision and one SHA-256, and loads no file that fails that check. Once a day it runs `git ls-remote` on the plugin's own repository to see whether a newer release is out. That sends nothing about you or your requests, and `makase updates off` stops it.
 
 [docs/design.md](docs/design.md) has the full rules.
 
@@ -114,11 +117,11 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.2.1. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop.
+Version 0.3.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop.
 
-- The model scores 98.6% on 140 held-out requests written by hand, and 98.3% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
-- A request takes about 0.75 seconds from Enter to plan on a 2021 laptop with an i7-1185G7. That counts loading the model, which happens on every request. The first one after a boot takes longer while the file comes off the disk.
-- The model's most common miss is binding a key to a program it has never heard of, where it must guess between a window app and a terminal program. Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
+- The model scores 99.3% on 140 held-out requests written by hand, and 100% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
+- On the test machine, an Intel Core Ultra 5 250K Plus, the model reads the prompt and writes its reply in about 140 ms. The 343 MB model of 0.2 took about 380 ms there, and about 0.75 seconds from Enter to plan on a 2021 laptop with an i7-1185G7, model load included.
+- The model's most common miss is binding a key to something it has never heard of. A site it does not know comes back as an app. A program it does not know is taken for a window app unless you say terminal, and Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 
 If something fails, run `makase doctor` and open an issue with its output.
 
@@ -128,4 +131,4 @@ If something fails, run `makase doctor` and open an issue with its output.
 - [CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
 - The model and its card are at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF).
 
-MIT for the code. The model weights are Apache 2.0, like the Qwen3.5 base they were trained from.
+MIT for the code. The model weights come under the [LFM Open License v1.0](https://huggingface.co/thecsguy/makase-GGUF/blob/main/LICENSE), like the LFM2.5 base they were trained from. It lets you use and share them, and it licenses commercial use only below 10 million US dollars of yearly revenue.

@@ -12,6 +12,15 @@
 #       Downloads the binary of release v<version>, checks it against the
 #       release's checksum file, and commits the folder to the plugin
 #       repository that `omarchy plugin add` clones. Needs gh, signed in.
+#
+#   tools/publish-plugin.sh --candidate <version>
+#       The same commit, pushed to the branch candidate-<version> and not to
+#       the default branch, so no installed copy updates to it yet. Point one
+#       machine at that branch and run `omarchy plugin update` there.
+#
+#   tools/publish-plugin.sh --promote <version>
+#       Makes the tested candidate the release: fast-forwards the default
+#       branch to that very commit, tags it and deletes the candidate branch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,7 +46,21 @@ case "${1:-}" in
     tar -C "$work" -czf "$out" io.github.itsthecsguy.makase
     echo "Wrote $out"
     ;;
-  --push)
+  --promote)
+    version="${2:?version, such as 0.2.0}"
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
+    git -C "$work/repo" fetch -q origin "candidate-$version"
+    # --ff-only refuses anything but the default branch plus new commits.
+    git -C "$work/repo" merge -q --ff-only FETCH_HEAD
+    git -C "$work/repo" tag "v$version"
+    git -C "$work/repo" push -q origin HEAD "v$version"
+    git -C "$work/repo" push -q origin --delete "candidate-$version"
+    echo "Promoted $(git -C "$work/repo" rev-parse --short HEAD) to https://github.com/$PLUGIN_REPO as $version"
+    ;;
+  --push | --candidate)
+    mode="$1"
     version="${2:?version, such as 0.2.0}"
     grep -q "\"version\": \"$version\"" plugin/manifest.json || { echo "plugin/manifest.json is not at $version" >&2; exit 1; }
     work="$(mktemp -d)"
@@ -58,6 +81,11 @@ case "${1:-}" in
     fi
     git -C "$work/repo" commit -q -m "Makase $version" \
       -m "Built from https://github.com/$SOURCE_REPO at v$version. bin/makase is that release's makase-x86_64-linux, sha256 $(cut -d' ' -f1 "$work/release/makase-x86_64-linux.sha256")."
+    if [ "$mode" = --candidate ]; then
+      git -C "$work/repo" push -q --force origin "HEAD:refs/heads/candidate-$version"
+      echo "Pushed $(git -C "$work/repo" rev-parse --short HEAD) to the branch candidate-$version of https://github.com/$PLUGIN_REPO"
+      exit 0
+    fi
     git -C "$work/repo" tag "v$version"
     git -C "$work/repo" push -q origin HEAD "v$version"
     echo "Pushed $version to https://github.com/$PLUGIN_REPO"
@@ -66,7 +94,7 @@ case "${1:-}" in
     assemble "${2:?binary}" "${3:?directory}"
     ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

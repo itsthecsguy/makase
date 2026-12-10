@@ -15,7 +15,7 @@ let ctrl-a go to beginning of line
   and ctrl-e go to end of line          ->  CTRL + A presses HOME, CTRL + E presses END, in every app
 ```
 
-A small model runs on your CPU, inside the `makase` binary. Nothing leaves the machine. The only background work is setup, which runs when the plugin loads and exits when the key is bound and the model is in place.
+A small model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The only background work is setup, which runs when the plugin loads. It binds the key, fetches the model, looks once a day for a newer release and exits.
 
 ## Status
 
@@ -39,7 +39,7 @@ The text box in `plugin/Makase.qml` runs the `makase` binary that sits next to i
 
 ```
 makase ask "move the bar to the bottom"
-{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null}
+{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false}
 
 makase apply 18a3f0c2
 {"event":"applied","summary":"Move the bar to the bottom","undoable":true}
@@ -47,6 +47,8 @@ makase apply 18a3f0c2
 makase undo
 {"event":"undone","summary":"Move the bar to the bottom"}
 ```
+
+The text box runs `makase ask` with no words after it and writes the request to the binary's standard input. A command line is in the process list for every user of the machine to read, and standard input is not. A terminal can still pass the request as words.
 
 `ask` does five things.
 
@@ -77,6 +79,10 @@ For a keybinding that opens a program, the binary looks for the program's `.desk
 
 A request can hold up to three changes, and the reply then has one line per change. A question or a handoff is always the whole reply. If a later step fails, `apply` undoes the earlier ones.
 
+`apply` builds the plan again from the saved actions, against the desktop as it is at that moment. If the result reads differently from what the user saw, because a key got bound, a file moved or a setting changed in between, nothing is applied. `apply` saves the new plan under the same id and prints it as a `proposal` with `"changed":true`, and the box shows it and waits for another Enter.
+
+"undo", "undo that", "revert" and a few more phrasings typed into the box reverse the last change without going through the model.
+
 ### Names are copied, not spelled
 
 A small model garbles names it has never seen. An early version turned `pavucontrol` into `pavu` and `ubuntuforums.org` into `ubentufim.org`. So for a keybinding, an autostart entry or a dock pin, the grammar lists the words of the request, and the app name has to be one of them. A web address typed in the request has to come back as typed. A background is any run of one to three words of the request, and the binary then looks for a file by that path or name in the theme's backgrounds, `~/Pictures` and `~/Downloads`. The model still decides which word is the app. It no longer spells it.
@@ -103,19 +109,38 @@ Keybindings can open an Omarchy launcher (browser, terminal, editor, file manage
 
 Setup does three things.
 
-1. Links `~/.local/bin/makase` to the binary in the plugin folder. A real file already at that path is left alone.
+1. Links `~/.local/bin/makase` to the binary in the plugin folder. A real file already at that path is left alone. So is a link that points anywhere but into the plugin folder, unless the user runs `makase setup --link`. Removal follows the same rule.
 2. Binds `SUPER + CTRL + M` to the text box through the same planner as any other keybinding, so a key that is taken is never replaced. This happens once. `~/.local/state/makase/setup-key` records it, and a key the user later removes stays removed.
-3. Downloads the model when the file in the data directory is missing or is not the size this build expects. `curl` writes to `makase.gguf.part` and resumes a cut-off download. The binary checks the size and the SHA-256, then renames the file into place.
+3. Downloads the model when the file in the data directory is missing or is not the one this build expects. Two models of the same design are the same size to the byte, so the size alone cannot tell an update from the model before it. Setup writes the model's SHA-256 to `makase.gguf.sha256` once it has checked the file, with the size and modification time the file had then. Later runs compare that stamp with the hash in the build. A model with no stamp, or one whose size or time no longer match its stamp, is hashed again before anything trusts it. A setup the user runs by hand hashes the file whatever the stamp says. `curl` writes to `makase.gguf.<hash>.part` and resumes a cut-off download. The hash in the name keeps the leftovers of one model from being continued with the bytes of another. `curl` may fetch what is left of the model's size and no more, over HTTPS only, and setup stops a download that grows past the size or runs longer than an hour. The binary checks the size and the SHA-256, then renames the file into place, so the old model stays whole until the new one is.
 
 The address in `src/setup.rs` names one revision of the Hugging Face repository, so the file behind it cannot change. A release that ships a new model changes the address, the size and the hash, and the next setup run fetches it.
 
 One download runs at a time. Setup takes a lock on `makase.gguf.lock`. A second setup, such as the one the text box starts when a request arrives before the model, reports the first one's progress and returns when it finishes. `curl` is started so that it dies with the setup process that owns it.
 
-`makase ask` prints `{"event":"setup","need":"model"}` instead of a plan when the model is not there. The text box answers by running `makase setup --model-only`, draws the `download` events as a progress bar, and asks again on `ready`.
+`makase ask` prints `{"event":"setup","need":"model"}` instead of a plan when no model Makase shipped is there. A file with any other checksum counts as missing and is never loaded. `MAKASE_MODEL` and a system-wide install are the user's own choice and are used as they are. The text box answers by running `makase setup --model-only`, draws the `download` events as a progress bar, and asks again on `ready`.
+
+Setup also brings the state directory of an older release up to date. Releases before 0.3 stored each request in the undo history and left the directory readable by other users. Setup takes the requests out and closes the directory, the history and the waiting plan to everyone but the user.
 
 `makase setup --remove` deletes the tagged binding line, the model, the command link and the state directory. `omarchy plugin remove` deletes the plugin folder.
 
 The plugin repository, [omarchy-makase](https://github.com/itsthecsguy/omarchy-makase), is built by `tools/publish-plugin.sh` from `plugin/`, the license and the binary of a release.
+
+### Updates
+
+`omarchy update` does not touch plugins. A Makase update arrives when the user runs `omarchy plugin update`, which fast-forwards the plugin folder to the newest commit of the plugin repository, checks the manifest and reloads the plugins.
+
+Nothing in Omarchy tells the user that a plugin has a newer release, so Makase looks for itself. The background service runs `git ls-remote --tags` against the repository the plugin folder was cloned from. So does a request when the last look is more than a day old, because a desktop that stays up for weeks never starts the service again. If the highest `vX.Y.Z` tag is above the running version, Makase sends one desktop notification with the update command, and `makase doctor` and `makase updates` repeat it. A look that fails is tried again after an hour. The call asks for a list of tags and sends nothing about the user, the desktop or the requests. `makase updates off` stops it. `~/.local/state/makase/updates.json` holds what it learned.
+
+A release may expect a newer model. The reload after `omarchy plugin update` starts the background service again, and the service starts the download. Until the new file is in place and has passed its checksum, the model that is already there answers requests, as long as it is one an earlier release shipped. `src/setup.rs` lists the sizes and hashes of those. A request also starts the download when nothing else has, in a process that outlives the text box. The box shows a download bar only when there is no usable model at all, which is the first run.
+
+A release goes out in this order, so that no step points at something that is not there yet.
+
+1. Upload the model to Hugging Face. Old revisions stay. Every released build names one revision, and a user who goes back to an older build downloads that model again.
+2. Put the new address, size and hash in `src/setup.rs`, and move the old size and hash into the list of earlier models there, so the old model keeps answering while the new one downloads. Tag the release and let the release workflow build the binary.
+3. Run `tools/publish-plugin.sh --candidate <version>`. It pushes the release commit to a branch of the plugin repository that no installed copy follows. Point one real machine at that branch, run `omarchy plugin update` there and try the box. Then `tools/publish-plugin.sh --promote <version>` fast-forwards the default branch to that same commit and tags it. `--push` does both at once, untested. The history of the default branch is never rewritten: an update is a fast-forward, and a rewritten history leaves every installed copy unable to update.
+4. Open a plugin verification request at the marketplace for the new commit. Until a maintainer approves it, the listing says "Update unverified".
+
+`tools/update-rehearsal.sh` replays an update on a Linux machine with stand-ins for the desktop commands: the previous release's binary and model, then a build that expects another model, then one that expects a third model of the same size. It also checks the release notice against a local repository with a newer tag.
 
 ## Safety rules
 
@@ -127,27 +152,35 @@ The plugin repository, [omarchy-makase](https://github.com/itsthecsguy/omarchy-m
 - **Keybindings and settings are rendered by the binary.** There is no raw command target and no raw Lua. A setting is one tagged line in `input.lua` or `looknfeel.lua` with a value the table's range accepts. After writing a line, Makase runs `hyprctl reload` and `hyprctl configerrors`, and removes the line if Hyprland reports anything.
 - **The menu is an allowlist too.** Each of the 214 routes is listed in `src/routes.rs`. 167 of them ask first, including every install, removal, update and reset.
 - **Undo reads the old value first.** If the old value can't be read or fails the same checks as a new value, the change is recorded as having no automatic undo.
-- **A saved plan is not trusted.** `apply` runs every check again.
+- **A saved plan is not trusted.** `apply` runs every check again, and applies nothing if the plan no longer reads the way the user saw it.
+- **The request is not kept.** It reaches the binary on standard input, and neither the saved plan nor the undo history stores it. The state directory is readable by the user alone.
+- **Only shipped weights are loaded.** A file in the data directory must match the SHA-256 of a model Makase released.
+- **Setup stays in its lane.** It touches `~/.local/bin/makase` only when that path is empty or holds its own link.
 
 The grammar is there for accuracy. The checks after it are there for safety, and they do not depend on the model behaving.
 
 ## The model
 
-`makase-0.8B-32k-Q4_K_M.gguf` is Qwen3.5-0.8B with every weight fine-tuned on about 121,000 examples, its vocabulary cut from 248,320 tokens to 32,000, then quantized. It is 343 MB. It is on Hugging Face at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF), next to the 535 MB model from before the cut. `hf/stage` holds the same files, and `hf/upload.sh` publishes them.
+`makase-230M-Q4_K_M.gguf` is LFM2.5-230M-Base from Liquid AI with every weight fine-tuned on about 496,000 examples. Five runs that differ only in their random seed were averaged into one set of weights, then quantized. It is 153 MB. It is on Hugging Face at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF), next to the 343 MB Qwen3.5-0.8B fine-tune that 0.1 and 0.2 used. `hf/stage` holds the same files, and `hf/upload.sh` publishes them.
 
-Scores are exact matches of the whole reply, through the real binary.
+Scores are exact matches of the whole reply, through the real binary. The last column is the model of 0.2.
 
-| Test | Rows | 343 MB | 535 MB |
+| Test | Rows | 153 MB | 343 MB |
 |---|---|---|---|
-| Five hand-written tests | 752 | 734 | 735 |
-| Unseen names | 420 | 413 | 402 |
-| Held-out generated rows | 600 | 596 | 596 |
+| Five hand-written tests | 752 | 739 | 734 |
+| Unseen names | 420 | 420 | 413 |
+| Held-out generated rows | 600 | 597 | 596 |
+| Unseen names, second set | 420 | 420 | 412 |
+| Reminders with unseen tasks | 120 | 120 | 106 |
+| Held-out generated rows, second set | 1,200 | 1,194 | 1,188 |
 
-The hand tests are not clean. The misses of the first four shaped the training data, and I wrote the fifth knowing what the data covers. The one-row gap between the two models is smaller than the gap between two training runs on the same data.
+The hand tests are not clean. Their misses shaped the training data over several rounds, and I picked this model from a handful of candidates after seeing scores on the first three rows of the table. The last three tests were written after the last change to the training data. The 343 MB model never got the larger training set, so the table compares two releases and not two model designs.
 
-The unseen-names test is 420 requests built on Debian package names that no training request contains. It checks that the model can still copy a name it has never seen after the vocabulary cut. All 7 misses of the 343 MB model are the choice between a desktop app and a terminal program, which nobody can settle from the name alone.
+The unseen-names tests are requests built on Debian package names that no training request contains. They check that the model can copy a name it has never seen. The old model's misses there were all the choice between a desktop app and a terminal program, which nobody can settle from the name alone. The new training data settles it by rule: a program is a desktop app unless the request says terminal, and the program's desktop entry overrides that on the user's machine.
 
-On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 250 ms and writes its reply, 12 tokens on average, in about 150 ms. The speed on the Omarchy laptop is not measured yet.
+On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 78 ms and writes its reply in about 62 ms. The 343 MB model takes about 228 ms and 152 ms there.
+
+The weights come under the LFM Open License v1.0, which licenses commercial use only below 10 million US dollars of yearly revenue. The 343 MB model was Apache 2.0. `hf/stage` holds both license texts.
 
 `hf/stage/README.md` is the model card, with per-test scores, the known misses, the prompt format and how the data was made.
 
@@ -192,9 +225,9 @@ src/bind.rs      keybinding checks and the Lua line
 src/apply.rs     runs a plan, records the undo step
 src/journal.rs   append-only change log
 src/system.rs    process and path access, with a fake for tests
-src/setup.rs     first-run setup: the model download, the key, the command link, removal
+src/setup.rs     setup: the model download, the key, the command link, the release notice, removal
 plugin/          the Omarchy shell plugin: manifest, the text box, the setup service, strings
-tools/           the release build, the plugin repository publisher, the plugin checks
+tools/           the release build, the plugin repository publisher, the plugin checks, the update rehearsal
 train/           builds the training data and fine-tunes the model
 hf/              the Hugging Face model card and upload script
 install.sh       builds from source and installs that build
@@ -209,20 +242,31 @@ makase policy > train/policy.json     # the rules, straight from the binary
 python train/gen.py                    # a teacher model writes requests for every rule
 python train/verify.py                 # the teacher must pick each request's rule back out of a line-up
 python train/build.py                  # adds train/plain.py, writes rows of {themes, fonts, request, answer}
-makase check train/data/train.jsonl   # every answer must pass the binary's own checks
-python train/finetune.py --base Qwen3.5-0.8B --data train/data/train.jsonl --val train/data/val.jsonl --out runs/0.8B --chunk 8 --lr 3e-5
-python train/cut.py 32000              # picks the 32,000 tokens to keep
 python train/rare.py                   # adds rows with rare app and file names
-CUT=32000 python train/finetune_cut.py --base runs/0.8B/hf --data train/data/train-aug.jsonl --val train/data/val.jsonl --out runs/0.8B-cut --epochs 1 --chunk 8 --lr 1e-5
-SRC_TAG=0.8B-cut python train/cut.py 32000   # writes the GGUF with the cut vocabulary
-MAKASE_MODEL=makase.gguf python train/eval.py train/testset3.jsonl path/to/makase
+python train/union.py 21 22 23         # three more builds with other seeds, 8,000 reminders with made-up tasks
+makase check train/data/union.jsonl   # every answer must pass the binary's own checks
+for seed in 7 2 3 4 5; do
+  python train/finetune.py --base LFM2.5-230M-Base --data train/data/union.jsonl --val train/data/val.jsonl --out runs/seed-$seed --epochs 1 --lr 3e-5 --seed $seed
+done
+python train/soup.py runs/soup runs/seed-7 runs/seed-2 runs/seed-3 runs/seed-4 runs/seed-5
+python llama.cpp/convert_hf_to_gguf.py runs/soup/hf --outtype f16 --outfile makase-f16.gguf
+llama-quantize makase-f16.gguf makase.gguf Q4_K_M
+MAKASE_MODEL=makase.gguf python train/eval.py train/testset5.jsonl path/to/makase
 ```
 
-The last four training steps shrink the file from 535 MB to 343 MB. The base model has 248,320 tokens and the training prompts use 11,177 of them. `cut.py` keeps those, the 256 byte tokens, the control tokens and the earliest ASCII merges up to 32,000, then removes the other rows of the embedding table and the merges that lead to them. Any text still tokenizes, because every byte is kept. `finetune_cut.py` trains with text split the way the cut tokenizer splits it, and `rare.py` gives it names to practise on that split into small pieces. `cut.py` checks that the cut tokenizer splits kept text exactly as before. The scripts expect the work directory layout of the training box and take its path from `MAKASE_WORK`.
+One build gives about 121,000 rows. That was enough for the 0.8B model of 0.2 and not for a 230M one, which scored 27 misses on the hand tests where the larger model had 18. Three things closed the gap, and none of them is a bigger model.
+
+- `union.py` runs `build.py` and `rare.py` again with other random seeds. The same checked requests land among other theme and font lists, join other neighbours and get other names swapped in. It adds 8,000 reminders from `remind.py`, whose tasks are made up, because the checked requests held only 72 different reminder messages. It drops the swapped-in rows that call an unknown program a terminal program when the request has no word for it. The result is 496,240 rows.
+- One epoch over those rows, where 0.2 ran three over a quarter as many.
+- `soup.py` averages the weights of five runs that differ only in their seed. Each run gets 98.8% to 98.9% of the validation replies exactly right and the average gets 99.1%.
+
+The base matters too. On the validation rows a run from LFM2.5-230M-Base got 98.8%, where runs from the instruction-tuned LFM2.5-230M got 98.6% and 98.7% on nearly the same training rows.
+
+`cut.py` and `finetune_cut.py` are what shrank the 0.2 model from 535 MB to 343 MB by cutting its vocabulary to 32,000 tokens. The 230M model keeps its full 65,536 tokens. Those two scripts, and `names.py`, expect the work directory layout of the training box and take its path from `MAKASE_WORK`.
 
 `train/spec.py` and `train/more.py` say in plain words what each rule, setting and menu entry means, and hold the pools of themes, fonts, apps and sites the examples draw from. `train/plain.py` holds short phrasings written by hand, such as "quieter" and "too bright", because the teacher writes full sentences and people do not. It also writes requests from patterns where a name or number can be anything: a remap of any key, a background by any name, a gap of any size. `build.py` joins two or three requests into one row so the model learns to answer with several lines.
 
-`train/names-a.jsonl`, `names-b.jsonl` and `names-c.jsonl` are 420 requests built on Debian package names that no training request contains. `names.py` wrote them, and they test whether the model can copy a name it has never seen.
+`train/names-a.jsonl`, `names-b.jsonl` and `names-c.jsonl` are 420 requests built on Debian package names that no training request contains. `names.py` wrote them, and they test whether the model can copy a name it has never seen. `names-d.jsonl` is a second set of 420 and `reminders.jsonl` is 120 reminders with tasks no training row has. `fresh.py` wrote those two after the last change to the training data, so no model was tuned or picked on them.
 
 `train/testset.jsonl` through `testset5.jsonl` are 752 requests written by hand. The fourth and fifth cover settings, remaps, the menu and requests with several changes. `build.py` drops any training row whose text matches one of them. `eval.py` scores through the real binary, grammar included, so the number is what a user gets.
 

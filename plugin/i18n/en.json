@@ -5,6 +5,7 @@
   "replaces": "Replaces: %1",
   "hint.apply": "Enter to apply, Esc to cancel",
   "hint.confirm": "This one changes how your desktop behaves. Enter to go ahead, Esc to cancel.",
+  "hint.changed": "Your desktop changed since that preview, so this is what would happen now.",
   "hint.close": "Esc to close",
   "applied": "Done. Type undo to reverse it.",
   "applied.noUndo": "Done. This one has no automatic undo.",

@@ -40,7 +40,7 @@ jobs:
       - name: Every test row is something Makase may do
         run: |
           cargo build --locked
-          for file in train/testset*.jsonl train/names-*.jsonl; do
+          for file in train/testset*.jsonl train/names-*.jsonl train/reminders.jsonl; do
             ./target/debug/makase check "$file"
           done
       - name: Python and Rust agree on the prompt, the hints and the wire format

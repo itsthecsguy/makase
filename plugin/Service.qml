@@ -2,8 +2,9 @@ import Quickshell.Io
 import QtQuick
 
 // Runs once when the plugin is enabled and again each time the desktop starts.
-// `makase setup --auto` binds the key the first time only, and downloads the
-// model when it is missing or when an update expects a newer one.
+// `makase setup --auto` binds the key the first time only, downloads the
+// model when it is missing or when an update expects a newer one, and looks
+// once a day for a newer release of the plugin.
 Item {
   id: root
 

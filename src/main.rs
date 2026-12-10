@@ -28,32 +28,45 @@ use hints::Hints;
 use model::Model;
 use plan::Outcome;
 use serde_json::json;
+use setup::ModelState;
 use std::io::IsTerminal;
 use system::{words, Paths, RealSystem, System};
 
 const USAGE: &str = "\
-makase ask <request>          Plan a change from plain English
+makase ask <request>          Plan a change from plain English. With no request,
+                              reads one line from standard input
 makase propose <action-json>  Plan a change from an action, skipping the model
 makase apply <plan-id>        Carry out a plan
 makase undo                   Reverse the last change
 makase setup                  Download the model and bind a key to open the box
                               Options: --key \"SUPER + Y\", --replace, --no-key, --model-only
 makase setup --remove         Take out the key, the model and the undo history
+makase updates                Say whether a newer Makase is out. Also: check, on, off
 makase doctor                 Check this machine
 makase --version";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let sys = RealSystem;
-    if matches!(args.first().map(String::as_str), Some("apply" | "undo")) {
+    let command = args.first().map(String::as_str);
+    // The text box sends the request on standard input, where the process
+    // list does not show it to other users. A terminal can pass it as words.
+    let asked = match command {
+        Some("ask") if args.len() > 1 => Some(prompt::request(&args[1..].join(" "))),
+        Some("ask") if !std::io::stdin().is_terminal() => Some(prompt::request(&read_line())),
+        _ => None,
+    };
+    let undoing = command == Some("undo") && args.len() == 1 || asked.as_deref().is_some_and(is_undo_request);
+    if undoing || command == Some("apply") {
         finish_what_started();
     }
-    let result = match args.first().map(String::as_str) {
-        Some("ask") if args.len() > 1 => ask(&args[1..].join(" "), &sys),
+    let result = match command {
+        Some(_) if undoing => undo(&sys),
+        Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
-        Some("undo") if args.len() == 1 => undo(&sys),
         Some("setup") => setup::run(&args[1..], &sys),
+        Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),
         // Not in the usage text. These are for training and measuring the model.
         Some("grammar") => grammar_for_this_machine(&sys, args.get(1).map(String::as_str).unwrap_or("")),
@@ -122,27 +135,39 @@ fn is_undo_request(request: &str) -> bool {
     )
 }
 
+/// One line of standard input, and no more of it than a request can be.
+fn read_line() -> String {
+    use std::io::{BufRead, Read};
+    let mut line = Vec::new();
+    let _ = std::io::stdin().lock().take(16 * 1024).read_until(b'\n', &mut line);
+    String::from_utf8_lossy(&line).into_owned()
+}
+
+/// `request` has been through `prompt::request` already.
 fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
-    let request = prompt::request(request);
     if request.is_empty() {
         return Err("type what you want changed".into());
     }
-    if is_undo_request(&request) {
-        return undo(sys);
-    }
     let paths = Paths::from_env()?;
-    if setup::model_needed() {
-        // The text box answers this by running `makase setup --model-only`
-        // and then asking again.
-        println!("{}", json!({ "event": "setup", "need": "model", "bytes": setup::MODEL_BYTES }));
-        eprintln!("The model is not downloaded yet. Run: makase setup");
-        return Ok(());
+    match setup::model_state() {
+        ModelState::Missing => {
+            // The text box answers this by running `makase setup --model-only`
+            // and then asking again.
+            println!("{}", json!({ "event": "setup", "need": "model", "bytes": setup::MODEL_BYTES }));
+            eprintln!("The model is not downloaded yet. Run: makase setup");
+            return Ok(());
+        }
+        // After an update the model from the release before answers, and the
+        // new one downloads behind it.
+        ModelState::Earlier => setup::fetch_in_background(),
+        ModelState::Current => {}
     }
+    setup::check_for_updates_in_background(&paths);
     let catalog = Catalog::load(sys)?;
     let lists = read_lists(sys);
     let model = Model::open(Some(&paths))?;
-    let hints = Hints::from_request(&request);
-    let (reply, timing) = model.reply(&lists, &grammar_for(&lists, &catalog, &hints), &request)?;
+    let hints = Hints::from_request(request);
+    let (reply, timing) = model.reply(&lists, &grammar_for(&lists, &catalog, &hints), request)?;
     if std::env::var_os("MAKASE_TIMING").is_some() {
         eprintln!(
             "prompt {} tokens ({} cached) in {:.0} ms, reply {} tokens in {:.0} ms",
@@ -150,7 +175,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
         );
     }
     let actions: Vec<Action> = wire::parse(&reply)?.into_iter().map(|action| hints.tidy(action)).collect();
-    propose(&request, &actions, &catalog, sys)
+    propose(&actions, &catalog, sys)
 }
 
 fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
@@ -159,7 +184,7 @@ fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
         Ok(list) => list,
         Err(_) => vec![serde_json::from_str(action_json).map_err(|e| format!("that is not a valid action: {e}"))?],
     };
-    propose("", &actions, &Catalog::load(sys)?, sys)
+    propose(&actions, &Catalog::load(sys)?, sys)
 }
 
 /// Prints the grammar this machine would use for `request`.
@@ -297,34 +322,38 @@ fn eval(file: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn propose(request: &str, actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<(), String> {
+/// The event that puts a plan on screen. `changed` marks one that takes the
+/// place of a preview the desktop has moved on from.
+fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
+    let steps: Vec<serde_json::Value> = plan
+        .steps
+        .iter()
+        .map(|step| json!({ "tier": step.tier, "summary": step.summary, "detail": step.detail, "replaces": step.replaces }))
+        .collect();
+    // The top-level fields hold every step, one per line, for a text box
+    // that shows the plan as a whole.
+    json!({
+        "event": "proposal",
+        "id": plan.id,
+        "tier": plan.tier,
+        "summary": plan.summary,
+        "detail": plan.detail,
+        "replaces": plan.replaces,
+        "steps": steps,
+        "changed": changed,
+    })
+}
+
+fn propose(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
-    match plan::build(&plan::new_id(), request, actions, catalog, sys, &paths)? {
+    match plan::build(&plan::new_id(), actions, catalog, sys, &paths)? {
         Outcome::Question(text) => println!("{}", json!({ "event": "question", "text": text })),
         Outcome::Handoff(reason) => println!("{}", json!({ "event": "handoff", "reason": reason })),
         Outcome::Plan(plan) => {
             // Only the plan on screen can be applied. Older ones are dropped.
             let _ = std::fs::remove_dir_all(paths.state_dir.join("pending"));
             plan::save(&paths, &plan)?;
-            let steps: Vec<serde_json::Value> = plan
-                .steps
-                .iter()
-                .map(|step| json!({ "tier": step.tier, "summary": step.summary, "detail": step.detail, "replaces": step.replaces }))
-                .collect();
-            // The top-level fields hold every step, one per line, for a
-            // text box that shows the plan as a whole.
-            println!(
-                "{}",
-                json!({
-                    "event": "proposal",
-                    "id": plan.id,
-                    "tier": plan.tier,
-                    "summary": plan.summary,
-                    "detail": plan.detail,
-                    "replaces": plan.replaces,
-                    "steps": steps,
-                })
-            );
+            println!("{}", proposal(&plan, false));
         }
     }
     Ok(())
@@ -382,9 +411,17 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     let saved = plan::load(&paths, id)?;
     // The saved file is not trusted. Every action goes through every check again.
     let catalog = Catalog::load(sys)?;
-    let Outcome::Plan(plan) = plan::build(&saved.id, &saved.request, &saved.actions(), &catalog, sys, &paths)? else {
+    let Outcome::Plan(plan) = plan::build(&saved.id, &saved.actions(), &catalog, sys, &paths)? else {
         return Err("there is nothing to apply".into());
     };
+    // The plan is built again against the desktop as it is now. If a key got
+    // bound, a file moved or a setting changed since the preview, the user
+    // said yes to something else. They get the new preview and a new Enter.
+    if !plan.reads_like(&saved) {
+        plan::save(&paths, &plan)?;
+        tell(proposal(&plan, true));
+        return Ok(());
+    }
     let done = apply::apply(&plan, sys, &paths)?;
     plan::discard(&paths, id);
     tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable }));
@@ -441,10 +478,20 @@ fn doctor(sys: &dyn System) -> i32 {
         }
         Err(e) => line(false, e),
     }
-    match model::model_path() {
-        Ok(_) if setup::model_needed() => line(false, "the model is an older one. Run `makase setup` to update it".into()),
-        Ok(path) => line(cfg!(feature = "llama"), format!("model at {}", path.display())),
-        Err(e) => line(false, e),
+    match (model::model_path(), setup::model_state()) {
+        (Ok(path), ModelState::Current) => line(cfg!(feature = "llama"), format!("model at {}", path.display())),
+        (Ok(path), ModelState::Earlier) => line(
+            cfg!(feature = "llama"),
+            format!(
+                "model at {} is from an earlier release. It works, and `makase setup` fetches the new one now",
+                path.display()
+            ),
+        ),
+        (Ok(path), ModelState::Missing) => line(false, format!("{} is not a model Makase shipped. Run `makase setup` to download one", path.display())),
+        (Err(e), _) => line(false, e),
+    }
+    if let Some(newer) = Paths::from_env().ok().and_then(|paths| setup::known_update(&paths)) {
+        println!("     Makase {newer} is out. Update with: {}", setup::UPDATE_COMMAND);
     }
     match sys.run("omarchy", &words(&["plugin", "list", "--json"])) {
         Ok(out) if out.ok && out.stdout.contains(bind::SELF_PANEL) => line(true, "the text box plugin is installed".into()),

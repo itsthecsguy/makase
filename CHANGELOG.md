@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+A smaller and faster model, an update that never leaves you without one, and a notice when a release is out.
+
+- The model is now a fine-tune of LFM2.5-230M-Base. It is 153 MB where the old one was 343 MB, and on the test machine it reads the prompt and writes the reply in about 140 ms where the old one took about 380. It misses 13 of the 752 hand-written test requests where the old one missed 18. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and how to read them.
+- The new weights come under the LFM Open License v1.0, which licenses commercial use only below 10 million US dollars of yearly revenue. The old model was Apache 2.0. The code is still MIT.
+- After an update, the model you already have keeps answering until the new one has downloaded and passed its checksum. The download runs in the background and survives closing the text box.
+- Makase tells you when a newer release is out. `omarchy update` does not update plugins, so until now nobody was told. Once a day Makase reads the release tags of the plugin's repository with `git ls-remote` and sends one desktop notification per release. `makase updates` shows what it knows, `makase updates check` looks now, and `makase updates off` stops the daily look. People on 0.2 get no notice of this release, because the notice arrives with it.
+- An update that ships a new model of the same size as the old one is now noticed. Setup records the model's SHA-256 beside it and compares that with the hash in the build. Before, only the size was compared, and two models of the same design are the same size to the byte.
+- A cut-off download of one model is no longer continued with the bytes of another. The partial file carries the model's hash in its name.
+- "undo that", "revert" and a few more phrasings reverse the last change. Thanks to Tom Ballard for these, for making cross builds use a named C++ compiler, and for the icon template in `media/` ([#1](https://github.com/itsthecsguy/makase/pull/1), [#2](https://github.com/itsthecsguy/makase/pull/2)).
+
+Five changes come from the Omarchy plugin marketplace's security review of 0.2.1.
+
+- The text box sends your request to the binary on standard input. Before, it was a command-line argument, which other users of the machine could read in the process list.
+- The undo history no longer stores the request. Setup takes out the requests that older releases stored, and closes the state directory, the history and the plan waiting for Enter to everyone but you.
+- Setup replaces or removes `~/.local/bin/makase` only when the link there is its own. A link to another program stays, unless you run `makase setup --link`.
+- A model file is loaded only when it matches the SHA-256 of a model Makase shipped. The result is remembered with the file's size and modification time, so a file swapped in later is hashed again. The download may fetch what is left of the model's size and no more, over HTTPS only, and stops after an hour.
+- If the desktop changed between the plan and Enter, `makase apply` shows the plan as it stands now and waits for another Enter. Before, it rebuilt the plan and applied it unseen.
+
+Also:
+
+- `makase setup --remove` deletes the hash stamp and any partial download.
+- `train/` has the scripts that built the new model, and two tests written after its training data was final.
+- `tools/update-rehearsal.sh` replays an update end to end on a Linux machine.
+
 ## 0.2.1
 
 - Closing the text box while a change is being applied no longer stops it. Omarchy unloads the box when it closes and kills whatever the box started, so 0.2.0 could lose a change if you pressed Escape right after Enter. `makase apply` and `makase undo` now do their work in a second process that keeps going, and the box waits for a running change before it tells Omarchy it has closed.

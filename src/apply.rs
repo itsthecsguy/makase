@@ -275,7 +275,6 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
         Entry {
             id: plan.id.clone(),
             at: journal::now(),
-            request: plan.request.clone(),
             summary: plan.summary.clone(),
             undo,
         },
@@ -313,7 +312,7 @@ mod tests {
 
     fn plan_on(json: &str, id: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Plan {
         let catalog = Catalog::from_json(json).unwrap();
-        match build(id, "request", actions, &catalog, sys, paths).unwrap() {
+        match build(id, actions, &catalog, sys, paths).unwrap() {
             Outcome::Plan(p) => p,
             other => panic!("expected a plan, got {other:?}"),
         }

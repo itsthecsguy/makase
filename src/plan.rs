@@ -27,7 +27,6 @@ pub struct Step {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Plan {
     pub id: String,
-    pub request: String,
     pub steps: Vec<Step>,
     /// The highest tier of any step.
     pub tier: Tier,
@@ -40,6 +39,16 @@ pub struct Plan {
 impl Plan {
     pub fn actions(&self) -> Vec<Action> {
         self.steps.iter().map(|step| step.action.clone()).collect()
+    }
+
+    /// True when this plan would show the user what `other` showed them:
+    /// the same steps with the same wording, commands and warnings.
+    pub fn reads_like(&self, other: &Plan) -> bool {
+        let shown = |plan: &Plan| {
+            let steps: Vec<_> = plan.steps.iter().map(|s| (s.tier, s.summary.clone(), s.detail.clone(), s.replaces.clone())).collect();
+            (plan.tier, plan.summary.clone(), plan.detail.clone(), plan.replaces.clone(), steps)
+        };
+        shown(self) == shown(other)
     }
 }
 
@@ -257,7 +266,7 @@ fn bound_keys(action: &Action) -> Option<&str> {
     }
 }
 
-pub fn build(id: &str, request: &str, actions: &[Action], catalog: &Catalog, sys: &dyn System, paths: &Paths) -> Result<Outcome, String> {
+pub fn build(id: &str, actions: &[Action], catalog: &Catalog, sys: &dyn System, paths: &Paths) -> Result<Outcome, String> {
     match actions {
         [] => return Err("there is nothing to do".into()),
         [Action::Ask { question }] => return Ok(Outcome::Question(short(question))),
@@ -282,7 +291,6 @@ pub fn build(id: &str, request: &str, actions: &[Action], catalog: &Catalog, sys
     let replaces = lines(|s| s.replaces.as_deref());
     Ok(Outcome::Plan(Plan {
         id: id.into(),
-        request: request.into(),
         tier: if steps.iter().any(|s| s.tier == Tier::Confirm) { Tier::Confirm } else { Tier::Apply },
         summary: lines(|s| Some(&s.summary)),
         detail: lines(|s| Some(&s.detail)),
@@ -302,10 +310,15 @@ pub fn new_id() -> String {
 }
 
 pub fn save(paths: &Paths, plan: &Plan) -> Result<(), String> {
+    use std::io::Write;
     let path = paths.pending(&plan.id);
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    // The plan names apps, sites and files, so nobody else gets to read it.
+    crate::system::private_dir(&paths.state_dir).map_err(|e| e.to_string())?;
+    crate::system::private_dir(path.parent().unwrap()).map_err(|e| e.to_string())?;
     let json = serde_json::to_string(plan).map_err(|e| e.to_string())?;
-    std::fs::write(&path, json).map_err(|e| format!("could not save the plan: {e}"))
+    crate::system::open_private(&path, false)
+        .and_then(|mut file| file.write_all(json.as_bytes()))
+        .map_err(|e| format!("could not save the plan: {e}"))
 }
 
 pub fn load(paths: &Paths, id: &str) -> Result<Plan, String> {
@@ -350,7 +363,7 @@ mod tests {
     }
 
     fn build_on(json: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Result<Outcome, String> {
-        build("abc", "request", actions, &Catalog::from_json(json).unwrap(), sys, paths)
+        build("abc", actions, &Catalog::from_json(json).unwrap(), sys, paths)
     }
 
     fn build_one(action: &Action, sys: &FakeSystem) -> Result<Outcome, String> {
@@ -443,6 +456,17 @@ mod tests {
         };
         assert_eq!(p.replaces.as_deref(), Some("Full screen"));
         assert!(p.detail.starts_with("hl.unbind(\"SUPER + F\") o.bind("), "{}", p.detail);
+
+        // The same action planned again reads the same. Once the key is free,
+        // it is a different plan from the one the user saw.
+        let Ok(Outcome::Plan(again)) = build_one(&action, &sys) else {
+            panic!("expected a plan");
+        };
+        assert!(again.reads_like(&p));
+        let Ok(Outcome::Plan(now_free)) = build_one(&action, &FakeSystem::default()) else {
+            panic!("expected a plan");
+        };
+        assert!(!now_free.reads_like(&p));
     }
 
     #[test]

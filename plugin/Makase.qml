@@ -41,6 +41,9 @@ Item {
   property bool needsModel: false
   property bool modelReady: false
   property real progress: 0
+  // What the next process is sent on standard input. A request goes there
+  // and not into the command line, which every user on the machine can list.
+  property string say: ""
 
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
@@ -95,7 +98,7 @@ Item {
       root.shell.hide((root.manifest && root.manifest.id) || root.pluginId)
   }
 
-  function run(args, busyText) {
+  function run(args, busyText, say) {
     if (proc.running) return
     root.reset()
     root.phase = "busy"
@@ -104,7 +107,8 @@ Item {
     root.needsModel = false
     root.modelReady = false
     root.changing = args[0] === "apply" || args[0] === "undo"
-    // An argument list, never a shell string, so the request cannot be read as code.
+    // An argument list, never a shell string. The request is not in it.
+    root.say = say ? String(say).replace(/[\r\n]+/g, " ") : ""
     proc.command = [root.binary].concat(args)
     proc.running = true
   }
@@ -127,7 +131,7 @@ Item {
       root.run(["undo"], strings.t("thinking"))
     } else if (text) {
       root.pending = text
-      root.run(["ask", text], strings.t("thinking"))
+      root.run(["ask"], strings.t("thinking"), text)
     }
   }
 
@@ -150,7 +154,9 @@ Item {
       // The binary marks changes people rely on, such as shutting down or
       // turning Bluetooth off. The box says so before the second Enter.
       root.risky = event.tier === "confirm"
-      root.hint = strings.t(root.risky ? "hint.confirm" : "hint.apply")
+      // `changed` marks a plan that takes the place of the one Enter was
+      // pressed on, because the desktop moved on in between.
+      root.hint = (event.changed ? strings.t("hint.changed") + " " : "") + strings.t(root.risky ? "hint.confirm" : "hint.apply")
     } else if (event.event === "applied") {
       input.text = ""
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo"), false)
@@ -197,7 +203,7 @@ Item {
       root.modelReady = false
       const text = root.pending
       root.reset()
-      if (text) root.run(["ask", text], strings.t("thinking"))
+      if (text) root.run(["ask"], strings.t("thinking"), text)
     } else if (!root.gotEvent && (root.phase === "busy" || root.phase === "setup")) {
       root.note(strings.t("error.noAnswer"), true)
     }
@@ -205,6 +211,12 @@ Item {
 
   Process {
     id: proc
+    stdinEnabled: true
+    onStarted: {
+      if (root.say === "") return
+      proc.write(root.say + "\n")
+      root.say = ""
+    }
     stdout: SplitParser {
       onRead: function(line) { root.handle(line) }
     }
