@@ -238,7 +238,7 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - `omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable` finishes in about 3 seconds. The shell loads `Service.qml` at once, setup binds the key, links `makase` into `~/.local/bin`, sends one notification and downloads the model. The download took 16 seconds on that connection, and the size and checksum matched.
 - A rescan and a shell restart leave one binding line and start no second download.
 - `makase doctor` passes, and `omarchy plugin validate` accepts the plugin.
-- Ten typed requests each gave a sensible plan or a refusal. The prompt took 83 to 125 ms and the reply 110 to 422 ms on an i7-1185G7. The first request after install took 814 ms for the prompt.
+- Ten typed requests each gave a sensible plan or a refusal. The prompt took 83 to 125 ms and the reply 110 to 422 ms on an i7-1185G7. The first request after install took 814 ms for the prompt. A whole `makase ask` run, model load included, took 714 to 752 ms.
 - Apply and undo for the bar position, the window gaps and a key that replaced a default binding. The gaps file was byte for byte the same after undo.
 - With the model deleted, the text box shows the download bar, then "Checking the download", then the plan for the request that was waiting.
 - `makase setup --remove` and `omarchy plugin remove` leave nothing behind. Compared with before the install, the only differences after a reinstall are one binding line and the plugin's entry in `shell.json`.
