@@ -72,6 +72,8 @@ The model can say these things.
 
 A command is a list of words for `omarchy`. A keybinding names its keys and one typed target: something to open, a key to press, a window action from a fixed list, or an allowlisted command. `set` changes one setting from the table in `src/settings.rs`. `start` launches a program at login. A question means the request left out a detail. A handoff means the request is real but outside what Makase does.
 
+For a keybinding that opens a program, the binary looks for the program's `.desktop` file in the usual application folders. An entry with `Terminal=true` makes it a terminal binding and any other entry makes it a window binding, whatever the model picked. With no entry the model's pick stands.
+
 A request can hold up to three changes, and the reply then has one line per change. A question or a handoff is always the whole reply. If a later step fails, `apply` undoes the earlier ones.
 
 ### Names are copied, not spelled
@@ -249,4 +251,3 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - Follow-up turns. After a question, the user types the full request again.
 - An AUR package.
 - Builds for ARM, or for x86-64 CPUs without AVX2.
-- A check for a desktop entry when binding an unknown program. Today the model guesses between a desktop app and a terminal program.

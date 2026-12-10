@@ -40,6 +40,8 @@ pub struct Paths {
     pub omarchy_dir: PathBuf,
     /// `~/.local/state/omarchy`, where Omarchy keeps the current theme.
     pub omarchy_state: PathBuf,
+    /// Every folder of `.desktop` files, the user's own first.
+    pub app_dirs: Vec<PathBuf>,
 }
 
 impl Paths {
@@ -47,7 +49,16 @@ impl Paths {
         let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
         let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/state"));
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+        let shared = std::env::var("XDG_DATA_DIRS")
+            .ok()
+            .filter(|dirs| !dirs.is_empty())
+            .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        let mut app_dirs = vec![data.join("applications"), data.join("flatpak/exports/share/applications")];
+        app_dirs.extend(shared.split(':').filter(|dir| !dir.is_empty()).map(|dir| PathBuf::from(dir).join("applications")));
+        app_dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
         Ok(Paths {
+            app_dirs,
             state_dir: state.join("makase"),
             hypr_dir: config.join("hypr"),
             omarchy_dir: config.join("omarchy"),
@@ -157,6 +168,7 @@ pub mod fake {
             hypr_dir: root.join("hypr"),
             omarchy_dir: root.join("omarchy"),
             omarchy_state: root.join("omarchy-state"),
+            app_dirs: vec![root.join("applications")],
         };
         for dir in [&paths.home, &paths.state_dir, &paths.hypr_dir, &paths.omarchy_dir, &paths.omarchy_state] {
             std::fs::create_dir_all(dir).unwrap();

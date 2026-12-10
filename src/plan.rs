@@ -194,6 +194,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             // A target that names itself gets its own label, whatever came in.
             let label = bind::label_for(&target).unwrap_or_else(|| label.clone());
             bind::check_label(&label)?;
+            let target = bind::settle_program(target, &paths.app_dirs);
             if let BindTarget::Omarchy(name) = &target {
                 if !catalog.supports(&["launch", name]) {
                     return Err(format!("this Omarchy version has no `omarchy launch {name}`"));
@@ -412,6 +413,23 @@ mod tests {
     }
 
     #[test]
+    fn a_program_with_a_desktop_entry_is_bound_the_way_the_entry_says() {
+        let sys = FakeSystem::default();
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.app_dirs[0]).unwrap();
+        std::fs::write(paths.app_dirs[0].join("obsidian.desktop"), "[Desktop Entry]\nExec=obsidian %U\nTerminal=false\n").unwrap();
+        let action = Action::Bind {
+            keys: "SUPER + SHIFT + O".into(),
+            label: "Obsidian".into(),
+            target: BindTarget::Tui("obsidian".into()),
+        };
+        let Ok(Outcome::Plan(p)) = build_on(OMARCHY_4_5, &[action], &sys, &paths) else {
+            panic!("expected a plan");
+        };
+        assert!(p.detail.contains("{ launch = \"obsidian\" }"), "{}", p.detail);
+    }
+
+    #[test]
     fn a_taken_key_is_unbound_first_and_the_plan_says_what_it_replaces() {
         let sys = FakeSystem::default();
         sys.reply("omarchy menu keybindings --print", "SUPER + F  → Full screen\tfullscreen\t0\n");
@@ -475,7 +493,10 @@ mod tests {
     fn unbinding_needs_something_to_unbind() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         let unbind = Action::Unbind { keys: "super + f".into() };
-        assert_eq!(build_on(OMARCHY_4_5, &[unbind.clone()], &sys, &paths).unwrap_err(), "nothing is bound to SUPER + F");
+        assert_eq!(
+            build_on(OMARCHY_4_5, std::slice::from_ref(&unbind), &sys, &paths).unwrap_err(),
+            "nothing is bound to SUPER + F"
+        );
         sys.reply("omarchy menu keybindings --print", "SUPER + F  → Full screen\tfullscreen\t0\n");
         let p = plan_of(&[unbind], &sys, &paths);
         assert_eq!((p.summary.as_str(), p.detail.as_str()), ("Unbind SUPER + F", "hl.unbind(\"SUPER + F\")"));

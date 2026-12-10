@@ -30,7 +30,7 @@ It is Qwen3.5-0.8B with every weight fine-tuned on about 121,000 examples, its v
 
 | File | Size | What it is |
 |---|---|---|
-| `makase-0.8B-32k-Q4_K_M.gguf` | 343 MB | The current model. `install.sh` downloads this one |
+| `makase-0.8B-32k-Q4_K_M.gguf` | 343 MB | The current model. `makase setup` downloads this one |
 | `makase-0.8B-Q4_K_M.gguf` | 535 MB | The model before the vocabulary cut, kept for comparison |
 
 This is not a chat model. It answers any input with one to three short lines, and it was only ever trained to do that.

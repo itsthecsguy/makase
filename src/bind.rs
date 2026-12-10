@@ -107,12 +107,9 @@ pub const DO: &[(&str, &str, &str)] = &[
 
 /// `workspace-3` and `window-to-workspace-3` are built, not listed.
 fn numbered(name: &str) -> Option<(String, String)> {
-    let (label, call, digits) = if let Some(n) = name.strip_prefix("window-to-workspace-") {
-        ("Move window to workspace", "o.workspaces.move_window", n)
-    } else if let Some(n) = name.strip_prefix("workspace-") {
-        ("Switch to workspace", "o.workspaces.focus", n)
-    } else {
-        return None;
+    let (label, call, digits) = match name.strip_prefix("window-to-workspace-") {
+        Some(n) => ("Move window to workspace", "o.workspaces.move_window", n),
+        None => ("Switch to workspace", "o.workspaces.focus", name.strip_prefix("workspace-")?),
     };
     let n = digits.parse::<u8>().ok().filter(|n| (1..=10).contains(n) && digits == n.to_string().as_str())?;
     Some((format!("{label} {n}"), format!("{call}({n})")))
@@ -213,6 +210,74 @@ pub fn check_program(name: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("`{name}` is not a plain program name"))
+    }
+}
+
+/// How a program runs, as its desktop entry tells it.
+#[derive(Debug, PartialEq, Eq)]
+enum Runs {
+    InAWindow,
+    InATerminal,
+}
+
+/// Reads one `.desktop` file. Returns the program its `Exec` line starts and
+/// whether it asks for a terminal.
+fn desktop_entry(text: &str) -> Option<(String, bool)> {
+    let mut in_main = false;
+    let mut exec = None;
+    let mut terminal = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_main = line == "[Desktop Entry]";
+        } else if in_main {
+            if let Some(value) = line.strip_prefix("Exec=") {
+                // `env FOO=1 /usr/bin/app %U` starts `app`.
+                let program = value.split_whitespace().find(|word| *word != "env" && !word.contains('='))?;
+                exec = Some(program.trim_matches('"').rsplit('/').next()?.to_lowercase());
+            } else if let Some(value) = line.strip_prefix("Terminal=") {
+                terminal = value.eq_ignore_ascii_case("true");
+            }
+        }
+    }
+    exec.map(|program| (program, terminal))
+}
+
+fn how_it_runs(name: &str, app_dirs: &[std::path::PathBuf]) -> Option<Runs> {
+    let name = name.to_lowercase();
+    let mut found = None;
+    for dir in app_dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        for file in entries.flatten().map(|entry| entry.path()) {
+            if file.extension().and_then(|e| e.to_str()) != Some("desktop") {
+                continue;
+            }
+            let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+            let Some((program, terminal)) = std::fs::read_to_string(&file).ok().as_deref().and_then(desktop_entry) else {
+                continue;
+            };
+            // `obsidian.desktop`, `md.obsidian.Obsidian.desktop`, or any entry that starts `obsidian`.
+            if program == name || stem == name || stem.rsplit('.').next() == Some(name.as_str()) {
+                if !terminal {
+                    return Some(Runs::InAWindow);
+                }
+                found = Some(Runs::InATerminal);
+            }
+        }
+    }
+    found
+}
+
+/// The model has to guess whether an unfamiliar program opens a window or
+/// needs a terminal. When the machine has a desktop entry for it, the entry
+/// decides. Without one the model's pick stands.
+pub fn settle_program(target: BindTarget, app_dirs: &[std::path::PathBuf]) -> BindTarget {
+    let (BindTarget::Launch(name) | BindTarget::Tui(name)) = &target else {
+        return target;
+    };
+    match how_it_runs(name, app_dirs) {
+        Some(Runs::InAWindow) => BindTarget::Launch(name.clone()),
+        Some(Runs::InATerminal) => BindTarget::Tui(name.clone()),
+        None => target,
     }
 }
 
@@ -419,6 +484,37 @@ pub fn find_conflict(listing: &str, keys: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_desktop_entry_settles_window_or_terminal() {
+        let dir = std::env::temp_dir().join(format!("makase-apps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = |file: &str, body: &str| std::fs::write(dir.join(file), format!("[Desktop Entry]\nType=Application\n{body}\n")).unwrap();
+        entry("md.obsidian.Obsidian.desktop", "Exec=/usr/bin/obsidian %U\nTerminal=false");
+        entry("btop.desktop", "Exec=btop\nTerminal=true");
+        entry("signal-desktop.desktop", "Exec=env LANG=C signal-desktop --no-sandbox %U");
+        entry("vim.desktop", "Exec=vim %F\nTerminal=true\n[Desktop Action new]\nExec=gvim\nTerminal=false");
+        entry("notes.txt", "Exec=notes\nTerminal=true");
+        let dirs = [dir.join("missing"), dir.clone()];
+        let launch = |name: &str| BindTarget::Launch(name.into());
+        let tui = |name: &str| BindTarget::Tui(name.into());
+
+        assert_eq!(settle_program(tui("obsidian"), &dirs), launch("obsidian"));
+        assert_eq!(settle_program(launch("Obsidian"), &dirs), launch("Obsidian"));
+        assert_eq!(settle_program(launch("btop"), &dirs), tui("btop"));
+        assert_eq!(settle_program(tui("signal-desktop"), &dirs), launch("signal-desktop"));
+        assert_eq!(settle_program(launch("vim"), &dirs), tui("vim"));
+        // No entry: the model's pick stands.
+        assert_eq!(settle_program(tui("lazygit"), &dirs), tui("lazygit"));
+        assert_eq!(settle_program(launch("notes"), &dirs), launch("notes"));
+        // Other targets pass through.
+        assert_eq!(
+            settle_program(BindTarget::Webapp("https://x.com".into()), &dirs),
+            BindTarget::Webapp("https://x.com".into())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn normalizes_keys() {

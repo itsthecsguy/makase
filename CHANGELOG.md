@@ -13,6 +13,8 @@ omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 - The text box shows the download's progress on first run and then runs the request that was waiting.
 - A release that expects a newer model fetches it the next time the plugin loads.
 - `makase setup --key "SUPER + Y"` picks another key. `makase setup --remove` takes out the key, the model, the command link and the undo history.
+- A keybinding for a program now follows that program's desktop entry: a window app is launched, a terminal program opens in a terminal. This was the model's most common miss.
+- Plans that touch something you rely on, such as Bluetooth or shutting down, are flagged in the text box.
 - The text box shows why a request was refused, such as "That theme is not installed."
 - The plugin id is now `io.github.itsthecsguy.makase`, as the Omarchy plugin marketplace asks.
 - `install.sh` builds from source and installs that build. It no longer downloads a binary.

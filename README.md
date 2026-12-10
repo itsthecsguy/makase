@@ -105,7 +105,7 @@ The first command takes out the key, the model, the `makase` link and the undo h
 ```
 git clone https://github.com/itsthecsguy/makase
 cd makase
-cargo test          # 108 tests, no model needed
+cargo test          # no model needed
 ./install.sh        # builds with the model runtime and installs that build
 ```
 
@@ -117,7 +117,7 @@ Version 0.2.0. Early, and tested as far as one person can test it.
 
 - The model scores 98.6% on 140 held-out requests written by hand, and 98.3% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
 - A request takes about 400 ms on a desktop CPU with 6 threads.
-- Its most common miss is binding a key to an unknown program, where it must guess between a desktop app and a terminal program. The plan shows which one it picked before anything changes.
+- The model's most common miss is binding a key to a program it has never heard of, where it must guess between a window app and a terminal program. Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 
 If something fails, run `makase doctor` and open an issue with its output.
 
