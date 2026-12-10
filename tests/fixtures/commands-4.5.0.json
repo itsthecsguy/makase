@@ -1,0 +1,5019 @@
+{
+"ok": true,
+"commands": [
+{
+"route": "omarchy agent",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--inline] [--pick]",
+"routes": [
+"omarchy agent"
+]
+},
+{
+"route": "omarchy agent account add",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--check] [--events] [--reauth <account>] [claude|codex|grok] [label]",
+"routes": [
+"omarchy agent account add"
+]
+},
+{
+"route": "omarchy agent account copy",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--replace] <ssh-host> [claude|codex|grok...]",
+"routes": [
+"omarchy agent account copy"
+]
+},
+{
+"route": "omarchy agent account exec",
+"requires_sudo": false,
+"hidden": true,
+"args": "<claude|codex|grok> [args...]",
+"routes": [
+"omarchy agent account exec"
+]
+},
+{
+"route": "omarchy agent account home",
+"requires_sudo": false,
+"hidden": true,
+"args": "<claude|codex|grok>",
+"routes": [
+"omarchy agent account home"
+]
+},
+{
+"route": "omarchy agent account list",
+"requires_sudo": false,
+"hidden": false,
+"args": "[claude|codex|grok] [--json]",
+"routes": [
+"omarchy agent account list"
+]
+},
+{
+"route": "omarchy agent account mode",
+"requires_sudo": false,
+"hidden": false,
+"args": "[claude|codex|grok] [manual|auto] [threshold]",
+"routes": [
+"omarchy agent account mode"
+]
+},
+{
+"route": "omarchy agent account remove",
+"requires_sudo": false,
+"hidden": false,
+"args": "[claude|codex|grok] <account>",
+"routes": [
+"omarchy agent account remove"
+]
+},
+{
+"route": "omarchy agent account rename",
+"requires_sudo": false,
+"hidden": false,
+"args": "[claude|codex|grok] <account> <name>",
+"routes": [
+"omarchy agent account rename"
+]
+},
+{
+"route": "omarchy agent account state",
+"requires_sudo": false,
+"hidden": true,
+"args": "<registry|home|homes|list|refresh|begin|register|recover|use|rename|remove|mode|link|autoswitch> [provider] [args...]",
+"routes": [
+"omarchy agent account state"
+]
+},
+{
+"route": "omarchy agent account transfer",
+"requires_sudo": false,
+"hidden": true,
+"args": "<capabilities|export|bundle|receiver-command|import> [--replace] [claude|codex|grok...]",
+"routes": [
+"omarchy agent account transfer"
+]
+},
+{
+"route": "omarchy agent account use",
+"requires_sudo": false,
+"hidden": false,
+"args": "[claude|codex|grok] [account|next]",
+"routes": [
+"omarchy agent account use"
+]
+},
+{
+"route": "omarchy agent crash",
+"requires_sudo": false,
+"hidden": false,
+"args": "<pid> [comm] [exe] [signal]",
+"routes": [
+"omarchy agent crash"
+]
+},
+{
+"route": "omarchy agent prompt",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--inline] <prompt...>",
+"routes": [
+"omarchy agent prompt"
+]
+},
+{
+"route": "omarchy agent usage agy",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage agy"
+]
+},
+{
+"route": "omarchy agent usage claude",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage claude"
+]
+},
+{
+"route": "omarchy agent usage codex",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage codex"
+]
+},
+{
+"route": "omarchy agent usage copilot",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage copilot"
+]
+},
+{
+"route": "omarchy agent usage cursor",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage cursor"
+]
+},
+{
+"route": "omarchy agent usage deepseek",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage deepseek"
+]
+},
+{
+"route": "omarchy agent usage devin",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage devin"
+]
+},
+{
+"route": "omarchy agent usage fireworks",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage fireworks"
+]
+},
+{
+"route": "omarchy agent usage grok",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage grok"
+]
+},
+{
+"route": "omarchy agent usage grokbot",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage grokbot"
+]
+},
+{
+"route": "omarchy agent usage hermes",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage hermes"
+]
+},
+{
+"route": "omarchy agent usage kimchi",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage kimchi"
+]
+},
+{
+"route": "omarchy agent usage kimi",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage kimi"
+]
+},
+{
+"route": "omarchy agent usage local",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage local"
+]
+},
+{
+"route": "omarchy agent usage minimax",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage minimax"
+]
+},
+{
+"route": "omarchy agent usage muse",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage muse"
+]
+},
+{
+"route": "omarchy agent usage ollama",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage ollama"
+]
+},
+{
+"route": "omarchy agent usage opencode",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage opencode"
+]
+},
+{
+"route": "omarchy agent usage openrouter",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage openrouter"
+]
+},
+{
+"route": "omarchy agent usage qwen",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage qwen"
+]
+},
+{
+"route": "omarchy agent usage synthetic",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage synthetic"
+]
+},
+{
+"route": "omarchy agent usage update",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--force] [--limits-only] [--except <agent>] [agent...]",
+"routes": [
+"omarchy agent usage update"
+]
+},
+{
+"route": "omarchy agent usage vibe",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage vibe"
+]
+},
+{
+"route": "omarchy agent usage zai",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force] [--limits-only]",
+"routes": [
+"omarchy agent usage zai"
+]
+},
+{
+"route": "omarchy apply hardware",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy apply hardware"
+]
+},
+{
+"route": "omarchy apply lock",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy apply lock"
+]
+},
+{
+"route": "omarchy apply n1x gpu memory",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy apply n1x gpu memory"
+]
+},
+{
+"route": "omarchy apply pacman",
+"requires_sudo": true,
+"hidden": true,
+"args": "<stable|rc|edge> [target-root] | --render <stable|rc|edge> <output-dir> [target-root]",
+"routes": [
+"omarchy apply pacman"
+]
+},
+{
+"route": "omarchy apply system",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy apply system"
+]
+},
+{
+"route": "omarchy ascii",
+"requires_sudo": false,
+"hidden": false,
+"args": "[text...]",
+"routes": [
+"omarchy ascii"
+]
+},
+{
+"route": "omarchy audio input mute",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy audio input mute"
+]
+},
+{
+"route": "omarchy audio input set default",
+"requires_sudo": false,
+"hidden": false,
+"args": "<node-id> <source-name>",
+"routes": [
+"omarchy audio input set default"
+]
+},
+{
+"route": "omarchy audio output set default",
+"requires_sudo": false,
+"hidden": false,
+"args": "<node-id> <sink-name>",
+"routes": [
+"omarchy audio output set default"
+]
+},
+{
+"route": "omarchy audio output sink",
+"requires_sudo": false,
+"hidden": false,
+"args": "[sink-name]",
+"routes": [
+"omarchy audio output sink"
+]
+},
+{
+"route": "omarchy audio output switch",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy audio output switch"
+]
+},
+{
+"route": "omarchy audio output volume",
+"requires_sudo": false,
+"hidden": false,
+"args": "<raise|lower|mute-toggle|+N|-N>",
+"routes": [
+"omarchy audio output volume"
+]
+},
+{
+"route": "omarchy audio sink availability",
+"requires_sudo": false,
+"hidden": false,
+"args": "[sources]",
+"routes": [
+"omarchy audio sink availability"
+]
+},
+{
+"route": "omarchy audio source switch",
+"requires_sudo": false,
+"hidden": false,
+"args": "[next|previous]",
+"routes": [
+"omarchy audio source switch"
+]
+},
+{
+"route": "omarchy audio tuning",
+"requires_sudo": false,
+"hidden": false,
+"args": "<on|off|status|match|fronted-sink> [--force]",
+"routes": [
+"omarchy audio tuning"
+]
+},
+{
+"route": "omarchy bar",
+"requires_sudo": false,
+"hidden": false,
+"args": "use <id> | reset | defaults | position [top|bottom|left|right] | background [opaque|glassy|none|cycle] | put <id> [placement] | move <id> [placement] | set <id> <key> <value> [--json] [placement] | get <id> <key>",
+"routes": [
+"omarchy bar"
+]
+},
+{
+"route": "omarchy bar text color",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy bar text color"
+]
+},
+{
+"route": "omarchy battery low",
+"requires_sudo": false,
+"hidden": true,
+"args": "<percentage>",
+"routes": [
+"omarchy battery low"
+]
+},
+{
+"route": "omarchy battery present",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy battery present"
+]
+},
+{
+"route": "omarchy battery status",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--shell]",
+"routes": [
+"omarchy battery status"
+]
+},
+{
+"route": "omarchy bluetooth device",
+"requires_sudo": false,
+"hidden": false,
+"args": "[pair|connect|disconnect|forget] <address>",
+"routes": [
+"omarchy bluetooth device"
+]
+},
+{
+"route": "omarchy bluetooth power",
+"requires_sudo": false,
+"hidden": false,
+"args": "<on|off|toggle|is-on>",
+"routes": [
+"omarchy bluetooth power"
+]
+},
+{
+"route": "omarchy boot direct",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--number]",
+"routes": [
+"omarchy boot direct"
+]
+},
+{
+"route": "omarchy branding about",
+"requires_sudo": false,
+"hidden": false,
+"args": "<image|text|reset>",
+"routes": [
+"omarchy branding about"
+]
+},
+{
+"route": "omarchy branding about-animation",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy branding about-animation"
+]
+},
+{
+"route": "omarchy branding screensaver",
+"requires_sudo": false,
+"hidden": false,
+"args": "<image|text|reset>",
+"routes": [
+"omarchy branding screensaver"
+]
+},
+{
+"route": "omarchy brightness display",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--no-osd] [--monitor name] [+N%|N%-|N%|off|on]",
+"routes": [
+"omarchy brightness display"
+]
+},
+{
+"route": "omarchy brightness display apple",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--no-osd] [+N%|N%-|N%]",
+"routes": [
+"omarchy brightness display apple"
+]
+},
+{
+"route": "omarchy brightness display ddc",
+"requires_sudo": false,
+"hidden": false,
+"args": "<monitor> [+N%|N%-|N%]",
+"routes": [
+"omarchy brightness display ddc"
+]
+},
+{
+"route": "omarchy brightness keyboard",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--no-osd] <up|down|cycle|off|restore>",
+"routes": [
+"omarchy brightness keyboard"
+]
+},
+{
+"route": "omarchy brightness keyboard mute",
+"requires_sudo": false,
+"hidden": false,
+"args": "<on|off>",
+"routes": [
+"omarchy brightness keyboard mute"
+]
+},
+{
+"route": "omarchy capture qr",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy capture qr"
+]
+},
+{
+"route": "omarchy capture region",
+"requires_sudo": false,
+"hidden": true,
+"args": "[region|windows|smart|fullscreen] [--keep-freeze] [--match-monitor] | --take-fullscreen | --take-window | --select-window <next|prev|left|right|up|down>",
+"routes": [
+"omarchy capture region"
+]
+},
+{
+"route": "omarchy capture screenrecording",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]",
+"routes": [
+"omarchy capture screenrecording",
+"omarchy screenrecord"
+]
+},
+{
+"route": "omarchy capture screenrecording process",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--pid <pid>] [--signal INT|KILL]",
+"routes": [
+"omarchy capture screenrecording process"
+]
+},
+{
+"route": "omarchy capture screenrecording with webcam",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy capture screenrecording with webcam"
+]
+},
+{
+"route": "omarchy capture screenshot",
+"requires_sudo": false,
+"hidden": false,
+"args": "[smart|region|windows|fullscreen|scroll] [copy|save]",
+"routes": [
+"omarchy capture screenshot",
+"omarchy screenshot"
+]
+},
+{
+"route": "omarchy capture text",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy capture text"
+]
+},
+{
+"route": "omarchy capture webcam list",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy capture webcam list"
+]
+},
+{
+"route": "omarchy capture webcam resize",
+"requires_sudo": false,
+"hidden": false,
+"args": "<smaller|larger|reset|small|medium|large>",
+"routes": [
+"omarchy capture webcam resize"
+]
+},
+{
+"route": "omarchy channel current",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy channel current"
+]
+},
+{
+"route": "omarchy channel set",
+"requires_sudo": true,
+"hidden": false,
+"args": "<stable|rc|edge|dev>",
+"routes": [
+"omarchy channel set"
+]
+},
+{
+"route": "omarchy chromium add feature",
+"requires_sudo": false,
+"hidden": true,
+"args": "<feature>",
+"routes": [
+"omarchy chromium add feature"
+]
+},
+{
+"route": "omarchy chromium copy url host",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy chromium copy url host"
+]
+},
+{
+"route": "omarchy chromium ytdlp host",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy chromium ytdlp host"
+]
+},
+{
+"route": "omarchy clipboard open",
+"requires_sudo": false,
+"hidden": true,
+"args": "--history-index <index>",
+"routes": [
+"omarchy clipboard open"
+]
+},
+{
+"route": "omarchy clipboard paste file",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--copy-only] <mime-type> <path>",
+"routes": [
+"omarchy clipboard paste file"
+]
+},
+{
+"route": "omarchy clipboard paste text",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--shift-insert] [--copy-only] [--history-index <index>|<text>]",
+"routes": [
+"omarchy clipboard paste text"
+]
+},
+{
+"route": "omarchy cmd browser handoff",
+"requires_sudo": false,
+"hidden": true,
+"args": "<browser-command> [browser-args...]",
+"routes": [
+"omarchy cmd browser handoff"
+]
+},
+{
+"route": "omarchy cmd default browser",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy cmd default browser"
+]
+},
+{
+"route": "omarchy cmd missing",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy cmd missing"
+]
+},
+{
+"route": "omarchy cmd present",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy cmd present"
+]
+},
+{
+"route": "omarchy cmd terminal cwd",
+"requires_sudo": false,
+"hidden": true,
+"args": "[terminal-pid]",
+"routes": [
+"omarchy cmd terminal cwd"
+]
+},
+{
+"route": "omarchy crash mute",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--] [<program>] [on|off|toggle]",
+"routes": [
+"omarchy crash mute"
+]
+},
+{
+"route": "omarchy crash watch",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy crash watch"
+]
+},
+{
+"route": "omarchy default agent",
+"requires_sudo": false,
+"hidden": false,
+"args": "[pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|kiro-cli|freebuff|kilo|devin|amp|commandcode]",
+"routes": [
+"omarchy default agent"
+]
+},
+{
+"route": "omarchy default browser",
+"requires_sudo": false,
+"hidden": false,
+"args": "[chromium|chrome|brave|brave-origin|edge|firefox|zen]",
+"routes": [
+"omarchy default browser"
+]
+},
+{
+"route": "omarchy default dictation",
+"requires_sudo": false,
+"hidden": false,
+"args": "[backend]",
+"routes": [
+"omarchy default dictation"
+]
+},
+{
+"route": "omarchy default editor",
+"requires_sudo": false,
+"hidden": false,
+"args": "[code|cursor|zed|sublime_text|helix|vim|emacs|nvim]",
+"routes": [
+"omarchy default editor"
+]
+},
+{
+"route": "omarchy default terminal",
+"requires_sudo": false,
+"hidden": false,
+"args": "[alacritty|foot|ghostty|kitty]",
+"routes": [
+"omarchy default terminal"
+]
+},
+{
+"route": "omarchy dev add migration",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--no-edit]",
+"routes": [
+"omarchy dev add migration"
+]
+},
+{
+"route": "omarchy dev benchmark cli",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--repeat=<count>]",
+"routes": [
+"omarchy dev benchmark cli"
+]
+},
+{
+"route": "omarchy dev benchmark theme switcher",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--repeat=<count>] [--keep-cache]",
+"routes": [
+"omarchy dev benchmark theme switcher",
+"omarchy dev benchmark theme-switcher"
+]
+},
+{
+"route": "omarchy dev font",
+"requires_sudo": false,
+"hidden": false,
+"args": "[list|add] <name> <svg-file-or-url> [--codepoint U+E9xx] [--font PATH]",
+"routes": [
+"omarchy dev font"
+]
+},
+{
+"route": "omarchy dev install ydoo",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy dev install ydoo"
+]
+},
+{
+"route": "omarchy dev link",
+"requires_sudo": false,
+"hidden": false,
+"args": "<path-to-checkout> [--no-reboot]",
+"routes": [
+"omarchy dev link"
+]
+},
+{
+"route": "omarchy dev notification demo",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy dev notification demo"
+]
+},
+{
+"route": "omarchy dev pkg test",
+"requires_sudo": false,
+"hidden": false,
+"args": "[package-name] [path-to-checkout]",
+"routes": [
+"omarchy dev pkg test"
+]
+},
+{
+"route": "omarchy dev status",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy dev status"
+]
+},
+{
+"route": "omarchy dev theme preview",
+"requires_sudo": false,
+"hidden": false,
+"args": "[theme-name|theme-dir|colors.toml] [--no-color] [--no-osc|--osc]",
+"routes": [
+"omarchy dev theme preview"
+]
+},
+{
+"route": "omarchy dev ui preview",
+"requires_sudo": false,
+"hidden": false,
+"args": "[section]",
+"routes": [
+"omarchy dev ui preview"
+]
+},
+{
+"route": "omarchy dev unlink",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--no-reboot]",
+"routes": [
+"omarchy dev unlink"
+]
+},
+{
+"route": "omarchy dictation",
+"requires_sudo": false,
+"hidden": false,
+"args": "<start|stop|toggle>",
+"routes": [
+"omarchy dictation"
+]
+},
+{
+"route": "omarchy dictation superwhisper",
+"requires_sudo": false,
+"hidden": false,
+"args": "<start|stop|toggle>",
+"routes": [
+"omarchy dictation superwhisper"
+]
+},
+{
+"route": "omarchy dictation use",
+"requires_sudo": false,
+"hidden": true,
+"args": "<backend>",
+"routes": [
+"omarchy dictation use"
+]
+},
+{
+"route": "omarchy dictation voxtype",
+"requires_sudo": false,
+"hidden": false,
+"args": "<start|stop|toggle>",
+"routes": [
+"omarchy dictation voxtype"
+]
+},
+{
+"route": "omarchy disk speedtest",
+"requires_sudo": false,
+"hidden": false,
+"args": "[target-dir]",
+"routes": [
+"omarchy disk speedtest"
+]
+},
+{
+"route": "omarchy display text size",
+"requires_sudo": false,
+"hidden": false,
+"args": "[size|reset]",
+"routes": [
+"omarchy display text size"
+]
+},
+{
+"route": "omarchy dns",
+"requires_sudo": false,
+"hidden": false,
+"args": "[Cloudflare|Google|DHCP|Custom]",
+"routes": [
+"omarchy dns"
+]
+},
+{
+"route": "omarchy dock",
+"requires_sudo": false,
+"hidden": false,
+"args": "position [top|bottom|left|right] | autohide [on|off|toggle] | pinned [<desktop-id>...] | pin <desktop-id> | unpin <desktop-id>",
+"routes": [
+"omarchy dock"
+]
+},
+{
+"route": "omarchy done",
+"requires_sudo": false,
+"hidden": true,
+"args": "<check|mark|ensure> <name>",
+"routes": [
+"omarchy done"
+]
+},
+{
+"route": "omarchy drive info",
+"requires_sudo": false,
+"hidden": false,
+"args": "<drive>",
+"routes": [
+"omarchy drive info"
+]
+},
+{
+"route": "omarchy drive password",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy drive password"
+]
+},
+{
+"route": "omarchy drive select",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy drive select"
+]
+},
+{
+"route": "omarchy file select",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--title <title>] [--multiple] [--directory] [--extensions \"<ext ext...>\"]",
+"routes": [
+"omarchy file select"
+]
+},
+{
+"route": "omarchy font cjk",
+"requires_sudo": false,
+"hidden": false,
+"args": "[jp|kr|sc|tc|hk|default]",
+"routes": [
+"omarchy font cjk"
+]
+},
+{
+"route": "omarchy font current",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy font current"
+]
+},
+{
+"route": "omarchy font list",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy font list"
+]
+},
+{
+"route": "omarchy font set",
+"requires_sudo": false,
+"hidden": false,
+"args": "<font-name>",
+"routes": [
+"omarchy font set"
+]
+},
+{
+"route": "omarchy games retro cores",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy games retro cores"
+]
+},
+{
+"route": "omarchy games retro install",
+"requires_sudo": false,
+"hidden": false,
+"args": "[core path-to-game]",
+"routes": [
+"omarchy games retro install"
+]
+},
+{
+"route": "omarchy git url check",
+"requires_sudo": false,
+"hidden": true,
+"args": "<git-url>",
+"routes": [
+"omarchy git url check"
+]
+},
+{
+"route": "omarchy hibernation available",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hibernation available"
+]
+},
+{
+"route": "omarchy hibernation remove",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hibernation remove"
+]
+},
+{
+"route": "omarchy hibernation setup",
+"requires_sudo": true,
+"hidden": false,
+"args": "[--force] [--no-rebuild]",
+"routes": [
+"omarchy hibernation setup"
+]
+},
+{
+"route": "omarchy hook",
+"requires_sudo": false,
+"hidden": false,
+"args": "[name] [args...]",
+"routes": [
+"omarchy hook"
+]
+},
+{
+"route": "omarchy hook install",
+"requires_sudo": false,
+"hidden": false,
+"args": "<type> <file>",
+"routes": [
+"omarchy hook install"
+]
+},
+{
+"route": "omarchy hw aarch64",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw aarch64"
+]
+},
+{
+"route": "omarchy hw aarch64 apple",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw aarch64 apple"
+]
+},
+{
+"route": "omarchy hw aarch64 gb10",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw aarch64 gb10"
+]
+},
+{
+"route": "omarchy hw aarch64 n1x",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw aarch64 n1x"
+]
+},
+{
+"route": "omarchy hw aarch64 qualcomm",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw aarch64 qualcomm"
+]
+},
+{
+"route": "omarchy hw apple silicon",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hw apple silicon"
+]
+},
+{
+"route": "omarchy hw asus expertbook b9406",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw asus expertbook b9406"
+]
+},
+{
+"route": "omarchy hw asus rog",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw asus rog"
+]
+},
+{
+"route": "omarchy hw asus zenbook ux5406aa",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw asus zenbook ux5406aa"
+]
+},
+{
+"route": "omarchy hw clamshell",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hw clamshell"
+]
+},
+{
+"route": "omarchy hw dell xps haptic touchpad",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw dell xps haptic touchpad"
+]
+},
+{
+"route": "omarchy hw dell xps oled",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw dell xps oled"
+]
+},
+{
+"route": "omarchy hw dell xps13 dx13260 ptl",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw dell xps13 dx13260 ptl"
+]
+},
+{
+"route": "omarchy hw dell xps13 sidecar amps",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw dell xps13 sidecar amps"
+]
+},
+{
+"route": "omarchy hw display",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw display"
+]
+},
+{
+"route": "omarchy hw elgato camlink 4k",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw elgato camlink 4k"
+]
+},
+{
+"route": "omarchy hw external monitors",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw external monitors"
+]
+},
+{
+"route": "omarchy hw fingerprint",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hw fingerprint"
+]
+},
+{
+"route": "omarchy hw framework16",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw framework16"
+]
+},
+{
+"route": "omarchy hw hybrid gpu",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw hybrid gpu"
+]
+},
+{
+"route": "omarchy hw intel",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw intel"
+]
+},
+{
+"route": "omarchy hw intel ptl",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw intel ptl"
+]
+},
+{
+"route": "omarchy hw intel sof",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw intel sof"
+]
+},
+{
+"route": "omarchy hw laptop",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw laptop"
+]
+},
+{
+"route": "omarchy hw laptop closed",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hw laptop closed"
+]
+},
+{
+"route": "omarchy hw match",
+"requires_sudo": false,
+"hidden": false,
+"args": "<pattern>",
+"routes": [
+"omarchy hw match"
+]
+},
+{
+"route": "omarchy hw match device tree",
+"requires_sudo": false,
+"hidden": false,
+"args": "<compatibles...>",
+"routes": [
+"omarchy hw match device tree"
+]
+},
+{
+"route": "omarchy hw n1x",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hw n1x"
+]
+},
+{
+"route": "omarchy hw nvidia",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw nvidia"
+]
+},
+{
+"route": "omarchy hw nvidia display",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw nvidia display"
+]
+},
+{
+"route": "omarchy hw nvidia gsp",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw nvidia gsp"
+]
+},
+{
+"route": "omarchy hw nvidia without gsp",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw nvidia without gsp"
+]
+},
+{
+"route": "omarchy hw platform",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw platform"
+]
+},
+{
+"route": "omarchy hw recover internal monitor",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw recover internal monitor"
+]
+},
+{
+"route": "omarchy hw surface",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw surface"
+]
+},
+{
+"route": "omarchy hw touchpad",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw touchpad"
+]
+},
+{
+"route": "omarchy hw touchscreen",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw touchscreen"
+]
+},
+{
+"route": "omarchy hw vm",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw vm"
+]
+},
+{
+"route": "omarchy hw vulkan",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw vulkan"
+]
+},
+{
+"route": "omarchy hw wait camera access",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hw wait camera access"
+]
+},
+{
+"route": "omarchy hw webcam",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw webcam"
+]
+},
+{
+"route": "omarchy hw x86",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hw x86"
+]
+},
+{
+"route": "omarchy hyprland corners",
+"requires_sudo": false,
+"hidden": false,
+"args": "[theme|sharp|rounded]",
+"routes": [
+"omarchy hyprland corners"
+]
+},
+{
+"route": "omarchy hyprland focus app",
+"requires_sudo": false,
+"hidden": false,
+"args": "<app-name>",
+"routes": [
+"omarchy hyprland focus app"
+]
+},
+{
+"route": "omarchy hyprland monitor clamshell",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hyprland monitor clamshell"
+]
+},
+{
+"route": "omarchy hyprland monitor external active",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hyprland monitor external active"
+]
+},
+{
+"route": "omarchy hyprland monitor focused",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland monitor focused"
+]
+},
+{
+"route": "omarchy hyprland monitor focused apple",
+"requires_sudo": false,
+"hidden": false,
+"args": "[monitor]",
+"routes": [
+"omarchy hyprland monitor focused apple"
+]
+},
+{
+"route": "omarchy hyprland monitor internal",
+"requires_sudo": false,
+"hidden": false,
+"args": "<on|off|toggle|recover>",
+"routes": [
+"omarchy hyprland monitor internal"
+]
+},
+{
+"route": "omarchy hyprland monitor internal mirror",
+"requires_sudo": false,
+"hidden": false,
+"args": "<on|off|toggle|recover>",
+"routes": [
+"omarchy hyprland monitor internal mirror"
+]
+},
+{
+"route": "omarchy hyprland monitor laptop",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland monitor laptop"
+]
+},
+{
+"route": "omarchy hyprland monitor modeless",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hyprland monitor modeless"
+]
+},
+{
+"route": "omarchy hyprland monitor scaling",
+"requires_sudo": false,
+"hidden": false,
+"args": "[up|down|SCALE]",
+"routes": [
+"omarchy hyprland monitor scaling"
+]
+},
+{
+"route": "omarchy hyprland monitor watch",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland monitor watch"
+]
+},
+{
+"route": "omarchy hyprland reload guard",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hyprland reload guard"
+]
+},
+{
+"route": "omarchy hyprland session lock stranded",
+"requires_sudo": false,
+"hidden": true,
+"args": "<own-pid>",
+"routes": [
+"omarchy hyprland session lock stranded"
+]
+},
+{
+"route": "omarchy hyprland session locked",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy hyprland session locked"
+]
+},
+{
+"route": "omarchy hyprland toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "<flag-name> [on|off|toggle]",
+"routes": [
+"omarchy hyprland toggle"
+]
+},
+{
+"route": "omarchy hyprland toggle disabled",
+"requires_sudo": false,
+"hidden": false,
+"args": "<flag-name>",
+"routes": [
+"omarchy hyprland toggle disabled"
+]
+},
+{
+"route": "omarchy hyprland toggle enabled",
+"requires_sudo": false,
+"hidden": false,
+"args": "<flag-name>",
+"routes": [
+"omarchy hyprland toggle enabled"
+]
+},
+{
+"route": "omarchy hyprland window close all",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--wait]",
+"routes": [
+"omarchy hyprland window close all"
+]
+},
+{
+"route": "omarchy hyprland window gaps toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland window gaps toggle"
+]
+},
+{
+"route": "omarchy hyprland window minimize",
+"requires_sudo": false,
+"hidden": false,
+"args": "[window-address]",
+"routes": [
+"omarchy hyprland window minimize"
+]
+},
+{
+"route": "omarchy hyprland window pop",
+"requires_sudo": false,
+"hidden": false,
+"args": "[width height x y]",
+"routes": [
+"omarchy hyprland window pop"
+]
+},
+{
+"route": "omarchy hyprland window single square aspect toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland window single square aspect toggle"
+]
+},
+{
+"route": "omarchy hyprland window tiled fullscreen toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland window tiled fullscreen toggle"
+]
+},
+{
+"route": "omarchy hyprland window transparency",
+"requires_sudo": false,
+"hidden": false,
+"args": "[opaque|transparent|glassy]",
+"routes": [
+"omarchy hyprland window transparency"
+]
+},
+{
+"route": "omarchy hyprland window transparency toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy hyprland window transparency toggle"
+]
+},
+{
+"route": "omarchy hyprland window width",
+"requires_sudo": false,
+"hidden": false,
+"args": "<save|restore>",
+"routes": [
+"omarchy hyprland window width"
+]
+},
+{
+"route": "omarchy hyprland workspace layout current",
+"requires_sudo": false,
+"hidden": false,
+"args": "[workspace-id]",
+"routes": [
+"omarchy hyprland workspace layout current"
+]
+},
+{
+"route": "omarchy hyprland workspace layout default",
+"requires_sudo": false,
+"hidden": false,
+"args": "[dwindle|scrolling|floating]",
+"routes": [
+"omarchy hyprland workspace layout default"
+]
+},
+{
+"route": "omarchy hyprland workspace layout toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "[back]",
+"routes": [
+"omarchy hyprland workspace layout toggle"
+]
+},
+{
+"route": "omarchy i18n",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--count <n>] <key> [args...] | --number <value>",
+"routes": [
+"omarchy i18n"
+]
+},
+{
+"route": "omarchy input method",
+"requires_sudo": false,
+"hidden": true,
+"args": "<status|cycle [back]|configure --seed|--defaults>",
+"routes": [
+"omarchy input method"
+]
+},
+{
+"route": "omarchy install ai chatgpt",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install ai chatgpt"
+]
+},
+{
+"route": "omarchy install ai claude",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install ai claude"
+]
+},
+{
+"route": "omarchy install ai hermes",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install ai hermes"
+]
+},
+{
+"route": "omarchy install ai openclaw",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install ai openclaw"
+]
+},
+{
+"route": "omarchy install ai t3 code",
+"requires_sudo": true,
+"hidden": false,
+"args": "[stable|nightly] [--no-launch]",
+"routes": [
+"omarchy install ai t3 code"
+]
+},
+{
+"route": "omarchy install and launch",
+"requires_sudo": false,
+"hidden": false,
+"args": "<display-name> <packages> <desktop-id>",
+"routes": [
+"omarchy install and launch"
+]
+},
+{
+"route": "omarchy install app",
+"requires_sudo": false,
+"hidden": false,
+"args": "<display-name> <packages>",
+"routes": [
+"omarchy install app"
+]
+},
+{
+"route": "omarchy install browser",
+"requires_sudo": false,
+"hidden": false,
+"args": "<chromium|chrome|brave|brave-origin|edge|firefox|zen>",
+"routes": [
+"omarchy install browser"
+]
+},
+{
+"route": "omarchy install camera",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install camera"
+]
+},
+{
+"route": "omarchy install chromium claude",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install chromium claude"
+]
+},
+{
+"route": "omarchy install chromium copy url",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install chromium copy url"
+]
+},
+{
+"route": "omarchy install chromium google account",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install chromium google account"
+]
+},
+{
+"route": "omarchy install chromium ytdlp",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install chromium ytdlp"
+]
+},
+{
+"route": "omarchy install dev-env",
+"requires_sudo": true,
+"hidden": false,
+"args": "<ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>",
+"routes": [
+"omarchy install dev-env"
+]
+},
+{
+"route": "omarchy install dictation superwhisper",
+"requires_sudo": true,
+"hidden": false,
+"args": "[--background]",
+"routes": [
+"omarchy install dictation superwhisper"
+]
+},
+{
+"route": "omarchy install dictation voxtype",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install dictation voxtype"
+]
+},
+{
+"route": "omarchy install docker dbs",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install docker dbs"
+]
+},
+{
+"route": "omarchy install editor emacs",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install editor emacs"
+]
+},
+{
+"route": "omarchy install editor helix",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install editor helix"
+]
+},
+{
+"route": "omarchy install editor vscode",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install editor vscode"
+]
+},
+{
+"route": "omarchy install editor zed",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install editor zed"
+]
+},
+{
+"route": "omarchy install font",
+"requires_sudo": false,
+"hidden": false,
+"args": "<display-name> <package> <family>",
+"routes": [
+"omarchy install font"
+]
+},
+{
+"route": "omarchy install gaming battlenet",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming battlenet"
+]
+},
+{
+"route": "omarchy install gaming geforce-now",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming geforce-now"
+]
+},
+{
+"route": "omarchy install gaming gpu-lib32",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming gpu-lib32"
+]
+},
+{
+"route": "omarchy install gaming heroic",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming heroic"
+]
+},
+{
+"route": "omarchy install gaming lutris",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming lutris"
+]
+},
+{
+"route": "omarchy install gaming retroarch",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming retroarch"
+]
+},
+{
+"route": "omarchy install gaming steam",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming steam"
+]
+},
+{
+"route": "omarchy install gaming xbox-cloud",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming xbox-cloud"
+]
+},
+{
+"route": "omarchy install gaming xbox-controllers",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install gaming xbox-controllers"
+]
+},
+{
+"route": "omarchy install hermes cli",
+"requires_sudo": true,
+"hidden": false,
+"args": "<--check|--now|--retire-mise>",
+"routes": [
+"omarchy install hermes cli"
+]
+},
+{
+"route": "omarchy install openclaw cli",
+"requires_sudo": true,
+"hidden": false,
+"args": "<--check|--now>",
+"routes": [
+"omarchy install openclaw cli"
+]
+},
+{
+"route": "omarchy install preinstalls",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install preinstalls"
+]
+},
+{
+"route": "omarchy install service 1password",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service 1password"
+]
+},
+{
+"route": "omarchy install service dropbox",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service dropbox"
+]
+},
+{
+"route": "omarchy install service microsoft",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service microsoft"
+]
+},
+{
+"route": "omarchy install service nordvpn",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service nordvpn"
+]
+},
+{
+"route": "omarchy install service once",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service once"
+]
+},
+{
+"route": "omarchy install service signal",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service signal"
+]
+},
+{
+"route": "omarchy install service spotify",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service spotify"
+]
+},
+{
+"route": "omarchy install service sunshine",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service sunshine"
+]
+},
+{
+"route": "omarchy install service tailscale",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install service tailscale"
+]
+},
+{
+"route": "omarchy install t3code app",
+"requires_sudo": true,
+"hidden": true,
+"args": "<stable|nightly>",
+"routes": [
+"omarchy install t3code app"
+]
+},
+{
+"route": "omarchy install terminal",
+"requires_sudo": true,
+"hidden": false,
+"args": "<alacritty|foot|ghostty|kitty>",
+"routes": [
+"omarchy install terminal"
+]
+},
+{
+"route": "omarchy install video decode",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy install video decode"
+]
+},
+{
+"route": "omarchy installed service dropbox",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy installed service dropbox"
+]
+},
+{
+"route": "omarchy installed service tailscale",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy installed service tailscale"
+]
+},
+{
+"route": "omarchy kernel",
+"requires_sudo": true,
+"hidden": false,
+"args": "[get|list|set <kernel>]",
+"routes": [
+"omarchy kernel"
+]
+},
+{
+"route": "omarchy language",
+"requires_sudo": false,
+"hidden": false,
+"args": "[<code>|list|locale [<code>]|seed <code>]",
+"routes": [
+"omarchy language"
+]
+},
+{
+"route": "omarchy launch 1password",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch 1password"
+]
+},
+{
+"route": "omarchy launch about",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch about"
+]
+},
+{
+"route": "omarchy launch battlenet",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--with-mangohud]",
+"routes": [
+"omarchy launch battlenet"
+]
+},
+{
+"route": "omarchy launch browser",
+"requires_sudo": false,
+"hidden": false,
+"args": "[url]",
+"routes": [
+"omarchy launch browser"
+]
+},
+{
+"route": "omarchy launch config editor",
+"requires_sudo": false,
+"hidden": false,
+"args": "<path>",
+"routes": [
+"omarchy launch config editor"
+]
+},
+{
+"route": "omarchy launch discord community",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch discord community"
+]
+},
+{
+"route": "omarchy launch docker tui",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy launch docker tui"
+]
+},
+{
+"route": "omarchy launch editor",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--inline] <path>",
+"routes": [
+"omarchy launch editor"
+]
+},
+{
+"route": "omarchy launch floating terminal with presentation",
+"requires_sudo": false,
+"hidden": false,
+"args": "<command>",
+"routes": [
+"omarchy launch floating terminal with presentation"
+]
+},
+{
+"route": "omarchy launch nautilus",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch nautilus"
+]
+},
+{
+"route": "omarchy launch nautilus cwd",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch nautilus cwd"
+]
+},
+{
+"route": "omarchy launch openclaw",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--tui [--message <text>]]",
+"routes": [
+"omarchy launch openclaw"
+]
+},
+{
+"route": "omarchy launch or focus",
+"requires_sudo": false,
+"hidden": false,
+"args": "<window-pattern> <launch-command>",
+"routes": [
+"omarchy launch or focus"
+]
+},
+{
+"route": "omarchy launch or focus tui",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--app-id=<app-id>] <command> [args...]",
+"routes": [
+"omarchy launch or focus tui"
+]
+},
+{
+"route": "omarchy launch or focus webapp",
+"requires_sudo": false,
+"hidden": false,
+"args": "<window-pattern> <url-and-flags...>",
+"routes": [
+"omarchy launch or focus webapp"
+]
+},
+{
+"route": "omarchy launch screensaver",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch screensaver"
+]
+},
+{
+"route": "omarchy launch shell",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy launch shell"
+]
+},
+{
+"route": "omarchy launch signal",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch signal"
+]
+},
+{
+"route": "omarchy launch spotify",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch spotify"
+]
+},
+{
+"route": "omarchy launch terminal",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--pid=<terminal-pid>] [command...]",
+"routes": [
+"omarchy launch terminal"
+]
+},
+{
+"route": "omarchy launch terminal herdr",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch terminal herdr"
+]
+},
+{
+"route": "omarchy launch terminal tmux",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy launch terminal tmux"
+]
+},
+{
+"route": "omarchy launch tui",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--app-id=<app-id>] <command> [args...]",
+"routes": [
+"omarchy launch tui"
+]
+},
+{
+"route": "omarchy launch webapp",
+"requires_sudo": false,
+"hidden": false,
+"args": "<url>",
+"routes": [
+"omarchy launch webapp"
+]
+},
+{
+"route": "omarchy lifecycle dispatch",
+"requires_sudo": true,
+"hidden": true,
+"args": "[--resolve] <operation> [arguments...]",
+"routes": [
+"omarchy lifecycle dispatch"
+]
+},
+{
+"route": "omarchy locale generate",
+"requires_sudo": false,
+"hidden": true,
+"args": "<code>",
+"routes": [
+"omarchy locale generate"
+]
+},
+{
+"route": "omarchy menu",
+"requires_sudo": false,
+"hidden": false,
+"args": "[toggle|summon|close|refresh|ping] [route]",
+"routes": [
+"omarchy menu"
+]
+},
+{
+"route": "omarchy menu clipboard",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy menu clipboard"
+]
+},
+{
+"route": "omarchy menu emoji",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy menu emoji"
+]
+},
+{
+"route": "omarchy menu emoji insert",
+"requires_sudo": false,
+"hidden": true,
+"args": "<emoji>",
+"routes": [
+"omarchy menu emoji insert"
+]
+},
+{
+"route": "omarchy menu file",
+"requires_sudo": false,
+"hidden": false,
+"args": "label paths formats [menu args...]",
+"routes": [
+"omarchy menu file"
+]
+},
+{
+"route": "omarchy menu herdr keybindings",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--print|-p] [--config <path>]",
+"routes": [
+"omarchy menu herdr keybindings"
+]
+},
+{
+"route": "omarchy menu images",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--selected <image>] [--print-name] [--show-labels] [--filterable] [--lazy-thumbnails] [--preload] [--prepare-only] [--cache-only] [--print-rows] <image-dir>...",
+"routes": [
+"omarchy menu images"
+]
+},
+{
+"route": "omarchy menu input",
+"requires_sudo": false,
+"hidden": false,
+"args": "prompt [menu args...]",
+"routes": [
+"omarchy menu input"
+]
+},
+{
+"route": "omarchy menu keybindings",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy menu keybindings"
+]
+},
+{
+"route": "omarchy menu plugin",
+"requires_sudo": false,
+"hidden": false,
+"args": "<enable|disable|clone|remove>",
+"routes": [
+"omarchy menu plugin"
+]
+},
+{
+"route": "omarchy menu select",
+"requires_sudo": false,
+"hidden": false,
+"args": "prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --width <pixels> --maxheight <pixels>]",
+"routes": [
+"omarchy menu select"
+]
+},
+{
+"route": "omarchy menu timezone",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy menu timezone"
+]
+},
+{
+"route": "omarchy menu tmux keybindings",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--print|-p] [--config <path>]",
+"routes": [
+"omarchy menu tmux keybindings"
+]
+},
+{
+"route": "omarchy migrate",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--pending]",
+"routes": [
+"omarchy migrate"
+]
+},
+{
+"route": "omarchy migrate notify",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy migrate notify"
+]
+},
+{
+"route": "omarchy mise default tools",
+"requires_sudo": false,
+"hidden": true,
+"args": "<list|declares <tool>|disable|enable>",
+"routes": [
+"omarchy mise default tools"
+]
+},
+{
+"route": "omarchy mise install",
+"requires_sudo": false,
+"hidden": false,
+"args": "<package> [command-name [bin-name]]",
+"routes": [
+"omarchy mise install"
+]
+},
+{
+"route": "omarchy monitor state",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy monitor state"
+]
+},
+{
+"route": "omarchy n1x probe",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy n1x probe"
+]
+},
+{
+"route": "omarchy network band",
+"requires_sudo": false,
+"hidden": false,
+"args": "[auto|2.4|5|6]",
+"routes": [
+"omarchy network band"
+]
+},
+{
+"route": "omarchy network captive portal",
+"requires_sudo": false,
+"hidden": false,
+"args": "<url>",
+"routes": [
+"omarchy network captive portal"
+]
+},
+{
+"route": "omarchy network password",
+"requires_sudo": false,
+"hidden": false,
+"args": "<interface>",
+"routes": [
+"omarchy network password"
+]
+},
+{
+"route": "omarchy network qr",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--meta] [interface]",
+"routes": [
+"omarchy network qr"
+]
+},
+{
+"route": "omarchy network speedtest",
+"requires_sudo": false,
+"hidden": false,
+"args": "[down|up]",
+"routes": [
+"omarchy network speedtest"
+]
+},
+{
+"route": "omarchy network status",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--verbose]",
+"routes": [
+"omarchy network status"
+]
+},
+{
+"route": "omarchy network wifi connected",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy network wifi connected"
+]
+},
+{
+"route": "omarchy notification battery",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy notification battery"
+]
+},
+{
+"route": "omarchy notification dismiss",
+"requires_sudo": false,
+"hidden": false,
+"args": "<summary>",
+"routes": [
+"omarchy notification dismiss"
+]
+},
+{
+"route": "omarchy notification send",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]",
+"routes": [
+"omarchy notification send"
+]
+},
+{
+"route": "omarchy notification time",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy notification time"
+]
+},
+{
+"route": "omarchy notification wait",
+"requires_sudo": false,
+"hidden": true,
+"args": "[timeout-seconds]",
+"routes": [
+"omarchy notification wait"
+]
+},
+{
+"route": "omarchy notification weather",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy notification weather"
+]
+},
+{
+"route": "omarchy openclaw onboard",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy openclaw onboard"
+]
+},
+{
+"route": "omarchy osd",
+"requires_sudo": false,
+"hidden": false,
+"args": "[-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]",
+"routes": [
+"omarchy osd"
+]
+},
+{
+"route": "omarchy pkg add",
+"requires_sudo": true,
+"hidden": false,
+"args": "<packages...>",
+"routes": [
+"omarchy pkg add"
+]
+},
+{
+"route": "omarchy pkg aur accessible",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy pkg aur accessible"
+]
+},
+{
+"route": "omarchy pkg aur add",
+"requires_sudo": false,
+"hidden": false,
+"args": "<packages...>",
+"routes": [
+"omarchy pkg aur add"
+]
+},
+{
+"route": "omarchy pkg aur install",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy pkg aur install"
+]
+},
+{
+"route": "omarchy pkg defaults",
+"requires_sudo": false,
+"hidden": true,
+"args": "[x86|aarch64|aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10]",
+"routes": [
+"omarchy pkg defaults"
+]
+},
+{
+"route": "omarchy pkg drop",
+"requires_sudo": true,
+"hidden": false,
+"args": "<packages...>",
+"routes": [
+"omarchy pkg drop"
+]
+},
+{
+"route": "omarchy pkg install",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy pkg install"
+]
+},
+{
+"route": "omarchy pkg missing",
+"requires_sudo": false,
+"hidden": false,
+"args": "<packages...>",
+"routes": [
+"omarchy pkg missing"
+]
+},
+{
+"route": "omarchy pkg present",
+"requires_sudo": false,
+"hidden": false,
+"args": "<packages...>",
+"routes": [
+"omarchy pkg present"
+]
+},
+{
+"route": "omarchy pkg remove",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy pkg remove"
+]
+},
+{
+"route": "omarchy plugin add",
+"requires_sudo": false,
+"hidden": false,
+"args": "[git-url] [--enable] [--yes]",
+"routes": [
+"omarchy plugin add",
+"omarchy plugin install"
+]
+},
+{
+"route": "omarchy plugin catalog",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy plugin catalog"
+]
+},
+{
+"route": "omarchy plugin clone",
+"requires_sudo": false,
+"hidden": false,
+"args": "<source-id> [--edit]",
+"routes": [
+"omarchy plugin clone"
+]
+},
+{
+"route": "omarchy plugin disable",
+"requires_sudo": false,
+"hidden": false,
+"args": "<id>",
+"routes": [
+"omarchy plugin disable"
+]
+},
+{
+"route": "omarchy plugin enable",
+"requires_sudo": false,
+"hidden": false,
+"args": "<id> [placement]",
+"routes": [
+"omarchy plugin enable"
+]
+},
+{
+"route": "omarchy plugin list",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--json]",
+"routes": [
+"omarchy plugin list"
+]
+},
+{
+"route": "omarchy plugin remove",
+"requires_sudo": false,
+"hidden": false,
+"args": "[id] [--yes]",
+"routes": [
+"omarchy plugin remove",
+"omarchy plugin rm"
+]
+},
+{
+"route": "omarchy plugin update",
+"requires_sudo": false,
+"hidden": false,
+"args": "[id] [--yes]",
+"routes": [
+"omarchy plugin update"
+]
+},
+{
+"route": "omarchy plugin validate",
+"requires_sudo": false,
+"hidden": false,
+"args": "<plugin-folder>",
+"routes": [
+"omarchy plugin validate"
+]
+},
+{
+"route": "omarchy plymouth current",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy plymouth current"
+]
+},
+{
+"route": "omarchy plymouth list",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy plymouth list"
+]
+},
+{
+"route": "omarchy plymouth preview",
+"requires_sudo": false,
+"hidden": false,
+"args": "<background-hex> <text-hex> <path-to-logo.png> <output-path>",
+"routes": [
+"omarchy plymouth preview"
+]
+},
+{
+"route": "omarchy plymouth reset",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy plymouth reset"
+]
+},
+{
+"route": "omarchy plymouth set",
+"requires_sudo": true,
+"hidden": false,
+"args": "<background-hex> <text-hex> <path-to-logo.png>",
+"routes": [
+"omarchy plymouth set"
+]
+},
+{
+"route": "omarchy plymouth set by theme",
+"requires_sudo": true,
+"hidden": false,
+"args": "<theme-name>",
+"routes": [
+"omarchy plymouth set by theme"
+]
+},
+{
+"route": "omarchy plymouth switcher",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy plymouth switcher"
+]
+},
+{
+"route": "omarchy power present",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy power present"
+]
+},
+{
+"route": "omarchy powerprofiles init",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy powerprofiles init"
+]
+},
+{
+"route": "omarchy powerprofiles list",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--active-state]",
+"routes": [
+"omarchy powerprofiles list"
+]
+},
+{
+"route": "omarchy powerprofiles set",
+"requires_sudo": false,
+"hidden": false,
+"args": "[autodetect|ac|battery] [power-saver|balanced|performance]",
+"routes": [
+"omarchy powerprofiles set"
+]
+},
+{
+"route": "omarchy provision first run",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--force]",
+"routes": [
+"omarchy provision first run"
+]
+},
+{
+"route": "omarchy provision hardware",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy provision hardware"
+]
+},
+{
+"route": "omarchy provision owner",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy provision owner"
+]
+},
+{
+"route": "omarchy provision user",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy provision user"
+]
+},
+{
+"route": "omarchy refresh applications",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh applications"
+]
+},
+{
+"route": "omarchy refresh chromium",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh chromium"
+]
+},
+{
+"route": "omarchy refresh config",
+"requires_sudo": false,
+"hidden": false,
+"args": "<config-path>",
+"routes": [
+"omarchy refresh config"
+]
+},
+{
+"route": "omarchy refresh herdr",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh herdr"
+]
+},
+{
+"route": "omarchy refresh hyprland",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh hyprland"
+]
+},
+{
+"route": "omarchy refresh hyprsunset",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh hyprsunset"
+]
+},
+{
+"route": "omarchy refresh limine",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh limine"
+]
+},
+{
+"route": "omarchy refresh pacman",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh pacman"
+]
+},
+{
+"route": "omarchy refresh plymouth",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh plymouth"
+]
+},
+{
+"route": "omarchy refresh sddm",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh sddm"
+]
+},
+{
+"route": "omarchy refresh shell",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh shell"
+]
+},
+{
+"route": "omarchy refresh tmux",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy refresh tmux"
+]
+},
+{
+"route": "omarchy reinstall",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy reinstall"
+]
+},
+{
+"route": "omarchy reinstall configs",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy reinstall configs"
+]
+},
+{
+"route": "omarchy reinstall pkgs",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy reinstall pkgs"
+]
+},
+{
+"route": "omarchy reminder",
+"requires_sudo": false,
+"hidden": false,
+"args": "[-i|--interactive] | <minutes> [message] | show [-j|--json] | clear",
+"routes": [
+"omarchy reminder"
+]
+},
+{
+"route": "omarchy remove ai amp",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai amp"
+]
+},
+{
+"route": "omarchy remove ai chatgpt",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai chatgpt"
+]
+},
+{
+"route": "omarchy remove ai claude",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai claude"
+]
+},
+{
+"route": "omarchy remove ai grok bot",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai grok bot"
+]
+},
+{
+"route": "omarchy remove ai hermes",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai hermes"
+]
+},
+{
+"route": "omarchy remove ai lm studio",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai lm studio"
+]
+},
+{
+"route": "omarchy remove ai ollama",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai ollama"
+]
+},
+{
+"route": "omarchy remove ai openclaw",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai openclaw"
+]
+},
+{
+"route": "omarchy remove ai perplexity",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai perplexity"
+]
+},
+{
+"route": "omarchy remove ai t3 code",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove ai t3 code"
+]
+},
+{
+"route": "omarchy remove browser",
+"requires_sudo": true,
+"hidden": false,
+"args": "<chrome|brave|brave-origin|edge|firefox|zen>",
+"routes": [
+"omarchy remove browser"
+]
+},
+{
+"route": "omarchy remove dev env",
+"requires_sudo": true,
+"hidden": false,
+"args": "<ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala>",
+"routes": [
+"omarchy remove dev env"
+]
+},
+{
+"route": "omarchy remove dictation superwhisper",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove dictation superwhisper"
+]
+},
+{
+"route": "omarchy remove dictation voxtype",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove dictation voxtype"
+]
+},
+{
+"route": "omarchy remove gaming battlenet",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming battlenet"
+]
+},
+{
+"route": "omarchy remove gaming geforce-now",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming geforce-now"
+]
+},
+{
+"route": "omarchy remove gaming heroic",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming heroic"
+]
+},
+{
+"route": "omarchy remove gaming lutris",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming lutris"
+]
+},
+{
+"route": "omarchy remove gaming minecraft",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming minecraft"
+]
+},
+{
+"route": "omarchy remove gaming retroarch",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming retroarch"
+]
+},
+{
+"route": "omarchy remove gaming steam",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming steam"
+]
+},
+{
+"route": "omarchy remove gaming xbox cloud",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming xbox cloud"
+]
+},
+{
+"route": "omarchy remove gaming xbox-controllers",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove gaming xbox-controllers"
+]
+},
+{
+"route": "omarchy remove launcher entry",
+"requires_sudo": true,
+"hidden": true,
+"args": "<desktop-id> <name>",
+"routes": [
+"omarchy remove launcher entry"
+]
+},
+{
+"route": "omarchy remove preinstalls",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove preinstalls"
+]
+},
+{
+"route": "omarchy remove security fido2",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove security fido2"
+]
+},
+{
+"route": "omarchy remove security fingerprint",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove security fingerprint"
+]
+},
+{
+"route": "omarchy remove security sshd",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove security sshd"
+]
+},
+{
+"route": "omarchy remove security sudoless docker",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove security sudoless docker"
+]
+},
+{
+"route": "omarchy remove service 1password",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove service 1password"
+]
+},
+{
+"route": "omarchy remove service dropbox",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove service dropbox"
+]
+},
+{
+"route": "omarchy remove service microsoft",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove service microsoft"
+]
+},
+{
+"route": "omarchy remove service ssh agent",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove service ssh agent"
+]
+},
+{
+"route": "omarchy remove service sunshine",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove service sunshine"
+]
+},
+{
+"route": "omarchy remove service tailscale",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy remove service tailscale"
+]
+},
+{
+"route": "omarchy restart app",
+"requires_sudo": false,
+"hidden": false,
+"args": "<application-name> [application-args...]",
+"routes": [
+"omarchy restart app"
+]
+},
+{
+"route": "omarchy restart audio",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart audio"
+]
+},
+{
+"route": "omarchy restart bluetooth",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart bluetooth"
+]
+},
+{
+"route": "omarchy restart btop",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart btop"
+]
+},
+{
+"route": "omarchy restart gum",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy restart gum"
+]
+},
+{
+"route": "omarchy restart helix",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart helix"
+]
+},
+{
+"route": "omarchy restart herdr",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart herdr"
+]
+},
+{
+"route": "omarchy restart hyprctl",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart hyprctl"
+]
+},
+{
+"route": "omarchy restart hyprsunset",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart hyprsunset"
+]
+},
+{
+"route": "omarchy restart opencode",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart opencode"
+]
+},
+{
+"route": "omarchy restart shell",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart shell"
+]
+},
+{
+"route": "omarchy restart terminal",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart terminal"
+]
+},
+{
+"route": "omarchy restart tmux",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart tmux"
+]
+},
+{
+"route": "omarchy restart trackpad",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart trackpad"
+]
+},
+{
+"route": "omarchy restart wifi",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart wifi"
+]
+},
+{
+"route": "omarchy restart xcompose",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy restart xcompose"
+]
+},
+{
+"route": "omarchy screensaver",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy screensaver"
+]
+},
+{
+"route": "omarchy security functions",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy security functions"
+]
+},
+{
+"route": "omarchy setup direct boot",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup direct boot"
+]
+},
+{
+"route": "omarchy setup factory reset",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup factory reset"
+]
+},
+{
+"route": "omarchy setup git",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--name <name>] [--email <email>]",
+"routes": [
+"omarchy setup git"
+]
+},
+{
+"route": "omarchy setup input",
+"requires_sudo": true,
+"hidden": false,
+"args": "[mozc|hangul|pinyin|chewing|cangjie5]",
+"routes": [
+"omarchy setup input"
+]
+},
+{
+"route": "omarchy setup keyboard",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup keyboard"
+]
+},
+{
+"route": "omarchy setup security fido2",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup security fido2"
+]
+},
+{
+"route": "omarchy setup security fingerprint",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup security fingerprint"
+]
+},
+{
+"route": "omarchy setup security ssh agent",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup security ssh agent"
+]
+},
+{
+"route": "omarchy setup security sshd",
+"requires_sudo": true,
+"hidden": false,
+"args": "[--key=<public-key>] [--gh-keys <github-username>]",
+"routes": [
+"omarchy setup security sshd"
+]
+},
+{
+"route": "omarchy setup security sudoless docker",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy setup security sudoless docker"
+]
+},
+{
+"route": "omarchy share",
+"requires_sudo": false,
+"hidden": false,
+"args": "<clipboard|file|folder> [path...]",
+"routes": [
+"omarchy share"
+]
+},
+{
+"route": "omarchy shell",
+"requires_sudo": false,
+"hidden": false,
+"args": "[-q] <target> <method> [args...]",
+"routes": [
+"omarchy shell"
+]
+},
+{
+"route": "omarchy shell config",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy shell config"
+]
+},
+{
+"route": "omarchy show done",
+"requires_sudo": false,
+"hidden": false,
+"args": "[exit-code]",
+"routes": [
+"omarchy show done"
+]
+},
+{
+"route": "omarchy show logo",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy show logo"
+]
+},
+{
+"route": "omarchy sleep disabled",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy sleep disabled"
+]
+},
+{
+"route": "omarchy snapshot",
+"requires_sudo": true,
+"hidden": false,
+"args": "<create|restore>",
+"routes": [
+"omarchy snapshot"
+]
+},
+{
+"route": "omarchy state",
+"requires_sudo": false,
+"hidden": true,
+"args": "<set|clear> <state-name-or-pattern>",
+"routes": [
+"omarchy state"
+]
+},
+{
+"route": "omarchy sudo docker",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--configured]",
+"routes": [
+"omarchy sudo docker"
+]
+},
+{
+"route": "omarchy sudo keepalive",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy sudo keepalive"
+]
+},
+{
+"route": "omarchy sudo passwordless",
+"requires_sudo": true,
+"hidden": false,
+"args": "[MINUTES|permanent|--active|--disable]",
+"routes": [
+"omarchy sudo passwordless"
+]
+},
+{
+"route": "omarchy system",
+"requires_sudo": false,
+"hidden": false,
+"args": "<logout|reboot|shutdown>",
+"routes": [
+"omarchy system",
+"omarchy logout",
+"omarchy reboot",
+"omarchy shutdown"
+]
+},
+{
+"route": "omarchy system factory reset finish",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy system factory reset finish"
+]
+},
+{
+"route": "omarchy system lid close",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy system lid close"
+]
+},
+{
+"route": "omarchy system lid inhibit",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy system lid inhibit"
+]
+},
+{
+"route": "omarchy system lock",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy system lock"
+]
+},
+{
+"route": "omarchy system sleep lock",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy system sleep lock"
+]
+},
+{
+"route": "omarchy system sleep monitor",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy system sleep monitor"
+]
+},
+{
+"route": "omarchy system stats",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--bar-widget]",
+"routes": [
+"omarchy system stats"
+]
+},
+{
+"route": "omarchy system wake",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy system wake"
+]
+},
+{
+"route": "omarchy tailscale receive",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--once] [directory]",
+"routes": [
+"omarchy tailscale receive"
+]
+},
+{
+"route": "omarchy tailscale send",
+"requires_sudo": false,
+"hidden": false,
+"args": "<machine> [file...]",
+"routes": [
+"omarchy tailscale send"
+]
+},
+{
+"route": "omarchy theme bg boot intro",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme bg boot intro"
+]
+},
+{
+"route": "omarchy theme bg cache",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme bg cache"
+]
+},
+{
+"route": "omarchy theme bg current",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme bg current"
+]
+},
+{
+"route": "omarchy theme bg install",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme bg install"
+]
+},
+{
+"route": "omarchy theme bg intro",
+"requires_sudo": false,
+"hidden": false,
+"args": "<enable|disable|toggle|status>",
+"routes": [
+"omarchy theme bg intro"
+]
+},
+{
+"route": "omarchy theme bg next",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme bg next"
+]
+},
+{
+"route": "omarchy theme bg set",
+"requires_sudo": false,
+"hidden": false,
+"args": "<path-to-media>",
+"routes": [
+"omarchy theme bg set"
+]
+},
+{
+"route": "omarchy theme bg-switcher",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme bg-switcher",
+"omarchy background"
+]
+},
+{
+"route": "omarchy theme color",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--file <colors.toml>] (--all | --raw | <key> [fallback])",
+"routes": [
+"omarchy theme color"
+]
+},
+{
+"route": "omarchy theme colors from alacritty",
+"requires_sudo": false,
+"hidden": true,
+"args": "<theme-dir>",
+"routes": [
+"omarchy theme colors from alacritty"
+]
+},
+{
+"route": "omarchy theme current",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme current"
+]
+},
+{
+"route": "omarchy theme dir",
+"requires_sudo": false,
+"hidden": false,
+"args": "<theme-name>",
+"routes": [
+"omarchy theme dir"
+]
+},
+{
+"route": "omarchy theme extras",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme extras"
+]
+},
+{
+"route": "omarchy theme install",
+"requires_sudo": false,
+"hidden": false,
+"args": "[git-repo-url]",
+"routes": [
+"omarchy theme install"
+]
+},
+{
+"route": "omarchy theme list",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme list"
+]
+},
+{
+"route": "omarchy theme osc",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme osc"
+]
+},
+{
+"route": "omarchy theme refresh",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme refresh"
+]
+},
+{
+"route": "omarchy theme remove",
+"requires_sudo": false,
+"hidden": false,
+"args": "[theme-name]",
+"routes": [
+"omarchy theme remove"
+]
+},
+{
+"route": "omarchy theme set",
+"requires_sudo": false,
+"hidden": false,
+"args": "<theme-name>",
+"routes": [
+"omarchy theme set"
+]
+},
+{
+"route": "omarchy theme set browser",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set browser"
+]
+},
+{
+"route": "omarchy theme set browser policy",
+"requires_sudo": false,
+"hidden": true,
+"args": "<rrggbb>",
+"routes": [
+"omarchy theme set browser policy"
+]
+},
+{
+"route": "omarchy theme set claude",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--activate]",
+"routes": [
+"omarchy theme set claude"
+]
+},
+{
+"route": "omarchy theme set fcitx5",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--activate]",
+"routes": [
+"omarchy theme set fcitx5"
+]
+},
+{
+"route": "omarchy theme set foot",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set foot"
+]
+},
+{
+"route": "omarchy theme set glass",
+"requires_sudo": false,
+"hidden": true,
+"args": "[theme-dir]",
+"routes": [
+"omarchy theme set glass"
+]
+},
+{
+"route": "omarchy theme set gnome",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set gnome"
+]
+},
+{
+"route": "omarchy theme set herdr machines",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--available]",
+"routes": [
+"omarchy theme set herdr machines"
+]
+},
+{
+"route": "omarchy theme set hermes",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--activate] [--wait]",
+"routes": [
+"omarchy theme set hermes"
+]
+},
+{
+"route": "omarchy theme set hunk",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set hunk"
+]
+},
+{
+"route": "omarchy theme set keyboard",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set keyboard"
+]
+},
+{
+"route": "omarchy theme set keyboard asus rog",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set keyboard asus rog"
+]
+},
+{
+"route": "omarchy theme set keyboard f16",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set keyboard f16"
+]
+},
+{
+"route": "omarchy theme set obsidian",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set obsidian"
+]
+},
+{
+"route": "omarchy theme set pi",
+"requires_sudo": false,
+"hidden": true,
+"args": "[--activate]",
+"routes": [
+"omarchy theme set pi"
+]
+},
+{
+"route": "omarchy theme set t3code",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set t3code"
+]
+},
+{
+"route": "omarchy theme set templates",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set templates"
+]
+},
+{
+"route": "omarchy theme set tmux",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set tmux"
+]
+},
+{
+"route": "omarchy theme set vscode",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy theme set vscode"
+]
+},
+{
+"route": "omarchy theme switcher",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme switcher"
+]
+},
+{
+"route": "omarchy theme update",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy theme update"
+]
+},
+{
+"route": "omarchy toggle",
+"requires_sudo": false,
+"hidden": false,
+"args": "<flag-name> [toggle|on|off]",
+"routes": [
+"omarchy toggle"
+]
+},
+{
+"route": "omarchy toggle animations",
+"requires_sudo": false,
+"hidden": false,
+"args": "[toggle|on|off]",
+"routes": [
+"omarchy toggle animations"
+]
+},
+{
+"route": "omarchy toggle bar",
+"requires_sudo": false,
+"hidden": false,
+"args": "[toggle|on|off]",
+"routes": [
+"omarchy toggle bar"
+]
+},
+{
+"route": "omarchy toggle crash capture",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy toggle crash capture"
+]
+},
+{
+"route": "omarchy toggle enabled",
+"requires_sudo": false,
+"hidden": false,
+"args": "<flag-name>",
+"routes": [
+"omarchy toggle enabled"
+]
+},
+{
+"route": "omarchy toggle fullscreen desktop",
+"requires_sudo": false,
+"hidden": false,
+"args": "[toggle|on|off]",
+"routes": [
+"omarchy toggle fullscreen desktop"
+]
+},
+{
+"route": "omarchy toggle hybrid gpu",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy toggle hybrid gpu"
+]
+},
+{
+"route": "omarchy toggle idle",
+"requires_sudo": false,
+"hidden": false,
+"args": "[toggle|stay-awake|allow-idle|status]",
+"routes": [
+"omarchy toggle idle"
+]
+},
+{
+"route": "omarchy toggle input device",
+"requires_sudo": false,
+"hidden": true,
+"args": "<touchpad|touchscreen> [on|off|toggle|cycle]",
+"routes": [
+"omarchy toggle input device"
+]
+},
+{
+"route": "omarchy toggle nightlight",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--status]",
+"routes": [
+"omarchy toggle nightlight"
+]
+},
+{
+"route": "omarchy toggle notification silencing",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy toggle notification silencing"
+]
+},
+{
+"route": "omarchy toggle screensaver",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy toggle screensaver"
+]
+},
+{
+"route": "omarchy toggle suspend",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy toggle suspend"
+]
+},
+{
+"route": "omarchy toggle theme sync",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy toggle theme sync"
+]
+},
+{
+"route": "omarchy toggle touchpad",
+"requires_sudo": false,
+"hidden": false,
+"args": "[on|off|toggle]",
+"routes": [
+"omarchy toggle touchpad"
+]
+},
+{
+"route": "omarchy toggle touchscreen",
+"requires_sudo": false,
+"hidden": false,
+"args": "[on|off|toggle]",
+"routes": [
+"omarchy toggle touchscreen"
+]
+},
+{
+"route": "omarchy transcode",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--path path] [input] [format] [resolution]",
+"routes": [
+"omarchy transcode"
+]
+},
+{
+"route": "omarchy transcode ascii",
+"requires_sudo": false,
+"hidden": false,
+"args": "<input-image.svg|png> <output-path> [--width <columns>] [--height <rows>] [--mode <braille|block>] [--threshold <percent>] [--invert]",
+"routes": [
+"omarchy transcode ascii"
+]
+},
+{
+"route": "omarchy tui install",
+"requires_sudo": false,
+"hidden": false,
+"args": "[name command window-style icon-url-or-name]",
+"routes": [
+"omarchy tui install"
+]
+},
+{
+"route": "omarchy tui remove",
+"requires_sudo": false,
+"hidden": false,
+"args": "[name]",
+"routes": [
+"omarchy tui remove"
+]
+},
+{
+"route": "omarchy tui remove all",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy tui remove all"
+]
+},
+{
+"route": "omarchy update",
+"requires_sudo": true,
+"hidden": false,
+"args": "[-y]",
+"routes": [
+"omarchy update",
+"omarchy up"
+]
+},
+{
+"route": "omarchy update analyze logs",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update analyze logs"
+]
+},
+{
+"route": "omarchy update aur pkgs",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update aur pkgs"
+]
+},
+{
+"route": "omarchy update available",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update available"
+]
+},
+{
+"route": "omarchy update boot",
+"requires_sudo": true,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy update boot"
+]
+},
+{
+"route": "omarchy update confirm",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update confirm"
+]
+},
+{
+"route": "omarchy update dev",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update dev"
+]
+},
+{
+"route": "omarchy update firmware",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update firmware"
+]
+},
+{
+"route": "omarchy update keyring",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update keyring"
+]
+},
+{
+"route": "omarchy update lock",
+"requires_sudo": false,
+"hidden": true,
+"args": "<held|run> [command] [args...]",
+"routes": [
+"omarchy update lock"
+]
+},
+{
+"route": "omarchy update mise",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update mise"
+]
+},
+{
+"route": "omarchy update orphan pkgs",
+"requires_sudo": true,
+"hidden": false,
+"args": "[-y]",
+"routes": [
+"omarchy update orphan pkgs"
+]
+},
+{
+"route": "omarchy update pacman",
+"requires_sudo": true,
+"hidden": true,
+"args": "<pacman-args>",
+"routes": [
+"omarchy update pacman"
+]
+},
+{
+"route": "omarchy update pacman guard",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy update pacman guard"
+]
+},
+{
+"route": "omarchy update pkg prune",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update pkg prune"
+]
+},
+{
+"route": "omarchy update requires free space",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy update requires free space"
+]
+},
+{
+"route": "omarchy update restart",
+"requires_sudo": false,
+"hidden": false,
+"args": "[--services-only|--reboot-only]",
+"routes": [
+"omarchy update restart"
+]
+},
+{
+"route": "omarchy update status",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy update status"
+]
+},
+{
+"route": "omarchy update stay awake",
+"requires_sudo": false,
+"hidden": true,
+"args": "<start|stop>",
+"routes": [
+"omarchy update stay awake"
+]
+},
+{
+"route": "omarchy update system pkgs",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update system pkgs"
+]
+},
+{
+"route": "omarchy update system pkgs when conflicted",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy update system pkgs when conflicted"
+]
+},
+{
+"route": "omarchy update time",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy update time"
+]
+},
+{
+"route": "omarchy update user notify",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy update user notify"
+]
+},
+{
+"route": "omarchy upgrade to quattro",
+"requires_sudo": true,
+"hidden": false,
+"args": "[--yes] [--reboot] [--dev] [--channel stable|rc|edge] [--user USER]",
+"routes": [
+"omarchy upgrade to quattro"
+]
+},
+{
+"route": "omarchy version",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy version"
+]
+},
+{
+"route": "omarchy version branch",
+"requires_sudo": false,
+"hidden": true,
+"args": "",
+"routes": [
+"omarchy version branch"
+]
+},
+{
+"route": "omarchy version channel",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy version channel"
+]
+},
+{
+"route": "omarchy version pkgs",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy version pkgs"
+]
+},
+{
+"route": "omarchy voxtype config",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy voxtype config"
+]
+},
+{
+"route": "omarchy voxtype model",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy voxtype model"
+]
+},
+{
+"route": "omarchy weather icon",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy weather icon"
+]
+},
+{
+"route": "omarchy weather location",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy weather location"
+]
+},
+{
+"route": "omarchy weather status",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy weather status"
+]
+},
+{
+"route": "omarchy webapp handler hey",
+"requires_sudo": false,
+"hidden": false,
+"args": "[url]",
+"routes": [
+"omarchy webapp handler hey"
+]
+},
+{
+"route": "omarchy webapp handler zoom",
+"requires_sudo": false,
+"hidden": false,
+"args": "[url]",
+"routes": [
+"omarchy webapp handler zoom"
+]
+},
+{
+"route": "omarchy webapp install",
+"requires_sudo": false,
+"hidden": false,
+"args": "[name url icon-url-or-name [custom-exec] [mime-types]]",
+"routes": [
+"omarchy webapp install"
+]
+},
+{
+"route": "omarchy webapp remove",
+"requires_sudo": false,
+"hidden": false,
+"args": "[name]",
+"routes": [
+"omarchy webapp remove"
+]
+},
+{
+"route": "omarchy webapp remove all",
+"requires_sudo": false,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy webapp remove all"
+]
+},
+{
+"route": "omarchy webapp window class",
+"requires_sudo": false,
+"hidden": true,
+"args": "<url>",
+"routes": [
+"omarchy webapp window class"
+]
+},
+{
+"route": "omarchy windows key",
+"requires_sudo": true,
+"hidden": false,
+"args": "",
+"routes": [
+"omarchy windows key"
+]
+},
+{
+"route": "omarchy windows vm",
+"requires_sudo": true,
+"hidden": false,
+"args": "<install|remove|launch|stop|status> [options]",
+"routes": [
+"omarchy windows vm"
+]
+}
+]
+}

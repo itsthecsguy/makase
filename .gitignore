@@ -1,0 +1,7 @@
+/target
+*.gguf
+/hf/stage/*.gguf
+/train/data/
+__pycache__/
+/vendor/
+/dist/

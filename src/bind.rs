@@ -1,0 +1,521 @@
+//! Keybindings. The model supplies a key combo and a typed target. This
+//! module writes the Lua line, so no model text is ever run as code.
+
+use crate::action::BindTarget;
+use crate::policy::{self, clean_word, LAUNCHERS, MENUS, PANELS};
+
+const MODIFIERS: &[&str] = &["SUPER", "SHIFT", "CTRL", "ALT"];
+
+/// Keys with a name. This is how a reply spells them, and how Omarchy's own
+/// keybinding list prints them.
+pub const NAMED_KEYS: &[&str] = &[
+    "RETURN", "SPACE", "TAB", "ESCAPE", "BACKSPACE", "DELETE", "INSERT", "HOME", "END", "PAGEUP", "PAGEDOWN", "LEFT",
+    "RIGHT", "UP", "DOWN", "COMMA", "PERIOD", "SLASH", "BACKSLASH", "SEMICOLON", "APOSTROPHE", "GRAVE", "MINUS", "EQUAL",
+    "BRACKETLEFT", "BRACKETRIGHT", "PRINT", "CAPSLOCK", "MENU",
+];
+
+/// Other things people call those keys.
+const KEY_ALIASES: &[(&str, &str)] = &[
+    ("ENTER", "RETURN"),
+    ("ESC", "ESCAPE"),
+    ("DEL", "DELETE"),
+    ("INS", "INSERT"),
+    ("PGUP", "PAGEUP"),
+    ("PGDN", "PAGEDOWN"),
+    ("PRIOR", "PAGEUP"),
+    ("NEXT", "PAGEDOWN"),
+    ("PRINTSCREEN", "PRINT"),
+    ("DOT", "PERIOD"),
+    ("BACKTICK", "GRAVE"),
+];
+
+/// The few names XKB spells in a way no one types.
+const XKB_NAMES: &[(&str, &str)] = &[("PAGEUP", "Page_Up"), ("PAGEDOWN", "Page_Down"), ("CAPSLOCK", "Caps_Lock")];
+
+/// Window manager actions a key can be bound to: (name, label, Lua). The Lua
+/// is copied from Omarchy 4.5.0's own default bindings.
+pub const DO: &[(&str, &str, &str)] = &[
+    ("close-window", "Close window", "hl.dsp.window.close()"),
+    ("close-all-windows", "Close all windows", "\"omarchy-hyprland-window-close-all\""),
+    ("fullscreen", "Full screen", "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })"),
+    ("maximize", "Full width", "hl.dsp.window.fullscreen({ mode = \"maximized\" })"),
+    ("toggle-floating", "Toggle window floating/tiling", "hl.dsp.window.float({ action = \"toggle\" })"),
+    ("toggle-split", "Toggle window split", "hl.dsp.layout(\"togglesplit\")"),
+    ("pop-window", "Pop window out (float & pin)", "\"omarchy-hyprland-window-pop\""),
+    ("minimize", "Minimize window to the dock", "\"omarchy-hyprland-window-minimize\""),
+    ("focus-left", "Focus on left window", "hl.dsp.focus({ direction = \"l\" })"),
+    ("focus-right", "Focus on right window", "hl.dsp.focus({ direction = \"r\" })"),
+    ("focus-up", "Focus on above window", "hl.dsp.focus({ direction = \"u\" })"),
+    ("focus-down", "Focus on below window", "hl.dsp.focus({ direction = \"d\" })"),
+    ("swap-left", "Swap window to the left", "hl.dsp.window.swap({ direction = \"l\" })"),
+    ("swap-right", "Swap window to the right", "hl.dsp.window.swap({ direction = \"r\" })"),
+    ("swap-up", "Swap window up", "hl.dsp.window.swap({ direction = \"u\" })"),
+    ("swap-down", "Swap window down", "hl.dsp.window.swap({ direction = \"d\" })"),
+    ("wider", "Make window wider", "hl.dsp.window.resize({ x = 100, y = 0, relative = true })"),
+    ("narrower", "Make window narrower", "hl.dsp.window.resize({ x = -100, y = 0, relative = true })"),
+    ("taller", "Make window taller", "hl.dsp.window.resize({ x = 0, y = 100, relative = true })"),
+    ("shorter", "Make window shorter", "hl.dsp.window.resize({ x = 0, y = -100, relative = true })"),
+    ("next-window", "Focus on next window", "hl.dsp.window.cycle_next()"),
+    ("previous-window", "Focus on previous window", "hl.dsp.window.cycle_next({ next = false })"),
+    ("next-workspace", "Next workspace", "hl.dsp.focus({ workspace = \"m+1\" })"),
+    ("previous-workspace", "Previous workspace", "hl.dsp.focus({ workspace = \"m-1\" })"),
+    ("last-workspace", "Former workspace", "hl.dsp.focus({ workspace = \"previous_per_monitor\" })"),
+    ("next-monitor", "Focus on next monitor", "hl.dsp.focus({ monitor = \"+1\" })"),
+    ("previous-monitor", "Focus on previous monitor", "hl.dsp.focus({ monitor = \"-1\" })"),
+    ("window-to-left-monitor", "Move window to left monitor", "o.workspaces.move_window_to_monitor(\"l\")"),
+    ("window-to-right-monitor", "Move window to right monitor", "o.workspaces.move_window_to_monitor(\"r\")"),
+    ("scratchpad", "Toggle scratchpad", "hl.dsp.workspace.toggle_special(\"scratchpad\")"),
+    ("window-to-scratchpad", "Move window to scratchpad", "hl.dsp.window.move({ workspace = \"special:scratchpad\", follow = false })"),
+    ("toggle-group", "Toggle window grouping", "hl.dsp.group.toggle()"),
+    ("cycle-layout", "Cycle workspace layout", "\"omarchy-hyprland-workspace-layout-toggle\""),
+    ("color-picker", "Color picker", "\"pkill hyprpicker || hyprpicker -a\""),
+    ("show-keybindings", "Keybindings", "\"omarchy-menu-keybindings\""),
+    ("play-pause", "Play or pause", "{ ipc = \"media.playPause\" }"),
+    ("next-track", "Next track", "{ ipc = \"media.next\" }"),
+    ("previous-track", "Previous track", "{ ipc = \"media.previous\" }"),
+];
+
+/// `workspace-3` and `window-to-workspace-3` are built, not listed.
+fn numbered(name: &str) -> Option<(String, String)> {
+    let (label, call, digits) = if let Some(n) = name.strip_prefix("window-to-workspace-") {
+        ("Move window to workspace", "o.workspaces.move_window", n)
+    } else if let Some(n) = name.strip_prefix("workspace-") {
+        ("Switch to workspace", "o.workspaces.focus", n)
+    } else {
+        return None;
+    };
+    let n = digits.parse::<u8>().ok().filter(|n| (1..=10).contains(n) && digits == n.to_string().as_str())?;
+    Some((format!("{label} {n}"), format!("{call}({n})")))
+}
+
+/// The label and the Lua for a window manager action.
+pub fn action(name: &str) -> Option<(String, String)> {
+    numbered(name).or_else(|| DO.iter().find(|(n, _, _)| *n == name).map(|(_, label, lua)| (label.to_string(), lua.to_string())))
+}
+
+/// Every name `action` accepts, for the grammar and the training scripts.
+pub fn action_names() -> Vec<String> {
+    let mut names: Vec<String> = DO.iter().map(|(n, _, _)| n.to_string()).collect();
+    for n in 1..=10 {
+        names.push(format!("workspace-{n}"));
+        names.push(format!("window-to-workspace-{n}"));
+    }
+    names
+}
+
+fn key_name(key: &str) -> String {
+    let upper = key.to_uppercase();
+    if let Some((_, name)) = KEY_ALIASES.iter().find(|(alias, _)| *alias == upper) {
+        return name.to_string();
+    }
+    // Single letters and named keys read better uppercase. Other names, such
+    // as XF86AudioPlay, keep their case.
+    if key.len() == 1 || NAMED_KEYS.contains(&upper.as_str()) || is_function_key(&upper) {
+        upper
+    } else {
+        key.to_string()
+    }
+}
+
+fn is_function_key(upper: &str) -> bool {
+    upper.strip_prefix('F').and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (1..=24).contains(&n))
+}
+
+fn split(keys: &str) -> Result<(Vec<String>, String), String> {
+    let parts: Vec<&str> = keys.split('+').map(str::trim).collect();
+    if parts.iter().any(|p| p.is_empty()) {
+        return Err("a keybinding looks like SUPER + E".into());
+    }
+    let (key, mods) = parts.split_last().unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for m in mods {
+        let upper = m.to_uppercase();
+        let upper = if upper == "CONTROL" { "CTRL".to_string() } else { upper };
+        if !MODIFIERS.contains(&upper.as_str()) {
+            return Err(format!("`{m}` is not a modifier. Use SUPER, SHIFT, CTRL or ALT"));
+        }
+        if out.contains(&upper) {
+            return Err(format!("`{upper}` appears twice"));
+        }
+        out.push(upper);
+    }
+    if key.len() > 24 || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!("`{key}` is not a key name"));
+    }
+    if MODIFIERS.contains(&key.to_uppercase().as_str()) {
+        return Err("the last part must be a key, not a modifier".into());
+    }
+    Ok((out, key_name(key)))
+}
+
+fn join(mods: &[String], key: &str) -> String {
+    mods.iter().map(String::as_str).chain([key]).collect::<Vec<_>>().join(" + ")
+}
+
+/// Turns `super+shift+e` into `SUPER + SHIFT + E`, or explains what is wrong.
+/// A key on its own is fine when it is not one people type with, such as F9.
+pub fn normalize_keys(keys: &str) -> Result<String, String> {
+    let (mods, key) = split(keys)?;
+    if mods.is_empty() && (key.len() == 1 || ["SPACE", "RETURN", "TAB", "BACKSPACE", "DELETE", "ESCAPE"].contains(&key.as_str())) {
+        return Err(format!("binding {key} on its own would stop it typing. Add a modifier, like SUPER + {key}"));
+    }
+    Ok(join(&mods, &key))
+}
+
+/// The same form for a key that is sent rather than bound: `HOME`, or
+/// `CTRL + LEFT`. Only keys every keyboard layout has a name for.
+pub fn normalize_sent(keys: &str) -> Result<String, String> {
+    let (mods, key) = split(keys)?;
+    let known = NAMED_KEYS.contains(&key.as_str()) || is_function_key(&key) || (key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()));
+    if !known {
+        return Err(format!("`{key}` is not a key Makase can send"));
+    }
+    Ok(join(&mods, &key))
+}
+
+pub fn check_label(label: &str) -> Result<(), String> {
+    clean_word(label, 40).map_err(|e| format!("label: {e}"))
+}
+
+/// A plain program name: no spaces, no flags, nothing a shell would read.
+pub fn check_program(name: &str) -> Result<(), String> {
+    if policy::is_id(name) {
+        Ok(())
+    } else {
+        Err(format!("`{name}` is not a plain program name"))
+    }
+}
+
+/// This plugin's own id. `install.sh` binds a key to it. It is not in the
+/// grammar, so the model can never pick it.
+pub const SELF_PANEL: &str = "makase";
+
+fn known(value: &str, list: &[&str], what: &str) -> Result<(), String> {
+    if list.contains(&value) {
+        Ok(())
+    } else {
+        Err(format!("`{value}` is not {what} Makase knows"))
+    }
+}
+
+pub fn check_target(target: &BindTarget) -> Result<(), String> {
+    match target {
+        BindTarget::Omarchy(v) => known(v, LAUNCHERS, "an Omarchy app"),
+        BindTarget::Menu(v) => known(v, MENUS, "an Omarchy menu"),
+        BindTarget::Panel(v) if v == SELF_PANEL => Ok(()),
+        BindTarget::Panel(v) => known(v, PANELS, "a panel"),
+        BindTarget::Launch(v) | BindTarget::Tui(v) => check_program(v),
+        BindTarget::Webapp(url) => check_url(url),
+        BindTarget::Key(chord) => match normalize_sent(chord) {
+            Ok(normal) if normal == *chord => Ok(()),
+            Ok(normal) => Err(format!("write the key as {normal}")),
+            Err(e) => Err(e),
+        },
+        BindTarget::Do(name) => action(name).map(|_| ()).ok_or(format!("`{name}` is not a window action Makase knows")),
+        BindTarget::Run(argv) => {
+            let rule = policy::find(argv).ok_or(format!("Makase does not run `omarchy {}`", argv.join(" ")))?;
+            policy::check(rule, argv)
+        }
+    }
+}
+
+pub fn check_url(url: &str) -> Result<(), String> {
+    let ok = url.starts_with("https://")
+        && url.len() <= 200
+        && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\'' | '\\' | '`' | '<' | '>'));
+    if ok {
+        Ok(())
+    } else {
+        Err("that needs a plain https:// address".into())
+    }
+}
+
+/// The label for a target that names itself, so the model does not have to
+/// make one up. Targets that open an app keep the label the model wrote.
+pub fn label_for(target: &BindTarget) -> Option<String> {
+    match target {
+        BindTarget::Key(chord) => Some(format!("Send {chord}")),
+        BindTarget::Do(name) => action(name).map(|(label, _)| label),
+        BindTarget::Run(argv) => policy::find(argv).map(|rule| policy::summary(rule, argv).chars().take(40).collect()),
+        _ => None,
+    }
+}
+
+pub fn lua_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// One word of a command line, quoted unless it is plainly safe bare.
+fn shell_word(word: &str) -> String {
+    if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "._%+:/=-".contains(c)) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
+fn xkb(key: &str) -> &str {
+    XKB_NAMES.iter().find(|(name, _)| *name == key).map_or(key, |(_, xkb)| xkb)
+}
+
+/// `keys` as Hyprland should read them.
+fn lua_keys(keys: &str) -> String {
+    let (mods, key) = split(keys).unwrap_or_default();
+    join(&mods, xkb(&key))
+}
+
+/// Pressing `chord` once. Hyprland's one-call send_shortcut can leave the
+/// key stuck down, so this is the press-then-release pair Omarchy uses for
+/// its own copy and paste keys.
+fn send(chord: &str) -> String {
+    let (mods, key) = split(chord).unwrap_or_default();
+    let (mods, key) = (lua_string(&mods.join(" ")), lua_string(xkb(&key)));
+    let state = |s: &str| format!("hl.dispatch(hl.dsp.send_key_state({{ mods = {mods}, key = {key}, state = \"{s}\" }}))");
+    format!("function() {} hl.timer(function() {} end, {{ timeout = 50, type = \"oneshot\" }}) end", state("down"), state("up"))
+}
+
+/// Every way Hyprland may have this chord on record. It matches an unbind by
+/// the text the binding was made with, ignoring case and spaces, so modifier
+/// order matters, and Omarchy binds the digit row by key code.
+fn spellings(keys: &str) -> Vec<String> {
+    let (mods, key) = split(keys).unwrap_or_default();
+    let code = match key.as_str() {
+        "0" => Some(19),
+        "MINUS" => Some(20),
+        "EQUAL" => Some(21),
+        k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => Some(9 + (k.as_bytes()[0] - b'0') as u32),
+        _ => None,
+    };
+    let mut orders: Vec<Vec<String>> = vec![Vec::new()];
+    for _ in 0..mods.len() {
+        orders = orders
+            .into_iter()
+            .flat_map(|order| {
+                mods.iter().filter(|m| !order.contains(m)).map(|m| order.iter().cloned().chain([m.clone()]).collect()).collect::<Vec<Vec<String>>>()
+            })
+            .collect();
+    }
+    let mut out = Vec::new();
+    for order in &orders {
+        out.push(join(order, xkb(&key)));
+        if let Some(code) = code {
+            out.push(join(order, &format!("code:{code}")));
+        }
+    }
+    out
+}
+
+/// Lua that removes whatever is bound to `keys`.
+pub fn render_unbind(keys: &str) -> String {
+    let all = spellings(keys);
+    if let [only] = all.as_slice() {
+        return format!("hl.unbind({})", lua_string(only));
+    }
+    let list: Vec<String> = all.iter().map(|k| lua_string(k)).collect();
+    format!("for _, keys in ipairs({{ {} }}) do hl.unbind(keys) end", list.join(", "))
+}
+
+/// The line added to `bindings.lua`. Inputs must already be validated.
+pub fn render(keys: &str, label: &str, target: &BindTarget, replace: bool) -> String {
+    let table = |field: &str, value: &str| format!("{{ {field} = {} }}", lua_string(value));
+    let (what, options) = match target {
+        BindTarget::Omarchy(v) => (table("omarchy", v), ""),
+        BindTarget::Launch(v) => (table("launch", v), ""),
+        BindTarget::Webapp(v) => (table("webapp", v), ""),
+        BindTarget::Tui(v) => (table("tui", v), ""),
+        BindTarget::Menu(v) => (table("menu", v), ""),
+        BindTarget::Panel(v) => (table("panel", v), ""),
+        BindTarget::Key(chord) => (send(chord), ", { repeating = true }"),
+        BindTarget::Do(name) => (action(name).map(|(_, lua)| lua).unwrap_or_else(|| "nil".into()), ""),
+        BindTarget::Run(argv) => {
+            let words: Vec<String> = argv.iter().map(|w| shell_word(w)).collect();
+            (lua_string(&format!("omarchy {}", words.join(" "))), "")
+        }
+    };
+    let bind = format!("o.bind({}, {}, {what}{options})", lua_string(&lua_keys(keys)), lua_string(label));
+    if replace {
+        format!("{} {bind}", render_unbind(keys))
+    } else {
+        bind
+    }
+}
+
+fn chord_tokens(chord: &str) -> Vec<String> {
+    let mut tokens: Vec<String> = chord
+        .split(|c: char| c == '+' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_uppercase())
+        .collect();
+    tokens.sort();
+    tokens
+}
+
+/// Looks for `keys` in the output of `omarchy menu keybindings --print` and
+/// returns what it is bound to now.
+///
+/// Each line is `<chord> → <description>`, as in `SUPER SHIFT + B  → Browser`.
+/// Two chords for one action share a line as `SUPER + W / SUPER + Q`.
+/// Modifier order and spacing vary, so chords compare as token sets.
+pub fn find_conflict(listing: &str, keys: &str) -> Option<String> {
+    let wanted = chord_tokens(keys);
+    for line in listing.lines() {
+        let Some((chords, rest)) = line.split_once('→') else {
+            continue;
+        };
+        if chords.split(" / ").any(|chord| chord_tokens(chord) == wanted) {
+            let description = rest.split('\t').next().unwrap_or("").trim();
+            return Some(if description.is_empty() { "another action".into() } else { description.to_string() });
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_keys() {
+        assert_eq!(normalize_keys("super+shift+e").unwrap(), "SUPER + SHIFT + E");
+        assert_eq!(normalize_keys("SUPER + Return").unwrap(), "SUPER + RETURN");
+        assert_eq!(normalize_keys("control + alt + F5").unwrap(), "CTRL + ALT + F5");
+        assert_eq!(normalize_keys("super + enter").unwrap(), "SUPER + RETURN");
+        assert_eq!(normalize_keys("ctrl + pgdn").unwrap(), "CTRL + PAGEDOWN");
+        assert_eq!(normalize_keys("f9").unwrap(), "F9");
+        assert_eq!(normalize_keys("XF86AudioPlay").unwrap(), "XF86AudioPlay");
+    }
+
+    #[test]
+    fn refuses_bad_keys() {
+        for bad in ["e", "SUPER", "SUPER + ", "HYPER + E", "SUPER + SUPER + E", "SUPER + SHIFT", "SUPER + \")", "SUPER + a b", "SPACE", "7"] {
+            assert!(normalize_keys(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_sent_key_must_be_one_makase_can_name() {
+        assert_eq!(normalize_sent("home").unwrap(), "HOME");
+        assert_eq!(normalize_sent("ctrl+left").unwrap(), "CTRL + LEFT");
+        assert_eq!(normalize_sent("a").unwrap(), "A");
+        assert!(normalize_sent("XF86AudioPlay").is_err());
+        assert!(check_target(&BindTarget::Key("HOME".into())).is_ok());
+        assert!(check_target(&BindTarget::Key("home".into())).is_err());
+    }
+
+    #[test]
+    fn renders_bind_and_rebind() {
+        let t = BindTarget::Webapp("https://app.hey.com".into());
+        assert_eq!(
+            render("SUPER + SHIFT + E", "Email", &t, false),
+            r#"o.bind("SUPER + SHIFT + E", "Email", { webapp = "https://app.hey.com" })"#
+        );
+        let t = BindTarget::Omarchy("nautilus".into());
+        assert_eq!(
+            render("SUPER + F", "File manager", &t, true),
+            r#"hl.unbind("SUPER + F") o.bind("SUPER + F", "File manager", { omarchy = "nautilus" })"#
+        );
+    }
+
+    #[test]
+    fn a_replacement_unbinds_every_spelling_of_the_chord() {
+        let line = render("SUPER + SHIFT + 1", "Notes", &BindTarget::Launch("obsidian".into()), true);
+        for spelling in ["\"SUPER + SHIFT + 1\"", "\"SHIFT + SUPER + 1\"", "\"SUPER + SHIFT + code:10\"", "\"SHIFT + SUPER + code:10\""] {
+            assert!(line.contains(spelling), "{line}");
+        }
+        assert!(line.ends_with(r#"end o.bind("SUPER + SHIFT + 1", "Notes", { launch = "obsidian" })"#), "{line}");
+        assert_eq!(render_unbind("SUPER + W"), r#"hl.unbind("SUPER + W")"#);
+        assert_eq!(spellings("SUPER + SHIFT + CTRL + ALT + X").len(), 24);
+    }
+
+    #[test]
+    fn a_remap_presses_and_releases_the_other_key() {
+        let line = render("CTRL + A", "Send HOME", &BindTarget::Key("HOME".into()), false);
+        assert_eq!(
+            line,
+            "o.bind(\"CTRL + A\", \"Send HOME\", function() \
+             hl.dispatch(hl.dsp.send_key_state({ mods = \"\", key = \"HOME\", state = \"down\" })) \
+             hl.timer(function() hl.dispatch(hl.dsp.send_key_state({ mods = \"\", key = \"HOME\", state = \"up\" })) end, \
+             { timeout = 50, type = \"oneshot\" }) end, { repeating = true })"
+        );
+        let line = render("ALT + B", "Send CTRL + LEFT", &BindTarget::Key("CTRL + LEFT".into()), false);
+        assert!(line.contains("mods = \"CTRL\", key = \"LEFT\""), "{line}");
+        let line = render("CTRL + V", "Send PAGEDOWN", &BindTarget::Key("PAGEDOWN".into()), false);
+        assert!(line.contains("key = \"Page_Down\""), "{line}");
+    }
+
+    #[test]
+    fn window_actions_and_commands_render() {
+        let line = render("SUPER + Q", "Close window", &BindTarget::Do("close-window".into()), false);
+        assert_eq!(line, r#"o.bind("SUPER + Q", "Close window", hl.dsp.window.close())"#);
+        let line = render("SUPER + 3", "x", &BindTarget::Do("window-to-workspace-3".into()), false);
+        assert!(line.ends_with("o.workspaces.move_window(3))"), "{line}");
+        assert!(action("workspace-11").is_none() && action("workspace-03").is_none() && action("exec").is_none());
+        let run = BindTarget::Run(vec!["theme".into(), "set".into(), "Tokyo Night".into()]);
+        assert_eq!(render("F9", "Theme", &run, false), r#"o.bind("F9", "Theme", "omarchy theme set 'Tokyo Night'")"#);
+        assert_eq!(label_for(&BindTarget::Run(vec!["toggle".into(), "nightlight".into()])).as_deref(), Some("Toggle the night light"));
+        assert_eq!(label_for(&BindTarget::Do("workspace-4".into())).as_deref(), Some("Switch to workspace 4"));
+    }
+
+    #[test]
+    fn a_bound_command_must_be_on_the_allowlist() {
+        assert!(check_target(&BindTarget::Run(vec!["toggle".into(), "nightlight".into()])).is_ok());
+        assert!(check_target(&BindTarget::Run(vec!["pkg".into(), "add".into(), "x".into()])).is_err());
+        assert!(check_target(&BindTarget::Run(vec!["bar".into(), "position".into(), "diagonal".into()])).is_err());
+        assert_eq!(shell_word("it's"), r#"'it'\''s'"#);
+    }
+
+    #[test]
+    fn label_cannot_break_out_of_the_lua_string() {
+        let t = BindTarget::Launch("obsidian".into());
+        let line = render("SUPER + O", r#"x", os.execute("id")) --"#, &t, false);
+        assert_eq!(line, r#"o.bind("SUPER + O", "x\", os.execute(\"id\")) --", { launch = "obsidian" })"#);
+    }
+
+    #[test]
+    fn refuses_bad_targets() {
+        for bad in [
+            BindTarget::Launch("rm -rf ~".into()),
+            BindTarget::Launch("a;b".into()),
+            BindTarget::Tui("--help".into()),
+            BindTarget::Webapp("http://plain.example".into()),
+            BindTarget::Webapp("https://x.example/\"})".into()),
+            BindTarget::Webapp("javascript:alert(1)".into()),
+        ] {
+            assert!(check_target(&bad).is_err(), "{bad:?}");
+        }
+        for bad in [
+            BindTarget::Omarchy("files".into()),
+            BindTarget::Menu("install".into()),
+            BindTarget::Panel("other.panel".into()),
+            BindTarget::Do("exec".into()),
+        ] {
+            assert!(check_target(&bad).is_err(), "{bad:?}");
+        }
+        assert!(check_target(&BindTarget::Panel("omarchy.network".into())).is_ok());
+        assert!(check_target(&BindTarget::Panel(SELF_PANEL.into())).is_ok());
+        assert!(!PANELS.contains(&SELF_PANEL));
+        assert!(check_target(&BindTarget::Omarchy("browser".into())).is_ok());
+    }
+
+    #[test]
+    fn finds_conflicts_whatever_the_spacing() {
+        let listing = "SUPER + F            → Full screen\tfullscreen\t0\nSUPER SHIFT + B      → Browser\texec\tomarchy-launch-browser\n";
+        assert_eq!(find_conflict(listing, "SUPER + F").as_deref(), Some("Full screen"));
+        assert_eq!(find_conflict(listing, "SHIFT + SUPER + B").as_deref(), Some("Browser"));
+        assert_eq!(find_conflict(listing, "SUPER + SHIFT + F"), None);
+        let pair = "SUPER + W / SUPER + Q               → Close window\n";
+        assert_eq!(find_conflict(pair, "SUPER + Q").as_deref(), Some("Close window"));
+        assert_eq!(find_conflict(pair, "SUPER + W").as_deref(), Some("Close window"));
+    }
+}

@@ -1,0 +1,633 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Makase launch</title>
+<!--
+  The desktop is a drawing of a stock Omarchy desktop, not a recording.
+  Layout, bar, colours and menu card follow the Omarchy sources (themes/*/colors.toml,
+  themes/*/preview.png, default/themed/shell.toml.tpl). The wallpapers are the official
+  stills from omacom/omarchy-themes-backgrounds (MIT). Fonts: JetBrainsMono Nerd Font (OFL)
+  and Omarchy's own icon font for the menu glyph. The third wallpaper, sunset.jpg, is an
+  SVG drawn in this file.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;700&family=Shippori+Mincho:wght@600&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: 'JBM'; src: url('assets/JetBrainsMonoNerdFont-Regular.ttf'); font-weight: 400; }
+  @font-face { font-family: 'JBM'; src: url('assets/JetBrainsMonoNerdFont-Bold.ttf'); font-weight: 700; }
+  @font-face { font-family: 'JBM'; src: url('assets/JetBrainsMonoNerdFont-Italic.ttf'); font-weight: 400; font-style: italic; }
+  @font-face { font-family: 'omarchy'; src: url('assets/omarchy.ttf'); }
+  :root { --ink: #101114; --cream: #FFF6EA; --seal: #F0492E; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); font-family: 'JBM', monospace; }
+
+  /* Values copied from themes/gruvbox/colors.toml and themes/tokyo-night/colors.toml. */
+  .gruvbox { --wall: url('assets/gruvbox.jpg'); --bg: #282828; --bg-dark: #1e1e1e; --bg-light: #3c3836; --fg: #d4be98; --fg-bright: #d4be98;
+    --dim: #7c6f64; --muted: #665c54; --accent: #7daea3; --sel: #3c3836;
+    --red: #ea6962; --yellow: #d8a657; --orange: #e1875c; --green: #a9b665; --cyan: #89b482; --blue: #7daea3; --magenta: #d3869b;
+    --kw: #ea6962; --str: #d8a657; --num: #d3869b; --fn: #a9b665; --prop: #7daea3; --status: #a59983; --status2: #514a45;
+    --folder: #669427; --folder-dark: #326101; --folder-ink: #2b5802; }
+  .tokyo { --wall: url('assets/tokyo-night.jpg'); --bg: #1a1b26; --bg-dark: #13141c; --bg-light: #24283b; --fg: #a9b1d6; --fg-bright: #c0caf5;
+    --dim: #565f89; --muted: #414868; --accent: #7aa2f7; --sel: #272d42;
+    --red: #f7768e; --yellow: #e0af68; --orange: #ff9e64; --green: #9ece6a; --cyan: #0db9d7; --blue: #7aa2f7; --magenta: #bb9af7;
+    --kw: #bb9af7; --str: #9ece6a; --num: #ff9e64; --fn: #7aa2f7; --prop: #7dcfff; --status: #7aa2f7; --status2: #3b4261;
+    --folder: #bc65bd; --folder-dark: #88308a; --folder-ink: #772879; }
+
+  #desk, .layer { position: absolute; inset: 0; }
+  /* The camera pushes in on the point where the four windows meet. */
+  #desk { transform-origin: 960px 600px; }
+  .wall { position: absolute; inset: 0; background: var(--wall) center / cover; }
+  .wall2 { position: absolute; inset: 0; }
+  .wall2 svg { display: block; width: 100%; height: 100%; }
+
+  /* Top bar: 26 logical px at the shell's default, drawn at 1.3x. */
+  .bar { position: absolute; left: 0; right: 0; top: 0; height: 34px; background: var(--bg); color: var(--fg);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 15.500px; }
+  .bar .grp { display: flex; align-items: center; }
+  .bar .logo { font-family: 'omarchy'; font-size: 19px; margin-right: 18px; color: var(--fg-bright); }
+  .bar .ws span { width: 26px; text-align: center; color: var(--muted); }
+  .bar .ws b { width: 26px; text-align: center; color: var(--fg-bright); font-weight: 400; }
+  .bar .mid { position: absolute; left: 50%; transform: translateX(-50%); gap: 16px; }
+  .bar .ic { font-size: 18px; line-height: 1; }
+  .bar .right { gap: 22px; }
+  .bar .dots { display: grid; grid-template-columns: repeat(3, 4px); gap: 3px; }
+  .bar .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--fg); }
+  .bar .dots i:nth-child(1), .bar .dots i:nth-child(3), .bar .dots i:nth-child(7), .bar .dots i:nth-child(9) { opacity: .35; }
+
+  /* Hyprland defaults: gaps_out 10, gaps_in 5, border 2, square corners. */
+  .tiles { position: absolute; left: 13px; top: 47px; width: 1894px; height: 1020px; }
+  .win { position: absolute; background: color-mix(in srgb, var(--bg) 97%, transparent); border: 3px solid var(--bg); color: var(--fg);
+    font-size: 14px; line-height: 19.500px; overflow: hidden; white-space: pre; }
+  .win.active { border-color: var(--accent); }
+  .tl { left: 0; top: 0; width: 940px; height: 578px; }
+  .tr { left: 953px; top: 0; width: 941px; height: 578px; }
+  .bl { left: 0; top: 591px; width: 940px; height: 429px; padding: 16px 20px; }
+  .br { left: 953px; top: 591px; width: 941px; height: 429px; }
+  .k { color: var(--kw); font-style: italic; } .s { color: var(--str); } .n { color: var(--num); } .f { color: var(--fn); }
+  .c { color: var(--dim); font-style: italic; } .p { color: var(--prop); } .d { color: var(--dim); } .m { color: var(--muted); }
+  .b { font-weight: 700; } .g { color: var(--green); } .y { color: var(--yellow); } .r { color: var(--red); } .bl2 { color: var(--blue); } .cy { color: var(--cyan); } .mg { color: var(--magenta); }
+
+  /* Neovim */
+  .nv-tree { position: absolute; left: 0; top: 0; bottom: 26px; width: 250px; padding: 14px 0 0 0; border-right: 1px solid var(--bg-dark); }
+  .nv-tree div { padding: 0 16px; height: 19.500px; }
+  .nv-tree .on { background: var(--sel); color: var(--fg-bright); }
+  .nv-code { position: absolute; left: 251px; top: 0; right: 0; bottom: 26px; padding: 14px 0 0 0; }
+  .nv-code .ln { display: inline-block; width: 46px; text-align: right; margin-right: 18px; color: var(--muted); }
+  .nv-code .cl { display: block; height: 19.500px; }
+  .nv-code .cur { background: var(--sel); }
+  .nv-code .cur .ln { color: var(--orange); }
+  .nv-status { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; line-height: 26px; display: flex; background: var(--bg-dark); font-size: 13.500px; }
+  .nv-status .mode { background: var(--status); color: var(--bg); font-weight: 700; padding: 0 12px; }
+  .nv-status .seg { background: var(--status2); color: var(--fg-bright); padding: 0 12px; }
+  .nv-status .fill { flex: 1; padding: 0 12px; color: var(--dim); }
+
+  /* btop */
+  .tr { font-size: 13px; line-height: 18px; }
+  .bx { position: absolute; border: 1px solid var(--bc); border-radius: 5px; }
+  .bx .bt { position: absolute; top: -10px; background: var(--bg); padding: 0 4px; color: var(--fg-bright); }
+  .bx .bt sup { font-size: 9px; color: var(--bc); }
+  .bx .row { position: absolute; left: 12px; right: 12px; display: flex; justify-content: space-between; }
+  .cpug { position: absolute; left: 14px; bottom: 30px; width: 470px; height: 100px; display: flex; align-items: flex-end; gap: 2px; }
+  .cpug i { flex: 1; background: var(--green); opacity: .85; min-height: 2px; }
+  .cores { position: absolute; left: 12px; right: 12px; top: 34px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  .cores div, .cpurow { display: flex; align-items: center; gap: 8px; }
+  .meter { flex: 1; height: 7px; background: var(--bg-light); position: relative; }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--green); }
+  .pct { width: 34px; text-align: right; color: var(--fg-bright); }
+  .proc { position: absolute; left: 12px; right: 12px; top: 12px; }
+  .proc div { display: grid; grid-template-columns: 52px 92px minmax(0, 1fr) 46px 54px 44px; column-gap: 8px; height: 18px; }
+  .proc div span { overflow: hidden; white-space: nowrap; }
+  .proc div span:nth-child(1), .proc div span:nth-child(5), .proc div span:nth-child(6) { text-align: right; }
+  .proc .hd { color: var(--fg-bright); font-weight: 700; }
+
+  /* Files */
+  .br { font-family: 'Inter', sans-serif; font-size: 15px; line-height: 1.2; white-space: normal; background: #1d1d20; color: #f2f2f2; }
+  .fs-side { position: absolute; left: 0; top: 0; bottom: 0; width: 236px; background: #28282c; padding: 0 8px; }
+  .fs-head { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-weight: 700; color: #c8c8cc; }
+  .fs-head .ni, .fs-top .ni { font-family: 'JBM'; font-size: 18px; color: #c8c8cc; }
+  .fs-row { height: 38px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 8px; }
+  .fs-row .ni { font-family: 'JBM'; font-size: 19px; width: 22px; text-align: center; }
+  .fs-row.on { background: #3d3d41; }
+  .fs-sep { height: 1px; background: #3a3a3e; margin: 8px 4px; }
+  .fs-top { position: absolute; left: 236px; right: 0; top: 0; height: 54px; background: #28282c; display: flex; align-items: center; gap: 18px; padding: 0 16px; }
+  .fs-path { flex: 1; height: 36px; background: #38383c; border-radius: 8px; display: flex; align-items: center; gap: 10px; padding: 0 14px; font-weight: 700; color: #d6d6da; }
+  .fs-x { width: 24px; height: 24px; border-radius: 50%; background: #3d3d41; display: grid; place-items: center; font-size: 13px; }
+  .fs-grid { position: absolute; left: 236px; right: 0; top: 54px; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 176px; padding: 22px 26px 0; }
+  .fs-item { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .fs-item svg { width: 92px; height: 78px; }
+  .fs-item .em { position: absolute; margin-top: 30px; font-family: 'JBM'; font-size: 30px; color: var(--folder-ink); }
+
+  .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 45%, transparent); }
+  /* [menu] tokens: theme background, square corners, 2px active-border-colour border. */
+  .card { position: absolute; left: 50%; top: 300px; width: 900px; margin-left: -450px; background: var(--bg);
+    border: 3px solid var(--accent); color: var(--fg-bright); padding: 30px 34px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .card .input { font-size: 36px; height: 50px; white-space: pre; display: flex; align-items: center; }
+  .card .ph { color: var(--dim); }
+  .card .cur { display: inline-block; width: 3px; height: 40px; background: var(--accent); margin-left: 2px; }
+  .card .line { font-size: 23px; line-height: 1.45; margin-top: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card .detail { opacity: .7; }
+  .card .hint { opacity: .5; }
+
+  #caption { position: absolute; left: 0; right: 0; top: 792px; text-align: center; color: var(--cream);
+    font: 700 68px 'Bricolage Grotesque', sans-serif; letter-spacing: -.035em; text-shadow: 0 4px 34px rgba(0,0,0,.75), 0 1px 3px rgba(0,0,0,.6); }
+  #capbg { position: absolute; inset: 0; background: radial-gradient(ellipse 780px 170px at 50% 832px, rgba(0,0,0,.82), rgba(0,0,0,.5) 55%, transparent 100%); }
+  #ring { position: absolute; left: 960px; top: 400px; border: 4px solid #7aa2f7; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 40px #7aa2f7; }
+  #dim { position: absolute; inset: 0; background: var(--ink); }
+  /* A typing cursor that takes no width, so text does not shift as it types. */
+  .tc { display: inline-block; width: 4px; margin-right: -4px; height: .95em; vertical-align: -.12em; background: var(--seal); }
+
+  #title { position: absolute; inset: 0; background: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #tmark { width: 168px; height: 168px; }
+  #tline { margin-top: 56px; color: var(--cream); font: 700 96px/1.1 'Bricolage Grotesque', sans-serif; letter-spacing: -.04em; white-space: pre; }
+  #tline .tc { width: 6px; margin-right: -6px; margin-left: 6px; }
+
+  #montage { position: absolute; inset: 0; }
+  #mhead { position: absolute; left: 0; right: 0; top: 190px; text-align: center; color: var(--cream);
+    font: 700 68px 'Bricolage Grotesque', sans-serif; letter-spacing: -.035em; }
+  #mgrid { position: absolute; left: 66px; top: 350px; width: 1788px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 256px; gap: 28px; }
+  .mcard { background: var(--bg); border: 3px solid var(--accent); color: var(--fg-bright); padding: 26px 30px; box-shadow: 0 24px 60px rgba(0,0,0,.4); overflow: hidden; }
+  .mreq { font-size: 32px; line-height: 44px; overflow-wrap: anywhere; }
+  .mreq .tc { background: var(--accent); width: 3px; margin-right: -3px; }
+  .mres { margin-top: 16px; font-size: 26px; line-height: 38px; }
+  .mres .arr { color: var(--accent); margin-right: 14px; }
+  .mdet { margin-top: 4px; padding-left: 30px; font-size: 22px; line-height: 31px; overflow-wrap: anywhere; }
+
+  #facts { position: absolute; inset: 0; color: var(--cream); }
+  .fgroup { position: absolute; left: 240px; top: 300px; }
+  .fl { font: 700 96px/1.22 'Bricolage Grotesque', sans-serif; letter-spacing: -.04em; white-space: nowrap; }
+  .fl em { font-style: normal; color: var(--seal); }
+  .fl code { font: 700 78px 'JBM', monospace; letter-spacing: -.05em; word-spacing: -.28em; color: var(--seal); }
+  .fs { margin-top: 44px; font: 400 30px 'JBM', monospace; white-space: nowrap; }
+
+  #end { position: absolute; inset: 0; background: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 40px; }
+  #lock { display: flex; align-items: center; gap: 36px; }
+  #mark { width: 180px; height: 180px; overflow: visible; }
+  #word { font: 700 156px/1 'Bricolage Grotesque', sans-serif; letter-spacing: -.045em; color: var(--cream); padding-bottom: 12px; white-space: pre; }
+  #word i { font-style: normal; display: inline-block; }
+  #tag { margin-top: 34px; color: var(--cream); font: 500 40px 'Bricolage Grotesque', sans-serif; letter-spacing: -.01em; display: flex; gap: 20px; align-items: baseline; }
+  #tag .jp { font-family: 'Shippori Mincho', serif; font-weight: 600; color: var(--seal); font-size: 42px; }
+  #install { margin-top: 62px; padding: 24px 38px 24px 32px; background: #191b20; border: 2px solid #33363d; border-left: 6px solid var(--seal);
+    color: var(--cream); font: 400 28px 'JBM', monospace; white-space: pre; }
+  #install .pr { color: var(--seal); font-weight: 700; margin-right: 18px; }
+  #url { margin-top: 34px; color: var(--cream); font: 500 38px 'Bricolage Grotesque', sans-serif; letter-spacing: -.01em; }
+  #sub { position: absolute; bottom: 64px; left: 0; right: 0; text-align: center; color: var(--cream); opacity: .7;
+    font: 400 24px 'JBM', monospace; letter-spacing: .01em; }
+</style>
+
+<div id="stage">
+  <div id="desk"></div>
+  <div id="ring"></div>
+  <div id="capbg"></div>
+  <div id="dim"></div>
+  <div id="caption"></div>
+  <div id="montage" class="tokyo">
+    <div id="mhead">Keybindings, settings and reminders too.</div>
+    <div id="mgrid"></div>
+  </div>
+  <div id="facts">
+    <div class="fgroup">
+      <div class="fl">A <em>343 MB</em> model.</div>
+      <div class="fl">It runs on your CPU.</div>
+      <div class="fl">Nothing leaves the machine.</div>
+      <div class="fs">One small binary, no daemon. About half a second per reply on a desktop CPU.</div>
+    </div>
+    <div class="fgroup">
+      <div class="fl">It picks only from an <em>allowlist</em>.</div>
+      <div class="fl">You see the plan first.</div>
+      <div class="fl"><code>makase undo</code> reverses the last change.</div>
+      <div class="fs">62 omarchy commands, 214 Omarchy menu entries, 61 settings.</div>
+    </div>
+  </div>
+  <div id="title">
+    <svg id="tmark" viewBox="0 0 120 120">
+      <rect x="6" y="6" width="108" height="108" rx="28" fill="#F0492E"/>
+      <g fill="none" stroke="#FFF6EA" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 31 V60"/><path d="M32 44 A13.5 13.5 0 0 1 59 44 V60"/>
+        <path d="M59 44 A13.5 13.5 0 0 1 86 44 V69 A11 11 0 0 1 75 80 H37"/><path d="M46.5 70 L36.5 80 L46.5 90"/>
+      </g>
+    </svg>
+    <div id="tline"></div>
+  </div>
+  <div id="end">
+    <div id="lock">
+      <svg id="mark" viewBox="0 0 120 120">
+        <rect id="seal" x="6" y="6" width="108" height="108" rx="28" fill="#F0492E"/>
+        <g fill="none" stroke="#FFF6EA" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+          <path class="st" d="M32 31 V60"/>
+          <path class="st" d="M32 44 A13.5 13.5 0 0 1 59 44 V60"/>
+          <path class="st" d="M59 44 A13.5 13.5 0 0 1 86 44 V69 A11 11 0 0 1 75 80 H37"/>
+          <path class="st" d="M46.5 70 L36.5 80 L46.5 90"/>
+        </g>
+      </svg>
+      <div id="word"><i>m</i><i>a</i><i>k</i><i>a</i><i>s</i><i>e</i></div>
+    </div>
+    <div id="tag"><span class="jp">任せ</span><span class="en">leave it to me.</span></div>
+    <div id="install"><span class="pr">$</span><span id="cmd"></span></div>
+    <div id="url">github.com/itsthecsguy/makase</div>
+    <div id="sub">A plugin for the Omarchy desktop.</div>
+  </div>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3);
+const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const back = x => { const c = 1.70158; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const BAR_H = 34;
+
+// Nerd Font glyphs.
+const G = { globe: '', cloud: '\u{f0163}', robot: '\u{f06a9}', bt: '\u{f00af}', wifi: '\u{f05a9}', vol: '\u{f057e}', mon: '\u{f0379}', batt: '\u{f0079}',
+  dir: '', dirOpen: '', lua: '', conf: '', branch: '',
+  home: '\u{f02dc}', recent: '\u{f02da}', star: '\u{f04ce}', net: '\u{f06f3}', trash: '\u{f0a79}', down: '\u{f01da}', pics: '\u{f02e9}',
+  search: '\u{f0349}', menu: '\u{f035c}', left: '\u{f0141}', right: '\u{f0142}', doc: '\u{f0219}', music: '\u{f075a}', video: '\u{f0567}', code: '\u{f0169}' };
+
+// Lines from Omarchy's stock ~/.config/hypr/input.lua with a few settings uncommented.
+const code = [
+  '<span class="c">-- Keep only your personal input overrides here. Uncommented settings below</span>',
+  '<span class="c">-- replace Omarchy\'s defaults.</span>',
+  '',
+  '<span class="c">-- Keyboard layout and options.</span>',
+  '<span class="f">hl.config</span>({',
+  '  <span class="p">input</span> = {',
+  '    <span class="p">kb_layout</span> = <span class="s">"us"</span>,',
+  '    <span class="p">kb_options</span> = <span class="s">"omarchy:shift_caps_compose"</span>,',
+  '',
+  '    <span class="c">-- Change speed of keyboard repeat.</span>',
+  '    <span class="p">repeat_rate</span> = <span class="n">40</span>,',
+  '    <span class="p">repeat_delay</span> = <span class="n">250</span>,',
+  '',
+  '    <span class="c">-- Increase sensitivity for mouse/trackpad (default: 0).</span>',
+  '    <span class="p">sensitivity</span> = <span class="n">0</span>,',
+  '',
+  '    <span class="p">touchpad</span> = {',
+  '      <span class="c">-- Use natural (inverse) scrolling.</span>',
+  '      <span class="p">natural_scroll</span> = <span class="k">true</span>,',
+  '',
+  '      <span class="c">-- Control the speed of your scrolling.</span>',
+  '      <span class="p">scroll_factor</span> = <span class="n">0.4</span>,',
+  '    },',
+  '  },',
+  '})',
+].map((l, i) => `<span class="cl${i === 14 ? ' cur' : ''}"><span class="ln">${i + 1}</span>${l}</span>`).join('');
+
+const tree = [['dirOpen', '~/.config/hypr', 'bl2 b', 0], ['lua', 'autostart.lua', 'bl2', 1], ['lua', 'bindings.lua', 'bl2', 1], ['lua', 'hyprland.lua', 'bl2', 1],
+  ['conf', 'hyprsunset.conf', 'd', 1], ['lua', 'input.lua', 'bl2', 1, true], ['lua', 'looknfeel.lua', 'bl2', 1], ['lua', 'monitors.lua', 'bl2', 1], ['conf', 'xdph.conf', 'd', 1]]
+  .map(([g, name, cls, ind, on]) => `<div class="${on ? 'on' : ''}">${'  '.repeat(ind)}<span class="${cls}">${G[g]}</span> ${name}</div>`).join('');
+
+const ls = [['autostart.lua', '412', '15 Nov 10:08', 'lua'], ['bindings.lua', '1.5k', ' 2 Dec 18:25', 'lua'], ['hyprland.lua', '1.1k', '15 Nov 10:08', 'lua'],
+  ['hyprsunset.conf', '267', '15 Nov 10:08', 'conf'], ['input.lua', '2.7k', ' 8 Dec 20:10', 'lua'], ['looknfeel.lua', '1.6k', ' 5 Dec 08:13', 'lua'],
+  ['monitors.lua', '1.2k', '15 Nov 10:08', 'lua'], ['xdph.conf', '108', '15 Nov 10:08', 'conf']]
+  .map(([n, sz, d, g]) => `<span class="d">.</span><span class="y">rw</span><span class="d">-</span><span class="y">r</span><span class="d">--</span><span class="y">r</span><span class="d">--</span> <span class="g b">${sz.padStart(5)}</span> <span class="y b">me</span> <span class="bl2">${d}</span> <span class="${g === 'lua' ? 'bl2' : 'd'}">${G[g]}</span> ${n}`).join('\n');
+
+const procs = [['1843', 'Hyprland', 'Hyprland', 'me', '212M', '0.4'], ['2011', 'quickshell', 'quickshell -p /usr/share/omarchy/shell', 'me', '451M', '0.3'],
+  ['4127', 'nvim', 'nvim input.lua', 'me', '78M', '0.1'], ['4410', 'btop', 'btop', 'me', '7.2M', '0.6'], ['2390', 'foot', 'foot', 'me', '22M', '0.0'],
+  ['4102', 'foot', 'foot', 'me', '21M', '0.0'], ['3312', 'nautilus', 'nautilus --new-window', 'me', '151M', '0.0'], ['2204', 'pipewire', '/usr/bin/pipewire', 'me', '18M', '0.0'],
+  ['2251', 'wireplumber', '/usr/bin/wireplumber', 'me', '24M', '0.0'], ['2093', 'hypridle', 'hypridle', 'me', '9.1M', '0.0'], ['812', 'NetworkManager', '/usr/bin/NetworkManager', 'root', '21M', '0.0'],
+  ['2188', 'dbus-broker', 'dbus-broker --scope user', 'me', '4.4M', '0.0'], ['790', 'systemd-logind', '/usr/lib/systemd/systemd-logind', 'root', '8.0M', '0.0'],
+  ['2301', 'xdg-desktop-portal', '/usr/lib/xdg-desktop-portal', 'me', '14M', '0.0'], ['655', 'systemd-journald', '/usr/lib/systemd/systemd-journald', 'root', '31M', '0.0'],
+  ['2177', 'systemd', '/usr/lib/systemd/systemd --user', 'me', '13M', '0.0']]
+  .map(p => `<div><span class="d">${p[0]}</span><span class="${p[3] === 'root' ? 'd' : ''}">${p[1].slice(0, 10)}</span><span class="d">${p[2]}</span><span class="d">${p[3]}</span><span class="g">${p[4]}</span><span class="d">${p[5]}</span></div>`).join('');
+
+const folder = (name, g) => `<div class="fs-item"><svg viewBox="0 0 100 84"><path d="M4 12a8 8 0 0 1 8-8h22l10 10h44a8 8 0 0 1 8 8v8H4z" style="fill:var(--folder-dark)"/><rect x="4" y="20" width="92" height="60" rx="8" style="fill:var(--folder)"/></svg>${g ? `<span class="em">${G[g]}</span>` : ''}<span>${name}</span></div>`;
+const side = (g, name, on) => `<div class="fs-row${on ? ' on' : ''}"><span class="ni">${G[g]}</span>${name}</div>`;
+
+// sunset.jpg: a drawn wallpaper, warm enough to read as a change next to the Tokyo Night one.
+function sunsetSVG(id) {
+  const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  let clouds = '', refl = '';
+  for (let i = 0; i < 11; i++) {
+    const y = 120 + i * 46 + rnd(i) * 26, w = 380 + rnd(i + 40) * 760, warm = y > 360;
+    clouds += `<ellipse cx="${(rnd(i + 20) * 2100 - 90).toFixed(0)}" cy="${y.toFixed(0)}" rx="${(w / 2).toFixed(0)}" ry="${(6 + rnd(i + 60) * 11).toFixed(1)}" fill="${warm ? '#ffc27a' : '#e8677c'}" opacity="${warm ? .6 : .34}"/>`;
+  }
+  for (let i = 0; i < 17; i++) {
+    const y = 668 + i * 23 + rnd(i + 80) * 7, w = 120 + i * 30 + rnd(i + 90) * 130, x = 1330 + (rnd(i + 100) - .5) * 70;
+    refl += `<rect x="${(x - w / 2).toFixed(0)}" y="${y.toFixed(0)}" width="${w.toFixed(0)}" height="${(5 + i * .45).toFixed(1)}" rx="4" fill="#ffdc92" opacity="${(.8 - i * .042).toFixed(2)}"/>`;
+  }
+  return `<svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="sky${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2350"/><stop offset=".28" stop-color="#5b3976"/><stop offset=".55" stop-color="#cf566a"/><stop offset=".8" stop-color="#f58a48"/><stop offset="1" stop-color="#ffd476"/></linearGradient>
+      <radialGradient id="glow${id}"><stop offset="0" stop-color="#fff4c8" stop-opacity=".95"/><stop offset=".32" stop-color="#ffd27a" stop-opacity=".5"/><stop offset="1" stop-color="#ff9a4a" stop-opacity="0"/></radialGradient>
+      <linearGradient id="sea${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ee8048"/><stop offset=".22" stop-color="#b24c5c"/><stop offset=".6" stop-color="#4f2a58"/><stop offset="1" stop-color="#1d1638"/></linearGradient>
+    </defs>
+    <rect width="1920" height="662" fill="url(#sky${id})"/>
+    <circle cx="1330" cy="630" r="520" fill="url(#glow${id})"/>
+    ${clouds}
+    <circle cx="1330" cy="630" r="96" fill="#fff2bc"/>
+    <path d="M0 662 V618 Q150 588 300 612 T560 624 Q660 640 740 662 Z" fill="#7b3a60"/>
+    <path d="M1500 662 Q1640 606 1760 632 T1920 618 V662 Z" fill="#8a3f5e"/>
+    <rect y="660" width="1920" height="420" fill="url(#sea${id})"/>
+    ${refl}
+    <path d="M0 520 C150 498 250 566 370 606 S640 660 830 700 H0 Z" fill="#2b1b45"/>
+    <path d="M0 820 C220 780 440 880 720 950 S1120 1040 1340 1080 H0 Z" fill="#130e27"/>
+  </svg>`;
+}
+
+function layerHTML(theme, themeName) {
+  return `<div class="layer ${theme}">
+    <div class="wall"></div>
+    <div class="wall2">${sunsetSVG(theme)}</div>
+    <div class="tiles">
+      <div class="win tl"><div class="nv-tree">${tree}</div><div class="nv-code">${code}</div>
+        <div class="nv-status"><span class="mode">NORMAL</span><span class="seg">${G.branch} main</span><span class="fill">~/.config/hypr/input.lua</span><span class="seg">lua</span><span class="mode">15:19</span></div></div>
+      <div class="win tr">
+        <div class="bx" style="--bc:var(--blue);left:14px;top:20px;width:907px;height:176px"><span class="bt" style="left:12px"><sup>1</sup>cpu</span><span class="bt" style="left:74px">menu</span><span class="bt" style="left:126px">preset *</span><span class="bt clock" style="left:410px"></span><span class="bt" style="right:14px">- 2000ms +</span>
+          <div class="cpug">${Array.from({ length: 78 }, (_, i) => `<i data-g="${i}"></i>`).join('')}</div>
+          <span class="d" style="position:absolute;left:14px;bottom:6px">up 3d 07:36</span>
+          <div class="bx" style="--bc:var(--muted);right:10px;top:14px;width:400px;height:148px"><span class="bt" style="left:12px">Ryzen 7 7840U</span><span class="bt" style="right:12px" data-ghz></span>
+            <div class="row cpurow" style="top:10px"><span class="b" style="width:30px">CPU</span><span class="meter"><i data-cpu></i></span><span class="pct" data-cpup></span><span class="y">48°C</span></div>
+            <div class="cores">${Array.from({ length: 8 }, (_, i) => `<div><span class="b" style="width:22px">C${i}</span><span class="meter"><i data-core="${i}"></i></span><span class="pct" data-corep="${i}"></span></div>`).join('')}</div>
+            <div class="row d" style="bottom:4px;justify-content:flex-end" data-load></div>
+          </div>
+        </div>
+        <div class="bx" style="--bc:var(--green);left:14px;top:216px;width:390px;height:170px"><span class="bt" style="left:12px"><sup>2</sup>mem</span>
+          <div class="row" style="top:12px"><span class="b">Total:</span><span>30.6 GiB</span></div>
+          <div class="row" style="top:40px"><span class="b">Used:</span><span>9.82 GiB <span class="d">32%</span></span></div>
+          <div class="row" style="top:68px"><span class="b">Available:</span><span>20.8 GiB <span class="d">68%</span></span></div>
+          <div class="row" style="top:96px"><span class="b">Cached:</span><span>8.14 GiB <span class="d">27%</span></span></div>
+          <div class="row" style="top:124px"><span class="b">Free:</span><span>12.9 GiB <span class="d">42%</span></span></div>
+        </div>
+        <div class="bx" style="--bc:var(--red);left:14px;top:406px;width:390px;height:152px"><span class="bt" style="left:12px"><sup>3</sup>net</span><span class="bt" style="right:12px">wlan0</span>
+          <div class="row" style="top:14px"><span class="b">download</span><span>▼ 2.09 KiB/s</span></div>
+          <div class="row d" style="top:36px"><span>Total:</span><span>25.2 GiB</span></div>
+          <div class="row" style="top:76px"><span class="b">upload</span><span>▲ 6.70 KiB/s</span></div>
+          <div class="row d" style="top:98px"><span>Total:</span><span>15.0 GiB</span></div>
+        </div>
+        <div class="bx" style="--bc:var(--accent);left:418px;top:216px;width:503px;height:342px"><span class="bt" style="left:12px"><sup>4</sup>proc</span><span class="bt" style="left:82px">filter</span><span class="bt" style="right:12px">cpu lazy</span>
+          <div class="proc"><div class="hd"><span>Pid:</span><span>Program:</span><span>Command:</span><span>User:</span><span>MemB</span><span>Cpu%</span></div>${procs}</div>
+        </div>
+      </div>
+      <div class="win bl active"><span class="cy b">~</span> <span class="g">❯</span> ls ~/.config/hypr
+${ls}
+
+<span class="cy b">~</span> <span class="g">❯</span> omarchy theme current
+${themeName}
+
+<span class="cy b">~</span> <span class="g">❯</span> <span class="tcur">█</span></div>
+      <div class="win br">
+        <div class="fs-side"><div class="fs-head"><span class="ni">${G.search}</span><span>Files</span><span class="ni">${G.menu}</span></div>
+          ${side('home', 'Home', true)}${side('recent', 'Recent')}${side('star', 'Starred')}${side('net', 'Network')}${side('trash', 'Trash')}<div class="fs-sep"></div>${side('down', 'Downloads')}${side('code', 'Projects')}${side('pics', 'Pictures')}</div>
+        <div class="fs-top"><span class="ni" style="opacity:.4">${G.left}</span><span class="ni" style="opacity:.4">${G.right}</span><div class="fs-path"><span class="ni">${G.home}</span>Home</div><span class="ni">${G.menu}</span><span class="fs-x">✕</span></div>
+        <div class="fs-grid">${folder('Documents', 'doc')}${folder('Downloads', 'down')}${folder('Music', 'music')}${folder('Pictures', 'pics')}${folder('Projects')}${folder('Videos', 'video')}${folder('Work')}</div>
+      </div>
+    </div>
+    <div class="bar">
+      <div class="grp"><span class="logo"></span><div class="grp ws"><span data-ws>1</span><span data-ws>2</span><span data-ws>3</span><span data-ws>4</span><span data-ws>5</span></div></div>
+      <div class="grp mid"><span class="ic">${G.globe}</span><span>Wednesday 14:32</span><span class="ic">${G.cloud}</span></div>
+      <div class="grp right"><span class="dots">${'<i></i>'.repeat(9)}</span><span class="ic">${G.robot}</span><span class="ic">${G.bt}</span><span class="ic">${G.wifi}</span><span class="ic">${G.vol}</span><span class="ic">${G.mon}</span><span class="ic">${G.batt}</span></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="card">
+      <div class="input"></div>
+      <div class="line head"></div>
+      <div class="line detail"></div>
+      <div class="line hint"></div>
+    </div>
+  </div>`;
+}
+$('#desk').innerHTML = layerHTML('gruvbox', 'Gruvbox') + layerHTML('tokyo', 'Tokyo Night');
+const layers = $$('.layer');
+
+// Every request the card handles. Times are seconds on the video clock.
+// Headlines and detail lines follow the binary: policy.rs rule summaries, settings.rs
+// "name: old to new", plan.rs joining one line per change. Card strings come from en.json.
+const HINT_APPLY = 'Enter to apply, Esc to cancel', HINT_CLOSE = 'Esc to close';
+const REQS = [
+  { text: 'move the bar to the bottom', t0: 4.35, t1: 5.4, busy: 5.5, prop: 5.8, enter: 7.05, note: 7.3, end: 8.2,
+    head: 'Move the bar to the bottom', detail: 'omarchy bar position bottom' },
+  { text: 'tokyo night', t0: 8.3, t1: 8.85, busy: 8.95, prop: 9.25, enter: 10.35, note: 10.6, end: 11.9,
+    head: 'Set the theme to Tokyo Night', detail: 'omarchy theme set "Tokyo Night"' },
+  { text: 'gaps to 8', t0: 12.0, t1: 12.5, busy: 12.6, prop: 12.9, enter: 14.6, note: 14.85, end: 17.2,
+    head: 'Gaps between windows: 5 to 8\nGaps at the screen edge: 10 to 8',
+    detail: 'looknfeel.lua: hl.config({ general = { gaps_in = 8 } })\nlooknfeel.lua: hl.config({ general = { gaps_out = 8 } })' },
+  { text: 'change the background to sunset.jpg', t0: 18.5, t1: 19.6, busy: 19.7, prop: 20.0, enter: 21.1, note: 21.35, end: 23.0,
+    head: 'Set the background to sunset.jpg', detail: 'omarchy theme bg set sunset.jpg' },
+];
+const CAPTIONS = [
+  [3.7, 4.3, 'Press a key.'],
+  [4.45, 5.65, 'Type the change.'],
+  [5.9, 6.95, 'You see the plan first.'],
+  [7.1, 8.15, 'Enter applies it.'],
+  [9.3, 11.8, 'Switch themes by name.'],
+  [12.95, 16.6, 'Two changes from one line.'],
+  [20.05, 22.5, 'Pick a wallpaper by file name.'],
+];
+// The box opens twice: once over the tiled windows, once on an empty workspace.
+const CARD = [[3.95, 16.9], [18.15, 22.6]];
+const TITLE_OUT = 2.85, DESK_IN = 3.0;
+const BAR_DOWN = [7.1, 7.7], THEME = [10.42, 11.32];
+const ZOOM_IN = [14.65, 15.3], GAPS = [15.4, 16.1], ZOOM_OUT = [16.65, 17.25];
+const WS = [17.35, 17.9], WALL = [21.15, 21.95];
+const MONT = 23.4, MONT_STEP = 2.0, MONT_OUT = 32.1;
+const FACTS = [[32.4, 37.4], [37.4, 42.0]];
+const END = 42.0;
+const DURATION = 48.8;
+
+// Requests whose effect you cannot see on a desktop, shown as request and plan.
+const PAIRS = [
+  { req: 'let ctrl-a go to beginning of line and ctrl-e go to end of line',
+    res: ['CTRL + A presses HOME, in every app', 'CTRL + E presses END, in every app'], det: '' },
+  { req: 'increase the mouse speed by 50%', res: ['Pointer speed: 0 to 0.5'], det: 'input.lua: hl.config({ input = { sensitivity = 0.5 } })' },
+  { req: 'super shift y opens youtube', res: ['Bind SUPER + SHIFT + Y to YouTube'], det: 'o.bind("SUPER + SHIFT + Y", "YouTube", { webapp = "https://youtube.com" })' },
+  { req: 'remind me in 10 min to call mom', res: ['omarchy reminder 10 "call mom"'], det: '' },
+];
+$('#mgrid').innerHTML = PAIRS.map(p => `<div class="mcard"><div class="mreq"></div><div class="mres">${p.res.map(r => `<div><span class="arr">→</span>${esc(r)}</div>`).join('')}</div>${p.det ? `<div class="mdet">${esc(p.det)}</div>` : ''}</div>`).join('');
+const mcards = $$('.mcard');
+
+const TITLE_TEXT = 'Type what you want changed.';
+const INSTALL = 'git clone https://github.com/itsthecsguy/makase && cd makase && ./install.sh';
+
+function cardState(t) {
+  const s = { input: '', ph: true, head: '', detail: '', hint: '', pulse: 0 };
+  const r = [...REQS].reverse().find(r => t >= r.t0);
+  if (!r) return s;
+  const typed = r.text.slice(0, Math.round(seg(t, r.t0, r.t1) * r.text.length));
+  s.input = typed; s.ph = typed === '';
+  if (t >= r.end) { s.input = ''; s.ph = true; return s; }
+  if (t >= r.enter) s.pulse = 1 - seg(t, r.enter, r.enter + 0.45);
+  if (t >= r.note) { s.input = ''; s.ph = true; s.head = 'Done. Type undo to reverse it.'; s.hint = HINT_CLOSE; }
+  else if (t >= r.enter) s.head = 'Applying';
+  else if (t >= r.prop) { s.head = r.head; s.detail = r.detail; s.hint = HINT_APPLY; }
+  else if (t >= r.busy) s.head = 'Working it out';
+  return s;
+}
+
+// The CPU graph rises while the model is working, then settles.
+function busyAt(t) {
+  let b = 0;
+  for (const r of REQS) { const a = r.busy, z = r.prop; b = Math.max(b, seg(t, a - 0.02, a + 0.06) * (1 - seg(t, z, z + 0.25))); }
+  return b;
+}
+const idle = (t, k) => 3 + 2.5 * (0.5 + 0.5 * Math.sin(t * (1.3 + k * 0.41) + k * 2.1)) + 1.5 * (0.5 + 0.5 * Math.sin(t * 3.1 + k));
+const coreLoad = (t, k) => Math.min(99, idle(t, k) + (k % 2 === 0 ? 92 : 6) * busyAt(t));
+const cpuLoad = t => { let s = 0; for (let k = 0; k < 8; k++) s += coreLoad(t, k); return s / 8; };
+
+const strokes = $$('#mark .st');
+const lens = strokes.map(p => p.getTotalLength());
+strokes.forEach((p, i) => p.style.strokeDasharray = lens[i] + ' ' + (lens[i] + 20));
+const px = v => v.toFixed(2) + 'px';
+const place = (el, x, y, w, h) => { el.style.left = px(x); el.style.top = px(y); el.style.width = px(w); el.style.height = px(h); };
+const typedHTML = (text, n, cur) => esc(text.slice(0, n)) + `<span class="tc" style="opacity:${cur ? 1 : 0}"></span><span style="visibility:hidden">${esc(text.slice(n))}</span>`;
+
+window.seek = function (t) {
+  // Opening title
+  const ti = $('#title');
+  ti.style.opacity = 1 - seg(t, TITLE_OUT, TITLE_OUT + 0.4);
+  ti.style.visibility = t < TITLE_OUT + 0.4 ? 'visible' : 'hidden';
+  const tm = seg(t, 0.15, 0.6);
+  $('#tmark').style.opacity = seg(t, 0.15, 0.35);
+  $('#tmark').style.transform = `scale(${0.7 + 0.3 * back(tm)})`;
+  const tn = Math.round(seg(t, 0.75, 1.85) * TITLE_TEXT.length);
+  $('#tline').innerHTML = typedHTML(TITLE_TEXT, tn, t > 0.6 && (tn < TITLE_TEXT.length || ((t - 1.85) * 1.6) % 1 < 0.55));
+  $('#tline').style.opacity = seg(t, 0.6, 0.75);
+
+  const deskIn = eo(seg(t, DESK_IN, DESK_IN + 0.6));
+  const blur = eio(seg(t, MONT - 0.15, MONT + 0.45));
+  const zoom = eio(seg(t, ZOOM_IN[0], ZOOM_IN[1])) - eio(seg(t, ZOOM_OUT[0], ZOOM_OUT[1]));
+  $('#desk').style.opacity = deskIn;
+  $('#desk').style.visibility = t >= DESK_IN && t < END + 0.2 ? 'visible' : 'hidden';
+  $('#desk').style.transform = `scale(${(1.035 - 0.035 * deskIn + 0.03 * blur) * (1 + 0.3 * zoom)})`;
+  $('#desk').style.filter = blur > 0 ? `blur(${blur * 22}px)` : 'none';
+  $('#dim').style.opacity = 0.74 * blur * (1 - seg(t, END, END + 0.2));
+
+  // The new theme spreads out from the card.
+  const th = eio(seg(t, THEME[0], THEME[1]));
+  layers[1].style.clipPath = th < 1 ? `circle(${th * 1500}px at 960px 400px)` : 'none';
+  layers[1].style.visibility = th > 0 ? 'visible' : 'hidden';
+  layers[0].style.visibility = th < 1 ? 'visible' : 'hidden';
+  const ring = $('#ring'); ring.style.width = ring.style.height = (th * 3000) + 'px';
+  ring.style.opacity = th > 0 && th < 1 ? Math.min(1, 4 * th) * (1 - th) * 0.9 : 0;
+
+  const bar = eio(seg(t, BAR_DOWN[0], BAR_DOWN[1]));
+  const gap = eio(seg(t, GAPS[0], GAPS[1]));
+  const ws = eio(seg(t, WS[0], WS[1]));
+  const wall = eio(seg(t, WALL[0], WALL[1]));
+  // Hyprland draws gaps_out at the screen edge and twice gaps_in between two windows.
+  // Omarchy ships 10 and 5. At 1.3x that is 13 px and 13 px, and after "gaps to 8", 10 px and 21 px.
+  const go = 13 - 3 * gap, gm = 13 + 8 * gap;
+  const W = 1920 - 2 * go, H = 1080 - BAR_H - 2 * go;
+  const lw = (W - gm) * 940 / 1881, rw = W - gm - lw, tH = (H - gm) * 578 / 1007, bH = H - gm - tH;
+
+  const cs = cardState(t);
+  let cardIn = 0, cardOut = 0, cardOp = 0;
+  for (const [a, b] of CARD) if (t >= a && t < b + 0.3) { cardIn = back(seg(t, a, a + 0.28)); cardOut = eo(seg(t, b, b + 0.22)); cardOp = seg(t, a, a + 0.16) * (1 - cardOut); }
+  // The scrim lifts while a change lands so the desktop reads through it.
+  let lift = 0;
+  for (const r of REQS) lift = Math.max(lift, seg(t, r.enter, r.enter + 0.25) * (1 - seg(t, r.end - 0.05, r.end + 0.2)));
+  const blink = (t * 1.6) % 1 < 0.55 || (cs.input && !cs.head);
+  const secs = 7 + Math.floor(t), cpu = cpuLoad(t);
+
+  for (const L of layers) {
+    if (L.style.visibility === 'hidden') continue;
+    // The bar leaves off the top edge and comes back in from the bottom edge.
+    $('.bar', L).style.transform = `translateY(${bar < 0.5 ? -bar * 2 * (BAR_H + 4) : 1080 - BAR_H + (1 - bar) * 2 * (BAR_H + 4)}px)`;
+    $$('[data-ws]', L).forEach((el, i) => el.style.color = i === (ws < 0.5 ? 0 : 1) ? 'var(--fg-bright)' : 'var(--muted)');
+    const tiles = $('.tiles', L);
+    place(tiles, go, BAR_H + go, W, H);
+    tiles.style.transform = `translate(${-ws * 1960}px, ${-bar * BAR_H}px)`;
+    tiles.style.visibility = ws < 1 ? 'visible' : 'hidden';
+    place($('.tl', L), 0, 0, lw, tH); place($('.tr', L), lw + gm, 0, rw, tH);
+    place($('.bl', L), 0, tH + gm, lw, bH); place($('.br', L), lw + gm, tH + gm, rw, bH);
+    $('.wall2', L).style.opacity = wall;
+    $('.wall2', L).style.visibility = wall > 0 ? 'visible' : 'hidden';
+    $('.scrim', L).style.opacity = cardOp * (1 - 0.7 * lift);
+    const card = $('.card', L);
+    card.style.opacity = cardOp;
+    card.style.transform = `scale(${0.94 + 0.06 * cardIn - 0.03 * cardOut + 0.012 * cs.pulse})`;
+    card.style.boxShadow = `0 30px 80px rgba(0,0,0,.45), 0 0 0 ${cs.pulse * 7}px color-mix(in srgb, var(--accent) ${Math.round(cs.pulse * 55)}%, transparent)`;
+    $('.input', L).innerHTML = (cs.ph ? '' : esc(cs.input)) + `<span class="cur" style="opacity:${blink ? 1 : 0}"></span>` +
+      (cs.ph ? '<span class="ph">What do you want to change?</span>' : '');
+    for (const k of ['head', 'detail', 'hint']) {
+      const el = $('.' + k, L);
+      el.textContent = cs[k]; el.style.display = cs[k] ? 'block' : 'none';
+    }
+    if (ws < 1) {
+      $$('[data-g]', L).forEach((el, i) => el.style.height = Math.max(2, cpuLoad(t - (77 - i) * 0.06)) + '%');
+      $$('[data-core]', L).forEach((el, k) => el.style.width = coreLoad(t, k) + '%');
+      $$('[data-corep]', L).forEach((el, k) => el.textContent = Math.round(coreLoad(t, k)) + '%');
+      $('[data-cpu]', L).style.width = cpu + '%';
+      $('[data-cpup]', L).textContent = Math.round(cpu) + '%';
+      $('[data-ghz]', L).textContent = (1.4 + 3.2 * busyAt(t)).toFixed(1) + ' GHz';
+      $('[data-load]', L).textContent = 'Load avg: 0.41 0.38 0.30';
+      $('.clock', L).textContent = '14:32:' + String(secs).padStart(2, '0');
+      $('.tcur', L).style.opacity = (t * 1.2) % 1 < 0.5 ? 1 : 0;
+    }
+  }
+
+  const cap = CAPTIONS.find(c => t >= c[0] && t < c[1] + 0.2);
+  const capEl = $('#caption');
+  if (cap) {
+    const a = eo(seg(t, cap[0], cap[0] + 0.22)), o = seg(t, cap[1], cap[1] + 0.18);
+    capEl.textContent = cap[2];
+    capEl.style.opacity = a * (1 - o); $('#capbg').style.opacity = a * (1 - o);
+    capEl.style.transform = `translateY(${(1 - a) * 26 - o * 14}px)`;
+  } else { capEl.style.opacity = 0; $('#capbg').style.opacity = 0; }
+
+  // Montage: each pair types in, then its plan lands. Older pairs stay readable.
+  const mOut = seg(t, MONT_OUT, MONT_OUT + 0.25);
+  $('#montage').style.visibility = t >= MONT && t < MONT_OUT + 0.25 ? 'visible' : 'hidden';
+  const mh = eo(seg(t, MONT + 0.1, MONT + 0.5));
+  $('#mhead').style.opacity = mh * (1 - mOut);
+  $('#mhead').style.transform = `translateY(${(1 - mh) * 24}px)`;
+  mcards.forEach((el, i) => {
+    const p = PAIRS[i], T = MONT + 0.4 + i * MONT_STEP, dur = Math.min(0.8, p.req.length * 0.014);
+    const n = Math.round(seg(t, T + 0.15, T + 0.15 + dur) * p.req.length);
+    const res = eo(seg(t, T + 0.32 + dur, T + 0.57 + dur));
+    const newest = i === PAIRS.length - 1 ? 1 : 1 - seg(t, T + MONT_STEP - 0.05, T + MONT_STEP + 0.25);
+    el.style.opacity = seg(t, T, T + 0.16) * (1 - mOut);
+    el.style.transform = `scale(${0.95 + 0.05 * back(seg(t, T, T + 0.3))})`;
+    el.style.borderColor = `color-mix(in srgb, var(--accent) ${Math.round(newest * 100)}%, var(--muted))`;
+    $('.mreq', el).innerHTML = typedHTML(p.req, n, n < p.req.length || res < 1);
+    for (const k of ['.mres', '.mdet']) {
+      const r = $(k, el); if (!r) continue;
+      r.style.opacity = res * (k === '.mdet' ? 0.7 : 1); r.style.transform = `translateY(${(1 - res) * 10}px)`;
+    }
+  });
+
+  // Facts, two screens of three lines.
+  $$('#facts .fgroup').forEach((g, gi) => {
+    const [a, b] = FACTS[gi], o = seg(t, b - 0.3, b - 0.06);
+    g.style.visibility = t >= a && t < b ? 'visible' : 'hidden';
+    $$('.fl', g).forEach((el, i) => {
+      const s = eo(seg(t, a + 0.15 + i * 0.5, a + 0.55 + i * 0.5));
+      el.style.opacity = s * (1 - o); el.style.transform = `translateY(${(1 - s) * 40}px)`;
+    });
+    const s = eo(seg(t, a + 1.5, a + 1.9));
+    $('.fs', g).style.opacity = 0.72 * s * (1 - o); $('.fs', g).style.transform = `translateY(${(1 - s) * 20}px)`;
+  });
+
+  // End card
+  const e = t - END;
+  $('#end').style.opacity = seg(t, END - 0.12, END + 0.12);
+  $('#end').style.visibility = t >= END - 0.12 ? 'visible' : 'hidden';
+  const stamp = seg(e, 0.2, 0.52);
+  $('#mark').style.opacity = seg(e, 0.2, 0.3);
+  $('#mark').style.transform = `scale(${1.7 - 0.7 * back(stamp)}) rotate(${-8 * (1 - eo(stamp))}deg)`;
+  const draw = [[0.5, 0.66], [0.62, 0.9], [0.86, 1.42], [1.38, 1.56]];
+  strokes.forEach((p, i) => {
+    const d = eio(seg(e, draw[i][0], draw[i][1]));
+    p.style.strokeDashoffset = lens[i] * (1 - d);
+    p.style.opacity = d > 0 ? 1 : 0;
+  });
+  $$('#word i').forEach((el, i) => {
+    const a = eo(seg(e, 1.2 + i * 0.075, 1.5 + i * 0.075));
+    el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * 46}px)`;
+  });
+  const lockShift = eio(seg(e, 1.05, 1.6));
+  $('#word').style.maxWidth = (lockShift * 620) + 'px';
+  $('#lock').style.gap = (lockShift * 36) + 'px';
+  const tg = eo(seg(e, 1.9, 2.3));
+  $('#tag').style.opacity = tg; $('#tag').style.transform = `translateY(${(1 - tg) * 18}px)`;
+  const ib = eo(seg(e, 2.3, 2.65));
+  $('#install').style.opacity = ib; $('#install').style.transform = `translateY(${(1 - ib) * 18}px)`;
+  const inn = Math.round(seg(e, 2.6, 3.5) * INSTALL.length);
+  $('#cmd').innerHTML = typedHTML(INSTALL, inn, inn < INSTALL.length || ((e - 3.5) * 1.6) % 1 < 0.55);
+  const ur = eo(seg(e, 3.6, 4.0));
+  $('#url').style.opacity = ur; $('#url').style.transform = `translateY(${(1 - ur) * 14}px)`;
+  $('#sub').style.opacity = 0.7 * seg(e, 3.9, 4.3);
+};
+window.DURATION = DURATION;
+seek(+new URLSearchParams(location.search).get('t') || 0);
+</script>

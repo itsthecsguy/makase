@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "makase",
+  "name": "Makase",
+  "version": "0.1.0",
+  "author": "Makase",
+  "description": "Type what you want changed on your desktop, and it changes",
+  "kinds": [
+    "overlay"
+  ],
+  "entryPoints": {
+    "overlay": "Makase.qml"
+  }
+}

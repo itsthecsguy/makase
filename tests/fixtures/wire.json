@@ -1,0 +1,31 @@
+[
+  {"actions": [{"type": "cmd", "argv": ["bar", "position", "bottom"]}], "wire": "[\"bar\",\"position\",\"bottom\"]"},
+  {"actions": [{"type": "cmd", "argv": ["font", "set", "JetBrainsMono Nerd Font"]}], "wire": "[\"font\",\"set\",\"JetBrainsMono Nerd Font\"]"},
+  {"actions": [{"type": "cmd", "argv": ["toggle", "nightlight"]}], "wire": "[\"toggle\",\"nightlight\"]"},
+  {"actions": [{"type": "cmd", "argv": ["reminder", "15", "call mom"]}], "wire": "[\"reminder\",\"15\",\"call mom\"]"},
+  {"actions": [{"type": "cmd", "argv": ["theme", "bg", "set", "~/Pictures/Tokyo Sunset.jpg"]}], "wire": "[\"theme\",\"bg\",\"set\",\"~/Pictures/Tokyo Sunset.jpg\"]"},
+  {"actions": [{"type": "cmd", "argv": ["menu", "summon", "install.editor.zed"]}], "wire": "[\"menu\",\"summon\",\"install.editor.zed\"]"},
+  {"actions": [{"type": "bind", "keys": "SUPER + SHIFT + E", "label": "Email", "target": {"kind": "webapp", "value": "https://app.hey.com"}}], "wire": "{\"bind\":\"SUPER + SHIFT + E\",\"label\":\"Email\",\"webapp\":\"https://app.hey.com\"}"},
+  {"actions": [{"type": "bind", "keys": "SUPER + O", "label": "Obsidian", "target": {"kind": "launch", "value": "obsidian"}}], "wire": "{\"bind\":\"SUPER + O\",\"label\":\"Obsidian\",\"launch\":\"obsidian\"}"},
+  {"actions": [{"type": "bind", "keys": "CTRL + ALT + B", "label": "System monitor", "target": {"kind": "tui", "value": "btop"}}], "wire": "{\"bind\":\"CTRL + ALT + B\",\"label\":\"System monitor\",\"tui\":\"btop\"}"},
+  {"actions": [{"type": "bind", "keys": "F9", "label": "Send CTRL + LEFT", "target": {"kind": "key", "value": "CTRL + LEFT"}}], "wire": "{\"bind\":\"F9\",\"key\":\"CTRL + LEFT\"}"},
+  {"actions": [{"type": "bind", "keys": "SUPER + Q", "label": "Close window", "target": {"kind": "do", "value": "close-window"}}], "wire": "{\"bind\":\"SUPER + Q\",\"do\":\"close-window\"}"},
+  {"actions": [{"type": "bind", "keys": "ALT + 3", "label": "Move window to workspace 3", "target": {"kind": "do", "value": "window-to-workspace-3"}}], "wire": "{\"bind\":\"ALT + 3\",\"do\":\"window-to-workspace-3\"}"},
+  {"actions": [{"type": "bind", "keys": "SUPER + N", "label": "Toggle the night light", "target": {"kind": "run", "value": ["toggle", "nightlight"]}}], "wire": "{\"bind\":\"SUPER + N\",\"run\":[\"toggle\",\"nightlight\"]}"},
+  {"actions": [{"type": "unbind", "keys": "SUPER + F"}], "wire": "{\"unbind\":\"SUPER + F\"}"},
+  {"actions": [{"type": "set", "key": "input.sensitivity", "to": "up 50%"}], "wire": "{\"set\":\"input.sensitivity\",\"to\":\"up 50%\"}"},
+  {"actions": [{"type": "set", "key": "general.col.active_border", "to": "#ff8800"}], "wire": "{\"set\":\"general.col.active_border\",\"to\":\"#ff8800\"}"},
+  {"actions": [{"type": "start", "program": "slack"}], "wire": "{\"start\":\"slack\"}"},
+  {"actions": [
+    {"type": "bind", "keys": "CTRL + A", "label": "Send HOME", "target": {"kind": "key", "value": "HOME"}},
+    {"type": "bind", "keys": "CTRL + E", "label": "Send END", "target": {"kind": "key", "value": "END"}}
+  ], "wire": "{\"bind\":\"CTRL + A\",\"key\":\"HOME\"}\n{\"bind\":\"CTRL + E\",\"key\":\"END\"}"},
+  {"actions": [
+    {"type": "cmd", "argv": ["theme", "set", "nord"]},
+    {"type": "set", "key": "general.gaps_in", "to": "0"},
+    {"type": "cmd", "argv": ["bar", "position", "bottom"]}
+  ], "wire": "[\"theme\",\"set\",\"nord\"]\n{\"set\":\"general.gaps_in\",\"to\":\"0\"}\n[\"bar\",\"position\",\"bottom\"]"},
+  {"actions": [{"type": "ask", "question": "Where should the bar go: top, bottom, left or right?"}], "wire": "{\"ask\":\"Where should the bar go: top, bottom, left or right?\"}"},
+  {"actions": [{"type": "ask", "question": "Thème « café » ?"}], "wire": "{\"ask\":\"Thème « café » ?\"}"},
+  {"actions": [{"type": "handoff", "reason": "Editing files is outside what Makase changes."}], "wire": "{\"handoff\":\"Editing files is outside what Makase changes.\"}"}
+]

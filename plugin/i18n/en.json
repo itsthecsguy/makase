@@ -1,0 +1,13 @@
+{
+  "placeholder": "What do you want to change?",
+  "thinking": "Working it out",
+  "applying": "Applying",
+  "replaces": "Replaces: %1",
+  "hint.apply": "Enter to apply, Esc to cancel",
+  "hint.close": "Esc to close",
+  "applied": "Done. Type undo to reverse it.",
+  "applied.noUndo": "Done. This one has no automatic undo.",
+  "undone": "Reversed: %1",
+  "handoff": "Makase can't do that one. Ask your coding agent instead.",
+  "error.noAnswer": "Makase did not answer. Check that the makase binary is installed."
+}

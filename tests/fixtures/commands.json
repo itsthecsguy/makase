@@ -1,0 +1,725 @@
+{
+ "ok": true,
+ "commands": [
+  {
+   "route": "omarchy theme set",
+   "binary": "omarchy-theme-set",
+   "group": "theme",
+   "name": "set",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<theme-name>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy theme set",
+   "routes": [
+    "omarchy theme set"
+   ]
+  },
+  {
+   "route": "omarchy theme current",
+   "binary": "omarchy-theme-current",
+   "group": "theme",
+   "name": "current",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy theme current",
+   "routes": [
+    "omarchy theme current"
+   ]
+  },
+  {
+   "route": "omarchy theme list",
+   "binary": "omarchy-theme-list",
+   "group": "theme",
+   "name": "list",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy theme list",
+   "routes": [
+    "omarchy theme list"
+   ]
+  },
+  {
+   "route": "omarchy theme bg next",
+   "binary": "omarchy-theme-bg-next",
+   "group": "theme",
+   "name": "bg next",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy theme bg next",
+   "routes": [
+    "omarchy theme bg next"
+   ]
+  },
+  {
+   "route": "omarchy font set",
+   "binary": "omarchy-font-set",
+   "group": "font",
+   "name": "set",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<font-name>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy font set",
+   "routes": [
+    "omarchy font set"
+   ]
+  },
+  {
+   "route": "omarchy font current",
+   "binary": "omarchy-font-current",
+   "group": "font",
+   "name": "current",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy font current",
+   "routes": [
+    "omarchy font current"
+   ]
+  },
+  {
+   "route": "omarchy font list",
+   "binary": "omarchy-font-list",
+   "group": "font",
+   "name": "list",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy font list",
+   "routes": [
+    "omarchy font list"
+   ]
+  },
+  {
+   "route": "omarchy bar",
+   "binary": "omarchy-bar",
+   "group": "bar",
+   "name": "",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "use <id> | reset | defaults | position [top|bottom|left|right] | background [opaque|glassy|none|cycle] | put <id> [placement] | move <id> [placement] | set <id> <key> <value> [--json] [placement] | get <id> <key>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy bar",
+   "routes": [
+    "omarchy bar"
+   ]
+  },
+  {
+   "route": "omarchy hyprland corners",
+   "binary": "omarchy-hyprland-corners",
+   "group": "hyprland",
+   "name": "corners",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[theme|sharp|rounded]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy hyprland corners",
+   "routes": [
+    "omarchy hyprland corners"
+   ]
+  },
+  {
+   "route": "omarchy hyprland window transparency",
+   "binary": "omarchy-hyprland-window-transparency",
+   "group": "hyprland",
+   "name": "window transparency",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[opaque|transparent|glassy]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy hyprland window transparency",
+   "routes": [
+    "omarchy hyprland window transparency"
+   ]
+  },
+  {
+   "route": "omarchy hyprland window gaps toggle",
+   "binary": "omarchy-hyprland-window-gaps-toggle",
+   "group": "hyprland",
+   "name": "window gaps toggle",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy hyprland window gaps toggle",
+   "routes": [
+    "omarchy hyprland window gaps toggle"
+   ]
+  },
+  {
+   "route": "omarchy hyprland workspace layout default",
+   "binary": "omarchy-hyprland-workspace-layout-default",
+   "group": "hyprland",
+   "name": "workspace layout default",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[dwindle|scrolling|floating]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy hyprland workspace layout default",
+   "routes": [
+    "omarchy hyprland workspace layout default"
+   ]
+  },
+  {
+   "route": "omarchy hyprland monitor scaling",
+   "binary": "omarchy-hyprland-monitor-scaling",
+   "group": "hyprland",
+   "name": "monitor scaling",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[up|down|SCALE]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy hyprland monitor scaling",
+   "routes": [
+    "omarchy hyprland monitor scaling"
+   ]
+  },
+  {
+   "route": "omarchy toggle nightlight",
+   "binary": "omarchy-toggle-nightlight",
+   "group": "toggle",
+   "name": "nightlight",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[--status]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle nightlight",
+   "routes": [
+    "omarchy toggle nightlight"
+   ]
+  },
+  {
+   "route": "omarchy toggle animations",
+   "binary": "omarchy-toggle-animations",
+   "group": "toggle",
+   "name": "animations",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[toggle|on|off]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle animations",
+   "routes": [
+    "omarchy toggle animations"
+   ]
+  },
+  {
+   "route": "omarchy toggle fullscreen desktop",
+   "binary": "omarchy-toggle-fullscreen-desktop",
+   "group": "toggle",
+   "name": "fullscreen desktop",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[toggle|on|off]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle fullscreen desktop",
+   "routes": [
+    "omarchy toggle fullscreen desktop"
+   ]
+  },
+  {
+   "route": "omarchy toggle bar",
+   "binary": "omarchy-toggle-bar",
+   "group": "toggle",
+   "name": "bar",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[toggle|on|off]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle bar",
+   "routes": [
+    "omarchy toggle bar"
+   ]
+  },
+  {
+   "route": "omarchy toggle idle",
+   "binary": "omarchy-toggle-idle",
+   "group": "toggle",
+   "name": "idle",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[toggle|stay-awake|allow-idle|status]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle idle",
+   "routes": [
+    "omarchy toggle idle"
+   ]
+  },
+  {
+   "route": "omarchy toggle touchpad",
+   "binary": "omarchy-toggle-touchpad",
+   "group": "toggle",
+   "name": "touchpad",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[on|off|toggle]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle touchpad",
+   "routes": [
+    "omarchy toggle touchpad"
+   ]
+  },
+  {
+   "route": "omarchy toggle notification silencing",
+   "binary": "omarchy-toggle-notification-silencing",
+   "group": "toggle",
+   "name": "notification silencing",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy toggle notification silencing",
+   "routes": [
+    "omarchy toggle notification silencing"
+   ]
+  },
+  {
+   "route": "omarchy display text size",
+   "binary": "omarchy-display-text-size",
+   "group": "display",
+   "name": "text size",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[size|reset]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy display text size",
+   "routes": [
+    "omarchy display text size"
+   ]
+  },
+  {
+   "route": "omarchy brightness display",
+   "binary": "omarchy-brightness-display",
+   "group": "brightness",
+   "name": "display",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[+N%|N%-|N%|off|on]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy brightness display",
+   "routes": [
+    "omarchy brightness display"
+   ]
+  },
+  {
+   "route": "omarchy brightness keyboard",
+   "binary": "omarchy-brightness-keyboard",
+   "group": "brightness",
+   "name": "keyboard",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<up|down|cycle|off|restore>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy brightness keyboard",
+   "routes": [
+    "omarchy brightness keyboard"
+   ]
+  },
+  {
+   "route": "omarchy audio output volume",
+   "binary": "omarchy-audio-output-volume",
+   "group": "audio",
+   "name": "output volume",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<raise|lower|mute-toggle|+N|-N>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy audio output volume",
+   "routes": [
+    "omarchy audio output volume"
+   ]
+  },
+  {
+   "route": "omarchy audio input mute",
+   "binary": "omarchy-audio-input-mute",
+   "group": "audio",
+   "name": "input mute",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy audio input mute",
+   "routes": [
+    "omarchy audio input mute"
+   ]
+  },
+  {
+   "route": "omarchy bluetooth power",
+   "binary": "omarchy-bluetooth-power",
+   "group": "bluetooth",
+   "name": "power",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<on|off|toggle|is-on>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy bluetooth power",
+   "routes": [
+    "omarchy bluetooth power"
+   ]
+  },
+  {
+   "route": "omarchy reminder",
+   "binary": "omarchy-reminder",
+   "group": "reminder",
+   "name": "",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<minutes> [message] | show | clear",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy reminder",
+   "routes": [
+    "omarchy reminder"
+   ]
+  },
+  {
+   "route": "omarchy default browser",
+   "binary": "omarchy-default-browser",
+   "group": "default",
+   "name": "browser",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[chromium|chrome|brave|brave-origin|edge|firefox|zen]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy default browser",
+   "routes": [
+    "omarchy default browser"
+   ]
+  },
+  {
+   "route": "omarchy default terminal",
+   "binary": "omarchy-default-terminal",
+   "group": "default",
+   "name": "terminal",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[alacritty|foot|ghostty|kitty]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy default terminal",
+   "routes": [
+    "omarchy default terminal"
+   ]
+  },
+  {
+   "route": "omarchy default editor",
+   "binary": "omarchy-default-editor",
+   "group": "default",
+   "name": "editor",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[code|cursor|zed|sublime_text|helix|vim|emacs|nvim]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy default editor",
+   "routes": [
+    "omarchy default editor"
+   ]
+  },
+  {
+   "route": "omarchy system",
+   "binary": "omarchy-system",
+   "group": "system",
+   "name": "",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "<logout|reboot|shutdown>",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy system",
+   "routes": [
+    "omarchy system"
+   ]
+  },
+  {
+   "route": "omarchy system lock",
+   "binary": "omarchy-system-lock",
+   "group": "system",
+   "name": "lock",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy system lock",
+   "routes": [
+    "omarchy system lock"
+   ]
+  },
+  {
+   "route": "omarchy launch screensaver",
+   "binary": "omarchy-launch-screensaver",
+   "group": "launch",
+   "name": "screensaver",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy launch screensaver",
+   "routes": [
+    "omarchy launch screensaver"
+   ]
+  },
+  {
+   "route": "omarchy launch browser",
+   "binary": "omarchy-launch-browser",
+   "group": "launch",
+   "name": "browser",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy launch browser",
+   "routes": [
+    "omarchy launch browser"
+   ]
+  },
+  {
+   "route": "omarchy launch terminal",
+   "binary": "omarchy-launch-terminal",
+   "group": "launch",
+   "name": "terminal",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy launch terminal",
+   "routes": [
+    "omarchy launch terminal"
+   ]
+  },
+  {
+   "route": "omarchy launch editor",
+   "binary": "omarchy-launch-editor",
+   "group": "launch",
+   "name": "editor",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy launch editor",
+   "routes": [
+    "omarchy launch editor"
+   ]
+  },
+  {
+   "route": "omarchy launch nautilus",
+   "binary": "omarchy-launch-nautilus",
+   "group": "launch",
+   "name": "nautilus",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy launch nautilus",
+   "routes": [
+    "omarchy launch nautilus"
+   ]
+  },
+  {
+   "route": "omarchy restart wifi",
+   "binary": "omarchy-restart-wifi",
+   "group": "restart",
+   "name": "wifi",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy restart wifi",
+   "routes": [
+    "omarchy restart wifi"
+   ]
+  },
+  {
+   "route": "omarchy restart bluetooth",
+   "binary": "omarchy-restart-bluetooth",
+   "group": "restart",
+   "name": "bluetooth",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy restart bluetooth",
+   "routes": [
+    "omarchy restart bluetooth"
+   ]
+  },
+  {
+   "route": "omarchy restart audio",
+   "binary": "omarchy-restart-audio",
+   "group": "restart",
+   "name": "audio",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy restart audio",
+   "routes": [
+    "omarchy restart audio"
+   ]
+  },
+  {
+   "route": "omarchy restart shell",
+   "binary": "omarchy-restart-shell",
+   "group": "restart",
+   "name": "shell",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy restart shell",
+   "routes": [
+    "omarchy restart shell"
+   ]
+  },
+  {
+   "route": "omarchy menu keybindings",
+   "binary": "omarchy-menu-keybindings",
+   "group": "menu",
+   "name": "keybindings",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": false,
+   "args": "[--print]",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy menu keybindings",
+   "routes": [
+    "omarchy menu keybindings"
+   ]
+  },
+  {
+   "route": "omarchy reinstall",
+   "binary": "omarchy-reinstall",
+   "group": "reinstall",
+   "name": "",
+   "summary": "",
+   "requires_sudo": true,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy reinstall",
+   "routes": [
+    "omarchy reinstall"
+   ]
+  },
+  {
+   "route": "omarchy update",
+   "binary": "omarchy-update",
+   "group": "update",
+   "name": "",
+   "summary": "",
+   "requires_sudo": true,
+   "hidden": false,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy update",
+   "routes": [
+    "omarchy update"
+   ]
+  },
+  {
+   "route": "omarchy apply hardware",
+   "binary": "omarchy-apply-hardware",
+   "group": "apply",
+   "name": "hardware",
+   "summary": "",
+   "requires_sudo": false,
+   "hidden": true,
+   "args": "",
+   "examples": [],
+   "aliases": [],
+   "filename_route": "omarchy apply hardware",
+   "routes": [
+    "omarchy apply hardware"
+   ]
+  }
+ ]
+}

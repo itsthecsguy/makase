@@ -1,0 +1,3013 @@
+{
+  "rules": [
+    {
+      "prefix": [
+        "theme",
+        "set"
+      ],
+      "args": [
+        {
+          "kind": "listed",
+          "list": "themes"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Set the theme to {}"
+    },
+    {
+      "prefix": [
+        "theme",
+        "bg",
+        "next"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Switch to the next background"
+    },
+    {
+      "prefix": [
+        "theme",
+        "bg",
+        "set"
+      ],
+      "args": [
+        {
+          "kind": "media"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Set the background to {}"
+    },
+    {
+      "prefix": [
+        "theme",
+        "bg",
+        "intro"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "enable",
+            "disable",
+            "toggle"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Background intros: {}"
+    },
+    {
+      "prefix": [
+        "theme",
+        "install"
+      ],
+      "args": [
+        {
+          "kind": "url"
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Install the theme at {}"
+    },
+    {
+      "prefix": [
+        "theme",
+        "remove"
+      ],
+      "args": [
+        {
+          "kind": "listed",
+          "list": "themes"
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Remove the {} theme"
+    },
+    {
+      "prefix": [
+        "font",
+        "set"
+      ],
+      "args": [
+        {
+          "kind": "listed",
+          "list": "fonts"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Set the font to {}"
+    },
+    {
+      "prefix": [
+        "display",
+        "text",
+        "size"
+      ],
+      "args": [
+        {
+          "kind": "int_or",
+          "min": 9,
+          "max": 20,
+          "word": "reset"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Set text size to {}"
+    },
+    {
+      "prefix": [
+        "font",
+        "cjk"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "jp",
+            "kr",
+            "sc",
+            "tc",
+            "hk",
+            "default"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Chinese, Japanese and Korean glyphs: {}"
+    },
+    {
+      "prefix": [
+        "bar",
+        "position"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Move the bar to the {}"
+    },
+    {
+      "prefix": [
+        "bar",
+        "background"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "opaque",
+            "glassy",
+            "none"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Make the bar background {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "bar"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Show or hide the bar"
+    },
+    {
+      "prefix": [
+        "dock",
+        "position"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Move the dock to the {}"
+    },
+    {
+      "prefix": [
+        "dock",
+        "autohide"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "on",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Dock auto-hide: {}"
+    },
+    {
+      "prefix": [
+        "dock",
+        "pin"
+      ],
+      "args": [
+        {
+          "kind": "id"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Pin {} to the dock"
+    },
+    {
+      "prefix": [
+        "dock",
+        "unpin"
+      ],
+      "args": [
+        {
+          "kind": "id"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Unpin {} from the dock"
+    },
+    {
+      "prefix": [
+        "bar",
+        "reset"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "confirm",
+      "summary": "Go back to the built-in bar"
+    },
+    {
+      "prefix": [
+        "shell",
+        "shell",
+        "toggle"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "omarchy.clipboard",
+            "omarchy.emojis",
+            "omarchy.audio",
+            "omarchy.bluetooth",
+            "omarchy.monitor",
+            "omarchy.clock",
+            "omarchy.network",
+            "omarchy.power"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Open or close the {} panel"
+    },
+    {
+      "prefix": [
+        "menu",
+        "summon"
+      ],
+      "args": [
+        {
+          "kind": "route"
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Menu: {}"
+    },
+    {
+      "prefix": [
+        "launch",
+        "about"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Show the About window"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "corners"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "theme",
+            "sharp",
+            "rounded"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Window corners: {}"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "window",
+        "transparency"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "opaque",
+            "transparent",
+            "glassy"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Windows: {}"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "window",
+        "gaps",
+        "toggle"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Toggle window gaps"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "workspace",
+        "layout",
+        "default"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "dwindle",
+            "scrolling",
+            "floating"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Default workspace layout: {}"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "workspace",
+        "layout",
+        "toggle"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Switch this workspace to the next layout"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "window",
+        "single",
+        "square",
+        "aspect",
+        "toggle"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Toggle the square shape for a window on its own"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "window",
+        "close",
+        "all"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "confirm",
+      "summary": "Close every window"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "monitor",
+        "scaling"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "up",
+            "down",
+            "1",
+            "1.25",
+            "1.5",
+            "1.6",
+            "1.75",
+            "2",
+            "2.5",
+            "3",
+            "4"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Display scaling: {}"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "monitor",
+        "internal"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "on",
+            "off",
+            "toggle"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Laptop screen: {}"
+    },
+    {
+      "prefix": [
+        "hyprland",
+        "monitor",
+        "internal",
+        "mirror"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "on",
+            "off",
+            "toggle"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Mirror the laptop screen: {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "animations"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "toggle",
+            "on",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Animations: {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "fullscreen",
+        "desktop"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "toggle",
+            "on",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Full screen desktop: {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "nightlight"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Toggle the night light"
+    },
+    {
+      "prefix": [
+        "brightness",
+        "display"
+      ],
+      "args": [
+        {
+          "kind": "percent_or",
+          "words": [
+            "+10%",
+            "10%-"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Screen brightness: {}"
+    },
+    {
+      "prefix": [
+        "brightness",
+        "keyboard"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "up",
+            "down",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Keyboard backlight: {}"
+    },
+    {
+      "prefix": [
+        "audio",
+        "output",
+        "volume"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "raise",
+            "lower",
+            "mute-toggle"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Volume: {}"
+    },
+    {
+      "prefix": [
+        "audio",
+        "input",
+        "mute"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Toggle the microphone mute"
+    },
+    {
+      "prefix": [
+        "audio",
+        "output",
+        "switch"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Switch to the next audio output"
+    },
+    {
+      "prefix": [
+        "bluetooth",
+        "power"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "toggle",
+            "on",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Bluetooth: {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "touchpad"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "toggle",
+            "on",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 0,
+      "tier": "confirm",
+      "summary": "Touchpad: {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "touchscreen"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "toggle",
+            "on",
+            "off"
+          ]
+        }
+      ],
+      "min_args": 0,
+      "tier": "confirm",
+      "summary": "Touchscreen: {}"
+    },
+    {
+      "prefix": [
+        "network",
+        "band"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "auto",
+            "2.4",
+            "5",
+            "6"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Wi-Fi band: {}"
+    },
+    {
+      "prefix": [
+        "dns"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "Cloudflare",
+            "Google",
+            "DHCP"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "DNS: {}"
+    },
+    {
+      "prefix": [
+        "powerprofiles",
+        "set"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "autodetect",
+            "ac",
+            "battery"
+          ]
+        },
+        {
+          "kind": "one_of",
+          "values": [
+            "power-saver",
+            "balanced",
+            "performance"
+          ]
+        }
+      ],
+      "min_args": 2,
+      "tier": "apply",
+      "summary": "Power profile: {}"
+    },
+    {
+      "prefix": [
+        "capture",
+        "screenshot"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "smart",
+            "region",
+            "windows",
+            "fullscreen"
+          ]
+        },
+        {
+          "kind": "one_of",
+          "values": [
+            "copy",
+            "save"
+          ]
+        }
+      ],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Take a screenshot"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "idle"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "toggle",
+            "stay-awake",
+            "allow-idle"
+          ]
+        }
+      ],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Idle: {}"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "notification",
+        "silencing"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Toggle do not disturb"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "screensaver"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Turn the screensaver on or off"
+    },
+    {
+      "prefix": [
+        "toggle",
+        "suspend"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Show or hide Suspend in the system menu"
+    },
+    {
+      "prefix": [
+        "reminder"
+      ],
+      "args": [
+        {
+          "kind": "int",
+          "min": 1,
+          "max": 1440
+        },
+        {
+          "kind": "free",
+          "max_len": 120
+        }
+      ],
+      "min_args": 1,
+      "tier": "apply",
+      "summary": "Set a reminder in minutes: {}"
+    },
+    {
+      "prefix": [
+        "reminder",
+        "show"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Show the reminders"
+    },
+    {
+      "prefix": [
+        "reminder",
+        "clear"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "confirm",
+      "summary": "Clear every reminder"
+    },
+    {
+      "prefix": [
+        "default",
+        "browser"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "chromium",
+            "chrome",
+            "brave",
+            "brave-origin",
+            "edge",
+            "firefox",
+            "zen"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Make {} the default browser"
+    },
+    {
+      "prefix": [
+        "default",
+        "terminal"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "alacritty",
+            "foot",
+            "ghostty",
+            "kitty"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Make {} the default terminal"
+    },
+    {
+      "prefix": [
+        "default",
+        "editor"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "code",
+            "cursor",
+            "zed",
+            "sublime_text",
+            "helix",
+            "vim",
+            "emacs",
+            "nvim"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "Make {} the default editor"
+    },
+    {
+      "prefix": [
+        "system",
+        "lock"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Lock the screen"
+    },
+    {
+      "prefix": [
+        "system"
+      ],
+      "args": [
+        {
+          "kind": "one_of",
+          "values": [
+            "logout",
+            "reboot",
+            "shutdown"
+          ]
+        }
+      ],
+      "min_args": 1,
+      "tier": "confirm",
+      "summary": "System: {}"
+    },
+    {
+      "prefix": [
+        "launch",
+        "screensaver"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Start the screensaver"
+    },
+    {
+      "prefix": [
+        "restart",
+        "wifi"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Restart Wi-Fi"
+    },
+    {
+      "prefix": [
+        "restart",
+        "bluetooth"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Restart Bluetooth"
+    },
+    {
+      "prefix": [
+        "restart",
+        "audio"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Restart audio"
+    },
+    {
+      "prefix": [
+        "restart",
+        "shell"
+      ],
+      "args": [],
+      "min_args": 0,
+      "tier": "apply",
+      "summary": "Restart the desktop shell"
+    }
+  ],
+  "launchers": [
+    "browser",
+    "terminal",
+    "editor",
+    "nautilus",
+    "spotify",
+    "signal",
+    "1password"
+  ],
+  "menus": [
+    "root",
+    "apps",
+    "capture",
+    "toggle",
+    "hardware",
+    "system",
+    "background",
+    "theme",
+    "share"
+  ],
+  "panels": [
+    "omarchy.clipboard",
+    "omarchy.emojis",
+    "omarchy.audio",
+    "omarchy.bluetooth",
+    "omarchy.monitor",
+    "omarchy.clock",
+    "omarchy.network",
+    "omarchy.power"
+  ],
+  "routes": [
+    [
+      "system.suspend",
+      "System > Suspend",
+      true
+    ],
+    [
+      "system.hibernate",
+      "System > Hibernate",
+      true
+    ],
+    [
+      "learn.keybindings",
+      "Learn > Keybindings",
+      false
+    ],
+    [
+      "learn.omarchy",
+      "Learn > Omarchy",
+      false
+    ],
+    [
+      "appearance.theme",
+      "Appearance > Theme",
+      false
+    ],
+    [
+      "appearance.background",
+      "Appearance > Background",
+      false
+    ],
+    [
+      "appearance.font",
+      "Appearance > Font",
+      false
+    ],
+    [
+      "appearance.top-bar.indicators.battery-percentage-on",
+      "Appearance > Menu Bar > Bar Indicators > Show Battery %",
+      false
+    ],
+    [
+      "appearance.top-bar.indicators.battery-percentage-off",
+      "Appearance > Menu Bar > Bar Indicators > Hide Battery %",
+      false
+    ],
+    [
+      "appearance.branding.about.text",
+      "Appearance > Branding > About > Edit Text",
+      false
+    ],
+    [
+      "appearance.branding.about.image",
+      "Appearance > Branding > About > Set From Image",
+      false
+    ],
+    [
+      "appearance.branding.about.default",
+      "Appearance > Branding > About > Restore Default",
+      false
+    ],
+    [
+      "appearance.branding.screensaver.text",
+      "Appearance > Branding > Screensaver > Edit Text",
+      false
+    ],
+    [
+      "appearance.branding.screensaver.image",
+      "Appearance > Branding > Screensaver > Set From Image",
+      false
+    ],
+    [
+      "appearance.branding.screensaver.default",
+      "Appearance > Branding > Screensaver > Restore Default",
+      false
+    ],
+    [
+      "appearance.unlock",
+      "Appearance > Unlock",
+      true
+    ],
+    [
+      "trigger.capture.screenrecord.stop",
+      "Trigger > Capture > Screenrecord > Stop Screenrecording",
+      false
+    ],
+    [
+      "trigger.capture.screenrecord",
+      "Trigger > Capture > Screenrecord",
+      false
+    ],
+    [
+      "trigger.capture.text",
+      "Trigger > Capture > Text",
+      false
+    ],
+    [
+      "trigger.capture.qr",
+      "Trigger > Capture > QR Code",
+      false
+    ],
+    [
+      "trigger.capture.color",
+      "Trigger > Capture > Color",
+      false
+    ],
+    [
+      "trigger.capture.screenrecord.no-audio",
+      "Trigger > Capture > Screenrecord > With no audio",
+      false
+    ],
+    [
+      "trigger.capture.screenrecord.desktop-audio",
+      "Trigger > Capture > Screenrecord > With desktop audio",
+      false
+    ],
+    [
+      "trigger.capture.screenrecord.microphone",
+      "Trigger > Capture > Screenrecord > With desktop + microphone audio",
+      false
+    ],
+    [
+      "trigger.capture.screenrecord.webcam",
+      "Trigger > Capture > Screenrecord > With desktop + microphone audio + webcam",
+      false
+    ],
+    [
+      "trigger.transcode",
+      "Trigger > Transcode",
+      false
+    ],
+    [
+      "trigger.share.clipboard",
+      "Trigger > Share > Clipboard",
+      false
+    ],
+    [
+      "trigger.share.file",
+      "Trigger > Share > File",
+      false
+    ],
+    [
+      "trigger.share.folder",
+      "Trigger > Share > Folder",
+      false
+    ],
+    [
+      "trigger.share.receive",
+      "Trigger > Share > Receive",
+      false
+    ],
+    [
+      "trigger.tests.network-speedtest",
+      "Trigger > Speed Test > Network Speed Test",
+      false
+    ],
+    [
+      "trigger.tests.disk-speedtest",
+      "Trigger > Speed Test > Disk Speed Test",
+      false
+    ],
+    [
+      "setup.monitors",
+      "Setup > Monitors",
+      false
+    ],
+    [
+      "setup.keybindings",
+      "Setup > Keybindings",
+      false
+    ],
+    [
+      "setup.input",
+      "Setup > Input",
+      false
+    ],
+    [
+      "setup.typing.keyboard",
+      "Setup > Typing > Keyboard Layouts",
+      false
+    ],
+    [
+      "setup.typing.input",
+      "Setup > Typing > Input Methods",
+      false
+    ],
+    [
+      "setup.language",
+      "Setup > Language",
+      false
+    ],
+    [
+      "setup.network.dns.custom",
+      "Setup > Network > DNS > Custom",
+      false
+    ],
+    [
+      "setup.network.qr",
+      "Setup > Network > QR Code",
+      false
+    ],
+    [
+      "setup.plugin.enable",
+      "Setup > Plugins > Enable Plugin",
+      false
+    ],
+    [
+      "setup.plugin.disable",
+      "Setup > Plugins > Disable Plugin",
+      false
+    ],
+    [
+      "setup.plugin.add",
+      "Setup > Plugins > Add Plugin",
+      false
+    ],
+    [
+      "setup.plugin.clone",
+      "Setup > Plugins > Clone Plugin",
+      false
+    ],
+    [
+      "setup.plugin.remove",
+      "Setup > Plugins > Remove Plugin",
+      true
+    ],
+    [
+      "setup.security.fingerprint",
+      "Setup > Security > Fingerprint",
+      true
+    ],
+    [
+      "setup.security.fido2",
+      "Setup > Security > Fido2",
+      true
+    ],
+    [
+      "setup.security.sshd",
+      "Setup > Security > SSHD",
+      true
+    ],
+    [
+      "setup.security.ssh-agent",
+      "Setup > Security > SSH Agent",
+      true
+    ],
+    [
+      "setup.security.sudoless-docker",
+      "Setup > Security > Sudoless Docker",
+      true
+    ],
+    [
+      "setup.config.git",
+      "Setup > Config > Git",
+      false
+    ],
+    [
+      "setup.config.hyprland",
+      "Setup > Config > Hyprland",
+      false
+    ],
+    [
+      "setup.config.hyprsunset",
+      "Setup > Config > Hyprsunset",
+      false
+    ],
+    [
+      "setup.config.xcompose",
+      "Setup > Config > XCompose",
+      false
+    ],
+    [
+      "setup.direct-boot",
+      "Setup > Direct Boot",
+      true
+    ],
+    [
+      "install.package",
+      "Install > Package",
+      true
+    ],
+    [
+      "install.style.theme",
+      "Install > Style > Theme",
+      true
+    ],
+    [
+      "install.style.background",
+      "Install > Style > Background",
+      true
+    ],
+    [
+      "install.style.font.cascadia",
+      "Install > Style > Font > Cascadia Mono",
+      true
+    ],
+    [
+      "install.style.font.meslo",
+      "Install > Style > Font > Meslo LG Mono",
+      true
+    ],
+    [
+      "install.style.font.fira",
+      "Install > Style > Font > Fira Code",
+      true
+    ],
+    [
+      "install.style.font.victor",
+      "Install > Style > Font > Victor Code",
+      true
+    ],
+    [
+      "install.style.font.bitstream",
+      "Install > Style > Font > Bitstream Vera Mono",
+      true
+    ],
+    [
+      "install.style.font.iosevka",
+      "Install > Style > Font > Iosevka",
+      true
+    ],
+    [
+      "install.webapp",
+      "Install > Web App",
+      true
+    ],
+    [
+      "install.tui",
+      "Install > TUI",
+      true
+    ],
+    [
+      "install.windows",
+      "Install > Windows",
+      true
+    ],
+    [
+      "install.aur",
+      "Install > AUR",
+      true
+    ],
+    [
+      "install.preinstalls",
+      "Install > Preinstalls",
+      true
+    ],
+    [
+      "install.browser.chrome",
+      "Install > Browser > Chrome",
+      true
+    ],
+    [
+      "install.browser.edge",
+      "Install > Browser > Edge",
+      true
+    ],
+    [
+      "install.browser.brave",
+      "Install > Browser > Brave",
+      true
+    ],
+    [
+      "install.browser.brave-origin",
+      "Install > Browser > Brave Origin",
+      true
+    ],
+    [
+      "install.browser.firefox",
+      "Install > Browser > Firefox",
+      true
+    ],
+    [
+      "install.browser.zen",
+      "Install > Browser > Zen",
+      true
+    ],
+    [
+      "install.service.1password",
+      "Install > Service > 1Password",
+      true
+    ],
+    [
+      "install.service.bitwarden",
+      "Install > Service > Bitwarden",
+      true
+    ],
+    [
+      "install.service.chromium-account",
+      "Install > Service > Chromium Account",
+      true
+    ],
+    [
+      "install.service.dropbox",
+      "Install > Service > Dropbox",
+      true
+    ],
+    [
+      "install.service.microsoft",
+      "Install > Service > Microsoft",
+      true
+    ],
+    [
+      "install.service.nordvpn",
+      "Install > Service > NordVPN",
+      true
+    ],
+    [
+      "install.service.notion",
+      "Install > Service > Notion",
+      true
+    ],
+    [
+      "install.service.once",
+      "Install > Service > ONCE",
+      true
+    ],
+    [
+      "install.service.signal",
+      "Install > Service > Signal",
+      true
+    ],
+    [
+      "install.service.slack",
+      "Install > Service > Slack",
+      true
+    ],
+    [
+      "install.service.spotify",
+      "Install > Service > Spotify",
+      true
+    ],
+    [
+      "install.service.tailscale",
+      "Install > Service > Tailscale",
+      true
+    ],
+    [
+      "install.editor.vscode",
+      "Install > Editor > VSCode",
+      true
+    ],
+    [
+      "install.editor.cursor",
+      "Install > Editor > Cursor",
+      true
+    ],
+    [
+      "install.editor.zed",
+      "Install > Editor > Zed",
+      true
+    ],
+    [
+      "install.editor.sublime",
+      "Install > Editor > Sublime Text",
+      true
+    ],
+    [
+      "install.editor.helix",
+      "Install > Editor > Helix",
+      true
+    ],
+    [
+      "install.editor.vim",
+      "Install > Editor > Vim",
+      true
+    ],
+    [
+      "install.editor.emacs",
+      "Install > Editor > Emacs",
+      true
+    ],
+    [
+      "install.terminal.alacritty",
+      "Install > Terminal > Alacritty",
+      true
+    ],
+    [
+      "install.terminal.foot",
+      "Install > Terminal > Foot",
+      true
+    ],
+    [
+      "install.terminal.ghostty",
+      "Install > Terminal > Ghostty",
+      true
+    ],
+    [
+      "install.terminal.kitty",
+      "Install > Terminal > Kitty",
+      true
+    ],
+    [
+      "install.ai.amp",
+      "Install > AI > Amp Desktop",
+      true
+    ],
+    [
+      "install.ai.chatgpt",
+      "Install > AI > ChatGPT Desktop",
+      true
+    ],
+    [
+      "install.ai.claude",
+      "Install > AI > Claude Desktop",
+      true
+    ],
+    [
+      "install.ai.grok-bot",
+      "Install > AI > Grok Bot",
+      true
+    ],
+    [
+      "install.ai.hermes",
+      "Install > AI > Hermes Desktop",
+      true
+    ],
+    [
+      "install.ai.lm-studio",
+      "Install > AI > LM Studio",
+      true
+    ],
+    [
+      "install.ai.ollama",
+      "Install > AI > Ollama",
+      true
+    ],
+    [
+      "install.ai.openclaw",
+      "Install > AI > OpenClaw",
+      true
+    ],
+    [
+      "install.ai.perplexity",
+      "Install > AI > Perplexity",
+      true
+    ],
+    [
+      "install.ai.t3-code",
+      "Install > AI > T3 Code",
+      true
+    ],
+    [
+      "install.gaming.steam",
+      "Install > Gaming > Steam",
+      true
+    ],
+    [
+      "install.gaming.retroarch",
+      "Install > Gaming > RetroArch",
+      true
+    ],
+    [
+      "install.gaming.minecraft",
+      "Install > Gaming > Minecraft",
+      true
+    ],
+    [
+      "install.gaming.geforce-now",
+      "Install > Gaming > NVIDIA GeForce NOW",
+      true
+    ],
+    [
+      "install.gaming.xbox-cloud",
+      "Install > Gaming > Xbox Cloud Gaming",
+      true
+    ],
+    [
+      "install.gaming.xbox-controllers",
+      "Install > Gaming > Xbox Controllers",
+      true
+    ],
+    [
+      "install.gaming.battlenet",
+      "Install > Gaming > Battle.net",
+      true
+    ],
+    [
+      "install.gaming.lutris",
+      "Install > Gaming > Lutris",
+      true
+    ],
+    [
+      "install.gaming.heroic",
+      "Install > Gaming > Heroic (Epic Games)",
+      true
+    ],
+    [
+      "install.gaming.retro-launcher",
+      "Install > Gaming > RetroArch Game Launcher",
+      true
+    ],
+    [
+      "install.development.rails",
+      "Install > Development > Ruby on Rails",
+      true
+    ],
+    [
+      "install.development.docker-dbs",
+      "Install > Development > Docker DB",
+      true
+    ],
+    [
+      "install.development.go",
+      "Install > Development > Go",
+      true
+    ],
+    [
+      "install.development.python",
+      "Install > Development > Python",
+      true
+    ],
+    [
+      "install.development.zig",
+      "Install > Development > Zig",
+      true
+    ],
+    [
+      "install.development.rust",
+      "Install > Development > Rust",
+      true
+    ],
+    [
+      "install.development.java",
+      "Install > Development > Java",
+      true
+    ],
+    [
+      "install.development.dotnet",
+      "Install > Development > .NET",
+      true
+    ],
+    [
+      "install.development.ocaml",
+      "Install > Development > OCaml",
+      true
+    ],
+    [
+      "install.development.clojure",
+      "Install > Development > Clojure",
+      true
+    ],
+    [
+      "install.development.scala",
+      "Install > Development > Scala",
+      true
+    ],
+    [
+      "install.development.javascript.node",
+      "Install > Development > JavaScript > Node.js",
+      true
+    ],
+    [
+      "install.development.javascript.bun",
+      "Install > Development > JavaScript > Bun",
+      true
+    ],
+    [
+      "install.development.javascript.deno",
+      "Install > Development > JavaScript > Deno",
+      true
+    ],
+    [
+      "install.development.php.php",
+      "Install > Development > PHP > PHP",
+      true
+    ],
+    [
+      "install.development.php.laravel",
+      "Install > Development > PHP > Laravel",
+      true
+    ],
+    [
+      "install.development.php.symfony",
+      "Install > Development > PHP > Symfony",
+      true
+    ],
+    [
+      "install.development.elixir.elixir",
+      "Install > Development > Elixir > Elixir",
+      true
+    ],
+    [
+      "install.development.elixir.phoenix",
+      "Install > Development > Elixir > Phoenix",
+      true
+    ],
+    [
+      "remove.package",
+      "Remove > Package",
+      true
+    ],
+    [
+      "remove.theme",
+      "Remove > Theme",
+      true
+    ],
+    [
+      "remove.webapp",
+      "Remove > Web App",
+      true
+    ],
+    [
+      "remove.tui",
+      "Remove > TUI",
+      true
+    ],
+    [
+      "remove.windows",
+      "Remove > Windows",
+      true
+    ],
+    [
+      "remove.preinstalls",
+      "Remove > Preinstalls",
+      true
+    ],
+    [
+      "remove.security.fingerprint",
+      "Remove > Security > Fingerprint",
+      true
+    ],
+    [
+      "remove.security.fido2",
+      "Remove > Security > Fido2",
+      true
+    ],
+    [
+      "remove.security.sshd",
+      "Remove > Security > SSHD",
+      true
+    ],
+    [
+      "remove.security.sudoless-docker",
+      "Remove > Security > Sudoless Docker",
+      true
+    ],
+    [
+      "remove.ai.hermes",
+      "Remove > AI > Hermes Desktop",
+      true
+    ],
+    [
+      "remove.browser.chrome",
+      "Remove > Browser > Chrome",
+      true
+    ],
+    [
+      "remove.browser.edge",
+      "Remove > Browser > Edge",
+      true
+    ],
+    [
+      "remove.browser.brave",
+      "Remove > Browser > Brave",
+      true
+    ],
+    [
+      "remove.browser.brave-origin",
+      "Remove > Browser > Brave Origin",
+      true
+    ],
+    [
+      "remove.browser.firefox",
+      "Remove > Browser > Firefox",
+      true
+    ],
+    [
+      "remove.browser.zen",
+      "Remove > Browser > Zen",
+      true
+    ],
+    [
+      "remove.service.1password",
+      "Remove > Services > 1Password",
+      true
+    ],
+    [
+      "remove.service.dropbox",
+      "Remove > Services > Dropbox",
+      true
+    ],
+    [
+      "remove.service.tailscale",
+      "Remove > Services > Tailscale",
+      true
+    ],
+    [
+      "remove.service.microsoft",
+      "Remove > Services > Microsoft",
+      true
+    ],
+    [
+      "remove.service.ssh-agent",
+      "Remove > Services > SSH Agent",
+      true
+    ],
+    [
+      "remove.ai.amp",
+      "Remove > AI > Amp Desktop",
+      true
+    ],
+    [
+      "remove.ai.chatgpt",
+      "Remove > AI > ChatGPT Desktop",
+      true
+    ],
+    [
+      "remove.ai.claude",
+      "Remove > AI > Claude Desktop",
+      true
+    ],
+    [
+      "remove.dictation.superwhisper",
+      "Remove > Dictation > Superwhisper",
+      true
+    ],
+    [
+      "remove.dictation.voxtype",
+      "Remove > Dictation > Voxtype",
+      true
+    ],
+    [
+      "remove.ai.grok-bot",
+      "Remove > AI > Grok Bot",
+      true
+    ],
+    [
+      "remove.ai.lm-studio",
+      "Remove > AI > LM Studio",
+      true
+    ],
+    [
+      "remove.ai.ollama",
+      "Remove > AI > Ollama",
+      true
+    ],
+    [
+      "remove.ai.openclaw",
+      "Remove > AI > OpenClaw",
+      true
+    ],
+    [
+      "remove.ai.perplexity",
+      "Remove > AI > Perplexity",
+      true
+    ],
+    [
+      "remove.ai.t3-code",
+      "Remove > AI > T3 Code",
+      true
+    ],
+    [
+      "remove.gaming.steam",
+      "Remove > Gaming > Steam",
+      true
+    ],
+    [
+      "remove.gaming.retroarch",
+      "Remove > Gaming > RetroArch",
+      true
+    ],
+    [
+      "remove.gaming.minecraft",
+      "Remove > Gaming > Minecraft",
+      true
+    ],
+    [
+      "remove.gaming.geforce-now",
+      "Remove > Gaming > NVIDIA GeForce NOW",
+      true
+    ],
+    [
+      "remove.gaming.xbox-cloud",
+      "Remove > Gaming > Xbox Cloud Gaming",
+      true
+    ],
+    [
+      "remove.gaming.xbox-controllers",
+      "Remove > Gaming > Xbox Controllers (󰂯)",
+      true
+    ],
+    [
+      "remove.gaming.battlenet",
+      "Remove > Gaming > Battle.net",
+      true
+    ],
+    [
+      "remove.gaming.lutris",
+      "Remove > Gaming > Lutris",
+      true
+    ],
+    [
+      "remove.gaming.heroic",
+      "Remove > Gaming > Heroic (Epic Games)",
+      true
+    ],
+    [
+      "remove.development.rails",
+      "Remove > Development > Ruby on Rails",
+      true
+    ],
+    [
+      "remove.development.go",
+      "Remove > Development > Go",
+      true
+    ],
+    [
+      "remove.development.python",
+      "Remove > Development > Python",
+      true
+    ],
+    [
+      "remove.development.zig",
+      "Remove > Development > Zig",
+      true
+    ],
+    [
+      "remove.development.rust",
+      "Remove > Development > Rust",
+      true
+    ],
+    [
+      "remove.development.java",
+      "Remove > Development > Java",
+      true
+    ],
+    [
+      "remove.development.dotnet",
+      "Remove > Development > .NET",
+      true
+    ],
+    [
+      "remove.development.ocaml",
+      "Remove > Development > OCaml",
+      true
+    ],
+    [
+      "remove.development.clojure",
+      "Remove > Development > Clojure",
+      true
+    ],
+    [
+      "remove.development.scala",
+      "Remove > Development > Scala",
+      true
+    ],
+    [
+      "remove.development.javascript.node",
+      "Remove > Development > JavaScript > Node.js",
+      true
+    ],
+    [
+      "remove.development.javascript.bun",
+      "Remove > Development > JavaScript > Bun",
+      true
+    ],
+    [
+      "remove.development.javascript.deno",
+      "Remove > Development > JavaScript > Deno",
+      true
+    ],
+    [
+      "remove.development.php.php",
+      "Remove > Development > PHP > PHP",
+      true
+    ],
+    [
+      "remove.development.php.laravel",
+      "Remove > Development > PHP > Laravel",
+      true
+    ],
+    [
+      "remove.development.php.symfony",
+      "Remove > Development > PHP > Symfony",
+      true
+    ],
+    [
+      "remove.development.elixir.elixir",
+      "Remove > Development > Elixir > Elixir",
+      true
+    ],
+    [
+      "remove.development.elixir.phoenix",
+      "Remove > Development > Elixir > Phoenix",
+      true
+    ],
+    [
+      "update.omarchy",
+      "Update > Omarchy",
+      true
+    ],
+    [
+      "update.kernel",
+      "Update > Kernel",
+      false
+    ],
+    [
+      "update.themes",
+      "Update > Extra Themes",
+      true
+    ],
+    [
+      "update.firmware",
+      "Update > Firmware",
+      true
+    ],
+    [
+      "update.timezone",
+      "Update > Timezone",
+      false
+    ],
+    [
+      "update.time",
+      "Update > Time",
+      true
+    ],
+    [
+      "update.channel.stable",
+      "Update > Channel > Stable",
+      true
+    ],
+    [
+      "update.channel.rc",
+      "Update > Channel > RC",
+      true
+    ],
+    [
+      "update.channel.edge",
+      "Update > Channel > Edge",
+      true
+    ],
+    [
+      "update.channel.dev",
+      "Update > Channel > Dev",
+      true
+    ],
+    [
+      "update.config.hyprland",
+      "Update > Config > Hyprland",
+      true
+    ],
+    [
+      "update.config.hyprsunset",
+      "Update > Config > Hyprsunset",
+      true
+    ],
+    [
+      "update.config.plymouth",
+      "Update > Config > Plymouth",
+      true
+    ],
+    [
+      "update.config.tmux",
+      "Update > Config > Tmux",
+      true
+    ],
+    [
+      "update.config.shell",
+      "Update > Config > Shell",
+      true
+    ],
+    [
+      "update.password.drive",
+      "Update > Password > Drive Encryption",
+      true
+    ],
+    [
+      "update.password.user",
+      "Update > Password > User",
+      true
+    ]
+  ],
+  "keys": [
+    "RETURN",
+    "SPACE",
+    "TAB",
+    "ESCAPE",
+    "BACKSPACE",
+    "DELETE",
+    "INSERT",
+    "HOME",
+    "END",
+    "PAGEUP",
+    "PAGEDOWN",
+    "LEFT",
+    "RIGHT",
+    "UP",
+    "DOWN",
+    "COMMA",
+    "PERIOD",
+    "SLASH",
+    "BACKSLASH",
+    "SEMICOLON",
+    "APOSTROPHE",
+    "GRAVE",
+    "MINUS",
+    "EQUAL",
+    "BRACKETLEFT",
+    "BRACKETRIGHT",
+    "PRINT",
+    "CAPSLOCK",
+    "MENU"
+  ],
+  "do": [
+    "close-window",
+    "close-all-windows",
+    "fullscreen",
+    "maximize",
+    "toggle-floating",
+    "toggle-split",
+    "pop-window",
+    "minimize",
+    "focus-left",
+    "focus-right",
+    "focus-up",
+    "focus-down",
+    "swap-left",
+    "swap-right",
+    "swap-up",
+    "swap-down",
+    "wider",
+    "narrower",
+    "taller",
+    "shorter",
+    "next-window",
+    "previous-window",
+    "next-workspace",
+    "previous-workspace",
+    "last-workspace",
+    "next-monitor",
+    "previous-monitor",
+    "window-to-left-monitor",
+    "window-to-right-monitor",
+    "scratchpad",
+    "window-to-scratchpad",
+    "toggle-group",
+    "cycle-layout",
+    "color-picker",
+    "show-keybindings",
+    "play-pause",
+    "next-track",
+    "previous-track",
+    "workspace-1",
+    "window-to-workspace-1",
+    "workspace-2",
+    "window-to-workspace-2",
+    "workspace-3",
+    "window-to-workspace-3",
+    "workspace-4",
+    "window-to-workspace-4",
+    "workspace-5",
+    "window-to-workspace-5",
+    "workspace-6",
+    "window-to-workspace-6",
+    "workspace-7",
+    "window-to-workspace-7",
+    "workspace-8",
+    "window-to-workspace-8",
+    "workspace-9",
+    "window-to-workspace-9",
+    "workspace-10",
+    "window-to-workspace-10"
+  ],
+  "settings": [
+    {
+      "key": "input.sensitivity",
+      "name": "Pointer speed",
+      "value": {
+        "kind": "float",
+        "min": -1.0,
+        "max": 1.0,
+        "step": 0.1,
+        "unit": 1.0
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.accel_profile",
+      "name": "Pointer acceleration",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "adaptive",
+          "flat"
+        ]
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.left_handed",
+      "name": "Left-handed mouse",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.natural_scroll",
+      "name": "Natural scrolling on the mouse",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.scroll_factor",
+      "name": "Mouse scroll speed",
+      "value": {
+        "kind": "float",
+        "min": 0.1,
+        "max": 2.0,
+        "step": 0.1,
+        "unit": null
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.follow_mouse",
+      "name": "Focus follows the pointer",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "on",
+          "off"
+        ]
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.natural_scroll",
+      "name": "Natural scrolling on the touchpad",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.scroll_factor",
+      "name": "Touchpad scroll speed",
+      "value": {
+        "kind": "float",
+        "min": 0.1,
+        "max": 2.0,
+        "step": 0.1,
+        "unit": null
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.tap_to_click",
+      "name": "Tap to click",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.tap_and_drag",
+      "name": "Tap and drag",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.drag_lock",
+      "name": "Drag lock",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "on",
+          "off"
+        ]
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.disable_while_typing",
+      "name": "Touchpad off while typing",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.clickfinger_behavior",
+      "name": "Two-finger click as right click",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.middle_button_emulation",
+      "name": "Middle click with both buttons",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.touchpad.drag_3fg",
+      "name": "Three-finger drag",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "off",
+          "3",
+          "4"
+        ]
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "gesture.workspace_swipe",
+      "name": "Swipe between workspaces",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "off",
+          "3",
+          "4"
+        ]
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "input.repeat_rate",
+      "name": "Key repeat rate",
+      "value": {
+        "kind": "int",
+        "min": 1,
+        "max": 100,
+        "step": 5
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.repeat_delay",
+      "name": "Key repeat delay",
+      "value": {
+        "kind": "int",
+        "min": 100,
+        "max": 2000,
+        "step": 50
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.numlock_by_default",
+      "name": "Num Lock at startup",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "input.kb_layout",
+      "name": "Keyboard layout",
+      "value": {
+        "kind": "layouts"
+      },
+      "reset": false,
+      "tier": "confirm"
+    },
+    {
+      "key": "keyboard.caps_lock",
+      "name": "Caps Lock",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "default",
+          "escape",
+          "ctrl",
+          "super",
+          "backspace",
+          "swap_escape",
+          "swap_ctrl",
+          "off"
+        ]
+      },
+      "reset": false,
+      "tier": "confirm"
+    },
+    {
+      "key": "keyboard.swap_alt_super",
+      "name": "Alt and Super swapped",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "on",
+          "off"
+        ]
+      },
+      "reset": false,
+      "tier": "confirm"
+    },
+    {
+      "key": "keyboard.swap_ctrl_alt",
+      "name": "Left Ctrl and left Alt swapped",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "on",
+          "off"
+        ]
+      },
+      "reset": false,
+      "tier": "confirm"
+    },
+    {
+      "key": "keyboard.compose",
+      "name": "Compose key",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "default",
+          "ralt",
+          "rsuper",
+          "rctrl",
+          "menu"
+        ]
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "keyboard.layout_switch",
+      "name": "Keys that switch layout",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "both_alts",
+          "alt_shift",
+          "super_space",
+          "ctrl_shift",
+          "caps_lock"
+        ]
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "general.gaps_in",
+      "name": "Gaps between windows",
+      "value": {
+        "kind": "int",
+        "min": 0,
+        "max": 50,
+        "step": 2
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.gaps_out",
+      "name": "Gaps at the screen edge",
+      "value": {
+        "kind": "int",
+        "min": 0,
+        "max": 100,
+        "step": 5
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.border_size",
+      "name": "Window border width",
+      "value": {
+        "kind": "int",
+        "min": 0,
+        "max": 20,
+        "step": 1
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.col.active_border",
+      "name": "Border of the active window",
+      "value": {
+        "kind": "color"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.col.inactive_border",
+      "name": "Border of other windows",
+      "value": {
+        "kind": "color"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.resize_on_border",
+      "name": "Resize by dragging borders",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.snap.enabled",
+      "name": "Snapping for floating windows",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "general.allow_tearing",
+      "name": "Screen tearing",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.rounding",
+      "name": "Corner radius",
+      "value": {
+        "kind": "int",
+        "min": 0,
+        "max": 20,
+        "step": 2
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.active_opacity",
+      "name": "Opacity of the active window",
+      "value": {
+        "kind": "float",
+        "min": 0.1,
+        "max": 1.0,
+        "step": 0.05,
+        "unit": 1.0
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.inactive_opacity",
+      "name": "Opacity of other windows",
+      "value": {
+        "kind": "float",
+        "min": 0.1,
+        "max": 1.0,
+        "step": 0.05,
+        "unit": 1.0
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.dim_inactive",
+      "name": "Dimming of other windows",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.dim_strength",
+      "name": "Dimming strength",
+      "value": {
+        "kind": "float",
+        "min": 0.0,
+        "max": 1.0,
+        "step": 0.1,
+        "unit": 1.0
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.blur.enabled",
+      "name": "Blur behind windows",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.blur.size",
+      "name": "Blur size",
+      "value": {
+        "kind": "int",
+        "min": 1,
+        "max": 20,
+        "step": 2
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.blur.passes",
+      "name": "Blur passes",
+      "value": {
+        "kind": "int",
+        "min": 1,
+        "max": 4,
+        "step": 1
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.shadow.enabled",
+      "name": "Window shadows",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "decoration.shadow.range",
+      "name": "Shadow size",
+      "value": {
+        "kind": "int",
+        "min": 0,
+        "max": 50,
+        "step": 4
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "scrolling.column_width",
+      "name": "Column width in the scrolling layout",
+      "value": {
+        "kind": "float",
+        "min": 0.1,
+        "max": 1.0,
+        "step": 0.1,
+        "unit": 1.0
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "dwindle.force_split",
+      "name": "Side new windows open on",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "auto",
+          "left",
+          "right"
+        ]
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "dwindle.preserve_split",
+      "name": "Keep window splits as they are",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "binds.workspace_back_and_forth",
+      "name": "Workspace key pressed twice goes back",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "misc.focus_on_activate",
+      "name": "Apps may take focus",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "misc.middle_click_paste",
+      "name": "Middle-click paste",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "misc.vrr",
+      "name": "Variable refresh rate",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "off",
+          "on",
+          "fullscreen"
+        ]
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "xwayland.force_zero_scaling",
+      "name": "Unscaled XWayland apps",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "cursor.inactive_timeout",
+      "name": "Seconds before an idle pointer hides",
+      "value": {
+        "kind": "float",
+        "min": 0.0,
+        "max": 20.0,
+        "step": 1.0,
+        "unit": null
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "cursor.hide_on_key_press",
+      "name": "Pointer hidden while typing",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "cursor.no_warps",
+      "name": "Pointer stays put on focus changes",
+      "value": {
+        "kind": "bool"
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "cursor.zoom_factor",
+      "name": "Screen zoom",
+      "value": {
+        "kind": "float",
+        "min": 1.0,
+        "max": 10.0,
+        "step": 0.5,
+        "unit": null
+      },
+      "reset": true,
+      "tier": "apply"
+    },
+    {
+      "key": "idle.lock",
+      "name": "Lock when idle for",
+      "value": {
+        "kind": "seconds",
+        "min": 30,
+        "max": 14400
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "idle.screensaver",
+      "name": "Screensaver when idle for",
+      "value": {
+        "kind": "seconds",
+        "min": 30,
+        "max": 14400
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "clock.hours",
+      "name": "Clock",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "12",
+          "24"
+        ]
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "clock.seconds",
+      "name": "Seconds on the clock",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "on",
+          "off"
+        ]
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "clock.style",
+      "name": "Clock shows",
+      "value": {
+        "kind": "choice",
+        "words": [
+          "time",
+          "weekday",
+          "date",
+          "iso"
+        ]
+      },
+      "reset": false,
+      "tier": "apply"
+    },
+    {
+      "key": "audio.volume",
+      "name": "Volume",
+      "value": {
+        "kind": "percent"
+      },
+      "reset": false,
+      "tier": "apply"
+    }
+  ],
+  "colors": [
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "lime",
+    "teal",
+    "cyan",
+    "blue",
+    "navy",
+    "purple",
+    "violet",
+    "magenta",
+    "pink",
+    "brown",
+    "gold",
+    "white",
+    "silver",
+    "gray",
+    "black"
+  ],
+  "layouts": [
+    "us",
+    "us-intl",
+    "dvorak",
+    "colemak",
+    "colemak-dh",
+    "workman",
+    "gb",
+    "ie",
+    "ca",
+    "au",
+    "de",
+    "at",
+    "ch",
+    "fr",
+    "be",
+    "nl",
+    "es",
+    "latam",
+    "pt",
+    "br",
+    "it",
+    "dk",
+    "se",
+    "no",
+    "fi",
+    "is",
+    "pl",
+    "cz",
+    "sk",
+    "hu",
+    "ro",
+    "hr",
+    "si",
+    "ee",
+    "lv",
+    "lt",
+    "tr",
+    "gr",
+    "bg",
+    "rs",
+    "ru",
+    "ua",
+    "il",
+    "ara",
+    "ir",
+    "in",
+    "th",
+    "jp",
+    "kr"
+  ],
+  "questions": [
+    "What would you like to change?",
+    "Which theme?",
+    "Which font?",
+    "Which side: top, bottom, left or right?",
+    "Opaque, glassy or none?",
+    "Sharp, rounded or theme?",
+    "Opaque, transparent or glassy?",
+    "Dwindle, scrolling or floating?",
+    "What size, from 9 to 20?",
+    "What brightness, from 1% to 100%?",
+    "Up, down or mute?",
+    "Which browser?",
+    "Which terminal?",
+    "Which editor?",
+    "Which keys?",
+    "What should it open?",
+    "What should it do?",
+    "In how many minutes?",
+    "Restart what: Wi-Fi, Bluetooth, audio, the shell or the computer?",
+    "Which color?",
+    "Which keyboard layout?",
+    "Escape, Ctrl, Super or Backspace?",
+    "After how long?",
+    "Which image?",
+    "12-hour, 24-hour, with seconds or with the date?",
+    "Faster or slower?",
+    "Which app?"
+  ],
+  "reasons": [
+    "Makase does not open apps or files.",
+    "Makase does not run commands or touch files.",
+    "Makase only changes desktop settings.",
+    "Makase cannot bind that.",
+    "Makase has no command for that.",
+    "Makase makes up to three changes at a time.",
+    "That theme is not installed.",
+    "That font is not installed."
+  ]
+}
