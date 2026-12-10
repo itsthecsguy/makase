@@ -17,6 +17,10 @@ omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 - Plans that touch something you rely on, such as Bluetooth or shutting down, are flagged in the text box.
 - The text box shows why a request was refused, such as "That theme is not installed."
 - The text box no longer uses a color that only Omarchy 4.6 has.
+- Closing the text box while a change is being applied no longer stops it halfway. Apply and undo run to the end.
+- Long detail lines in the text box wrap between words.
+- A reminder plan reads "Remind me in 10 minutes: call mom".
+- The README shows a screen recording and a screenshot from a real Omarchy 4.5 laptop.
 - The plugin id is now `io.github.itsthecsguy.makase`, as the Omarchy plugin marketplace asks.
 - `install.sh` builds from source and installs that build. It no longer downloads a binary.
 - Errors print as plain text at a terminal and as JSON when another program reads them.

@@ -305,6 +305,24 @@ fn propose(request: &str, actions: &[Action], catalog: &Catalog, sys: &dyn Syste
     Ok(())
 }
 
+/// Closing the box stops the process it started. A change that stops halfway
+/// is worse than one that finishes, so apply and undo run to the end. This is
+/// a handler that does nothing, not SIG_IGN, so the commands they start keep
+/// the default and can still be stopped.
+fn finish_what_started() {
+    extern "C" fn carry_on(_: i32) {}
+    extern "C" {
+        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+    const SIGHUP: i32 = 1;
+    const SIGTERM: i32 = 15;
+    // SAFETY: the handler does nothing, so it is safe to run at any point.
+    unsafe {
+        signal(SIGHUP, carry_on);
+        signal(SIGTERM, carry_on);
+    }
+}
+
 fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
     let saved = plan::load(&paths, id)?;
@@ -313,6 +331,7 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     let Outcome::Plan(plan) = plan::build(&saved.id, &saved.request, &saved.actions(), &catalog, sys, &paths)? else {
         return Err("there is nothing to apply".into());
     };
+    finish_what_started();
     let done = apply::apply(&plan, sys, &paths)?;
     plan::discard(&paths, id);
     println!("{}", json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable }));
@@ -321,6 +340,7 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
 
 fn undo(sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
+    finish_what_started();
     let summary = apply::undo(sys, &paths)?;
     println!("{}", json!({ "event": "undone", "summary": summary }));
     Ok(())

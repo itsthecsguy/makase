@@ -14,9 +14,9 @@
   <a href="https://huggingface.co/thecsguy/makase-GGUF"><img src="https://img.shields.io/badge/model-343%20MB-orange" alt="Model, 343 MB"></a>
 </p>
 
-![Three requests typed into the Makase text box, each followed by its change](media/makase-demo.gif)
+![Makase on an Omarchy laptop: the bar moves to the bottom, the theme changes to Tokyo Night, and undo puts the theme back](media/makase-demo.gif)
 
-The clip is cut from the [49 second launch video](media/makase-launch.mp4), an animated mock-up with sound.
+That is a screen recording from an Omarchy 4.5 laptop, with two pauses trimmed. The [49 second launch video](media/makase-launch.mp4) is an animated mock-up with sound.
 
 ```
 move the bar to the bottom
@@ -54,7 +54,7 @@ Once enabled, the plugin sets itself up without sudo:
 | `makase setup --key "SUPER + M" --replace` | Take a key that already does something. `SUPER + M` minimizes a window on a stock Omarchy |
 | `makase setup` | Run the setup again, with a progress bar in the terminal |
 | `makase doctor` | Check the machine and print one line per finding |
-| `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads on its own |
+| `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads on its own. Run `omarchy restart shell` after it so the running shell loads the new text box |
 
 ## Use
 
@@ -114,10 +114,10 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.2.0. Early, and tested as far as one person can test it.
+Version 0.2.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop.
 
 - The model scores 98.6% on 140 held-out requests written by hand, and 98.3% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
-- A request takes about 400 ms on a desktop CPU with 6 threads.
+- A request takes 0.2 to 0.6 seconds on a 2021 laptop with an i7-1185G7. The first one after a boot takes about a second while the model loads from disk.
 - The model's most common miss is binding a key to a program it has never heard of, where it must guess between a window app and a terminal program. Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 
 If something fails, run `makase doctor` and open an issue with its output.

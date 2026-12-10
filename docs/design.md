@@ -19,18 +19,19 @@ A small model runs on your CPU, inside the `makase` binary. Nothing leaves the m
 
 ## Status
 
-Early. The binary, the model and the training pipeline work and are tested. The text box plugin has not run on a real Omarchy desktop yet.
+Early. The binary, the model and the training pipeline work and are tested. Version 0.2.0 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove.
 
 | Part | State |
 |---|---|
 | Allowlist, argument checks, risk tiers | Done. 62 command rules, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
-| Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`, never run on a real desktop |
+| Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps setting was applied and undone on a real laptop, the rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
 | Undo journal | Done, unit tested |
 | Model inside the binary | Done. llama.cpp linked statically, CPU only |
 | Fine-tuned model | Trained and published on Hugging Face. See [the model](#the-model) |
-| Text box plugin | Written from Omarchy sources, never run |
-| `install.sh` | Written from Omarchy's plugin manual, never run on a real desktop |
+| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script |
+| `omarchy plugin add` install | Done. Ran on the same laptop: key bound, model downloaded and checked, command linked |
+| `install.sh` | Ran in a throwaway home on a Linux box with stand-in `omarchy` and `hyprctl`. Not run on a real desktop |
 
 ## How it works
 
@@ -234,13 +235,22 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - `display text size` prints `text size: 12 (default) px`, so its undo reads that line.
 - A clean `hyprctl configerrors` prints two empty lines.
 - `omarchy menu keybindings --print` prints `SUPER SHIFT + B   → Browser`, with two chords for one action joined by ` / `.
+- `omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable` finishes in about 3 seconds. The shell loads `Service.qml` at once, setup binds the key, links `makase` into `~/.local/bin`, sends one notification and downloads the model. The download took 16 seconds on that connection, and the size and checksum matched.
+- A rescan and a shell restart leave one binding line and start no second download.
+- `makase doctor` passes, and `omarchy plugin validate` accepts the plugin.
+- Ten typed requests each gave a sensible plan or a refusal. The prompt took 83 to 125 ms and the reply 110 to 422 ms on an i7-1185G7. The first request after install took 814 ms for the prompt.
+- Apply and undo for the bar position, the window gaps and a key that replaced a default binding. The gaps file was byte for byte the same after undo.
+- With the model deleted, the text box shows the download bar, then "Checking the download", then the plan for the request that was waiting.
+- `makase setup --remove` and `omarchy plugin remove` leave nothing behind. Compared with before the install, the only differences after a reinstall are one binding line and the plugin's entry in `shell.json`.
+- Omarchy 4.5 has no `Color.warning`. The text box falls back to the accent color there.
+- The running shell keeps the old QML after `omarchy plugin update` until `omarchy restart shell`.
 
 ## Not checked yet
 
-1. The text box plugin and `install.sh` on a real desktop. `SUPER + CTRL + M` is unused in Omarchy's default bindings as of December 2026, and the installer checks the machine's own list before binding it.
-2. The binary and the model on the laptop: `makase doctor`, and how long a request takes there.
-3. `makase apply` and `makase undo` end to end on a real desktop.
-4. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. They are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
+1. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
+2. `install.sh`, the source build path, on a real desktop.
+3. Closing the box while a change is being applied. Apply and undo now run to the end when that happens, but only unit tests and reading cover it.
+4. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
 5. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 6. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
 

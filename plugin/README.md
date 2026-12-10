@@ -75,9 +75,10 @@ To run your own build instead, clone the source and run its `install.sh`.
 
 ```
 omarchy plugin update io.github.itsthecsguy.makase
+omarchy restart shell
 ```
 
-When an update expects a newer model, Makase downloads it the next time the plugin loads.
+The running shell keeps the old text box until it restarts. When an update expects a newer model, Makase downloads it the next time the plugin loads.
 
 ## Remove
 

@@ -842,7 +842,7 @@
       ],
       "min_args": 1,
       "tier": "apply",
-      "summary": "Set a reminder in minutes: {}"
+      "summary": "Remind me in {} minutes"
     },
     {
       "prefix": [

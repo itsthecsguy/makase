@@ -344,7 +344,7 @@ pub static RULES: &[Rule] = &[
         1,
         Apply,
         Revert::None,
-        "Set a reminder in minutes: {}"
+        "Remind me in {} minutes"
     ),
     rule!(&["reminder", "show"], &[], 0, Apply, Revert::None, "Show the reminders"),
     rule!(&["reminder", "clear"], &[], 0, Confirm, Revert::None, "Clear every reminder"),
@@ -559,6 +559,12 @@ pub fn summary(rule: &Rule, argv: &[String]) -> String {
             _ => value.clone(),
         })
         .collect();
+    // A reminder reads as a sentence: the minutes, then the message if there is one.
+    if rule.prefix == ["reminder"] && !shown.is_empty() {
+        let unit = if shown[0] == "1" { "minute" } else { "minutes" };
+        let head = format!("Remind me in {} {unit}", shown[0]);
+        return if shown.len() > 1 { format!("{head}: {}", shown[1..].join(" ")) } else { head };
+    }
     let args = shown.join(" ");
     let filled = if args.is_empty() { "toggle".to_string() } else { args };
     rule.summary.replace("{}", &filled)
@@ -706,6 +712,10 @@ mod tests {
         assert_eq!(summary(find(&a).unwrap(), &a), "Animations: toggle");
         let a = argv("system lock");
         assert_eq!(summary(find(&a).unwrap(), &a), "Lock the screen");
+        let a = argv("reminder 10");
+        assert_eq!(summary(find(&a).unwrap(), &a), "Remind me in 10 minutes");
+        let a: Vec<String> = ["reminder", "1", "call mom"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(summary(find(&a).unwrap(), &a), "Remind me in 1 minute: call mom");
         let a = argv("system shutdown");
         assert_eq!(summary(find(&a).unwrap(), &a), "System: shutdown");
         let a = argv("menu summon install.editor.zed");
