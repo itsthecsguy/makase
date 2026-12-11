@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1
+
+An Apache 2.0 model that is smaller and faster again, requests that no longer wait on Omarchy, and an update that needs no shell restart.
+
+- The model is now a fine-tune of SmolLM2-135M, under Apache 2.0. The model of 0.3.0 came under the LFM Open License, which licenses commercial use only below 10 million US dollars of yearly revenue. That stood in the way of shipping Makase inside Omarchy. The new file is 105 MB where the last one was 153 MB. It misses the same 13 of the 752 hand-written test requests, and 10 of the 1,200 newest held-out rows where the last one missed 6. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score.
+- Makase keeps Omarchy's command, theme and font lists between requests. Asking Omarchy for them took about 420 ms of every request on the test laptop. Now a request looks at the names, sizes and dates of the files those lists come from, and asks again only when one has changed. A new theme or font is seen on the next request. `makase apply` still asks Omarchy before it runs anything.
+- On the test laptop, six requests took 635 to 852 ms each on 0.3.0 and 232 to 397 ms with the kept lists, before the smaller model.
+- The first request after login is as fast as the rest. The background service reads the lists and runs the model once, which leaves the model file in memory and the fixed part of the prompt saved. Opening the text box starts `makase warm`, which reads the model back into memory while you type.
+- `omarchy plugin update` no longer needs `omarchy restart shell` after it. The running shell kept the old text box, because it remembers every folder it has loaded QML from. The plugin now publishes its QML in a folder named after a hash of the files, so a release that changes them brings a folder the shell has not seen.
+- The binary reads from a model's vocabulary how it marks the turns of a conversation. The models of 0.1 to 0.3.0 keep answering after an update until the new one has downloaded, and each gets the prompt it was trained with.
+
+Also:
+
+- `MAKASE_TIMING=1 makase ask ...` prints a second line with the time spent on the lists, on loading the model, on the model and on the plan.
+- Two requests at the same moment no longer write the saved prompt state through one temporary file.
+- `train/prompt.py` and `train/finetune.py` train SmolLM2 and Granite 4.0 as well as the earlier bases.
+
 ## 0.3.0
 
 A smaller and faster model, an update that never leaves you without one, and a notice when a release is out.

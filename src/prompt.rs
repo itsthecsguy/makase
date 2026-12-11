@@ -12,12 +12,14 @@ const SYSTEM: &str = "You are Makase, the command box of an Omarchy desktop. Rep
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
     /// `<|im_start|>` turns, and an empty `<think>` block before the reply.
-    /// Qwen 3.5 and LFM2.5, the models of 0.1 to 0.3.
+    /// Qwen 3.5 and LFM2.5, the models of 0.1 to 0.3.0. They still answer
+    /// after an update until the newer model has downloaded.
     ChatmlThink,
     /// The same turns with no think block, for a model with no `<think>`
-    /// token. SmolLM2.
+    /// token. SmolLM2, the model since 0.3.1.
     Chatml,
-    /// `<|start_of_role|>` turns. Granite 4.0.
+    /// `<|start_of_role|>` turns. Granite 4.0, which no release ships. It
+    /// scored as well as the others in training runs, so the binary can run it.
     Granite,
 }
 

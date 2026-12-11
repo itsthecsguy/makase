@@ -19,9 +19,9 @@ use std::time::Duration;
 
 /// The model this build was tested with. The address names one revision of
 /// the Hugging Face repository, so the file behind it can never change.
-pub const MODEL_URL: &str = "https://huggingface.co/thecsguy/makase-GGUF/resolve/b65e88c771c8f4dd2690be06f8640627ab519e08/makase-230M-Q4_K_M.gguf";
-pub const MODEL_SHA256: &str = "ba81007a3fe8826b6f18bfae7106d910184f781561f8557f6c34909d437ba470";
-pub const MODEL_BYTES: u64 = 153_405_632;
+pub const MODEL_URL: &str = "https://huggingface.co/thecsguy/makase-GGUF/resolve/84b213c1e7dff0cb580ebb7b77a72cdf052c7d26/makase-135M-Q4_K_M.gguf";
+pub const MODEL_SHA256: &str = "45c8c21463e70137ce0cf79ad31585a68d5dea2c51dd0e4066b8795076492e85";
+pub const MODEL_BYTES: u64 = 105_453_568;
 pub const DEFAULT_KEY: &str = "SUPER + CTRL + M";
 /// How long one run of the download may take. A slower one is stopped and
 /// continues from where it was on the next run.
@@ -40,6 +40,8 @@ const RETRY_AFTER: u64 = 60 * 60;
 const EARLIER_MODELS: &[(&str, u64)] = &[
     // 0.1 and 0.2: Qwen3.5-0.8B with its vocabulary cut to 32,000.
     ("969c7a77507c0c079a395dcaa907acb5779f1a0824eb48bc2e142d280584ec34", 343_133_696),
+    // 0.3.0: LFM2.5-230M-Base.
+    ("ba81007a3fe8826b6f18bfae7106d910184f781561f8557f6c34909d437ba470", 153_405_632),
 ];
 
 /// What the user's data directory holds.

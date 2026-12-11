@@ -19,7 +19,7 @@ A small model runs on your CPU, inside the `makase` binary. Your requests never 
 
 ## Status
 
-Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The update to 0.3.0 ran on the same laptop.
+Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The updates to 0.3.0 and to 0.3.1 ran on the same laptop.
 
 | Part | State |
 |---|---|
@@ -181,26 +181,38 @@ The grammar is there for accuracy. The checks after it are there for safety, and
 
 ## The model
 
-`makase-230M-Q4_K_M.gguf` is LFM2.5-230M-Base from Liquid AI with every weight fine-tuned on about 496,000 examples. Five runs that differ only in their random seed were averaged into one set of weights, then quantized. It is 153 MB. It is on Hugging Face at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF), next to the 343 MB Qwen3.5-0.8B fine-tune that 0.1 and 0.2 used. `hf/stage` holds the same files, and `hf/upload.sh` publishes them.
+`makase-135M-Q4_K_M.gguf` is SmolLM2-135M from Hugging Face with every weight fine-tuned on about 496,000 examples. Six runs were averaged into one set of weights, then quantized. It is 105 MB and Apache 2.0. It is on Hugging Face at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF), next to the 153 MB LFM2.5-230M fine-tune of 0.3.0 and the 343 MB Qwen3.5-0.8B fine-tune that 0.1 and 0.2 used. `hf/stage` holds the same files, and `hf/upload.sh` publishes them.
 
-Scores are exact matches of the whole reply, through the real binary. The last column is the model of 0.2.
+Scores are exact matches of the whole reply, through the real binary. The last two columns are the models of 0.3.0 and 0.2.
 
-| Test | Rows | 153 MB | 343 MB |
+| Test | Rows | 105 MB | 153 MB | 343 MB |
+|---|---|---|---|---|
+| Five hand-written tests | 752 | 739 | 739 | 734 |
+| Unseen names | 420 | 420 | 420 | 413 |
+| Held-out generated rows | 600 | 597 | 597 | 596 |
+| Unseen names, second set | 420 | 420 | 420 | 412 |
+| Reminders with unseen tasks | 120 | 120 | 120 | 106 |
+| Held-out generated rows, second set | 1,200 | 1,190 | 1,194 | 1,188 |
+
+The hand tests are not clean. Their misses shaped the training data over several rounds, and I picked this model from a handful of candidates after seeing scores on the first three rows of the table. The last three tests were written after the last change to the training data and before this model was trained. The 343 MB model never got the larger training set, so its column shows an older release and not what its design can do.
+
+The unseen-names tests are requests built on Debian package names that no training request contains. They check that the model can copy a name it has never seen. The 343 MB model's misses there were all the choice between a desktop app and a terminal program, which nobody can settle from the name alone. The training data since 0.3.0 settles it by rule: a program is a desktop app unless the request says terminal, and the program's desktop entry overrides that on the user's machine.
+
+On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 83 ms and writes its reply in about 43 ms. The 153 MB model takes about 77 ms and 56 ms there, and the 343 MB model about 228 ms and 152 ms. A whole `makase ask` on that machine takes 117 to 142 ms, where the 153 MB model takes 157 to 178 ms. The laptop notes below have the times on an i7-1185G7.
+
+### Why this model
+
+0.3.0 shipped the LFM2.5 fine-tune, whose license allows commercial use only below 10 million US dollars of yearly revenue. That is no trouble for a plugin and a real one for shipping inside Omarchy. So 0.3.1 looked for a base under Apache 2.0 that is no larger and no slower, and fine-tuned three on the same rows.
+
+| Base | File | One run, hand tests missed | Reply, per token |
 |---|---|---|---|
-| Five hand-written tests | 752 | 739 | 734 |
-| Unseen names | 420 | 420 | 413 |
-| Held-out generated rows | 600 | 597 | 596 |
-| Unseen names, second set | 420 | 420 | 412 |
-| Reminders with unseen tasks | 120 | 120 | 106 |
-| Held-out generated rows, second set | 1,200 | 1,194 | 1,188 |
+| SmolLM2-135M | 105 MB | 11 to 18 | 3.6 ms |
+| LFM2.5-230M-Base, the model of 0.3.0 | 153 MB | 17 to 22 | 4.6 ms |
+| Granite 4.0 350M | 237 MB | 13 | 9.5 ms |
 
-The hand tests are not clean. Their misses shaped the training data over several rounds, and I picked this model from a handful of candidates after seeing scores on the first three rows of the table. The last three tests were written after the last change to the training data. The 343 MB model never got the larger training set, so the table compares two releases and not two model designs.
+SmolLM2-360M was dropped before its run finished, because its untrained file was both larger and slower than Granite's. Granite is the most accurate of the three after one run. It lost on size and speed, and the binary can still run it. The six-run average of SmolLM2-135M misses 13 hand-written requests, the same as the five-run average of LFM2.5 that 0.3.0 shipped.
 
-The unseen-names tests are requests built on Debian package names that no training request contains. They check that the model can copy a name it has never seen. The old model's misses there were all the choice between a desktop app and a terminal program, which nobody can settle from the name alone. The new training data settles it by rule: a program is a desktop app unless the request says terminal, and the program's desktop entry overrides that on the user's machine.
-
-On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 78 ms and writes its reply in about 62 ms. The 343 MB model takes about 228 ms and 152 ms there. On the i7-1185G7 laptop a whole `makase ask` still takes about 0.7 seconds, because the model was never most of it. See the laptop notes below.
-
-The weights come under the LFM Open License v1.0, which licenses commercial use only below 10 million US dollars of yearly revenue. The 343 MB model was Apache 2.0. `hf/stage` holds both license texts.
+Each family marks the turns of a conversation with its own tokens. `src/prompt.rs` and `train/prompt.py` hold three styles and pick one from the model's vocabulary by the same rule: ChatML with an empty `<think>` block for Qwen and LFM2.5, plain ChatML for SmolLM2, which has no `<think>` token, and `<|start_of_role|>` turns for Granite. An earlier model keeps answering during an update, so the binary needs the old style as much as the new one.
 
 `hf/stage/README.md` is the model card, with per-test scores, the known misses, the prompt format and how the data was made.
 
@@ -266,24 +278,27 @@ python train/build.py                  # adds train/plain.py, writes rows of {th
 python train/rare.py                   # adds rows with rare app and file names
 python train/union.py 21 22 23         # three more builds with other seeds, 8,000 reminders with made-up tasks
 makase check train/data/union.jsonl   # every answer must pass the binary's own checks
-for seed in 7 2 3 4 5; do
-  python train/finetune.py --base LFM2.5-230M-Base --data train/data/union.jsonl --val train/data/val.jsonl --out runs/seed-$seed --epochs 1 --lr 3e-5 --seed $seed
+for seed in 7 1 2 3 4; do
+  python train/finetune.py --base SmolLM2-135M --data train/data/union.jsonl --val train/data/val.jsonl --out runs/seed-$seed --epochs 1 --lr 1e-4 --seed $seed
 done
-python train/soup.py runs/soup runs/seed-7 runs/seed-2 runs/seed-3 runs/seed-4 runs/seed-5
+python train/finetune.py --base SmolLM2-135M --data train/data/union.jsonl --val train/data/val.jsonl --out runs/fast --epochs 1 --lr 2e-4 --seed 7
+python train/soup.py runs/soup runs/seed-7 runs/seed-1 runs/seed-2 runs/seed-3 runs/seed-4 runs/fast
 python llama.cpp/convert_hf_to_gguf.py runs/soup/hf --outtype f16 --outfile makase-f16.gguf
 llama-quantize makase-f16.gguf makase.gguf Q4_K_M
 MAKASE_MODEL=makase.gguf python train/eval.py train/testset5.jsonl path/to/makase
 ```
 
-One build gives about 121,000 rows. That was enough for the 0.8B model of 0.2 and not for a 230M one, which scored 27 misses on the hand tests where the larger model had 18. Three things closed the gap, and none of them is a bigger model.
+One build gives about 121,000 rows. That was enough for the 0.8B model of 0.2 and not for a 230M one, which scored 27 misses on the hand tests where the larger model had 18. Three things closed the gap, and none of them is a bigger model. The 135M model of 0.3.1 is trained on the same rows.
 
 - `union.py` runs `build.py` and `rare.py` again with other random seeds. The same checked requests land among other theme and font lists, join other neighbours and get other names swapped in. It adds 8,000 reminders from `remind.py`, whose tasks are made up, because the checked requests held only 72 different reminder messages. It drops the swapped-in rows that call an unknown program a terminal program when the request has no word for it. The result is 496,240 rows.
 - One epoch over those rows, where 0.2 ran three over a quarter as many.
-- `soup.py` averages the weights of five runs that differ only in their seed. Each run gets 98.8% to 98.9% of the validation replies exactly right and the average gets 99.1%.
+- `soup.py` averages the weights of several runs. For the 135M model that is five runs at learning rate 1e-4 that differ only in their seed, and one at 2e-4. The runs get 98.72% to 98.95% of the validation replies exactly right and the average gets 99.04%.
+
+The learning rate has to fit the base. SmolLM2-135M at 3e-5, the rate LFM2.5 was trained with, got 98.31% on validation and missed 23 of the 1,200 rows of the newest test. At 1e-4 it got 98.91% and missed 8. At 2e-4 and 3e-4 validation fell again, to 98.72% and 98.63%.
 
 The base matters too. On the validation rows a run from LFM2.5-230M-Base got 98.8%, where runs from the instruction-tuned LFM2.5-230M got 98.6% and 98.7% on nearly the same training rows.
 
-`cut.py` and `finetune_cut.py` are what shrank the 0.2 model from 535 MB to 343 MB by cutting its vocabulary to 32,000 tokens. The 230M model keeps its full 65,536 tokens. Those two scripts, and `names.py`, expect the work directory layout of the training box and take its path from `MAKASE_WORK`.
+`cut.py` and `finetune_cut.py` are what shrank the 0.2 model from 535 MB to 343 MB by cutting its vocabulary to 32,000 tokens. The 230M model kept its full 65,536 tokens and the 135M model keeps its 49,152. Those two scripts, and `names.py`, expect the work directory layout of the training box and take its path from `MAKASE_WORK`.
 
 `train/spec.py` and `train/more.py` say in plain words what each rule, setting and menu entry means, and hold the pools of themes, fonts, apps and sites the examples draw from. `train/plain.py` holds short phrasings written by hand, such as "quieter" and "too bright", because the teacher writes full sentences and people do not. It also writes requests from patterns where a name or number can be anything: a remap of any key, a background by any name, a gap of any size. `build.py` joins two or three requests into one row so the model learns to answer with several lines.
 
@@ -308,11 +323,15 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - With the model deleted, the text box shows the download bar, then "Checking the download", then the plan for the request that was waiting.
 - `makase setup --remove` and `omarchy plugin remove` leave nothing behind. Compared with before the install, the only differences after a reinstall are one binding line and the plugin's entry in `shell.json`.
 - Omarchy 4.5 has no `Color.warning`. The text box falls back to the accent color there.
-- The running shell keeps the old QML after `omarchy plugin update` until `omarchy restart shell`.
+- Through 0.3.0 the running shell kept the old QML after `omarchy plugin update` until `omarchy restart shell`. With the QML in a hashed folder, two updates in a row each loaded the new service at once and the new text box the next time it opened, with no restart. A first attempt with hashed file names in the plugin's own folder failed with "File name case mismatch".
 - The update from 0.2.1 to 0.3.0 with `omarchy plugin update --yes`, from a local copy of the plugin repository whose default branch was the release candidate. The old 343 MB model answered two requests right after the update. The first took 3.9 seconds, because the old file had no stamp yet and was hashed once, and the second took 1 second. The service then fetched the new model. Its `curl` started with 458,752 bytes already on disk, so an earlier attempt had been cut off, most likely by the plugin reload. It resumed from there and left no partial file.
 - After that update the state directory was 0700 and the undo history 0600, and the 9 requests that 0.2 had stored in the history were gone.
 - With the new text box loaded, the process list showed `makase ask` and no request text. Before the shell restart, the old text box still passed the request as an argument, and the new binary answered it.
 - Plan, apply and a typed "undo that" through the text box. Enter followed by Escape with no gap still applied the change.
+- 0.3.0 against a build of 0.3.1 with the same model, in one session. Six requests took 635 to 852 ms on 0.3.0 and 232 to 397 ms on 0.3.1. Of the 0.3.1 time, the kept lists took 2 to 4 ms, loading the model 129 to 146 ms and the model itself 78 to 120 ms. Asking Omarchy for its three lists takes about 420 ms there.
+- A new theme folder and a new font folder each made the next request ask Omarchy again, and so did removing them. The kept lists matched what Omarchy printed.
+- With the model file pushed out of memory, a request took 751 ms on 0.3.0 and 324 ms on 0.3.1. `makase warm` took 77 ms then, and the request after it 240 ms.
+- `makase setup --auto` with nothing kept and nothing in memory took 912 ms and left the lists and the prompt state, and the request after it took 246 ms.
 - The release notice. With a test tag above the running version, a request started the look and one desktop notification named the release and the update command.
 - With the 153 MB model, six requests took 676 to 911 ms each, and 1.3 seconds for a keybinding. The prompt took 26 to 41 ms with the cached prefix and the reply 47 to 182 ms. The rest of each run is starting the process, loading the model, and three `omarchy` calls for the command, theme and font lists.
 

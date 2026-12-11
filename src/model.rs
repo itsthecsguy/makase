@@ -83,7 +83,7 @@ fn state_path(paths: &Paths, model: &std::path::Path) -> PathBuf {
 
 /// Reads the model, and the saved prompt state beside it, so both are in
 /// memory by the time a request needs them. The text box starts this as it
-/// opens. After a long time unused, or right after login, the 153 MB would
+/// opens. After a long time unused, or right after login, the model would
 /// otherwise come off the disk while the user waits for a plan.
 pub fn page_in(paths: &Paths) {
     use std::io::Read;

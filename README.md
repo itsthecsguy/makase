@@ -11,7 +11,7 @@
   <a href="https://github.com/itsthecsguy/makase/actions/workflows/ci.yml"><img src="https://github.com/itsthecsguy/makase/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/itsthecsguy/makase/releases/latest"><img src="https://img.shields.io/github/v/release/itsthecsguy/makase" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
-  <a href="https://huggingface.co/thecsguy/makase-GGUF"><img src="https://img.shields.io/badge/model-153%20MB-orange" alt="Model, 153 MB"></a>
+  <a href="https://huggingface.co/thecsguy/makase-GGUF"><img src="https://img.shields.io/badge/model-105%20MB-orange" alt="Model, 105 MB"></a>
 </p>
 
 ![Makase on an Omarchy laptop: the bar moves to the bottom, the theme changes to Tokyo Night, and undo puts the theme back](media/makase-demo.gif)
@@ -28,7 +28,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-A 153 MB model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings, and Makase shows a plan before it changes anything.
+A 105 MB model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings, and Makase shows a plan before it changes anything.
 
 "Makase" is Japanese for "leave it to me". Omarchy takes its name from omakase, the same word with an honorific.
 
@@ -43,7 +43,7 @@ That is the whole install. You need Omarchy 4.5 or newer on an x86-64 CPU with A
 Once enabled, the plugin sets itself up without sudo:
 
 1. **The key.** It binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
-2. **The model.** It downloads 153 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
+2. **The model.** It downloads 105 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. **The command.** It links `~/.local/bin/makase` to the binary in the plugin folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
 [omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: two QML files, the strings and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
@@ -55,7 +55,7 @@ Once enabled, the plugin sets itself up without sudo:
 | `makase setup` | Run the setup again, with a progress bar in the terminal |
 | `makase doctor` | Check the machine and print one line per finding |
 | `makase updates` | Say whether a newer release is out. Makase looks once a day and sends one notification per release. `makase updates off` stops that |
-| `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads in the background, and the one you have keeps answering until it is there. Run `omarchy restart shell` after it so the running shell loads the new text box |
+| `omarchy plugin update io.github.itsthecsguy.makase` | Update. A newer model downloads in the background, and the one you have keeps answering until it is there. The running shell picks up the new text box on its own |
 
 ## Use
 
@@ -117,10 +117,10 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.3.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did the update from 0.2.1 to 0.3.0.
+Version 0.3.1. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did the updates from 0.2.1 to 0.3.0 and from 0.3.0 to 0.3.1.
 
-- The model scores 99.3% on 140 held-out requests written by hand, and 100% on 420 requests built on app names it never saw in training. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
-- A request takes about 0.7 seconds from Enter to plan on a 2021 laptop with an i7-1185G7, much the same as with the larger model of 0.2. The model's share of that is now about 100 ms. The rest is starting up and asking Omarchy for its command, theme and font lists, which happens on every request.
+- The model gets all 140 requests of the newest hand-written test right, and all 840 requests built on app names it never saw in training. Across the five hand-written tests it misses 13 of 752. [The model card](https://huggingface.co/thecsguy/makase-GGUF) has every score and the known misses.
+- A request takes about a quarter of a second from Enter to plan on a 2021 laptop with an i7-1185G7, where 0.3.0 took about 0.7 seconds. Most of that gain is the kept lists.
 - The model's most common miss is binding a key to something it has never heard of. A site it does not know comes back as an app. A program it does not know is taken for a window app unless you say terminal, and Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 
 If something fails, run `makase doctor` and open an issue with its output.
@@ -131,4 +131,4 @@ If something fails, run `makase doctor` and open an issue with its output.
 - [CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
 - The model and its card are at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF).
 
-MIT for the code. The model weights come under the [LFM Open License v1.0](https://huggingface.co/thecsguy/makase-GGUF/blob/main/LICENSE), like the LFM2.5 base they were trained from. It lets you use and share them, and it licenses commercial use only below 10 million US dollars of yearly revenue.
+MIT for the code and Apache 2.0 for the model weights, like the [SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) base they were trained from. The model of 0.3.0 came under a license with a revenue limit on commercial use, and 0.3.1 replaced it.

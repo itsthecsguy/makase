@@ -14,10 +14,10 @@ MAX_REQUEST = 400
 # binary picks the style the same way `style` does, from the model's vocabulary.
 #
 #   chatml-think  <|im_start|> turns, and an empty <think> block before the
-#                 reply. Qwen 3.5 and LFM2.5, the models of 0.1 to 0.3.
+#                 reply. Qwen 3.5 and LFM2.5, the models of 0.1 to 0.3.0.
 #   chatml        the same turns with no think block, for a model that has no
-#                 <think> token. SmolLM2.
-#   granite       <|start_of_role|> turns. Granite 4.0.
+#                 <think> token. SmolLM2, the model since 0.3.1.
+#   granite       <|start_of_role|> turns. Granite 4.0, which no release ships.
 STYLES = {
     "chatml-think": {
         "open": "<|im_start|>system\n",

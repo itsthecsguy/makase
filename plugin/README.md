@@ -13,7 +13,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-A 153 MB model runs on your CPU. Your requests never leave the machine. The model can only pick from an allowlist of Omarchy commands, menu entries and settings, and Makase shows a plan before it changes anything.
+A 105 MB model runs on your CPU. Your requests never leave the machine. The model can only pick from an allowlist of Omarchy commands, menu entries and settings, and Makase shows a plan before it changes anything.
 
 This repository is the installable plugin. The source, the tests and the training code are at [itsthecsguy/makase](https://github.com/itsthecsguy/makase).
 
@@ -26,7 +26,7 @@ omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 That is the whole install. Once the plugin is enabled it does three things on its own, all inside your home folder:
 
 1. Binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
-2. Downloads the model, 153 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
+2. Downloads the model, 105 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. Links `~/.local/bin/makase` to the binary in this folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
 To use another key:
@@ -53,16 +53,18 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 - An x86-64 CPU with AVX2, which covers Intel since 2013 and AMD since 2015.
 - `curl` and `sha256sum`, which Omarchy ships with.
 - `git`, which `omarchy plugin add` already used to fetch this folder.
-- 153 MB of disk for the model.
+- 105 MB of disk for the model.
 
 ## What is in this folder
 
 | File | What it is |
 |---|---|
-| `Makase.qml` | The text box |
-| `Service.qml` | Runs `makase setup --auto` when the plugin loads: the key, the model and the daily look for a newer release |
+| `ui-<hash>/Makase.qml` | The text box |
+| `ui-<hash>/Service.qml` | Runs `makase setup --auto` when the plugin loads: the key, the model, the daily look for a newer release, and one run of the model so the first request is fast |
 | `bin/makase` | The program that does the work, 8 MB, built from [the source](https://github.com/itsthecsguy/makase) by its release workflow |
 | `i18n/en.json` | The strings |
+
+The folder name carries a hash of the two QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
 
 The commit message of each release names the source tag and the SHA-256 of `bin/makase`. The same file is attached to that tag's [release](https://github.com/itsthecsguy/makase/releases) as `makase-x86_64-linux`, so you can compare them.
 
@@ -76,10 +78,9 @@ To run your own build instead, clone the source and run its `install.sh`.
 
 ```
 omarchy plugin update io.github.itsthecsguy.makase
-omarchy restart shell
 ```
 
-The running shell keeps the old text box until it restarts. When an update expects a newer model, Makase downloads it in the background, and the model you have keeps answering until the new one is there.
+The running shell loads the new text box on its own. Releases up to 0.3.0 needed `omarchy restart shell` after an update, and 0.3.1 ended that. When an update expects a newer model, Makase downloads it in the background, and the model you have keeps answering until the new one is there.
 
 `omarchy update` does not update plugins, so Makase tells you itself. Once a day it reads the release tags of this repository with `git ls-remote` and sends one notification when a newer release is out. `makase updates` shows what it knows and `makase updates off` stops the daily look.
 
@@ -87,7 +88,7 @@ The running shell keeps the old text box until it restarts. When an update expec
 
 - Your requests stay on the machine. The text box hands each one to the binary on standard input, and nothing stores it.
 - Two things use the network: the model download from Hugging Face, checked against a SHA-256 in the binary, and the daily `git ls-remote` on this repository. Neither sends anything about you or your requests.
-- `~/.local/state/makase` holds the undo history and the plan waiting for Enter. Only you can read it.
+- `~/.local/state/makase` holds the undo history, the plan waiting for Enter, a copy of Omarchy's command, theme and font lists, and the model's saved reading of the fixed part of the prompt. Only you can read it.
 
 ## Remove
 
@@ -100,4 +101,4 @@ The first command takes out the key, the model, the `makase` link and the undo h
 
 ## License
 
-MIT for the code. The model weights come under the [LFM Open License v1.0](https://huggingface.co/thecsguy/makase-GGUF/blob/main/LICENSE), like the LFM2.5 base they were trained from. It lets you use and share them, and it licenses commercial use only below 10 million US dollars of yearly revenue.
+MIT for the code and Apache 2.0 for the model weights, like the [SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) base they were trained from. The model of 0.3.0 came under a license with a revenue limit on commercial use, and 0.3.1 replaced it.

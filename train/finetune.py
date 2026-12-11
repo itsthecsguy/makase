@@ -3,8 +3,8 @@
 Loss is taken on the answer only. The prompt is tokenized in the same three
 pieces the binary uses, see prompt.encode.
 
-    python finetune.py --base models/LFM2.5-230M-Base --data data/union.jsonl \
-        --val data/val.jsonl --out runs/seed-7 --epochs 1 --lr 3e-5 --seed 7
+    python finetune.py --base models/SmolLM2-135M --data data/union.jsonl \
+        --val data/val.jsonl --out runs/seed-7 --epochs 1 --lr 1e-4 --seed 7
 
 Each data line: {"themes": [...], "fonts": [...], "request": "...", "answer": "..."}
 """

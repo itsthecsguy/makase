@@ -4,7 +4,7 @@ build.py and rare.py make every random choice from one seed: the theme and font
 lists a row gets, which requests are joined into one, which names are swapped
 in. This runs both again with other seeds in a scratch copy of this folder and
 joins the results with the first build, so the model meets each request among
-other lists and other neighbours. A 230M model gains more from that than from
+other lists and other neighbours. A model of 135M or 230M gains more from that than from
 a second pass over the same rows.
 
     python build.py && python rare.py      # the first build, seed 11
