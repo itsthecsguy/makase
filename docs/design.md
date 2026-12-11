@@ -332,17 +332,20 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - A new theme folder and a new font folder each made the next request ask Omarchy again, and so did removing them. The kept lists matched what Omarchy printed.
 - With the model file pushed out of memory, a request took 751 ms on 0.3.0 and 324 ms on 0.3.1. `makase warm` took 77 ms then, and the request after it 240 ms.
 - `makase setup --auto` with nothing kept and nothing in memory took 912 ms and left the lists and the prompt state, and the request after it took 246 ms.
+- The update from 0.3.0 to a build of 0.3.1 with `omarchy plugin update --yes` and no shell restart. The 153 MB model answered a request right after the update. The 105 MB model was on disk with its checksum 7.3 seconds after the update started. `makase doctor` passed and `omarchy plugin validate` accepted the plugin. Opening the text box by command started `makase warm`, which only the 0.3.1 text box does.
+- 0.3.0 against 0.3.1 with its own model, in one session. Six requests took 550 to 845 ms on 0.3.0 and 152 to 289 ms on 0.3.1. Of the 0.3.1 time, the kept lists took 2 to 4 ms, loading the model 73 to 80 ms and the model itself 57 to 169 ms. With the model file pushed out of memory a request took 237 ms. `makase warm` took 99 ms then, and the request after it 153 ms.
 - The release notice. With a test tag above the running version, a request started the look and one desktop notification named the release and the update command.
 - With the 153 MB model, six requests took 676 to 911 ms each, and 1.3 seconds for a keybinding. The prompt took 26 to 41 ms with the cached prefix and the reply 47 to 182 ms. The rest of each run is starting the process, loading the model, and three `omarchy` calls for the command, theme and font lists.
 
 ## Not checked yet
 
-1. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
-2. `install.sh`, the source build path, on a real desktop.
-3. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
-4. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
-5. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
-6. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
+1. A request typed into the 0.3.1 text box. In the last 0.3.1 trial the script opened the box and saw `makase warm` start, but none of the keys it typed reached the box, on 0.3.0 or on 0.3.1. The laptop's screen was off when the trial began, so the session was most likely locked. The code that sends the request is the same as in 0.3.0, where typing was checked.
+2. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
+3. `install.sh`, the source build path, on a real desktop.
+4. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
+5. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
+6. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
+7. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
 
 ## Not built yet
 
