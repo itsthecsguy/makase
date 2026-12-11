@@ -7,6 +7,7 @@ mod action;
 mod apply;
 mod bind;
 mod catalog;
+mod fast;
 mod grammar;
 mod hints;
 mod journal;
@@ -16,6 +17,7 @@ mod plan;
 mod policy;
 mod prompt;
 mod routes;
+mod session;
 mod settings;
 mod setup;
 mod system;
@@ -24,7 +26,7 @@ mod wire;
 
 use action::Action;
 use catalog::Catalog;
-use grammar::Lists;
+use grammar::{Lists, StaticGrammar};
 use hints::Hints;
 use lists::Sources;
 use model::Model;
@@ -77,16 +79,26 @@ fn main() {
         }),
         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),
-        // Not in the usage text. The text box runs this as it opens.
+        // Not in the usage text. The text box runs this as it opens and
+        // sends each request to it.
+        Some("session") => session::run(&args[1..], &sys),
+        // What the box of 0.3.2 and earlier ran as it opened. An update
+        // swaps the binary under a box that is still loaded.
         Some("warm") if args.len() == 1 => warm(&sys),
         // Nor are these. They are for training and measuring the model.
-        Some("grammar") => grammar_for_this_machine(&sys, args.get(1).map(String::as_str).unwrap_or("")),
+        Some("grammar") if args.get(1).is_some_and(|arg| arg == "--wire") => {
+            let wire = args.get(2).and_then(|n| n.parse().ok()).filter(|n| wire::VERSIONS.contains(n)).unwrap_or(1);
+            grammar_for_this_machine(&sys, wire, &args.get(3..).unwrap_or_default().join(" "))
+        }
+        Some("grammar") => grammar_for_this_machine(&sys, 1, args.get(1).map(String::as_str).unwrap_or("")),
         Some("eval") if args.len() == 2 => eval(&args[1]),
         Some("policy") => {
             println!("{}", serde_json::to_string_pretty(&policy::export()).unwrap_or_default());
             return;
         }
         Some("check") if args.len() == 2 => check(&args[1]),
+        Some("compact") if args.len() == 2 => compact(&args[1]),
+        Some("accepts") if args.len() == 2 => accepts(&args[1]),
         Some("--version" | "-V") => {
             println!("makase {}", env!("CARGO_PKG_VERSION"));
             return;
@@ -107,9 +119,61 @@ fn main() {
     }
 }
 
-/// The grammar offers a command only if this Omarchy has it and Makase may run it.
-fn grammar_for(lists: &Lists, catalog: &Catalog, hints: &Hints) -> String {
-    grammar::build(lists, &|prefix| catalog.supports(prefix), hints)
+/// The grammar offers a command only if this Omarchy has it and Makase may
+/// run it. `wire` is the reply form the model writes.
+fn grammar_for(wire: u32, lists: &Lists, catalog: &Catalog) -> StaticGrammar {
+    StaticGrammar::of(wire, lists, &|prefix| catalog.supports(prefix))
+}
+
+/// One request through the model and the planner. Returns the event that
+/// goes to the box. A plan is saved on the way, as the one on screen.
+fn answer(request: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, catalog: &Catalog, sys: &dyn System) -> Result<(serde_json::Value, model::Timing), String> {
+    let hints = Hints::from_request(request);
+    let (reply, timing) = model.reply(lists, &grammar.for_request(&hints), request)?;
+    let dirs = Paths::from_env()?.app_dirs;
+    let actions: Vec<Action> = wire::parse_as(model.wire_version(), &reply, timing.ended != 0)?
+        .into_iter()
+        .map(|action| bind::settle_webapp(hints.tidy(action), hints.says_terminal(), &dirs))
+        .collect();
+    Ok((outcome(&actions, catalog, sys)?, timing))
+}
+
+/// The event for a request that needs no model, or `None` when the model
+/// should read it. See `fast`. The plan is built and saved as for any other.
+fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -> Result<Option<serde_json::Value>, String> {
+    match fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {
+        Some(actions) => outcome(&actions, catalog, sys).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// What `MAKASE_TIMING` prints for one request. `at` is when the request
+/// started, when the lists were in hand, when the model was, and the end.
+fn report_timing(timing: &model::Timing, kept: bool, at: [Instant; 4]) {
+    let ms = |from: Instant, to: Instant| to.duration_since(from).as_secs_f64() * 1000.0;
+    eprintln!(
+        "prompt {} tokens ({} cached) in {:.0} ms, reply {} tokens in {:.0} ms",
+        timing.prompt_tokens, timing.cached_tokens, timing.prompt_ms, timing.output_tokens, timing.decode_ms
+    );
+    eprintln!(
+        "lists {:.1} ms ({}), model load {:.1} ms, model and plan {:.1} ms",
+        ms(at[0], at[1]),
+        if kept { "kept" } else { "asked Omarchy" },
+        ms(at[1], at[2]),
+        ms(at[2], at[3])
+    );
+    if let Some(peak) = std::fs::read_to_string("/proc/self/status").ok().and_then(|status| peak_memory_mb(&status)) {
+        eprintln!("peak memory {peak:.1} MB");
+    }
+}
+
+/// The most memory this process has held at once, from the kernel's own
+/// count in `/proc/self/status`. It is the number `/usr/bin/time -v` reports
+/// as the maximum resident set size, and it needs no other program.
+fn peak_memory_mb(status: &str) -> Option<f64> {
+    let line = status.lines().find_map(|line| line.strip_prefix("VmHWM:"))?;
+    let kb: f64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kb / 1024.0)
 }
 
 fn is_undo_request(request: &str) -> bool {
@@ -161,32 +225,24 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     setup::check_for_updates_in_background(&paths);
     let started = Instant::now();
     // Kept from an earlier request unless something on disk has changed.
-    // `apply_plan` asks Omarchy again before anything runs.
     let lists::Read { catalog, lists, kept } = lists::read(sys, &paths, &Sources::from_env(&paths))?;
     let listed = Instant::now();
+    if let Some(event) = shortcut(request, &lists, &catalog, sys)? {
+        // The model file is never opened for this one.
+        println!("{event}");
+        if std::env::var_os("MAKASE_TIMING").is_some() {
+            report_timing(&model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
+        }
+        return Ok(());
+    }
     let model = Model::open(Some(&paths))?;
     let loaded = Instant::now();
-    let hints = Hints::from_request(request);
-    let (reply, timing) = model.reply(&lists, &grammar_for(&lists, &catalog, &hints), request)?;
-    let replied = Instant::now();
-    let actions: Vec<Action> = wire::parse(&reply)?.into_iter().map(|action| hints.tidy(action)).collect();
-    let result = propose(&actions, &catalog, sys);
+    let (event, timing) = answer(request, &model, &lists, &grammar_for(model.wire_version(), &lists, &catalog), &catalog, sys)?;
+    println!("{event}");
     if std::env::var_os("MAKASE_TIMING").is_some() {
-        let ms = |from: Instant, to: Instant| to.duration_since(from).as_secs_f64() * 1000.0;
-        eprintln!(
-            "prompt {} tokens ({} cached) in {:.0} ms, reply {} tokens in {:.0} ms",
-            timing.prompt_tokens, timing.cached_tokens, timing.prompt_ms, timing.output_tokens, timing.decode_ms
-        );
-        eprintln!(
-            "lists {:.0} ms ({}), model load {:.0} ms, model {:.0} ms, plan {:.0} ms",
-            ms(started, listed),
-            if kept { "kept" } else { "asked Omarchy" },
-            ms(listed, loaded),
-            ms(loaded, replied),
-            ms(replied, Instant::now())
-        );
+        report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
     }
-    result
+    Ok(())
 }
 
 /// Gets the next request ready while it is being typed: the lists, if a
@@ -207,12 +263,21 @@ fn warm(sys: &dyn System) -> Result<(), String> {
 /// two things that made the first request slower than the ones after it.
 fn prime(sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
+    let before = lists::last(&paths);
     let read = lists::refresh(sys, &paths, &Sources::from_env(&paths))?;
     if setup::model_state() == ModelState::Missing {
         return Ok(());
     }
-    Model::open(Some(&paths))?.prime(&read.lists)
+    // A request or an open text box ran the model moments ago and saved the
+    // state for these same lists. There is nothing left to get ready.
+    if before.as_ref() == Some(&read.lists) && model::primed_lately(&paths, PRIMED_FOR) {
+        return Ok(());
+    }
+    Model::open(Some(&paths))?.prime(&read.lists).map(|_| ())
 }
+
+/// How long a saved prompt state counts as fresh to the background service.
+const PRIMED_FOR: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
     // One action, or a list of up to three.
@@ -223,12 +288,13 @@ fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
     propose(&actions, &Catalog::load(sys)?, sys)
 }
 
-/// Prints the grammar this machine would use for `request`.
-fn grammar_for_this_machine(sys: &dyn System, request: &str) -> Result<(), String> {
+/// Prints the grammar this machine would use for `request`, for a model
+/// that writes reply form `wire`.
+fn grammar_for_this_machine(sys: &dyn System, wire: u32, request: &str) -> Result<(), String> {
     let paths = Paths::from_env()?;
     let read = lists::read(sys, &paths, &Sources::from_env(&paths))?;
     let hints = Hints::from_request(&prompt::request(request));
-    print!("{}", grammar_for(&read.lists, &read.catalog, &hints));
+    print!("{}", grammar_for(wire, &read.lists, &read.catalog).for_request(&hints));
     Ok(())
 }
 
@@ -277,6 +343,12 @@ fn check(file: &str) -> Result<(), String> {
         if wire::render(&actions) != row.answer {
             return Err("not in the normal form".into());
         }
+        // A row must also survive the trip through the compact form, which
+        // is what a model of wire version 2 is trained to write.
+        let short = wire::render_v2(&actions).map_err(|why| format!("no compact form: {why}"))?;
+        if wire::parse_v2(&short).ok().as_ref() != Some(&actions) {
+            return Err(format!("the compact form `{short}` reads back as something else"));
+        }
         for action in &actions {
             match action {
                 Action::Ask { question } if !talk::QUESTIONS.contains(&question.as_str()) => return Err("not a question Makase asks".into()),
@@ -318,6 +390,70 @@ fn check(file: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Prints the compact form of every answer in a file of training lines, one
+/// JSON string a line, so `train/wire.py` can be held to it row for row.
+fn compact(file: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("could not read {file}: {e}"))?;
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let row: serde_json::Value = serde_json::from_str(line).map_err(|e| format!("bad line in {file}: {e}"))?;
+        let answer = row["answer"].as_str().ok_or("a line has no answer")?;
+        let short = wire::parse(answer).and_then(|actions| wire::render_v2(&actions));
+        println!("{}", json!(short.unwrap_or_default()));
+    }
+    Ok(())
+}
+
+/// Reads a file of training lines and reports every answer the grammar
+/// would not let this model write, in the reply form the model was trained
+/// for. Such a row teaches the model something it can never say. The check
+/// needs the model only for its vocabulary, so it is quick.
+fn accepts(file: &str) -> Result<(), String> {
+    #[derive(serde::Deserialize)]
+    struct Row {
+        request: String,
+        answer: String,
+        #[serde(default)]
+        themes: Vec<String>,
+        #[serde(default)]
+        fonts: Vec<String>,
+    }
+    let text = std::fs::read_to_string(file).map_err(|e| format!("could not read {file}: {e}"))?;
+    let model = Model::open(None)?;
+    let (mut rows, mut bad) = (0, 0);
+    // Rows come in runs with the same lists, and the fixed part is built once for a run.
+    let mut kept: Option<(Lists, StaticGrammar)> = None;
+    for (number, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        rows += 1;
+        let row: Row = serde_json::from_str(line).map_err(|e| format!("line {}: {e}", number + 1))?;
+        let lists = prompt::clean(&Lists {
+            themes: row.themes,
+            fonts: row.fonts,
+        });
+        if kept.as_ref().is_none_or(|(known, _)| *known != lists) {
+            kept = Some((lists.clone(), StaticGrammar::of(model.wire_version(), &lists, &|_| true)));
+        }
+        let Some((_, grammar)) = &kept else { continue };
+        let hints = Hints::from_request(&prompt::request(&row.request));
+        let written = match model.wire_version() {
+            2 => wire::parse(&row.answer).and_then(|actions| wire::render_v2(&actions)),
+            _ => Ok(row.answer.clone()),
+        };
+        let fits = match &written {
+            Ok(written) => model.accepts(&grammar.for_request(&hints), written)?,
+            Err(_) => false,
+        };
+        if !fits {
+            bad += 1;
+            println!("line {}: {} ({})", number + 1, row.answer, written.unwrap_or_else(|why| why));
+        }
+    }
+    println!("{rows} rows, {bad} the grammar refuses");
+    if bad > 0 {
+        return Err(format!("{bad} answers cannot be written under the grammar"));
+    }
+    Ok(())
+}
+
 /// Runs the model over a file of `{"request", "themes", "fonts"}` lines and
 /// prints its raw reply for each. Every rule is on offer, whatever this
 /// machine has installed, so scores do not depend on where the test runs.
@@ -340,11 +476,24 @@ fn eval(file: &str) -> Result<(), String> {
         });
         let request = prompt::request(&case.request);
         let hints = Hints::from_request(&request);
-        let (reply, timing) = model.reply(&lists, &grammar::build(&lists, &|_| true, &hints), &request)?;
-        // Score what the user would get, so the label fix-up counts too.
-        let reply = wire::parse(&reply)
-            .map(|actions| wire::render(&actions.into_iter().map(|a| hints.tidy(a)).collect::<Vec<_>>()))
-            .unwrap_or(reply);
+        // Score what the user would get, so a request that needs no model
+        // and the fix-ups after the model count too. Whatever form the model
+        // writes, the score is taken on the JSON form, which the test files
+        // are written in. No program counts as installed here.
+        let (reply, timing) = match fast::for_machine(&request, &lists, &|_| true) {
+            Some(actions) => (wire::render(&actions), model::Timing::default()),
+            None => {
+                let grammar = StaticGrammar::of(model.wire_version(), &lists, &|_| true).for_request(&hints);
+                let (reply, timing) = model.reply(&lists, &grammar, &request)?;
+                let reply = wire::parse_as(model.wire_version(), &reply, timing.ended != 0)
+                    .map(|actions| {
+                        let settled = actions.into_iter().map(|a| bind::settle_webapp(hints.tidy(a), hints.says_terminal(), &[]));
+                        wire::render(&settled.collect::<Vec<_>>())
+                    })
+                    .unwrap_or(reply);
+                (reply, timing)
+            }
+        };
         println!(
             "{}",
             json!({
@@ -381,18 +530,24 @@ fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
     })
 }
 
-fn propose(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<(), String> {
+/// Plans `actions` and returns the event for the box: a question, a handoff
+/// or a proposal. A proposal's plan is saved for `makase apply`.
+fn outcome(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
     let paths = Paths::from_env()?;
-    match plan::build(&plan::new_id(), actions, catalog, sys, &paths)? {
-        Outcome::Question(text) => println!("{}", json!({ "event": "question", "text": text })),
-        Outcome::Handoff(reason) => println!("{}", json!({ "event": "handoff", "reason": reason })),
+    Ok(match plan::build(&plan::new_id(), actions, catalog, sys, &paths)? {
+        Outcome::Question(text) => json!({ "event": "question", "text": text }),
+        Outcome::Handoff(reason) => json!({ "event": "handoff", "reason": reason }),
         Outcome::Plan(plan) => {
             // Only the plan on screen can be applied. Older ones are dropped.
             let _ = std::fs::remove_dir_all(paths.state_dir.join("pending"));
             plan::save(&paths, &plan)?;
-            println!("{}", proposal(&plan, false));
+            proposal(&plan, false)
         }
-    }
+    })
+}
+
+fn propose(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<(), String> {
+    println!("{}", outcome(actions, catalog, sys)?);
     Ok(())
 }
 
@@ -446,8 +601,10 @@ fn tell(event: serde_json::Value) {
 fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
     let saved = plan::load(&paths, id)?;
-    // The saved file is not trusted. Every action goes through every check again.
-    let catalog = Catalog::load(sys)?;
+    // The saved file is not trusted. Every action goes through every check
+    // again. The command list is the kept one while the scripts it was read
+    // from are unchanged, and Omarchy's own answer when they are not.
+    let catalog = lists::read(sys, &paths, &Sources::from_env(&paths))?.catalog;
     let Outcome::Plan(plan) = plan::build(&saved.id, &saved.actions(), &catalog, sys, &paths)? else {
         return Err("there is nothing to apply".into());
     };
@@ -543,6 +700,15 @@ fn doctor(sys: &dyn System) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn peak_memory_is_read_from_the_kernels_count() {
+        let status = "Name:\tmakase\nVmPeak:\t  400000 kB\nVmHWM:\t  153600 kB\nVmRSS:\t  100000 kB\n";
+        assert_eq!(peak_memory_mb(status), Some(150.0));
+        assert_eq!(peak_memory_mb("Name:\tmakase\nVmRSS:\t 1 kB\n"), None);
+        assert_eq!(peak_memory_mb("VmHWM:\t lots\n"), None);
+        assert_eq!(peak_memory_mb(""), None);
+    }
 
     #[test]
     fn recognizes_natural_undo_phrases() {

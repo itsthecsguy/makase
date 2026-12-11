@@ -38,5 +38,37 @@
     "request": "move the bar down",
     "suffix": "<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
     "end": "<|end_of_text|>"
+  },
+  {
+    "prompt": 2,
+    "style": "chatml",
+    "themes": [
+      "nord",
+      "tokyo-night"
+    ],
+    "fonts": [
+      "Hack Nerd Font"
+    ],
+    "prefix": "<|im_start|>system\nMakase.\nThemes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n",
+    "raw_request": "  move the\n bar\tdown  ",
+    "request": "move the bar down",
+    "suffix": "<|im_end|>\n<|im_start|>assistant\n",
+    "end": "<|im_end|>"
+  },
+  {
+    "prompt": 2,
+    "style": "chatml-think",
+    "themes": [
+      "nord",
+      "tokyo-night"
+    ],
+    "fonts": [
+      "Hack Nerd Font"
+    ],
+    "prefix": "<|im_start|>system\nMakase.\nThemes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n",
+    "raw_request": "  move the\n bar\tdown  ",
+    "request": "move the bar down",
+    "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "end": "<|im_end|>"
   }
 ]

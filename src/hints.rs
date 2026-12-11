@@ -15,6 +15,141 @@ use crate::action::{Action, BindTarget};
 /// these, and they are the only app names it may write from memory.
 pub const ALIASES: &[&str] = &["code", "element-desktop", "ghb", "hx", "nvim", "telegram-desktop", "xournalpp"];
 
+/// Programs the training data knows as terminal programs, by the command that
+/// starts them: `TUIS` and `MORE_TUIS` in `train/spec.py`. A training row binds
+/// a key to a terminal program only for one of these, or when the request has
+/// a word for a terminal in it. `Hints::tidy` holds a reply to the same rule.
+pub const TUIS: &[&str] = &[
+    "btop",
+    "htop",
+    "lazygit",
+    "lazydocker",
+    "nvim",
+    "yazi",
+    "ranger",
+    "ncdu",
+    "cliamp",
+    "impala",
+    "bluetui",
+    "wiremix",
+    "k9s",
+    "neomutt",
+    "newsboat",
+    "cmus",
+    "ncspot",
+    "tmux",
+    "vim",
+    "hx",
+    "nvtop",
+    "gdu",
+    "tig",
+    "calcurse",
+    "weechat",
+    "irssi",
+    "aerc",
+    "lf",
+    "nnn",
+    "glances",
+    "opencode",
+    "btm",
+    "gotop",
+    "zenith",
+    "ctop",
+    "dive",
+    "lazysql",
+    "lazynpm",
+    "gitui",
+    "mc",
+    "vifm",
+    "broot",
+    "xplr",
+    "joshuto",
+    "ncmpcpp",
+    "mocp",
+    "musikcube",
+    "termusic",
+    "cava",
+    "cmatrix",
+    "fastfetch",
+    "bluetuith",
+    "nmtui",
+    "pulsemixer",
+    "alsamixer",
+    "ncpamixer",
+    "bandwhich",
+    "nethogs",
+    "iftop",
+    "bmon",
+    "mtr",
+    "gping",
+    "termshark",
+    "kdash",
+    "oxker",
+    "taskell",
+    "calcure",
+    "khal",
+    "wordgrinder",
+    "micro",
+    "nano",
+    "kak",
+    "amp",
+    "mutt",
+    "alpine",
+    "meli",
+    "tut",
+    "gomuks",
+    "iamb",
+    "senpai",
+    "profanity",
+    "discordo",
+    "nchat",
+    "w3m",
+    "lynx",
+    "browsh",
+    "elinks",
+    "newsraft",
+    "nom",
+    "tuir",
+    "cointop",
+    "ticker",
+    "tickrs",
+    "mop",
+    "sampler",
+    "powertop",
+    "iotop",
+    "atop",
+    "nmon",
+    "bashtop",
+    "dua",
+    "diskonaut",
+    "clifm",
+    "visidata",
+    "lazyjj",
+    "jjui",
+    "harlequin",
+    "pgcli",
+    "mycli",
+    "litecli",
+    "iredis",
+    "posting",
+    "atac",
+    "slumber",
+    "scli",
+    "toot",
+    "jrnl",
+    "nb",
+    "pass",
+    "gopass",
+    "hledger-ui",
+    "tmuxp",
+    "byobu",
+    "screen",
+    "emacsclient",
+    "crush",
+    "codex",
+    "aider",
+];
+
 const EDGE: &str = "\"'`.,;:!?()[]{}<>";
 /// What gets trimmed off a file name or path. Dots and colons stay, except
 /// at the very end, where they are the sentence's.
@@ -98,6 +233,16 @@ fn url(token: &str) -> Option<String> {
 }
 
 impl Hints {
+    /// Whether the request has a word for a terminal in it. The training
+    /// rows call a program a terminal program only when it has, by the same
+    /// test, in `train/union.py`.
+    pub fn says_terminal(&self) -> bool {
+        let marks = ["termin", "tui", "console", "shell"];
+        let line = self.words.iter().any(|word| word == "command-line" || word == "commandline");
+        let pair = self.words.windows(2).any(|pair| pair[0] == "command" && pair[1] == "line");
+        line || pair || self.words.iter().any(|word| word.ends_with("cli") || marks.iter().any(|mark| word.contains(mark)))
+    }
+
     pub fn from_request(request: &str) -> Hints {
         let mut hints = Hints::default();
         for token in request.split_whitespace().take(MAX_WORDS) {
@@ -175,9 +320,24 @@ impl Hints {
     /// before the target in the reply, so the grammar cannot hold it to the
     /// request. If the target was copied from the request and the label was
     /// not, the label becomes the target's own name.
+    ///
+    /// A program is a desktop app unless the request has a word for a
+    /// terminal or the training data knows the program as a terminal one.
+    /// The model was taught that and still guessed on names it had never
+    /// seen: `sntop` came back as a terminal program from seven fine-tunes
+    /// of nine. The grammar cannot settle it, because with the terminal kind
+    /// held back the model's next pick was a window action. So the rule is
+    /// applied here.
     pub fn tidy(&self, action: Action) -> Action {
         let Action::Bind { keys, label, target } = action else {
             return action;
+        };
+        let (label, target) = match target {
+            BindTarget::Tui(id) if !TUIS.contains(&id.as_str()) && !self.says_terminal() => {
+                let label = if same(&label, &id) { capital(&id) } else { label };
+                (label, BindTarget::Launch(id))
+            }
+            target => (label, target),
         };
         let name = match &target {
             BindTarget::Launch(id) if !ALIASES.contains(&id.as_str()) => Some(capital(id)),
@@ -193,12 +353,13 @@ impl Hints {
     }
 }
 
-fn same(a: &str, b: &str) -> bool {
+/// True when two names differ only in case, spaces and punctuation.
+pub fn same(a: &str, b: &str) -> bool {
     let key = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect::<String>();
     key(a) == key(b)
 }
 
-fn capital(word: &str) -> String {
+pub fn capital(word: &str) -> String {
     let mut chars = word.chars();
     match chars.next() {
         Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
@@ -207,7 +368,7 @@ fn capital(word: &str) -> String {
 }
 
 /// The name part of a host: `acme` in `https://app.acme.io/board`.
-fn site(link: &str) -> Option<String> {
+pub fn site(link: &str) -> Option<String> {
     let host = link.strip_prefix("https://")?;
     let host = &host[..host.find(['/', '?', '#']).unwrap_or(host.len())];
     let labels: Vec<&str> = host.split('.').collect();
@@ -227,6 +388,7 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct Fixture {
         aliases: Vec<String>,
+        tuis: Vec<String>,
         cases: Vec<Case>,
     }
 
@@ -237,6 +399,8 @@ mod tests {
         urls: Vec<String>,
         media: Vec<String>,
         #[serde(default)]
+        terminal: bool,
+        #[serde(default)]
         copies: Vec<String>,
         #[serde(default)]
         not_copies: Vec<String>,
@@ -246,8 +410,10 @@ mod tests {
     fn matches_the_python_side() {
         let fixture: Fixture = serde_json::from_str(include_str!("../tests/fixtures/hints.json")).unwrap();
         assert_eq!(fixture.aliases, ALIASES);
+        assert_eq!(fixture.tuis, TUIS);
         for case in fixture.cases {
             let hints = Hints::from_request(&case.request);
+            assert_eq!(hints.says_terminal(), case.terminal, "{}", case.request);
             assert_eq!(hints.ids, case.ids, "{}", case.request);
             assert_eq!(hints.urls, case.urls, "{}", case.request);
             assert_eq!(hints.media, case.media, "{}", case.request);
@@ -276,10 +442,61 @@ mod tests {
     }
 
     #[test]
+    fn a_word_for_a_terminal_is_found_as_the_training_rows_find_it() {
+        for request in [
+            "super c opens claude in a terminal",
+            "bind super+c to the claude cli",
+            "super g opens the gemini tui",
+            "open claude in the Terminal with super c",
+            "super c runs claude on the command line",
+            "super c runs claude from a shell",
+            "super c: claude, console",
+        ] {
+            assert!(Hints::from_request(request).says_terminal(), "{request}");
+        }
+        for request in ["super c opens claude", "bind super+k to kagi", "super+shift+l opens linear", "click to focus", ""] {
+            assert!(!Hints::from_request(request).says_terminal(), "{request}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_a_desktop_app_until_the_request_or_the_table_says_terminal() {
+        let tui = |id: &str, label: &str| bind(label, BindTarget::Tui(id.into()));
+        let launch = |id: &str, label: &str| bind(label, BindTarget::Launch(id.into()));
+        // A name nobody has heard of, and no word for a terminal.
+        let hints = Hints::from_request("bind super+shift+g to sntop");
+        assert_eq!(hints.tidy(tui("sntop", "sntop")), launch("sntop", "Sntop"));
+        assert_eq!(hints.tidy(tui("sntop", "Monitor")), launch("sntop", "Sntop"));
+        assert_eq!(hints.tidy(launch("sntop", "Sntop")), launch("sntop", "Sntop"));
+        // A label out of the request is kept as typed.
+        let hints = Hints::from_request("super g opens my Top thing sntop");
+        assert_eq!(hints.tidy(tui("sntop", "Top thing")), launch("sntop", "Top thing"));
+        // The request says where it runs.
+        for request in ["bind super+shift+g to sntop in a terminal", "super g: sntop, the cli", "open sntop in a shell with super g"] {
+            let hints = Hints::from_request(request);
+            assert_eq!(hints.tidy(tui("sntop", "sntop")), tui("sntop", "sntop"), "{request}");
+        }
+        // The training data knows these as terminal programs.
+        for (request, id, label) in [
+            ("bind super+b to btop", "btop", "btop"),
+            ("super n opens neovim", "nvim", "Neovim"),
+            ("super h for helix", "hx", "Helix"),
+        ] {
+            let hints = Hints::from_request(request);
+            assert_eq!(hints.tidy(tui(id, label)), tui(id, label), "{request}");
+        }
+        // Nothing else of a reply is touched.
+        let hints = Hints::from_request("bind super+shift+g to sntop");
+        let site = bind("Sntop", BindTarget::Webapp("https://sntop.com".into()));
+        assert_eq!(hints.tidy(site.clone()), site);
+    }
+
+    #[test]
     fn a_made_up_label_becomes_the_program_name() {
         let hints = Hints::from_request("bind super+shift+p to pavucontrol");
         let fixed = hints.tidy(bind("Pavu", BindTarget::Launch("pavucontrol".into())));
         assert_eq!(label_of(fixed), "Pavucontrol");
+        let hints = Hints::from_request("bind super+shift+p to pavucontrol in a terminal");
         let fixed = hints.tidy(bind("Pavu", BindTarget::Tui("pavucontrol".into())));
         assert_eq!(label_of(fixed), "pavucontrol");
     }

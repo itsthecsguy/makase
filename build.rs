@@ -22,7 +22,7 @@ mod llama {
     }
 
     pub fn build() {
-        for name in ["MAKASE_LLAMA_SRC", "MAKASE_LLAMA_BUILD", "MAKASE_CPU"] {
+        for name in ["MAKASE_LLAMA_SRC", "MAKASE_LLAMA_BUILD", "MAKASE_CPU", "MAKASE_REPACK"] {
             println!("cargo:rerun-if-env-changed={name}");
         }
         println!("cargo:rerun-if-changed=shim/makase_llama.cpp");
@@ -103,6 +103,18 @@ mod llama {
             "-DLLAMA_BUILD_TOOLS=OFF",
             "-DLLAMA_BUILD_SERVER=OFF",
         ]);
+        // llama.cpp can repack 4-bit weights at load into a layout for the
+        // widest vector unit the running CPU has. The repacked copy is
+        // private memory on top of the mapped file. For the 0.3 model that
+        // was 8 MB. The 0.4 model is 4-bit throughout, so the copy is as
+        // large as the file: 144 MB at peak with it and 88 MB without, and
+        // a cold request took 65 ms with it and 49 ms without, because the
+        // copy is made on every start. A warm request in a session is 3 ms
+        // slower without it. So it is off, and `MAKASE_REPACK=on` builds it
+        // in for measuring the other way. The two builds add the numbers up
+        // in another order, so a few replies in a thousand differ.
+        let repack = std::env::var("MAKASE_REPACK").as_deref() == Ok("on");
+        configure.arg(format!("-DGGML_CPU_REPACK={}", if repack { "ON" } else { "OFF" }));
         let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
         let native = std::env::var("MAKASE_CPU").as_deref() == Ok("native");
         match arch.as_str() {

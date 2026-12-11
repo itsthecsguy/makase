@@ -7,6 +7,10 @@ import json
 from pathlib import Path
 
 SYSTEM = "You are Makase, the command box of an Omarchy desktop. Reply with one JSON action."
+# Prompt version 2, for a model trained on the compact reply form. Such a
+# model needs no instructions, and the line is read again whenever the lists change.
+SYSTEM_V2 = "Makase."
+VERSIONS = (1, 2)
 MAX_REQUEST = 400
 
 # Each model family marks the turns of a conversation with its own control
@@ -55,9 +59,10 @@ def style(tokenizer):
     raise ValueError("this model has none of the turn markers Makase knows")
 
 
-def prefix(themes, fonts, style="chatml-think"):
+def prefix(themes, fonts, style="chatml-think", version=1):
     marks = STYLES[style]
-    return f"{marks['open']}{SYSTEM}\nThemes: {', '.join(themes)}\nFonts: {', '.join(fonts)}{marks['user']}"
+    system = SYSTEM_V2 if version == 2 else SYSTEM
+    return f"{marks['open']}{system}\nThemes: {', '.join(themes)}\nFonts: {', '.join(fonts)}{marks['user']}"
 
 
 def request(text):
@@ -65,7 +70,7 @@ def request(text):
     return " ".join(flat.split())[:MAX_REQUEST]
 
 
-def encode(tokenizer, themes, fonts, text, answer=None):
+def encode(tokenizer, themes, fonts, text, answer=None, version=1):
     """Token ids for one example, split the way the binary splits them.
 
     The binary tokenizes the prefix, the request and the suffix separately, and
@@ -73,7 +78,7 @@ def encode(tokenizer, themes, fonts, text, answer=None):
     the model sees identical ids at run time.
     """
     name = style(tokenizer)
-    head = tokenizer.encode(prefix(themes, fonts, name), add_special_tokens=False)
+    head = tokenizer.encode(prefix(themes, fonts, name, version), add_special_tokens=False)
     body = tokenizer.encode(request(text), add_special_tokens=False, split_special_tokens=True)
     tail = tokenizer.encode(STYLES[name]["suffix"], add_special_tokens=False)
     ids = head + body + tail
@@ -86,8 +91,9 @@ if __name__ == "__main__":
     fixture = Path(__file__).resolve().parent.parent / "tests/fixtures/prompt.json"
     for case in json.loads(fixture.read_text()):
         name = case.get("style", "chatml-think")
-        assert prefix(case["themes"], case["fonts"], name) == case["prefix"], case
+        assert prefix(case["themes"], case["fonts"], name, case.get("prompt", 1)) == case["prefix"], case
         assert request(case["raw_request"]) == case["request"], case
         assert case["suffix"] == STYLES[name]["suffix"], case
         assert case.get("end", END) == STYLES[name]["end"], case
+    assert {case.get("prompt", 1) for case in json.loads(fixture.read_text())} == set(VERSIONS)
     print("prompt.py matches the fixture")

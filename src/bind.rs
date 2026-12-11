@@ -1,7 +1,7 @@
 //! Keybindings. The model supplies a key combo and a typed target. This
 //! module writes the Lua line, so no model text is ever run as code.
 
-use crate::action::BindTarget;
+use crate::action::{Action, BindTarget};
 use crate::policy::{self, clean_word, LAUNCHERS, MENUS, PANELS};
 
 const MODIFIERS: &[&str] = &["SUPER", "SHIFT", "CTRL", "ALT"];
@@ -281,6 +281,48 @@ pub fn settle_program(target: BindTarget, app_dirs: &[std::path::PathBuf]) -> Bi
     }
 }
 
+/// Names in `WEBAPP_ALIASES` that are also programs people install. The
+/// training rows bind `dropbox` as a program twice as often as a web app, so
+/// a reply that names one of these as a program is left alone.
+const ALSO_PROGRAMS: &[&str] = &["dropbox", "onedrive", "coda"];
+
+/// The model sometimes answers "bind super+k to kagi" with a program called
+/// `kagi`. Kagi is a website, and no training row starts a program of that
+/// name. When a binding names a web app Makase knows as if it were a program,
+/// and this machine has no desktop entry for such a program, the binding
+/// opens the web app. A label that only repeats the name becomes the site's
+/// own, and any other label stays.
+///
+/// `said_terminal` is whether the request has a word for a terminal. With
+/// one, a terminal program stays what it is: `claude` and `gemini` are web
+/// apps and command-line tools both, and a tool on the PATH has no desktop
+/// entry to tell by.
+pub fn settle_webapp(action: Action, said_terminal: bool, app_dirs: &[std::path::PathBuf]) -> Action {
+    let Action::Bind { keys, label, target } = action else {
+        return action;
+    };
+    let site = match &target {
+        BindTarget::Tui(_) if said_terminal => None,
+        BindTarget::Launch(name) | BindTarget::Tui(name) if !ALSO_PROGRAMS.contains(&name.as_str()) => {
+            webapp(name).filter(|_| how_it_runs(name, app_dirs).is_none()).map(|site| (name, site))
+        }
+        _ => None,
+    };
+    let Some((name, (known, link))) = site else {
+        return Action::Bind { keys, label, target };
+    };
+    let label = if crate::hints::same(&label, name) || crate::hints::same(&label, known) {
+        known.to_string()
+    } else {
+        label
+    };
+    Action::Bind {
+        keys,
+        label,
+        target: BindTarget::Webapp(link.to_string()),
+    }
+}
+
 /// This plugin's own id. `makase setup` binds a key to it. It is not in the
 /// grammar, so the model can never pick it.
 pub const SELF_PANEL: &str = "io.github.itsthecsguy.makase";
@@ -331,6 +373,212 @@ pub fn label_for(target: &BindTarget) -> Option<String> {
         BindTarget::Do(name) => action(name).map(|(label, _)| label),
         BindTarget::Run(argv) => policy::find(argv).map(|rule| policy::summary(rule, argv).chars().take(40).collect()),
         _ => None,
+    }
+}
+
+/// What a binding to an Omarchy launcher, a menu or a panel is called when
+/// the request gives it no name. In the same order as `LAUNCHERS`, `MENUS`
+/// and `PANELS`. The compact reply form leaves a label out when it is the
+/// one here, so the model writes a label only when the user asked for one.
+pub const LAUNCHER_LABELS: &[&str] = &["Browser", "Terminal", "Editor", "File manager", "Spotify", "Signal", "1Password"];
+pub const MENU_LABELS: &[&str] = &[
+    "Omarchy menu",
+    "Apps",
+    "Capture menu",
+    "Toggle menu",
+    "Hardware menu",
+    "System menu",
+    "Background menu",
+    "Theme menu",
+    "Share menu",
+];
+pub const PANEL_LABELS: &[&str] = &["Clipboard", "Emojis", "Audio", "Bluetooth", "Monitor", "Clock", "Network", "Power"];
+
+/// Web apps people name without an address: a short name the compact reply
+/// form writes, the label the binding gets, and where it opens. The model
+/// picks a name from this list and never spells one of these addresses.
+pub const WEBAPP_ALIASES: &[(&str, &str, &str)] = &[
+    ("youtube", "YouTube", "https://youtube.com"),
+    ("github", "GitHub", "https://github.com"),
+    ("gmail", "Gmail", "https://mail.google.com"),
+    ("chatgpt", "ChatGPT", "https://chatgpt.com"),
+    ("claude", "Claude", "https://claude.ai"),
+    ("grok", "Grok", "https://grok.com"),
+    ("x", "X", "https://x.com"),
+    ("reddit", "Reddit", "https://reddit.com"),
+    ("whatsapp", "WhatsApp", "https://web.whatsapp.com"),
+    ("googlecalendar", "Google Calendar", "https://calendar.google.com"),
+    ("googlemaps", "Google Maps", "https://maps.google.com"),
+    ("googlephotos", "Google Photos", "https://photos.google.com"),
+    ("googledrive", "Google Drive", "https://drive.google.com"),
+    ("googledocs", "Google Docs", "https://docs.google.com"),
+    ("notion", "Notion", "https://notion.so"),
+    ("linear", "Linear", "https://linear.app"),
+    ("figma", "Figma", "https://figma.com"),
+    ("hackernews", "Hacker News", "https://news.ycombinator.com"),
+    ("hey", "HEY", "https://app.hey.com"),
+    ("basecamp", "Basecamp", "https://basecamp.com"),
+    ("netflix", "Netflix", "https://netflix.com"),
+    ("twitch", "Twitch", "https://twitch.tv"),
+    ("linkedin", "LinkedIn", "https://linkedin.com"),
+    ("wikipedia", "Wikipedia", "https://wikipedia.org"),
+    ("amazon", "Amazon", "https://amazon.com"),
+    ("spotifyweb", "Spotify Web", "https://open.spotify.com"),
+    ("discordweb", "Discord Web", "https://discord.com/app"),
+    ("telegramweb", "Telegram Web", "https://web.telegram.org"),
+    ("protonmail", "Proton Mail", "https://mail.proton.me"),
+    ("outlook", "Outlook", "https://outlook.com"),
+    ("trello", "Trello", "https://trello.com"),
+    ("jira", "Jira", "https://atlassian.net"),
+    ("gitlab", "GitLab", "https://gitlab.com"),
+    ("stackoverflow", "Stack Overflow", "https://stackoverflow.com"),
+    ("vercel", "Vercel", "https://vercel.com"),
+    ("cloudflare", "Cloudflare", "https://dash.cloudflare.com"),
+    ("huggingface", "Hugging Face", "https://huggingface.co"),
+    ("perplexity", "Perplexity", "https://perplexity.ai"),
+    ("gemini", "Gemini", "https://gemini.google.com"),
+    ("bluesky", "Bluesky", "https://bsky.app"),
+    ("mastodon", "Mastodon", "https://mastodon.social"),
+    ("instagram", "Instagram", "https://instagram.com"),
+    ("facebook", "Facebook", "https://facebook.com"),
+    ("messenger", "Messenger", "https://messenger.com"),
+    ("duolingo", "Duolingo", "https://duolingo.com"),
+    ("todoist", "Todoist", "https://todoist.com"),
+    ("fastmail", "Fastmail", "https://app.fastmail.com"),
+    ("substack", "Substack", "https://substack.com"),
+    ("excalidraw", "Excalidraw", "https://excalidraw.com"),
+    ("monkeytype", "Monkeytype", "https://monkeytype.com"),
+    ("lichess", "Lichess", "https://lichess.org"),
+    ("chesscom", "Chess.com", "https://chess.com"),
+    ("applemusic", "Apple Music", "https://music.apple.com"),
+    ("youtubemusic", "YouTube Music", "https://music.youtube.com"),
+    ("soundcloud", "SoundCloud", "https://soundcloud.com"),
+    ("zoomweb", "Zoom Web", "https://app.zoom.us"),
+    ("slackweb", "Slack Web", "https://app.slack.com"),
+    ("canva", "Canva", "https://canva.com"),
+    ("miro", "Miro", "https://miro.com"),
+    ("asana", "Asana", "https://app.asana.com"),
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com"),
+    ("google", "Google", "https://google.com"),
+    ("bing", "Bing", "https://bing.com"),
+    ("pinterest", "Pinterest", "https://pinterest.com"),
+    ("tiktok", "TikTok", "https://tiktok.com"),
+    ("threads", "Threads", "https://threads.net"),
+    ("tumblr", "Tumblr", "https://tumblr.com"),
+    ("medium", "Medium", "https://medium.com"),
+    ("lobsters", "Lobsters", "https://lobste.rs"),
+    ("producthunt", "Product Hunt", "https://producthunt.com"),
+    ("stripe", "Stripe", "https://dashboard.stripe.com"),
+    ("paypal", "PayPal", "https://paypal.com"),
+    ("wise", "Wise", "https://wise.com"),
+    ("coinbase", "Coinbase", "https://coinbase.com"),
+    ("calendly", "Calendly", "https://calendly.com"),
+    ("dropbox", "Dropbox", "https://dropbox.com"),
+    ("onedrive", "OneDrive", "https://onedrive.live.com"),
+    ("icloud", "iCloud", "https://icloud.com"),
+    ("protondrive", "Proton Drive", "https://drive.proton.me"),
+    ("protoncalendar", "Proton Calendar", "https://calendar.proton.me"),
+    ("yahoomail", "Yahoo Mail", "https://mail.yahoo.com"),
+    ("googlemeet", "Google Meet", "https://meet.google.com"),
+    ("googlekeep", "Google Keep", "https://keep.google.com"),
+    ("googlesheets", "Google Sheets", "https://sheets.google.com"),
+    ("googleslides", "Google Slides", "https://slides.google.com"),
+    ("googletranslate", "Google Translate", "https://translate.google.com"),
+    ("googlenews", "Google News", "https://news.google.com"),
+    ("deepl", "DeepL", "https://deepl.com"),
+    ("wolframalpha", "Wolfram Alpha", "https://wolframalpha.com"),
+    ("overleaf", "Overleaf", "https://overleaf.com"),
+    ("replit", "Replit", "https://replit.com"),
+    ("codepen", "CodePen", "https://codepen.io"),
+    ("stackblitz", "StackBlitz", "https://stackblitz.com"),
+    ("kaggle", "Kaggle", "https://kaggle.com"),
+    ("colab", "Colab", "https://colab.research.google.com"),
+    ("arxiv", "arXiv", "https://arxiv.org"),
+    ("sentry", "Sentry", "https://sentry.io"),
+    ("netlify", "Netlify", "https://app.netlify.com"),
+    ("railway", "Railway", "https://railway.app"),
+    ("supabase", "Supabase", "https://supabase.com/dashboard"),
+    ("firebase", "Firebase", "https://console.firebase.google.com"),
+    ("awsconsole", "AWS Console", "https://console.aws.amazon.com"),
+    ("azureportal", "Azure Portal", "https://portal.azure.com"),
+    ("digitalocean", "DigitalOcean", "https://cloud.digitalocean.com"),
+    ("npm", "npm", "https://npmjs.com"),
+    ("pypi", "PyPI", "https://pypi.org"),
+    ("dockerhub", "Docker Hub", "https://hub.docker.com"),
+    ("mdn", "MDN", "https://developer.mozilla.org"),
+    ("regex101", "Regex101", "https://regex101.com"),
+    ("bitbucket", "Bitbucket", "https://bitbucket.org"),
+    ("codeberg", "Codeberg", "https://codeberg.org"),
+    ("mistral", "Mistral", "https://chat.mistral.ai"),
+    ("copilot", "Copilot", "https://copilot.microsoft.com"),
+    ("deepseek", "DeepSeek", "https://chat.deepseek.com"),
+    ("poe", "Poe", "https://poe.com"),
+    ("openrouter", "OpenRouter", "https://openrouter.ai"),
+    ("midjourney", "Midjourney", "https://midjourney.com"),
+    ("suno", "Suno", "https://suno.com"),
+    ("raindrop", "Raindrop", "https://app.raindrop.io"),
+    ("readwise", "Readwise", "https://readwise.io"),
+    ("instapaper", "Instapaper", "https://instapaper.com"),
+    ("feedly", "Feedly", "https://feedly.com"),
+    ("goodreads", "Goodreads", "https://goodreads.com"),
+    ("letterboxd", "Letterboxd", "https://letterboxd.com"),
+    ("imdb", "IMDb", "https://imdb.com"),
+    ("disney", "Disney+", "https://disneyplus.com"),
+    ("primevideo", "Prime Video", "https://primevideo.com"),
+    ("hulu", "Hulu", "https://hulu.com"),
+    ("plex", "Plex", "https://app.plex.tv"),
+    ("crunchyroll", "Crunchyroll", "https://crunchyroll.com"),
+    ("tidal", "Tidal", "https://listen.tidal.com"),
+    ("deezer", "Deezer", "https://deezer.com"),
+    ("bandcamp", "Bandcamp", "https://bandcamp.com"),
+    ("strava", "Strava", "https://strava.com"),
+    ("airbnb", "Airbnb", "https://airbnb.com"),
+    ("ebay", "eBay", "https://ebay.com"),
+    ("etsy", "Etsy", "https://etsy.com"),
+    ("khanacademy", "Khan Academy", "https://khanacademy.org"),
+    ("coursera", "Coursera", "https://coursera.org"),
+    ("udemy", "Udemy", "https://udemy.com"),
+    ("leetcode", "LeetCode", "https://leetcode.com"),
+    ("keybr", "Keybr", "https://keybr.com"),
+    ("bbc", "BBC", "https://bbc.com"),
+    ("theverge", "The Verge", "https://theverge.com"),
+    ("arstechnica", "Ars Technica", "https://arstechnica.com"),
+    ("windy", "Windy", "https://windy.com"),
+    ("speedtest", "Speedtest", "https://speedtest.net"),
+    ("photopea", "Photopea", "https://photopea.com"),
+    ("tldraw", "tldraw", "https://tldraw.com"),
+    ("whimsical", "Whimsical", "https://whimsical.com"),
+    ("clickup", "ClickUp", "https://app.clickup.com"),
+    ("airtable", "Airtable", "https://airtable.com"),
+    ("coda", "Coda", "https://coda.io"),
+    ("workflowy", "Workflowy", "https://workflowy.com"),
+    ("ticktick", "TickTick", "https://ticktick.com"),
+    ("toggl", "Toggl", "https://track.toggl.com"),
+    ("loom", "Loom", "https://loom.com"),
+    ("teams", "Teams", "https://teams.microsoft.com"),
+    ("pocketcasts", "Pocket Casts", "https://pocketcasts.com"),
+    ("overcast", "Overcast", "https://overcast.fm"),
+    ("zulip", "Zulip", "https://zulipchat.com"),
+    ("kagi", "Kagi", "https://kagi.com"),
+];
+
+/// The label and address of a web app from `WEBAPP_ALIASES`.
+pub fn webapp(slug: &str) -> Option<(&'static str, &'static str)> {
+    WEBAPP_ALIASES.iter().find(|(name, _, _)| *name == slug).map(|(_, label, link)| (*label, *link))
+}
+
+/// The label a binding gets when the reply names none: the app's own name.
+/// `None` for a target that has no name to give.
+pub fn default_label(target: &BindTarget) -> Option<String> {
+    let listed = |names: &[&str], labels: &[&str], value: &str| names.iter().position(|name| *name == value).and_then(|at| labels.get(at)).map(|label| label.to_string());
+    match target {
+        BindTarget::Omarchy(name) => listed(LAUNCHERS, LAUNCHER_LABELS, name),
+        BindTarget::Menu(name) => listed(MENUS, MENU_LABELS, name),
+        BindTarget::Panel(name) => listed(PANELS, PANEL_LABELS, name),
+        BindTarget::Launch(id) if !id.is_empty() => Some(crate::hints::capital(id)),
+        BindTarget::Tui(id) if !id.is_empty() => Some(id.clone()),
+        BindTarget::Webapp(link) => crate::hints::site(link).map(|name| crate::hints::capital(&name)),
+        _ => label_for(target),
     }
 }
 
@@ -513,6 +761,69 @@ mod tests {
             settle_program(BindTarget::Webapp("https://x.com".into()), &dirs),
             BindTarget::Webapp("https://x.com".into())
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_web_app_named_as_a_program_opens_as_the_web_app() {
+        let dir = std::env::temp_dir().join(format!("makase-sites-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notion.desktop"), "[Desktop Entry]\nExec=notion-app %U\n").unwrap();
+        let dirs = [dir.clone()];
+        let bound = |label: &str, target: BindTarget| Action::Bind {
+            keys: "SUPER + K".into(),
+            label: label.into(),
+            target,
+        };
+        let launch = |name: &str| BindTarget::Launch(name.into());
+        let tui = |name: &str| BindTarget::Tui(name.into());
+        let web = |link: &str| BindTarget::Webapp(link.into());
+
+        // The four the 0.3.2 model gets wrong in the hand-written tests.
+        assert_eq!(settle_webapp(bound("Kagi", launch("kagi")), false, &dirs), bound("Kagi", web("https://kagi.com")));
+        assert_eq!(settle_webapp(bound("linear", tui("linear")), false, &dirs), bound("Linear", web("https://linear.app")));
+        assert_eq!(settle_webapp(bound("Claude", launch("claude")), false, &[]), bound("Claude", web("https://claude.ai")));
+        assert_eq!(settle_webapp(bound("Notion", launch("notion")), false, &[]), bound("Notion", web("https://notion.so")));
+        // A terminal program stays one when the request said terminal. Without
+        // the word, the model's own pick of a terminal is not enough to go by.
+        assert_eq!(settle_webapp(bound("claude", tui("claude")), true, &[]), bound("claude", tui("claude")));
+        assert_eq!(settle_webapp(bound("claude", tui("claude")), false, &[]), bound("Claude", web("https://claude.ai")));
+        assert_eq!(settle_webapp(bound("Claude", launch("claude")), true, &[]), bound("Claude", web("https://claude.ai")));
+        // The site's own spelling of its name, unless the request gave another label.
+        assert_eq!(
+            settle_webapp(bound("Chatgpt", launch("chatgpt")), false, &dirs),
+            bound("ChatGPT", web("https://chatgpt.com"))
+        );
+        assert_eq!(
+            settle_webapp(bound("hacker news", tui("hackernews")), false, &dirs),
+            bound("Hacker News", web("https://news.ycombinator.com"))
+        );
+        assert_eq!(settle_webapp(bound("Search", launch("kagi")), false, &dirs), bound("Search", web("https://kagi.com")));
+        // A program this machine has stays a program.
+        assert_eq!(settle_webapp(bound("Notion", launch("notion")), false, &dirs), bound("Notion", launch("notion")));
+        // So does one people install under the same name, and anything Makase does not know.
+        for name in ["dropbox", "onedrive", "coda", "obsidian", "zellij", "kagi-desktop", "Kagi", ""] {
+            assert_eq!(settle_webapp(bound("X", launch(name)), false, &[]), bound("X", launch(name)), "{name}");
+            assert_eq!(settle_webapp(bound("X", tui(name)), false, &[]), bound("X", tui(name)), "{name}");
+        }
+        for name in ALSO_PROGRAMS {
+            assert!(webapp(name).is_some(), "{name} is not a web app Makase knows");
+        }
+        // Nothing else is touched.
+        for action in [
+            bound("Mail", web("https://app.hey.com")),
+            bound("Browser", BindTarget::Omarchy("browser".into())),
+            bound("Apps", BindTarget::Menu("kagi".into())),
+            bound("Toggle the night light", BindTarget::Run(vec!["toggle".into(), "nightlight".into()])),
+            Action::Start { program: "kagi".into() },
+            Action::Cmd {
+                argv: vec!["dock".into(), "pin".into(), "kagi".into()],
+            },
+            Action::Unbind { keys: "SUPER + K".into() },
+        ] {
+            assert_eq!(settle_webapp(action.clone(), false, &[]), action);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

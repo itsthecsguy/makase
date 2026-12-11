@@ -1,10 +1,11 @@
 //! Where a plain-English request becomes an `Action`.
 //!
-//! The model runs inside this process through llama.cpp, on the CPU. Nothing
-//! stays resident between requests: the model file sits in the page cache and
-//! the evaluated system prompt sits in a small state file, so a new request
-//! only has to read its own few words. The background service fills both at
-//! login, and the text box reads the model back in as it opens.
+//! The model runs inside this process through llama.cpp, on the CPU. The
+//! model file sits in the page cache and the evaluated system prompt sits in
+//! a small state file, so a new process only has to read the request's own
+//! few words. The background service fills both at login. While the text box
+//! is open, `makase session` keeps the model and that state in memory, and a
+//! request there skips the loading as well.
 //!
 //! Built without the `llama` feature, `Model::open` returns an error and the
 //! rest of the binary works as before.
@@ -13,11 +14,18 @@ use crate::grammar::Lists;
 use crate::system::Paths;
 use std::path::PathBuf;
 
-/// Enough for the longest prefix, a full-length request and a reply.
+/// The smallest context made. It holds the usual prefix of about 160 tokens,
+/// the longest request in English and a full reply. The memory for past
+/// tokens is sized by this number, and at 4,096 it was most of what a
+/// request used. The shim makes a larger context for a prompt that needs one.
 #[cfg(feature = "llama")]
-const CONTEXT_TOKENS: i32 = 4096;
+const CONTEXT_TOKENS: i32 = 512;
+/// The most tokens a reply may take: three actions in the JSON form, and in
+/// the compact form of wire version 2, where the same three are far shorter.
 #[cfg(feature = "llama")]
 const REPLY_TOKENS: i32 = 160;
+#[cfg(feature = "llama")]
+const REPLY_TOKENS_V2: i32 = 96;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
@@ -25,6 +33,8 @@ pub struct Timing {
     pub prompt_tokens: i32,
     pub cached_tokens: i32,
     pub output_tokens: i32,
+    /// 1 when the model ended its reply, 0 when the token limit cut it off.
+    pub ended: i32,
     pub prompt_ms: f64,
     pub decode_ms: f64,
 }
@@ -53,10 +63,35 @@ pub fn model_path() -> Result<PathBuf, String> {
         .ok_or_else(|| "no model found. Run `makase setup` to download it".to_string())
 }
 
-/// One state file per model file. A changed model gets a new name, and the
-/// old state is removed so it can never be loaded into the wrong weights.
+/// How the memory for past tokens is stored: one byte a number, or two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Memory {
+    Q8,
+    F16,
+}
+
+impl Memory {
+    /// `MAKASE_KV=f16` or `q8` picks one, for measuring them side by side.
+    pub fn from_env() -> Self {
+        match std::env::var("MAKASE_KV").as_deref() {
+            Ok("f16") => Memory::F16,
+            Ok("q8") => Memory::Q8,
+            _ => DEFAULT_MEMORY,
+        }
+    }
+}
+
+/// Two bytes a number, as in every release so far. One byte halves a few
+/// megabytes of memory, and it changed two replies in 2,000 test requests
+/// with the 0.3 model. A new model has to pass every test with it first.
+pub const DEFAULT_MEMORY: Memory = Memory::F16;
+
+/// One state file per model file and kind of memory. A changed model gets a
+/// new name, and the old state is removed so it can never be loaded into the
+/// wrong weights. Releases before 0.4.0 wrote `prefix-` files for a context
+/// of another shape, and those go too.
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
-fn state_path(paths: &Paths, model: &std::path::Path) -> PathBuf {
+fn state_path(paths: &Paths, model: &std::path::Path, memory: Memory) -> PathBuf {
     let meta = std::fs::metadata(model).ok();
     let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
     let modified = meta
@@ -66,19 +101,43 @@ fn state_path(paths: &Paths, model: &std::path::Path) -> PathBuf {
         .unwrap_or(0);
     // FNV-1a over the path, size and mtime.
     let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in model.to_string_lossy().bytes().chain(size.to_le_bytes()).chain(modified.to_le_bytes()) {
+    let kind = [u8::from(memory == Memory::Q8)];
+    for byte in model.to_string_lossy().bytes().chain(size.to_le_bytes()).chain(modified.to_le_bytes()).chain(kind) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
     }
-    let name = format!("prefix-{hash:016x}.state");
+    let name = format!("prefix2-{hash:016x}.state");
     if let Ok(dir) = std::fs::read_dir(&paths.state_dir) {
         for entry in dir.flatten() {
             let other = entry.file_name().to_string_lossy().into_owned();
-            if other.starts_with("prefix-") && other != name {
+            // A file some process is still writing ends in `.tmp` and is left alone.
+            let state = other.ends_with(".state") && (other.starts_with("prefix-") || other.starts_with("prefix2-"));
+            if state && other != name {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
     }
     paths.state_dir.join(name)
+}
+
+/// True when some process saved the state of the prompt for this model less
+/// than `within` ago. The model file is in memory then, and the background
+/// service has nothing to add by running it again.
+pub fn primed_lately(paths: &Paths, within: std::time::Duration) -> bool {
+    let Ok(model) = model_path() else { return false };
+    let state = state_path(paths, &model, Memory::from_env());
+    std::fs::metadata(state)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|written| written.elapsed().ok())
+        .is_some_and(|age| age < within)
+}
+
+/// The size and time of the model file. A session compares it between
+/// requests to notice that a new model has taken the old one's place.
+pub fn stamp() -> Option<(PathBuf, u64, std::time::SystemTime)> {
+    let path = model_path().ok()?;
+    let meta = std::fs::metadata(&path).ok()?;
+    Some((path, meta.len(), meta.modified().ok()?))
 }
 
 /// Reads the model, and the saved prompt state beside it, so both are in
@@ -132,9 +191,11 @@ mod ffi {
     }
 
     extern "C" {
-        pub fn mk_load(path: *const c_char, n_ctx: i32, n_threads: i32, err: *mut c_char, err_cap: usize) -> *mut Raw;
+        pub fn mk_load(path: *const c_char, n_ctx: i32, n_threads: i32, kv_q8: i32, err: *mut c_char, err_cap: usize) -> *mut Raw;
         pub fn mk_free(model: *mut Raw);
         pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
+        pub fn mk_meta_u32(model: *mut Raw, key: *const c_char, fallback: i32) -> i32;
+        pub fn mk_accepts(model: *mut Raw, grammar: *const c_char, text: *const c_char) -> i32;
         #[allow(clippy::too_many_arguments)]
         pub fn mk_generate(
             model: *mut Raw,
@@ -158,6 +219,10 @@ pub struct Model {
     raw: *mut ffi::Raw,
     state: Option<PathBuf>,
     style: crate::prompt::Style,
+    /// The reply form and the prompt this model was trained with. Both are
+    /// 1 for every model through 0.3.2, whose files do not say.
+    wire: u32,
+    prompt: u32,
 }
 
 #[cfg(feature = "llama")]
@@ -165,13 +230,15 @@ impl Model {
     /// Loads the model. With `paths`, the evaluated prefix is kept on disk.
     pub fn open(paths: Option<&Paths>) -> Result<Self, String> {
         let path = model_path()?;
+        let memory = Memory::from_env();
         let state = paths.map(|p| {
             let _ = std::fs::create_dir_all(&p.state_dir);
-            state_path(p, &path)
+            state_path(p, &path, memory)
         });
         let c_path = cstring(&path.to_string_lossy())?;
         let mut err = [0u8; 256];
-        let raw = unsafe { ffi::mk_load(c_path.as_ptr(), CONTEXT_TOKENS, threads(), err.as_mut_ptr().cast(), err.len()) };
+        let q8 = i32::from(memory == Memory::Q8);
+        let raw = unsafe { ffi::mk_load(c_path.as_ptr(), CONTEXT_TOKENS, threads(), q8, err.as_mut_ptr().cast(), err.len()) };
         if raw.is_null() {
             return Err(format!("{}: {}", message(&err), path.display()));
         }
@@ -180,23 +247,45 @@ impl Model {
             unsafe { ffi::mk_free(raw) };
             return Err(format!("this is not a model Makase can talk to: {}", path.display()));
         };
-        Ok(Model { raw, state, style })
+        let meta = |key: &str| cstring(key).map_or(1, |key| unsafe { ffi::mk_meta_u32(raw, key.as_ptr(), 1) }) as u32;
+        let (wire, prompt) = (meta("makase.wire_version"), meta("makase.prompt_version"));
+        if !crate::wire::VERSIONS.contains(&wire) || !crate::prompt::VERSIONS.contains(&prompt) {
+            unsafe { ffi::mk_free(raw) };
+            return Err(format!("this model was made for a newer Makase. Update Makase to use it: {}", path.display()));
+        }
+        Ok(Model { raw, state, style, wire, prompt })
+    }
+
+    /// The reply form this model writes. See `wire::parse_as`.
+    pub fn wire_version(&self) -> u32 {
+        self.wire
+    }
+
+    /// Whether `grammar` lets this model write exactly `text`. Nothing is
+    /// run. The text is split into the model's tokens and checked.
+    pub fn accepts(&self, grammar: &str, text: &str) -> Result<bool, String> {
+        let (grammar, text) = (cstring(grammar)?, cstring(text)?);
+        match unsafe { ffi::mk_accepts(self.raw, grammar.as_ptr(), text.as_ptr()) } {
+            1 => Ok(true),
+            0 => Ok(false),
+            _ => Err("the grammar did not parse".into()),
+        }
     }
 
     /// The model's raw reply to one request, and how long it took.
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
-        self.generate(lists, grammar, request, REPLY_TOKENS)
+        self.generate(lists, grammar, request, if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
     }
 
     /// Reads the fixed part of the prompt and saves its state, so the first
     /// real request does not pay for it. Running the model once also pulls
     /// the whole model file into memory.
-    pub fn prime(&self, lists: &Lists) -> Result<(), String> {
-        self.generate(lists, "", "hello", 0).map(|_| ())
+    pub fn prime(&self, lists: &Lists) -> Result<Timing, String> {
+        self.generate(lists, "", "", 0).map(|(_, timing)| timing)
     }
 
     fn generate(&self, lists: &Lists, grammar: &str, request: &str, reply_tokens: i32) -> Result<(String, Timing), String> {
-        let prefix = cstring(&crate::prompt::prefix(lists, self.style))?;
+        let prefix = cstring(&crate::prompt::prefix(self.prompt, lists, self.style))?;
         let request = cstring(request)?;
         let suffix = cstring(self.style.suffix())?;
         let grammar = cstring(grammar)?;
@@ -259,7 +348,15 @@ impl Model {
         Err("this build of makase has no model in it".into())
     }
 
-    pub fn prime(&self, _lists: &Lists) -> Result<(), String> {
+    pub fn prime(&self, _lists: &Lists) -> Result<Timing, String> {
+        Err("this build of makase has no model in it".into())
+    }
+
+    pub fn wire_version(&self) -> u32 {
+        1
+    }
+
+    pub fn accepts(&self, _grammar: &str, _text: &str) -> Result<bool, String> {
         Err("this build of makase has no model in it".into())
     }
 }
@@ -275,15 +372,44 @@ mod tests {
         std::fs::create_dir_all(&paths.state_dir).unwrap();
         let model = paths.state_dir.join("m.gguf");
         std::fs::write(&model, b"one").unwrap();
-        let first = state_path(&paths, &model);
+        let first = state_path(&paths, &model, Memory::Q8);
         std::fs::write(&first, b"state").unwrap();
-        assert_eq!(state_path(&paths, &model), first);
+        assert_eq!(state_path(&paths, &model, Memory::Q8), first);
         assert!(first.exists());
 
         std::fs::write(&model, b"a longer file").unwrap();
-        let second = state_path(&paths, &model);
+        let second = state_path(&paths, &model, Memory::Q8);
         assert_ne!(first, second);
         assert!(!first.exists(), "the stale state should be gone");
+    }
+
+    #[test]
+    fn the_state_file_is_named_for_the_small_context() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.state_dir).unwrap();
+        let model = paths.state_dir.join("m.gguf");
+        std::fs::write(&model, b"one").unwrap();
+        // What 0.3.2 and earlier left behind, and a write still under way.
+        let old = paths.state_dir.join("prefix-0123456789abcdef.state");
+        let writing = paths.state_dir.join("prefix2-0123456789abcdef.state.77.tmp");
+        let other = paths.state_dir.join("lists.json");
+        for file in [&old, &writing, &other] {
+            std::fs::write(file, b"x").unwrap();
+        }
+        let state = state_path(&paths, &model, Memory::Q8);
+        let name = state.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("prefix2-") && name.ends_with(".state"), "{name}");
+        assert!(!old.exists(), "a state for the 4,096-token context must not be loaded");
+        assert!(writing.exists() && other.exists());
+    }
+
+    #[test]
+    fn each_kind_of_memory_has_its_own_state_file() {
+        let paths = temp_paths();
+        std::fs::create_dir_all(&paths.state_dir).unwrap();
+        let model = paths.state_dir.join("m.gguf");
+        std::fs::write(&model, b"one").unwrap();
+        assert_ne!(state_path(&paths, &model, Memory::Q8), state_path(&paths, &model, Memory::F16));
     }
 
     #[test]

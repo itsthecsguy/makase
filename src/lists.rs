@@ -9,8 +9,10 @@
 //! the kept answers while the mark still fits and asks Omarchy again when it
 //! does not.
 //!
-//! Only planning reads the kept lists. `makase apply` asks Omarchy for its
-//! command list every time, so nothing runs on the word of an old copy.
+//! `makase apply` reads the kept command list the same way. The mark covers
+//! every script that list is read from, so a command that has gone or
+//! changed since the plan was shown makes apply ask Omarchy again. The
+//! planner's own checks run on every apply whichever list it gets.
 
 use crate::catalog::Catalog;
 use crate::grammar::Lists;
@@ -52,7 +54,7 @@ impl Sources {
 
     /// Changes whenever a file the lists come from is added, removed or
     /// rewritten. `None` when there is no telling, and then Omarchy is asked.
-    fn mark(&self) -> Option<String> {
+    pub fn mark(&self) -> Option<String> {
         let bin = self.bin.as_deref()?;
         let mut seen = Vec::new();
         // Every script the command list is read from, and `omarchy` itself.
@@ -145,10 +147,24 @@ fn finish(kept: Kept, was_kept: bool) -> Result<Read, String> {
     })
 }
 
-/// The lists for planning a request: the kept ones if the files they came
-/// from are as they were, and Omarchy's own answer otherwise.
+/// The names kept from the last time Omarchy was asked, whether or not the
+/// files they came from have changed since.
+pub fn last(paths: &Paths) -> Option<Lists> {
+    let kept = std::fs::read_to_string(kept_path(paths)).ok().and_then(|text| serde_json::from_str::<Kept>(&text).ok())?;
+    Some(crate::prompt::clean(&Lists {
+        themes: kept.themes,
+        fonts: kept.fonts,
+    }))
+}
+
+/// The lists for a request: the kept ones if the files they came from are as
+/// they were, and Omarchy's own answer otherwise.
 pub fn read(sys: &dyn System, paths: &Paths, sources: &Sources) -> Result<Read, String> {
-    let mark = sources.mark();
+    read_at(sys, paths, sources.mark())
+}
+
+/// The same, for a caller that has taken the mark already.
+pub fn read_at(sys: &dyn System, paths: &Paths, mark: Option<String>) -> Result<Read, String> {
     let kept = std::fs::read_to_string(kept_path(paths)).ok().and_then(|text| serde_json::from_str::<Kept>(&text).ok());
     if let (Some(mark), Some(kept)) = (&mark, kept) {
         if kept.mark == *mark {

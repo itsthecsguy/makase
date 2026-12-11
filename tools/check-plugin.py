@@ -63,7 +63,8 @@ for key in sorted(set(strings) - used):
     problems.append(f"i18n/en.json: `{key}` is never used")
 
 setup = (root / "src/setup.rs").read_text()
-for event in re.findall(r'"event": "([a-z]+)"', setup + (root / "src/main.rs").read_text() + (root / "src/talk.rs").read_text()):
+emitters = setup + "".join((root / "src" / name).read_text() for name in ["main.rs", "session.rs", "talk.rs"])
+for event in re.findall(r'"event": "([a-z]+)"', emitters):
     if event in {"cli", "key", "removed"}:
         continue  # The text box has nothing to show for these.
     if f'event.event === "{event}"' not in (plugin / "ui/Makase.qml").read_text():
@@ -123,6 +124,71 @@ with tempfile.TemporaryDirectory() as out:
             ran = subprocess.run([link], capture_output=True, text=True)
             if ran.returncode != 126 or here not in ran.stderr:
                 problems.append(f"bin/makase without a {here} binary exited {ran.returncode} with {ran.stderr!r}, not 126 and a message naming {here}")
+
+# The text box talks to `makase session` in three places, and each has to
+# match what src/session.rs reads and writes.
+qml = (plugin / "ui/Makase.qml").read_text()
+session = (root / "src/session.rs").read_text()
+for op in re.findall(r'op: "([a-z]+)"', qml):
+    if f'Some("{op}")' not in session:
+        problems.append(f"Makase.qml sends the op `{op}`, which src/session.rs does not read")
+for needed, why in [
+    ('command: [root.binary, "session"]', "the text box must start `makase session`"),
+    ("event.seq !== root.requestSeq", "the text box must drop an answer to an older request"),
+    ('root.run(["apply", root.planId]', "apply must stay a process of its own"),
+    ('root.run(["undo"]', "undo must stay a process of its own"),
+]:
+    if needed not in qml:
+        problems.append(f"Makase.qml: {why}")
+if re.search(r'\[root\.binary[^\]]*\b(text|say|pending)\b', qml):
+    problems.append("Makase.qml: a request must go to standard input, never into a command line")
+
+# The preview asks for a plan while the request is being typed. It may only
+# plan: apply and undo start from Enter, in `submit`, and nowhere else.
+timer = re.search(r"Timer \{\s*id: previewTimer(.*?)\n  \}\n", qml, re.S)
+if not timer:
+    problems.append("Makase.qml: no previewTimer")
+else:
+    body = timer.group(1)
+    for needed, why in [
+        ("interval: 150", "the preview waits 150 ms after the last key"),
+        ("!root.livePreview", "the preview must be off when livePreview is false"),
+        ("text.length < 3", "the preview must not ask about one or two characters"),
+        ("root.isUndo(text)", "the preview must never be asked to undo"),
+        ("root.askSession(text, true)", "the preview must go to the session, marked as a preview"),
+    ]:
+        if needed not in body:
+            problems.append(f"Makase.qml: {why}")
+    if "root.run(" in body or "proc." in body.replace("sessionProc.", ""):
+        problems.append("Makase.qml: the preview must not start a process")
+if "property bool livePreview: true" not in qml:
+    problems.append("Makase.qml: no livePreview property to turn the preview off with")
+for name in ("apply", "undo"):
+    starts = [m.start() for m in re.finditer(r'root\.run\(\["%s"' % name, qml)]
+    inside = re.search(r"\n  function submit\(\) \{.*?\n  \}\n", qml, re.S)
+    if len(starts) != 1 or not inside or not inside.start() < starts[0] < inside.end():
+        problems.append(f"Makase.qml: `{name}` must start in one place, from Enter in submit()")
+if "if (root.previewing) {" not in qml or "root.previewShownAt = Date.now()" not in qml:
+    problems.append("Makase.qml: a preview's answer must be told apart from a request's")
+# Enter is the only way into `submit`, and `submit` holds the three rules that
+# keep a previewed plan from being applied unseen or for other words.
+if qml.count("root.submit()") != 1 or "onAccepted: root.submit()" not in qml:
+    problems.append("Makase.qml: submit() must be called from Enter and from nowhere else")
+submit = re.search(r"\n  function submit\(\) \{(.*?)\n  \}\n", qml, re.S)
+for needed, why in [
+    ('root.previewForText !== "" && root.previewForText !== text', "a previewed plan for other words than the box holds must be dropped on Enter"),
+    ("const unread = root.risky || Date.now() - root.previewShownAt < 400", "a previewed plan that is risky or just appeared must take a second Enter"),
+    ("if (unread) return", "a previewed plan that is risky or just appeared must take a second Enter"),
+]:
+    if not submit or needed not in submit.group(1):
+        problems.append(f"Makase.qml: {why}")
+answer = re.search(r"\n    if \(root\.previewing\) \{(.*?)\n    \}\n    root\.handle\(line\)", qml, re.S)
+if not answer or "root.previewForText !== input.text.trim()" not in answer.group(1) or "submit" in answer.group(1) or "root.run(" in answer.group(1):
+    problems.append("Makase.qml: a preview's answer is shown only for the words in the box, and applies nothing")
+edited = re.search(r"onTextEdited: \{(.*?)\n          \}", qml, re.S)
+for needed in ("root.cancelWait()", "root.forgetPreview()", "root.reset()"):
+    if not edited or needed not in edited.group(1):
+        problems.append(f"Makase.qml: editing the text must call {needed}, so a plan for the old text cannot be applied")
 
 for line in problems:
     print("FAIL", line)

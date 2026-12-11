@@ -3,8 +3,16 @@
 
 use crate::grammar::Lists;
 
-#[cfg_attr(not(feature = "llama"), allow(dead_code))]
 const SYSTEM: &str = "You are Makase, the command box of an Omarchy desktop. Reply with one JSON action.";
+/// The system line of prompt version 2. A model trained for the compact
+/// reply form needs no instructions, and every token here is read again
+/// whenever the lists change.
+const SYSTEM_V2: &str = "Makase.";
+
+/// The versions of the prompt this binary writes. A model names the one it
+/// was trained with in its file, under `makase.prompt_version`.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+pub const VERSIONS: std::ops::RangeInclusive<u32> = 1..=2;
 
 /// How a model family marks the turns of a conversation. A model runs with
 /// the markers it was trained with, and `Model::open` reads which those are
@@ -77,9 +85,10 @@ pub fn clean(lists: &Lists) -> Lists {
 
 /// The part of the prompt that is the same for every request on this machine.
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
-pub fn prefix(lists: &Lists, style: Style) -> String {
+pub fn prefix(version: u32, lists: &Lists, style: Style) -> String {
     let (open, user) = style.turns();
-    format!("{open}{SYSTEM}\nThemes: {}\nFonts: {}{user}", lists.themes.join(", "), lists.fonts.join(", "))
+    let system = if version == 2 { SYSTEM_V2 } else { SYSTEM };
+    format!("{open}{system}\nThemes: {}\nFonts: {}{user}", lists.themes.join(", "), lists.fonts.join(", "))
 }
 
 /// One line, no control characters, bounded length.
@@ -99,7 +108,7 @@ mod tests {
             fonts: vec!["Hack Nerd Font".into()],
         };
         assert_eq!(
-            prefix(&lists, Style::ChatmlThink),
+            prefix(1, &lists, Style::ChatmlThink),
             "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\n\
              Themes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n"
         );
@@ -110,6 +119,8 @@ mod tests {
     fn matches_the_shared_fixture() {
         #[derive(serde::Deserialize)]
         struct Case {
+            #[serde(default = "one")]
+            prompt: u32,
             style: String,
             themes: Vec<String>,
             fonts: Vec<String>,
@@ -118,7 +129,13 @@ mod tests {
             request: String,
             suffix: String,
         }
+        fn one() -> u32 {
+            1
+        }
         let cases: Vec<Case> = serde_json::from_str(include_str!("../tests/fixtures/prompt.json")).unwrap();
+        for version in VERSIONS {
+            assert!(cases.iter().any(|case| case.prompt == version), "the fixture has no case for prompt version {version}");
+        }
         let mut seen = Vec::new();
         for case in cases {
             let style = match case.style.as_str() {
@@ -131,7 +148,7 @@ mod tests {
                 themes: case.themes,
                 fonts: case.fonts,
             };
-            assert_eq!(prefix(&lists, style), case.prefix);
+            assert_eq!(prefix(case.prompt, &lists, style), case.prefix);
             assert_eq!(request(&case.raw_request), case.request);
             assert_eq!(style.suffix(), case.suffix);
             seen.push(style);

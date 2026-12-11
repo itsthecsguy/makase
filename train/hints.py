@@ -120,6 +120,24 @@ def _argv_ok(argv, ids, urls, request):
     return True
 
 
+def _words(request):
+    words = []
+    for token in request.split()[:MAX_WORDS]:
+        word = lower(token.strip(EDGE))
+        words.append(word[:-2] if word.endswith("'s") else word)
+    return words
+
+
+def says_terminal(request):
+    """True when the request has a word for a terminal in it, as `Hints::says_terminal` has it."""
+    words = _words(request)
+    if any(word in ("command-line", "commandline") for word in words):
+        return True
+    if any(a == "command" and b == "line" for a, b in zip(words, words[1:])):
+        return True
+    return any(word.endswith("cli") or any(mark in word for mark in ("termin", "tui", "console", "shell")) for word in words)
+
+
 def reachable(request, answer):
     """False when the binary's grammar would not allow this answer for this request."""
     ids, urls = hints(request)
@@ -146,8 +164,11 @@ def reachable(request, answer):
 if __name__ == "__main__":
     fixture = json.loads((Path(__file__).resolve().parent.parent / "tests/fixtures/hints.json").read_text())
     assert fixture["aliases"] == ALIASES
+    import spec
+    assert fixture["tuis"] == [cmd for _, cmd in spec.TUIS] + spec.MORE_TUIS, "tests/fixtures/hints.json and src/hints.rs list other terminal programs"
     for case in fixture["cases"]:
         ids, urls = hints(case["request"])
+        assert says_terminal(case["request"]) == case.get("terminal", False), case["request"]
         assert ids == case["ids"], (case["request"], ids)
         assert urls == case["urls"], (case["request"], urls)
         assert media(case["request"]) == case["media"], (case["request"], media(case["request"]))

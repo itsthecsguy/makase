@@ -23,6 +23,10 @@ model_b="$(realpath "${3:?model b}")" model_c="$(realpath "${4:?model c}")"
 # A target directory of its own. These builds carry file:// addresses, and
 # one of them must never be left where a real build is expected.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/rehearsal"
+# The source is copied to a new directory on every run and the target
+# directory is not. cmake refuses a build directory made from another source
+# path, so llama.cpp is always built from this checkout's own copy.
+export MAKASE_LLAMA_SRC="${MAKASE_LLAMA_SRC:-$PWD/vendor/llama.cpp}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
@@ -34,7 +38,7 @@ check() { # <what> <command...>
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 mkdir -p "$work/src" "$work/fakebin"
-tar -cf - --exclude ./target --exclude ./.git --exclude ./dist --exclude ./media --exclude ./hf --exclude ./train . | tar -xf - -C "$work/src"
+tar -cf - --exclude ./target --exclude ./.git --exclude ./dist --exclude ./media --exclude ./hf --exclude ./train --exclude ./vendor . | tar -xf - -C "$work/src"
 build() { # <name> <model> [earlier-model]
   local bytes
   bytes="$(stat -c %s "$2")"
@@ -129,7 +133,8 @@ echo "What the background service leaves ready for the first request"
 timing() { { MAKASE_TIMING=1 "$makase" ask "move the bar to the bottom" > /dev/null; } 2>&1; }
 check "the lists from Omarchy are kept" test -s "$state/lists.json"
 check "and closed to others" test "$(mode "$state/lists.json")" = 600
-check "the fixed part of the prompt is saved" compgen -G "$state/prefix-*.state"
+check "the fixed part of the prompt is saved" compgen -G "$state/prefix2-*.state"
+check "the state an earlier release saved for its larger context is gone" bash -c "! compgen -G '$state/prefix-*.state' > /dev/null"
 first="$(timing)"
 check "the first request reads the kept lists" grep -q "lists .*(kept)" <<< "$first"
 check "and none of the fixed prompt again" bash -c "grep -q 'cached)' <<< '$first' && ! grep -q '(0 cached)' <<< '$first'"
@@ -140,7 +145,12 @@ before="$(asked_omarchy)"
 id="$(ask | plan_id)"
 check "a request does not ask Omarchy for its commands" test "$(asked_omarchy)" = "$before"
 "$makase" apply "$id" > /dev/null
-check "apply asks Omarchy itself, every time" test "$(asked_omarchy)" = "$((before + 1))"
+check "apply reads the kept list while no script has changed" test "$(asked_omarchy)" = "$before"
+"$makase" undo > /dev/null
+id="$(ask | plan_id)"
+printf '#!/usr/bin/env bash\n' > "$work/fakebin/omarchy-other-thing"
+chmod +x "$work/fakebin/omarchy-other-thing"
+check "apply asks Omarchy itself once a script has" bash -c "'$makase' apply '$id' | grep -q '\"event\":\"applied\"' && test \"\$(grep -c '^commands --all --json' '$work/calls')\" = '$((before + 1))'"
 "$makase" undo > /dev/null
 before="$(asked_omarchy)"
 printf '#!/usr/bin/env bash\n' > "$work/fakebin/omarchy-new-thing"
@@ -149,9 +159,57 @@ check "a new script beside omarchy makes the next request ask" grep -q "lists .*
 check "and the one after reads what that kept" grep -q "lists .*(kept)" <<< "$(timing)"
 check "Omarchy was asked once for it" test "$(asked_omarchy)" = "$((before + 1))"
 rm -f "$state/lists.json"
-check "the text box warms up as it opens" "$makase" warm
+check "the text box of an earlier release can still warm up" "$makase" warm
 check "which brings the lists back" test -s "$state/lists.json"
 check "and leaves nothing half-written" bash -c "! compgen -G '$state/*.part' > /dev/null"
+
+echo "The session the text box keeps while it is open"
+line() { printf '{"op":"ask","seq":%s,"text":"%s"}\n' "$1" "$2"; }
+session() { MAKASE_TIMING=1 "$makase" session --idle-secs 20 2> "$work/session.err"; }
+replies="$({ line 1 "make the window borders 4 pixels wide"; line 2 "turn on night light"; line 3 "move the bar to the bottom"; echo '{"op":"quit"}'; } | session)"
+check "every request gets one answer" test "$(wc -l <<< "$replies")" = 3
+check "each a plan" test "$(grep -c '"event":"proposal"' <<< "$replies")" = 3
+check "in order, with the number it came with" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^1 2 3 $'"
+check "the fixed part of the prompt is read once for all of them" bash -c "test \"\$(grep -c 'cached)' '$work/session.err')\" = 3 && ! grep -q '(0 cached)' '$work/session.err'"
+check "and Omarchy is not asked again" test "$(grep -c 'lists .*(kept)' "$work/session.err")" = 3
+id="$(tail -n 1 <<< "$replies" | plan_id)"
+check "the last plan is the one that can be applied" bash -c "'$makase' apply '$id' | grep -q '\"event\":\"applied\"'"
+cp "$HOME/.config/hypr/bindings.lua" "$work/bindings.session"
+cp "$state/journal.jsonl" "$work/journal.session"
+replies="$({ line 4 "undo that"; line 5 "undo"; echo 'not json'; line 6 "turn on night light"; } | session)"
+check "undo sent to a session is refused" test "$(grep -c '"event":"error"' <<< "$replies")" = 3
+check "and undoes nothing" cmp -s "$state/journal.jsonl" "$work/journal.session"
+check "the session carries on after it, and ends with its input" grep -q '"event":"proposal".*"seq":6' <<< "$replies"
+check "a session that hears nothing leaves on its own" timeout 10 "$makase" session --idle-secs 1 < <(sleep 30)
+hidden() { # the session's command line, read while a request is in it
+  local seen
+  { line 7 "turn on night light"; sleep 2; } | "$makase" session > /dev/null 2>&1 &
+  sleep 1
+  seen="$(pgrep -af "$makase session")"
+  wait
+  [ -n "$seen" ] && ! grep -q "night light" <<< "$seen"
+}
+check "a request is not in the session's command line" hidden
+"$makase" undo > /dev/null
+
+echo "A theme by its name, which needs no model"
+named() { { MAKASE_TIMING=1 "$makase" ask "$1" > "$work/named.out"; } 2> "$work/named.err"; }
+unread() { grep -q '^prompt 0 tokens' "$work/named.err"; }
+named "tokyo night"
+check "is planned" grep -q '"event":"proposal"' "$work/named.out"
+check "as that theme" grep -qi 'tokyo night' "$work/named.out"
+check "and the model is not asked" unread
+named "tokio night theme"
+check "a name one slip away is the same theme" bash -c "grep -qi 'tokyo night' '$work/named.out' && grep -q '^prompt 0 tokens' '$work/named.err'"
+named "tokyo light"
+check "a name that is another word goes to the model" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
+named "what is the tokyo night theme?"
+check "so does a question" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
+MAKASE_FAST=off named "tokyo night"
+check "and so does everything with MAKASE_FAST=off" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
+replies="$({ line 8 "tokyo night"; line 9 "turn on night light"; echo '{"op":"quit"}'; } | session)"
+check "a session answers it in its place" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^8 9 $'"
+check "without the model, and the next request with it" bash -c "test \"\$(grep -c '^prompt 0 tokens' '$work/session.err')\" = 1 && test \"\$(grep -c '^prompt ' '$work/session.err')\" = 2"
 
 echo "What the update cleaned up"
 check "the undo history holds no request" bash -c "! grep -q '\"request\"' '$state/journal.jsonl'"
@@ -186,6 +244,7 @@ check "requests are answered" answers
 echo "A file that is no model Makase shipped"
 head -c "$(stat -c %s "$model_c")" /dev/zero > "$model"
 check "is not loaded: a request asks for the model" wants_model
+check "so does a session, which then leaves" bash -c "printf '' | '$makase' session | grep -q '\"event\":\"setup\"'"
 check "the text box fetches it" "$makase" setup --model-only --json
 check "the model on disk is the right one" is_model "$model_c"
 

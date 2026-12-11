@@ -19,9 +19,13 @@ use std::time::Duration;
 
 /// The model this build was tested with. The address names one revision of
 /// the Hugging Face repository, so the file behind it can never change.
-pub const MODEL_URL: &str = "https://huggingface.co/thecsguy/makase-GGUF/resolve/84b213c1e7dff0cb580ebb7b77a72cdf052c7d26/makase-135M-Q4_K_M.gguf";
-pub const MODEL_SHA256: &str = "45c8c21463e70137ce0cf79ad31585a68d5dea2c51dd0e4066b8795076492e85";
-pub const MODEL_BYTES: u64 = 105_453_568;
+///
+/// The models through 0.3.2 are in `thecsguy/makase-GGUF`. This one writes
+/// the compact reply form, which no binary before 0.4 reads, so it has a
+/// repository of its own.
+pub const MODEL_URL: &str = "https://huggingface.co/thecsguy/makase-v2-GGUF/resolve/09ee17e06693714a14b009e720c9e36e29cd42aa/makase-135M-v2-Q4_0.gguf";
+pub const MODEL_SHA256: &str = "8a016e38e3e92106d9108edef2bfac79cc452ea06e95d5b72276d360b71cd58e";
+pub const MODEL_BYTES: u64 = 63_827_648;
 pub const DEFAULT_KEY: &str = "SUPER + CTRL + M";
 /// How long one run of the download may take. A slower one is stopped and
 /// continues from where it was on the next run.
@@ -42,6 +46,8 @@ const EARLIER_MODELS: &[(&str, u64)] = &[
     ("969c7a77507c0c079a395dcaa907acb5779f1a0824eb48bc2e142d280584ec34", 343_133_696),
     // 0.3.0: LFM2.5-230M-Base.
     ("ba81007a3fe8826b6f18bfae7106d910184f781561f8557f6c34909d437ba470", 153_405_632),
+    // 0.3.1 and 0.3.2: SmolLM2-135M with all 49,152 tokens, writing JSON.
+    ("45c8c21463e70137ce0cf79ad31585a68d5dea2c51dd0e4066b8795076492e85", 105_453_568),
 ];
 
 /// What the user's data directory holds.

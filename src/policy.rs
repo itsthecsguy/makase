@@ -432,6 +432,13 @@ pub fn export() -> serde_json::Value {
         "layouts": settings["layouts"],
         "questions": crate::talk::QUESTIONS,
         "reasons": crate::talk::REASONS,
+        // What the compact reply form needs on top of the tables above. It
+        // names an entry of `rules`, `routes`, `settings`, `do`, `questions`
+        // and `reasons` by its place in the list, counted from 0.
+        "launcher_labels": crate::bind::LAUNCHER_LABELS,
+        "menu_labels": crate::bind::MENU_LABELS,
+        "panel_labels": crate::bind::PANEL_LABELS,
+        "webapps": crate::bind::WEBAPP_ALIASES.iter().map(|(slug, label, link)| json!([slug, label, link])).collect::<Vec<_>>(),
     })
 }
 

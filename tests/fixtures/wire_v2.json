@@ -1,0 +1,1687 @@
+{
+  "about": "Pins wire version 2, the compact reply form, for src/wire.rs and train/wire.py. A model writes a question or a reason as its number, so `tables.questions` and `tables.reasons` hold the order those two tables had when the first model was trained on this form: an entry may be added at the end and never moved or removed without a new wire version. The other tables go by name. They list every name a trained model may write, and none of those may be renamed or removed. `reads` holds lines a model may write that the code never writes itself. They must still read as the action beside them.",
+  "tables": {
+    "rules": [
+      "theme set",
+      "theme bg next",
+      "theme bg set",
+      "theme bg intro",
+      "theme install",
+      "theme remove",
+      "font set",
+      "display text size",
+      "font cjk",
+      "bar position",
+      "bar background",
+      "toggle bar",
+      "dock position",
+      "dock autohide",
+      "dock pin",
+      "dock unpin",
+      "bar reset",
+      "shell shell toggle",
+      "menu summon",
+      "launch about",
+      "hyprland corners",
+      "hyprland window transparency",
+      "hyprland window gaps toggle",
+      "hyprland workspace layout default",
+      "hyprland workspace layout toggle",
+      "hyprland window single square aspect toggle",
+      "hyprland window close all",
+      "hyprland monitor scaling",
+      "hyprland monitor internal",
+      "hyprland monitor internal mirror",
+      "toggle animations",
+      "toggle fullscreen desktop",
+      "toggle nightlight",
+      "brightness display",
+      "brightness keyboard",
+      "audio output volume",
+      "audio input mute",
+      "audio output switch",
+      "bluetooth power",
+      "toggle touchpad",
+      "toggle touchscreen",
+      "network band",
+      "dns",
+      "powerprofiles set",
+      "capture screenshot",
+      "toggle idle",
+      "toggle notification silencing",
+      "toggle screensaver",
+      "toggle suspend",
+      "reminder",
+      "reminder show",
+      "reminder clear",
+      "default browser",
+      "default terminal",
+      "default editor",
+      "system lock",
+      "system",
+      "launch screensaver",
+      "restart wifi",
+      "restart bluetooth",
+      "restart audio",
+      "restart shell"
+    ],
+    "routes": [
+      "system.suspend",
+      "system.hibernate",
+      "learn.keybindings",
+      "learn.omarchy",
+      "appearance.theme",
+      "appearance.background",
+      "appearance.font",
+      "appearance.top-bar.indicators.battery-percentage-on",
+      "appearance.top-bar.indicators.battery-percentage-off",
+      "appearance.branding.about.text",
+      "appearance.branding.about.image",
+      "appearance.branding.about.default",
+      "appearance.branding.screensaver.text",
+      "appearance.branding.screensaver.image",
+      "appearance.branding.screensaver.default",
+      "appearance.unlock",
+      "trigger.capture.screenrecord.stop",
+      "trigger.capture.screenrecord",
+      "trigger.capture.text",
+      "trigger.capture.qr",
+      "trigger.capture.color",
+      "trigger.capture.screenrecord.no-audio",
+      "trigger.capture.screenrecord.desktop-audio",
+      "trigger.capture.screenrecord.microphone",
+      "trigger.capture.screenrecord.webcam",
+      "trigger.transcode",
+      "trigger.share.clipboard",
+      "trigger.share.file",
+      "trigger.share.folder",
+      "trigger.share.receive",
+      "trigger.tests.network-speedtest",
+      "trigger.tests.disk-speedtest",
+      "setup.monitors",
+      "setup.keybindings",
+      "setup.input",
+      "setup.typing.keyboard",
+      "setup.typing.input",
+      "setup.language",
+      "setup.network.dns.custom",
+      "setup.network.qr",
+      "setup.plugin.enable",
+      "setup.plugin.disable",
+      "setup.plugin.add",
+      "setup.plugin.clone",
+      "setup.plugin.remove",
+      "setup.security.fingerprint",
+      "setup.security.fido2",
+      "setup.security.sshd",
+      "setup.security.ssh-agent",
+      "setup.security.sudoless-docker",
+      "setup.config.git",
+      "setup.config.hyprland",
+      "setup.config.hyprsunset",
+      "setup.config.xcompose",
+      "setup.direct-boot",
+      "install.package",
+      "install.style.theme",
+      "install.style.background",
+      "install.style.font.cascadia",
+      "install.style.font.meslo",
+      "install.style.font.fira",
+      "install.style.font.victor",
+      "install.style.font.bitstream",
+      "install.style.font.iosevka",
+      "install.webapp",
+      "install.tui",
+      "install.windows",
+      "install.aur",
+      "install.preinstalls",
+      "install.browser.chrome",
+      "install.browser.edge",
+      "install.browser.brave",
+      "install.browser.brave-origin",
+      "install.browser.firefox",
+      "install.browser.zen",
+      "install.service.1password",
+      "install.service.bitwarden",
+      "install.service.chromium-account",
+      "install.service.dropbox",
+      "install.service.microsoft",
+      "install.service.nordvpn",
+      "install.service.notion",
+      "install.service.once",
+      "install.service.signal",
+      "install.service.slack",
+      "install.service.spotify",
+      "install.service.tailscale",
+      "install.editor.vscode",
+      "install.editor.cursor",
+      "install.editor.zed",
+      "install.editor.sublime",
+      "install.editor.helix",
+      "install.editor.vim",
+      "install.editor.emacs",
+      "install.terminal.alacritty",
+      "install.terminal.foot",
+      "install.terminal.ghostty",
+      "install.terminal.kitty",
+      "install.ai.amp",
+      "install.ai.chatgpt",
+      "install.ai.claude",
+      "install.ai.grok-bot",
+      "install.ai.hermes",
+      "install.ai.lm-studio",
+      "install.ai.ollama",
+      "install.ai.openclaw",
+      "install.ai.perplexity",
+      "install.ai.t3-code",
+      "install.gaming.steam",
+      "install.gaming.retroarch",
+      "install.gaming.minecraft",
+      "install.gaming.geforce-now",
+      "install.gaming.xbox-cloud",
+      "install.gaming.xbox-controllers",
+      "install.gaming.battlenet",
+      "install.gaming.lutris",
+      "install.gaming.heroic",
+      "install.gaming.retro-launcher",
+      "install.development.rails",
+      "install.development.docker-dbs",
+      "install.development.go",
+      "install.development.python",
+      "install.development.zig",
+      "install.development.rust",
+      "install.development.java",
+      "install.development.dotnet",
+      "install.development.ocaml",
+      "install.development.clojure",
+      "install.development.scala",
+      "install.development.javascript.node",
+      "install.development.javascript.bun",
+      "install.development.javascript.deno",
+      "install.development.php.php",
+      "install.development.php.laravel",
+      "install.development.php.symfony",
+      "install.development.elixir.elixir",
+      "install.development.elixir.phoenix",
+      "remove.package",
+      "remove.theme",
+      "remove.webapp",
+      "remove.tui",
+      "remove.windows",
+      "remove.preinstalls",
+      "remove.security.fingerprint",
+      "remove.security.fido2",
+      "remove.security.sshd",
+      "remove.security.sudoless-docker",
+      "remove.ai.hermes",
+      "remove.browser.chrome",
+      "remove.browser.edge",
+      "remove.browser.brave",
+      "remove.browser.brave-origin",
+      "remove.browser.firefox",
+      "remove.browser.zen",
+      "remove.service.1password",
+      "remove.service.dropbox",
+      "remove.service.tailscale",
+      "remove.service.microsoft",
+      "remove.service.ssh-agent",
+      "remove.ai.amp",
+      "remove.ai.chatgpt",
+      "remove.ai.claude",
+      "remove.dictation.superwhisper",
+      "remove.dictation.voxtype",
+      "remove.ai.grok-bot",
+      "remove.ai.lm-studio",
+      "remove.ai.ollama",
+      "remove.ai.openclaw",
+      "remove.ai.perplexity",
+      "remove.ai.t3-code",
+      "remove.gaming.steam",
+      "remove.gaming.retroarch",
+      "remove.gaming.minecraft",
+      "remove.gaming.geforce-now",
+      "remove.gaming.xbox-cloud",
+      "remove.gaming.xbox-controllers",
+      "remove.gaming.battlenet",
+      "remove.gaming.lutris",
+      "remove.gaming.heroic",
+      "remove.development.rails",
+      "remove.development.go",
+      "remove.development.python",
+      "remove.development.zig",
+      "remove.development.rust",
+      "remove.development.java",
+      "remove.development.dotnet",
+      "remove.development.ocaml",
+      "remove.development.clojure",
+      "remove.development.scala",
+      "remove.development.javascript.node",
+      "remove.development.javascript.bun",
+      "remove.development.javascript.deno",
+      "remove.development.php.php",
+      "remove.development.php.laravel",
+      "remove.development.php.symfony",
+      "remove.development.elixir.elixir",
+      "remove.development.elixir.phoenix",
+      "update.omarchy",
+      "update.kernel",
+      "update.themes",
+      "update.firmware",
+      "update.timezone",
+      "update.time",
+      "update.channel.stable",
+      "update.channel.rc",
+      "update.channel.edge",
+      "update.channel.dev",
+      "update.config.hyprland",
+      "update.config.hyprsunset",
+      "update.config.plymouth",
+      "update.config.tmux",
+      "update.config.shell",
+      "update.password.drive",
+      "update.password.user"
+    ],
+    "settings": [
+      "input.sensitivity",
+      "input.accel_profile",
+      "input.left_handed",
+      "input.natural_scroll",
+      "input.scroll_factor",
+      "input.follow_mouse",
+      "input.touchpad.natural_scroll",
+      "input.touchpad.scroll_factor",
+      "input.touchpad.tap_to_click",
+      "input.touchpad.tap_and_drag",
+      "input.touchpad.drag_lock",
+      "input.touchpad.disable_while_typing",
+      "input.touchpad.clickfinger_behavior",
+      "input.touchpad.middle_button_emulation",
+      "input.touchpad.drag_3fg",
+      "gesture.workspace_swipe",
+      "input.repeat_rate",
+      "input.repeat_delay",
+      "input.numlock_by_default",
+      "input.kb_layout",
+      "keyboard.caps_lock",
+      "keyboard.swap_alt_super",
+      "keyboard.swap_ctrl_alt",
+      "keyboard.compose",
+      "keyboard.layout_switch",
+      "general.gaps_in",
+      "general.gaps_out",
+      "general.border_size",
+      "general.col.active_border",
+      "general.col.inactive_border",
+      "general.resize_on_border",
+      "general.snap.enabled",
+      "general.allow_tearing",
+      "decoration.rounding",
+      "decoration.active_opacity",
+      "decoration.inactive_opacity",
+      "decoration.dim_inactive",
+      "decoration.dim_strength",
+      "decoration.blur.enabled",
+      "decoration.blur.size",
+      "decoration.blur.passes",
+      "decoration.shadow.enabled",
+      "decoration.shadow.range",
+      "scrolling.column_width",
+      "dwindle.force_split",
+      "dwindle.preserve_split",
+      "binds.workspace_back_and_forth",
+      "misc.focus_on_activate",
+      "misc.middle_click_paste",
+      "misc.vrr",
+      "xwayland.force_zero_scaling",
+      "cursor.inactive_timeout",
+      "cursor.hide_on_key_press",
+      "cursor.no_warps",
+      "cursor.zoom_factor",
+      "idle.lock",
+      "idle.screensaver",
+      "clock.hours",
+      "clock.seconds",
+      "clock.style",
+      "audio.volume"
+    ],
+    "do": [
+      "close-window",
+      "close-all-windows",
+      "fullscreen",
+      "maximize",
+      "toggle-floating",
+      "toggle-split",
+      "pop-window",
+      "minimize",
+      "focus-left",
+      "focus-right",
+      "focus-up",
+      "focus-down",
+      "swap-left",
+      "swap-right",
+      "swap-up",
+      "swap-down",
+      "wider",
+      "narrower",
+      "taller",
+      "shorter",
+      "next-window",
+      "previous-window",
+      "next-workspace",
+      "previous-workspace",
+      "last-workspace",
+      "next-monitor",
+      "previous-monitor",
+      "window-to-left-monitor",
+      "window-to-right-monitor",
+      "scratchpad",
+      "window-to-scratchpad",
+      "toggle-group",
+      "cycle-layout",
+      "color-picker",
+      "show-keybindings",
+      "play-pause",
+      "next-track",
+      "previous-track",
+      "workspace-1",
+      "window-to-workspace-1",
+      "workspace-2",
+      "window-to-workspace-2",
+      "workspace-3",
+      "window-to-workspace-3",
+      "workspace-4",
+      "window-to-workspace-4",
+      "workspace-5",
+      "window-to-workspace-5",
+      "workspace-6",
+      "window-to-workspace-6",
+      "workspace-7",
+      "window-to-workspace-7",
+      "workspace-8",
+      "window-to-workspace-8",
+      "workspace-9",
+      "window-to-workspace-9",
+      "workspace-10",
+      "window-to-workspace-10"
+    ],
+    "questions": [
+      "What would you like to change?",
+      "Which theme?",
+      "Which font?",
+      "Which side: top, bottom, left or right?",
+      "Opaque, glassy or none?",
+      "Sharp, rounded or theme?",
+      "Opaque, transparent or glassy?",
+      "Dwindle, scrolling or floating?",
+      "What size, from 9 to 20?",
+      "What brightness, from 1% to 100%?",
+      "Up, down or mute?",
+      "Which browser?",
+      "Which terminal?",
+      "Which editor?",
+      "Which keys?",
+      "What should it open?",
+      "What should it do?",
+      "In how many minutes?",
+      "Restart what: Wi-Fi, Bluetooth, audio, the shell or the computer?",
+      "Which color?",
+      "Which keyboard layout?",
+      "Escape, Ctrl, Super or Backspace?",
+      "After how long?",
+      "Which image?",
+      "12-hour, 24-hour, with seconds or with the date?",
+      "Faster or slower?",
+      "Which app?"
+    ],
+    "reasons": [
+      "Makase does not open apps or files.",
+      "Makase does not run commands or touch files.",
+      "Makase only changes desktop settings.",
+      "Makase cannot bind that.",
+      "Makase has no command for that.",
+      "Makase makes up to three changes at a time.",
+      "That theme is not installed.",
+      "That font is not installed."
+    ],
+    "launchers": [
+      [
+        "browser",
+        "Browser"
+      ],
+      [
+        "terminal",
+        "Terminal"
+      ],
+      [
+        "editor",
+        "Editor"
+      ],
+      [
+        "nautilus",
+        "File manager"
+      ],
+      [
+        "spotify",
+        "Spotify"
+      ],
+      [
+        "signal",
+        "Signal"
+      ],
+      [
+        "1password",
+        "1Password"
+      ]
+    ],
+    "menus": [
+      [
+        "root",
+        "Omarchy menu"
+      ],
+      [
+        "apps",
+        "Apps"
+      ],
+      [
+        "capture",
+        "Capture menu"
+      ],
+      [
+        "toggle",
+        "Toggle menu"
+      ],
+      [
+        "hardware",
+        "Hardware menu"
+      ],
+      [
+        "system",
+        "System menu"
+      ],
+      [
+        "background",
+        "Background menu"
+      ],
+      [
+        "theme",
+        "Theme menu"
+      ],
+      [
+        "share",
+        "Share menu"
+      ]
+    ],
+    "panels": [
+      [
+        "omarchy.clipboard",
+        "Clipboard"
+      ],
+      [
+        "omarchy.emojis",
+        "Emojis"
+      ],
+      [
+        "omarchy.audio",
+        "Audio"
+      ],
+      [
+        "omarchy.bluetooth",
+        "Bluetooth"
+      ],
+      [
+        "omarchy.monitor",
+        "Monitor"
+      ],
+      [
+        "omarchy.clock",
+        "Clock"
+      ],
+      [
+        "omarchy.network",
+        "Network"
+      ],
+      [
+        "omarchy.power",
+        "Power"
+      ]
+    ],
+    "webapps": [
+      [
+        "youtube",
+        "YouTube",
+        "https://youtube.com"
+      ],
+      [
+        "github",
+        "GitHub",
+        "https://github.com"
+      ],
+      [
+        "gmail",
+        "Gmail",
+        "https://mail.google.com"
+      ],
+      [
+        "chatgpt",
+        "ChatGPT",
+        "https://chatgpt.com"
+      ],
+      [
+        "claude",
+        "Claude",
+        "https://claude.ai"
+      ],
+      [
+        "grok",
+        "Grok",
+        "https://grok.com"
+      ],
+      [
+        "x",
+        "X",
+        "https://x.com"
+      ],
+      [
+        "reddit",
+        "Reddit",
+        "https://reddit.com"
+      ],
+      [
+        "whatsapp",
+        "WhatsApp",
+        "https://web.whatsapp.com"
+      ],
+      [
+        "googlecalendar",
+        "Google Calendar",
+        "https://calendar.google.com"
+      ],
+      [
+        "googlemaps",
+        "Google Maps",
+        "https://maps.google.com"
+      ],
+      [
+        "googlephotos",
+        "Google Photos",
+        "https://photos.google.com"
+      ],
+      [
+        "googledrive",
+        "Google Drive",
+        "https://drive.google.com"
+      ],
+      [
+        "googledocs",
+        "Google Docs",
+        "https://docs.google.com"
+      ],
+      [
+        "notion",
+        "Notion",
+        "https://notion.so"
+      ],
+      [
+        "linear",
+        "Linear",
+        "https://linear.app"
+      ],
+      [
+        "figma",
+        "Figma",
+        "https://figma.com"
+      ],
+      [
+        "hackernews",
+        "Hacker News",
+        "https://news.ycombinator.com"
+      ],
+      [
+        "hey",
+        "HEY",
+        "https://app.hey.com"
+      ],
+      [
+        "basecamp",
+        "Basecamp",
+        "https://basecamp.com"
+      ],
+      [
+        "netflix",
+        "Netflix",
+        "https://netflix.com"
+      ],
+      [
+        "twitch",
+        "Twitch",
+        "https://twitch.tv"
+      ],
+      [
+        "linkedin",
+        "LinkedIn",
+        "https://linkedin.com"
+      ],
+      [
+        "wikipedia",
+        "Wikipedia",
+        "https://wikipedia.org"
+      ],
+      [
+        "amazon",
+        "Amazon",
+        "https://amazon.com"
+      ],
+      [
+        "spotifyweb",
+        "Spotify Web",
+        "https://open.spotify.com"
+      ],
+      [
+        "discordweb",
+        "Discord Web",
+        "https://discord.com/app"
+      ],
+      [
+        "telegramweb",
+        "Telegram Web",
+        "https://web.telegram.org"
+      ],
+      [
+        "protonmail",
+        "Proton Mail",
+        "https://mail.proton.me"
+      ],
+      [
+        "outlook",
+        "Outlook",
+        "https://outlook.com"
+      ],
+      [
+        "trello",
+        "Trello",
+        "https://trello.com"
+      ],
+      [
+        "jira",
+        "Jira",
+        "https://atlassian.net"
+      ],
+      [
+        "gitlab",
+        "GitLab",
+        "https://gitlab.com"
+      ],
+      [
+        "stackoverflow",
+        "Stack Overflow",
+        "https://stackoverflow.com"
+      ],
+      [
+        "vercel",
+        "Vercel",
+        "https://vercel.com"
+      ],
+      [
+        "cloudflare",
+        "Cloudflare",
+        "https://dash.cloudflare.com"
+      ],
+      [
+        "huggingface",
+        "Hugging Face",
+        "https://huggingface.co"
+      ],
+      [
+        "perplexity",
+        "Perplexity",
+        "https://perplexity.ai"
+      ],
+      [
+        "gemini",
+        "Gemini",
+        "https://gemini.google.com"
+      ],
+      [
+        "bluesky",
+        "Bluesky",
+        "https://bsky.app"
+      ],
+      [
+        "mastodon",
+        "Mastodon",
+        "https://mastodon.social"
+      ],
+      [
+        "instagram",
+        "Instagram",
+        "https://instagram.com"
+      ],
+      [
+        "facebook",
+        "Facebook",
+        "https://facebook.com"
+      ],
+      [
+        "messenger",
+        "Messenger",
+        "https://messenger.com"
+      ],
+      [
+        "duolingo",
+        "Duolingo",
+        "https://duolingo.com"
+      ],
+      [
+        "todoist",
+        "Todoist",
+        "https://todoist.com"
+      ],
+      [
+        "fastmail",
+        "Fastmail",
+        "https://app.fastmail.com"
+      ],
+      [
+        "substack",
+        "Substack",
+        "https://substack.com"
+      ],
+      [
+        "excalidraw",
+        "Excalidraw",
+        "https://excalidraw.com"
+      ],
+      [
+        "monkeytype",
+        "Monkeytype",
+        "https://monkeytype.com"
+      ],
+      [
+        "lichess",
+        "Lichess",
+        "https://lichess.org"
+      ],
+      [
+        "chesscom",
+        "Chess.com",
+        "https://chess.com"
+      ],
+      [
+        "applemusic",
+        "Apple Music",
+        "https://music.apple.com"
+      ],
+      [
+        "youtubemusic",
+        "YouTube Music",
+        "https://music.youtube.com"
+      ],
+      [
+        "soundcloud",
+        "SoundCloud",
+        "https://soundcloud.com"
+      ],
+      [
+        "zoomweb",
+        "Zoom Web",
+        "https://app.zoom.us"
+      ],
+      [
+        "slackweb",
+        "Slack Web",
+        "https://app.slack.com"
+      ],
+      [
+        "canva",
+        "Canva",
+        "https://canva.com"
+      ],
+      [
+        "miro",
+        "Miro",
+        "https://miro.com"
+      ],
+      [
+        "asana",
+        "Asana",
+        "https://app.asana.com"
+      ],
+      [
+        "duckduckgo",
+        "DuckDuckGo",
+        "https://duckduckgo.com"
+      ],
+      [
+        "google",
+        "Google",
+        "https://google.com"
+      ],
+      [
+        "bing",
+        "Bing",
+        "https://bing.com"
+      ],
+      [
+        "pinterest",
+        "Pinterest",
+        "https://pinterest.com"
+      ],
+      [
+        "tiktok",
+        "TikTok",
+        "https://tiktok.com"
+      ],
+      [
+        "threads",
+        "Threads",
+        "https://threads.net"
+      ],
+      [
+        "tumblr",
+        "Tumblr",
+        "https://tumblr.com"
+      ],
+      [
+        "medium",
+        "Medium",
+        "https://medium.com"
+      ],
+      [
+        "lobsters",
+        "Lobsters",
+        "https://lobste.rs"
+      ],
+      [
+        "producthunt",
+        "Product Hunt",
+        "https://producthunt.com"
+      ],
+      [
+        "stripe",
+        "Stripe",
+        "https://dashboard.stripe.com"
+      ],
+      [
+        "paypal",
+        "PayPal",
+        "https://paypal.com"
+      ],
+      [
+        "wise",
+        "Wise",
+        "https://wise.com"
+      ],
+      [
+        "coinbase",
+        "Coinbase",
+        "https://coinbase.com"
+      ],
+      [
+        "calendly",
+        "Calendly",
+        "https://calendly.com"
+      ],
+      [
+        "dropbox",
+        "Dropbox",
+        "https://dropbox.com"
+      ],
+      [
+        "onedrive",
+        "OneDrive",
+        "https://onedrive.live.com"
+      ],
+      [
+        "icloud",
+        "iCloud",
+        "https://icloud.com"
+      ],
+      [
+        "protondrive",
+        "Proton Drive",
+        "https://drive.proton.me"
+      ],
+      [
+        "protoncalendar",
+        "Proton Calendar",
+        "https://calendar.proton.me"
+      ],
+      [
+        "yahoomail",
+        "Yahoo Mail",
+        "https://mail.yahoo.com"
+      ],
+      [
+        "googlemeet",
+        "Google Meet",
+        "https://meet.google.com"
+      ],
+      [
+        "googlekeep",
+        "Google Keep",
+        "https://keep.google.com"
+      ],
+      [
+        "googlesheets",
+        "Google Sheets",
+        "https://sheets.google.com"
+      ],
+      [
+        "googleslides",
+        "Google Slides",
+        "https://slides.google.com"
+      ],
+      [
+        "googletranslate",
+        "Google Translate",
+        "https://translate.google.com"
+      ],
+      [
+        "googlenews",
+        "Google News",
+        "https://news.google.com"
+      ],
+      [
+        "deepl",
+        "DeepL",
+        "https://deepl.com"
+      ],
+      [
+        "wolframalpha",
+        "Wolfram Alpha",
+        "https://wolframalpha.com"
+      ],
+      [
+        "overleaf",
+        "Overleaf",
+        "https://overleaf.com"
+      ],
+      [
+        "replit",
+        "Replit",
+        "https://replit.com"
+      ],
+      [
+        "codepen",
+        "CodePen",
+        "https://codepen.io"
+      ],
+      [
+        "stackblitz",
+        "StackBlitz",
+        "https://stackblitz.com"
+      ],
+      [
+        "kaggle",
+        "Kaggle",
+        "https://kaggle.com"
+      ],
+      [
+        "colab",
+        "Colab",
+        "https://colab.research.google.com"
+      ],
+      [
+        "arxiv",
+        "arXiv",
+        "https://arxiv.org"
+      ],
+      [
+        "sentry",
+        "Sentry",
+        "https://sentry.io"
+      ],
+      [
+        "netlify",
+        "Netlify",
+        "https://app.netlify.com"
+      ],
+      [
+        "railway",
+        "Railway",
+        "https://railway.app"
+      ],
+      [
+        "supabase",
+        "Supabase",
+        "https://supabase.com/dashboard"
+      ],
+      [
+        "firebase",
+        "Firebase",
+        "https://console.firebase.google.com"
+      ],
+      [
+        "awsconsole",
+        "AWS Console",
+        "https://console.aws.amazon.com"
+      ],
+      [
+        "azureportal",
+        "Azure Portal",
+        "https://portal.azure.com"
+      ],
+      [
+        "digitalocean",
+        "DigitalOcean",
+        "https://cloud.digitalocean.com"
+      ],
+      [
+        "npm",
+        "npm",
+        "https://npmjs.com"
+      ],
+      [
+        "pypi",
+        "PyPI",
+        "https://pypi.org"
+      ],
+      [
+        "dockerhub",
+        "Docker Hub",
+        "https://hub.docker.com"
+      ],
+      [
+        "mdn",
+        "MDN",
+        "https://developer.mozilla.org"
+      ],
+      [
+        "regex101",
+        "Regex101",
+        "https://regex101.com"
+      ],
+      [
+        "bitbucket",
+        "Bitbucket",
+        "https://bitbucket.org"
+      ],
+      [
+        "codeberg",
+        "Codeberg",
+        "https://codeberg.org"
+      ],
+      [
+        "mistral",
+        "Mistral",
+        "https://chat.mistral.ai"
+      ],
+      [
+        "copilot",
+        "Copilot",
+        "https://copilot.microsoft.com"
+      ],
+      [
+        "deepseek",
+        "DeepSeek",
+        "https://chat.deepseek.com"
+      ],
+      [
+        "poe",
+        "Poe",
+        "https://poe.com"
+      ],
+      [
+        "openrouter",
+        "OpenRouter",
+        "https://openrouter.ai"
+      ],
+      [
+        "midjourney",
+        "Midjourney",
+        "https://midjourney.com"
+      ],
+      [
+        "suno",
+        "Suno",
+        "https://suno.com"
+      ],
+      [
+        "raindrop",
+        "Raindrop",
+        "https://app.raindrop.io"
+      ],
+      [
+        "readwise",
+        "Readwise",
+        "https://readwise.io"
+      ],
+      [
+        "instapaper",
+        "Instapaper",
+        "https://instapaper.com"
+      ],
+      [
+        "feedly",
+        "Feedly",
+        "https://feedly.com"
+      ],
+      [
+        "goodreads",
+        "Goodreads",
+        "https://goodreads.com"
+      ],
+      [
+        "letterboxd",
+        "Letterboxd",
+        "https://letterboxd.com"
+      ],
+      [
+        "imdb",
+        "IMDb",
+        "https://imdb.com"
+      ],
+      [
+        "disney",
+        "Disney+",
+        "https://disneyplus.com"
+      ],
+      [
+        "primevideo",
+        "Prime Video",
+        "https://primevideo.com"
+      ],
+      [
+        "hulu",
+        "Hulu",
+        "https://hulu.com"
+      ],
+      [
+        "plex",
+        "Plex",
+        "https://app.plex.tv"
+      ],
+      [
+        "crunchyroll",
+        "Crunchyroll",
+        "https://crunchyroll.com"
+      ],
+      [
+        "tidal",
+        "Tidal",
+        "https://listen.tidal.com"
+      ],
+      [
+        "deezer",
+        "Deezer",
+        "https://deezer.com"
+      ],
+      [
+        "bandcamp",
+        "Bandcamp",
+        "https://bandcamp.com"
+      ],
+      [
+        "strava",
+        "Strava",
+        "https://strava.com"
+      ],
+      [
+        "airbnb",
+        "Airbnb",
+        "https://airbnb.com"
+      ],
+      [
+        "ebay",
+        "eBay",
+        "https://ebay.com"
+      ],
+      [
+        "etsy",
+        "Etsy",
+        "https://etsy.com"
+      ],
+      [
+        "khanacademy",
+        "Khan Academy",
+        "https://khanacademy.org"
+      ],
+      [
+        "coursera",
+        "Coursera",
+        "https://coursera.org"
+      ],
+      [
+        "udemy",
+        "Udemy",
+        "https://udemy.com"
+      ],
+      [
+        "leetcode",
+        "LeetCode",
+        "https://leetcode.com"
+      ],
+      [
+        "keybr",
+        "Keybr",
+        "https://keybr.com"
+      ],
+      [
+        "bbc",
+        "BBC",
+        "https://bbc.com"
+      ],
+      [
+        "theverge",
+        "The Verge",
+        "https://theverge.com"
+      ],
+      [
+        "arstechnica",
+        "Ars Technica",
+        "https://arstechnica.com"
+      ],
+      [
+        "windy",
+        "Windy",
+        "https://windy.com"
+      ],
+      [
+        "speedtest",
+        "Speedtest",
+        "https://speedtest.net"
+      ],
+      [
+        "photopea",
+        "Photopea",
+        "https://photopea.com"
+      ],
+      [
+        "tldraw",
+        "tldraw",
+        "https://tldraw.com"
+      ],
+      [
+        "whimsical",
+        "Whimsical",
+        "https://whimsical.com"
+      ],
+      [
+        "clickup",
+        "ClickUp",
+        "https://app.clickup.com"
+      ],
+      [
+        "airtable",
+        "Airtable",
+        "https://airtable.com"
+      ],
+      [
+        "coda",
+        "Coda",
+        "https://coda.io"
+      ],
+      [
+        "workflowy",
+        "Workflowy",
+        "https://workflowy.com"
+      ],
+      [
+        "ticktick",
+        "TickTick",
+        "https://ticktick.com"
+      ],
+      [
+        "toggl",
+        "Toggl",
+        "https://track.toggl.com"
+      ],
+      [
+        "loom",
+        "Loom",
+        "https://loom.com"
+      ],
+      [
+        "teams",
+        "Teams",
+        "https://teams.microsoft.com"
+      ],
+      [
+        "pocketcasts",
+        "Pocket Casts",
+        "https://pocketcasts.com"
+      ],
+      [
+        "overcast",
+        "Overcast",
+        "https://overcast.fm"
+      ],
+      [
+        "zulip",
+        "Zulip",
+        "https://zulipchat.com"
+      ],
+      [
+        "kagi",
+        "Kagi",
+        "https://kagi.com"
+      ]
+    ]
+  },
+  "pairs": [
+    {
+      "json": "[\"bar\",\"position\",\"bottom\"]",
+      "wire": "C bar position bottom"
+    },
+    {
+      "json": "[\"font\",\"set\",\"JetBrainsMono Nerd Font\"]",
+      "wire": "C font set JetBrainsMono Nerd Font"
+    },
+    {
+      "json": "[\"toggle\",\"nightlight\"]",
+      "wire": "C toggle nightlight"
+    },
+    {
+      "json": "[\"reminder\",\"15\",\"call mom\"]",
+      "wire": "C reminder 15 call mom"
+    },
+    {
+      "json": "[\"theme\",\"bg\",\"set\",\"~/Pictures/Tokyo Sunset.jpg\"]",
+      "wire": "C theme bg set ~/Pictures/Tokyo Sunset.jpg"
+    },
+    {
+      "json": "[\"menu\",\"summon\",\"install.editor.zed\"]",
+      "wire": "M install.editor.zed"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + SHIFT + E\",\"label\":\"Email\",\"webapp\":\"https://app.hey.com\"}",
+      "wire": "Bw SUPER+SHIFT+E|https://app.hey.com|Email"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + O\",\"label\":\"Obsidian\",\"launch\":\"obsidian\"}",
+      "wire": "Bl SUPER+O|obsidian"
+    },
+    {
+      "json": "{\"bind\":\"CTRL + ALT + B\",\"label\":\"System monitor\",\"tui\":\"btop\"}",
+      "wire": "Bt CTRL+ALT+B|btop|System monitor"
+    },
+    {
+      "json": "{\"bind\":\"F9\",\"key\":\"CTRL + LEFT\"}",
+      "wire": "Bk F9|CTRL+LEFT"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + Q\",\"do\":\"close-window\"}",
+      "wire": "Bd SUPER+Q|close-window"
+    },
+    {
+      "json": "{\"bind\":\"ALT + 3\",\"do\":\"window-to-workspace-3\"}",
+      "wire": "Bd ALT+3|window-to-workspace-3"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + N\",\"run\":[\"toggle\",\"nightlight\"]}",
+      "wire": "Br SUPER+N|C toggle nightlight"
+    },
+    {
+      "json": "{\"unbind\":\"SUPER + F\"}",
+      "wire": "U SUPER+F"
+    },
+    {
+      "json": "{\"set\":\"input.sensitivity\",\"to\":\"up 50%\"}",
+      "wire": "S input.sensitivity up 50%"
+    },
+    {
+      "json": "{\"set\":\"general.col.active_border\",\"to\":\"#ff8800\"}",
+      "wire": "S general.col.active_border #ff8800"
+    },
+    {
+      "json": "{\"start\":\"slack\"}",
+      "wire": "A slack"
+    },
+    {
+      "json": "{\"bind\":\"CTRL + A\",\"key\":\"HOME\"}\n{\"bind\":\"CTRL + E\",\"key\":\"END\"}",
+      "wire": "Bk CTRL+A|HOME\nBk CTRL+E|END"
+    },
+    {
+      "json": "[\"theme\",\"set\",\"nord\"]\n{\"set\":\"general.gaps_in\",\"to\":\"0\"}\n[\"bar\",\"position\",\"bottom\"]",
+      "wire": "C theme set nord\nS general.gaps_in 0\nC bar position bottom"
+    },
+    {
+      "json": "[\"reminder\",\"45\",\"check the oven\"]",
+      "wire": "C reminder 45 check the oven"
+    },
+    {
+      "json": "[\"reminder\",\"10\"]",
+      "wire": "C reminder 10"
+    },
+    {
+      "json": "[\"theme\",\"set\",\"Tokyo Night\"]",
+      "wire": "C theme set Tokyo Night"
+    },
+    {
+      "json": "[\"theme\",\"bg\",\"set\",\"~/Pictures/Tokyo Sunset.png\"]",
+      "wire": "C theme bg set ~/Pictures/Tokyo Sunset.png"
+    },
+    {
+      "json": "[\"powerprofiles\",\"set\",\"battery\",\"power-saver\"]",
+      "wire": "C powerprofiles set battery power-saver"
+    },
+    {
+      "json": "[\"capture\",\"screenshot\"]",
+      "wire": "C capture screenshot"
+    },
+    {
+      "json": "[\"brightness\",\"display\",\"45%\"]",
+      "wire": "C brightness display 45%"
+    },
+    {
+      "json": "[\"system\",\"lock\"]",
+      "wire": "C system lock"
+    },
+    {
+      "json": "[\"system\",\"reboot\"]",
+      "wire": "C system reboot"
+    },
+    {
+      "json": "[\"dock\",\"pin\",\"firefox\"]",
+      "wire": "C dock pin firefox"
+    },
+    {
+      "json": "[\"theme\",\"install\",\"https://github.com/a/omarchy-b-theme.git\"]",
+      "wire": "C theme install https://github.com/a/omarchy-b-theme.git"
+    },
+    {
+      "json": "{\"set\":\"general.gaps_in\",\"to\":\"10\"}",
+      "wire": "S general.gaps_in 10"
+    },
+    {
+      "json": "{\"bind\":\"CTRL + A\",\"key\":\"HOME\"}",
+      "wire": "Bk CTRL+A|HOME"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + X\",\"key\":\"CTRL + SHIFT + T\"}",
+      "wire": "Bk SUPER+X|CTRL+SHIFT+T"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + Z\",\"run\":[\"menu\",\"summon\",\"install.editor.zed\"]}",
+      "wire": "Br SUPER+Z|M install.editor.zed"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + T\",\"run\":[\"theme\",\"set\",\"Tokyo Night\"]}",
+      "wire": "Br SUPER+T|C theme set Tokyo Night"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + B\",\"label\":\"Browser\",\"omarchy\":\"browser\"}",
+      "wire": "Bo SUPER+B|browser"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + F\",\"label\":\"File manager\",\"omarchy\":\"nautilus\"}",
+      "wire": "Bo SUPER+F|nautilus"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + F\",\"label\":\"Files\",\"omarchy\":\"nautilus\"}",
+      "wire": "Bo SUPER+F|nautilus|Files"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + P\",\"label\":\"Pavucontrol\",\"launch\":\"pavucontrol\"}",
+      "wire": "Bl SUPER+P|pavucontrol"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + C\",\"label\":\"VS Code\",\"launch\":\"code\"}",
+      "wire": "Bl SUPER+C|code|VS Code"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + Z\",\"label\":\"zellij\",\"tui\":\"zellij\"}",
+      "wire": "Bt SUPER+Z|zellij"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + V\",\"label\":\"Neovim\",\"tui\":\"nvim\"}",
+      "wire": "Bt SUPER+V|nvim|Neovim"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + Y\",\"label\":\"YouTube\",\"webapp\":\"https://youtube.com\"}",
+      "wire": "Bw SUPER+Y|youtube"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + K\",\"label\":\"Kagi\",\"webapp\":\"https://kagi.com\"}",
+      "wire": "Bw SUPER+K|kagi"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + Y\",\"label\":\"Videos\",\"webapp\":\"https://youtube.com\"}",
+      "wire": "Bw SUPER+Y|https://youtube.com|Videos"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + A\",\"label\":\"Acme\",\"webapp\":\"https://app.acme.io/board\"}",
+      "wire": "Bw SUPER+A|https://app.acme.io/board"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + A\",\"label\":\"Work board\",\"webapp\":\"https://app.acme.io/board\"}",
+      "wire": "Bw SUPER+A|https://app.acme.io/board|Work board"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + M\",\"label\":\"Share menu\",\"menu\":\"share\"}",
+      "wire": "Bm SUPER+M|share"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + M\",\"label\":\"Apps\",\"menu\":\"apps\"}",
+      "wire": "Bm SUPER+M|apps"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + M\",\"label\":\"My menu\",\"menu\":\"root\"}",
+      "wire": "Bm SUPER+M|root|My menu"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + V\",\"label\":\"Clipboard\",\"panel\":\"omarchy.clipboard\"}",
+      "wire": "Bp SUPER+V|clipboard"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + V\",\"label\":\"Paste history\",\"panel\":\"omarchy.clipboard\"}",
+      "wire": "Bp SUPER+V|clipboard|Paste history"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + SHIFT + CTRL + ALT + F12\",\"label\":\"Signal\",\"omarchy\":\"signal\"}",
+      "wire": "Bo SUPER+SHIFT+CTRL+ALT+F12|signal"
+    },
+    {
+      "json": "{\"ask\":\"Which theme?\"}",
+      "wire": "Q1"
+    },
+    {
+      "json": "{\"handoff\":\"Makase has no command for that.\"}",
+      "wire": "H4"
+    },
+    {
+      "json": "[\"toggle\",\"nightlight\"]\n[\"bar\",\"position\",\"top\"]\n{\"set\":\"general.gaps_in\",\"to\":\"4\"}",
+      "wire": "C toggle nightlight\nC bar position top\nS general.gaps_in 4"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + P\",\"label\":\"Pavucontrol\",\"launch\":\"pavucontrol\"}\n{\"unbind\":\"SUPER + F\"}",
+      "wire": "Bl SUPER+P|pavucontrol\nU SUPER+F"
+    },
+    {
+      "json": "[\"reminder\",\"show\"]",
+      "wire": "C reminder show"
+    },
+    {
+      "json": "[\"hyprland\",\"monitor\",\"internal\",\"mirror\"]",
+      "wire": "C hyprland monitor internal mirror"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + L\",\"run\":[\"system\",\"lock\"]}",
+      "wire": "Br SUPER+L|C system lock"
+    }
+  ],
+  "none": [
+    "{\"ask\":\"Where should the bar go: top, bottom, left or right?\"}",
+    "{\"ask\":\"Thème « café » ?\"}",
+    "{\"handoff\":\"Editing files is outside what Makase changes.\"}",
+    "[\"menu\",\"summon\",\"not.a.route\"]",
+    "[\"frobnicate\"]",
+    "{\"set\":\"no.such.setting\",\"to\":\"1\"}",
+    "{\"bind\":\"SUPER + Q\",\"do\":\"explode\"}"
+  ],
+  "bad": [
+    "",
+    " ",
+    "C",
+    "C ",
+    "C nonsense",
+    "C9 bottom",
+    "C32",
+    "Cbar position bottom",
+    "C bar position  bottom",
+    "C bar position bottom ",
+    "C  bar position bottom",
+    "C toggle nightlight extra",
+    "C toggle nightlightx",
+    "C menu summon install.editor.zed",
+    "C reminder show me",
+    "M",
+    "M ",
+    "M89",
+    "M not.a.route",
+    "M install.editor.zed x",
+    "Minstall.editor.zed",
+    "S",
+    "S ",
+    "S0 up",
+    "S input.sensitivity",
+    "S input.sensitivity ",
+    "S no.such.setting 1",
+    "Sinput.sensitivity up",
+    "Q",
+    "Q27",
+    "Q1 x",
+    "Q01",
+    "Q Which theme?",
+    "H8",
+    "H 4",
+    "U",
+    "U ",
+    "U SUPER + F",
+    "A",
+    "A two words",
+    "B",
+    "Bx SUPER+A|b",
+    "Bk SUPER+A",
+    "Bk SUPER+A|",
+    "Bd SUPER+Q|D0",
+    "Bd SUPER+Q|0",
+    "Bd SUPER+Q|explode",
+    "Bd SUPER+Q|close-window|Close",
+    "Br SUPER+N|toggle nightlight",
+    "Br SUPER+N|C32",
+    "Br SUPER+N|C nonsense",
+    "Bl |firefox",
+    "Bl SUPER+P|",
+    "Bw SUPER+Y|notasite",
+    "Bw SUPER+Y|http://plain.example",
+    "c bar position bottom",
+    "X1",
+    "[\"bar\",\"position\",\"bottom\"]",
+    "{\"ask\":\"Which theme?\"}",
+    "C toggle nightlight\nQ1",
+    "Q1\nQ2",
+    "C toggle nightlight\nC toggle nightlight\nC toggle nightlight\nC toggle nightlight",
+    "C toggle nightlight\n\nC toggle nightlight"
+  ],
+  "reads": [
+    {
+      "json": "{\"bind\":\"SUPER + L\",\"label\":\"Localhost\",\"webapp\":\"https://localhost:3000\"}",
+      "wire": "Bw SUPER+L|https://localhost:3000"
+    },
+    {
+      "json": "{\"bind\":\"SUPER + SHIFT + G\",\"label\":\"Grafana\",\"webapp\":\"https://grafana/d/home\"}",
+      "wire": "Bw SUPER+SHIFT+G|https://grafana/d/home"
+    }
+  ]
+}
