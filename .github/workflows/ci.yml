@@ -51,11 +51,17 @@ jobs:
       - name: Plugin files are consistent
         run: python3 tools/check-plugin.py
       - name: Shell scripts
-        run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh
+        run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh plugin/bin/makase
 
   build:
-    name: Release build
-    runs-on: ubuntu-24.04
+    name: Release build, ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
@@ -67,11 +73,33 @@ jobs:
             ~/.cargo/git
             target
             vendor/llama.cpp
-          key: build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'llama.commit', 'build.rs') }}
+          key: build-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('Cargo.lock', 'llama.commit', 'build.rs') }}
+      - uses: actions/cache@v4
+        with:
+          path: dist/model
+          key: model-${{ hashFiles('src/setup.rs') }}
+          restore-keys: model-
+      - name: Unit tests on aarch64
+        if: matrix.arch == 'aarch64'
+        run: cargo test --locked
       - name: Build with the model runtime linked in
         run: tools/build-release.sh
+      - name: The real model answers the test sets on this processor
+        run: python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux"
+      - name: The start script picks this processor's binary
+        run: python3 tools/check-plugin.py
+      - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
+        if: matrix.arch == 'aarch64'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-user
+          head -n 3 train/testset.jsonl > three.jsonl
+          export MAKASE_MODEL="$(ls dist/model/*.gguf)"
+          dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > here.txt
+          qemu-aarch64 -cpu cortex-a72 dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > armv8.txt
+          cat armv8.txt
+          [ "$(wc -l < armv8.txt)" = 3 ] && cmp here.txt armv8.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: makase-x86_64-linux
-          path: dist/makase-x86_64-linux*
+          name: makase-${{ matrix.arch }}-linux
+          path: dist/makase-${{ matrix.arch }}-linux*
           retention-days: 14

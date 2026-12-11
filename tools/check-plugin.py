@@ -6,6 +6,7 @@ string the QML asks for must exist in i18n/en.json, and the plugin id must be
 the one the binary binds its key to.
 """
 import json
+import platform
 import re
 import subprocess
 import sys
@@ -39,6 +40,10 @@ for kind in manifest.get("kinds", []):
     if not file or not (plugin / file).is_file():
         problems.append(f"manifest.json: kind `{kind}` has no entry point file")
 
+launcher = plugin / "bin/makase"
+if not launcher.is_file() or not launcher.read_text().startswith("#!/bin/sh\n") or not launcher.stat().st_mode & 0o111:
+    problems.append("plugin/bin/makase must be an executable sh script, the one that starts the binary for this processor")
+
 for file in sorted(plugin.rglob("*")):
     if file.is_symlink():
         problems.append(f"{file.relative_to(root)}: symlinks are not allowed in a plugin")
@@ -69,10 +74,13 @@ for event in re.findall(r'"event": "([a-z]+)"', setup + (root / "src/main.rs").r
 for file in sorted(plugin.glob("*.qml")):
     problems.append(f"{file.relative_to(root)}: QML belongs in plugin/ui")
 with tempfile.TemporaryDirectory() as out:
-    stand_in = Path(out) / "stand-in"
-    stand_in.write_text("#!/bin/sh\n")
+    # Stand-ins for the two binaries. Each says which one it is and what it was given.
+    stand_ins = {}
+    for arch in ["x86_64", "aarch64"]:
+        stand_ins[arch] = Path(out) / f"stand-in-{arch}"
+        stand_ins[arch].write_text(f'#!/bin/sh\necho "{arch} $*"\n')
     built = Path(out) / "plugin"
-    done = subprocess.run([root / "tools/publish-plugin.sh", "--dir", stand_in, built], capture_output=True, text=True)
+    done = subprocess.run([root / "tools/publish-plugin.sh", "--dir", stand_ins["x86_64"], stand_ins["aarch64"], built], capture_output=True, text=True)
     if done.returncode != 0:
         problems.append(f"tools/publish-plugin.sh --dir failed: {done.stderr.strip()}")
     else:
@@ -94,9 +102,27 @@ with tempfile.TemporaryDirectory() as out:
         extra = sorted(str(f.relative_to(built)) for f in built.rglob("*.qml") if str(f.relative_to(built)) not in published["entryPoints"].values())
         if extra:
             problems.append(f"published folder has QML files the manifest does not name: {', '.join(extra)}")
-        for needed in ["bin/makase", "i18n/en.json", "LICENSE", "README.md"]:
+        for needed in ["bin/makase", "bin/x86_64/makase", "bin/aarch64/makase", "i18n/en.json", "LICENSE", "README.md"]:
             if not (built / needed).is_file():
                 problems.append(f"published folder has no {needed}")
+        # bin/makase starts the binary for this machine: called by its path as
+        # the text box does, through a link as ~/.local/bin/makase is, and
+        # through a link to a link.
+        here = {"arm64": "aarch64"}.get(platform.machine(), platform.machine())
+        if here in stand_ins and not problems:
+            link = Path(out) / "link"
+            link.symlink_to(built / "bin/makase")
+            (Path(out) / "bin").mkdir()
+            relative = Path(out) / "bin/makase"
+            relative.symlink_to("../link")
+            for how in [built / "bin/makase", link, relative]:
+                ran = subprocess.run([how, "ask", "two words"], capture_output=True, text=True)
+                if ran.returncode != 0 or ran.stdout != f"{here} ask two words\n":
+                    problems.append(f"bin/makase run as {how.relative_to(out)} printed {ran.stdout!r} {ran.stderr!r}, not the {here} binary's output")
+            (built / "bin" / here / "makase").unlink()
+            ran = subprocess.run([link], capture_output=True, text=True)
+            if ran.returncode != 126 or here not in ran.stderr:
+                problems.append(f"bin/makase without a {here} binary exited {ran.returncode} with {ran.stderr!r}, not 126 and a message naming {here}")
 
 for line in problems:
     print("FAIL", line)

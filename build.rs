@@ -82,8 +82,10 @@ mod llama {
     }
 
     /// CPU only, no OpenMP, no network code. The instruction set is fixed so
-    /// the result does not depend on the build machine: AVX2 by default, which
-    /// every x86-64 laptop since 2013 has.
+    /// the result does not depend on the build machine. On x86-64 that is
+    /// AVX2, which every laptop since 2013 has. On aarch64 it is plain ARMv8-A
+    /// with NEON, which every 64-bit ARM CPU has. `MAKASE_CPU=native` builds
+    /// for the CPU of the build machine instead.
     fn cmake(src: &Path) -> PathBuf {
         let build = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("llama");
         let mut configure = Command::new("cmake");
@@ -102,12 +104,17 @@ mod llama {
             "-DLLAMA_BUILD_SERVER=OFF",
         ]);
         let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
-        if arch == "x86_64" {
-            match std::env::var("MAKASE_CPU").as_deref() {
-                Ok("native") => configure.arg("-DGGML_NATIVE=ON"),
-                _ => configure.args(["-DGGML_NATIVE=OFF", "-DGGML_AVX=ON", "-DGGML_AVX2=ON", "-DGGML_FMA=ON", "-DGGML_F16C=ON", "-DGGML_BMI2=ON"]),
-            };
-        }
+        let native = std::env::var("MAKASE_CPU").as_deref() == Ok("native");
+        match arch.as_str() {
+            "x86_64" | "aarch64" if native => configure.arg("-DGGML_NATIVE=ON"),
+            "x86_64" => configure.args(["-DGGML_NATIVE=OFF", "-DGGML_AVX=ON", "-DGGML_AVX2=ON", "-DGGML_FMA=ON", "-DGGML_F16C=ON", "-DGGML_BMI2=ON"]),
+            // With this off and no -march named, llama.cpp adds no CPU flags,
+            // so the compiler's own default applies, which is ARMv8-A. Left
+            // unset, llama.cpp would build for the build machine's CPU, and a
+            // cloud server has SVE where a laptop does not.
+            "aarch64" => configure.arg("-DGGML_NATIVE=OFF"),
+            _ => &mut configure,
+        };
         run(&mut configure);
         let jobs = std::env::var("NUM_JOBS").unwrap_or_else(|_| "4".into());
         run(Command::new("cmake").arg("--build").arg(&build).args(["--target", "llama", "-j", &jobs]));

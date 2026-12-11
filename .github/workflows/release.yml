@@ -16,8 +16,14 @@ env:
   RUST_VERSION: "1.100.0"
 
 jobs:
-  release:
-    runs-on: ubuntu-24.04
+  build:
+    name: Build, ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
@@ -32,14 +38,44 @@ jobs:
         run: cargo test --locked
       - name: Build
         run: tools/build-release.sh
-      - name: Plugin folder as an archive
-        run: tools/publish-plugin.sh --archive dist/makase-x86_64-linux "dist/makase-plugin-${GITHUB_REF_NAME#v}.tar.gz"
+      - name: The real model answers the test sets on this processor
+        run: python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux"
+      - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
+        if: matrix.arch == 'aarch64'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-user
+          head -n 3 train/testset.jsonl > three.jsonl
+          export MAKASE_MODEL="$(ls dist/model/*.gguf)"
+          dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > here.txt
+          qemu-aarch64 -cpu cortex-a72 dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > armv8.txt
+          cat armv8.txt
+          [ "$(wc -l < armv8.txt)" = 3 ] && cmp here.txt armv8.txt
       - name: Sign the binary's origin
         # Attestations are free for public repositories only.
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/makase-x86_64-linux
+          subject-path: dist/makase-${{ matrix.arch }}-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: makase-${{ matrix.arch }}-linux
+          path: dist/makase-${{ matrix.arch }}-linux*
+          retention-days: 14
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: makase-*-linux
+          merge-multiple: true
+      - name: The binaries are the ones the build jobs made
+        run: cd dist && sha256sum -c makase-x86_64-linux.sha256 makase-aarch64-linux.sha256
+      - name: Plugin folder as an archive
+        run: tools/publish-plugin.sh --archive dist/makase-x86_64-linux dist/makase-aarch64-linux "dist/makase-plugin-${GITHUB_REF_NAME#v}.tar.gz"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,4 +83,5 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" --title "Makase $version" --notes-file notes.md \
-            dist/makase-x86_64-linux dist/makase-x86_64-linux.sha256 "dist/makase-plugin-$version.tar.gz"
+            dist/makase-x86_64-linux dist/makase-x86_64-linux.sha256 \
+            dist/makase-aarch64-linux dist/makase-aarch64-linux.sha256 "dist/makase-plugin-$version.tar.gz"

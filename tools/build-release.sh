@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Builds the release binary the way every release is built: llama.cpp at the
-# commit in llama.commit, CPU only, AVX2 baseline, C++ runtime linked in.
-# Writes dist/makase-x86_64-linux and its .sha256 file.
+# commit in llama.commit, CPU only, C++ runtime linked in. The instruction
+# set is AVX2 on x86-64 and plain ARMv8-A on aarch64. Writes the binary for
+# the machine it runs on, dist/makase-x86_64-linux or dist/makase-aarch64-linux,
+# and its .sha256 file.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -33,6 +33,7 @@ while [ $# -gt 0 ]; do
 done
 
 PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/$ID"
+# A script that starts the binary in the folder named after this processor.
 MAKASE="$PLUGIN_DIR/bin/makase"
 
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -87,8 +88,8 @@ rm -rf "$stage"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$(dirname "$PLUGIN_DIR")"
 cp -R plugin "$stage"
-mkdir -p "$stage/bin"
-install -m 755 "$built" "$stage/bin/makase"
+mkdir -p "$stage/bin/$(uname -m)"
+install -m 755 "$built" "$stage/bin/$(uname -m)/makase"
 cp LICENSE "$stage/LICENSE"
 omarchy plugin validate "$stage" >/dev/null || { rm -rf "$stage"; fail "Omarchy refused the plugin. Run: omarchy plugin validate plugin"; }
 rm -rf "$PLUGIN_DIR"

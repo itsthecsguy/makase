@@ -382,11 +382,16 @@ fn check_is_due(state: &Updates, now: u64) -> bool {
     !state.off && now.saturating_sub(state.checked) >= CHECK_EVERY && now.saturating_sub(state.tried) >= RETRY_AFTER
 }
 
+/// The plugin folder that the binary at `exe` runs from. The binary sits at
+/// `bin/<processor>/makase` in it. Through 0.3.1 it sat at `bin/makase`.
+fn folder_of(exe: &Path) -> Option<&Path> {
+    exe.ancestors().skip(2).take(2).find(|dir| dir.join("manifest.json").is_file())
+}
+
 /// The folder `omarchy plugin add` cloned, when this binary runs from it.
 fn plugin_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?.parent()?;
-    (dir.join(".git").exists() && dir.join("manifest.json").is_file()).then(|| dir.to_path_buf())
+    folder_of(&exe).filter(|dir| dir.join(".git").exists()).map(Path::to_path_buf)
 }
 
 /// The release tags of the repository the plugin was cloned from. This is
@@ -696,11 +701,22 @@ fn cli_link(paths: &Paths) -> PathBuf {
     paths.home.join(".local/bin/makase")
 }
 
+/// What `~/.local/bin/makase` points at. In the plugin folder that is
+/// `bin/makase`, a script that starts the binary built for this processor
+/// from `bin/<processor>/makase`. A binary anywhere else is the command itself.
+fn command_of(exe: &Path) -> PathBuf {
+    match exe.parent().and_then(Path::parent) {
+        Some(bin) if bin.file_name().is_some_and(|name| name == "bin") && bin.join("makase").is_file() => bin.join("makase"),
+        _ => exe.to_path_buf(),
+    }
+}
+
 /// True when the link at `~/.local/bin/makase` is one this plugin made: it
-/// points at this binary, or into the plugin folder this binary runs from.
+/// points at this command, or into the plugin folder this command runs from.
 fn link_is_ours(link: &Path, exe: &Path, paths: &Paths) -> bool {
     let Ok(to) = std::fs::read_link(link) else { return false };
-    let folder = exe.parent().and_then(Path::parent).filter(|_| exe.starts_with(paths.omarchy_dir.join("plugins")));
+    let plugins = paths.omarchy_dir.join("plugins");
+    let folder = exe.strip_prefix(&plugins).ok().and_then(|rest| rest.components().next()).map(|name| plugins.join(name));
     to == exe || folder.is_some_and(|folder| to.starts_with(folder))
 }
 
@@ -809,7 +825,7 @@ fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf
 pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     let opts = options(args)?;
     let paths = Paths::from_env()?;
-    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = command_of(&std::env::current_exe().unwrap_or_default());
     if opts.remove {
         return remove(&opts, sys, &paths, model::user_model_path(), &exe);
     }
@@ -1125,6 +1141,33 @@ mod tests {
         assert_eq!(target(), Some(exe.clone()));
         remove(&quiet(), &sys, &paths, None, &exe).unwrap();
         assert_eq!(target(), None);
+    }
+
+    #[test]
+    fn the_command_and_the_plugin_folder_are_found_from_the_binary() {
+        let plugin = scratch("layout").join("plugins").join(SELF_PANEL);
+        let launcher = plugin.join("bin/makase");
+        let binary = plugin.join("bin/aarch64/makase");
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        std::fs::write(&binary, "binary").unwrap();
+
+        // No script beside the processor folders: the binary is the command.
+        assert_eq!(command_of(&binary), binary);
+        assert_eq!(folder_of(&binary), None);
+
+        std::fs::write(&launcher, "#!/bin/sh").unwrap();
+        std::fs::write(plugin.join("manifest.json"), "{}").unwrap();
+        assert_eq!(command_of(&binary), launcher);
+        assert_eq!(folder_of(&binary), Some(plugin.as_path()));
+
+        // A release through 0.3.1 had the binary where the script is now.
+        assert_eq!(command_of(&launcher), launcher);
+        assert_eq!(folder_of(&launcher), Some(plugin.as_path()));
+
+        // A build in a checkout is not in a plugin folder.
+        let built = plugin.join("target/release/makase");
+        assert_eq!(command_of(&built), built);
+        assert_eq!(folder_of(&plugin.join("checkout/target/release/makase")), None);
     }
 
     #[test]

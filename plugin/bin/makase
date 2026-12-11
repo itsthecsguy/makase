@@ -1,0 +1,30 @@
+#!/bin/sh
+# Starts the Makase binary built for this machine's processor. A release
+# carries one for each, at bin/x86_64/makase and bin/aarch64/makase.
+
+# ~/.local/bin/makase is a link to this file, so follow links to find the folder.
+self=$0
+while [ -L "$self" ]; do
+  to=$(readlink "$self")
+  case $to in
+    /*) self=$to ;;
+    *) self=${self%/*}/$to ;;
+  esac
+done
+case $self in
+  */*) here=${self%/*} ;;
+  *) here=. ;;
+esac
+
+if [ -r /proc/sys/kernel/arch ]; then
+  read -r arch < /proc/sys/kernel/arch
+else
+  arch=$(uname -m)
+fi
+if [ "$arch" = arm64 ]; then arch=aarch64; fi
+
+if [ ! -x "$here/$arch/makase" ]; then
+  echo "makase: this release has no build for $arch processors. It has one for x86_64 and one for aarch64." >&2
+  exit 126
+fi
+exec "$here/$arch/makase" "$@"
