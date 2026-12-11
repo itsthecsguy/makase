@@ -21,6 +21,8 @@ A small model runs on your CPU, inside the `makase` binary. Your requests never 
 
 Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The updates to 0.3.0, 0.3.1 and 0.3.2 ran on the same laptop. The aarch64 build runs on ARM Linux in CI and has not run on an ARM Omarchy desktop.
 
+0.4.0 is a release candidate. A build of it ran on the same laptop from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
+
 | Part | State |
 |---|---|
 | Allowlist, argument checks, risk tiers | Done. 62 command rules, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
@@ -29,7 +31,7 @@ Early. The binary, the model and the training pipeline work and are tested. Vers
 | Undo journal | Done, unit tested |
 | Model inside the binary | Done. llama.cpp linked statically, CPU only, built for x86-64 with AVX2 and for aarch64 |
 | Fine-tuned model | Trained and published on Hugging Face. See [the model](#the-model) |
-| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script |
+| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script. The 0.4 box, with its session and its plan while typing, loaded there without an error and has not been typed into |
 | `omarchy plugin add` install | Done. Ran on the same laptop: key bound, model downloaded and checked, command linked |
 | `install.sh` | Ran in a throwaway home on a Linux box with stand-in `omarchy` and `hyprctl`. Not run on a real desktop |
 
@@ -48,15 +50,65 @@ makase undo
 {"event":"undone","summary":"Move the bar to the bottom"}
 ```
 
-The text box runs `makase ask` with no words after it and writes the request to the binary's standard input. A command line is in the process list for every user of the machine to read, and standard input is not. A terminal can still pass the request as words.
+While it is open, the text box keeps one `makase session` process and writes each request to its standard input. A command line is in the process list for every user of the machine to read, and standard input is not. `makase ask` answers one request and leaves. It reads the request from standard input too, and a terminal can still pass it as words. The box falls back to `ask` when a session cannot start. [The session](#the-session) has the details.
 
-`ask` does five things.
+Either way a request goes through five steps.
 
 1. Reads the machine's own lists: what `omarchy commands --all --json`, `omarchy theme list` and `omarchy font list` print. They come from a kept copy while nothing on disk has changed. See the next section.
 2. Builds a grammar from the allowlist, those lists and the request. A command this Omarchy lacks, or a theme that is not installed, is not in the grammar.
 3. Runs the model under that grammar. The reply is one to three short lines, one action each.
 4. Parses each line into an action and checks it against the allowlist again.
 5. Prints a plan. Nothing changes until `makase apply`.
+
+A request that is only the name of an installed theme or font skips steps 2 and 3. [Requests that need no model](#requests-that-need-no-model) says which ones.
+
+### The session
+
+A one-shot `makase ask` starts a process, maps the model file, loads the saved prompt state and builds the grammar, all for one request. A session does those once, as the box opens, and each request after that costs only its own words and the reply.
+
+```
+makase session
+{"op":"ask","seq":1,"text":"move the bar to the bottom"}
+{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false,"seq":1}
+{"op":"quit"}
+```
+
+One JSON object per line goes in and one event per line comes out. The events are the ones `ask` prints, with the request's `seq` added. The box counts its requests and drops any answer whose number is not the last one it sent, so an answer to text that has since been edited never reaches the screen.
+
+- A session only plans. It has no op that applies or undoes, and it refuses the typed undo phrasings. `makase apply` and `makase undo` stay processes of their own, started by Enter, because they must outlive the box.
+- A line may be 16 KB long. A longer one gets an error event and the session reads on from the next line.
+- The session ends on `quit`, when its input closes, or after 120 seconds with nothing to read. The box sends `quit` after 60 seconds without a request, which gives the model's memory back, and starts a new session with the next request.
+- Before each request it looks at the list mark and at the model file's size and date. A new theme or font means new lists and a new grammar. A new model file is loaded after the same checksum test `ask` makes.
+- When the model is missing, at the start or later, the session prints the `setup` event with no `seq` and ends. The box then sends the request to `makase ask`, which starts the download.
+
+The context holds 512 tokens where it held 4,096. A prompt of about 175 tokens and a reply fit in that with room to spare, and the shim makes a larger context, up to 4,096 tokens, for a prompt that does not. After the first request the evaluated prompt prefix stays in the context. The shim cuts the context back to the prefix with `llama_memory_seq_rm` before each request. LFM2.5, the model of 0.3.0, has convolution layers whose state cannot be cut back that way, and the call returns false for it. For such a model the shim keeps a copy of the prefix state in memory and loads it back with `llama_state_set_data`.
+
+### The plan while typing
+
+The box does not wait for Enter to ask. 150 ms after the last key it sends the text to the session as an ordinary request, and the plan appears under the text. The session only plans, so nothing on the desktop changes while you type.
+
+- Enter applies the plan on screen when three things hold: the plan is for the exact text in the box, it has been on screen for 400 ms, and it is not a change of the `confirm` tier, such as a keybinding or a shutdown. Otherwise that Enter leaves the plan on screen, and the next one applies it, as before.
+- Any edit drops the plan on screen. A plan for other words than the box holds is never applied.
+- Enter while the answer is still on its way turns that request into the one Enter asked for. The box does not ask twice.
+- Text shorter than three characters and the undo phrasings are not sent ahead.
+- A request the typing has moved past is not stopped in the session. It runs to its end, 30 to 90 ms on the test laptop, and its answer is dropped by its number.
+- There is no preview without a session. When the box has fallen back to `makase ask`, Enter asks and a second Enter applies.
+
+`tools/check-plugin.py` reads the QML for these rules and fails if Enter can reach `apply` around them. The box with this in it loaded on the test laptop without an error, but nobody has typed into it there yet, because the laptop was locked during both trials.
+
+### Requests that need no model
+
+"nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
+
+The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
+
+- The whole request has to be the name, with at most a lead such as "switch to" or "set the theme to" in front and "theme", "font" or "please" behind.
+- A second change, a key to bind, something to install or remove, a wallpaper or a question mark sends the request to the model.
+- A font is only set when the request says "font". A name that is both a theme and a font needs the word "theme" or "font".
+- A theme name of six or more characters may have one typing slip in it, if the slip keeps the letters: two neighbours swapped, a space missing or extra, a letter doubled or a double typed once, or an `i` for a `y`. "tokio night theme" is Tokyo Night. The slip has to fit exactly one name in the two lists.
+- Any other wrong letter goes to the model. "tokyo light" is one letter from Tokyo Night and asks for something else. So do "rose pink" and "lost horizon".
+
+The action goes through the same planner and policy as a reply from the model. `MAKASE_FAST=off` sends every request to the model, which is how the model is scored by itself.
 
 ### Lists kept between requests
 
@@ -91,6 +143,29 @@ The model can say these things.
 {"handoff":"Makase does not run commands or touch files."}
 ```
 
+That is wire version 1, the JSON form every model through 0.3.2 writes. A model built for wire version 2 says the same things in a compact form: a letter for the kind of action, then the same words with no quotes, brackets or field names.
+
+```
+C bar position bottom
+Bw SUPER+SHIFT+E|https://app.hey.com|Email
+Bk CTRL+A|HOME
+Bd SUPER+Q|close-window
+Br SUPER+N|C toggle nightlight
+U SUPER+F
+S input.sensitivity up 50%
+A slack
+Q1
+H1
+```
+
+`C` is a command, and `M install.editor.zed` opens a menu entry. `B` is a keybinding, with a second letter for what it does: `w` a web app, `l` a program, `t` a terminal program, `o` an Omarchy launcher, `m` a menu, `p` a panel, `k` a key press, `d` a window action, `r` a command. `U` removes a binding, `S` changes a setting and `A` starts a program at login. A label is written only when it is not the one the binary would make itself, and a site Makase knows is written as its short name, so `Bw SUPER+Y|youtube` is the whole YouTube binding. A question or a reason is its place in the table in `src/talk.rs`, because the model picks one of a fixed few and never words its own.
+
+The compact form exists because the reply is where the time goes. Each token of a reply is one pass through the model, and the JSON form spends most of its tokens on quotes, brackets and field names.
+
+The binary reads `makase.wire_version` from the model file's metadata and takes a file without it as version 1. It builds the grammar and reads the reply in the form that model writes, so a model from an earlier release keeps answering during an update. `tests/fixtures/wire_v2.json` pins the compact form for `src/wire.rs` and `train/wire.py`. Commands, menu entries, settings and window actions go by name, and the test fails if a name a trained model may write is renamed or removed. Questions and reasons go by number, so the test also holds those two tables to their order.
+
+A compact line has no closing mark, and the start of one is often a whole line too: `S general.gaps_in 1` is what is left of a 10 when the reply runs into the token limit. So the shim reports whether the model ended the reply itself, and a compact reply that was cut off is refused. A cut-off JSON line lacks its closing bracket and never parsed.
+
 A command is a list of words for `omarchy`. A keybinding names its keys and one typed target: something to open, a key to press, a window action from a fixed list, or an allowlisted command. `set` changes one setting from the table in `src/settings.rs`. `start` launches a program at login. A question means the request left out a detail. A handoff means the request is real but outside what Makase does.
 
 For a keybinding that opens a program, the binary looks for the program's `.desktop` file in the usual application folders. An entry with `Terminal=true` makes it a terminal binding and any other entry makes it a window binding, whatever the model picked. With no entry the model's pick stands.
@@ -107,7 +182,17 @@ A small model garbles names it has never seen. An early version turned `pavucont
 
 Seven commands are exempt because nobody types them: `code`, `nvim`, `hx`, `ghb`, `xournalpp`, `element-desktop` and `telegram-desktop`. A site named without its address, such as "youtube", still comes from the model's memory.
 
+The model sometimes answers "bind super+k to kagi" with a program called `kagi`. Kagi is a website, and no training row starts a program of that name. So when a binding names one of the 162 web apps Makase knows as if it were a program, and the machine has no desktop entry for a program of that name, `bind::settle_webapp` makes it the web app. Three names are left alone because people install them as programs: `dropbox`, `onedrive` and `coda`. `claude` and `gemini` are websites and command-line tools both, so a request with a word for a terminal keeps the terminal program.
+
 The cost is that a typo in an app name stays a typo. "bind super+f to frecad" binds `frecad`, and the plan on screen shows it before anything is written.
+
+### A desktop app or a terminal program
+
+Nobody can tell from a name alone whether a program opens a window or needs a terminal. The training data settles it by rule: a program is a desktop app unless the request has a word for a terminal in it, or the program is one of the 128 terminal programs the data was built with, such as `btop`, `lazygit` and `nvim`. The model learned that rule and still guessed on names it had never seen. Seven of nine fine-tunes of the 0.4 model called `sntop` a terminal program.
+
+So the binary applies the rule itself, in `Hints::tidy`, after the reply is read. A terminal binding for a program outside that list, from a request with no word such as "terminal", "tui", "cli", "shell" or "console", becomes a desktop app binding. "bind super+g to sntop in a terminal" stays a terminal binding. The list is `TUIS` in `src/hints.rs`, and `tests/fixtures/hints.json` pins it to `train/spec.py`.
+
+The grammar could not do this. With the terminal kind held back, the model's next choice was a window action and not a desktop app, so `sntop` came back as "make the window shorter". On the user's machine a desktop entry still overrides the rule both ways.
 
 ## What it can change
 
@@ -173,32 +258,49 @@ A release goes out in this order, so that no step points at something that is no
 - **The menu is an allowlist too.** Each of the 214 routes is listed in `src/routes.rs`. 167 of them ask first, including every install, removal, update and reset.
 - **Undo reads the old value first.** If the old value can't be read or fails the same checks as a new value, the change is recorded as having no automatic undo.
 - **A saved plan is not trusted.** `apply` runs every check again, and applies nothing if the plan no longer reads the way the user saw it.
-- **The request is not kept.** It reaches the binary on standard input, and neither the saved plan nor the undo history stores it. The state directory is readable by the user alone.
-- **Only shipped weights are loaded.** A file in the data directory must match the SHA-256 of a model Makase released.
+- **The request is not kept.** It reaches the binary on standard input, in a session as in a one-shot `ask`, and neither the saved plan nor the undo history stores it. The saved prompt state holds the fixed part of the prompt and nothing of a request. The state directory is readable by the user alone.
+- **A session only plans.** It cannot apply or undo. Those start from Enter, as processes of their own.
+- **Only shipped weights are loaded.** A file in the data directory must match the SHA-256 of a model Makase released. A session checks again when the file changes under it.
 - **Setup stays in its lane.** It touches `~/.local/bin/makase` only when that path is empty or holds its own link.
 
 The grammar is there for accuracy. The checks after it are there for safety, and they do not depend on the model behaving.
 
 ## The model
 
-`makase-135M-Q4_K_M.gguf` is SmolLM2-135M from Hugging Face with every weight fine-tuned on about 496,000 examples. Six runs were averaged into one set of weights, then quantized. It is 105 MB and Apache 2.0. It is on Hugging Face at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF), next to the 153 MB LFM2.5-230M fine-tune of 0.3.0 and the 343 MB Qwen3.5-0.8B fine-tune that 0.1 and 0.2 used. `hf/stage` holds the same files, and `hf/upload.sh` publishes them.
+`makase-135M-v2-Q4_0.gguf` is SmolLM2-135M with its vocabulary cut from 49,152 tokens to 6,144 and every weight fine-tuned on about 496,000 examples. Nine runs were trained, five of them were averaged into one set of weights, and the average was quantized to 4 bits. It is 64 MB and Apache 2.0. It writes the compact reply form, so a binary older than 0.4 cannot use it.
 
-Scores are exact matches of the whole reply, through the real binary. The last two columns are the models of 0.3.0 and 0.2.
+It is on Hugging Face at [thecsguy/makase-v2-GGUF](https://huggingface.co/thecsguy/makase-v2-GGUF). `hf/stage-v2` holds the card and the license, and `hf/upload.sh` publishes them with the file.
 
-| Test | Rows | 105 MB | 153 MB | 343 MB |
-|---|---|---|---|---|
-| Five hand-written tests | 752 | 739 | 739 | 734 |
-| Unseen names | 420 | 420 | 420 | 413 |
-| Held-out generated rows | 600 | 597 | 597 | 596 |
-| Unseen names, second set | 420 | 420 | 420 | 412 |
-| Reminders with unseen tasks | 120 | 120 | 120 | 106 |
-| Held-out generated rows, second set | 1,200 | 1,190 | 1,194 | 1,188 |
+The models of earlier releases are at [thecsguy/makase-GGUF](https://huggingface.co/thecsguy/makase-GGUF): the 105 MB SmolLM2-135M fine-tune of 0.3.1 and 0.3.2, the 153 MB LFM2.5-230M fine-tune of 0.3.0 and the 343 MB Qwen3.5-0.8B fine-tune of 0.1 and 0.2. `hf/stage` holds those files, and `hf/upload.sh v1` publishes them.
 
-The hand tests are not clean. Their misses shaped the training data over several rounds, and I picked this model from a handful of candidates after seeing scores on the first three rows of the table. The last three tests were written after the last change to the training data and before this model was trained. The 343 MB model never got the larger training set, so its column shows an older release and not what its design can do.
+Scores are exact matches of the whole reply, through the real binary. The last three columns are the models of 0.3.2, 0.3.0 and 0.2.
 
-The unseen-names tests are requests built on Debian package names that no training request contains. They check that the model can copy a name it has never seen. The 343 MB model's misses there were all the choice between a desktop app and a terminal program, which nobody can settle from the name alone. The training data since 0.3.0 settles it by rule: a program is a desktop app unless the request says terminal, and the program's desktop entry overrides that on the user's machine.
+| Test | Rows | 64 MB | 105 MB | 153 MB | 343 MB |
+|---|---|---|---|---|---|
+| Five hand-written tests | 752 | 744 | 739 | 739 | 734 |
+| Unseen names | 420 | 420 | 420 | 420 | 413 |
+| Held-out generated rows | 600 | 599 | 597 | 597 | 596 |
+| Unseen names, second set | 420 | 420 | 420 | 420 | 412 |
+| Reminders with unseen tasks | 120 | 120 | 120 | 120 | 106 |
+| Held-out generated rows, second set | 1,200 | 1,191 | 1,190 | 1,194 | 1,188 |
 
-On an Intel Core Ultra 5 250K Plus with 6 threads, the model reads the full prompt in about 83 ms and writes its reply in about 43 ms. The 153 MB model takes about 77 ms and 56 ms there, and the 343 MB model about 228 ms and 152 ms. A whole `makase ask` on that machine takes 117 to 142 ms, where the 153 MB model takes 157 to 178 ms. The laptop notes below have the times on an i7-1185G7.
+The 64 MB column is the 0.4 binary and its model together, and the binary does more of the work than it used to. Three rules written for 0.4 change a reply after the model wrote it, or answer in its place: [the web app rule](#names-are-copied-not-spelled), [the terminal rule](#a-desktop-app-or-a-terminal-program) and [the requests that need no model](#requests-that-need-no-model). Before those rules the same file missed 14 or 15 of the hand-written requests, depending on the build, and 2 of the 840 names. The web app rule fixes five hand-written requests, the theme lookup one and the terminal rule both names. With `MAKASE_FAST=off` the hand tests come to 743.
+
+No test is clean for the 64 MB model. I picked it from six averages after scoring each of them on every row of the table, and I wrote the three rules after reading its misses. The misses of the hand tests had already shaped the training data over several rounds. Its training rows are the ones the 105 MB model got, so the last three tests still hold only requests no model was trained on. For the 105 MB model those three were clean: they were written after the last change to the training data and before that model was trained. The 343 MB model never got the larger training set, so its column shows an older release and not what its design can do.
+
+The unseen-names tests are requests built on Debian package names that no training request contains. They check that the model can copy a name it has never seen. The 343 MB model's misses there were all the choice between a desktop app and a terminal program, which nobody can settle from the name alone. The training data since 0.3.0 settles it by rule: a program is a desktop app unless the request says terminal, and the program's desktop entry overrides that on the user's machine. Since 0.4 the binary holds a reply to the same rule.
+
+On an Intel Core Ultra 5 250K Plus with 6 threads, a reply is 6.7 tokens long on average, where the JSON form of 0.3.2 took 13.0. The model writes it in about 16 ms, where the 105 MB model took about 47 ms. `tools/bench.py` times whole requests there, six different ones, ten times each.
+
+| | 0.4 | 0.3.2 |
+|---|---|---|
+| Model file | 64 MB | 105 MB |
+| One `makase ask`, middle of 60 | 48 ms | 135 ms |
+| One request in an open session, middle of 60 | 26 ms | no session |
+| First request of a session | 42 ms | no session |
+| Peak memory of the process | 88 MB | 228 MB |
+
+The laptop notes below have the times on an i7-1185G7.
 
 ### Why this model
 
@@ -214,7 +316,39 @@ SmolLM2-360M was dropped before its run finished, because its untrained file was
 
 Each family marks the turns of a conversation with its own tokens. `src/prompt.rs` and `train/prompt.py` hold three styles and pick one from the model's vocabulary by the same rule: ChatML with an empty `<think>` block for Qwen and LFM2.5, plain ChatML for SmolLM2, which has no `<think>` token, and `<|start_of_role|>` turns for Granite. An earlier model keeps answering during an update, so the binary needs the old style as much as the new one.
 
-`hf/stage/README.md` is the model card, with per-test scores, the known misses, the prompt format and how the data was made.
+`hf/stage/README.md` is the model card of the 105 MB model, with per-test scores, the known misses, the prompt format and how the data was made. `hf/stage-v2/README.md` is the card of the 64 MB model.
+
+### What 0.4 changed
+
+The base and the training rows are the ones of 0.3.1. Three changes took the file from 105 MB to 64 MB and the reply from about 47 ms to about 16 ms.
+
+- **A compact reply form.** [The first request](#the-first-request) shows both forms. With the same seed and learning rate, one run that writes JSON missed 18 of the hand-written requests and one that writes the compact form missed 17 to 19, in replies half as long. A shorter form that numbers the settings, menu entries and window actions saved one more token per reply and missed 22, so 0.4 writes their names.
+- **A vocabulary of 6,144 tokens.** `train/cut_vocab.py` keeps the tokens the policy and the training rows use and drops the rest of SmolLM2's 49,152. Each dropped token was a row of the embedding table, in the file and in memory. With the same seed, the full vocabulary got 98.76% of the validation rows right and the cut one 98.74%.
+- **4 bits for every weight.** Q4_K_M keeps some weights at 5, 6 and 8 bits, which made a 78 MB file here. Q4_0 made 64 MB. The two files missed the same requests in every test, and the reply took 19 ms from the larger one.
+
+An importance matrix for the quantizer did not help. The file made with one missed 16 hand-written requests where the plain one missed 15.
+
+Nine runs were trained and five went into the average. `train/soup.py --greedy` scores each run on the validation rows, takes them best first and keeps one only when the average with it gets at least as many replies right. Averaging all nine got 98.9% of the validation rows and the five kept got 99.1%. On the tests the two came out close: the average of all nine missed one hand-written request fewer and one of the 840 names more, and the names set has to be clean.
+
+### The 19M student, not shipped
+
+The plan for 0.4 had a third step, a model of 18.8M weights in a file of 12 to 16 MB. `train/prune_student.py` cuts it out of the fine-tuned 135M model and keeps 7 of the 30 layers at a width of 512. `train/cache_logits.py` saves the odds that eight of the fine-tunes give their 32 most likely tokens at every answer token. `train/distill.py` trains the student on those odds and on the answers.
+
+It is fast, and it is not accurate enough to ship. The best of six runs got 98.35% of the validation rows, where the average of its teachers gets 99.1%. Both columns below went through the same 0.4 binary.
+
+| | 135M, 64 MB | 19M at Q6_K, 16 MB | 19M at Q4_K_M, 12 MB |
+|---|---|---|---|
+| Hand-written requests missed, of 752 | 8 | 23 | 24 |
+| App names missed, of 840 | 0 | 7 | 7 |
+| Reminders missed, of 120 | 0 | 42 | 46 |
+| Held-out rows missed, of 1,200 | 9 | 13 | 13 |
+| One `makase ask` | 48 ms | 20 ms | 20 ms |
+| One request in a session | 26 ms | 5 ms | 5 ms |
+| Peak memory | 88 MB | 34 MB | 30 MB |
+
+The reminders show what goes wrong. The student ends a made-up task after its first word, so "in 10 minutes remind me to glaze cleancss" comes back as a reminder to "glaze". Copying text it has never seen is what a model this small does worst, and the reminder and name tests exist to catch that.
+
+Three epochs, the setting the plan gave, got 95.0% at learning rate 1e-4, 96.8% at 3e-4 and 97.7% at 5e-4. Ten epochs got 98.35% at 5e-4, 97.76% at 1e-3 and 96.83% at 2e-3. An average of six seeds was not tried. Averaging gained the 135M model about 0.2 points on validation, and the student is 0.75 short there and much further on the reminders. The three scripts stay in the tree, and each has a `--self-test`.
 
 ## Build
 
@@ -233,8 +367,23 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 |---|---|
 | `MAKASE_MODEL` | Path to the GGUF file |
 | `MAKASE_THREADS` | CPU threads. Default is the number of physical cores, at most 8 |
-| `MAKASE_TIMING` | Print token counts and timings to stderr |
+| `MAKASE_TIMING` | Print token counts, timings and the peak memory of the process to stderr |
+| `MAKASE_KV` | `f16` or `q8`: how the context stores past tokens. For measuring the two side by side |
+| `MAKASE_FAST=off` | Send every request to the model, including the ones that only name a theme or font |
 | `MAKASE_CPU=native` | At build time, compile for this CPU instead of plain AVX2 on x86-64 or plain ARMv8-A on aarch64 |
+| `MAKASE_REPACK=on` | At build time, let llama.cpp repack 4-bit weights when it loads them. See below |
+
+llama.cpp can repack 4-bit weights into a layout for the CPU's widest vector unit as it loads a model. The repacked copy is private memory on top of the mapped file, and it is made again on every start. The 0.4 model is 4-bit throughout, so the copy is as large as the file. Release builds leave it out. The numbers below are for the 0.4 model and six requests, and `tools/bench.py` printed them.
+
+| | Repack off, as released | Repack on |
+|---|---|---|
+| Peak memory | 88 MB | 144 MB |
+| One `makase ask`, build machine | 48 ms | 64 ms |
+| One request in a session, build machine | 25 ms | 23 ms |
+| One `makase ask`, test laptop | 66 ms | 80 ms |
+| One request in a session, test laptop | 40 ms | 33 ms |
+
+The two builds add the same numbers up in another order, so a few replies in a thousand differ between them. Each was scored separately.
 
 `makase propose '<action json>'` plans from an action and skips the model. Use it to test everything after the model.
 
@@ -250,8 +399,11 @@ src/settings.rs  the settings table: value shapes, ranges and where each one is 
 src/routes.rs    the Omarchy menu entries Makase may open
 src/hints.rs     the words, web addresses and file names a reply may copy from the request
 src/prompt.rs    the prompt, in the exact form the model was trained on
-src/wire.rs      the model's short reply format
+src/wire.rs      the model's reply formats, JSON and compact
+src/talk.rs      the questions and reasons a reply may hold
 src/model.rs     loads the model and caches the evaluated prompt
+src/session.rs   `makase session`: the process the text box keeps while it is open
+src/fast.rs      requests that name a theme or font and need no model
 shim/            the only C++: a small wrapper over llama.cpp
 src/plan.rs      action in, readable plan or refusal out
 src/bind.rs      keybinding checks and the Lua line
@@ -260,9 +412,9 @@ src/journal.rs   append-only change log
 src/system.rs    process and path access, with a fake for tests
 src/setup.rs     setup: the model download, the key, the command link, the release notice, removal
 plugin/          the Omarchy shell plugin: manifest, the text box, the setup service, strings
-tools/           the release build, the real-model check, the plugin repository publisher, the plugin checks, the update rehearsal
+tools/           the release build, the real-model check, the timing bench, the plugin repository publisher, the plugin checks, the update rehearsal
 train/           builds the training data and fine-tunes the model
-hf/              the Hugging Face model card and upload script
+hf/              the Hugging Face model cards and upload script
 install.sh       builds from source and installs that build
 ```
 
@@ -278,27 +430,32 @@ python train/build.py                  # adds train/plain.py, writes rows of {th
 python train/rare.py                   # adds rows with rare app and file names
 python train/union.py 21 22 23         # three more builds with other seeds, 8,000 reminders with made-up tasks
 makase check train/data/union.jsonl   # every answer must pass the binary's own checks
+python train/cut_vocab.py --src models/SmolLM2-135M --data train/data/union.jsonl --val train/data/val.jsonl --target-vocab 6144 --wire 2 --pre smollm --out models/SmolLM2-135M-v6144
 for seed in 7 1 2 3 4; do
-  python train/finetune.py --base SmolLM2-135M --data train/data/union.jsonl --val train/data/val.jsonl --out runs/seed-$seed --epochs 1 --lr 1e-4 --seed $seed
+  python train/finetune.py --base models/SmolLM2-135M-v6144 --data train/data/union.jsonl --val train/data/val.jsonl --out runs/slow-$seed --epochs 1 --lr 1e-4 --seed $seed
 done
-python train/finetune.py --base SmolLM2-135M --data train/data/union.jsonl --val train/data/val.jsonl --out runs/fast --epochs 1 --lr 2e-4 --seed 7
-python train/soup.py runs/soup runs/seed-7 runs/seed-1 runs/seed-2 runs/seed-3 runs/seed-4 runs/fast
-python llama.cpp/convert_hf_to_gguf.py runs/soup/hf --outtype f16 --outfile makase-f16.gguf
-llama-quantize makase-f16.gguf makase.gguf Q4_K_M
+for seed in 7 1 2 3; do
+  python train/finetune.py --base models/SmolLM2-135M-v6144 --data train/data/union.jsonl --val train/data/val.jsonl --out runs/fast-$seed --epochs 1 --lr 2e-4 --seed $seed
+done
+python train/soup.py --greedy runs/soup runs/fast-* runs/slow-*
+MAKASE_LLAMA=llama.cpp python train/to_gguf.py runs/soup/hf makase-f16.gguf
+llama-quantize makase-f16.gguf makase.gguf Q4_0
 MAKASE_MODEL=makase.gguf python train/eval.py train/testset5.jsonl path/to/makase
 ```
 
-One build gives about 121,000 rows. That was enough for the 0.8B model of 0.2 and not for a 230M one, which scored 27 misses on the hand tests where the larger model had 18. Three things closed the gap, and none of them is a bigger model. The 135M model of 0.3.1 is trained on the same rows.
+One build gives about 121,000 rows. That was enough for the 0.8B model of 0.2 and not for a 230M one, which scored 27 misses on the hand tests where the larger model had 18. Three things closed the gap, and none of them is a bigger model. The 135M models of 0.3.1 and 0.4 are trained on the same rows.
 
 - `union.py` runs `build.py` and `rare.py` again with other random seeds. The same checked requests land among other theme and font lists, join other neighbours and get other names swapped in. It adds 8,000 reminders from `remind.py`, whose tasks are made up, because the checked requests held only 72 different reminder messages. It drops the swapped-in rows that call an unknown program a terminal program when the request has no word for it. The result is 496,240 rows.
 - One epoch over those rows, where 0.2 ran three over a quarter as many.
-- `soup.py` averages the weights of several runs. For the 135M model that is five runs at learning rate 1e-4 that differ only in their seed, and one at 2e-4. The runs get 98.72% to 98.95% of the validation replies exactly right and the average gets 99.04%.
+- `soup.py` averages the weights of several runs. For 0.4 nine were trained: five at learning rate 1e-4 with seeds 7, 1, 2, 3 and 4, and four at 2e-4 with seeds 7, 1, 2 and 3. They get 98.70% to 98.95% of the validation replies exactly right. `--greedy` kept seeds 7 and 2 at 2e-4 and seeds 4, 3 and 7 at 1e-4, and their average gets 99.1%.
 
-The learning rate has to fit the base. SmolLM2-135M at 3e-5, the rate LFM2.5 was trained with, got 98.31% on validation and missed 23 of the 1,200 rows of the newest test. At 1e-4 it got 98.91% and missed 8. At 2e-4 and 3e-4 validation fell again, to 98.72% and 98.63%.
+The learning rate has to fit the base. SmolLM2-135M at 3e-5, the rate LFM2.5 was trained with, got 98.31% on validation and missed 23 of the 1,200 rows of the newest test. At 1e-4 it got 98.91% and missed 8. At 2e-4 and 3e-4 validation fell again, to 98.72% and 98.63%. Those numbers are for JSON replies and the full vocabulary. With compact replies and the cut vocabulary the two rates came out even: 98.70% to 98.85% at 1e-4 and 98.74% to 98.95% at 2e-4.
 
 The base matters too. On the validation rows a run from LFM2.5-230M-Base got 98.8%, where runs from the instruction-tuned LFM2.5-230M got 98.6% and 98.7% on nearly the same training rows.
 
-`cut.py` and `finetune_cut.py` are what shrank the 0.2 model from 535 MB to 343 MB by cutting its vocabulary to 32,000 tokens. The 230M model kept its full 65,536 tokens and the 135M model keeps its 49,152. Those two scripts, and `names.py`, expect the work directory layout of the training box and take its path from `MAKASE_WORK`.
+`cut.py` and `finetune_cut.py` are what shrank the 0.2 model from 535 MB to 343 MB by cutting its vocabulary to 32,000 tokens. The 230M model kept its full 65,536 tokens and the 135M model of 0.3.1 kept its 49,152. Those two scripts, and `names.py`, expect the work directory layout of the training box and take its path from `MAKASE_WORK`.
+
+`cut_vocab.py` is the cut 0.4 uses. It writes a model directory with a smaller embedding table and a tokenizer numbered from 0, so `finetune.py` runs on it as on any other base and no second training pass is needed. It also writes `makase.json`, which names the reply form the model is for. `finetune.py` and `soup.py` carry that file along, and `to_gguf.py` writes it into the GGUF file as `makase.wire_version` and `makase.prompt_version`, where the binary reads it.
 
 `train/spec.py` and `train/more.py` say in plain words what each rule, setting and menu entry means, and hold the pools of themes, fonts, apps and sites the examples draw from. `train/plain.py` holds short phrasings written by hand, such as "quieter" and "too bright", because the teacher writes full sentences and people do not. It also writes requests from patterns where a name or number can be anything: a remap of any key, a background by any name, a gap of any size. `build.py` joins two or three requests into one row so the model learns to answer with several lines.
 
@@ -306,7 +463,7 @@ The base matters too. On the validation rows a run from LFM2.5-230M-Base got 98.
 
 `train/testset.jsonl` through `testset5.jsonl` are 752 requests written by hand. The fourth and fifth cover settings, remaps, the menu and requests with several changes. `build.py` drops any training row whose text matches one of them. `eval.py` scores through the real binary, grammar included, so the number is what a user gets.
 
-Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`. If the prompt, the reply format or the copy rule drifts between the two, a test fails on both sides.
+Rust and Python share `tests/fixtures/prompt.json`, `wire.json`, `wire_v2.json` and `hints.json`. If the prompt, the reply format or the copy rule drifts between the two, a test fails on both sides.
 
 ## Checked on a real Omarchy 4.5.0 laptop
 
@@ -339,17 +496,26 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 
 - The aarch64 build of 0.3.2 on GitHub's ARM runner, with the real model. It missed 13 of the 752 hand-written requests, the same 13 as the x86-64 build, 1 of the 840 app name requests and none of the 120 reminders. Under an emulated Cortex-A72, which has nothing beyond ARMv8.0, it gave the same three answers as on the runner. With no saved prompt state a request took 623 ms to read the prompt and 86 ms to write the reply there, against 398 ms and 103 ms for the x86-64 build on GitHub's x86-64 runner. The two runners have different CPUs, so this says little about a laptop.
 - The update from 0.3.1 to 0.3.2 on the laptop, with `omarchy plugin update --yes` and no shell restart. `bin/makase` was the start script afterwards and `bin/x86_64/makase` had the checksum of the release's binary. `makase --version` said 0.3.2 by the script's path, through the `~/.local/bin/makase` link and from PATH, and a failing subcommand kept its exit status. The update left the model file alone, setup left the link alone, and `makase updates check` found the plugin folder from the new place. Six requests took 189 to 531 ms on 0.3.1 and 196 to 455 ms on 0.3.2 in the same session, so the script costs nothing that shows.
+- The 0.4 binary and its model, run from a folder beside the installed 0.3.2, both timed in one sitting. Twelve requests, each a process of its own, took 164 ms in the middle on 0.3.2 and 76 ms on 0.4. The process peaked at 227 MB on 0.3.2 and 87 MB on 0.4. On 0.4 the requests that reached the model took 57 to 124 ms, the ones that only named a theme 5 ms, and the first request after the saved prompt state was deleted 231 ms.
+- Twelve requests through one `makase session` there. The ten that reached the model took 29 to 90 ms each and the two that named a theme 0.2 ms.
+- The same source built with `MAKASE_REPACK=on`: 86 ms in the middle and a peak of 144 MB.
+- "tokyo night", "tokio night theme" and "switch to the nord theme" were planned in 9 to 12 ms with the model file unopened. "tokyo light" and "what is the tokyo night theme?" went to the model.
+- "bind super+k to kagi" came back as the web app `https://kagi.com`. "super+c opens claude" stayed the program `claude` on that laptop.
+- With the 0.4 plugin files in place, `omarchy plugin validate` and `makase doctor` passed and the shell loaded the new QML folder without an error. The installed release went back afterwards. The laptop was locked for the whole trial, so nothing was typed into the box.
 - A request typed into the 0.3.2 text box with the session unlocked. The bar moved, and a typed "undo that" put it back. The processes seen were `bin/x86_64/makase ask` and `bin/x86_64/makase apply`, with no request text on the command line.
 
 ## Not checked yet
 
-1. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
-2. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
-3. `install.sh`, the source build path, on a real desktop.
-4. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
-5. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
-6. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
-7. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
+1. The 0.4 text box with a person typing. `tools/check-plugin.py` reads the QML and `tools/update-rehearsal.sh` drives the session, and the box loaded on the laptop. Nobody has typed into it, watched a plan appear under the text or pressed Enter on one, because the laptop was locked during both trials.
+2. The download of the 0.4 model by setup on a real desktop. The file is on Hugging Face, and so far only `tools/model-check.py` has fetched it from there.
+3. The aarch64 build of 0.4 on an ARM machine outside CI.
+4. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
+5. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
+6. `install.sh`, the source build path, on a real desktop.
+7. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
+8. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
+9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
+10. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
 
 ## Not built yet
 

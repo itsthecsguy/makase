@@ -13,7 +13,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-A 105 MB model runs on your CPU. Your requests never leave the machine. The model can only pick from an allowlist of Omarchy commands, menu entries and settings, and Makase shows a plan before it changes anything.
+A 64 MB model runs on your CPU. Your requests never leave the machine. The model can only pick from an allowlist of Omarchy commands, menu entries and settings, and Makase shows a plan before it changes anything.
 
 This repository is the installable plugin. The source, the tests and the training code are at [itsthecsguy/makase](https://github.com/itsthecsguy/makase).
 
@@ -26,7 +26,7 @@ omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 That is the whole install. Once the plugin is enabled it does three things on its own, all inside your home folder:
 
 1. Binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
-2. Downloads the model, 105 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
+2. Downloads the model, 64 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-v2-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. Links `~/.local/bin/makase` to `bin/makase` in this folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
 To use another key:
@@ -39,7 +39,7 @@ The box moves to the new key. Add `--replace` to take a key that already does so
 
 ## Use
 
-Press `SUPER + CTRL + M`, type a request and press Enter. Makase shows what it is about to do. Press Enter again to apply it, or Esc to cancel. Type `undo` to reverse the last change.
+Press `SUPER + CTRL + M` and type a request. Makase shows what it is about to do while you type. Press Enter to apply it, or Esc to cancel. A keybinding, a shutdown and any other change Makase flags takes a second Enter. Type `undo` to reverse the last change.
 
 One request can hold up to three changes, such as "tokyo night and bar at the top". If a detail is missing, Makase asks for it. If the request is outside what it does, it says so and changes nothing.
 
@@ -53,7 +53,7 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 - An x86-64 CPU with AVX2, which covers Intel since 2013 and AMD since 2015, or a 64-bit ARM CPU.
 - `curl` and `sha256sum`, which Omarchy ships with.
 - `git`, which `omarchy plugin add` already used to fetch this folder.
-- 105 MB of disk for the model.
+- 64 MB of disk for the model.
 
 ## What is in this folder
 

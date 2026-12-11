@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0
+
+A 64 MB model that answers in a third of the time, a text box that shows the plan while you type, and theme names that need no model.
+
+- The model writes a compact reply: `C bar position bottom` where it wrote `["bar","position","bottom"]`. A reply is 6.7 tokens long on average where it was 13.0, and each token is one pass through the model. The binary reads `makase.wire_version` from the model file and still reads JSON replies, so the model of 0.3.2 keeps answering after an update until the new one has downloaded.
+- The model's vocabulary is cut from 49,152 tokens to the 6,144 Makase uses, and every weight is stored in 4 bits. The file is 64 MB where the last one was 105 MB. It is a new file in a repository of its own, [thecsguy/makase-v2-GGUF](https://huggingface.co/thecsguy/makase-v2-GGUF), because a binary before 0.4 cannot read its replies.
+- The text box keeps one `makase session` process while it is open. The model, the saved prompt state and the grammar are loaded once, and each request after that costs only its own words and the reply. Requests still go in on standard input and never on a command line. A session only plans. Enter still starts `makase apply` as a process of its own, which outlives the box.
+- The plan appears while you type, 150 ms after the last key. Enter applies it at once when it is for the exact text in the box, has been on screen for 400 ms and is not a keybinding, a shutdown or another change of the `confirm` tier. In every other case Enter asks first and a second Enter applies, as before.
+- A request that is only the name of an installed theme or font, such as "tokyo night" or "set the font to Hack Nerd Font", is answered without the model, in 5 to 12 ms on the test laptop. `MAKASE_FAST=off` turns that off.
+- On the build machine a request takes 48 ms as a process of its own, where 0.3.2 took 135 ms, and 26 ms in the text box's session. On a laptop with an i7-1185G7 it takes 76 ms where 0.3.2 took 164 ms, and 29 to 90 ms in a session. The process peaks at 88 MB of memory where 0.3.2 peaked at 228 MB.
+- The 0.4 binary and its model miss 8 of the 752 hand-written test requests, where 0.3.2 missed 13. They miss none of the 840 requests with app names the model never saw, none of the 120 reminders, and 9 of the 1,200 newest held-out rows where 0.3.2 missed 10. The model was picked after seeing all of these, so read them as a check against getting worse and not as a clean test.
+
+Also:
+
+- "bind super+k to kagi" binds the Kagi web app, where the model sometimes wrote a program called `kagi`. A binding that names one of the 162 known web apps as a program becomes the web app when the machine has no program of that name. Five of the hand-written misses of the model were of this kind.
+- A program is bound as a terminal program only when the request has a word for a terminal or the program is one of 128 known ones, such as `btop`. The training data has followed that rule since 0.3.0 and the model still guessed on names it had never seen, so the binary now holds the reply to it.
+- The context holds 512 tokens where it held 4,096, and grows for a prompt that needs more.
+- Release builds leave out llama.cpp's repack of 4-bit weights. For a model that is 4-bit throughout it cost 56 MB and about 16 ms on every start, and saved 2 to 7 ms per request in a session. `MAKASE_REPACK=on` at build time brings it back.
+- `tools/bench.py <binary>` times `makase ask` and `makase session` over the same requests and reports the peak memory.
+- `tools/update-rehearsal.sh` covers the session and the requests that need no model, and can run twice in one build folder.
+- New training steps: `train/cut_vocab.py` cuts the vocabulary, `train/soup.py --greedy` picks the runs to average, and `train/to_gguf.py` writes the reply form into the model file.
+- `train/prune_student.py`, `train/cache_logits.py` and `train/distill.py` cut a 19M model out of the 135M one and train it on the larger model's odds. It answers in 5 ms in a session and is not shipped, because it misses 23 of the 752 hand-written requests and 42 of the 120 reminders. `docs/design.md` has the numbers.
+
 ## 0.3.2
 
 A build for 64-bit ARM.

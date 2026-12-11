@@ -23,6 +23,13 @@
 #       that tested an earlier candidate can only update to a commit that
 #       follows the one it has.
 #
+#   tools/publish-plugin.sh --preview <version> <x86_64 binary> <aarch64 binary>
+#       A candidate before the release exists, from binaries CI built for a
+#       pull request. It goes to the branch candidate-<version> too, with
+#       "preview" in its commit subject, and --promote refuses it. Once the
+#       tag is out, `--candidate <version> candidate-<version>` commits the
+#       release's binaries on top of it.
+#
 #   tools/publish-plugin.sh --promote <version>
 #       Makes the tested candidate the release: fast-forwards the default
 #       branch to that very commit, tags it and deletes the candidate branch.
@@ -72,6 +79,9 @@ case "${1:-}" in
     trap 'rm -rf "$work"' EXIT
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
     git -C "$work/repo" fetch -q origin "candidate-$version"
+    # A preview holds binaries no release attached. Only a commit made from
+    # the release's own files may become the release.
+    [ "$(git -C "$work/repo" log -1 --format=%s FETCH_HEAD)" = "Makase $version" ] || { echo "The head of candidate-$version is not a candidate made from release v$version. Run: tools/publish-plugin.sh --candidate $version candidate-$version" >&2; exit 1; }
     # --ff-only refuses anything but the default branch plus new commits.
     git -C "$work/repo" merge -q --ff-only FETCH_HEAD
     git -C "$work/repo" tag "v$version"
@@ -114,11 +124,28 @@ case "${1:-}" in
     git -C "$work/repo" push -q origin HEAD "v$version"
     echo "Pushed $version to https://github.com/$PLUGIN_REPO"
     ;;
+  --preview)
+    version="${2:?version, such as 0.2.0}"
+    x86_64="$(realpath "${3:?x86_64 binary}")" aarch64="$(realpath "${4:?aarch64 binary}")"
+    grep -q "\"version\": \"$version\"" plugin/manifest.json || { echo "plugin/manifest.json is not at $version" >&2; exit 1; }
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
+    git -C "$work/repo" config user.name "$(git config user.name)"
+    git -C "$work/repo" config user.email "$(git config user.email)"
+    git -C "$work/repo" rm -rq --ignore-unmatch .
+    assemble "$x86_64" "$aarch64" "$work/repo"
+    git -C "$work/repo" add -A
+    git -C "$work/repo" commit -q -m "Makase $version preview" \
+      -m "Built by CI from https://github.com/$SOURCE_REPO at $(git rev-parse HEAD), before the release. bin/x86_64/makase has sha256 $(shasum -a 256 "$x86_64" | cut -d' ' -f1). bin/aarch64/makase has sha256 $(shasum -a 256 "$aarch64" | cut -d' ' -f1)."
+    git -C "$work/repo" push -q --force origin "HEAD:refs/heads/candidate-$version"
+    echo "Pushed $(git -C "$work/repo" rev-parse HEAD) to the branch candidate-$version of https://github.com/$PLUGIN_REPO"
+    ;;
   --dir)
     assemble "${2:?x86_64 binary}" "${3:?aarch64 binary}" "${4:?directory}"
     ;;
   *)
-    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

@@ -84,9 +84,16 @@ jobs:
         run: cargo test --locked
       - name: Build with the model runtime linked in
         run: tools/build-release.sh
-      # The release workflow runs every set, which takes 15 to 20 minutes.
-      - name: The real model answers the first test set on this processor
-        run: python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux" --quick
+      # The release workflow runs every set, which takes 15 to 20 minutes. A
+      # pull request from a branch named release-* runs every set as well, so
+      # both processor types are scored before a tag exists.
+      - name: The real model answers the test sets on this processor
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_REF" in release-*) sets="" ;; *) sets="--quick" ;; esac
+          # shellcheck disable=SC2086
+          python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux" $sets
       - name: The start script picks this processor's binary
         run: python3 tools/check-plugin.py
       - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
