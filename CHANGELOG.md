@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.2
+
+A build for 64-bit ARM.
+
+- Makase now runs on aarch64. Omarchy runs on ARM machines, and until now the plugin carried one x86-64 binary. The plugin folder now holds a binary for each processor type, at `bin/x86_64/makase` and `bin/aarch64/makase`. `bin/makase` is a 30-line sh script that reads the processor type and starts the right one. Installing and updating work as before, and the text box and the model are the ones from 0.3.1.
+- The ARM binary is built for plain ARMv8-A, so it needs nothing a 64-bit ARM CPU lacks. The release workflow runs it under an emulated Cortex-A72, the CPU of a Raspberry Pi 4, and compares its answers with the ones from the build machine.
+- On GitHub's ARM runner the binary misses the same 13 of the 752 hand-written test requests as the x86-64 one, 1 of the 840 requests with app names it never saw, where x86-64 misses none, and none of the 120 reminders.
+- Nobody has run this build on an ARM Omarchy desktop yet. CI tests the binary and the model on ARM Linux, and the text box, the key and the settings code are the same for both processor types. If you have an ARM machine, `makase doctor` is the first thing to run, and an issue with its output helps.
+- Each release now attaches `makase-aarch64-linux` beside `makase-x86_64-linux`, both with a checksum file and a signed record of where they were built.
+
+Also:
+
+- The release workflow scores both binaries with the real model on all 1,712 test requests in `train/` before it publishes. `tools/model-check.py <binary>` runs the same check on your machine.
+- Without `MAKASE_CPU=native`, an ARM build no longer depends on the CPU of the machine that builds it.
+- `tools/publish-plugin.sh --candidate <version> <branch>` commits a candidate on top of another branch. This is the first plugin release that follows 0.3.0 for most people, so the plugin repository gets 0.3.1 and 0.3.2 together.
+
 ## 0.3.1
 
 An Apache 2.0 model that is smaller and faster again, requests that no longer wait on Omarchy, and an update that needs no shell restart.
