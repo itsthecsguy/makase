@@ -7,6 +7,12 @@ pieces the binary uses, see prompt.encode.
         --val data/val.jsonl --out runs/seed-7 --epochs 1 --lr 1e-4 --seed 7
 
 Each data line: {"themes": [...], "fonts": [...], "request": "...", "answer": "..."}
+
+The answers in a data file are in the JSON form. `--wire 2` trains on the
+compact form instead, with the short prompt that goes with it. A base that
+cut_vocab.py wrote says which form it was cut for in makase.json, and that is
+the default for it. The saved model carries the same file, and to_gguf.py
+writes it into the GGUF so the binary knows how to read the replies.
 """
 
 import argparse
@@ -20,23 +26,44 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 import prompt
+import wire
 
 
-def load(path, tokenizer, limit=None):
+def versions(model_dir):
+    """The reply form and prompt a model directory was made for. 1 and 1 unless makase.json says otherwise."""
+    note = Path(model_dir) / "makase.json"
+    made = json.loads(note.read_text()) if note.exists() else {}
+    return made.get("wire_version", 1), made.get("prompt_version", 1)
+
+
+def answer_text(answer, version):
+    """An answer from a data file, in the form the model is trained to write."""
+    if version == 1:
+        return answer
+    compact = wire.to_v2(answer)
+    if compact is None:
+        raise ValueError(f"this answer has no compact form: {answer}")
+    return compact
+
+
+def load(path, tokenizer, limit=None, version=1):
     rows = []
     for line in Path(path).read_text().splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
-        ids, n_prompt = prompt.encode(tokenizer, row["themes"], row["fonts"], row["request"], row["answer"])
+        ids, n_prompt = prompt.encode(tokenizer, row["themes"], row["fonts"], row["request"], answer_text(row["answer"], version), version=version)
         rows.append((ids, n_prompt))
         if limit and len(rows) >= limit:
             break
     return rows
 
 
-def batches(rows, size, shuffle, pad):
-    """Batches of similar length, so little is wasted on padding."""
+def batches(rows, size, shuffle, pad, numbered=False):
+    """Batches of similar length, so little is wasted on padding.
+
+    With `numbered`, each batch comes with the places of its rows in `rows`.
+    """
     order = list(range(len(rows)))
     if shuffle:
         random.shuffle(order)
@@ -58,14 +85,15 @@ def batches(rows, size, shuffle, pad):
             ids[r, : len(tokens)] = torch.tensor(tokens)
             labels[r, n_prompt : len(tokens)] = torch.tensor(tokens[n_prompt:])
             mask[r, : len(tokens)] = 1
-        yield ids, mask, labels
+        yield (ids, mask, labels, group) if numbered else (ids, mask, labels)
 
 
 def answer_logits(model, ids, mask, labels):
     """Logits for the answer tokens only, and the tokens they should predict.
 
-    The vocabulary has 248k entries, so logits for every prompt position would
-    take gigabytes per batch. The prompt carries no loss, so they are skipped.
+    A full vocabulary has up to 248k entries, so logits for every prompt
+    position would take gigabytes per batch. The prompt carries no loss, so
+    they are skipped.
     """
     inner = model.base_model.model if hasattr(model, "peft_config") else model
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -107,15 +135,20 @@ def main():
     ap.add_argument("--lora", type=int, default=0, help="LoRA rank. 0 trains every weight")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--wire", type=int, choices=prompt.VERSIONS, default=None, help="the reply form to train on. Default: what the base was made for")
     args = ap.parse_args()
+    made = dict(json.loads((Path(args.base) / "makase.json").read_text())) if (Path(args.base) / "makase.json").exists() else {}
+    version = args.wire or versions(args.base)[0]
+    made.update(wire_version=version, prompt_version=version)
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     tokenizer = AutoTokenizer.from_pretrained(args.base)
     pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
-    train = load(args.data, tokenizer, args.limit)
-    val = load(args.val, tokenizer)
-    print(f"{len(train)} training rows, {len(val)} validation rows, longest {max(len(r[0]) for r in train)} tokens, {prompt.style(tokenizer)} turns", flush=True)
+    train = load(args.data, tokenizer, args.limit, version)
+    val = load(args.val, tokenizer, version=version)
+    longest = max(len(r[0]) - r[1] for r in train)
+    print(f"{len(train)} training rows, {len(val)} validation rows, longest {max(len(r[0]) for r in train)} tokens, longest answer {longest}, {prompt.style(tokenizer)} turns, reply form {version}", flush=True)
 
     # Text weights only. The vision tower is left out of the fine-tune and the release.
     # A full fine-tune keeps the weights in float32: a 2e-5 step is smaller than
@@ -183,6 +216,8 @@ def main():
     template = Path(args.base) / "chat_template.jinja"
     if template.exists():
         (out / "hf" / "chat_template.jinja").write_text(template.read_text())
+    if version != 1 or made:
+        (out / "hf" / "makase.json").write_text(json.dumps(made, indent=2) + "\n")
     (out / "train_log.json").write_text(json.dumps({"args": vars(args), "lr": lr, "log": log, "seconds": time.time() - started}, indent=2))
     print("saved", out / "hf")
 
