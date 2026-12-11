@@ -211,6 +211,24 @@ replies="$({ line 8 "tokyo night"; line 9 "turn on night light"; echo '{"op":"qu
 check "a session answers it in its place" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^8 9 $'"
 check "without the model, and the next request with it" bash -c "test \"\$(grep -c '^prompt 0 tokens' '$work/session.err')\" = 1 && test \"\$(grep -c '^prompt ' '$work/session.err')\" = 2"
 
+echo "Slash commands, which need no model either"
+named "/themes"
+check "/themes lists the themes as words to read" bash -c "grep -q '\"event\":\"question\"' '$work/named.out' && grep -q 'Installed themes' '$work/named.out' && grep -qi 'tokyo night' '$work/named.out'"
+check "and the model is not asked" bash -c "! grep -q '^prompt' '$work/named.err'"
+named "/theme tokyo-night"
+check "/theme plans that theme" bash -c "grep -q '\"event\":\"proposal\"' '$work/named.out' && grep -qi 'tokyo night' '$work/named.out'"
+named "/theme no such theme"
+check "a theme that is not installed is not planned" bash -c "grep -q '\"event\":\"question\"' '$work/named.out' && grep -q 'No theme called' '$work/named.out'"
+MAKASE_FAST=off named "/fonts"
+check "MAKASE_FAST=off leaves them on" grep -q 'Installed fonts' "$work/named.out"
+cp "$state/journal.jsonl" "$work/journal.slash"
+replies="$({ line 10 "/settings"; line 11 "/help"; line 12 "/undo"; echo '{"op":"quit"}'; } | session)"
+check "a session answers them in order" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^10 11 12 $'"
+check "two as words to read" test "$(grep -c '"event":"question"' <<< "$replies")" = 2
+check "/undo sent to a session is refused, as undo is" test "$(grep -c '"event":"error"' <<< "$replies")" = 1
+check "and undoes nothing" cmp -s "$state/journal.jsonl" "$work/journal.slash"
+check "the model reads none of them" bash -c "test \"\$(grep -c '^prompt 0 tokens' '$work/session.err')\" = 2 && test \"\$(grep -c '^prompt ' '$work/session.err')\" = 2"
+
 echo "What the update cleaned up"
 check "the undo history holds no request" bash -c "! grep -q '\"request\"' '$state/journal.jsonl'"
 check "the last change can still be undone" bash -c "'$makase' undo | grep -q '\"event\":\"undone\"'"

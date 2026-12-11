@@ -61,6 +61,8 @@ Once enabled, the plugin sets itself up without sudo:
 
 Press `SUPER + CTRL + M` and type a request. Makase shows what it is about to do while you type. Press Enter to apply it, or Esc to cancel. A keybinding, a shutdown and any other change Makase flags takes a second Enter. Type `undo` to reverse the last change.
 
+A request that starts with a slash is a command, and needs no model. `/themes`, `/fonts` and `/settings` list what there is to choose from on your machine. `/theme <name>` and `/font <name>` switch to one, with the same plan and the same Enter as any other request. `/undo` reverses the last change, and `/help` lists them all.
+
 One request can hold up to three changes, such as "tokyo night and bar at the top". If a detail is missing, Makase asks for it. If the request is outside what it does, it says so and changes nothing.
 
 It also works from a terminal.
@@ -117,7 +119,7 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.4.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did every update from 0.2.1 to 0.3.2. The update to 0.4.0 has run only as a rehearsal on the build machine, and nobody has typed into the new text box on a real desktop yet.
+Version 0.4.1. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did every update from 0.2.1 to 0.3.2. The updates to 0.4.0 and 0.4.1 have run only as a rehearsal on the build machine, and nobody has typed into the new text box on a real desktop yet.
 
 - Makase gets all 840 requests built on app names the model never saw in training right. Across the five hand-written tests it misses 8 of 752. [The model card](https://huggingface.co/thecsguy/makase-v2-GGUF) has every score and the known misses.
 - On a 2021 laptop with an i7-1185G7 a request takes 30 to 90 ms in the text box, which keeps the model loaded while it is open. As a process of its own it takes about 76 ms, where 0.3.2 took about 164 ms. The name of a theme or font alone takes under a millisecond.

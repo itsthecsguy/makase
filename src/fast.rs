@@ -102,6 +102,17 @@ pub fn fast_path(request: &str, lists: &Lists) -> Option<Vec<Action>> {
     }])
 }
 
+/// The installed theme that `name` spells, with one typing slip forgiven.
+/// For a caller that already knows a theme is meant, such as `/theme`.
+pub fn theme_named(name: &str, lists: &Lists) -> Option<String> {
+    named(&plain(name)?, &[], " theme", &lists.themes, &[], true)
+}
+
+/// The installed font that `name` spells.
+pub fn font_named(name: &str, lists: &Lists) -> Option<String> {
+    named(&plain(name)?, &[], " font", &lists.fonts, &[], false)
+}
+
 /// Lower case, single spaces, and no full stop at the end. `None` for a
 /// question: "tokyo night?" asks something, and what it asks is not known here.
 fn plain(request: &str) -> Option<String> {

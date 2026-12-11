@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1
+
+Slash commands, written by Tom Ballard.
+
+- A request that starts with a slash is a command and never reaches the model. `/themes`, `/fonts` and `/settings` list the installed themes, the installed fonts and the settings Makase can change. `/theme <name>` and `/font <name>` plan a switch to one. `/undo` reverses the last change, and `/help` lists the commands.
+- `/theme` and `/font` build the same action the model would have written, and it goes through the same planner and policy. A theme can be named as `Tokyo Night`, as `tokyo-night` or with one typing slip. A name that is not installed plans nothing.
+- The commands work in the text box's session and in `makase ask`, and `makase ask` answers them before it looks for a model, so they work while the model downloads.
+- A session refuses `/undo` as it refuses "undo that". Undo stays a process of its own.
+- Nobody has typed a slash command into the text box on a real desktop yet. The unit tests and `tools/update-rehearsal.sh` cover the binary's side, and the box shows a listing the way it shows a question.
+
+The model is the one from 0.4.0, so an update downloads nothing.
+
 ## 0.4.0
 
 A 64 MB model that answers in a third of the time, a text box that shows the plan while you type, and theme names that need no model.

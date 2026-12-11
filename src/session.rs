@@ -550,14 +550,20 @@ mod tests {
 
     #[test]
     fn undo_never_runs_in_a_session() {
-        let script = Script::of(&[&ask(1, "undo"), &ask(2, "Undo that!"), &ask(3, "revert the last change."), &ask(4, "undo border")]);
+        let script = Script::of(&[
+            &ask(1, "undo"),
+            &ask(2, "Undo that!"),
+            &ask(3, "revert the last change."),
+            &ask(4, "/undo"),
+            &ask(5, "undo border"),
+        ]);
         let (events, asked) = session(script);
         assert_eq!(asked, ["undo border"], "only a request that is not undo reaches the model");
-        for event in &events[..3] {
+        for event in &events[..4] {
             assert_eq!(event["event"], "error");
             assert!(event["message"].as_str().unwrap().contains("makase undo"));
         }
-        assert_eq!(events[3]["event"], "question");
+        assert_eq!(events[4]["event"], "question");
     }
 
     #[test]

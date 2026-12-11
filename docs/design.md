@@ -21,7 +21,7 @@ A small model runs on your CPU, inside the `makase` binary. Your requests never 
 
 Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The updates to 0.3.0, 0.3.1 and 0.3.2 ran on the same laptop. The aarch64 build runs on ARM Linux in CI and has not run on an ARM Omarchy desktop.
 
-0.4.0 went out without an update on that laptop, which was offline on the day of the release. A build of it ran there earlier from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
+0.4.0 and 0.4.1 went out without an update on that laptop, which was offline on the day of both releases. A build of it ran there earlier from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
 
 | Part | State |
 |---|---|
@@ -109,6 +109,25 @@ The rules lean towards leaving a request to the model, because a miss costs a fe
 - Any other wrong letter goes to the model. "tokyo light" is one letter from Tokyo Night and asks for something else. So do "rose pink" and "lost horizon".
 
 The action goes through the same planner and policy as a reply from the model. `MAKASE_FAST=off` sends every request to the model, which is how the model is scored by itself.
+
+### Slash commands
+
+A request that starts with a slash never reaches the model either. `src/slash.rs` answers it from the kept lists, and `makase ask` does so before it looks for a model, so the commands work while the model is still downloading. Tom Ballard wrote them.
+
+| Command | What comes back |
+|---|---|
+| `/help`, `/?` or a bare `/` | The commands, one per line |
+| `/themes` | The theme in use and the installed ones |
+| `/theme <name>` | A plan that switches to that theme |
+| `/fonts` | The installed fonts |
+| `/font <name>` | A plan that switches to that font |
+| `/settings` | The names of the settings Makase can change |
+| `/undo` | The last change is reversed |
+
+- A listing is a `question` event, the same event that asks for a missing detail. It is words to read and nothing to apply. The text box holds one that arrives while you type until Enter, as it does every question.
+- `/theme` and `/font` come out as the action `theme set` or `font set` and go through the planner and the policy. A theme is matched by its name in any case, by its folder name such as `tokyo-night`, or with one of the typing slips above. A font has to be spelled out. A name that is not installed plans nothing and says so.
+- `/undo` changes the desktop, so it is not a session's to answer. `makase ask` and the text box treat it as they treat "undo that", and a session refuses it the same way.
+- Anything else after a slash gets a line that points at `/help`. `MAKASE_FAST=off` does not turn the commands off, because no test of the model sends one.
 
 ### Lists kept between requests
 
@@ -507,7 +526,7 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json`, `wire_v2.json` 
 
 ## Not checked yet
 
-1. The 0.4 text box with a person typing. `tools/check-plugin.py` reads the QML and `tools/update-rehearsal.sh` drives the session, and the box loaded on the laptop. Nobody has typed into it, watched a plan appear under the text or pressed Enter on one, because the laptop was locked during both trials and offline when 0.4.0 went out.
+1. The 0.4 text box with a person typing. `tools/check-plugin.py` reads the QML and `tools/update-rehearsal.sh` drives the session, and the box loaded on the laptop. Nobody has typed into it, watched a plan appear under the text or pressed Enter on one, because the laptop was locked during both trials and offline when 0.4.0 and 0.4.1 went out. Nobody has seen a slash command's listing in the box either. The longest, `/settings`, is 61 names in one wrapped paragraph.
 2. The update from 0.3.2 to 0.4.0 with `omarchy plugin update` on a real desktop, and the download of the 0.4 model by setup there. `tools/update-rehearsal.sh` replays that update on the build machine with both binaries and both models. The file is on Hugging Face, and so far only `tools/model-check.py` has fetched it from there, on the build machine and in CI.
 3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
 4. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
