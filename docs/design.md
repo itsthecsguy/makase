@@ -21,7 +21,7 @@ A small model runs on your CPU, inside the `makase` binary. Your requests never 
 
 Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The updates to 0.3.0, 0.3.1 and 0.3.2 ran on the same laptop. The aarch64 build runs on ARM Linux in CI and has not run on an ARM Omarchy desktop.
 
-0.4.0 is a release candidate. A build of it ran on the same laptop from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
+0.4.0 went out without an update on that laptop, which was offline on the day of the release. A build of it ran there earlier from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
 
 | Part | State |
 |---|---|
@@ -495,6 +495,7 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json`, `wire_v2.json` 
 - With the 153 MB model, six requests took 676 to 911 ms each, and 1.3 seconds for a keybinding. The prompt took 26 to 41 ms with the cached prefix and the reply 47 to 182 ms. The rest of each run is starting the process, loading the model, and three `omarchy` calls for the command, theme and font lists.
 
 - The aarch64 build of 0.3.2 on GitHub's ARM runner, with the real model. It missed 13 of the 752 hand-written requests, the same 13 as the x86-64 build, 1 of the 840 app name requests and none of the 120 reminders. Under an emulated Cortex-A72, which has nothing beyond ARMv8.0, it gave the same three answers as on the runner. With no saved prompt state a request took 623 ms to read the prompt and 86 ms to write the reply there, against 398 ms and 103 ms for the x86-64 build on GitHub's x86-64 runner. The two runners have different CPUs, so this says little about a laptop.
+- The aarch64 build of 0.4.0 on GitHub's ARM runner, with the 64 MB model. It missed 10 of the 752 hand-written requests, the 8 the x86-64 build misses and two more, "switch themes" and "install node". It missed none of the 840 app name requests and none of the 120 reminders. Under an emulated Cortex-A72 it gave the same three answers as on the runner.
 - The update from 0.3.1 to 0.3.2 on the laptop, with `omarchy plugin update --yes` and no shell restart. `bin/makase` was the start script afterwards and `bin/x86_64/makase` had the checksum of the release's binary. `makase --version` said 0.3.2 by the script's path, through the `~/.local/bin/makase` link and from PATH, and a failing subcommand kept its exit status. The update left the model file alone, setup left the link alone, and `makase updates check` found the plugin folder from the new place. Six requests took 189 to 531 ms on 0.3.1 and 196 to 455 ms on 0.3.2 in the same session, so the script costs nothing that shows.
 - The 0.4 binary and its model, run from a folder beside the installed 0.3.2, both timed in one sitting. Twelve requests, each a process of its own, took 164 ms in the middle on 0.3.2 and 76 ms on 0.4. The process peaked at 227 MB on 0.3.2 and 87 MB on 0.4. On 0.4 the requests that reached the model took 57 to 124 ms, the ones that only named a theme 5 ms, and the first request after the saved prompt state was deleted 231 ms.
 - Twelve requests through one `makase session` there. The ten that reached the model took 29 to 90 ms each and the two that named a theme 0.2 ms.
@@ -506,16 +507,15 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json`, `wire_v2.json` 
 
 ## Not checked yet
 
-1. The 0.4 text box with a person typing. `tools/check-plugin.py` reads the QML and `tools/update-rehearsal.sh` drives the session, and the box loaded on the laptop. Nobody has typed into it, watched a plan appear under the text or pressed Enter on one, because the laptop was locked during both trials.
-2. The download of the 0.4 model by setup on a real desktop. The file is on Hugging Face, and so far only `tools/model-check.py` has fetched it from there.
-3. The aarch64 build of 0.4 on an ARM machine outside CI.
-4. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
-5. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
-6. `install.sh`, the source build path, on a real desktop.
-7. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
-8. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
-9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
-10. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
+1. The 0.4 text box with a person typing. `tools/check-plugin.py` reads the QML and `tools/update-rehearsal.sh` drives the session, and the box loaded on the laptop. Nobody has typed into it, watched a plan appear under the text or pressed Enter on one, because the laptop was locked during both trials and offline when 0.4.0 went out.
+2. The update from 0.3.2 to 0.4.0 with `omarchy plugin update` on a real desktop, and the download of the 0.4 model by setup there. `tools/update-rehearsal.sh` replays that update on the build machine with both binaries and both models. The file is on Hugging Face, and so far only `tools/model-check.py` has fetched it from there, on the build machine and in CI.
+3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
+4. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
+5. `install.sh`, the source build path, on a real desktop.
+6. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
+7. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
+8. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
+9. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
 
 ## Not built yet
 

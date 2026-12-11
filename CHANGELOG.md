@@ -11,6 +11,8 @@ A 64 MB model that answers in a third of the time, a text box that shows the pla
 - A request that is only the name of an installed theme or font, such as "tokyo night" or "set the font to Hack Nerd Font", is answered without the model, in 5 to 12 ms on the test laptop. `MAKASE_FAST=off` turns that off.
 - On the build machine a request takes 48 ms as a process of its own, where 0.3.2 took 135 ms, and 26 ms in the text box's session. On a laptop with an i7-1185G7 it takes 76 ms where 0.3.2 took 164 ms, and 29 to 90 ms in a session. The process peaks at 88 MB of memory where 0.3.2 peaked at 228 MB.
 - The 0.4 binary and its model miss 8 of the 752 hand-written test requests, where 0.3.2 missed 13. They miss none of the 840 requests with app names the model never saw, none of the 120 reminders, and 9 of the 1,200 newest held-out rows where 0.3.2 missed 10. The model was picked after seeing all of these, so read them as a check against getting worse and not as a clean test.
+- On GitHub's ARM runner the aarch64 binary misses 10 of the 752 hand-written requests, two more than the x86-64 one, and none of the app names or reminders.
+- Nobody has typed into the new text box on a real desktop yet, and the update from 0.3.2 has run only as a rehearsal on the build machine. The test laptop was offline when this went out. `tools/check-plugin.py` reads the Enter rules out of the QML, the rehearsal drives the session, and the box loaded on the laptop in an earlier trial. If Enter applies something you did not expect, or the plan does not show while you type, please open an issue with the output of `makase doctor`.
 
 Also:
 
