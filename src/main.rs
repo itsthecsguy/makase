@@ -177,7 +177,7 @@ fn peak_memory_mb(status: &str) -> Option<f64> {
 }
 
 fn is_undo_request(request: &str) -> bool {
-    let normalized = request.trim().trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
+    let normalized = request.trim().trim_start_matches('/').trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
     matches!(
         normalized.as_str(),
         "undo"
@@ -203,12 +203,114 @@ fn read_line() -> String {
     String::from_utf8_lossy(&line).into_owned()
 }
 
+fn handle_slash_command(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System, paths: &Paths) -> Option<Result<(), String>> {
+    let rest = request.trim().strip_prefix('/')?;
+    let mut parts = rest.split_whitespace();
+    let cmd = parts.next().unwrap_or("help").to_ascii_lowercase();
+    let tail: Vec<&str> = parts.collect();
+    match cmd.as_str() {
+        "" | "help" | "?" => {
+            let text = [
+                "Slash commands:",
+                "  /themes        List installed themes",
+                "  /theme <name>  Switch to a theme",
+                "  /fonts         List installed fonts",
+                "  /settings      List settings Makase can change",
+                "  /undo          Reverse the last change",
+            ]
+            .join("\n");
+            println!("{}", json!({ "event": "question", "text": text }));
+            Some(Ok(()))
+        }
+        "themes" => {
+            let current = std::fs::read_to_string(paths.omarchy_state.join("current/theme.name"))
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "unknown".into());
+            let list = if lists.themes.is_empty() { "(none found)".to_string() } else { lists.themes.join(", ") };
+            println!(
+                "{}",
+                json!({
+                    "event": "question",
+                    "text": format!("Current theme: {current}\nInstalled themes ({}): {list}\nUse /theme <name> to switch.", lists.themes.len())
+                })
+            );
+            Some(Ok(()))
+        }
+        "theme" => {
+            if tail.is_empty() {
+                return handle_slash_command("/themes", lists, catalog, sys, paths);
+            }
+            let query = tail.join(" ").to_ascii_lowercase();
+            let slug = query.replace(' ', "-");
+            let matched = lists.themes.iter().find(|t| t.eq_ignore_ascii_case(&query) || t.eq_ignore_ascii_case(&slug)).cloned();
+            match matched {
+                Some(theme) => {
+                    let actions = vec![Action::Cmd {
+                        argv: vec!["theme".into(), "set".into(), theme],
+                    }];
+                    Some(propose(&actions, catalog, sys))
+                }
+                None => {
+                    println!(
+                        "{}",
+                        json!({
+                            "event": "question",
+                            "text": format!("Theme `{query}` is not installed. Run /themes to see installed themes.")
+                        })
+                    );
+                    Some(Ok(()))
+                }
+            }
+        }
+        "fonts" => {
+            let list = if lists.fonts.is_empty() { "(none found)".to_string() } else { lists.fonts.join(", ") };
+            println!(
+                "{}",
+                json!({
+                    "event": "question",
+                    "text": format!("Installed fonts ({}): {list}", lists.fonts.len())
+                })
+            );
+            Some(Ok(()))
+        }
+        "settings" => {
+            let keys: Vec<&str> = settings::SETTINGS.iter().map(|s| s.key).collect();
+            println!(
+                "{}",
+                json!({
+                    "event": "question",
+                    "text": format!("Settings Makase can change ({}):\n{}", keys.len(), keys.join(", "))
+                })
+            );
+            Some(Ok(()))
+        }
+        other => {
+            println!(
+                "{}",
+                json!({
+                    "event": "question",
+                    "text": format!("Unknown command `/{other}`. Try /help, /themes, /theme <name>, /fonts, /settings, or /undo.")
+                })
+            );
+            Some(Ok(()))
+        }
+    }
+}
+
 /// `request` has been through `prompt::request` already.
 fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     if request.is_empty() {
         return Err("type what you want changed".into());
     }
     let paths = Paths::from_env()?;
+    if request.trim().starts_with('/') {
+        let lists::Read { catalog, lists, .. } = lists::read(sys, &paths, &Sources::from_env(&paths))?;
+        if let Some(res) = handle_slash_command(request, &lists, &catalog, sys, &paths) {
+            return res;
+        }
+    }
     match setup::model_state() {
         ModelState::Missing => {
             // The text box answers this by running `makase setup --model-only`

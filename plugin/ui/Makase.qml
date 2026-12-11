@@ -100,7 +100,7 @@ Item {
   }
 
   function isUndo(text) {
-    return /^(undo|revert)(\s+(that|it|change|last(\s+change)?|the\s+last\s+change))?[.!?]*$/i.test(text)
+    return /^\/?(undo|revert)(\s+(that|it|change|last(\s+change)?|the\s+last\s+change))?[.!?]*$/i.test(text)
   }
 
   function open(payloadJson) {
