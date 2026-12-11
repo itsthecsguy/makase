@@ -16,6 +16,8 @@ tags:
 
 The model inside [Makase](https://github.com/itsthecsguy/makase), a text box for the Omarchy desktop. You type what you want changed, and the model turns it into one to three actions from a fixed list.
 
+These are the models of Makase 0.1 to 0.3.2. Makase 0.4 uses a 64 MB model at [thecsguy/makase-v2-GGUF](https://huggingface.co/thecsguy/makase-v2-GGUF), which writes a shorter reply that an older binary cannot read. The files here stay where they are, because every released build downloads the revision it names.
+
 ```
 omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 ```

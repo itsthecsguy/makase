@@ -127,6 +127,8 @@ These are the 8 misses on the hand-written sets.
 - "reboot this thing" got the question "Restart what: Wi-Fi, Bluetooth, audio, the shell or the computer?".
 - "window transparency" should get a question. The model turned transparency on.
 
+The aarch64 build misses two more on GitHub's ARM runner. "switch themes" opened the menu entry that updates themes, and "install node" opened the entry that installs a package by name. The model file is the same, so the likely cause is arithmetic that rounds differently on the two processor types.
+
 The binary shows a plan before anything changes, and it checks every reply against its allowlist again, so a wrong reply is a wrong suggestion and not a wrong command run behind your back.
 
 ## Speed
