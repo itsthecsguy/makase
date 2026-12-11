@@ -38,13 +38,13 @@ A 105 MB model runs on your CPU, inside the `makase` binary. Your requests never
 omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 ```
 
-That is the whole install. You need Omarchy 4.5 or newer on an x86-64 CPU with AVX2, which covers Intel since 2013 and AMD since 2015.
+That is the whole install. You need Omarchy 4.5 or newer on an x86-64 CPU with AVX2, which covers Intel since 2013 and AMD since 2015, or on a 64-bit ARM CPU.
 
 Once enabled, the plugin sets itself up without sudo:
 
 1. **The key.** It binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
 2. **The model.** It downloads 105 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
-3. **The command.** It links `~/.local/bin/makase` to the binary in the plugin folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
+3. **The command.** It links `~/.local/bin/makase` to the `makase` command in the plugin folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
 [omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: two QML files, the strings and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
 

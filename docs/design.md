@@ -35,7 +35,7 @@ Early. The binary, the model and the training pipeline work and are tested. Vers
 
 ## How it works
 
-The text box in `plugin/ui/Makase.qml` runs the `makase` binary in the plugin folder's `bin/`, and reads one JSON event per line.
+The text box in `plugin/ui/Makase.qml` runs `bin/makase` in the plugin folder and reads one JSON event per line. `bin/makase` is an sh script. It reads the processor type from `/proc/sys/kernel/arch` and replaces itself with `bin/x86_64/makase` or `bin/aarch64/makase`, so one plugin folder serves both.
 
 ```
 makase ask "move the bar to the bottom"
@@ -127,7 +127,7 @@ Keybindings can open an Omarchy launcher (browser, terminal, editor, file manage
 
 Setup does three things. Run with `--auto`, it then gets the first request ready, as described above.
 
-1. Links `~/.local/bin/makase` to the binary in the plugin folder. A real file already at that path is left alone. So is a link that points anywhere but into the plugin folder, unless the user runs `makase setup --link`. Removal follows the same rule.
+1. Links `~/.local/bin/makase` to `bin/makase` in the plugin folder, the script that starts the binary for this processor. A real file already at that path is left alone. So is a link that points anywhere but into the plugin folder, unless the user runs `makase setup --link`. Removal follows the same rule.
 2. Binds `SUPER + CTRL + M` to the text box through the same planner as any other keybinding, so a key that is taken is never replaced. This happens once. `~/.local/state/makase/setup-key` records it, and a key the user later removes stays removed.
 3. Downloads the model when the file in the data directory is missing or is not the one this build expects. Two models of the same design are the same size to the byte, so the size alone cannot tell an update from the model before it. Setup writes the model's SHA-256 to `makase.gguf.sha256` once it has checked the file, with the size and modification time the file had then. Later runs compare that stamp with the hash in the build. A model with no stamp, or one whose size or time no longer match its stamp, is hashed again before anything trusts it. A setup the user runs by hand hashes the file whatever the stamp says. `curl` writes to `makase.gguf.<hash>.part` and resumes a cut-off download. The hash in the name keeps the leftovers of one model from being continued with the bytes of another. `curl` may fetch what is left of the model's size and no more, over HTTPS only, and setup stops a download that grows past the size or runs longer than an hour. The binary checks the size and the SHA-256, then renames the file into place, so the old model stays whole until the new one is.
 
@@ -234,7 +234,7 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 | `MAKASE_MODEL` | Path to the GGUF file |
 | `MAKASE_THREADS` | CPU threads. Default is the number of physical cores, at most 8 |
 | `MAKASE_TIMING` | Print token counts and timings to stderr |
-| `MAKASE_CPU=native` | At build time, compile for this CPU instead of plain AVX2 |
+| `MAKASE_CPU=native` | At build time, compile for this CPU instead of plain AVX2 on x86-64 or plain ARMv8-A on aarch64 |
 
 `makase propose '<action json>'` plans from an action and skips the model. Use it to test everything after the model.
 
@@ -260,7 +260,7 @@ src/journal.rs   append-only change log
 src/system.rs    process and path access, with a fake for tests
 src/setup.rs     setup: the model download, the key, the command link, the release notice, removal
 plugin/          the Omarchy shell plugin: manifest, the text box, the setup service, strings
-tools/           the release build, the plugin repository publisher, the plugin checks, the update rehearsal
+tools/           the release build, the real-model check, the plugin repository publisher, the plugin checks, the update rehearsal
 train/           builds the training data and fine-tunes the model
 hf/              the Hugging Face model card and upload script
 install.sh       builds from source and installs that build
@@ -353,4 +353,4 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json` and `hints.json`
 - Keybindings that run a shell command or type text.
 - Follow-up turns. After a question, the user types the full request again.
 - An AUR package.
-- Builds for ARM, or for x86-64 CPUs without AVX2.
+- A build for x86-64 CPUs without AVX2.

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Runs a release binary with the real model over every test set in train/.
 
-    tools/model-check.py <binary> [<folder to keep the model in>]
+    tools/model-check.py <binary> [--quick]
 
-Fetches the model the source names, checks its SHA-256, and fails when the
-binary gets more requests wrong than LIMITS allows. A build for another
+Fetches the model the source names into dist/model, checks its SHA-256, and
+fails when the binary gets more requests wrong than LIMITS allows. `--quick`
+runs the first hand-written set only, which takes a tenth of the time. A build for another
 processor type adds the same numbers in another order, so a request the model
 is unsure about can come out differently. The limits leave room for that and
 for nothing else.
@@ -27,6 +28,8 @@ LIMITS = {
     "app names": (["names-a.jsonl", "names-b.jsonl", "names-c.jsonl", "names-d.jsonl"], 2),
     "reminders": (["reminders.jsonl"], 1),
 }
+# The x86-64 build of 0.3.1 got 5 of these wrong.
+QUICK = {"the first hand-written set": (["testset.jsonl"], 6)}
 
 
 def sha256(path):
@@ -56,16 +59,17 @@ def model(keep):
 
 def main():
     binary = Path(sys.argv[1]).resolve()
-    env = dict(os.environ, MAKASE_MODEL=str(model(Path(sys.argv[2] if len(sys.argv) > 2 else root / "dist/model"))))
+    env = dict(os.environ, MAKASE_MODEL=str(model(root / "dist/model")))
     failed = False
-    for group, (files, limit) in LIMITS.items():
+    for group, (files, limit) in (QUICK if "--quick" in sys.argv[2:] else LIMITS).items():
         rows = wrong = 0
         prompt = decode = 0.0
         for name in files:
             run = subprocess.run([sys.executable, root / "train/eval.py", root / "train" / name, binary], capture_output=True, text=True, env=env)
             if run.returncode != 0:
                 sys.exit(f"{name}: {run.stdout}{run.stderr}")
-            report, result = run.stdout.rsplit("\n{\n", 1)
+            # The misses, if any, then the result as JSON that starts on a line of its own.
+            report, result = ("\n" + run.stdout).rsplit("\n{\n", 1)
             result = json.loads("{" + result)
             for line in report.splitlines():
                 print(f"  {name}: {line}" if line.startswith("MISS") else f"  {line}")

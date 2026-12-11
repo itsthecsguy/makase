@@ -27,7 +27,7 @@ That is the whole install. Once the plugin is enabled it does three things on it
 
 1. Binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
 2. Downloads the model, 105 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
-3. Links `~/.local/bin/makase` to the binary in this folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
+3. Links `~/.local/bin/makase` to `bin/makase` in this folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
 To use another key:
 
@@ -50,7 +50,7 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 ## What you need
 
 - Omarchy 4.5 or newer.
-- An x86-64 CPU with AVX2, which covers Intel since 2013 and AMD since 2015.
+- An x86-64 CPU with AVX2, which covers Intel since 2013 and AMD since 2015, or a 64-bit ARM CPU.
 - `curl` and `sha256sum`, which Omarchy ships with.
 - `git`, which `omarchy plugin add` already used to fetch this folder.
 - 105 MB of disk for the model.
@@ -61,15 +61,16 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 |---|---|
 | `ui-<hash>/Makase.qml` | The text box |
 | `ui-<hash>/Service.qml` | Runs `makase setup --auto` when the plugin loads: the key, the model, the daily look for a newer release, and one run of the model so the first request is fast |
-| `bin/makase` | The program that does the work, 8 MB, built from [the source](https://github.com/itsthecsguy/makase) by its release workflow |
+| `bin/makase` | A 30-line sh script that starts the binary for this machine's processor |
+| `bin/x86_64/makase`, `bin/aarch64/makase` | The program that does the work, one build for each processor type, built from [the source](https://github.com/itsthecsguy/makase) by its release workflow |
 | `i18n/en.json` | The strings |
 
 The folder name carries a hash of the two QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
 
-The commit message of each release names the source tag and the SHA-256 of `bin/makase`. The same file is attached to that tag's [release](https://github.com/itsthecsguy/makase/releases) as `makase-x86_64-linux`, so you can compare them.
+The commit message of each release names the source tag and the SHA-256 of both binaries. The same files are attached to that tag's [release](https://github.com/itsthecsguy/makase/releases) as `makase-x86_64-linux` and `makase-aarch64-linux`, so you can compare them.
 
 ```
-sha256sum ~/.config/omarchy/plugins/io.github.itsthecsguy.makase/bin/makase
+sha256sum ~/.config/omarchy/plugins/io.github.itsthecsguy.makase/bin/*/makase
 ```
 
 To run your own build instead, clone the source and run its `install.sh`.

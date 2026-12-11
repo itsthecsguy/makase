@@ -15,10 +15,13 @@
 #       release's checksum files, and commits the folder to the plugin
 #       repository that `omarchy plugin add` clones. Needs gh, signed in.
 #
-#   tools/publish-plugin.sh --candidate <version>
+#   tools/publish-plugin.sh --candidate <version> [<branch>]
 #       The same commit, pushed to the branch candidate-<version> and not to
 #       the default branch, so no installed copy updates to it yet. Point one
-#       machine at that branch and run `omarchy plugin update` there.
+#       machine at that branch and run `omarchy plugin update` there. Name a
+#       branch to commit on top of it and not on the default branch. A machine
+#       that tested an earlier candidate can only update to a commit that
+#       follows the one it has.
 #
 #   tools/publish-plugin.sh --promote <version>
 #       Makes the tested candidate the release: fast-forwards the default
@@ -85,6 +88,10 @@ case "${1:-}" in
     gh release download "v$version" -R "$SOURCE_REPO" -D "$work/release" -p 'makase-*-linux' -p 'makase-*-linux.sha256'
     (cd "$work/release" && shasum -a 256 -c makase-x86_64-linux.sha256 && shasum -a 256 -c makase-aarch64-linux.sha256)
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
+    if [ "$mode" = --candidate ] && [ -n "${3:-}" ]; then
+      git -C "$work/repo" fetch -q origin "$3"
+      git -C "$work/repo" checkout -q --detach FETCH_HEAD
+    fi
     # Commit as whoever commits to the source repository.
     git -C "$work/repo" config user.name "$(git config user.name)"
     git -C "$work/repo" config user.email "$(git config user.email)"
@@ -111,7 +118,7 @@ case "${1:-}" in
     assemble "${2:?x86_64 binary}" "${3:?aarch64 binary}" "${4:?directory}"
     ;;
   *)
-    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
