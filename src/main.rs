@@ -16,6 +16,7 @@ mod model;
 mod plan;
 mod policy;
 mod prompt;
+mod renames;
 mod routes;
 mod session;
 mod settings;
@@ -687,6 +688,11 @@ fn doctor(sys: &dyn System) -> i32 {
             for rule in policy::RULES {
                 if !port && !catalog.supports(policy::route(rule)) {
                     line(false, format!("this Omarchy has no `omarchy {}`", rule.prefix.join(" ")));
+                }
+            }
+            for rename in renames::RENAMES {
+                if catalog.renamed(rename.old).is_some() {
+                    line(true, format!("`omarchy {}` runs as `omarchy {}` here", rename.old.join(" "), rename.new.join(" ")));
                 }
             }
             for name in policy::LAUNCHERS {

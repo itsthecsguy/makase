@@ -4,6 +4,7 @@ use crate::action::Action;
 use crate::journal::{self, Entry, Undo};
 use crate::plan::{Plan, Step};
 use crate::policy::{self, Revert, Rule};
+use crate::renames::Rename;
 use crate::settings::{self, Edit, LineEdit};
 use crate::system::{words, Paths, System};
 use std::path::Path;
@@ -25,7 +26,19 @@ fn omarchy(sys: &dyn System, argv: &[String]) -> Result<String, String> {
 
 /// Works out the undo step before the change runs, while the old value is
 /// still there to read. Any doubt gives `Undo::None`, never a guess.
-fn revert_for(rule: &Rule, argv: &[String], sys: &dyn System, paths: &Paths) -> Undo {
+///
+/// `argv` and the rule use the old words of a renamed command. Its probe runs
+/// under the new name, and the undo is stored with the new name.
+fn revert_for(rule: &Rule, argv: &[String], renamed: Option<&Rename>, sys: &dyn System, paths: &Paths) -> Undo {
+    let modern = |argv: &[String]| renamed.map_or_else(|| argv.to_vec(), |r| r.to_new(argv));
+    let back_value = |value: &str| renamed.map_or(Some(value.to_string()), |r| r.old_value(value).map(String::from));
+    match revert_old_words(rule, argv, &modern, &back_value, sys, paths) {
+        Undo::Run { argv } => Undo::Run { argv: modern(&argv) },
+        other => other,
+    }
+}
+
+fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> Vec<String>, back_value: &dyn Fn(&str) -> Option<String>, sys: &dyn System, paths: &Paths) -> Undo {
     let prefix: Vec<String> = rule.prefix.iter().map(|s| s.to_string()).collect();
     // The command that undoes this one goes through the same checks.
     let checked = |back: Vec<String>| match policy::find(&back) {
@@ -49,8 +62,8 @@ fn revert_for(rule: &Rule, argv: &[String], sys: &dyn System, paths: &Paths) -> 
                 None => Undo::None,
             }
         }
-        Revert::ProbeSelf => match omarchy(sys, &prefix) {
-            Ok(out) => with_value(out.trim()),
+        Revert::ProbeSelf => match omarchy(sys, &modern(&prefix)) {
+            Ok(out) => back_value(out.trim()).map_or(Undo::None, |value| with_value(&value)),
             Err(_) => Undo::None,
         },
         Revert::ProbeLabel(label) => match omarchy(sys, &prefix) {
@@ -198,8 +211,8 @@ fn run_step(step: &Step, tag: &str, sys: &dyn System, paths: &Paths) -> Result<V
         Action::Cmd { argv } => {
             let rule = policy::find(argv).ok_or("that command is no longer allowed")?;
             policy::check(rule, argv)?;
-            let undo = revert_for(rule, argv, sys, paths);
-            omarchy(sys, argv)?;
+            let undo = revert_for(rule, argv, step.renamed, sys, paths);
+            omarchy(sys, &step.renamed.map_or_else(|| argv.clone(), |r| r.to_new(argv)))?;
             Ok(vec![undo])
         }
         Action::Bind { .. } | Action::Unbind { .. } => add_line(paths.bindings(), &step.detail, tag, sys),
@@ -387,6 +400,51 @@ mod tests {
         assert!(done.undoable);
         undo(&sys, &paths).unwrap();
         assert!(sys.ran("omarchy display text size 12"));
+    }
+
+    fn plan_46(id: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Plan {
+        plan_on(include_str!("../tests/fixtures/commands-4.6.0.json"), id, actions, sys, paths)
+    }
+
+    #[test]
+    fn a_renamed_command_runs_and_undoes_under_its_new_name() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let plan = plan_46("r1", &[cmd("toggle touchpad off")], &sys, &paths);
+        assert_eq!(plan.detail, "omarchy device touchpad off");
+        apply(&plan, &sys, &paths).unwrap();
+        assert!(sys.ran("omarchy device touchpad off"));
+        assert!(!sys.ran("omarchy toggle touchpad off"));
+        undo(&sys, &paths).unwrap();
+        assert!(sys.ran("omarchy device touchpad on"));
+    }
+
+    #[test]
+    fn a_renamed_command_keeps_its_old_name_where_it_still_exists() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let plan = plan_45("r2", &[cmd("toggle touchpad off")], &sys, &paths);
+        assert_eq!(plan.detail, "omarchy toggle touchpad off");
+        apply(&plan, &sys, &paths).unwrap();
+        assert!(sys.ran("omarchy toggle touchpad off"));
+    }
+
+    #[test]
+    fn dock_autohide_becomes_dock_visibility() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy dock visibility", "first-app\n");
+        let plan = plan_46("r3", &[cmd("dock autohide on")], &sys, &paths);
+        assert_eq!(plan.detail, "omarchy dock visibility hidden");
+        assert!(apply(&plan, &sys, &paths).unwrap().undoable);
+        assert!(sys.ran("omarchy dock visibility hidden"));
+        undo(&sys, &paths).unwrap();
+        assert!(sys.ran("omarchy dock visibility first-app"));
+    }
+
+    #[test]
+    fn a_dock_setting_the_old_switch_cannot_name_has_no_undo() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy dock visibility", "always\n");
+        let done = apply(&plan_46("r4", &[cmd("dock autohide on")], &sys, &paths), &sys, &paths).unwrap();
+        assert!(!done.undoable);
     }
 
     #[test]
