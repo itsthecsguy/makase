@@ -40,6 +40,8 @@ jobs:
         run: tools/build-release.sh
       - name: The real model answers the test sets on this processor
         run: python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux"
+      - name: Omarchy A, which cannot list its commands
+        run: tools/omarchy-a-rehearsal.sh "dist/makase-${{ matrix.arch }}-linux" "$(ls dist/model/*.gguf)"
       - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
         if: matrix.arch == 'aarch64'
         run: |

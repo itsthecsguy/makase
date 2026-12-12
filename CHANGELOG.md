@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2
+
+A first try at Omarchy A, the port of Omarchy to Apple tablets and phones, written by Tom Ballard. Nothing changes on any other Omarchy.
+
+- Omarchy A's `omarchy` cannot list its commands. When it answers with its own refusal, and only then, Makase reads the list from the `omarchy-*` programs the port installs. Scripts marked hidden or as needing sudo stay off the list. `makase doctor` says when the list was read this way.
+- On an Omarchy with `omarchy theme color-set`, which is Omarchy A, `/colors` shows the colors of the theme in use, `/color <name> <color>` sets one and `/reset` puts the theme's own back. "Make the background #0d1117" and "change the accent color to purple" plan the same changes with no model. Undo restores the old color, and after a reset every color the reset replaced.
+- The model, its grammar and the training rows do not know these colors, and the planner refuses them on an Omarchy without the command.
+- This has run against a stand-in for the port, in `tools/omarchy-a-rehearsal.sh`, and on no device. The released Omarchy A does not route the theme commands yet. They are in a change proposed to the port, and a rename there would leave the colors off until Makase follows.
+
+The model is the one from 0.4.0, so an update downloads nothing.
+
 ## 0.4.1
 
 Slash commands, written by Tom Ballard.

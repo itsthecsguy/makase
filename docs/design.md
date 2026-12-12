@@ -21,7 +21,9 @@ A small model runs on your CPU, inside the `makase` binary. Your requests never 
 
 Early. The binary, the model and the training pipeline work and are tested. Version 0.2 ran end to end on one real Omarchy 4.5.0 laptop: install, download, plan, apply, undo and remove. The updates to 0.3.0, 0.3.1 and 0.3.2 ran on the same laptop. The aarch64 build runs on ARM Linux in CI and has not run on an ARM Omarchy desktop.
 
-0.4.0 and 0.4.1 went out without an update on that laptop, which was offline on the day of both releases. A build of it ran there earlier from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
+0.4.0, 0.4.1 and 0.4.2 went out without an update on that laptop, which was offline on the day of all three releases. A build of 0.4.0 ran there earlier from a folder beside the installed release. Nobody has typed into its text box on a real desktop yet.
+
+0.4.2 is a first try at Omarchy A, the port to Apple tablets and phones. It has run against a stand-in for the port and on no device. See [Omarchy A](#omarchy-a).
 
 | Part | State |
 |---|---|
@@ -212,6 +214,33 @@ Nobody can tell from a name alone whether a program opens a window or needs a te
 So the binary applies the rule itself, in `Hints::tidy`, after the reply is read. A terminal binding for a program outside that list, from a request with no word such as "terminal", "tui", "cli", "shell" or "console", becomes a desktop app binding. "bind super+g to sntop in a terminal" stays a terminal binding. The list is `TUIS` in `src/hints.rs`, and `tests/fixtures/hints.json` pins it to `train/spec.py`.
 
 The grammar could not do this. With the terminal kind held back, the model's next choice was a window action and not a desktop app, so `sntop` came back as "make the window shorter". On the user's machine a desktop entry still overrides the rule both ways.
+
+### Omarchy A
+
+[Omarchy A](https://github.com/OrchardLinux/omarchy-a) is Omarchy for Apple tablets and phones. Its desktop is labwc and not Hyprland, and its `omarchy` is a short script of its own. Tom Ballard, who contributes to the port, wrote Makase's support for it. Two things differ there, and neither happens on any other Omarchy.
+
+**The command list.** Makase runs a command only if the installed Omarchy lists it. Omarchy A's `omarchy` cannot list its commands. It answers `omarchy commands --all --json` with `Unsupported Omarchy CLI command in this labwc port` and exit code 2. On that exact answer, and no other, `src/catalog.rs` builds the list itself. Every program named `omarchy-<words>` in `$OMARCHY_PATH/bin` or `/usr/bin` becomes the command `omarchy <words>`, which is how Omarchy names its scripts. Omarchy's scripts say in their first lines whether they are hidden or need sudo, as `# omarchy:hidden=true` and `# omarchy:requires-sudo=true`, and those lines are kept to. A script with no such line counts as an ordinary command.
+
+This list is a guess. A program on disk is not proof that `omarchy` routes to it, and the port's `omarchy` routes to few. A command it does not route fails when Makase runs it, with the port's own message, and nothing is changed. The allowlist in `src/policy.rs` applies as it does everywhere, so the guess cannot add a command Makase would not run on Omarchy itself. `makase doctor` says when the list was read this way, and does not fault the port for the commands it lacks.
+
+**Theme colors.** A labwc desktop has no Hyprland border colors. The port has a command that changes one color of the theme in use, `omarchy theme color-set <name> <#rrggbb>`, and `omarchy theme color-set reset` to copy the theme's own colors back. Where the command list has it, Makase offers these:
+
+| Request | What comes back |
+|---|---|
+| `/colors` | The accent, background, text, selection and muted colors of the theme in use |
+| `/color <name> <color>` | A plan that sets one, from a color name or `#rrggbb` |
+| `/reset` or `/color reset` | A plan that puts the theme's own colors back |
+| "make the background #0d1117", "change the accent color to purple", "reset theme colors" | The same plans, read by `settings::parse_theme_color_request` with no model |
+
+- The five colors are settings named `theme.color.accent` and so on, in a table of their own in `src/settings.rs`. They are not in the table the model's grammar is built from, so the model cannot write one and the training rows do not change.
+- The planner refuses a theme color on an Omarchy without the command. Omarchy 4.5.0 has `omarchy theme color`, which prints a color and sets none, so nothing here shows on it. A unit test holds the 4.5.0 command list to that.
+- The old value is read from `colors.toml` before a change, and undo sets it back. A reset copies the whole file, so its undo sets back every color that differed from the theme's own.
+- If the model answers "make the border purple" with the Hyprland border setting, the planner turns it into the accent color on a desktop with no Hyprland config and the color command.
+- Plain words are matched by keyword before the model reads them. "Reset" needs a word such as "color" beside it, because a reset is of every color.
+
+What this needs from the port, as of 2026-12-11: the released Omarchy A routes `version`, `update`, `migrate` and `hook install` and nothing else, so Makase can change nothing on it yet. The theme and font routes and the `color-set` command are in a change Tom has proposed to the port, [omarchy-a #412](https://github.com/OrchardLinux/omarchy-a/pull/412), which is in review. If the command is renamed before it lands, the theme colors stay off until Makase follows.
+
+`tools/omarchy-a-rehearsal.sh` runs the binary against stand-ins copied from the port's scripts: the list, the color commands, apply, undo, a reset and its undo. It then swaps in an Omarchy that lists its commands and checks that none of it shows. CI runs it on both processor types.
 
 ## What it can change
 
@@ -431,7 +460,7 @@ src/journal.rs   append-only change log
 src/system.rs    process and path access, with a fake for tests
 src/setup.rs     setup: the model download, the key, the command link, the release notice, removal
 plugin/          the Omarchy shell plugin: manifest, the text box, the setup service, strings
-tools/           the release build, the real-model check, the timing bench, the plugin repository publisher, the plugin checks, the update rehearsal
+tools/           the release build, the real-model check, the timing bench, the plugin repository publisher, the plugin checks, the update and Omarchy A rehearsals
 train/           builds the training data and fine-tunes the model
 hf/              the Hugging Face model cards and upload script
 install.sh       builds from source and installs that build
@@ -529,12 +558,13 @@ Rust and Python share `tests/fixtures/prompt.json`, `wire.json`, `wire_v2.json` 
 1. The 0.4 text box with a person typing. `tools/check-plugin.py` reads the QML and `tools/update-rehearsal.sh` drives the session, and the box loaded on the laptop. Nobody has typed into it, watched a plan appear under the text or pressed Enter on one, because the laptop was locked during both trials and offline when 0.4.0 and 0.4.1 went out. Nobody has seen a slash command's listing in the box either. The longest, `/settings`, is 61 names in one wrapped paragraph.
 2. The update from 0.3.2 to 0.4.0 with `omarchy plugin update` on a real desktop, and the download of the 0.4 model by setup there. `tools/update-rehearsal.sh` replays that update on the build machine with both binaries and both models. The file is on Hugging Face, and so far only `tools/model-check.py` has fetched it from there, on the build machine and in CI.
 3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
-4. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
-5. `install.sh`, the source build path, on a real desktop.
-6. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
-7. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
-8. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
-9. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
+4. 0.4.2 on Omarchy A. `tools/omarchy-a-rehearsal.sh` runs it against stand-ins written from the port's scripts. Nobody has run this release on a device, and the port has not released the commands it needs. The text box, the key and setup were written for Hyprland and are untried on labwc. `/settings` lists the Hyprland settings there too, though that desktop has none of them.
+5. A physical press of `SUPER + CTRL + M`. The test opened the box through the shell's own command, because a synthetic key press does not trigger Hyprland bindings. The binding line is in place and Hyprland lists it.
+6. `install.sh`, the source build path, on a real desktop.
+7. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
+8. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
+9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
+10. Omarchy releases other than 4.5.0. `makase doctor` lists any rule the installed release lacks, and those rules are left out of the grammar.
 
 ## Not built yet
 
