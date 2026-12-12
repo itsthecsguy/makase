@@ -5,9 +5,13 @@
 //! lists the commands. None of them reaches the model, so they answer with
 //! no model on disk and say the same thing every time.
 //!
-//! A listing changes nothing and goes back as text. `/theme` and `/font`
-//! come out as ordinary actions, and go through the same planner and the
-//! same policy as a reply from the model. `/undo` is not here. It changes
+//! `/colors`, `/color <name> <color>` and `/reset` show and change the colors
+//! of the theme in use. They exist only on an Omarchy with a command for
+//! that, which is Omarchy A. Anywhere else they are unknown commands.
+//!
+//! A listing changes nothing and goes back as text. `/theme`, `/font` and
+//! `/color` come out as ordinary actions, and go through the same planner
+//! and the same policy as a reply from the model. `/undo` is not here. It changes
 //! the desktop, so `main` and the text box send it to `makase undo` as they
 //! do "undo that".
 
@@ -34,6 +38,13 @@ const HELP: &str = "\
 /undo  reverse the last change
 Or say what you want changed in plain words.";
 
+/// The lines `/help` gains where theme colors can be changed.
+const COLOR_HELP: &str = "\
+/colors  the colors of the theme in use
+/color <name> <color>  change one of them
+/reset  put the theme's own colors back
+";
+
 /// True for a request that `reply` answers.
 pub fn is(request: &str) -> bool {
     request.trim_start().starts_with('/')
@@ -41,14 +52,19 @@ pub fn is(request: &str) -> bool {
 
 /// The answer to a slash command, or `None` for any other request.
 /// `current_theme` reads the name Omarchy keeps of the theme in use. It is
-/// only called for `/themes`.
-pub fn reply(request: &str, lists: &Lists, current_theme: &dyn Fn() -> Option<String>) -> Option<Reply> {
+/// only called for `/themes`. `colors` is there on a machine that can change
+/// theme colors, and returns what `/colors` shows.
+pub fn reply(request: &str, lists: &Lists, current_theme: &dyn Fn() -> Option<String>, colors: Option<&dyn Fn() -> String>) -> Option<Reply> {
     let rest = request.trim().strip_prefix('/')?;
     let mut words = rest.split_whitespace();
     let command = words.next().unwrap_or("help").to_ascii_lowercase();
     let name = words.collect::<Vec<_>>().join(" ");
     let text = match (command.as_str(), name.is_empty()) {
+        ("help" | "?", _) if colors.is_some() => HELP.replace("/settings", &format!("{COLOR_HELP}/settings")),
         ("help" | "?", _) => HELP.to_string(),
+        ("colors", _) | ("color" | "colour", true) if colors.is_some() => colors.map(|show| show()).unwrap_or_default(),
+        ("reset", true) if colors.is_some() => return Some(color("accent", "reset")),
+        ("color" | "colour", false) if colors.is_some() => return Some(color_named(&name)),
         ("themes", _) | ("theme", true) => themes(lists, current_theme().as_deref()),
         ("fonts", _) | ("font", true) => listing("Installed fonts", &lists.fonts, "/font <name> switches."),
         ("theme", false) => match pick(&name, &lists.themes).or_else(|| fast::theme_named(&name, lists)) {
@@ -66,6 +82,36 @@ pub fn reply(request: &str, lists: &Lists, current_theme: &dyn Fn() -> Option<St
         (other, _) => format!("There is no /{other} command. /help lists the ones there are."),
     };
     Some(Reply::Text(text))
+}
+
+fn color(key: &str, to: &str) -> Reply {
+    Reply::Actions(vec![Action::Set {
+        key: format!("theme.color.{key}"),
+        to: to.into(),
+    }])
+}
+
+/// `/color accent purple`, `/color bg #0d1117` or `/color reset`.
+fn color_named(words: &str) -> Reply {
+    let words: Vec<&str> = words.split_whitespace().collect();
+    let is_reset = |word: &str| matches!(word.to_ascii_lowercase().as_str(), "reset" | "default");
+    let text = match words[..] {
+        [word] if is_reset(word) => return color("accent", "reset"),
+        [name, value] => match (settings::theme_color_named(name), settings::resolve_color(value)) {
+            (None, _) => format!("There is no theme color called {name}. /colors lists the ones there are."),
+            // A reset is of the whole theme, whichever color it is asked of.
+            (Some(setting), _) if is_reset(value) => {
+                return Reply::Actions(vec![Action::Set {
+                    key: setting.key.into(),
+                    to: "reset".into(),
+                }])
+            }
+            (Some(setting), Some(hex)) => return Reply::Actions(vec![Action::Set { key: setting.key.into(), to: hex }]),
+            (Some(_), None) => format!("Makase does not know the color {value}. Give a name such as purple, or a value such as #9933ff."),
+        },
+        _ => "Give a theme color and what to make it, such as /color accent purple. /colors lists the theme colors.".to_string(),
+    };
+    Reply::Text(text)
 }
 
 fn set(what: &str, name: String) -> Reply {
@@ -114,7 +160,12 @@ mod tests {
     }
 
     fn ask(request: &str) -> Option<Reply> {
-        reply(request, &lists(), &|| Some("tokyo-night\n".into()))
+        reply(request, &lists(), &|| Some("tokyo-night\n".into()), None)
+    }
+
+    /// The same on a machine that can change theme colors.
+    fn ask_with_colors(request: &str) -> Option<Reply> {
+        reply(request, &lists(), &|| Some("tokyo-night\n".into()), Some(&|| "the colors".to_string()))
     }
 
     fn text(request: &str) -> String {
@@ -164,9 +215,9 @@ mod tests {
         // `/theme` with no name asks for the same list.
         assert_eq!(text("/theme"), text("/themes"));
         // A name the list does not have is shown as Omarchy wrote it.
-        let odd = reply("/themes", &lists(), &|| Some("my-own".into()));
+        let odd = reply("/themes", &lists(), &|| Some("my-own".into()), None);
         assert!(matches!(odd, Some(Reply::Text(text)) if text.starts_with("Current theme: my-own\n")));
-        let none = reply("/themes", &lists(), &|| None);
+        let none = reply("/themes", &lists(), &|| None, None);
         assert!(matches!(none, Some(Reply::Text(text)) if text.starts_with("Installed themes (4)")));
     }
 
@@ -228,10 +279,47 @@ mod tests {
     }
 
     #[test]
+    fn theme_color_commands_exist_only_where_colors_can_be_changed() {
+        for request in ["/colors", "/color", "/color accent purple", "/colour bg red", "/reset"] {
+            assert!(text(request).starts_with("There is no /"), "{request}");
+        }
+        assert!(!text("/help").contains("color"));
+
+        let Some(Reply::Text(help)) = ask_with_colors("/help") else { panic!("help is text") };
+        for line in ["/colors  ", "/color <name> <color>  ", "/reset  ", "/settings  ", "/undo  "] {
+            assert!(help.lines().any(|l| l.starts_with(line)), "{line}: {help}");
+        }
+        assert_eq!(help.lines().count(), text("/help").lines().count() + 3);
+
+        let set = |key: &str, to: &str| {
+            Some(Reply::Actions(vec![Action::Set {
+                key: format!("theme.color.{key}"),
+                to: to.into(),
+            }]))
+        };
+        for request in ["/colors", "/color", "/colour"] {
+            assert_eq!(ask_with_colors(request), Some(Reply::Text("the colors".into())), "{request}");
+        }
+        assert_eq!(ask_with_colors("/color accent purple"), set("accent", "#9933ff"));
+        assert_eq!(ask_with_colors("/color BG #0D1117"), set("background", "#0d1117"));
+        assert_eq!(ask_with_colors("/colour text crimson"), set("foreground", "#dc143c"));
+        for request in ["/reset", "/color reset", "/color default"] {
+            assert_eq!(ask_with_colors(request), set("accent", "reset"), "{request}");
+        }
+        assert_eq!(ask_with_colors("/color muted reset"), set("muted", "reset"));
+        for request in ["/color wat red", "/color accent reddish", "/color accent", "/color accent red blue", "/color accent #12345"] {
+            assert!(matches!(ask_with_colors(request), Some(Reply::Text(_))), "{request}");
+        }
+        // The commands that were there before answer as they did.
+        assert_eq!(ask_with_colors("/themes"), ask("/themes"));
+        assert_eq!(ask_with_colors("/theme nord"), ask("/theme nord"));
+    }
+
+    #[test]
     fn empty_lists_say_so() {
         let empty = Lists { themes: vec![], fonts: vec![] };
-        assert_eq!(reply("/fonts", &empty, &|| None), Some(Reply::Text("Installed fonts: none found.".into())));
-        assert_eq!(reply("/themes", &empty, &|| None), Some(Reply::Text("Installed themes: none found.".into())));
+        assert_eq!(reply("/fonts", &empty, &|| None, None), Some(Reply::Text("Installed fonts: none found.".into())));
+        assert_eq!(reply("/themes", &empty, &|| None, None), Some(Reply::Text("Installed themes: none found.".into())));
     }
 
     #[test]

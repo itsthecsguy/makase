@@ -71,6 +71,9 @@ pub enum Store {
     Clock(Clock),
     /// The output volume, through `omarchy audio output volume`.
     Volume,
+    /// One color of the theme in use, through `omarchy theme color-set`.
+    /// Only Omarchy A has that command. See `THEME_COLORS`.
+    ThemeColor(&'static str),
 }
 
 pub struct Setting {
@@ -434,8 +437,85 @@ const NOT_LATIN: &[&str] = &[
 const OPTIONS_MARK: &str = "-- makase:set:input.kb_options";
 const DEFAULT_OPTIONS: &str = "omarchy:shift_caps_compose";
 
+/// The colors of the theme in use that Makase changes on Omarchy A, the port
+/// to Apple tablets and phones. Its desktop is labwc, so the Hyprland border
+/// colors above mean nothing there, and it has `omarchy theme color-set` to
+/// change one color of a theme while it is in use.
+///
+/// These are kept out of `SETTINGS` so the model, its grammar and the
+/// training rows never see them. The planner refuses them on an Omarchy
+/// without the command.
+static THEME_COLORS: &[Setting] = &[
+    setting!("theme.color.accent", "Theme accent color", Kind::Color, Store::ThemeColor("accent")),
+    setting!("theme.color.background", "Theme background color", Kind::Color, Store::ThemeColor("background")),
+    setting!("theme.color.foreground", "Theme text color", Kind::Color, Store::ThemeColor("foreground")),
+    setting!("theme.color.selection", "Theme selection color", Kind::Color, Store::ThemeColor("selection")),
+    setting!("theme.color.muted", "Theme muted color", Kind::Color, Store::ThemeColor("muted")),
+];
+
+/// Every color `omarchy theme color-set` takes, from its usage text.
+const THEME_KEYS: &[&str] = &[
+    "accent",
+    "background",
+    "foreground",
+    "selection",
+    "muted",
+    "red",
+    "yellow",
+    "orange",
+    "green",
+    "cyan",
+    "blue",
+    "magenta",
+    "brown",
+];
+
+/// Color names a theme color takes on top of `COLORS`. A theme color is
+/// planned from its hex value, so these never reach `check` or the model.
+const EXTRA_COLORS: &[(&str, &str)] = &[
+    ("grey", "808080"),
+    ("indigo", "4b0082"),
+    ("crimson", "dc143c"),
+    ("coral", "ff7f50"),
+    ("lavender", "b57edc"),
+    ("mint", "3eb489"),
+    ("amber", "ffbf00"),
+    ("rose", "ff007f"),
+    ("emerald", "50c878"),
+    ("sky", "38bdf8"),
+    ("turquoise", "40e0d0"),
+    ("salmon", "fa8072"),
+    ("peach", "ffb07c"),
+    ("plum", "dda0dd"),
+    ("slate", "708090"),
+    ("aqua", "00ffff"),
+    ("maroon", "800000"),
+    ("olive", "808000"),
+];
+
 pub fn find(key: &str) -> Option<&'static Setting> {
-    SETTINGS.iter().find(|s| s.key == key)
+    SETTINGS.iter().chain(THEME_COLORS).find(|s| s.key == key)
+}
+
+pub fn is_theme_color(setting: &Setting) -> bool {
+    matches!(setting.store, Store::ThemeColor(_))
+}
+
+/// The theme color that stands in for a Hyprland border color on a desktop
+/// with no Hyprland config. A model that answers "make the border purple"
+/// with the Hyprland setting still changes something there.
+pub fn theme_color_for(setting: &Setting, paths: &Paths) -> Option<&'static Setting> {
+    let Store::Hypr { file: which, .. } = &setting.store else {
+        return None;
+    };
+    if file(paths, *which).exists() {
+        return None;
+    }
+    match setting.key {
+        "general.col.active_border" => find("theme.color.accent"),
+        "general.col.inactive_border" => find("theme.color.muted"),
+        _ => None,
+    }
 }
 
 /// One line in a user file, found by the comment that ends it.
@@ -637,9 +717,9 @@ fn percent(text: &str) -> Option<i64> {
 /// Checks a value's shape and range without looking at the machine. The
 /// training rows are held to this, and so is every reply before planning.
 pub fn check(setting: &Setting, to: &str) -> Result<(), String> {
-    let lines = matches!(setting.store, Store::Hypr { .. });
+    let resets = matches!(setting.store, Store::Hypr { .. } | Store::ThemeColor(_));
     if to == "reset" {
-        return if lines {
+        return if resets {
             Ok(())
         } else {
             Err(format!("{} has no reset. Give it a value", setting.name))
@@ -798,6 +878,169 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
 
 fn cmd(list: &[&str]) -> Vec<String> {
     words(list)
+}
+
+fn theme_colors_file(paths: &Paths) -> PathBuf {
+    paths.omarchy_state.join("current/theme/colors.toml")
+}
+
+/// The value of `key` in a theme's `colors.toml`, as `#rrggbb` in lower case.
+fn theme_color_in(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let value = line.trim().strip_prefix(key)?.trim_start().strip_prefix('=')?.trim();
+        let hex = value.strip_prefix('"')?.split('"').next()?.strip_prefix('#')?;
+        (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", hex.to_ascii_lowercase()))
+    })
+}
+
+/// The file `omarchy theme color-set reset` copies back: the colors the
+/// theme in use came with.
+fn theme_own_colors(paths: &Paths) -> Option<String> {
+    let name = std::fs::read_to_string(paths.omarchy_state.join("current/theme.name")).ok()?;
+    let root = std::env::var_os("OMARCHY_PATH").map(PathBuf::from).unwrap_or_else(|| "/usr/share/omarchy".into());
+    std::fs::read_to_string(root.join("themes").join(name.trim()).join("colors.toml")).ok()
+}
+
+/// The colors a reset is about to lose, each with the value to put back.
+/// A reset copies the whole file, so undo has to restore every color that
+/// differs from the theme's own. When that file cannot be read, every color
+/// in use is put back, which comes to the same desktop.
+fn colors_a_reset_loses(now: &str, own: Option<&str>) -> Vec<(&'static str, String)> {
+    THEME_KEYS
+        .iter()
+        .filter_map(|key| Some((*key, theme_color_in(now, key)?)))
+        .filter(|(key, value)| own.is_none_or(|own| theme_color_in(own, key).as_ref() != Some(value)))
+        .collect()
+}
+
+fn theme_color_set(key: &str, value: &str) -> Vec<String> {
+    cmd(&["theme", "color-set", key, value])
+}
+
+fn plan_theme_color(name: &str, key: &str, to: &str, paths: &Paths) -> Result<Change, String> {
+    let now = std::fs::read_to_string(theme_colors_file(paths)).map_err(|_| "Makase could not read the colors of the theme in use")?;
+    if to == "reset" {
+        let own = theme_own_colors(paths);
+        let lost = colors_a_reset_loses(&now, own.as_deref());
+        if own.is_some() && lost.is_empty() {
+            return Err("The theme has its own colors already, so there is nothing to reset".into());
+        }
+        return Ok(Change {
+            summary: "Theme colors: back to the theme's own".into(),
+            detail: "omarchy theme color-set reset".into(),
+            edit: Edit::Run {
+                run: vec![cmd(&["theme", "color-set", "reset"])],
+                undo: lost.iter().map(|(key, value)| theme_color_set(key, value)).collect(),
+            },
+        });
+    }
+    let shown = format!("#{}", color(to).ok_or("that is not a color Makase knows")?);
+    let old = theme_color_in(&now, key);
+    Ok(Change {
+        summary: match &old {
+            Some(old) => format!("{name}: {old} to {shown}"),
+            None => format!("{name}: {shown}"),
+        },
+        detail: format!("omarchy theme color-set {key} {shown}"),
+        edit: Edit::Run {
+            run: vec![theme_color_set(key, &shown)],
+            undo: old.iter().map(|old| theme_color_set(key, old)).collect(),
+        },
+    })
+}
+
+/// A color by name or as `#rrggbb`, in the form a theme color is planned from.
+pub fn resolve_color(word: &str) -> Option<String> {
+    let word = word.trim().to_ascii_lowercase();
+    if word.starts_with('#') {
+        return color(&word).map(|hex| format!("#{hex}"));
+    }
+    COLORS.iter().chain(EXTRA_COLORS).find(|(name, _)| *name == word).map(|(_, hex)| format!("#{hex}"))
+}
+
+/// The setting behind a name a person gives a theme color, such as `bg`.
+pub fn theme_color_named(name: &str) -> Option<&'static Setting> {
+    find(match name.to_ascii_lowercase().as_str() {
+        "accent" | "border" => "theme.color.accent",
+        "background" | "bg" => "theme.color.background",
+        "foreground" | "fg" | "text" => "theme.color.foreground",
+        "selection" | "highlight" => "theme.color.selection",
+        "muted" | "inactive" => "theme.color.muted",
+        _ => return None,
+    })
+}
+
+/// What `/colors` shows: each theme color Makase changes and its value now.
+pub fn theme_color_summary(paths: &Paths) -> String {
+    let now = std::fs::read_to_string(theme_colors_file(paths)).unwrap_or_default();
+    let uses = [
+        ("accent", "borders, focus rings and highlights"),
+        ("background", "windows and the terminal"),
+        ("foreground", "text"),
+        ("selection", "selected text"),
+        ("muted", "inactive parts"),
+    ];
+    let mut lines = vec!["Theme colors".to_string()];
+    for (key, used_for) in uses {
+        let value = theme_color_in(&now, key).unwrap_or_else(|| "not set".into());
+        lines.push(format!("{key} {value}  {used_for}"));
+    }
+    lines.push("/color <name> <color> changes one, such as /color accent purple or /color accent #9933ff.".into());
+    lines.push("/color reset puts the theme's own colors back.".into());
+    lines.join("\n")
+}
+
+/// A request for a theme color in plain words, such as "change the accent
+/// color to purple", "make the background #0d1117" or "reset theme colors".
+/// Returns the setting and its value, or `None` for a theme switch and
+/// anything else the model should read. Only asked on Omarchy A.
+pub fn parse_theme_color_request(request: &str, themes: &[String]) -> Option<(&'static str, String)> {
+    let lower = request.to_ascii_lowercase();
+    let tokens: Vec<&str> = lower
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| matches!(c, '.' | ',' | '!' | '?' | ';' | ':' | '"' | '\'' | '(' | ')')))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |word: &str| tokens.contains(&word);
+    if tokens.is_empty() || ["night", "wallpaper", "photo", "picture", "image", "icon", "icons"].iter().any(|word| has(word)) {
+        return None;
+    }
+
+    let speaks_of_color = ["color", "colour", "colors", "colours", "palette"].iter().any(|word| has(word));
+    let named = if has("background") || has("bg") {
+        Some("theme.color.background")
+    } else if has("foreground") || has("fg") || has("text") {
+        Some("theme.color.foreground")
+    } else if has("selection") || has("highlight") {
+        Some("theme.color.selection")
+    } else if has("muted") || has("inactive") {
+        Some("theme.color.muted")
+    } else if has("accent") || has("border") || has("borders") {
+        Some("theme.color.accent")
+    } else {
+        None
+    };
+
+    // With no color named, the request has to speak of colors and of a
+    // change, and must not name an installed theme. Then it is the accent.
+    let target = match named {
+        Some(target) => target,
+        None => {
+            let asks_for_change = ["theme", "change", "make", "set", "turn", "reset", "restore"].iter().any(|word| has(word));
+            if !speaks_of_color || !asks_for_change || themes.iter().any(|theme| lower.contains(&theme.to_ascii_lowercase())) {
+                return None;
+            }
+            "theme.color.accent"
+        }
+    };
+
+    // A reset puts every color back, so it has to speak of colors. "Reset
+    // the text size" is not one.
+    if ["reset", "restore", "original", "default"].iter().any(|word| has(word)) {
+        return speaks_of_color.then(|| (target, "reset".into()));
+    }
+    let hex = tokens.iter().find(|token| token.starts_with('#')).and_then(|token| resolve_color(token));
+    hex.or_else(|| tokens.iter().find_map(|token| resolve_color(token))).map(|value| (target, value))
 }
 
 /// Works out the change for `to`, reading the machine where the value depends
@@ -989,6 +1232,7 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
                 },
             })
         }
+        Store::ThemeColor(key) => plan_theme_color(name, key, to, paths),
         Store::Volume => {
             let volume = |change: String| vec!["audio".to_string(), "output".into(), "volume".into(), change];
             let moved = to.strip_prefix("up ").map(|p| (true, p)).or_else(|| to.strip_prefix("down ").map(|p| (false, p)));
@@ -1075,6 +1319,108 @@ mod tests {
             Edit::Lines(edits) => edits[0].line.clone().unwrap_or_default(),
             other => panic!("expected a line edit, got {other:?}"),
         }
+    }
+
+    /// Omarchy A: no Hyprland config, and a theme in use with its colors file.
+    fn theme_in_use(paths: &Paths, colors: &str) {
+        let dir = paths.omarchy_state.join("current/theme");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("colors.toml"), colors).unwrap();
+    }
+
+    #[test]
+    fn theme_colors_are_planned_with_the_value_to_put_back() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        theme_in_use(
+            &paths,
+            "# Cosmos.\nmode = \"dark\"\naccent = \"#C2AAF4\"\ndark_background = \"#0c0b12\"\nbackground = \"#100f17\"\n",
+        );
+
+        let c = change("theme.color.accent", "purple", &sys, &paths).unwrap();
+        assert_eq!(c.summary, "Theme accent color: #c2aaf4 to #9933ff");
+        assert_eq!(c.detail, "omarchy theme color-set accent #9933ff");
+        assert_eq!(
+            c.edit,
+            Edit::Run {
+                run: vec![cmd(&["theme", "color-set", "accent", "#9933ff"])],
+                undo: vec![cmd(&["theme", "color-set", "accent", "#c2aaf4"])],
+            }
+        );
+        // `background`, and not the `dark_background` line above it.
+        let c = change("theme.color.background", "#0D1117", &sys, &paths).unwrap();
+        assert_eq!(c.summary, "Theme background color: #100f17 to #0d1117");
+        // A color the file lacks is set, and there is nothing to put back.
+        let c = change("theme.color.muted", "red", &sys, &paths).unwrap();
+        assert_eq!(c.summary, "Theme muted color: #ff0000");
+        assert!(matches!(c.edit, Edit::Run { ref undo, .. } if undo.is_empty()));
+
+        assert!(change("theme.color.accent", "reddish", &sys, &paths).is_err());
+        // With no theme in use there is no color to change.
+        assert!(change("theme.color.accent", "red", &sys, &temp_paths()).is_err());
+        // Planning reads a file. It runs nothing.
+        assert!(sys.calls.borrow().is_empty());
+        // The model's settings do not include these.
+        assert!(SETTINGS.iter().all(|setting| !is_theme_color(setting)));
+    }
+
+    #[test]
+    fn a_theme_color_reset_is_undone_color_by_color() {
+        let now = "accent = \"#9933ff\"\nbackground = \"#100f17\"\nmuted = \"#111111\"\nmode = \"dark\"\n";
+        let own = "accent = \"#c2aaf4\"\nbackground = \"#100f17\"\nmuted = \"#9993ad\"\n";
+        assert_eq!(
+            colors_a_reset_loses(now, Some(own)),
+            vec![("accent", "#9933ff".to_string()), ("muted", "#111111".to_string())]
+        );
+        assert!(colors_a_reset_loses(own, Some(own)).is_empty());
+        // With the theme's own file out of reach, every color is put back.
+        assert_eq!(colors_a_reset_loses(now, None).len(), 3);
+
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        theme_in_use(&paths, now);
+        let c = change("theme.color.accent", "reset", &sys, &paths).unwrap();
+        assert_eq!(c.summary, "Theme colors: back to the theme's own");
+        assert_eq!(c.detail, "omarchy theme color-set reset");
+        let Edit::Run { run, undo } = c.edit else { panic!("a reset runs a command") };
+        assert_eq!(run, vec![cmd(&["theme", "color-set", "reset"])]);
+        assert_eq!(undo.len(), 3);
+        assert_eq!(undo[0], cmd(&["theme", "color-set", "accent", "#9933ff"]));
+    }
+
+    #[test]
+    fn theme_color_requests_are_read_in_plain_words() {
+        let themes: Vec<String> = ["cosmos", "nord", "tokyo-night"].map(String::from).to_vec();
+        let ask = |request: &str| parse_theme_color_request(request, &themes);
+        let is = |key: &'static str, to: &str| Some((key, to.to_string()));
+        assert_eq!(ask("change the accent color to purple"), is("theme.color.accent", "#9933ff"));
+        assert_eq!(ask("make the theme colour crimson"), is("theme.color.accent", "#dc143c"));
+        assert_eq!(ask("make the border crimson"), is("theme.color.accent", "#dc143c"));
+        assert_eq!(ask("set background to #0d1117"), is("theme.color.background", "#0d1117"));
+        assert_eq!(ask("Make the background #0D1117."), is("theme.color.background", "#0d1117"));
+        assert_eq!(ask("reset theme colors"), is("theme.color.accent", "reset"));
+        for other in [
+            "switch to nord",
+            "change the color theme to nord",
+            "next background",
+            "enable night light",
+            "set the background to sunset.jpg",
+            "make the text bigger",
+            "reset the text size",
+            "",
+        ] {
+            assert_eq!(ask(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_border_color_stands_for_a_theme_color_only_without_hyprland() {
+        let paths = temp_paths();
+        let border = find("general.col.active_border").unwrap();
+        assert_eq!(theme_color_for(border, &paths).unwrap().key, "theme.color.accent");
+        assert_eq!(theme_color_for(find("general.col.inactive_border").unwrap(), &paths).unwrap().key, "theme.color.muted");
+        assert!(theme_color_for(find("general.gaps_in").unwrap(), &paths).is_none());
+        assert!(theme_color_for(find("theme.color.accent").unwrap(), &paths).is_none());
+        std::fs::write(paths.hypr_dir.join("looknfeel.lua"), "").unwrap();
+        assert!(theme_color_for(border, &paths).is_none());
     }
 
     #[test]

@@ -146,12 +146,21 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
     if slash::is(request) {
         let paths = Paths::from_env()?;
         let current = || std::fs::read_to_string(paths.omarchy_state.join("current/theme.name")).ok();
-        return match slash::reply(request, lists, &current) {
+        let summary = || settings::theme_color_summary(&paths);
+        let colors: Option<&dyn Fn() -> String> = if catalog.sets_theme_colors() { Some(&summary) } else { None };
+        return match slash::reply(request, lists, &current, colors) {
             // A listing goes to the box the way a question does: words to read, and nothing to apply.
             Some(slash::Reply::Text(text)) => Ok(Some(json!({ "event": "question", "text": text }))),
             Some(slash::Reply::Actions(actions)) => outcome(&actions, catalog, sys).map(Some),
             None => Ok(None),
         };
+    }
+    // Theme colors in plain words, on an Omarchy with a command that sets
+    // one. The model was never taught them, so they are read here.
+    if catalog.sets_theme_colors() {
+        if let Some((key, to)) = settings::parse_theme_color_request(request, &lists.themes) {
+            return outcome(&[Action::Set { key: key.into(), to }], catalog, sys).map(Some);
+        }
     }
     match fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {
         Some(actions) => outcome(&actions, catalog, sys).map(Some),
@@ -666,14 +675,22 @@ fn doctor(sys: &dyn System) -> i32 {
     match Catalog::load(sys) {
         Ok(catalog) => {
             line(true, format!("{} Omarchy commands found", catalog.len()));
+            // Omarchy A has a short list of its own, so what it lacks is no fault there.
+            let port = catalog.read_from_programs();
+            if port {
+                line(true, "this Omarchy cannot list its commands, so Makase read them from its omarchy- programs".into());
+                let there = policy::RULES.iter().filter(|rule| catalog.supports(policy::route(rule))).count();
+                line(true, format!("{there} of the {} commands Makase knows are there", policy::RULES.len()));
+                line(true, format!("theme colors can{} be changed", if catalog.sets_theme_colors() { "" } else { "not" }));
+            }
             // Shows drift between this allowlist and the installed Omarchy.
             for rule in policy::RULES {
-                if !catalog.supports(policy::route(rule)) {
+                if !port && !catalog.supports(policy::route(rule)) {
                     line(false, format!("this Omarchy has no `omarchy {}`", rule.prefix.join(" ")));
                 }
             }
             for name in policy::LAUNCHERS {
-                if !catalog.supports(&["launch", name]) {
+                if !port && !catalog.supports(&["launch", name]) {
                     line(false, format!("this Omarchy has no `omarchy launch {name}`"));
                 }
             }

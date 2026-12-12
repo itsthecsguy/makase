@@ -236,14 +236,25 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             })
         }
         Action::Set { key, to } => {
-            let setting = settings::find(key).ok_or(format!("`{key}` is not a setting Makase knows"))?;
+            let mut setting = settings::find(key).ok_or(format!("`{key}` is not a setting Makase knows"))?;
+            // Theme colors are for an Omarchy with a command that sets one,
+            // which is Omarchy A. There a Hyprland border color, which that
+            // desktop does not have, becomes the theme color nearest to it.
+            if catalog.sets_theme_colors() {
+                setting = settings::theme_color_for(setting, paths).unwrap_or(setting);
+            } else if settings::is_theme_color(setting) {
+                return Err("this Omarchy has no command that changes one color of a theme".into());
+            }
             let change = settings::plan(setting, to, sys, paths)?;
             Ok(Step {
                 tier: setting.tier,
                 summary: change.summary,
                 detail: change.detail,
                 replaces: None,
-                action: action.clone(),
+                action: Action::Set {
+                    key: setting.key.into(),
+                    to: to.clone(),
+                },
             })
         }
         Action::Start { program } => {
@@ -364,6 +375,42 @@ mod tests {
 
     fn build_on(json: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Result<Outcome, String> {
         build("abc", actions, &Catalog::from_json(json).unwrap(), sys, paths)
+    }
+
+    /// Omarchy A, by the list Makase reads from its programs.
+    const OMARCHY_A: &str = r#"{"from_programs":true,"commands":[{"route":"omarchy theme set"},{"route":"omarchy theme color set"}]}"#;
+
+    #[test]
+    fn theme_colors_are_planned_only_where_a_command_sets_them() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let theme = paths.omarchy_state.join("current/theme");
+        std::fs::create_dir_all(&theme).unwrap();
+        std::fs::write(theme.join("colors.toml"), "accent = \"#c2aaf4\"\n").unwrap();
+
+        for omarchy in [FIXTURE, OMARCHY_4_5] {
+            let err = build_on(omarchy, &[set("theme.color.accent", "#9933ff")], &sys, &paths).unwrap_err();
+            assert!(err.contains("no command that changes one color"), "{err}");
+            // A border color is a line in the Hyprland config there, as ever.
+            let Ok(Outcome::Plan(p)) = build_on(omarchy, &[set("general.col.active_border", "purple")], &sys, &paths) else {
+                panic!("expected a plan");
+            };
+            assert!(p.detail.starts_with("looknfeel.lua:"), "{}", p.detail);
+            assert_eq!(p.steps[0].action, set("general.col.active_border", "purple"));
+        }
+
+        let Ok(Outcome::Plan(p)) = build_on(OMARCHY_A, &[set("theme.color.accent", "#9933ff")], &sys, &paths) else {
+            panic!("expected a plan");
+        };
+        assert_eq!(p.summary, "Theme accent color: #c2aaf4 to #9933ff");
+        assert_eq!(p.detail, "omarchy theme color-set accent #9933ff");
+        assert_eq!(p.tier, Tier::Apply);
+        // Omarchy A has no Hyprland, so the border color becomes the accent.
+        let Ok(Outcome::Plan(p)) = build_on(OMARCHY_A, &[set("general.col.active_border", "purple")], &sys, &paths) else {
+            panic!("expected a plan");
+        };
+        assert_eq!(p.detail, "omarchy theme color-set accent #9933ff");
+        assert_eq!(p.steps[0].action, set("theme.color.accent", "purple"));
+        assert!(sys.calls.borrow().is_empty());
     }
 
     fn build_one(action: &Action, sys: &FakeSystem) -> Result<Outcome, String> {
