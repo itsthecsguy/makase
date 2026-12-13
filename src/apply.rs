@@ -90,12 +90,51 @@ fn config_errors(sys: &dyn System) -> Option<String> {
     }
 }
 
+/// Index of a trailing top-level `return`, if the file ends with one.
+///
+/// Lua allows nothing after `return` in a block, so a new line appended
+/// after it makes the whole file fail to parse. Only a `return` at column
+/// 0 with nothing but blank or comment lines after it counts: an indented
+/// one belongs to some inner block, and anything else after it means the
+/// file was already not ending in a plain return.
+fn trailing_return(lines: &[&str]) -> Option<usize> {
+    let mut i = lines.len();
+    while i > 0 {
+        let line = lines[i - 1];
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("--") {
+            i -= 1;
+            continue;
+        }
+        let rest = line.strip_prefix("return")?;
+        // `returning = 1` is an assignment, not a return.
+        return match rest.chars().next() {
+            None => Some(i - 1),
+            Some(c) if c.is_whitespace() || matches!(c, ';' | '(' | '{' | '"' | '\'') => Some(i - 1),
+            _ => None,
+        };
+    }
+    None
+}
+
 /// `text` with the line ending in `marker` swapped for `line`, or with
-/// `line` added at the end if no line has the marker. Returns the old line.
+/// `line` added if no line has the marker: at the end, unless the file
+/// ends in a top-level `return`, in which case just before it. Returns
+/// the old line.
 fn swap_line(text: &str, marker: &str, line: Option<&str>) -> (String, Option<String>) {
+    let lines: Vec<&str> = text.lines().collect();
+    // Where a brand-new line goes, when there is no marked line to swap.
+    let insert_at = match line {
+        Some(_) if !lines.iter().any(|l| l.trim_end().ends_with(marker)) => trailing_return(&lines),
+        _ => None,
+    };
     let mut old = None;
     let mut out = String::with_capacity(text.len() + 80);
-    for current in text.lines() {
+    for (n, current) in lines.iter().enumerate() {
+        if insert_at == Some(n) {
+            out.push_str(line.unwrap());
+            out.push('\n');
+        }
         if old.is_none() && current.trim_end().ends_with(marker) {
             old = Some(current.to_string());
             if let Some(line) = line {
@@ -107,9 +146,11 @@ fn swap_line(text: &str, marker: &str, line: Option<&str>) -> (String, Option<St
             out.push('\n');
         }
     }
-    if let (None, Some(line)) = (&old, line) {
-        out.push_str(line);
-        out.push('\n');
+    if old.is_none() && insert_at.is_none() {
+        if let Some(line) = line {
+            out.push_str(line);
+            out.push('\n');
+        }
     }
     (out, old)
 }
@@ -610,5 +651,50 @@ mod tests {
         assert_eq!(read(auto.clone()), "o.launch_on_start(\"slack\") -- makase:j1.0\n");
         undo(&sys, &paths).unwrap();
         assert_eq!(read(auto), "");
+    }
+
+    #[test]
+    fn a_new_line_goes_before_a_trailing_return() {
+        // Nothing may follow `return` in Lua, so appending after it would
+        // stop the whole file from parsing. Comments after it stay put.
+        let text = "local animation = {}\nreturn animation\n-- the end\n\n";
+        let (next, old) = swap_line(text, "-- makase:set:x", Some("hl.config({}) -- makase:set:x"));
+        assert_eq!(old, None);
+        assert_eq!(next, "local animation = {}\nhl.config({}) -- makase:set:x\nreturn animation\n-- the end\n\n");
+
+        // A bare return, and one returning a table, count too.
+        for text in ["x = 1\nreturn\n", "x = 1\nreturn { a = 1 }\n"] {
+            let (next, _) = swap_line(text, "-- makase:set:x", Some("y = 2 -- makase:set:x"));
+            assert!(next.starts_with("x = 1\ny = 2 -- makase:set:x\nreturn"), "{next}");
+        }
+    }
+
+    #[test]
+    fn a_new_line_still_appends_without_a_trailing_return() {
+        for text in [
+            "-- mine\n",
+            // An indented return belongs to an inner block.
+            "if x then\n  return\nend\n",
+            // An assignment to a name starting with `return` is not one.
+            "returning = 1\n",
+            // Code after the return: not a plain trailing return.
+            "return animation\nx = 1\n",
+        ] {
+            let (next, old) = swap_line(text, "-- makase:set:x", Some("y = 2 -- makase:set:x"));
+            assert_eq!(old, None);
+            assert_eq!(next, format!("{text}y = 2 -- makase:set:x\n"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_marked_line_before_a_return_is_swapped_in_place() {
+        let text = "hl.config({ a = 1 }) -- makase:set:x\nreturn animation\n";
+        let (next, old) = swap_line(text, "-- makase:set:x", Some("hl.config({ a = 2 }) -- makase:set:x"));
+        assert_eq!(old.as_deref(), Some("hl.config({ a = 1 }) -- makase:set:x"));
+        assert_eq!(next, "hl.config({ a = 2 }) -- makase:set:x\nreturn animation\n");
+
+        // Undoing it removes the line and leaves the return alone.
+        let (next, _) = swap_line(&next, "-- makase:set:x", None);
+        assert_eq!(next, "return animation\n");
     }
 }
