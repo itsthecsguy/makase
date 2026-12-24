@@ -44,6 +44,38 @@ launcher = plugin / "bin/makase"
 if not launcher.is_file() or not launcher.read_text().startswith("#!/bin/sh\n") or not launcher.stat().st_mode & 0o111:
     problems.append("plugin/bin/makase must be an executable sh script, the one that starts the binary for this processor")
 
+desktop = plugin / "makase.desktop"
+if not desktop.is_file():
+    problems.append("plugin/makase.desktop is missing")
+else:
+    lines = [line.rstrip("\r") for line in desktop.read_text().splitlines()]
+    for needed in [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Terminal=false",
+        f"Exec=omarchy-shell shell toggle {manifest.get('id')}",
+        "Icon=makase",
+        "X-Makase-Managed=true",
+    ]:
+        if needed not in lines:
+            problems.append(f"makase.desktop: `{needed}` is missing")
+    for hidden in ["Hidden=true", "NoDisplay=true"]:
+        if hidden in lines:
+            problems.append(f"makase.desktop: `{hidden}` must not be set")
+
+icon = plugin / "makase.svg"
+if not icon.is_file() or not icon.read_text().strip():
+    problems.append("plugin/makase.svg is missing or empty")
+else:
+    svg = icon.read_text()
+    if not svg.startswith("<svg"):
+        problems.append("plugin/makase.svg must start with <svg")
+    if "managed by makase setup" not in svg:
+        problems.append("plugin/makase.svg has no ownership marker")
+mark = root / "media/makase-mark.svg"
+if mark.is_file() and icon.is_file() and mark.read_bytes() != icon.read_bytes():
+    problems.append("plugin/makase.svg must match media/makase-mark.svg byte for byte")
+
 for file in sorted(plugin.rglob("*")):
     if file.is_symlink():
         problems.append(f"{file.relative_to(root)}: symlinks are not allowed in a plugin")
@@ -67,7 +99,7 @@ for key in sorted(set(strings) - used):
 
 emitters = "".join(file.read_text() for file in sorted((root / "src").glob("*.rs")))
 for event in re.findall(r'"event": "([a-z]+)"', emitters):
-    if event in {"cli", "key", "removed"}:
+    if event in {"cli", "key", "removed", "launcher"}:
         continue  # The text box has nothing to show for these.
     if f'event.event === "{event}"' not in (plugin / "ui/Makase.qml").read_text():
         problems.append(f"Makase.qml does not handle the `{event}` event the binary prints")
@@ -111,9 +143,12 @@ with tempfile.TemporaryDirectory() as out:
         missing = sorted(name for name in named if not (built / name).is_file())
         if missing:
             problems.append(f"published folder lacks QML files that are loaded: {', '.join(missing)}")
-        for needed in ["bin/makase", "bin/x86_64/makase", "bin/aarch64/makase", "i18n/en.json", "LICENSE", "NOTICE", "README.md"]:
+        for needed in ["bin/makase", "bin/x86_64/makase", "bin/aarch64/makase", "i18n/en.json", "LICENSE", "NOTICE", "README.md", "makase.desktop", "makase.svg"]:
             if not (built / needed).is_file():
                 problems.append(f"published folder has no {needed}")
+        for copied in ["makase.desktop", "makase.svg"]:
+            if (plugin / copied).is_file() and (built / copied).is_file() and (built / copied).read_bytes() != (plugin / copied).read_bytes():
+                problems.append(f"published {copied} is not a copy of plugin/{copied}")
         # bin/makase starts the binary for this machine: called by its path as
         # the text box does, through a link as ~/.local/bin/makase is, and
         # through a link to a link.

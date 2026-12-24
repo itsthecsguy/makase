@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Makase
+Comment=Type what you want changed on your desktop, and a small local model changes it.
+Exec=omarchy-shell shell toggle io.github.itsthecsguy.makase
+Icon=makase
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-Makase-Managed=true
