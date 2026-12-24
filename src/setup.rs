@@ -1044,6 +1044,33 @@ fn is_ours(path: &Path, marker: &str) -> bool {
     read_regular(path).is_some_and(|text| carries_marker(&text, marker))
 }
 
+/// How old a sibling temporary file has to be before cleanup may take it. A
+/// live run's file is newer than this.
+const STALE_FOR: Duration = Duration::from_secs(60 * 60);
+
+/// Takes out the sibling temporary files of a run that died long enough ago.
+/// A newer file, or anything else at such a name, is left alone.
+fn remove_stale_beside(path: &Path) {
+    let Some(name) = path.file_name() else { return };
+    let Some(dir) = path.parent() else { return };
+    let prefix = format!(".{}.makase-", name.to_string_lossy());
+    let cutoff = std::time::SystemTime::now().checked_sub(STALE_FOR).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        if !file_name.starts_with(prefix.as_str()) || !file_name.ends_with(".new") {
+            continue;
+        }
+        let file = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&file) else { continue };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        if meta.modified().is_ok_and(|when| when < cutoff) {
+            let _ = std::fs::remove_file(&file);
+        }
+    }
+}
+
 /// Puts a managed file in place without ever writing through a link. A file
 /// with our marker is ours to refresh; an unmarked file or a link is left
 /// alone. Nothing is written when the file is already right, so its time and
@@ -1075,6 +1102,7 @@ fn write_beside(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = path.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file"))?;
+    remove_stale_beside(path);
     for _ in 0..16 {
         let fresh = path.with_file_name(format!(
             ".{}.makase-{}-{}.new",
@@ -1123,6 +1151,7 @@ fn app_step(opts: &Options, paths: &Paths, exe: &Path) {
             );
             continue;
         }
+        remove_stale_beside(&path);
         match put_managed(&path, bytes, marker, mode) {
             Ok(Put::Written) => {
                 say(
@@ -2045,6 +2074,32 @@ mod tests {
         remove(&quiet(), &sys, &paths, None, &paths.home.join("elsewhere/makase")).unwrap();
         assert!(!entry.exists() && !icon.exists());
         assert!(entry.parent().unwrap().is_dir() && icon.parent().unwrap().is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stale_launcher_temp_files_are_cleaned_up() {
+        use crate::system::fake::temp_paths;
+        let paths = temp_paths();
+        let entry = paths.app_entry();
+        let stale = entry.with_file_name(".makase.desktop.makase-123-9.new");
+        let fresh = entry.with_file_name(".makase.desktop.makase-123-10.new");
+        let other = entry.with_file_name(".someone-else.new");
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::write(&stale, "left by a crashed run").unwrap();
+        std::fs::write(&fresh, "still being written").unwrap();
+        std::fs::write(&other, "not Makase's temp file").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(60 * 60 + 1);
+        std::fs::File::options().write(true).open(&stale).unwrap().set_modified(old).unwrap();
+
+        write_beside(&entry, APP_ENTRY.as_bytes(), 0o755).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), APP_ENTRY);
+        assert!(!stale.exists());
+        assert!(fresh.exists() && other.exists());
+        let _ = std::fs::remove_file(&fresh);
+        let _ = std::fs::remove_file(&other);
+        let _ = std::fs::remove_file(&entry);
     }
 
     #[test]

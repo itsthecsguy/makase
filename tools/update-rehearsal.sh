@@ -106,6 +106,8 @@ check "the background service reports the failure" bash -c "! '$makase' setup --
 check "the launcher entry is there before the model" test -f "$entry"
 check "the launcher icon is there before the model" test -f "$icon"
 check "the launcher entry is marked as Makase's" grep -q '^X-Makase-Managed=true$' "$entry"
+check "the launcher icon matches the embedded one" cmp -s "$icon" "$work/src/plugin/makase.svg"
+check "the launcher icon is marked as Makase's" grep -q '<desc>Makase application icon, managed by makase setup</desc>' "$icon"
 check "requests are still answered" answers
 settles
 mv "$model_b.away" "$model_b"
