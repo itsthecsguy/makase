@@ -21,6 +21,15 @@ manifest = json.loads((plugin / "manifest.json").read_text())
 strings = json.loads((plugin / "i18n/en.json").read_text())
 cargo = re.search(r'^version = "([^"]+)"', (root / "Cargo.toml").read_text(), re.M).group(1)
 panel = re.search(r'pub const SELF_PANEL: &str = "([^"]+)"', (root / "src/bind.rs").read_text()).group(1)
+setup_source = (root / "src/setup.rs").read_text()
+entry_marker = re.search(r'const ENTRY_MARKER: &str = "([^"]+)";', setup_source)
+icon_marker = re.search(r'const ICON_MARKER: &str = "([^"]+)";', setup_source)
+entry_marker = entry_marker.group(1) if entry_marker else ""
+icon_marker = icon_marker.group(1) if icon_marker else ""
+if not entry_marker:
+    problems.append("src/setup.rs: `ENTRY_MARKER` is missing")
+if not icon_marker:
+    problems.append("src/setup.rs: `ICON_MARKER` is missing")
 
 if manifest.get("schemaVersion") != 1:
     problems.append("manifest.json: schemaVersion must be the number 1")
@@ -55,10 +64,11 @@ else:
         "Terminal=false",
         f"Exec=omarchy-shell shell toggle {manifest.get('id')}",
         "Icon=makase",
-        "X-Makase-Managed=true",
     ]:
         if needed not in lines:
             problems.append(f"makase.desktop: `{needed}` is missing")
+    if entry_marker and entry_marker not in lines:
+        problems.append(f"makase.desktop: `{entry_marker}` is missing")
     for hidden in ["Hidden=true", "NoDisplay=true"]:
         if hidden in lines:
             problems.append(f"makase.desktop: `{hidden}` must not be set")
@@ -70,8 +80,8 @@ else:
     svg = icon.read_text()
     if not svg.startswith("<svg"):
         problems.append("plugin/makase.svg must start with <svg")
-    if "managed by makase setup" not in svg:
-        problems.append("plugin/makase.svg has no ownership marker")
+    if icon_marker and icon_marker not in svg:
+        problems.append(f"plugin/makase.svg: ownership marker `{icon_marker}` is missing")
 mark = root / "media/makase-mark.svg"
 if mark.is_file() and icon.is_file() and mark.read_bytes() != icon.read_bytes():
     problems.append("plugin/makase.svg must match media/makase-mark.svg byte for byte")

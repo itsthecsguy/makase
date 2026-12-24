@@ -1068,30 +1068,38 @@ fn put_managed(path: &Path, bytes: &[u8], marker: &str, mode: u32) -> std::io::R
 }
 
 /// Writes to a new file beside `path`, closes it and renames it into place. A
-/// failure leaves the old file whole and removes the new one.
+/// failure leaves the old file whole and removes the new one. A name left by a
+/// crashed run is skipped rather than blocking the write.
 fn write_beside(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = path.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file"))?;
-    let fresh = path.with_file_name(format!(
-        ".{}.makase-{}-{}.new",
-        name.to_string_lossy(),
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let result = (|| {
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&fresh)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
-        drop(file);
-        std::fs::rename(&fresh, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&fresh);
+    for _ in 0..16 {
+        let fresh = path.with_file_name(format!(
+            ".{}.makase-{}-{}.new",
+            name.to_string_lossy(),
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&fresh) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let result = (|| {
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+            drop(file);
+            std::fs::rename(&fresh, path)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&fresh);
+        }
+        return result;
     }
-    result
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not make a temporary file for the launcher"))
 }
 
 /// Adds or refreshes Makase's launcher entry and icon. Only a binary running

@@ -28,7 +28,7 @@ That is the whole install. Once the plugin is enabled it does four things on its
 1. Binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
 2. Downloads the model, 64 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-v2-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. Links `~/.local/bin/makase` to `bin/makase` in this folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
-4. Writes `~/.local/share/applications/makase.desktop` and `~/.local/share/icons/hicolor/scalable/apps/makase.svg` (under `$XDG_DATA_HOME` when that is set), so Makase appears in `Super + Space` → Apps and the `Super + Alt + Space` app grid. A file already at either path without Makase's ownership marker is left alone.
+4. Writes `~/.local/share/applications/makase.desktop` and `~/.local/share/icons/hicolor/scalable/apps/makase.svg` (under `$XDG_DATA_HOME` when that is set), so Makase appears in `Super + Space` → Apps and the `Super + Alt + Space` app grid. A file already at either path without Makase's ownership marker is left alone. To take ownership of the desktop entry, remove its `X-Makase-Managed=true` line; to take ownership of the icon, replace it without the `<desc>` marker.
 
 To use another key:
 
