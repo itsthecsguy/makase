@@ -1,6 +1,6 @@
 """fresh.py: two tests written after the last change to the training data.
 
-names-d.jsonl: the frames of names.py on 420 Debian package names that no
+names-d.jsonl: the frames of names-a to names-c on 420 Debian package names that no
 training file and no earlier test contains.
 reminders.jsonl: 120 reminders whose task starts with a verb no training
 reminder uses, about one of those names or a plain noun.
