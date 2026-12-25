@@ -26,8 +26,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 here = Path(__file__).resolve().parent
 app = QGuiApplication([])
-# Comfortably past the 150 ms after which a preview is asked for, for a test
-# that nothing was asked, and past the 400 ms a plan has to be on screen.
+# Long enough for a preview to be asked for, for a test that nothing was asked,
+# and past the 400 ms a plan has to be on screen.
 PAUSE, READ = 260, 520
 
 
@@ -69,11 +69,11 @@ class Box:
             self.key(0, letter)
             self.key(0, letter, down=False)
 
-    def previews(self, text):
-        """Types `text` and waits until the box has asked about it."""
+    def previews(self, text, whole=None):
+        """Types `text` and waits until the box has asked about what it holds then."""
         before = len(self.asked)
         self.type(text)
-        self.asks(text, before)
+        self.asks(whole or text, before)
 
     def asks(self, text, before=0):
         """Waits for a request after the first `before`. A busy machine takes longer to get there."""
@@ -243,6 +243,109 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.ran, [])
         self.assertEqual(self.box.asked[-1]["text"], "lock itx")
 
+    def faint(self):
+        """The plan for "lock it", with an "x" typed behind it since."""
+        self.setUp()
+        self.box.previews("lock it")
+        self.box.answer(detail="omarchy system lock", replaces="Sleep", unsure="left", left="dim it")
+        self.assertFalse(self.see("stale"))
+        QTest.qWait(READ)
+        self.box.previews("x", "lock itx")
+        self.assertTrue(self.see("stale"))
+
+    def test_a_faint_plan_is_never_applied(self):
+        # The answer for the new words does not come at all.
+        self.faint()
+        for _ in range(3):
+            self.box.enter()
+            QTest.qWait(READ)
+        self.assertEqual((self.box.ran, self.see("planId"), self.see("headline")), ([], "", "Working it out"))
+        # Nothing is left of it beside "Working it out".
+        self.assertEqual((self.see("detail"), self.see("replaces"), self.see("doubt"), self.see("hint")), ("", "", "", ""))
+        # Before the box has asked about them.
+        self.setUp()
+        self.previewed("apply")
+        self.box.type("x")
+        self.box.enter()
+        self.box.enter()
+        self.assertEqual(self.box.ran, [])
+
+    def test_a_faint_plan_stays_until_the_answer_is_in(self):
+        said = ("headline", "detail", "replaces", "doubt")
+        self.faint()
+        before = [self.see(name) for name in said]
+        self.assertEqual(before, ["Lock the screen", "omarchy system lock", "Replaces: Sleep", 'This plan leaves out "dim it".'])
+        self.box.type("yz")
+        self.box.asks("lock itxyz")
+        # The version typed before this one was stopped. That is no answer.
+        self.box.call("handleSession", json.dumps({"event": "skipped", "seq": self.box.asked[-1]["seq"] - 1}))
+        self.box.call("handleSession", json.dumps({"event": "skipped", "seq": self.box.asked[-1]["seq"]}))
+        self.assertEqual(([self.see(name) for name in said], self.see("stale")), (before, True))
+        self.box.answer(id="ef56", summary="Gaps 12", detail="")
+        self.assertEqual([self.see(name) for name in said], ["Gaps 12", "", "", ""])
+        self.assertEqual((self.see("stale"), self.see("planId")), (False, "ef56"))
+
+    def test_a_faint_plan_goes_when_no_plan_takes_its_place(self):
+        def dies():
+            self.box.session.setProperty("running", False)
+            self.box.session.exited.emit(1, 0)
+
+        def erased(left):
+            for _ in range(len("lock itx") - left):
+                self.box.key(Qt.Key.Key_Backspace)
+            QTest.qWait(30)
+
+        def undo():
+            erased(0)
+            self.box.type("undo")
+            QTest.qWait(30)
+
+        ways = {
+            "question": lambda: self.reply({"event": "question", "text": "Which theme?"}),
+            "handoff": lambda: self.reply({"event": "handoff", "reason": "No command for that."}),
+            "error": lambda: self.reply({"event": "error", "message": "out of range"}),
+            "no session": lambda: self.box.call("handleSession", json.dumps({"event": "error", "message": "no session"})),
+            "dies": dies,
+            "two letters": lambda: erased(2),
+            "nothing": lambda: erased(0),
+            "undo": undo,
+        }
+        for name, way in ways.items():
+            with self.subTest(way=name):
+                self.faint()
+                way()
+                self.assertEqual((self.see("phase"), self.see("headline"), self.see("detail"), self.see("doubt")), ("input", "", "", ""))
+                self.assertEqual(self.box.ran, [])
+
+    def test_a_faint_plan_goes_when_typing_starts_no_session(self):
+        self.previewed("apply")
+        self.box.session.setProperty("running", False)
+        self.box.session.exited.emit(1, 0)
+        self.box.type("x")
+        QTest.qWait(30)
+        self.assertEqual((self.see("headline"), self.box.ran), ("", []))
+
+    def test_only_what_came_while_typing_goes_faint(self):
+        self.box.previews("is blur on")
+        self.reply({"event": "question", "kind": "answer", "text": "Blur is on."})
+        self.box.type("?")
+        self.assertEqual((self.see("stale"), self.see("headline")), (True, "Blur is on."))
+        # How a change ended is no longer news once the next one is typed.
+        self.setUp()
+        self.previewed("apply")
+        self.box.enter()
+        self.box.finish(self.DONE)
+        self.box.type("g")
+        self.assertEqual((self.see("stale"), self.see("headline")), (False, ""))
+
+    def test_every_version_is_asked_about_at_once(self):
+        versions = ["loc", "lock", "locki", "lockin", "locking"]
+        self.box.type("lo")
+        for version in versions:
+            self.box.type(version[-1])
+            QTest.qWait(1)
+        self.assertEqual([ask["text"] for ask in self.box.asked], versions)
+
     def test_typing_brings_back_a_session_that_left_while_idle(self):
         self.box.session.setProperty("running", False)
         self.box.session.exited.emit(0, 0)
@@ -330,7 +433,8 @@ class BoxTest(unittest.TestCase):
         self.box.previews("lock it")
         self.box.answer("confirm", unsure="left", left="dim it")
         self.assertIn('"dim it"', self.see("doubt"))
-        self.box.type("x")
+        self.box.previews("x", "lock itx")
+        self.box.answer()
         self.assertEqual(self.see("doubt"), "")
 
     def test_a_plan_from_an_older_binary_has_no_doubt(self):

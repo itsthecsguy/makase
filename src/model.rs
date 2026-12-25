@@ -104,6 +104,9 @@ impl Memory {
     }
 }
 
+/// The error of a request that was stopped. See `Model::unless`.
+pub const STOPPED: &str = "a newer request has come in";
+
 /// Two bytes a number, as in every release so far. One byte halves a few
 /// megabytes of memory, and it changed two replies in 2,000 test requests
 /// with the 0.3 model. A new model has to pass every test with it first.
@@ -193,7 +196,7 @@ pub fn page_in(paths: &Paths) {
 #[cfg(feature = "llama")]
 mod ffi {
     use super::Timing;
-    use std::os::raw::c_char;
+    use std::os::raw::{c_char, c_void};
 
     #[repr(C)]
     pub struct Raw {
@@ -204,6 +207,8 @@ mod ffi {
         pub fn mk_load(path: *const c_char, n_ctx: i32, kv_q8: i32, err: *mut c_char, err_cap: usize) -> *mut Raw;
         pub fn mk_free(model: *mut Raw);
         pub fn mk_set_threads(model: *mut Raw, n_threads: i32, may_drop: i32);
+        pub fn mk_stop_when(model: *mut Raw, newer: Option<extern "C" fn(*mut c_void) -> bool>, data: *mut c_void);
+        pub fn mk_is_stale(model: *mut Raw) -> i32;
         pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
         pub fn mk_meta_u32(model: *mut Raw, key: *const c_char, fallback: i32) -> i32;
         pub fn mk_accepts(model: *mut Raw, grammar: *const c_char, text: *const c_char) -> i32;
@@ -293,6 +298,20 @@ impl Model {
         self.generate(lists, grammar, request, drafts.as_deref(), if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
     }
 
+    /// Does `work`, in which every reply ends with `STOPPED` once `newer` says
+    /// yes. The fixed part of the prompt is always read to its end.
+    pub fn unless<T>(&self, mut newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
+        extern "C" fn ask(newer: *mut std::ffi::c_void) -> bool {
+            // SAFETY: the shim has this pointer only while `work` runs, and
+            // asks from the thread that does it.
+            unsafe { (*newer.cast::<&mut dyn FnMut() -> bool>())() }
+        }
+        unsafe { ffi::mk_stop_when(self.raw, Some(ask), (&raw mut newer).cast()) };
+        let done = work();
+        unsafe { ffi::mk_stop_when(self.raw, None, std::ptr::null_mut()) };
+        done
+    }
+
     /// Reads the fixed part of the prompt and saves its state, so the first
     /// real request does not pay for it. Running the model once also pulls
     /// the whole model file into memory.
@@ -330,6 +349,11 @@ impl Model {
                 err.len(),
             )
         };
+        // A whole reply is of no use either once there is a newer request. What
+        // comes next would make a plan of it, and that can start a program.
+        if n == -2 || unsafe { ffi::mk_is_stale(self.raw) } == 1 {
+            return Err(STOPPED.into());
+        }
         if n < 0 {
             return Err(message(&err));
         }
@@ -367,6 +391,10 @@ impl Model {
 
     pub fn reply(&self, _lists: &Lists, _grammar: &str, _request: &str) -> Result<(String, Timing), String> {
         Err("this build of makase has no model in it".into())
+    }
+
+    pub fn unless<T>(&self, _newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
+        work()
     }
 
     pub fn prime(&self, _lists: &Lists) -> Result<Timing, String> {
@@ -431,6 +459,45 @@ mod tests {
         let model = paths.state_dir.join("m.gguf");
         std::fs::write(&model, b"one").unwrap();
         assert_ne!(state_path(&paths, &model, Memory::Q8), state_path(&paths, &model, Memory::F16));
+    }
+
+    /// `MAKASE_MODEL=<file> cargo test --release --features llama -- --ignored stopped`
+    #[cfg(feature = "llama")]
+    #[test]
+    #[ignore = "needs the model"]
+    fn a_stopped_run_leaves_what_a_finished_one_leaves() {
+        let paths = temp_paths();
+        let lists = Lists {
+            themes: vec!["Nord".into(), "Tokyo Night".into()],
+            fonts: vec!["Hack Nerd Font".into()],
+        };
+        let (stopped, finished) = (Model::open(Some(&paths)).unwrap(), Model::open(None).unwrap());
+        let grammar = crate::grammar_for(stopped.wire_version(), &lists);
+        let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text);
+
+        // The fixed part is read and saved, whatever waits.
+        assert_eq!(stopped.unless(&mut || true, || ask(&stopped, "bar")).unwrap_err(), STOPPED);
+        let state = std::fs::read(stopped.state.as_ref().unwrap()).unwrap();
+        let mut cut = 0;
+        for text in ["gaps 12 and move the bar to the bottom", "super shift y opens youtube", "remind me in 10 min to call mom"] {
+            for end in 3..=text.len() {
+                for most in [0, 1, 3, 6, 12] {
+                    let mut looks = 0;
+                    let mut newer = || {
+                        looks += 1;
+                        looks > most
+                    };
+                    cut += i32::from(stopped.unless(&mut newer, || ask(&stopped, &text[..end])).is_err());
+                }
+                let (reply, timing) = ask(&stopped, &text[..end]).unwrap();
+                let (wanted, other) = ask(&finished, &text[..end]).unwrap();
+                assert_eq!((reply, timing.ended), (wanted, other.ended), "{}", &text[..end]);
+                assert!((timing.sureness - other.sureness).abs() < 0.05, "{}", &text[..end]);
+                assert!(timing.cached_tokens > 0, "the fixed part was read again");
+            }
+        }
+        assert!(cut > 100, "{cut}");
+        assert!(state == std::fs::read(stopped.state.as_ref().unwrap()).unwrap());
     }
 
     #[test]

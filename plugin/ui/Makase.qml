@@ -38,6 +38,12 @@ Item {
   // If it was not made, a line that says so below everything else. The words
   // and the plan above it are newer and stay.
   property string missed: ""
+  // An edit takes the plan away. What it said stays on screen, faint, until
+  // the answer for the new words is in. It has no id, so Enter cannot apply it.
+  readonly property bool stale: root.phase === "input" && root.headline !== ""
+  // Slow enough that an answer after a few milliseconds makes nothing blink.
+  property real strength: root.stale ? 0.4 : 1
+  Behavior on strength { NumberAnimation { duration: 150 } }
   property string planId: ""
   property string headline: ""
   property string detail: ""
@@ -84,8 +90,8 @@ Item {
   // A request typed before the session had started. Sent once it has.
   property string sessionSay: ""
 
-  // With this on, the session is asked for a plan once typing has paused,
-  // and Enter applies a plan that is already on screen. A preview only
+  // With this on, the session is asked for a plan after every key, and
+  // Enter applies a plan that is already on screen. A preview only
   // plans. Nothing changes until Enter. Set it to false to ask on Enter only.
   property bool livePreview: true
   // The text a preview was asked for, while it is in flight or on screen.
@@ -180,12 +186,13 @@ Item {
     root.waitingSession = false
     root.previewing = false
     busyTimer.stop()
+    if (root.stale) root.reset()
   }
 
   // Sends a request down the session's pipe. Never on a command line.
   // `preview` marks one sent while the text is still being typed.
   function askSession(text, preview) {
-    root.reset()
+    if (!preview) root.reset()
     root.gotEvent = false
     root.requestSeq += 1
     root.waitingSession = true
@@ -256,9 +263,11 @@ Item {
         // An answer changes nothing, so it need not wait for Enter.
         root.handle(line)
       } else if (event.event === "question" || event.event === "handoff") {
+        root.reset()
         root.previewLine = line
       } else {
         // An error is shown when Enter asks again, and not before.
+        root.reset()
         root.previewForText = ""
       }
       return
@@ -428,6 +437,7 @@ Item {
     const event = root.parse(line)
     if (!event) return
     root.gotEvent = true
+    if (root.stale) root.reset()
     root.found = Array.isArray(event.found) ? event.found.slice(0, 5) : []
     root.chosen = -1
 
@@ -581,21 +591,26 @@ Item {
     interval: 100
     onTriggered: {
       if (!root.waitingSession) return
+      root.reset()
       root.phase = "busy"
       root.headline = strings.t("thinking")
     }
   }
 
-  // Typing has paused. Ask what the text so far would do. This sends an
-  // `ask` to the session, which plans and changes nothing.
+  // Ask what the text so far would do. This sends an `ask` to the session,
+  // which plans and changes nothing. There is no wait for a pause in the
+  // typing: the next key stops a request that is out of date.
   Timer {
     id: previewTimer
-    interval: 150
+    interval: 0
     onTriggered: {
       const text = input.text.trim()
-      if (!root.livePreview || !root.opened || root.sessionFailed || !sessionProc.running) return
       if (root.waitingSession || root.phase !== "input") return
-      if (text.length < 3 || root.isUndo(text)) return
+      if (!root.livePreview || !root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text)) {
+        // No answer will come to take the place of a faint plan.
+        root.reset()
+        return
+      }
       root.previewForText = text
       root.asked = text
       root.askSession(text, true)
@@ -662,10 +677,13 @@ Item {
           // and an answer still on its way for it.
           onTextEdited: {
             if (root.phase === "busy" || root.phase === "setup") return
+            const said = root.phase === "proposal" || root.stale || root.phase === "note" && root.previewForText !== ""
+              ? [root.headline, root.detail, root.replaces, root.doubt, root.hint, root.risky] : null
             if (root.waitingSession) root.cancelWait()
             root.forgetPreview()
             root.reset()
             if (!root.livePreview) return
+            if (said) [root.headline, root.detail, root.replaces, root.doubt, root.hint, root.risky] = said
             // The one from before may have left while nothing was typed.
             root.startSession()
             previewTimer.restart()
@@ -701,17 +719,19 @@ Item {
           textFormat: Text.PlainText
           text: root.doubt
           color: root.caution
+          opacity: root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
         }
 
         Text {
-          visible: root.phase !== "input"
+          visible: root.headline !== ""
           width: parent.width
           textFormat: Text.PlainText
           text: root.headline
           color: root.failed ? Commons.Color.urgent : root.foreground
+          opacity: root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -739,7 +759,7 @@ Item {
           textFormat: Text.PlainText
           text: root.detail
           color: root.foreground
-          opacity: 0.7
+          opacity: 0.7 * root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -751,6 +771,7 @@ Item {
           textFormat: Text.PlainText
           text: root.replaces
           color: root.caution
+          opacity: root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -827,7 +848,9 @@ Item {
           textFormat: Text.PlainText
           text: root.hint
           color: root.risky ? root.caution : root.foreground
-          opacity: root.risky ? 1 : 0.5
+          // It says what Enter does, which is not so for a faint plan. Its
+          // place is kept, so the box does not jump with every key.
+          opacity: (root.risky ? 1 : 0.5) * (root.strength - 0.4) / 0.6
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap

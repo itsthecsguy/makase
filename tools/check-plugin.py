@@ -154,7 +154,7 @@ if not timer:
 else:
     body = timer.group(1)
     for needed, why in [
-        ("interval: 150", "the preview waits 150 ms after the last key"),
+        ("interval: 0", "the preview asks after every key"),
         ("!root.livePreview", "the preview must be off when livePreview is false"),
         ("text.length < 3", "the preview must not ask about one or two characters"),
         ("root.isUndo(text)", "the preview must never be asked to undo"),
