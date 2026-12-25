@@ -93,8 +93,9 @@ fn chord(text: &str) -> Option<String> {
     let chord = bind::normal_form(&named.collect::<Vec<_>>().join("+")).ok()?;
     let is_joined = text.split(' ').any(|word| word.ends_with(&format!("+{key}")));
     let is_asked = match (&parts[..start], &parts[start + keys.len()..]) {
-        (["what", "does"], [_]) | (["what", "is"], [_, "to"]) | (["what", "is", _, "to"], []) => true,
-        (["is"], [then]) => ["taken", "bound", "used", "free"].contains(then),
+        ([.., "does"], [_, ..]) | ([.., "press" | "hit"], []) => true,
+        (["what", "is"] | ["what", "key", "is"] | ["what", "is", _, "to"], []) | (["what", "is"], [_, "to"]) => true,
+        (["is"], [then, ..]) => ["taken", "bound", "used", "free"].contains(then),
         _ => false,
     };
     let is_word = ["key", "keys", "button", "modifier", "combo"].contains(key);
@@ -1130,6 +1131,12 @@ mod tests {
             "what does super pause open",
             "what's bound to super pause",
             "what is super+pause mapped to",
+            "what's super pause",
+            "what key is super pause",
+            "what happens when i press super pause",
+            "what does super pause bring up",
+            "which app does super pause open",
+            "is super pause bound to anything",
         ] {
             assert_eq!(asked(question), Asked::Key("SUPER + pause".into()), "{question}");
         }
@@ -1151,6 +1158,9 @@ mod tests {
             "what does the shift key open",
             "what does shift do",
             "what does super + , do",
+            "what happens when i press the super key",
+            "is the super key bound to anything",
+            "does shift work",
         ] {
             assert!(!matches!(asked(question), Asked::Key(_)), "{question}: {:?}", asked(question));
             let said = reply(question).unwrap_or_default();

@@ -883,7 +883,8 @@ impl Own<'_> {
 pub fn own_line(line: &str) -> Option<Own<'_>> {
     let line = line.trim_start_matches('\u{feff}');
     let mut code = lua::tokens(line)?;
-    let marker = code.pop().filter(|last| last.text.starts_with(MARK))?;
+    let is_mark = |text: &str| text.strip_prefix(MARK).is_some_and(|id| !id.trim_end().contains(char::is_whitespace));
+    let marker = code.pop().filter(|last| is_mark(last.text))?;
     let outside: Vec<&Token> = code.iter().filter(|token| token.depth == 0).collect();
     let call = match outside[..] {
         [.., owner, dot, _, open, close] if ["o", "hl"].contains(&owner.text) && [dot.text, open.text, close.text] == [".", "(", ")"] => owner.at,
@@ -913,7 +914,10 @@ pub struct Place<'a> {
     pub line: usize,
     /// `None` when it is not in plain words, so it may be about any key.
     pub key: Option<String>,
+    /// From the start of its line to the end of the call.
     pub text: &'a str,
+    /// The call and nothing in front of it.
+    call: &'a str,
     /// The comment on a line that setup wrote for the text box.
     pub setups: Option<&'a str>,
     pub opens_box: bool,
@@ -923,6 +927,12 @@ impl Place<'_> {
     /// Whether it is about `keys`, or may be.
     pub fn is_about(&self, keys: &str) -> bool {
         self.key.as_ref().is_none_or(|own| same_chord(own, keys))
+    }
+
+    /// Whether it opens the box, and Omarchy's list has it as `label`.
+    pub fn opens_box_as(&self, label: &str) -> bool {
+        let is_called = |quote: char| self.call.contains(&format!("{quote}{label}{quote}"));
+        self.opens_box && (label == "Makase" || is_called('"') || is_called('\''))
     }
 }
 
@@ -951,6 +961,7 @@ pub fn places(text: &str) -> Option<Vec<Place<'_>>> {
         out.push(Place {
             line,
             text: text[whole.start..end].trim_end(),
+            call: &text[token.at..end],
             setups: own.as_ref().filter(|own| own.box_key().is_some()).map(|own| own.marker),
             opens_box: text[token.at..end].contains(SELF_PANEL),
             key: own.map_or_else(|| plain(word(n + 2)).filter(|key| is_plain && key != "all"), |own| own.key),

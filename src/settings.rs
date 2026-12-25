@@ -534,6 +534,9 @@ pub struct LineEdit {
     /// of the key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub under: Option<String>,
+    /// And what the key did then, as Omarchy lists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -868,7 +871,7 @@ fn file_name(path: &std::path::Path) -> String {
 /// The line Makase wrote earlier for `marker`, without the marker.
 fn marked(path: &std::path::Path, marker: &str) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
-    let line = &text[crate::lua::marked(&text, marker)?];
+    let line = &text[crate::lua::marked(&text, marker, None)?];
     line.trim_end().strip_suffix(marker).map(|line| line.trim().to_string())
 }
 
@@ -937,7 +940,8 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
     };
     let with_secs = |f: &str| if f.contains(":ss") { f.to_string() } else { f.replace(":mm", ":mm:ss") };
     // Qt takes any other `a` for AM or PM as well, except between quotes.
-    let is_odd = bare.matches(":mm").count() > 1 || bare.split('\'').step_by(2).any(|text| text.contains(['a', 'A']));
+    let is_half_odd = bare.split('\'').step_by(2).any(|text| text.contains(['a', 'A']));
+    let is_odd = bare.matches(":mm").count() > 1 || is_half_odd;
     let has_time = old.contains("HH:mm") || bare.contains("h:mm");
     if part != Clock::Style && !has_time || part == Clock::Hours && is_odd {
         return Err("the clock has a format of its own, so Makase will not guess how to change it".into());
@@ -953,7 +957,7 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
             if secs {
                 format = with_secs(&format);
             }
-            if half.is_some() {
+            if half.is_some() || is_half_odd {
                 format = to_12(&format);
             }
             format
@@ -1751,6 +1755,10 @@ mod tests {
         }
         assert_eq!(becomes("h:mm ap", "clock.style", "weekday"), "dddd h:mm ap");
         assert_eq!(becomes("hh:mm:ss AP", "clock.style", "time"), "h:mm:ss AP");
+        // A 12-hour clock stays one, however it is written.
+        for old in ["dddd h:mmAP", "AP h:mm", "dddd h:mm a"] {
+            assert_eq!(becomes(old, "clock.style", "time"), "h:mm AP", "{old}");
+        }
         assert_eq!(becomes("'at' HH:mm", "clock.style", "weekday"), "dddd HH:mm");
         assert_eq!(becomes("h:mm ap", "clock.seconds", "on"), "h:mm:ss ap");
     }

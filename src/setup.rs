@@ -8,6 +8,7 @@ use crate::action::BindTarget;
 use crate::bind::{Place, SELF_PANEL};
 use crate::cache::Mark;
 use crate::journal::Undo;
+use crate::settings::LineEdit;
 use crate::system::{private_dir, Paths, System};
 use crate::{apply, bind, cache, journal, lua, model, plan, system};
 use serde::{Deserialize, Serialize};
@@ -676,7 +677,7 @@ fn bind_key(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
     let places = places_in(&text, paths)?;
     let list = plan::keys_now(sys)?;
     let here: Vec<&Place> = places.iter().filter(|place| place.is_about(&keys)).collect();
-    let is_ours = |label: &str| label == "Makase" || here.iter().any(|place| place.opens_box && place.text.contains(&format!("\"{label}\"")));
+    let is_ours = |label: &str| label == "Makase" || here.iter().any(|place| place.opens_box_as(label));
     let labels = bind::conflicts(&list, &keys);
     let taken = labels.iter().find(|label| !is_ours(label));
     if let Some(taken) = taken.filter(|_| !opts.replace) {
@@ -694,29 +695,33 @@ fn bind_key(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
     let has_it = labels.len() == 1 && taken.is_none();
     let for_good = taken.is_none() && !has_it;
     // Undo puts a line back at the end of the file. One with more about its key
-    // after it would not do there what it does now, so it stays.
-    let can_go = |n: usize, place: &Place| for_good || !place.is_about(&keys) && !places[n + 1..].iter().any(|later| place.key.as_ref().is_some_and(|key| later.is_about(key)));
+    // after it would not do there what it does now, so it stays. The list knows
+    // of more than the file shows.
+    let is_alone = |n: usize, key: &str| bind::conflicts(&list, key).len() < 2 && !places[n + 1..].iter().any(|later| later.is_about(key));
+    let can_go = |n: usize, place: &Place| for_good || !place.is_about(&keys) && place.key.as_ref().is_some_and(|key| is_alone(n, key));
     let going = places.iter().enumerate().filter(|(n, place)| opts.key_given && can_go(*n, place));
-    let gone: Vec<&str> = going.filter_map(|(_, place)| place.setups).collect();
+    let gone: Vec<&Place> = going.map(|(_, place)| place).filter(|place| place.setups.is_some()).collect();
     let line = (!has_it).then(|| {
         // What had the key must not come back beside the box, whatever undo or
         // the user does to the line that let go of it.
         let frees = !labels.is_empty() || !here.is_empty();
         bind::render(&keys, "Makase", &BindTarget::Panel(SELF_PANEL.into()), frees)
     });
+    let mut note = None;
     if line.is_some() || !gone.is_empty() {
         // The user leaves the other keys for good. No undo may bring one back, or
         // claim to take out one that is gone.
         let is_box = |line: &Option<String>| line.as_deref().and_then(bind::own_line).is_some_and(|own| own.box_key().is_some());
-        let is_there = |marker: &str| places.iter().any(|place| place.setups == Some(marker));
-        let is_over =
-            |undo: &Undo| matches!(undo, Undo::Line(edit) if is_box(&edit.line) || gone.contains(&edit.marker.as_str()) || is_box(&edit.wrote) && !is_there(&edit.marker));
+        let is_it = |place: &Place, edit: &LineEdit| place.setups == Some(&edit.marker) && edit.wrote.as_ref().is_none_or(|wrote| wrote == place.text.trim());
+        let is_there = |edit: &LineEdit| places.iter().any(|place| is_it(place, edit));
+        let is_gone = |edit: &LineEdit| gone.iter().any(|place| is_it(place, edit));
+        let is_over = |undo: &Undo| matches!(undo, Undo::Line(edit) if is_box(&edit.line) || is_gone(edit) || is_box(&edit.wrote) && !is_there(edit));
         let mut over = journal::changes(paths);
         over.retain(|entry| opts.key_given && entry.undo.iter().any(is_over));
-        apply::give_key(&keys, line.as_deref(), &gone, taken.is_none().then_some(&over[..]), sys, paths)?;
+        note = apply::give_key(&keys, line.as_deref(), &gone, taken.is_none().then_some(&over[..]), sys, paths)?;
     }
     let mut event = json!({ "event": "key", "keys": keys, "bound": true });
-    let said = match taken {
+    let mut said = match taken {
         Some(taken) => {
             event["replaced"] = json!(taken);
             format!("Key: {keys} opens Makase. It used to be \"{taken}\". `makase undo` gives it back.")
@@ -724,20 +729,30 @@ fn bind_key(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
         None if has_it => format!("Key: {keys} already opens Makase"),
         None => format!("Key: {keys} opens Makase"),
     };
+    if let Some(note) = note {
+        said = format!("{said}\n     {note}");
+        event["note"] = json!(note);
+    }
     say(opts, event, &said);
     if opts.key_given {
-        tell_kept(opts, paths, &places, &gone, &keys, &list);
+        tell_kept(opts, sys, paths, &keys);
     }
     Ok(None)
 }
 
-/// Names the other keys that still open the box, by a line that stays.
-fn tell_kept(opts: &Options, paths: &Paths, places: &[Place], gone: &[&str], keys: &str, list: &str) {
-    let works = |key: &String| !bind::same_chord(key, keys) && bind::find_conflict(list, key).is_some();
-    let stays = |place: &&Place| place.opens_box && !place.setups.is_some_and(|mark| gone.contains(&mark)) && place.key.as_ref().is_none_or(works);
-    let kept: Vec<String> = places
+/// Names the keys other than `keys` that still open the box, by a line that
+/// stayed.
+fn tell_kept(opts: &Options, sys: &dyn System, paths: &Paths, keys: &str) {
+    let text = std::fs::read_to_string(paths.bindings()).unwrap_or_default();
+    if !text.contains(SELF_PANEL) {
+        return;
+    }
+    let list = plan::keys_now(sys).unwrap_or_default();
+    let works = |place: &Place, key: &String| !bind::same_chord(key, keys) && bind::conflicts(&list, key).iter().any(|label| place.opens_box_as(label));
+    let kept: Vec<String> = places_in(&text, paths)
+        .unwrap_or_default()
         .iter()
-        .filter(stays)
+        .filter(|place| place.opens_box && place.key.as_ref().is_none_or(|key| works(place, key)))
         .map(|place| format!("{} at line {}", place.key.as_deref().unwrap_or("a key"), place.line))
         .collect();
     if !kept.is_empty() {
@@ -837,6 +852,18 @@ fn link_step(opts: &Options, paths: &Paths, exe: &Path) {
     }
 }
 
+/// Takes out every key setup bound. Returns whether there was one.
+fn remove_keys(sys: &dyn System, paths: &Paths) -> Result<bool, String> {
+    let text = std::fs::read_to_string(paths.bindings()).unwrap_or_default();
+    if !text.contains(SELF_PANEL) {
+        return Ok(false);
+    }
+    let mut places = places_in(&text, paths)?;
+    places.retain(|place| place.setups.is_some());
+    apply::put_lines(&apply::gone_lines(&places.iter().collect::<Vec<_>>(), paths), sys)?;
+    Ok(!places.is_empty())
+}
+
 /// The note that says the background service has bound its key once.
 fn key_marker(paths: &Paths) -> PathBuf {
     paths.state_dir.join("setup-key")
@@ -844,16 +871,18 @@ fn key_marker(paths: &Paths) -> PathBuf {
 
 /// Takes out what setup put in: every key that opens the box, the model, the
 /// `makase` command link and the state directory. The plugin folder belongs
-/// to Omarchy, which removes it with `omarchy plugin remove`.
+/// to Omarchy, which removes it with `omarchy plugin remove`. A key that cannot
+/// be taken out does not keep the rest.
 fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf>, exe: &Path) -> Result<(), String> {
-    let text = std::fs::read_to_string(paths.bindings()).unwrap_or_default();
-    let places = places_in(&text, paths)?;
-    let keys: Vec<&str> = places.iter().filter_map(|place| place.setups).collect();
-    if !keys.is_empty() {
-        apply::put_lines(&apply::gone_lines(&keys, paths), sys)?;
-        say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase");
+    match remove_keys(sys, paths) {
+        Ok(false) => {}
+        Ok(true) => say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase"),
+        Err(why) => {
+            let said = format!("The key that opens Makase was left in. {why}. Take out the line with \"{SELF_PANEL}\" in it by hand");
+            say(opts, json!({ "event": "key", "kept": [], "why": why }), &said);
+        }
     }
-    tell_kept(opts, paths, &places, &keys, "", &plan::keys_now(sys).unwrap_or_default());
+    tell_kept(opts, sys, paths, "");
     if let Some(model) = model {
         // The model, its stamp, its lock and anything a cut-off download left.
         let mut gone = false;
@@ -1568,19 +1597,31 @@ mod tests {
     }
 
     /// Runs `makase setup --key`, with `--replace` or without.
-    fn choose(keys: &str, replace: bool, sys: &crate::system::fake::FakeSystem, paths: &Paths) {
+    fn choose(keys: &str, replace: bool, sys: &dyn System, paths: &Paths) {
         assert_eq!(bind_key(&moving(replace), keys, sys, paths).unwrap(), None, "{keys}");
     }
 
     /// Unbinds a key the way a request in the box does.
-    fn unbind(keys: &str, sys: &crate::system::fake::FakeSystem, paths: &Paths) {
-        lists(sys, &format!("{keys}  → Makase\n"));
+    fn unbind(keys: &str, sys: &dyn System, paths: &Paths) {
         let catalog = Catalog::load(sys).unwrap();
         let Outcome::Plan(plan) = plan::build(&plan::new_id(), &[Action::Unbind { keys: keys.into() }], &catalog, sys, paths).unwrap() else {
             panic!()
         };
         apply::apply(&plan, sys, paths).unwrap();
-        lists(sys, "SUPER + B  → Browser\nSUPER + G  → Games\n");
+    }
+
+    /// Lists what the keys do by what is in the file now, as Omarchy does.
+    struct Live<'a>(&'a crate::system::fake::FakeSystem, &'a Paths);
+
+    impl System for Live<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<system::Output> {
+            if program == "omarchy" && args[0] == "menu" {
+                let does = in_force(self.1).into_iter().filter(|(_, does)| !does.is_empty());
+                let list: String = does.map(|(keys, does)| format!("{keys}  → {does}\n")).collect();
+                lists(self.0, &list);
+            }
+            self.0.run(program, args)
+        }
     }
 
     /// The keys that open the box, for every line that binds one.
@@ -1636,7 +1677,8 @@ mod tests {
         ]);
         let own = OWN.replacen("o.bind(", "o.rebind(", 1);
         for (run, own) in runs.iter().flat_map(|run| [(run, "-- mine\n"), (run, &own)]) {
-            let (sys, paths) = desktop();
+            let (fake, paths) = desktop();
+            let sys = Live(&fake, &paths);
             std::fs::write(paths.bindings(), own).unwrap();
             bind_key(&quiet(), m, &sys, &paths).unwrap();
             // The key of the box, and for each change that undo can reach the
@@ -1645,12 +1687,6 @@ mod tests {
             let mut changes: Vec<(Option<&str>, Option<&str>)> = Vec::new();
             for step in run {
                 let before = in_force(&paths);
-                let list: String = before
-                    .iter()
-                    .filter(|(_, does)| !does.is_empty())
-                    .map(|(keys, does)| format!("{keys}  → {does}\n"))
-                    .collect();
-                lists(&sys, &list);
                 match (*step, has) {
                     ("undo", _) => {
                         let undone = changes.pop();
@@ -2008,14 +2044,121 @@ mod tests {
     #[test]
     fn undo_keeps_the_key_that_works_when_the_old_one_would_not() {
         let (sys, paths, text) = took_over();
-        for leaves in ["if true then return end", "if x then\n  y()\n  goto done\nend\n::done::"] {
-            let text = format!("{text}{leaves}\n");
-            std::fs::write(paths.bindings(), &text).unwrap();
-            let why = apply::undo(&sys, &paths).unwrap_err();
-            let at = if leaves.contains("goto") { "line 5" } else { "line 3" };
-            assert!(why.contains("bindings.lua") && why.contains(at), "{why}");
-            assert_eq!(bindings(&paths), text);
+        let late = format!("{text}if true then return end\n");
+        std::fs::write(paths.bindings(), &late).unwrap();
+        let why = apply::undo(&sys, &paths).unwrap_err();
+        assert!(why.contains("bindings.lua: Lua may leave the file at line 3"), "{why}");
+        assert_eq!(bindings(&paths), late);
+        // Lua gets to the old key if it got to this one, and a `goto` stays in the file.
+        for before in ["if laptop then return end\n", "for i = 1, 3 do goto on ::on:: end\n"] {
+            let (sys, paths, text) = took_over();
+            std::fs::write(paths.bindings(), format!("{before}{text}")).unwrap();
+            apply::undo(&sys, &paths).unwrap();
+            assert!(bindings(&paths).starts_with(before) && opens(&paths, DEFAULT_KEY));
         }
+    }
+
+    #[test]
+    fn a_users_binding_on_the_line_of_the_box_is_in_the_way_like_any_other() {
+        const MINE: &str = "o.bind(\"SUPER + B\", \"Mine\", { launch = \"x\" })";
+        let ask = format!("o.bind(\"SUPER + B\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }})");
+        for text in [format!("{MINE} {ask}\n"), format!("{MINE} {ask} -- makase:7.0\n")] {
+            for opts in [quiet(), moving(false)] {
+                let (sys, paths) = desktop();
+                std::fs::write(paths.bindings(), &text).unwrap();
+                lists(&sys, "SUPER + B  → Mine\nSUPER + B  → Makase\n");
+                assert_eq!(bind_key(&opts, "SUPER + B", &sys, &paths).unwrap().as_deref(), Some("Mine"));
+                assert_eq!(bindings(&paths), text);
+            }
+        }
+    }
+
+    #[test]
+    fn a_changed_copy_of_a_line_is_not_taken_for_it() {
+        for is_above in [false, true] {
+            let (sys, paths) = desktop();
+            choose("SUPER + Y", false, &sys, &paths);
+            let line = bindings(&paths).lines().last().unwrap().to_string();
+            let copy = line.replace("SUPER + Y", "SUPER + J");
+            let text = if is_above { format!("{copy}\n{line}\n") } else { format!("{line}\n{copy}\n") };
+            lists(&sys, "SUPER + Y  → Makase\nSUPER + J  → Makase\n");
+            for (keys, stays) in [("SUPER + J", &copy), ("SUPER + Y", &line)] {
+                std::fs::write(paths.bindings(), &text).unwrap();
+                choose(keys, false, &sys, &paths);
+                assert_eq!(bindings(&paths), format!("{stays}\n"));
+            }
+            // With a call of the user's on the copy, the line can still go.
+            let theirs = copy.replace("o.bind(", "mine() o.bind(");
+            std::fs::write(paths.bindings(), format!("{line}\n{theirs}\n")).unwrap();
+            remove(&quiet(), &sys, &paths, None, Path::new("/nowhere/makase")).unwrap();
+            assert_eq!(bindings(&paths), format!("{theirs}\n"));
+        }
+        // Undo puts the old line back beside a copy that stayed, because more is
+        // bound to its key after it.
+        let (sys, paths, text) = took_over();
+        let copy = text.lines().last().unwrap().replace("SUPER + B", "SUPER + J") + "\no.rebind(\"SUPER + J\", \"App\", \"x\")";
+        std::fs::write(paths.bindings(), text.replace("-- mine\n", &format!("{copy}\n"))).unwrap();
+        choose("SUPER + G", true, &sys, &paths);
+        apply::undo(&sys, &paths).unwrap();
+        assert!(bindings(&paths).starts_with(&format!("{copy}\n")), "{}", bindings(&paths));
+        assert_eq!(box_keys(&paths), ["SUPER + J", "SUPER + B"]);
+    }
+
+    #[test]
+    fn undo_asks_the_list_what_the_old_key_does_by_now() {
+        // `app` is a function of the user's that binds a key.
+        const APP: &str = "app(\"SUPER + B\", \"Mine\", \"x\")\n";
+        for before in ["SUPER + B  → Browser\n", ""] {
+            let (sys, paths, _) = took_over();
+            sys.once("omarchy menu keybindings --print", "SUPER + B  → Makase\nSUPER + G  → Games\n");
+            lists(&sys, &format!("{before}SUPER + G  → Makase\n"));
+            choose("SUPER + G", true, &sys, &paths);
+            let after = bindings(&paths);
+            std::fs::write(paths.bindings(), format!("{after}{APP}")).unwrap();
+            lists(&sys, "SUPER + B  → Mine\nSUPER + G  → Makase\n");
+            assert!(apply::undo(&sys, &paths).unwrap_err().contains("what SUPER + B does has changed"));
+            assert_eq!(bindings(&paths), format!("{after}{APP}"));
+            std::fs::write(paths.bindings(), after).unwrap();
+            lists(&sys, &format!("{before}SUPER + G  → Makase\n"));
+            apply::undo(&sys, &paths).unwrap();
+            assert_eq!(box_keys(&paths), ["SUPER + B"]);
+        }
+    }
+
+    #[test]
+    fn a_key_that_does_more_than_the_file_shows_keeps_its_line() {
+        // A function of the user's gave the key a second binding. Undo could not
+        // bring both back.
+        let (sys, paths, _) = took_over();
+        std::fs::write(paths.bindings(), bindings(&paths) + "mine()\n").unwrap();
+        let text = bindings(&paths);
+        lists(&sys, "SUPER + B  → Makase\nSUPER + B  → Mine\nSUPER + G  → Games\n");
+        choose("SUPER + G", true, &sys, &paths);
+        assert!(bindings(&paths).starts_with(&text));
+        apply::undo(&sys, &paths).unwrap();
+        assert_eq!(bindings(&paths), text);
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_taken_out_does_not_keep_the_rest() {
+        let (sys, paths) = desktop();
+        bind_key(&quiet(), DEFAULT_KEY, &sys, &paths).unwrap();
+        journal::record_undone(&paths, "x").unwrap();
+        let text = format!("{}x = {{\n", bindings(&paths));
+        std::fs::write(paths.bindings(), &text).unwrap();
+        remove(&quiet(), &sys, &paths, None, Path::new("/nowhere/makase")).unwrap();
+        assert_eq!(bindings(&paths), text);
+        assert!(!paths.state_dir.exists());
+    }
+
+    #[test]
+    fn a_line_with_a_note_on_it_stays() {
+        let (sys, paths, text) = took_over();
+        let text = format!("{} for work\n", text.trim_end());
+        std::fs::write(paths.bindings(), &text).unwrap();
+        assert!(apply::undo(&sys, &paths).unwrap_err().contains("line 2 is not as Makase wrote it"));
+        choose("SUPER + Y", false, &sys, &paths);
+        assert!(bindings(&paths).starts_with(&text) && opens(&paths, "SUPER + Y"));
     }
 
     #[test]
