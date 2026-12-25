@@ -12,7 +12,7 @@
 use crate::bind::{self, WEBAPP_ALIASES};
 use crate::grammar::Lists;
 use crate::hints::{Hints, TUIS};
-use crate::policy::{self, Arg, List, LAUNCHERS, MENUS, PANELS, RULES};
+use crate::policy::{Arg, List, LAUNCHERS, MENUS, PANELS, RULES};
 use crate::request;
 use crate::routes::ROUTES;
 use crate::settings::{Kind, COLORS, LAYOUTS, SETTINGS};
@@ -42,7 +42,6 @@ const SAME: &[(&str, &str)] = &[
     ("trackpad", "touchpad"),
     ("bright", "brightness"),
     ("sound", "volume"),
-    ("gap", "gaps"),
     ("dimmed", "dim"),
     ("uninstall", "remove"),
     ("delete", "remove"),
@@ -544,7 +543,7 @@ fn bindings(keys: &str, rest: &[String], names: &[String], said: &Said, hints: &
         }
     }
     for (i, name) in names.iter().take(3).enumerate() {
-        let known = if policy::is_id(name) && !table().weights.contains_key(stem(name)) { 4.0 } else { 0.0 };
+        let known = if !table().weights.contains_key(stem(name)) { 4.0 } else { 0.0 };
         let terminal = said_terminal(name, hints);
         let score = FIRST + known + 1.0 - i as f64;
         guesses.push((score + if terminal { 1.0 } else { 0.0 }, format!("Bt {keys}|{name}")));
