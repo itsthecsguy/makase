@@ -23,12 +23,8 @@ given_model="${2:-}"
 fixture="$PWD/tests/fixtures/commands-4.5.0.json"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-failed=0
-check() { # <what> <command...>
-  local what="$1"
-  shift
-  if "$@" > /dev/null 2>&1; then echo "  ok    $what"; else echo "  FAIL  $what"; failed=1; fi
-}
+# shellcheck source=tools/rehearsal.sh
+. tools/rehearsal.sh
 
 export HOME="$work/home" OMARCHY_PATH="$work/omarchy"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME MAKASE_MODEL MAKASE_FAST
@@ -88,7 +84,6 @@ real_path="$PATH"
 export PATH="$work/fakebin:$OMARCHY_PATH/bin:$real_path"
 
 ask() { "$makase" ask "$1" 2> "$work/err"; }
-plan_id() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p'; }
 color() { sed -n "s/^$1 = \"\(.*\)\"/\1/p" "$colors"; }
 apply() { "$makase" apply "$(ask "$1" | plan_id)" | grep -q '"event":"applied"'; }
 

@@ -29,12 +29,8 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/rehearsal"
 export MAKASE_LLAMA_SRC="${MAKASE_LLAMA_SRC:-$PWD/vendor/llama.cpp}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-failed=0
-check() { # <what> <command...>
-  local what="$1"
-  shift
-  if "$@" > /dev/null 2>&1; then echo "  ok    $what"; else echo "  FAIL  $what"; failed=1; fi
-}
+# shellcheck source=tools/rehearsal.sh
+. tools/rehearsal.sh
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 mkdir -p "$work/src" "$work/fakebin"
@@ -62,20 +58,7 @@ unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME MAKASE_MODEL
 mkdir -p "$HOME/.config/hypr" "$HOME/.config/omarchy" "$HOME/.local/share/makase" "$HOME/.local/bin"
 for file in bindings.lua input.lua looknfeel.lua autostart.lua; do : > "$HOME/.config/hypr/$file"; done
 echo '{}' > "$HOME/.config/omarchy/shell.json"
-printf 'SUPER + B  \xe2\x86\x92 Browser\tbrowser\t0\n' > "$work/keys"
-cat > "$work/fakebin/omarchy" << SH
-#!/usr/bin/env bash
-echo "\$*" >> "$work/calls"
-case "\$*" in
-  "commands --all --json") cat "$work/src/tests/fixtures/commands-4.5.0.json" ;;
-  "theme list") printf 'Nord\nTokyo Night\n' ;;
-  "font list") printf 'Hack Nerd Font\n' ;;
-  "menu keybindings --print") cat "$work/keys" ;;
-  "version") echo 4.5.0 ;;
-  "bar position") echo top ;;
-  "plugin list --json") echo '[{"id":"io.github.itsthecsguy.makase"}]' ;;
-esac
-SH
+fake_omarchy
 for name in hyprctl omarchy-shell; do printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/$name"; done
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/notified"\n' "$work" > "$work/fakebin/notify-send"
 : > "$work/notified"
@@ -99,8 +82,6 @@ arrives() { # <model>: a background download gets a minute
   return 1
 }
 settles() { for _ in $(seq 40); do pgrep -f "$makase setup" > /dev/null || return 0; sleep 0.25; done; }
-mode() { stat -c %a "$1"; }
-plan_id() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p'; }
 
 echo "The previous release, as it leaves a machine"
 cp "$old_model" "$model"
