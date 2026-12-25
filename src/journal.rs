@@ -3,8 +3,10 @@
 //! It holds what was changed, never what the user typed, and only the user
 //! can read it.
 
+use crate::settings::LineEdit;
 use crate::system::{open_private, private_dir, Paths};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -15,14 +17,17 @@ pub enum Undo {
     None,
     /// Run `omarchy <argv...>`.
     Run { argv: Vec<String> },
-    /// Put back the line in `path` that ended with `marker`, or take the
-    /// line out if there was none before.
-    Line { path: PathBuf, marker: String, line: Option<String> },
+    /// Put back a line in one of the user's files, or take it out if there was
+    /// none before.
+    Line(LineEdit),
     /// Put back one value in a JSON file, or remove the key if it was new.
     Json {
         path: PathBuf,
         keys: Vec<String>,
         value: Option<serde_json::Value>,
+        /// The value was there and was `null`. In `value` that reads as none.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        null: bool,
     },
 }
 
@@ -44,7 +49,7 @@ pub struct Entry {
     pub failed: usize,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "record", rename_all = "snake_case")]
 enum Record {
     Applied(Entry),
@@ -59,14 +64,14 @@ enum Record {
     },
 }
 
-fn append(paths: &Paths, record: &Record) -> Result<(), String> {
+fn append(paths: &Paths, records: &[Record]) -> Result<(), String> {
     private_dir(&paths.state_dir).map_err(|e| e.to_string())?;
     let mut file = open_private(&paths.journal(), true).map_err(|e| format!("could not open the journal: {e}"))?;
-    let line = serde_json::to_string(record).map_err(|e| e.to_string())?;
+    let lines = records.iter().map(serde_json::to_string).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     // After a line that was cut off this one starts on a line of its own, or
     // it would be lost along with it.
     let start = if ends_mid_line(&paths.journal()) { "\n" } else { "" };
-    file.write_all(format!("{start}{line}\n").as_bytes())
+    file.write_all(format!("{start}{}\n", lines.join("\n")).as_bytes())
         .map_err(|e| format!("could not write the journal: {e}"))
 }
 
@@ -82,16 +87,27 @@ fn ends_mid_line(path: &Path) -> bool {
     last().is_ok_and(|byte| byte != b'\n')
 }
 
-pub fn record_applied(paths: &Paths, entry: Entry) -> Result<(), String> {
-    append(paths, &Record::Applied(entry))
+/// Notes a change, and in the same write those before it that it leaves nothing
+/// to undo of.
+pub fn record_applied(paths: &Paths, entry: Entry, over: &[Entry]) -> Result<(), String> {
+    append(paths, &[vec![Record::Applied(entry)], given_up(over)].concat())
+}
+
+fn given_up(entries: &[Entry]) -> Vec<Record> {
+    entries.iter().map(|entry| Record::Undone { id: entry.id.clone() }).collect()
 }
 
 pub fn record_undone(paths: &Paths, id: &str) -> Result<(), String> {
-    append(paths, &Record::Undone { id: id.into() })
+    record_tried(paths, id, 0, &[])
 }
 
-pub fn record_part_undone(paths: &Paths, id: &str, left: usize) -> Result<(), String> {
-    append(paths, &Record::PartUndone { id: id.into(), left })
+/// Notes how far an undo got, and in the same write the changes it went past,
+/// which are given up. The first `left` entries of its list are still to undo.
+pub fn record_tried(paths: &Paths, id: &str, left: usize, passed: &[Entry]) -> Result<(), String> {
+    let mut records = given_up(passed);
+    let id = id.into();
+    records.push(if left == 0 { Record::Undone { id } } else { Record::PartUndone { id, left } });
+    append(paths, &records)
 }
 
 /// The changes that have not been undone yet, oldest first, with what is left
@@ -99,19 +115,21 @@ pub fn record_part_undone(paths: &Paths, id: &str, left: usize) -> Result<(), St
 pub fn changes(paths: &Paths) -> Vec<Entry> {
     let text = std::fs::read(paths.journal()).unwrap_or_default();
     let mut applied: Vec<Entry> = Vec::new();
+    let mut failed: HashMap<String, usize> = HashMap::new();
     for line in lines(&text) {
         // A torn or damaged line from a crash is skipped, not fatal.
         match serde_json::from_slice::<Record>(line) {
             Ok(Record::Applied(e)) => {
                 // What failed before the user went on to something else says
                 // little about now.
-                applied.iter_mut().for_each(|earlier| earlier.failed = 0);
+                failed.clear();
                 applied.push(e);
             }
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
-                    entry.failed = if left < entry.undo.len() { 1 } else { entry.failed + 1 };
+                    let times = failed.entry(id.clone()).or_default();
+                    *times = if left < entry.undo.len() { 1 } else { *times + 1 };
                     entry.undo.truncate(left);
                 }
             }
@@ -119,6 +137,7 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
         }
     }
     applied.retain(|e| !e.setup);
+    applied.iter_mut().for_each(|e| e.failed = failed.get(&e.id).copied().unwrap_or(0));
     applied
 }
 
@@ -221,12 +240,12 @@ mod tests {
     #[test]
     fn a_damaged_line_costs_that_line_alone() {
         let paths = temp_paths();
-        record_applied(&paths, entry("a")).unwrap();
+        record_applied(&paths, entry("a"), &[]).unwrap();
         // What a crash of the machine can leave: bytes that are not text.
         let mut file = std::fs::OpenOptions::new().append(true).open(paths.journal()).unwrap();
         file.write_all(b"\0\0\xff\xfe\n").unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");
-        record_applied(&paths, entry("b")).unwrap();
+        record_applied(&paths, entry("b"), &[]).unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "b");
         tighten(&paths);
         assert_eq!(last_change(&paths).unwrap().id, "b");
@@ -237,10 +256,10 @@ mod tests {
     #[test]
     fn undo_steps_over_the_key_setup_bound() {
         let paths = temp_paths();
-        record_applied(&paths, Entry { setup: true, ..entry("key") }).unwrap();
+        record_applied(&paths, Entry { setup: true, ..entry("key") }, &[]).unwrap();
         assert!(last_change(&paths).is_none());
-        record_applied(&paths, entry("a")).unwrap();
-        record_applied(&paths, Entry { setup: true, ..entry("moved") }).unwrap();
+        record_applied(&paths, entry("a"), &[]).unwrap();
+        record_applied(&paths, Entry { setup: true, ..entry("moved") }, &[]).unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");
     }
 
@@ -248,22 +267,22 @@ mod tests {
     fn a_key_bound_by_an_older_setup_is_found_and_marked() {
         let key = |id: &str, marker: &str| Entry {
             summary: "Bind SUPER + CTRL + M to Makase".into(),
-            undo: vec![Undo::Line {
+            undo: vec![Undo::Line(LineEdit {
                 path: "bindings.lua".into(),
                 marker: marker.into(),
-                line: None,
-            }],
+                ..Default::default()
+            })],
             ..entry(id)
         };
         let paths = temp_paths();
         std::fs::write(paths.state_dir.join("setup-key"), "SUPER + CTRL + M\n").unwrap();
         std::fs::write(paths.bindings(), "o.bind(\"SUPER + CTRL + M\", \"Makase\", {}) -- makase:1.0\n").unwrap();
-        record_applied(&paths, key("1", "-- makase:1.0")).unwrap();
+        record_applied(&paths, key("1", "-- makase:1.0"), &[]).unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "1", "this is the bug in 0.4.3");
         tighten(&paths);
         assert!(last_change(&paths).is_none());
         // The same key bound again by the user is theirs to undo.
-        record_applied(&paths, key("2", "-- makase:2.0")).unwrap();
+        record_applied(&paths, key("2", "-- makase:2.0"), &[]).unwrap();
         tighten(&paths);
         assert_eq!(last_change(&paths).unwrap().id, "2");
 
@@ -275,7 +294,7 @@ mod tests {
             "hl.unbind(\"SUPER + CTRL + M\") o.bind(\"SUPER + CTRL + M\", \"Makase\", {}) -- makase:1.0\n",
         )
         .unwrap();
-        record_applied(&paths, key("1", "-- makase:1.0")).unwrap();
+        record_applied(&paths, key("1", "-- makase:1.0"), &[]).unwrap();
         tighten(&paths);
         assert_eq!(last_change(&paths).unwrap().id, "1");
     }
@@ -284,8 +303,8 @@ mod tests {
     fn undo_walks_back_one_change_at_a_time() {
         let paths = temp_paths();
         assert!(last_change(&paths).is_none());
-        record_applied(&paths, entry("a")).unwrap();
-        record_applied(&paths, entry("b")).unwrap();
+        record_applied(&paths, entry("a"), &[]).unwrap();
+        record_applied(&paths, entry("b"), &[]).unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "b");
         record_undone(&paths, "b").unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");
@@ -311,7 +330,7 @@ mod tests {
         assert_eq!((mode(&paths.journal()), mode(&paths.state_dir)), (0o600, 0o700));
 
         // A new record is written the same way.
-        record_applied(&paths, entry("b")).unwrap();
+        record_applied(&paths, entry("b"), &[]).unwrap();
         assert!(!std::fs::read_to_string(paths.journal()).unwrap().contains("request"));
         assert_eq!(mode(&paths.journal()), 0o600);
     }
@@ -319,7 +338,7 @@ mod tests {
     #[test]
     fn a_torn_line_does_not_lose_the_journal() {
         let paths = temp_paths();
-        record_applied(&paths, entry("a")).unwrap();
+        record_applied(&paths, entry("a"), &[]).unwrap();
         std::fs::OpenOptions::new()
             .append(true)
             .open(paths.journal())
@@ -328,7 +347,7 @@ mod tests {
             .unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");
         // The change after it is not lost with it, and neither is the next.
-        record_applied(&paths, entry("b")).unwrap();
+        record_applied(&paths, entry("b"), &[]).unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "b");
         record_undone(&paths, "b").unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");

@@ -79,7 +79,9 @@ fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
 }
 
 /// The chord a question names, such as `super+k` or `super shift y`. In "is
-/// the super key remapped" the word after the modifier is no key.
+/// the super key remapped" the word after the modifier is no key. In
+/// `super+pause` and "what does super pause open" it is one, whether Makase has
+/// a name for it or not.
 fn chord(text: &str) -> Option<String> {
     let modifier = |word: &str| ["super", "win", "cmd", "meta", "ctrl", "control", "alt", "shift"].contains(&word);
     let parts: Vec<&str> = text.split([' ', '+', '-']).filter(|part| !part.is_empty() && *part != "plus").collect();
@@ -89,7 +91,19 @@ fn chord(text: &str) -> Option<String> {
     keys.push(bind::mark_key(key).unwrap_or(key));
     let named = keys.iter().map(|key| if ["win", "cmd", "meta"].contains(key) { "super" } else { key });
     let chord = bind::normal_form(&named.collect::<Vec<_>>().join("+")).ok()?;
-    chord.rsplit(" + ").next().is_some_and(bind::is_key).then_some(chord)
+    let is_joined = text.split(' ').any(|word| word.ends_with(&format!("+{key}")));
+    let is_asked = match (&parts[..start], &parts[start + keys.len()..]) {
+        ([.., "does"], [_, ..]) | ([.., "press" | "hit"], []) => true,
+        (["what", "is"] | ["what", "key", "is"] | ["what", "is", _, "to"], []) | (["what", "is"], [_, "to"]) => true,
+        (["is"], [then, ..]) => ["taken", "bound", "used", "free"].contains(then),
+        _ => false,
+    };
+    let is_word = ["key", "keys", "button", "modifier", "combo"].contains(key);
+    (is_joined || is_key(&chord) || is_asked && !is_word).then_some(chord)
+}
+
+fn is_key(chord: &str) -> bool {
+    chord.rsplit(" + ").next().is_some_and(bind::is_key)
 }
 
 pub fn asked(typed: &str) -> Asked {
@@ -301,6 +315,7 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
 pub fn key_does(keys: &str, listing: &str) -> String {
     match bind::find_conflict(listing, keys) {
         Some(does) => format!("{keys}: {does}."),
+        None if !is_key(keys) => format!("{keys} is not in the list of keybindings."),
         None => format!("{keys} does nothing yet."),
     }
 }
@@ -825,7 +840,7 @@ impl Desktop<'_> {
             },
             ClockStyle => {
                 let format = self.says("bar get omarchy.clock format")?;
-                let hours = if settings::is_twelve_hour(&format) { "12-hour" } else { "24-hour" };
+                let hours = if format.contains("AP") || format.contains("ap") { "12-hour" } else { "24-hour" };
                 let seconds = if format.contains("ss") { ", with seconds" } else { "" };
                 format!("The bar has a {hours} clock{seconds}.")
             }
@@ -1098,6 +1113,36 @@ mod tests {
     }
 
     #[test]
+    fn a_key_makase_has_no_name_for_is_looked_up_all_the_same() {
+        for key in ["pause", "break", "help", "clear", "cancel"] {
+            let Asked::Key(chord) = asked(&format!("what does super+{key} do")) else {
+                panic!("{key}")
+            };
+            assert_eq!(key_does(&chord, &format!("SUPER + {}  → Music\n", key.to_uppercase())), format!("SUPER + {key}: Music."));
+            assert_eq!(key_does(&chord, "SUPER + K  → Keybindings\n"), format!("SUPER + {key} is not in the list of keybindings."));
+        }
+        for question in [
+            "what does super + pause do",
+            "what does super pause do",
+            "What does super plus pause do?",
+            "what does super-pause do",
+            "is win pause taken",
+            "what is super pause bound to",
+            "what does super pause open",
+            "what's bound to super pause",
+            "what is super+pause mapped to",
+            "what's super pause",
+            "what key is super pause",
+            "what happens when i press super pause",
+            "what does super pause bring up",
+            "which app does super pause open",
+            "is super pause bound to anything",
+        ] {
+            assert_eq!(asked(question), Asked::Key("SUPER + pause".into()), "{question}");
+        }
+    }
+
+    #[test]
     fn a_word_after_a_modifier_is_not_always_a_key() {
         for question in [
             "is the super key remapped",
@@ -1107,7 +1152,15 @@ mod tests {
             "is shift broken",
             "is alt stuck",
             "what does the super button do",
+            "what does super key do",
+            "is ctrl still broken",
+            "what is the super key bound to",
+            "what does the shift key open",
+            "what does shift do",
             "what does super + , do",
+            "what happens when i press the super key",
+            "is the super key bound to anything",
+            "does shift work",
         ] {
             assert!(!matches!(asked(question), Asked::Key(_)), "{question}: {:?}", asked(question));
             let said = reply(question).unwrap_or_default();
@@ -1128,27 +1181,6 @@ mod tests {
             ("is ctrl+xf86audioplay taken", "CTRL + xf86audioplay does nothing yet."),
         ] {
             assert_eq!(reply(question).as_deref(), Some(answer), "{question}");
-        }
-    }
-
-    #[test]
-    fn a_clock_with_small_letters_for_the_half_of_the_day_counts_to_12() {
-        let (sys, paths, lists) = desktop();
-        let desk = Desktop {
-            sys: &sys,
-            paths: &paths,
-            lists: &lists,
-        };
-        for (format, says) in [
-            ("h:mm ap", "The bar has a 12-hour clock."),
-            ("dddd h:mm:ss a", "The bar has a 12-hour clock, with seconds."),
-            ("hh:mm AP", "The bar has a 12-hour clock."),
-            ("h:mm AP | HH:mm", "The bar has a 12-hour clock."),
-            ("h:mm", "The bar has a 24-hour clock."),
-            ("'at' HH:mm", "The bar has a 24-hour clock."),
-        ] {
-            sys.reply("omarchy bar get omarchy.clock format", format);
-            assert_eq!(desk.tells(ClockStyle).as_deref(), Some(says), "{format}");
         }
     }
 

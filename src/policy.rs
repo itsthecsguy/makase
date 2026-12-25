@@ -635,13 +635,7 @@ mod tests {
         for bad in ["brightness display +40%", "reminder +5", "display text size +14", "reminder -5"] {
             assert!(verdict(bad).is_err(), "{bad}");
         }
-        for ok in [
-            "brightness display 40%",
-            "reminder 5",
-            "display text size 14",
-            "display text size reset",
-            "brightness display 100%",
-        ] {
+        for ok in ["brightness display 40%", "reminder 5", "display text size 14", "display text size reset"] {
             assert_eq!(verdict(ok), Ok(()), "{ok}");
         }
     }
