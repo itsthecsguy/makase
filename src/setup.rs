@@ -16,7 +16,7 @@ use serde_json::json;
 use std::io::{IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The model this build was tested with. The address names one revision of
 /// the Hugging Face repository, so the file behind it can never change.
@@ -31,6 +31,17 @@ pub const DEFAULT_KEY: &str = "SUPER + CTRL + M";
 /// How long one run of the download may take. A slower one is stopped and
 /// continues from where it was on the next run.
 const DOWNLOAD_DEADLINE: Duration = Duration::from_secs(60 * 60);
+/// A connection that brings nothing for this long is given up for a new one.
+const SILENCE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 15 });
+/// The download stops after this many connections in a row that brought
+/// nothing. The wait before the next one starts at `PAUSE` and doubles, 14
+/// seconds in all, which is time for Wi-Fi to come back.
+const TRIES: u32 = 4;
+const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 1000 });
+/// How curl ends when another try would end the same way: the disk is full,
+/// there is no such file, the certificate is not trusted, or the file is
+/// larger than the model.
+const HOPELESS: &[i32] = &[23, 37, 60, 63];
 /// What a user types to get a newer Makase.
 pub const UPDATE_COMMAND: &str = "omarchy plugin update io.github.itsthecsguy.makase";
 /// A look for a newer release happens this often at most, and a failed one
@@ -223,9 +234,76 @@ fn lock_path(target: &Path) -> PathBuf {
     PathBuf::from(format!("{}.lock", target.display()))
 }
 
+/// One run of `curl` for what is missing of the model. Says why it ended when
+/// a new connection may do better, and fails when none would.
+///
+/// `curl` is not told to retry. Before it does, it throws away what the first
+/// try brought, and starts at the first byte again.
+fn pull(url: &str, part: &Path, bytes: u64, ends: Instant, progress: &mut dyn FnMut(u64, u64)) -> Result<Option<String>, String> {
+    let mut size = cache::size(part);
+    let mut command = Command::new("curl");
+    // Unbuffered, so the file shows what has come and a cut loses none of it.
+    command.args(["--fail", "--silent", "--show-error", "--location", "--no-buffer", "--continue-at", "-"]);
+    // The server gets to send what is left of the model and no more, over HTTPS only.
+    command.arg("--max-filesize").arg((bytes - size).to_string());
+    if url.starts_with("https://") {
+        command.args(["--proto", "=https", "--proto-redir", "=https"]);
+    }
+    command.arg("--output").arg(part).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    die_with_parent(&mut command);
+    let mut child = command.spawn().map_err(|e| format!("could not start curl: {e}"))?;
+    let mut grew = Instant::now();
+    let status = loop {
+        let now = cache::size(part);
+        if now != size {
+            (size, grew) = (now, Instant::now());
+        }
+        progress(size.min(bytes), bytes);
+        // Three limits curl cannot be trusted to keep on its own: no more
+        // bytes than the model has, no longer than the deadline, and no
+        // waiting on a connection that has gone silent.
+        let too_big = size > bytes;
+        let late = Instant::now() > ends;
+        if too_big || late || grew.elapsed() > SILENCE {
+            let _ = child.kill();
+            let _ = child.wait();
+            if too_big {
+                let _ = std::fs::remove_file(part);
+                return Err("the download is larger than the model, so it was thrown away".into());
+            }
+            if late {
+                return Err("the model download took too long and was stopped. Run `makase setup` to continue it".into());
+            }
+            return Ok(Some(format!("nothing came for {} seconds", SILENCE.as_secs())));
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => std::thread::sleep(Duration::from_millis(250)),
+            Err(e) => return Err(format!("lost track of curl: {e}")),
+        }
+    };
+    if status.success() {
+        return Ok(None);
+    }
+    let mut why = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut why);
+    }
+    let why = why.trim().trim_start_matches("curl: ").to_string();
+    if status.code().is_some_and(|code| HOPELESS.contains(&code)) {
+        return Err(stopped(&why));
+    }
+    Ok(Some(why))
+}
+
+fn stopped(why: &str) -> String {
+    format!("the model download stopped: {why}. Run `makase setup` to continue it")
+}
+
 /// Downloads `url` to `target` and checks its size and SHA-256. A download
-/// that was cut off continues from where it stopped. `progress` gets the
-/// bytes on disk and the total, a few times a second.
+/// that was cut off or goes silent continues from where it stopped, on a new
+/// connection. `progress` gets the bytes on disk and the total, a few times a
+/// second.
 pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
     let dir = target.parent().ok_or("the model path has no directory")?;
     cache::make_dir(dir).map_err(|e| format!("the model has nowhere to go: {e}"))?;
@@ -257,52 +335,16 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
     if on_disk(&part) > bytes {
         let _ = std::fs::remove_file(&part);
     }
-    if on_disk(&part) < bytes {
-        let mut command = Command::new("curl");
-        command.args(["--fail", "--silent", "--show-error", "--location", "--retry", "3", "--continue-at", "-"]);
-        // The server gets to send what is left of the model and no more, over HTTPS only.
-        command.arg("--max-filesize").arg((bytes - on_disk(&part)).to_string());
-        if url.starts_with("https://") {
-            command.args(["--proto", "=https", "--proto-redir", "=https"]);
+    let ends = Instant::now() + DOWNLOAD_DEADLINE;
+    let mut empty = 0;
+    while on_disk(&part) < bytes {
+        let before = on_disk(&part);
+        let Some(why) = pull(url, &part, bytes, ends, progress)? else { break };
+        empty = if on_disk(&part) > before { 0 } else { empty + 1 };
+        if empty == TRIES {
+            return Err(stopped(&why));
         }
-        command
-            .arg("--output")
-            .arg(&part)
-            .arg(url)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-        die_with_parent(&mut command);
-        let mut child = command.spawn().map_err(|e| format!("could not start curl: {e}"))?;
-        let started = std::time::Instant::now();
-        let status = loop {
-            progress(on_disk(&part).min(bytes), bytes);
-            // Two limits curl cannot be trusted to keep on its own: no more
-            // bytes than the model has, and no longer than the deadline.
-            let too_big = on_disk(&part) > bytes;
-            if too_big || started.elapsed() > DOWNLOAD_DEADLINE {
-                let _ = child.kill();
-                let _ = child.wait();
-                if too_big {
-                    let _ = std::fs::remove_file(&part);
-                    return Err("the download is larger than the model, so it was thrown away".into());
-                }
-                return Err("the model download took too long and was stopped. Run `makase setup` to continue it".into());
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => std::thread::sleep(Duration::from_millis(250)),
-                Err(e) => return Err(format!("lost track of curl: {e}")),
-            }
-        };
-        if !status.success() {
-            let mut why = String::new();
-            if let Some(mut stderr) = child.stderr.take() {
-                let _ = stderr.read_to_string(&mut why);
-            }
-            let why = why.trim().trim_start_matches("curl: ").to_string();
-            return Err(format!("the model download stopped: {why}. Run `makase setup` to continue it"));
-        }
+        std::thread::sleep(PAUSE * 2u32.pow(empty));
     }
     progress(on_disk(&part).min(bytes), bytes);
     // Opening it closes it to other users too.
@@ -1075,6 +1117,119 @@ mod tests {
         let gone = format!("file://{}", dir.join("nothing-here").display());
         let error = fetch(&gone, &sha, body.len() as u64, &target, &mut |_, _| {}).unwrap_err();
         assert!(error.contains("makase setup"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What the server below does with one connection: sends this much of what
+    /// was asked for, and then closes it or goes silent.
+    #[derive(Clone, Copy)]
+    enum Sends {
+        ThenCloses(usize),
+        ThenNothing(usize),
+        Error,
+    }
+
+    /// Serves `body` on this machine. Each connection gets the next line of
+    /// `script`, and the last line goes on for good. Returns the address, and
+    /// the byte each connection asked to start from.
+    fn server(body: &[u8], script: &[Sends]) -> (String, std::sync::Arc<std::sync::Mutex<Vec<usize>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model", listener.local_addr().unwrap());
+        let starts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (body, script, seen) = (body.to_vec(), script.to_vec(), starts.clone());
+        std::thread::spawn(move || {
+            let mut silent = Vec::new();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut asked = Vec::new();
+                while !asked.ends_with(b"\r\n\r\n") {
+                    let mut byte = [0];
+                    stream.read_exact(&mut byte).unwrap();
+                    asked.push(byte[0]);
+                }
+                let asked = String::from_utf8(asked).unwrap();
+                let from = asked
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Range: bytes=")?.strip_suffix('-')?.parse().ok())
+                    .unwrap_or(0);
+                let nth = seen.lock().unwrap().len();
+                seen.lock().unwrap().push(from);
+                let sends = script[nth.min(script.len() - 1)];
+                let (Sends::ThenCloses(count) | Sends::ThenNothing(count)) = sends else {
+                    let _ = stream.write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n");
+                    continue;
+                };
+                let rest = &body[from..];
+                let range = format!("Content-Range: bytes {from}-{}/{}", body.len() - 1, body.len());
+                let _ = write!(stream, "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\n{range}\r\n\r\n", rest.len());
+                let _ = stream.write_all(&rest[..count.min(rest.len())]);
+                if matches!(sends, Sends::ThenNothing(_)) {
+                    silent.push(stream);
+                }
+            }
+        });
+        (url, starts)
+    }
+
+    #[test]
+    fn a_download_that_gets_nowhere_ends_and_keeps_what_it_has() {
+        let body = vec![9u8; 100_000];
+        for (script, why) in [
+            (vec![Sends::ThenCloses(30_000), Sends::ThenCloses(0)], "bytes"),
+            (vec![Sends::ThenCloses(30_000), Sends::ThenNothing(0)], "nothing came for"),
+            (vec![Sends::ThenCloses(30_000), Sends::Error], "503"),
+        ] {
+            let dir = scratch("nowhere");
+            let (url, starts) = server(&body, &script);
+            let (sha, target) = ("0".repeat(64), dir.join("makase.gguf"));
+            let error = fetch(&url, &sha, 100_000, &target, &mut |_, _| {}).unwrap_err();
+            assert!(error.contains(why) && error.contains("makase setup"), "{error}");
+            assert_eq!(*starts.lock().unwrap(), [0, 30_000, 30_000, 30_000, 30_000], "{error}");
+            assert_eq!(cache::size(&part_path(&target, &sha)), 30_000);
+            assert!(!target.exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn the_deadline_counts_for_all_connections_together() {
+        let dir = scratch("deadline");
+        let (url, _) = server(&[9u8; 1000], &[Sends::ThenNothing(10)]);
+        let error = pull(&url, &dir.join("part"), 1000, Instant::now(), &mut |_, _| {}).unwrap_err();
+        assert!(error.contains("took too long") && error.contains("makase setup"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn another_try_is_not_made_when_it_would_end_the_same() {
+        let dir = scratch("hopeless");
+        let gone = format!("file://{}", dir.join("nothing-here").display());
+        assert!(pull(&gone, &dir.join("part"), 1000, Instant::now() + DOWNLOAD_DEADLINE, &mut |_, _| {}).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dropped_or_silent_download_goes_on_from_where_it_was() {
+        let dir = scratch("recovers");
+        let body: Vec<u8> = (0..100_000u32).map(|n| (n % 251) as u8).collect();
+        let source = dir.join("source.bin");
+        std::fs::write(&source, &body).unwrap();
+        let sha = sha256(&source).unwrap();
+        let target = dir.join("makase.gguf");
+        // One that brings something starts the count of empty ones again.
+        let mut script = vec![Sends::ThenCloses(0), Sends::Error, Sends::ThenCloses(0), Sends::ThenCloses(20_000)];
+        script.extend([Sends::ThenCloses(0), Sends::ThenNothing(20_000), Sends::ThenCloses(0), Sends::ThenCloses(100_000)]);
+        let (url, starts) = server(&body, &script);
+        fetch(&url, &sha, 100_000, &target, &mut |_, _| {}).unwrap();
+        assert_eq!(*starts.lock().unwrap(), [0, 0, 0, 0, 20_000, 20_000, 40_000, 40_000]);
+        assert_eq!(std::fs::read(&target).unwrap(), body);
+        assert!(!part_path(&target, &sha).exists());
+
+        // The checksum is of the whole, whatever it was put together from.
+        std::fs::remove_file(&target).unwrap();
+        let (url, _) = server(&vec![1u8; 100_000], &[Sends::ThenCloses(60_000), Sends::ThenCloses(100_000)]);
+        assert!(fetch(&url, &sha, 100_000, &target, &mut |_, _| {}).unwrap_err().contains("checksum"));
+        assert!(!target.exists() && !part_path(&target, &sha).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
