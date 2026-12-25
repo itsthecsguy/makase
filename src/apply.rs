@@ -141,15 +141,10 @@ impl From<Vec<Undo>> for Landed {
 /// front of the `return` a file ends with. Returns the old line. Everything
 /// else in the file stays as it is, to the byte.
 fn swap_line(text: &str, marker: &str, line: Option<&str>) -> Result<(String, Option<String>), String> {
-    let mut start = 0;
-    for current in text.split_inclusive('\n') {
-        let end = start + current.len();
-        if current.trim_end().ends_with(marker) {
-            let old = current.trim_end_matches(['\r', '\n']).to_string();
-            let new = line.map(|line| format!("{line}\n")).unwrap_or_default();
-            return Ok((format!("{}{new}{}", &text[..start], &text[end..]), Some(old)));
-        }
-        start = end;
+    if let Some(at) = lua::marked(text, marker) {
+        let old = text[at.clone()].trim_end_matches(['\r', '\n']).to_string();
+        let new = line.map(|line| format!("{line}\n")).unwrap_or_default();
+        return Ok((format!("{}{new}{}", &text[..at.start], &text[at.end..]), Some(old)));
     }
     let Some(line) = line else { return Ok((text.to_string(), None)) };
     let at = lua::room_for_a_line(text).ok_or(lua::BROKEN)?;
@@ -319,6 +314,13 @@ struct RolledBack {
 
 /// Reverses changes, last one first, and stops at the first that fails.
 fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
+    // Looked at first, so that half a change of keys is not left behind.
+    if let Err(why) = undo.iter().try_for_each(is_as_written) {
+        return RolledBack {
+            left: undo.len(),
+            result: Err(why),
+        };
+    }
     let mut touched_hyprland = false;
     let mut left = undo.len();
     let mut result = Ok(());
@@ -336,29 +338,54 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     RolledBack { left, result }
 }
 
+/// Refuses a line of key bindings that holds more than Makase wrote. All of the
+/// line would go, and what the user put on it with it.
+fn is_as_written(undo: &Undo) -> Result<(), String> {
+    let Undo::Line { path, marker, .. } = undo else { return Ok(()) };
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let Some(at) = lua::marked(&text, marker) else { return Ok(()) };
+    let line = text[..at.start].matches('\n').count();
+    if bind::calls(&text).iter().flatten().any(|call| call.line == line && call.mark.is_none()) {
+        return Err(format!(
+            "line {} of {} has more on it than Makase wrote, so it was left alone. Take out what you do not want by hand",
+            line + 1,
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Whether undo puts back a line that gave the text box its key and is no
 /// longer in the file. Two lines on one key would both run at one press.
 ///
 /// The lines the same undo is about do not count as a key the box has.
-fn gives_back(text: &str, line: &str, under: Option<&str>, all: &[Undo]) -> Result<bool, String> {
+fn gives_back(text: &str, line: &str, under: Option<&str>, all: &[Undo], sys: &dyn System) -> Result<bool, String> {
     let Some(old) = bind::setups_call(line) else { return Ok(true) };
     let keys = old.key();
     let calls = bind::calls(text).ok_or(lua::BROKEN)?;
-    if let Some(odd) = bind::unclear(&calls, keys) {
-        return Err(odd.puzzles(keys));
+    if let Some(odd) = calls.iter().find(|call| !call.sure && call.names(keys)) {
+        return Err(format!("Makase cannot tell what line {} does to {keys}, so it left the file alone", odd.line + 1));
     }
-    match bind::bound(&calls, keys) {
-        Some(now) if under != Some(&now.text) => {
-            let goes = |call: &bind::Call| all.iter().any(|undo| matches!(undo, Undo::Line { marker, .. } if Some(marker) == call.mark.as_ref()));
-            if bind::box_calls(&calls).any(|call| call.sure && !goes(call)) {
-                return Ok(false);
-            }
-            Err(format!(
-                "{keys} does something else now, so this would leave no key for Makase. Pick one in a terminal: makase setup --key \"SUPER + Y\""
-            ))
+    let taken = match bind::on(&calls, keys).last() {
+        Some(now) => under != Some(&now.text),
+        // The key was free when setup bound it. The file may not show that it
+        // is taken by now, but Omarchy's list does.
+        None if !line.contains("unbind(") => {
+            let list = omarchy(sys, &words(&["menu", "keybindings", "--print"])).unwrap_or_default();
+            bind::conflicts(&list, keys).iter().any(|does| does != "Makase")
         }
-        _ => Ok(true),
+        None => false,
+    };
+    let goes = |call: &bind::Call| all.iter().any(|undo| matches!(undo, Undo::Line { marker, .. } if Some(marker) == call.mark.as_ref()));
+    if !taken {
+        return Ok(true);
     }
+    if bind::box_calls(&calls).any(|call| call.sure && !goes(call)) {
+        return Ok(false);
+    }
+    Err(format!(
+        "{keys} does something else now, so this would leave no key for Makase. Pick one in a terminal: makase setup --key \"SUPER + Y\""
+    ))
 }
 
 /// Reverses one change of `all` that are undone together.
@@ -369,9 +396,8 @@ fn reverse(step: &Undo, all: &[Undo], sys: &dyn System) -> Result<(), String> {
         Undo::Line { path, marker, line, under } => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
             let at_path = |why: String| format!("{}: {why}", path.display());
-            let there = text.lines().any(|line| line.trim_end().ends_with(marker));
-            if let Some(line) = line.as_deref().filter(|_| !there) {
-                if !gives_back(&text, line, under.as_deref(), all).map_err(at_path)? {
+            if let Some(line) = line.as_deref().filter(|_| lua::marked(&text, marker).is_none()) {
+                if !gives_back(&text, line, under.as_deref(), all, sys).map_err(at_path)? {
                     return Ok(());
                 }
             }

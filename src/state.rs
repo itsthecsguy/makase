@@ -80,7 +80,8 @@ fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
 
 /// The chord a question names, such as `super+k` or `super shift y`. In "is
 /// the super key remapped" the word after the modifier is no key. In
-/// `super+pause` it is one, whether Makase has a name for it or not.
+/// `super+pause` and "what does super pause do" it is one, whether Makase has a
+/// name for it or not.
 fn chord(text: &str) -> Option<String> {
     let modifier = |word: &str| ["super", "win", "cmd", "meta", "ctrl", "control", "alt", "shift"].contains(&word);
     let parts: Vec<&str> = text.split([' ', '+', '-']).filter(|part| !part.is_empty() && *part != "plus").collect();
@@ -91,7 +92,13 @@ fn chord(text: &str) -> Option<String> {
     let named = keys.iter().map(|key| if ["win", "cmd", "meta"].contains(key) { "super" } else { key });
     let chord = bind::normal_form(&named.collect::<Vec<_>>().join("+")).ok()?;
     let is_joined = text.split(' ').any(|word| word.ends_with(&format!("+{key}")));
-    (is_joined || is_key(&chord)).then_some(chord)
+    let is_asked = match (&parts[..start], &parts[start + keys.len()..]) {
+        (["what", "does"], ["do"]) => true,
+        (["is"], [then]) => ["taken", "bound", "used", "free"].contains(then),
+        _ => false,
+    };
+    let is_word = ["key", "keys", "button", "modifier", "combo"].contains(key);
+    (is_joined || is_key(&chord) || is_asked && !is_word).then_some(chord)
 }
 
 fn is_key(chord: &str) -> bool {
@@ -1113,6 +1120,15 @@ mod tests {
             assert_eq!(key_does(&chord, &format!("SUPER + {}  → Music\n", key.to_uppercase())), format!("SUPER + {key}: Music."));
             assert_eq!(key_does(&chord, "SUPER + K  → Keybindings\n"), format!("SUPER + {key} is not in the list of keybindings."));
         }
+        for question in [
+            "what does super + pause do",
+            "what does super pause do",
+            "What does super plus pause do?",
+            "what does super-pause do",
+            "is win pause taken",
+        ] {
+            assert_eq!(asked(question), Asked::Key("SUPER + pause".into()), "{question}");
+        }
     }
 
     #[test]
@@ -1125,6 +1141,8 @@ mod tests {
             "is shift broken",
             "is alt stuck",
             "what does the super button do",
+            "what does super key do",
+            "is ctrl still broken",
             "what does super + , do",
         ] {
             assert!(!matches!(asked(question), Asked::Key(_)), "{question}: {:?}", asked(question));

@@ -859,7 +859,8 @@ fn file_name(path: &std::path::Path) -> String {
 /// The line Makase wrote earlier for `marker`, without the marker.
 fn marked(path: &std::path::Path, marker: &str) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
-    text.lines().rev().find_map(|line| line.trim_end().strip_suffix(marker)).map(|line| line.trim().to_string())
+    let line = &text[crate::lua::marked(&text, marker)?];
+    line.trim_end().strip_suffix(marker).map(|line| line.trim().to_string())
 }
 
 /// The text between `name = "` and the next quote.

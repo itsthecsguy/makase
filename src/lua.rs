@@ -93,6 +93,19 @@ pub fn room_for_a_line(text: &str) -> Option<usize> {
     Some(if text[start..last.at].trim().is_empty() { start } else { last.at })
 }
 
+/// The whole line that ends in the comment `marker`, line break and all. A copy
+/// of it that someone put in a comment does not count. Of two, Lua goes by the
+/// last one.
+pub fn marked(text: &str, marker: &str) -> Option<std::ops::Range<usize>> {
+    let at = match tokens(text) {
+        Some(tokens) => tokens.iter().rfind(|token| token.text.trim_end() == marker)?.at,
+        // It cannot be followed, so the end of a line is all there is to go by.
+        None => text.lines().rfind(|line| line.trim_end().ends_with(marker))?.as_ptr() as usize - text.as_ptr() as usize,
+    };
+    let start = text[..at].rfind('\n').map_or(0, |newline| newline + 1);
+    Some(start..text[at..].find('\n').map_or(text.len(), |newline| at + newline + 1))
+}
+
 /// Puts `next` in the place of `text`, which the file at `path` holds. When Lua
 /// could read the file before and cannot now, the old text comes back. Hyprland
 /// has kept quiet about such a file, so Lua is asked.
@@ -264,6 +277,21 @@ mod tests {
         ] {
             assert_eq!(placed(&format!("{before}{after}")), Some(format!("{before}NEW\n{after}")), "{before}{after}");
         }
+    }
+
+    #[test]
+    fn a_marked_line_in_a_comment_is_not_the_one_makase_wrote() {
+        let live = "x = 1 -- makase:7.0\r\n";
+        for (before, after) in [
+            ("-- x = 1 -- makase:7.0\n", "y = 2"),
+            ("", "--[[\nx = 1 -- makase:7.0\n]]\n"),
+            ("x = 0 -- makase:7.0\n", ""),
+        ] {
+            let text = format!("{before}{live}{after}");
+            assert_eq!(&text[marked(&text, "-- makase:7.0").unwrap()], live, "{text}");
+        }
+        assert_eq!(marked("-- x = 1 -- makase:7.0\n", "-- makase:7.0"), None);
+        assert_eq!(marked("x = {\ny = 1 -- makase:7.0", "-- makase:7.0"), Some(6..25));
     }
 
     #[test]
