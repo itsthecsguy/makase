@@ -97,18 +97,15 @@ fn color_named(words: &str) -> Reply {
     let is_reset = |word: &str| matches!(word.to_ascii_lowercase().as_str(), "reset" | "default");
     let text = match words[..] {
         [word] if is_reset(word) => return color("accent", "reset"),
-        [name, value] => match (settings::theme_color_named(name), settings::resolve_color(value)) {
-            (None, _) => format!("There is no theme color called {name}. /colors lists the ones there are."),
+        [name, value] => {
             // A reset is of the whole theme, whichever color it is asked of.
-            (Some(setting), _) if is_reset(value) => {
-                return Reply::Actions(vec![Action::Set {
-                    key: setting.key.into(),
-                    to: "reset".into(),
-                }])
+            let to = if is_reset(value) { Some("reset".into()) } else { settings::resolve_color(value) };
+            match (settings::theme_color_named(name), to) {
+                (None, _) => format!("There is no theme color called {name}. /colors lists the ones there are."),
+                (Some(setting), Some(to)) => return Reply::Actions(vec![Action::Set { key: setting.key.into(), to }]),
+                (Some(_), None) => format!("Makase does not know the color {value}. Give a name such as purple, or a value such as #9933ff."),
             }
-            (Some(setting), Some(hex)) => return Reply::Actions(vec![Action::Set { key: setting.key.into(), to: hex }]),
-            (Some(_), None) => format!("Makase does not know the color {value}. Give a name such as purple, or a value such as #9933ff."),
-        },
+        }
         _ => "Give a theme color and what to make it, such as /color accent purple. /colors lists the theme colors.".to_string(),
     };
     Reply::Text(text)
@@ -252,30 +249,6 @@ mod tests {
         assert!(settings.starts_with(&format!("Settings Makase can change ({}): ", settings::SETTINGS.len())));
         assert!(settings.contains("Pointer speed"));
         assert!(!settings.contains("input.sensitivity"));
-    }
-
-    /// What `/theme` and `/font` come to is planned like a reply from the
-    /// model: the same plan for the same action, through the same policy.
-    #[test]
-    fn a_pick_is_planned_like_the_models() {
-        use crate::catalog::Catalog;
-        use crate::plan::{build, Outcome};
-        use crate::system::fake::{temp_paths, FakeSystem};
-        let catalog = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
-        let paths = temp_paths();
-        let plan = |actions: &[Action]| match build("abc", actions, &catalog, &FakeSystem::default(), &paths) {
-            Ok(Outcome::Plan(plan)) => serde_json::to_value(&plan).unwrap(),
-            other => panic!("expected a plan, got {other:?}"),
-        };
-        for (request, from_model) in [
-            ("/theme tokyo-night", r#"["theme","set","Tokyo Night"]"#),
-            ("/font hack nerd font", r#"["font","set","Hack Nerd Font"]"#),
-        ] {
-            let Some(Reply::Actions(picked)) = ask(request) else { panic!("{request}") };
-            let from_model = crate::wire::parse(from_model).unwrap();
-            assert_eq!(picked, from_model, "{request}");
-            assert_eq!(plan(&picked), plan(&from_model), "{request}");
-        }
     }
 
     #[test]

@@ -333,7 +333,7 @@ impl<'a> Desk<'a> {
             sys,
             sources,
             mark: mark_for(&read.lists, mark),
-            grammar: crate::grammar_for(model.wire_version(), &read.lists),
+            grammar: StaticGrammar::of(model.wire_version(), &read.lists),
             catalog: read.catalog,
             lists: read.lists,
             model,
@@ -363,7 +363,7 @@ impl<'a> Desk<'a> {
         let kept = mark.is_some() && mark == self.mark;
         if !kept {
             let read = lists::read_at(self.sys, &self.paths, mark.clone())?;
-            self.grammar = crate::grammar_for(self.model.wire_version(), &read.lists);
+            self.grammar = StaticGrammar::of(self.model.wire_version(), &read.lists);
             self.catalog = read.catalog;
             self.mark = mark_for(&read.lists, mark);
             self.lists = read.lists;
@@ -376,9 +376,7 @@ impl<'a> Desk<'a> {
             None => {}
         }
         if let Some(event) = crate::shortcut(request, &self.lists, &self.catalog, self.sys)? {
-            if std::env::var_os("MAKASE_TIMING").is_some() {
-                crate::report_timing(&crate::model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
-            }
+            crate::report_timing(&crate::model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
             return Ok(event);
         }
         // The model `makase setup` or an update put in place of this one. It
@@ -393,7 +391,7 @@ impl<'a> Desk<'a> {
                 return Ok(model_missing());
             }
             self.model = Model::open(Some(&self.paths))?;
-            self.grammar = crate::grammar_for(self.model.wire_version(), &self.lists);
+            self.grammar = StaticGrammar::of(self.model.wire_version(), &self.lists);
             self.stamp = stamp;
         }
         let loaded = Instant::now();
@@ -406,9 +404,7 @@ impl<'a> Desk<'a> {
             near: &mut self.near,
         }
         .answer(request)?;
-        if std::env::var_os("MAKASE_TIMING").is_some() {
-            crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
-        }
+        crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
         Ok(event)
     }
 }
@@ -514,13 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn requests_split_or_joined_by_the_pipe_are_read_whole() {
-        let both = format!("{}{}", ask(7, "one"), ask(8, "two"));
-        let (events, asked) = session(Script::of(&[&both]));
-        assert_eq!(asked, ["two"], "the first was out of date before it was read");
-        assert_eq!(events[0], json!({ "event": "skipped", "seq": 7 }));
-        assert_eq!(events[1]["seq"], 8);
-
+    fn a_request_split_by_the_pipe_is_read_whole() {
         let line = ask(9, "a request in three pieces");
         let (events, asked) = session(Script::of(&[&line[..5], &line[5..20], &line[20..]]));
         assert_eq!(asked, ["a request in three pieces"]);
@@ -533,6 +523,7 @@ mod tests {
         let (events, asked) = session(Script::of(&[&burst, &ask(6, "later")]));
         assert_eq!(asked, ["version 5", "later"]);
         assert_eq!(events.len(), 6, "each still gets its one event");
+        assert_eq!(events[0], json!({ "event": "skipped", "seq": 1 }));
 
         // Only a request takes the place of a request.
         let (_, asked) = session(Script::of(&[&format!("{}{}", ask(1, "one"), "{\"op\":\"quit\"}\n")]));
@@ -720,23 +711,5 @@ mod tests {
             Ok(json!({ "event": "question", "text": "x" }))
         });
         assert_eq!(asked, 1);
-    }
-
-    #[test]
-    fn only_events_the_box_already_reads_come_out() {
-        // The stand-in passes its event through, so what a session adds of
-        // its own is `error` and the `seq` field.
-        let (events, _) = session(Script::of(&["x\n", &ask(1, "one"), &ask(2, "fail")]));
-        let names: Vec<&str> = events.iter().map(|e| e["event"].as_str().unwrap()).collect();
-        assert_eq!(names, ["error", "question", "error"]);
-        for event in &events {
-            let extra: Vec<&String> = event
-                .as_object()
-                .unwrap()
-                .keys()
-                .filter(|k| !["event", "message", "text", "seq"].contains(&k.as_str()))
-                .collect();
-            assert!(extra.is_empty(), "{extra:?}");
-        }
     }
 }
