@@ -148,6 +148,7 @@ mod tests {
             ("i don't like it when the dock hides", "off", "always", "off"),
             // And here it is about the hiding, a few words away from it.
             ("if possible don't ever hide the dock", "off", "always", "off"),
+            ("if possible do not automatically hide the dock", "off", "always", "off"),
             ("when i'm working i don't want to hide the dock", "off", "always", "off"),
             ("when i'm not working i don't want you to hide the dock", "off", "always", "off"),
             ("when the dock is not in use hide it", "on", "hidden", "on"),

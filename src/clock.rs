@@ -310,7 +310,13 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
         return None;
     }
     // "Tonight" says nothing of "9am tomorrow".
-    let both = said.day.and(day).filter(|_| day != Day::default());
+    let mut both = said.day.and(day).filter(|_| day != Day::default());
+    // "Tomorrow to go for my morning run at 6". Only a message between the two
+    // can say so. After "tomorrow at 6" it is about something else.
+    if let Some(both) = both.as_mut().filter(|both| both.part.is_none()) {
+        let early = |word: &String| ["morning", "breakfast", "sunrise", "wake"].contains(&word.as_str());
+        both.part = read[..start].iter().rev().take_while(|word| *word != "tomorrow").any(early).then_some("morning");
+    }
     let minutes = wait(&said, both.unwrap_or(said.day), now);
     // Half a minute and more counts as past, so the wait is not too long.
     let minutes = if now.1 >= 30 && minutes > 1 { minutes - 1 } else { minutes };
@@ -379,6 +385,11 @@ mod tests {
             // The day may stand away from the time.
             ("remind me tomorrow to call sam at 9", "remind me to call sam in 1094 minutes"),
             ("tomorrow, remind me to call sam at 9", "remind me to call sam in 1094 minutes"),
+            // The message says which 6 it is.
+            ("remind me tomorrow to go for my morning run at 6", "remind me to go for my morning run in 914 minutes"),
+            ("remind me tomorrow to wake up at 6", "remind me to wake up in 914 minutes"),
+            ("remind me tomorrow to go for my morning run at 6pm", "remind me to go for my morning run in 1634 minutes"),
+            ("remind me tomorrow to go for my run at 6 in the evening", "remind me to go for my run in 1634 minutes"),
             ("remind me tomorrow morning to run at 6", "remind me to run in 914 minutes"),
             ("remind me tonight to call sam at 9", "remind me to call sam in 374 minutes"),
             ("remind me in the morning to call sam at 9", "remind me to call sam in 1094 minutes"),

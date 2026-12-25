@@ -379,7 +379,9 @@ pub fn without_when(part: &[String]) -> &[String] {
     // "If you don't always hide it" and "when it's not ok to hide it" are
     // about the hiding.
     let own = |at: usize| {
-        ["don't", "dont", "never"].contains(&reason[at].as_str()) && !reason.get(at + 1).is_some_and(|next| ["need", "use", "mind", "have", "want"].contains(&next.as_str()))
+        let apart = at > 0 && reason[at] == "not" && reason[at - 1] == "do";
+        (apart || ["don't", "dont", "never"].contains(&reason[at].as_str()))
+            && !reason.get(at + 1).is_some_and(|next| ["need", "use", "mind", "have", "want"].contains(&next.as_str()))
     };
     let apart = !has(reason, &["to"]) && !reason.last().is_some_and(|last| NEGATES.contains(&last.as_str())) && !(0..reason.len()).any(own);
     if apart && is_order(order) && is_reason(reason) {
@@ -658,6 +660,8 @@ mod tests {
                     "when i'm in a game don't hide the bar",
                     "when i'm working don't ever hide the bar",
                     "if possible stop hiding the bar",
+                    "if possible do not ever hide the bar",
+                    "if possible do not automatically hide the bar",
                     "show the bar unless it's not needed",
                     // This is what is wrong, and no order to hide it.
                     "i don't like it when the bar hides",
@@ -679,6 +683,7 @@ mod tests {
                     "hide the bar when not in use",
                     "don't show the bar when no window is open",
                     "when i don't need it, hide the bar",
+                    "when i do not need it, hide the bar",
                     // The order can come behind that.
                     "when not in use hide the bar",
                     "from now on when i open a window hide the bar",
