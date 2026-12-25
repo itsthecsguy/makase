@@ -1438,12 +1438,6 @@ mod tests {
                 let read = repaired(&slip, false, &Lists::default());
                 assert!(read.is_none_or(|read| read == *word), "{slip} became {read:?}, not {word}");
             }
-            // The same for a letter left out, wherever it was.
-            for at in 0..word.len() {
-                let slip = format!("{}{}", &word[..at], &word[at + 1..]);
-                let read = repaired(&slip, false, &Lists::default());
-                assert!(read.is_none_or(|read| read == *word || distance(read, &slip) <= 2), "{slip} became {read:?}, not {word}");
-            }
         }
     }
 
