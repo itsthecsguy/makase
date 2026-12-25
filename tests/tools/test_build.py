@@ -60,7 +60,8 @@ class Build(unittest.TestCase):
         time.sleep(1.1)  # Some file systems keep times to the second.
         run = subprocess.run(["cargo", "run", "-v", "--offline", "--features", "llama"], cwd=self.crate, env=env, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr[-3000:])
-        return run.stdout.strip(), "build-script-build`" in run.stderr
+        # cargo 1.100 spells the name of the build script with underscores.
+        return run.stdout.strip(), bool(re.search(r"build[-_]script[-_]build`", run.stderr))
 
     def test_another_llama_cpp_is_built(self):
         self.checkout(self.vendor, 1)
