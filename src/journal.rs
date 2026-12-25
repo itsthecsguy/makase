@@ -38,6 +38,9 @@ pub struct Entry {
     /// in the box, and undoing it would lock them out, so undo steps over it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup: bool,
+    /// How often undoing it has failed since the last time it got further.
+    #[serde(skip)]
+    pub failed: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -47,8 +50,8 @@ enum Record {
     Undone {
         id: String,
     },
-    /// An undo that stopped halfway. The first `left` entries of the change's
-    /// list are still to be undone. A release before 0.4.3 skips this record.
+    /// An undo that failed. The first `left` entries of the change's list are
+    /// still to be undone. A release before 0.4.3 skips this record.
     PartUndone {
         id: String,
         left: usize,
@@ -102,6 +105,7 @@ pub fn last_change(paths: &Paths) -> Option<Entry> {
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
+                    entry.failed = if left < entry.undo.len() { 1 } else { entry.failed + 1 };
                     entry.undo.truncate(left);
                 }
             }
@@ -199,6 +203,7 @@ mod tests {
                 argv: vec!["toggle".into(), "nightlight".into()],
             }],
             setup: false,
+            failed: 0,
         }
     }
 

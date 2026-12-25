@@ -428,6 +428,7 @@ fn carry_out(plan: &Plan, setup: bool, sys: &dyn System, paths: &Paths) -> Resul
         summary: plan.summary.clone(),
         undo,
         setup,
+        failed: 0,
     };
     if let Err(why) = journal::record_applied(paths, entry.clone()) {
         // A change nobody can undo later is taken back now. One that cannot
@@ -447,6 +448,11 @@ fn carry_out(plan: &Plan, setup: bool, sys: &dyn System, paths: &Paths) -> Resul
     })
 }
 
+/// How often one undo is tried. A busy desktop may do it the next time. An
+/// old theme that was deleted never comes back, and it must not keep the
+/// changes before it from being undone.
+const UNDO_TRIES: usize = 3;
+
 /// Reverses the most recent change and returns its summary.
 pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let entry = journal::last_change(paths).ok_or("there is nothing to undo")?;
@@ -459,10 +465,20 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     if let Err(why) = result {
         // What was undone stays undone. The next undo carries on from here,
         // so a switch that was flipped back is not flipped a second time.
-        if left < entry.undo.len() {
-            journal::record_part_undone(paths, &entry.id, left)?;
-        }
-        return Err(why);
+        let failed = if left < entry.undo.len() { 1 } else { entry.failed + 1 };
+        let (noted, next) = if failed == UNDO_TRIES {
+            let next = format!("\"{}\" is passed over now, and the next undo is for the change before it", entry.summary);
+            (journal::record_undone(paths, &entry.id), next)
+        } else {
+            let next = if failed + 1 == UNDO_TRIES {
+                "Once more, and undo goes on to the change before it"
+            } else {
+                ""
+            };
+            (journal::record_part_undone(paths, &entry.id, left), next.into())
+        };
+        let next = noted.err().unwrap_or(next);
+        return Err(if next.is_empty() { why } else { format!("{why}. {next}") });
     }
     journal::record_undone(paths, &entry.id)?;
     if entry.undo.contains(&Undo::None) {
@@ -1130,6 +1146,82 @@ mod tests {
         assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord\nToggle the night light");
         assert_eq!(toggles(&sys), 2);
         assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+    }
+
+    #[test]
+    fn an_undo_that_always_fails_does_not_block_the_ones_before_it() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy theme current", "Xtheme\n");
+        apply(&plan_45("a1", &[cmd("bar position bottom"), cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
+        apply(&plan_45("a2", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
+        // The theme that was in use is deleted.
+        sys.fail("omarchy theme set Xtheme", "Theme 'Xtheme' does not exist");
+        let toggles = || sys.calls.borrow().iter().filter(|c| *c == "omarchy toggle nightlight").count();
+        let first = undo(&sys, &paths).unwrap_err();
+        assert!(first.contains("does not exist") && !first.contains("passed over"), "{first}");
+        let second = undo(&sys, &paths).unwrap_err();
+        assert!(second.contains("does not exist") && second.contains("Once more"), "{second}");
+        let third = undo(&sys, &paths).unwrap_err();
+        assert!(third.contains("does not exist") && third.contains("\"Set the theme to nord\" is passed over"), "{third}");
+        // No older change is touched without a word about the newer one.
+        assert_eq!(toggles(), 1);
+        assert!(undo(&sys, &paths).unwrap().contains("Toggle the night light"));
+        assert_eq!(toggles(), 2);
+        assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+    }
+
+    #[test]
+    fn failures_are_counted_anew_when_an_undo_gets_further() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy theme current", "Tokyo Night\n");
+        sys.reply("omarchy bar position", "top\n");
+        apply(&plan_45("b1", &[cmd("theme set nord"), cmd("bar position bottom")], &sys, &paths), &sys, &paths).unwrap();
+        sys.fail("omarchy bar position top", "busy");
+        for _ in 0..2 {
+            assert!(undo(&sys, &paths).unwrap_err().contains("busy"));
+        }
+        sys.reply("omarchy bar position top", "");
+        sys.fail("omarchy theme set Tokyo Night", "no space");
+        let why = undo(&sys, &paths).unwrap_err();
+        assert!(why.contains("no space") && !why.contains("passed over"), "{why}");
+        sys.reply("omarchy theme set Tokyo Night", "");
+        assert!(undo(&sys, &paths).unwrap().contains("nord"));
+    }
+
+    #[test]
+    fn a_deleted_file_does_not_block_the_undo_of_what_came_before() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let auto = paths.hypr_dir.join("autostart.lua");
+        std::fs::write(&auto, "").unwrap();
+        apply(&plan_45("c1", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
+        apply(&plan_45("c2", &[Action::Start { program: "slack".into() }], &sys, &paths), &sys, &paths).unwrap();
+        std::fs::remove_file(&auto).unwrap();
+        for _ in 0..3 {
+            assert!(undo(&sys, &paths).unwrap_err().contains("could not read"));
+        }
+        assert_eq!(undo(&sys, &paths).unwrap(), "Toggle the night light");
+        assert!(!auto.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_undo_is_told_even_when_it_cannot_be_noted() {
+        use std::os::unix::fs::PermissionsExt;
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        apply(&plan_45("d1", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
+        sys.fail("omarchy toggle nightlight", "busy");
+        // The journal is read as before, and takes no new line.
+        let journal = std::fs::read(paths.journal()).unwrap();
+        let elsewhere = paths.home.join("journal");
+        std::fs::write(&elsewhere, &journal).unwrap();
+        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o444)).unwrap();
+        std::fs::remove_file(paths.journal()).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, paths.journal()).unwrap();
+        for _ in 0..4 {
+            let why = undo(&sys, &paths).unwrap_err();
+            assert!(why.contains("busy") && why.contains("could not open the journal"), "{why}");
+        }
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), journal);
     }
 
     #[test]
