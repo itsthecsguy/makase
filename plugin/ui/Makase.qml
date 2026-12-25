@@ -348,11 +348,9 @@ Item {
       root.previewForText = ""
       if (first && root.held.length > 0) root.found = root.held
       if (unread || root.risky && (first || sinceEnter < 400)) return
-      root.lastApplied = root.planId
       root.run(["apply", root.planId], strings.t("applying"))
     } else if (root.isUndo(text)) {
       root.forgetPreview()
-      root.lastApplied = ""
       root.run(["undo"], strings.t("thinking"))
     } else if (text) {
       // The preview already has the answer to this text.
@@ -401,9 +399,12 @@ Item {
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
     } else if (event.event === "applied") {
       input.text = ""
+      // The id `apply` was started with.
+      root.lastApplied = String(proc.command[2])
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)
     } else if (event.event === "undone") {
       input.text = ""
+      root.lastApplied = ""
       root.note(strings.t("undone").arg(String(event.summary || "")), false)
     } else if (event.event === "question") {
       root.note(String(event.text || ""), false)

@@ -494,6 +494,46 @@ class BoxTest(unittest.TestCase):
                 self.assertEqual(self.box.ran, ["apply ab12"])
                 self.assertEqual(self.see("opened"), again)
 
+    def test_only_what_was_applied_is_gone_on_from(self):
+        for event in (self.CHANGED, {"event": "question", "text": "Locked already."}, {"event": "error", "message": "that failed"}):
+            with self.subTest(event=event["event"]):
+                self.setUp()
+                self.previewed("apply")
+                self.box.enter()
+                self.box.finish(event)
+                self.box.key(Qt.Key.Key_Backspace)
+                self.box.type("x")
+                self.box.asks("lock ix")
+                self.assertNotIn("after", self.box.asked[-1])
+
+    def test_a_change_or_an_undo_that_failed_leaves_the_one_before_it(self):
+        self.previewed("apply")
+        self.box.enter()
+        self.box.finish(self.DONE)
+        self.box.previews("gaps 12")
+        self.box.answer(id="ef56")
+        QTest.qWait(READ)
+        self.box.enter()
+        self.box.finish({"event": "error", "message": "that failed"})
+        for _ in "gaps 12":
+            self.box.key(Qt.Key.Key_Backspace)
+        self.box.type("undo")
+        self.box.enter()
+        self.box.finish({"event": "error", "message": "that failed"})
+        self.box.type("x")
+        self.box.asks("undox")
+        self.assertEqual(self.box.asked[-1]["after"], "ab12")
+
+    def test_a_changed_plan_that_was_applied_is_gone_on_from(self):
+        self.previewed("apply")
+        self.box.enter()
+        self.box.finish(self.CHANGED)
+        QTest.qWait(READ)
+        self.box.enter()
+        self.box.finish(self.DONE)
+        self.box.previews("a bit more")
+        self.assertEqual((self.box.ran, self.box.asked[-1]["after"]), (["apply ab12", "apply ab12"], "ab12"))
+
     def test_a_key_that_does_the_same_is_named(self):
         self.box.previews("lock it")
         self.box.answer(shortcut="SUPER CTRL + L")
