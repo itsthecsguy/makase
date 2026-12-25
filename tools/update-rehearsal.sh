@@ -181,7 +181,8 @@ session() {
   done
   exec 3>&-
   cat <&4
-  wait
+  # One line too many, so the count of the answers is wrong.
+  wait $! || echo "the session ended with $?"
 }
 replies="$({ line 1 "make the window borders 4 pixels wide"; line 2 "turn on night light"; line 3 "move the bar to the bottom"; echo '{"op":"quit"}'; } | session)"
 check "every request gets one answer" test "$(wc -l <<< "$replies")" = 3

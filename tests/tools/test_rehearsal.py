@@ -127,6 +127,10 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(len(events("line 7 one;")), 1)
         self.assertEqual(events("""echo '{"op":"quit"}';"""), [])
         self.assertEqual(events("true;"), [])
+        makase.write_text(SESSION.replace("sys.exit()", "sys.exit(17)"))
+        run = self.bash(start + "{ line 1 one; } | session")
+        self.assertEqual(len(run.stdout.splitlines()), 2)
+        self.assertIn("ended with 17", run.stdout)
 
 
 if __name__ == "__main__":
