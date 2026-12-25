@@ -198,6 +198,7 @@ pub fn render(actions: &[Action]) -> String {
 // that needs a new wire version.
 
 /// The versions of the reply form this binary reads.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
 pub const VERSIONS: std::ops::RangeInclusive<u32> = 1..=2;
 
 /// Reads a reply in the form its model was trained to write. `ended` says
