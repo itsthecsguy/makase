@@ -137,15 +137,6 @@ fn main() {
     }
 }
 
-/// The grammar offers every command Makase knows, also one this Omarchy
-/// lacks. The planner then says that it is missing. Left out of the grammar,
-/// "turn off the touchpad" became the nearest command that was still there,
-/// which put the desktop in full screen. `wire` is the reply form the model
-/// writes.
-pub fn grammar_for(wire: u32, lists: &Lists) -> StaticGrammar {
-    StaticGrammar::of(wire, lists, &|_| true)
-}
-
 /// The event for a request that needs no model, or `None` when the model
 /// should read it. See `slash` and `fast`. A plan is built and saved as for
 /// any other request.
@@ -326,7 +317,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     let (event, timing) = answer::Desk {
         model: &model,
         lists: &lists,
-        grammar: &grammar_for(model.wire_version(), &lists),
+        grammar: &StaticGrammar::of(model.wire_version(), &lists),
         catalog: &catalog,
         sys,
         near: &mut answer::Near::later(),
@@ -500,7 +491,7 @@ fn accepts(file: &str) -> Result<(), String> {
             fonts: row.fonts,
         });
         if kept.as_ref().is_none_or(|(known, _)| *known != lists) {
-            kept = Some((lists.clone(), StaticGrammar::of(model.wire_version(), &lists, &|_| true)));
+            kept = Some((lists.clone(), StaticGrammar::of(model.wire_version(), &lists)));
         }
         let Some((_, grammar)) = &kept else { continue };
         let hints = Hints::from_request(&prompt::request(&row.request));
@@ -553,7 +544,7 @@ fn eval(file: &str) -> Result<(), String> {
         let (reply, timing) = match fast::for_machine(&typed, &lists, &|_| true) {
             Some(actions) => (wire::render(&actions), model::Timing::default()),
             None => {
-                let grammar = StaticGrammar::of(model.wire_version(), &lists, &|_| true);
+                let grammar = StaticGrammar::of(model.wire_version(), &lists);
                 match understand(&typed, &model, &lists, &grammar, &|_| false, &[]) {
                     Ok(understood) => {
                         unsure = answer::doubt(&typed, &understood).is_some();

@@ -333,7 +333,7 @@ impl<'a> Desk<'a> {
             sys,
             sources,
             mark: mark_for(&read.lists, mark),
-            grammar: crate::grammar_for(model.wire_version(), &read.lists),
+            grammar: StaticGrammar::of(model.wire_version(), &read.lists),
             catalog: read.catalog,
             lists: read.lists,
             model,
@@ -363,7 +363,7 @@ impl<'a> Desk<'a> {
         let kept = mark.is_some() && mark == self.mark;
         if !kept {
             let read = lists::read_at(self.sys, &self.paths, mark.clone())?;
-            self.grammar = crate::grammar_for(self.model.wire_version(), &read.lists);
+            self.grammar = StaticGrammar::of(self.model.wire_version(), &read.lists);
             self.catalog = read.catalog;
             self.mark = mark_for(&read.lists, mark);
             self.lists = read.lists;
@@ -391,7 +391,7 @@ impl<'a> Desk<'a> {
                 return Ok(model_missing());
             }
             self.model = Model::open(Some(&self.paths))?;
-            self.grammar = crate::grammar_for(self.model.wire_version(), &self.lists);
+            self.grammar = StaticGrammar::of(self.model.wire_version(), &self.lists);
             self.stamp = stamp;
         }
         let loaded = Instant::now();
