@@ -929,11 +929,28 @@ impl Place<'_> {
         self.key.as_ref().is_none_or(|own| same_chord(own, keys))
     }
 
-    /// Whether it opens the box, and Omarchy's list has it as `label`.
-    pub fn opens_box_as(&self, label: &str) -> bool {
-        let is_called = |quote: char| self.call.contains(&format!("{quote}{label}{quote}"));
-        self.opens_box && (label == "Makase" || is_called('"') || is_called('\''))
+    /// Whether Omarchy's list has it as `label`.
+    fn says(&self, label: &str) -> bool {
+        ['"', '\''].iter().any(|quote| self.call.contains(&format!("{quote}{label}{quote}")))
     }
+}
+
+/// Whether `keys` open the box under this name. A name can be used again for
+/// something else, so only what stands from the last unbind on counts.
+pub fn is_box(places: &[Place], keys: &str, label: &str) -> bool {
+    let here: Vec<&Place> = places.iter().filter(|place| place.is_about(keys)).collect();
+    let from = here
+        .iter()
+        .rposition(|place| ["unbind", "rebind"].iter().any(|start| place.call.starts_with(start)))
+        .unwrap_or(0);
+    let mut named = here[from..].iter().filter(|place| place.says(label)).peekable();
+    // "Makase" is the box in any words of the user's. A line that Makase wrote
+    // for a program of that name is not.
+    let is_it = |place: &&&Place| place.opens_box || label == "Makase" && !place.text.contains(MARK);
+    if named.peek().is_none() {
+        return label == "Makase";
+    }
+    named.all(|place| is_it(&place))
 }
 
 /// Every place in `bindings.lua` that is about keys, in the order Lua reads
