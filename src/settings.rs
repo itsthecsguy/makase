@@ -1370,16 +1370,16 @@ pub fn export() -> serde_json::Value {
         .iter()
         .map(|s| {
             let kind = match &s.kind {
-                Kind::Int { .. } => json!({ "kind": "int" }),
-                Kind::Float { .. } => json!({ "kind": "float" }),
+                Kind::Int { min, max, step } => json!({ "kind": "int", "min": min, "max": max, "step": step }),
+                Kind::Float { min, max, step, unit } => json!({ "kind": "float", "min": min, "max": max, "step": step, "unit": unit }),
                 Kind::Bool => json!({ "kind": "bool" }),
                 Kind::Choice(choices) => json!({ "kind": "choice", "words": choices.iter().map(|(w, _)| *w).collect::<Vec<_>>() }),
                 Kind::Color => json!({ "kind": "color" }),
                 Kind::Layouts => json!({ "kind": "layouts" }),
-                Kind::Seconds { .. } => json!({ "kind": "seconds" }),
+                Kind::Seconds { min, max } => json!({ "kind": "seconds", "min": min, "max": max }),
                 Kind::Percent => json!({ "kind": "percent" }),
             };
-            json!({ "key": s.key, "name": s.name, "value": kind, "tier": s.tier })
+            json!({ "key": s.key, "name": s.name, "value": kind, "reset": matches!(s.store, Store::Hypr { .. }), "tier": s.tier })
         })
         .collect();
     json!({
