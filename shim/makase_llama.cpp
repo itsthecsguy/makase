@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sys/time.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -135,9 +136,20 @@ static bool give_up(void *data) {
 // it is stopped and done again on one thread, which has none. A slow laptop
 // reads a token in 2 ms and writes one in 10, so the limit is outside what a
 // slow machine explains.
-static int32_t run_step(mk_model *m, int32_t count) {
+//
+// A token looks at every one before it, and far into a long list that is most
+// of the work. One thread of an M1 takes 1.3 us for each of them in a batch
+// and 8 us in a step of fewer than 64 tokens, which llama.cpp reads in
+// another way. The limit allows four times that. Within the smallest context
+// it is little, and the numbers above cover it.
+static int64_t step_limit(const mk_model *m, int32_t count, llama_pos pos) {
+    const int64_t far = std::max(0, pos - m->n_ctx_min);
+    return 80000 + (4000 + far * (count < 64 ? 32 : 5)) * count;
+}
+
+static int32_t run_step(mk_model *m, int32_t count, llama_pos pos) {
     const bool limited = m->may_drop && m->n_threads > 1;
-    m->deadline = limited ? llama_time_us() + 80000 + 4000 * (int64_t) count : 0;
+    m->deadline = limited ? llama_time_us() + step_limit(m, count, pos) : 0;
     int32_t status = llama_process(m->ctx, LLAMA_PROCESS_TYPE_DECODE, m->batch);
     const bool late = is_late(m);
     m->deadline = 0;
@@ -170,7 +182,7 @@ static int32_t process(mk_model *m, const llama_token *tokens, int32_t n, llama_
         for (int32_t i = std::max(0, count - n_out); i < count; ++i) {
             llama_batch_ext_set_output_logits(m->batch, i, true);
         }
-        const int32_t status = run_step(m, count);
+        const int32_t status = run_step(m, count, pos_0 + done);
         if (status != 0) {
             return status;
         }
@@ -192,9 +204,21 @@ static void drop_context(mk_model *m) {
     m->held.clear();
 }
 
-// Largest context a request can ask for. A longer prompt is refused.
-static const int32_t CONTEXT_MAX = 4096;
+// Largest context a request can ask for. The model of 0.4 was made for no
+// more, and a longer prompt is refused.
+static const int32_t CONTEXT_MAX = 8192;
+// Longest fixed part. A context of 4,096 tokens was the largest before, so
+// every list that got an answer then is still shown whole. The other half has
+// room for any request in any script.
+static const int32_t PREFIX_MAX = 4096;
 static const int32_t BATCH = 256;
+// How much of a long fixed part is read between two saves of its state.
+static const int32_t SAVE_EVERY = 4 * BATCH;
+
+static int32_t context_limit(const mk_model *m) {
+    const int32_t made_for = llama_model_n_ctx_train(m->model);
+    return made_for > 0 && made_for < CONTEXT_MAX ? made_for : CONTEXT_MAX;
+}
 
 // Makes sure the context has room for `needed` tokens. The memory for past
 // tokens is sized by the context, so it is kept as small as the prompt
@@ -205,8 +229,7 @@ static bool room_for(mk_model *m, int32_t needed) {
     if (m->ctx != nullptr && (uint32_t) needed <= llama_n_ctx(m->ctx)) {
         return true;
     }
-    int32_t limit = llama_model_n_ctx_train(m->model);
-    limit = limit > 0 && limit < CONTEXT_MAX ? limit : CONTEXT_MAX;
+    const int32_t limit = context_limit(m);
     if (needed > limit) {
         return false;
     }
@@ -553,6 +576,96 @@ int32_t mk_one_token(mk_model *m, const char *text) {
     return tokenize(m->vocab, text, true, ids) && ids.size() == 1 ? 1 : 0;
 }
 
+// 1 when `prefix` is short enough to be shown to the model whole.
+int32_t mk_fits(mk_model *m, const char *prefix) {
+    const size_t room = (size_t) std::min(PREFIX_MAX, context_limit(m) - m->n_ctx_min);
+    // No token is shorter than a byte. Most prompts need no counting.
+    if (strlen(prefix) <= room) {
+        return 1;
+    }
+    std::vector<llama_token> ids;
+    return tokenize(m->vocab, prefix, true, ids) && ids.size() <= room ? 1 : 0;
+}
+
+// The longest a step may take on several threads, in microseconds. A test
+// holds it against what a step takes.
+int64_t mk_step_limit(mk_model *m, int32_t count, int32_t pos) {
+    return step_limit(m, count, pos);
+}
+
+// The tokens a state file says it holds, or none if it is not one. They come
+// first in the file, after two numbers that name its format and their count.
+static std::vector<llama_token> saved_tokens(const mk_model *m, const char *path) {
+    std::vector<llama_token> tokens;
+    FILE *file = fopen(path, "rb");
+    if (file == nullptr) {
+        return tokens;
+    }
+    uint32_t start[3];
+    if (fread(start, sizeof(uint32_t), 3, file) == 3 && start[0] == LLAMA_SESSION_MAGIC && start[1] == LLAMA_SESSION_VERSION &&
+        start[2] <= (uint32_t) context_limit(m)) {
+        tokens.resize(start[2]);
+        if (fread(tokens.data(), sizeof(llama_token), tokens.size(), file) != tokens.size()) {
+            tokens.clear();
+        }
+    }
+    fclose(file);
+    return tokens;
+}
+
+// How much of a saved state is of use for `head`. When a font has come or
+// gone, that is the whole batches before it. The rest is then read in the same
+// batches as in a full read, so the numbers are the same too.
+static int32_t same_start(const mk_model *m, const std::vector<llama_token> &head, const std::vector<llama_token> &saved) {
+    if (saved == head) {
+        return (int32_t) head.size();
+    }
+    const auto same = std::mismatch(head.begin(), head.end(), saved.begin(), saved.end()).first - head.begin();
+    return m->trims ? (int32_t) same / BATCH * BATCH : 0;
+}
+
+// Loads what the state file has of `head` into an empty context, and returns
+// how many tokens that is.
+static int32_t restore(mk_model *m, const char *path, const std::vector<llama_token> &head) {
+    if (same_start(m, head, saved_tokens(m, path)) == 0) {
+        return 0;
+    }
+    llama_memory_t memory = llama_get_memory(m->ctx);
+    std::vector<llama_token> saved(llama_n_ctx(m->ctx));
+    size_t n_saved = 0;
+    if (llama_state_load_file(m->ctx, path, saved.data(), saved.size(), &n_saved)) {
+        saved.resize(n_saved);
+        const int32_t same = same_start(m, head, saved);
+        if (saved == head || (same > 0 && llama_memory_seq_rm(memory, 0, same, -1))) {
+            return same;
+        }
+    }
+    llama_memory_clear(memory, true);
+    return 0;
+}
+
+// Saves the state after the first `n` tokens of `head`, which are all the
+// context holds.
+static void save(mk_model *m, const char *path, const std::vector<llama_token> &head, int32_t n) {
+    // Written beside the target and renamed, so a crash never leaves half a
+    // file. The name is this process's own: the service at login and a
+    // request can both get here at once.
+    const std::string tmp = std::string(path) + "." + std::to_string((long) getpid()) + ".tmp";
+    if (!llama_state_save_file(m->ctx, tmp.c_str(), head.data(), (size_t) n)) {
+        remove(tmp.c_str());
+        return;
+    }
+    if (n < (int32_t) head.size()) {
+        // The background service leaves a new state alone. This one still
+        // needs it, so it is given an old date.
+        const timeval old[2] = {{0, 0}, {0, 0}};
+        utimes(tmp.c_str(), old);
+    }
+    if (rename(tmp.c_str(), path) != 0) {
+        remove(tmp.c_str());
+    }
+}
+
 // Runs `prefix + request + suffix` and writes the reply into `out`.
 //
 // `prefix` is the part that is the same for every request on this machine.
@@ -580,8 +693,19 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         fail(err, err_cap, "the prompt is empty");
         return -1;
     }
-    if (!room_for(m, n_head + n_tail + max_tokens)) {
-        fail(err, err_cap, m->ctx == nullptr && n_head + n_tail + max_tokens <= CONTEXT_MAX ? "could not start the model" : "the request is too long");
+    const int32_t needed = n_head + n_tail + max_tokens;
+    const bool keeps_file = state_path != nullptr && state_path[0] != '\0';
+    int32_t room = needed;
+    if (keeps_file && m->pinned_head != head) {
+        // A state is loaded whole before its end is cut off. The one from
+        // before some fonts were removed is longer than this prompt.
+        const std::vector<llama_token> saved = saved_tokens(m, state_path);
+        if (same_start(m, head, saved) > 0) {
+            room = std::max(room, (int32_t) saved.size());
+        }
+    }
+    if (!room_for(m, room)) {
+        fail(err, err_cap, m->ctx == nullptr && needed <= context_limit(m) ? "could not start the model" : "the request is too long");
         return -1;
     }
 
@@ -615,41 +739,23 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         llama_memory_clear(memory, true);
     }
 
-    // A saved state counts only if it holds exactly this prefix.
-    const bool keeps_file = state_path != nullptr && state_path[0] != '\0';
-    if (!cached && keeps_file) {
-        std::vector<llama_token> saved(n_head + 1);
-        size_t n_saved = 0;
-        if (FILE *probe = fopen(state_path, "rb")) {
-            fclose(probe);
-            cached = llama_state_load_file(m->ctx, state_path, saved.data(), saved.size(), &n_saved) &&
-                     n_saved == (size_t) n_head && memcmp(saved.data(), head.data(), n_head * sizeof(llama_token)) == 0;
-            if (!cached) {
-                llama_memory_clear(memory, true);
-            }
-        }
-    }
-
-    if (!cached) {
-        // The next request needs this part too, so nothing stops it.
+    const int32_t n_cached = cached ? n_head : keeps_file ? restore(m, state_path, head) : 0;
+    // A long list takes a slow machine a minute. The state is saved on the
+    // way, so a text box that is closed in that time has not read for nothing.
+    // The next request needs this part too, so nothing stops it.
+    for (int32_t at = n_cached; at < n_head;) {
+        const int32_t count = m->trims ? std::min(SAVE_EVERY, n_head - at) : n_head - at;
         const auto newer = std::exchange(m->newer, nullptr);
-        const int32_t status = process(m, head.data(), n_head, 0);
+        const int32_t status = process(m, head.data() + at, count, at);
         m->newer = newer;
         if (status != 0) {
             llama_memory_clear(memory, true);
             fail(err, err_cap, "the model failed on the prompt");
             return -1;
         }
+        at += count;
         if (keeps_file) {
-            // Written beside the target and renamed, so a crash never leaves half a
-            // file. The name is this process's own: the service at login and a
-            // request can both get here at once.
-            const std::string tmp = std::string(state_path) + "." + std::to_string((long) getpid()) + ".tmp";
-            if (llama_state_save_file(m->ctx, tmp.c_str(), head.data(), head.size())) {
-                rename(tmp.c_str(), state_path);
-            } else {
-                remove(tmp.c_str());
-            }
+            save(m, state_path, head, at);
         }
     }
     if (m->pinned_head != head) {
@@ -662,7 +768,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     if (only_prefix) {
         if (timing != nullptr) {
             timing->prompt_tokens = n_head;
-            timing->cached_tokens = cached ? n_head : 0;
+            timing->cached_tokens = n_cached;
             timing->output_tokens = 0;
             timing->ended = 0;
             timing->prompt_ms = (llama_time_us() - t_start) / 1000.0;
@@ -802,7 +908,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
 
     if (timing != nullptr) {
         timing->prompt_tokens = n_head + n_tail;
-        timing->cached_tokens = cached ? n_head : 0;
+        timing->cached_tokens = n_cached;
         timing->output_tokens = n_out;
         timing->ended = ended ? 1 : 0;
         timing->prompt_ms = (t_prompt - t_start) / 1000.0;
