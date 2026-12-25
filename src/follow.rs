@@ -31,7 +31,10 @@ fn bare(text: &str) -> Vec<String> {
         .map(|word| word.trim_matches(edge).to_string())
         .filter(|word| !word.is_empty())
         .collect();
-    while said.len() > 1 && LEADS.contains(&said[0].as_str()) {
+    // "No, more" has a lead and "no more" has none.
+    let raw: Vec<&str> = text.split_whitespace().collect();
+    let enough = raw.windows(2).any(|pair| pair[0] == "no" && ["more", "further"].contains(&pair[1].trim_matches(edge)));
+    while said.len() > 1 && LEADS.contains(&said[0].as_str()) && !(enough && said[0] == "no") {
         said.remove(0);
     }
     while said.len() > 1 && said.last().is_some_and(|word| TAILS.contains(&word.as_str())) {
@@ -130,7 +133,8 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
     }
     let line = said.join(" ");
     match line.as_str() {
-        "back to how it was" | "go back" | "put it back" | "back to normal" | "change it back" | "never mind" | "nevermind" | "back" | "i don't like it" | "i dont like it" => {
+        "back to how it was" | "go back" | "put it back" | "back to normal" | "change it back" | "never mind" | "nevermind" | "back" | "i don't like it" | "i dont like it"
+        | "no more" | "no further" => {
             return Some(Follow::Say(BACK));
         }
         "more" | "a bit more" | "a little more" | "bit more" | "some more" | "more of that" | "further" | "a bit further" | "again" | "once more" | "one more time"
@@ -228,6 +232,16 @@ mod tests {
         let gaps = |to: &str| vec![set("general.gaps_in", to), set("general.gaps_out", to)];
         assert_eq!(follow("make it 12", &gaps("5")), Some(Follow::Actions(gaps("12"))));
         assert_eq!(follow("back to how it was", &gaps("5")), Some(Follow::Say(BACK)));
+        // "No, more" goes on and "no more" does not.
+        let up = [cmd("brightness display +10%")];
+        for text in ["no, more", "more", "no, a bit more", "no even more", "ok, no, more please"] {
+            assert_eq!(follow(text, &up), Some(Follow::Actions(up.to_vec())), "{text}");
+        }
+        for text in ["no more", "No more.", "no more please", "ok no more", "please, no more", "no further"] {
+            for last in ["brightness display +10%", "audio output volume raise", "theme bg next"] {
+                assert_eq!(follow(text, &[cmd(last)]), Some(Follow::Say(BACK)), "{text}");
+            }
+        }
     }
 
     #[test]
@@ -244,6 +258,7 @@ mod tests {
             (cmd("toggle nightlight on"), "too much"),
             (cmd("system lock"), "again"),
             (cmd("bluetooth power off"), "turn off the bar"),
+            (cmd("brightness display +10%"), "no more notifications"),
         ] {
             assert_eq!(follow(text, &[last]), None, "{text}");
         }

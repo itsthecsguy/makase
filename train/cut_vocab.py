@@ -81,7 +81,8 @@ def choose(vocab, merges, added, must, counts, target):
     data uses each id.
     """
     made = parents(merges)
-    by_id = {i: t for t, i in vocab.items()}
+    # Some tokenizers list a control token only among the added ones.
+    by_id = {i: t for t, i in vocab.items()} | added
     kept = set()
 
     def add(token, room):
