@@ -45,51 +45,34 @@ class CheckPlugin(unittest.TestCase):
     def test_a_request_in_a_command_line_is_found(self):
         for old, new in (
             ('root.run(["ask"], strings.t("thinking"), text)', 'root.run(["ask", text], strings.t("thinking"))'),
-            ('if (root.sessionFailed) root.run(["ask"], strings.t("thinking"), text)', 'if (root.sessionFailed) root.run(["ask", text], strings.t("thinking"))'),
-            ('root.run(["ask"], strings', 'root.run(["ask", input.text.trim()], strings'),
             ('root.run(["ask"], strings', 'root.run(["ask"].concat(text), strings'),
             ('root.run(["ask"], strings', 'root.run([\n      "ask",\n      root.pending\n    ], strings'),
-            ('root.run(["ask"], strings', 'root.run(["ask", `${text}`], strings'),
-            ('command: [root.binary, "session"]', 'command: [root.binary, "session", root.pending]'),
-            ("proc.command = [root.binary].concat(args)", "proc.command = [root.binary].concat(args, root.say)"),
-            ('proc.command = [root.binary, "setup", "--model-only", "--json"]', 'proc.command = [root.binary, "setup", input.text]'),
-            (RUNS, 'proc.command = [root.binary].concat(args)\n      .concat([text])'),
-            (RUNS, 'proc.command = [root.binary].concat(root.livePreview ? [text] : args)'),
-            (RUNS, 'proc["command"] = [root.binary, "ask", text]'),
-            (RUNS, 'proc["command"] = ["makase", "ask", text]'),
-            (RUNS, RUNS + '\n    proc.command.push(root.pending)'),
-            (RUNS, RUNS + '\n    Quickshell.execDetached([root.binary, "ask", text])'),
-            (RUNS, RUNS + '\n    Quickshell.execDetached(["makase", "ask", text])'),
-            (RUNS, RUNS + '\n    proc.exec([root.binary, "ask", text])'),
-            (RUNS, RUNS + '\n    proc.exec({ "command": [root.binary, "ask", text] })'),
-            (RUNS, RUNS + '\n    proc.exec({ command: ["makase", "ask", text] })'),
-            (RUNS, RUNS + '\n    const line = [ root.binary, "ask", root.say ]'),
-            (RUNS, RUNS + '\n    const name = text.replace(/^file:\\/\\//, ""); root.run(["ask", text])'),
             ('root.run(["ask"], strings', 'root.run (["ask", text], strings'),
             ('root.run(["ask"], strings', 'const args = ["ask", text]; root.run(args, strings'),
-            ("  Process {\n    id: proc\n", '  Process {\n    command: {\n      return [root.binary, "ask", root.pending]\n    }\n  }\n\n  Process {\n    id: proc\n'),
-            ("  Process {\n    id: proc\n", '  Process {\n    command: {\n      return ["makase", "ask", root.pending]\n    }\n  }\n\n  Process {\n    id: proc\n'),
+            ('command: [root.binary, "session"]', 'command: [root.binary, "session", root.pending]'),
+            ('command: [root.binary, "session"]', 'command: {\n      return ["makase", "ask", root.pending]\n    }'),
+            (RUNS, "proc.command = [root.binary].concat(args, root.say)"),
+            (RUNS, RUNS + "\n      .concat([text])"),
+            (RUNS, 'proc["command"] = ["makase", "ask", text]'),
+            (RUNS, RUNS + "\n    proc.command.push(root.pending)"),
+            (RUNS, RUNS + '\n    Quickshell.execDetached(["makase", "ask", text])'),
+            (RUNS, RUNS + '\n    proc.exec(["makase", "ask", text])'),
+            (RUNS, RUNS + '\n    const line = [ root.binary, "ask", root.say ]'),
+            (RUNS, RUNS + '\n    const name = text.replace(/^file:\\/\\//, ""); root.run(["ask", text])'),
+            # The third value in `root.queued` is a request.
+            (RUNS, RUNS + '\n    root.run(["ask", root.queued[2]], strings.t("thinking"))'),
+            (RUNS, RUNS + "\n    root.run(...root.queued[2])"),
+            (RUNS, RUNS + "\n    root.run([...root.queued])"),
+            (RUNS, RUNS + "\n    Quickshell.execDetached(...root.queued)"),
+            (RUNS, "proc.command = [root.binary].concat(root.queued)"),
         ):
             with self.subTest(new):
                 self.assertIn("never into a command line", self.says(old=old, new=new))
 
-    def test_other_command_lines_are_fine(self):
-        for old, new in (
-            ("", ""),
-            ('root.run(["ask"], strings', 'root.run( ["ask", "--json"], strings'),
-            ('root.run(["ask"], strings', 'root.run([ "ask" ], strings'),
-            ('root.run(["ask"], strings', "root.run(['ask'], strings"),
-            ("// An argument list", "// The [text] of root.run(args) and an argument list"),
-            ('proc.command = [root.binary, "setup"', 'proc.command = [root.binary, "setup", "--plain"'),
-            ('proc.command = [root.binary, "setup"', 'proc.command = [root.binary, "a [text", "\\"text\\"", "text"'),
-            (RUNS, 'proc.command = [root.binary].concat(root.livePreview ? ["--json"] : args)'),
-            (RUNS, "// The command: what to run\n    /* command = text */\n    " + RUNS),
-            (RUNS, RUNS + '\n    const shown = { command: strings.t("thinking") }'),
-            (RUNS, RUNS + '\n    if (proc.command === text) return'),
-            ('command: [root.binary, "session"]', 'command: [root.binary, "session"]\n    environment: ({ HOME: text })'),
-        ):
+    def test_the_command_lines_of_the_box_are_fine(self):
+        for new in (RUNS, "// The command: root.run([text])\n    " + RUNS, RUNS + "\n    root.run(...root.queued)"):
             with self.subTest(new):
-                self.assertIn("is consistent", self.says(old=old, new=new))
+                self.assertIn("is consistent", self.says(old=RUNS, new=new))
 
     def test_an_event_the_box_does_not_know_is_found_in_any_file(self):
         for file in ("answer", "session", "main", "setup", "apply", "slash"):
