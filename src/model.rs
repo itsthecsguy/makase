@@ -435,6 +435,68 @@ mod tests {
         assert_ne!(state_path(&paths, &model, Memory::Q8), state_path(&paths, &model, Memory::F16));
     }
 
+    /// Runs the real model: `cargo test --features llama -- --ignored`.
+    #[test]
+    #[cfg(feature = "llama")]
+    #[ignore = "needs the model"]
+    fn a_new_font_costs_only_what_comes_after_it() {
+        let fonts = |count: usize| Lists {
+            themes: vec!["Nord".into(), "Tokyo Night".into()],
+            fonts: (0..count).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
+        };
+        // Each run is a process of its own as far as the model can tell.
+        let read = |paths: &Paths, lists: &Lists| {
+            let model = Model::open(Some(paths)).unwrap();
+            let timing = model.prime(lists).unwrap();
+            (timing.cached_tokens, timing.prompt_tokens, std::fs::read(model.state.as_ref().unwrap()).unwrap())
+        };
+        // The states are large, so none is left behind.
+        let read_whole = |lists: &Lists| {
+            let paths = temp_paths();
+            let all = read(&paths, lists);
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+            all
+        };
+        let file = |paths: &Paths| state_path(paths, &model_path().unwrap(), Memory::from_env());
+        let paths = temp_paths();
+        let before = fonts(60);
+        let (cached, tokens, saved) = read(&paths, &before);
+        assert_eq!(cached, 0);
+        assert!(tokens > 3 * 256, "{tokens}");
+
+        // Nothing is kept of a file that is cut short, is no state at all,
+        // or changed within the first batch.
+        let changed = |at: usize| {
+            let mut lists = before.clone();
+            lists.fonts.insert(at, "Another Mono".into());
+            lists
+        };
+        let whole = read_whole(&changed(55));
+        for bad in [&saved[..saved.len() / 2], b"not a state", b""] {
+            std::fs::write(file(&paths), bad).unwrap();
+            assert_eq!(read(&paths, &changed(55)), whole);
+        }
+        std::fs::write(file(&paths), &saved).unwrap();
+        assert_eq!(read(&paths, &changed(0)), read_whole(&changed(0)));
+
+        // The state comes out as a full read writes it, to the last byte.
+        // The last one is far shorter, and its context cannot hold the old
+        // state.
+        let mut gone = before.clone();
+        gone.fonts.remove(40);
+        let mut other_theme = before.clone();
+        other_theme.themes.push("White".into());
+        for (lists, kept) in [(changed(55), 768), (changed(30), 256), (gone, 512), (other_theme, 0), (fonts(90), 768), (fonts(20), 0)] {
+            std::fs::write(file(&paths), &saved).unwrap();
+            let (cached, tokens, state) = read(&paths, &lists);
+            let (_, full, fresh) = read_whole(&lists);
+            assert_eq!((cached, tokens), (kept, full));
+            assert!(state == fresh, "the state differs with {kept} tokens kept");
+            assert_eq!(read(&paths, &lists).0, full, "and the next request finds all of it");
+        }
+        std::fs::remove_dir_all(&paths.state_dir).unwrap();
+    }
+
     #[test]
     fn a_saved_state_is_only_kept_where_nobody_else_can_write() {
         use std::os::unix::fs::{symlink, PermissionsExt};

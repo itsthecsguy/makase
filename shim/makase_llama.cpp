@@ -590,23 +590,33 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         llama_memory_clear(memory, true);
     }
 
-    // A saved state counts only if it holds exactly this prefix.
+    // A saved state counts as far as it holds this prefix. When a font has come
+    // or gone, the whole batches before it are kept. The rest is then read in
+    // the same batches as in a full read, so the numbers are the same too.
     const bool keeps_file = state_path != nullptr && state_path[0] != '\0';
+    int32_t n_same = 0;
     if (!cached && keeps_file) {
-        std::vector<llama_token> saved(n_head + 1);
+        std::vector<llama_token> saved(llama_n_ctx(m->ctx));
         size_t n_saved = 0;
         if (FILE *probe = fopen(state_path, "rb")) {
             fclose(probe);
-            cached = llama_state_load_file(m->ctx, state_path, saved.data(), saved.size(), &n_saved) &&
-                     n_saved == (size_t) n_head && memcmp(saved.data(), head.data(), n_head * sizeof(llama_token)) == 0;
+            if (llama_state_load_file(m->ctx, state_path, saved.data(), saved.size(), &n_saved)) {
+                saved.resize(n_saved);
+                n_same = (int32_t) (std::mismatch(head.begin(), head.end(), saved.begin(), saved.end()).first - head.begin());
+                cached = saved == head;
+            }
             if (!cached) {
-                llama_memory_clear(memory, true);
+                n_same = m->trims ? n_same / BATCH * BATCH : 0;
+                if (n_same == 0 || !llama_memory_seq_rm(memory, 0, n_same, -1)) {
+                    n_same = 0;
+                    llama_memory_clear(memory, true);
+                }
             }
         }
     }
 
     if (!cached) {
-        if (process(m, head.data(), n_head, 0) != 0) {
+        if (process(m, head.data() + n_same, n_head - n_same, n_same) != 0) {
             llama_memory_clear(memory, true);
             fail(err, err_cap, "the model failed on the prompt");
             return -1;
@@ -633,7 +643,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     if (only_prefix) {
         if (timing != nullptr) {
             timing->prompt_tokens = n_head;
-            timing->cached_tokens = cached ? n_head : 0;
+            timing->cached_tokens = cached ? n_head : n_same;
             timing->output_tokens = 0;
             timing->ended = 0;
             timing->prompt_ms = (llama_time_us() - t_start) / 1000.0;
@@ -765,7 +775,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
 
     if (timing != nullptr) {
         timing->prompt_tokens = n_head + n_tail;
-        timing->cached_tokens = cached ? n_head : 0;
+        timing->cached_tokens = cached ? n_head : n_same;
         timing->output_tokens = n_out;
         timing->ended = ended ? 1 : 0;
         timing->prompt_ms = (t_prompt - t_start) / 1000.0;
