@@ -24,6 +24,9 @@ pub enum Switch {
 
 use Switch::*;
 
+/// Names for do not disturb itself, and not for the notifications.
+const QUIET: &[&str] = &["disturb", "dnd", "silencing"];
+
 /// How a switch is spoken of. Each pair is for on and for off.
 struct Words {
     /// The Omarchy command, which only knows how to flip it.
@@ -209,7 +212,17 @@ impl Switch {
         if about.is_empty() && said.len() == 1 {
             about.extend(&said);
         }
-        let mut ways = about.into_iter().filter_map(|part| self.way(without_when(part)).or_else(|| self.way(part)));
+        let way = |part: &Vec<String>| {
+            let order = without_when(part);
+            // In "when dnd is not needed turn it off" the name is in the words
+            // left out, and "off" on its own would be for the notifications.
+            let first = match self {
+                DoNotDisturb if !has(order, self.named()) => (has(order, &["it"]) && has(part, QUIET)).then(|| direction(order)).flatten(),
+                _ => self.way(order),
+            };
+            first.or_else(|| self.way(part))
+        };
+        let mut ways = about.into_iter().filter_map(way);
         let first = ways.next()?;
         // "off, then on again" says both.
         ways.all(|way| way == first).then_some(first)
@@ -232,7 +245,7 @@ impl Switch {
         }
         if self == DoNotDisturb {
             // The name has a "not" in it, which negates nothing.
-            let named = has(part, &["disturb", "dnd", "silencing"]);
+            let named = has(part, QUIET);
             let rest: Vec<String> = match part.iter().position(|word| word == "disturb") {
                 Some(at) if at >= 2 && part[at - 1] == "not" => [&part[..at - 2], &part[at..]].concat(),
                 // "Turn off don't disturb".
@@ -283,24 +296,64 @@ pub fn plain(part: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether a part starts with "don't disturb me" or "don't let anything
-/// disturb me". That asks for do not disturb, whatever is off or on in the
-/// words behind it.
+/// Whether a part starts with "don't disturb me" or "don't let people disturb
+/// me". That asks for do not disturb, whatever is off or on in the words that
+/// say when.
 fn wants_quiet(part: &[String]) -> bool {
+    // "Don't let dnd block people who disturb me" asks for the opposite.
+    const WHO: &[&str] = &[
+        "any",
+        "my",
+        "the",
+        "to",
+        "anything",
+        "anyone",
+        "anybody",
+        "people",
+        "notification",
+        "notifications",
+        "alert",
+        "alerts",
+        "popups",
+        "app",
+        "apps",
+        "messages",
+        "emails",
+        "calls",
+    ];
     let said: Vec<&str> = part.iter().map(String::as_str).skip_while(|word| ["please", "just", "ok", "hey"].contains(word)).collect();
     let starts = |said: &[&str]| match said {
-        // "Do not disturb me off" is the name of the switch.
-        ["don't" | "dont" | "never", "disturb", "me" | "us", rest @ ..] | ["do", "not", "disturb", "me" | "us", rest @ ..] => !matches!(rest, ["off" | "mode", ..]),
-        ["don't" | "dont" | "never", "disturb", rest @ ..] => matches!(rest, [] | ["please" | "on" | "at" | "for" | "until" | "when" | "while", ..]),
+        ["don't" | "dont" | "never", "disturb", "me" | "us", rest @ ..] | ["do", "not", "disturb", "me" | "us", rest @ ..] | ["don't" | "dont" | "never", "disturb", rest @ ..] => {
+            is_when(rest)
+        }
         ["don't" | "dont" | "never", "let" | "allow", rest @ ..] | ["i", "don't" | "dont", "want", rest @ ..] => {
             let at = rest.iter().position(|word| *word == "disturb").unwrap_or(0);
-            at > 0 && !["not", "don't", "dont"].contains(&rest[at - 1]) && matches!(rest[at + 1..], ["me" | "us", ..])
+            let known = rest[..at].iter().all(|word| WHO.contains(word)) && rest[..at].iter().any(|word| *word != "to");
+            known && matches!(&rest[at + 1..], ["me" | "us", rest @ ..] if is_when(rest))
         }
         _ => false,
     };
     // "When I'm working don't disturb me".
     let first = matches!(said[..], ["when" | "while" | "if", "i" | "i'm" | "im", ..]);
     starts(&said) || first && (2..said.len()).any(|at| said[at..].contains(&"me") && starts(&said[at..]))
+}
+
+/// Whether the words behind "do not disturb me" only say when or why. In
+/// "do not disturb me should be off" it is the name of the switch, and then
+/// they say which way that goes.
+fn is_when(rest: &[&str]) -> bool {
+    const FILLS: &[&str] = &["now", "again", "today", "tonight", "tomorrow", "please", "anymore"];
+    const WHEN: &[&str] = &[
+        "when", "whenever", "while", "until", "till", "unless", "if", "because", "for", "on", "at", "in", "during", "after", "before", "from",
+    ];
+    const ORDERS: &[&str] = &["turn", "turned", "switch", "switched", "shut", "disable", "stop", "longer"];
+    let after = rest.iter().position(|word| !FILLS.contains(word)).unwrap_or(rest.len());
+    let busy = matches!(rest[after..], ["i'm" | "im", "in" | "at" | "on" | "busy" | "working" | "asleep" | "sleeping", ..]);
+    let when = after == rest.len() || busy || WHEN.contains(&rest[after]);
+    // "Until I turn it off" is no order, and "at night turn it off" is one.
+    let someone = |at: usize| at > 0 && ["i", "i'll", "you", "we", "they", "it", "to", "can", "say"].contains(&rest[at - 1]);
+    let order = (0..rest.len()).any(|at| ORDERS.contains(&rest[at]) && !someone(at)) || rest.windows(2).any(|two| two == ["be", "off"]);
+    when && !order
 }
 
 /// A part of a request without the words that say when or why, if the only
@@ -514,6 +567,13 @@ mod tests {
                     "from now on when i'm working turn off notifications",
                     "only when i work turn off notifications",
                     "if i'm not in a game turn on dnd",
+                    "don't disturb me i'm in a meeting",
+                    "do not disturb me until i can turn it off",
+                    "don't let people disturb me tonight",
+                    // "It" is do not disturb, named in the words about when.
+                    "when dnd is not on keep it on",
+                    "if dnd is not on turn it on",
+                    "dnd is not working so turn it on again",
                 ],
                 &[
                     "turn off do not disturb",
@@ -534,14 +594,39 @@ mod tests {
                     "turn off do not disturb because i'm not busy",
                     "notifications don't disturb me so turn them on",
                     "make it so you don't automatically turn off notifications",
+                    "when dnd is not needed turn it off",
+                    "when dnd is no longer needed turn it off",
+                    "dnd is not needed so turn it off",
+                    "if dnd is not off turn it off",
+                    "turn it off because dnd is not needed",
+                    "i don't need dnd so turn it off",
+                    // Here it is the name of the switch.
+                    "do not disturb me should be off",
+                    "do not disturb me needs to be off",
+                    "do not disturb me can be turned off now",
+                    "do not disturb me switch off",
+                    "do not disturb me please turn it off",
+                    "do not disturb me at night should be off",
+                    "do not disturb me on weekends turn it off",
+                    // Someone may disturb.
+                    "i don't want dnd when my boss needs to disturb me",
+                    "don't let dnd block people who need to disturb me",
+                    "i don't want to miss notifications that should disturb me",
+                    "don't let dnd stay on when people disturb me",
+                    "turn it off when i'm not working",
                 ],
                 &[
                     "do not disturb",
                     "toggle do not disturb",
                     "dnd",
                     "do not disturb while i work",
+                    // No telling what "it" is, and the bar is something else.
+                    "when notifications are not needed turn it off",
+                    "turn it on so notifications are not heard",
+                    "turn on the bar when dnd is not on",
                     "the notifications disturb me",
                     "when i say so make sure don't disturb is off",
+                    "don't disturb me is on please turn it off",
                     // These say who may, and the plain switch does the rest.
                     "make sure nobody disturbs me",
                     "let notifications disturb me again",

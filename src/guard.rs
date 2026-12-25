@@ -243,10 +243,19 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
         }
     }
     // The menu can hide the percentage, and nothing else of the battery.
+    // Every word has to be known, because a mouse has a battery as well.
     let hides_percent = |part: &Words| {
-        let percent = text.contains('%') || part.iter().any(|word| word.starts_with("percent"));
-        let asked = percent && has(part, "battery") && !has(part, "icon but keep");
-        asked
+        const HIDES: &str = "hide remove take drop disable get turn";
+        const NOTS: &str = "don't dont not no never stop";
+        const OTHERS: &str =
+            "please can could you i do want to show display rid the my this laptop laptop's battery battery's percentage percent in from on off of out top bar topbar";
+        let percent = has(part, "percentage percent") || text.split(' ').any(|word| ["%", "battery%"].contains(&word));
+        let known = |word: &String| [HIDES, NOTS, OTHERS].iter().any(|list| one_of(word, list));
+        // "Don't show it" hides it, and "don't hide it" does not.
+        percent
+            && has(part, "battery")
+            && part.iter().all(known)
+            && has(part, HIDES) != has(part, NOTS)
             && actions
                 .iter()
                 .any(|action| runs(action, "menu summon appearance.top-bar.indicators.battery-percentage-off"))
@@ -523,7 +532,19 @@ mod tests {
         all(
             &percentage("off"),
             OFF_THE_BAR,
-            &["remove the volume percentage from the bar", "hide the battery icon but not the percentage in the bar"],
+            &[
+                "remove the volume percentage from the bar",
+                "hide the battery icon but not the percentage in the bar",
+                // The menu knows the battery of the computer and no other.
+                "hide the mouse battery percentage in the bar",
+                "hide the keyboard battery percentage in the bar",
+                "remove the battery percentage of my headphones from the bar",
+                "don't hide the battery percentage in the bar",
+                "don't remove the battery percentage from the bar",
+                "never remove the battery percentage from the bar",
+                "stop hiding the battery percentage and don't take the battery % off the bar",
+                "remove the battery from the bar at 20%",
+            ],
         );
     }
 

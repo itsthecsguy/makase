@@ -165,7 +165,10 @@ impl Request {
         let is_whole = |part: &str| is_whole(part) && !(waits && ["lock", "screen", "display", "monitor"].iter().any(|word| part.to_lowercase().contains(word)));
         // "Raise the volume and set brightness to 30" gives it for the last one.
         let steps = |part: &str| starts(part, &["raise", "lower", "increase", "decrease", "reduce"]);
-        let own = starts(last, &["set", "turn", "put", "change", "make"]) && others.iter().all(|part| is_whole(part) || steps(part));
+        // "Reduce the brightness, put it to 20%" gives it for the first.
+        let own = starts(last, &["set", "turn", "put", "change", "make"])
+            && !switch::has(&switch::plain(last), &["it", "them"])
+            && others.iter().all(|part| is_whole(part) || steps(part));
         let whole = |part: &str| is_whole(part) || own && steps(part);
         if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
             for part in others.iter_mut().filter(|part| !whole(part)) {
@@ -351,41 +354,71 @@ impl Request {
     }
 
     /// The addresses the request asks a key to open, each with the place of that
-    /// key in `actions`. "Super+n opens http://example.org" asks for it, and
-    /// "opens Firefox, I found it on http://example.org" does not.
-    fn opened(&self, actions: &[Action]) -> Vec<(usize, &str)> {
+    /// key in `actions`. The key and the address have to be in the same part,
+    /// and every word in front of the address has to be known. "Super+n opens
+    /// files, I open https://example.org by hand" does not ask for it.
+    fn opened(&self, actions: &[Action]) -> Vec<(usize, String)> {
         const OPENS: &[&str] = &["open", "opens", "run", "runs", "start", "starts", "launch", "launches"];
         const BETWEEN: &[&str] = &["my", "the", "this", "a", "page", "site", "website", "address", "url", "link"];
+        const ASKS: &[&str] = &[
+            "bind",
+            "map",
+            "assign",
+            "set",
+            "change",
+            "make",
+            "let",
+            "have",
+            "use",
+            "add",
+            "key",
+            "shortcut",
+            "keybinding",
+            "to",
+            "i",
+            "i'd",
+            "want",
+            "like",
+            "can",
+            "could",
+            "you",
+            "should",
+            "will",
+            "please",
+            "just",
+            "always",
+            "now",
+            "when",
+            "press",
+            "pressing",
+            "with",
+        ];
+        const MODS: &[&str] = &["super", "shift", "ctrl", "alt"];
+        const TURNS: &[&str] = &["but", "instead", "not", "no", "never", "don't", "dont", "without"];
         let words: Vec<&str> = self.text.split(' ').collect();
-        let keys: Vec<(usize, &str)> = actions
-            .iter()
-            .enumerate()
-            .filter_map(|(at, action)| match action {
-                Action::Bind { keys, .. } => Some((at, keys.as_str())),
-                _ => None,
-            })
-            .collect();
-        let mut found = Vec::new();
-        for (start, end) in spans(&self.text) {
-            let part = &words[start..end];
-            let chord = part.iter().filter(|word| word.contains('+')).find_map(|word| bind::normalize_keys(word).ok());
-            let to = chord.is_some() || part.iter().any(|word| ["bind", "map", "key", "super", "ctrl", "alt"].contains(word));
-            let key = match (&chord, &keys[..]) {
-                (Some(chord), _) => keys.iter().find(|(_, keys)| keys == chord),
-                (None, [only]) => Some(only),
-                _ => None,
-            };
-            let Some((key, _)) = key else { continue };
-            let asked = |at: &usize| {
-                part[..*at]
-                    .iter()
-                    .rev()
-                    .find(|word| !BETWEEN.contains(word))
-                    .is_some_and(|word| OPENS.contains(word) || to && *word == "to")
-            };
-            found.extend((0..part.len()).filter(asked).map(|at| (*key, part[at])));
-        }
-        found
+        let in_part = |(start, end): (usize, usize)| {
+            let part: Vec<String> = words[start..end]
+                .iter()
+                .map(|word| close_edge(open_edge(word)).to_string())
+                .filter(|word| !word.is_empty())
+                .collect();
+            // "super+k", or "super k" in words of their own.
+            let first = part.iter().position(|word| word.contains('+') || MODS.contains(&word.as_str()))?;
+            let mods = part[first..].iter().take_while(|word| MODS.contains(&word.as_str())).count();
+            let end = first + if mods > 0 { mods + 1 } else { 1 };
+            let chord = bind::normalize_keys(&part.get(first..end)?.join("+")).ok()?;
+            let rest = [&part[..first], &part[end..]].concat();
+            let bound = |action: &Action| matches!(action, Action::Bind { keys, .. } if *keys == chord);
+            let key = actions.iter().position(bound)?;
+            let at = rest.iter().position(|word| is_plain_http(word) || address(word).is_some())?;
+            let (before, after) = (&rest[..at], &rest[at + 1..]);
+            let known = before.iter().all(|word| [OPENS, BETWEEN, ASKS].iter().any(|list| list.contains(&word.as_str())));
+            let lead = before.iter().rev().find(|word| !BETWEEN.contains(&word.as_str()))?;
+            let asked = known && (OPENS.contains(&lead.as_str()) || lead == "to" || lead == "bind");
+            let more = after.iter().any(|word| OPENS.contains(&word.as_str()) || TURNS.contains(&word.as_str()));
+            (asked && !more).then(|| (key, rest[at].clone()))
+        };
+        spans(&self.text).into_iter().filter_map(in_part).collect()
     }
 
     /// The model cannot write `http://` or `https://192.168.1.1`, and picked
@@ -393,13 +426,13 @@ impl Request {
     fn settle_address(&self, mut actions: Vec<Action>) -> Result<Vec<Action>, String> {
         for (at, word) in self.opened(&actions) {
             let Action::Bind { label, target, .. } = &mut actions[at] else { continue };
-            if is_plain_http(word) {
+            if is_plain_http(&word) {
                 return Err("a key can only open a web address that starts with https://".into());
             }
-            let Some(link) = address(word).map(BindTarget::Webapp) else { continue };
+            let Some(link) = address(&word).map(BindTarget::Webapp) else { continue };
             // The label of `https://192.168.1.1` comes back as "1".
             if *target != link || label.parse::<u8>().is_ok() {
-                *label = host_name(word);
+                *label = host_name(&word);
                 *target = link;
             }
         }
@@ -580,28 +613,17 @@ fn starts(part: &str, list: &[&str]) -> bool {
 /// volume`, `make the border red`, `floating layout`. Any other part gets the
 /// value, also one with a name for a setting that is not known here.
 fn is_whole(part: &str) -> bool {
-    const DOES: &[&str] = &["hide", "remove", "mute", "unmute", "restart", "toggle", "disable", "no", "never", "don't", "dont"];
-    const STATES: &[&str] = &[
-        "on",
-        "off",
-        "layout",
-        "theme",
-        "browser",
-        "opaque",
-        "transparent",
-        "top",
-        "bottom",
-        "left",
-        "right",
-        "disturb",
-    ];
+    const DOES: &[&str] = &["hide", "remove", "mute", "unmute", "restart", "toggle", "disable", "no", "don't", "dont"];
+    const STATES: &[&str] = &["on", "off", "layout", "theme", "browser", "opaque", "transparent", "disturb"];
     let part = part.trim_start_matches("no i ");
     let words = switch::plain(part);
     let last = words.last().map_or("", String::as_str);
     // "Lock and screensaver to 10 minutes" gives a time for both.
     let locks = starts(part, &["lock"]) && last == "screen";
     let picks = starts(part, &["use"]) && ["bar", "dock"].contains(&last);
-    starts(part, DOES) && last != "delay" || locks || picks || STATES.contains(&last) || settings::resolve_color(last).is_some()
+    // "Border on the right" says which border, and still needs a width.
+    let sides = ["top", "bottom", "left", "right"].contains(&last) && switch::has(&words, &["bar", "dock"]);
+    starts(part, DOES) && last != "delay" || locks || picks || sides || STATES.contains(&last) || settings::resolve_color(last).is_some()
 }
 
 /// The address a key can open for a typed one. One that starts with
@@ -1739,7 +1761,9 @@ mod tests {
             ("super+k opens https://nas.local:8443/files", "Nas", "https://nas.local:8443/files"),
             ("super+k opens https://192.168.1.1", "192.168.1.1", "https://192.168.1.1"),
             ("super+k opens https://nas/files", "Nas", "https://nas/files"),
-            ("when i press super+k, open the page http://example.org", "Example", "https://example.org"),
+            ("when i press super+k open the page http://example.org", "Example", "https://example.org"),
+            ("open http://example.org when i press super+k", "Example", "https://example.org"),
+            ("i want super k to open http://example.org", "Example", "https://example.org"),
             ("bind super+k to my page http://example.org", "Example", "https://example.org"),
         ] {
             let wanted = bound(label, BindTarget::Webapp(link.into()));
@@ -1782,6 +1806,23 @@ mod tests {
             "super+k opens the file manager and tell me about http://example.org",
             "super+k opens the file manager, my server is nas.local:8080",
             "super+k opens the file manager with http://nas.local",
+            "super+k opens files, never open https://example.org",
+            "super+k opens files, i open https://example.org by hand",
+            "super+k opens files i open https://example.org by hand",
+            "super+k opens files i go to https://example.org by hand",
+            "super+k opens files now, not open https://example.org",
+            "super+k opens files now not open https://example.org",
+            "super+k should open the file manager and not open http://example.org",
+            "super+k opens the terminal, my cron job starts https://example.org",
+            "super+k opens the file manager, it used to open http://example.org",
+            "super+k opens the terminal, i run http://localhost:3000 in it",
+            "super+k opens the terminal to run localhost:3000",
+            "super+k should no longer open http://example.org",
+            "super+k used to open https://example.org",
+            "never let super+k open http://example.org",
+            "super+k opens http://example.org but i want the file manager",
+            "open https://example.org by hand super+k opens files",
+            "super+k to files, super e opens http://example.org",
         ] {
             assert_eq!(read(typed).settle(vec![files.clone()], &[]).unwrap(), std::slice::from_ref(&files), "{typed}");
         }
@@ -1920,6 +1961,13 @@ mod tests {
             ("hide delay and show delay to 200", &["hide delay 200", "show delay to 200"]),
             ("display brightness and volume to 40%", &["display brightness 40%", "volume to 40%"]),
             ("margins on all windows and rounding to 8", &["margins on all windows 8", "rounding to 8"]),
+            ("set the border on the right and rounding to 5", &["set the border on the right 5", "rounding to 5"]),
+            ("gaps at the bottom and border to 5", &["gaps at the bottom 5", "border to 5"]),
+            ("bar at the bottom and gaps to 5", &["bar at the bottom", "gaps to 5"]),
+            // The model makes "never mute" on its own something else.
+            ("never mute and volume to 30", &["never mute 30", "volume to 30"]),
+            // "It" is what the first part names.
+            ("reduce the brightness, put it to 20%", &["reduce the brightness 20%", "put it to 20%"]),
             ("floating layout, blur on and gaps to 12", &["floating layout", "blur on", "gaps to 12"]),
             ("bring volume and brightness to 50%", &["bring volume 50%", "brightness to 50%"]),
             ("no i want volume and brightness to 40%", &["no i want volume 40%", "brightness to 40%"]),
