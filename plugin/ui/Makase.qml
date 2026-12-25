@@ -483,8 +483,7 @@ Item {
   function afterExit() {
     if (!root.opened) return
     if (root.queued) {
-      const [args, busyText, say, doubt] = root.queued
-      if (args[0] !== "undo" || !root.heldFromUndo()) root.run(args, busyText, say, doubt)
+      if (root.queued[0][0] !== "undo" || !root.heldFromUndo()) root.run(...root.queued)
       return
     }
     if (!root.ours) {
