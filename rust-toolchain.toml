@@ -1,0 +1,4 @@
+# The version CI runs, RUST_VERSION in .github/workflows. An older clippy lets
+# through what fails there.
+[toolchain]
+channel = "1.100.0"
