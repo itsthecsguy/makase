@@ -17,6 +17,7 @@ use crate::hints::{capital, close_edge, open_edge, site, Hints};
 use crate::plan::{changes, is_half, MOST};
 use crate::policy::{self, Arg};
 use crate::settings::{self, Kind};
+use crate::switch;
 use crate::wire::is_talk;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -141,15 +142,24 @@ impl Request {
         };
         let mut parts: Vec<String> = pieces.into_iter().map(said).collect();
         // "inner and outer gaps 12" is one thing in two pieces.
-        const GAP: &[&str] = &["inner", "outer", "gap", "both", "inside", "outside", "between", "edge"];
-        let gaps: Vec<&String> = parts.iter().filter(|part| GAP.iter().any(|word| part.to_lowercase().contains(word))).collect();
+        const GAP: &[&str] = &["inner", "outer", "gap", "gaps", "both", "inside", "outside", "between"];
+        let gap = |part: &&String| {
+            let part = switch::plain(part);
+            // Edge is a browser as well.
+            let edge = part
+                .windows(2)
+                .any(|pair| ["the", "screen"].contains(&pair[0].as_str()) && ["edge", "edges"].contains(&pair[1].as_str()));
+            switch::has(&part, GAP) || edge && !switch::has(&part, &["browser"])
+        };
+        let gaps: Vec<&String> = parts.iter().filter(gap).collect();
         if gaps.len() > 1 && !gaps.iter().all(|part| digit(part)) {
             return Vec::new();
         }
         // "gaps, border and rounding to 8" gives the value once, at the end.
         let (last, others) = parts.split_last_mut().expect("there are two at least");
         let value = last.rsplit_once(" to ").map(|(_, value)| value.to_string()).filter(|value| digit(value));
-        if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
+        // "Restart audio and set volume to 30" gives it for the last one only.
+        if let Some(value) = value.filter(|_| others.iter().all(|part| is_a_level(part))) {
             for part in others {
                 *part = format!("{part} {value}");
             }
@@ -238,7 +248,7 @@ impl Request {
             return false;
         }
         let there: Vec<f64> = actions.iter().flat_map(numbers_of).collect();
-        let bare = |word: &str| -> Option<f64> { close_edge(word).trim_end_matches("px").trim_end_matches('%').parse().ok() };
+        let bare = |word: &str| -> Option<f64> { close_edge(word).trim_end_matches("px").trim_end_matches('%').parse().ok().filter(|n: &f64| n.is_finite()) };
         let said: Vec<f64> = self.text.split(' ').filter_map(bare).collect();
         said.len() > 1 && said.iter().any(|n| !there.iter().any(|m| (m - n).abs() < 0.001 || (m * 100.0 - n).abs() < 0.1))
     }
@@ -495,6 +505,70 @@ pub fn not_understood(part: &str) -> Action {
     Action::Handoff {
         reason: format!("Makase did not understand \"{part}\", so nothing was planned."),
     }
+}
+
+/// Whether a part of a request names something that has a number, and no more:
+/// `the gaps`, `set borders`.
+fn is_a_level(part: &str) -> bool {
+    const LEVELS: &[&str] = &[
+        "gap",
+        "gaps",
+        "border",
+        "borders",
+        "rounding",
+        "radius",
+        "corners",
+        "volume",
+        "brightness",
+        "opacity",
+        "size",
+        "sizes",
+        "width",
+        "speed",
+        "sensitivity",
+        "rate",
+        "delay",
+        "scale",
+        "scaling",
+        "zoom",
+        "strength",
+        "range",
+        "passes",
+    ];
+    const SMALL: &[&str] = &[
+        "the",
+        "my",
+        "a",
+        "all",
+        "both",
+        "inner",
+        "outer",
+        "window",
+        "windows",
+        "corner",
+        "screen",
+        "keyboard",
+        "display",
+        "monitor",
+        "text",
+        "font",
+        "mouse",
+        "pointer",
+        "cursor",
+        "scroll",
+        "scrolling",
+        "repeat",
+        "blur",
+        "shadow",
+        "active",
+        "inactive",
+        "set",
+        "change",
+        "make",
+        "put",
+    ];
+    let part = switch::plain(part);
+    switch::has(&part, LEVELS) && part.iter().all(|word| LEVELS.contains(&word.as_str()) || SMALL.contains(&word.as_str()))
 }
 
 fn is_path(word: &str) -> bool {
@@ -1670,6 +1744,33 @@ mod tests {
             ("turn off blur, shadows and animations", &["turn off blur", "turn off shadows", "turn off animations"]),
             ("turn off the bar and lock the screen", &["turn off the bar", "lock the screen"]),
             ("no gaps and no border", &["no gaps", "no border"]),
+            ("gaps, border and rounding to 8", &["gaps 8", "border 8", "rounding to 8"]),
+            ("set the gaps, borders and corner radius to 8", &["set the gaps 8", "borders 8", "corner radius to 8"]),
+            ("volume and brightness to 40%", &["volume 40%", "brightness to 40%"]),
+            // A part that says what to do needs no value of another.
+            (
+                "restart audio, restart bluetooth, lock the screen and set volume to 30",
+                &["restart audio", "restart bluetooth", "lock the screen", "set volume to 30"],
+            ),
+            (
+                "make the bar opaque, blur off, animations off and set the volume to 25%",
+                &["make the bar opaque", "blur off", "animations off", "set the volume to 25%"],
+            ),
+            (
+                "use the glassy bar, floating layout, mute and set gaps to 12",
+                &["use the glassy bar", "floating layout", "mute", "set gaps to 12"],
+            ),
+            ("lock the screen and volume to 30", &["lock the screen", "volume to 30"]),
+            // Edge is a browser too.
+            (
+                "make edge the default browser, set gaps to 10, restart audio and lock the screen",
+                &["make edge the default browser", "set gaps to 10", "restart audio", "lock the screen"],
+            ),
+            ("use edge as my browser and gaps 10", &["use edge as my browser", "gaps 10"]),
+            ("make the edge browser the default and gaps 10", &["make the edge browser the default", "gaps 10"]),
+            ("gaps between windows and at the edge 12", &[]),
+            ("inner and edge gaps 12", &[]),
+            ("inside and outside gaps 12", &[]),
             ("inner and outer gaps 12", &[]),
             ("swap ctrl and alt", &[]),
             ("bar at the bottom", &[]),
@@ -1685,6 +1786,12 @@ mod tests {
         assert!(read("inner gaps 4 outer gaps 12").lost_a_number(&[set("general.gaps_in", "4")]));
         assert!(!read("inner gaps 4 outer gaps 12").lost_a_number(&[set("general.gaps_in", "4"), set("general.gaps_out", "12")]));
         assert!(!read("opacity 80 and volume 40").lost_a_number(&[set("decoration.active_opacity", "0.8"), set("audio.volume", "40%")]));
+        // These are words, and Rust reads them as numbers.
+        for word in ["infinity", "inf", "nan", "NaN"] {
+            let both = [cmd(&["theme", "bg", "set", word]), set("audio.volume", "40%")];
+            assert!(!read(&format!("wallpaper {word} and volume 40")).lost_a_number(&both), "{word}");
+            assert!(read(&format!("wallpaper {word}, gaps 4 and volume 40")).lost_a_number(&both), "{word}");
+        }
         assert!(!read("super+1 opens firefox").lost_a_number(&[Action::Unbind { keys: "SUPER + 1".into() }]));
     }
 
