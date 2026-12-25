@@ -9,43 +9,43 @@
 use crate::action::Action;
 use crate::catalog::Catalog;
 use crate::request::parts;
-use crate::switch::{has, plain, turned, what_to_do, Switch, NOT};
+use crate::switch::{has, names, plain, turned, what_to_do, Switch, NOT};
 use crate::system::words;
 
-/// How the request wants the dock, in the words of Omarchy 4.6. `hides` is
-/// what the model made of it.
-fn dock(text: &str, hides: bool) -> &'static str {
-    let said = parts(text);
-    let about: Vec<Vec<String>> = said.iter().map(|part| plain(part)).filter(|part| has(part, &["dock"])).collect();
-    // "Dock on the left, and hide the dock" says where it goes first.
-    let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
-    let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
-    let part = what_to_do(part);
+/// How words of a request want the dock, in the words of Omarchy 4.6. `None`
+/// when they do not say.
+fn dock_way(part: &[String]) -> Option<&'static str> {
     let hiding = part
         .iter()
         .any(|word| word.starts_with("hid") || word.starts_with("autohid") || word.starts_with("auto-hid"));
     if hiding {
-        return if has(&part, NOT) || turned(&part, "off") || has(&part, &["off"]) {
-            "always"
-        } else {
-            "hidden"
-        };
+        let stays = has(part, NOT) || turned(part, "off") || has(part, &["off"]);
+        return Some(if stays { "always" } else { "hidden" });
     }
     // "Dock on", and not "the dock on this monitor".
     let ends_on = part
         .iter()
         .rfind(|word| !["please", "now", "again"].contains(&word.as_str()))
         .is_some_and(|word| word == "on");
-    if has(&part, NOT) || turned(&part, "off") || has(&part, &["off", "remove", "kill", "close", "rid"]) {
-        "off"
-    } else if turned(&part, "on") || has(&part, &["enable"]) || ends_on {
+    if has(part, NOT) || turned(part, "off") || has(part, &["off", "remove", "kill", "close", "rid"]) {
+        Some("off")
+    } else if turned(part, "on") || has(part, &["enable"]) || ends_on {
         // How Omarchy ships it.
-        "first-app"
-    } else if hides {
-        "hidden"
+        Some("first-app")
     } else {
-        "always"
+        None
     }
+}
+
+/// How the request wants the dock. `hides` is what the model made of it.
+fn dock(text: &str, hides: bool) -> &'static str {
+    let said = parts(text);
+    let about: Vec<Vec<String>> = said.iter().map(|part| plain(part)).filter(|part| has(part, &["dock"])).collect();
+    // "Dock on the left, and hide the dock" says where it goes first.
+    let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
+    let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
+    let says = |words: &[String]| names(words, &["dock"]) && (dock_way(words).is_some() || has(words, &["show", "keep"]));
+    dock_way(&what_to_do(part, &says)).unwrap_or(if hides { "hidden" } else { "always" })
 }
 
 /// `actions` for this desktop. An error is a sentence for the user.
@@ -122,6 +122,10 @@ mod tests {
             ("hide the dock unless i don't have a window open", "on", "hidden", "on"),
             ("don't hide the dock when a window is open", "off", "always", "off"),
             ("turn off the dock while i'm in a game", "off", "off", ""),
+            ("when i'm not using it hide the dock", "on", "hidden", "on"),
+            ("from now on when a window is open hide the dock", "on", "hidden", "on"),
+            ("i don't like it when the dock hides", "off", "always", "off"),
+            ("would be great if you could hide the dock", "on", "hidden", "on"),
             // "On" says where, and nothing is turned on.
             ("keep the dock on screen", "off", "always", "off"),
             ("always show the dock on every monitor", "off", "always", "off"),
@@ -174,6 +178,10 @@ mod tests {
             ("mute the mic and unmute the speakers", &speakers, "audio output muted off"),
             ("mute and then unmute", &speakers, "audio output volume mute-toggle"),
             ("mute the mic when i'm not talking", &mic, "audio input muted on"),
+            ("from now on when i'm not talking mute the mic", &mic, "audio input muted on"),
+            ("only when i talk unmute the mic", &mic, "audio input muted off"),
+            ("always when it's late mute the sound", &speakers, "audio output muted on"),
+            ("i don't like it when the sound is muted", &speakers, "audio output volume mute-toggle"),
         ] {
             assert_eq!(fit(typed, vec![action.clone()], &omarchy("4.6")).unwrap(), [cmd(wanted)], "{typed}");
         }
