@@ -2,6 +2,8 @@
 """Runs a release binary with the real model over every test set in train/.
 
     tools/model-check.py <binary> [--quick]
+    tools/model-check.py --model            fetches the model and prints its path
+    tools/model-check.py --parts full|quick <arch>   the checks CI runs, as JSON
 
 Fetches the model the source names into dist/model, checks its SHA-256, and
 fails when the binary gets more requests wrong than LIMITS allows. `--quick`
@@ -16,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -27,7 +30,8 @@ root = Path(__file__).resolve().parent.parent
 # still expect the refusal of 0.4. Since 0.5.0 they get a plan and count as wrong.
 LIMITS = {
     "hand-written": (["testset.jsonl", "testset2.jsonl", "testset3.jsonl", "testset4.jsonl", "testset5.jsonl"], 15),
-    "app names": (["names-a.jsonl", "names-b.jsonl", "names-c.jsonl", "names-d.jsonl"], 2),
+    "app names, a to c": (["names-a.jsonl", "names-b.jsonl", "names-c.jsonl"], 1),
+    "app names, d": (["names-d.jsonl"], 1),
     "reminders": (["reminders.jsonl"], 1),
     # Hand-written requests with one letter missing, too many or wrong. 0.4.2
     # got 71 of them wrong.
@@ -35,6 +39,14 @@ LIMITS = {
 }
 # The x86-64 build of 0.3.1 got 5 of these wrong.
 QUICK = {"the first hand-written set": (["testset.jsonl"], 6)}
+# CI runs each part on a machine of its own. "half typed" is made up by
+# tools/guess-check.py, which refuses to start when a group is in no part.
+PARTS = {
+    "hand": ["hand-written"],
+    "names": ["app names, a to c", "reminders"],
+    "more-names": ["app names, d"],
+    "slips": ["typing slips", "half typed"],
+}
 
 
 def sha256(path):
@@ -55,14 +67,28 @@ def model(keep):
         if other != path:
             other.unlink()
     if not path.is_file() or sha256(path) != want:
-        print(f"Fetching {url}", flush=True)
-        urllib.request.urlretrieve(url, path)
+        print(f"Fetching {url}", file=sys.stderr, flush=True)
+        for wait in (5, 20, None):
+            try:
+                urllib.request.urlretrieve(url, path)
+                break
+            except OSError as problem:
+                if wait is None:
+                    raise
+                print(f"{problem}. Again in {wait} s", file=sys.stderr, flush=True)
+                time.sleep(wait)
         if sha256(path) != want:
             sys.exit(f"{path} does not have the SHA-256 the source names")
     return path
 
 
 def main():
+    if sys.argv[1:] == ["--model"]:
+        return print(model(root / "dist/model"))
+    if sys.argv[1:2] == ["--parts"]:
+        which, arch = sys.argv[2:]
+        parts = {"full": [*PARTS], "quick": ["quick"]}[which]
+        return print(json.dumps(parts + ["armv8"] * (arch == "aarch64")))
     binary = Path(sys.argv[1]).resolve()
     env = dict(os.environ, MAKASE_MODEL=str(model(root / "dist/model")))
     failed = False

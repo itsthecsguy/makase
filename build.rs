@@ -13,6 +13,7 @@ fn main() {
 
 #[cfg(feature = "llama")]
 mod llama {
+    use std::hash::{DefaultHasher, Hash, Hasher};
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -34,6 +35,14 @@ mod llama {
             "no llama.cpp at {}. Set MAKASE_LLAMA_SRC to a checkout",
             src.display()
         );
+        // What the build reads of it, so another checkout at the same path is
+        // built too. Not the whole folder: git writes to its own files there.
+        for part in ["CMakeLists.txt", "cmake", "ggml", "include", "src"] {
+            // cargo takes a path that is missing for one that changed.
+            if src.join(part).exists() {
+                println!("cargo:rerun-if-changed={}", src.join(part).display());
+            }
+        }
 
         let build = match std::env::var_os("MAKASE_LLAMA_BUILD") {
             Some(dir) => PathBuf::from(dir),
@@ -87,7 +96,11 @@ mod llama {
     /// with NEON, which every 64-bit ARM CPU has. `MAKASE_CPU=native` builds
     /// for the CPU of the build machine instead.
     fn cmake(src: &Path) -> PathBuf {
-        let build = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("llama");
+        // cmake refuses a build directory made from another source path, so
+        // each path gets its own.
+        let mut path = DefaultHasher::new();
+        src.hash(&mut path);
+        let build = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(format!("llama-{:016x}", path.finish()));
         let mut configure = Command::new("cmake");
         configure.arg("-S").arg(src).arg("-B").arg(&build).args([
             "-DCMAKE_BUILD_TYPE=Release",

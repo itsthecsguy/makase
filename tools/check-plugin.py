@@ -65,8 +65,7 @@ for key in sorted(used - set(strings)):
 for key in sorted(set(strings) - used):
     problems.append(f"i18n/en.json: `{key}` is never used")
 
-setup = (root / "src/setup.rs").read_text()
-emitters = setup + "".join((root / "src" / name).read_text() for name in ["main.rs", "session.rs", "talk.rs"])
+emitters = "".join(file.read_text() for file in sorted((root / "src").glob("*.rs")))
 for event in re.findall(r'"event": "([a-z]+)"', emitters):
     if event in {"cli", "key", "removed"}:
         continue  # The text box has nothing to show for these.
@@ -143,8 +142,50 @@ for needed, why in [
 ]:
     if needed not in qml:
         problems.append(f"Makase.qml: {why}")
-if re.search(r'\[root\.binary[^\]]*\b(text|say|pending)\b', qml):
-    problems.append("Makase.qml: a request must go to standard input, never into a command line")
+
+# Every way the box may write a command line, and every use of the names whose
+# value ends up in one. A new one is added here by hand, once it is clear that
+# no request can be in it.
+COMMAND_LINES = [
+    "function run(args,",
+    'root.changing = args[0] === "apply" || args[0] === "undo"',
+    'if (args[0] === "apply") root.lastApplied = args[1]',
+    'if (args[0] === "undo" &&',
+    "proc.command = [root.binary].concat(args)",
+    'root.run(["ask"],',
+    'root.run(["undo"],',
+    'root.run(["apply", root.planId],',
+    'root.planId = ""',
+    'root.planId = String(event.id || "")',
+    "function openRow(row) {",
+    'root.run(["open", String(row.open)],',
+    "root.openRow(root.found[root.chosen])",
+    "root.openRow(row.modelData)",
+    # What `run` was given while a change was still running, the request included.
+    "property var queued: null",
+    "root.queued = null",
+    "root.queued = [args, busyText, say, doubt]",
+    "root.queued === null",
+    "if (root.queued) {",
+    'if (root.queued[0][0] !== "undo" ||',
+    "root.run(...root.queued)",
+    'proc.command = [root.binary, "setup", "--model-only", "--json"]',
+    'command: [root.binary, "session"]',
+    'command: [root.binary, "setup", "--auto", "--json"]',
+]
+# Unless the listed text ends inside a statement, a name or a closing brace must
+# follow, so that no `.concat(text)` can.
+allowed = "(?:" + "|".join(map(re.escape, COMMAND_LINES)) + r")(?:(?<=[,{&|])|(?=\s*[\w}]))"
+guarded = r"\b(?:run|command|exec|execDetached|openUrlExternally|root\.binary|args|arguments|queued|openRow)\b|\bplanId\s*\+?=(?!=)|\bproc\s*\["
+quoted = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
+for file in sorted(plugin.glob("ui/*.qml")):
+    code = re.sub(r"^\s*//[^\n\u2028\u2029]*", "", file.read_text(), flags=re.M)
+    for line in code.split("\n"):
+        # In these a line that starts with // can be code, and it was dropped above.
+        if re.search(r"/\*|`|[\u2028\u2029]", line) or re.search("[\"']", re.sub(quoted, "", line)):
+            problems.append(f"{file.name}: no block comment, template string or string over two lines, they can hide a command line from this check: {line.strip()}")
+    for line in re.findall(rf".*(?:{guarded}).*", re.sub(allowed, "", code)):
+        problems.append(f"{file.name}: a request must go to standard input, never into a command line. COMMAND_LINES in tools/check-plugin.py does not list this one: {line.strip()}")
 
 # The preview asks for a plan while the request is being typed. It may only
 # plan: apply and undo start from Enter, in `submit`, and nowhere else.

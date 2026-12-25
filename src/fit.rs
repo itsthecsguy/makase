@@ -9,8 +9,28 @@
 use crate::action::Action;
 use crate::catalog::Catalog;
 use crate::request::parts;
-use crate::switch::{has, plain, turned, Switch, NOT};
+use crate::switch::{has, plain, turned, without_when, Switch, NOT};
 use crate::system::words;
+
+/// Whether a request wants the dock in view, as in "keep the dock on screen".
+/// The "on" says where, and nothing is turned on. Every word has to be known,
+/// because "only on startup" and "until a window opens" ask for something else.
+fn on_screen(part: &[String]) -> bool {
+    const SCREENS: &[&str] = &["screen", "screens", "monitor", "monitors", "display", "displays"];
+    const WHOSE: &[&str] = &["the", "my", "this", "every", "all", "both", "each", "of"];
+    const OTHERS: &[&str] = &[
+        "please", "can", "could", "you", "i", "want", "to", "keep", "show", "always", "dock", "on", "at", "times", "time", "even", "when", "while", "if", "a", "an", "any",
+        "window", "windows", "app", "apps", "is", "are", "open",
+    ];
+    let known = |word: &String| [SCREENS, WHOSE, OTHERS].iter().any(|list| list.contains(&word.as_str()));
+    let places = |at: usize| {
+        part[at + 1..]
+            .iter()
+            .find(|word| !WHOSE.contains(&word.as_str()))
+            .is_some_and(|word| SCREENS.contains(&word.as_str()))
+    };
+    has(part, &["keep", "show", "always"]) && part.iter().all(known) && (0..part.len()).any(|at| part[at] == "on" && places(at))
+}
 
 /// How the request wants the dock, in the words of Omarchy 4.6. `hides` is
 /// what the model made of it.
@@ -20,6 +40,10 @@ fn dock(text: &str, hides: bool) -> &'static str {
     // "Dock on the left, and hide the dock" says where it goes first.
     let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
     let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
+    let order = without_when(&part);
+    // "Show the dock when no window is open" does not ask for it all the time.
+    let waits = has(order, &["show", "keep"]) && !has(order, &["hidden"]) && has(&part, &["window", "windows", "app", "apps"]);
+    let part = if waits { part } else { order.to_vec() };
     let hiding = part
         .iter()
         .any(|word| word.starts_with("hid") || word.starts_with("autohid") || word.starts_with("auto-hid"));
@@ -32,6 +56,8 @@ fn dock(text: &str, hides: bool) -> &'static str {
     }
     if has(&part, NOT) || turned(&part, "off") || has(&part, &["off", "remove", "kill", "close", "rid"]) {
         "off"
+    } else if on_screen(&part) {
+        "always"
     } else if turned(&part, "on") || has(&part, &["enable", "on"]) {
         // How Omarchy ships it.
         "first-app"
@@ -109,6 +135,61 @@ mod tests {
             ("turn off the dock", "off", "off", ""),
             ("disable the dock", "off", "off", ""),
             ("get rid of the dock", "on", "off", ""),
+            // The "not" is about when, and the hiding stays.
+            ("hide the dock when not in use", "on", "hidden", "on"),
+            ("auto hide the dock if no window is open", "on", "hidden", "on"),
+            ("hide the dock unless i don't have a window open", "on", "hidden", "on"),
+            ("don't hide the dock when a window is open", "off", "always", "off"),
+            ("turn off the dock while i'm in a game", "off", "off", ""),
+            ("set the dock to auto hide when it's not in use", "on", "hidden", "on"),
+            ("make the dock hide when i'm not using it", "on", "hidden", "on"),
+            ("when i'm not using it hide the dock", "on", "hidden", "on"),
+            ("from now on when a window is open hide the dock", "on", "hidden", "on"),
+            ("i don't like it when the dock hides", "off", "always", "off"),
+            // And here it is about the hiding, a few words away from it.
+            ("if possible don't ever hide the dock", "off", "always", "off"),
+            ("if possible do not automatically hide the dock", "off", "always", "off"),
+            ("when i'm working i don't want to hide the dock", "off", "always", "off"),
+            ("when i'm not working i don't want you to hide the dock", "off", "always", "off"),
+            ("when the dock is not in use hide it", "on", "hidden", "on"),
+            ("i don't need the dock so hide it", "off", "hidden", "on"),
+            // What tells that it hides, or asks to end that, stays whole.
+            ("make it so you don't automatically hide the dock", "on", "always", "off"),
+            ("i'm on a big screen so i don't need to hide the dock", "on", "always", "off"),
+            ("it would be nice if you do not always hide the dock", "on", "always", "off"),
+            ("the dock hides when i open a window please stop that", "on", "always", "off"),
+            ("you hide the dock when i'm working please don't", "on", "always", "off"),
+            ("hiding the dock when i'm working is not what i want", "on", "always", "off"),
+            ("when i'm working turn off auto hide for the dock", "on", "always", "off"),
+            ("if you don't mind turn off auto hide for the dock", "on", "always", "off"),
+            ("when i'm working turn off hiding the dock", "on", "always", "off"),
+            ("keep the dock from hiding when i'm not working", "on", "always", "off"),
+            ("the dock shouldn't hide when i'm not working", "on", "always", "off"),
+            ("if it is don't let it hide the dock", "on", "always", "off"),
+            ("when the lights are off the dock shouldn't hide", "on", "always", "off"),
+            ("when i'm working it's not ok to hide the dock", "on", "always", "off"),
+            // "On" says where, and nothing is turned on.
+            ("keep the dock on screen", "off", "always", "off"),
+            ("keep the dock on screen and don't hide it", "on", "always", "off"),
+            ("keep the dock on my screen even when i open a window", "off", "always", "off"),
+            ("keep the dock on screen when i'm not in a game", "off", "always", "off"),
+            ("always show the dock on every monitor", "off", "always", "off"),
+            ("show the dock on this monitor", "off", "always", "off"),
+            ("hide the dock on this monitor", "on", "hidden", "on"),
+            // These say when, and that is how Omarchy ships it.
+            ("show the dock only on startup", "off", "first-app", "off"),
+            ("show the dock only on login", "off", "first-app", "off"),
+            ("keep the dock on only until the first window opens", "off", "first-app", "off"),
+            ("show the dock on screen only until the first window opens", "off", "first-app", "off"),
+            ("keep the dock on screen on startup", "off", "first-app", "off"),
+            ("show the dock on the login screen", "off", "first-app", "off"),
+            ("keep the dock on while i work", "off", "first-app", "off"),
+            ("only show the dock when no window is open", "off", "off", ""),
+            ("dock on", "off", "first-app", "off"),
+            ("dock on please", "off", "first-app", "off"),
+            ("turn the dock back on", "off", "first-app", "off"),
+            ("turn the dock on on this monitor", "off", "first-app", "off"),
+            ("i want the dock on again", "off", "first-app", "off"),
             // The other part is about something else.
             ("dock on the left, bar at the top, hide the dock", "on", "hidden", "on"),
             ("turn off bluetooth and show the dock", "off", "always", "off"),
@@ -150,6 +231,10 @@ mod tests {
             ("mute the mic and unmute the speakers", &mic, "audio input muted on"),
             ("mute the mic and unmute the speakers", &speakers, "audio output muted off"),
             ("mute and then unmute", &speakers, "audio output volume mute-toggle"),
+            ("mute the mic when i'm not talking", &mic, "audio input muted on"),
+            ("from now on when i'm not talking mute the mic", &mic, "audio input muted on"),
+            ("only when i talk unmute the mic", &mic, "audio input muted off"),
+            ("i don't like it when the sound is muted", &speakers, "audio output volume mute-toggle"),
         ] {
             assert_eq!(fit(typed, vec![action.clone()], &omarchy("4.6")).unwrap(), [cmd(wanted)], "{typed}");
         }

@@ -201,7 +201,7 @@ fn turns_off(text: &str, action: &Action) -> bool {
                 || argv.last().is_some_and(|word| word == "next") && text.to_lowercase().contains("like")
                 || Switch::ALL.iter().any(|switch| switch.toggle() == *argv && switch.wanted(text).is_some())
         }
-        Action::Set { to, .. } => ["off", "0", "0s", "auto", "flat", "reset"].contains(&to.as_str()) || to.starts_with(['-', 'd']),
+        Action::Set { to, .. } => ["off", "0", "0s", "auto", "flat", "reset"].contains(&to.as_str()) || to.starts_with('-') || to.starts_with("down") || to == "default",
         Action::Unbind { .. } => true,
         _ => false,
     }
@@ -366,6 +366,20 @@ impl Near {
         self.keys.get_or_init(|| read_keys(sys)).as_deref()
     }
 
+    /// The keys as they are now. One may have been bound since the box opened.
+    fn fresh_keys(&mut self, sys: &dyn System) -> Option<&str> {
+        // The first reading is still under way, so it is new.
+        if self.reading.as_ref().is_none_or(std::thread::JoinHandle::is_finished) {
+            if let Some(keys) = read_keys(sys) {
+                *self = Near {
+                    keys: OnceCell::from(Some(keys)),
+                    ..Near::later()
+                };
+            }
+        }
+        self.keys(sys)
+    }
+
     pub fn search(&mut self, text: &str, sys: &dyn System, paths: &Paths) -> Vec<Row> {
         self.keys(sys);
         let keys = self.keys.get().and_then(|keys| keys.as_deref());
@@ -411,7 +425,7 @@ impl Desk<'_> {
                 None => Err("could not read the current keybindings".into()),
             },
             Asked::KeysFor(what) => {
-                if let Some(keys) = self.near.keys(self.sys).and_then(|keys| state::keys_for(&what, keys)) {
+                if let Some(keys) = self.near.fresh_keys(self.sys).and_then(|keys| state::keys_for(&what, keys)) {
                     return Ok((answer(&keys), Timing::default()));
                 }
                 let (known, timing) = self.known(&what, &paths)?;
@@ -426,7 +440,7 @@ impl Desk<'_> {
                 Ok((event, timing))
             }
             Asked::HowTo(what) => {
-                if let Some(keys) = self.near.keys(self.sys).and_then(|keys| state::keys_for(&what, keys)) {
+                if let Some(keys) = self.near.fresh_keys(self.sys).and_then(|keys| state::keys_for(&what, keys)) {
                     return Ok((answer(&keys), Timing::default()));
                 }
                 let (event, timing) = self.change(&what, &paths)?;
@@ -588,9 +602,38 @@ mod tests {
             ("i don't like this wallpaper", vec![cmd("theme bg next")], false),
             ("move the bar to the bottom", vec![cmd("bar position bottom")], false),
             ("no animations", vec![cmd("toggle animations off")], false),
+            // One "not" that is about when, and one that is about hiding.
+            ("when not in use hide the bar", vec![cmd("toggle bar")], false),
+            ("when i'm working i don't want the dock to hide", vec![cmd("dock autohide off")], false),
+            ("never change the keyboard to german", vec![set("input.kb_layout", "de")], true),
+            ("don't use dvorak", vec![set("input.kb_layout", "dvorak")], true),
+            ("never change the keyboard to swedish", vec![set("input.kb_layout", "se")], true),
+            ("don't show the date in the clock", vec![set("clock.style", "date")], true),
+            ("don't remap caps lock", vec![set("keyboard.caps_lock", "default")], false),
+            ("stop making the pointer so fast", vec![set("input.sensitivity", "down")], false),
+            ("i don't want such big gaps", vec![set("general.gaps_in", "down 50%")], false),
+            ("don't accelerate the pointer", vec![set("input.sensitivity", "-0.5")], false),
         ] {
             assert_eq!(negated(text, &actions), missed, "{text}");
         }
+    }
+
+    #[test]
+    fn a_key_bound_since_the_box_opened_is_found() {
+        use crate::system::fake::FakeSystem;
+        let sys = FakeSystem::default();
+        let print = "omarchy menu keybindings --print";
+        sys.reply(print, "SUPER + B → Browser\n");
+        let mut near = Near::later();
+        assert_eq!(near.fresh_keys(&sys), Some("SUPER + B → Browser\n"));
+        sys.reply(print, "SUPER SHIFT + Y → Spotify\n");
+        assert_eq!(near.fresh_keys(&sys), Some("SUPER SHIFT + Y → Spotify\n"));
+        assert_eq!(near.at_hand(), Some("SUPER SHIFT + Y → Spotify\n"));
+        // The search goes by the same list.
+        assert_eq!(near.search("spotify", &sys, &crate::system::fake::temp_paths())[0].title, "Spotify");
+        // An Omarchy that does not answer now is not one without keys.
+        sys.fail(print, "");
+        assert_eq!(near.fresh_keys(&sys), Some("SUPER SHIFT + Y → Spotify\n"));
     }
 
     #[test]

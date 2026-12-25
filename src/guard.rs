@@ -242,7 +242,25 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
             return instead;
         }
     }
-    if parts.iter().any(off_the_bar) && !actions.iter().any(is_about_the_bar) {
+    // The menu can hide the percentage, and nothing else of the battery.
+    // Every word has to be known, because a mouse has a battery as well.
+    let hides_percent = |part: &Words| {
+        const HIDES: &str = "hide remove take drop disable get turn";
+        const NOTS: &str = "don't dont not no never stop";
+        const OTHERS: &str =
+            "please can could you i do want to show display rid the my this laptop laptop's battery battery's percentage percent in from on off of out top bar topbar";
+        let percent = has(part, "percentage percent") || text.split(' ').any(|word| ["%", "battery%"].contains(&word));
+        let known = |word: &String| [HIDES, NOTS, OTHERS].iter().any(|list| one_of(word, list));
+        // "Don't show it" hides it, and "don't hide it" does not.
+        percent
+            && has(part, "battery")
+            && part.iter().all(known)
+            && has(part, HIDES) != has(part, NOTS)
+            && actions
+                .iter()
+                .any(|action| runs(action, "menu summon appearance.top-bar.indicators.battery-percentage-off"))
+    };
+    if parts.iter().any(|part| off_the_bar(part) && !hides_percent(part)) && !actions.iter().any(is_about_the_bar) {
         return handoff(OFF_THE_BAR);
     }
     let kept = |action: &Action| match action {
@@ -497,6 +515,37 @@ mod tests {
             to: "off".into(),
         };
         all(&clock, "ok", &["remove the seconds from the bar", "hide the date in the bar"]);
+        // The menu has an entry for this one.
+        let percentage = |way: &str| cmd(&format!("menu summon appearance.top-bar.indicators.battery-percentage-{way}"));
+        let requests = &[
+            "hide the battery percentage in the bar",
+            "remove the battery percentage from the bar",
+            "remove battery percentage from the top bar",
+            "don't show the battery percentage in the bar",
+            "take the battery % off the bar",
+        ];
+        all(&percentage("off"), "ok", requests);
+        all(&percentage("on"), OFF_THE_BAR, requests);
+        all(&percentage("off"), OFF_THE_BAR, &["remove the battery from the bar", "hide the battery icon in the bar"]);
+        all(&percentage("on"), "ok", &["show the battery percentage in the bar"]);
+        all(&cmd("menu summon setup.input"), OFF_THE_BAR, requests);
+        all(
+            &percentage("off"),
+            OFF_THE_BAR,
+            &[
+                "remove the volume percentage from the bar",
+                "hide the battery icon but not the percentage in the bar",
+                // The menu knows the battery of the computer and no other.
+                "hide the mouse battery percentage in the bar",
+                "hide the keyboard battery percentage in the bar",
+                "remove the battery percentage of my headphones from the bar",
+                "don't hide the battery percentage in the bar",
+                "don't remove the battery percentage from the bar",
+                "never remove the battery percentage from the bar",
+                "stop hiding the battery percentage and don't take the battery % off the bar",
+                "remove the battery from the bar at 20%",
+            ],
+        );
     }
 
     #[test]

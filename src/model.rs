@@ -72,7 +72,7 @@ pub fn user_model_path() -> Option<PathBuf> {
 
 /// `MAKASE_MODEL`, then the user's data directory, then the system one.
 pub fn model_path() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("MAKASE_MODEL").map(PathBuf::from) {
+    if let Some(path) = crate::system::env("MAKASE_MODEL").map(PathBuf::from) {
         return if path.is_file() {
             Ok(path)
         } else {
@@ -522,6 +522,14 @@ mod tests {
         }
         assert_eq!(replies.all.len(), KEPT_REPLIES);
         assert!(replies.find(&lists, "0", "g").is_none());
+    }
+
+    #[test]
+    fn an_empty_model_variable_counts_as_not_set() {
+        std::env::set_var("MAKASE_MODEL", "");
+        if let Err(why) = model_path() {
+            assert!(!why.contains("MAKASE_MODEL"), "{why}");
+        }
     }
 
     #[test]
