@@ -481,7 +481,7 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 
 `makase setup` puts the model at `~/.local/share/makase/makase.gguf`. `MAKASE_MODEL` points the binary at another file. `makase doctor` checks the result.
 
-`tools/build-release.sh` is the build every release uses. It fetches llama.cpp at the commit in `llama.commit` and refuses a binary that needs a glibc newer than 2.39. It builds for the machine it runs on, and the release workflow runs it on an x86-64 and an aarch64 runner. `tools/model-check.py <binary>` then fetches the model and scores the binary on every test set in `train/`. A build may miss 15 of the hand-written requests, 2 of the app names, 1 of the reminders and 24 of the requests with a typing slip. Two processor types add the same numbers in a different order, so one request the model is unsure about can come out differently.
+`tools/build-release.sh` is the build every release uses. It fetches llama.cpp at the commit in `llama.commit` and refuses a binary that needs a glibc newer than 2.39. It builds for the machine it runs on, and the release workflow runs it on an x86-64 and an aarch64 runner. `tools/guess-check.py <binary>` then fetches the model and scores the binary on every test set in `train/`, in four parts that CI runs beside each other. A build may miss 15 of the hand-written requests, 1 in each half of the app names, 1 of the reminders and 24 of the requests with a typing slip. Two processor types add the same numbers in a different order, so one request the model is unsure about can come out differently.
 
 | Variable | Meaning |
 |---|---|

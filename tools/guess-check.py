@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Checks that guessing ahead never changes a reply, only how long it takes.
+"""Scores a release binary, and checks that guessing ahead never changes a reply.
 
-    tools/guess-check.py <binary> [--quick]
+    tools/guess-check.py <binary> [--quick | --part <name>]
 
 Runs every request in train/ twice with the real model, as Makase does it and
 with `MAKASE_GUESS=off`, which writes one token at a time. Then it does the
 same for requests as they look while somebody types them, because a session
 keeps what it has read of the one before. It fails on the first reply that
-differs, and when guessing does not save runs of the model. `--quick` takes
-the first hand-written set and fewer of the half-typed requests.
+differs, when guessing does not save runs of the model, and when more replies
+are wrong than LIMITS in tools/model-check.py allows. `--quick` takes the first
+hand-written set and fewer of the half-typed requests. `--part` takes the
+groups PARTS lists under that name.
 """
 import importlib.util
 import json
@@ -22,6 +24,8 @@ root = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("model_check", root / "tools/model-check.py")
 model_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(model_check)
+sys.path.insert(0, str(root / "train"))
+from eval import loosely_equal  # noqa: E402
 
 
 def rows(name):
@@ -52,6 +56,10 @@ def main():
     groups = model_check.QUICK if quick else model_check.LIMITS
     sets = {group: [row for name in files for row in rows(name)] for group, (files, _) in groups.items()}
     sets["half typed"] = typed(rows("testset2.jsonl"), 12 if quick else 3)
+    if not quick and sorted(sets) != sorted(group for part in model_check.PARTS.values() for group in part):
+        sys.exit("PARTS in tools/model-check.py must name every group once")
+    if "--part" in sys.argv:
+        sets = {group: sets[group] for group in model_check.PARTS[sys.argv[sys.argv.index("--part") + 1]]}
     failed = False
     for group, cases in sets.items():
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
@@ -64,6 +72,18 @@ def main():
         differ = [(case["request"], a["reply"], b["reply"]) for case, a, b in zip(cases, plain, ahead) if a["reply"] != b["reply"]]
         for request, a, b in differ:
             print(f"  DIFFERS {request!r}: {a} became {b}")
+        # The replies a user gets are the ones with guessing on. A full run holds
+        # the first hand-written set to the limit of a quick one as well.
+        limits = {group: groups[group]} if group in groups else {}
+        if group == "hand-written":
+            limits.update(model_check.QUICK)
+        for name, (files, limit) in limits.items():
+            size = sum(len(rows(file)) for file in files)
+            misses = [(case, b) for case, b in zip(cases[:size], ahead) if not loosely_equal(b["reply"], case["answer"])]
+            for case, b in misses:
+                print(f"  MISS {case['request']!r}\n     want {case['answer']}\n     got  {b['reply']}")
+            failed |= len(misses) > limit
+            print(f"{name}: {len(misses)} of {size} wrong. {'ok' if len(misses) <= limit else f'FAIL, the limit is {limit}'}", flush=True)
         asked = [(a, b) for a, b in zip(plain, ahead) if a["output_tokens"]]
         mean = lambda which, *keys: sum(pair[which][key] for pair in asked for key in keys) / len(asked)
         runs = mean(0, "steps"), mean(1, "steps")
@@ -72,7 +92,8 @@ def main():
         times = mean(0, "prompt_ms", "decode_ms"), mean(1, "prompt_ms", "decode_ms")
         print(
             f"{group}: {len(differ)} of {len(cases)} replies differ, {runs[0]:.1f} runs of the model became {runs[1]:.1f}, "
-            f"{times[0]:.1f} ms became {times[1]:.1f}. {'FAIL' if bad else 'ok'}",
+            f"{times[0]:.1f} ms became {times[1]:.1f}, {mean(1, 'prompt_ms'):.0f} to read the prompt and {mean(1, 'decode_ms'):.0f} to write, "
+            f"on {'/'.join(map(str, sorted({b['threads'] for _, b in asked})))} threads. {'FAIL' if bad else 'ok'}",
             flush=True,
         )
     sys.exit(1 if failed else 0)
