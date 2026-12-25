@@ -41,7 +41,7 @@ def collect():
 def poll():
     while True:
         started = time.time()
-        if state["snapshot"] is None or started - asked < IDLE:
+        if started - asked < IDLE:
             try:
                 snapshot = collect()
                 gpu = (snapshot["machine"].get("gpus") or [{}])[0]
