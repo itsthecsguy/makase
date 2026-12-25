@@ -65,9 +65,8 @@ for key in sorted(used - set(strings)):
 for key in sorted(set(strings) - used):
     problems.append(f"i18n/en.json: `{key}` is never used")
 
-setup = (root / "src/setup.rs").read_text()
-emitters = setup + "".join((root / "src" / name).read_text() for name in ["main.rs", "session.rs", "talk.rs"])
-for event in re.findall(r'"event": "([a-z]+)"', emitters):
+emitters = "".join(file.read_text() for file in sorted((root / "src").glob("*.rs")))
+for event in sorted(set(re.findall(r'"event": "([a-z]+)"', emitters))):
     if event in {"cli", "key", "removed"}:
         continue  # The text box has nothing to show for these.
     if f'event.event === "{event}"' not in (plugin / "ui/Makase.qml").read_text():
@@ -143,8 +142,25 @@ for needed, why in [
 ]:
     if needed not in qml:
         problems.append(f"Makase.qml: {why}")
-if re.search(r'\[root\.binary[^\]]*\b(text|say|pending)\b', qml):
-    problems.append("Makase.qml: a request must go to standard input, never into a command line")
+
+
+def expression(text, at):
+    """What is written from `at` up to a comma, a semicolon or a line end outside brackets."""
+    depth, start = 0, at
+    while at < len(text) and depth >= 0 and (depth or text[at] not in ",;\n"):
+        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(text[at], 0)
+        at += 1
+    return text[start:at]
+
+
+# Apart from quoted words, these are all a command line may be made of.
+MAY_RUN = {"root.binary", "concat", "args", "root.planId", "String", "row.open"}
+for file in sorted(plugin.glob("ui/*.qml")):
+    text = file.read_text()
+    for start in re.finditer(r"root\.run\(\s*|\bcommand\s*[:=](?!=)\s*", text):
+        command = expression(text, start.end())
+        if "`" in command or set(re.findall(r"[A-Za-z_][\w.]*", re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", "", command))) - MAY_RUN:
+            problems.append(f"{file.name}: a request must go to standard input, never into a command line: {command.strip()}")
 
 # The preview asks for a plan while the request is being typed. It may only
 # plan: apply and undo start from Enter, in `submit`, and nowhere else.
