@@ -13,16 +13,11 @@ set -uo pipefail
 old="$(realpath -e "${1:?old binary}")" && new="$(realpath -e "${2:?new binary}")" && given="$(realpath -e "${3:?model}")" || exit 1
 cd "$(dirname "$0")/.." || exit 1
 
-commands="$PWD/tests/fixtures/commands-4.5.0.json"
 renamed="$PWD/tests/fixtures/commands-4.6.0.json"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-failed=0
-check() { # <what> <command...>
-  local what="$1"
-  shift
-  if "$@" > /dev/null 2>&1; then echo "  ok    $what"; else echo "  FAIL  $what"; failed=1; fi
-}
+# shellcheck source=tools/rehearsal.sh
+. tools/rehearsal.sh
 
 export HOME="$work/home"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME MAKASE_MODEL MAKASE_THREADS
@@ -32,21 +27,7 @@ model="$data/makase.gguf" makase="$plugin/bin/makase" hypr="$HOME/.config/hypr"
 mkdir -p "$work/fakebin" "$plugin/bin" "$data" "$hypr"
 for file in bindings.lua input.lua looknfeel.lua autostart.lua; do : > "$hypr/$file"; done
 printf 'local o = require("omarchy")\n\nreturn {\n  o,\n}\n' > "$hypr/bindings.lua"
-cp "$commands" "$work/commands.json"
-echo 4.5.0 > "$work/version"
-cat > "$work/fakebin/omarchy" << SH
-#!/usr/bin/env bash
-echo "\$*" >> "$work/calls"
-case "\$*" in
-  "commands --all --json") cat "$work/commands.json" ;;
-  "theme list") printf 'Nord\nTokyo Night\n' ;;
-  "font list") printf 'Hack Nerd Font\n' ;;
-  "menu keybindings --print") printf 'SUPER + B  \xe2\x86\x92 Browser\tbrowser\t0\n' ;;
-  "version") cat "$work/version" ;;
-  "bar position") echo top ;;
-  "plugin list --json") echo '[{"id":"io.github.itsthecsguy.makase"}]' ;;
-esac
-SH
+fake_omarchy
 for name in hyprctl omarchy-shell notify-send; do printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/$name"; done
 # Any download fails, and is seen.
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/downloads"\nexit 6\n' "$work" > "$work/fakebin/curl"
@@ -59,10 +40,8 @@ swap() { cp "$1" "$makase.new" && chmod +x "$makase.new" && mv "$makase.new" "$m
 ask() { "$makase" ask "$1" 2> /dev/null; }
 answers() { ask "move the bar to the bottom" | grep -q '"event":"proposal"'; }
 wants_model() { ask "move the bar to the bottom" | grep -q '"event":"setup"'; }
-plan_id() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p'; }
 applies() { "$makase" apply "$(ask "$1" | plan_id)" | grep -q '"event":"applied"'; }
 undoes() { "$makase" undo | grep -q '"event":"undone"'; }
-mode() { stat -c %a "$1"; }
 no_download() { ! grep -q gguf "$work/downloads"; }
 loads() { ! command -v luac > /dev/null || luac -p "$1"; }
 
@@ -93,14 +72,6 @@ check "the return is still the last statement" bash -c "tail -n 3 '$hypr/binding
 check "the file loads" loads "$hypr/bindings.lua"
 check "undo runs" undoes
 check "and puts the file back as it was" cmp -s "$hypr/bindings.lua" "$work/bindings.before"
-
-echo "What the binary reads itself"
-says() { ask "$1" | grep -qi -- "$2"; } # <request> <text in the reply>
-check "a request in capitals" says "MOVE THE BAR TO THE BOTTOM" '"event":"proposal"'
-check "a reminder's time" says "remind me in an hour and 15 minutes to stretch" "1 hour 15 minutes"
-check "a time that is too long is not planned" bash -c "! printf 'remind me in 30 hours to stretch\n' | '$makase' ask | grep -q '\"event\":\"proposal\"'"
-check "a volume out of range is not planned" bash -c "! printf 'volume 250\n' | '$makase' ask | grep -q '\"event\":\"proposal\"'"
-check "one in range is" says "volume 25" '"event":"proposal"'
 
 echo "A model file that somebody else could have changed"
 chmod 777 "$data"
