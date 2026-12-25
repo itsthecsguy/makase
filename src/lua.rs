@@ -71,6 +71,38 @@ pub fn room_for_a_line(text: &str) -> Option<usize> {
     Some(if text[start..at].trim().is_empty() { start } else { at })
 }
 
+/// `text` without its comments. Of a file that cannot be followed to its end,
+/// it is the part up to there.
+pub fn without_comments(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::new();
+    let (mut at, mut kept) = (0, 0);
+    while let Some(&byte) = bytes.get(at) {
+        let end = match byte {
+            b'-' if bytes.get(at + 1) == Some(&b'-') => {
+                out.push_str(&text[kept..at]);
+                kept = at;
+                let end = match long_bracket(bytes, at + 2) {
+                    Some(level) => close_of(bytes, at + 2, level),
+                    None => Some(line_end(bytes, at)),
+                };
+                kept = end.unwrap_or(kept);
+                end
+            }
+            b'[' => match long_bracket(bytes, at) {
+                Some(level) => close_of(bytes, at, level),
+                None => Some(at + 1),
+            },
+            b'"' | b'\'' => string_end(bytes, at),
+            _ => Some(at + 1),
+        };
+        let Some(end) = end else { return out };
+        at = end;
+    }
+    out.push_str(&text[kept..]);
+    out
+}
+
 /// Names can hold letters from outside ASCII in LuaJIT. Whole words are read
 /// either way, so `ärepeat` is not taken for `repeat`.
 fn is_word(byte: u8) -> bool {
@@ -163,6 +195,26 @@ mod tests {
     /// `text` with `NEW` on a line of its own where the reader puts it.
     fn placed(text: &str) -> Option<String> {
         room_for_a_line(text).map(|at| format!("{}NEW\n{}", &text[..at], &text[at..]))
+    }
+
+    #[test]
+    fn comments_are_taken_out_and_strings_are_not() {
+        for (text, code) in [
+            ("a = 1 -- one\nb = 2\n", "a = 1 \nb = 2\n"),
+            ("-- o.bind()\n", "\n"),
+            ("--[[ o.bind()\nx ]] y = 1\n", " y = 1\n"),
+            ("--[==[ ]] ]==]z()", "z()"),
+            ("x = \"a -- b\" -- c", "x = \"a -- b\" "),
+            ("x = '--[[' y = 1", "x = '--[[' y = 1"),
+            ("x = [[ -- kept ]] -- gone\n", "x = [[ -- kept ]] \n"),
+            ("x = t[1] - -1 -- gr\u{fc}n\ny = '\u{fc}'", "x = t[1] - -1 \ny = '\u{fc}'"),
+            // What is open at the end hides the rest.
+            ("a() --[[ b()", "a() "),
+            ("a() -- x\n\"b", "a() "),
+            ("", ""),
+        ] {
+            assert_eq!(without_comments(text), code, "{text}");
+        }
     }
 
     #[test]

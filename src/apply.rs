@@ -392,16 +392,23 @@ fn not_in_effect(action: &Action, sys: &dyn System, paths: &Paths) -> Option<Str
 }
 
 pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
-    carry_out(plan, false, sys, paths)
+    carry_out(plan, false, Vec::new(), sys, paths)
+}
+
+/// As `apply`, for a change that makes lines somewhere else needless. The
+/// caller takes those out after it, and `gone` is what undo needs to put them
+/// back with the rest.
+pub fn apply_in_place_of(gone: Vec<Undo>, plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+    carry_out(plan, false, gone, sys, paths)
 }
 
 /// As `apply`, for the key that setup binds to open the box. `makase undo`
 /// steps over it.
 pub fn apply_setup_key(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
-    carry_out(plan, true, sys, paths)
+    carry_out(plan, true, Vec::new(), sys, paths)
 }
 
-fn carry_out(plan: &Plan, setup: bool, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+fn carry_out(plan: &Plan, setup: bool, gone: Vec<Undo>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
     for (n, step) in plan.steps.iter().enumerate() {
@@ -420,6 +427,7 @@ fn carry_out(plan: &Plan, setup: bool, sys: &dyn System, paths: &Paths) -> Resul
             }
         }
     }
+    undo.extend(gone);
     let note = note.or_else(|| plan.steps.iter().find_map(|step| not_in_effect(&step.action, sys, paths)));
     let mut undoable = !undo.is_empty() && undo.iter().all(|u| *u != Undo::None);
     let entry = Entry {

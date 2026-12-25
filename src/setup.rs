@@ -9,8 +9,8 @@ use crate::bind::SELF_PANEL;
 use crate::cache::Mark;
 use crate::catalog::Catalog;
 use crate::plan::{self, Outcome};
-use crate::system::{open_private, private_dir, Paths, System};
-use crate::{apply, cache, files, journal, model};
+use crate::system::{private_dir, Paths, System};
+use crate::{apply, bind, cache, files, journal, lua, model, system};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io::{IsTerminal, Read, Seek, Write};
@@ -64,7 +64,7 @@ pub enum ModelState {
 }
 
 pub fn model_state() -> ModelState {
-    if std::env::var_os("MAKASE_MODEL").is_some() {
+    if system::env("MAKASE_MODEL").is_some() {
         return ModelState::Current;
     }
     let Some(own) = model::user_model_path() else {
@@ -377,11 +377,15 @@ fn read_updates(paths: &Paths) -> Updates {
         .unwrap_or_default()
 }
 
-fn write_updates(paths: &Paths, state: &Updates) {
+/// Changes what is remembered. It is read again for every change, because
+/// `makase updates off` may have been typed while a look was under way.
+fn change_updates(paths: &Paths, change: impl FnOnce(&mut Updates)) -> Updates {
+    let mut state = read_updates(paths);
+    change(&mut state);
     let _ = private_dir(&paths.state_dir);
-    if let Ok(mut file) = open_private(&paths.state_dir.join("updates.json"), false) {
-        let _ = writeln!(file, "{}", serde_json::to_string(state).unwrap_or_default());
-    }
+    // Whole or not at all. A file read half written would turn the look on.
+    let _ = cache::write(&paths.state_dir.join("updates.json"), &format!("{}\n", serde_json::to_string(&state).unwrap_or_default()));
+    state
 }
 
 /// `0.3.1` or `v0.3.1` as numbers that compare the way releases do.
@@ -457,16 +461,22 @@ fn released_tags(dir: &Path) -> Option<String> {
 /// release, if there is one.
 fn check_for_updates(paths: &Paths) -> Result<Option<String>, String> {
     let dir = plugin_dir().ok_or("this copy of Makase was not installed with `omarchy plugin add`, so it has no release list to read")?;
-    let mut state = read_updates(paths);
-    state.tried = journal::now();
+    let tried = journal::now();
     let listing = released_tags(&dir);
-    if let Some(listing) = &listing {
-        state.checked = state.tried;
-        state.newest = newest_release(listing);
-    }
-    write_updates(paths, &state);
+    let state = note_look(paths, tried, listing.as_deref());
     listing.ok_or("could not read the release list. Is the network up?")?;
     Ok(newer_than_this(&state))
+}
+
+/// Remembers a look at the release list, and what it said if it was read.
+fn note_look(paths: &Paths, tried: u64, listing: Option<&str>) -> Updates {
+    change_updates(paths, |state| {
+        state.tried = tried;
+        if let Some(listing) = listing {
+            state.checked = tried;
+            state.newest = newest_release(listing);
+        }
+    })
 }
 
 /// The daily look for a newer release. A release is announced once.
@@ -475,13 +485,12 @@ fn notify_of_update(sys: &dyn System, paths: &Paths) {
         return;
     }
     let Ok(Some(newer)) = check_for_updates(paths) else { return };
-    let mut state = read_updates(paths);
-    if state.told.as_deref() == Some(newer.as_str()) {
+    let state = read_updates(paths);
+    if state.off || state.told.as_deref() == Some(newer.as_str()) {
         return;
     }
     notify(sys, &format!("Makase {newer} is out"), &format!("Update it in a terminal: {UPDATE_COMMAND}"));
-    state.told = Some(newer);
-    write_updates(paths, &state);
+    change_updates(paths, |state| state.told = Some(newer));
 }
 
 /// The background service looks once at login. A desktop that stays up for
@@ -500,17 +509,15 @@ pub fn known_update(paths: &Paths) -> Option<String> {
 /// `makase updates`, with `check`, `on` or `off`.
 pub fn updates(arg: Option<&str>, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
-    let mut state = read_updates(&paths);
+    let state = read_updates(&paths);
     let this = env!("CARGO_PKG_VERSION");
     match arg {
         Some("off") => {
-            state.off = true;
-            write_updates(&paths, &state);
+            change_updates(&paths, |state| state.off = true);
             println!("Makase will not look for new releases. Turn that back on with: makase updates on");
         }
         Some("on") => {
-            state.off = false;
-            write_updates(&paths, &state);
+            change_updates(&paths, |state| state.off = false);
             println!("Makase looks for a new release once a day and tells you when there is one.");
         }
         // Not in the usage text: what a request starts in the background.
@@ -598,7 +605,7 @@ fn say(opts: &Options, event: serde_json::Value, text: &str) {
 }
 
 fn model_step(opts: &Options) -> Result<(), String> {
-    if let Some(path) = std::env::var_os("MAKASE_MODEL") {
+    if let Some(path) = system::env("MAKASE_MODEL") {
         let path = PathBuf::from(path).display().to_string();
         say(opts, json!({ "event": "ready", "model": path }), &format!("Model: using MAKASE_MODEL, {path}"));
         return Ok(());
@@ -653,17 +660,19 @@ fn model_step(opts: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// The exact line a key bound by an earlier setup leaves in `bindings.lua`.
+/// Whether the line an earlier setup left in `bindings.lua` still opens the
+/// box. Of the lines about one key the last one counts, and it may unbind it.
 fn already_bound(paths: &Paths, keys: &str) -> bool {
-    let line = format!("o.bind(\"{keys}\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }})");
-    std::fs::read_to_string(paths.hypr_dir.join("bindings.lua"))
-        .map(|text| text.contains(&line))
-        .unwrap_or(false)
+    let ours = format!("o.bind(\"{keys}\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }})");
+    let text = std::fs::read_to_string(paths.bindings()).unwrap_or_default();
+    let code = lua::without_comments(&text);
+    let last = code.lines().rev().find(|line| line.split(['"', '\'']).any(|word| bind::same_chord(word, keys)));
+    last.is_some_and(|line| line.contains(&ours))
 }
 
 /// What became of the key: bound, or the name of the binding in its way.
 fn key_step(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
-    let keys = crate::bind::normalize_keys(keys)?;
+    let keys = bind::normalize_keys(keys)?;
     if already_bound(paths, &keys) {
         say(opts, json!({ "event": "key", "keys": keys, "bound": true }), &format!("Key: {keys} already opens Makase"));
         return Ok(None);
@@ -690,7 +699,15 @@ fn key_step(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
             return Ok(Some(taken));
         }
         Some(taken) => {
-            apply::apply(&plan, sys, paths)?;
+            // Another key opened the box until now, and undo gives it back too.
+            let gone = if opts.key_given { box_lines(paths, Some(&keys)) } else { Vec::new() };
+            let bindings = paths.bindings();
+            let gone = gone.into_iter().map(|line| journal::Undo::Line {
+                path: bindings.clone(),
+                marker: line[line.rfind(MARK).unwrap_or(0)..].trim_end().to_string(),
+                line: Some(line),
+            });
+            apply::apply_in_place_of(gone.collect(), &plan, sys, paths)?;
             say(
                 opts,
                 json!({ "event": "key", "keys": keys, "bound": true, "replaced": taken }),
@@ -706,6 +723,44 @@ fn key_step(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
     }
     say(opts, json!({ "event": "key", "keys": keys, "bound": true }), &format!("Key: {keys} opens Makase"));
     Ok(None)
+}
+
+/// Binds the key. When the user named it with `--key`, the box moves to it
+/// and the key before it lets go.
+fn bind_key(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
+    let taken = key_step(opts, keys, sys, paths)?;
+    if taken.is_none() && opts.key_given {
+        let dropped = drop_keys(sys, paths, Some(&bind::normalize_keys(keys)?))?;
+        // A key the user took over is given back by now. Undoing that change
+        // would only bring back the key from before it.
+        let last = journal::last_change(paths);
+        let comes_back = |line: &String| {
+            let undo = last.iter().flat_map(|entry| &entry.undo);
+            undo.into_iter().any(|undo| matches!(undo, journal::Undo::Line { line: Some(old), .. } if old == line))
+        };
+        for line in dropped.iter().filter(|line| !comes_back(line)) {
+            if let Some((id, _)) = line.rsplit_once(MARK).and_then(|(_, tag)| tag.split_once('.')) {
+                journal::record_undone(paths, id)?;
+            }
+        }
+    }
+    Ok(taken)
+}
+
+/// Says once that the box has no key, and why. Setup tries again at every
+/// login, and one that cannot work should not nag at each.
+fn tell_unbound(sys: &dyn System, paths: &Paths, why: &str, more: &str) {
+    let note = paths.state_dir.join("setup-key-failed");
+    if std::fs::read_to_string(&note).is_ok_and(|told| told == why) {
+        return;
+    }
+    notify(
+        sys,
+        "Makase needs a key",
+        &format!("No key opens it yet.{more} Try again in a terminal: makase setup --key-only\n{why}"),
+    );
+    let _ = private_dir(&paths.state_dir);
+    let _ = std::fs::write(note, why);
 }
 
 /// `SUPER + CTRL + M` as people say it: `Super + Ctrl + M`.
@@ -788,35 +843,43 @@ fn key_marker(paths: &Paths) -> PathBuf {
     paths.state_dir.join("setup-key")
 }
 
-/// Deletes the binding lines setup wrote for the text box, except the one for
-/// `keep`. A line that replaced another binding carries its own `hl.unbind`,
-/// so deleting it gives the key back to whatever had it. True when a line went.
-fn drop_keys(sys: &dyn System, paths: &Paths, keep: Option<&str>) -> Result<bool, String> {
-    let bindings = paths.bindings();
-    let Ok(text) = std::fs::read_to_string(&bindings) else {
-        return Ok(false);
-    };
+/// How the comment at the end of a line of Makase's starts.
+const MARK: &str = "-- makase:";
+
+/// The binding lines setup wrote for the text box, except the one for `keep`.
+fn box_lines(paths: &Paths, keep: Option<&str>) -> Vec<String> {
+    let text = std::fs::read_to_string(paths.bindings()).unwrap_or_default();
     let ours = format!("{{ panel = \"{SELF_PANEL}\" }})");
     let kept_key = keep.map(|keys| format!("o.bind(\"{keys}\","));
-    let stays = |line: &str| !(line.contains(&ours) && line.contains("-- makase:")) || kept_key.as_deref().is_some_and(|key| line.contains(key));
-    let kept: Vec<&str> = text.lines().filter(|line| stays(line)).collect();
-    if kept.len() == text.lines().count() {
-        return Ok(false);
+    let goes = |line: &&str| line.contains(&ours) && line.contains(MARK) && !kept_key.as_deref().is_some_and(|key| line.contains(key));
+    text.lines().filter(goes).map(String::from).collect()
+}
+
+/// Deletes the lines `box_lines` finds, and returns them. A line that replaced
+/// another binding carries its own `hl.unbind`, so deleting it gives the key
+/// back to whatever had it.
+fn drop_keys(sys: &dyn System, paths: &Paths, keep: Option<&str>) -> Result<Vec<String>, String> {
+    let bindings = paths.bindings();
+    let gone = box_lines(paths, keep);
+    if gone.is_empty() {
+        return Ok(gone);
     }
+    let text = std::fs::read_to_string(&bindings).map_err(|e| format!("could not read {}: {e}", bindings.display()))?;
+    let kept: Vec<&str> = text.lines().filter(|line| !gone.iter().any(|gone| gone == line)).collect();
     let mut out = kept.join("\n");
     if text.ends_with('\n') && !out.is_empty() {
         out.push('\n');
     }
     files::replace(&bindings, &out).map_err(|e| format!("could not write {}: {e}", bindings.display()))?;
     let _ = sys.run("hyprctl", &["reload".to_string()]);
-    Ok(true)
+    Ok(gone)
 }
 
 /// Takes out what setup put in: every key that opens the box, the model, the
 /// `makase` command link and the state directory. The plugin folder belongs
 /// to Omarchy, which removes it with `omarchy plugin remove`.
 fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf>, exe: &Path) -> Result<(), String> {
-    if drop_keys(sys, paths, None)? {
+    if !drop_keys(sys, paths, None)?.is_empty() {
         say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase");
     }
     if let Some(model) = model {
@@ -858,47 +921,56 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
         return remove(&opts, sys, &paths, model::user_model_path(), &exe);
     }
     link_step(&opts, &paths, &exe);
+    set_up(&opts, sys, &paths)
+}
+
+fn set_up(opts: &Options, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     // Releases before 0.3 kept the request in the undo history and left the
     // state directory open to other users. This puts both right.
-    journal::tighten(&paths);
-    let marker = key_marker(&paths);
+    journal::tighten(paths);
+    let marker = key_marker(paths);
     let first_run = opts.auto && !marker.exists();
     // The key is chosen once. Later runs leave it alone unless `--key` names one,
     // so a key the user picked or removed is never changed behind their back.
     let choosing = opts.key_given || !marker.exists();
     if opts.key.is_some() && !choosing && !opts.auto {
         say(
-            &opts,
+            opts,
             json!({ "event": "key", "unchanged": true }),
             "Key: left as it is. Change it with: makase setup --key \"SUPER + Y\"",
         );
     }
+    let mut unbound = Ok(());
     if let Some(keys) = opts.key.clone().filter(|_| choosing) {
-        let taken = key_step(&opts, &keys, sys, &paths)?;
-        if taken.is_none() && opts.key_given {
-            // Moving to a new key: the old one stops opening the box.
-            let keys = crate::bind::normalize_keys(&keys)?;
-            drop_keys(sys, &paths, Some(&keys))?;
-        }
-        let _ = std::fs::create_dir_all(&paths.state_dir);
-        let _ = std::fs::write(&marker, format!("{keys}\n"));
-        if first_run {
-            let downloading = if opts.model && model_state() != ModelState::Current {
-                " The model is downloading now."
-            } else {
-                ""
-            };
-            match taken {
-                None => notify(sys, "Makase is installed", &format!("Press {} and type what you want changed.{downloading}", spoken(&keys))),
-                Some(taken) => notify(
-                    sys,
-                    "Makase needs a key",
-                    &format!(
-                        "{} already opens {taken}. Pick another one in a terminal: makase setup --key \"SUPER + Y\"{downloading}",
-                        spoken(&keys)
+        let downloading = if first_run && opts.model && model_state() != ModelState::Current {
+            " The model is downloading now."
+        } else {
+            ""
+        };
+        match bind_key(opts, &keys, sys, paths) {
+            Ok(taken) => {
+                let _ = std::fs::create_dir_all(&paths.state_dir);
+                let _ = std::fs::write(&marker, format!("{keys}\n"));
+                match taken {
+                    _ if !first_run => {}
+                    None => notify(sys, "Makase is installed", &format!("Press {} and type what you want changed.{downloading}", spoken(&keys))),
+                    Some(taken) => notify(
+                        sys,
+                        "Makase needs a key",
+                        &format!(
+                            "{} already opens {taken}. Pick another one in a terminal: makase setup --key \"SUPER + Y\"{downloading}",
+                            spoken(&keys)
+                        ),
                     ),
-                ),
+                }
             }
+            // The model does not need the key. With no marker written, the
+            // next login tries the key again.
+            Err(why) if opts.auto => {
+                tell_unbound(sys, paths, &why, downloading);
+                unbound = Err(why);
+            }
+            Err(why) => return Err(why),
         }
     }
     if opts.no_key {
@@ -906,12 +978,12 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
         let _ = std::fs::write(&marker, "none\n");
     }
     if opts.auto {
-        notify_of_update(sys, &paths);
+        notify_of_update(sys, paths);
     }
     if opts.model {
-        model_step(&opts)?;
+        model_step(opts)?;
     }
-    Ok(())
+    unbound
 }
 
 #[cfg(test)]
@@ -1270,14 +1342,10 @@ mod tests {
 
         // What was learned is kept between runs, in a file only the user can read.
         let paths = temp_paths();
-        write_updates(
-            &paths,
-            &Updates {
-                newest: Some("999.0.0".into()),
-                told: Some("999.0.0".into()),
-                ..checked
-            },
-        );
+        change_updates(&paths, |state| {
+            state.newest = Some("999.0.0".into());
+            state.told = Some("999.0.0".into());
+        });
         assert_eq!(known_update(&paths).as_deref(), Some("999.0.0"));
         assert_eq!(read_updates(&paths).told.as_deref(), Some("999.0.0"));
         #[cfg(unix)]
@@ -1457,7 +1525,7 @@ mod tests {
 
         // Asking for another key by name moves the box to it.
         assert_eq!(key_step(&quiet(), "SUPER + Y", &sys, &paths).unwrap(), None);
-        assert!(drop_keys(&sys, &paths, Some("SUPER + Y")).unwrap());
+        assert_eq!(drop_keys(&sys, &paths, Some("SUPER + Y")).unwrap().len(), 1);
         let moved = std::fs::read_to_string(paths.bindings()).unwrap();
         assert!(moved.contains("o.bind(\"SUPER + Y\", \"Makase\"") && !moved.contains("SUPER + CTRL + M"), "{moved}");
 
@@ -1478,6 +1546,181 @@ mod tests {
         );
         assert!(sys.ran("hyprctl reload"));
         assert!(!model.exists() && !model.parent().unwrap().exists() && !paths.state_dir.exists());
+    }
+
+    /// A desktop with its own bindings and nothing on SUPER + CTRL + M.
+    fn desktop() -> (crate::system::fake::FakeSystem, Paths) {
+        let sys = crate::system::fake::FakeSystem::default();
+        sys.reply("omarchy commands --all --json", include_str!("../tests/fixtures/commands-4.5.0.json"));
+        sys.reply("omarchy menu keybindings --print", "SUPER + B  → Browser\nSUPER + G  → Games\n");
+        let paths = crate::system::fake::temp_paths();
+        std::fs::write(paths.bindings(), "-- mine\n").unwrap();
+        (sys, paths)
+    }
+
+    fn bindings(paths: &Paths) -> String {
+        std::fs::read_to_string(paths.bindings()).unwrap()
+    }
+
+    #[test]
+    fn a_line_that_opens_nothing_does_not_count_as_bound() {
+        let line = format!("o.bind(\"SUPER + CTRL + M\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }}) -- makase:1.0");
+        let (sys, paths) = desktop();
+        for (text, bound) in [
+            (format!("{line}\n"), true),
+            (format!("  {line}\n-- hl.unbind(\"SUPER + CTRL + M\")\n"), true),
+            (format!("hl.unbind(\"SUPER + CTRL + M\") {line}\no.bind(\"SUPER + M\", \"Mail\", {{}})\n"), true),
+            (format!("hl.unbind(\"SUPER + CTRL + M\")\n{line}\n"), true),
+            (format!("-- {line}\n"), false),
+            (format!("--[[\n{line}\n]]\n"), false),
+            (format!("{line}\nhl.unbind(\"SUPER + CTRL + M\") -- makase:2.0\n"), false),
+            (format!("{line}\nhl.unbind('ctrl+super+m')\n"), false),
+            (format!("{line}\n{} -- makase:2.0\n", bind::render_unbind("SUPER + CTRL + M")), false),
+            (format!("{line}\no.bind(\"SUPER + CTRL + M\", \"Music\", {{}})\n"), false),
+            ("-- mine\n".into(), false),
+        ] {
+            std::fs::write(paths.bindings(), &text).unwrap();
+            assert_eq!(already_bound(&paths, "SUPER + CTRL + M"), bound, "{text}");
+            // Setup binds the key where nothing does, and leaves the rest be.
+            assert_eq!(key_step(&quiet(), "SUPER + CTRL + M", &sys, &paths).unwrap(), None);
+            let after = bindings(&paths);
+            assert!(after.starts_with(&text) && (after == text) == bound, "{after}");
+            assert!(already_bound(&paths, "SUPER + CTRL + M"), "{after}");
+        }
+    }
+
+    #[test]
+    fn undoing_a_key_that_was_taken_over_gives_the_box_its_old_one() {
+        let (sys, paths) = desktop();
+        let take = |keys: &str| {
+            let opts = Options {
+                replace: true,
+                key_given: true,
+                ..quiet()
+            };
+            assert_eq!(bind_key(&opts, keys, &sys, &paths).unwrap(), None);
+        };
+        bind_key(&quiet(), DEFAULT_KEY, &sys, &paths).unwrap();
+        let first = bindings(&paths);
+        take("SUPER + B");
+        let second = bindings(&paths);
+        assert!(second.contains("hl.unbind(\"SUPER + B\")") && !second.contains("CTRL + M"), "{second}");
+        take("super+g");
+        assert!(!bindings(&paths).contains("SUPER + B"));
+        // One step back at a time, with a key that opens the box at each.
+        apply::undo(&sys, &paths).unwrap();
+        assert_eq!(bindings(&paths), second);
+        apply::undo(&sys, &paths).unwrap();
+        assert_eq!(bindings(&paths), first);
+        assert_eq!(apply::undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+        assert_eq!(bindings(&paths), first);
+
+        // A move to a free key gives the taken one back by itself. No undo
+        // after it may bring back a key the user has left.
+        take("SUPER + B");
+        let free = Options { key_given: true, ..quiet() };
+        bind_key(&free, "SUPER + Y", &sys, &paths).unwrap();
+        let moved = bindings(&paths);
+        assert_eq!(moved.matches(SELF_PANEL).count(), 1, "{moved}");
+        assert_eq!(apply::undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+        assert_eq!(bindings(&paths), moved);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_key_change_cut_off_in_the_middle_leaves_a_key_and_a_way_back() {
+        use std::os::unix::fs::PermissionsExt;
+        let (sys, paths) = desktop();
+        bind_key(&quiet(), DEFAULT_KEY, &sys, &paths).unwrap();
+        let first = bindings(&paths);
+        let take = Options {
+            replace: true,
+            key_given: true,
+            ..quiet()
+        };
+        // It ends right after the new key is written and noted.
+        key_step(&take, "SUPER + B", &sys, &paths).unwrap();
+        assert_eq!(bindings(&paths).matches(SELF_PANEL).count(), 2);
+        apply::undo(&sys, &paths).unwrap();
+        assert_eq!(bindings(&paths), first);
+
+        // The undo itself cannot write. The file stays whole, and the next
+        // undo does all of it.
+        bind_key(&take, "SUPER + B", &sys, &paths).unwrap();
+        let taken = bindings(&paths);
+        let mode = |mode| std::fs::set_permissions(paths.bindings(), std::fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o444);
+        assert!(apply::undo(&sys, &paths).unwrap_err().contains("read-only"));
+        assert_eq!(bindings(&paths), taken);
+        // Nor can the change be made while the file is closed.
+        assert!(bind_key(&take, "SUPER + G", &sys, &paths).is_err());
+        assert_eq!(bindings(&paths), taken);
+        mode(0o644);
+        apply::undo(&sys, &paths).unwrap();
+        assert_eq!(bindings(&paths), first);
+
+        // With no journal to write to, the change is taken back whole.
+        std::fs::remove_file(paths.journal()).unwrap();
+        std::fs::create_dir_all(paths.journal()).unwrap();
+        assert!(bind_key(&take, "SUPER + B", &sys, &paths).unwrap_err().ends_with("The change was undone"));
+        assert_eq!(bindings(&paths), first);
+    }
+
+    #[test]
+    fn a_first_setup_goes_on_when_the_key_cannot_be_bound() {
+        let (sys, paths) = desktop();
+        let auto = Options {
+            auto: true,
+            key: Some(DEFAULT_KEY.into()),
+            ..quiet()
+        };
+        let told = || sys.calls.borrow().iter().filter(|call| call.starts_with("notify-send")).cloned().collect::<Vec<_>>();
+        std::fs::write(paths.bindings(), "x = {\n").unwrap();
+        for _ in 0..2 {
+            assert!(set_up(&auto, &sys, &paths).unwrap_err().contains("Lua error"));
+        }
+        assert_eq!(bindings(&paths), "x = {\n");
+        // Said once, not at every login.
+        assert_eq!(told().len(), 1);
+        assert!(told()[0].contains("Makase needs a key") && told()[0].contains("Lua error"), "{:?}", told());
+        // Another reason is news.
+        std::fs::remove_file(paths.bindings()).unwrap();
+        assert!(set_up(&auto, &sys, &paths).unwrap_err().contains("is missing"));
+        assert_eq!(told().len(), 2);
+        // The file is put right, and the next login binds the key.
+        std::fs::write(paths.bindings(), "-- mine\n").unwrap();
+        set_up(&auto, &sys, &paths).unwrap();
+        assert!(already_bound(&paths, DEFAULT_KEY) && told()[2].contains("Makase is installed"));
+        let after = bindings(&paths);
+        set_up(&auto, &sys, &paths).unwrap();
+        assert_eq!((bindings(&paths), told().len()), (after, 3));
+
+        // A user who types the command gets the error at once.
+        let (sys, paths) = desktop();
+        std::fs::write(paths.bindings(), "x = {\n").unwrap();
+        assert!(set_up(&Options { auto: false, ..auto }, &sys, &paths).is_err());
+        assert!(!sys.calls.borrow().iter().any(|call| call.starts_with("notify-send")));
+    }
+
+    #[test]
+    fn turning_the_look_off_during_a_look_keeps_it_off() {
+        let (sys, paths) = desktop();
+        change_updates(&paths, |state| state.told = Some("0.4.0".into()));
+        // `updates off` is typed while git is still asking.
+        change_updates(&paths, |state| state.off = true);
+        let state = note_look(&paths, 500, Some("a\trefs/tags/v9.9.9\n"));
+        assert!(state.off && read_updates(&paths).off);
+        assert_eq!(
+            (state.checked, state.tried, state.newest.as_deref(), state.told.as_deref()),
+            (500, 500, Some("9.9.9"), Some("0.4.0"))
+        );
+        // One that failed keeps what the last one learned.
+        let state = note_look(&paths, 900, None);
+        assert_eq!((state.checked, state.tried, state.newest.as_deref()), (500, 900, Some("9.9.9")));
+        notify_of_update(&sys, &paths);
+        assert!(sys.calls.borrow().is_empty());
+        assert!(!change_updates(&paths, |state| state.off = false).off);
+        assert_eq!(std::fs::read_dir(&paths.state_dir).unwrap().count(), 1, "nothing is left beside it");
     }
 
     #[test]
