@@ -641,21 +641,36 @@ KEY_WORDS = {
 MOD_SPELLINGS = {"SUPER": ["super", "win", "windows", "meta", "mod"], "SHIFT": ["shift"], "CTRL": ["ctrl", "control"], "ALT": ["alt"]}
 
 
-# A key that is also a word or a mark of any sentence is only named after a
-# modifier, or as "the a key".
-LOOSE = re.compile(
-    r"(?<![a-z0-9])(?:" + "|".join(word for words in MOD_SPELLINGS.values() for word in words) + r")"
-    r"(?:\s*[+-]\s*|\s+|(?:\s+key)?\s+(?:and|plus|then)\s+)(?:(?:press|hit|tap|the|letter)\s+)*[\"'`(]?$"
+# A key that is also a word or a mark of any sentence, such as "a" or ".", is
+# only named where a key can be. That is next to a modifier, or as "the a key".
+_MOD = "(?:" + "|".join(word for words in MOD_SPELLINGS.values() for word in words) + ")"
+_OPEN, _CLOSE = r"[\"'`(\[<]?", r"[\"'`)\]>]?"
+_PRESS = r"(?:(?:while|then|press|pressing|hit|hitting|tap|tapping|the|letter)\s+)*"
+# "super a", "super + a", "super key + a", "super and then press a", "<super>a"
+AFTER_MOD = re.compile(
+    rf"(?<![a-z0-9]){_MOD}(?:\s+{_PRESS}|>\s*"
+    rf"|(?:\s+key)?{_CLOSE}(?:\s*[+&/-]\s*|,?\s+(?:and|plus|then|followed\s+by|together\s+with)\s+|,\s+(?=press|hit|tap))(?:key\s+)?{_PRESS}(?:key\s+)?){_OPEN}$"
 )
+# "win key a opens files", but not "make the super key a launcher"
+AFTER_MOD_KEY = re.compile(rf"(?<![a-z0-9]){_MOD}\s+key\s+{_OPEN}$")
+KEY_ENDS = re.compile(rf"{_CLOSE}(?:\s*$|[,;:.!?](?:\s|$)|\s+(?:opens?|launch(?:es)?|starts?|runs?|shows?|toggles?|does|goes|brings|is|should|must|to|for|as|=|->)(?![\w-]))")
+# "a + super", "a with super", "press a while holding super"
+BEFORE_MOD = re.compile(rf"{_CLOSE}(?:\s*[+&/-]\s*|\s+(?:and|plus|with|while)\s+)(?:(?:hold|holding|press|pressing|down|the)\s+)*{_OPEN}{_MOD}(?![a-z0-9])")
 
 
 def _spots(lower, key):
     """Where a lowercase request names a key."""
     for word in KEY_WORDS.get(key, [key.lower()]):
         for found in re.finditer(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", lower):
-            loose = word in ("a", "i") or not word[0].isalnum()
             before, after = lower[: found.start()], lower[found.end() :]
-            if not loose or LOOSE.search(before) or re.search(r"\bthe\s+[\"'`(]?$", before) and re.match(r"[\"'`)]?\s+key\b", after):
+            if (
+                word not in ("a", "i") and word[0].isalnum()
+                or AFTER_MOD.search(before)
+                or AFTER_MOD_KEY.search(before) and KEY_ENDS.match(after)
+                # A mark that ends a word belongs to the sentence.
+                or re.search(rf"(?:^|\s){_OPEN}$", before) and BEFORE_MOD.match(after)
+                or re.search(rf"\bthe\s+{_OPEN}$", before) and re.match(rf"{_CLOSE}\s+key\b", after)
+            ):
                 yield found.start()
 
 
@@ -768,9 +783,32 @@ if __name__ == "__main__":
     }.items():
         for text in texts:
             assert not names_keys(text, ["SUPER"], key), (key, text)
+    # Every way to join a modifier and a key, with every key that is also a word or a mark.
+    for key, sign in {"A": "a", "I": "i", "COMMA": ",", "PERIOD": ".", "SLASH": "/", "SEMICOLON": ";", "MINUS": "-", "EQUAL": "="}.items():
+        for mod in ("super", "win", "Windows", "META"):
+            for way in (
+                "{m} {k}", "{m}+{k}", "{m} + {k}", "{m} key + {k}", "{m} key+{k}", "{m} key and {k}", "{m} key {k}", "{m} + key {k}", "{m} & {k}", "{m} and {k}", "{m} plus {k}",
+                "<{m}>{k}", "{m}+[{k}]", "[{m}]+[{k}]", "'{m}' + '{k}'", '"{m}"+"{k}"', "hold {m}, then {k}", "hold {m}, press {k}", "hold {m} and then press {k}", "hold {m} while pressing {k}", "{m} followed by {k}",
+                "{k} + {m}", "{k} with {m}", "{k} and {m}", "press {k} while holding {m}", "press {k} while holding down the {m} key",
+            ):
+                for text in ("{} opens files", "bind {} to files", "files on {}", "open files with {}, please"):
+                    text = text.format(way.format(m=mod, k=sign))
+                    assert names_keys(text, ["SUPER"], key), (key, text)
+    for text in ("super/a opens files", "super-a opens files", "ctrl+a, or super then a,"):
+        assert names_keys(text, ["CTRL", "SUPER"] if "ctrl" in text else ["SUPER"], "A"), text
+    for text in (
+        "make super key a launcher", "use the super key a to-do list opens with", "give me a super shortcut for files", "a key with super for files", "with super, a file manager",
+        "open a terminal with super", "i need files with super", "bind super+b to a browser",
+    ):
+        assert not names_keys(text, ["SUPER"], "A") and not names_keys(text, ["SUPER"], "I"), text
+    for text in ("open files, and super", "open files. super+b", "files; with super+b", "files, with super+b", "read/write notes with super+b"):
+        for key in ("COMMA", "PERIOD", "SEMICOLON", "SLASH"):
+            assert not names_keys(text, ["SUPER"], key), (key, text)
     for item in everything:
         assert keys_named(item["desc"], item), item["desc"]
     select_all = {"chords": ["CTRL + Z", "CTRL + A"]}
     for text in ("set up a remap so ctrl+z selects all", "i want a key: ctrl+z should press ctrl+a", "a remap please, ctrl z to ctrl a"):
         assert keys_named(text, select_all), text
+    assert keys_named("remap ctrl key + z to ctrl key + a", select_all)
+    assert not keys_named("remap ctrl key + a to ctrl key + z", select_all)
     assert not keys_named("remap ctrl+a to ctrl+z", select_all)
