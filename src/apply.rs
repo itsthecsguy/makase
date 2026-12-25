@@ -10,7 +10,7 @@ use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
 use crate::settings::{self, Edit, Kind, LineEdit, Store};
 use crate::switch::{self, Switch};
-use crate::system::{words, Asking, Paths, System};
+use crate::system::{words, Paths, System};
 use std::path::Path;
 
 pub struct Applied {
@@ -428,9 +428,6 @@ fn not_in_effect(action: &Action, sys: &dyn System, paths: &Paths) -> Option<Str
         Kind::Bool if to == "on" || to == "off" => to.clone(),
         _ => return None,
     };
-    // The change is made by now, and only a remark hangs on the answer. What
-    // is read before a change has no limit, because undo needs it.
-    let sys = &Asking(sys);
     // It gets a moment to read its files again.
     for wait in [0, 60, 200] {
         std::thread::sleep(std::time::Duration::from_millis(wait));
@@ -650,22 +647,6 @@ mod tests {
         assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
         assert!(sys.ran("omarchy theme set Tokyo Night"));
         assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
-    }
-
-    #[test]
-    fn a_slow_answer_costs_no_undo_and_takes_no_change_back() {
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        std::fs::write(paths.hypr_dir.join("looknfeel.lua"), "").unwrap();
-        sys.reply("omarchy theme current", "Tokyo Night\n");
-        sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.65\n");
-        sys.slow("omarchy").slow("wpctl").slow("hyprctl").slow("luac");
-        let actions = [cmd("theme set nord"), set("audio.volume", "40%"), set("general.border_size", "3")];
-        let done = apply(&plan_45("a1", &actions, &sys, &paths), &sys, &paths).unwrap();
-        assert!(done.undoable && done.note.is_none());
-        assert!(read(paths.hypr_dir.join("looknfeel.lua")).contains("border_size = 3"));
-        undo(&sys, &paths).unwrap();
-        assert!(sys.ran("omarchy theme set Tokyo Night") && sys.ran("omarchy audio output volume +65"));
-        assert_eq!(read(paths.hypr_dir.join("looknfeel.lua")), "");
     }
 
     #[test]

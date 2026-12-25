@@ -5,10 +5,8 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone, Default)]
 pub struct Output {
@@ -20,47 +18,17 @@ pub struct Output {
 pub trait System {
     /// Runs `program` with `args` as an argument vector. No shell is involved.
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output>;
-
-    /// `run` for a command that changes nothing, where no answer will do as
-    /// well. One that hangs is stopped and comes back as an error.
-    fn read(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        self.run(program, args)
-    }
 }
-
-/// The machine for code that only looks at it. Every command is a `read`.
-pub struct Asking<'a>(pub &'a dyn System);
-
-impl System for Asking<'_> {
-    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        self.0.read(program, args)
-    }
-}
-
-/// `wpctl` and `pactl` can wait for a sound server that never answers. Omarchy
-/// gives them this long too.
-const READ_LIMIT: Duration = Duration::from_secs(2);
 
 pub struct RealSystem;
 
 impl System for RealSystem {
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        RealSystem::start(program, args, None)
-    }
-
-    fn read(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        RealSystem::start(program, args, Some(READ_LIMIT))
-    }
-}
-
-impl RealSystem {
-    fn start(program: &str, args: &[String], limit: Option<Duration>) -> io::Result<Output> {
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         let mut command = Command::new(program);
         command.args(args);
         let (Ok(said), Ok(warned)) = (scratch_file(), scratch_file()) else {
-            // With no room for a file, the output comes over a pipe, and there
-            // is no limit.
+            // With no room for a file, the output comes over a pipe.
             let out = command.output()?;
             return Ok(Output {
                 ok: out.status.success(),
@@ -72,43 +40,12 @@ impl RealSystem {
         // pipe stays open until that program ends too, so Makase would wait
         // for it. The output goes to files instead, and only the command
         // itself is waited for.
-        command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
-        let status = match limit {
-            Some(limit) => status_within(limit, &mut command)?,
-            None => command.status()?,
-        };
+        let status = command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?).status()?;
         Ok(Output {
             ok: status.success(),
             stdout: text(&whole(&said)?),
             stderr: text(&whole(&warned)?),
         })
-    }
-}
-
-/// How the command ended. One that is not done by `limit` is killed.
-fn status_within(limit: Duration, command: &mut Command) -> io::Result<ExitStatus> {
-    extern "C" {
-        fn kill(pid: i32, signal: i32) -> i32;
-    }
-    const SIGKILL: i32 = 9;
-    let started = Instant::now();
-    // In a group of its own, so a script goes together with what it waits for.
-    let mut child = command.process_group(0).spawn()?;
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(status);
-        }
-        let gone_by = started.elapsed();
-        if gone_by >= limit {
-            // SAFETY: kill touches no memory. The child has not been waited
-            // for yet, so the number is still its own.
-            unsafe { kill(-(child.id() as i32), SIGKILL) };
-            child.wait()?;
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "it took too long to answer"));
-        }
-        // Looks often, so a command that answers is hardly held up.
-        let nap = (gone_by / 10).clamp(Duration::from_micros(50), Duration::from_millis(1));
-        std::thread::sleep(nap.min(limit - gone_by));
     }
 }
 
@@ -277,7 +214,6 @@ pub mod fake {
         replies: RefCell<Vec<(String, Output)>>,
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
-        slow: RefCell<Vec<String>>,
     }
 
     impl FakeSystem {
@@ -325,13 +261,6 @@ pub mod fake {
             self
         }
 
-        /// Commands that start with `line` answer, but not before a `read` of
-        /// them is given up.
-        pub fn slow(&self, line: &str) -> &Self {
-            self.slow.borrow_mut().push(line.to_string());
-            self
-        }
-
         pub fn ran(&self, line: &str) -> bool {
             self.calls.borrow().iter().any(|c| c == line)
         }
@@ -360,14 +289,6 @@ pub mod fake {
                 .find(|(l, _)| *l == line)
                 .map(|(_, o)| o.clone())
                 .unwrap_or(Output { ok: true, ..Default::default() }))
-        }
-
-        fn read(&self, program: &str, args: &[String]) -> io::Result<Output> {
-            let line = format!("{program} {}", args.join(" "));
-            if self.slow.borrow().iter().any(|start| line.starts_with(start)) {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-            self.run(program, args)
         }
     }
 
@@ -412,38 +333,6 @@ mod tests {
         // Nothing to read, so a command that asks does not wait for an answer.
         assert_eq!(sh("cat; echo done").stdout, "done\n");
         assert_eq!(RealSystem.run("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
-    }
-
-    #[test]
-    fn a_read_that_hangs_is_stopped_with_all_it_started() {
-        let started = Instant::now();
-        let pids = std::env::temp_dir().join(format!("makase-hangs-{}", std::process::id()));
-        let script = format!("sleep 60 & echo $$ $! > '{}'; wait", pids.display());
-        let why = RealSystem.read("sh", &words(&["-c", &script])).unwrap_err();
-        assert_eq!(why.kind(), io::ErrorKind::TimedOut);
-        assert!(started.elapsed() >= READ_LIMIT && started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
-        // `kill -0` finds a process that was killed and not waited for.
-        for pid in std::fs::read_to_string(&pids).unwrap().split_whitespace() {
-            while sh(&format!("kill -0 {pid}")).ok {
-                assert!(started.elapsed().as_secs() < 30, "{pid} is still there");
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        }
-        let _ = std::fs::remove_file(&pids);
-    }
-
-    #[test]
-    fn a_command_that_may_change_something_has_no_limit() {
-        assert_eq!(sh("sleep 2.5; echo done").stdout, "done\n");
-    }
-
-    #[test]
-    fn a_read_that_answers_is_as_good_as_a_run() {
-        for script in ["echo said; echo warned >&2", "exit 3", "cat; echo done", "sleep 3 & echo ready"] {
-            let (ran, read) = (sh(script), RealSystem.read("sh", &words(&["-c", script])).unwrap());
-            assert_eq!((ran.ok, ran.stdout, ran.stderr), (read.ok, read.stdout, read.stderr), "{script}");
-        }
-        assert_eq!(RealSystem.read("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
 use crate::settings;
 use crate::switch::Switch;
-use crate::system::{words, Asking, Paths, System};
+use crate::system::{words, Paths, System};
 
 /// What the words of a request make of it.
 #[derive(Debug, PartialEq)]
@@ -668,10 +668,6 @@ impl Desktop<'_> {
 
     /// A sentence that is true now, or `None` when the desktop does not say.
     pub fn tells(&self, topic: Topic) -> Option<String> {
-        Desktop { sys: &Asking(self.sys), ..*self }.look_up(topic)
-    }
-
-    fn look_up(&self, topic: Topic) -> Option<String> {
         const SIDES: &[&str] = &["top", "bottom", "left", "right"];
         let on = |on: bool| if on { "on" } else { "off" };
         Some(match topic {
@@ -1194,22 +1190,6 @@ mod tests {
         ] {
             assert_eq!(reply(question), None, "{question}");
         }
-    }
-
-    #[test]
-    fn an_answer_waits_for_no_command_that_hangs() {
-        let (sys, paths, lists) = desktop();
-        sys.slow("");
-        let desk = Desktop {
-            sys: &sys,
-            paths: &paths,
-            lists: &lists,
-        };
-        for (topic, _) in NAMED {
-            desk.tells(*topic);
-        }
-        assert_eq!((desk.tells(Volume), desk.tells(Theme), desk.tells(Now)), (None, None, None));
-        assert!(sys.calls.borrow().is_empty(), "no limit on {:?}", sys.calls.borrow());
     }
 
     #[test]
