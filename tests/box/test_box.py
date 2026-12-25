@@ -317,6 +317,33 @@ class BoxTest(unittest.TestCase):
                 self.assertEqual((self.see("phase"), self.see("headline"), self.see("detail"), self.see("doubt")), ("input", "", "", ""))
                 self.assertEqual(self.box.ran, [])
 
+    def test_enter_in_an_emptied_box_takes_the_faint_plan_away(self):
+        for waits in (False, True):
+            with self.subTest(waits=waits):
+                self.setUp()
+                self.previewed("apply")
+                for _ in range(len("lock it")):
+                    self.box.key(Qt.Key.Key_Backspace)
+                if waits:
+                    QTest.qWait(30)
+                # Before the box has got round to what is left of the words.
+                self.box.enter()
+                QTest.qWait(30)
+                self.assertEqual((self.see("phase"), self.see("headline"), self.see("detail"), self.box.ran), ("input", "", "", []))
+
+    def test_a_new_plan_is_at_full_strength_for_as_long_as_it_has_to_be_read(self):
+        self.faint()
+        QTest.qWait(READ)
+        self.assertAlmostEqual(self.see("strength"), 0.4)
+        # One more key does not light it up again.
+        self.box.type("y")
+        self.assertAlmostEqual(self.see("strength"), 0.4)
+        self.box.asks("lock itxy")
+        self.box.answer(id="ef56", summary="Gaps 12")
+        self.assertEqual(self.see("strength"), 1)
+        QTest.qWait(READ)
+        self.assertEqual(self.see("strength"), 1)
+
     def test_a_faint_plan_goes_when_typing_starts_no_session(self):
         self.previewed("apply")
         self.box.session.setProperty("running", False)

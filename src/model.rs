@@ -609,6 +609,47 @@ mod tests {
         assert!(state == std::fs::read(stopped.state.as_ref().unwrap()).unwrap());
     }
 
+    /// Reading more tokens at a time moves the sureness by a few hundredths.
+    /// These are close to the 0.9 below which a plan is doubted. Guessing the
+    /// reply to the letters before gave four of them the other answer.
+    #[cfg(feature = "llama")]
+    #[test]
+    #[ignore = "needs the model"]
+    fn text_typed_letter_by_letter_is_doubted_as_when_it_is_asked_alone() {
+        let names = |all: &str| all.split(", ").map(String::from).collect::<Vec<_>>();
+        let lists = Lists {
+            themes: names(
+                "Catppuccin, Catppuccin Latte, Ethereal, Everforest, Flexoki Light, Gruvbox, Hackerman, Kanagawa, Matte Black, Nord, \
+                 Osaka Jade, Ristretto, Rose Pine, Tokyo Night, White, Miasma, Retro 82, Lumon, Vantablack",
+            ),
+            fonts: names(
+                "Adwaita Mono, CaskaydiaMono Nerd Font, FiraCode Nerd Font, Hack Nerd Font, JetBrainsMono Nerd Font, \
+                 Liberation Mono, MesloLGS Nerd Font, Noto Sans Mono, Victor Mono, Iosevka Nerd Font",
+            ),
+        };
+        let typed = Model::open(None).unwrap();
+        let grammar = crate::grammar_for(typed.wire_version(), &lists);
+        let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text).unwrap();
+        let mut wrong = Vec::new();
+        for text in [
+            "i can barely see the screen, make it brigjhte",
+            "everything looks huge, scae the screen dow",
+            "take ascii-p",
+            "dracula tn",
+            "set a custom wallpap",
+        ] {
+            let (mut reply, mut timing) = ask(&typed, &text[..3]);
+            for end in 4..=text.len() {
+                (reply, timing) = ask(&typed, &text[..end]);
+            }
+            let (wanted, alone) = ask(&Model::open(None).unwrap(), text);
+            if reply != wanted || (timing.sureness < 0.9) != (alone.sureness < 0.9) {
+                wrong.push((text, reply, timing.sureness, wanted, alone.sureness));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     #[test]
     fn a_saved_state_is_only_kept_where_nobody_else_can_write() {
         use std::os::unix::fs::{symlink, PermissionsExt};
