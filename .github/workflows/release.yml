@@ -7,68 +7,57 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 env:
   # Pinned so a new Rust release cannot fail the lints overnight. Raise it on purpose.
   RUST_VERSION: "1.100.0"
 
 jobs:
-  build:
-    name: Build, ${{ matrix.arch }}
+  test:
+    name: Unit tests, ${{ matrix.arch }}
     strategy:
       matrix:
         include:
           - { arch: x86_64, runner: ubuntu-24.04 }
           - { arch: aarch64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Rust toolchain
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
       - name: The tag matches the version everywhere
         run: |
           version="${GITHUB_REF_NAME#v}"
           grep -q "^version = \"$version\"$" Cargo.toml || { echo "Cargo.toml is not at $version"; exit 1; }
           python3 tools/check-plugin.py
           grep -q "^## $version" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+      - name: Rust toolchain
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
       - name: Unit tests
         run: cargo test --locked
-      - name: Build
-        run: tools/build-release.sh
-      - name: The real model answers the test sets on this processor
-        run: |
-          python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux"
-          python3 tools/guess-check.py "dist/makase-${{ matrix.arch }}-linux"
-      - name: Omarchy A, which cannot list its commands
-        run: tools/omarchy-a-rehearsal.sh "dist/makase-${{ matrix.arch }}-linux" "$(ls dist/model/*.gguf)"
-      - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
-        if: matrix.arch == 'aarch64'
-        run: |
-          sudo apt-get update -q && sudo apt-get install -y -q qemu-user
-          head -n 3 train/testset.jsonl > three.jsonl
-          export MAKASE_MODEL="$(ls dist/model/*.gguf)"
-          dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > here.txt
-          qemu-aarch64 -cpu cortex-a72 dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > armv8.txt
-          cat armv8.txt
-          [ "$(wc -l < armv8.txt)" = 3 ] && cmp here.txt armv8.txt
-      - name: Sign the binary's origin
-        # Attestations are free for public repositories only.
-        if: ${{ !github.event.repository.private }}
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: dist/makase-${{ matrix.arch }}-linux
-      - uses: actions/upload-artifact@v4
-        with:
-          name: makase-${{ matrix.arch }}-linux
-          path: dist/makase-${{ matrix.arch }}-linux*
-          retention-days: 14
+
+  # Compiles everything again, with no cache, and holds it to every check.
+  binary:
+    name: Binary
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    uses: ./.github/workflows/binary.yml
+    with:
+      arch: ${{ matrix.arch }}
+      runner: ${{ matrix.runner }}
+      full: true
 
   release:
-    needs: build
+    needs: [test, binary]
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -76,10 +65,18 @@ jobs:
           path: dist
           pattern: makase-*-linux
           merge-multiple: true
-      - name: The binaries are the ones the build jobs made
+      - name: The binaries are the ones that passed
         run: cd dist && sha256sum -c makase-x86_64-linux.sha256 makase-aarch64-linux.sha256
       - name: Plugin folder as an archive
         run: tools/publish-plugin.sh --archive dist/makase-x86_64-linux dist/makase-aarch64-linux "dist/makase-plugin-${GITHUB_REF_NAME#v}.tar.gz"
+      - name: Sign the binaries' origin
+        # Attestations are free for public repositories only.
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/makase-x86_64-linux
+            dist/makase-aarch64-linux
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
