@@ -8,7 +8,7 @@ use crate::lua;
 use crate::plan::{self, Plan, Step};
 use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
-use crate::settings::{self, Edit, Kind, LineEdit, Store};
+use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
 use crate::system::{words, Paths, System};
 use std::path::{Path, PathBuf};
@@ -208,10 +208,14 @@ fn said_of<'a>(text: &'a str, keys: &str) -> (Vec<Place<'a>>, String) {
 }
 
 /// Puts files back the way they were, and says so of one that could not be. The
-/// user has to know.
-fn put_back(files: &[Draft], why: String) -> String {
+/// user has to know. Hyprland may have read a new one by itself, so it is told.
+fn put_back(files: &[Draft], why: String, sys: &dyn System) -> String {
     let stuck = files.iter().filter_map(|(path, old, _)| Some((path, files::replace(path, old).err()?)));
-    stuck.fold(why, |why, (path, e)| format!("{why}. {} could not be put back: {e}", path.display()))
+    let why = stuck.fold(why, |why, (path, e)| format!("{why}. {} could not be put back: {e}", path.display()));
+    if !files.is_empty() {
+        reload_hyprland(sys);
+    }
+    why
 }
 
 fn adds_key(edit: &LineEdit) -> bool {
@@ -255,7 +259,7 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Land
         note = note.or(lua::accepts(path, new, sys)?);
     }
     for (n, (path, _, new)) in files.iter().enumerate() {
-        files::replace(path, new).map_err(|e| put_back(&files[..n], format!("could not write {}: {e}", path.display())))?;
+        files::replace(path, new).map_err(|e| put_back(&files[..n], format!("could not write {}: {e}", path.display()), sys))?;
     }
     Ok((files, Landed { undo, note }))
 }
@@ -265,18 +269,20 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Land
 /// error that was there before is not held against the change, but it can keep
 /// the change from working.
 fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
-    let known = config_errors(sys).unwrap_or_default();
+    edit_lines_with(&config_errors(sys).unwrap_or_default(), edits, sys)
+}
+
+/// As `edit_lines`, with the errors that are in the config already.
+fn edit_lines_with(known: &[String], edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
     let (files, mut landed) = write_lines(edits, sys)?;
     reload_hyprland(sys);
     let errors = match config_errors(sys) {
-        Ok(errors) => new_errors(&known, &errors).join("\n"),
+        Ok(errors) => new_errors(known, &errors).join("\n"),
         // If the config cannot be checked, treat the edit as unsafe.
         Err(why) => why,
     };
     if !errors.is_empty() {
-        let why = put_back(&files, format!("Hyprland rejected the change, so it was taken back out: {errors}"));
-        reload_hyprland(sys);
-        return Err(why);
+        return Err(put_back(&files, format!("Hyprland rejected the change, so it was taken back out: {errors}"), sys));
     }
     let known = known.first().map(|error| {
         format!(
@@ -454,14 +460,54 @@ fn not_in_effect(action: &Action, sys: &dyn System, paths: &Paths) -> Option<Str
     Some(format!("{} still reads {now}, so something else in your Hyprland config sets it too.", setting.name))
 }
 
+/// The lines of the settings that `steps` starts with, one for each step, when
+/// there are several to write together. Stops at the first step that has to
+/// see the ones before it carried out. One that sets the same thing again
+/// counts from the new value. The keyboard options share a line, and are left
+/// out too.
+fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Option<Vec<LineEdit>> {
+    let mut row: Vec<(&Setting, &String)> = Vec::new();
+    for step in steps {
+        let Action::Set { key, to } = &step.action else { break };
+        let Some(setting) = settings::find(key).filter(|setting| matches!(setting.store, Store::Hypr { .. })) else {
+            break;
+        };
+        if row.iter().any(|(earlier, _)| earlier.key == setting.key) {
+            break;
+        }
+        row.push((setting, to));
+    }
+    // With an error in the config already, each has to be looked at alone. One
+    // could clear that error and another bring it back, and the two together
+    // look like no change.
+    if row.len() < 2 || config_errors(sys) != Ok(Vec::new()) {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for (setting, to) in row {
+        // An error here comes up again when the step is run by itself.
+        let Ok(Edit::Lines(edits)) = settings::plan(setting, to, sys, paths).map(|change| change.edit) else {
+            return None;
+        };
+        lines.extend(edits);
+    }
+    Some(lines)
+}
+
 pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
-    for (n, step) in plan.steps.iter().enumerate() {
-        match run_step(step, &format!("{}.{n}", plan.id), sys, paths) {
+    let mut n = 0;
+    while n < plan.steps.len() {
+        let (steps, landed) = match lines_in_a_row(&plan.steps[n..], sys, paths) {
+            Some(lines) => (lines.len(), edit_lines_with(&[], &lines, sys)),
+            None => (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), sys, paths)),
+        };
+        match landed {
             Ok(landed) => {
                 undo.extend(landed.undo);
                 note = note.or(landed.note);
+                n += steps;
             }
             // A plan lands whole or not at all.
             Err(why) if n == 0 => return Err(why),
@@ -1217,6 +1263,180 @@ mod tests {
             }
             Ok(out)
         }
+    }
+
+    /// Answers like the machine underneath, except that Hyprland tells the
+    /// corner radius from the file, and does not take one of 9.
+    struct ReadsRounding<'a>(&'a FakeSystem, &'a Paths);
+
+    impl System for ReadsRounding<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let out = self.0.run(program, args)?;
+            let text = read(self.1.hypr_dir.join("looknfeel.lua"));
+            let radius = text.rsplit_once("rounding = ").map_or("0", |(_, rest)| rest.split(' ').next().unwrap());
+            let stdout = match args.join(" ").as_str() {
+                "getoption decoration:rounding -j" => format!("{{\"option\":\"decoration:rounding\",\"int\":{radius}}}"),
+                "configerrors" if radius == "9" => "looknfeel.lua:4: bad radius\n".into(),
+                _ => return Ok(out),
+            };
+            Ok(crate::system::Output { stdout, ..out })
+        }
+    }
+
+    fn times(sys: &FakeSystem, line: &str) -> usize {
+        sys.calls.borrow().iter().filter(|call| *call == line).count()
+    }
+
+    #[test]
+    fn one_refused_setting_of_several_takes_them_all_back_out() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = ReadsRounding(&fake, &paths);
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let old = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\nreturn {}\n";
+        std::fs::write(&look, old).unwrap();
+        std::fs::write(&input, "-- mine").unwrap();
+        fake.reply("omarchy bar position", "top\n");
+        let settings = [
+            set("general.border_size", "3"),
+            set("input.sensitivity", "0.5"),
+            set("decoration.rounding", "9"),
+            set("general.gaps_in", "4"),
+        ];
+        let plan = plan_45("p1", &settings, &fake, &paths);
+        let why = apply(&plan, &sys, &paths).err().unwrap();
+        assert!(why.contains("bad radius") && why.contains("taken back out"), "{why}");
+        assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
+        // Hyprland is told about the old files as well.
+        assert_eq!(times(&fake, "hyprctl reload"), 2);
+        assert!(journal::last_change(&paths).is_none());
+
+        // A step in front of them is undone, and one after them never runs.
+        let steps = [&[cmd("bar position bottom")], &settings[..], &[cmd("theme set nord")]].concat();
+        let why = apply(&plan_45("p2", &steps, &fake, &paths), &sys, &paths).err().unwrap();
+        assert!(why.contains("bad radius") && why.ends_with("The earlier steps were undone"), "{why}");
+        assert!(fake.ran("omarchy bar position top") && !fake.ran("omarchy theme set nord"));
+        assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
+
+        // The same when one of the files cannot be written. Hyprland may have
+        // read the other one by itself by then.
+        let good = [set("general.border_size", "3"), set("input.sensitivity", "0.5")];
+        let good = plan_45("p3", &good, &fake, &paths);
+        let before = times(&fake, "hyprctl reload");
+        let closed = |is: bool| {
+            let mut mode = std::fs::metadata(&input).unwrap().permissions();
+            mode.set_readonly(is);
+            std::fs::set_permissions(&input, mode).unwrap();
+        };
+        closed(true);
+        let why = apply(&good, &sys, &paths).err().unwrap();
+        assert!(why.contains("could not write") && why.contains("input.lua"), "{why}");
+        assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
+        assert_eq!(times(&fake, "hyprctl reload"), before + 1);
+        closed(false);
+
+        // Nothing is written at all when one of them is not there.
+        std::fs::remove_file(&input).unwrap();
+        let before = times(&fake, "hyprctl reload");
+        let why = apply(&plan, &sys, &paths).err().unwrap();
+        assert!(why.contains("input.lua is missing"), "{why}");
+        assert_eq!(read(look), old);
+        assert_eq!(times(&fake, "hyprctl reload"), before);
+        assert!(journal::last_change(&paths).is_none());
+    }
+
+    /// Answers like the machine underneath, except that Hyprland says the same
+    /// of a border of 9 and of a corner radius of 9.
+    struct SaysTheSame<'a>(&'a FakeSystem, &'a Paths);
+
+    impl System for SaysTheSame<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let out = self.0.run(program, args)?;
+            if args.join(" ") != "configerrors" {
+                return Ok(out);
+            }
+            let text = read(self.1.hypr_dir.join("looknfeel.lua"));
+            let bad = text.lines().enumerate().filter(|(_, line)| line.contains(" = 9 "));
+            let stdout = bad.map(|(n, _)| format!("looknfeel.lua:{}: value out of range\n", n + 1)).collect();
+            Ok(crate::system::Output { stdout, ..out })
+        }
+    }
+
+    #[test]
+    fn a_refused_setting_does_not_hide_behind_an_error_that_another_one_clears() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = SaysTheSame(&fake, &paths);
+        let look = paths.hypr_dir.join("looknfeel.lua");
+        let old = "hl.config({ general = { border_size = 9 } }) -- makase:set:general.border_size\n";
+        for (id, border) in [("t1", "3"), ("t2", "reset")] {
+            std::fs::write(&look, old).unwrap();
+            let plan = plan_45(id, &[set("general.border_size", border), set("decoration.rounding", "9")], &fake, &paths);
+            let why = apply(&plan, &sys, &paths).err().unwrap();
+            assert!(why.contains("value out of range") && why.contains("taken back out"), "{why}");
+            assert_eq!(read(look.clone()), old);
+            assert!(journal::last_change(&paths).is_none());
+        }
+        // Two good ones land, and the user hears of the error that was there.
+        let plan = plan_45("t3", &[set("general.border_size", "3"), set("decoration.rounding", "8")], &fake, &paths);
+        let note = apply(&plan, &sys, &paths).unwrap().note.unwrap();
+        assert!(note.contains("already had an error"), "{note}");
+        assert!(read(look.clone()).contains("border_size = 3") && read(look.clone()).contains("rounding = 8"));
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look), old);
+    }
+
+    #[test]
+    fn settings_in_a_row_are_written_together_and_undone_to_the_byte() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let old = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\nreturn {}\n";
+        std::fs::write(&look, old).unwrap();
+        std::fs::write(&input, "-- mine\n").unwrap();
+        let settings = [
+            set("general.gaps_in", "4"),
+            set("input.sensitivity", "0.5"),
+            set("general.border_size", "reset"),
+            set("decoration.rounding", "8"),
+        ];
+        assert!(apply(&plan_45("q1", &settings, &sys, &paths), &sys, &paths).unwrap().undoable);
+        assert_eq!(
+            read(look.clone()),
+            "hl.config({ general = { gaps_in = 4 } }) -- makase:set:general.gaps_in\n\
+             hl.config({ decoration = { rounding = 8 } }) -- makase:set:decoration.rounding\nreturn {}\n"
+        );
+        assert!(read(input.clone()).ends_with("sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n"));
+        assert_eq!((times(&sys, "hyprctl reload"), times(&sys, "hyprctl configerrors")), (1, 2));
+        let undone: Vec<String> = journal::last_change(&paths).unwrap().undo.iter().map(|step| format!("{step:?}")).collect();
+        let order = ["set:general.gaps_in", "set:input.sensitivity", "set:general.border_size", "set:decoration.rounding"];
+        assert!(undone.len() == 4 && undone.iter().zip(order).all(|(step, key)| step.contains(key)), "{undone:?}");
+        assert!(undone[2].contains("border_size = 1"), "{undone:?}");
+        undo(&sys, &paths).unwrap();
+        // A line that was taken out comes back in front of the `return`.
+        assert_eq!((read(look), read(input)), (old.into(), "-- mine\n".into()));
+    }
+
+    #[test]
+    fn a_setting_that_builds_on_the_one_before_it_waits_for_it() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = ReadsRounding(&fake, &paths);
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        std::fs::write(&look, "").unwrap();
+        std::fs::write(&input, "").unwrap();
+        fake.reply("hyprctl getoption decoration:rounding -j", "{\"option\":\"decoration:rounding\",\"int\":0}");
+        fake.reply("hyprctl getoption input:kb_options -j", "{\"option\":\"input:kb_options\",\"str\":\"\"}");
+        let twice = [set("decoration.rounding", "up 3"), set("general.gaps_in", "4"), set("decoration.rounding", "up 3")];
+        apply(&plan_45("r1", &twice, &fake, &paths), &sys, &paths).unwrap();
+        assert!(read(look.clone()).contains("rounding = 6 "), "{}", read(look));
+        assert_eq!(times(&fake, "hyprctl reload"), 2);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look), "");
+
+        // Two keyboard options are one line.
+        let keys = [set("keyboard.caps_lock", "escape"), set("keyboard.compose", "ralt")];
+        apply(&plan_45("r2", &keys, &fake, &paths), &sys, &paths).unwrap();
+        let text = read(input.clone());
+        assert!(text.lines().count() == 1 && text.contains("caps:escape") && text.contains("compose:ralt"), "{text}");
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(input), "");
     }
 
     #[test]
