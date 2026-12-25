@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -140,6 +141,18 @@ class BoxTest(unittest.TestCase):
         self.box.answer(tier)
         QTest.qWait(seen)
 
+    def enters_at_once(self, show):
+        """Has `show` put up a plan and presses Enter before it can be read. A
+        busy machine can take longer than that, and then it starts over."""
+        for _ in range(20):
+            self.setUp()
+            show()
+            shown = self.see("planShownAt")
+            self.box.enter()
+            if time.time() * 1000 - shown < 390:
+                return
+        self.fail("no plan was on screen for less than 400 ms")
+
     def test_one_enter_applies_a_plain_change_that_was_on_screen(self):
         self.previewed("apply")
         self.assertEqual(self.box.ran, [])
@@ -196,9 +209,7 @@ class BoxTest(unittest.TestCase):
         for tier in ("apply", "confirm"):
             for how in (self.previewed, self.requested):
                 with self.subTest(tier=tier, how=how.__name__):
-                    self.setUp()
-                    how(tier, seen=0)
-                    self.box.enter()
+                    self.enters_at_once(lambda: how(tier, seen=0))
                     self.assertEqual(self.box.ran, [])
                     QTest.qWait(READ)
                     self.box.enter()
@@ -213,11 +224,13 @@ class BoxTest(unittest.TestCase):
                 self.assertEqual(self.box.ran, ["apply ab12"])
 
     def test_a_plan_that_changed_has_to_be_read_again(self):
-        self.previewed("apply")
-        self.box.enter()
-        self.assertEqual(self.box.ran, ["apply ab12"])
-        self.box.finish({"event": "proposal", "id": "cd34", "summary": "Lock", "detail": "", "tier": "apply", "changed": True})
-        self.box.enter()
+        def changed():
+            self.previewed("apply")
+            self.box.enter()
+            self.assertEqual(self.box.ran, ["apply ab12"])
+            self.box.finish({"event": "proposal", "id": "cd34", "summary": "Lock", "detail": "", "tier": "apply", "changed": True})
+
+        self.enters_at_once(changed)
         self.assertEqual(self.box.ran, ["apply ab12"])
         QTest.qWait(READ)
         self.box.enter()
@@ -450,10 +463,11 @@ class BoxTest(unittest.TestCase):
                 self.box.finish(event) if event else self.box.leaves()
                 self.assertEqual((self.see("phase"), self.see("headline")), (phase, said))
         # The plan is there to read, so Enter can take it.
-        self.setUp()
-        self.reopened()
-        self.box.finish(self.CHANGED)
-        self.box.enter()
+        def changed():
+            self.reopened()
+            self.box.finish(self.CHANGED)
+
+        self.enters_at_once(changed)
         self.assertEqual(self.box.ran, ["apply ab12"])
         QTest.qWait(READ)
         self.box.enter()
