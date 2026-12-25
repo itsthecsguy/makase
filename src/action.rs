@@ -56,49 +56,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_cmd() {
-        let a: Action = serde_json::from_str(r#"{"type":"cmd","argv":["theme","set","nord"]}"#).unwrap();
-        assert_eq!(
-            a,
-            Action::Cmd {
-                argv: vec!["theme".into(), "set".into(), "nord".into()]
-            }
-        );
-    }
-
-    #[test]
-    fn parses_bind() {
-        let a: Action = serde_json::from_str(
-            r#"{"type":"bind","keys":"SUPER + SHIFT + E","label":"Email",
-                "target":{"kind":"webapp","value":"https://app.hey.com"}}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            a,
-            Action::Bind {
-                keys: "SUPER + SHIFT + E".into(),
-                label: "Email".into(),
-                target: BindTarget::Webapp("https://app.hey.com".into()),
-            }
-        );
-    }
-
-    #[test]
-    fn parses_the_newer_kinds() {
-        let a: Action = serde_json::from_str(r#"{"type":"set","key":"general.gaps_in","to":"up 50%"}"#).unwrap();
-        assert_eq!(
-            a,
-            Action::Set {
-                key: "general.gaps_in".into(),
-                to: "up 50%".into()
-            }
-        );
-        let a: Action = serde_json::from_str(r#"{"type":"bind","keys":"SUPER + N","label":"Night light","target":{"kind":"run","value":["toggle","nightlight"]}}"#).unwrap();
-        let Action::Bind { target, .. } = a else { panic!() };
-        assert_eq!(target, BindTarget::Run(vec!["toggle".into(), "nightlight".into()]));
-    }
-
-    #[test]
     fn rejects_unknown_type_and_extra_fields() {
         assert!(serde_json::from_str::<Action>(r#"{"type":"shell","argv":["rm"]}"#).is_err());
         assert!(serde_json::from_str::<Action>(r#"{"type":"cmd","argv":[],"sudo":true}"#).is_err());

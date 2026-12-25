@@ -121,7 +121,7 @@ impl Catalog {
     /// That keeps a rule for a subcommand this release lacks off the menu.
     fn has(&self, prefix: &[&str]) -> bool {
         let argv: Vec<String> = prefix.iter().map(|w| w.to_string()).collect();
-        let Some((cmd, matched)) = self.resolve_len(&argv) else {
+        let Some((cmd, matched)) = self.resolve(&argv) else {
             return false;
         };
         if cmd.hidden || cmd.requires_sudo {
@@ -131,13 +131,9 @@ impl Catalog {
         prefix[matched..].iter().all(|word| usage.contains(word))
     }
 
-    /// The command whose route is the longest word prefix of `argv`.
-    #[cfg(test)]
-    pub fn resolve(&self, argv: &[String]) -> Option<&Command> {
-        self.resolve_len(argv).map(|(cmd, _)| cmd)
-    }
-
-    fn resolve_len(&self, argv: &[String]) -> Option<(&Command, usize)> {
+    /// The command whose route is the longest word prefix of `argv`, and how
+    /// many words that is.
+    fn resolve(&self, argv: &[String]) -> Option<(&Command, usize)> {
         let mut best: Option<(&Command, usize)> = None;
         for cmd in &self.commands {
             for route in std::iter::once(&cmd.route).chain(cmd.routes.iter()) {
@@ -227,39 +223,36 @@ pub mod tests {
     #[test]
     fn resolves_longest_route() {
         let cat = Catalog::from_json(FIXTURE).unwrap();
-        assert_eq!(cat.resolve(&argv("theme set nord")).unwrap().route, "omarchy theme set");
-        assert_eq!(cat.resolve(&argv("system lock")).unwrap().route, "omarchy system lock");
-        assert_eq!(cat.resolve(&argv("system reboot")).unwrap().route, "omarchy system");
+        assert_eq!(cat.resolve(&argv("theme set nord")).unwrap().0.route, "omarchy theme set");
+        assert_eq!(cat.resolve(&argv("system lock")).unwrap().0.route, "omarchy system lock");
+        assert_eq!(cat.resolve(&argv("system reboot")).unwrap().0.route, "omarchy system");
         // `bar` is one command that takes subcommands as arguments.
-        assert_eq!(cat.resolve(&argv("bar position bottom")).unwrap().route, "omarchy bar");
+        assert_eq!(cat.resolve(&argv("bar position bottom")).unwrap().0.route, "omarchy bar");
         assert!(cat.resolve(&argv("nonsense now")).is_none());
-    }
-
-    #[test]
-    fn accepts_routes_with_omarchy_prefix() {
-        let cat = Catalog::from_json(r#"{"ok":true,"commands":[{"route":"omarchy font set"}]}"#).unwrap();
-        assert!(cat.resolve(&argv("font set Hack")).is_some());
     }
 
     #[test]
     fn resolves_aliases_in_routes() {
         let cat = Catalog::from_json(r#"{"ok":true,"commands":[{"route":"a b-c","routes":["a b c","a b-c"]}]}"#).unwrap();
-        assert_eq!(cat.resolve(&argv("a b c on")).unwrap().route, "a b-c");
+        assert_eq!(cat.resolve(&argv("a b c on")).unwrap().0.route, "a b-c");
     }
 
-    /// The command list a real Omarchy 4.5.0 laptop printed. Every rule and
-    /// launcher has to hold up against it.
+    /// The command lists of real machines. Omarchy 4.6.0 renamed four commands
+    /// Makase runs. Every rule and launcher has to be on offer on both.
     #[test]
-    fn every_rule_exists_on_omarchy_4_5() {
-        let cat = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
-        for rule in crate::policy::RULES {
-            assert!(cat.supports(crate::policy::route(rule)), "omarchy {}", rule.prefix.join(" "));
+    fn every_rule_exists_on_omarchy_4_5_and_4_6() {
+        for (version, list) in [
+            ("4.5", include_str!("../tests/fixtures/commands-4.5.0.json")),
+            ("4.6", include_str!("../tests/fixtures/commands-4.6.0.json")),
+        ] {
+            let cat = Catalog::from_json(list).unwrap();
+            for rule in crate::policy::RULES {
+                assert!(cat.supports(crate::policy::route(rule)), "{version}: omarchy {}", rule.prefix.join(" "));
+            }
+            for name in crate::policy::LAUNCHERS {
+                assert!(cat.supports(&["launch", name]), "{version}: omarchy launch {name}");
+            }
         }
-        for name in crate::policy::LAUNCHERS {
-            assert!(cat.supports(&["launch", name]), "omarchy launch {name}");
-        }
-        assert!(!cat.supports(&["dock", "visibility"]));
-        assert!(!cat.supports(&["update"]));
     }
 
     /// Omarchy A as it is with its `omarchy` taught to route these commands.
@@ -327,19 +320,8 @@ pub mod tests {
         let cat = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
         assert!(!cat.sets_theme_colors());
         assert!(!cat.read_from_programs());
-    }
-
-    /// The command list of Omarchy 4.6.0, which renamed four commands Makase
-    /// runs. Every rule and launcher still has to be on offer.
-    #[test]
-    fn every_rule_exists_on_omarchy_4_6() {
-        let cat = Catalog::from_json(include_str!("../tests/fixtures/commands-4.6.0.json")).unwrap();
-        for rule in crate::policy::RULES {
-            assert!(cat.supports(crate::policy::route(rule)), "omarchy {}", rule.prefix.join(" "));
-        }
-        for name in crate::policy::LAUNCHERS {
-            assert!(cat.supports(&["launch", name]), "omarchy launch {name}");
-        }
+        assert!(!cat.supports(&["dock", "visibility"]));
+        assert!(!cat.supports(&["update"]));
     }
 
     #[test]

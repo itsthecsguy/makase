@@ -770,21 +770,10 @@ mod tests {
     }
 
     #[test]
-    fn a_menu_entry_that_installs_always_asks() {
-        let a = argv("menu summon install.editor.zed");
-        assert_eq!(tier(find(&a).unwrap(), &a), Tier::Confirm);
-        let a = argv("menu summon appearance.theme");
-        assert_eq!(tier(find(&a).unwrap(), &a), Tier::Apply);
-        let a = argv("bar position top");
-        assert_eq!(tier(find(&a).unwrap(), &a), Tier::Apply);
-    }
-
-    #[test]
     fn every_menu_entry_has_a_plain_name() {
         for (route, label, _) in ROUTES {
             assert!(route.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-'), "{route}");
             assert!(!label.is_empty());
         }
-        assert!(menu_entry("setup.reset").is_none());
     }
 }

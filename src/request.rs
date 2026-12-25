@@ -1249,7 +1249,6 @@ pub fn spoken_minutes(minutes: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::BindTarget;
     use crate::prompt;
 
     fn lists() -> Lists {
