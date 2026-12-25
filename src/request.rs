@@ -13,7 +13,7 @@ use crate::action::{Action, BindTarget};
 use crate::bind::{self, settle_terminal, settle_webapp};
 use crate::grammar::Lists;
 use crate::guard;
-use crate::hints::{self, capital, close_edge, open_edge, site, Hints};
+use crate::hints::{capital, close_edge, open_edge, site, url, Hints};
 use crate::plan::{changes, is_half, MOST};
 use crate::policy::{self, Arg};
 use crate::settings::{self, Kind};
@@ -59,13 +59,12 @@ impl Request {
     /// refusal for the user to read. `dirs` is where installed programs have
     /// their desktop entries.
     pub fn settle(&self, actions: Vec<Action>, dirs: &[PathBuf]) -> Result<Vec<Action>, String> {
-        let alone = actions.len() == 1;
-        let settled = |action| settle_terminal(settle_webapp(self.hints.tidy(self.settle_address(action, alone)), self.hints.says_terminal(), dirs), dirs);
-        let mut actions: Vec<Action> = actions.into_iter().map(settled).collect();
+        let settled = |action| settle_terminal(settle_webapp(self.hints.tidy(action), self.hints.says_terminal(), dirs), dirs);
+        let mut actions: Vec<Action> = self.settle_address(actions).into_iter().map(settled).collect();
         if let Some(reason) = self.beyond(&actions) {
             return Ok(vec![Action::Handoff { reason: reason.into() }]);
         }
-        if actions.iter().any(|action| matches!(action, Action::Bind { .. })) && self.text.split(' ').any(hints::is_plain_http) {
+        if self.text.split(' ').any(is_plain_http) && actions.iter().any(|action| self.picked(action)) {
             return Err("a key can only open a web address that starts with https://".into());
         }
         if let Some(instead) = guard::check(&self.text, &actions) {
@@ -162,9 +161,12 @@ impl Request {
         // "gaps, border and rounding to 8" gives the value once, at the end.
         let (last, others) = parts.split_last_mut().expect("there are two at least");
         let value = last.rsplit_once(" to ").map(|(_, value)| value.to_string()).filter(|value| digit(value));
-        // "Restart audio and set volume to 30" gives it for the last one only.
-        if let Some(value) = value.filter(|_| others.iter().all(|part| is_a_level(part))) {
-            for part in others {
+        // "Raise the volume and set brightness to 30" gives it for the last
+        // one only, and so does "restart audio and volume to 30".
+        let again = switch::has(&switch::plain(last), &["set", "turn", "put", "change", "make"]);
+        let moves = |part: &str| switch::has(&switch::plain(part), &["up", "down", "raise", "lower", "increase", "decrease", "reduce"]);
+        if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
+            for part in others.iter_mut().filter(|part| wants_a_number(part) && !(again && moves(part))) {
                 *part = format!("{part} {value}");
             }
         }
@@ -346,34 +348,68 @@ impl Request {
         (actions.len() == 3 && a_list && !reminds).then_some(TOO_MANY)
     }
 
-    /// The model cannot write `http://` and picked a program for an address
-    /// that starts with it. The address gets the key, as `Hints` spells it.
-    fn settle_address(&self, action: Action, alone: bool) -> Action {
-        let Action::Bind {
-            keys,
-            label,
-            target: BindTarget::Launch(_) | BindTarget::Tui(_),
-        } = &action
-        else {
-            return action;
+    /// Whether a key starts something the request does not name. The words of
+    /// an address do not count, so "opens Firefox with http://..." names it.
+    fn picked(&self, action: &Action) -> bool {
+        let Action::Bind { label, target, .. } = action else { return false };
+        let letters = |text: &str| text.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase();
+        // "Opens localhost:3000" came back as a program called "opens".
+        const VERBS: &[&str] = &["open", "opens", "run", "runs", "start", "starts", "launch", "launches", "bind"];
+        let word = |word: &&str| !word.contains("://") && !is_plain_http(word) && !VERBS.contains(word);
+        let said: Vec<String> = self.text.split(' ').filter(word).map(letters).collect();
+        let named = |name: &str| {
+            let name = letters(name);
+            !name.is_empty() && (said.contains(&name) || said.windows(2).any(|pair| pair.concat() == name))
         };
-        let address = |word: &str| {
-            let word = close_edge(open_edge(word));
-            if word.contains("://") {
-                hints::url(word)
-            } else {
-                None
+        // What people call the ones whose command says something else.
+        const CALLED: &[(&str, &str)] = &[("hx", "helix"), ("nvim", "neovim"), ("code", "vscode"), ("ghb", "handbrake"), ("xournalpp", "xournal")];
+        let called = |id: &str| CALLED.iter().any(|(command, name)| *command == id && named(name));
+        let own = match target {
+            // "Google-chrome" is there for "chrome". The label does not
+            // count, since "my page" was one for Helix.
+            BindTarget::Launch(id) | BindTarget::Tui(id) => return !(named(id) || id.split(['-', '.']).any(named) || called(id)),
+            BindTarget::Webapp(link) => {
+                self.hints.urls.contains(link) || self.text.split(' ').filter_map(address).any(|typed| typed == *link) || site(link).is_some_and(|name| named(&name))
             }
+            _ => false,
         };
-        let link = address(label).or_else(|| self.text.split(' ').filter(|_| alone).find_map(address));
-        match link {
-            Some(link) => Action::Bind {
-                keys: keys.clone(),
-                label: site(&link).map_or_else(|| label.clone(), |name| capital(&name)),
-                target: BindTarget::Webapp(link),
-            },
-            None => action,
+        // "Lock screen" is the label for "locks the screen".
+        !own && !label.split(' ').any(named)
+    }
+
+    /// The model cannot write `http://` or `https://192.168.1.1`, and picked
+    /// something else for the key. The typed address gets the key, if it is
+    /// clear which key that is.
+    fn settle_address(&self, mut actions: Vec<Action>) -> Vec<Action> {
+        let used = |link: &String| {
+            actions.iter().any(|action| match action {
+                Action::Cmd { argv } => argv.contains(link),
+                Action::Bind { target, .. } => *target == BindTarget::Webapp(link.clone()),
+                _ => false,
+            })
+        };
+        let links: Vec<String> = self.text.split(' ').filter_map(address).filter(|link| !used(link)).collect();
+        let picked: Vec<usize> = (0..actions.len()).filter(|at| self.picked(&actions[*at])).collect();
+        if let ([link], [at]) = (links.as_slice(), picked.as_slice()) {
+            if let Action::Bind { label, target, .. } = &mut actions[*at] {
+                *label = host_name(link);
+                *target = BindTarget::Webapp(link.clone());
+            }
         }
+        // The label of `https://192.168.1.1` came back as "1".
+        for action in &mut actions {
+            if let Action::Bind {
+                label,
+                target: BindTarget::Webapp(link),
+                ..
+            } = action
+            {
+                if label.parse::<u8>().is_ok() {
+                    *label = host_name(link);
+                }
+            }
+        }
+        actions
     }
 
     /// The model knows some websites by name. For an app it has never heard of
@@ -541,23 +577,37 @@ pub fn not_understood(part: &str) -> Action {
     }
 }
 
-/// Whether a part of a request names something that has a number, and no more:
-/// `the gaps`, `set borders`.
-fn is_a_level(part: &str) -> bool {
+/// Whether a part of a request ends in something that has a number and wants
+/// one: `the gaps`, `please set the border`. `mute the volume` has all it needs.
+fn wants_a_number(part: &str) -> bool {
     const LEVELS: &[&str] = &[
         "gap",
         "gaps",
+        "spacing",
+        "padding",
         "border",
         "borders",
         "rounding",
+        "roundness",
         "radius",
+        "corner",
         "corners",
         "volume",
+        "sound",
+        "audio",
+        "mic",
+        "microphone",
+        "speakers",
         "brightness",
         "opacity",
+        "transparency",
+        "blur",
+        "shadow",
+        "shadows",
         "size",
         "sizes",
         "width",
+        "thickness",
         "speed",
         "sensitivity",
         "rate",
@@ -569,40 +619,56 @@ fn is_a_level(part: &str) -> bool {
         "range",
         "passes",
     ];
-    const SMALL: &[&str] = &[
-        "the",
-        "my",
-        "a",
-        "all",
-        "both",
-        "inner",
-        "outer",
-        "window",
-        "windows",
-        "corner",
-        "screen",
-        "keyboard",
-        "display",
-        "monitor",
-        "text",
-        "font",
-        "mouse",
-        "pointer",
-        "cursor",
-        "scroll",
-        "scrolling",
-        "repeat",
-        "blur",
-        "shadow",
-        "active",
-        "inactive",
-        "set",
-        "change",
-        "make",
-        "put",
+    const AFTER: &[&str] = &["the", "all", "both", "between", "around", "windows", "window", "please", "too"];
+    const DONE: &[&str] = &[
+        "mute", "unmute", "restart", "reset", "toggle", "on", "off", "hide", "show", "enable", "disable", "remove", "stop", "don't", "dont", "not", "without",
     ];
     let part = switch::plain(part);
-    switch::has(&part, LEVELS) && part.iter().all(|word| LEVELS.contains(&word.as_str()) || SMALL.contains(&word.as_str()))
+    let level = |word: &String| LEVELS.contains(&word.as_str());
+    let after = |word: &String| AFTER.contains(&word.as_str());
+    // "No gaps", and not "no, I want the gaps".
+    let none = part.windows(2).any(|pair| pair[0] == "no" && (level(&pair[1]) || after(&pair[1])));
+    part.iter().rfind(|word| !after(word)).is_some_and(level) && !none && !switch::has(&part, DONE)
+}
+
+/// The address a key can open for a typed one. One that starts with
+/// `https://` stays as it is, also with a port, as a number or as one word.
+/// `Hints` leaves those out, because it is also where a theme comes from.
+fn address(word: &str) -> Option<String> {
+    let word = close_edge(open_edge(word));
+    if !word.contains("://") {
+        return None;
+    }
+    url(word).or_else(|| {
+        let rest = word.get(..8).filter(|start| start.eq_ignore_ascii_case("https://")).map(|_| &word[8..])?;
+        let (host, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+        let (name, port) = host.split_once(':').unwrap_or((host, "443"));
+        let label_ok = |label: &str| !label.is_empty() && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        let ok = name.split('.').all(label_ok) && port.parse::<u16>().is_ok();
+        ok.then(|| format!("https://{}{tail}", host.to_ascii_lowercase()))
+    })
+}
+
+/// What to call an address: `Example`, `Nas`, or `192.168.1.1`, which has no
+/// name in it.
+fn host_name(link: &str) -> String {
+    let host = link.trim_start_matches("https://").split(['/', '?', '#', ':']).next().unwrap_or("");
+    let name = site(&format!("https://{host}")).filter(|name| name.parse::<u8>().is_err());
+    capital(&name.unwrap_or_else(|| host.to_string()))
+}
+
+/// True for an address that `https://` would not reach as it stands, most
+/// often a machine at home: `http://nas:8080`, `localhost:3000`.
+fn is_plain_http(word: &str) -> bool {
+    let word = close_edge(open_edge(word)).to_ascii_lowercase();
+    if word.starts_with("http://") {
+        return url(&word).is_none();
+    }
+    let host = word.split(['/', '?', '#']).next().unwrap_or("");
+    let named = host
+        .split_once(':')
+        .is_some_and(|(name, port)| (name.contains('.') || name == "localhost") && port.len() > 1);
+    named && address(&format!("https://{host}")).is_some()
 }
 
 fn is_path(word: &str) -> bool {
@@ -1699,9 +1765,11 @@ mod tests {
             ("bind super+n to http://ubuntuforums.org.", "Ubuntuforums", "https://ubuntuforums.org"),
             ("super+n opens https://nas.local:8443/files", "Nas", "https://nas.local:8443/files"),
             ("super+n opens https://192.168.1.1", "192.168.1.1", "https://192.168.1.1"),
+            ("super+n opens https://nas/files", "Nas", "https://nas/files"),
+            ("bind super+n to my page http://example.org", "Example", "https://example.org"),
         ] {
             let wanted = bound(label, BindTarget::Webapp(link.into()));
-            for written in [helix("Opens it"), wanted.clone()] {
+            for written in [helix("Opens it"), helix("My page"), wanted.clone()] {
                 assert_eq!(read(typed).settle(vec![written], &[]).unwrap(), std::slice::from_ref(&wanted), "{typed}");
             }
         }
@@ -1716,8 +1784,35 @@ mod tests {
         ] {
             assert!(read(typed).settle(vec![helix(typed)], &[]).unwrap_err().contains("https://"), "{typed}");
         }
+        let opens = bound("Opens", BindTarget::Launch("opens".into()));
+        assert!(read("super+n opens localhost:3000").settle(vec![opens], &[]).is_err());
+        // A program the request names keeps its key, whatever address is there.
+        for (typed, name) in [
+            ("super+n opens firefox with http://example.org", "firefox"),
+            ("bind super+n to vlc http://example.org/stream", "vlc"),
+            ("super+n opens obs, i got it from http://obsproject.com", "obs"),
+            ("super+n opens mpv http://192.168.1.5:8000", "mpv"),
+            ("super+n opens firefox at http://nas.local", "firefox"),
+        ] {
+            assert_eq!(read(typed).settle(vec![launch(name)], &[]).unwrap(), [launch(name)], "{typed}");
+        }
+        let chrome = bound("Google Chrome", BindTarget::Launch("google-chrome".into()));
+        assert_eq!(read("super+n opens chrome at http://nas.local").settle(vec![chrome.clone()], &[]).unwrap(), [chrome]);
+        // With two keys, the one that names nothing gets it.
+        let two = |second: Action| vec![launch("spotify"), second];
+        let wanted = two(bound("Example", BindTarget::Webapp("https://example.org".into())));
+        assert_eq!(
+            read("super+k to spotify and super+k to http://example.org").settle(two(helix("Helix")), &[]).unwrap(),
+            wanted
+        );
+        // The model is offered no more addresses than before, because it
+        // makes "open https://192.168.1.1" the install of a theme.
+        for typed in ["open https://192.168.1.1", "open https://localhost:3000", "https://nas/theme"] {
+            assert!(read(typed).hints.urls.is_empty(), "{typed}");
+        }
         for (typed, action) in [
             ("super+h opens helix", helix("Helix")),
+            ("super+h opens helix with http://nas/notes", helix("Helix")),
             ("super+n opens obs at 10:30", launch("obs")),
             ("bind super+n to github.com", bound("GitHub", BindTarget::Webapp("https://github.com".into()))),
             ("install the theme from https://github.com/foo/bar and bind super+t to ghostty", launch("ghostty")),
@@ -1820,6 +1915,23 @@ mod tests {
             ("gaps, border and rounding to 8", &["gaps 8", "border 8", "rounding to 8"]),
             ("set the gaps, borders and corner radius to 8", &["set the gaps 8", "borders 8", "corner radius to 8"]),
             ("volume and brightness to 40%", &["volume 40%", "brightness to 40%"]),
+            (
+                "please set gaps, border thickness and rounding to 8",
+                &["please set gaps 8", "border thickness 8", "rounding to 8"],
+            ),
+            ("turn the gaps, border and rounding down to 2", &["turn the gaps 2", "border 2", "rounding down to 2"]),
+            ("set border, blur and gaps to 4", &["set border 4", "blur 4", "gaps to 4"]),
+            ("bring volume and brightness to 50%", &["bring volume 50%", "brightness to 50%"]),
+            ("no i want volume and brightness to 40%", &["no i want volume 40%", "brightness to 40%"]),
+            (
+                "set the gaps between windows, border and rounding to 8",
+                &["set the gaps between windows 8", "border 8", "rounding to 8"],
+            ),
+            ("restart wifi, gaps, border and rounding to 8", &["restart wifi", "gaps 8", "border 8", "rounding to 8"]),
+            ("mute the volume and set brightness to 40%", &["mute the volume", "set brightness to 40%"]),
+            ("raise the volume and set brightness to 40%", &["raise the volume", "set brightness to 40%"]),
+            ("no gaps and border to 2", &["no gaps", "border to 2"]),
+            ("make the border red and gaps to 10", &["make the border red", "gaps to 10"]),
             // A part that says what to do needs no value of another.
             (
                 "restart audio, restart bluetooth, lock the screen and set volume to 30",
