@@ -70,29 +70,77 @@ fn time_in(word: &str) -> Option<(u32, u32, Half, bool)> {
     (h < 24 && m < 60).then_some((h, m, half, minute.is_some() || half != Half::Unsaid))
 }
 
-/// Minutes from `now` until that time. `None` when it is not clear which day.
-fn wait(hour: u32, minute: u32, half: Half, day: Option<&str>, now: (u32, u32)) -> u32 {
-    let am = (hour % 12) * 60 + minute;
-    let pm = am + DAY / 2;
+/// What the words beside a time say about its day.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Day {
+    tomorrow: Option<bool>,
+    /// `morning`, `evening` or `night`.
+    part: Option<&'static str>,
+}
+
+impl Day {
+    /// Both, unless they say the same kind of thing twice.
+    fn and(self, other: Day) -> Option<Day> {
+        let twice = self.tomorrow.is_some() && other.tomorrow.is_some() || self.part.is_some() && other.part.is_some();
+        (!twice).then_some(Day {
+            tomorrow: self.tomorrow.or(other.tomorrow),
+            part: self.part.or(other.part),
+        })
+    }
+}
+
+/// The day that starts at word `at`, as in "tomorrow evening", and how many
+/// words it takes.
+fn day_in(read: &[String], at: usize) -> Option<(Day, usize)> {
+    let word = |at: usize| read.get(at).map_or("", String::as_str);
+    let part = |word: &str| match word {
+        "morning" => Some("morning"),
+        "afternoon" | "evening" => Some("evening"),
+        "night" => Some("night"),
+        _ => None,
+    };
+    let (tomorrow, part, used) = match (word(at), word(at + 1), word(at + 2)) {
+        ("tomorrow", next, _) => (Some(true), part(next), 1 + usize::from(part(next).is_some())),
+        ("tonight", ..) => (Some(false), Some("night"), 1),
+        ("today", ..) => (Some(false), None, 1),
+        ("this", next @ ("morning" | "afternoon" | "evening"), _) => (Some(false), part(next), 2),
+        ("in", "the", next @ ("morning" | "afternoon" | "evening")) => (None, part(next), 3),
+        ("at", "night", _) => (None, Some("night"), 2),
+        _ => return None,
+    };
+    Some((Day { tomorrow, part }, used))
+}
+
+/// Minutes from `now` until that time.
+fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
+    let Clock { hour, minute, before, .. } = *said;
+    // "10 to midnight" is late on the same day.
+    let earlier = |at: u32| if at < before { at + DAY - before } else { at - before };
+    let am = earlier((hour % 12) * 60 + minute);
+    let pm = earlier((hour % 12) * 60 + minute + DAY / 2);
     // The next time the clock shows it. A few seconds past counts as past.
     let until = |at: u32| match (at + DAY - now.0) % DAY {
         0 => DAY,
         n => n,
     };
-    let tomorrow = |at: u32| at + DAY - now.0;
-    match (half, day) {
-        (Half::Full, Some("tomorrow")) => tomorrow(hour * 60 + minute),
-        (Half::Full, _) => until(hour * 60 + minute),
-        (Half::Am, Some("tomorrow")) => tomorrow(am),
-        (Half::Pm, Some("tomorrow")) => tomorrow(pm),
+    let tomorrow = day.tomorrow == Some(true);
+    let at = match (said.half, day.part) {
+        (Half::Full, _) => earlier(hour * 60 + minute),
+        (Half::Am, _) | (Half::Unsaid, Some("morning")) => am,
+        (Half::Pm, _) | (Half::Unsaid, Some("evening")) => pm,
+        (Half::Unsaid, Some(_)) if (5..12).contains(&hour) => pm,
+        (Half::Unsaid, Some(_)) => am,
         // Nobody means 3 at night without saying so.
-        (Half::Unsaid, Some("tomorrow")) => tomorrow(if (7..12).contains(&hour) { am } else { pm }),
-        (Half::Am, _) | (Half::Unsaid, Some("morning")) => until(am),
-        (Half::Pm, _) | (Half::Unsaid, Some("evening")) => until(pm),
-        (Half::Unsaid, Some("night")) if (5..12).contains(&hour) => until(pm),
-        (Half::Unsaid, Some("night")) => until(am),
-        (Half::Unsaid, _) => until(am).min(until(pm)),
+        (Half::Unsaid, None) if tomorrow && (7..12).contains(&hour) => am,
+        (Half::Unsaid, None) if tomorrow => pm,
+        (Half::Unsaid, None) => return until(am).min(until(pm)),
+    };
+    if !tomorrow {
+        return until(at);
     }
+    // One o'clock tomorrow night is after the next midnight.
+    let late = day.part == Some("night") && at < 5 * 60;
+    at + if late { 2 * DAY } else { DAY } - now.0
 }
 
 /// `request` with each time of day in it as minutes from `now`. A request that
@@ -142,10 +190,23 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
     }
 
     let mut out: Vec<String> = Vec::new();
+    // "Remind me tomorrow to call Sam at 9" has the day in front, away from
+    // the time. The day of one time also holds for the next.
+    let mut day = Day::default();
+    let mut day_words = 0..0;
     let mut at = 0;
     while at < typed.len() {
-        match phrase(&read, &typed, at, now) {
-            Some((end, minutes)) => {
+        match phrase(&read, &typed, at, day, now) {
+            Some((end, minutes, on)) => {
+                // "Tonight" says nothing of "9am tomorrow", so it stays.
+                let words = std::mem::take(&mut day_words);
+                let held = (day.tomorrow.or(on.tomorrow), day.part.or(on.part)) == (on.tomorrow, on.part);
+                if held {
+                    out.drain(words);
+                }
+                if on.tomorrow.is_some() {
+                    day = Day { part: None, ..on };
+                }
                 let last = typed[end - 1];
                 let mark = if last.ends_with(',') { "," } else { "" };
                 let unit = if minutes == 1 { "minute" } else { "minutes" };
@@ -153,36 +214,70 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
                 at = end;
             }
             None => {
-                out.push(typed[at].to_string());
-                at += 1;
+                let leads = at == 0 || typed[at - 1].ends_with(',') || word(at - 1).starts_with("remind") || ["me", "and", "then"].contains(&word(at - 1));
+                let used = match day_in(&read, at).filter(|_| leads) {
+                    Some((said, used)) => {
+                        day = said.and(Day { part: None, ..day }).unwrap_or(said);
+                        day_words = out.len()..out.len() + used;
+                        used
+                    }
+                    None => 1,
+                };
+                out.extend(typed[at..at + used].iter().map(|word| word.to_string()));
+                at += used;
             }
         }
     }
     out.join(" ")
 }
 
+/// A time as it is said, and what comes with it.
+struct Clock {
+    hour: u32,
+    minute: u32,
+    half: Half,
+    /// It can only be a time, and not a number of something.
+    sure: bool,
+    /// Minutes to take off, as in "10 to 5".
+    before: u32,
+    day: Day,
+    /// The word behind it.
+    end: usize,
+}
+
+/// `5`, `5 pm` or `5 tomorrow evening`, at word `at`. `day` stood in front.
+fn clock(read: &[String], at: usize, mut day: Day) -> Option<Clock> {
+    let word = |at: usize| read.get(at).map_or("", String::as_str);
+    let (hour, minute, mut half, mut sure) = time_in(word(at).trim_start_matches('@'))?;
+    let mut at = at + 1;
+    match word(at) {
+        "am" | "a.m" if half == Half::Unsaid => (half, sure, at) = (Half::Am, true, at + 1),
+        "pm" | "p.m" if half == Half::Unsaid => (half, sure, at) = (Half::Pm, true, at + 1),
+        "o'clock" | "oclock" => (sure, at) = (true, at + 1),
+        _ => {}
+    }
+    // "at 5 in the morning" ends there.
+    while let Some((both, used)) = day_in(read, at).and_then(|(more, used)| Some((day.and(more)?, used))) {
+        (day, sure, at) = (both, true, at + used);
+    }
+    Some(Clock {
+        hour,
+        minute,
+        half,
+        sure,
+        before: 0,
+        day,
+        end: at,
+    })
+}
+
 /// A time of day that starts at word `start`, with the day beside it: where
-/// it ends, and how many minutes away it is.
-fn phrase(read: &[String], typed: &[&str], start: usize, now: (u32, u32)) -> Option<(usize, u32)> {
+/// it ends, how many minutes away it is, and its day. What is not said there
+/// comes from `day`.
+fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u32)) -> Option<(usize, u32, Day)> {
     let word = |at: usize| read.get(at).map_or("", String::as_str);
     // "today at 5", "tonight at 8", "tomorrow at noon"
-    let day_word = |at: usize| -> Option<(&'static str, usize)> {
-        match (word(at), word(at + 1), word(at + 2)) {
-            ("tomorrow", "morning", _) => Some(("tomorrow", 2)),
-            ("tomorrow", _, _) => Some(("tomorrow", 1)),
-            ("tonight", _, _) => Some(("night", 1)),
-            ("today", _, _) => Some(("today", 1)),
-            ("this", "morning", _) | ("in", "the", "morning") => Some(("morning", if word(at) == "in" { 3 } else { 2 })),
-            ("this", "afternoon" | "evening", _) => Some(("evening", 2)),
-            ("in", "the", "afternoon" | "evening") => Some(("evening", 3)),
-            ("at", "night", _) => Some(("night", 2)),
-            _ => None,
-        }
-    };
-    let (mut day, mut at) = match day_word(start) {
-        Some((day, used)) => (Some(day), start + used),
-        None => (None, start),
-    };
+    let (beside, mut at) = day_in(read, start).map_or((Day::default(), start), |(beside, used)| (beside, start + used));
     // "for 6pm" is a time and "for 6" may be six people.
     let clear = |word: &str| time_in(word).is_some_and(|(.., sure)| sure);
     let led = ["at", "@", "by"].contains(&word(at)) || word(at) == "for" && clear(word(at + 1));
@@ -190,36 +285,32 @@ fn phrase(read: &[String], typed: &[&str], start: usize, now: (u32, u32)) -> Opt
     // "@5pm"
     let glued = typed.get(at).is_some_and(|word| word.starts_with('@') && word.len() > 1);
     let bare = word(at).trim_start_matches('@');
-    let (hour, minute, mut half, mut sure) = time_in(bare)?;
     let named = matches!(bare, "noon" | "midday" | "midnight");
-    at += 1;
-    match word(at) {
-        "am" | "a.m" if half == Half::Unsaid => (half, sure, at) = (Half::Am, true, at + 1),
-        "pm" | "p.m" if half == Half::Unsaid => (half, sure, at) = (Half::Pm, true, at + 1),
-        "o'clock" | "oclock" => (sure, at) = (true, at + 1),
-        _ => {}
-    }
-    if day.is_none() {
-        if let Some((after, used)) = day_word(at) {
-            // "at 5 in the morning" ends there.
-            (day, sure, at) = (Some(after), true, at + used);
-        }
-    }
     // "look at 5 photos" is not a time, and "the 3pm call" says which call.
-    let ends = at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and"].contains(&word(at));
-    let said = led
-        || glued
-        || start > 0 && word(start - 1).starts_with("remind")
-        || start > 1 && word(start - 2).starts_with("remind") && word(start - 1) == "me"
-        || start == 0
-        || day.is_some();
-    if !said || !(sure || ends) || (named && !led && day.is_none() && !ends) || !(ends || led || glued || day.is_some()) {
+    let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and"].contains(&word(at));
+    // "At 10 to 5 to leave", but not "at 10 to 5 people".
+    let minutes_to = bare.parse().ok().filter(|n| (1..30).contains(n) && word(at + 1) == "to");
+    let to = minutes_to
+        .and_then(|before| {
+            Some(Clock {
+                before,
+                ..clock(read, at + 2, beside)?
+            })
+        })
+        .filter(|to| ends(to.end));
+    let said = to.or_else(|| clock(read, at, beside))?;
+    let ends = ends(said.end);
+    let dated = said.day != Day::default();
+    let is_when =
+        led || glued || start > 0 && word(start - 1).starts_with("remind") || start > 1 && word(start - 2).starts_with("remind") && word(start - 1) == "me" || start == 0 || dated;
+    if !is_when || !(said.sure || ends) || (named && !led && !dated && !ends) || !(ends || led || glued || dated) {
         return None;
     }
-    let minutes = wait(hour, minute, half, day, now);
+    let day = said.day.and(day).unwrap_or(said.day);
+    let minutes = wait(&said, day, now);
     // Half a minute and more counts as past, so the wait is not too long.
     let minutes = if now.1 >= 30 && minutes > 1 { minutes - 1 } else { minutes };
-    Some((at, minutes))
+    Some((said.end, minutes, day))
 }
 
 #[cfg(test)]
@@ -267,6 +358,48 @@ mod tests {
             ("remind me at 5pm to leave and at 6pm to eat", "remind me in 134 minutes to leave and in 194 minutes to eat"),
             ("remind me at 5pm about the 6pm call", "remind me in 134 minutes about the 6pm call"),
             ("remind me at 5pm, to leave", "remind me in 134 minutes, to leave"),
+            // The half of the day that is said goes before the rule for tomorrow.
+            ("remind me tomorrow morning at 6 to run", "remind me in 914 minutes to run"),
+            ("remind me at 6 tomorrow morning to run", "remind me in 914 minutes to run"),
+            ("remind me tomorrow at 6 in the morning to run", "remind me in 914 minutes to run"),
+            ("remind me tomorrow at 6 to run", "remind me in 1634 minutes to run"),
+            ("remind me tomorrow evening at 8 to call", "remind me in 1754 minutes to call"),
+            ("remind me at 8 tomorrow evening to call", "remind me in 1754 minutes to call"),
+            ("remind me tomorrow afternoon at 2 to call", "remind me in 1394 minutes to call"),
+            ("remind me tomorrow afternoon at 12:30 to call", "remind me in 1304 minutes to call"),
+            ("remind me tomorrow evening at 8am to call", "remind me in 1034 minutes to call"),
+            ("remind me tomorrow night at 9 to call", "remind me in 1814 minutes to call"),
+            ("remind me tomorrow night at 1 to sleep", "remind me in 2054 minutes to sleep"),
+            ("remind me this evening at 8 to call", "remind me in 314 minutes to call"),
+            // The day may stand away from the time.
+            ("remind me tomorrow to call sam at 9", "remind me to call sam in 1094 minutes"),
+            ("tomorrow, remind me to call sam at 9", "remind me to call sam in 1094 minutes"),
+            ("remind me tomorrow morning to run at 6", "remind me to run in 914 minutes"),
+            ("remind me tonight to call sam at 9", "remind me to call sam in 374 minutes"),
+            ("remind me in the morning to call sam at 9", "remind me to call sam in 1094 minutes"),
+            ("remind me today to call sam at 9", "remind me to call sam in 374 minutes"),
+            (
+                "remind me tomorrow at 9 to run and at 10 to eat",
+                "remind me in 1094 minutes to run and in 1154 minutes to eat",
+            ),
+            (
+                "remind me at 5pm to leave and tomorrow to call sam at 9",
+                "remind me in 134 minutes to leave and to call sam in 1094 minutes",
+            ),
+            ("remind me tonight to call sam at 9am tomorrow", "remind me tonight to call sam in 1094 minutes"),
+            // In the message it says what the reminder is about.
+            ("remind me at 9 to call sam tomorrow", "remind me in 374 minutes to call sam tomorrow"),
+            ("remind me at 10 to 5 to leave", "remind me in 124 minutes to leave"),
+            ("remind me at 5 to 6 to leave", "remind me in 189 minutes to leave"),
+            ("remind me at 10 to 5pm to leave", "remind me in 124 minutes to leave"),
+            ("remind me to leave at 10 to 5", "remind me to leave in 124 minutes"),
+            ("remind me at 20 to 1 to eat", "remind me in 594 minutes to eat"),
+            ("remind me at 10 to noon to eat", "remind me in 1264 minutes to eat"),
+            ("remind me at 10 to midnight to sleep", "remind me in 544 minutes to sleep"),
+            ("remind me tomorrow at 10 to 8 to run", "remind me in 1024 minutes to run"),
+            ("remind me at 10 to 5 tomorrow morning to fly", "remind me in 844 minutes to fly"),
+            ("remind me at 10 to 5 people a letter", "remind me in 434 minutes to 5 people a letter"),
+            ("remind me at 10 to leave", "remind me in 434 minutes to leave"),
         ] {
             assert_eq!(at(typed), wanted, "{typed}");
         }
@@ -285,6 +418,8 @@ mod tests {
             "remind me on monday at 5pm to leave",
             "remind me every day at 5pm to leave",
             "remind me about the 3pm call",
+            "remind me tomorrow to call sam",
+            "remind me tomorrow to look at 5 photos",
             "remind me to book a table for 6",
             "remind me to leave",
             "remind me at 25:00 to leave",
