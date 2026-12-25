@@ -116,6 +116,11 @@ fn state_folder(paths: &Paths) -> bool {
     crate::system::private_dir(&paths.state_dir).is_ok() && crate::cache::check_dir(&paths.state_dir).is_ok()
 }
 
+/// How long after the last write a half-written state counts as abandoned.
+/// Writing one takes well under a second.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+const LEFT_OVER: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// One state file per model file and kind of memory. A changed model gets a
 /// new name, and the old state is removed so it can never be loaded into the
 /// wrong weights. Releases before 0.4.0 wrote `prefix-` files for a context
@@ -139,9 +144,15 @@ fn state_path(paths: &Paths, model: &std::path::Path, memory: Memory) -> PathBuf
     if let Ok(dir) = std::fs::read_dir(&paths.state_dir) {
         for entry in dir.flatten() {
             let other = entry.file_name().to_string_lossy().into_owned();
-            // A file some process is still writing ends in `.tmp` and is left alone.
-            let state = other.ends_with(".state") && (other.starts_with("prefix-") || other.starts_with("prefix2-"));
-            if state && other != name {
+            let ours = other.starts_with("prefix-") || other.starts_with("prefix2-");
+            // A file some process is still writing ends in `.tmp` and is left
+            // alone. One that nobody has added to for a while is what a
+            // process left when it was killed, and it can be 90 MB.
+            let left = || {
+                let age = entry.metadata().and_then(|meta| meta.modified()).ok().and_then(|written| written.elapsed().ok());
+                age.is_some_and(|age| age > LEFT_OVER)
+            };
+            if ours && other != name && (other.ends_with(".state") || (other.ends_with(".tmp") && left())) {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
@@ -207,6 +218,8 @@ mod ffi {
         pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
         pub fn mk_meta_u32(model: *mut Raw, key: *const c_char, fallback: i32) -> i32;
         pub fn mk_fits(model: *mut Raw, prefix: *const c_char) -> i32;
+        #[cfg(test)]
+        pub fn mk_step_limit(model: *mut Raw, count: i32, pos: i32) -> i64;
         pub fn mk_accepts(model: *mut Raw, grammar: *const c_char, text: *const c_char) -> i32;
         #[allow(clippy::too_many_arguments)]
         pub fn mk_generate(
@@ -236,6 +249,10 @@ pub struct Model {
     /// 1 for every model through 0.3.2, whose files do not say.
     wire: u32,
     prompt: u32,
+    /// The last lists and the prefix made from them. Leaving names out of a
+    /// long list takes a dozen passes over it, and in a session it stays the
+    /// same from one key press to the next.
+    shown: std::cell::RefCell<Option<(Lists, String)>>,
 }
 
 #[cfg(feature = "llama")]
@@ -263,7 +280,15 @@ impl Model {
             unsafe { ffi::mk_free(raw) };
             return Err(format!("this model was made for a newer Makase. Update Makase to use it: {}", path.display()));
         }
-        Ok(Model { raw, state, style, wire, prompt })
+        let shown = std::cell::RefCell::new(None);
+        Ok(Model {
+            raw,
+            state,
+            style,
+            wire,
+            prompt,
+            shown,
+        })
     }
 
     /// The reply form this model writes. See `wire::parse_as`.
@@ -301,9 +326,20 @@ impl Model {
         self.generate(lists, "", "", None, 0).map(|(_, timing)| timing)
     }
 
-    fn generate(&self, lists: &Lists, grammar: &str, request: &str, drafts: Option<&str>, reply_tokens: i32) -> Result<(String, Timing), String> {
+    /// The fixed part of the prompt, with no more names than there is room for.
+    fn prefix(&self, lists: &Lists) -> String {
+        let mut shown = self.shown.borrow_mut();
+        if let Some((_, prefix)) = shown.as_ref().filter(|(of, _)| of == lists) {
+            return prefix.clone();
+        }
         let fits = |prefix: &str| cstring(prefix).is_ok_and(|text| unsafe { ffi::mk_fits(self.raw, text.as_ptr()) } == 1);
-        let prefix = cstring(&crate::prompt::prefix_that_fits(self.prompt, lists, self.style, fits))?;
+        let prefix = crate::prompt::prefix_that_fits(self.prompt, lists, self.style, fits);
+        *shown = Some((lists.clone(), prefix.clone()));
+        prefix
+    }
+
+    fn generate(&self, lists: &Lists, grammar: &str, request: &str, drafts: Option<&str>, reply_tokens: i32) -> Result<(String, Timing), String> {
+        let prefix = cstring(&self.prefix(lists))?;
         let request = cstring(request)?;
         let suffix = cstring(self.style.suffix())?;
         let grammar = cstring(grammar)?;
@@ -424,6 +460,14 @@ mod tests {
         assert!(name.starts_with("prefix2-") && name.ends_with(".state"), "{name}");
         assert!(!old.exists(), "a state for the 4,096-token context must not be loaded");
         assert!(writing.exists() && other.exists());
+
+        // Whoever wrote it was killed.
+        let long_ago = std::time::SystemTime::now() - 2 * LEFT_OVER;
+        for file in [&writing, &other] {
+            std::fs::File::options().write(true).open(file).unwrap().set_modified(long_ago).unwrap();
+        }
+        assert_eq!(state_path(&paths, &model, Memory::Q8), state);
+        assert!(!writing.exists() && other.exists());
     }
 
     #[test]
@@ -433,68 +477,6 @@ mod tests {
         let model = paths.state_dir.join("m.gguf");
         std::fs::write(&model, b"one").unwrap();
         assert_ne!(state_path(&paths, &model, Memory::Q8), state_path(&paths, &model, Memory::F16));
-    }
-
-    /// Runs the real model: `cargo test --features llama -- --ignored`.
-    #[test]
-    #[cfg(feature = "llama")]
-    #[ignore = "needs the model"]
-    fn a_new_font_costs_only_what_comes_after_it() {
-        let fonts = |count: usize| Lists {
-            themes: vec!["Nord".into(), "Tokyo Night".into()],
-            fonts: (0..count).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
-        };
-        // Each run is a process of its own as far as the model can tell.
-        let read = |paths: &Paths, lists: &Lists| {
-            let model = Model::open(Some(paths)).unwrap();
-            let timing = model.prime(lists).unwrap();
-            (timing.cached_tokens, timing.prompt_tokens, std::fs::read(model.state.as_ref().unwrap()).unwrap())
-        };
-        // The states are large, so none is left behind.
-        let read_whole = |lists: &Lists| {
-            let paths = temp_paths();
-            let all = read(&paths, lists);
-            std::fs::remove_dir_all(&paths.state_dir).unwrap();
-            all
-        };
-        let file = |paths: &Paths| state_path(paths, &model_path().unwrap(), Memory::from_env());
-        let paths = temp_paths();
-        let before = fonts(60);
-        let (cached, tokens, saved) = read(&paths, &before);
-        assert_eq!(cached, 0);
-        assert!(tokens > 3 * 256, "{tokens}");
-
-        // Nothing is kept of a file that is cut short, is no state at all,
-        // or changed within the first batch.
-        let changed = |at: usize| {
-            let mut lists = before.clone();
-            lists.fonts.insert(at, "Another Mono".into());
-            lists
-        };
-        let whole = read_whole(&changed(55));
-        for bad in [&saved[..saved.len() / 2], b"not a state", b""] {
-            std::fs::write(file(&paths), bad).unwrap();
-            assert_eq!(read(&paths, &changed(55)), whole);
-        }
-        std::fs::write(file(&paths), &saved).unwrap();
-        assert_eq!(read(&paths, &changed(0)), read_whole(&changed(0)));
-
-        // The state comes out as a full read writes it, to the last byte.
-        // The last one is far shorter, and its context cannot hold the old
-        // state.
-        let mut gone = before.clone();
-        gone.fonts.remove(40);
-        let mut other_theme = before.clone();
-        other_theme.themes.push("White".into());
-        for (lists, kept) in [(changed(55), 768), (changed(30), 256), (gone, 512), (other_theme, 0), (fonts(90), 768), (fonts(20), 0)] {
-            std::fs::write(file(&paths), &saved).unwrap();
-            let (cached, tokens, state) = read(&paths, &lists);
-            let (_, full, fresh) = read_whole(&lists);
-            assert_eq!((cached, tokens), (kept, full));
-            assert!(state == fresh, "the state differs with {kept} tokens kept");
-            assert_eq!(read(&paths, &lists).0, full, "and the next request finds all of it");
-        }
-        std::fs::remove_dir_all(&paths.state_dir).unwrap();
     }
 
     #[test]
@@ -524,31 +506,199 @@ mod tests {
         assert!(!state_folder(&paths));
     }
 
-    /// Runs the real model: `cargo test --features llama -- --ignored`.
-    #[test]
+    /// Runs the real model:
+    /// `MAKASE_MODEL=... MAKASE_THREADS=1 cargo test --features llama -- --ignored model::`.
     #[cfg(feature = "llama")]
-    #[ignore = "needs the model"]
-    fn a_list_of_any_length_gets_a_reply() {
-        let fonts = |count: usize| Lists {
-            themes: vec!["Nord".into(), "Tokyo Night".into()],
-            fonts: (0..count).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
-        };
-        let model = Model::open(None).unwrap();
-        // Only a request that is too long by itself is refused for it.
-        for lists in [fonts(2), fonts(3000)] {
-            let why = model.reply(&lists, "", &"x y ".repeat(5000)).unwrap_err();
-            assert_eq!(why, "the request is too long");
+    mod with_the_model {
+        use super::*;
+        use std::time::Duration;
+
+        fn fonts(count: usize) -> Lists {
+            Lists {
+                themes: vec!["Nord".into(), "Tokyo Night".into()],
+                fonts: (0..count).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
+            }
         }
-        // One that fits in 4,096 tokens, one that fits in what the model
-        // was made for, and one of 15 lengths that has to be cut.
-        let mut many = fonts(3000);
-        for (i, name) in many.fonts.iter_mut().enumerate() {
-            name.truncate(name.len() - i % 15);
+
+        /// The tokens kept and the tokens in all, and the state file after.
+        /// Each run is a process of its own as far as the model can tell.
+        fn read(paths: &Paths, lists: &Lists) -> (i32, i32, Vec<u8>) {
+            let model = Model::open(Some(paths)).unwrap();
+            let timing = model.prime(lists).unwrap();
+            (timing.cached_tokens, timing.prompt_tokens, std::fs::read(model.state.as_ref().unwrap()).unwrap())
         }
-        for (lists, tokens) in [(fonts(250), 3000..4096), (fonts(500), 4097..7680), (many, 4097..7710)] {
-            let (reply, timing) = model.reply(&lists, "", "move the bar to the bottom").unwrap();
-            assert_eq!(reply, "C bar position bottom");
-            assert!(tokens.contains(&timing.prompt_tokens), "{} fonts: {timing:?}", lists.fonts.len());
+
+        /// The states are large, so none is left behind.
+        fn read_whole(lists: &Lists) -> (i32, i32, Vec<u8>) {
+            let paths = temp_paths();
+            let all = read(&paths, lists);
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+            all
+        }
+
+        fn file(paths: &Paths) -> PathBuf {
+            state_path(paths, &model_path().unwrap(), Memory::from_env())
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_new_font_costs_only_what_comes_after_it() {
+            let paths = temp_paths();
+            let before = fonts(60);
+            let (cached, tokens, saved) = read(&paths, &before);
+            assert_eq!(cached, 0);
+            assert!(tokens > 3 * 256, "{tokens}");
+
+            // Nothing is kept of a file that is cut short, is no state at all,
+            // or changed within the first batch.
+            let changed = |at: usize| {
+                let mut lists = before.clone();
+                lists.fonts.insert(at, "Another Mono".into());
+                lists
+            };
+            let whole = read_whole(&changed(55));
+            // The last one says that it holds four billion tokens.
+            let boast = [&saved[..8], &[0xff; 4], &saved[12..]].concat();
+            for bad in [&saved[..saved.len() / 2], &saved[..100], b"not a state", b"", &boast] {
+                std::fs::write(file(&paths), bad).unwrap();
+                assert_eq!(read(&paths, &changed(55)), whole);
+            }
+            std::fs::write(file(&paths), &saved).unwrap();
+            assert_eq!(read(&paths, &changed(0)), read_whole(&changed(0)));
+
+            // The state comes out as a full read writes it, to the last byte.
+            // The last two lists are far shorter, and the old state is larger
+            // than the context they need.
+            let mut gone = before.clone();
+            gone.fonts.remove(40);
+            let mut other_theme = before.clone();
+            other_theme.themes.push("White".into());
+            for (lists, kept) in [
+                (changed(55), 768),
+                (changed(30), 256),
+                (gone, 512),
+                (other_theme, 0),
+                (fonts(90), 768),
+                (fonts(40), 512),
+                (fonts(22), 256),
+            ] {
+                std::fs::write(file(&paths), &saved).unwrap();
+                let (cached, tokens, state) = read(&paths, &lists);
+                let (_, full, fresh) = read_whole(&lists);
+                assert_eq!((cached, tokens), (kept, full));
+                assert!(state == fresh, "the state differs with {kept} tokens kept");
+                assert_eq!(read(&paths, &lists).0, full, "and the next request finds all of it");
+            }
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_long_read_that_is_stopped_goes_on_where_it_was() {
+            let paths = temp_paths();
+            let lists = fonts(200);
+            let state = {
+                std::fs::create_dir_all(&paths.state_dir).unwrap();
+                file(&paths)
+            };
+            // What is there when the process is killed after its first save.
+            let part = std::thread::scope(|scope| {
+                let reader = scope.spawn(|| read(&paths, &lists));
+                let part = loop {
+                    match std::fs::read(&state) {
+                        Ok(part) => {
+                            assert!(!primed_lately(&paths, Duration::from_secs(3600)), "the service still has to read the rest");
+                            break part;
+                        }
+                        Err(_) => std::thread::sleep(Duration::from_millis(1)),
+                    }
+                };
+                reader.join().unwrap();
+                part
+            });
+            assert!(primed_lately(&paths, Duration::from_secs(3600)));
+            let whole = std::fs::read(&state).unwrap();
+            assert!(part.len() < whole.len());
+            std::fs::write(&state, &part).unwrap();
+            let (cached, tokens, after) = read(&paths, &lists);
+            assert_eq!(cached, 1024);
+            assert!(tokens > 2048, "{tokens}");
+            assert!(after == whole, "the state differs");
+            assert_eq!(read(&paths, &lists).0, tokens);
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        /// The CPU time of this thread. The model runs on it alone when it
+        /// has one thread, and a busy machine changes it little.
+        fn cpu_time() -> Duration {
+            #[repr(C)]
+            struct Time {
+                seconds: std::os::raw::c_long,
+                nanos: std::os::raw::c_long,
+            }
+            extern "C" {
+                fn clock_gettime(clock: i32, time: *mut Time) -> i32;
+            }
+            // CLOCK_THREAD_CPUTIME_ID.
+            let clock = if cfg!(target_os = "macos") { 16 } else { 3 };
+            let mut time = Time { seconds: 0, nanos: 0 };
+            // SAFETY: it writes one timespec, which is two longs on 64 bits.
+            assert_eq!(unsafe { clock_gettime(clock, &mut time) }, 0);
+            Duration::new(time.seconds as u64, time.nanos as u32)
+        }
+
+        /// Two threads take half of what one does at best. A machine half as
+        /// fast as this one must still be inside the limit.
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_step_after_a_long_list_is_given_the_time_it_takes() {
+            assert_eq!(crate::threads::now(), (1, false), "this one needs MAKASE_THREADS=1");
+            let model = Model::open(None).unwrap();
+            for lists in [fonts(2), fonts(120), fonts(400)] {
+                let place = model.prime(&lists).unwrap().prompt_tokens;
+                for words in [1, 5] {
+                    let text = "move the bar down ".repeat(words);
+                    let mut took = [Duration::MAX; 3];
+                    let mut count = 0;
+                    for took in &mut took {
+                        // Read whole, with no guess and no reply.
+                        let before = cpu_time();
+                        let (_, timing) = model.generate(&lists, "", &text, None, 0).unwrap();
+                        *took = cpu_time() - before;
+                        count = timing.prompt_tokens - place;
+                    }
+                    let took = took.into_iter().min().unwrap();
+                    let limit = Duration::from_micros(unsafe { ffi::mk_step_limit(model.raw, count, place) } as u64);
+                    println!("{count} tokens at {place}: {took:?} on one thread, limit {limit:?}");
+                    assert!(took < limit, "{count} tokens at {place} took {took:?}, and the limit is {limit:?}");
+                }
+            }
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_list_of_any_length_gets_a_reply() {
+            let model = Model::open(None).unwrap();
+            // Only a request that is too long by itself is refused for it, and
+            // `prompt::request` makes none of those.
+            for lists in [fonts(2), fonts(3000)] {
+                let why = model.reply(&lists, "", &"x y ".repeat(5000)).unwrap_err();
+                assert_eq!(why, "the request is too long");
+                // Four bytes a letter, which is the most tokens a letter takes.
+                let odd = "\u{1f9ff}\u{10348}".repeat(crate::prompt::MAX_REQUEST / 2);
+                assert!(model.reply(&lists, "", &odd).is_ok());
+            }
+            // One that is shown whole, as it was with a context of 4,096
+            // tokens, and two that have to be cut.
+            let mut many = fonts(3000);
+            for (i, name) in many.fonts.iter_mut().enumerate() {
+                name.truncate(name.len() - i % 15);
+            }
+            for (lists, tokens) in [(fonts(250), 3000..3990), (fonts(500), 4080..4120), (many, 4080..4120)] {
+                let (reply, timing) = model.reply(&lists, "", "move the bar to the bottom").unwrap();
+                assert_eq!(reply, "C bar position bottom");
+                assert!(tokens.contains(&timing.prompt_tokens), "{} fonts: {timing:?}", lists.fonts.len());
+            }
         }
     }
 }
