@@ -338,6 +338,64 @@ class BoxTest(unittest.TestCase):
         self.box.type("g")
         self.assertEqual((self.see("stale"), self.see("headline")), (False, ""))
 
+    def retyped(self, before="apply", between=lambda: None, **fields):
+        """A plan that was read, a letter more, and the plan for those words."""
+        self.setUp()
+        self.previewed(before)
+        self.box.previews("x", "lock itx")
+        between()
+        self.box.answer(**{"tier": before, "id": "ef56", **fields})
+
+    def test_a_plan_that_says_something_else_has_to_be_read(self):
+        for change in (
+            {"summary": "Lock"},
+            {"detail": "omarchy system suspend"},
+            {"replaces": "Sleep"},
+            {"shortcut": "SUPER CTRL + L"},
+            {"tier": "confirm"},
+        ):
+            with self.subTest(change=change):
+                self.enters_at_once(lambda: self.retyped(**change))
+                self.assertEqual(self.box.ran, [])
+        for change in ({"unsure": "guess"}, {"unsure": "left", "left": "dim it"}):
+            with self.subTest(change=change):
+                self.enters_at_once(lambda: self.retyped("confirm", **change))
+                QTest.qWait(READ)
+                self.assertEqual((self.box.ran, self.see("doubt") != ""), ([], True))
+
+    def test_a_plan_that_was_gone_in_between_has_to_be_read_again(self):
+        def gone():
+            self.reply({"event": "handoff", "reason": "No command for that."})
+            self.box.previews("y", "lock itxy")
+
+        self.enters_at_once(lambda: self.retyped(between=gone))
+        self.assertEqual(self.box.ran, [])
+
+    def test_a_risky_plan_that_stayed_the_same_still_takes_two(self):
+        self.retyped("confirm")
+        self.box.enter()
+        self.box.enter()
+        self.assertEqual(self.box.ran, [])
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ef56"])
+        # The first Enter was for other words.
+        self.setUp()
+        self.previewed("confirm")
+        self.box.enter()
+        QTest.qWait(READ)
+        self.box.previews("x", "lock itx")
+        self.box.answer("confirm", id="ef56")
+        self.box.enter()
+        self.assertEqual(self.box.ran, [])
+
+    def test_a_plan_that_stayed_the_same_is_applied_at_once(self):
+        self.retyped()
+        self.assertFalse(self.see("stale"))
+        self.box.enter()
+        # The plan for the words in the box, and not the one from before.
+        self.assertEqual(self.box.ran, ["apply ef56"])
+
     def test_every_version_is_asked_about_at_once(self):
         versions = ["loc", "lock", "locki", "lockin", "locking"]
         self.box.type("lo")
