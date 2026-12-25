@@ -61,7 +61,7 @@ use system::{words, Paths, RealSystem, System};
 
 const USAGE: &str = "\
 makase ask <request>          Plan a change from plain English. With no request,
-                              reads one line from standard input
+                              reads one line piped to standard input
 makase propose <action-json>  Plan a change from an action, skipping the model
 makase apply <plan-id>        Carry out a plan
 makase undo                   Reverse the last change
@@ -604,7 +604,7 @@ fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
         .collect();
     // The top-level fields hold every step, one per line, for a text box
     // that shows the plan as a whole.
-    json!({
+    let mut event = json!({
         "event": "proposal",
         "id": plan.id,
         "tier": plan.tier,
@@ -613,7 +613,12 @@ fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
         "replaces": plan.replaces,
         "steps": steps,
         "changed": changed,
-    })
+    });
+    if changed {
+        // For a box that holds newer words by now and cannot show this plan.
+        event["message"] = "not done, because your desktop changed first. Ask again".into();
+    }
+    event
 }
 
 /// Plans `actions` and returns the event for the box: a question, a handoff
@@ -814,6 +819,20 @@ mod tests {
         assert_eq!(peak_memory_mb("Name:\tmakase\nVmRSS:\t 1 kB\n"), None);
         assert_eq!(peak_memory_mb("VmHWM:\t lots\n"), None);
         assert_eq!(peak_memory_mb(""), None);
+    }
+
+    #[test]
+    fn a_plan_that_changed_says_that_nothing_was_done() {
+        let plan = plan::Plan {
+            id: "ab12".into(),
+            steps: Vec::new(),
+            tier: policy::Tier::Apply,
+            summary: "Lock the screen".into(),
+            detail: String::new(),
+            replaces: None,
+        };
+        assert!(proposal(&plan, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
+        assert_eq!(proposal(&plan, false).get("message"), None);
     }
 
     #[test]
