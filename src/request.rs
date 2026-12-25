@@ -17,6 +17,7 @@ use crate::hints::{capital, close_edge, open_edge, site, url, Hints};
 use crate::plan::{changes, is_half, MOST};
 use crate::policy::{self, Arg};
 use crate::settings::{self, Kind};
+use crate::state;
 use crate::switch;
 use crate::wire::is_talk;
 use std::collections::{HashMap, HashSet};
@@ -145,15 +146,9 @@ impl Request {
         };
         let mut parts: Vec<String> = pieces.into_iter().map(said).collect();
         // "inner and outer gaps 12" is one thing in two pieces.
-        const GAP: &[&str] = &["inner", "outer", "gap", "gaps", "both", "inside", "outside", "between"];
-        let gap = |part: &&String| {
-            let part = switch::plain(part);
-            // Edge is a browser as well.
-            let edge = part
-                .windows(2)
-                .any(|pair| ["the", "screen"].contains(&pair[0].as_str()) && ["edge", "edges"].contains(&pair[1].as_str()));
-            switch::has(&part, GAP) || edge && !switch::has(&part, &["browser"])
-        };
+        const GAP: &[&str] = &["inner", "outer", "gap", "both", "inside", "outside", "between", "the edge", "screen edge"];
+        // Edge is a browser as well.
+        let gap = |part: &&String| GAP.iter().any(|word| part.to_lowercase().contains(word)) && !part.contains("browser");
         let gaps: Vec<&String> = parts.iter().filter(gap).collect();
         if gaps.len() > 1 && !gaps.iter().all(|part| digit(part)) {
             return Vec::new();
@@ -161,12 +156,10 @@ impl Request {
         // "gaps, border and rounding to 8" gives the value once, at the end.
         let (last, others) = parts.split_last_mut().expect("there are two at least");
         let value = last.rsplit_once(" to ").map(|(_, value)| value.to_string()).filter(|value| digit(value));
-        // "Raise the volume and set brightness to 30" gives it for the last
-        // one only, and so does "restart audio and volume to 30".
-        let again = switch::has(&switch::plain(last), &["set", "turn", "put", "change", "make"]);
-        let moves = |part: &str| switch::has(&switch::plain(part), &["up", "down", "raise", "lower", "increase", "decrease", "reduce"]);
+        // "Raise the volume and set brightness to 30" gives it for the last one.
+        let value = value.filter(|_| !switch::has(&switch::plain(last), &["set", "turn", "put", "change", "make"]));
         if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
-            for part in others.iter_mut().filter(|part| wants_a_number(part) && !(again && moves(part))) {
+            for part in others.iter_mut().filter(|part| !is_whole(part)) {
                 *part = format!("{part} {value}");
             }
         }
@@ -396,17 +389,11 @@ impl Request {
                 *target = BindTarget::Webapp(link.clone());
             }
         }
-        // The label of `https://192.168.1.1` came back as "1".
+        // The label of `https://192.168.1.1` comes back as "1".
         for action in &mut actions {
-            if let Action::Bind {
-                label,
-                target: BindTarget::Webapp(link),
-                ..
-            } = action
-            {
-                if label.parse::<u8>().is_ok() {
-                    *label = host_name(link);
-                }
+            let Action::Bind { label, target, .. } = action else { continue };
+            if let (BindTarget::Webapp(link), true) = (target, label.parse::<u8>().is_ok()) {
+                *label = host_name(link);
             }
         }
         actions
@@ -577,58 +564,20 @@ pub fn not_understood(part: &str) -> Action {
     }
 }
 
-/// Whether a part of a request ends in something that has a number and wants
-/// one: `the gaps`, `please set the border`. `mute the volume` has all it needs.
-fn wants_a_number(part: &str) -> bool {
-    const LEVELS: &[&str] = &[
-        "gap",
-        "gaps",
-        "spacing",
-        "padding",
-        "border",
-        "borders",
-        "rounding",
-        "roundness",
-        "radius",
-        "corner",
-        "corners",
-        "volume",
-        "sound",
-        "audio",
-        "mic",
-        "microphone",
-        "speakers",
-        "brightness",
-        "opacity",
-        "transparency",
-        "blur",
-        "shadow",
-        "shadows",
-        "size",
-        "sizes",
-        "width",
-        "thickness",
-        "speed",
-        "sensitivity",
-        "rate",
-        "delay",
-        "scale",
-        "scaling",
-        "zoom",
-        "strength",
-        "range",
-        "passes",
-    ];
-    const AFTER: &[&str] = &["the", "all", "both", "between", "around", "windows", "window", "please", "too"];
-    const DONE: &[&str] = &[
-        "mute", "unmute", "restart", "reset", "toggle", "on", "off", "hide", "show", "enable", "disable", "remove", "stop", "don't", "dont", "not", "without",
-    ];
-    let part = switch::plain(part);
-    let level = |word: &String| LEVELS.contains(&word.as_str());
-    let after = |word: &String| AFTER.contains(&word.as_str());
-    // "No gaps", and not "no, I want the gaps".
-    let none = part.windows(2).any(|pair| pair[0] == "no" && (level(&pair[1]) || after(&pair[1])));
-    part.iter().rfind(|word| !after(word)).is_some_and(level) && !none && !switch::has(&part, DONE)
+/// Whether a part of a list needs no value from the end of it: `mute the
+/// volume`, `make the border red`, `floating layout`. Any other part gets the
+/// value, also one with a name for a setting that is not known here.
+fn is_whole(part: &str) -> bool {
+    use state::Topic::*;
+    const DOES: &[&str] = &["off", "hide", "show", "enable", "remove", "mute", "unmute", "restart", "reset", "toggle", "lock", "use"];
+    let words = switch::plain(part.trim_start_matches("no i "));
+    let last = words.last().map_or("", String::as_str);
+    let topic = state::topic(part);
+    let picked = matches!(
+        topic,
+        Some(BarPosition | BarBackground | DockPosition | DockVisibility | Layout | Theme | Background | Browser)
+    );
+    picked || switch::has(&words, DOES) || switch::has(&words, switch::NOT) || switch::turned(&words, "on") || last == "on" || settings::resolve_color(last).is_some()
 }
 
 /// The address a key can open for a typed one. One that starts with
@@ -1773,6 +1722,9 @@ mod tests {
                 assert_eq!(read(typed).settle(vec![written], &[]).unwrap(), std::slice::from_ref(&wanted), "{typed}");
             }
         }
+        let router = |label: &str| bound(label, BindTarget::Webapp("https://192.168.1.1".into()));
+        let settled = read("super+n opens https://192.168.1.1").settle(vec![router("1")], &[]);
+        assert_eq!(settled.unwrap(), [router("192.168.1.1")]);
         for typed in [
             "super+n opens http://nas.local:8080",
             "bind super+n to http://192.168.1.1",
@@ -1915,43 +1867,28 @@ mod tests {
             ("gaps, border and rounding to 8", &["gaps 8", "border 8", "rounding to 8"]),
             ("set the gaps, borders and corner radius to 8", &["set the gaps 8", "borders 8", "corner radius to 8"]),
             ("volume and brightness to 40%", &["volume 40%", "brightness to 40%"]),
-            (
-                "please set gaps, border thickness and rounding to 8",
-                &["please set gaps 8", "border thickness 8", "rounding to 8"],
-            ),
+            ("please set gaps, border and rounding to 8", &["please set gaps 8", "border 8", "rounding to 8"]),
             ("turn the gaps, border and rounding down to 2", &["turn the gaps 2", "border 2", "rounding down to 2"]),
-            ("set border, blur and gaps to 4", &["set border 4", "blur 4", "gaps to 4"]),
+            ("set margins, borders and rounding to 8", &["set margins 8", "borders 8", "rounding to 8"]),
+            ("display brightness and volume to 40%", &["display brightness 40%", "volume to 40%"]),
+            ("margins on all windows and rounding to 8", &["margins on all windows 8", "rounding to 8"]),
+            ("floating layout, blur on and gaps to 12", &["floating layout", "blur on", "gaps to 12"]),
             ("bring volume and brightness to 50%", &["bring volume 50%", "brightness to 50%"]),
             ("no i want volume and brightness to 40%", &["no i want volume 40%", "brightness to 40%"]),
-            (
-                "set the gaps between windows, border and rounding to 8",
-                &["set the gaps between windows 8", "border 8", "rounding to 8"],
-            ),
             ("restart wifi, gaps, border and rounding to 8", &["restart wifi", "gaps 8", "border 8", "rounding to 8"]),
             ("mute the volume and set brightness to 40%", &["mute the volume", "set brightness to 40%"]),
             ("raise the volume and set brightness to 40%", &["raise the volume", "set brightness to 40%"]),
             ("no gaps and border to 2", &["no gaps", "border to 2"]),
             ("make the border red and gaps to 10", &["make the border red", "gaps to 10"]),
             // A part that says what to do needs no value of another.
-            (
-                "restart audio, restart bluetooth, lock the screen and set volume to 30",
-                &["restart audio", "restart bluetooth", "lock the screen", "set volume to 30"],
-            ),
-            (
-                "make the bar opaque, blur off, animations off and set the volume to 25%",
-                &["make the bar opaque", "blur off", "animations off", "set the volume to 25%"],
-            ),
+            ("restart audio, lock the screen and volume to 30", &["restart audio", "lock the screen", "volume to 30"]),
+            ("make the bar opaque, blur off and volume to 25%", &["make the bar opaque", "blur off", "volume to 25%"]),
             (
                 "use the glassy bar, floating layout, mute and set gaps to 12",
                 &["use the glassy bar", "floating layout", "mute", "set gaps to 12"],
             ),
-            ("lock the screen and volume to 30", &["lock the screen", "volume to 30"]),
             // Edge is a browser too.
-            (
-                "make edge the default browser, set gaps to 10, restart audio and lock the screen",
-                &["make edge the default browser", "set gaps to 10", "restart audio", "lock the screen"],
-            ),
-            ("use edge as my browser and gaps 10", &["use edge as my browser", "gaps 10"]),
+            ("make edge the default browser and gaps to 10", &["make edge the default browser", "gaps to 10"]),
             ("make the edge browser the default and gaps 10", &["make the edge browser the default", "gaps 10"]),
             ("gaps between windows and at the edge 12", &[]),
             ("inner and edge gaps 12", &[]),

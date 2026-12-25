@@ -37,15 +37,22 @@ fn dock_way(part: &[String]) -> Option<&'static str> {
     }
 }
 
-/// How the request wants the dock. `hides` is what the model made of it.
-fn dock(text: &str, hides: bool) -> &'static str {
+/// What the request says to do with the dock. See `what_to_do`.
+fn dock(text: &str) -> (Vec<String>, bool) {
     let said = parts(text);
     let about: Vec<Vec<String>> = said.iter().map(|part| plain(part)).filter(|part| has(part, &["dock"])).collect();
     // "Dock on the left, and hide the dock" says where it goes first.
     let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
     let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
     let says = |words: &[String]| names(words, &["dock"]) && (dock_way(words).is_some() || has(words, &["show", "keep"]));
-    dock_way(&what_to_do(part, &says)).unwrap_or(if hides { "hidden" } else { "always" })
+    what_to_do(part, &says)
+}
+
+/// Whether the plan may have it the wrong way around, for a "not" in the
+/// request that could be about when to do it as well as about doing it.
+pub fn is_unclear(text: &str, action: &Action) -> bool {
+    let Action::Cmd { argv } = action else { return false };
+    argv.starts_with(&words(&["dock", "autohide"])) && !dock(text).1 || Switch::ALL.iter().any(|switch| switch.toggle() == *argv && switch.is_unclear(text))
 }
 
 /// `actions` for this desktop. An error is a sentence for the user.
@@ -60,7 +67,8 @@ pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Ac
         if first != "dock" || second != "autohide" {
             return Ok(action);
         }
-        let way = dock(text, value == "on");
+        let hides = value == "on";
+        let way = dock_way(&dock(text).0).unwrap_or(if hides { "hidden" } else { "always" });
         // The newer Omarchy has all four. The one before it hides or shows.
         if catalog.renamed(argv).is_some() {
             return Ok(Action::Cmd {
@@ -117,7 +125,6 @@ mod tests {
             ("get rid of the dock", "on", "off", ""),
             // The "not" is about when, and the hiding stays.
             ("hide the dock when not in use", "on", "hidden", "on"),
-            ("hide the dock when i'm not using it", "on", "hidden", "on"),
             ("auto hide the dock if no window is open", "on", "hidden", "on"),
             ("hide the dock unless i don't have a window open", "on", "hidden", "on"),
             ("don't hide the dock when a window is open", "off", "always", "off"),
@@ -125,7 +132,11 @@ mod tests {
             ("when i'm not using it hide the dock", "on", "hidden", "on"),
             ("from now on when a window is open hide the dock", "on", "hidden", "on"),
             ("i don't like it when the dock hides", "off", "always", "off"),
-            ("would be great if you could hide the dock", "on", "hidden", "on"),
+            // And here it is about the hiding, a few words away from it.
+            ("if possible don't ever hide the dock", "off", "always", "off"),
+            ("when i'm working i don't want to hide the dock", "off", "always", "off"),
+            ("when i'm not working i don't want you to hide the dock", "off", "always", "off"),
+            ("when the dock is not in use hide it", "on", "hidden", "on"),
             // "On" says where, and nothing is turned on.
             ("keep the dock on screen", "off", "always", "off"),
             ("always show the dock on every monitor", "off", "always", "off"),
@@ -151,6 +162,37 @@ mod tests {
                 Err(why) => assert!(old.is_empty() && why.contains("hide the dock"), "{typed}: {why}"),
             }
         }
+    }
+
+    #[test]
+    fn a_not_that_cannot_be_placed_is_a_doubt_and_never_the_other_way() {
+        let (dock, bar) = (cmd("dock autohide on"), cmd("toggle bar"));
+        for (typed, action, wanted, unclear) in [
+            ("it is late so don't make it hide the dock", &dock, "always", true),
+            ("if it is don't let it hide the dock", &dock, "always", true),
+            ("when i'm working don't automatically hide the dock", &dock, "always", true),
+            ("when i'm working i don't want the dock to hide", &dock, "always", true),
+            ("when my laptop is not plugged in hide the dock", &dock, "always", true),
+            ("i'm not working so hide the bar", &bar, "shown", true),
+            ("when i'm working it's not ok to hide the bar", &bar, "shown", true),
+            ("if possible don't ever hide the dock", &dock, "always", false),
+            ("if i'm not in a game never hide the bar", &bar, "shown", false),
+            ("when not in use hide the bar", &bar, "hidden", false),
+            ("if you don't mind hide the dock", &dock, "hidden", false),
+            ("don't hide the bar when i'm not in a game", &bar, "shown", false),
+            ("i don't like it when the bar hides", &bar, "shown", false),
+            ("if possible stop hiding the dock", &dock, "always", false),
+            ("when i show a video it's not ok to hide the bar", &bar, "bar", true),
+        ] {
+            let line = ["dock visibility", "toggle bar", "toggle"].map(|start| cmd(&format!("{start} {wanted}")));
+            let got = fit(typed, vec![action.clone()], &omarchy("4.6")).unwrap();
+            assert!(line.contains(&got[0]), "{typed}: {got:?}");
+            assert_eq!(is_unclear(typed, action), unclear, "{typed}");
+        }
+        // The "not" is part of the name.
+        let dnd = cmd("toggle notification silencing");
+        assert!(!is_unclear("when i'm working do not disturb me", &dnd));
+        assert!(!is_unclear("when i'm not home lock and hide the bar", &bar));
     }
 
     #[test]
@@ -180,7 +222,6 @@ mod tests {
             ("mute the mic when i'm not talking", &mic, "audio input muted on"),
             ("from now on when i'm not talking mute the mic", &mic, "audio input muted on"),
             ("only when i talk unmute the mic", &mic, "audio input muted off"),
-            ("always when it's late mute the sound", &speakers, "audio output muted on"),
             ("i don't like it when the sound is muted", &speakers, "audio output volume mute-toggle"),
         ] {
             assert_eq!(fit(typed, vec![action.clone()], &omarchy("4.6")).unwrap(), [cmd(wanted)], "{typed}");

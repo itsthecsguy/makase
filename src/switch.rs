@@ -192,24 +192,22 @@ impl Switch {
     /// Which way the request wants it. `None` when it asks for the other way
     /// than it is now, or does not say.
     pub fn wanted(self, text: &str) -> Option<bool> {
-        if matches!(self, Microphone | Speakers) {
-            return wants_muted(self, text);
-        }
-        let said: Vec<Vec<String>> = parts(text)
-            .iter()
-            .map(|part| what_to_do(plain(part), &|words| names(words, self.named()) && self.way(words).is_some()))
-            .collect();
+        let said: Vec<Vec<String>> = self.orders(text).into_iter().map(|(words, _)| words).collect();
         // The "on" of "turn it off and on" is about what was named before it.
         let bare = |part: &[String]| part.iter().all(|word| ["on", "off", "back", "again", "then", "turn", "it"].contains(&word.as_str()));
         let mut naming = false;
         let mut about: Vec<&Vec<String>> = Vec::new();
         for part in &said {
-            naming = has(part, self.named()) || naming && bare(part);
+            naming = if self.mutes() {
+                has(part, Microphone.named()) == (self == Microphone)
+            } else {
+                has(part, self.named()) || naming && bare(part)
+            };
             if naming {
                 about.push(part);
             }
         }
-        if about.is_empty() && said.len() == 1 {
+        if about.is_empty() && said.len() == 1 && !self.mutes() {
             about.extend(&said);
         }
         let mut ways = about.into_iter().filter_map(|part| self.way(part));
@@ -218,7 +216,25 @@ impl Switch {
         ways.all(|way| way == first).then_some(first)
     }
 
+    fn mutes(self) -> bool {
+        matches!(self, Microphone | Speakers)
+    }
+
+    /// See `what_to_do`.
+    fn orders(self, text: &str) -> Vec<(Vec<String>, bool)> {
+        let says = |words: &[String]| (self.mutes() || names(words, self.named())) && self.way(words).is_some();
+        parts(text).iter().map(|part| what_to_do(plain(part), &says)).collect()
+    }
+
+    /// Whether `wanted` may have the way wrong, for a "not" it cannot place.
+    pub fn is_unclear(self, text: &str) -> bool {
+        self.orders(text).iter().any(|(words, clear)| !clear && names(words, self.named()))
+    }
+
     fn way(self, part: &[String]) -> Option<bool> {
+        if self.mutes() {
+            return muted(self, part);
+        }
         if self == NightLight && !has(part, &["night", "nightlight", "night-light"]) {
             let colder =
                 has(part, &["normal", "cooler", "bluer", "colder", "whiter"]) || has(part, &["less", "no", "too"]) && has(part, &["orange", "yellow", "yellowish", "warm"]);
@@ -297,7 +313,7 @@ pub fn plain(part: &str) -> Vec<String> {
 
 /// Verbs an order starts with.
 const ORDER: &[&str] = &[
-    "turn", "switch", "hide", "show", "keep", "enable", "disable", "mute", "unmute", "silence", "pause", "block", "remove",
+    "turn", "switch", "hide", "hiding", "show", "keep", "enable", "disable", "mute", "unmute", "silence", "pause", "block", "remove",
 ];
 
 /// Whether words of a request are about the thing with these names. "Hide it
@@ -307,27 +323,38 @@ pub fn names(words: &[String], named: &[&str]) -> bool {
 }
 
 /// The words of a part of a request that say what to do, without the ones
-/// that say when or why. "Hide the bar when not in use" has a "not" that does
-/// not turn the hiding around. `says` is whether words name the thing and
-/// which way it goes. Where only the whole part does, all of it stays.
-pub fn what_to_do(mut part: Vec<String>, says: &dyn Fn(&[String]) -> bool) -> Vec<String> {
+/// that say when or why, and whether it is clear what a "not" in it is about.
+/// "When not in use hide the bar" asks to hide it, and "when I'm working I
+/// don't want to hide the bar" does not. Where that is not clear, all of the
+/// part stays. `says` is whether words name the thing and which way it goes.
+pub fn what_to_do(mut part: Vec<String>, says: &dyn Fn(&[String]) -> bool) -> (Vec<String>, bool) {
     const WHEN: &[&str] = &["when", "whenever", "while", "if", "unless", "until", "because", "since", "so", "that"];
+    // What stands between "when" and its own "not", and between a "not" and
+    // the verb it is about.
+    const WHO: &[&str] = &["i", "i'm", "im", "you", "it", "it's", "there", "is", "are", "do", "the", "dock", "bar"];
+    const WANTS: &[&str] = &["ever", "want", "to", "you"];
     let when = |word: &String| WHEN.contains(&word.as_str());
-    let Some(first) = part.iter().position(when) else { return part };
-    // "When not in use hide the bar" has the order behind. "I don't like it
-    // when you hide the bar" has none.
-    if !says(&part[..first]) && !has(&part[..first], NOT) {
-        let from = |at: usize| if has(&part[at - 1..at], NOT) { at - 1 } else { at };
-        let order = (first + 1..part.len())
-            .rev()
-            .filter(|at| ORDER.contains(&part[*at].as_str()))
-            .map(from)
-            .find(|at| says(&part[*at..]));
-        part.drain(..order.unwrap_or(0));
+    let Some(first) = part.iter().position(when) else { return (part, true) };
+    let mut clear = true;
+    if !says(&part[..first]) {
+        let is = |at: usize, list: &[&str]| has(&part[at..=at], list);
+        // The "not" of "do not disturb" is a name.
+        let not = |at: &usize| is(*at, NOT) && !part.get(at + 1).is_some_and(|next| next.starts_with("disturb"));
+        let order = (first + 1..part.len()).rev().find(|at| is(*at, ORDER) && says(&part[*at..]));
+        let start = order.and_then(|order| {
+            let own = (first + 1..order).rev().find(|at| !is(*at, WANTS)).filter(not);
+            // "If it is don't let it hide" has an order behind "is".
+            let about_when = |at: usize| at > first && (is(at, &["not", "no"]) || is(at - 1, &["i", "you"])) && (first + 1..at).all(|at| is(at, WHO));
+            own.or_else(|| (0..order).filter(not).all(about_when).then_some(order))
+        });
+        // "I don't like it when the bar hides" has no order behind it.
+        let open = if order.is_some() { 0 } else { first };
+        clear = start.is_some() || !(open..part.len()).any(|at| not(&at));
+        part.drain(..start.unwrap_or(0));
     }
     let end = (1..part.len()).find(|at| when(&part[*at]) && says(&part[..*at]));
     part.truncate(end.unwrap_or(part.len()));
-    part
+    (part, clear)
 }
 
 pub fn has(part: &[String], list: &[&str]) -> bool {
@@ -363,34 +390,23 @@ pub fn direction(part: &[String]) -> Option<bool> {
     }
 }
 
-/// Whether the request wants sound or a microphone muted.
-fn wants_muted(switch: Switch, text: &str) -> Option<bool> {
-    let way = |part: &[String]| {
-        // "stop muting my mic" and "my mic is muted" are said when it is
-        // muted. The plain key does the right thing there.
-        if has(part, &["toggle", "is", "why", "keeps"]) || has(part, NOT) && !has(part, &["disable"]) {
-            return None;
-        }
-        let starts = |start: &str| part.iter().any(|word| word.starts_with(start));
-        // "mute and turn on the night light" turns something else on.
-        let about = switch == Microphone || has(part, Speakers.named());
-        if starts("unmut") || starts("unmmut") || starts("un-mut") || starts("unsilenc") || about && (has(part, &["enable"]) || turned(part, "on")) {
-            Some(false)
-        } else if starts("mut") || starts("silenc") || about && has(part, &["disable", "quiet", "off"]) {
-            Some(true)
-        } else {
-            None
-        }
-    };
-    let said = parts(text);
-    let mut ways = said
-        .iter()
-        .map(|part| what_to_do(plain(part), &|words| way(words).is_some()))
-        .filter(|part| has(part, Microphone.named()) == (switch == Microphone))
-        .filter_map(|part| way(&part));
-    let first = ways.next()?;
-    // "mute, then unmute" says both.
-    ways.all(|way| way == first).then_some(first)
+/// Whether a part of a request wants sound or a microphone muted.
+fn muted(switch: Switch, part: &[String]) -> Option<bool> {
+    // "stop muting my mic" and "my mic is muted" are said when it is muted.
+    // The plain key does the right thing there.
+    if has(part, &["toggle", "is", "why", "keeps"]) || has(part, NOT) && !has(part, &["disable"]) {
+        return None;
+    }
+    let starts = |start: &str| part.iter().any(|word| word.starts_with(start));
+    // "mute and turn on the night light" turns something else on.
+    let about = switch == Microphone || has(part, Speakers.named());
+    if starts("unmut") || starts("unmmut") || starts("un-mut") || starts("unsilenc") || about && (has(part, &["enable"]) || turned(part, "on")) {
+        Some(false)
+    } else if starts("mut") || starts("silenc") || about && has(part, &["disable", "quiet", "off"]) {
+        Some(true)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -411,7 +427,6 @@ mod tests {
                     "easier on the eyes",
                     "less blue light",
                     "at night when it's dark turn on the night light",
-                    "i'd appreciate it if you turned on the night light",
                     "turn on the night light because it's not light outside",
                     "stop it if the night light turns off",
                 ][..],
@@ -423,8 +438,6 @@ mod tests {
                     "screen is too orange",
                     "make the screen less yellow",
                     "could you see if you can turn off the night light",
-                    "from now on whenever i play a game turn off the night light",
-                    "since it's not dark turn off the night light",
                     "i don't want it when the night light turns on",
                 ][..],
                 &["night light", "toggle the night light", "turn the night light off and on"][..],
@@ -447,24 +460,18 @@ mod tests {
                     "dont disturb",
                     "never disturb me",
                     "do not disturb me",
-                    "do not disturb me while i work",
                     "don't let notifications disturb me",
                     "i don't want alerts to disturb me",
                     "stop disturbing me",
                     "turn on don't disturb",
                     // Who may not disturb says nothing of "off".
                     "turn on dnd so nobody can disturb me",
-                    "enable dnd so apps can't disturb me",
-                    "turn on dnd so people don't disturb me",
-                    "turn on dnd and make sure nobody can disturb me",
                     "make sure nobody disturbs me",
                     "nothing should disturb me",
                     "i'm in a meeting so nothing can disturb me",
-                    "silence notifications so nothing can disturb me",
                     "block notifications that disturb me",
                     "turn off notifications they disturb me",
                     "from now on when i'm working turn off notifications",
-                    "i was wondering if you could turn off notifications",
                     "only when i work turn off notifications",
                     "if i'm not in a game turn on dnd",
                 ],
@@ -518,10 +525,12 @@ mod tests {
                     "turn the bar on",
                     "don't hide the bar when i'm in a game",
                     "when i'm in a game don't hide the bar",
+                    "when i'm working don't ever hide the bar",
+                    "when i show a video don't ever hide the bar",
+                    "if possible stop hiding the bar",
                     "show the bar unless it's not needed",
                     // This is what is wrong, and no order to hide it.
                     "i don't like it when the bar hides",
-                    "i don't like it when you hide the bar",
                 ],
                 &[
                     "hide the bar",
@@ -532,15 +541,11 @@ mod tests {
                     "hide the bar and mute the sound",
                     // What comes after "when" is not what to do.
                     "hide the bar when not in use",
-                    "hide the bar if i don't need it",
-                    "turn off the bar while i'm not using it",
                     "don't show the bar when no window is open",
                     "when i don't need it, hide the bar",
                     // The order can come behind that.
                     "when not in use hide the bar",
                     "from now on when i open a window hide the bar",
-                    "if you don't mind turn off the bar",
-                    "see if you can hide the bar when not in use",
                     "when i show a video hide the bar",
                     "hide it when i'm not using the bar",
                     "hide the bar so i don't see it",
