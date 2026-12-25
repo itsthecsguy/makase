@@ -692,17 +692,24 @@ def patterned(rng):
 
 def rows(rng, skip):
     """Yields (key, request, answer). The answer is None when the item named by `key` has it. `skip` holds lowercase texts to leave out."""
-    polite = [lambda t: t + " please", lambda t: "please " + t, lambda t: t.capitalize(), lambda t: t + " pls"]
+    said = lambda t: "please" in t.split()
+    polite = [lambda t: t if said(t) else t + " please", lambda t: t if said(t) else "please " + t, lambda t: t[:1].upper() + t[1:], lambda t: t if said(t) else t + " pls"]
     for key, texts in COMMANDS.items():
         for text in texts.split("|"):
-            for form in (text, rng.choice(polite)(text)):
+            for form in dict.fromkeys((text, rng.choice(polite)(text))):
                 if form.lower() not in skip:
                     yield key, form, None
     for answer, texts in EXTRA:
         for text in texts.split("|"):
-            for form in (text, rng.choice(polite)(text)):
+            for form in dict.fromkeys((text, rng.choice(polite)(text))):
                 if form.lower() not in skip:
                     yield "typed", form, answer
+    named = {}
     for label, text, answer in patterned(rng):
+        # A background's name is copied as typed, so the same words in another
+        # case have another answer. build.py drops every row of such a text,
+        # so the first one stands.
+        if label == "bg" and named.setdefault(text.lower(), answer) != answer:
+            continue
         if text.lower() not in skip:
             yield "typed." + label, text, answer
