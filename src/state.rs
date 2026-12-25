@@ -817,7 +817,7 @@ impl Desktop<'_> {
             },
             ClockStyle => {
                 let format = self.says("bar get omarchy.clock format")?;
-                let hours = if format.contains("AP") || format.contains("ap") { "12-hour" } else { "24-hour" };
+                let hours = if settings::is_twelve_hour(&format) { "12-hour" } else { "24-hour" };
                 let seconds = if format.contains("ss") { ", with seconds" } else { "" };
                 format!("The bar has a {hours} clock{seconds}.")
             }

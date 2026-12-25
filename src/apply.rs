@@ -859,7 +859,14 @@ mod tests {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.65\n");
         apply(&plan_45("f1", &[set("audio.volume", "40%")], &sys, &paths), &sys, &paths).unwrap();
-        let ran = |sys: &FakeSystem| sys.calls.borrow().iter().filter(|c| c.starts_with("omarchy audio")).cloned().collect::<Vec<_>>();
+        let ran = |sys: &FakeSystem| {
+            sys.calls
+                .borrow()
+                .iter()
+                .filter(|c| c.starts_with("omarchy audio output volume"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         assert_eq!(ran(&sys), ["omarchy audio output volume -100", "omarchy audio output volume +40"]);
         undo(&sys, &paths).unwrap();
         assert_eq!(ran(&sys)[2..], ["omarchy audio output volume -100", "omarchy audio output volume +65"]);

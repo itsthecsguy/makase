@@ -646,7 +646,12 @@ fn target(name: &str, r: &Range, to: &str, now: &dyn Fn() -> Option<f64>) -> Res
         Wanted::Share(_) => unreachable!("turned into an exact number above"),
         Wanted::Exact(n) => {
             if n < r.min || n > r.max || (r.whole && n.fract() != 0.0) {
-                return Err(format!("{name} takes {}a number from {} to {}", if r.whole { "a whole " } else { "" }, number(r.min), number(r.max)).replace("a a ", "a "));
+                return Err(format!(
+                    "{name} takes a{} number from {} to {}",
+                    if r.whole { " whole" } else { "" },
+                    number(r.min),
+                    number(r.max)
+                ));
             }
             Ok((fit(n), None))
         }
@@ -816,13 +821,32 @@ pub fn now(setting: &Setting, sys: &dyn System, paths: &Paths) -> Option<String>
             });
             Some(named.collect::<Vec<_>>().join(", "))
         }
-        (Store::Volume, _) => {
-            let out = sys.run("wpctl", &words(&["get-volume", "@DEFAULT_AUDIO_SINK@"])).ok().filter(|out| out.ok)?;
-            let level: f64 = out.stdout.strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok()?;
-            Some(format!("{}%", (level * 100.0).round()))
-        }
+        (Store::Volume, _) => volume_now(sys).map(|level| format!("{level}%")),
         _ => None,
     }
+}
+
+/// The level of the output Omarchy's own volume command moves. With a filter
+/// in front of the speakers that is not the one `wpctl` tells of, so `wpctl`
+/// is asked only when the other way gives nothing.
+fn volume_now(sys: &dyn System) -> Option<i64> {
+    let read = |program: &str, args: &[&str]| sys.run(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
+    let moved = || {
+        let sink = read("omarchy", &["audio", "output", "sink"])?;
+        let sink = sink.trim();
+        if sink.is_empty() || sink.starts_with('-') || sink.contains(char::is_whitespace) {
+            return None;
+        }
+        // One level per channel, and the command goes by the loudest.
+        let levels = read("env", &["LC_ALL=C", "pactl", "get-sink-volume", sink])?;
+        let levels = levels.lines().next()?.strip_prefix("Volume:")?.split_whitespace();
+        levels.filter_map(|word| word.strip_suffix('%')?.parse().ok()).max()
+    };
+    moved().or_else(|| {
+        let out = read("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+        let level: f64 = out.strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok()?;
+        Some((level * 100.0).round() as i64)
+    })
 }
 
 fn file(paths: &Paths, file: File) -> PathBuf {
@@ -895,17 +919,47 @@ fn options_edit(path: &std::path::Path, tokens: &[String]) -> LineEdit {
     }
 }
 
+/// Where a clock format says AM or PM. Qt reads `AP`, `ap`, `A` and `a` as
+/// that, and leaves text between single quotes as it is.
+fn am_pm(format: &str) -> Option<std::ops::Range<usize>> {
+    let mut quoted = false;
+    let (at, _) = format.char_indices().find(|(_, c)| {
+        quoted ^= *c == '\'';
+        !quoted && matches!(c, 'a' | 'A')
+    })?;
+    let long = format[at + 1..].starts_with(['p', 'P']);
+    Some(at..at + if long { 2 } else { 1 })
+}
+
+/// Whether a clock format counts to 12. With no AM or PM in it, Qt counts `h`
+/// to 23 the way it does `HH`.
+pub fn is_twelve_hour(format: &str) -> bool {
+    am_pm(format).is_some() && !format.contains("HH")
+}
+
 fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> {
-    let twelve = old.contains("AP");
+    let twelve = is_twelve_hour(old);
     let secs = old.contains(":ss");
     let custom = || "the clock has a format of its own, so Makase will not guess how to change it".to_string();
-    let to_12 = |f: &str| f.replace("HH:mm:ss", "h:mm:ss AP").replace("HH:mm", "h:mm AP");
-    let to_24 = |f: &str| f.replace("h:mm:ss AP", "HH:mm:ss").replace("h:mm AP", "HH:mm");
+    let half = am_pm(old).map_or("AP", |at| &old[at]);
+    // The format with no AM or PM, and without the space that set it apart.
+    let bare = |f: &str| match am_pm(f) {
+        Some(at) if f[..at.start].ends_with(' ') => format!("{}{}", &f[..at.start - 1], &f[at.end..]),
+        Some(at) => format!("{}{}", &f[..at.start], f[at.end..].trim_start()),
+        None => f.to_string(),
+    };
+    let to_12 = |f: &str| {
+        let f = bare(f).replace("HH:mm", "h:mm").replace("hh:mm", "h:mm");
+        let time = if f.contains("h:mm:ss") { "h:mm:ss" } else { "h:mm" };
+        f.replace(time, &format!("{time} {half}"))
+    };
+    let to_24 = |f: &str| bare(f).replace("hh:mm", "h:mm").replace("h:mm", "HH:mm");
     let with_secs = |f: &str| if f.contains(":ss") { f.to_string() } else { f.replace(":mm", ":mm:ss") };
     if !(old.contains("HH:mm") || old.contains("h:mm")) && part != Clock::Style {
         return Err(custom());
     }
     Ok(match part {
+        Clock::Hours if twelve == (stored == "12") => old.to_string(),
         Clock::Hours if stored == "12" => to_12(old),
         Clock::Hours => to_24(old),
         Clock::Seconds if stored == "on" => with_secs(old),
@@ -1285,13 +1339,16 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
             let moved = to.strip_prefix("up ").map(|p| (true, p)).or_else(|| to.strip_prefix("down ").map(|p| (false, p)));
             if let Some((up, amount)) = moved {
                 let n = percent(amount).ok_or("that is not a percentage")?;
-                let (there, back) = if up { ('+', '-') } else { ('-', '+') };
+                let there = if up { n } else { -n };
+                // The command stops at 0 and at 100, so the way back is as far
+                // as the volume moved.
+                let back = volume_now(sys).map_or(-there, |old| old - if up { (old + n).min(100) } else { (old - n).max(0) });
                 return Ok(Change {
                     summary: format!("{name}: {} by {n}%", if up { "up" } else { "down" }),
-                    detail: format!("omarchy audio output volume {there}{n}"),
+                    detail: format!("omarchy audio output volume {there:+}"),
                     edit: Edit::Run {
-                        run: vec![volume(format!("{there}{n}"))],
-                        undo: vec![volume(format!("{back}{n}"))],
+                        run: vec![volume(format!("{there:+}"))],
+                        undo: vec![volume(format!("{back:+}"))],
                     },
                 });
             }
@@ -1305,12 +1362,7 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
                 }
                 run
             };
-            let old = sys
-                .run("wpctl", &words(&["get-volume", "@DEFAULT_AUDIO_SINK@"]))
-                .ok()
-                .filter(|o| o.ok)
-                .and_then(|o| o.stdout.split_whitespace().nth(1)?.parse::<f64>().ok())
-                .map(|level| ((level * 100.0).round() as i64).clamp(0, 100));
+            let old = volume_now(sys).map(|level| level.clamp(0, 100));
             Ok(Change {
                 summary: match old {
                     Some(old) => format!("{name}: {old}% to {n}%"),
@@ -1522,7 +1574,11 @@ mod tests {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         assert!(change("general.gaps_in", "10", &sys, &paths).is_ok());
         assert!(sys.calls.borrow().is_empty());
-        assert!(change("general.gaps_in", "400", &sys, &paths).unwrap_err().contains("from 0 to 50"));
+        assert_eq!(
+            change("general.gaps_in", "400", &sys, &paths).unwrap_err(),
+            "Gaps between windows takes a whole number from 0 to 50"
+        );
+        assert_eq!(change("input.sensitivity", "4", &sys, &paths).unwrap_err(), "Pointer speed takes a number from -1 to 1");
         assert!(change("general.gaps_in", "2.5", &sys, &paths).is_err());
         assert!(change("input.sensitivity", "-0.4", &sys, &paths).is_ok());
         for bad in ["", "big", "up lots", "up 5 6", "10px", "up -3", "NaN"] {
@@ -1671,6 +1727,52 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_format_is_read_the_way_qt_reads_it() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let becomes = |old: &str, key: &str, to: &str| {
+            sys.reply("omarchy bar get omarchy.clock format", &format!("{old}\n"));
+            match change(key, to, &sys, &paths) {
+                Ok(change) => change.detail.split('"').nth(1).unwrap().to_string(),
+                Err(why) => why,
+            }
+        };
+        let already = "the clock already looks like that";
+        for (old, new) in [
+            ("hh:mm AP", "HH:mm"),
+            ("hh:mm:ss AP", "HH:mm:ss"),
+            ("dddd h:mm ap", "dddd HH:mm"),
+            ("h:mm a", "HH:mm"),
+            ("h:mmap", "HH:mm"),
+            ("AP h:mm", "HH:mm"),
+            ("h:mm AP - d MMM", "HH:mm - d MMM"),
+            // Quoted text is not part of the time.
+            ("'at' h:mm AP", "'at' HH:mm"),
+            ("dddd HH:mm", already),
+            ("'at' HH:mm", already),
+            // With no AM or PM in it, Qt counts `h` to 23 as well.
+            ("h:mm", already),
+        ] {
+            assert_eq!(becomes(old, "clock.hours", "24"), new, "{old}");
+        }
+        for (old, new) in [
+            ("HH:mm", "h:mm AP"),
+            ("dddd HH:mm:ss", "dddd h:mm:ss AP"),
+            ("HH:mm 'Uhr'", "h:mm AP 'Uhr'"),
+            ("'a day' HH:mm", "'a day' h:mm AP"),
+            ("h:mm", "h:mm AP"),
+            ("hh:mm", "h:mm AP"),
+            ("h:mm ap", already),
+            ("hh:mm AP", already),
+        ] {
+            assert_eq!(becomes(old, "clock.hours", "12"), new, "{old}");
+        }
+        assert_eq!(becomes("h:mm ap", "clock.style", "weekday"), "dddd h:mm ap");
+        assert_eq!(becomes("hh:mm:ss AP", "clock.style", "time"), "h:mm:ss AP");
+        assert_eq!(becomes("'at' HH:mm", "clock.style", "weekday"), "dddd HH:mm");
+        assert_eq!(becomes("h:mm ap", "clock.seconds", "on"), "h:mm:ss ap");
+    }
+
+    #[test]
     fn an_exact_volume_goes_to_zero_first() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.65\n");
@@ -1685,6 +1787,46 @@ mod tests {
         for bad in ["140%", "40", "up", "up 0%", "loud"] {
             assert!(change("audio.volume", bad, &sys, &paths).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_volume_that_stops_at_an_end_goes_back_by_what_it_moved() {
+        let paths = temp_paths();
+        let moves = |sys: &FakeSystem, to: &str| {
+            let Edit::Run { run, undo } = change("audio.volume", to, sys, &paths).unwrap().edit else {
+                panic!()
+            };
+            (run[0][3].clone(), undo[0][3].clone())
+        };
+        for (level, to, there, back) in [
+            ("0.05", "down 15%", "-15", "+5"),
+            ("0.95", "up 10%", "+10", "-5"),
+            ("0.15", "down 15%", "-15", "+15"),
+            ("0.90", "up 10%", "+10", "-10"),
+            ("0.65", "up 10%", "+10", "-10"),
+            // It moves by nothing and goes back by nothing.
+            ("0.00", "down 5%", "-5", "+0"),
+            ("1.00", "up 5%", "+5", "+0"),
+        ] {
+            let sys = FakeSystem::default();
+            sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", &format!("Volume: {level}\n"));
+            assert_eq!(moves(&sys, to), (there.to_string(), back.to_string()), "{level} {to}");
+        }
+        // Unread, it goes back by as much as was asked for.
+        assert_eq!(moves(&FakeSystem::default(), "down 15%"), ("-15".into(), "+15".into()));
+
+        // With a filter in front of the speakers, the command moves the
+        // speakers and `wpctl` tells the level of the filter.
+        let sys = FakeSystem::default();
+        sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 1.00\n");
+        sys.reply("omarchy audio output sink", "alsa_output.pci\n");
+        sys.reply(
+            "env LC_ALL=C pactl get-sink-volume alsa_output.pci",
+            "Volume: front-left: 26214 /  40% / -23.88 dB,   front-right: 19661 /  30% / -31.37 dB\n        balance -0.25\n",
+        );
+        assert_eq!(moves(&sys, "up 10%"), ("+10".into(), "-10".into()));
+        assert_eq!(moves(&sys, "down 50%"), ("-50".into(), "+40".into()));
+        assert_eq!(change("audio.volume", "20%", &sys, &paths).unwrap().summary, "Volume: 40% to 20%");
     }
 
     #[test]
