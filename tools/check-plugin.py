@@ -187,7 +187,8 @@ COMMAND_LINE = re.compile(
 )
 # Apart from quoted words, these are all it may be made of. A name that can
 # never hold a request may be added.
-MAY_RUN = {"root.binary", "concat", "root.planId", "String", "row.open", "strings.t", "return"}
+# `root.queued` holds what `run` was given while a change was still running.
+MAY_RUN = {"root.binary", "concat", "root.planId", "root.queued", "String", "row.open", "strings.t", "return"}
 for file in sorted(plugin.glob("ui/*.qml")):
     text = file.read_text()
     code = code_of(text)
