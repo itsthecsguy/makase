@@ -55,6 +55,7 @@ use plan::Outcome;
 use request::Request;
 use serde_json::json;
 use setup::ModelState;
+use state::{Asked, Desktop};
 use std::io::IsTerminal;
 use std::time::Instant;
 use system::{words, Paths, RealSystem, System};
@@ -182,6 +183,24 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
     }
 }
 
+/// The answer to a question that only the desktop is needed for, in the words
+/// `answer::Desk` has for it. `None` when the model should read it.
+fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths) -> Option<serde_json::Value> {
+    let keys = || {
+        let out = sys.run("omarchy", &words(&["menu", "keybindings", "--print"])).ok()?;
+        (out.ok && !out.stdout.trim().is_empty()).then_some(out.stdout)
+    };
+    let text = match state::asked(request) {
+        Asked::Makase => state::ABOUT.to_string(),
+        Asked::Key(chord) => state::key_does(&chord, &keys()?),
+        Asked::KeysFor(what) | Asked::HowTo(what) => state::keys_for(&what, &keys()?)?,
+        // A longer one and a "why" get another answer from the desk.
+        Asked::State if request.split_whitespace().count() <= 10 && !state::asks_why(request) => Desktop { sys, paths, lists }.tells(state::topic(request)?)?,
+        _ => return None,
+    };
+    Some(answer::answer(&text))
+}
+
 /// Opens a menu or a page of the manual that a search found.
 fn open(what: &str, sys: &dyn System) -> Result<(), String> {
     let argv = find::opening(what, &Paths::from_env()?)?;
@@ -283,6 +302,17 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     }
     match setup::model_state() {
         ModelState::Missing => {
+            // A theme, a font or a question may need no model, so it does
+            // not wait for the download.
+            let lists::Read { catalog, lists, .. } = lists::read(sys, &paths, &Sources::from_env(&paths))?;
+            let event = match shortcut(request, &lists, &catalog, sys)? {
+                None => told_by_desktop(request, &lists, sys, &paths),
+                event => event,
+            };
+            if let Some(event) = event {
+                println!("{event}");
+                return Ok(());
+            }
             // The text box answers this by running `makase setup --model-only`
             // and then asking again.
             println!("{}", json!({ "event": "setup", "need": "model", "bytes": setup::MODEL_BYTES }));
