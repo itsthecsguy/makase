@@ -58,6 +58,23 @@ const KEY_ALIASES: &[(&str, &str)] = &[
 /// The few names XKB spells in a way no one types.
 const XKB_NAMES: &[(&str, &str)] = &[("PAGEUP", "Page_Up"), ("PAGEDOWN", "Page_Down"), ("CAPSLOCK", "Caps_Lock")];
 
+/// Keys that type a mark, by the mark. Omarchy's keybinding list prints GRAVE
+/// as `~`.
+const MARKS: &[(&str, &str)] = &[
+    (",", "COMMA"),
+    (".", "PERIOD"),
+    ("/", "SLASH"),
+    ("\\", "BACKSLASH"),
+    (";", "SEMICOLON"),
+    ("'", "APOSTROPHE"),
+    ("`", "GRAVE"),
+    ("~", "GRAVE"),
+    ("-", "MINUS"),
+    ("=", "EQUAL"),
+    ("[", "BRACKETLEFT"),
+    ("]", "BRACKETRIGHT"),
+];
+
 /// Window manager actions a key can be bound to: (name, label, Lua). The Lua
 /// is copied from Omarchy 4.5.0's own default bindings.
 pub const DO: &[(&str, &str, &str)] = &[
@@ -180,21 +197,48 @@ fn join(mods: &[String], key: &str) -> String {
 }
 
 /// Turns `super+shift+e` into `SUPER + SHIFT + E`, or explains what is wrong.
-/// A key on its own is fine when it is not one people type with, such as F9.
-pub fn normalize_keys(keys: &str) -> Result<String, String> {
+pub fn normal_form(keys: &str) -> Result<String, String> {
     let (mods, key) = split(keys)?;
-    if mods.is_empty() && (key.len() == 1 || ["SPACE", "RETURN", "TAB", "BACKSPACE", "DELETE", "ESCAPE"].contains(&key.as_str())) {
-        return Err(format!("binding {key} on its own would stop it typing. Add a modifier, like SUPER + {key}"));
-    }
     Ok(join(&mods, &key))
+}
+
+/// The same for keys that are about to be bound. A key on its own is fine when
+/// it is not one people type with, such as F9. Shift is no help with a letter
+/// or a mark, because the two of them type as well.
+pub fn normalize_keys(keys: &str) -> Result<String, String> {
+    const EDITS: &[&str] = &["SPACE", "RETURN", "TAB", "BACKSPACE", "DELETE", "ESCAPE", "LEFT", "RIGHT", "UP", "DOWN"];
+    let (mods, key) = split(keys)?;
+    let types = key.len() == 1 || MARKS.iter().any(|(_, name)| *name == key);
+    let normal = join(&mods, &key);
+    if mods.is_empty() && (types || EDITS.contains(&key.as_str())) || types && mods == ["SHIFT"] {
+        return Err(format!(
+            "binding {normal} would take it away from every app you type in. Add a modifier, like SUPER + {normal}"
+        ));
+    }
+    Ok(normal)
+}
+
+/// The name of the key that types this mark.
+pub fn mark_key(mark: &str) -> Option<&'static str> {
+    MARKS.iter().find(|(typed, _)| *typed == mark).map(|(_, name)| *name)
+}
+
+/// Whether a name out of `normal_form` is a key and not just any word. Names
+/// Makase has no list of, such as `XF86AudioPlay` and `KP_Enter`, count too.
+pub fn is_key(name: &str) -> bool {
+    is_named(name) || name.contains('_') || name.to_uppercase().starts_with("XF86")
+}
+
+/// Whether every keyboard layout has a name for this key.
+fn is_named(key: &str) -> bool {
+    NAMED_KEYS.contains(&key) || is_function_key(key) || (key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// The same form for a key that is sent rather than bound: `HOME`, or
 /// `CTRL + LEFT`. Only keys every keyboard layout has a name for.
 pub fn normalize_sent(keys: &str) -> Result<String, String> {
     let (mods, key) = split(keys)?;
-    let known = NAMED_KEYS.contains(&key.as_str()) || is_function_key(&key) || (key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()));
-    if !known {
+    if !is_named(&key) {
         return Err(format!("`{key}` is not a key Makase can send"));
     }
     Ok(join(&mods, &key))
@@ -266,6 +310,10 @@ fn how_it_runs(name: &str, app_dirs: &[std::path::PathBuf]) -> Option<Runs> {
             let Some((program, terminal)) = std::fs::read_to_string(&file).ok().as_deref().and_then(desktop_entry) else {
                 continue;
             };
+            // Omarchy's launcher for a web app. No program has its name.
+            if program.starts_with("omarchy-") && program.contains("webapp") {
+                continue;
+            }
             // `obsidian.desktop`, `md.obsidian.Obsidian.desktop`, or any entry that starts `obsidian`.
             if program == name || stem == name || stem.rsplit('.').next() == Some(name.as_str()) {
                 if !terminal {
@@ -678,13 +726,17 @@ fn send(chord: &str) -> String {
 
 /// Every way Hyprland may have this chord on record. It matches an unbind by
 /// the text the binding was made with, ignoring case and spaces, so modifier
-/// order matters, and Omarchy binds the digit row by key code.
+/// order matters, and Omarchy binds the digit row and the marks around it by
+/// key code.
 fn spellings(keys: &str) -> Vec<String> {
     let (mods, key) = split(keys).unwrap_or_default();
     let code = match key.as_str() {
         "0" => Some(19),
         "MINUS" => Some(20),
         "EQUAL" => Some(21),
+        "BRACKETLEFT" => Some(34),
+        "BRACKETRIGHT" => Some(35),
+        "GRAVE" => Some(49),
         k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => Some(9 + (k.as_bytes()[0] - b'0') as u32),
         _ => None,
     };
@@ -745,14 +797,21 @@ pub fn render(keys: &str, label: &str, target: &BindTarget, replace: bool) -> St
     }
 }
 
+/// The keys of a chord under Makase's own names, in one order. A list may
+/// have the mark on a key or the name XKB has for it.
 fn chord_tokens(chord: &str) -> Vec<String> {
-    let mut tokens: Vec<String> = chord
-        .split(|c: char| c == '+' || c.is_whitespace())
-        .filter(|t| !t.is_empty())
-        .map(|t| t.to_uppercase())
-        .collect();
+    let named = |token: &str| {
+        let xkb = XKB_NAMES.iter().find(|(_, xkb)| xkb.eq_ignore_ascii_case(token)).map(|(name, _)| *name);
+        mark_key(token).or(xkb).map_or_else(|| token.to_uppercase(), String::from)
+    };
+    let mut tokens: Vec<String> = chord.split(|c: char| c == '+' || c.is_whitespace()).filter(|t| !t.is_empty()).map(named).collect();
     tokens.sort();
     tokens
+}
+
+/// Whether two chords are the same keys, in whatever order the modifiers are.
+pub fn same_chord(one: &str, other: &str) -> bool {
+    chord_tokens(one) == chord_tokens(other)
 }
 
 /// Looks for `keys` in the output of `omarchy menu keybindings --print` and
@@ -869,6 +928,25 @@ mod tests {
         for name in ALSO_PROGRAMS {
             assert!(webapp(name).is_some(), "{name} is not a web app Makase knows");
         }
+        // Omarchy comes with launchers for some sites. Those are no programs.
+        for (file, exec) in [
+            ("ChatGPT.desktop", "omarchy-launch-webapp https://chatgpt.com"),
+            ("HEY.desktop", "omarchy-webapp-handler-hey %u"),
+            ("X.desktop", "/usr/bin/omarchy-launch-webapp https://x.com/"),
+            ("netflix.desktop", "omarchy-launch-or-focus-webapp Netflix https://www.netflix.com/"),
+            ("figma.desktop", "figma-linux %U"),
+        ] {
+            std::fs::write(dir.join(file), format!("[Desktop Entry]\nExec={exec}\n")).unwrap();
+        }
+        for (name, label, link) in [
+            ("chatgpt", "ChatGPT", "https://chatgpt.com"),
+            ("hey", "HEY", "https://app.hey.com"),
+            ("x", "X", "https://x.com"),
+            ("netflix", "Netflix", "https://netflix.com"),
+        ] {
+            assert_eq!(settle_webapp(bound(label, launch(name)), false, &dirs), bound(label, web(link)), "{name}");
+        }
+        assert_eq!(settle_webapp(bound("Figma", launch("figma")), false, &dirs), bound("Figma", launch("figma")));
         // Nothing else is touched.
         for action in [
             bound("Mail", web("https://app.hey.com")),
@@ -910,8 +988,38 @@ mod tests {
             "SUPER + a b",
             "SPACE",
             "7",
+            // A mark is typed as well, and so is a capital letter.
+            "COMMA",
+            "grave",
+            "BracketLeft",
+            "SHIFT + E",
+            "shift+1",
+            "SHIFT + SLASH",
+            // Every app moves its cursor with these.
+            "LEFT",
+            "up",
         ] {
             assert!(normalize_keys(bad).is_err(), "{bad}");
+        }
+        for good in [
+            "PRINT",
+            "HOME",
+            "CAPSLOCK",
+            "MENU",
+            "PAGEUP",
+            "F1",
+            "XF86AudioPlay",
+            "SHIFT + F5",
+            "SHIFT + PRINT",
+            "SHIFT + SPACE",
+            "SHIFT + INSERT",
+            "SHIFT + LEFT",
+            "SUPER + COMMA",
+            "SUPER + SHIFT + E",
+            "ALT + E",
+            "CTRL + SHIFT + SLASH",
+        ] {
+            assert_eq!(normalize_keys(good).unwrap(), good);
         }
     }
 
@@ -1037,5 +1145,36 @@ mod tests {
         let pair = "SUPER + W / SUPER + Q               → Close window\n";
         assert_eq!(find_conflict(pair, "SUPER + Q").as_deref(), Some("Close window"));
         assert_eq!(find_conflict(pair, "SUPER + W").as_deref(), Some("Close window"));
+    }
+
+    #[test]
+    fn a_key_is_found_under_the_name_the_list_prints() {
+        const KEYS: &str = include_str!("../tests/fixtures/keys-4.6.2.txt");
+        for (keys, does) in [
+            ("SUPER + GRAVE", Some("Toggle Quake console")),
+            ("SHIFT + SUPER + GRAVE", Some("Move window to Quake console")),
+            ("SUPER + COMMA", Some("Dismiss, invoke, or focus last notification")),
+            ("SUPER + ALT + SLASH", Some("Monitor scaling down")),
+            ("SUPER + ALT + HOME", Some("Save window width")),
+            ("SUPER + ALT + BRACKETLEFT", Some("Make webcam overlay smaller")),
+            ("SUPER + ALT + GRAVE", None),
+        ] {
+            assert_eq!(find_conflict(KEYS, keys).as_deref(), does, "{keys}");
+        }
+        // As the list prints a key that was bound under the name XKB has for it.
+        let listing = "SUPER + Page_Up  → Louder\nSUPER + PAGE_DOWN  → Quieter\nSUPER SHIFT + Caps_Lock  → Shout\n";
+        assert_eq!(find_conflict(listing, "SUPER + PAGEUP").as_deref(), Some("Louder"));
+        assert_eq!(find_conflict(listing, "SUPER + Page_Up").as_deref(), Some("Louder"));
+        assert_eq!(find_conflict(listing, "SUPER + PAGEDOWN").as_deref(), Some("Quieter"));
+        assert_eq!(find_conflict(listing, "SUPER + SHIFT + CAPSLOCK").as_deref(), Some("Shout"));
+        assert_eq!(find_conflict(listing, "SUPER + CAPSLOCK"), None);
+        // Omarchy binds these by key code, so that is what has to be unbound.
+        for (keys, code) in [("GRAVE", 49), ("BRACKETLEFT", 34), ("BRACKETRIGHT", 35), ("MINUS", 20), ("0", 19), ("9", 18)] {
+            let line = render_unbind(&format!("SUPER + {keys}"));
+            assert!(
+                line.contains(&format!("\"SUPER + code:{code}\"")) && line.contains(&format!("\"SUPER + {keys}\"")),
+                "{line}"
+            );
+        }
     }
 }

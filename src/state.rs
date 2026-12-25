@@ -40,7 +40,12 @@ fn plain(text: &str) -> String {
     let text = text.to_lowercase().replace('\u{2019}', "'");
     let mut out: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
-        let bare = word.trim_matches(|c: char| ",.!?;:\"".contains(c));
+        let mark = |c: char| ",.!?;:\"".contains(c);
+        let mut bare = word.trim_matches(mark);
+        // In `super+,` the comma is the key.
+        if bare.ends_with('+') {
+            bare = word.trim_start_matches(mark).trim_end_matches(['?', '!']);
+        }
         for (short, long) in [
             ("what's", "what is"),
             ("whats", "what is"),
@@ -73,15 +78,18 @@ fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
         .find_map(|start| text.strip_prefix(start).filter(|rest| rest.is_empty() || rest.starts_with(' ')).map(str::trim_start))
 }
 
-/// The chord a question names, such as `super+k` or `super shift y`.
+/// The chord a question names, such as `super+k` or `super shift y`. In "is
+/// the super key remapped" the word after the modifier is no key.
 fn chord(text: &str) -> Option<String> {
     let modifier = |word: &str| ["super", "win", "cmd", "meta", "ctrl", "control", "alt", "shift"].contains(&word);
     let parts: Vec<&str> = text.split([' ', '+', '-']).filter(|part| !part.is_empty() && *part != "plus").collect();
     let start = parts.iter().position(|part| modifier(part))?;
     let mut keys: Vec<&str> = parts[start..].iter().copied().take_while(|part| modifier(part)).collect();
-    keys.push(parts.get(start + keys.len())?);
+    let key = parts.get(start + keys.len())?;
+    keys.push(bind::mark_key(key).unwrap_or(key));
     let named = keys.iter().map(|key| if ["win", "cmd", "meta"].contains(key) { "super" } else { key });
-    bind::normalize_keys(&named.collect::<Vec<_>>().join("+")).ok()
+    let chord = bind::normal_form(&named.collect::<Vec<_>>().join("+")).ok()?;
+    chord.rsplit(" + ").next().is_some_and(bind::is_key).then_some(chord)
 }
 
 pub fn asked(typed: &str) -> Asked {
@@ -1087,6 +1095,60 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn a_word_after_a_modifier_is_not_always_a_key() {
+        for question in [
+            "is the super key remapped",
+            "what is the super key",
+            "why is my ctrl key not working",
+            "are alt and super swapped",
+            "is shift broken",
+            "is alt stuck",
+            "what does the super button do",
+            "what does super + , do",
+        ] {
+            assert!(!matches!(asked(question), Asked::Key(_)), "{question}: {:?}", asked(question));
+            let said = reply(question).unwrap_or_default();
+            assert!(!said.contains("does nothing"), "{question}: {said}");
+        }
+        for (question, answer) in [
+            ("what does super k do", "SUPER + K: Keybindings."),
+            ("what does win+k do", "SUPER + K: Keybindings."),
+            ("what does super+, do", "SUPER + COMMA: Dismiss, invoke, or focus last notification."),
+            ("what is super+~", "SUPER + GRAVE: Toggle Quake console."),
+            ("what does super+`?", "SUPER + GRAVE: Toggle Quake console."),
+            ("what does super+comma do", "SUPER + COMMA: Dismiss, invoke, or focus last notification."),
+            ("what does super+. do", "SUPER + PERIOD does nothing yet."),
+            ("what does shift+e do", "SHIFT + E does nothing yet."),
+            ("what does super alt space do", "SUPER + ALT + SPACE: Apps."),
+            ("what does super+f13 do", "SUPER + F13 does nothing yet."),
+            ("is super+kp_enter taken", "SUPER + kp_enter does nothing yet."),
+            ("is ctrl+xf86audioplay taken", "CTRL + xf86audioplay does nothing yet."),
+        ] {
+            assert_eq!(reply(question).as_deref(), Some(answer), "{question}");
+        }
+    }
+
+    #[test]
+    fn a_clock_with_small_letters_for_the_half_of_the_day_counts_to_12() {
+        let (sys, paths, lists) = desktop();
+        let desk = Desktop {
+            sys: &sys,
+            paths: &paths,
+            lists: &lists,
+        };
+        for (format, says) in [
+            ("h:mm ap", "The bar has a 12-hour clock."),
+            ("dddd h:mm:ss a", "The bar has a 12-hour clock, with seconds."),
+            ("hh:mm AP", "The bar has a 12-hour clock."),
+            ("h:mm", "The bar has a 24-hour clock."),
+            ("'at' HH:mm", "The bar has a 24-hour clock."),
+        ] {
+            sys.reply("omarchy bar get omarchy.clock format", format);
+            assert_eq!(desk.tells(ClockStyle).as_deref(), Some(says), "{format}");
+        }
     }
 
     #[test]
