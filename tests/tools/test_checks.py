@@ -72,7 +72,7 @@ class CheckPlugin(unittest.TestCase):
             (RUNS, RUNS + "\n    root.openRow({ open: root.pending })"),
             (RUNS, "if (say) args = args.concat(say)\n    " + RUNS),
             (RUNS, "arguments[0].push(say)\n    " + RUNS),
-            ("function run(args, busyText, say)", "function run(args, busyText, say, all = say && args.push(say))"),
+            ("function run(args, busyText, say", "function run(args, busyText, say, all = say && args.push(say)"),
             ('root.run(["apply", root.planId]', 'root.planId = text\n      root.run(["apply", root.planId]'),
             (RUNS, 'proc["comm" + "and"] = ["makase", "ask", say]'),
             (RUNS, RUNS + '\n    Qt.openUrlExternally("https://example.com/?q=" + say)'),
