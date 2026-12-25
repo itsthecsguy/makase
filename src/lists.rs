@@ -14,9 +14,10 @@
 //! changed since the plan was shown makes apply ask Omarchy again. The
 //! planner's own checks run on every apply whichever list it gets.
 
+use crate::cache;
 use crate::catalog::Catalog;
 use crate::grammar::Lists;
-use crate::system::{open_private, private_dir, words, Paths, System};
+use crate::system::{private_dir, words, Paths, System};
 use serde::{Deserialize, Serialize};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -202,16 +203,8 @@ fn ask(sys: &dyn System, paths: &Paths, mark: Option<String>) -> Result<Read, St
 
 /// Written beside the target and renamed, so a request never reads half a file.
 fn keep(paths: &Paths, kept: &Kept) {
-    use std::io::Write;
-    let target = kept_path(paths);
-    let part = paths.state_dir.join(format!("lists.json.{}.part", std::process::id()));
-    let written = private_dir(&paths.state_dir)
-        .and_then(|()| open_private(&part, false))
-        .and_then(|mut file| file.write_all(serde_json::to_string(kept).unwrap_or_default().as_bytes()))
-        .and_then(|()| std::fs::rename(&part, &target));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&part);
-    }
+    let text = serde_json::to_string(kept).unwrap_or_default();
+    let _ = private_dir(&paths.state_dir).and_then(|()| cache::write(&kept_path(paths), &text));
 }
 
 #[cfg(test)]
@@ -273,7 +266,7 @@ mod tests {
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|name| name.ends_with(".part"))
+            .filter(|name| name.ends_with(".new"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
     }

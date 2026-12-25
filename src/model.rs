@@ -172,7 +172,6 @@ const LEFT_OVER: std::time::Duration = std::time::Duration::from_secs(600);
 /// new name, and the old state is removed so it can never be loaded into the
 /// wrong weights. Releases before 0.4.0 wrote `prefix-` files for a context
 /// of another shape, and those go too.
-#[cfg_attr(not(feature = "llama"), allow(dead_code))]
 fn state_path(paths: &Paths, model: &std::path::Path, memory: Memory) -> PathBuf {
     let meta = std::fs::metadata(model).ok();
     let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
@@ -629,7 +628,7 @@ mod tests {
             fonts: vec!["Hack Nerd Font".into()],
         };
         let (stopped, finished) = (Model::open(Some(&paths)).unwrap(), Model::open(None).unwrap());
-        let grammar = crate::grammar_for(stopped.wire_version(), &lists);
+        let grammar = crate::grammar::StaticGrammar::of(stopped.wire_version(), &lists);
         let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text);
 
         // The fixed part is read and saved, whatever waits.
@@ -676,7 +675,7 @@ mod tests {
             ),
         };
         let typed = Model::open(None).unwrap();
-        let grammar = crate::grammar_for(typed.wire_version(), &lists);
+        let grammar = crate::grammar::StaticGrammar::of(typed.wire_version(), &lists);
         let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text).unwrap();
         let mut wrong = Vec::new();
         for text in [

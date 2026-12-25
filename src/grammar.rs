@@ -9,7 +9,7 @@
 
 use crate::bind::{action_names, NAMED_KEYS, WEBAPP_ALIASES};
 use crate::hints::{close_edge, open_edge, Hints};
-use crate::policy::{self, Arg, List, Rule, LAUNCHERS, MENUS, PANELS, RULES};
+use crate::policy::{Arg, List, Rule, LAUNCHERS, MENUS, PANELS, RULES};
 use crate::routes::ROUTES;
 use crate::settings::{Kind, Setting, Store, COLORS, LAYOUTS, SETTINGS};
 use crate::talk::{QUESTIONS, REASONS};
@@ -154,26 +154,30 @@ fn copied_as(hints: &Hints, inside: &dyn Fn(&str) -> String) -> Option<String> {
 /// The words of one command, as they sit inside the `argv` array.
 fn command(rule: &Rule, lists: &Lists, hints: &Hints) -> Option<String> {
     let prefix: Vec<String> = rule.prefix.iter().map(|w| serde_json::to_string(w).unwrap_or_default()).collect();
-    let mut out = lit(&prefix.join(","));
+    let out = lit(&prefix.join(","));
+    with_values(rule, out, "\",\"", |spec| arg(spec, lists, hints))
+}
+
+/// `out` and a value for each argument, or `None` if this request cannot fill
+/// one the command needs.
+fn with_values(rule: &Rule, mut out: String, between: &str, arg: impl Fn(&Arg) -> Option<String>) -> Option<String> {
     let mut optional = 0;
     for (i, spec) in rule.args.iter().enumerate() {
-        let value = match arg(spec, lists, hints) {
+        let value = match arg(spec) {
             Some(value) => value,
             // An optional value this request cannot fill is left off, and so is every one after it.
             None if i >= rule.min_args => break,
             None => return None,
         };
         if i < rule.min_args {
-            out.push_str(&format!(" \",\" {value}"));
+            out.push_str(&format!(" {between} {value}"));
         } else {
             // Optional values nest, so a later one needs every earlier one.
-            out.push_str(&format!(" ( \",\" {value}"));
+            out.push_str(&format!(" ( {between} {value}"));
             optional += 1;
         }
     }
-    for _ in 0..optional {
-        out.push_str(" )?");
-    }
+    out.push_str(&" )?".repeat(optional));
     Some(out)
 }
 
@@ -200,11 +204,69 @@ fn from_request(spec: &Arg) -> bool {
     matches!(spec, Arg::Free { .. } | Arg::Id | Arg::Media | Arg::Url)
 }
 
-/// One command this Omarchy has: its text if it is the same for every
-/// request, and the rule to build it from if it is not.
+/// The text of one command in a reply form, such as `command`.
+type Write = fn(&Rule, &Lists, &Hints) -> Option<String>;
+
+/// One command: its text if it is the same for every request, and the rule to
+/// build it from if it is not.
 enum Offer {
     Fixed(String),
     PerRequest(&'static Rule),
+}
+
+fn offers(lists: &Lists, write: Write) -> Vec<Offer> {
+    let none = Hints::default();
+    let offer = |rule: &'static Rule| {
+        if rule.args.iter().any(from_request) {
+            Some(Offer::PerRequest(rule))
+        } else {
+            write(rule, lists, &none).map(Offer::Fixed)
+        }
+    };
+    RULES.iter().filter_map(offer).collect()
+}
+
+/// The rules for a key and a label. `plus` goes between two keys.
+fn chords(plus: &str) -> String {
+    let mut g = String::new();
+    g.push_str(&format!("keys ::= ( mod {plus} ){{0,4}} key\n"));
+    g.push_str(&format!("sent ::= ( mod {plus} ){{0,4}} sentkey\n"));
+    g.push_str("mod ::= \"SUPER\" | \"SHIFT\" | \"CTRL\" | \"ALT\"\n");
+    g.push_str("key ::= [A-Za-z0-9_]{1,24}\n");
+    g.push_str(&format!("sentkey ::= {} | \"F\" [1-9] | \"F1\" [0-2] | [A-Z0-9]\n", named(NAMED_KEYS)));
+    g.push_str("label ::= ch{1,40}\n");
+    g
+}
+
+/// Every setting with its value, and `to` between the two.
+fn settings(to: &str) -> String {
+    // Settings that take the same kind of value share one branch.
+    let mut branches: Vec<(String, Vec<&str>)> = Vec::new();
+    for setting in SETTINGS {
+        let shape = value(setting);
+        match branches.iter_mut().find(|(s, _)| *s == shape) {
+            Some((_, keys)) => keys.push(setting.key),
+            None => branches.push((shape, vec![setting.key])),
+        }
+    }
+    let branches: Vec<String> = branches.iter().map(|(shape, keys)| format!("{} {to} {shape}", named(keys))).collect();
+    branches.join(" | ")
+}
+
+/// The rules for the values that `value` names.
+fn values() -> String {
+    let mut g = String::new();
+    g.push_str("vnum ::= \"-\"? num \"%\"? | ( \"up\" | \"down\" ) ( \" \" num \"%\"? )?\n");
+    g.push_str("num ::= [0-9]{1,4} ( \".\" [0-9]{1,2} )?\n");
+    g.push_str("vbool ::= \"on\" | \"off\" | \"toggle\"\n");
+    let colors: Vec<&str> = COLORS.iter().map(|(name, _)| *name).collect();
+    g.push_str(&format!("vcolor ::= {} | \"#\" [0-9a-fA-F]{{6}}\n", named(&colors)));
+    let layouts: Vec<&str> = LAYOUTS.iter().map(|(name, _, _)| *name).collect();
+    g.push_str(&format!("vlayout ::= [+-]? {}\n", named(&layouts)));
+    g.push_str("vtime ::= [1-9] [0-9]{0,3} [smh]\n");
+    g.push_str("vpct ::= ( \"up \" | \"down \" )? n4 \"%\"\n");
+    g.push_str(NUMBER);
+    g
 }
 
 /// The part of the grammar that depends only on this machine. A session
@@ -215,7 +277,7 @@ pub struct StaticGrammar {
     lists: Lists,
     commands: Vec<Offer>,
     route: String,
-    launchers: Option<String>,
+    launchers: String,
     /// From `labeled` to `label`.
     middle: String,
     /// From `set` to `handoff`.
@@ -224,29 +286,20 @@ pub struct StaticGrammar {
 
 impl StaticGrammar {
     /// The grammar for a model that writes reply form `version`.
-    pub fn of(version: u32, lists: &Lists, has: &dyn Fn(&[&str]) -> bool) -> Self {
+    ///
+    /// It offers every command Makase knows, also one this Omarchy lacks. The
+    /// planner then says that it is missing. Left out of the grammar, "turn
+    /// off the touchpad" became the nearest command that was still there,
+    /// which put the desktop in full screen.
+    pub fn of(version: u32, lists: &Lists) -> Self {
         if version == 2 {
-            compact::new(lists, has)
+            compact::new(lists)
         } else {
-            Self::new(lists, has)
+            Self::new(lists)
         }
     }
 
-    /// `has` says whether this Omarchy has a command, given its leading
-    /// words, so commands the machine lacks never appear.
-    pub fn new(lists: &Lists, has: &dyn Fn(&[&str]) -> bool) -> Self {
-        let none = Hints::default();
-        let commands = RULES
-            .iter()
-            .filter(|rule| has(policy::route(rule)))
-            .filter_map(|rule| {
-                if rule.args.iter().any(from_request) {
-                    Some(Offer::PerRequest(rule))
-                } else {
-                    command(rule, lists, &none).map(Offer::Fixed)
-                }
-            })
-            .collect();
+    fn new(lists: &Lists) -> Self {
         let routes: Vec<&str> = ROUTES.iter().map(|(route, _, _)| *route).collect();
         let end = lit("\"}");
         let is = lit("\":\"");
@@ -254,56 +307,21 @@ impl StaticGrammar {
         let mut middle = String::new();
         middle.push_str(&format!("labeled ::= {} label {} target {end}\n", lit("\"label\":\""), lit("\",\"")));
         middle.push_str(&format!("unbind ::= {} keys {end}\n", lit("{\"unbind\":\"")));
-        middle.push_str("keys ::= ( mod \" + \" ){0,4} key\n");
-        middle.push_str("sent ::= ( mod \" + \" ){0,4} sentkey\n");
-        middle.push_str("mod ::= \"SUPER\" | \"SHIFT\" | \"CTRL\" | \"ALT\"\n");
-        middle.push_str("key ::= [A-Za-z0-9_]{1,24}\n");
-        middle.push_str(&format!("sentkey ::= {} | \"F\" [1-9] | \"F1\" [0-2] | [A-Z0-9]\n", named(NAMED_KEYS)));
-        middle.push_str("label ::= ch{1,40}\n");
+        middle.push_str(&chords("\" + \""));
 
-        let launchers: Vec<&str> = LAUNCHERS.iter().copied().filter(|name| has(&["launch", name])).collect();
-        let launchers = (!launchers.is_empty()).then(|| format!("\"omarchy\" {is} {}", named(&launchers)));
-
-        // Settings that take the same kind of value share one branch.
-        let mut branches: Vec<(String, Vec<&str>)> = Vec::new();
-        for setting in SETTINGS {
-            let there = match setting.store {
-                Store::Clock(_) => has(&["bar", "set"]),
-                Store::Volume => has(&["audio", "output", "volume"]),
-                _ => true,
-            };
-            if !there {
-                continue;
-            }
-            let shape = value(setting);
-            match branches.iter_mut().find(|(s, _)| *s == shape) {
-                Some((_, keys)) => keys.push(setting.key),
-                None => branches.push((shape, vec![setting.key])),
-            }
-        }
         let to = lit("\",\"to\":\"");
-        let branches: Vec<String> = branches.iter().map(|(shape, keys)| format!("{} {to} {shape}", named(keys))).collect();
         let mut g = String::new();
-        g.push_str(&format!("set ::= {} ( {} ) {end}\n", lit("{\"set\":\""), branches.join(" | ")));
-        g.push_str("vnum ::= \"-\"? num \"%\"? | ( \"up\" | \"down\" ) ( \" \" num \"%\"? )?\n");
-        g.push_str("num ::= [0-9]{1,4} ( \".\" [0-9]{1,2} )?\n");
-        g.push_str("vbool ::= \"on\" | \"off\" | \"toggle\"\n");
-        let colors: Vec<&str> = COLORS.iter().map(|(name, _)| *name).collect();
-        g.push_str(&format!("vcolor ::= {} | \"#\" [0-9a-fA-F]{{6}}\n", named(&colors)));
-        let layouts: Vec<&str> = LAYOUTS.iter().map(|(name, _, _)| *name).collect();
-        g.push_str(&format!("vlayout ::= [+-]? {}\n", named(&layouts)));
-        g.push_str("vtime ::= [1-9] [0-9]{0,3} [smh]\n");
-        g.push_str("vpct ::= ( \"up \" | \"down \" )? n4 \"%\"\n");
-        g.push_str(NUMBER);
+        g.push_str(&format!("set ::= {} ( {} ) {end}\n", lit("{\"set\":\""), settings(&to)));
+        g.push_str(&values());
         g.push_str(&format!("ask ::= {} {} {end}\n", lit("{\"ask\":\""), named(QUESTIONS)));
         g.push_str(&format!("handoff ::= {} {} {end}\n", lit("{\"handoff\":\""), named(REASONS)));
 
         StaticGrammar {
             version: 1,
             lists: lists.clone(),
-            commands,
+            commands: offers(lists, command),
             route: format!("route ::= {}\n", one_of(&routes)),
-            launchers,
+            launchers: format!("\"omarchy\" {is} {}", named(LAUNCHERS)),
             middle,
             settings: g,
         }
@@ -312,47 +330,43 @@ impl StaticGrammar {
     /// The whole grammar for one request. `hints` holds the names and
     /// addresses the request may use.
     pub fn for_request(&self, hints: &Hints) -> String {
-        if self.version == 2 {
-            return compact::for_request(self, hints);
-        }
+        let compact = self.version == 2;
+        let write: Write = if compact { compact::command } else { command };
         let commands: Vec<String> = self
             .commands
             .iter()
             .filter_map(|offer| match offer {
                 Offer::Fixed(text) => Some(text.clone()),
-                Offer::PerRequest(rule) => command(rule, &self.lists, hints),
+                Offer::PerRequest(rule) => write(rule, &self.lists, hints),
             })
             .collect();
-        let mut steps = vec!["bind", "unbind", "set"];
-        if !commands.is_empty() {
-            steps.insert(0, "cmd");
-        }
-        if !hints.ids.is_empty() {
-            steps.push("start");
-        }
+        let commands = commands.join(" | ");
+        let start = if hints.ids.is_empty() { "" } else { " | start" };
         let mut g = String::with_capacity(self.middle.len() + self.settings.len() + 16 * 1024);
         g.push_str("root ::= step ( \"\\n\" step ){0,2} | ask | handoff\n");
-        g.push_str(&format!("step ::= {}\n", steps.join(" | ")));
-        if !commands.is_empty() {
-            g.push_str(&format!("cmd ::= \"[\" ( {} ) \"]\"\n", commands.join(" | ")));
+        g.push_str(&format!("step ::= cmd | bind | unbind | set{start}\n"));
+        if compact {
+            g.push_str(&format!("cmd ::= {commands}\n"));
             g.push_str(&self.route);
+            compact::rest(self, hints, &mut g);
+            return g;
         }
+        g.push_str(&format!("cmd ::= \"[\" ( {commands} ) \"]\"\n"));
+        g.push_str(&self.route);
 
         // A binding either names an app and carries a label, or names a key, a
         // window action or a command, which need none.
         let end = lit("\"}");
-        let mut targets = vec![
+        let targets = [
             "labeled".to_string(),
             format!("{} sent {end}", lit("\"key\":\"")),
             format!("{} {} {end}", lit("\"do\":\""), named(&action_names())),
+            format!("{} cmd \"}}\"", lit("\"run\":")),
         ];
-        if !commands.is_empty() {
-            targets.push(format!("{} cmd \"}}\"", lit("\"run\":")));
-        }
         g.push_str(&format!("bind ::= {} keys {} ( {} )\n", lit("{\"bind\":\""), lit("\","), targets.join(" | ")));
         g.push_str(&self.middle);
         let is = lit("\":\"");
-        let mut kinds: Vec<String> = self.launchers.iter().cloned().collect();
+        let mut kinds = vec![self.launchers.clone()];
         // An app name is copied from the request, never spelled from memory.
         if !hints.ids.is_empty() {
             kinds.push(format!("\"launch\" {is} id"));
@@ -412,133 +426,46 @@ mod compact {
     }
 
     /// One command: `C`, its leading words and its values, or `M` and a menu entry.
-    fn command(rule: &Rule, lists: &Lists, hints: &Hints) -> Option<String> {
+    pub fn command(rule: &Rule, lists: &Lists, hints: &Hints) -> Option<String> {
         if matches!(rule.args, [Arg::Route]) {
             return Some("\"M \" route".to_string());
         }
-        let mut out = lit(&format!("C {}", rule.prefix.join(" ")));
-        let mut optional = 0;
-        for (i, spec) in rule.args.iter().enumerate() {
-            let value = match arg(spec, lists, hints) {
-                Some(value) => value,
-                None if i >= rule.min_args => break,
-                None => return None,
-            };
-            if i < rule.min_args {
-                out.push_str(&format!(" \" \" {value}"));
-            } else {
-                out.push_str(&format!(" ( \" \" {value}"));
-                optional += 1;
-            }
-        }
-        for _ in 0..optional {
-            out.push_str(" )?");
-        }
-        Some(out)
+        let out = lit(&format!("C {}", rule.prefix.join(" ")));
+        with_values(rule, out, "\" \"", |spec| arg(spec, lists, hints))
     }
 
-    pub fn new(lists: &Lists, has: &dyn Fn(&[&str]) -> bool) -> StaticGrammar {
-        let none = Hints::default();
-        let commands = RULES
-            .iter()
-            .filter(|rule| has(policy::route(rule)))
-            .filter_map(|rule| {
-                if rule.args.iter().any(from_request) {
-                    Some(Offer::PerRequest(rule))
-                } else {
-                    command(rule, lists, &none).map(Offer::Fixed)
-                }
-            })
-            .collect();
+    pub fn new(lists: &Lists) -> StaticGrammar {
         let routes: Vec<&str> = ROUTES.iter().map(|(route, _, _)| *route).collect();
-
-        let mut middle = String::new();
-        middle.push_str("keys ::= ( mod \"+\" ){0,4} key\n");
-        middle.push_str("sent ::= ( mod \"+\" ){0,4} sentkey\n");
-        middle.push_str("mod ::= \"SUPER\" | \"SHIFT\" | \"CTRL\" | \"ALT\"\n");
-        middle.push_str("key ::= [A-Za-z0-9_]{1,24}\n");
-        middle.push_str(&format!("sentkey ::= {} | \"F\" [1-9] | \"F1\" [0-2] | [A-Z0-9]\n", named(NAMED_KEYS)));
-        middle.push_str("label ::= ch{1,40}\n");
+        let mut middle = chords("\"+\"");
         middle.push_str("named ::= ( \"|\" label )?\n");
         middle.push_str("unbind ::= \"U \" keys\n");
 
-        let launchers: Vec<&str> = LAUNCHERS.iter().copied().filter(|name| has(&["launch", name])).collect();
-        let launchers = (!launchers.is_empty()).then(|| format!("\"o \" keys \"|\" {} named", named(&launchers)));
-
-        // Settings that take the same kind of value share one branch.
-        let mut branches: Vec<(String, Vec<&str>)> = Vec::new();
-        for setting in SETTINGS {
-            let there = match setting.store {
-                Store::Clock(_) => has(&["bar", "set"]),
-                Store::Volume => has(&["audio", "output", "volume"]),
-                _ => true,
-            };
-            if !there {
-                continue;
-            }
-            let shape = value(setting);
-            match branches.iter_mut().find(|(s, _)| *s == shape) {
-                Some((_, keys)) => keys.push(setting.key),
-                None => branches.push((shape, vec![setting.key])),
-            }
-        }
-        let branches: Vec<String> = branches.iter().map(|(shape, keys)| format!("{} \" \" {shape}", named(keys))).collect();
         let mut g = String::new();
-        g.push_str(&format!("set ::= \"S \" ( {} )\n", branches.join(" | ")));
-        g.push_str("vnum ::= \"-\"? num \"%\"? | ( \"up\" | \"down\" ) ( \" \" num \"%\"? )?\n");
-        g.push_str("num ::= [0-9]{1,4} ( \".\" [0-9]{1,2} )?\n");
-        g.push_str("vbool ::= \"on\" | \"off\" | \"toggle\"\n");
-        let colors: Vec<&str> = COLORS.iter().map(|(name, _)| *name).collect();
-        g.push_str(&format!("vcolor ::= {} | \"#\" [0-9a-fA-F]{{6}}\n", named(&colors)));
-        let layouts: Vec<&str> = LAYOUTS.iter().map(|(name, _, _)| *name).collect();
-        g.push_str(&format!("vlayout ::= [+-]? {}\n", named(&layouts)));
-        g.push_str("vtime ::= [1-9] [0-9]{0,3} [smh]\n");
-        g.push_str("vpct ::= ( \"up \" | \"down \" )? n4 \"%\"\n");
-        g.push_str(NUMBER);
+        g.push_str(&format!("set ::= \"S \" ( {} )\n", settings("\" \"")));
+        g.push_str(&values());
         g.push_str(&format!("ask ::= \"Q\" {}\n", numbers(QUESTIONS.len())));
         g.push_str(&format!("handoff ::= \"H\" {}\n", numbers(REASONS.len())));
 
         StaticGrammar {
             version: 2,
             lists: lists.clone(),
-            commands,
+            commands: offers(lists, command),
             route: format!("route ::= {}\n", named(&routes)),
-            launchers,
+            launchers: format!("\"o \" keys \"|\" {} named", named(LAUNCHERS)),
             middle,
             settings: g,
         }
     }
 
-    pub fn for_request(kept: &StaticGrammar, hints: &Hints) -> String {
-        let commands: Vec<String> = kept
-            .commands
-            .iter()
-            .filter_map(|offer| match offer {
-                Offer::Fixed(text) => Some(text.clone()),
-                Offer::PerRequest(rule) => command(rule, &kept.lists, hints),
-            })
-            .collect();
-        let mut steps = vec!["bind", "unbind", "set"];
-        if !commands.is_empty() {
-            steps.insert(0, "cmd");
-        }
-        if !hints.ids.is_empty() {
-            steps.push("start");
-        }
-        let mut g = String::with_capacity(kept.middle.len() + kept.settings.len() + 16 * 1024);
-        g.push_str("root ::= step ( \"\\n\" step ){0,2} | ask | handoff\n");
-        g.push_str(&format!("step ::= {}\n", steps.join(" | ")));
-        if !commands.is_empty() {
-            g.push_str(&format!("cmd ::= {}\n", commands.join(" | ")));
-            g.push_str(&kept.route);
-        }
-
+    /// What comes after `cmd` and `route`.
+    pub fn rest(kept: &StaticGrammar, hints: &Hints, g: &mut String) {
         // After the B comes the kind of target, then the keys, then the target.
-        let mut kinds = vec!["\"k \" keys \"|\" sent".to_string(), format!("\"d \" keys \"|\" {}", named(&action_names()))];
-        if !commands.is_empty() {
-            kinds.push("\"r \" keys \"|\" cmd".to_string());
-        }
-        kinds.extend(kept.launchers.iter().cloned());
+        let mut kinds = vec![
+            "\"k \" keys \"|\" sent".to_string(),
+            format!("\"d \" keys \"|\" {}", named(&action_names())),
+            "\"r \" keys \"|\" cmd".to_string(),
+            kept.launchers.clone(),
+        ];
         // An app name is copied from the request, never spelled from memory.
         if !hints.ids.is_empty() {
             kinds.push("\"l \" keys \"|\" id named".to_string());
@@ -578,14 +505,13 @@ mod compact {
         }
         g.push_str("int ::= [1-9] [0-9]{0,3}\n");
         g.push_str("ch ::= [^\"\\\\\\x00-\\x1F]\n");
-        g
     }
 }
 
 /// Builds the grammar for one request on one machine. See `StaticGrammar`.
 #[cfg(test)]
-pub fn build(lists: &Lists, has: &dyn Fn(&[&str]) -> bool, hints: &Hints) -> String {
-    StaticGrammar::new(lists, has).for_request(hints)
+pub fn build(lists: &Lists, hints: &Hints) -> String {
+    StaticGrammar::new(lists).for_request(hints)
 }
 
 #[cfg(test)]
@@ -601,31 +527,22 @@ mod tests {
 
     #[test]
     fn offers_only_listed_themes() {
-        let g = build(&lists(), &|_| true, &Hints::default());
+        let g = build(&lists(), &Hints::default());
         assert!(g.contains(r#""\"theme\",\"set\"" "," ( "\"tokyo-night\"" | "\"nord\"" )"#));
         assert!(g.contains(r#""\"JetBrainsMono Nerd Font\"""#));
     }
 
     #[test]
     fn drops_a_command_with_no_values() {
-        let g = build(&Lists::default(), &|_| true, &Hints::default());
+        let g = build(&Lists::default(), &Hints::default());
         assert!(!g.contains(r#"\"theme\",\"set\""#));
         assert!(!g.contains(r#"\"font\",\"set\""#));
         assert!(g.contains(r#"\"bar\",\"position\""#));
     }
 
     #[test]
-    fn drops_commands_the_machine_lacks() {
-        let g = build(&lists(), &|prefix| prefix[0] != "dock", &Hints::default());
-        assert!(!g.contains(r#"\"dock\""#));
-        let g = build(&lists(), &|_| false, &Hints::default());
-        assert!(g.contains("\nstep ::= bind | unbind | set\n"));
-        assert!(!g.contains("cmd") && !g.contains("clock.") && !g.contains("audio.volume"));
-    }
-
-    #[test]
     fn optional_values_are_optional() {
-        let g = build(&lists(), &|_| true, &Hints::default());
+        let g = build(&lists(), &Hints::default());
         assert!(g.contains(r#""\"toggle\",\"animations\"" ( "," ( "\"toggle\"" | "\"on\"" | "\"off\"" ) )?"#));
         assert!(
             g.contains("\"\\\"reminder\\\"\" \",\" int |") || g.contains("\"\\\"reminder\\\"\" \",\" int )"),
@@ -636,7 +553,7 @@ mod tests {
 
     #[test]
     fn free_text_is_a_run_of_the_request() {
-        let g = build(&lists(), &|_| true, &Hints::from_request("remind me in 5 min to \"call mom\"."));
+        let g = build(&lists(), &Hints::from_request("remind me in 5 min to \"call mom\"."));
         assert!(g.contains(r#""\"reminder\"" "," int ( "," "\"" msg "\"" )?"#));
         assert!(g.contains("msg ::= ms0 | ms1 | ms2 | ms3 | ms4 | ms5 | ms6 | ms7\n"));
         // The quote in front of `call` and the quote and full stop after `mom` may be dropped at the ends of a run.
@@ -657,12 +574,12 @@ mod tests {
     #[test]
     fn a_number_out_of_range_can_be_written_and_so_be_refused() {
         for version in 1..=2 {
-            let g = StaticGrammar::of(version, &lists(), &|_| true).for_request(&Hints::default());
+            let g = StaticGrammar::of(version, &lists()).for_request(&Hints::default());
             assert!(g.contains(NUMBER), "version {version}");
             assert_eq!(g.matches("n4 ::=").count(), 1);
             assert!(g.contains("vpct ::= ( \"up \" | \"down \" )? n4 \"%\"\n"));
         }
-        let g = build(&lists(), &|_| true, &Hints::default());
+        let g = build(&lists(), &Hints::default());
         assert!(g.contains(r#"( "\"" n4 "\"" | "\"reset\"" )"#));
         assert!(g.contains(r#"( "\"" n4 "%" "\"" | "\"+10%\"" | "\"10%-\"" )"#));
     }
@@ -670,26 +587,26 @@ mod tests {
     #[test]
     fn app_names_and_typed_urls_come_from_the_request() {
         let hints = Hints::from_request("super p opens pavucontrol");
-        let g = build(&lists(), &|_| true, &hints);
+        let g = build(&lists(), &hints);
         assert!(g.contains(r#""launch" "\":\"" id"#));
         assert!(g.contains(r#"id ::= ( "super" | "superp" | "super-p" | "p" | "popens" | "p-opens" | "opens" | "openspavucontrol" | "opens-pavucontrol" | "pavucontrol" | "code""#));
         assert!(g.contains(r#""webapp" "\":\"" "https://" url"#));
 
         let hints = Hints::from_request("super u opens Ubuntuforums.org");
-        let g = build(&lists(), &|_| true, &hints);
+        let g = build(&lists(), &hints);
         assert!(g.contains(r#""webapp" "\":\"" ( "https://ubuntuforums.org" )"#));
         assert!(!g.contains("url ::="));
     }
 
     #[test]
     fn a_reply_is_up_to_three_changes_or_one_piece_of_talk() {
-        let g = build(&lists(), &|_| true, &Hints::from_request("x"));
+        let g = build(&lists(), &Hints::from_request("x"));
         assert!(g.starts_with("root ::= step ( \"\\n\" step ){0,2} | ask | handoff\nstep ::= cmd | bind | unbind | set | start\n"));
     }
 
     #[test]
     fn a_binding_can_press_a_key_move_a_window_or_run_a_command() {
-        let g = build(&lists(), &|_| true, &Hints::default());
+        let g = build(&lists(), &Hints::default());
         assert!(g.contains(r#""\"key\":\"" sent "\"}""#));
         assert!(g.contains(r#""\"do\":\"" ( "close-window" | "#));
         assert!(g.contains(r#""window-to-workspace-10" ) "\"}""#));
@@ -700,7 +617,7 @@ mod tests {
 
     #[test]
     fn settings_are_grouped_by_the_value_they_take() {
-        let g = build(&lists(), &|_| true, &Hints::default());
+        let g = build(&lists(), &Hints::default());
         assert!(g.contains(r#""input.sensitivity" | "input.scroll_factor""#));
         assert!(g.contains(r#""decoration.shadow.range" | "scrolling.column_width" | "cursor.inactive_timeout" | "cursor.zoom_factor" ) "\",\"to\":\"" ( vnum | "reset" )"#));
         assert!(g.contains(r#"( "idle.lock" | "idle.screensaver" ) "\",\"to\":\"" vtime"#));
@@ -711,12 +628,12 @@ mod tests {
 
     #[test]
     fn names_copied_from_the_request_reach_commands_too() {
-        let g = build(&lists(), &|_| true, &Hints::default());
+        let g = build(&lists(), &Hints::default());
         assert!(!g.contains(r#"\"theme\",\"bg\",\"set\""#) && !g.contains(r#"\"dock\",\"pin\""#) && !g.contains(r#"\"theme\",\"install\""#));
         assert!(!g.contains("start ::="));
 
         let hints = Hints::from_request("make sunset.jpg my wallpaper and pin firefox");
-        let g = build(&lists(), &|_| true, &hints);
+        let g = build(&lists(), &hints);
         assert!(g.contains(r#""\"theme\",\"bg\",\"set\"" "," ( "\"make\"" | "\"make sunset.jpg\"" | "#));
         assert!(g.contains(r#""\"dock\",\"pin\"" "," "\"" id "\"""#));
         assert!(g.contains(r#"start ::= "{\"start\":\"" id "\"}""#));
@@ -724,13 +641,13 @@ mod tests {
         assert!(g.contains(r#"route ::= ( "\"system.suspend\"" | "#));
 
         let hints = Hints::from_request("install the theme at https://github.com/a/omarchy-b-theme.git");
-        let g = build(&lists(), &|_| true, &hints);
+        let g = build(&lists(), &hints);
         assert!(g.contains(r#""\"theme\",\"install\"" "," ( "\"https://github.com/a/omarchy-b-theme.git\"" )"#));
     }
 
     #[test]
     fn the_part_built_once_serves_every_request() {
-        let kept = StaticGrammar::new(&lists(), &|prefix| prefix[0] != "dock");
+        let kept = StaticGrammar::new(&lists());
         let requests = [
             "",
             "x",
@@ -745,22 +662,21 @@ mod tests {
         // One request must leave nothing behind for the next.
         for request in requests {
             let hints = Hints::from_request(request);
-            assert_eq!(kept.for_request(&hints), build(&lists(), &|prefix| prefix[0] != "dock", &hints), "{request}");
+            assert_eq!(kept.for_request(&hints), build(&lists(), &hints), "{request}");
         }
-        // With no command and no list, the same holds.
-        let bare = StaticGrammar::new(&Lists::default(), &|_| false);
+        // With no list, the same holds.
+        let bare = StaticGrammar::new(&Lists::default());
         let hints = Hints::from_request("pin firefox");
-        assert_eq!(bare.for_request(&hints), build(&Lists::default(), &|_| false, &hints));
-        assert!(bare.for_request(&hints).contains("\nstep ::= bind | unbind | set | start\n"));
+        assert_eq!(bare.for_request(&hints), build(&Lists::default(), &hints));
     }
 
     fn compact(request: &str) -> String {
-        StaticGrammar::of(2, &lists(), &|_| true).for_request(&Hints::from_request(request))
+        StaticGrammar::of(2, &lists()).for_request(&Hints::from_request(request))
     }
 
     #[test]
     fn the_compact_grammar_names_rules_by_their_words() {
-        let g = StaticGrammar::of(2, &lists(), &|_| true).for_request(&Hints::default());
+        let g = StaticGrammar::of(2, &lists()).for_request(&Hints::default());
         assert!(
             g.starts_with("root ::= step ( \"\\n\" step ){0,2} | ask | handoff\nstep ::= cmd | bind | unbind | set\n"),
             "{g}"
@@ -814,7 +730,7 @@ mod tests {
         let g = compact("super y opens youtube.com");
         assert!(g.contains(r#""w " keys "|" ( ( "youtube" ) | ( "https://youtube.com" ) ) named"#), "{g}");
         // With no name in the request there is no app to start or to bind.
-        let g = StaticGrammar::of(2, &lists(), &|_| true).for_request(&Hints::default());
+        let g = StaticGrammar::of(2, &lists()).for_request(&Hints::default());
         assert!(
             g.contains("\nstep ::= cmd | bind | unbind | set\n") && !g.contains("\nid ::=") && !g.contains("\nstart ::="),
             "{g}"
@@ -827,44 +743,26 @@ mod tests {
         let g = compact("remind me in 5 min to \"call mom\".");
         // Minutes, then any run of the request's words, unquoted.
         assert!(g.contains(r#""C reminder" " " int ( " " msg )?"#), "{g}");
-        // The quote in front of `call` is punctuation and may be left out. The
-        // one after `mom` closes it, and with the full stop gone it is `mom"`.
+        // The quote in front of `call` is punctuation and may be left out.
         assert!(g.contains("\nms6 ::= \"call\" mt7 | \"call\"\n"), "{g}");
-        assert!(g.contains("\nmt7 ::= \" mom\\\".\" | \" mom\"\n") || g.contains("mt7 ::= \" mom"), "{g}");
+        assert!(g.contains("\nmt7 ::= \" mom\"\n"), "{g}");
         assert!(
             g.contains(&format!("set ::= \"S \" ( ( \"{}\" | ", SETTINGS[0].key)) && g.contains(" ) \" \" ( vnum | \"reset\" ) | "),
             "{g}"
         );
-        // A machine without `omarchy bar set` gets no clock setting.
-        let clock = SETTINGS.iter().find(|s| matches!(s.store, Store::Clock(_))).unwrap().key;
-        let listed = |g: &str| g.lines().find(|l| l.starts_with("set ::=")).unwrap().contains(&format!("\"{clock}\""));
-        assert!(listed(&StaticGrammar::of(2, &lists(), &|_| true).for_request(&Hints::default())));
-        let without = StaticGrammar::of(2, &lists(), &|prefix| prefix[0] != "bar" && prefix[0] != "audio").for_request(&Hints::default());
-        assert!(!listed(&without), "{without}");
-        assert!(!without.contains("\"C bar ") && !without.contains("\"C audio "), "{without}");
-        assert!(without.contains("\"C dock position\""), "{without}");
-        // With no command at all, a binding cannot run one and nothing is a `cmd`.
-        let g = StaticGrammar::of(2, &Lists::default(), &|_| false).for_request(&Hints::default());
-        assert!(g.contains("\nstep ::= bind | unbind | set\n") && !g.contains("cmd") && !g.contains("\nroute ::="), "{g}");
-        assert!(!g.contains("\"o \""));
+        let set = g.lines().find(|l| l.starts_with("set ::=")).unwrap();
+        assert!(SETTINGS.iter().all(|s| set.contains(&format!("\"{}\"", s.key))), "{set}");
     }
 
     #[test]
     fn the_compact_part_built_once_serves_every_request() {
-        let kept = StaticGrammar::of(2, &lists(), &|prefix| prefix[0] != "dock");
+        let kept = StaticGrammar::of(2, &lists());
         for request in ["", "x", "super p opens pavucontrol", "remind me in 5 min to call mom", "make sunset.jpg my wallpaper", "x"] {
             let hints = Hints::from_request(request);
-            assert_eq!(
-                kept.for_request(&hints),
-                StaticGrammar::of(2, &lists(), &|prefix| prefix[0] != "dock").for_request(&hints),
-                "{request}"
-            );
+            assert_eq!(kept.for_request(&hints), StaticGrammar::of(2, &lists()).for_request(&hints), "{request}");
         }
         // The two forms never share a grammar.
-        assert_ne!(
-            kept.for_request(&Hints::default()),
-            StaticGrammar::of(1, &lists(), &|prefix| prefix[0] != "dock").for_request(&Hints::default())
-        );
+        assert_ne!(kept.for_request(&Hints::default()), StaticGrammar::of(1, &lists()).for_request(&Hints::default()));
     }
 
     #[test]
@@ -873,7 +771,7 @@ mod tests {
             themes: vec!["a\"b\\c".into()],
             fonts: vec![],
         };
-        let g = build(&odd, &|_| true, &Hints::default());
+        let g = build(&odd, &Hints::default());
         // JSON-escaped first, then escaped again as a grammar literal.
         assert!(g.contains(r#""\"a\\\"b\\\\c\"""#));
     }

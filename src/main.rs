@@ -52,7 +52,6 @@ use hints::Hints;
 use lists::Sources;
 use model::Model;
 use plan::Outcome;
-use request::Request;
 use serde_json::json;
 use setup::ModelState;
 use state::{Asked, Desktop};
@@ -109,21 +108,14 @@ fn main() {
         // swaps the binary under a box that is still loaded.
         Some("warm") if args.len() == 1 => warm(&sys),
         // Nor are these. They are for training and measuring the model.
-        Some("grammar") if args.get(1).is_some_and(|arg| arg == "--wire") => {
-            let wire = args.get(2).and_then(|n| n.parse().ok()).filter(|n| wire::VERSIONS.contains(n)).unwrap_or(1);
-            grammar_for_this_machine(&sys, wire, &args.get(3..).unwrap_or_default().join(" "))
-        }
-        Some("grammar") => grammar_for_this_machine(&sys, 1, args.get(1).map(String::as_str).unwrap_or("")),
         Some("eval") if args.len() == 2 => eval(&args[1]),
         // A row the box shows under something Makase does not do.
         Some("open") if args.len() == 2 => open(&args[1], &sys),
-        Some("find") if args.len() > 1 => find_out(&args[1..].join(" "), &sys),
         Some("policy") => {
             println!("{}", serde_json::to_string_pretty(&policy::export()).unwrap_or_default());
             return;
         }
         Some("check") if args.len() == 2 => check(&args[1]),
-        Some("compact") if args.len() == 2 => compact(&args[1]),
         Some("accepts") if args.len() == 2 => accepts(&args[1]),
         Some("--version" | "-V") => {
             println!("makase {}", env!("CARGO_PKG_VERSION"));
@@ -143,15 +135,6 @@ fn main() {
         }
         std::process::exit(1);
     }
-}
-
-/// The grammar offers every command Makase knows, also one this Omarchy
-/// lacks. The planner then says that it is missing. Left out of the grammar,
-/// "turn off the touchpad" became the nearest command that was still there,
-/// which put the desktop in full screen. `wire` is the reply form the model
-/// writes.
-pub fn grammar_for(wire: u32, lists: &Lists) -> StaticGrammar {
-    StaticGrammar::of(wire, lists, &|_| true)
 }
 
 /// The event for a request that needs no model, or `None` when the model
@@ -223,22 +206,12 @@ fn open(what: &str, sys: &dyn System) -> Result<(), String> {
     Ok(())
 }
 
-/// Prints what the search finds for a few words, with the scores.
-fn find_out(text: &str, sys: &dyn System) -> Result<(), String> {
-    let keys = sys.run("omarchy", &words(&["menu", "keybindings", "--print"])).ok().filter(|out| out.ok);
-    let index = find::Index::new(&Paths::from_env()?, keys.as_ref().map(|out| out.stdout.as_str()));
-    for text in text.split(" / ") {
-        println!("{text}");
-        for (score, row) in index.scored(text) {
-            println!("  {score:5.1} {:?} {} {}", row.place, row.title, row.keys.as_deref().or(row.open.as_deref()).unwrap_or(""));
-        }
-    }
-    Ok(())
-}
-
 /// What `MAKASE_TIMING` prints for one request. `at` is when the request
 /// started, when the lists were in hand, when the model was, and the end.
 fn report_timing(timing: &model::Timing, kept: bool, at: [Instant; 4]) {
+    if std::env::var_os("MAKASE_TIMING").is_none() {
+        return;
+    }
     let ms = |from: Instant, to: Instant| to.duration_since(from).as_secs_f64() * 1000.0;
     eprintln!(
         "prompt {} tokens ({} cached) in {:.0} ms, reply {} tokens in {:.0} ms",
@@ -336,9 +309,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     if let Some(event) = shortcut(request, &lists, &catalog, sys)? {
         // The model file is never opened for this one.
         println!("{event}");
-        if std::env::var_os("MAKASE_TIMING").is_some() {
-            report_timing(&model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
-        }
+        report_timing(&model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
         return Ok(());
     }
     let model = Model::open(Some(&paths))?;
@@ -346,16 +317,14 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     let (event, timing) = answer::Desk {
         model: &model,
         lists: &lists,
-        grammar: &grammar_for(model.wire_version(), &lists),
+        grammar: &StaticGrammar::of(model.wire_version(), &lists),
         catalog: &catalog,
         sys,
         near: &mut answer::Near::later(),
     }
     .answer(request)?;
     println!("{event}");
-    if std::env::var_os("MAKASE_TIMING").is_some() {
-        report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
-    }
+    report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
     Ok(())
 }
 
@@ -399,16 +368,7 @@ fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
         Ok(list) => list,
         Err(_) => vec![serde_json::from_str(action_json).map_err(|e| format!("that is not a valid action: {e}"))?],
     };
-    propose(&actions, &Catalog::load(sys)?, sys)
-}
-
-/// Prints the grammar this machine would use for `request`, for a model
-/// that writes reply form `wire`.
-fn grammar_for_this_machine(sys: &dyn System, wire: u32, request: &str) -> Result<(), String> {
-    let paths = Paths::from_env()?;
-    let read = lists::read(sys, &paths, &Sources::from_env(&paths))?;
-    let request = Request::read(&prompt::request(request), &read.lists, &|name| bind::is_here(name, &paths.app_dirs));
-    print!("{}", grammar_for(wire, &read.lists).for_request(&request.hints));
+    println!("{}", outcome(&actions, &Catalog::load(sys)?, sys)?);
     Ok(())
 }
 
@@ -504,19 +464,6 @@ fn check(file: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Prints the compact form of every answer in a file of training lines, one
-/// JSON string a line, so `train/wire.py` can be held to it row for row.
-fn compact(file: &str) -> Result<(), String> {
-    let text = std::fs::read_to_string(file).map_err(|e| format!("could not read {file}: {e}"))?;
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let row: serde_json::Value = serde_json::from_str(line).map_err(|e| format!("bad line in {file}: {e}"))?;
-        let answer = row["answer"].as_str().ok_or("a line has no answer")?;
-        let short = wire::parse(answer).and_then(|actions| wire::render_v2(&actions));
-        println!("{}", json!(short.unwrap_or_default()));
-    }
-    Ok(())
-}
-
 /// Reads a file of training lines and reports every answer the grammar
 /// would not let this model write, in the reply form the model was trained
 /// for. Such a row teaches the model something it can never say. The check
@@ -544,7 +491,7 @@ fn accepts(file: &str) -> Result<(), String> {
             fonts: row.fonts,
         });
         if kept.as_ref().is_none_or(|(known, _)| *known != lists) {
-            kept = Some((lists.clone(), StaticGrammar::of(model.wire_version(), &lists, &|_| true)));
+            kept = Some((lists.clone(), StaticGrammar::of(model.wire_version(), &lists)));
         }
         let Some((_, grammar)) = &kept else { continue };
         let hints = Hints::from_request(&prompt::request(&row.request));
@@ -597,7 +544,7 @@ fn eval(file: &str) -> Result<(), String> {
         let (reply, timing) = match fast::for_machine(&typed, &lists, &|_| true) {
             Some(actions) => (wire::render(&actions), model::Timing::default()),
             None => {
-                let grammar = StaticGrammar::of(model.wire_version(), &lists, &|_| true);
+                let grammar = StaticGrammar::of(model.wire_version(), &lists);
                 match understand(&typed, &model, &lists, &grammar, &|_| false, &[]) {
                     Ok(understood) => {
                         unsure = answer::doubt(&typed, &understood).is_some();
@@ -669,11 +616,6 @@ fn outcome(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<se
             proposal(&plan, false)
         }
     })
-}
-
-fn propose(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<(), String> {
-    println!("{}", outcome(actions, catalog, sys)?);
-    Ok(())
 }
 
 /// Omarchy unloads the text box when it closes, and that kills the process
