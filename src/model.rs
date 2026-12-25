@@ -104,6 +104,50 @@ impl Memory {
     }
 }
 
+/// How many replies are kept. A list of four changes gets five for each
+/// letter typed, and four of those are asked for again with the next.
+const KEPT_REPLIES: usize = 32;
+
+/// The last replies of a model, with what each was a reply to. The same words
+/// under the same grammar and lists get the same reply. While a list of
+/// changes is typed, only the part at the end is new.
+#[derive(Default)]
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+struct Replies {
+    lists: Lists,
+    /// The request, its grammar and the reply. The one used last is at the end.
+    all: Vec<(String, String, (String, Timing))>,
+}
+
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+impl Replies {
+    fn find(&mut self, lists: &Lists, request: &str, grammar: &str) -> Option<(String, Timing)> {
+        // The lists are in the prompt too, and not only in the grammar.
+        if self.lists != *lists {
+            *self = Replies {
+                lists: lists.clone(),
+                all: Vec::new(),
+            };
+        }
+        let at = self.all.iter().position(|(words, rules, _)| words == request && rules == grammar)?;
+        let kept = self.all.remove(at);
+        let (reply, timing) = kept.2.clone();
+        self.all.push(kept);
+        // Its sureness and steps still say how good the reply is.
+        let (prompt_ms, decode_ms) = (0.0, 0.0);
+        Some((reply, Timing { prompt_ms, decode_ms, ..timing }))
+    }
+
+    fn keep(&mut self, request: &str, grammar: &str, reply: &(String, Timing)) {
+        // One that was cut short may have been cut by a failure.
+        if reply.1.ended != 0 {
+            self.all.push((request.to_string(), grammar.to_string(), reply.clone()));
+            let extra = self.all.len().saturating_sub(KEPT_REPLIES);
+            self.all.drain(..extra);
+        }
+    }
+}
+
 /// The error of a request that was stopped. See `Model::unless`.
 pub const STOPPED: &str = "a newer request has come in";
 
@@ -240,6 +284,7 @@ pub struct Model {
     /// 1 for every model through 0.3.2, whose files do not say.
     wire: u32,
     prompt: u32,
+    replies: std::cell::RefCell<Replies>,
 }
 
 #[cfg(feature = "llama")]
@@ -267,7 +312,14 @@ impl Model {
             unsafe { ffi::mk_free(raw) };
             return Err(format!("this model was made for a newer Makase. Update Makase to use it: {}", path.display()));
         }
-        Ok(Model { raw, state, style, wire, prompt })
+        Ok(Model {
+            raw,
+            state,
+            style,
+            wire,
+            prompt,
+            replies: Default::default(),
+        })
     }
 
     /// The reply form this model writes. See `wire::parse_as`.
@@ -288,14 +340,28 @@ impl Model {
 
     /// The model's raw reply to one request, and how long it took.
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
+        let most = if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS };
         // `MAKASE_GUESS=off` reads the request whole and writes one token at a
         // time, which `tools/guess-check.py` compares every reply with.
-        let drafts = match std::env::var("MAKASE_GUESS").as_deref() {
-            Ok("off") => None,
-            _ if self.wire == 2 => Some(crate::draft::likely(request, lists)),
-            _ => Some(String::new()),
+        if std::env::var("MAKASE_GUESS").as_deref() == Ok("off") {
+            return self.generate(lists, grammar, request, None, most);
+        }
+        let mut replies = self.replies.borrow_mut();
+        let reply = match replies.find(lists, request, grammar) {
+            Some(reply) => reply,
+            None => {
+                let drafts = if self.wire == 2 { crate::draft::likely(request, lists) } else { String::new() };
+                let reply = self.generate(lists, grammar, request, Some(&drafts), most)?;
+                replies.keep(request, grammar, &reply);
+                reply
+            }
         };
-        self.generate(lists, grammar, request, drafts.as_deref(), if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
+        // A whole reply is of no use either once there is a newer request. What
+        // comes next would make a plan of it, and that can start a program.
+        if unsafe { ffi::mk_is_stale(self.raw) } == 1 {
+            return Err(STOPPED.into());
+        }
+        Ok(reply)
     }
 
     /// Does `work`, in which every reply ends with `STOPPED` once `newer` says
@@ -349,9 +415,7 @@ impl Model {
                 err.len(),
             )
         };
-        // A whole reply is of no use either once there is a newer request. What
-        // comes next would make a plan of it, and that can start a program.
-        if n == -2 || unsafe { ffi::mk_is_stale(self.raw) } == 1 {
+        if n == -2 {
             return Err(STOPPED.into());
         }
         if n < 0 {
@@ -414,6 +478,51 @@ impl Model {
 mod tests {
     use super::*;
     use crate::system::fake::temp_paths;
+
+    #[test]
+    fn a_reply_is_kept_for_the_same_words_grammar_and_lists_only() {
+        let lists = |theme: &str| Lists {
+            themes: vec![theme.into()],
+            fonts: vec!["Hack Nerd Font".into()],
+        };
+        let timing = |ended| Timing {
+            ended,
+            steps: 3,
+            sureness: 0.4,
+            prompt_ms: 9.0,
+            decode_ms: 9.0,
+            ..Timing::default()
+        };
+        let mut replies = Replies::default();
+        assert!(replies.find(&lists("Nord"), "gaps 12", "g").is_none());
+        // Cut short by the token limit or by a failure.
+        replies.keep("gaps 12", "g", &("S general.ga".into(), timing(0)));
+        assert!(replies.find(&lists("Nord"), "gaps 12", "g").is_none());
+
+        replies.keep("gaps 12", "g", &("S general.gaps_in 12".into(), timing(1)));
+        assert!(replies.find(&lists("Nord"), "gaps 1", "g").is_none());
+        assert!(replies.find(&lists("Nord"), "gaps 12", "h").is_none(), "a program was installed since");
+        let (reply, kept) = replies.find(&lists("Nord"), "gaps 12", "g").unwrap();
+        // Without these a guess would come back as a plan nobody doubts.
+        assert_eq!((reply.as_str(), kept.steps, kept.sureness), ("S general.gaps_in 12", 3, 0.4));
+        assert_eq!((kept.prompt_ms, kept.decode_ms), (0.0, 0.0));
+
+        assert!(replies.find(&lists("Rose Pine"), "gaps 12", "g").is_none(), "another prompt");
+        assert!(replies.find(&lists("Nord"), "gaps 12", "g").is_none(), "gone for good");
+    }
+
+    #[test]
+    fn the_reply_used_longest_ago_goes_first() {
+        let done = Timing { ended: 1, ..Timing::default() };
+        let (lists, mut replies) = (Lists::default(), Replies::default());
+        replies.keep("a part", "g", &("a".into(), done));
+        for n in 0..3 * KEPT_REPLIES {
+            replies.keep(&n.to_string(), "g", &("b".into(), done));
+            assert!(replies.find(&lists, "a part", "g").is_some(), "{n}");
+        }
+        assert_eq!(replies.all.len(), KEPT_REPLIES);
+        assert!(replies.find(&lists, "0", "g").is_none());
+    }
 
     #[test]
     fn a_new_model_file_gets_a_new_state_file() {
