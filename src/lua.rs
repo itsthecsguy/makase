@@ -10,6 +10,7 @@
 
 use crate::files;
 use crate::system::{words, System};
+use std::ops::Range;
 use std::path::Path;
 
 /// Said of a file that cannot be followed to its end.
@@ -93,35 +94,72 @@ pub fn room_for_a_line(text: &str) -> Option<usize> {
     Some(if text[start..last.at].trim().is_empty() { start } else { last.at })
 }
 
+/// The number of the line that `at` is on, from 1.
+pub fn line_of(text: &str, at: usize) -> usize {
+    text[..at].matches('\n').count() + 1
+}
+
+/// The line where Lua may leave the file after `from` and before its end, by a
+/// `return` in an `if` or the like. What comes after it may never run. A `goto`
+/// stays in the file.
+pub fn may_leave(text: &str, from: usize) -> Option<usize> {
+    let leaves = |token: &Token| token.at >= from && !token.in_function && token.text == "return" && token.depth > 0;
+    tokens(text)?.into_iter().find(leaves).map(|token| line_of(text, token.at))
+}
+
 /// The whole line that ends in the comment `marker`, line break and all. A copy
 /// of it that someone put in a comment does not count. Of two, Lua goes by the
 /// last one.
-pub fn marked(text: &str, marker: &str) -> Option<std::ops::Range<usize>> {
-    let at = match tokens(text) {
-        Some(tokens) => tokens.iter().rfind(|token| token.text.trim_end() == marker)?.at,
-        // It cannot be followed, so the end of a line is all there is to go by.
-        None => text.lines().rfind(|line| line.trim_end().ends_with(marker))?.as_ptr() as usize - text.as_ptr() as usize,
+///
+/// `wrote` is the line as Makase left it. A user may have copied it and changed
+/// the copy, so that very line is the one, and one that always runs before one
+/// in an `if`. Without it the line has been changed, if only by a note after the
+/// comment.
+pub fn marked(text: &str, marker: &str, wrote: Option<&str>) -> Option<Range<usize>> {
+    let tokens = tokens(text)?;
+    let ends = |token: &&Token| token.text.trim_end() == marker;
+    let last = || tokens.iter().rfind(ends);
+    let found = match wrote {
+        None => last(),
+        Some(wrote) => {
+            let same = tokens.iter().filter(ends).filter(|token| text[line_at(text, token.at)].trim() == wrote.trim());
+            let noted = |token: &&Token| token.text.strip_prefix(marker).is_some_and(|rest| rest.starts_with(char::is_whitespace));
+            same.max_by_key(|token| (token.depth == 0, token.at)).or_else(last).or_else(|| tokens.iter().rfind(noted))
+        }
     };
-    let start = text[..at].rfind('\n').map_or(0, |newline| newline + 1);
-    Some(start..text[at..].find('\n').map_or(text.len(), |newline| at + newline + 1))
+    Some(line_at(text, found?.at))
 }
 
-/// Puts `next` in the place of `text`, which the file at `path` holds. When Lua
-/// could read the file before and cannot now, the old text comes back. Hyprland
-/// has kept quiet about such a file, so Lua is asked.
-pub fn replace(path: &Path, text: &str, next: &str, sys: &dyn System) -> Result<(), String> {
-    let name = path.display();
-    if room_for_a_line(text).is_some() && room_for_a_line(next).is_none() {
-        return Err(format!("Lua could not read {name} with the change in it, so Makase left it alone"));
-    }
-    let before = check(path, sys);
-    files::replace(path, next).map_err(|e| format!("could not write {name}: {e}"))?;
+/// How many lines end in the comment `marker`.
+pub fn count(text: &str, marker: &str) -> usize {
+    tokens(text).map_or(0, |tokens| tokens.iter().filter(|token| token.text.trim_end() == marker).count())
+}
+
+/// The whole line that `at` is on, line break and all.
+pub fn line_at(text: &str, at: usize) -> Range<usize> {
+    let start = text[..at].rfind('\n').map_or(start_of(text), |newline| newline + 1);
+    start..text[at..].find('\n').map_or(text.len(), |newline| at + newline + 1)
+}
+
+/// Asks Lua whether it could read the file at `path` with `text` in it, before
+/// anything is written there. Hyprland has kept quiet about a file that Lua
+/// cannot read. One it could not read before is left for Hyprland to judge, and
+/// what Lua said of it is returned.
+pub fn accepts(path: &Path, text: &str, sys: &dyn System) -> Result<Option<String>, String> {
+    let name = path.display().to_string();
+    let refuse = |why: String| format!("Lua could not read {name} with the change in it, so Makase left it alone{why}");
+    room_for_a_line(text).ok_or_else(|| refuse(String::new()))?;
     match check(path, sys) {
-        Verdict::Broken(why) if before == Verdict::Loads => Err(match files::replace(path, text) {
-            Ok(()) => format!("Lua could not read {name} with the change in it, so it was taken back out: {why}"),
-            Err(e) => format!("Lua cannot read {name} with the change in it: {why}. {name} could not be put back: {e}"),
-        }),
-        _ => Ok(()),
+        Verdict::Loads => {}
+        Verdict::Broken(why) => return Ok(Some(format!("Lua could not read {name} before this either, which can keep it from working: {why}"))),
+        Verdict::Unknown => return Ok(None),
+    }
+    let copy = files::copy_with(path, text).map_err(|e| format!("could not write {name}: {e}"))?;
+    let verdict = check(&copy, sys);
+    let _ = std::fs::remove_file(&copy);
+    match verdict {
+        Verdict::Broken(why) => Err(refuse(format!(": {}", why.replace(&copy.display().to_string(), &name)))),
+        _ => Ok(None),
     }
 }
 
@@ -288,10 +326,41 @@ mod tests {
             ("x = 0 -- makase:7.0\n", ""),
         ] {
             let text = format!("{before}{live}{after}");
-            assert_eq!(&text[marked(&text, "-- makase:7.0").unwrap()], live, "{text}");
+            assert_eq!(&text[marked(&text, "-- makase:7.0", None).unwrap()], live, "{text}");
         }
-        assert_eq!(marked("-- x = 1 -- makase:7.0\n", "-- makase:7.0"), None);
-        assert_eq!(marked("x = {\ny = 1 -- makase:7.0", "-- makase:7.0"), Some(6..25));
+        assert_eq!(marked("-- x = 1 -- makase:7.0\n", "-- makase:7.0", None), None);
+        assert_eq!(marked("x = {\ny = 1 -- makase:7.0", "-- makase:7.0", None), None);
+    }
+
+    #[test]
+    fn a_return_in_a_block_may_leave_the_file() {
+        for (text, line) in [
+            ("x = 1\nif x then return end\n", Some(2)),
+            ("do\n  return\nend\n", Some(2)),
+            ("for i = 1, 3 do\n  goto continue\n  ::continue::\nend\n", None),
+            ("function f() if x then return end end\nreturn f\n", None),
+            ("-- return\nx = \"goto\"\nreturn { f = function() return 1 end }\n", None),
+        ] {
+            assert_eq!(may_leave(text, 0), line, "{text}");
+        }
+        let text = "if x then return end\ny = 1\n";
+        assert_eq!(may_leave(text, text.find('y').unwrap()), None);
+    }
+
+    #[test]
+    fn a_line_is_told_from_a_changed_copy_of_it() {
+        let (line, copy) = ("x = 1 -- makase:7.0", "x = 2 -- makase:7.0");
+        for text in [
+            format!("{line}\n{copy}\n"),
+            format!("{copy}\n{line}\n"),
+            format!("{line}\nif y then\n{line}\nend\n{copy}\n"),
+        ] {
+            let at = marked(&text, "-- makase:7.0", Some(line)).unwrap();
+            assert_eq!((text[at.clone()].trim(), at.start), (line, text.find(line).unwrap()), "{text}");
+        }
+        let noted = format!("{line} mine\n");
+        assert_eq!(marked(&noted, "-- makase:7.0", Some(line)), Some(0..noted.len()));
+        assert_eq!(marked(&noted, "-- makase:7", Some("x = 1 -- makase:7")), None);
     }
 
     #[test]
