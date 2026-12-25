@@ -147,11 +147,6 @@ Item {
     root.queued = null
   }
 
-  // Everything a plan shows.
-  function said() {
-    return [root.headline, root.detail, root.replaces, root.doubt, root.hint, root.risky]
-  }
-
   function forgetPreview() {
     previewTimer.stop()
     root.previewForText = ""
@@ -464,7 +459,6 @@ Item {
     const event = root.parse(line)
     if (!event) return
     root.gotEvent = true
-    const before = root.stale ? JSON.stringify(root.said()) : ""
     if (root.stale) root.reset()
     root.found = Array.isArray(event.found) ? event.found.slice(0, 5) : []
     root.chosen = -1
@@ -488,8 +482,7 @@ Item {
       root.hint = (event.changed ? strings.t("hint.changed") + " " : "")
         + strings.t(root.doubt !== "" ? "hint.doubt" : root.risky ? "hint.confirm" : "hint.apply")
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
-      // A plan that says what the faint one said was there to read all along.
-      if (JSON.stringify(root.said()) !== before) root.planShownAt = Date.now()
+      root.planShownAt = Date.now()
     } else if (event.event === "applied") {
       input.text = ""
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)

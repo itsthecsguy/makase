@@ -416,9 +416,13 @@ class BoxTest(unittest.TestCase):
         self.box.enter()
         self.assertEqual(self.box.ran, [])
 
-    def test_a_plan_that_stayed_the_same_is_applied_at_once(self):
-        self.retyped()
+    def test_a_plan_that_stayed_the_same_has_to_be_read_for_the_new_words(self):
+        # "Lock the screen when I close the lid" may get the plan that "lock
+        # the screen" had, and only a look at it tells that a part is missing.
+        self.enters_at_once(self.retyped)
+        self.assertEqual(self.box.ran, [])
         self.assertFalse(self.see("stale"))
+        QTest.qWait(READ)
         self.box.enter()
         # The plan for the words in the box, and not the one from before.
         self.assertEqual(self.box.ran, ["apply ef56"])
