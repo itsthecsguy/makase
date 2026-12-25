@@ -31,12 +31,19 @@ pub const DEFAULT_KEY: &str = "SUPER + CTRL + M";
 /// How long one run of the download may take. A slower one is stopped and
 /// continues from where it was on the next run.
 const DOWNLOAD_DEADLINE: Duration = Duration::from_secs(60 * 60);
-/// A connection that brings nothing for this long is given up for a new one.
+/// A connection that brought something and then nothing for this long is given
+/// up for a new one.
 const SILENCE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 15 });
-/// The download stops after this many connections in a row that brought
-/// nothing. The wait before the next one starts at `PAUSE` and doubles, 14
-/// seconds in all, which is time for Wi-Fi to come back.
+/// The limit before the first byte, as a slow name server alone can take longer
+/// than the one above. After one silent connection it is the limit for all, as
+/// the server may be one that pauses.
+const LONG_SILENCE: Duration = Duration::from_secs(if cfg!(test) { 6 } else { 60 });
+/// The download stops after this many tries in a row that brought less than
+/// `PROGRESS` together. A silent one counts as two, as it took much longer.
 const TRIES: u32 = 4;
+const PROGRESS: u64 = if cfg!(test) { 10_000 } else { 1_000_000 };
+/// The wait before the next try. It doubles with each that brought nothing,
+/// which comes to 7 seconds in all.
 const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 1000 });
 /// How curl ends when another try would end the same way: the disk is full,
 /// there is no such file, the certificate is not trusted, or the file is
@@ -234,25 +241,46 @@ fn lock_path(target: &Path) -> PathBuf {
     PathBuf::from(format!("{}.lock", target.display()))
 }
 
-/// One run of `curl` for what is missing of the model. Says why it ended when
-/// a new connection may do better, and fails when none would.
+/// How one run of `curl` ended.
+enum Pulled {
+    All,
+    /// A new connection may do better, after `wait` at the soonest.
+    Cut {
+        why: String,
+        silent: bool,
+        wait: Duration,
+    },
+    /// The server sends the whole file or nothing, so what is on disk is in
+    /// the way.
+    NoRest(String),
+}
+
+/// One run of `curl` for what is missing of the model. Fails when another
+/// one would end the same way.
 ///
-/// `curl` is not told to retry. Before it does, it throws away what the first
-/// try brought, and starts at the first byte again.
-fn pull(url: &str, part: &Path, bytes: u64, ends: Instant, progress: &mut dyn FnMut(u64, u64)) -> Result<Option<String>, String> {
-    let mut size = cache::size(part);
+/// `curl` is not told to retry. It would not do so for a line that dropped,
+/// and when made to, older ones first cut off what the last try brought.
+fn pull(url: &str, part: &Path, bytes: u64, patience: Duration, ends: Instant, progress: &mut dyn FnMut(u64, u64)) -> Result<Pulled, String> {
+    let start = cache::size(part);
     let mut command = Command::new("curl");
     // Unbuffered, so the file shows what has come and a cut loses none of it.
     command.args(["--fail", "--silent", "--show-error", "--location", "--no-buffer", "--continue-at", "-"]);
+    command.args(["--write-out", "%{http_code} %header{retry-after}"]);
     // The server gets to send what is left of the model and no more, over HTTPS only.
-    command.arg("--max-filesize").arg((bytes - size).to_string());
+    command.arg("--max-filesize").arg((bytes - start).to_string());
     if url.starts_with("https://") {
         command.args(["--proto", "=https", "--proto-redir", "=https"]);
     }
-    command.arg("--output").arg(part).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    command
+        .arg("--output")
+        .arg(part)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     die_with_parent(&mut command);
     let mut child = command.spawn().map_err(|e| format!("could not start curl: {e}"))?;
-    let mut grew = Instant::now();
+    let (mut size, mut grew) = (start, Instant::now());
     let status = loop {
         let now = cache::size(part);
         if now != size {
@@ -264,7 +292,8 @@ fn pull(url: &str, part: &Path, bytes: u64, ends: Instant, progress: &mut dyn Fn
         // waiting on a connection that has gone silent.
         let too_big = size > bytes;
         let late = Instant::now() > ends;
-        if too_big || late || grew.elapsed() > SILENCE {
+        let limit = if size > start { patience } else { LONG_SILENCE };
+        if too_big || late || grew.elapsed() > limit {
             let _ = child.kill();
             let _ = child.wait();
             if too_big {
@@ -274,7 +303,11 @@ fn pull(url: &str, part: &Path, bytes: u64, ends: Instant, progress: &mut dyn Fn
             if late {
                 return Err("the model download took too long and was stopped. Run `makase setup` to continue it".into());
             }
-            return Ok(Some(format!("nothing came for {} seconds", SILENCE.as_secs())));
+            return Ok(Pulled::Cut {
+                why: format!("nothing came for {} seconds", limit.as_secs()),
+                silent: true,
+                wait: Duration::ZERO,
+            });
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -282,18 +315,43 @@ fn pull(url: &str, part: &Path, bytes: u64, ends: Instant, progress: &mut dyn Fn
             Err(e) => return Err(format!("lost track of curl: {e}")),
         }
     };
-    if status.success() {
-        return Ok(None);
-    }
-    let mut why = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
+    let (mut said, mut why) = (String::new(), String::new());
+    if let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) {
+        let _ = stdout.read_to_string(&mut said);
         let _ = stderr.read_to_string(&mut why);
     }
-    let why = why.trim().trim_start_matches("curl: ").to_string();
-    if status.code().is_some_and(|code| HOPELESS.contains(&code)) {
+    let (http, after) = said.split_once(' ').unwrap_or_default();
+    let http: u32 = http.parse().unwrap_or(0);
+    let mut why = why.trim().trim_start_matches("curl: ").to_string();
+    // The number depends on the version of curl, and an old one calls the 416
+    // a success and says nothing.
+    if why.is_empty() {
+        why = format!("the server answered {http}");
+    }
+    if start > 0 && (http == 416 || matches!(status.code(), Some(33 | 63))) {
+        return Ok(Pulled::NoRest(why));
+    }
+    if status.success() {
+        return Ok(Pulled::All);
+    }
+    // A server that is busy says so with one of these two. The other codes
+    // from 400 to 499 mean the request itself is refused.
+    let refused = (400..500).contains(&http) && ![408, 429].contains(&http);
+    if refused || status.code().is_some_and(|code| HOPELESS.contains(&code)) {
         return Err(stopped(&why));
     }
-    Ok(Some(why))
+    Ok(Pulled::Cut {
+        why,
+        silent: false,
+        wait: retry_after(after),
+    })
+}
+
+/// The wait a server asks for in `Retry-After`. That may be a date, which is
+/// taken for a minute.
+fn retry_after(said: &str) -> Duration {
+    let said = said.trim();
+    Duration::from_secs(said.parse().unwrap_or(if said.ends_with("GMT") { 60 } else { 0 }))
 }
 
 fn stopped(why: &str) -> String {
@@ -336,15 +394,32 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
         let _ = std::fs::remove_file(&part);
     }
     let ends = Instant::now() + DOWNLOAD_DEADLINE;
-    let mut empty = 0;
+    let mut counted = on_disk(&part);
+    let (mut empty, mut patience, mut over) = (0u32, SILENCE, false);
     while on_disk(&part) < bytes {
-        let before = on_disk(&part);
-        let Some(why) = pull(url, &part, bytes, ends, progress)? else { break };
-        empty = if on_disk(&part) > before { 0 } else { empty + 1 };
-        if empty == TRIES {
+        let (why, silent, wait) = match pull(url, &part, bytes, patience, ends, progress)? {
+            Pulled::All => break,
+            Pulled::Cut { why, silent, wait } => (why, silent, wait),
+            // Once, or a line that keeps dropping would load it for an hour.
+            Pulled::NoRest(_) if !over && std::fs::remove_file(&part).is_ok() => {
+                (over, counted) = (true, 0);
+                continue;
+            }
+            Pulled::NoRest(why) => return Err(stopped(&why)),
+        };
+        if silent {
+            patience = LONG_SILENCE;
+        }
+        if on_disk(&part) >= counted + PROGRESS {
+            (counted, empty) = (on_disk(&part), 0);
+        } else {
+            empty += if silent { 2 } else { 1 };
+        }
+        let wait = wait.max(PAUSE * 2u32.pow(empty.saturating_sub(1)));
+        if empty >= TRIES || wait > ends.saturating_duration_since(Instant::now()) {
             return Err(stopped(&why));
         }
-        std::thread::sleep(PAUSE * 2u32.pow(empty));
+        std::thread::sleep(wait);
     }
     progress(on_disk(&part).min(bytes), bytes);
     // Opening it closes it to other users too.
@@ -1120,13 +1195,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// What the server below does with one connection: sends this much of what
-    /// was asked for, and then closes it or goes silent.
+    /// What the server below does with one connection. The number of bytes is
+    /// how much of what was asked for it sends.
     #[derive(Clone, Copy)]
     enum Sends {
         ThenCloses(usize),
         ThenNothing(usize),
-        Error,
+        /// Waits this many seconds, and sends the rest.
+        ThenTheRest(usize, u64),
+        /// This much of the whole file, whatever was asked for.
+        FromTheStart(usize),
+        /// A status line, and headers if any.
+        Status(&'static str),
     }
 
     /// Serves `body` on this machine. Each connection gets the next line of
@@ -1154,58 +1234,150 @@ mod tests {
                     .unwrap_or(0);
                 let nth = seen.lock().unwrap().len();
                 seen.lock().unwrap().push(from);
-                let sends = script[nth.min(script.len() - 1)];
-                let (Sends::ThenCloses(count) | Sends::ThenNothing(count)) = sends else {
-                    let _ = stream.write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n");
-                    continue;
+                let (count, whole) = match script[nth.min(script.len() - 1)] {
+                    Sends::Status(status) => {
+                        let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n");
+                        continue;
+                    }
+                    Sends::FromTheStart(count) => (count, true),
+                    Sends::ThenCloses(count) | Sends::ThenNothing(count) | Sends::ThenTheRest(count, _) => (count, false),
                 };
-                let rest = &body[from..];
-                let range = format!("Content-Range: bytes {from}-{}/{}", body.len() - 1, body.len());
-                let _ = write!(stream, "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\n{range}\r\n\r\n", rest.len());
+                let rest = &body[if whole { 0 } else { from }..];
+                let status = if whole {
+                    "200 OK".into()
+                } else {
+                    format!("206 Partial Content\r\nContent-Range: bytes {from}-{}/{}", body.len() - 1, body.len())
+                };
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n", rest.len());
                 let _ = stream.write_all(&rest[..count.min(rest.len())]);
-                if matches!(sends, Sends::ThenNothing(_)) {
-                    silent.push(stream);
+                match script[nth.min(script.len() - 1)] {
+                    Sends::ThenNothing(_) => silent.push(stream),
+                    Sends::ThenTheRest(_, secs) => {
+                        std::thread::sleep(Duration::from_secs(secs));
+                        let _ = stream.write_all(&rest[count..]);
+                    }
+                    _ => {}
                 }
             }
         });
         (url, starts)
     }
 
+    /// Downloads what `script` sends of a file. Returns how that went, the
+    /// byte each connection asked to start from and what is left on disk of a
+    /// download that failed.
+    fn download(name: &str, script: &[Sends]) -> (Result<(), String>, Vec<usize>, u64) {
+        let dir = scratch(name);
+        let body: Vec<u8> = (0..100_000u32).map(|n| (n % 251) as u8).collect();
+        let source = dir.join("source.bin");
+        std::fs::write(&source, &body).unwrap();
+        let (sha, target) = (sha256(&source).unwrap(), dir.join("makase.gguf"));
+        let (url, starts) = server(&body, script);
+        let result = fetch(&url, &sha, 100_000, &target, &mut |_, _| {});
+        assert_eq!(std::fs::read(&target).ok(), result.is_ok().then_some(body));
+        let left = cache::size(&part_path(&target, &sha));
+        let _ = std::fs::remove_dir_all(&dir);
+        let starts = starts.lock().unwrap().clone();
+        (result, starts, left)
+    }
+
     #[test]
     fn a_download_that_gets_nowhere_ends_and_keeps_what_it_has() {
-        let body = vec![9u8; 100_000];
-        for (script, why) in [
-            (vec![Sends::ThenCloses(30_000), Sends::ThenCloses(0)], "bytes"),
-            (vec![Sends::ThenCloses(30_000), Sends::ThenNothing(0)], "nothing came for"),
-            (vec![Sends::ThenCloses(30_000), Sends::Error], "503"),
+        for (script, why, tries) in [
+            (vec![Sends::ThenCloses(30_000), Sends::ThenCloses(0)], "bytes", 4),
+            (vec![Sends::ThenCloses(30_000), Sends::Status("503 Busy")], "503", 4),
+            // Each of these takes a minute, so there are fewer.
+            (vec![Sends::ThenCloses(30_000), Sends::ThenNothing(0)], "nothing came for", 2),
         ] {
-            let dir = scratch("nowhere");
-            let (url, starts) = server(&body, &script);
-            let (sha, target) = ("0".repeat(64), dir.join("makase.gguf"));
-            let error = fetch(&url, &sha, 100_000, &target, &mut |_, _| {}).unwrap_err();
+            let (result, starts, left) = download("nowhere", &script);
+            let error = result.unwrap_err();
             assert!(error.contains(why) && error.contains("makase setup"), "{error}");
-            assert_eq!(*starts.lock().unwrap(), [0, 30_000, 30_000, 30_000, 30_000], "{error}");
-            assert_eq!(cache::size(&part_path(&target, &sha)), 30_000);
-            assert!(!target.exists());
-            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(starts, [vec![0], vec![30_000; tries]].concat(), "{error}");
+            assert_eq!(left, 30_000);
         }
+    }
+
+    #[test]
+    fn a_byte_at_a_time_is_no_progress() {
+        let mut script = vec![Sends::ThenCloses(1); 6];
+        script.push(Sends::Status("404 Not Found"));
+        let (result, starts, left) = download("drip", &script);
+        assert!(result.is_err());
+        assert_eq!((starts, left), (vec![0, 1, 2, 3], 4));
+        // Little by little is, once it adds up.
+        let (result, starts, _) = download("little", &[Sends::ThenCloses(4_000)]);
+        result.unwrap();
+        assert_eq!(starts.len(), 25);
+    }
+
+    #[test]
+    fn a_slow_server_is_waited_for() {
+        // Longer than a connection may be silent once it has brought something.
+        let (result, starts, _) = download("late", &[Sends::ThenTheRest(0, 4)]);
+        result.unwrap();
+        assert_eq!(starts, [0]);
+        // One that pauses each time is cut once, and then given its time.
+        let (result, starts, _) = download("pauses", &[Sends::ThenTheRest(20_000, 4)]);
+        result.unwrap();
+        assert_eq!(starts, [0, 20_000]);
+    }
+
+    #[test]
+    fn a_busy_server_says_how_long_to_wait() {
+        let started = Instant::now();
+        let (result, starts, _) = download("busy", &[Sends::Status("429 Slow Down\r\nRetry-After: 2"), Sends::ThenCloses(100_000)]);
+        result.unwrap();
+        assert!(started.elapsed() >= Duration::from_secs(2));
+        assert_eq!(starts, [0, 0]);
+        // Past the deadline there is no use in waiting at all.
+        let (result, starts, _) = download("very-busy", &[Sends::Status("503 Busy\r\nRetry-After: 18446744073709551615")]);
+        assert!(result.unwrap_err().contains("503"));
+        assert_eq!(starts, [0]);
+        for (said, secs) in [("", 0), ("7\n", 7), ("-7", 0), ("Fri, 25 Dec 2026 12:00:00 GMT", 60), ("%header{retry-after}", 0)] {
+            assert_eq!(retry_after(said), Duration::from_secs(secs), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_server_that_only_sends_whole_files_is_asked_for_one() {
+        for (n, answer) in [Sends::FromTheStart(100_000), Sends::Status("416 No Such Range")].into_iter().enumerate() {
+            let script = [Sends::ThenCloses(30_000), answer, Sends::FromTheStart(100_000)];
+            let (result, starts, _) = download(&format!("whole-{n}"), &script);
+            result.unwrap();
+            assert_eq!(starts, [0, 30_000, 0]);
+        }
+        // Not again and again, when the line drops every time.
+        let (result, starts, _) = download("whole-drops", &[Sends::FromTheStart(30_000)]);
+        assert!(result.unwrap_err().contains("makase setup"));
+        assert_eq!(starts, [0, 30_000, 0, 30_000]);
+        let script = [
+            Sends::ThenCloses(30_000),
+            Sends::Status("416 No Such Range"),
+            Sends::ThenCloses(30_000),
+            Sends::Status("416 No Such Range"),
+        ];
+        let (result, starts, _) = download("whole-never", &script);
+        assert!(!result.unwrap_err().contains("stopped: ."));
+        assert_eq!(starts, [0, 30_000, 0, 30_000]);
     }
 
     #[test]
     fn the_deadline_counts_for_all_connections_together() {
         let dir = scratch("deadline");
         let (url, _) = server(&[9u8; 1000], &[Sends::ThenNothing(10)]);
-        let error = pull(&url, &dir.join("part"), 1000, Instant::now(), &mut |_, _| {}).unwrap_err();
+        let pulled = pull(&url, &dir.join("part"), 1000, SILENCE, Instant::now(), &mut |_, _| {});
+        let error = pulled.err().unwrap();
         assert!(error.contains("took too long") && error.contains("makase setup"), "{error}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn another_try_is_not_made_when_it_would_end_the_same() {
-        let dir = scratch("hopeless");
-        let gone = format!("file://{}", dir.join("nothing-here").display());
-        assert!(pull(&gone, &dir.join("part"), 1000, Instant::now() + DOWNLOAD_DEADLINE, &mut |_, _| {}).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        for status in ["404 Not Found", "403 Forbidden", "401 Unauthorized"] {
+            let (result, starts, left) = download("hopeless", &[Sends::ThenCloses(30_000), Sends::Status(status)]);
+            assert!(result.unwrap_err().contains(&status[..3]), "{status}");
+            assert_eq!((starts, left), (vec![0, 30_000], 30_000), "{status}");
+        }
     }
 
     #[test]
@@ -1217,7 +1389,7 @@ mod tests {
         let sha = sha256(&source).unwrap();
         let target = dir.join("makase.gguf");
         // One that brings something starts the count of empty ones again.
-        let mut script = vec![Sends::ThenCloses(0), Sends::Error, Sends::ThenCloses(0), Sends::ThenCloses(20_000)];
+        let mut script = vec![Sends::ThenCloses(0), Sends::Status("503 Busy"), Sends::ThenCloses(0), Sends::ThenCloses(20_000)];
         script.extend([Sends::ThenCloses(0), Sends::ThenNothing(20_000), Sends::ThenCloses(0), Sends::ThenCloses(100_000)]);
         let (url, starts) = server(&body, &script);
         fetch(&url, &sha, 100_000, &target, &mut |_, _| {}).unwrap();
