@@ -13,7 +13,8 @@
 #   tools/publish-plugin.sh --push <version>
 #       Downloads the binaries of release v<version>, checks them against the
 #       release's checksum files, and commits the folder to the plugin
-#       repository that `omarchy plugin add` clones. Needs gh, signed in.
+#       repository that `omarchy plugin add` clones. The other files come from
+#       the release's tag, not from this checkout. Needs gh, signed in.
 #
 #   tools/publish-plugin.sh --candidate <version> [<branch>]
 #       The same commit, pushed to the branch candidate-<version> and not to
@@ -25,7 +26,8 @@
 #
 #   tools/publish-plugin.sh --preview <version> <x86_64 binary> <aarch64 binary>
 #       A candidate before the release exists, from binaries CI built for a
-#       pull request. It goes to the branch candidate-<version> too, with
+#       pull request. The other files are those of the commit checked out
+#       here. It goes to the branch candidate-<version> too, with
 #       "preview" in its commit subject, and --promote refuses it. Once the
 #       tag is out, `--candidate <version> candidate-<version>` commits the
 #       release's binaries on top of it.
@@ -64,6 +66,14 @@ assemble() { # <x86_64 binary> <aarch64 binary> <dir>
   install -m 755 "$aarch64" "$dir/bin/aarch64/makase"
 }
 
+# The files `assemble` takes, as a commit has them. The checkout may hold work
+# that no release has, and the binaries were built without it.
+files_of() { # <commit> <version> <dir>
+  mkdir -p "$3"
+  git archive "$1" plugin LICENSE NOTICE media/preview.png | tar -xf - -C "$3"
+  grep -q "\"version\": \"$2\"" "$3/plugin/manifest.json" || { echo "plugin/manifest.json is not at $2 there" >&2; exit 1; }
+}
+
 case "${1:-}" in
   --archive)
     out="${4:?output file}"
@@ -92,9 +102,11 @@ case "${1:-}" in
   --push | --candidate)
     mode="$1"
     version="${2:?version, such as 0.2.0}"
-    grep -q "\"version\": \"$version\"" plugin/manifest.json || { echo "plugin/manifest.json is not at $version" >&2; exit 1; }
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
+    # The tag on GitHub, which the release was built from.
+    git fetch -q "https://github.com/$SOURCE_REPO" "refs/tags/v$version"
+    files_of FETCH_HEAD "$version" "$work/source"
     gh release download "v$version" -R "$SOURCE_REPO" -D "$work/release" -p 'makase-*-linux' -p 'makase-*-linux.sha256'
     (cd "$work/release" && shasum -a 256 -c makase-x86_64-linux.sha256 && shasum -a 256 -c makase-aarch64-linux.sha256)
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
@@ -107,13 +119,15 @@ case "${1:-}" in
     git -C "$work/repo" config user.email "$(git config user.email)"
     # Start from an empty tree so a file dropped from plugin/ goes away here too.
     git -C "$work/repo" rm -rq --ignore-unmatch .
-    assemble "$work/release/makase-x86_64-linux" "$work/release/makase-aarch64-linux" "$work/repo"
+    (cd "$work/source"; assemble "$work/release/makase-x86_64-linux" "$work/release/makase-aarch64-linux" "$work/repo")
     git -C "$work/repo" add -A
-    if git -C "$work/repo" diff --cached --quiet; then
+    # A preview may hold these very files. --promote still needs a commit that
+    # says they are the release's.
+    if git -C "$work/repo" diff --cached --quiet && { [ "$mode" = --push ] || [ "$(git -C "$work/repo" log -1 --format=%s)" = "Makase $version" ]; }; then
       echo "The plugin repository already has $version."
       exit 0
     fi
-    git -C "$work/repo" commit -q -m "Makase $version" \
+    git -C "$work/repo" commit -q --allow-empty -m "Makase $version" \
       -m "Built from https://github.com/$SOURCE_REPO at v$version. bin/x86_64/makase is that release's makase-x86_64-linux, sha256 $(cut -d' ' -f1 "$work/release/makase-x86_64-linux.sha256"). bin/aarch64/makase is its makase-aarch64-linux, sha256 $(cut -d' ' -f1 "$work/release/makase-aarch64-linux.sha256")."
     if [ "$mode" = --candidate ]; then
       git -C "$work/repo" push -q --force origin "HEAD:refs/heads/candidate-$version"
@@ -127,14 +141,14 @@ case "${1:-}" in
   --preview)
     version="${2:?version, such as 0.2.0}"
     x86_64="$(realpath "${3:?x86_64 binary}")" aarch64="$(realpath "${4:?aarch64 binary}")"
-    grep -q "\"version\": \"$version\"" plugin/manifest.json || { echo "plugin/manifest.json is not at $version" >&2; exit 1; }
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
+    files_of HEAD "$version" "$work/source"
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
     git -C "$work/repo" config user.name "$(git config user.name)"
     git -C "$work/repo" config user.email "$(git config user.email)"
     git -C "$work/repo" rm -rq --ignore-unmatch .
-    assemble "$x86_64" "$aarch64" "$work/repo"
+    (cd "$work/source"; assemble "$x86_64" "$aarch64" "$work/repo")
     git -C "$work/repo" add -A
     git -C "$work/repo" commit -q -m "Makase $version preview" \
       -m "Built by CI from https://github.com/$SOURCE_REPO at $(git rev-parse HEAD), before the release. bin/x86_64/makase has sha256 $(shasum -a 256 "$x86_64" | cut -d' ' -f1). bin/aarch64/makase has sha256 $(shasum -a 256 "$aarch64" | cut -d' ' -f1)."
@@ -145,7 +159,7 @@ case "${1:-}" in
     assemble "${2:?x86_64 binary}" "${3:?aarch64 binary}" "${4:?directory}"
     ;;
   *)
-    sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
