@@ -856,6 +856,20 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_that_changed_says_that_nothing_was_done() {
+        let plan = plan::Plan {
+            id: "ab12".into(),
+            steps: Vec::new(),
+            tier: policy::Tier::Apply,
+            summary: "Lock the screen".into(),
+            detail: String::new(),
+            replaces: None,
+        };
+        assert!(proposal(&plan, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
+        assert_eq!(proposal(&plan, false).get("message"), None);
+    }
+
+    #[test]
     fn a_failing_omarchy_does_not_stop_the_download() {
         use system::fake::{temp_paths, FakeSystem};
         let (paths, sources) = (temp_paths(), Sources::default());
@@ -869,20 +883,6 @@ mod tests {
         sys.reply("omarchy theme list", "Nord\nTokyo Night\n");
         let event = without_model("tokyo night", &sys, &paths, &sources).unwrap().unwrap();
         assert_eq!(event["detail"], "omarchy theme set Tokyo Night");
-    }
-
-    #[test]
-    fn a_plan_that_changed_says_that_nothing_was_done() {
-        let plan = plan::Plan {
-            id: "ab12".into(),
-            steps: Vec::new(),
-            tier: policy::Tier::Apply,
-            summary: "Lock the screen".into(),
-            detail: String::new(),
-            replaces: None,
-        };
-        assert!(proposal(&plan, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
-        assert_eq!(proposal(&plan, false).get("message"), None);
     }
 
     #[test]

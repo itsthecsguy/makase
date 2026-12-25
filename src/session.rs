@@ -18,8 +18,9 @@
 //!
 //! It answers each `ask` with one of the events `makase ask` prints, and adds
 //! the request's `seq` so the box can drop an answer it no longer waits for.
-//! A request with a newer one already waiting behind it is not worked out. It
-//! gets `{"event":"skipped"}`.
+//! The box sends every version of the text as it is typed. A request is not
+//! worked out when a newer one waits behind it, and stops where it is when one
+//! comes in. It gets `{"event":"skipped"}`.
 //!
 //! A session only plans. `makase apply` and `makase undo` stay processes of
 //! their own, because they must outlive the box.
@@ -198,6 +199,10 @@ fn asks(line: &[u8]) -> Option<u64> {
     (message["op"] == "ask" && message["text"].is_string()).then(|| message["seq"].as_u64())?
 }
 
+fn skipped(seq: Option<u64>) -> Value {
+    with_seq(json!({ "event": "skipped" }), seq)
+}
+
 fn error(seq: Option<u64>, message: &str) -> Value {
     with_seq(json!({ "event": "error", "message": message }), seq)
 }
@@ -233,11 +238,12 @@ fn mark_for(lists: &Lists, mark: Option<String>) -> Option<String> {
 }
 
 /// Answers a request. The second word is the plan that was applied last, if
-/// the box still shows what came of it.
-type Answer<'a> = dyn FnMut(&str, Option<&str>) -> Result<Value, String> + 'a;
+/// the box still shows what came of it. The third tells whether a newer
+/// request has come in. Then the answer may be the error `model::STOPPED`.
+type Answer<'a> = dyn FnMut(&str, Option<&str>, &mut dyn FnMut() -> bool) -> Result<Value, String> + 'a;
 
 /// What one line asks for: an event to print, or the end of the session.
-fn respond(line: &str, answer: &mut Answer) -> Option<Value> {
+fn respond(line: &str, answer: &mut Answer, newer: &mut dyn FnMut() -> bool) -> Option<Value> {
     let Ok(Value::Object(message)) = serde_json::from_str::<Value>(line) else {
         return Some(error(None, "that line is not a request"));
     };
@@ -261,10 +267,11 @@ fn respond(line: &str, answer: &mut Answer) -> Option<Value> {
                 return Some(error(seq, "undo is a command of its own. Run: makase undo"));
             }
             let last = message.get("after").and_then(Value::as_str);
-            Some(match answer(&request, last) {
+            Some(match answer(&request, last, newer) {
                 // Not an answer to the request, so it carries no number.
                 Ok(event) if needs_model(&event) => event,
                 Ok(event) => with_seq(event, seq),
+                Err(message) if message == model::STOPPED => skipped(seq),
                 Err(message) => error(seq, &message),
             })
         }
@@ -284,8 +291,8 @@ pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, answer:
             // Typing goes on while a request is worked out. On a slow machine
             // every version of the text would be answered in turn, and the
             // one on screen last.
-            Line::Text(line) if asks(line.as_bytes()).is_some() && lines.newer() => with_seq(json!({ "event": "skipped" }), asks(line.as_bytes())),
-            Line::Text(line) => match respond(&line, answer) {
+            Line::Text(line) if asks(line.as_bytes()).is_some() && lines.newer() => skipped(asks(line.as_bytes())),
+            Line::Text(line) => match respond(&line, answer, &mut || lines.newer()) {
                 Some(event) => event,
                 None => return,
             },
@@ -302,6 +309,15 @@ pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, answer:
 
 /// Every preview is a plan, and typing makes a few before one is applied.
 const KEPT_PLANS: usize = 16;
+
+/// The actions of the plan `last`. It moves to the end, because every letter
+/// of "a bit more" can make a plan, and enough of them would push it out.
+fn applied<'a>(planned: &'a mut Vec<(String, Vec<Action>)>, last: &str) -> Option<&'a [Action]> {
+    let at = planned.iter().position(|(id, _)| id == last)?;
+    let plan = planned.remove(at);
+    planned.push(plan);
+    planned.last().map(|(_, actions)| actions.as_slice())
+}
 
 /// Everything a request needs that outlasts it.
 struct Desk<'a> {
@@ -344,8 +360,8 @@ impl<'a> Desk<'a> {
         })
     }
 
-    fn answer(&mut self, request: &str, last: Option<&str>) -> Result<Value, String> {
-        let event = self.event(request, last)?;
+    fn answer(&mut self, request: &str, last: Option<&str>, newer: &mut dyn FnMut() -> bool) -> Result<Value, String> {
+        let event = self.event(request, last, newer)?;
         // Kept for a follow-up. The plan itself is gone once it is applied.
         if let Some(plan) = event["id"].as_str().and_then(|id| crate::plan::load(&self.paths, id).ok()) {
             self.planned.push((plan.id.clone(), plan.actions()));
@@ -355,7 +371,7 @@ impl<'a> Desk<'a> {
         Ok(event)
     }
 
-    fn event(&mut self, request: &str, last: Option<&str>) -> Result<Value, String> {
+    fn event(&mut self, request: &str, last: Option<&str>, newer: &mut dyn FnMut() -> bool) -> Result<Value, String> {
         let started = Instant::now();
         // A theme, a font or an Omarchy update that arrived since the last
         // request. An unreadable mark means asking Omarchy, as `ask` does.
@@ -369,8 +385,8 @@ impl<'a> Desk<'a> {
             self.lists = read.lists;
         }
         let listed = Instant::now();
-        let before = last.and_then(|last| self.planned.iter().find(|(id, _)| id == last));
-        match before.and_then(|(_, actions)| follow::follow(request, actions)) {
+        let before = last.and_then(|last| applied(&mut self.planned, last));
+        match before.and_then(|actions| follow::follow(request, actions)) {
             Some(Follow::Actions(actions)) => return crate::outcome(&actions, &self.catalog, self.sys),
             Some(Follow::Say(text)) => return Ok(crate::answer::answer(text)),
             None => {}
@@ -397,15 +413,15 @@ impl<'a> Desk<'a> {
             self.stamp = stamp;
         }
         let loaded = Instant::now();
-        let (event, timing) = crate::answer::Desk {
+        let mut desk = crate::answer::Desk {
             model: &self.model,
             lists: &self.lists,
             grammar: &self.grammar,
             catalog: &self.catalog,
             sys: self.sys,
             near: &mut self.near,
-        }
-        .answer(request)?;
+        };
+        let (event, timing) = self.model.unless(newer, || desk.answer(request))?;
         if std::env::var_os("MAKASE_TIMING").is_some() {
             crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
         }
@@ -439,7 +455,7 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     setup::check_for_updates_in_background(&paths);
     let mut desk = Desk::open(sys, paths)?;
     let stdout = std::io::stdout();
-    serve(&mut Stdin, &mut stdout.lock(), idle, &mut |request, last| desk.answer(request, last));
+    serve(&mut Stdin, &mut stdout.lock(), idle, &mut |request, last, newer| desk.answer(request, last, newer));
     Ok(())
 }
 
@@ -451,6 +467,8 @@ mod tests {
     struct Script {
         chunks: Vec<Vec<u8>>,
         then_idle: bool,
+        /// How many looks without a wait find nothing before the next chunk.
+        looks: usize,
     }
 
     impl Script {
@@ -458,6 +476,7 @@ mod tests {
             Script {
                 chunks: chunks.iter().rev().map(|c| c.as_bytes().to_vec()).collect(),
                 then_idle: false,
+                looks: usize::MAX,
             }
         }
     }
@@ -465,7 +484,8 @@ mod tests {
     impl Input for Script {
         fn read(&mut self, buf: &mut [u8], wait: Duration) -> Got {
             // Each chunk comes a while after the one before it.
-            if wait.is_zero() {
+            if wait.is_zero() && self.looks > 0 {
+                self.looks -= 1;
                 return Got::Idle;
             }
             match self.chunks.pop() {
@@ -489,7 +509,7 @@ mod tests {
     fn session(mut script: Script) -> (Vec<Value>, Vec<String>) {
         let mut out = Vec::new();
         let mut asked = Vec::new();
-        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _| {
+        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _| {
             asked.push(request.to_string());
             if request.contains("fail") {
                 return Err("the model failed on the request".into());
@@ -543,6 +563,51 @@ mod tests {
         let two = ask(2, "two");
         let (_, asked) = session(Script::of(&[&format!("{}{}", ask(1, "one"), &two[..9]), &two[9..]]));
         assert_eq!(asked, ["one", "two"]);
+    }
+
+    /// A session whose requests each take ten looks at what has come in since.
+    /// The second line comes after three.
+    fn overtaken(first: &str, second: &str) -> Vec<Value> {
+        let mut script = Script::of(&[first, second]);
+        script.looks = 3;
+        let mut out = Vec::new();
+        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, newer| {
+            if (0..10).any(|_| newer()) {
+                return Err(model::STOPPED.into());
+            }
+            Ok(json!({ "event": "question", "text": request }))
+        });
+        String::from_utf8(out).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+    }
+
+    #[test]
+    fn only_a_newer_request_stops_the_one_that_runs() {
+        let two = ask(2, "two");
+        for second in ["{\"op\":\"quit\"}\n", "{\"op\":\"ask\",\"seq\":2}\n", "not json\n", "\n", &two[..9]] {
+            let events = overtaken(&ask(1, "one"), second);
+            assert_eq!(events[0], json!({ "event": "question", "text": "one", "seq": 1 }), "{second:?}");
+        }
+        // Nor does the end of the input: `makase session < file`.
+        assert_eq!(overtaken(&ask(1, "one"), "")[0]["event"], "question");
+
+        let events = overtaken(&ask(1, "one"), &two);
+        assert_eq!(events[0], json!({ "event": "skipped", "seq": 1 }));
+        assert_eq!(events[1], json!({ "event": "question", "text": "two", "seq": 2 }));
+        assert_eq!(events.len(), 2);
+    }
+
+    #[test]
+    fn the_applied_plan_is_kept_through_a_long_follow_up() {
+        let plan = |id: &str| (id.to_string(), vec![Action::Unbind { keys: format!("SUPER + {id}") }]);
+        let mut planned = vec![plan("a"), plan("b")];
+        assert_eq!(applied(&mut planned, "x"), None);
+        for n in 0..3 * KEPT_PLANS {
+            assert_eq!(applied(&mut planned, "a"), Some(plan("a").1.as_slice()), "{n}");
+            planned.push(plan(&n.to_string()));
+            let extra = planned.len().saturating_sub(KEPT_PLANS);
+            planned.drain(..extra);
+        }
+        assert_eq!(applied(&mut planned, "b"), None, "one nobody goes on from is dropped");
     }
 
     #[test]
@@ -666,7 +731,7 @@ mod tests {
         let mut out = Vec::new();
         let mut asked = 0;
         let mut script = Script::of(&[&ask(1, "move the bar"), &ask(2, "tokyo night"), &ask(3, "never read")]);
-        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _| {
+        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _| {
             asked += 1;
             if asked == 2 {
                 return Ok(model_missing());
@@ -715,7 +780,7 @@ mod tests {
         }
         let mut asked = 0;
         let mut script = Script::of(&[&ask(1, "one"), &ask(2, "two")]);
-        serve(&mut script, &mut Closed, Duration::from_secs(5), &mut |_, _| {
+        serve(&mut script, &mut Closed, Duration::from_secs(5), &mut |_, _, _| {
             asked += 1;
             Ok(json!({ "event": "question", "text": "x" }))
         });
