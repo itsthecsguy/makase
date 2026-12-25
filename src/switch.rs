@@ -772,7 +772,9 @@ mod tests {
             let rule = crate::policy::find(&toggle).unwrap();
             assert!(crate::policy::check(rule, &toggle).is_ok(), "{switch:?}");
             for on in [true, false] {
-                assert_eq!(of(&switch.spelled(on)), Some((switch, on)));
+                let spelled = switch.spelled(on);
+                assert_eq!(of(&spelled), Some((switch, on)));
+                assert!(crate::policy::find(&spelled).is_none_or(|rule| crate::policy::check(rule, &spelled).is_err()), "{switch:?}");
             }
         }
     }

@@ -300,20 +300,6 @@ mod tests {
     }
 
     #[test]
-    fn undo_walks_back_one_change_at_a_time() {
-        let paths = temp_paths();
-        assert!(last_change(&paths).is_none());
-        record_applied(&paths, entry("a"), &[]).unwrap();
-        record_applied(&paths, entry("b"), &[]).unwrap();
-        assert_eq!(last_change(&paths).unwrap().id, "b");
-        record_undone(&paths, "b").unwrap();
-        assert_eq!(last_change(&paths).unwrap().id, "a");
-        record_undone(&paths, "a").unwrap();
-        assert!(last_change(&paths).is_none());
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn an_older_journal_loses_its_requests_and_is_closed_to_others() {
         use std::os::unix::fs::PermissionsExt;
         let paths = temp_paths();

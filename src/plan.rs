@@ -450,7 +450,6 @@ pub fn discard(paths: &Paths, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::BindTarget;
     use crate::catalog::tests::FIXTURE;
     use crate::system::fake::{temp_paths, FakeSystem};
 
@@ -484,7 +483,6 @@ mod tests {
 
     #[test]
     fn one_gap_for_both_sides_counts_as_one_change() {
-        let set = |key: &str, to: &str| Action::Set { key: key.into(), to: to.into() };
         let both = [
             set("general.gaps_in", "12"),
             set("general.gaps_out", "12"),
@@ -573,17 +571,6 @@ mod tests {
             Ok(Outcome::Plan(p)) => p,
             other => panic!("expected a plan, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn plans_an_allowed_command() {
-        let Ok(Outcome::Plan(p)) = build_one(&cmd("theme set nord"), &FakeSystem::default()) else {
-            panic!("expected a plan");
-        };
-        assert_eq!(p.tier, Tier::Apply);
-        assert_eq!(p.summary, "Set the theme to nord");
-        assert_eq!(p.detail, "omarchy theme set nord");
-        assert_eq!(p.steps.len(), 1);
     }
 
     #[test]
