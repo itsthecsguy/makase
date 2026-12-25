@@ -34,10 +34,17 @@ def url(token):
     rest = token[start:]
     cut = min([i for i in (rest.find(c) for c in "/?#") if i >= 0], default=len(rest))
     host, tail = lower(rest[:cut]), rest[cut:]
-    labels = host.split(".")
-    if len(labels) < 2 or not all(LABEL.fullmatch(part) for part in labels):
-        return None
-    if len(labels[-1]) < 2 or not re.fullmatch(r"[a-z]+", labels[-1]):
+    # `https://192.168.1.1:8443` says itself that it is an address.
+    if start == 8:
+        host_name, colon, port = host.partition(":")
+        labels = host_name.split(".")
+        if colon and not re.fullmatch(r"[0-9]{1,5}", port):
+            return None
+    else:
+        labels = host.split(".")
+        if len(labels) < 2 or not re.fullmatch(r"[a-z]{2,}", labels[-1]):
+            return None
+    if not all(LABEL.fullmatch(part) for part in labels):
         return None
     if not all(c in URL_CHARS for c in tail):
         return None

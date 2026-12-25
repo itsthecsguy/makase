@@ -1424,6 +1424,141 @@
         "to nvim",
         "nvim"
       ]
+    },
+    {
+      "request": "super+n opens https://nas.local:8443/Files",
+      "ids": [
+        "opens",
+        "code",
+        "element-desktop",
+        "ghb",
+        "hx",
+        "nvim",
+        "telegram-desktop",
+        "xournalpp"
+      ],
+      "urls": [
+        "https://nas.local:8443/Files",
+        "https://nas.local:8443/files"
+      ],
+      "media": [
+        "super+n",
+        "super+n opens",
+        "super+n opens https://nas.local:8443/Files",
+        "opens",
+        "opens https://nas.local:8443/Files",
+        "https://nas.local:8443/Files"
+      ]
+    },
+    {
+      "request": "bind super+n to https://192.168.1.1",
+      "ids": [
+        "bind",
+        "to",
+        "code",
+        "element-desktop",
+        "ghb",
+        "hx",
+        "nvim",
+        "telegram-desktop",
+        "xournalpp"
+      ],
+      "urls": [
+        "https://192.168.1.1"
+      ],
+      "media": [
+        "bind",
+        "bind super+n",
+        "bind super+n to",
+        "super+n",
+        "super+n to",
+        "super+n to https://192.168.1.1",
+        "to",
+        "to https://192.168.1.1",
+        "https://192.168.1.1"
+      ]
+    },
+    {
+      "request": "super+n opens https://localhost:3000.",
+      "ids": [
+        "opens",
+        "code",
+        "element-desktop",
+        "ghb",
+        "hx",
+        "nvim",
+        "telegram-desktop",
+        "xournalpp"
+      ],
+      "urls": [
+        "https://localhost:3000"
+      ],
+      "media": [
+        "super+n",
+        "super+n opens",
+        "super+n opens https://localhost:3000",
+        "opens",
+        "opens https://localhost:3000",
+        "https://localhost:3000"
+      ]
+    },
+    {
+      "request": "super+n opens http://nas.local:8080 or nas:80",
+      "ids": [
+        "opens",
+        "or",
+        "code",
+        "element-desktop",
+        "ghb",
+        "hx",
+        "nvim",
+        "telegram-desktop",
+        "xournalpp"
+      ],
+      "urls": [],
+      "media": [
+        "super+n",
+        "super+n opens",
+        "super+n opens http://nas.local:8080",
+        "opens",
+        "opens http://nas.local:8080",
+        "opens http://nas.local:8080 or",
+        "http://nas.local:8080",
+        "http://nas.local:8080 or",
+        "http://nas.local:8080 or nas:80",
+        "or",
+        "or nas:80",
+        "nas:80"
+      ]
+    },
+    {
+      "request": "super+n opens https://nas:port or https://a..b",
+      "ids": [
+        "opens",
+        "or",
+        "code",
+        "element-desktop",
+        "ghb",
+        "hx",
+        "nvim",
+        "telegram-desktop",
+        "xournalpp"
+      ],
+      "urls": [],
+      "media": [
+        "super+n",
+        "super+n opens",
+        "super+n opens https://nas:port",
+        "opens",
+        "opens https://nas:port",
+        "opens https://nas:port or",
+        "https://nas:port",
+        "https://nas:port or",
+        "https://nas:port or https://a..b",
+        "or",
+        "or https://a..b",
+        "https://a..b"
+      ]
     }
   ]
 }

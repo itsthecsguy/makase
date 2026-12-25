@@ -205,8 +205,10 @@ fn is_url_char(c: char) -> bool {
 }
 
 /// `Example.com/Path` becomes `https://example.com/Path`. Anything that is
-/// not a host name with a dot and a letters-only ending is not a URL.
-fn url(token: &str) -> Option<String> {
+/// not a host name with a dot and a letters-only ending is not a URL, unless
+/// it starts with `https://`. Then it may be a number or one word, and have
+/// a port.
+pub fn url(token: &str) -> Option<String> {
     let lower = token.to_ascii_lowercase();
     let start = if lower.starts_with("https://") {
         8
@@ -219,17 +221,38 @@ fn url(token: &str) -> Option<String> {
     let cut = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (host, tail) = rest.split_at(cut);
     let host = host.to_ascii_lowercase();
-    let labels: Vec<&str> = host.split('.').collect();
-    let label_ok = |l: &&str| !l.is_empty() && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    let ending = labels.last()?;
-    if labels.len() < 2 || !labels.iter().all(label_ok) || ending.len() < 2 || !ending.chars().all(|c| c.is_ascii_lowercase()) {
-        return None;
+    let label_ok = |l: &str| !l.is_empty() && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if start == 8 {
+        let (name, port) = host.split_once(':').unwrap_or((&host, "443"));
+        let port_ok = (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
+        if !port_ok || !name.split('.').all(label_ok) {
+            return None;
+        }
+    } else {
+        let (name, ending) = host.rsplit_once('.')?;
+        if !name.split('.').all(label_ok) || ending.len() < 2 || !ending.chars().all(|c| c.is_ascii_lowercase()) {
+            return None;
+        }
     }
     if !tail.chars().all(is_url_char) {
         return None;
     }
     let out = format!("https://{host}{tail}");
     (out.len() <= MAX_URL).then_some(out)
+}
+
+/// True for an address that `https://` would not reach as it stands, most
+/// often a machine at home: `http://nas:8080`, `localhost:3000`.
+pub fn is_plain_http(word: &str) -> bool {
+    let word = word.trim_matches(|c| EDGE.contains(c)).to_ascii_lowercase();
+    if word.starts_with("http://") {
+        return url(&word).is_none();
+    }
+    let host = word.split(['/', '?', '#']).next().unwrap_or("");
+    let named = host
+        .split_once(':')
+        .is_some_and(|(name, port)| (name.contains('.') || name == "localhost") && port.len() > 1);
+    named && url(&format!("https://{host}")).is_some()
 }
 
 impl Hints {
@@ -342,7 +365,8 @@ impl Hints {
         let name = match &target {
             BindTarget::Launch(id) if !ALIASES.contains(&id.as_str()) => Some(capital(id)),
             BindTarget::Tui(id) if !ALIASES.contains(&id.as_str()) => Some(id.clone()),
-            BindTarget::Webapp(link) if self.urls.contains(link) => site(link).map(|s| capital(&s)),
+            // `192.168.1.1` has no name in it.
+            BindTarget::Webapp(link) if self.urls.contains(link) => site(link).map(|s| if s.parse::<u8>().is_ok() { host(link).unwrap_or(link).to_string() } else { capital(&s) }),
             _ => None,
         };
         let label = match name {
@@ -367,10 +391,14 @@ pub fn capital(word: &str) -> String {
     }
 }
 
+/// `app.acme.io` in `https://app.acme.io/board`.
+fn host(link: &str) -> Option<&str> {
+    link.strip_prefix("https://")?.split(['/', '?', '#']).next()
+}
+
 /// The name part of a host: `acme` in `https://app.acme.io/board`.
 pub fn site(link: &str) -> Option<String> {
-    let host = link.strip_prefix("https://")?;
-    let host = &host[..host.find(['/', '?', '#']).unwrap_or(host.len())];
+    let host = host(link)?;
     let labels: Vec<&str> = host.split('.').collect();
     let n = labels.len();
     if n < 2 {

@@ -13,7 +13,7 @@ use crate::action::{Action, BindTarget};
 use crate::bind::{self, settle_terminal, settle_webapp};
 use crate::grammar::Lists;
 use crate::guard;
-use crate::hints::{capital, close_edge, open_edge, site, Hints};
+use crate::hints::{self, capital, close_edge, open_edge, site, Hints};
 use crate::plan::{changes, is_half, MOST};
 use crate::policy::{self, Arg};
 use crate::settings::{self, Kind};
@@ -59,10 +59,14 @@ impl Request {
     /// refusal for the user to read. `dirs` is where installed programs have
     /// their desktop entries.
     pub fn settle(&self, actions: Vec<Action>, dirs: &[PathBuf]) -> Result<Vec<Action>, String> {
-        let settled = |action| settle_terminal(settle_webapp(self.hints.tidy(action), self.hints.says_terminal(), dirs), dirs);
+        let alone = actions.len() == 1;
+        let settled = |action| settle_terminal(settle_webapp(self.hints.tidy(self.settle_address(action, alone)), self.hints.says_terminal(), dirs), dirs);
         let mut actions: Vec<Action> = actions.into_iter().map(settled).collect();
         if let Some(reason) = self.beyond(&actions) {
             return Ok(vec![Action::Handoff { reason: reason.into() }]);
+        }
+        if actions.iter().any(|action| matches!(action, Action::Bind { .. })) && self.text.split(' ').any(hints::is_plain_http) {
+            return Err("a key can only open a web address that starts with https://".into());
         }
         if let Some(instead) = guard::check(&self.text, &actions) {
             return Ok(vec![instead]);
@@ -340,6 +344,36 @@ impl Request {
         let a_list = parts.len() > 3 && parts.iter().all(|part| part.split(' ').count() <= 5);
         let reminds = actions.iter().any(|action| matches!(action, Action::Cmd { argv } if argv[0] == "reminder"));
         (actions.len() == 3 && a_list && !reminds).then_some(TOO_MANY)
+    }
+
+    /// The model cannot write `http://` and picked a program for an address
+    /// that starts with it. The address gets the key, as `Hints` spells it.
+    fn settle_address(&self, action: Action, alone: bool) -> Action {
+        let Action::Bind {
+            keys,
+            label,
+            target: BindTarget::Launch(_) | BindTarget::Tui(_),
+        } = &action
+        else {
+            return action;
+        };
+        let address = |word: &str| {
+            let word = close_edge(open_edge(word));
+            if word.contains("://") {
+                hints::url(word)
+            } else {
+                None
+            }
+        };
+        let link = address(label).or_else(|| self.text.split(' ').filter(|_| alone).find_map(address));
+        match link {
+            Some(link) => Action::Bind {
+                keys: keys.clone(),
+                label: site(&link).map_or_else(|| label.clone(), |name| capital(&name)),
+                target: BindTarget::Webapp(link),
+            },
+            None => action,
+        }
     }
 
     /// The model knows some websites by name. For an app it has never heard of
@@ -1652,6 +1686,45 @@ mod tests {
             ("set the wallpaper to ~/Pictures/sea and bind super+k to code", launch("code")),
         ] {
             assert_eq!(read(typed).settle(vec![action.clone()], &[]).unwrap(), [action], "{typed}");
+        }
+    }
+
+    /// The model has no way to write `http://`, and bound Helix instead.
+    #[test]
+    fn a_typed_address_is_what_the_key_opens() {
+        let helix = |typed: &str| bound(typed, BindTarget::Tui("hx".into()));
+        for (typed, label, link) in [
+            ("super+n opens http://example.org", "Example", "https://example.org"),
+            ("open http://Example.org/Some/Path with super e", "Example", "https://example.org/Some/Path"),
+            ("bind super+n to http://ubuntuforums.org.", "Ubuntuforums", "https://ubuntuforums.org"),
+            ("super+n opens https://nas.local:8443/files", "Nas", "https://nas.local:8443/files"),
+            ("super+n opens https://192.168.1.1", "192.168.1.1", "https://192.168.1.1"),
+        ] {
+            let wanted = bound(label, BindTarget::Webapp(link.into()));
+            for written in [helix("Opens it"), wanted.clone()] {
+                assert_eq!(read(typed).settle(vec![written], &[]).unwrap(), std::slice::from_ref(&wanted), "{typed}");
+            }
+        }
+        for typed in [
+            "super+n opens http://nas.local:8080",
+            "bind super+n to http://192.168.1.1",
+            "super+n opens http://localhost:3000/app",
+            "super+n opens http://nas",
+            "super+n opens nas.local:8080",
+            "super+n opens localhost:3000",
+            "super+m to spotify and super+n to http://nas.local:8080",
+        ] {
+            assert!(read(typed).settle(vec![helix(typed)], &[]).unwrap_err().contains("https://"), "{typed}");
+        }
+        for (typed, action) in [
+            ("super+h opens helix", helix("Helix")),
+            ("super+n opens obs at 10:30", launch("obs")),
+            ("bind super+n to github.com", bound("GitHub", BindTarget::Webapp("https://github.com".into()))),
+            ("install the theme from https://github.com/foo/bar and bind super+t to ghostty", launch("ghostty")),
+            ("volume 40", cmd(&["audio", "output", "volume", "raise"])),
+        ] {
+            let actions = vec![action.clone(), cmd(&["system", "lock"])];
+            assert_eq!(read(typed).settle(actions.clone(), &[]).unwrap(), actions, "{typed}");
         }
     }
 
