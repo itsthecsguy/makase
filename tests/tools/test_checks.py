@@ -65,14 +65,55 @@ class CheckPlugin(unittest.TestCase):
             (RUNS, RUNS + "\n    root.run([...root.queued])"),
             (RUNS, RUNS + "\n    Quickshell.execDetached(...root.queued)"),
             (RUNS, "proc.command = [root.binary].concat(root.queued)"),
+            (RUNS, RUNS + "\n    root.queued = [args.concat(say || []), busyText, say, doubt]"),
+            (RUNS, RUNS + "\n    root.queued[0].push(root.queued[2])\n    root.run(...root.queued)"),
+            (RUNS, RUNS + '\n    root.queued.splice(0, 1, ["ask", root.queued[2]])'),
+            (RUNS, RUNS + "\n    root.openRow({ open: root.queued[2] })"),
+            (RUNS, RUNS + "\n    root.openRow({ open: root.pending })"),
+            (RUNS, "if (say) args = args.concat(say)\n    " + RUNS),
+            (RUNS, "arguments[0].push(say)\n    " + RUNS),
+            ("function run(args, busyText, say)", "function run(args, busyText, say, all = say && args.push(say))"),
+            ('root.run(["apply", root.planId]', 'root.planId = text\n      root.run(["apply", root.planId]'),
+            (RUNS, 'proc["comm" + "and"] = ["makase", "ask", say]'),
+            (RUNS, RUNS + '\n    Qt.openUrlExternally("https://example.com/?q=" + say)'),
         ):
             with self.subTest(new):
                 self.assertIn("never into a command line", self.says(old=old, new=new))
 
-    def test_the_command_lines_of_the_box_are_fine(self):
-        for new in (RUNS, "// The command: root.run([text])\n    " + RUNS, RUNS + "\n    root.run(...root.queued)"):
+    def test_a_command_line_behind_what_looks_like_a_comment_is_found(self):
+        ask = 'root.run(["ask", text])'
+        for new in (
+            '/* The old way:\n    // */ proc.command = [root.binary, "ask", root.pending]',
+            f"/* The old way:\n    // */ {ask}",
+            f"const a = `\n    // `; {ask}",
+            f"const a = `\n    // ${{{ask}}}\n    `",
+            f'const a = "\n    // "; {ask}',
+            f"const a = '\n    // '; {ask}",
+            f'const a = "\\\n    // "; {ask}',
+            f"// One line.\u2028 {ask}",
+            f"// One line.\u2029 {ask}",
+        ):
             with self.subTest(new):
-                self.assertIn("is consistent", self.says(old=RUNS, new=new))
+                self.assertIn("can hide a command line", self.says(old=RUNS, new=f"{new}\n    {RUNS}"))
+
+    def test_the_command_lines_of_the_box_are_fine(self):
+        queue = """if (proc.running) {
+      root.queued = [args, busyText, say, doubt]
+      return
+    }
+    if (root.queued) {
+      if (root.queued[0][0] !== "undo" || !root.changing) root.run(...root.queued)
+      root.queued = null
+    }
+    """
+        for old, new in (
+            (RUNS, RUNS),
+            (RUNS, "// The `command`, which isn't \"run: root.run([text])\n    " + RUNS),
+            (RUNS, queue + RUNS),
+            ('root.run(["undo"], strings', 'root.run(["undo"], "" + strings'),
+        ):
+            with self.subTest(new):
+                self.assertIn("is consistent", self.says(old=old, new=new))
 
     def test_an_event_the_box_does_not_know_is_found_in_any_file(self):
         for file in ("answer", "session", "main", "setup", "apply", "slash"):
