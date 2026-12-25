@@ -42,8 +42,6 @@ STYLES = {
         "end": "<|end_of_text|>",
     },
 }
-SUFFIX = STYLES["chatml-think"]["suffix"]
-END = STYLES["chatml-think"]["end"]
 
 
 def style(tokenizer):
@@ -94,6 +92,6 @@ if __name__ == "__main__":
         assert prefix(case["themes"], case["fonts"], name, case.get("prompt", 1)) == case["prefix"], case
         assert request(case["raw_request"]) == case["request"], case
         assert case["suffix"] == STYLES[name]["suffix"], case
-        assert case.get("end", END) == STYLES[name]["end"], case
+        assert case["end"] == STYLES[name]["end"], case
     assert {case.get("prompt", 1) for case in json.loads(fixture.read_text())} == set(VERSIONS)
     print("prompt.py matches the fixture")

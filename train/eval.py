@@ -90,9 +90,8 @@ def main():
         "decode_ms": round(sum(r["decode_ms"] for r in replies) / n, 1),
         "output_tokens": round(sum(r["output_tokens"] for r in replies) / n, 1),
     }
-    if os.environ.get("MISSES", "1") != "0":
-        for request, want, got in misses[:60]:
-            print(f"MISS {request!r}\n     want {want}\n     got  {got}")
+    for request, want, got in misses[:60]:
+        print(f"MISS {request!r}\n     want {want}\n     got  {got}")
     print(json.dumps(result, indent=1))
 
 
