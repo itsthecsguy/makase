@@ -46,8 +46,10 @@ build() { # <name> <model> [earlier-model]
   if [ -n "${3:-}" ]; then
     sed -i "s|^const EARLIER_MODELS: &\[(&str, u64)\] = &\[|&(\"$(sha_of "$3")\", $(stat -c %s "$3")),|" "$work/src/src/setup.rs"
   fi
-  (cd "$work/src" && cargo build --release --features llama 2>&1 | grep -E "^error|-->") && { echo "build failed" >&2; exit 1; }
-  cp "$CARGO_TARGET_DIR/release/makase" "$work/bin-$1"
+  # The target directory still holds the binary of the last run, so a build
+  # that failed must never get as far as the copy.
+  (cd "$work/src" && cargo build --release --features llama) > "$work/build.log" 2>&1 || { tail -n 40 "$work/build.log" >&2; echo "build failed" >&2; exit 1; }
+  cp "$CARGO_TARGET_DIR/release/makase" "$work/bin-$1" || exit 1
 }
 build b "$model_b"
 build c "$model_c" "$model_b"
@@ -165,14 +167,32 @@ check "and leaves nothing half-written" bash -c "! compgen -G '$state/*.part' > 
 
 echo "The session the text box keeps while it is open"
 line() { printf '{"op":"ask","seq":%s,"text":"%s"}\n' "$1" "$2"; }
-session() { MAKASE_TIMING=1 "$makase" session --idle-secs 20 2> "$work/session.err"; }
+# Sends each line once the one before it is answered. Of requests that wait
+# together, a session works out only the newest.
+session() {
+  local sent answer
+  rm -f "$work/to" "$work/from"
+  mkfifo "$work/to" "$work/from"
+  MAKASE_TIMING=1 "$makase" session --idle-secs 20 < "$work/to" > "$work/from" 2> "$work/session.err" &
+  exec 3> "$work/to" 4< "$work/from"
+  while IFS= read -r sent; do
+    printf '%s\n' "$sent" >&3
+    IFS= read -r -t 60 answer <&4 && printf '%s\n' "$answer"
+  done
+  exec 3>&-
+  cat <&4
+  wait
+}
 replies="$({ line 1 "make the window borders 4 pixels wide"; line 2 "turn on night light"; line 3 "move the bar to the bottom"; echo '{"op":"quit"}'; } | session)"
 check "every request gets one answer" test "$(wc -l <<< "$replies")" = 3
 check "each a plan" test "$(grep -c '"event":"proposal"' <<< "$replies")" = 3
 check "in order, with the number it came with" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^1 2 3 $'"
 check "the fixed part of the prompt is read once for all of them" bash -c "test \"\$(grep -c 'cached)' '$work/session.err')\" = 3 && ! grep -q '(0 cached)' '$work/session.err'"
 check "and Omarchy is not asked again" test "$(grep -c 'lists .*(kept)' "$work/session.err")" = 3
-id="$(tail -n 1 <<< "$replies" | plan_id)"
+{ line 1 "make the window borders 4 pixels wide"; line 2 "turn on night light"; line 3 "move the bar to the bottom"; } > "$work/burst"
+burst="$("$makase" session < "$work/burst" 2> /dev/null)"
+check "of three that wait together only the newest is worked out" test "$(grep -o '"event":"[a-z]*"' <<< "$burst" | cut -d'"' -f4 | tr '\n' ' ')" = "skipped skipped proposal "
+id="$(tail -n 1 <<< "$burst" | plan_id)"
 check "the last plan is the one that can be applied" bash -c "'$makase' apply '$id' | grep -q '\"event\":\"applied\"'"
 cp "$HOME/.config/hypr/bindings.lua" "$work/bindings.session"
 cp "$state/journal.jsonl" "$work/journal.session"
@@ -204,7 +224,7 @@ check "a name one slip away is the same theme" bash -c "grep -qi 'tokyo night' '
 named "tokyo light"
 check "a name that is another word goes to the model" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
 named "what is the tokyo night theme?"
-check "so does a question" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
+check "a question about one is answered, not planned" grep -q '"event":"question"' "$work/named.out"
 MAKASE_FAST=off named "tokyo night"
 check "and so does everything with MAKASE_FAST=off" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
 replies="$({ line 8 "tokyo night"; line 9 "turn on night light"; echo '{"op":"quit"}'; } | session)"
