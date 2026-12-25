@@ -9,7 +9,7 @@
 use crate::action::Action;
 use crate::catalog::Catalog;
 use crate::request::parts;
-use crate::switch::{has, plain, turned, without_when, Switch, NOT};
+use crate::switch::{has, plain, without_when, Switch, NOT};
 use crate::system::words;
 
 /// Whether a request wants the dock in view, as in "keep the dock on screen".
@@ -48,17 +48,13 @@ fn dock(text: &str, hides: bool) -> &'static str {
         .iter()
         .any(|word| word.starts_with("hid") || word.starts_with("autohid") || word.starts_with("auto-hid"));
     if hiding {
-        return if has(&part, NOT) || turned(&part, "off") || has(&part, &["off"]) {
-            "always"
-        } else {
-            "hidden"
-        };
+        return if has(&part, NOT) || has(&part, &["off"]) { "always" } else { "hidden" };
     }
-    if has(&part, NOT) || turned(&part, "off") || has(&part, &["off", "remove", "kill", "close", "rid"]) {
+    if has(&part, NOT) || has(&part, &["off", "remove", "kill", "close", "rid"]) {
         "off"
     } else if on_screen(&part) {
         "always"
-    } else if turned(&part, "on") || has(&part, &["enable", "on"]) {
+    } else if has(&part, &["enable", "on"]) {
         // How Omarchy ships it.
         "first-app"
     } else if hides {

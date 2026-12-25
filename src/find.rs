@@ -33,11 +33,9 @@ const EMPTY: &str = "a an the to of in on at for my me i im i'm it is be this th
 /// the rest, which count for less.
 const ALSO: &[(&str, &str)] = &[
     ("wallpaper", "background"),
-    ("wallpapers", "background"),
     ("trackpad", "touchpad"),
     ("screen", "monitor display"),
     ("display", "monitor"),
-    ("displays", "monitor"),
     ("resolution", "monitors display"),
     ("rate", "monitors display"),
     ("hdr", "monitors display"),
@@ -54,7 +52,6 @@ const ALSO: &[(&str, &str)] = &[
     ("sleep", "suspend"),
     ("hibernate", "suspend"),
     ("charging", "battery charge"),
-    ("charge", "battery"),
     ("lid", "clamshell suspend"),
     ("boot", "startup"),
     ("splash", "plymouth boot"),
@@ -62,35 +59,23 @@ const ALSO: &[(&str, &str)] = &[
     ("fingerprint", "authentication"),
     ("yubikey", "fido2 authentication"),
     ("shortcut", "keybindings hotkeys"),
-    ("shortcuts", "keybindings hotkeys"),
     ("hotkey", "keybindings"),
-    ("hotkeys", "keybindings"),
-    ("keybinding", "keybindings"),
     ("bindings", "keybindings"),
     ("launcher", "launch apps"),
     ("apps", "launch"),
-    ("snapshot", "snapshots"),
     ("rollback", "snapshots"),
     ("restore", "snapshots"),
     ("downgrade", "snapshots"),
     ("aur", "package"),
-    ("package", "packages"),
     ("program", "app package"),
     ("app", "package"),
     ("software", "package"),
-    ("browser", "browsers"),
-    ("games", "gaming"),
-    ("game", "gaming"),
     ("steam", "gaming"),
-    ("windows", "window"),
     ("vm", "windows"),
     ("ocr", "text extraction"),
     ("record", "screenrecording recording"),
-    ("recording", "screenrecording"),
-    ("emoji", "emojis"),
     ("copy", "clipboard"),
     ("paste", "clipboard"),
-    ("pdf", "pdfs"),
     ("sign", "signed pdfs"),
     ("signature", "signed pdfs"),
     ("prompt", "starship"),
@@ -103,13 +88,11 @@ const ALSO: &[(&str, &str)] = &[
     ("headphones", "bluetooth audio"),
     ("speakers", "audio"),
     ("volume", "audio"),
-    ("printer", "printing"),
     ("cursor", "pointer mouse"),
     ("mouse", "pointer"),
     ("language", "locale"),
     ("locale", "language"),
     ("logo", "branding"),
-    ("icons", "icon"),
     ("dotfiles", "config"),
     ("scratchpad", "workspace"),
 ];
@@ -412,10 +395,13 @@ fn around(id: &str, menu: &[(String, Entry)]) -> Option<(String, Vec<String>)> {
 /// The `omarchy` command that opens a row. It takes nothing but a menu that is
 /// there and holds other entries, or a page that is in the index.
 pub fn opening(what: &str, paths: &Paths) -> Result<Vec<String>, String> {
+    opening_in(what, || menu::entries(paths))
+}
+
+fn opening_in(what: &str, menu: impl Fn() -> Vec<(String, Entry)>) -> Result<Vec<String>, String> {
     let gone = || format!("there is no `{what}` to open");
     if let Some(id) = what.strip_prefix("menu:") {
-        let menu = menu::entries(paths);
-        let there = id == "root" || menu.iter().any(|(other, entry)| other == id && !entry.runs);
+        let there = id == "root" || menu().iter().any(|(other, entry)| other == id && !entry.runs);
         return if there { Ok(vec!["menu".into(), "summon".into(), id.into()]) } else { Err(gone()) };
     }
     let page = what.strip_prefix("manual:").ok_or_else(gone)?;
@@ -521,11 +507,12 @@ pub mod tests {
         for text in [MENU_4_5, MENU_4_6] {
             let paths = with_menu(text);
             let index = Index::new(&paths, Some(KEYS));
+            // Read once. Reading it again for every entry takes many seconds.
             let menu = menu::entries(&paths);
             assert!(menu.len() > 200, "{}", menu.len());
             for doc in &index.docs {
                 let Some(open) = &doc.row.open else { continue };
-                let argv = opening(open, &paths).unwrap();
+                let argv = opening_in(open, || menu.clone()).unwrap();
                 match argv[0].as_str() {
                     "menu" => {
                         let entry = menu.iter().find(|(id, _)| *id == argv[2]);
@@ -536,7 +523,7 @@ pub mod tests {
             }
             for (id, entry) in &menu {
                 if entry.runs {
-                    assert!(opening(&format!("menu:{id}"), &paths).is_err(), "{id}");
+                    assert!(opening_in(&format!("menu:{id}"), || menu.clone()).is_err(), "{id}");
                 }
             }
         }
