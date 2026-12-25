@@ -104,6 +104,53 @@ impl Memory {
     }
 }
 
+/// How many replies are kept. A list of four changes gets five for each
+/// letter typed, and four of those are asked for again with the next.
+const KEPT_REPLIES: usize = 32;
+
+/// The last replies of a model, with what each was a reply to. The same words
+/// under the same grammar and lists get the same reply. While a list of
+/// changes is typed, only the part at the end is new.
+#[derive(Default)]
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+struct Replies {
+    lists: Lists,
+    /// The request, its grammar and the reply. The one used last is at the end.
+    all: Vec<(String, String, (String, Timing))>,
+}
+
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+impl Replies {
+    fn find(&mut self, lists: &Lists, request: &str, grammar: &str) -> Option<(String, Timing)> {
+        // The lists are in the prompt too, and not only in the grammar.
+        if self.lists != *lists {
+            *self = Replies {
+                lists: lists.clone(),
+                all: Vec::new(),
+            };
+        }
+        let at = self.all.iter().position(|(words, rules, _)| words == request && rules == grammar)?;
+        let kept = self.all.remove(at);
+        let (reply, timing) = kept.2.clone();
+        self.all.push(kept);
+        // Its sureness and steps still say how good the reply is.
+        let (prompt_ms, decode_ms) = (0.0, 0.0);
+        Some((reply, Timing { prompt_ms, decode_ms, ..timing }))
+    }
+
+    fn keep(&mut self, request: &str, grammar: &str, reply: &(String, Timing)) {
+        // One that was cut short may have been cut by a failure.
+        if reply.1.ended != 0 {
+            self.all.push((request.to_string(), grammar.to_string(), reply.clone()));
+            let extra = self.all.len().saturating_sub(KEPT_REPLIES);
+            self.all.drain(..extra);
+        }
+    }
+}
+
+/// The error of a request that was stopped. See `Model::unless`.
+pub const STOPPED: &str = "a newer request has come in";
+
 /// Two bytes a number, as in every release so far. One byte halves a few
 /// megabytes of memory, and it changed two replies in 2,000 test requests
 /// with the 0.3 model. A new model has to pass every test with it first.
@@ -193,7 +240,7 @@ pub fn page_in(paths: &Paths) {
 #[cfg(feature = "llama")]
 mod ffi {
     use super::Timing;
-    use std::os::raw::c_char;
+    use std::os::raw::{c_char, c_void};
 
     #[repr(C)]
     pub struct Raw {
@@ -204,6 +251,8 @@ mod ffi {
         pub fn mk_load(path: *const c_char, n_ctx: i32, kv_q8: i32, err: *mut c_char, err_cap: usize) -> *mut Raw;
         pub fn mk_free(model: *mut Raw);
         pub fn mk_set_threads(model: *mut Raw, n_threads: i32, may_drop: i32);
+        pub fn mk_stop_when(model: *mut Raw, newer: Option<extern "C" fn(*mut c_void) -> bool>, data: *mut c_void);
+        pub fn mk_is_stale(model: *mut Raw) -> i32;
         pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
         pub fn mk_meta_u32(model: *mut Raw, key: *const c_char, fallback: i32) -> i32;
         pub fn mk_accepts(model: *mut Raw, grammar: *const c_char, text: *const c_char) -> i32;
@@ -235,6 +284,7 @@ pub struct Model {
     /// 1 for every model through 0.3.2, whose files do not say.
     wire: u32,
     prompt: u32,
+    replies: std::cell::RefCell<Replies>,
 }
 
 #[cfg(feature = "llama")]
@@ -262,7 +312,14 @@ impl Model {
             unsafe { ffi::mk_free(raw) };
             return Err(format!("this model was made for a newer Makase. Update Makase to use it: {}", path.display()));
         }
-        Ok(Model { raw, state, style, wire, prompt })
+        Ok(Model {
+            raw,
+            state,
+            style,
+            wire,
+            prompt,
+            replies: Default::default(),
+        })
     }
 
     /// The reply form this model writes. See `wire::parse_as`.
@@ -283,14 +340,42 @@ impl Model {
 
     /// The model's raw reply to one request, and how long it took.
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
+        let most = if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS };
         // `MAKASE_GUESS=off` reads the request whole and writes one token at a
         // time, which `tools/guess-check.py` compares every reply with.
-        let drafts = match std::env::var("MAKASE_GUESS").as_deref() {
-            Ok("off") => None,
-            _ if self.wire == 2 => Some(crate::draft::likely(request, lists)),
-            _ => Some(String::new()),
+        if std::env::var("MAKASE_GUESS").as_deref() == Ok("off") {
+            return self.generate(lists, grammar, request, None, most);
+        }
+        let mut replies = self.replies.borrow_mut();
+        let reply = match replies.find(lists, request, grammar) {
+            Some(reply) => reply,
+            None => {
+                let drafts = if self.wire == 2 { crate::draft::likely(request, lists) } else { String::new() };
+                let reply = self.generate(lists, grammar, request, Some(&drafts), most)?;
+                replies.keep(request, grammar, &reply);
+                reply
+            }
         };
-        self.generate(lists, grammar, request, drafts.as_deref(), if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
+        // A whole reply is of no use either once there is a newer request. What
+        // comes next would make a plan of it, and that can start a program.
+        if unsafe { ffi::mk_is_stale(self.raw) } == 1 {
+            return Err(STOPPED.into());
+        }
+        Ok(reply)
+    }
+
+    /// Does `work`, in which every reply ends with `STOPPED` once `newer` says
+    /// yes. The fixed part of the prompt is always read to its end.
+    pub fn unless<T>(&self, mut newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
+        extern "C" fn ask(newer: *mut std::ffi::c_void) -> bool {
+            // SAFETY: the shim has this pointer only while `work` runs, and
+            // asks from the thread that does it.
+            unsafe { (*newer.cast::<&mut dyn FnMut() -> bool>())() }
+        }
+        unsafe { ffi::mk_stop_when(self.raw, Some(ask), (&raw mut newer).cast()) };
+        let done = work();
+        unsafe { ffi::mk_stop_when(self.raw, None, std::ptr::null_mut()) };
+        done
     }
 
     /// Reads the fixed part of the prompt and saves its state, so the first
@@ -330,6 +415,9 @@ impl Model {
                 err.len(),
             )
         };
+        if n == -2 {
+            return Err(STOPPED.into());
+        }
         if n < 0 {
             return Err(message(&err));
         }
@@ -369,6 +457,10 @@ impl Model {
         Err("this build of makase has no model in it".into())
     }
 
+    pub fn unless<T>(&self, _newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
+        work()
+    }
+
     pub fn prime(&self, _lists: &Lists) -> Result<Timing, String> {
         Err("this build of makase has no model in it".into())
     }
@@ -393,6 +485,51 @@ mod tests {
         if let Err(why) = model_path() {
             assert!(!why.contains("MAKASE_MODEL"), "{why}");
         }
+    }
+
+    #[test]
+    fn a_reply_is_kept_for_the_same_words_grammar_and_lists_only() {
+        let lists = |theme: &str| Lists {
+            themes: vec![theme.into()],
+            fonts: vec!["Hack Nerd Font".into()],
+        };
+        let timing = |ended| Timing {
+            ended,
+            steps: 3,
+            sureness: 0.4,
+            prompt_ms: 9.0,
+            decode_ms: 9.0,
+            ..Timing::default()
+        };
+        let mut replies = Replies::default();
+        assert!(replies.find(&lists("Nord"), "gaps 12", "g").is_none());
+        // Cut short by the token limit or by a failure.
+        replies.keep("gaps 12", "g", &("S general.ga".into(), timing(0)));
+        assert!(replies.find(&lists("Nord"), "gaps 12", "g").is_none());
+
+        replies.keep("gaps 12", "g", &("S general.gaps_in 12".into(), timing(1)));
+        assert!(replies.find(&lists("Nord"), "gaps 1", "g").is_none());
+        assert!(replies.find(&lists("Nord"), "gaps 12", "h").is_none(), "a program was installed since");
+        let (reply, kept) = replies.find(&lists("Nord"), "gaps 12", "g").unwrap();
+        // Without these a guess would come back as a plan nobody doubts.
+        assert_eq!((reply.as_str(), kept.steps, kept.sureness), ("S general.gaps_in 12", 3, 0.4));
+        assert_eq!((kept.prompt_ms, kept.decode_ms), (0.0, 0.0));
+
+        assert!(replies.find(&lists("Rose Pine"), "gaps 12", "g").is_none(), "another prompt");
+        assert!(replies.find(&lists("Nord"), "gaps 12", "g").is_none(), "gone for good");
+    }
+
+    #[test]
+    fn the_reply_used_longest_ago_goes_first() {
+        let done = Timing { ended: 1, ..Timing::default() };
+        let (lists, mut replies) = (Lists::default(), Replies::default());
+        replies.keep("a part", "g", &("a".into(), done));
+        for n in 0..3 * KEPT_REPLIES {
+            replies.keep(&n.to_string(), "g", &("b".into(), done));
+            assert!(replies.find(&lists, "a part", "g").is_some(), "{n}");
+        }
+        assert_eq!(replies.all.len(), KEPT_REPLIES);
+        assert!(replies.find(&lists, "0", "g").is_none());
     }
 
     #[test]
@@ -439,6 +576,86 @@ mod tests {
         let model = paths.state_dir.join("m.gguf");
         std::fs::write(&model, b"one").unwrap();
         assert_ne!(state_path(&paths, &model, Memory::Q8), state_path(&paths, &model, Memory::F16));
+    }
+
+    /// `MAKASE_MODEL=<file> cargo test --release --features llama -- --ignored stopped`
+    #[cfg(feature = "llama")]
+    #[test]
+    #[ignore = "needs the model"]
+    fn a_stopped_run_leaves_what_a_finished_one_leaves() {
+        let paths = temp_paths();
+        let lists = Lists {
+            themes: vec!["Nord".into(), "Tokyo Night".into()],
+            fonts: vec!["Hack Nerd Font".into()],
+        };
+        let (stopped, finished) = (Model::open(Some(&paths)).unwrap(), Model::open(None).unwrap());
+        let grammar = crate::grammar_for(stopped.wire_version(), &lists);
+        let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text);
+
+        // The fixed part is read and saved, whatever waits.
+        assert_eq!(stopped.unless(&mut || true, || ask(&stopped, "bar")).unwrap_err(), STOPPED);
+        let state = std::fs::read(stopped.state.as_ref().unwrap()).unwrap();
+        let mut cut = 0;
+        for text in ["gaps 12 and move the bar to the bottom", "super shift y opens youtube", "remind me in 10 min to call mom"] {
+            for end in 3..=text.len() {
+                for most in [0, 1, 3, 6, 12] {
+                    let mut looks = 0;
+                    let mut newer = || {
+                        looks += 1;
+                        looks > most
+                    };
+                    cut += i32::from(stopped.unless(&mut newer, || ask(&stopped, &text[..end])).is_err());
+                }
+                let (reply, timing) = ask(&stopped, &text[..end]).unwrap();
+                let (wanted, other) = ask(&finished, &text[..end]).unwrap();
+                assert_eq!((reply, timing.ended), (wanted, other.ended), "{}", &text[..end]);
+                assert!((timing.sureness - other.sureness).abs() < 0.05, "{}", &text[..end]);
+                assert!(timing.cached_tokens > 0, "the fixed part was read again");
+            }
+        }
+        assert!(cut > 100, "{cut}");
+        assert!(state == std::fs::read(stopped.state.as_ref().unwrap()).unwrap());
+    }
+
+    /// Reading more tokens at a time moves the sureness by a few hundredths.
+    /// These are close to the 0.9 below which a plan is doubted. Guessing the
+    /// reply to the letters before gave four of them the other answer.
+    #[cfg(feature = "llama")]
+    #[test]
+    #[ignore = "needs the model"]
+    fn text_typed_letter_by_letter_is_doubted_as_when_it_is_asked_alone() {
+        let names = |all: &str| all.split(", ").map(String::from).collect::<Vec<_>>();
+        let lists = Lists {
+            themes: names(
+                "Catppuccin, Catppuccin Latte, Ethereal, Everforest, Flexoki Light, Gruvbox, Hackerman, Kanagawa, Matte Black, Nord, \
+                 Osaka Jade, Ristretto, Rose Pine, Tokyo Night, White, Miasma, Retro 82, Lumon, Vantablack",
+            ),
+            fonts: names(
+                "Adwaita Mono, CaskaydiaMono Nerd Font, FiraCode Nerd Font, Hack Nerd Font, JetBrainsMono Nerd Font, \
+                 Liberation Mono, MesloLGS Nerd Font, Noto Sans Mono, Victor Mono, Iosevka Nerd Font",
+            ),
+        };
+        let typed = Model::open(None).unwrap();
+        let grammar = crate::grammar_for(typed.wire_version(), &lists);
+        let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text).unwrap();
+        let mut wrong = Vec::new();
+        for text in [
+            "i can barely see the screen, make it brigjhte",
+            "everything looks huge, scae the screen dow",
+            "take ascii-p",
+            "dracula tn",
+            "set a custom wallpap",
+        ] {
+            let (mut reply, mut timing) = ask(&typed, &text[..3]);
+            for end in 4..=text.len() {
+                (reply, timing) = ask(&typed, &text[..end]);
+            }
+            let (wanted, alone) = ask(&Model::open(None).unwrap(), text);
+            if reply != wanted || (timing.sureness < 0.9) != (alone.sureness < 0.9) {
+                wrong.push((text, reply, timing.sureness, wanted, alone.sureness));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

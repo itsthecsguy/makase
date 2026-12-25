@@ -38,6 +38,20 @@ Item {
   // If it was not made, a line that says so below everything else. The words
   // and the plan above it are newer and stay.
   property string missed: ""
+  // An edit takes the plan away. What it said stays on screen, faint, until
+  // the answer for the new words is in. It has no id, so Enter cannot apply it.
+  readonly property bool stale: root.phase === "input" && root.headline !== ""
+  // It fades slowly, so an answer after a few milliseconds makes nothing blink.
+  // A new plan is at full strength at once, for all of the 400 ms it is read in.
+  property real strength: 1
+  onStaleChanged: {
+    if (root.stale) {
+      fade.restart()
+    } else {
+      fade.stop()
+      root.strength = 1
+    }
+  }
   property string planId: ""
   property string headline: ""
   property string detail: ""
@@ -84,8 +98,8 @@ Item {
   // A request typed before the session had started. Sent once it has.
   property string sessionSay: ""
 
-  // With this on, the session is asked for a plan once typing has paused,
-  // and Enter applies a plan that is already on screen. A preview only
+  // With this on, the session is asked for a plan after every key, and
+  // Enter applies a plan that is already on screen. A preview only
   // plans. Nothing changes until Enter. Set it to false to ask on Enter only.
   property bool livePreview: true
   // The text a preview was asked for, while it is in flight or on screen.
@@ -108,22 +122,34 @@ Item {
 
   Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
 
+  NumberAnimation { id: fade; target: root; property: "strength"; to: 0.4; duration: 150 }
+
   function reset() {
-    // It has been on screen next to how a newer change ended.
-    if (root.phase === "note" && root.late === "") root.missed = ""
-    root.phase = "input"
-    root.planId = ""
+    root.takeBack()
     root.headline = ""
     root.detail = ""
     root.replaces = ""
     root.doubt = ""
+    root.hint = ""
+    root.risky = false
+  }
+
+  // Leaves what a plan said on screen, with nothing to apply or to open.
+  function takeBack() {
+    // It has been on screen next to how a newer change ended.
+    if (root.phase === "note" && root.late === "") root.missed = ""
+    root.phase = "input"
+    root.planId = ""
     root.found = []
     root.held = []
     root.chosen = -1
-    root.hint = ""
     root.failed = false
-    root.risky = false
     root.queued = null
+  }
+
+  // Everything a plan shows.
+  function said() {
+    return [root.headline, root.detail, root.replaces, root.doubt, root.hint, root.risky]
   }
 
   function forgetPreview() {
@@ -167,6 +193,7 @@ Item {
 
   function stopSession() {
     root.cancelWait()
+    if (root.stale) root.reset()
     root.sessionSay = ""
     idleTimer.stop()
     // A session only plans, so stopping it mid-request loses nothing.
@@ -182,10 +209,16 @@ Item {
     busyTimer.stop()
   }
 
+  // No answer will come to take the place of a faint plan.
+  function dropPreview() {
+    root.cancelWait()
+    root.reset()
+  }
+
   // Sends a request down the session's pipe. Never on a command line.
   // `preview` marks one sent while the text is still being typed.
   function askSession(text, preview) {
-    root.reset()
+    if (!preview) root.reset()
     root.gotEvent = false
     root.requestSeq += 1
     root.waitingSession = true
@@ -231,7 +264,7 @@ Item {
       // that it failed. `makase ask` handles both, download included.
       root.sessionFailed = true
       if (root.waitingSession && !root.previewing) root.askWithoutSession()
-      else if (root.waitingSession) root.cancelWait()
+      else if (root.waitingSession) root.dropPreview()
       return
     }
     // A request the typing had moved past. A newer one is on its way.
@@ -255,11 +288,11 @@ Item {
       } else if (event.event === "question" && event.kind === "answer" && !event.found) {
         // An answer changes nothing, so it need not wait for Enter.
         root.handle(line)
-      } else if (event.event === "question" || event.event === "handoff") {
-        root.previewLine = line
       } else {
+        root.reset()
         // An error is shown when Enter asks again, and not before.
-        root.previewForText = ""
+        if (event.event === "question" || event.event === "handoff") root.previewLine = line
+        else root.previewForText = ""
       }
       return
     }
@@ -417,6 +450,9 @@ Item {
       root.asked = text
       if (root.sessionFailed) root.run(["ask"], strings.t("thinking"), text)
       else root.askSession(text)
+    } else if (root.stale) {
+      // The timer that would have taken it away has been stopped above.
+      root.reset()
     }
   }
 
@@ -428,12 +464,13 @@ Item {
     const event = root.parse(line)
     if (!event) return
     root.gotEvent = true
+    const before = root.stale ? JSON.stringify(root.said()) : ""
+    if (root.stale) root.reset()
     root.found = Array.isArray(event.found) ? event.found.slice(0, 5) : []
     root.chosen = -1
 
     if (event.event === "proposal") {
       root.phase = "proposal"
-      root.planShownAt = Date.now()
       root.planId = String(event.id || "")
       root.headline = String(event.summary || "")
       root.detail = String(event.detail || "")
@@ -451,6 +488,8 @@ Item {
       root.hint = (event.changed ? strings.t("hint.changed") + " " : "")
         + strings.t(root.doubt !== "" ? "hint.doubt" : root.risky ? "hint.confirm" : "hint.apply")
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
+      // A plan that says what the faint one said was there to read all along.
+      if (JSON.stringify(root.said()) !== before) root.planShownAt = Date.now()
     } else if (event.event === "applied") {
       input.text = ""
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)
@@ -569,7 +608,7 @@ Item {
       if (exitCode !== 0) root.sessionFailed = true
       if (!root.waitingSession || !root.opened) return
       // A preview that got no answer is dropped. A request is asked again.
-      if (root.previewing) root.cancelWait()
+      if (root.previewing) root.dropPreview()
       // At once, so that no key can change the words in between.
       else root.askWithoutSession()
     }
@@ -581,21 +620,25 @@ Item {
     interval: 100
     onTriggered: {
       if (!root.waitingSession) return
+      root.reset()
       root.phase = "busy"
       root.headline = strings.t("thinking")
     }
   }
 
-  // Typing has paused. Ask what the text so far would do. This sends an
-  // `ask` to the session, which plans and changes nothing.
+  // Ask what the text so far would do. This sends an `ask` to the session,
+  // which plans and changes nothing. There is no wait for a pause in the
+  // typing: the next key stops a request that is out of date.
   Timer {
     id: previewTimer
-    interval: 150
+    interval: 0
     onTriggered: {
       const text = input.text.trim()
-      if (!root.livePreview || !root.opened || root.sessionFailed || !sessionProc.running) return
       if (root.waitingSession || root.phase !== "input") return
-      if (text.length < 3 || root.isUndo(text)) return
+      if (!root.livePreview || !root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text)) {
+        root.dropPreview()
+        return
+      }
       root.previewForText = text
       root.asked = text
       root.askSession(text, true)
@@ -662,9 +705,11 @@ Item {
           // and an answer still on its way for it.
           onTextEdited: {
             if (root.phase === "busy" || root.phase === "setup") return
+            const plan = root.phase === "proposal" || root.stale || root.phase === "note" && root.previewForText !== ""
             if (root.waitingSession) root.cancelWait()
             root.forgetPreview()
-            root.reset()
+            if (plan && root.livePreview) root.takeBack()
+            else root.reset()
             if (!root.livePreview) return
             // The one from before may have left while nothing was typed.
             root.startSession()
@@ -701,17 +746,19 @@ Item {
           textFormat: Text.PlainText
           text: root.doubt
           color: root.caution
+          opacity: root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
         }
 
         Text {
-          visible: root.phase !== "input"
+          visible: root.headline !== ""
           width: parent.width
           textFormat: Text.PlainText
           text: root.headline
           color: root.failed ? Commons.Color.urgent : root.foreground
+          opacity: root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -739,7 +786,7 @@ Item {
           textFormat: Text.PlainText
           text: root.detail
           color: root.foreground
-          opacity: 0.7
+          opacity: 0.7 * root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -751,6 +798,7 @@ Item {
           textFormat: Text.PlainText
           text: root.replaces
           color: root.caution
+          opacity: root.strength
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
@@ -827,7 +875,9 @@ Item {
           textFormat: Text.PlainText
           text: root.hint
           color: root.risky ? root.caution : root.foreground
-          opacity: root.risky ? 1 : 0.5
+          // It says what Enter does, which is not so for a faint plan. Its
+          // place is kept, so the box does not jump with every key.
+          opacity: (root.risky ? 1 : 0.5) * (root.strength - 0.4) / 0.6
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
