@@ -22,6 +22,10 @@ const NOT_PLAIN: &[&str] = &[" and ", " then ", ",", ";", "bind", "unbind", "ins
 /// Words in front of a theme's name that change nothing about the request.
 const THEME_LEADS: &[&str] = &[
     "please ",
+    "can you ",
+    "could you ",
+    "i want to ",
+    "i'd like to ",
     "set the theme to ",
     "set theme to ",
     "change the theme to ",
@@ -40,6 +44,10 @@ const THEME_LEADS: &[&str] = &[
 /// one that has, so a font is only ever set when the request says font.
 const FONT_LEADS: &[&str] = &[
     "please ",
+    "can you ",
+    "could you ",
+    "i want to ",
+    "i'd like to ",
     "set the font to ",
     "set font to ",
     "change the font to ",
@@ -379,6 +387,10 @@ mod tests {
         for request in [
             "use the grid",
             "please use the grid",
+            "could you use the grid",
+            "can you please use the grid theme",
+            "i'd like to use the grid",
+            "i want to use the grid",
             "use the grid theme",
             "set theme to the grid",
             "use the the grid theme",
