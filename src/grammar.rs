@@ -750,6 +750,8 @@ mod tests {
             g.contains(&format!("set ::= \"S \" ( ( \"{}\" | ", SETTINGS[0].key)) && g.contains(" ) \" \" ( vnum | \"reset\" ) | "),
             "{g}"
         );
+        let set = g.lines().find(|l| l.starts_with("set ::=")).unwrap();
+        assert!(SETTINGS.iter().all(|s| set.contains(&format!("\"{}\"", s.key))), "{set}");
     }
 
     #[test]
