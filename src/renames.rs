@@ -42,13 +42,9 @@ pub const RENAMES: &[Rename] = &[
     },
 ];
 
-fn starts_with<S: AsRef<str>>(argv: &[S], prefix: &[&str]) -> bool {
-    argv.len() >= prefix.len() && prefix.iter().zip(argv).all(|(p, a)| *p == a.as_ref())
-}
-
 impl Rename {
     pub fn applies_to<S: AsRef<str>>(&self, argv: &[S]) -> bool {
-        starts_with(argv, self.old)
+        argv.len() >= self.old.len() && self.old.iter().zip(argv).all(|(old, arg)| *old == arg.as_ref())
     }
 
     /// `argv` in the new words. A command this rename is not about comes back

@@ -10,6 +10,7 @@
 //! together, because the training data is filtered with the Python side.
 
 use crate::action::{Action, BindTarget};
+use crate::policy::is_id;
 
 /// Commands whose name is not what people call the app. The model has seen
 /// these, and they are the only app names it may write from memory.
@@ -188,16 +189,6 @@ fn push(list: &mut Vec<String>, item: String) {
     if !list.contains(&item) {
         list.push(item);
     }
-}
-
-fn is_id(word: &str) -> bool {
-    let mut chars = word.chars();
-    let first = match chars.next() {
-        Some(c) => c,
-        None => return false,
-    };
-    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_';
-    word.len() <= 64 && plain(first) && chars.all(|c| plain(c) || c == '-')
 }
 
 fn is_url_char(c: char) -> bool {

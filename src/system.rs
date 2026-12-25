@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::{FileExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -156,44 +156,29 @@ impl Paths {
 /// state directory holds the undo history and the plan waiting for Enter.
 pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        // While others could write here, a saved state of the model may be
-        // theirs. It is made again in a moment, so it is not worth the doubt.
-        if std::fs::metadata(dir)?.permissions().mode() & 0o022 != 0 {
-            for entry in std::fs::read_dir(dir)?.flatten() {
-                if entry.path().extension().is_some_and(|ending| ending == "state") {
-                    let _ = std::fs::remove_file(entry.path());
-                }
+    // While others could write here, a saved state of the model may be
+    // theirs. It is made again in a moment, so it is not worth the doubt.
+    if std::fs::metadata(dir)?.permissions().mode() & 0o022 != 0 {
+        for entry in std::fs::read_dir(dir)?.flatten() {
+            if entry.path().extension().is_some_and(|ending| ending == "state") {
+                let _ = std::fs::remove_file(entry.path());
             }
         }
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    Ok(())
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
 }
 
 /// Opens `path` for writing, readable by the user alone. A file that is
 /// already there, from a release that did not do this, is closed up too.
 pub fn open_private(path: &std::path::Path, append: bool) -> io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.create(true).write(true);
-    if append {
-        options.append(true);
-    } else {
-        options.truncate(true);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let file = options.open(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .mode(0o600)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     Ok(file)
 }
 
