@@ -2208,13 +2208,8 @@
       "key": "input.sensitivity",
       "name": "Pointer speed",
       "value": {
-        "kind": "float",
-        "min": -1.0,
-        "max": 1.0,
-        "step": 0.1,
-        "unit": 1.0
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2227,7 +2222,6 @@
           "flat"
         ]
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2236,7 +2230,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2245,20 +2238,14 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "input.scroll_factor",
       "name": "Mouse scroll speed",
       "value": {
-        "kind": "float",
-        "min": 0.1,
-        "max": 2.0,
-        "step": 0.1,
-        "unit": null
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2271,7 +2258,6 @@
           "off"
         ]
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2280,20 +2266,14 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "input.touchpad.scroll_factor",
       "name": "Touchpad scroll speed",
       "value": {
-        "kind": "float",
-        "min": 0.1,
-        "max": 2.0,
-        "step": 0.1,
-        "unit": null
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2302,7 +2282,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2311,7 +2290,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2324,7 +2302,6 @@
           "off"
         ]
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2333,7 +2310,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2342,7 +2318,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2351,7 +2326,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2365,7 +2339,6 @@
           "4"
         ]
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2379,31 +2352,22 @@
           "4"
         ]
       },
-      "reset": false,
       "tier": "apply"
     },
     {
       "key": "input.repeat_rate",
       "name": "Key repeat rate",
       "value": {
-        "kind": "int",
-        "min": 1,
-        "max": 100,
-        "step": 5
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "input.repeat_delay",
       "name": "Key repeat delay",
       "value": {
-        "kind": "int",
-        "min": 100,
-        "max": 2000,
-        "step": 50
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2412,7 +2376,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2421,7 +2384,6 @@
       "value": {
         "kind": "layouts"
       },
-      "reset": false,
       "tier": "confirm"
     },
     {
@@ -2440,7 +2402,6 @@
           "off"
         ]
       },
-      "reset": false,
       "tier": "confirm"
     },
     {
@@ -2453,7 +2414,6 @@
           "off"
         ]
       },
-      "reset": false,
       "tier": "confirm"
     },
     {
@@ -2466,7 +2426,6 @@
           "off"
         ]
       },
-      "reset": false,
       "tier": "confirm"
     },
     {
@@ -2482,7 +2441,6 @@
           "menu"
         ]
       },
-      "reset": false,
       "tier": "apply"
     },
     {
@@ -2498,43 +2456,30 @@
           "caps_lock"
         ]
       },
-      "reset": false,
       "tier": "apply"
     },
     {
       "key": "general.gaps_in",
       "name": "Gaps between windows",
       "value": {
-        "kind": "int",
-        "min": 0,
-        "max": 50,
-        "step": 2
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "general.gaps_out",
       "name": "Gaps at the screen edge",
       "value": {
-        "kind": "int",
-        "min": 0,
-        "max": 100,
-        "step": 5
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "general.border_size",
       "name": "Window border width",
       "value": {
-        "kind": "int",
-        "min": 0,
-        "max": 20,
-        "step": 1
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2543,7 +2488,6 @@
       "value": {
         "kind": "color"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2552,7 +2496,6 @@
       "value": {
         "kind": "color"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2561,7 +2504,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2570,7 +2512,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2579,45 +2520,30 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.rounding",
       "name": "Corner radius",
       "value": {
-        "kind": "int",
-        "min": 0,
-        "max": 20,
-        "step": 2
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.active_opacity",
       "name": "Opacity of the active window",
       "value": {
-        "kind": "float",
-        "min": 0.1,
-        "max": 1.0,
-        "step": 0.05,
-        "unit": 1.0
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.inactive_opacity",
       "name": "Opacity of other windows",
       "value": {
-        "kind": "float",
-        "min": 0.1,
-        "max": 1.0,
-        "step": 0.05,
-        "unit": 1.0
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2626,20 +2552,14 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.dim_strength",
       "name": "Dimming strength",
       "value": {
-        "kind": "float",
-        "min": 0.0,
-        "max": 1.0,
-        "step": 0.1,
-        "unit": 1.0
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2648,31 +2568,22 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.blur.size",
       "name": "Blur size",
       "value": {
-        "kind": "int",
-        "min": 1,
-        "max": 20,
-        "step": 2
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.blur.passes",
       "name": "Blur passes",
       "value": {
-        "kind": "int",
-        "min": 1,
-        "max": 4,
-        "step": 1
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2681,32 +2592,22 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "decoration.shadow.range",
       "name": "Shadow size",
       "value": {
-        "kind": "int",
-        "min": 0,
-        "max": 50,
-        "step": 4
+        "kind": "int"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "scrolling.column_width",
       "name": "Column width in the scrolling layout",
       "value": {
-        "kind": "float",
-        "min": 0.1,
-        "max": 1.0,
-        "step": 0.1,
-        "unit": 1.0
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2720,7 +2621,6 @@
           "right"
         ]
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2729,7 +2629,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2738,7 +2637,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2747,7 +2645,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2756,7 +2653,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2770,7 +2666,6 @@
           "fullscreen"
         ]
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2779,20 +2674,14 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "cursor.inactive_timeout",
       "name": "Seconds before an idle pointer hides",
       "value": {
-        "kind": "float",
-        "min": 0.0,
-        "max": 20.0,
-        "step": 1.0,
-        "unit": null
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2801,7 +2690,6 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
@@ -2810,42 +2698,30 @@
       "value": {
         "kind": "bool"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "cursor.zoom_factor",
       "name": "Screen zoom",
       "value": {
-        "kind": "float",
-        "min": 1.0,
-        "max": 10.0,
-        "step": 0.5,
-        "unit": null
+        "kind": "float"
       },
-      "reset": true,
       "tier": "apply"
     },
     {
       "key": "idle.lock",
       "name": "Lock when idle for",
       "value": {
-        "kind": "seconds",
-        "min": 30,
-        "max": 14400
+        "kind": "seconds"
       },
-      "reset": false,
       "tier": "apply"
     },
     {
       "key": "idle.screensaver",
       "name": "Screensaver when idle for",
       "value": {
-        "kind": "seconds",
-        "min": 30,
-        "max": 14400
+        "kind": "seconds"
       },
-      "reset": false,
       "tier": "apply"
     },
     {
@@ -2858,7 +2734,6 @@
           "24"
         ]
       },
-      "reset": false,
       "tier": "apply"
     },
     {
@@ -2871,7 +2746,6 @@
           "off"
         ]
       },
-      "reset": false,
       "tier": "apply"
     },
     {
@@ -2886,7 +2760,6 @@
           "iso"
         ]
       },
-      "reset": false,
       "tier": "apply"
     },
     {
@@ -2895,7 +2768,6 @@
       "value": {
         "kind": "percent"
       },
-      "reset": false,
       "tier": "apply"
     }
   ],
