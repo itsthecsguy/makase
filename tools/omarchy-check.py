@@ -19,28 +19,40 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 omarchy, binary = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 
-# What `src/state.rs` and `src/switch.rs` run to see how the desktop is set.
+# What the files in `src` run to see how the desktop is set. A test compares the two.
 READS = """
+omarchy audio output sink
+omarchy bar get
 omarchy bar position
 omarchy bar background
+omarchy battery limit status
 omarchy battery status
 omarchy bluetooth power
 omarchy brightness display
 omarchy default browser
+omarchy default editor
+omarchy default terminal
 omarchy display text size
 omarchy dns
 omarchy dock position
 omarchy dock visibility
 omarchy font current
+omarchy font list
+omarchy hw touchpad
+omarchy hw touchscreen
 omarchy hyprland corners
 omarchy hyprland monitor scaling
 omarchy hyprland toggle enabled
 omarchy hyprland window transparency
+omarchy hyprland workspace layout default
 omarchy menu keybindings
+omarchy network band
 omarchy network status
+omarchy plugin list
 omarchy reminder show
 omarchy theme bg current
 omarchy theme current
+omarchy theme list
 omarchy toggle enabled
 omarchy toggle idle
 omarchy toggle nightlight
@@ -81,7 +93,7 @@ routes = {route: command for command in listed for route in [command["route"], *
 def there(command):
     """A command of its own, or a word that a shorter one takes, as `omarchy bar` takes `position`."""
     before, _, word = command.rpartition(" ")
-    return command in routes or word in re.findall(r"[\w-]+", json.dumps(routes.get(before, "")))
+    return command in routes or word in re.findall(r"[\w-]+", routes.get(before, {}).get("args") or "")
 
 
 problems += [f"`{command}`, which Makase reads the desktop with, is gone" for command in READS if not there(command)]

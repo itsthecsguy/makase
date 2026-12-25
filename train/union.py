@@ -18,6 +18,7 @@ Three things keep the tests honest and the labels right:
   terminal. Swapped-in names that were labelled as terminal programs with no
   such word in the request taught the model to guess, so they go."""
 import json, os, re, shutil, subprocess, sys, tempfile
+import hints
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = HERE + "/data/"
 seeds = sys.argv[1:] or ["21", "22", "23"]
@@ -51,13 +52,12 @@ for seed in seeds:
 subprocess.run([sys.executable, "remind.py", "31", "8000", DATA + "remind.jsonl"], cwd=HERE, check=True, stdout=subprocess.DEVNULL)
 builds.append(open(DATA + "remind.jsonl").read())
 
-TERMINAL = re.compile(r"termin|tui|cli\b|console|shell|command.line", re.I)
 kept = dropped = 0
 with open(DATA + "union.jsonl", "w") as f:
     for line in "".join(builds).splitlines():
         row = json.loads(line); answer = row["answer"]
         # Rows from rare.py carry no "key". Rows from build.py keep theirs.
-        if "key" not in row and "\n" not in answer and answer.startswith('{"bind"') and '"tui":' in answer and not TERMINAL.search(row["request"]):
+        if "key" not in row and "\n" not in answer and answer.startswith('{"bind"') and '"tui":' in answer and not hints.says_terminal(row["request"]):
             dropped += 1; continue
         f.write(line + "\n"); kept += 1
 print(f"{kept} rows in data/union.jsonl, {dropped} terminal shortcuts with no terminal word dropped")

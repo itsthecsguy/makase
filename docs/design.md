@@ -213,13 +213,13 @@ The three lists cost three runs of the `omarchy` script, and on the test laptop 
 
 A request works the mark out again, which is a few hundred `stat` calls and no process. If it fits the kept one, the kept lists are used. If not, Makase asks Omarchy and keeps the new answer. A list that came back empty is used for that request and not kept, because a failed command should not be what later requests read. The background service asks Omarchy at every login whatever the mark says, so a change the mark cannot see lasts one session at most.
 
-Only planning reads the kept lists. `makase apply` runs `omarchy commands --all --json` itself every time and checks the plan against that. The rule that the installed Omarchy has the last word on what Makase may run does not rest on a copy.
+`makase apply` checks the plan against the kept command list too, but only while the scripts that list was read from are unchanged. When one has changed, it runs `omarchy commands --all --json` itself and checks against the answer. So the installed Omarchy still has the last word on what Makase may run.
 
 ### The first request
 
 Three things used to make the first request after login slower than the rest: the model file had to come off the disk, the fixed part of the prompt had no saved state, and before 0.3.1 the lists were asked for anyway. The background service now ends by asking Omarchy for the lists and running the model once with an empty reply. That run reads the whole model into memory and writes the prompt state.
 
-Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box runs `makase warm` as it opens. It reads the model file and the prompt state front to back, which costs next to nothing when they are still in memory, and it brings the lists up to date if their mark has changed. The request is typed in the meantime.
+Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box starts `makase session` as it opens. The session brings the lists up to date if their mark has changed, loads the model and reads the prompt state. The request is typed in the meantime. The boxes of 0.3.1 and 0.3.2 ran `makase warm` for this, and the command is still there for them.
 
 The model can say these things.
 
