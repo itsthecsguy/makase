@@ -28,41 +28,38 @@ Item {
   // True when the box was closed during a change and the shell has not been told yet.
   property bool leaving: false
   // False while the process that runs was started before the box was last
-  // opened. The words it was for are gone, so what it says is not shown.
+  // opened. What it says is not shown over newer words.
   property bool ours: false
   // What `run` was asked for while such a process had not ended.
   property var queued: null
-  // What a change from before the box was last opened came to, until the box
-  // shows it or starts another change.
+  // How a change from before the box was last opened ended, until that is shown.
   property string late: ""
-  // The words are for a process that runs, so they cannot be edited. While
-  // Enter only waits for an older one, an edit still calls it off.
-  readonly property bool working: (root.phase === "busy" || root.phase === "setup") && root.queued === null
   property string planId: ""
   property string headline: ""
   property string detail: ""
   property string replaces: ""
   // Why the plan on screen may not be what was meant.
   property string doubt: ""
-  // The doubt about the plan Enter was pressed on. `apply` plans again when
-  // the desktop has changed, and only the box still knows of it.
+  // The words of the change made last and the doubt about it. `apply` can
+  // send back a changed plan, and it knows neither.
+  property string words: ""
   property string doubted: ""
   // Where to find something Makase does not do: menus, keys and pages of the
   // manual. `held` waits for Enter while the text is still being typed.
   property var found: []
   property var held: []
   property int chosen: -1
-  // The plan `apply` was started with last, while the box stays open. "A bit
-  // more" goes on from it. That holds for one that failed too: "make it 20"
-  // is about what was just tried, and not about the change before it.
+  // The plan applied last, while the box stays open. "A bit more" goes on
+  // from it.
   property string lastApplied: ""
   property string hint: ""
   property bool failed: false
   property bool risky: false
   property bool gotEvent: false
 
-  // First run: the request waits here while the model downloads.
-  property string pending: ""
+  // The words asked about last. A plan on screen is for these, and Enter
+  // applies it only while they are the words in the box.
+  property string asked: ""
   property bool needsModel: false
   property bool modelReady: false
   property real progress: 0
@@ -146,7 +143,6 @@ Item {
     root.cancelWait()
     root.forgetPreview()
     root.reset()
-    root.pending = ""
     root.lastApplied = ""
     input.text = ""
     root.opened = true
@@ -209,9 +205,8 @@ Item {
   // Whether later requests get a session is for the caller to say: one that
   // left after its idle time is started again, one that failed is not.
   function askWithoutSession() {
-    const text = root.pending
     root.cancelWait()
-    if (text) root.run(["ask"], strings.t("thinking"), text)
+    root.run(["ask"], strings.t("thinking"), root.asked)
   }
 
   // The event on a line, or null for a line that holds none.
@@ -271,7 +266,6 @@ Item {
     if (!root.changing) proc.running = false
     root.forgetPreview()
     root.stopSession()
-    root.pending = ""
     root.opened = false
   }
 
@@ -295,10 +289,16 @@ Item {
     root.reset()
     root.phase = "busy"
     if (proc.running) {
-      // Closing the box now still calls this one off, so it does not say
-      // "Applying" yet.
+      // Escape still calls this one off, so it does not say "Applying" yet.
       root.headline = strings.t("thinking")
       root.queued = [args, busyText, say, doubt]
+      return
+    }
+    // Undo reverses the last change that was made. If the one from before the
+    // box was closed was not made, that is an older change than the user
+    // thinks of. The box shows how it ended instead.
+    if (args[0] === "undo" && root.late !== "" && root.parse(root.late).event !== "applied") {
+      root.showLate()
       return
     }
     root.headline = busyText
@@ -307,31 +307,25 @@ Item {
     root.needsModel = false
     root.modelReady = false
     root.changing = args[0] === "apply" || args[0] === "undo"
-    if (root.changing) root.late = ""
-    if (args[0] === "apply") root.lastApplied = args[1]
-    root.doubted = doubt || ""
+    if (root.changing) {
+      root.late = ""
+      root.words = root.asked
+      root.doubted = doubt || ""
+    }
     // An argument list, never a shell string. The request is not in it.
     root.say = say ? String(say).replace(/[\r\n]+/g, " ") : ""
     proc.command = [root.binary].concat(args)
     proc.running = true
   }
 
-  // Undo reverses the last change that was made. If the one from before the
-  // box was closed was not made, or was an undo itself, that is an older
-  // change than the user thinks of. So the box shows how it ended instead,
-  // and this is true.
-  function heldFromUndo() {
-    if (proc.running || root.late === "" || root.parse(root.late).event === "applied") return false
-    root.showLate()
-    return true
-  }
-
-  // The words go, so that a plan is never shown under words it is not for.
+  // A plan is shown under its own words. They are selected, so the next key
+  // replaces them.
   function showLate() {
     const line = root.late
     root.late = ""
     root.reset()
-    input.text = ""
+    input.text = root.asked = root.parse(line).event === "proposal" ? root.words : ""
+    input.selectAll()
     root.handle(line)
   }
 
@@ -371,15 +365,14 @@ Item {
       if (root.previewing && root.previewForText === text) {
         root.previewing = false
         root.previewForText = ""
-        root.pending = text
         busyTimer.restart()
       }
       return
     }
     previewTimer.stop()
-    // A previewed plan for other words than the box holds now is never
-    // applied. It is dropped, and Enter asks about the words that are there.
-    if (root.previewForText !== "" && root.previewForText !== text) {
+    // A plan for other words than the box holds now is never applied, however
+    // it came. It is dropped, and Enter asks about the words that are there.
+    if (root.phase === "proposal" && root.asked !== text || root.previewForText !== "" && root.previewForText !== text) {
       root.forgetPreview()
       root.reset()
     }
@@ -392,10 +385,11 @@ Item {
       root.previewForText = ""
       if (first && root.held.length > 0) root.found = root.held
       if (unread || root.risky && (first || sinceEnter < 400)) return
+      root.lastApplied = root.planId
       root.run(["apply", root.planId], strings.t("applying"), "", root.doubt)
     } else if (root.isUndo(text)) {
       root.forgetPreview()
-      if (!root.heldFromUndo()) root.run(["undo"], strings.t("thinking"))
+      root.run(["undo"], strings.t("thinking"))
     } else if (text) {
       // The preview already has the answer to this text.
       if (root.previewLine !== "" && root.previewForText === text) {
@@ -405,7 +399,7 @@ Item {
         return
       }
       root.forgetPreview()
-      root.pending = text
+      root.asked = text
       if (root.sessionFailed) root.run(["ask"], strings.t("thinking"), text)
       else root.askSession(text)
     }
@@ -429,15 +423,16 @@ Item {
       root.headline = String(event.summary || "")
       root.detail = String(event.detail || "")
       root.replaces = event.replaces ? strings.t("replaces").arg(String(event.replaces)) : ""
+      // The binary marks changes people rely on, such as shutting down or
+      // turning Bluetooth off. The box says so before the second Enter.
+      root.risky = event.tier === "confirm"
+      // `changed` marks a plan that takes the place of the one Enter was
+      // pressed on, because the desktop moved on in between.
       root.doubt = event.unsure === "guess" ? strings.t("doubt.guess")
         : event.unsure === "not" ? strings.t("doubt.not")
         : event.unsure === "left" ? strings.t("doubt.left").arg(String(event.left || ""))
         : event.changed ? root.doubted : ""
-      // The binary marks changes people rely on, such as shutting down or
-      // turning Bluetooth off. The box says so before the second Enter.
-      root.risky = event.tier === "confirm" || root.doubt !== ""
-      // `changed` marks a plan that takes the place of the one Enter was
-      // pressed on, because the desktop moved on in between.
+      if (root.doubt !== "") root.risky = true
       root.hint = (event.changed ? strings.t("hint.changed") + " " : "")
         + strings.t(root.doubt !== "" ? "hint.doubt" : root.risky ? "hint.confirm" : "hint.apply")
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
@@ -481,36 +476,27 @@ Item {
 
   // Runs after the process has let go, so the next one can start.
   function afterExit() {
-    if (!root.opened) return
+    // Enter can have started the next one already.
+    if (!root.opened || proc.running) return
     if (root.queued) {
-      if (root.queued[0][0] !== "undo" || !root.heldFromUndo()) root.run(...root.queued)
-      return
-    }
-    if (!root.ours) {
-      // Over other words it is not shown, and `undo` may still ask for it.
+      root.run(...root.queued)
+    } else if (!root.ours) {
+      // Not over newer words. A typed undo may still show it.
       if (root.late !== "" && root.phase === "input" && input.text === "") root.showLate()
-      return
-    }
-    if (root.needsModel) {
+    } else if (root.needsModel) {
       root.needsModel = false
       root.gotEvent = false
       proc.command = [root.binary, "setup", "--model-only", "--json"]
       proc.running = true
     } else if (root.modelReady) {
       root.modelReady = false
-      const text = root.pending
-      root.reset()
       // The model is here now, so there can be a session. It makes this plan
       // too, because "a bit more" goes on only from a plan it made itself.
       root.sessionFailed = false
-      if (text) {
-        root.askSession(text)
-        // It has waited for the whole download. A key must not drop it now.
-        root.phase = "busy"
-        root.headline = strings.t("thinking")
-      } else {
-        root.startSession()
-      }
+      root.askSession(root.asked)
+      // It has waited for the whole download. A key must not drop it now.
+      root.phase = "busy"
+      root.headline = strings.t("thinking")
     } else if (!root.gotEvent && (root.phase === "busy" || root.phase === "setup")) {
       root.note(strings.t("error.noAnswer"), true)
     }
@@ -531,8 +517,7 @@ Item {
       }
     }
     onExited: function(exitCode, exitStatus) {
-      if (root.ours) root.late = ""
-      else if (root.changing && root.late === "") root.late = JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
+      if (root.changing) root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
       root.changing = false
       if (root.leaving) {
         root.leaving = false
@@ -565,7 +550,8 @@ Item {
       if (!root.waitingSession || !root.opened) return
       // A preview that got no answer is dropped. A request is asked again.
       if (root.previewing) root.cancelWait()
-      else Qt.callLater(root.askWithoutSession)
+      // At once, so that no key can change the words in between.
+      else root.askWithoutSession()
     }
   }
 
@@ -591,6 +577,7 @@ Item {
       if (root.waitingSession || root.phase !== "input") return
       if (text.length < 3 || root.isUndo(text)) return
       root.previewForText = text
+      root.asked = text
       root.askSession(text, true)
     }
   }
@@ -649,12 +636,12 @@ Item {
           width: parent.width
           font.pixelSize: Style.font.heading
           placeholderText: strings.t("placeholder")
-          readOnly: root.working
+          readOnly: root.phase === "busy" || root.phase === "setup"
           onAccepted: root.submit()
           // Editing the request throws away a plan made for the old text,
           // and an answer still on its way for it.
           onTextEdited: {
-            if (root.working) return
+            if (root.phase === "busy" || root.phase === "setup") return
             if (root.waitingSession) root.cancelWait()
             root.forgetPreview()
             root.reset()

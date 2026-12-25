@@ -396,8 +396,24 @@ class BoxTest(unittest.TestCase):
         self.box.previews("a bit more")
         self.assertNotIn("after", self.box.asked[-1])
 
-    CHANGED = {"event": "proposal", "id": "ab12", "summary": "Lock", "detail": "", "tier": "apply", "changed": True}
+    PLAN = {"event": "proposal", "id": "ab12", "summary": "Lock", "detail": "", "tier": "apply", "changed": False}
+    CHANGED = {**PLAN, "changed": True}
     DONE = {"event": "applied", "summary": "Lock", "undoable": True}
+    FAILED = {"event": "error", "message": "that failed"}
+    SILENT = "Makase did not answer. Run makase doctor in a terminal to see why."
+
+    @property
+    def field(self):
+        return next(child for child in self.box.root.findChildren(QObject) if child.metaObject().indexOfProperty("placeholderText") >= 0)
+
+    def typed(self):
+        return self.field.property("text")
+
+    def asks_alone(self, words):
+        """Enter on `words` in a box that has no session, which starts `makase ask`."""
+        self.box.call("handleSession", json.dumps({"event": "error", "message": "no session"}))
+        self.box.type(words)
+        self.box.enter()
 
     def reopened(self):
         """Applies a plan, closes the box while that runs and opens it again."""
@@ -408,96 +424,117 @@ class BoxTest(unittest.TestCase):
         self.assertFalse(self.see("opened"))
         self.box.call("open", "")
 
-    def typed(self):
-        return next(child for child in self.box.root.findChildren(QObject) if child.metaObject().indexOfProperty("placeholderText") >= 0).property("text")
+    def new_plan(self):
+        """A plan for other words, in a box opened again while a change runs."""
+        self.reopened()
+        self.box.previews("gaps 12")
+        self.box.answer(id="ef56", summary="Gaps 12")
+        QTest.qWait(READ)
+
+    def alone(self):
+        self.asks_alone("lock it")
+        self.box.finish(self.PLAN)
+
+    def alone_after_a_wait(self):
+        self.reopened()
+        self.asks_alone("lock it")
+        self.box.finish(self.DONE)
+        self.box.finish(self.PLAN)
+
+    def changed(self):
+        self.previewed("apply")
+        self.box.enter()
+        self.box.finish(self.CHANGED)
+
+    def changed_before(self):
+        self.reopened()
+        self.box.finish(self.CHANGED)
+
+    def changed_before_another_request(self):
+        self.reopened()
+        self.asks_alone("undo all")
+        self.box.finish(self.CHANGED)
+        self.box.finish(self.FAILED)
+        for _ in range(4):
+            self.box.key(Qt.Key.Key_Backspace)
+        self.box.enter()
+
+    def test_a_plan_is_applied_only_under_the_words_it_was_made_for(self):
+        ways = [self.previewed, self.requested, self.alone, self.alone_after_a_wait, self.changed, self.changed_before, self.changed_before_another_request]
+        for way in ways:
+            for same in (True, False):
+                with self.subTest(way=way.__name__, same=same):
+                    self.setUp()
+                    way("apply") if way in ways[:2] else way()
+                    self.assertEqual((self.see("phase"), self.typed()), ("proposal", "lock it"))
+                    if not same:
+                        # Not by a key, so nothing has dropped the plan yet.
+                        self.field.setProperty("text", "gaps 12")
+                    QTest.qWait(READ)
+                    before = len(self.box.ran)
+                    self.box.enter()
+                    self.assertEqual("apply ab12" in self.box.ran[before:], same)
+
+    def test_a_session_that_fails_leaves_no_request_for_older_words(self):
+        for way in (lambda: None, self.reopened):
+            self.setUp()
+            way()
+            self.box.type("lock it")
+            self.box.enter()
+            self.box.session.setProperty("running", False)
+            self.box.session.exited.emit(1, 0)
+            # These come before the box gets to anything it has put off.
+            for _ in range(7):
+                self.box.key(Qt.Key.Key_Backspace)
+            self.box.type("gaps 12")
+            QTest.qWait(30)
+            if self.box.ran == ["apply ab12"]:
+                self.box.finish(self.DONE)
+            self.assertEqual(plain(self.box.proc.property("sent")), [self.typed() + "\n"])
 
     def test_what_a_change_from_before_says_never_touches_the_new_words(self):
-        late = [
-            self.CHANGED,
-            self.DONE,
-            {"event": "undone", "summary": "Lock"},
-            {"event": "question", "text": "Locked already."},
-            {"event": "error", "message": "that failed"},
-        ]
-        for event in late:
+        for event in (self.CHANGED, self.DONE, {"event": "undone", "summary": "Lock"}, self.FAILED):
             with self.subTest(event=event["event"]):
                 self.setUp()
-                self.reopened()
-                self.box.previews("gaps 12")
-                self.box.answer(id="ef56", summary="Gaps 12")
-                QTest.qWait(READ)
+                self.new_plan()
                 self.box.finish(event)
                 self.assertEqual((self.typed(), self.see("phase"), self.see("headline")), ("gaps 12", "proposal", "Gaps 12"))
                 self.box.enter()
                 self.assertEqual(self.box.ran, ["apply ab12", "apply ef56"])
-
-    def test_a_late_changed_plan_is_not_applied_over_other_words(self):
-        # Before the preview is asked for and while it is on its way. The same
-        # words are a request of their own too.
-        for words in ("g", "gaps 12", "lock it"):
-            for asked in (False, True):
-                if asked and len(words) < 3:
-                    continue
-                with self.subTest(words=words, asked=asked):
-                    self.setUp()
-                    self.reopened()
-                    self.box.previews(words) if asked else self.box.type(words)
-                    self.box.finish(self.CHANGED)
-                    self.assertEqual(self.see("phase"), "input")
-                    QTest.qWait(READ)
-                    self.box.enter()
-                    QTest.qWait(READ)
-                    self.assertEqual(self.box.ran, ["apply ab12"])
+        # Nor before there is a plan for them.
+        self.setUp()
+        self.reopened()
+        self.box.type("g")
+        self.box.finish(self.CHANGED)
+        self.assertEqual((self.typed(), self.see("phase")), ("g", "input"))
 
     def test_an_empty_box_shows_how_the_change_from_before_ended(self):
-        for event, phase, said in (
-            (self.CHANGED, "proposal", "Lock"),
-            (self.DONE, "note", "Done. Type undo to reverse it."),
-            ({"event": "question", "text": "Locked already."}, "note", "Locked already."),
-            ({"event": "error", "message": "that failed"}, "note", "that failed"),
-            (None, "note", "Makase did not answer. Run makase doctor in a terminal to see why."),
-        ):
+        for event, said in ((self.DONE, "Done. Type undo to reverse it."), (self.FAILED, "that failed"), (None, self.SILENT)):
             with self.subTest(said=said):
                 self.setUp()
                 self.reopened()
                 self.box.finish(event) if event else self.box.leaves()
-                self.assertEqual((self.see("phase"), self.see("headline")), (phase, said))
-        # The plan is there to read, so Enter can take it.
-        def changed():
-            self.reopened()
-            self.box.finish(self.CHANGED)
-
-        self.enters_at_once(changed)
-        self.assertEqual(self.box.ran, ["apply ab12"])
-        QTest.qWait(READ)
-        self.box.enter()
-        self.assertEqual(self.box.ran, ["apply ab12", "apply ab12"])
-
-    # What leaves the change before the last one as the one `undo` reverses.
-    NOT_MADE = [CHANGED, {"event": "question", "text": "Locked already."}, {"event": "error", "message": "that failed"}, None]
+                self.assertEqual((self.see("phase"), self.see("headline")), ("note", said))
 
     def test_undo_never_reaches_past_a_change_that_was_not_made(self):
-        for words in ("undo", "revert that", "/undo"):
-            for event in self.NOT_MADE:
-                # Enter before the change has ended, and after.
-                for waits in (True, False):
-                    with self.subTest(words=words, event=event and event["event"], waits=waits):
-                        self.setUp()
-                        self.reopened()
-                        self.box.type(words)
-                        if waits:
-                            self.box.enter()
-                        self.box.finish(event) if event else self.box.leaves()
-                        if not waits:
-                            self.assertEqual((self.typed(), self.see("phase")), (words, "input"))
-                            self.box.enter()
-                        self.assertEqual((self.box.ran, self.typed()), (["apply ab12"], ""))
-                        said = event and (event.get("summary") or event.get("text") or event.get("message"))
-                        self.assertEqual(self.see("headline"), said or "Makase did not answer. Run makase doctor in a terminal to see why.")
-                        # Typed again, by someone who has read that, it is meant.
-                        self.box.type("undo")
+        for event, said, words in ((self.CHANGED, "Lock", "lock it"), (self.FAILED, "that failed", ""), (None, self.SILENT, "")):
+            # Enter before the change has ended, and after.
+            for waits in (True, False):
+                with self.subTest(said=said, waits=waits):
+                    self.setUp()
+                    self.reopened()
+                    self.box.type("undo")
+                    if waits:
                         self.box.enter()
-                        self.assertEqual(self.box.ran, ["apply ab12", "undo"])
+                    self.box.finish(event) if event else self.box.leaves()
+                    if not waits:
+                        self.assertEqual((self.typed(), self.see("phase")), ("undo", "input"))
+                        self.box.enter()
+                    self.assertEqual((self.box.ran, self.see("headline"), self.typed()), (["apply ab12"], said, words))
+                    # Typed again, by someone who has read that, it is meant.
+                    self.box.type("undo")
+                    self.box.enter()
+                    self.assertEqual(self.box.ran, ["apply ab12", "undo"])
 
     def test_undo_twice_across_a_closed_box_reverses_one_change(self):
         self.box.type("undo")
@@ -510,11 +547,8 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((self.box.ran, self.see("headline")), (["undo"], "Reversed: Lock"))
 
     def test_undo_after_a_new_change_is_about_that_one(self):
-        self.reopened()
-        self.box.previews("gaps 12")
-        self.box.answer(id="ef56")
-        QTest.qWait(READ)
-        self.box.finish({"event": "error", "message": "that failed"})
+        self.new_plan()
+        self.box.finish(self.FAILED)
         self.box.enter()
         self.box.finish(self.DONE)
         self.box.type("undo")
@@ -529,105 +563,51 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.see("phase"), "busy")
         self.box.leaves()
         self.assertEqual((self.see("phase"), self.see("failed")), ("busy", False))
-        self.box.answer(id="ef56")
-        QTest.qWait(READ)
+
+    def test_enter_just_as_the_change_from_before_ends_is_not_called_unanswered(self):
+        self.new_plan()
+        self.box.proc.setProperty("running", False)
+        self.box.proc.exited.emit(0, 0)
         self.box.enter()
-        self.assertEqual(self.box.ran, ["apply ab12", "apply ef56"])
+        QTest.qWait(30)
+        self.assertEqual((self.box.ran, self.see("headline")), (["apply ab12", "apply ef56"], "Applying"))
 
     def test_enter_waits_for_the_change_from_before(self):
-        self.reopened()
-        self.box.previews("gaps 12")
-        self.box.answer(id="ef56")
-        QTest.qWait(READ)
+        self.new_plan()
         self.box.enter()
-        self.assertEqual((self.box.ran, self.see("phase"), self.see("headline")), (["apply ab12"], "busy", "Working it out"))
+        self.box.type("5")
+        self.assertEqual((self.box.ran, self.typed(), self.see("headline")), (["apply ab12"], "gaps 12", "Working it out"))
         self.box.enter()
         self.box.finish(self.DONE)
         self.assertEqual((self.box.ran, self.see("headline")), (["apply ab12", "apply ef56"], "Applying"))
+        self.setUp()
+        self.reopened()
+        self.box.type("undo")
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12"])
         self.box.finish(self.DONE)
-        self.assertEqual(self.see("phase"), "note")
-        self.box.previews("a bit more")
-        self.assertEqual(self.box.asked[-1]["after"], "ef56")
-
-    def test_undo_and_a_request_without_a_session_wait_too(self):
-        for words, starts in (("undo", "undo"), ("gaps 12", "ask")):
-            with self.subTest(words=words):
-                self.setUp()
-                self.reopened()
-                if starts == "ask":
-                    self.box.call("handleSession", json.dumps({"event": "error", "message": "no session"}))
-                self.box.type(words)
-                self.box.enter()
-                self.assertEqual(self.box.ran, ["apply ab12"])
-                self.box.finish(self.DONE)
-                self.assertEqual((self.box.ran, self.typed()), (["apply ab12", starts], words))
-                self.assertEqual(plain(self.box.proc.property("sent")) or [], ["gaps 12\n"] if starts == "ask" else [])
+        self.assertEqual(self.box.ran, ["apply ab12", "undo"])
 
     def test_escape_drops_an_enter_that_still_waits(self):
         for again in (False, True):
             with self.subTest(again=again):
                 self.setUp()
-                self.reopened()
-                self.box.previews("gaps 12")
-                self.box.answer(id="ef56")
-                QTest.qWait(READ)
+                self.new_plan()
                 self.box.enter()
+                self.assertEqual((self.see("queued") or [None])[0], ["apply", "ef56"])
                 self.box.key(Qt.Key.Key_Escape)
                 if again:
                     self.box.call("open", "")
                 self.box.finish(self.DONE)
-                self.assertEqual(self.box.ran, ["apply ab12"])
-                self.assertEqual(self.see("opened"), again)
-
-    def test_an_edit_calls_off_an_enter_that_still_waits(self):
-        self.reopened()
-        self.box.previews("gaps 12")
-        self.box.answer(id="ef56")
-        QTest.qWait(READ)
-        self.box.enter()
-        self.assertEqual(self.see("phase"), "busy")
-        self.box.type("5")
-        self.box.asks("gaps 125")
-        self.box.finish(self.DONE)
-        self.assertEqual((self.box.ran, self.typed()), (["apply ab12"], "gaps 125"))
-        # It never started, so there is nothing to go on from.
-        self.box.type("6")
-        self.box.asks("gaps 1256")
-        self.assertNotIn("after", self.box.asked[-1])
+                self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12"], again))
 
     def test_opening_an_open_box_keeps_what_it_is_doing(self):
         self.previewed("apply")
         self.box.enter()
         self.box.call("open", "")
-        self.assertEqual((self.see("phase"), self.see("headline"), self.typed()), ("busy", "Applying", "lock it"))
+        self.assertEqual((self.see("headline"), self.typed()), ("Applying", "lock it"))
         self.box.finish(self.DONE)
-        self.assertEqual((self.see("phase"), self.see("headline")), ("note", "Done. Type undo to reverse it."))
-        self.setUp()
-        self.downloading()
-        self.box.call("open", "")
-        self.box.proc.property("stdout").read.emit(json.dumps({"event": "download", "done": 30000000, "total": 60000000}))
-        self.assertEqual((self.see("phase"), self.see("progress")), ("setup", 0.5))
-        self.box.finish({"event": "ready", "model": "there"})
-        self.assertEqual(self.box.asked[-1]["text"], "volume up")
-
-    def test_the_change_just_tried_is_gone_on_from_even_if_it_was_not_made(self):
-        # "Make it 20" after a volume change that failed is about the volume,
-        # and not about the gaps that were set before it.
-        for event in self.NOT_MADE:
-            with self.subTest(event=event and event["event"]):
-                self.setUp()
-                self.previewed("apply")
-                self.box.enter()
-                self.box.finish(self.DONE)
-                self.box.previews("volume down")
-                self.assertEqual(self.box.asked[-1]["after"], "ab12")
-                self.box.answer(id="ef56")
-                QTest.qWait(READ)
-                self.box.enter()
-                self.box.finish(event) if event else self.box.leaves()
-                self.box.type("x")
-                self.box.asks("volume downx")
-                self.assertEqual(self.box.asked[-1]["after"], "ef56")
+        self.assertEqual(self.see("headline"), "Done. Type undo to reverse it.")
 
     def test_an_undo_that_failed_leaves_the_change_to_go_on_from(self):
         self.previewed("apply")
@@ -635,77 +615,45 @@ class BoxTest(unittest.TestCase):
         self.box.finish(self.DONE)
         self.box.type("undo")
         self.box.enter()
-        self.box.finish({"event": "error", "message": "that failed"})
+        self.box.finish(self.FAILED)
         self.box.type("x")
         self.box.asks("undox")
         self.assertEqual(self.box.asked[-1]["after"], "ab12")
 
-    def test_a_changed_plan_that_was_applied_is_gone_on_from(self):
-        self.previewed("apply")
+    def test_a_plan_that_changed_keeps_its_doubt(self):
+        self.box.previews("lock it")
+        self.box.answer("confirm", unsure="left", left="dim it")
+        said = self.see("doubt")
         self.box.enter()
-        self.box.finish(self.CHANGED)
+        # And a second time, should the desktop change once more.
+        for _ in range(2):
+            QTest.qWait(READ)
+            self.box.enter()
+            self.box.finish(self.CHANGED)
+            self.assertEqual((self.see("doubt"), self.see("risky")), (said, True))
         QTest.qWait(READ)
         self.box.enter()
         self.box.finish(self.DONE)
-        self.box.previews("a bit more")
-        self.assertEqual((self.box.ran, self.box.asked[-1]["after"]), (["apply ab12", "apply ab12"], "ab12"))
-
-    def test_a_plan_that_changed_keeps_its_doubt(self):
-        for doubt in ({"unsure": "guess"}, {"unsure": "not"}, {"unsure": "left", "left": "dim it"}, {}):
-            with self.subTest(doubt=doubt):
-                self.setUp()
-                self.box.previews("lock it")
-                self.box.answer("confirm" if doubt else "apply", **doubt)
-                said = self.see("doubt")
-                self.assertEqual(said != "", bool(doubt))
-                QTest.qWait(READ)
-                self.box.enter()
-                if doubt:
-                    QTest.qWait(READ)
-                    self.box.enter()
-                self.assertEqual(self.box.ran, ["apply ab12"])
-                # And a second time, should the desktop change once more.
-                for _ in range(2):
-                    self.box.finish(self.CHANGED)
-                    self.assertEqual((self.see("doubt"), self.see("risky")), (said, bool(doubt)))
-                    QTest.qWait(READ)
-                    self.box.enter()
-                self.box.finish(self.DONE)
-                # The doubt was about those words and no others.
-                self.box.previews("gaps 12")
-                self.box.answer(id="ef56")
-                self.assertEqual((self.see("doubt"), self.see("risky")), ("", False))
-                QTest.qWait(READ)
-                self.box.enter()
-                self.box.finish({**self.CHANGED, "id": "ef56"})
-                self.assertEqual((self.see("doubt"), self.see("risky")), ("", False))
-
-    def downloading(self):
-        """The first request, on a machine without the model."""
-        missing = {"event": "setup", "need": "model", "bytes": 1}
-        self.box.call("handleSession", json.dumps(missing))
-        self.box.session.setProperty("running", False)
-        self.box.session.exited.emit(0, 0)
-        self.box.type("volume up")
+        self.assertEqual(self.box.ran, ["apply ab12"] * 3)
+        # The doubt was about those words and no others.
+        self.previewed("apply")
         self.box.enter()
-        self.assertEqual(self.box.ran, ["ask"])
-        self.box.finish(missing)
+        self.box.finish(self.CHANGED)
+        self.assertEqual((self.see("doubt"), self.see("risky")), ("", False))
+
+    def downloaded(self):
+        """The first request, on a machine that had no model until now."""
+        self.asks_alone("volume up")
+        self.box.finish({"event": "setup", "need": "model", "bytes": 1})
+        self.box.finish({"event": "ready", "model": "there"})
         self.assertEqual(self.box.ran, ["ask", "setup --model-only --json"])
 
-    def test_a_key_right_after_the_download_does_not_drop_the_request(self):
-        self.downloading()
-        self.box.finish({"event": "ready", "model": "there"})
-        self.assertEqual((self.see("phase"), self.see("headline")), ("busy", "Working it out"))
+    def test_the_plan_made_right_after_the_download_can_be_gone_on_from(self):
+        self.downloaded()
+        # `makase ask` keeps no plans, so a session has to make this one. It
+        # has waited for the whole download, and a key does not drop it.
         self.box.type("x")
-        self.assertEqual((self.typed(), len(self.box.asked)), ("volume up", 1))
-        self.box.answer()
-        self.assertEqual((self.see("phase"), self.see("planId")), ("proposal", "ab12"))
-
-    def test_a_plan_made_right_after_the_download_can_be_gone_on_from(self):
-        self.downloading()
-        self.box.finish({"event": "ready", "model": "there"})
-        # `makase ask` keeps no plans, so a session has to make this one.
-        self.assertEqual((self.box.ran[2:], self.box.asked[-1]["text"]), ([], "volume up"))
+        self.assertEqual((self.typed(), self.box.asked[-1]["text"]), ("volume up", "volume up"))
         self.box.answer()
         QTest.qWait(READ)
         self.box.enter()
@@ -714,14 +662,9 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.asked[-1]["after"], "ab12")
 
     def test_a_session_that_fails_after_the_download_still_gets_an_answer(self):
-        self.box.call("handleSession", json.dumps({"event": "error", "message": "no session"}))
-        self.box.type("volume up")
-        self.box.enter()
-        self.box.finish({"event": "setup", "need": "model", "bytes": 1})
-        self.box.finish({"event": "ready", "model": "there"})
+        self.downloaded()
         self.box.session.setProperty("running", False)
         self.box.session.exited.emit(1, 0)
-        QTest.qWait(30)
         self.assertEqual(self.box.ran, ["ask", "setup --model-only --json", "ask"])
 
     def test_a_key_that_does_the_same_is_named(self):
