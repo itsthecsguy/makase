@@ -166,10 +166,11 @@ impl Request {
         // "Raise the volume and set brightness to 30" gives it for the last one.
         let steps = |part: &str| starts(part, &["raise", "lower", "increase", "decrease", "reduce"]);
         // "Reduce the brightness, put it to 20%" gives it for the first.
-        let own = starts(last, &["set", "turn", "put", "change", "make"])
-            && !switch::has(&switch::plain(last), &["it", "them"])
-            && others.iter().all(|part| is_whole(part) || steps(part));
-        let whole = |part: &str| is_whole(part) || own && steps(part);
+        let own_verb = starts(last, &["set", "turn", "put", "change", "make"]);
+        let own = own_verb && !switch::has(&switch::plain(last), &["it", "them"]) && others.iter().all(|part| is_whole(part) || steps(part));
+        // "Lock and set volume to 30" locks now.
+        let locks = |part: &str| own_verb && !waits && close_edge(part).eq_ignore_ascii_case("lock");
+        let whole = |part: &str| is_whole(part) || locks(part) || own && steps(part);
         if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
             for part in others.iter_mut().filter(|part| !whole(part)) {
                 *part = format!("{part} {value}");
@@ -619,7 +620,7 @@ fn is_whole(part: &str) -> bool {
     let words = switch::plain(part);
     let last = words.last().map_or("", String::as_str);
     // "Lock and screensaver to 10 minutes" gives a time for both.
-    let locks = starts(part, &["lock"]) && last == "screen";
+    let locks = starts(part, &["lock"]) && ["screen", "laptop", "computer", "pc", "machine", "desktop", "session", "it", "now"].contains(&last);
     let picks = starts(part, &["use"]) && ["bar", "dock"].contains(&last);
     // "Border on the right" says which border, and still needs a width.
     let sides = ["top", "bottom", "left", "right"].contains(&last) && switch::has(&words, &["bar", "dock"]);
@@ -1978,6 +1979,11 @@ mod tests {
             ("make the border red and gaps to 10", &["make the border red", "gaps to 10"]),
             // A part that says what to do needs no value of another.
             ("restart audio, lock the screen and volume to 30", &["restart audio", "lock the screen", "volume to 30"]),
+            (
+                "turn the screen off, lock my laptop and set volume to 30",
+                &["turn the screen off", "lock my laptop", "set volume to 30"],
+            ),
+            ("turn the screen off, lock and set volume to 30", &["turn the screen off", "lock", "set volume to 30"]),
             ("make the bar opaque, blur off and volume to 25%", &["make the bar opaque", "blur off", "volume to 25%"]),
             // Here the time is for the screen and the lock as well.
             ("screen off and lock to 10 minutes", &["screen off 10 minutes", "lock to 10 minutes"]),
