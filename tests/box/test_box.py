@@ -534,6 +534,36 @@ class BoxTest(unittest.TestCase):
         self.box.previews("a bit more")
         self.assertEqual((self.box.ran, self.box.asked[-1]["after"]), (["apply ab12", "apply ab12"], "ab12"))
 
+    def test_a_plan_that_changed_keeps_its_doubt(self):
+        for doubt in ({"unsure": "guess"}, {"unsure": "not"}, {"unsure": "left", "left": "dim it"}, {}):
+            with self.subTest(doubt=doubt):
+                self.setUp()
+                self.box.previews("lock it")
+                self.box.answer("confirm" if doubt else "apply", **doubt)
+                said = self.see("doubt")
+                self.assertEqual(said != "", bool(doubt))
+                QTest.qWait(READ)
+                self.box.enter()
+                if doubt:
+                    QTest.qWait(READ)
+                    self.box.enter()
+                self.assertEqual(self.box.ran, ["apply ab12"])
+                # And a second time, should the desktop change once more.
+                for _ in range(2):
+                    self.box.finish(self.CHANGED)
+                    self.assertEqual((self.see("doubt"), self.see("risky")), (said, bool(doubt)))
+                    QTest.qWait(READ)
+                    self.box.enter()
+                self.box.finish(self.DONE)
+                # The doubt was about those words and no others.
+                self.box.previews("gaps 12")
+                self.box.answer(id="ef56")
+                self.assertEqual((self.see("doubt"), self.see("risky")), ("", False))
+                QTest.qWait(READ)
+                self.box.enter()
+                self.box.finish({**self.CHANGED, "id": "ef56"})
+                self.assertEqual((self.see("doubt"), self.see("risky")), ("", False))
+
     def test_a_key_that_does_the_same_is_named(self):
         self.box.previews("lock it")
         self.box.answer(shortcut="SUPER CTRL + L")

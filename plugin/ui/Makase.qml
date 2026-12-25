@@ -38,6 +38,9 @@ Item {
   property string replaces: ""
   // Why the plan on screen may not be what was meant.
   property string doubt: ""
+  // The doubt about the plan Enter was pressed on. `apply` plans again when
+  // the desktop has changed, and only the box still knows of it.
+  property string doubted: ""
   // Where to find something Makase does not do: menus, keys and pages of the
   // manual. `held` waits for Enter while the text is still being typed.
   property var found: []
@@ -348,6 +351,7 @@ Item {
       root.previewForText = ""
       if (first && root.held.length > 0) root.found = root.held
       if (unread || root.risky && (first || sinceEnter < 400)) return
+      root.doubted = root.doubt
       root.run(["apply", root.planId], strings.t("applying"))
     } else if (root.isUndo(text)) {
       root.forgetPreview()
@@ -386,14 +390,15 @@ Item {
       root.headline = String(event.summary || "")
       root.detail = String(event.detail || "")
       root.replaces = event.replaces ? strings.t("replaces").arg(String(event.replaces)) : ""
-      // The binary marks changes people rely on, such as shutting down or
-      // turning Bluetooth off. The box says so before the second Enter.
-      root.risky = event.tier === "confirm"
-      // `changed` marks a plan that takes the place of the one Enter was
-      // pressed on, because the desktop moved on in between.
       root.doubt = event.unsure === "guess" ? strings.t("doubt.guess")
         : event.unsure === "not" ? strings.t("doubt.not")
-        : event.unsure === "left" ? strings.t("doubt.left").arg(String(event.left || "")) : ""
+        : event.unsure === "left" ? strings.t("doubt.left").arg(String(event.left || ""))
+        : event.changed ? root.doubted : ""
+      // The binary marks changes people rely on, such as shutting down or
+      // turning Bluetooth off. The box says so before the second Enter.
+      root.risky = event.tier === "confirm" || root.doubt !== ""
+      // `changed` marks a plan that takes the place of the one Enter was
+      // pressed on, because the desktop moved on in between.
       root.hint = (event.changed ? strings.t("hint.changed") + " " : "")
         + strings.t(root.doubt !== "" ? "hint.doubt" : root.risky ? "hint.confirm" : "hint.apply")
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
