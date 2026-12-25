@@ -203,40 +203,21 @@ pub mod fake {
 
     impl FakeSystem {
         pub fn reply(&self, line: &str, stdout: &str) -> &Self {
-            self.replies.borrow_mut().push((
-                line.to_string(),
-                Output {
-                    ok: true,
-                    stdout: stdout.to_string(),
-                    stderr: String::new(),
-                },
-            ));
-            self
+            self.answer(&self.replies, line, true, stdout, "")
         }
 
         /// The answer to the next `line` only. After it `reply` counts again.
         pub fn once(&self, line: &str, stdout: &str) -> &Self {
-            let stdout = stdout.to_string();
-            self.once.borrow_mut().push((
-                line.to_string(),
-                Output {
-                    ok: true,
-                    stdout,
-                    ..Default::default()
-                },
-            ));
-            self
+            self.answer(&self.once, line, true, stdout, "")
         }
 
         pub fn fail(&self, line: &str, stderr: &str) -> &Self {
-            self.replies.borrow_mut().push((
-                line.to_string(),
-                Output {
-                    ok: false,
-                    stdout: String::new(),
-                    stderr: stderr.to_string(),
-                },
-            ));
+            self.answer(&self.replies, line, false, "", stderr)
+        }
+
+        fn answer(&self, list: &RefCell<Vec<(String, Output)>>, line: &str, ok: bool, stdout: &str, stderr: &str) -> &Self {
+            let (stdout, stderr) = (stdout.to_string(), stderr.to_string());
+            list.borrow_mut().push((line.to_string(), Output { ok, stdout, stderr }));
             self
         }
 

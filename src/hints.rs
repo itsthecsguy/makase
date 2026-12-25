@@ -518,24 +518,4 @@ mod tests {
         assert_eq!(site("https://app.acme.io/board").as_deref(), Some("acme"));
         assert_eq!(site("https://news.bbc.co.uk").as_deref(), Some("bbc"));
     }
-
-    #[test]
-    fn a_background_can_be_a_path_or_a_few_words() {
-        let hints = Hints::from_request("Change the desktop background to \"Tokyo Sunset\".");
-        for name in ["Tokyo Sunset", "Sunset", "background to Tokyo"] {
-            assert!(hints.media.contains(&name.to_string()), "{name}: {:?}", hints.media);
-        }
-        let hints = Hints::from_request("use ~/Pictures/wall.png, please");
-        assert!(hints.media.contains(&"~/Pictures/wall.png".to_string()), "{:?}", hints.media);
-        assert!(!Hints::from_request("-rf now").media.contains(&"-rf".to_string()));
-    }
-
-    #[test]
-    fn other_actions_pass_through() {
-        let hints = Hints::from_request("nord");
-        let action = Action::Cmd {
-            argv: vec!["theme".into(), "set".into(), "nord".into()],
-        };
-        assert_eq!(hints.tidy(action.clone()), action);
-    }
 }

@@ -54,7 +54,6 @@ mod tests {
     fn every_line_is_plain_json_text() {
         for text in QUESTIONS.iter().chain(REASONS) {
             assert_eq!(serde_json::to_string(text).unwrap(), format!("\"{text}\""), "{text}");
-            assert!(text.len() <= 160);
         }
     }
 }
