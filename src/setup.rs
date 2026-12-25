@@ -42,8 +42,11 @@ const LONG_SILENCE: Duration = Duration::from_secs(if cfg!(test) { 6 } else { 60
 /// `PROGRESS` together. A silent one counts as two, as it took much longer.
 const TRIES: u32 = 4;
 const PROGRESS: u64 = if cfg!(test) { 10_000 } else { 1_000_000 };
-/// The wait before the next try. It doubles with each that brought nothing,
-/// which comes to 7 seconds in all.
+/// A line that did bring something gets this long to come back, however many
+/// tries that takes. Wi-Fi can be away for half a minute.
+const COMES_BACK: Duration = Duration::from_millis(if cfg!(test) { 4000 } else { 60_000 });
+/// The wait before the next try. It doubles with each that brought nothing, up
+/// to eight times this. That comes to 7 seconds in all where nothing ever came.
 const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 1000 });
 /// How curl ends when another try would end the same way: the disk is full,
 /// there is no such file, the certificate is not trusted, or the file is
@@ -337,6 +340,10 @@ fn pull(url: &str, part: &Path, bytes: u64, patience: Duration, ends: Instant, p
     // A server that is busy says so with one of these two. The other codes
     // from 400 to 499 mean the request itself is refused.
     let refused = (400..500).contains(&http) && ![408, 429].contains(&http);
+    // Some refuse the rest of a file and would send all of it.
+    if start > 0 && http == 403 {
+        return Ok(Pulled::NoRest(why));
+    }
     if refused || status.code().is_some_and(|code| HOPELESS.contains(&code)) {
         return Err(stopped(&why));
     }
@@ -396,6 +403,7 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
     let ends = Instant::now() + DOWNLOAD_DEADLINE;
     let mut counted = on_disk(&part);
     let (mut empty, mut patience, mut over) = (0u32, SILENCE, false);
+    let mut moved: Option<Instant> = None;
     while on_disk(&part) < bytes {
         let (why, silent, wait) = match pull(url, &part, bytes, patience, ends, progress)? {
             Pulled::All => break,
@@ -411,12 +419,13 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
             patience = LONG_SILENCE;
         }
         if on_disk(&part) >= counted + PROGRESS {
-            (counted, empty) = (on_disk(&part), 0);
+            (counted, empty, moved) = (on_disk(&part), 0, Some(Instant::now()));
         } else {
             empty += if silent { 2 } else { 1 };
         }
-        let wait = wait.max(PAUSE * 2u32.pow(empty.saturating_sub(1)));
-        if empty >= TRIES || wait > ends.saturating_duration_since(Instant::now()) {
+        let wait = wait.max(PAUSE * 2u32.pow(empty.saturating_sub(1).min(3)));
+        let may_come_back = moved.is_some_and(|at| at.elapsed() < COMES_BACK);
+        if empty >= TRIES && !may_come_back || wait > ends.saturating_duration_since(Instant::now()) {
             return Err(stopped(&why));
         }
         std::thread::sleep(wait);
@@ -1256,9 +1265,24 @@ mod tests {
             let (result, starts, left) = download("nowhere", &script);
             let error = result.unwrap_err();
             assert!(error.contains(why) && error.contains("makase setup"), "{error}");
-            assert_eq!(starts, [vec![0], vec![30_000; tries]].concat(), "{error}");
+            // It did bring something, so it gets time to come back as well.
+            assert!(starts.len() > tries && starts.len() < 40, "{error}: {}", starts.len());
+            assert!(starts[0] == 0 && starts[1..].iter().all(|from| *from == 30_000), "{starts:?}");
             assert_eq!(left, 30_000);
         }
+        // Where nothing ever came, the end is soon.
+        let (result, starts, _) = download("never", &[Sends::Status("503 Busy")]);
+        assert!(result.unwrap_err().contains("503"));
+        assert_eq!(starts, [0; 4]);
+    }
+
+    #[test]
+    fn a_line_that_is_away_for_a_while_is_waited_for() {
+        let away = vec![Sends::Status("503 Busy"); 5];
+        let script = [vec![Sends::ThenCloses(30_000)], away, vec![Sends::ThenCloses(100_000)]].concat();
+        let (result, starts, _) = download("away", &script);
+        result.unwrap();
+        assert_eq!(starts, [vec![0], vec![30_000; 6]].concat());
     }
 
     #[test]
@@ -1304,7 +1328,8 @@ mod tests {
 
     #[test]
     fn a_server_that_only_sends_whole_files_is_asked_for_one() {
-        for (n, answer) in [Sends::FromTheStart(100_000), Sends::Status("416 No Such Range")].into_iter().enumerate() {
+        let refusals = [Sends::Status("416 No Such Range"), Sends::Status("403 Forbidden")];
+        for (n, answer) in [Sends::FromTheStart(100_000)].into_iter().chain(refusals).enumerate() {
             let script = [Sends::ThenCloses(30_000), answer, Sends::FromTheStart(100_000)];
             let (result, starts, _) = download(&format!("whole-{n}"), &script);
             result.unwrap();
@@ -1337,7 +1362,10 @@ mod tests {
 
     #[test]
     fn another_try_is_not_made_when_it_would_end_the_same() {
-        for status in ["404 Not Found", "403 Forbidden", "401 Unauthorized"] {
+        let (result, starts, _) = download("refused", &[Sends::Status("403 Forbidden")]);
+        assert!(result.unwrap_err().contains("403"));
+        assert_eq!(starts, [0]);
+        for status in ["404 Not Found", "401 Unauthorized"] {
             let (result, starts, left) = download("hopeless", &[Sends::ThenCloses(30_000), Sends::Status(status)]);
             assert!(result.unwrap_err().contains(&status[..3]), "{status}");
             assert_eq!((starts, left), (vec![0, 30_000], 30_000), "{status}");
