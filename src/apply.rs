@@ -153,14 +153,13 @@ fn swap_line(text: &str, marker: &str, line: Option<&str>) -> Result<(String, Op
     Ok((format!("{before}{gap}{line}\n{after}"), None))
 }
 
-/// Writes lines into the user's Hyprland files, then asks Lua whether each
-/// file still loads and Hyprland whether it still likes its config. If not,
-/// every file goes back the way it was. An error that was there before is not
-/// held against the change, but it can keep the change from working.
+/// Writes lines into the user's Hyprland files, each file once, then asks Lua
+/// whether it still loads and Hyprland whether it still likes its config. If
+/// not, every file goes back the way it was. An error that was there before is
+/// not held against the change, but it can keep the change from working.
 fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
     let known = config_errors(sys).unwrap_or_default();
     let mut originals: Vec<(&Path, String)> = Vec::new();
-    let mut undo = Vec::new();
     // Says so when a file could not be put back. The user has to know.
     let put_back = |originals: &[(&Path, String)], why: String| {
         let stuck: Vec<String> = originals
@@ -174,25 +173,27 @@ fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
             format!("{why}. {}", stuck.join(". "))
         }
     };
+    let mut olds: Vec<Option<String>> = vec![None; edits.len()];
     for edit in edits {
         let path = edit.path.as_path();
+        // All lines of a file go in with the first of them.
+        if originals.iter().any(|(done, _)| *done == path) {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(path) else {
             return Err(put_back(&originals, format!("{} is missing. Is this an Omarchy desktop?", path.display())));
         };
-        let (next, old) = match swap_line(&text, &edit.marker, edit.line.as_deref()) {
-            Ok(swapped) => swapped,
-            Err(why) => return Err(put_back(&originals, format!("{}: {why}", path.display()))),
-        };
+        let mut next = text.clone();
+        for (edit, old) in edits.iter().zip(&mut olds).filter(|(edit, _)| edit.path == path) {
+            (next, *old) = match swap_line(&next, &edit.marker, edit.line.as_deref()) {
+                Ok(swapped) => swapped,
+                Err(why) => return Err(put_back(&originals, format!("{}: {why}", path.display()))),
+            };
+        }
         if let Err(why) = lua::replace(path, &text, &next, sys) {
             return Err(put_back(&originals, why));
         }
         originals.push((path, text));
-        undo.push(Undo::Line {
-            path: edit.path.clone(),
-            marker: edit.marker.clone(),
-            line: old,
-            under: None,
-        });
     }
     reload_hyprland(sys);
     let errors = match config_errors(sys) {
@@ -211,7 +212,13 @@ fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
             error.chars().take(200).collect::<String>()
         )
     });
-    Ok(Landed { undo, note })
+    let undo = edits.iter().zip(olds).map(|(edit, line)| Undo::Line {
+        path: edit.path.clone(),
+        marker: edit.marker.clone(),
+        line,
+        under: None,
+    });
+    Ok(Landed { undo: undo.collect(), note })
 }
 
 /// Sets `keys` in a JSON file to `value`, or removes the key for `None`.
@@ -439,17 +446,48 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
     carry_out(plan, false, Vec::new(), sys, paths)
 }
 
+/// The lines of the settings that `steps` starts with, one for each step, so
+/// they can be written together. Stops at the first step that has to see the
+/// ones before it carried out. One that sets the same thing again counts from
+/// the new value. The keyboard options share a line, and are left out too.
+fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Vec<LineEdit> {
+    let mut lines: Vec<LineEdit> = Vec::new();
+    for step in steps {
+        let Action::Set { key, to } = &step.action else { break };
+        let Some(setting) = settings::find(key).filter(|setting| matches!(setting.store, Store::Hypr { .. })) else {
+            break;
+        };
+        // An error here comes up again when the step is run by itself.
+        let Ok(Edit::Lines(edits)) = settings::plan(setting, to, sys, paths).map(|change| change.edit) else {
+            break;
+        };
+        if edits.len() != 1 || lines.iter().any(|line| line.marker == edits[0].marker) {
+            break;
+        }
+        lines.extend(edits);
+    }
+    lines
+}
+
 /// As `apply`. With `setup` it is for the key that setup binds to open the box,
 /// which `makase undo` steps over. `gone` is for a change that makes other lines
 /// needless: the caller takes those out after it, and undo puts them back.
 pub fn carry_out(plan: &Plan, setup: bool, gone: Vec<Undo>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
-    for (n, step) in plan.steps.iter().enumerate() {
-        match run_step(step, &format!("{}.{n}", plan.id), sys, paths) {
+    let mut n = 0;
+    while n < plan.steps.len() {
+        let lines = lines_in_a_row(&plan.steps[n..], sys, paths);
+        let landed = if lines.is_empty() {
+            run_step(&plan.steps[n], &format!("{}.{n}", plan.id), sys, paths)
+        } else {
+            edit_lines(&lines, sys)
+        };
+        match landed {
             Ok(landed) => {
                 undo.extend(landed.undo);
                 note = note.or(landed.note);
+                n += lines.len().max(1);
             }
             // A plan lands whole or not at all.
             Err(why) if n == 0 => return Err(why),
@@ -1103,6 +1141,123 @@ mod tests {
             }
             Ok(out)
         }
+    }
+
+    /// Answers like the machine underneath, except that Hyprland tells the
+    /// corner radius from the file, and does not take one of 9.
+    struct ReadsRounding<'a>(&'a FakeSystem, &'a Paths);
+
+    impl System for ReadsRounding<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let out = self.0.run(program, args)?;
+            let text = read(self.1.hypr_dir.join("looknfeel.lua"));
+            let radius = text.rsplit_once("rounding = ").map_or("0", |(_, rest)| rest.split(' ').next().unwrap());
+            let stdout = match args.join(" ").as_str() {
+                "getoption decoration:rounding -j" => format!("{{\"option\":\"decoration:rounding\",\"int\":{radius}}}"),
+                "configerrors" if radius == "9" => "looknfeel.lua:4: bad radius\n".into(),
+                _ => return Ok(out),
+            };
+            Ok(crate::system::Output { stdout, ..out })
+        }
+    }
+
+    fn times(sys: &FakeSystem, line: &str) -> usize {
+        sys.calls.borrow().iter().filter(|call| *call == line).count()
+    }
+
+    #[test]
+    fn one_refused_setting_of_several_takes_them_all_back_out() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = ReadsRounding(&fake, &paths);
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let old = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\nreturn {}\n";
+        std::fs::write(&look, old).unwrap();
+        std::fs::write(&input, "-- mine").unwrap();
+        fake.reply("omarchy bar position", "top\n");
+        let settings = [
+            set("general.border_size", "3"),
+            set("input.sensitivity", "0.5"),
+            set("decoration.rounding", "9"),
+            set("general.gaps_in", "4"),
+        ];
+        let plan = plan_45("p1", &settings, &fake, &paths);
+        let why = apply(&plan, &sys, &paths).err().unwrap();
+        assert!(why.contains("bad radius") && why.contains("taken back out"), "{why}");
+        assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
+        // Hyprland is told about the old files as well.
+        assert_eq!(times(&fake, "hyprctl reload"), 2);
+        assert!(journal::last_change(&paths).is_none());
+
+        // A step in front of them is undone, and one after them never runs.
+        let steps = [&[cmd("bar position bottom")], &settings[..], &[cmd("theme set nord")]].concat();
+        let why = apply(&plan_45("p2", &steps, &fake, &paths), &sys, &paths).err().unwrap();
+        assert!(why.contains("bad radius") && why.ends_with("The earlier steps were undone"), "{why}");
+        assert!(fake.ran("omarchy bar position top") && !fake.ran("omarchy theme set nord"));
+        assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
+
+        // The same when one of the files is not there.
+        std::fs::remove_file(&input).unwrap();
+        let why = apply(&plan, &sys, &paths).err().unwrap();
+        assert!(why.contains("input.lua is missing"), "{why}");
+        assert_eq!(read(look), old);
+        assert!(journal::last_change(&paths).is_none());
+    }
+
+    #[test]
+    fn settings_in_a_row_are_written_together_and_undone_to_the_byte() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let old = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\nreturn {}\n";
+        std::fs::write(&look, old).unwrap();
+        std::fs::write(&input, "-- mine\n").unwrap();
+        let settings = [
+            set("general.gaps_in", "4"),
+            set("input.sensitivity", "0.5"),
+            set("general.border_size", "reset"),
+            set("decoration.rounding", "8"),
+        ];
+        assert!(apply(&plan_45("q1", &settings, &sys, &paths), &sys, &paths).unwrap().undoable);
+        assert_eq!(
+            read(look.clone()),
+            "hl.config({ general = { gaps_in = 4 } }) -- makase:set:general.gaps_in\n\
+             hl.config({ decoration = { rounding = 8 } }) -- makase:set:decoration.rounding\nreturn {}\n"
+        );
+        assert!(read(input.clone()).ends_with("sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n"));
+        assert_eq!((times(&sys, "hyprctl reload"), times(&sys, "hyprctl configerrors")), (1, 2));
+        // Once before the one write of the file and once after it.
+        assert_eq!(times(&sys, &format!("luac -p -- {}", look.display())), 2);
+        let undone: Vec<String> = journal::last_change(&paths).unwrap().undo.iter().map(|step| format!("{step:?}")).collect();
+        let order = ["set:general.gaps_in", "set:input.sensitivity", "set:general.border_size", "set:decoration.rounding"];
+        assert!(undone.len() == 4 && undone.iter().zip(order).all(|(step, key)| step.contains(key)), "{undone:?}");
+        assert!(undone[2].contains("border_size = 1"), "{undone:?}");
+        undo(&sys, &paths).unwrap();
+        // A line that was taken out comes back in front of the `return`.
+        assert_eq!((read(look), read(input)), (old.into(), "-- mine\n".into()));
+    }
+
+    #[test]
+    fn a_setting_that_builds_on_the_one_before_it_waits_for_it() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = ReadsRounding(&fake, &paths);
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        std::fs::write(&look, "").unwrap();
+        std::fs::write(&input, "").unwrap();
+        fake.reply("hyprctl getoption decoration:rounding -j", "{\"option\":\"decoration:rounding\",\"int\":0}");
+        fake.reply("hyprctl getoption input:kb_options -j", "{\"option\":\"input:kb_options\",\"str\":\"\"}");
+        let twice = [set("decoration.rounding", "up 3"), set("general.gaps_in", "4"), set("decoration.rounding", "up 3")];
+        apply(&plan_45("r1", &twice, &fake, &paths), &sys, &paths).unwrap();
+        assert!(read(look.clone()).contains("rounding = 6 "), "{}", read(look));
+        assert_eq!(times(&fake, "hyprctl reload"), 2);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look), "");
+
+        // Two keyboard options are one line.
+        let keys = [set("keyboard.caps_lock", "escape"), set("keyboard.compose", "ralt")];
+        apply(&plan_45("r2", &keys, &fake, &paths), &sys, &paths).unwrap();
+        let text = read(input.clone());
+        assert!(text.lines().count() == 1 && text.contains("caps:escape") && text.contains("compose:ralt"), "{text}");
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(input), "");
     }
 
     #[test]
