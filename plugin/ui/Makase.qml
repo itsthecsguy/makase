@@ -27,6 +27,11 @@ Item {
   property bool changing: false
   // True when the box was closed during a change and the shell has not been told yet.
   property bool leaving: false
+  // False while the process that runs was started before the box was last
+  // opened. The words it was for are gone, so what it says is not shown.
+  property bool ours: false
+  // What `run` was asked for while such a process had not ended.
+  property var queued: null
   property string planId: ""
   property string headline: ""
   property string detail: ""
@@ -105,6 +110,7 @@ Item {
     root.hint = ""
     root.failed = false
     root.risky = false
+    root.queued = null
   }
 
   function forgetPreview() {
@@ -121,6 +127,7 @@ Item {
   function open(payloadJson) {
     root.leaving = false
     // An answer still on its way was for the box as it was before.
+    root.ours = false
     root.cancelWait()
     root.forgetPreview()
     root.reset()
@@ -263,10 +270,17 @@ Item {
   }
 
   function run(args, busyText, say) {
-    if (proc.running) return
     root.reset()
     root.phase = "busy"
+    if (proc.running) {
+      // Closing the box now still calls this one off, so it does not say
+      // "Applying" yet.
+      root.headline = strings.t("thinking")
+      root.queued = [args, busyText, say]
+      return
+    }
     root.headline = busyText
+    root.ours = true
     root.gotEvent = false
     root.needsModel = false
     root.modelReady = false
@@ -425,6 +439,11 @@ Item {
   // Runs after the process has let go, so the next one can start.
   function afterExit() {
     if (!root.opened) return
+    if (root.queued) {
+      root.run(root.queued[0], root.queued[1], root.queued[2])
+      return
+    }
+    if (!root.ours) return
     if (root.needsModel) {
       root.needsModel = false
       root.gotEvent = false
@@ -452,7 +471,7 @@ Item {
       root.say = ""
     }
     stdout: SplitParser {
-      onRead: function(line) { root.handle(line) }
+      onRead: function(line) { if (root.ours) root.handle(line) }
     }
     onExited: function(exitCode, exitStatus) {
       root.changing = false
