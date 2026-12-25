@@ -18,6 +18,10 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent.parent
 
 
+# The line of Makase.qml that every command goes through.
+RUNS = "proc.command = [root.binary].concat(args)"
+
+
 class CheckPlugin(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -49,6 +53,22 @@ class CheckPlugin(unittest.TestCase):
             ('command: [root.binary, "session"]', 'command: [root.binary, "session", root.pending]'),
             ("proc.command = [root.binary].concat(args)", "proc.command = [root.binary].concat(args, root.say)"),
             ('proc.command = [root.binary, "setup", "--model-only", "--json"]', 'proc.command = [root.binary, "setup", input.text]'),
+            (RUNS, 'proc.command = [root.binary].concat(args)\n      .concat([text])'),
+            (RUNS, 'proc.command = [root.binary].concat(root.livePreview ? [text] : args)'),
+            (RUNS, 'proc["command"] = [root.binary, "ask", text]'),
+            (RUNS, 'proc["command"] = ["makase", "ask", text]'),
+            (RUNS, RUNS + '\n    proc.command.push(root.pending)'),
+            (RUNS, RUNS + '\n    Quickshell.execDetached([root.binary, "ask", text])'),
+            (RUNS, RUNS + '\n    Quickshell.execDetached(["makase", "ask", text])'),
+            (RUNS, RUNS + '\n    proc.exec([root.binary, "ask", text])'),
+            (RUNS, RUNS + '\n    proc.exec({ "command": [root.binary, "ask", text] })'),
+            (RUNS, RUNS + '\n    proc.exec({ command: ["makase", "ask", text] })'),
+            (RUNS, RUNS + '\n    const line = [ root.binary, "ask", root.say ]'),
+            (RUNS, RUNS + '\n    const name = text.replace(/^file:\\/\\//, ""); root.run(["ask", text])'),
+            ('root.run(["ask"], strings', 'root.run (["ask", text], strings'),
+            ('root.run(["ask"], strings', 'const args = ["ask", text]; root.run(args, strings'),
+            ("  Process {\n    id: proc\n", '  Process {\n    command: {\n      return [root.binary, "ask", root.pending]\n    }\n  }\n\n  Process {\n    id: proc\n'),
+            ("  Process {\n    id: proc\n", '  Process {\n    command: {\n      return ["makase", "ask", root.pending]\n    }\n  }\n\n  Process {\n    id: proc\n'),
         ):
             with self.subTest(new):
                 self.assertIn("never into a command line", self.says(old=old, new=new))
@@ -61,6 +81,12 @@ class CheckPlugin(unittest.TestCase):
             ('root.run(["ask"], strings', "root.run(['ask'], strings"),
             ("// An argument list", "// The [text] of root.run(args) and an argument list"),
             ('proc.command = [root.binary, "setup"', 'proc.command = [root.binary, "setup", "--plain"'),
+            ('proc.command = [root.binary, "setup"', 'proc.command = [root.binary, "a [text", "\\"text\\"", "text"'),
+            (RUNS, 'proc.command = [root.binary].concat(root.livePreview ? ["--json"] : args)'),
+            (RUNS, "// The command: what to run\n    /* command = text */\n    " + RUNS),
+            (RUNS, RUNS + '\n    const shown = { command: strings.t("thinking") }'),
+            (RUNS, RUNS + '\n    if (proc.command === text) return'),
+            ('command: [root.binary, "session"]', 'command: [root.binary, "session"]\n    environment: ({ HOME: text })'),
         ):
             with self.subTest(new):
                 self.assertIn("is consistent", self.says(old=old, new=new))

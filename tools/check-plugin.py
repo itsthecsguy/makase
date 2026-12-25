@@ -144,23 +144,65 @@ for needed, why in [
         problems.append(f"Makase.qml: {why}")
 
 
-def expression(text, at):
-    """What is written from `at` up to a comma, a semicolon or a line end outside brackets."""
+# Comments, template strings, quoted strings and regular expressions, in the
+# order they have to be tried in.
+LITERAL = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+    r"""|(?:(?<=[(,=:])|(?<=[(,=:] )|(?<=return ))/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/""",
+    re.S,
+)
+
+
+def code_of(text):
+    """The text with comments and the insides of literals blanked, every character still in its place."""
+
+    def blank(found):
+        said = found.group(0)
+        # A template string can hold a request. "command" names a property in proc["command"].
+        if said[0] == "`" or said[1:-1] == "command":
+            return said
+        inside = re.sub(r"[^\n]", " ", said[1:-1])
+        return f"{said[0]}{inside}{said[-1]}" if said[0] in "\"'" else f" {inside} "
+
+    return LITERAL.sub(blank, text)
+
+
+def end_of(code, at):
+    """Where the expression at `at` ends: a comma, a semicolon or a line end outside brackets."""
     depth, start = 0, at
-    while at < len(text) and depth >= 0 and (depth or text[at] not in ",;\n"):
-        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(text[at], 0)
+    while at < len(code):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(code[at], 0)
+        goes_on = re.match(r"\s*[.?:+|&]", code[at:]) or re.search(r"[?:+|&]\s*$", code[start:at])
+        if depth < 0 or not depth and (code[at] in ",;" or code[at] == "\n" and not goes_on):
+            break
         at += 1
-    return text[start:at]
+    return at
 
 
-# Apart from quoted words, these are all a command line may be made of.
-MAY_RUN = {"root.binary", "concat", "args", "root.planId", "String", "row.open"}
+# Where a command line is written: what starts a process, the property that
+# holds one, and any list that begins with the binary.
+COMMAND_LINE = re.compile(
+    r"""(?<!function )\brun\s*\(|\bexecDetached\s*\(|\.exec\s*\((?=\s*[\[{])"""
+    r"""|\bcommand["']?\]?\s*(?:[:=](?!=)|\.(?:push|unshift|splice)\s*\()|(?=\[\s*root\.binary\b)"""
+)
+# Apart from quoted words, these are all it may be made of. A name that can
+# never hold a request may be added.
+MAY_RUN = {"root.binary", "concat", "root.planId", "String", "row.open", "strings.t", "return"}
 for file in sorted(plugin.glob("ui/*.qml")):
     text = file.read_text()
-    for start in re.finditer(r"root\.run\(\s*|\bcommand\s*[:=](?!=)\s*", text):
-        command = expression(text, start.end())
-        if "`" in command or set(re.findall(r"[A-Za-z_][\w.]*", re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", "", command))) - MAY_RUN:
-            problems.append(f"{file.name}: a request must go to standard input, never into a command line: {command.strip()}")
+    code = code_of(text)
+    # `run` passes on what it is given. Its callers are looked at one by one.
+    passes_on = re.search(r"\n  function run\(args\b.*?\n  \}\n", code, re.S)
+    refused = {}
+    for start in COMMAND_LINE.finditer(code):
+        end = end_of(code, start.end())
+        # Without quoted words, the names of an object's fields, and what a `?` asks about.
+        made_of = re.sub(r"""\"[^\"\n]*\"|'[^'\n]*'|(?<=[{,])\s*\w+\s*:|!?[\w.]+\s*\?(?![.?])""", " ", code[start.end() : end])
+        may = MAY_RUN | ({"args"} if passes_on and passes_on.start() < start.start() < passes_on.end() else set())
+        if "`" in made_of or set(re.findall(r"[A-Za-z_$][\w.$]*", made_of)) - may:
+            refused.setdefault(end, text[start.end() : end].strip())
+    for command in refused.values():
+        problems.append(f"{file.name}: a request must go to standard input, never into a command line. This holds more than MAY_RUN in tools/check-plugin.py lists: {command}")
 
 # The preview asks for a plan while the request is being typed. It may only
 # plan: apply and undo start from Enter, in `submit`, and nowhere else.
