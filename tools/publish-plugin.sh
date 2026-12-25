@@ -68,10 +68,10 @@ assemble() { # <x86_64 binary> <aarch64 binary> <dir>
 
 # The files `assemble` takes, as a commit has them. The checkout may hold work
 # that no release has, and the binaries were built without it.
-files_of() { # <commit> <version> <dir>
+files_of() { # <commit> <version> <dir> <what to call the commit>
   mkdir -p "$3"
   git archive "$1" plugin LICENSE NOTICE media/preview.png | tar -xf - -C "$3"
-  grep -q "\"version\": \"$2\"" "$3/plugin/manifest.json" || { echo "plugin/manifest.json is not at $2 there" >&2; exit 1; }
+  grep -q "\"version\": \"$2\"" "$3/plugin/manifest.json" || { echo "plugin/manifest.json is not at $2 in $4" >&2; exit 1; }
 }
 
 case "${1:-}" in
@@ -106,7 +106,7 @@ case "${1:-}" in
     trap 'rm -rf "$work"' EXIT
     # The tag on GitHub, which the release was built from.
     git fetch -q "https://github.com/$SOURCE_REPO" "refs/tags/v$version"
-    files_of FETCH_HEAD "$version" "$work/source"
+    files_of FETCH_HEAD "$version" "$work/source" "the tag v$version on GitHub"
     gh release download "v$version" -R "$SOURCE_REPO" -D "$work/release" -p 'makase-*-linux' -p 'makase-*-linux.sha256'
     (cd "$work/release" && shasum -a 256 -c makase-x86_64-linux.sha256 && shasum -a 256 -c makase-aarch64-linux.sha256)
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
@@ -143,7 +143,7 @@ case "${1:-}" in
     x86_64="$(realpath "${3:?x86_64 binary}")" aarch64="$(realpath "${4:?aarch64 binary}")"
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
-    files_of HEAD "$version" "$work/source"
+    files_of HEAD "$version" "$work/source" "the commit checked out here, $(git rev-parse --short HEAD). Changes that are not committed do not count"
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
     git -C "$work/repo" config user.name "$(git config user.name)"
     git -C "$work/repo" config user.email "$(git config user.email)"

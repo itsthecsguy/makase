@@ -143,6 +143,16 @@ class Publish(unittest.TestCase):
         self.publish("--preview", VERSION, *self.binaries())
         self.assertIn("not committed", self.published(f"candidate-{VERSION}"))
 
+    def test_a_wrong_version_is_said_with_the_commit_that_has_it(self):
+        self.at_version("9.9.0")
+        said = self.publish("--preview", "9.9.0", *self.binaries(), ok=False)
+        self.assertIn(f"is not at 9.9.0 in the commit checked out here, {self.git(self.source, 'rev-parse', '--short', 'HEAD')}", said)
+        self.assertIn("not committed", said)
+        self.git(self.hub / "makase", "tag", "v9.9.0", f"v{VERSION}")
+        for mode in ("--candidate", "--push"):
+            self.assertIn("is not at 9.9.0 in the tag v9.9.0 on GitHub", self.publish(mode, "9.9.0", ok=False))
+        self.assertEqual(self.subject("main"), "Makase 9.8.6")
+
     def test_a_candidate_like_its_preview_can_be_promoted(self):
         branch = f"candidate-{VERSION}"
         self.publish("--preview", VERSION, *self.binaries())

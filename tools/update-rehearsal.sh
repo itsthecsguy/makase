@@ -24,8 +24,8 @@ model_b="$(realpath "${3:?model b}")" model_c="$(realpath "${4:?model c}")"
 # one of them must never be left where a real build is expected.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/rehearsal"
 # The source is copied to a new directory on every run and the target
-# directory is not. cmake refuses a build directory made from another source
-# path, so llama.cpp is always built from this checkout's own copy.
+# directory is not. llama.cpp is always read from this checkout's own copy,
+# because another path to it would be built from the start on every run.
 export MAKASE_LLAMA_SRC="${MAKASE_LLAMA_SRC:-$PWD/vendor/llama.cpp}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -226,7 +226,7 @@ check "a name that is another word goes to the model" bash -c "! grep -q '^promp
 named "what is the tokyo night theme?"
 check "a question about one is answered, not planned" grep -q '"event":"question"' "$work/named.out"
 MAKASE_FAST=off named "tokyo night"
-check "and so does everything with MAKASE_FAST=off" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
+check "with MAKASE_FAST=off even a theme by its name goes to the model" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
 replies="$({ line 8 "tokyo night"; line 9 "turn on night light"; echo '{"op":"quit"}'; } | session)"
 check "a session answers it in its place" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^8 9 $'"
 check "without the model, and the next request with it" bash -c "test \"\$(grep -c '^prompt 0 tokens' '$work/session.err')\" = 1 && test \"\$(grep -c '^prompt ' '$work/session.err')\" = 2"
