@@ -1,9 +1,9 @@
 //! Writing to files that belong to the user.
 //!
-//! Their contents are never written in place. A disk that fills up halfway
-//! through would leave a config file cut short, and the desktop reads these
-//! files as they change. The new text goes into a file beside the old one,
-//! and takes its name only once every byte is on the disk.
+//! Their contents are not written in place where that can be helped. A disk
+//! that fills up halfway through would leave a config file cut short, and the
+//! desktop reads these files as they change. The new text goes into a file
+//! beside the old one, and takes its name only once every byte is on the disk.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};

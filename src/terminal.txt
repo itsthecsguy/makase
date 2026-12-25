@@ -67,7 +67,6 @@ ttyper
 tui-journal tjournal
 tuicr
 uwsgitop
-visidata vd
 vit
 vortix
 wavemon

@@ -272,7 +272,7 @@ impl Switch {
 
 /// What a flag of Omarchy says. The command prints nothing and answers with
 /// how it ends, so anything it does print is a complaint.
-fn flag(sys: &dyn System, args: &[&str]) -> Option<bool> {
+pub fn flag(sys: &dyn System, args: &[&str]) -> Option<bool> {
     let out = sys.run("omarchy", &words(args)).ok()?;
     let silent = out.stdout.trim().is_empty() && out.stderr.trim().is_empty();
     silent.then_some(out.ok)
