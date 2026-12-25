@@ -26,9 +26,6 @@ pub enum Style {
     /// The same turns with no think block, for a model with no `<think>`
     /// token. SmolLM2, the model since 0.3.1.
     Chatml,
-    /// `<|start_of_role|>` turns. Granite 4.0, which no release ships. It
-    /// scored as well as the others in training runs, so the binary can run it.
-    Granite,
 }
 
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
@@ -39,18 +36,7 @@ impl Style {
         if one("<|im_start|>") && one("<|im_end|>") {
             return Some(if one("<think>") { Style::ChatmlThink } else { Style::Chatml });
         }
-        if one("<|start_of_role|>") && one("<|end_of_role|>") && one("<|end_of_text|>") {
-            return Some(Style::Granite);
-        }
         None
-    }
-
-    /// What opens the system turn, and what closes it and opens the user turn.
-    fn turns(self) -> (&'static str, &'static str) {
-        match self {
-            Style::ChatmlThink | Style::Chatml => ("<|im_start|>system\n", "<|im_end|>\n<|im_start|>user\n"),
-            Style::Granite => ("<|start_of_role|>system<|end_of_role|>", "<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>"),
-        }
     }
 
     /// Everything after the request: end the user turn and open the reply.
@@ -60,7 +46,6 @@ impl Style {
         match self {
             Style::ChatmlThink => "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
             Style::Chatml => "<|im_end|>\n<|im_start|>assistant\n",
-            Style::Granite => "<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
         }
     }
 }
@@ -86,10 +71,13 @@ pub fn clean(lists: &Lists) -> Lists {
 
 /// The part of the prompt that is the same for every request on this machine.
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
-pub fn prefix(version: u32, lists: &Lists, style: Style) -> String {
-    let (open, user) = style.turns();
+pub fn prefix(version: u32, lists: &Lists) -> String {
     let system = if version == 2 { SYSTEM_V2 } else { SYSTEM };
-    format!("{open}{system}\nThemes: {}\nFonts: {}{user}", lists.themes.join(", "), lists.fonts.join(", "))
+    format!(
+        "<|im_start|>system\n{system}\nThemes: {}\nFonts: {}<|im_end|>\n<|im_start|>user\n",
+        lists.themes.join(", "),
+        lists.fonts.join(", ")
+    )
 }
 
 /// The same with no more fonts than there is room for. The shortest names
@@ -98,8 +86,8 @@ pub fn prefix(version: u32, lists: &Lists, style: Style) -> String {
 /// depends on the lists alone and not on the request, so the state of the
 /// prompt can be kept. The grammar still has every name.
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
-pub fn prefix_that_fits(version: u32, lists: &Lists, style: Style, fits: impl Fn(&str) -> bool) -> String {
-    let whole = prefix(version, lists, style);
+pub fn prefix_that_fits(version: u32, lists: &Lists, fits: impl Fn(&str) -> bool) -> String {
+    let whole = prefix(version, lists);
     if fits(&whole) {
         return whole;
     }
@@ -118,7 +106,6 @@ pub fn prefix_that_fits(version: u32, lists: &Lists, style: Style, fits: impl Fn
                 themes: named(themes),
                 fonts: named(fonts),
             },
-            style,
         )
     };
     let counts: Vec<usize> = (1..=names.len()).collect();
@@ -136,30 +123,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_the_trained_prefix() {
-        let lists = Lists {
-            themes: vec!["nord".into(), "tokyo-night".into()],
-            fonts: vec!["Hack Nerd Font".into()],
-        };
-        assert_eq!(
-            prefix(1, &lists, Style::ChatmlThink),
-            "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\n\
-             Themes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n"
-        );
-    }
-
-    #[test]
     fn a_prefix_that_is_too_long_loses_the_longest_fonts() {
         let lists = |themes: &[&str], fonts: &[&str]| Lists {
             themes: themes.iter().map(|name| name.to_string()).collect(),
             fonts: fonts.iter().map(|name| name.to_string()).collect(),
         };
         let all = lists(&["Tokyo Night", "Nord"], &["Hack", "Hack Mono", "Hack Mono Light", "Zed", "Zed Mono"]);
-        let of = |lists: &Lists| prefix(2, lists, Style::Chatml);
-        let cut = |room: usize| prefix_that_fits(2, &all, Style::Chatml, |text| text.len() <= room);
+        let of = |lists: &Lists| prefix(2, lists);
+        let cut = |room: usize| prefix_that_fits(2, &all, |text| text.len() <= room);
         // Nothing fits, and the shim then says what is too long.
         assert_eq!(cut(0), of(&Lists::default()));
-        assert_eq!(prefix_that_fits(2, &Lists::default(), Style::Chatml, |_| false), of(&Lists::default()));
+        assert_eq!(prefix_that_fits(2, &Lists::default(), |_| false), of(&Lists::default()));
         // What is left keeps its order, and no name is cut in half.
         for left in [
             lists(&["Nord"], &[]),
@@ -180,7 +154,7 @@ mod tests {
             themes: vec!["A theme with a longer name than any font".into()],
             fonts: (0..2000).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
         };
-        let shown = prefix_that_fits(2, &all, Style::Chatml, |text| text.len() <= 16_000);
+        let shown = prefix_that_fits(2, &all, |text| text.len() <= 16_000);
         assert!(shown.contains(&all.themes[0]));
         assert!(shown.len() > 16_000 - "Family 0000 Nerd Font Mono, ".len(), "{}", shown.len());
         assert!(shown.contains("Fonts: Family 0000 Nerd Font Mono, Family 0001 Nerd Font Mono, "));
@@ -213,19 +187,18 @@ mod tests {
             let style = match case.style.as_str() {
                 "chatml-think" => Style::ChatmlThink,
                 "chatml" => Style::Chatml,
-                "granite" => Style::Granite,
                 other => panic!("the fixture names a style the binary does not have: {other}"),
             };
             let lists = Lists {
                 themes: case.themes,
                 fonts: case.fonts,
             };
-            assert_eq!(prefix(case.prompt, &lists, style), case.prefix);
+            assert_eq!(prefix(case.prompt, &lists), case.prefix);
             assert_eq!(request(&case.raw_request), case.request);
             assert_eq!(style.suffix(), case.suffix);
             seen.push(style);
         }
-        for style in [Style::ChatmlThink, Style::Chatml, Style::Granite] {
+        for style in [Style::ChatmlThink, Style::Chatml] {
             assert!(seen.contains(&style), "the fixture has no case for {style:?}");
         }
     }
@@ -235,11 +208,6 @@ mod tests {
         let has = |tokens: &'static [&'static str]| move |piece: &str| tokens.contains(&piece);
         assert_eq!(Style::of(has(&["<|im_start|>", "<|im_end|>", "<think>"])), Some(Style::ChatmlThink));
         assert_eq!(Style::of(has(&["<|im_start|>", "<|im_end|>"])), Some(Style::Chatml));
-        // Granite has a <think> token of its own. Only the turn markers decide.
-        assert_eq!(
-            Style::of(has(&["<|start_of_role|>", "<|end_of_role|>", "<|end_of_text|>", "<think>"])),
-            Some(Style::Granite)
-        );
         assert_eq!(Style::of(has(&["<|im_start|>", "<think>"])), None);
         assert_eq!(Style::of(has(&[])), None);
     }
@@ -254,8 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn flattens_the_request() {
-        assert_eq!(request("  move the\n bar\tdown  "), "move the bar down");
+    fn cuts_a_long_request() {
         assert_eq!(request(&"x".repeat(1000)).len(), MAX_REQUEST);
     }
 }

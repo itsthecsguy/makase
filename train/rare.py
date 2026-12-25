@@ -26,7 +26,6 @@ rows = [json.loads(l) for l in open(D + "data/train.jsonl")]
 rng.shuffle(rows)
 out, kinds = [], {}
 for row in rows:
-    if len(out) >= 12000: break
     a = row["answer"]
     if "\n" in a: continue
     try: ans = json.loads(a)

@@ -758,9 +758,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             save(m, state_path, head, at);
         }
     }
-    if (m->pinned_head != head) {
-        m->pinned_head = head;
-    }
+    m->pinned_head = head;
     if (!m->trims && m->pinned_state.empty()) {
         m->pinned_state.resize(llama_state_get_size(m->ctx));
         m->pinned_state.resize(llama_state_get_data(m->ctx, m->pinned_state.data(), m->pinned_state.size()));
@@ -777,9 +775,6 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             timing->steps = 0;
             timing->kept_tokens = 0;
             timing->sureness = 1.0;
-        }
-        if (out_cap > 0) {
-            out[0] = '\0';
         }
         return 0;
     }
@@ -899,9 +894,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     }
     m->held = tail;
     const int64_t t_end = llama_time_us();
-    if (rules != nullptr) {
-        llama_sampler_free(rules);
-    }
+    llama_sampler_free(rules);
     if (m->stale) {
         return -2;
     }

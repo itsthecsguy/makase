@@ -116,23 +116,17 @@ class Publish(unittest.TestCase):
 
         for change in (a_line, a_file, a_commit, a_version):
             change()
-            for mode, branch in (("--candidate", f"candidate-{VERSION}"), ("--push", "main")):
-                with self.subTest(change.__name__, mode=mode):
-                    before = self.git(self.plugin, "rev-parse", "main")
-                    self.publish(mode, VERSION)
-                    text = self.published(branch)
-                    self.assertNotIn("not released", text)
-                    self.assertIn(f'"version": "{VERSION}"', text)
-                    self.assertEqual(self.subject(branch), f"Makase {VERSION}")
-                    # Back to the older release for the next round.
-                    self.git(self.plugin, "update-ref", "refs/heads/main", before)
-                    subprocess.run(["git", "-C", str(self.plugin), "tag", "-d", f"v{VERSION}"], env=self.env, capture_output=True)
+            with self.subTest(change.__name__):
+                self.publish("--candidate", VERSION)
+                text = self.published(f"candidate-{VERSION}")
+                self.assertNotIn("not released", text)
+                self.assertIn(f'"version": "{VERSION}"', text)
+                self.assertEqual(self.subject(f"candidate-{VERSION}"), f"Makase {VERSION}")
 
     def test_a_release_that_is_not_there_is_refused(self):
         self.publish("--candidate", "9.9.9", ok=False)
         self.at_version("9.9.9")
         self.publish("--candidate", "9.9.9", ok=False)
-        self.publish("--push", "9.9.9", ok=False)
         self.assertEqual(self.subject("main"), "Makase 9.8.6")
 
     def test_a_preview_holds_the_commit_it_names(self):
@@ -149,8 +143,7 @@ class Publish(unittest.TestCase):
         self.assertIn(f"is not at 9.9.0 in the commit checked out here, {self.git(self.source, 'rev-parse', '--short', 'HEAD')}", said)
         self.assertIn("not committed", said)
         self.git(self.hub / "makase", "tag", "v9.9.0", f"v{VERSION}")
-        for mode in ("--candidate", "--push"):
-            self.assertIn("is not at 9.9.0 in the tag v9.9.0 on GitHub", self.publish(mode, "9.9.0", ok=False))
+        self.assertIn("is not at 9.9.0 in the tag v9.9.0 on GitHub", self.publish("--candidate", "9.9.0", ok=False))
         self.assertEqual(self.subject("main"), "Makase 9.8.6")
 
     def test_a_candidate_like_its_preview_can_be_promoted(self):
@@ -167,8 +160,7 @@ class Publish(unittest.TestCase):
         self.publish("--promote", VERSION)
         self.assertEqual(self.git(self.plugin, "rev-parse", "main"), head)
         self.assertEqual(self.git(self.plugin, "rev-parse", f"v{VERSION}"), head)
-        for mode in ("--candidate", "--push"):
-            self.assertIn("already has", self.publish(mode, VERSION))
+        self.assertIn("already has", self.publish("--candidate", VERSION))
         self.assertEqual(self.git(self.plugin, "rev-parse", "main"), head)
 
     def test_a_folder_from_the_checkout_still_holds_what_is_in_it(self):

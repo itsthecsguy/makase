@@ -36,8 +36,6 @@ def midi(name):
     acc = 0
     if rest[0] == 'b':
         acc, rest = -1, rest[1:]
-    elif rest[0] == '#':
-        acc, rest = 1, rest[1:]
     return 12 * (int(rest) + 1) + NOTE_INDEX[letter] + acc
 
 
@@ -124,8 +122,6 @@ def bend_curve(kind, t):
     if kind is None:
         return 0.0
     name, amount = kind
-    if name == 'ato':      # pluck, then press the string up
-        return amount * smooth((t - 0.20) / 0.30)
     if name == 'ret':      # press up, hold, let it back down
         return amount * (smooth((t - 0.24) / 0.30) - smooth((t - 0.95) / 0.45))
     if name == 'han':      # pluck a pressed string, then release it
@@ -326,8 +322,6 @@ def room_response(rng, length=2.8):
             hi = centers[i + 1] if i < len(bands) - 1 else centers[-1] + 1.0
             up = smooth((logf - lo) / (centers[i] - lo))
             down = 1.0 - smooth((logf - centers[i]) / (hi - centers[i]))
-            if i == 0:
-                up = smooth((logf - lo) / (centers[i] - lo))
             mask = np.sqrt(np.clip(up * down, 0.0, 1.0))
             band = np.fft.irfft(spec * mask, n)
             acc += band * np.exp(-6.91 * t / rt)
@@ -367,8 +361,6 @@ def integrated_lufs(x):
     power = ((sq[starts + block] - sq[starts]) / block).sum(axis=1)
     loud = -0.691 + 10.0 * np.log10(np.maximum(power, 1e-12))
     keep = power[loud > -70.0]
-    if len(keep) == 0:
-        return -70.0
     rel = -0.691 + 10.0 * np.log10(keep.mean()) - 10.0
     keep = power[(loud > -70.0) & (loud > rel)]
     return -0.691 + 10.0 * np.log10(keep.mean())
@@ -497,10 +489,6 @@ def build_score():
 
 def place(bus, start, mono, pan, gain=1.0):
     i = int(round(start * SR))
-    if i >= N:
-        return
-    if i < 0:
-        mono, i = mono[-i:], 0
     m = min(len(mono), N - i)
     angle = (np.clip(pan, -1.0, 1.0) + 1.0) * np.pi / 4.0
     bus[i:i + m, 0] += mono[:m] * gain * np.cos(angle)
@@ -587,20 +575,17 @@ def render():
     return mix, {name: finish(s) for name, s in stems.items()}, stats
 
 
-def write_wav(path, x, bits=24):
+def write_wav(path, x):
     rng = np.random.default_rng(1)
-    full = 2 ** (bits - 1)
+    full = 2 ** 23
     dither = (rng.random(x.shape) - rng.random(x.shape)) / full   # triangular, one step wide
     q = np.clip(np.round((x + dither) * full), -full, full - 1).astype(np.int32)
     with wave.open(path, 'wb') as w:
         w.setnchannels(x.shape[1])
-        w.setsampwidth(bits // 8)
+        w.setsampwidth(3)
         w.setframerate(SR)
-        if bits == 16:
-            w.writeframes(q.astype('<i2').tobytes())
-        else:
-            raw = q.astype('<i4').view(np.uint8).reshape(-1, 4)[:, :3]
-            w.writeframes(raw.tobytes())
+        raw = q.astype('<i4').view(np.uint8).reshape(-1, 4)[:, :3]
+        w.writeframes(raw.tobytes())
 
 
 def main(argv):

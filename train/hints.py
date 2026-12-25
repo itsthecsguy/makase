@@ -47,7 +47,7 @@ def url(token):
 
 def hints(request):
     """Returns (ids, urls) for a request, in the order the binary lists them."""
-    words, ids, urls = [], [], []
+    words, ids, urls = _words(request), [], []
 
     def push(items, item):
         if item not in items:
@@ -59,10 +59,6 @@ def hints(request):
         if found:
             push(urls, found)
             push(urls, lower(found))
-        word = lower(token)
-        if word.endswith("'s"):
-            word = word[:-2]
-        words.append(word)
     for i, word in enumerate(words):
         if ID.fullmatch(word):
             push(ids, word)

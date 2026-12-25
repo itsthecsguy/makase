@@ -467,15 +467,17 @@ def items(seed=7):
                 f'The delay may be given in minutes or hours. Every request must contain the exact words "{task}".', rounds=1,
                 number=minutes, reminder=[minutes, task], must=[task])
 
-    targets = (
-        [("omarchy", say, value, label, "") for say, value, label in LAUNCHERS] * 5
-        + [("menu", say, value, label, "") for say, value, label in MENUS] * 3
-        + [("panel", say, value, label, "") for say, value, label in PANELS] * 3
-        + [("launch", f"the {name} app", cmd, name, "") for name, cmd in APPS] * 2
-        + [("tui", f"{name}, a terminal program", cmd, name, "") for name, cmd in TUIS] * 2
-        + [("webapp", f"the {name} website as a web app", url, name, "") for name, url in SITES] * 2
-        + [("webapp", f"the web address {url} as a web app", url, name, url) for name, url in PLAIN_URLS] * 2
-    )
+    # How many shortcuts each target gets, and the targets.
+    groups = [
+        (5, [("omarchy", say, value, label) for say, value, label in LAUNCHERS]),
+        (3, [("menu", say, value, label) for say, value, label in MENUS]),
+        (3, [("panel", say, value, label) for say, value, label in PANELS]),
+        (2, [("launch", f"the {name} app", cmd, name) for name, cmd in APPS]),
+        (2, [("tui", f"{name}, a terminal program", cmd, name) for name, cmd in TUIS]),
+        (2, [("webapp", f"the {name} website as a web app", url, name) for name, url in SITES]),
+    ]
+    targets = [(*target, "") for times, group in groups for target in group * times]
+    targets += [("webapp", f"the web address {url} as a web app", url, name, url) for name, url in PLAIN_URLS] * 2
     for i, (kind, say, value, label, must) in enumerate(targets):
         mods = weighted(rng, MOD_SETS)
         key, spoken = rng.choice(KEYS)
@@ -489,14 +491,7 @@ def items(seed=7):
     # and digits, which the first batch has few of.
     rng2 = random.Random(seed + 1)
     special_keys = NAMED_KEYS * 3 + [(f"F{n}", f"F{n}") for n in range(1, 13)] + [(c, c) for c in "0123456789"]
-    one_of_each = (
-        [("omarchy", say, value, label) for say, value, label in LAUNCHERS]
-        + [("menu", say, value, label) for say, value, label in MENUS]
-        + [("panel", say, value, label) for say, value, label in PANELS]
-        + [("launch", f"the {name} app", cmd, name) for name, cmd in APPS]
-        + [("tui", f"{name}, a terminal program", cmd, name) for name, cmd in TUIS]
-        + [("webapp", f"the {name} website as a web app", url, name) for name, url in SITES]
-    )
+    one_of_each = [target for _, group in groups for target in group]
     for i in range(260):
         kind, say, value, label = rng2.choice(one_of_each)
         mods = weighted(rng2, MOD_SETS)
@@ -629,12 +624,12 @@ def lineup(item, pool, rng):
     return [o[0] for o in options], [o[1] for o in options]
 
 
-# What a request must contain to count as naming a key.
+# What a request must contain to count as naming a key. plain.py writes the first of each.
 KEY_WORDS = {
     "RETURN": ["enter", "return"], "SPACE": ["space", "spacebar"], "TAB": ["tab"], "ESCAPE": ["esc", "escape"],
     "BACKSPACE": ["backspace"], "DELETE": ["delete", "del"], "HOME": ["home"], "END": ["end"], "COMMA": ["comma", ","],
     "PERIOD": ["period", "dot", "."], "SLASH": ["slash", "/"], "SEMICOLON": ["semicolon", ";"],
-    "MINUS": ["minus", "dash", "hyphen", "-"], "EQUAL": ["equal", "equals", "="], "LEFT": ["left"], "RIGHT": ["right"],
+    "MINUS": ["minus", "dash", "hyphen", "-"], "EQUAL": ["equals", "equal", "="], "LEFT": ["left"], "RIGHT": ["right"],
     "UP": ["up"], "DOWN": ["down"], "PAGEUP": ["pageup", "pgup", "page up", "page-up"], "PAGEDOWN": ["pagedown", "pgdn", "pgdown", "page down", "page-down"],
     "INSERT": ["insert", "ins"], "MENU": ["menu"], "PRINT": ["print", "prtsc", "prtscn", "printscreen"],
 }
@@ -674,23 +669,14 @@ def _spots(lower, key):
                 yield found.start()
 
 
-def names_keys(request, mods, key):
-    """True if the request spells out every modifier and the key."""
+def names_keys(request, mods, key, exact=True):
+    """True if the request spells out the key and every modifier, and with `exact` no other modifier."""
     lower = request.lower()
     tokens = set(re.findall(r"[a-z0-9]+", lower))
     for mod, spellings in MOD_SPELLINGS.items():
-        if (mod in mods) != bool(tokens & set(spellings)):
+        said = bool(tokens & set(spellings))
+        if said != (mod in mods) and (exact or not said):
             return False
-    return any(True for _ in _spots(lower, key))
-
-
-def names_chord(request, chord):
-    """True if the request spells out the key and every modifier of `chord`. Other keys may be named too."""
-    lower = request.lower()
-    tokens = set(re.findall(r"[a-z0-9]+", lower))
-    *mods, key = chord.split(" + ")
-    if not all(tokens & set(MOD_SPELLINGS[mod]) for mod in mods):
-        return False
     return any(True for _ in _spots(lower, key))
 
 
@@ -700,7 +686,9 @@ def keys_named(request, item):
         return names_keys(request, item["keys"][0], item["keys"][1])
     if "chords" in item:
         source, target = item["chords"]
-        if not names_chord(request, source):
+        *mods, key = source.split(" + ")
+        # The keys of `target` may be named too.
+        if not names_keys(request, mods, key, exact=False):
             return False
         # "remap X to Y" makes X press Y. A request that names Y's key first has them the other way round.
         at = [_key_at(request.lower(), chord.split(" + ")[-1]) for chord in (source, target)]
