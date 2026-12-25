@@ -629,7 +629,7 @@ mod tests {
             fonts: vec!["Hack Nerd Font".into()],
         };
         let (stopped, finished) = (Model::open(Some(&paths)).unwrap(), Model::open(None).unwrap());
-        let grammar = crate::grammar_for(stopped.wire_version(), &lists);
+        let grammar = crate::grammar::StaticGrammar::of(stopped.wire_version(), &lists);
         let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text);
 
         // The fixed part is read and saved, whatever waits.
@@ -676,7 +676,7 @@ mod tests {
             ),
         };
         let typed = Model::open(None).unwrap();
-        let grammar = crate::grammar_for(typed.wire_version(), &lists);
+        let grammar = crate::grammar::StaticGrammar::of(typed.wire_version(), &lists);
         let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text).unwrap();
         let mut wrong = Vec::new();
         for text in [
