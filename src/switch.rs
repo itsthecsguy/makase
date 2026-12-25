@@ -192,7 +192,7 @@ impl Switch {
     /// Which way the request wants it. `None` when it asks for the other way
     /// than it is now, or does not say.
     pub fn wanted(self, text: &str) -> Option<bool> {
-        let said: Vec<Vec<String>> = self.orders(text).into_iter().map(|(words, _)| words).collect();
+        let said: Vec<Vec<String>> = parts(text).iter().map(|part| plain(part)).collect();
         // The "on" of "turn it off and on" is about what was named before it.
         let bare = |part: &[String]| part.iter().all(|word| ["on", "off", "back", "again", "then", "turn", "it"].contains(&word.as_str()));
         let mut naming = false;
@@ -210,7 +210,7 @@ impl Switch {
         if about.is_empty() && said.len() == 1 && !self.mutes() {
             about.extend(&said);
         }
-        let mut ways = about.into_iter().filter_map(|part| self.way(part));
+        let mut ways = about.into_iter().filter_map(|part| self.way(without_when(part)));
         let first = ways.next()?;
         // "off, then on again" says both.
         ways.all(|way| way == first).then_some(first)
@@ -218,17 +218,6 @@ impl Switch {
 
     fn mutes(self) -> bool {
         matches!(self, Microphone | Speakers)
-    }
-
-    /// See `what_to_do`.
-    fn orders(self, text: &str) -> Vec<(Vec<String>, bool)> {
-        let says = |words: &[String]| (self.mutes() || names(words, self.named())) && self.way(words).is_some();
-        parts(text).iter().map(|part| what_to_do(plain(part), &says)).collect()
-    }
-
-    /// Whether `wanted` may have the way wrong, for a "not" it cannot place.
-    pub fn is_unclear(self, text: &str) -> bool {
-        self.orders(text).iter().any(|(words, clear)| !clear && names(words, self.named()))
     }
 
     fn way(self, part: &[String]) -> Option<bool> {
@@ -313,48 +302,83 @@ pub fn plain(part: &str) -> Vec<String> {
 
 /// Verbs an order starts with.
 const ORDER: &[&str] = &[
-    "turn", "switch", "hide", "hiding", "show", "keep", "enable", "disable", "mute", "unmute", "silence", "pause", "block", "remove",
+    "turn", "switch", "hide", "show", "keep", "enable", "disable", "mute", "unmute", "silence", "pause", "block", "remove",
 ];
 
-/// Whether words of a request are about the thing with these names. "Hide it
-/// when I'm not using the bar" is, before the bar is named.
-pub fn names(words: &[String], named: &[&str]) -> bool {
-    has(words, named) || has(words, &["it"]) && has(words, ORDER)
+/// Words that make the opposite of what stands around them.
+const NEGATES: &[&str] = &["stop", "never", "don't", "dont", "not", "no", "without"];
+
+/// A part of a request without the words that say when or why, so that a
+/// "not" in those does not turn the order around. "When not in use hide the
+/// bar" asks to hide it. All words stay unless it is certain which ones those
+/// are, because dropping the wrong "not" does the opposite of the request.
+pub fn without_when(part: &[String]) -> &[String] {
+    const WHEN: &[&str] = &["when", "whenever", "while", "if", "unless", "until", "because", "since", "so"];
+    const BEFORE: &[&str] = &["from", "now", "on", "only", "please"];
+    let is = |at: usize, list: &[&str]| part.get(at).is_some_and(|word| list.contains(&word.as_str()));
+    let mut whens = (0..part.len()).filter(|at| is(*at, WHEN));
+    let (Some(when), None) = (whens.next(), whens.next()) else { return part };
+    let (head, tail) = (&part[..when], &part[when + 1..]);
+    let order = tail.iter().position(|word| ORDER.contains(&word.as_str()));
+    if let Some((reason, order)) = order.map(|at| tail.split_at(at)).filter(|(_, order)| is_plain(order)) {
+        // "I don't need the bar so hide it", and not "so you don't hide it".
+        let so = is(when, &["so"]) && reason.iter().all(|word| word == "please");
+        // In "if you don't always hide it" the "not" is about the hiding.
+        let aside = |reason: &[String]| match reason.iter().position(|word| ["don't", "dont", "never"].contains(&word.as_str())) {
+            Some(at) => reason.get(at + 1).is_some_and(|next| ["mind", "need", "use", "have"].contains(&next.as_str())),
+            None => !has(reason, &["do"]) && reason.last().is_some_and(|last| !["not", "no"].contains(&last.as_str())),
+        };
+        if so || !is(when, &["so"]) && head.iter().all(|word| BEFORE.contains(&word.as_str())) && is_reason(reason) && aside(reason) && !has(reason, &["to"]) {
+            return order;
+        }
+    }
+    // "Make it so I don't see the bar" has its order behind "so".
+    if asks(head) && is_plain(head) && is_reason(tail) && !(is(when, &["so"]) && is(when - 1, &["it"])) {
+        return head;
+    }
+    part
 }
 
-/// The words of a part of a request that say what to do, without the ones
-/// that say when or why, and whether it is clear what a "not" in it is about.
-/// "When not in use hide the bar" asks to hide it, and "when I'm working I
-/// don't want to hide the bar" does not. Where that is not clear, all of the
-/// part stays. `says` is whether words name the thing and which way it goes.
-pub fn what_to_do(mut part: Vec<String>, says: &dyn Fn(&[String]) -> bool) -> (Vec<String>, bool) {
-    const WHEN: &[&str] = &["when", "whenever", "while", "if", "unless", "until", "because", "since", "so", "that"];
-    // What stands between "when" and its own "not", and between a "not" and
-    // the verb it is about.
-    const WHO: &[&str] = &["i", "i'm", "im", "you", "it", "it's", "there", "is", "are", "do", "the", "dock", "bar"];
-    const WANTS: &[&str] = &["ever", "want", "to", "you"];
-    let when = |word: &String| WHEN.contains(&word.as_str());
-    let Some(first) = part.iter().position(when) else { return (part, true) };
-    let mut clear = true;
-    if !says(&part[..first]) {
-        let is = |at: usize, list: &[&str]| has(&part[at..=at], list);
-        // The "not" of "do not disturb" is a name.
-        let not = |at: &usize| is(*at, NOT) && !part.get(at + 1).is_some_and(|next| next.starts_with("disturb"));
-        let order = (first + 1..part.len()).rev().find(|at| is(*at, ORDER) && says(&part[*at..]));
-        let start = order.and_then(|order| {
-            let own = (first + 1..order).rev().find(|at| !is(*at, WANTS)).filter(not);
-            // "If it is don't let it hide" has an order behind "is".
-            let about_when = |at: usize| at > first && (is(at, &["not", "no"]) || is(at - 1, &["i", "you"])) && (first + 1..at).all(|at| is(at, WHO));
-            own.or_else(|| (0..order).filter(not).all(about_when).then_some(order))
-        });
-        // "I don't like it when the bar hides" has no order behind it.
-        let open = if order.is_some() { 0 } else { first };
-        clear = start.is_some() || !(open..part.len()).any(|at| not(&at));
-        part.drain(..start.unwrap_or(0));
+/// Whether words are an order to do something. "You hide the bar" and "the
+/// bar hides" tell what happens, often because it should not.
+fn asks(words: &[String]) -> bool {
+    const STARTS: &[&str] = &["auto", "autohide", "auto-hide", "automatically", "always", "make", "set", "have", "let", "get", "bring"];
+    const POLITE: &[&str] = &["from", "now", "on", "please", "just", "can", "could", "would", "don't", "dont", "never"];
+    let can_you = words.windows(2).any(|pair| pair[1] == "you" && has(&pair[..1], &["can", "could", "would"]));
+    let said: Vec<&String> = words.iter().skip_while(|word| POLITE.contains(&word.as_str()) || can_you && *word == "you").collect();
+    let starts = |list: &[&str]| said.first().is_some_and(|word| list.contains(&word.as_str()));
+    starts(ORDER) || starts(STARTS) || starts(&["i"]) && has(words, &["want"]) || has(words, &["should"])
+}
+
+/// Whether an order can be read without the rest of the request. "Turn off
+/// auto hide" and "keep the bar from hiding" cannot. They ask to show it.
+fn is_plain(order: &[String]) -> bool {
+    const TURNS: &[&str] = &["hiding", "hides", "quit", "avoid", "prevent", "nobody", "nothing", "none", "cannot", "less", "why"];
+    let hides = order.iter().any(|word| word.contains("hid"));
+    has(order, NEGATES) || !(has(order, TURNS) || order.iter().any(|word| word.ends_with("n't")) || hides && has(order, &["off", "disable", "disabled", "remove", "rid"]))
+}
+
+/// Whether words after "when" only say when. A "not" in them is right behind
+/// "when", "it's" or "I", and it is the only one.
+fn is_reason(words: &[String]) -> bool {
+    const IS: &[&str] = &["is", "are", "am", "i'm", "im", "it's", "its", "there's", "they're", "we're"];
+    let own = |word: &String| ORDER.contains(&word.as_str()) || word.contains("hid");
+    // Someone does something, or another sentence starts.
+    let other = |word: &String| ["i", "i'm", "you", "but", "that", "why", "rid", "cancel", "undo"].contains(&word.as_str());
+    if words.is_empty() || words.iter().any(own) || words[1..].iter().any(other) {
+        return false;
     }
-    let end = (1..part.len()).find(|at| when(&part[*at]) && says(&part[..*at]));
-    part.truncate(end.unwrap_or(part.len()));
-    (part, clear)
+    let mut nots = (0..words.len()).filter(|at| NEGATES.contains(&words[*at].as_str()) || words[*at].ends_with("n't"));
+    let Some(not) = nots.next() else { return true };
+    let before = &words[..not];
+    let placed = match before {
+        [] => has(&words[..1], &["not", "no"]),
+        [.., last] if IS.contains(&last.as_str()) => has(&words[not..=not], &["not", "no", "without"]) && !has(&before[..not - 1], IS),
+        [_] => has(before, &["i", "you", "we", "they", "it"]) && has(&words[not..=not], &["don't", "dont", "never"]),
+        [_, does] => ["do", "does"].contains(&does.as_str()),
+        _ => false,
+    };
+    placed && nots.next().is_none()
 }
 
 pub fn has(part: &[String], list: &[&str]) -> bool {
@@ -371,7 +395,7 @@ pub const NOT: &[&str] = &["stop", "never", "don't", "dont", "not", "no", "witho
 /// Whether a part of a request says on or off.
 pub fn direction(part: &[String]) -> Option<bool> {
     let any = |starts: &[&str]| part.iter().any(|word| starts.iter().any(|start| word.starts_with(start)));
-    let negated = has(part, &["stop", "never", "don't", "dont", "not", "no", "without"]);
+    let negated = has(part, NEGATES);
     let on = any(&["show", "enabl", "activat", "bring", "restor", "reveal", "display"]);
     let off = any(&["hid", "disabl", "deactivat", "remov", "delet", "kill"]) || has(part, &["rid", "lose", "close"]);
     let way = match (on, off) {
@@ -429,6 +453,8 @@ mod tests {
                     "at night when it's dark turn on the night light",
                     "turn on the night light because it's not light outside",
                     "stop it if the night light turns off",
+                    "i'm at home so you don't need to turn off the night light",
+                    "the night light turns off when i open a window please stop that",
                 ][..],
                 &[
                     "turn off the night light",
@@ -439,6 +465,7 @@ mod tests {
                     "make the screen less yellow",
                     "could you see if you can turn off the night light",
                     "i don't want it when the night light turns on",
+                    "turn off the night light when it's not dark",
                 ][..],
                 &["night light", "toggle the night light", "turn the night light off and on"][..],
             ),
@@ -492,6 +519,7 @@ mod tests {
                     "turn off dnd so people can disturb me",
                     "people can disturb me",
                     "turn off do not disturb because i'm not busy",
+                    "make it so you don't automatically turn off notifications",
                 ],
                 &[
                     "do not disturb",
@@ -526,11 +554,15 @@ mod tests {
                     "don't hide the bar when i'm in a game",
                     "when i'm in a game don't hide the bar",
                     "when i'm working don't ever hide the bar",
-                    "when i show a video don't ever hide the bar",
                     "if possible stop hiding the bar",
                     "show the bar unless it's not needed",
                     // This is what is wrong, and no order to hide it.
                     "i don't like it when the bar hides",
+                    "the bar hides when i open a window please stop that",
+                    "make it so you don't automatically hide the bar",
+                    "it'd be great if you don't go hiding the bar",
+                    "turn off auto hide for the bar when it's not in use",
+                    "when it's not in use get rid of auto hide for the bar",
                 ],
                 &[
                     "hide the bar",
@@ -546,11 +578,11 @@ mod tests {
                     // The order can come behind that.
                     "when not in use hide the bar",
                     "from now on when i open a window hide the bar",
-                    "when i show a video hide the bar",
                     "hide it when i'm not using the bar",
                     "hide the bar so i don't see it",
                 ],
-                &["toggle the bar", "bar"],
+                // Two verbs, and no telling which one is the order.
+                &["toggle the bar", "bar", "when i show a video hide the bar", "when i show a video don't ever hide the bar"],
             ),
             (
                 Gaps,

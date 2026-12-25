@@ -17,7 +17,6 @@ use crate::hints::{capital, close_edge, open_edge, site, url, Hints};
 use crate::plan::{changes, is_half, MOST};
 use crate::policy::{self, Arg};
 use crate::settings::{self, Kind};
-use crate::state;
 use crate::switch;
 use crate::wire::is_talk;
 use std::collections::{HashMap, HashSet};
@@ -157,9 +156,10 @@ impl Request {
         let (last, others) = parts.split_last_mut().expect("there are two at least");
         let value = last.rsplit_once(" to ").map(|(_, value)| value.to_string()).filter(|value| digit(value));
         // "Raise the volume and set brightness to 30" gives it for the last one.
-        let value = value.filter(|_| !switch::has(&switch::plain(last), &["set", "turn", "put", "change", "make"]));
+        let own = starts(last, &["set", "turn", "put", "change", "make"]);
+        let whole = |part: &str| is_whole(part) || own && starts(part, &["raise", "lower", "increase", "decrease", "reduce"]);
         if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
-            for part in others.iter_mut().filter(|part| !is_whole(part)) {
+            for part in others.iter_mut().filter(|part| !whole(part)) {
                 *part = format!("{part} {value}");
             }
         }
@@ -564,20 +564,37 @@ pub fn not_understood(part: &str) -> Action {
     }
 }
 
+/// Whether a part of a request starts with one of these words.
+fn starts(part: &str, list: &[&str]) -> bool {
+    switch::plain(part).iter().find(|word| *word != "please").is_some_and(|word| list.contains(&word.as_str()))
+}
+
 /// Whether a part of a list needs no value from the end of it: `mute the
 /// volume`, `make the border red`, `floating layout`. Any other part gets the
 /// value, also one with a name for a setting that is not known here.
 fn is_whole(part: &str) -> bool {
-    use state::Topic::*;
-    const DOES: &[&str] = &["off", "hide", "show", "enable", "remove", "mute", "unmute", "restart", "reset", "toggle", "lock", "use"];
-    let words = switch::plain(part.trim_start_matches("no i "));
+    const DOES: &[&str] = &["hide", "remove", "mute", "unmute", "restart", "toggle", "disable", "no", "never", "don't", "dont"];
+    const STATES: &[&str] = &[
+        "on",
+        "off",
+        "layout",
+        "theme",
+        "browser",
+        "opaque",
+        "transparent",
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "disturb",
+    ];
+    let part = part.trim_start_matches("no i ");
+    let words = switch::plain(part);
     let last = words.last().map_or("", String::as_str);
-    let topic = state::topic(part);
-    let picked = matches!(
-        topic,
-        Some(BarPosition | BarBackground | DockPosition | DockVisibility | Layout | Theme | Background | Browser)
-    );
-    picked || switch::has(&words, DOES) || switch::has(&words, switch::NOT) || switch::turned(&words, "on") || last == "on" || settings::resolve_color(last).is_some()
+    // "Lock and screensaver to 10 minutes" gives a time for both.
+    let locks = starts(part, &["lock"]) && last == "screen";
+    let picks = starts(part, &["use"]) && ["bar", "dock"].contains(&last);
+    starts(part, DOES) && last != "delay" || locks || picks || STATES.contains(&last) || settings::resolve_color(last).is_some()
 }
 
 /// The address a key can open for a typed one. One that starts with
@@ -1870,6 +1887,15 @@ mod tests {
             ("please set gaps, border and rounding to 8", &["please set gaps 8", "border 8", "rounding to 8"]),
             ("turn the gaps, border and rounding down to 2", &["turn the gaps 2", "border 2", "rounding down to 2"]),
             ("set margins, borders and rounding to 8", &["set margins 8", "borders 8", "rounding to 8"]),
+            // The last part says "set" as well, and not as an order of its own.
+            ("i want gaps, borders and rounding set to 8", &["i want gaps 8", "borders 8", "rounding set to 8"]),
+            ("volume and brightness set to 40%", &["volume 40%", "brightness set to 40%"]),
+            ("gaps, borders and turn rounding to 8", &["gaps 8", "borders 8", "turn rounding to 8"]),
+            // A bar, a lock or a theme has things with a number too.
+            ("set the bar opacity and window opacity to 80%", &["set the bar opacity 80%", "window opacity to 80%"]),
+            ("set theme gaps and rounding to 8", &["set theme gaps 8", "rounding to 8"]),
+            ("lock and screensaver to 10 minutes", &["lock 10 minutes", "screensaver to 10 minutes"]),
+            ("hide delay and show delay to 200", &["hide delay 200", "show delay to 200"]),
             ("display brightness and volume to 40%", &["display brightness 40%", "volume to 40%"]),
             ("margins on all windows and rounding to 8", &["margins on all windows 8", "rounding to 8"]),
             ("floating layout, blur on and gaps to 12", &["floating layout", "blur on", "gaps to 12"]),

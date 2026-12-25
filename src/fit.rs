@@ -9,7 +9,7 @@
 use crate::action::Action;
 use crate::catalog::Catalog;
 use crate::request::parts;
-use crate::switch::{has, names, plain, turned, what_to_do, Switch, NOT};
+use crate::switch::{has, plain, turned, without_when, Switch, NOT};
 use crate::system::words;
 
 /// How words of a request want the dock, in the words of Omarchy 4.6. `None`
@@ -22,14 +22,16 @@ fn dock_way(part: &[String]) -> Option<&'static str> {
         let stays = has(part, NOT) || turned(part, "off") || has(part, &["off"]);
         return Some(if stays { "always" } else { "hidden" });
     }
-    // "Dock on", and not "the dock on this monitor".
+    // "Keep the dock on", and not "keep the dock on screen".
     let ends_on = part
         .iter()
         .rfind(|word| !["please", "now", "again"].contains(&word.as_str()))
         .is_some_and(|word| word == "on");
     if has(part, NOT) || turned(part, "off") || has(part, &["off", "remove", "kill", "close", "rid"]) {
         Some("off")
-    } else if turned(part, "on") || has(part, &["enable"]) || ends_on {
+    } else if has(part, &["on"]) && !ends_on && !turned(part, "on") && has(part, &["keep", "show", "always"]) {
+        Some("always")
+    } else if has(part, &["on", "enable"]) {
         // How Omarchy ships it.
         Some("first-app")
     } else {
@@ -37,22 +39,16 @@ fn dock_way(part: &[String]) -> Option<&'static str> {
     }
 }
 
-/// What the request says to do with the dock. See `what_to_do`.
-fn dock(text: &str) -> (Vec<String>, bool) {
-    let said = parts(text);
-    let about: Vec<Vec<String>> = said.iter().map(|part| plain(part)).filter(|part| has(part, &["dock"])).collect();
+/// How the request wants the dock. `None` when it does not say.
+fn dock(text: &str) -> Option<&'static str> {
+    let said: Vec<Vec<String>> = parts(text).iter().map(|part| plain(part)).collect();
+    let about: Vec<&Vec<String>> = said.iter().filter(|part| has(part, &["dock"])).collect();
     // "Dock on the left, and hide the dock" says where it goes first.
-    let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
-    let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
-    let says = |words: &[String]| names(words, &["dock"]) && (dock_way(words).is_some() || has(words, &["show", "keep"]));
-    what_to_do(part, &says)
-}
-
-/// Whether the plan may have it the wrong way around, for a "not" in the
-/// request that could be about when to do it as well as about doing it.
-pub fn is_unclear(text: &str, action: &Action) -> bool {
-    let Action::Cmd { argv } = action else { return false };
-    argv.starts_with(&words(&["dock", "autohide"])) && !dock(text).1 || Switch::ALL.iter().any(|switch| switch.toggle() == *argv && switch.is_unclear(text))
+    let side = |part: &&&Vec<String>| has(part, &["left", "right", "top", "bottom"]);
+    let part = about.iter().find(|part| !side(part)).or(about.first()).map_or_else(|| plain(text), |part| part.to_vec());
+    // "Show the dock and don't hide it" says it in the second part.
+    let stays = said.iter().any(|part| has(part, &["it"]) && has(part, NOT) && dock_way(part) == Some("always"));
+    dock_way(without_when(&part)).or(stays.then_some("always"))
 }
 
 /// `actions` for this desktop. An error is a sentence for the user.
@@ -68,7 +64,7 @@ pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Ac
             return Ok(action);
         }
         let hides = value == "on";
-        let way = dock_way(&dock(text).0).unwrap_or(if hides { "hidden" } else { "always" });
+        let way = dock(text).unwrap_or(if hides { "hidden" } else { "always" });
         // The newer Omarchy has all four. The one before it hides or shows.
         if catalog.renamed(argv).is_some() {
             return Ok(Action::Cmd {
@@ -137,8 +133,26 @@ mod tests {
             ("when i'm working i don't want to hide the dock", "off", "always", "off"),
             ("when i'm not working i don't want you to hide the dock", "off", "always", "off"),
             ("when the dock is not in use hide it", "on", "hidden", "on"),
+            ("i don't need the dock so hide it", "off", "hidden", "on"),
+            // What tells that it hides, or asks to end that, stays whole.
+            ("make it so you don't automatically hide the dock", "on", "always", "off"),
+            ("i'm on a big screen so i don't need to hide the dock", "on", "always", "off"),
+            ("it would be nice if you do not always hide the dock", "on", "always", "off"),
+            ("the dock hides when i open a window please stop that", "on", "always", "off"),
+            ("you hide the dock when i'm working please don't", "on", "always", "off"),
+            ("hiding the dock when i'm working is not what i want", "on", "always", "off"),
+            ("when i'm working turn off auto hide for the dock", "on", "always", "off"),
+            ("if you don't mind turn off auto hide for the dock", "on", "always", "off"),
+            ("when i'm working turn off hiding the dock", "on", "always", "off"),
+            ("keep the dock from hiding when i'm not working", "on", "always", "off"),
+            ("the dock shouldn't hide when i'm not working", "on", "always", "off"),
+            ("if it is don't let it hide the dock", "on", "always", "off"),
+            ("when the lights are off the dock shouldn't hide", "on", "always", "off"),
+            ("when i'm working it's not ok to hide the dock", "on", "always", "off"),
             // "On" says where, and nothing is turned on.
             ("keep the dock on screen", "off", "always", "off"),
+            ("keep the dock on screen and don't hide it", "on", "always", "off"),
+            ("when a video is on show the dock, do not hide it", "on", "always", "off"),
             ("always show the dock on every monitor", "off", "always", "off"),
             ("show the dock on this monitor", "off", "always", "off"),
             ("hide the dock on this monitor", "on", "hidden", "on"),
@@ -162,37 +176,6 @@ mod tests {
                 Err(why) => assert!(old.is_empty() && why.contains("hide the dock"), "{typed}: {why}"),
             }
         }
-    }
-
-    #[test]
-    fn a_not_that_cannot_be_placed_is_a_doubt_and_never_the_other_way() {
-        let (dock, bar) = (cmd("dock autohide on"), cmd("toggle bar"));
-        for (typed, action, wanted, unclear) in [
-            ("it is late so don't make it hide the dock", &dock, "always", true),
-            ("if it is don't let it hide the dock", &dock, "always", true),
-            ("when i'm working don't automatically hide the dock", &dock, "always", true),
-            ("when i'm working i don't want the dock to hide", &dock, "always", true),
-            ("when my laptop is not plugged in hide the dock", &dock, "always", true),
-            ("i'm not working so hide the bar", &bar, "shown", true),
-            ("when i'm working it's not ok to hide the bar", &bar, "shown", true),
-            ("if possible don't ever hide the dock", &dock, "always", false),
-            ("if i'm not in a game never hide the bar", &bar, "shown", false),
-            ("when not in use hide the bar", &bar, "hidden", false),
-            ("if you don't mind hide the dock", &dock, "hidden", false),
-            ("don't hide the bar when i'm not in a game", &bar, "shown", false),
-            ("i don't like it when the bar hides", &bar, "shown", false),
-            ("if possible stop hiding the dock", &dock, "always", false),
-            ("when i show a video it's not ok to hide the bar", &bar, "bar", true),
-        ] {
-            let line = ["dock visibility", "toggle bar", "toggle"].map(|start| cmd(&format!("{start} {wanted}")));
-            let got = fit(typed, vec![action.clone()], &omarchy("4.6")).unwrap();
-            assert!(line.contains(&got[0]), "{typed}: {got:?}");
-            assert_eq!(is_unclear(typed, action), unclear, "{typed}");
-        }
-        // The "not" is part of the name.
-        let dnd = cmd("toggle notification silencing");
-        assert!(!is_unclear("when i'm working do not disturb me", &dnd));
-        assert!(!is_unclear("when i'm not home lock and hide the bar", &bar));
     }
 
     #[test]

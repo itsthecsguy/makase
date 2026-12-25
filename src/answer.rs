@@ -248,7 +248,6 @@ pub fn negated(text: &str, actions: &[Action]) -> bool {
     .iter()
     .any(|phrase| runs(phrase))
         || has("leave") && has("alone")
-        || actions.iter().any(|action| fit::is_unclear(text, action))
     {
         return true;
     }
@@ -603,9 +602,9 @@ mod tests {
             ("i don't like this wallpaper", vec![cmd("theme bg next")], false),
             ("move the bar to the bottom", vec![cmd("bar position bottom")], false),
             ("no animations", vec![cmd("toggle animations off")], false),
-            // One "not" that is about when, and one that may be about hiding.
+            // One "not" that is about when, and one that is about hiding.
             ("when not in use hide the bar", vec![cmd("toggle bar")], false),
-            ("when i'm working i don't want the dock to hide", vec![cmd("dock autohide off")], true),
+            ("when i'm working i don't want the dock to hide", vec![cmd("dock autohide off")], false),
             ("never change the keyboard to german", vec![set("input.kb_layout", "de")], true),
             ("don't use dvorak", vec![set("input.kb_layout", "dvorak")], true),
             ("never change the keyboard to swedish", vec![set("input.kb_layout", "se")], true),
