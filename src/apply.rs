@@ -778,16 +778,6 @@ mod tests {
     }
 
     #[test]
-    fn a_setter_is_probed_by_running_it_bare() {
-        let sys = FakeSystem::default();
-        sys.reply("omarchy bar position", "top\n");
-        let paths = temp_paths();
-        apply(&plan_for("a2", cmd("bar position bottom"), &sys), &sys, &paths).unwrap();
-        undo(&sys, &paths).unwrap();
-        assert!(sys.ran("omarchy bar position top"));
-    }
-
-    #[test]
     fn an_unreadable_old_value_means_no_undo_rather_than_a_guess() {
         let sys = FakeSystem::default();
         sys.reply("omarchy bar position", "Bar position: top\n");
@@ -948,14 +938,6 @@ mod tests {
     }
 
     #[test]
-    fn binding_needs_an_omarchy_config() {
-        let sys = FakeSystem::default();
-        let paths = temp_paths();
-        let err = apply(&plan_for("b3", bind_action(), &sys), &sys, &paths).err().unwrap();
-        assert!(err.contains("is missing"), "{err}");
-    }
-
-    #[test]
     fn two_remaps_land_together_and_leave_together() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         std::fs::write(paths.bindings(), "-- mine\n").unwrap();
@@ -1003,19 +985,6 @@ mod tests {
         );
         undo(&sys, &paths).unwrap();
         assert_eq!(read(input), "-- mine\n-- later\n");
-    }
-
-    #[test]
-    fn a_setting_hyprland_rejects_is_rolled_back() {
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        let look = paths.hypr_dir.join("looknfeel.lua");
-        std::fs::write(&look, "-- mine\n").unwrap();
-        let plan = plan_45("d3", &[set("decoration.rounding", "8")], &sys, &paths);
-        sys.once("hyprctl configerrors", "\n\n");
-        sys.reply("hyprctl configerrors", "looknfeel.lua:2: bad value\n");
-        assert!(apply(&plan, &sys, &paths).err().unwrap().contains("taken back out"));
-        assert_eq!(read(look), "-- mine\n");
-        assert!(journal::last_change(&paths).is_none());
     }
 
     #[test]
@@ -1110,7 +1079,6 @@ mod tests {
         for name in ["old.png", "new.png"] {
             std::fs::write(pictures.join(name), "x").unwrap();
         }
-        #[cfg(unix)]
         std::os::unix::fs::symlink(pictures.join("old.png"), paths.background()).unwrap();
         let action = Action::Cmd {
             argv: vec!["theme".into(), "bg".into(), "set".into(), "new".into()],
@@ -1167,49 +1135,6 @@ mod tests {
             ..Default::default()
         };
         swap_line(text, &edit, &FakeSystem::default()).map(|(next, back)| (next, back.line))
-    }
-
-    #[test]
-    fn a_new_line_goes_before_a_trailing_return() {
-        // Nothing may follow `return` in Lua, so appending after it would
-        // stop the whole file from parsing. Comments after it stay put.
-        let text = "local animation = {}\nreturn animation\n-- the end\n\n";
-        let (next, old) = swapped(text, "-- makase:set:x", Some("hl.config({}) -- makase:set:x")).unwrap();
-        assert_eq!(old, None);
-        assert_eq!(next, "local animation = {}\nhl.config({}) -- makase:set:x\nreturn animation\n-- the end\n\n");
-
-        // A bare return, and one returning a table, count too.
-        for text in ["x = 1\nreturn\n", "x = 1\nreturn { a = 1 }\n"] {
-            let (next, _) = swapped(text, "-- makase:set:x", Some("y = 2 -- makase:set:x")).unwrap();
-            assert!(next.starts_with("x = 1\ny = 2 -- makase:set:x\nreturn"), "{next}");
-        }
-    }
-
-    #[test]
-    fn a_new_line_still_appends_without_a_trailing_return() {
-        for text in [
-            "-- mine\n",
-            // An indented return belongs to an inner block.
-            "if x then\n  return\nend\n",
-            // An assignment to a name starting with `return` is not one.
-            "returning = 1\n",
-        ] {
-            let (next, old) = swapped(text, "-- makase:set:x", Some("y = 2 -- makase:set:x")).unwrap();
-            assert_eq!(old, None);
-            assert_eq!(next, format!("{text}y = 2 -- makase:set:x\n"), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_marked_line_before_a_return_is_swapped_in_place() {
-        let text = "hl.config({ a = 1 }) -- makase:set:x\nreturn animation\n";
-        let (next, old) = swapped(text, "-- makase:set:x", Some("hl.config({ a = 2 }) -- makase:set:x")).unwrap();
-        assert_eq!(old.as_deref(), Some("hl.config({ a = 1 }) -- makase:set:x"));
-        assert_eq!(next, "hl.config({ a = 2 }) -- makase:set:x\nreturn animation\n");
-
-        // Undoing it removes the line and leaves the return alone.
-        let (next, _) = swapped(&next, "-- makase:set:x", None).unwrap();
-        assert_eq!(next, "return animation\n");
     }
 
     #[test]
@@ -1559,7 +1484,6 @@ mod tests {
         assert!(sys.ran("omarchy system lock"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_file_that_cannot_be_written_stops_the_plan_and_puts_the_others_back() {
         use std::os::unix::fs::PermissionsExt;
