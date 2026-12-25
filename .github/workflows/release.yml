@@ -46,6 +46,10 @@ jobs:
         run: tools/omarchy-a-rehearsal.sh "dist/makase-${{ matrix.arch }}-linux" "$(ls dist/model/*.gguf)"
       - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
         if: matrix.arch == 'aarch64'
+        # A step in QEMU takes longer than Makase gives a stalled one, and it
+        # would go on with one thread. A number of threads set by hand stays.
+        env:
+          MAKASE_THREADS: "4"
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q qemu-user
           head -n 3 train/testset.jsonl > three.jsonl
