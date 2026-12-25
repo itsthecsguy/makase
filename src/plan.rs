@@ -9,7 +9,7 @@ use crate::policy::{self, Arg, Rule, Tier};
 use crate::renames::Rename;
 use crate::settings;
 use crate::switch::{self, Switch};
-use crate::system::{words, Paths, System};
+use crate::system::{words, Asking, Paths, System};
 use crate::wire::is_talk;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -203,7 +203,9 @@ fn command(argv: &[String], catalog: &Catalog, paths: &Paths) -> Result<(Vec<Str
 fn listing<'a>(cache: &'a mut Option<String>, sys: &dyn System) -> Result<&'a str, String> {
     if cache.is_none() {
         // Without the current bindings there is no way to tell a new binding
-        // from a replacement, so stop instead of guessing.
+        // from a replacement, so stop instead of guessing. The command keeps
+        // its answer for the next time once it has one, and gives the user's
+        // config 10 seconds. Stopped before that, it would fail every time.
         let out = sys
             .run("omarchy", &words(&["menu", "keybindings", "--print"]))
             .ok()
@@ -232,7 +234,7 @@ fn spelled_here(argv: &[String], catalog: &Catalog, paths: &Paths) -> Result<Vec
 /// it is the other way now, and nothing runs when it is that way already.
 fn switch_step(action: &Action, switch: Switch, on: bool, catalog: &Catalog, sys: &dyn System, paths: &Paths) -> Result<Step, String> {
     let (toggle, rule) = command(&switch.toggle(), catalog, paths)?;
-    let state = switch.is_on(sys);
+    let state = switch.is_on(&Asking(sys));
     if state == Some(on) {
         return Ok(Step::done_already(action, switch.being(on)));
     }
@@ -363,7 +365,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             } else if settings::is_theme_color(setting) {
                 return Err("this Omarchy has no command that changes one color of a theme".into());
             }
-            let change = settings::plan(setting, to, sys, paths)?;
+            let change = settings::plan(setting, to, &Asking(sys), paths)?;
             Ok(Step {
                 tier: setting.tier,
                 summary: change.summary,
@@ -518,6 +520,32 @@ mod tests {
             said(plan(&[mute, cmd("toggle bar")])),
             "The microphone is muted already\nShow or hide the bar | nothing to run\nomarchy toggle bar | Apply"
         );
+    }
+
+    #[test]
+    fn a_desktop_that_hangs_is_planned_for_as_one_that_does_not_say() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let catalog = Catalog::from_json(OMARCHY_4_5).unwrap();
+        let set = |key: &str, to: &str| Action::Set { key: key.into(), to: to.into() };
+        let plan = |action: Action| match build("a1", &[action], &catalog, &sys, &paths) {
+            Ok(Outcome::Plan(plan)) => format!("{} | {} | {:?}", plan.summary, plan.detail, plan.tier),
+            other => format!("{other:?}"),
+        };
+        sys.reply("wpctl get-volume @DEFAULT_AUDIO_SOURCE@", "Volume: 0.40\n");
+        sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.40\n");
+        sys.reply("hyprctl getoption general:border_size -j", "{\"option\":\"general:border_size\",\"int\":2}");
+        sys.reply("omarchy menu keybindings --print", "SUPER + X → Something\n");
+        sys.slow("wpctl").slow("hyprctl").slow("omarchy");
+        assert_eq!(
+            plan(cmd("audio input muted on")),
+            "Mute or unmute the microphone. Makase could not read which it is now | omarchy audio input mute | Confirm"
+        );
+        let volume = plan(set("audio.volume", "50%"));
+        assert!(volume.contains(": 50% |") && !volume.contains("40%"), "{volume}");
+        assert!(plan(set("general.border_size", "up 1")).contains("could not read the current value"));
+        assert!(plan(set("general.border_size", "3")).contains("border_size = 3"));
+        // The list of keys is waited for.
+        assert!(plan(Action::Unbind { keys: "SUPER + X".into() }).starts_with("Unbind SUPER + X"));
     }
 
     #[test]
