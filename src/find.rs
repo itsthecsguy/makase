@@ -395,10 +395,13 @@ fn around(id: &str, menu: &[(String, Entry)]) -> Option<(String, Vec<String>)> {
 /// The `omarchy` command that opens a row. It takes nothing but a menu that is
 /// there and holds other entries, or a page that is in the index.
 pub fn opening(what: &str, paths: &Paths) -> Result<Vec<String>, String> {
+    opening_in(what, || menu::entries(paths))
+}
+
+fn opening_in(what: &str, menu: impl Fn() -> Vec<(String, Entry)>) -> Result<Vec<String>, String> {
     let gone = || format!("there is no `{what}` to open");
     if let Some(id) = what.strip_prefix("menu:") {
-        let menu = menu::entries(paths);
-        let there = id == "root" || menu.iter().any(|(other, entry)| other == id && !entry.runs);
+        let there = id == "root" || menu().iter().any(|(other, entry)| other == id && !entry.runs);
         return if there { Ok(vec!["menu".into(), "summon".into(), id.into()]) } else { Err(gone()) };
     }
     let page = what.strip_prefix("manual:").ok_or_else(gone)?;
@@ -504,11 +507,12 @@ pub mod tests {
         for text in [MENU_4_5, MENU_4_6] {
             let paths = with_menu(text);
             let index = Index::new(&paths, Some(KEYS));
+            // Read once. Reading it again for every entry takes many seconds.
             let menu = menu::entries(&paths);
             assert!(menu.len() > 200, "{}", menu.len());
             for doc in &index.docs {
                 let Some(open) = &doc.row.open else { continue };
-                let argv = opening(open, &paths).unwrap();
+                let argv = opening_in(open, || menu.clone()).unwrap();
                 match argv[0].as_str() {
                     "menu" => {
                         let entry = menu.iter().find(|(id, _)| *id == argv[2]);
@@ -519,7 +523,7 @@ pub mod tests {
             }
             for (id, entry) in &menu {
                 if entry.runs {
-                    assert!(opening(&format!("menu:{id}"), &paths).is_err(), "{id}");
+                    assert!(opening_in(&format!("menu:{id}"), || menu.clone()).is_err(), "{id}");
                 }
             }
         }
