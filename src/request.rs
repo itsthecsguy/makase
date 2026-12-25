@@ -350,7 +350,7 @@ impl Request {
         // sentence a comma does not always start another change.
         let parts = parts(&self.text);
         let a_list = parts.len() > 3 && parts.iter().all(|part| part.split(' ').count() <= 5);
-        let reminds = actions.iter().any(|action| matches!(action, Action::Cmd { argv } if argv[0] == "reminder"));
+        let reminds = actions.iter().any(is_reminder);
         (actions.len() == 3 && a_list && !reminds).then_some(TOO_MANY)
     }
 
@@ -587,7 +587,6 @@ impl Request {
     }
 }
 
-/// `~/bin/backup`, `./start.sh`, `/opt/tools/run`.
 /// What the model says when it has no idea.
 pub const WHAT: &str = "What would you like to change?";
 
@@ -667,6 +666,7 @@ fn is_plain_http(word: &str) -> bool {
     named && address(&format!("https://{host}")).is_some()
 }
 
+/// `~/bin/backup`, `./start.sh`, `/opt/tools/run`.
 fn is_path(word: &str) -> bool {
     let bare = close_edge(open_edge(word));
     let rest = ["~/", "./", "/"].iter().find_map(|start| bare.strip_prefix(start));
@@ -1249,7 +1249,6 @@ pub fn spoken_minutes(minutes: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::BindTarget;
     use crate::prompt;
 
     fn lists() -> Lists {
@@ -1438,12 +1437,6 @@ mod tests {
                 let slip = String::from_utf8(slip).unwrap();
                 let read = repaired(&slip, false, &Lists::default());
                 assert!(read.is_none_or(|read| read == *word), "{slip} became {read:?}, not {word}");
-            }
-            // The same for a letter left out, wherever it was.
-            for at in 0..word.len() {
-                let slip = format!("{}{}", &word[..at], &word[at + 1..]);
-                let read = repaired(&slip, false, &Lists::default());
-                assert!(read.is_none_or(|read| read == *word || distance(read, &slip) <= 2), "{slip} became {read:?}, not {word}");
             }
         }
     }

@@ -9,6 +9,7 @@
 
 use crate::action::Action;
 use crate::request::{distance, parts};
+use crate::switch::plain;
 
 const NO_COMMAND: &str = "Makase has no command for that.";
 const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
@@ -29,13 +30,7 @@ const NOT: &str = "don't dont not never no without cancel abort stop avoid preve
 type Words = Vec<String>;
 
 fn words(part: &str) -> Words {
-    let edge = |c: char| !c.is_alphanumeric();
-    part.to_lowercase()
-        .replace('\u{2019}', "'")
-        .split(' ')
-        .map(|word| word.trim_matches(edge).to_string())
-        .filter(|word| !word.is_empty())
-        .collect()
+    plain(part).into_iter().filter(|word| !word.is_empty()).collect()
 }
 
 fn one_of(word: &str, list: &str) -> bool {
