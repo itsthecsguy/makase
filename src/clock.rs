@@ -126,6 +126,8 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
     let tomorrow = day.tomorrow == Some(true);
     let at = match (said.half, day.part) {
         (Half::Full, _) => earlier(hour * 60 + minute),
+        // "Tomorrow morning at 12" is noon.
+        (Half::Unsaid, Some("morning")) if tomorrow && hour == 12 => pm,
         (Half::Am, _) | (Half::Unsaid, Some("morning")) => am,
         (Half::Pm, _) | (Half::Unsaid, Some("evening")) => pm,
         (Half::Unsaid, Some(_)) if (5..12).contains(&hour) => pm,
@@ -146,8 +148,6 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
-    // "Tomorrow is a holiday" is the message and not when to ring.
-    const TELLS: &[&str] = &["is", "are", "was", "will", "we", "we're", "we'll"];
     const DAYS: &[&str] = &[
         "monday",
         "tuesday",
@@ -193,7 +193,7 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
 
     let mut out: Vec<String> = Vec::new();
     // "Remind me tomorrow to call Sam at 9" has the day in front, away from
-    // the time. The day of one time also holds for the next.
+    // the time.
     let mut day = Day::default();
     let mut day_words = 0..0;
     let mut at = 0;
@@ -201,19 +201,11 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
         // "Tomorrow to buy milk and at 5pm to leave" says no day for the 5pm.
         let anew = !day_words.is_empty() && at > 0 && ["and", "then"].contains(&word(at - 1));
         match phrase(&read, &typed, at, if anew { Day::default() } else { day }, now) {
-            Some((end, minutes, on)) => {
-                if anew {
-                    (day, day_words) = (Day::default(), 0..0);
-                }
-                // "Tonight" says nothing of "9am tomorrow", so it stays.
-                let words = std::mem::take(&mut day_words);
-                let held = (day.tomorrow.or(on.tomorrow), day.part.or(on.part)) == (on.tomorrow, on.part);
+            Some((end, minutes, held)) => {
                 if held {
-                    out.drain(words);
+                    out.drain(day_words);
                 }
-                if on.tomorrow.is_some() {
-                    day = Day { part: None, ..on };
-                }
+                (day, day_words) = (Day::default(), 0..0);
                 let last = typed[end - 1];
                 let mark = if last.ends_with(',') { "," } else { "" };
                 let unit = if minutes == 1 { "minute" } else { "minutes" };
@@ -222,12 +214,14 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
             }
             None => {
                 // "A reminder for tomorrow", and not "a table for tomorrow".
-                let of = at > 1 && word(at - 1) == "for" && word(at - 2).starts_with("remind");
-                let leads = at == 0 || typed[at - 1].ends_with(',') || word(at - 1).starts_with("remind") || ["me", "and", "then"].contains(&word(at - 1)) || of;
-                let used = match day_in(&read, at).filter(|(_, used)| leads && !TELLS.contains(&word(at + used))) {
+                let after = |last: &str| at > 1 && word(at - 1) == last && word(at - 2).starts_with("remind");
+                let leads = at == 0 || typed[at - 1].ends_with(',') || word(at - 1).starts_with("remind") || ["and", "then"].contains(&word(at - 1)) || after("me") || after("for");
+                // "Tomorrow is a holiday" is the message and not when to ring.
+                let goes_on = |next: &str| ["to", "about", "that", "for"].contains(&next) || next.starts_with("remind");
+                let used = match day_in(&read, at).filter(|(_, used)| leads && goes_on(word(at + used))) {
                     Some((said, used)) => {
-                        day = said.and(Day { part: None, ..day }).unwrap_or(said);
-                        day_words = out.len() - usize::from(of)..out.len() + used;
+                        day = said;
+                        day_words = out.len() - usize::from(after("for"))..out.len() + used;
                         used
                     }
                     None => 1,
@@ -281,9 +275,9 @@ fn clock(read: &[String], at: usize, mut day: Day) -> Option<Clock> {
 }
 
 /// A time of day that starts at word `start`, with the day beside it: where
-/// it ends, how many minutes away it is, and its day. What is not said there
-/// comes from `day`.
-fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u32)) -> Option<(usize, u32, Day)> {
+/// it ends, how many minutes away it is, and whether `day`, which was said
+/// before, is a part of it.
+fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u32)) -> Option<(usize, u32, bool)> {
     let word = |at: usize| read.get(at).map_or("", String::as_str);
     // "today at 5", "tonight at 8", "tomorrow at noon"
     let (beside, mut at) = day_in(read, start).map_or((Day::default(), start), |(beside, used)| (beside, start + used));
@@ -298,7 +292,7 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     // "look at 5 photos" is not a time, and "the 3pm call" says which call.
     let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and"].contains(&word(at));
     // "At 10 to 5 to leave", but not "at 10 to 5 people", and "8 to 9" is an hour.
-    let minutes_to = bare.parse().ok().filter(|n| [5, 10, 15, 20, 25].contains(n) && word(at + 1) == "to");
+    let minutes_to = bare.parse().ok().filter(|n| (led || glued) && [5, 10, 15, 20, 25].contains(n) && word(at + 1) == "to");
     let to = minutes_to
         .and_then(|before| {
             Some(Clock {
@@ -315,11 +309,12 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     if !is_when || !(said.sure || ends) || (named && !led && !dated && !ends) || !(ends || led || glued || dated) {
         return None;
     }
-    let day = said.day.and(day).unwrap_or(said.day);
-    let minutes = wait(&said, day, now);
+    // "Tonight" says nothing of "9am tomorrow".
+    let both = said.day.and(day).filter(|_| day != Day::default());
+    let minutes = wait(&said, both.unwrap_or(said.day), now);
     // Half a minute and more counts as past, so the wait is not too long.
     let minutes = if now.1 >= 30 && minutes > 1 { minutes - 1 } else { minutes };
-    Some((said.end, minutes, day))
+    Some((said.end, minutes, both.is_some()))
 }
 
 #[cfg(test)]
@@ -378,6 +373,7 @@ mod tests {
             ("remind me tomorrow afternoon at 12:30 to call", "remind me in 1304 minutes to call"),
             ("remind me tomorrow evening at 8am to call", "remind me in 1034 minutes to call"),
             ("remind me tomorrow night at 9 to call", "remind me in 1814 minutes to call"),
+            ("remind me tomorrow morning at 12 to eat", "remind me in 1274 minutes to eat"),
             ("remind me tomorrow night at 1 to sleep", "remind me in 2054 minutes to sleep"),
             ("remind me this evening at 8 to call", "remind me in 314 minutes to call"),
             // The day may stand away from the time.
@@ -387,10 +383,6 @@ mod tests {
             ("remind me tonight to call sam at 9", "remind me to call sam in 374 minutes"),
             ("remind me in the morning to call sam at 9", "remind me to call sam in 1094 minutes"),
             ("remind me today to call sam at 9", "remind me to call sam in 374 minutes"),
-            (
-                "remind me tomorrow at 9 to run and at 10 to eat",
-                "remind me in 1094 minutes to run and in 1154 minutes to eat",
-            ),
             (
                 "remind me at 5pm to leave and tomorrow to call sam at 9",
                 "remind me in 134 minutes to leave and to call sam in 1094 minutes",
@@ -423,6 +415,19 @@ mod tests {
             ("remind me tonight is the big game at 8pm", "remind me tonight is the big game in 314 minutes"),
             ("remind me tomorrow is a holiday at 6pm", "remind me tomorrow is a holiday in 194 minutes"),
             ("remind me tomorrow we leave early at 9pm", "remind me tomorrow we leave early in 374 minutes"),
+            ("remind me tomorrow i have a flight at 9", "remind me tomorrow i have a flight in 374 minutes"),
+            ("remind me tomorrow the shop closes at 9", "remind me tomorrow the shop closes in 374 minutes"),
+            (
+                "remind me to ask bob to visit me tomorrow to eat at 9",
+                "remind me to ask bob to visit me tomorrow to eat in 374 minutes",
+            ),
+            // The day is for the first time and not for a time in the message.
+            (
+                "remind me tomorrow at 9 to buy tickets for the show at 8pm",
+                "remind me in 1094 minutes to buy tickets for the show in 314 minutes",
+            ),
+            // From 10 on, for as long as it takes.
+            ("remind me tomorrow 10 to 5 to water the plants", "remind me in 1154 minutes to 5 to water the plants"),
             (
                 "remind me tomorrow to buy milk and at 5pm to leave",
                 "remind me tomorrow to buy milk and in 134 minutes to leave",

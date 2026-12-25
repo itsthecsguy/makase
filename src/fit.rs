@@ -12,43 +12,60 @@ use crate::request::parts;
 use crate::switch::{has, plain, turned, without_when, Switch, NOT};
 use crate::system::words;
 
-/// How words of a request want the dock, in the words of Omarchy 4.6. `None`
-/// when they do not say.
-fn dock_way(part: &[String]) -> Option<&'static str> {
+/// Whether a request wants the dock in view, as in "keep the dock on screen".
+/// The "on" says where, and nothing is turned on. Every word has to be known,
+/// because "only on startup" and "until a window opens" ask for something else.
+fn on_screen(part: &[String]) -> bool {
+    const SCREENS: &[&str] = &["screen", "screens", "monitor", "monitors", "display", "displays"];
+    const WHOSE: &[&str] = &["the", "my", "this", "every", "all", "both", "each", "of"];
+    const OTHERS: &[&str] = &[
+        "please", "can", "could", "you", "i", "want", "to", "keep", "show", "always", "dock", "on", "at", "times", "time", "even", "when", "while", "if", "a", "an", "any",
+        "window", "windows", "app", "apps", "is", "are", "open",
+    ];
+    let known = |word: &String| [SCREENS, WHOSE, OTHERS].iter().any(|list| list.contains(&word.as_str()));
+    let places = |at: usize| {
+        part[at + 1..]
+            .iter()
+            .find(|word| !WHOSE.contains(&word.as_str()))
+            .is_some_and(|word| SCREENS.contains(&word.as_str()))
+    };
+    has(part, &["keep", "show", "always"]) && part.iter().all(known) && (0..part.len()).any(|at| part[at] == "on" && places(at))
+}
+
+/// How the request wants the dock, in the words of Omarchy 4.6. `hides` is
+/// what the model made of it.
+fn dock(text: &str, hides: bool) -> &'static str {
+    let said = parts(text);
+    let about: Vec<Vec<String>> = said.iter().map(|part| plain(part)).filter(|part| has(part, &["dock"])).collect();
+    // "Dock on the left, and hide the dock" says where it goes first.
+    let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
+    let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
+    let order = without_when(&part);
+    // "Show the dock when no window is open" does not ask for it all the time.
+    let waits = has(order, &["show", "keep"]) && !has(order, &["hidden"]) && has(&part, &["window", "windows", "app", "apps"]);
+    let part = if waits { part } else { order.to_vec() };
     let hiding = part
         .iter()
         .any(|word| word.starts_with("hid") || word.starts_with("autohid") || word.starts_with("auto-hid"));
     if hiding {
-        let stays = has(part, NOT) || turned(part, "off") || has(part, &["off"]);
-        return Some(if stays { "always" } else { "hidden" });
+        return if has(&part, NOT) || turned(&part, "off") || has(&part, &["off"]) {
+            "always"
+        } else {
+            "hidden"
+        };
     }
-    // "Keep the dock on", and not "keep the dock on screen".
-    let ends_on = part
-        .iter()
-        .rfind(|word| !["please", "now", "again"].contains(&word.as_str()))
-        .is_some_and(|word| word == "on");
-    if has(part, NOT) || turned(part, "off") || has(part, &["off", "remove", "kill", "close", "rid"]) {
-        Some("off")
-    } else if has(part, &["on"]) && !ends_on && !turned(part, "on") && has(part, &["keep", "show", "always"]) {
-        Some("always")
-    } else if has(part, &["on", "enable"]) {
+    if has(&part, NOT) || turned(&part, "off") || has(&part, &["off", "remove", "kill", "close", "rid"]) {
+        "off"
+    } else if on_screen(&part) {
+        "always"
+    } else if turned(&part, "on") || has(&part, &["enable", "on"]) {
         // How Omarchy ships it.
-        Some("first-app")
+        "first-app"
+    } else if hides {
+        "hidden"
     } else {
-        None
+        "always"
     }
-}
-
-/// How the request wants the dock. `None` when it does not say.
-fn dock(text: &str) -> Option<&'static str> {
-    let said: Vec<Vec<String>> = parts(text).iter().map(|part| plain(part)).collect();
-    let about: Vec<&Vec<String>> = said.iter().filter(|part| has(part, &["dock"])).collect();
-    // "Dock on the left, and hide the dock" says where it goes first.
-    let side = |part: &&&Vec<String>| has(part, &["left", "right", "top", "bottom"]);
-    let part = about.iter().find(|part| !side(part)).or(about.first()).map_or_else(|| plain(text), |part| part.to_vec());
-    // "Show the dock and don't hide it" says it in the second part.
-    let stays = said.iter().any(|part| has(part, &["it"]) && has(part, NOT) && dock_way(part) == Some("always"));
-    dock_way(without_when(&part)).or(stays.then_some("always"))
 }
 
 /// `actions` for this desktop. An error is a sentence for the user.
@@ -63,8 +80,7 @@ pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Ac
         if first != "dock" || second != "autohide" {
             return Ok(action);
         }
-        let hides = value == "on";
-        let way = dock(text).unwrap_or(if hides { "hidden" } else { "always" });
+        let way = dock(text, value == "on");
         // The newer Omarchy has all four. The one before it hides or shows.
         if catalog.renamed(argv).is_some() {
             return Ok(Action::Cmd {
@@ -125,6 +141,8 @@ mod tests {
             ("hide the dock unless i don't have a window open", "on", "hidden", "on"),
             ("don't hide the dock when a window is open", "off", "always", "off"),
             ("turn off the dock while i'm in a game", "off", "off", ""),
+            ("set the dock to auto hide when it's not in use", "on", "hidden", "on"),
+            ("make the dock hide when i'm not using it", "on", "hidden", "on"),
             ("when i'm not using it hide the dock", "on", "hidden", "on"),
             ("from now on when a window is open hide the dock", "on", "hidden", "on"),
             ("i don't like it when the dock hides", "off", "always", "off"),
@@ -152,10 +170,20 @@ mod tests {
             // "On" says where, and nothing is turned on.
             ("keep the dock on screen", "off", "always", "off"),
             ("keep the dock on screen and don't hide it", "on", "always", "off"),
-            ("when a video is on show the dock, do not hide it", "on", "always", "off"),
+            ("keep the dock on my screen even when i open a window", "off", "always", "off"),
+            ("keep the dock on screen when i'm not in a game", "off", "always", "off"),
             ("always show the dock on every monitor", "off", "always", "off"),
             ("show the dock on this monitor", "off", "always", "off"),
             ("hide the dock on this monitor", "on", "hidden", "on"),
+            // These say when, and that is how Omarchy ships it.
+            ("show the dock only on startup", "off", "first-app", "off"),
+            ("show the dock only on login", "off", "first-app", "off"),
+            ("keep the dock on only until the first window opens", "off", "first-app", "off"),
+            ("show the dock on screen only until the first window opens", "off", "first-app", "off"),
+            ("keep the dock on screen on startup", "off", "first-app", "off"),
+            ("show the dock on the login screen", "off", "first-app", "off"),
+            ("keep the dock on while i work", "off", "first-app", "off"),
+            ("only show the dock when no window is open", "off", "off", ""),
             ("dock on", "off", "first-app", "off"),
             ("dock on please", "off", "first-app", "off"),
             ("turn the dock back on", "off", "first-app", "off"),

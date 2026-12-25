@@ -22,10 +22,12 @@ const NOT_PLAIN: &[&str] = &[" and ", " then ", ",", ";", "bind", "unbind", "ins
 /// Words in front of a theme's name that change nothing about the request.
 const THEME_LEADS: &[&str] = &[
     "please ",
-    "can you ",
-    "could you ",
-    "i want to ",
-    "i'd like to ",
+    "can you use ",
+    "could you use ",
+    "can you please use ",
+    "could you please use ",
+    "i want to use ",
+    "i'd like to use ",
     "set the theme to ",
     "set theme to ",
     "change the theme to ",
@@ -44,10 +46,12 @@ const THEME_LEADS: &[&str] = &[
 /// one that has, so a font is only ever set when the request says font.
 const FONT_LEADS: &[&str] = &[
     "please ",
-    "can you ",
-    "could you ",
-    "i want to ",
-    "i'd like to ",
+    "can you use ",
+    "could you use ",
+    "can you please use ",
+    "could you please use ",
+    "i want to use ",
+    "i'd like to use ",
     "set the font to ",
     "set font to ",
     "change the font to ",
@@ -374,7 +378,7 @@ mod tests {
     #[test]
     fn the_whole_text_is_tried_before_its_filler_is_taken_off() {
         let lists = Lists {
-            themes: ["The Grid", "Grid", "Use Case", "Theme Park", "Park"].map(String::from).to_vec(),
+            themes: ["The Grid", "Grid", "Use Case", "Theme Park", "Park", "Focus"].map(String::from).to_vec(),
             fonts: vec![],
         };
         let theme = |request: &str| match fast_path(request, &lists).as_deref() {
@@ -398,6 +402,11 @@ mod tests {
             assert_eq!(theme(request).as_deref(), Some("The Grid"), "{request}");
         }
         assert_eq!(theme("use grid").as_deref(), Some("Grid"));
+        // Without "use" these say what the user wants to do.
+        for request in ["i want to focus", "i'd like to focus", "can you focus", "could you please focus"] {
+            assert_eq!(theme(request), None, "{request}");
+        }
+        assert_eq!(theme("focus").as_deref(), Some("Focus"));
         assert_eq!(theme("use the park theme").as_deref(), Some("Park"));
         let fonts = Lists {
             themes: vec![],

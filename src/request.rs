@@ -60,12 +60,9 @@ impl Request {
     /// their desktop entries.
     pub fn settle(&self, actions: Vec<Action>, dirs: &[PathBuf]) -> Result<Vec<Action>, String> {
         let settled = |action| settle_terminal(settle_webapp(self.hints.tidy(action), self.hints.says_terminal(), dirs), dirs);
-        let mut actions: Vec<Action> = self.settle_address(actions).into_iter().map(settled).collect();
+        let mut actions: Vec<Action> = self.settle_address(actions)?.into_iter().map(settled).collect();
         if let Some(reason) = self.beyond(&actions) {
             return Ok(vec![Action::Handoff { reason: reason.into() }]);
-        }
-        if self.text.split(' ').any(is_plain_http) && actions.iter().any(|action| self.picked(action)) {
-            return Err("a key can only open a web address that starts with https://".into());
         }
         if let Some(instead) = guard::check(&self.text, &actions) {
             return Ok(vec![instead]);
@@ -145,9 +142,15 @@ impl Request {
         };
         let mut parts: Vec<String> = pieces.into_iter().map(said).collect();
         // "inner and outer gaps 12" is one thing in two pieces.
-        const GAP: &[&str] = &["inner", "outer", "gap", "both", "inside", "outside", "between", "the edge", "screen edge"];
+        const GAP: &[&str] = &["inner", "outer", "gap", "both", "inside", "outside", "between", "edge"];
         // Edge is a browser as well.
-        let gap = |part: &&String| GAP.iter().any(|word| part.to_lowercase().contains(word)) && !part.contains("browser");
+        let browser = |part: &str| {
+            part.contains("edge")
+                && ["browser", "default", "open", "launch", "bind", "install", "microsoft"]
+                    .iter()
+                    .any(|word| part.contains(word))
+        };
+        let gap = |part: &&String| GAP.iter().any(|word| part.to_lowercase().contains(word)) && !browser(&part.to_lowercase());
         let gaps: Vec<&String> = parts.iter().filter(gap).collect();
         if gaps.len() > 1 && !gaps.iter().all(|part| digit(part)) {
             return Vec::new();
@@ -155,9 +158,15 @@ impl Request {
         // "gaps, border and rounding to 8" gives the value once, at the end.
         let (last, others) = parts.split_last_mut().expect("there are two at least");
         let value = last.rsplit_once(" to ").map(|(_, value)| value.to_string()).filter(|value| digit(value));
+        // "Screen off and lock to 10 minutes" gives a time for both.
+        let waits = ["lock", "screensaver", "screen saver", "minute", "min", "second", "sec", "hour"]
+            .iter()
+            .any(|word| last.to_lowercase().contains(word));
+        let is_whole = |part: &str| is_whole(part) && !(waits && ["lock", "screen", "display", "monitor"].iter().any(|word| part.to_lowercase().contains(word)));
         // "Raise the volume and set brightness to 30" gives it for the last one.
-        let own = starts(last, &["set", "turn", "put", "change", "make"]);
-        let whole = |part: &str| is_whole(part) || own && starts(part, &["raise", "lower", "increase", "decrease", "reduce"]);
+        let steps = |part: &str| starts(part, &["raise", "lower", "increase", "decrease", "reduce"]);
+        let own = starts(last, &["set", "turn", "put", "change", "make"]) && others.iter().all(|part| is_whole(part) || steps(part));
+        let whole = |part: &str| is_whole(part) || own && steps(part);
         if let Some(value) = value.filter(|_| others.iter().all(|part| !digit(part) && !part.contains(" to "))) {
             for part in others.iter_mut().filter(|part| !whole(part)) {
                 *part = format!("{part} {value}");
@@ -341,62 +350,60 @@ impl Request {
         (actions.len() == 3 && a_list && !reminds).then_some(TOO_MANY)
     }
 
-    /// Whether a key starts something the request does not name. The words of
-    /// an address do not count, so "opens Firefox with http://..." names it.
-    fn picked(&self, action: &Action) -> bool {
-        let Action::Bind { label, target, .. } = action else { return false };
-        let letters = |text: &str| text.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase();
-        // "Opens localhost:3000" came back as a program called "opens".
-        const VERBS: &[&str] = &["open", "opens", "run", "runs", "start", "starts", "launch", "launches", "bind"];
-        let word = |word: &&str| !word.contains("://") && !is_plain_http(word) && !VERBS.contains(word);
-        let said: Vec<String> = self.text.split(' ').filter(word).map(letters).collect();
-        let named = |name: &str| {
-            let name = letters(name);
-            !name.is_empty() && (said.contains(&name) || said.windows(2).any(|pair| pair.concat() == name))
-        };
-        // What people call the ones whose command says something else.
-        const CALLED: &[(&str, &str)] = &[("hx", "helix"), ("nvim", "neovim"), ("code", "vscode"), ("ghb", "handbrake"), ("xournalpp", "xournal")];
-        let called = |id: &str| CALLED.iter().any(|(command, name)| *command == id && named(name));
-        let own = match target {
-            // "Google-chrome" is there for "chrome". The label does not
-            // count, since "my page" was one for Helix.
-            BindTarget::Launch(id) | BindTarget::Tui(id) => return !(named(id) || id.split(['-', '.']).any(named) || called(id)),
-            BindTarget::Webapp(link) => {
-                self.hints.urls.contains(link) || self.text.split(' ').filter_map(address).any(|typed| typed == *link) || site(link).is_some_and(|name| named(&name))
-            }
-            _ => false,
-        };
-        // "Lock screen" is the label for "locks the screen".
-        !own && !label.split(' ').any(named)
+    /// The addresses the request asks a key to open, each with the place of that
+    /// key in `actions`. "Super+n opens http://example.org" asks for it, and
+    /// "opens Firefox, I found it on http://example.org" does not.
+    fn opened(&self, actions: &[Action]) -> Vec<(usize, &str)> {
+        const OPENS: &[&str] = &["open", "opens", "run", "runs", "start", "starts", "launch", "launches"];
+        const BETWEEN: &[&str] = &["my", "the", "this", "a", "page", "site", "website", "address", "url", "link"];
+        let words: Vec<&str> = self.text.split(' ').collect();
+        let keys: Vec<(usize, &str)> = actions
+            .iter()
+            .enumerate()
+            .filter_map(|(at, action)| match action {
+                Action::Bind { keys, .. } => Some((at, keys.as_str())),
+                _ => None,
+            })
+            .collect();
+        let mut found = Vec::new();
+        for (start, end) in spans(&self.text) {
+            let part = &words[start..end];
+            let chord = part.iter().filter(|word| word.contains('+')).find_map(|word| bind::normalize_keys(word).ok());
+            let to = chord.is_some() || part.iter().any(|word| ["bind", "map", "key", "super", "ctrl", "alt"].contains(word));
+            let key = match (&chord, &keys[..]) {
+                (Some(chord), _) => keys.iter().find(|(_, keys)| keys == chord),
+                (None, [only]) => Some(only),
+                _ => None,
+            };
+            let Some((key, _)) = key else { continue };
+            let asked = |at: &usize| {
+                part[..*at]
+                    .iter()
+                    .rev()
+                    .find(|word| !BETWEEN.contains(word))
+                    .is_some_and(|word| OPENS.contains(word) || to && *word == "to")
+            };
+            found.extend((0..part.len()).filter(asked).map(|at| (*key, part[at])));
+        }
+        found
     }
 
     /// The model cannot write `http://` or `https://192.168.1.1`, and picked
-    /// something else for the key. The typed address gets the key, if it is
-    /// clear which key that is.
-    fn settle_address(&self, mut actions: Vec<Action>) -> Vec<Action> {
-        let used = |link: &String| {
-            actions.iter().any(|action| match action {
-                Action::Cmd { argv } => argv.contains(link),
-                Action::Bind { target, .. } => *target == BindTarget::Webapp(link.clone()),
-                _ => false,
-            })
-        };
-        let links: Vec<String> = self.text.split(' ').filter_map(address).filter(|link| !used(link)).collect();
-        let picked: Vec<usize> = (0..actions.len()).filter(|at| self.picked(&actions[*at])).collect();
-        if let ([link], [at]) = (links.as_slice(), picked.as_slice()) {
-            if let Action::Bind { label, target, .. } = &mut actions[*at] {
-                *label = host_name(link);
-                *target = BindTarget::Webapp(link.clone());
+    /// something else for the key. The key gets the address as it was typed.
+    fn settle_address(&self, mut actions: Vec<Action>) -> Result<Vec<Action>, String> {
+        for (at, word) in self.opened(&actions) {
+            let Action::Bind { label, target, .. } = &mut actions[at] else { continue };
+            if is_plain_http(word) {
+                return Err("a key can only open a web address that starts with https://".into());
+            }
+            let Some(link) = address(word).map(BindTarget::Webapp) else { continue };
+            // The label of `https://192.168.1.1` comes back as "1".
+            if *target != link || label.parse::<u8>().is_ok() {
+                *label = host_name(word);
+                *target = link;
             }
         }
-        // The label of `https://192.168.1.1` comes back as "1".
-        for action in &mut actions {
-            let Action::Bind { label, target, .. } = action else { continue };
-            if let (BindTarget::Webapp(link), true) = (target, label.parse::<u8>().is_ok()) {
-                *label = host_name(link);
-            }
-        }
-        actions
+        Ok(actions)
     }
 
     /// The model knows some websites by name. For an app it has never heard of
@@ -618,7 +625,7 @@ fn address(word: &str) -> Option<String> {
 /// What to call an address: `Example`, `Nas`, or `192.168.1.1`, which has no
 /// name in it.
 fn host_name(link: &str) -> String {
-    let host = link.trim_start_matches("https://").split(['/', '?', '#', ':']).next().unwrap_or("");
+    let host = link.split_once("://").map_or(link, |(_, rest)| rest).split(['/', '?', '#', ':']).next().unwrap_or("");
     let name = site(&format!("https://{host}")).filter(|name| name.parse::<u8>().is_err());
     capital(&name.unwrap_or_else(|| host.to_string()))
 }
@@ -1726,13 +1733,14 @@ mod tests {
     fn a_typed_address_is_what_the_key_opens() {
         let helix = |typed: &str| bound(typed, BindTarget::Tui("hx".into()));
         for (typed, label, link) in [
-            ("super+n opens http://example.org", "Example", "https://example.org"),
-            ("open http://Example.org/Some/Path with super e", "Example", "https://example.org/Some/Path"),
-            ("bind super+n to http://ubuntuforums.org.", "Ubuntuforums", "https://ubuntuforums.org"),
-            ("super+n opens https://nas.local:8443/files", "Nas", "https://nas.local:8443/files"),
-            ("super+n opens https://192.168.1.1", "192.168.1.1", "https://192.168.1.1"),
-            ("super+n opens https://nas/files", "Nas", "https://nas/files"),
-            ("bind super+n to my page http://example.org", "Example", "https://example.org"),
+            ("super+k opens http://example.org", "Example", "https://example.org"),
+            ("open http://Example.org/Some/Path with super k", "Example", "https://example.org/Some/Path"),
+            ("bind super+k to http://ubuntuforums.org.", "Ubuntuforums", "https://ubuntuforums.org"),
+            ("super+k opens https://nas.local:8443/files", "Nas", "https://nas.local:8443/files"),
+            ("super+k opens https://192.168.1.1", "192.168.1.1", "https://192.168.1.1"),
+            ("super+k opens https://nas/files", "Nas", "https://nas/files"),
+            ("when i press super+k, open the page http://example.org", "Example", "https://example.org"),
+            ("bind super+k to my page http://example.org", "Example", "https://example.org"),
         ] {
             let wanted = bound(label, BindTarget::Webapp(link.into()));
             for written in [helix("Opens it"), helix("My page"), wanted.clone()] {
@@ -1740,40 +1748,54 @@ mod tests {
             }
         }
         let router = |label: &str| bound(label, BindTarget::Webapp("https://192.168.1.1".into()));
-        let settled = read("super+n opens https://192.168.1.1").settle(vec![router("1")], &[]);
+        let settled = read("super+k opens https://192.168.1.1").settle(vec![router("1")], &[]);
         assert_eq!(settled.unwrap(), [router("192.168.1.1")]);
         for typed in [
-            "super+n opens http://nas.local:8080",
-            "bind super+n to http://192.168.1.1",
-            "super+n opens http://localhost:3000/app",
-            "super+n opens http://nas",
-            "super+n opens nas.local:8080",
-            "super+n opens localhost:3000",
-            "super+m to spotify and super+n to http://nas.local:8080",
+            "super+k opens http://nas.local:8080",
+            "bind super+k to http://192.168.1.1",
+            "super+k opens http://localhost:3000/app",
+            "super+k opens http://nas",
+            "super+k opens nas.local:8080",
+            "super+k opens localhost:3000",
+            "super+m to spotify and super+k to http://nas.local:8080",
         ] {
             assert!(read(typed).settle(vec![helix(typed)], &[]).unwrap_err().contains("https://"), "{typed}");
         }
         let opens = bound("Opens", BindTarget::Launch("opens".into()));
-        assert!(read("super+n opens localhost:3000").settle(vec![opens], &[]).is_err());
+        assert!(read("super+k opens localhost:3000").settle(vec![opens], &[]).is_err());
         // A program the request names keeps its key, whatever address is there.
         for (typed, name) in [
-            ("super+n opens firefox with http://example.org", "firefox"),
-            ("bind super+n to vlc http://example.org/stream", "vlc"),
-            ("super+n opens obs, i got it from http://obsproject.com", "obs"),
-            ("super+n opens mpv http://192.168.1.5:8000", "mpv"),
-            ("super+n opens firefox at http://nas.local", "firefox"),
+            ("super+k opens firefox with http://example.org", "firefox"),
+            ("bind super+k to vlc http://example.org/stream", "vlc"),
+            ("super+k opens obs, i got it from http://obsproject.com", "obs"),
+            ("super+k opens mpv http://192.168.1.5:8000", "mpv"),
+            ("super+k opens firefox at http://nas.local", "firefox"),
         ] {
             assert_eq!(read(typed).settle(vec![launch(name)], &[]).unwrap(), [launch(name)], "{typed}");
         }
         let chrome = bound("Google Chrome", BindTarget::Launch("google-chrome".into()));
-        assert_eq!(read("super+n opens chrome at http://nas.local").settle(vec![chrome.clone()], &[]).unwrap(), [chrome]);
-        // With two keys, the one that names nothing gets it.
-        let two = |second: Action| vec![launch("spotify"), second];
-        let wanted = two(bound("Example", BindTarget::Webapp("https://example.org".into())));
-        assert_eq!(
-            read("super+k to spotify and super+k to http://example.org").settle(two(helix("Helix")), &[]).unwrap(),
-            wanted
-        );
+        assert_eq!(read("super+k opens chrome at http://nas.local").settle(vec![chrome.clone()], &[]).unwrap(), [chrome]);
+        // The address is not what the key opens.
+        let files = bound("Nautilus", BindTarget::Launch("nautilus".into()));
+        for typed in [
+            "super+k opens the file manager, i found it on http://example.org",
+            "super+k opens the file manager and tell me about http://example.org",
+            "super+k opens the file manager, my server is nas.local:8080",
+            "super+k opens the file manager with http://nas.local",
+        ] {
+            assert_eq!(read(typed).settle(vec![files.clone()], &[]).unwrap(), std::slice::from_ref(&files), "{typed}");
+        }
+        // With two keys, the one in front of the address gets it.
+        let files = Action::Bind {
+            keys: "SUPER + E".into(),
+            label: "Files".into(),
+            target: BindTarget::Omarchy("nautilus".into()),
+        };
+        let example = bound("Example", BindTarget::Webapp("https://example.org".into()));
+        for typed in ["super+e to files and super+k to http://example.org", "super+k opens http://example.org, super+e to files"] {
+            let settled = read(typed).settle(vec![files.clone(), helix("Helix")], &[]).unwrap();
+            assert_eq!(settled, [files.clone(), example.clone()], "{typed}");
+        }
         // The model is offered no more addresses than before, because it
         // makes "open https://192.168.1.1" the install of a theme.
         for typed in ["open https://192.168.1.1", "open https://localhost:3000", "https://nas/theme"] {
@@ -1782,8 +1804,8 @@ mod tests {
         for (typed, action) in [
             ("super+h opens helix", helix("Helix")),
             ("super+h opens helix with http://nas/notes", helix("Helix")),
-            ("super+n opens obs at 10:30", launch("obs")),
-            ("bind super+n to github.com", bound("GitHub", BindTarget::Webapp("https://github.com".into()))),
+            ("super+k opens obs at 10:30", launch("obs")),
+            ("bind super+k to github.com", bound("GitHub", BindTarget::Webapp("https://github.com".into()))),
             ("install the theme from https://github.com/foo/bar and bind super+t to ghostty", launch("ghostty")),
             ("volume 40", cmd(&["audio", "output", "volume", "raise"])),
         ] {
@@ -1909,6 +1931,10 @@ mod tests {
             // A part that says what to do needs no value of another.
             ("restart audio, lock the screen and volume to 30", &["restart audio", "lock the screen", "volume to 30"]),
             ("make the bar opaque, blur off and volume to 25%", &["make the bar opaque", "blur off", "volume to 25%"]),
+            // Here the time is for the screen and the lock as well.
+            ("screen off and lock to 10 minutes", &["screen off 10 minutes", "lock to 10 minutes"]),
+            ("lock screen and screensaver to 10 minutes", &["lock screen 10 minutes", "screensaver to 10 minutes"]),
+            ("lower the gaps, border and set rounding to 4", &["lower the gaps 4", "border 4", "set rounding to 4"]),
             (
                 "use the glassy bar, floating layout, mute and set gaps to 12",
                 &["use the glassy bar", "floating layout", "mute", "set gaps to 12"],
@@ -1918,6 +1944,7 @@ mod tests {
             ("make the edge browser the default and gaps 10", &["make the edge browser the default", "gaps 10"]),
             ("gaps between windows and at the edge 12", &[]),
             ("inner and edge gaps 12", &[]),
+            ("gaps inside and edges 12", &[]),
             ("inside and outside gaps 12", &[]),
             ("inner and outer gaps 12", &[]),
             ("swap ctrl and alt", &[]),
