@@ -10,13 +10,13 @@
 # The models before 0.4 write JSON and the one since writes a compact form
 # that an older binary cannot read, so they live in two repositories.
 set -euo pipefail
-ACCOUNT="${HF_ACCOUNT:-thecsguy}"
+ACCOUNT="thecsguy"
 case "${1:-v2}" in
   v2) name="makase-v2-GGUF" stage="stage-v2" ;;
   v1) name="makase-GGUF" stage="stage" ;;
   *) echo "usage: hf/upload.sh [v2|v1]" >&2; exit 1 ;;
 esac
-REPO="${HF_REPO:-$ACCOUNT/$name}"
+REPO="$ACCOUNT/$name"
 STAGE="$(cd "$(dirname "$0")" && pwd)/$stage"
 
 who="$(hf auth whoami 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '/^user:/ {print $2}')"

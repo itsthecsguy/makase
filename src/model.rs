@@ -332,7 +332,7 @@ impl Model {
             return prefix.clone();
         }
         let fits = |prefix: &str| cstring(prefix).is_ok_and(|text| unsafe { ffi::mk_fits(self.raw, text.as_ptr()) } == 1);
-        let prefix = crate::prompt::prefix_that_fits(self.prompt, lists, self.style, fits);
+        let prefix = crate::prompt::prefix_that_fits(self.prompt, lists, fits);
         *shown = Some((lists.clone(), prefix.clone()));
         prefix
     }

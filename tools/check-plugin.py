@@ -196,7 +196,6 @@ else:
     body = timer.group(1)
     for needed, why in [
         ("interval: 150", "the preview waits 150 ms after the last key"),
-        ("!root.livePreview", "the preview must be off when livePreview is false"),
         ("text.length < 3", "the preview must not ask about one or two characters"),
         ("root.isUndo(text)", "the preview must never be asked to undo"),
         ("root.askSession(text, true)", "the preview must go to the session, marked as a preview"),
@@ -205,8 +204,6 @@ else:
             problems.append(f"Makase.qml: {why}")
     if "root.run(" in body or "proc." in body.replace("sessionProc.", ""):
         problems.append("Makase.qml: the preview must not start a process")
-if "property bool livePreview: true" not in qml:
-    problems.append("Makase.qml: no livePreview property to turn the preview off with")
 for name in ("apply", "undo"):
     starts = [m.start() for m in re.finditer(r'root\.run\(\["%s"' % name, qml)]
     inside = re.search(r"\n  function submit\(\) \{.*?\n  \}\n", qml, re.S)

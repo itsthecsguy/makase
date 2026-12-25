@@ -30,16 +30,6 @@
     "end": "<|im_end|>"
   },
   {
-    "style": "granite",
-    "themes": ["nord", "tokyo-night"],
-    "fonts": ["Hack Nerd Font"],
-    "prefix": "<|start_of_role|>system<|end_of_role|>You are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\nThemes: nord, tokyo-night\nFonts: Hack Nerd Font<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>",
-    "raw_request": "  move the\n bar\tdown  ",
-    "request": "move the bar down",
-    "suffix": "<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
-    "end": "<|end_of_text|>"
-  },
-  {
     "prompt": 2,
     "style": "chatml",
     "themes": [

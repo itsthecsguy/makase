@@ -21,7 +21,6 @@ MAX_REQUEST = 400
 #                 reply. Qwen 3.5 and LFM2.5, the models of 0.1 to 0.3.0.
 #   chatml        the same turns with no think block, for a model that has no
 #                 <think> token. SmolLM2, the model since 0.3.1.
-#   granite       <|start_of_role|> turns. Granite 4.0, which no release ships.
 STYLES = {
     "chatml-think": {
         "open": "<|im_start|>system\n",
@@ -35,15 +34,7 @@ STYLES = {
         "suffix": "<|im_end|>\n<|im_start|>assistant\n",
         "end": "<|im_end|>",
     },
-    "granite": {
-        "open": "<|start_of_role|>system<|end_of_role|>",
-        "user": "<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>",
-        "suffix": "<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
-        "end": "<|end_of_text|>",
-    },
 }
-SUFFIX = STYLES["chatml-think"]["suffix"]
-END = STYLES["chatml-think"]["end"]
 
 
 def style(tokenizer):
@@ -54,8 +45,6 @@ def style(tokenizer):
 
     if one("<|im_start|>") and one("<|im_end|>"):
         return "chatml-think" if one("<think>") else "chatml"
-    if one("<|start_of_role|>") and one("<|end_of_role|>") and one("<|end_of_text|>"):
-        return "granite"
     raise ValueError("this model has none of the turn markers Makase knows")
 
 
@@ -94,6 +83,6 @@ if __name__ == "__main__":
         assert prefix(case["themes"], case["fonts"], name, case.get("prompt", 1)) == case["prefix"], case
         assert request(case["raw_request"]) == case["request"], case
         assert case["suffix"] == STYLES[name]["suffix"], case
-        assert case.get("end", END) == STYLES[name]["end"], case
+        assert case["end"] == STYLES[name]["end"], case
     assert {case.get("prompt", 1) for case in json.loads(fixture.read_text())} == set(VERSIONS)
     print("prompt.py matches the fixture")

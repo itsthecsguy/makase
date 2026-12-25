@@ -10,14 +10,12 @@
 #   tools/publish-plugin.sh --dir <x86_64 binary> <aarch64 binary> <directory>
 #       Writes the folder into a directory.
 #
-#   tools/publish-plugin.sh --push <version>
+#   tools/publish-plugin.sh --candidate <version> [<branch>]
 #       Downloads the binaries of release v<version>, checks them against the
 #       release's checksum files, and commits the folder to the plugin
 #       repository that `omarchy plugin add` clones. The other files come from
 #       the release's tag, not from this checkout. Needs gh, signed in.
-#
-#   tools/publish-plugin.sh --candidate <version> [<branch>]
-#       The same commit, pushed to the branch candidate-<version> and not to
+#       The commit goes to the branch candidate-<version> and not to
 #       the default branch, so no installed copy updates to it yet. Point one
 #       machine at that branch and run `omarchy plugin update` there. Name a
 #       branch to commit on top of it and not on the default branch. A machine
@@ -99,8 +97,7 @@ case "${1:-}" in
     git -C "$work/repo" push -q origin --delete "candidate-$version"
     echo "Promoted $(git -C "$work/repo" rev-parse --short HEAD) to https://github.com/$PLUGIN_REPO as $version"
     ;;
-  --push | --candidate)
-    mode="$1"
+  --candidate)
     version="${2:?version, such as 0.2.0}"
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
@@ -110,7 +107,7 @@ case "${1:-}" in
     gh release download "v$version" -R "$SOURCE_REPO" -D "$work/release" -p 'makase-*-linux' -p 'makase-*-linux.sha256'
     (cd "$work/release" && shasum -a 256 -c makase-x86_64-linux.sha256 && shasum -a 256 -c makase-aarch64-linux.sha256)
     gh repo clone "$PLUGIN_REPO" "$work/repo" -- -q
-    if [ "$mode" = --candidate ] && [ -n "${3:-}" ]; then
+    if [ -n "${3:-}" ]; then
       git -C "$work/repo" fetch -q origin "$3"
       git -C "$work/repo" checkout -q --detach FETCH_HEAD
     fi
@@ -123,20 +120,14 @@ case "${1:-}" in
     git -C "$work/repo" add -A
     # A preview may hold these very files. --promote still needs a commit that
     # says they are the release's.
-    if git -C "$work/repo" diff --cached --quiet && { [ "$mode" = --push ] || [ "$(git -C "$work/repo" log -1 --format=%s)" = "Makase $version" ]; }; then
+    if git -C "$work/repo" diff --cached --quiet && [ "$(git -C "$work/repo" log -1 --format=%s)" = "Makase $version" ]; then
       echo "The plugin repository already has $version."
       exit 0
     fi
     git -C "$work/repo" commit -q --allow-empty -m "Makase $version" \
       -m "Built from https://github.com/$SOURCE_REPO at v$version. bin/x86_64/makase is that release's makase-x86_64-linux, sha256 $(cut -d' ' -f1 "$work/release/makase-x86_64-linux.sha256"). bin/aarch64/makase is its makase-aarch64-linux, sha256 $(cut -d' ' -f1 "$work/release/makase-aarch64-linux.sha256")."
-    if [ "$mode" = --candidate ]; then
-      git -C "$work/repo" push -q --force origin "HEAD:refs/heads/candidate-$version"
-      echo "Pushed $(git -C "$work/repo" rev-parse --short HEAD) to the branch candidate-$version of https://github.com/$PLUGIN_REPO"
-      exit 0
-    fi
-    git -C "$work/repo" tag "v$version"
-    git -C "$work/repo" push -q origin HEAD "v$version"
-    echo "Pushed $version to https://github.com/$PLUGIN_REPO"
+    git -C "$work/repo" push -q --force origin "HEAD:refs/heads/candidate-$version"
+    echo "Pushed $(git -C "$work/repo" rev-parse --short HEAD) to the branch candidate-$version of https://github.com/$PLUGIN_REPO"
     ;;
   --preview)
     version="${2:?version, such as 0.2.0}"
@@ -159,7 +150,7 @@ case "${1:-}" in
     assemble "${2:?x86_64 binary}" "${3:?aarch64 binary}" "${4:?directory}"
     ;;
   *)
-    sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
