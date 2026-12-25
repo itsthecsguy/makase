@@ -195,7 +195,7 @@ impl Switch {
         if matches!(self, Microphone | Speakers) {
             return wants_muted(self, text);
         }
-        let said: Vec<Vec<String>> = parts(text).iter().map(|part| plain(part)).collect();
+        let said: Vec<Vec<String>> = parts(text).iter().map(|part| what_to_do(plain(part))).collect();
         // The "on" of "turn it off and on" is about what was named before it.
         let bare = |part: &[String]| part.iter().all(|word| ["on", "off", "back", "again", "then", "turn", "it"].contains(&word.as_str()));
         let mut naming = false;
@@ -230,12 +230,20 @@ impl Switch {
         if self == DoNotDisturb {
             // The name has a "not" in it, which negates nothing.
             let named = has(part, &["disturb", "dnd", "silencing"]);
-            let rest: Vec<String> = match part.iter().position(|word| word == "disturb") {
-                Some(at) if at >= 2 && part[at - 1] == "not" => [&part[..at - 2], &part[at..]].concat(),
-                _ => part.to_vec(),
-            };
+            let at = part.iter().position(|word| word == "disturb");
+            let not = at.map_or(0, |at| match part[..at].last().map(String::as_str) {
+                Some("not") if at >= 2 => 2,
+                Some("don't" | "dont" | "never") => 1,
+                _ => 0,
+            });
+            let rest: Vec<String> = at.map_or(part.to_vec(), |at| [&part[..at - not], &part[at..]].concat());
+            // "Don't disturb me" is no name. It asks for it.
+            let me = at.and_then(|at| part.get(at + 1)).is_some_and(|word| ["me", "us"].contains(&word.as_str()));
+            if me && not == 0 {
+                return Some(has(part, NOT));
+            }
             if named {
-                return direction(&rest);
+                return direction(&rest).or((not == 1 || not == 2 && me).then_some(true));
             }
             let hushed = |word: &String| ["mut", "silenc", "silent", "paus", "block", "quiet", "snooz"].iter().any(|start| word.starts_with(start));
             if rest.iter().any(hushed) {
@@ -278,6 +286,16 @@ pub fn plain(part: &str) -> Vec<String> {
         .collect()
 }
 
+/// A part of a request up to where it says when or why. "Hide the bar when
+/// not in use" has a "not" that does not turn the hiding around.
+pub fn what_to_do(mut part: Vec<String>) -> Vec<String> {
+    const WHEN: &[&str] = &["when", "whenever", "while", "if", "unless", "until", "because", "since"];
+    if let Some(at) = part.iter().skip(1).position(|word| WHEN.contains(&word.as_str())) {
+        part.truncate(at + 1);
+    }
+    part
+}
+
 pub fn has(part: &[String], list: &[&str]) -> bool {
     part.iter().any(|word| list.contains(&word.as_str()))
 }
@@ -316,7 +334,7 @@ fn wants_muted(switch: Switch, text: &str) -> Option<bool> {
     let said = parts(text);
     let mut ways = said
         .iter()
-        .map(|part| plain(part))
+        .map(|part| what_to_do(plain(part)))
         .filter(|part| has(part, Microphone.named()) == (switch == Microphone))
         .filter_map(|part| {
             // "stop muting my mic" and "my mic is muted" are said when it is
@@ -381,6 +399,16 @@ mod tests {
                     "no notifications",
                     "hide notifications",
                     "pause notifications",
+                    "don't disturb me",
+                    "Please don\u{2019}t disturb me",
+                    "dont disturb",
+                    "never disturb me",
+                    "do not disturb me",
+                    "do not disturb me while i work",
+                    "don't let notifications disturb me",
+                    "i don't want alerts to disturb me",
+                    "stop disturbing me",
+                    "turn on don't disturb",
                 ],
                 &[
                     "turn off do not disturb",
@@ -391,8 +419,13 @@ mod tests {
                     "enable notifications",
                     "unmute notifications",
                     "show notifications again",
+                    "stop do not disturb",
+                    "i don't want do not disturb",
+                    "don't turn on do not disturb",
+                    "turn off don't disturb",
+                    "let notifications disturb me again",
                 ],
-                &["do not disturb", "toggle do not disturb", "dnd"],
+                &["do not disturb", "toggle do not disturb", "dnd", "do not disturb while i work"],
             ),
             (
                 Screensaver,
@@ -416,6 +449,7 @@ mod tests {
                     "don't hide the bar",
                     "stop hiding the bar",
                     "turn the bar on",
+                    "don't hide the bar when i'm in a game",
                 ],
                 &[
                     "hide the bar",
@@ -424,6 +458,12 @@ mod tests {
                     "hide the bar on top",
                     "get rid of the top bar",
                     "hide the bar and mute the sound",
+                    // What comes after "when" is not what to do.
+                    "hide the bar when not in use",
+                    "hide the bar if i don't need it",
+                    "turn off the bar while i'm not using it",
+                    "don't show the bar when no window is open",
+                    "when i don't need it, hide the bar",
                 ],
                 &["toggle the bar", "bar"],
             ),

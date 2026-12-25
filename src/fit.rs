@@ -9,7 +9,7 @@
 use crate::action::Action;
 use crate::catalog::Catalog;
 use crate::request::parts;
-use crate::switch::{has, plain, turned, Switch, NOT};
+use crate::switch::{has, plain, turned, what_to_do, Switch, NOT};
 use crate::system::words;
 
 /// How the request wants the dock, in the words of Omarchy 4.6. `hides` is
@@ -20,6 +20,7 @@ fn dock(text: &str, hides: bool) -> &'static str {
     // "Dock on the left, and hide the dock" says where it goes first.
     let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
     let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
+    let part = what_to_do(part);
     let hiding = part
         .iter()
         .any(|word| word.starts_with("hid") || word.starts_with("autohid") || word.starts_with("auto-hid"));
@@ -30,9 +31,14 @@ fn dock(text: &str, hides: bool) -> &'static str {
             "hidden"
         };
     }
+    // "Dock on", and not "the dock on this monitor".
+    let ends_on = part
+        .iter()
+        .rfind(|word| !["please", "now", "again"].contains(&word.as_str()))
+        .is_some_and(|word| word == "on");
     if has(&part, NOT) || turned(&part, "off") || has(&part, &["off", "remove", "kill", "close", "rid"]) {
         "off"
-    } else if turned(&part, "on") || has(&part, &["enable", "on"]) {
+    } else if turned(&part, "on") || has(&part, &["enable"]) || ends_on {
         // How Omarchy ships it.
         "first-app"
     } else if hides {
@@ -109,6 +115,23 @@ mod tests {
             ("turn off the dock", "off", "off", ""),
             ("disable the dock", "off", "off", ""),
             ("get rid of the dock", "on", "off", ""),
+            // The "not" is about when, and the hiding stays.
+            ("hide the dock when not in use", "on", "hidden", "on"),
+            ("hide the dock when i'm not using it", "on", "hidden", "on"),
+            ("auto hide the dock if no window is open", "on", "hidden", "on"),
+            ("hide the dock unless i don't have a window open", "on", "hidden", "on"),
+            ("don't hide the dock when a window is open", "off", "always", "off"),
+            ("turn off the dock while i'm in a game", "off", "off", ""),
+            // "On" says where, and nothing is turned on.
+            ("keep the dock on screen", "off", "always", "off"),
+            ("always show the dock on every monitor", "off", "always", "off"),
+            ("show the dock on this monitor", "off", "always", "off"),
+            ("hide the dock on this monitor", "on", "hidden", "on"),
+            ("dock on", "off", "first-app", "off"),
+            ("dock on please", "off", "first-app", "off"),
+            ("turn the dock back on", "off", "first-app", "off"),
+            ("turn the dock on on this monitor", "off", "first-app", "off"),
+            ("i want the dock on again", "off", "first-app", "off"),
             // The other part is about something else.
             ("dock on the left, bar at the top, hide the dock", "on", "hidden", "on"),
             ("turn off bluetooth and show the dock", "off", "always", "off"),
@@ -150,6 +173,7 @@ mod tests {
             ("mute the mic and unmute the speakers", &mic, "audio input muted on"),
             ("mute the mic and unmute the speakers", &speakers, "audio output muted off"),
             ("mute and then unmute", &speakers, "audio output volume mute-toggle"),
+            ("mute the mic when i'm not talking", &mic, "audio input muted on"),
         ] {
             assert_eq!(fit(typed, vec![action.clone()], &omarchy("4.6")).unwrap(), [cmd(wanted)], "{typed}");
         }
