@@ -1143,6 +1143,7 @@ mod tests {
             ("h:mm ap", "The bar has a 12-hour clock."),
             ("dddd h:mm:ss a", "The bar has a 12-hour clock, with seconds."),
             ("hh:mm AP", "The bar has a 12-hour clock."),
+            ("h:mm AP | HH:mm", "The bar has a 12-hour clock."),
             ("h:mm", "The bar has a 24-hour clock."),
             ("'at' HH:mm", "The bar has a 24-hour clock."),
         ] {

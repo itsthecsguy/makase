@@ -934,7 +934,7 @@ fn am_pm(format: &str) -> Option<std::ops::Range<usize>> {
 /// Whether a clock format counts to 12. With no AM or PM in it, Qt counts `h`
 /// to 23 the way it does `HH`.
 pub fn is_twelve_hour(format: &str) -> bool {
-    am_pm(format).is_some() && !format.contains("HH")
+    am_pm(format).is_some() && format.contains('h')
 }
 
 fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> {
@@ -942,16 +942,26 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
     let secs = old.contains(":ss");
     let custom = || "the clock has a format of its own, so Makase will not guess how to change it".to_string();
     let half = am_pm(old).map_or("AP", |at| &old[at]);
-    // The format with no AM or PM, and without the space that set it apart.
-    let bare = |f: &str| match am_pm(f) {
-        Some(at) if f[..at.start].ends_with(' ') => format!("{}{}", &f[..at.start - 1], &f[at.end..]),
-        Some(at) => format!("{}{}", &f[..at.start], f[at.end..].trim_start()),
-        None => f.to_string(),
+    // The format with no AM or PM, and without the space that set it apart. A
+    // clock can show two times, so there can be more than one.
+    let bare = |f: &str| {
+        let mut f = f.to_string();
+        while let Some(at) = am_pm(&f) {
+            f = match f[..at.start].strip_suffix(' ') {
+                Some(before) => format!("{before}{}", &f[at.end..]),
+                None => format!("{}{}", &f[..at.start], f[at.end..].trim_start()),
+            };
+        }
+        f
     };
     let to_12 = |f: &str| {
         let f = bare(f).replace("HH:mm", "h:mm").replace("hh:mm", "h:mm");
-        let time = if f.contains("h:mm:ss") { "h:mm:ss" } else { "h:mm" };
-        f.replace(time, &format!("{time} {half}"))
+        let Some((before, times)) = f.split_once("h:mm") else { return f };
+        let with_half = |after: &str| match after.strip_prefix(":ss") {
+            Some(after) => format!("h:mm:ss {half}{after}"),
+            None => format!("h:mm {half}{after}"),
+        };
+        format!("{before}{}", times.split("h:mm").map(with_half).collect::<String>())
     };
     let to_24 = |f: &str| bare(f).replace("hh:mm", "h:mm").replace("h:mm", "HH:mm");
     let with_secs = |f: &str| if f.contains(":ss") { f.to_string() } else { f.replace(":mm", ":mm:ss") };
@@ -959,8 +969,9 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
         return Err(custom());
     }
     Ok(match part {
-        Clock::Hours if twelve == (stored == "12") => old.to_string(),
+        Clock::Hours if stored == "12" && twelve && !old.contains("HH") => old.to_string(),
         Clock::Hours if stored == "12" => to_12(old),
+        Clock::Hours if am_pm(old).is_none() => old.to_string(),
         Clock::Hours => to_24(old),
         Clock::Seconds if stored == "on" => with_secs(old),
         Clock::Seconds => old.replace(":ss", ""),
@@ -1751,6 +1762,10 @@ mod tests {
             ("'at' HH:mm", already),
             // With no AM or PM in it, Qt counts `h` to 23 as well.
             ("h:mm", already),
+            // A clock that shows two times.
+            ("h:mm AP | HH:mm", "HH:mm | HH:mm"),
+            ("h:mm ap | h:mm:ss ap", "HH:mm | HH:mm:ss"),
+            ("HH:mm | HH:mm", already),
         ] {
             assert_eq!(becomes(old, "clock.hours", "24"), new, "{old}");
         }
@@ -1763,6 +1778,8 @@ mod tests {
             ("hh:mm", "h:mm AP"),
             ("h:mm ap", already),
             ("hh:mm AP", already),
+            ("h:mm AP | HH:mm", "h:mm AP | h:mm AP"),
+            ("HH:mm:ss | HH:mm", "h:mm:ss AP | h:mm AP"),
         ] {
             assert_eq!(becomes(old, "clock.hours", "12"), new, "{old}");
         }
