@@ -52,6 +52,21 @@ fn write_in_place(real: &Path, text: &str) -> io::Result<()> {
     written
 }
 
+/// Writes a copy of the file at `path` with `text` in it, for a program to look
+/// at. It is beside the file, or with the temporary files where that folder
+/// takes no other. The caller removes it.
+pub fn copy_with(path: &Path, text: &str) -> io::Result<PathBuf> {
+    let real = std::fs::canonicalize(path)?;
+    let permissions = std::fs::metadata(&real)?.permissions();
+    let fresh = beside(&real)?;
+    if write_new(&fresh, text, permissions.clone()).is_ok() {
+        return Ok(fresh);
+    }
+    let _ = std::fs::remove_file(&fresh);
+    let elsewhere = std::env::temp_dir().join(fresh.file_name().unwrap_or_default());
+    write_new(&elsewhere, text, permissions).map(|()| elsewhere)
+}
+
 fn beside(real: &Path) -> io::Result<PathBuf> {
     let name = real.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a file"))?;
     // Hidden, and not ending in `.lua` or `.json`, so nothing loads it.

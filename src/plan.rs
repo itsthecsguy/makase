@@ -199,17 +199,17 @@ fn command(argv: &[String], catalog: &Catalog, paths: &Paths) -> Result<(Vec<Str
     Ok((argv, rule))
 }
 
+/// What every key does now, as Omarchy lists it. Without that there is no way to
+/// tell a new binding from a replacement, so stop instead of guessing.
+pub fn keys_now(sys: &dyn System) -> Result<String, String> {
+    let out = sys.run("omarchy", &words(&["menu", "keybindings", "--print"])).ok().filter(|o| o.ok);
+    Ok(out.ok_or("could not read the current keybindings")?.stdout)
+}
+
 /// Reads the current keybindings, once per plan.
 fn listing<'a>(cache: &'a mut Option<String>, sys: &dyn System) -> Result<&'a str, String> {
     if cache.is_none() {
-        // Without the current bindings there is no way to tell a new binding
-        // from a replacement, so stop instead of guessing.
-        let out = sys
-            .run("omarchy", &words(&["menu", "keybindings", "--print"]))
-            .ok()
-            .filter(|o| o.ok)
-            .ok_or("could not read the current keybindings")?;
-        *cache = Some(out.stdout);
+        *cache = Some(keys_now(sys)?);
     }
     Ok(cache.as_deref().unwrap_or(""))
 }
@@ -296,7 +296,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             })
         }
         Action::Bind { keys, label, target } => {
-            let keys = bind::normalize_keys(keys)?;
+            let keys = bind::keys_to_bind(keys)?;
             let target = match target {
                 BindTarget::Run(argv) => BindTarget::Run(command(argv, catalog, paths)?.0),
                 other => other.clone(),
@@ -340,7 +340,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             })
         }
         Action::Unbind { keys } => {
-            let keys = bind::normalize_keys(keys)?;
+            let keys = bind::normal_form(keys)?;
             let replaces = bind::find_conflict(listing(bindings, sys)?, &keys).ok_or(format!("nothing is bound to {keys}"))?;
             Ok(Step {
                 tier: Tier::Confirm,
@@ -416,7 +416,7 @@ pub fn build(id: &str, actions: &[Action], catalog: &Catalog, sys: &dyn System, 
     for action in actions {
         let next = step(action, catalog, sys, paths, &mut bindings)?;
         if let Some(keys) = bound_keys(&next.action) {
-            if steps.iter().any(|earlier| bound_keys(&earlier.action) == Some(keys)) {
+            if steps.iter().any(|earlier| bound_keys(&earlier.action).is_some_and(|taken| bind::same_chord(taken, keys))) {
                 return Err(format!("{keys} is used twice"));
             }
         }
@@ -745,6 +745,14 @@ mod tests {
 
         let err = build_on(OMARCHY_4_5, &[key("CTRL + A", "HOME"), key("ctrl + a", "END")], &sys, &paths).unwrap_err();
         assert_eq!(err, "CTRL + A is used twice");
+        // The order of the modifiers makes no other key of it.
+        for (one, other) in [("SUPER+SHIFT+Z", "SHIFT+SUPER+Z"), ("ctrl+alt+pgup", "alt+control+Page_Up")] {
+            let err = build_on(OMARCHY_4_5, &[key(one, "HOME"), key(other, "END")], &sys, &paths).unwrap_err();
+            assert!(err.ends_with("is used twice"), "{err}");
+        }
+        for (one, other) in [("SUPER+SHIFT+Z", "SUPER+Z"), ("SUPER+Z", "ALT+Z"), ("SUPER+SHIFT+Z", "SUPER+SHIFT+X")] {
+            assert_eq!(plan_of(&[key(one, "HOME"), key(other, "END")], &sys, &paths).steps.len(), 2);
+        }
         assert!(build_on(OMARCHY_4_5, &[key("HOME", "HOME")], &sys, &paths).unwrap_err().contains("already presses"));
         assert!(build_on(OMARCHY_4_5, &[key("CTRL + A", "XF86Launch1")], &sys, &paths).is_err());
     }
@@ -776,6 +784,14 @@ mod tests {
         let p = plan_of(&[unbind], &sys, &paths);
         assert_eq!((p.summary.as_str(), p.detail.as_str()), ("Unbind SUPER + F", "hl.unbind(\"SUPER + F\")"));
         assert_eq!(p.replaces.as_deref(), Some("Full screen"));
+
+        // A key that should never have been bound can still be let go.
+        sys.reply("omarchy menu keybindings --print", "COMMA  → Terminal\nSUPER + ~  → Toggle Quake console\n");
+        let p = plan_of(&[Action::Unbind { keys: "comma".into() }], &sys, &paths);
+        assert_eq!((p.detail.as_str(), p.replaces.as_deref()), ("hl.unbind(\"COMMA\")", Some("Terminal")));
+        let p = plan_of(&[Action::Unbind { keys: "super+grave".into() }], &sys, &paths);
+        assert!(p.detail.contains("\"SUPER + code:49\""), "{}", p.detail);
+        assert_eq!(p.replaces.as_deref(), Some("Toggle Quake console"));
     }
 
     #[test]
