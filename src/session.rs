@@ -392,9 +392,7 @@ impl<'a> Desk<'a> {
             None => {}
         }
         if let Some(event) = crate::shortcut(request, &self.lists, &self.catalog, self.sys)? {
-            if std::env::var_os("MAKASE_TIMING").is_some() {
-                crate::report_timing(&crate::model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
-            }
+            crate::report_timing(&crate::model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
             return Ok(event);
         }
         // The model `makase setup` or an update put in place of this one. It
@@ -422,9 +420,7 @@ impl<'a> Desk<'a> {
             near: &mut self.near,
         };
         let (event, timing) = self.model.unless(newer, || desk.answer(request))?;
-        if std::env::var_os("MAKASE_TIMING").is_some() {
-            crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
-        }
+        crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
         Ok(event)
     }
 }
