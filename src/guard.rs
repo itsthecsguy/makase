@@ -242,7 +242,10 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
             return instead;
         }
     }
-    if parts.iter().any(off_the_bar) && !actions.iter().any(is_about_the_bar) {
+    // The menu can hide the percentage, and nothing else of the battery.
+    let percent = text.contains('%') || all.iter().any(|word| word.starts_with("percent"));
+    let hides_percent = |action: &Action| percent && runs(action, "menu summon appearance.top-bar.indicators.battery-percentage-off");
+    if parts.iter().any(off_the_bar) && !actions.iter().any(|action| is_about_the_bar(action) || hides_percent(action)) {
         return handoff(OFF_THE_BAR);
     }
     let kept = |action: &Action| match action {
@@ -497,6 +500,20 @@ mod tests {
             to: "off".into(),
         };
         all(&clock, "ok", &["remove the seconds from the bar", "hide the date in the bar"]);
+        // The menu has an entry for this one.
+        let percentage = |way: &str| cmd(&format!("menu summon appearance.top-bar.indicators.battery-percentage-{way}"));
+        let requests = &[
+            "hide the battery percentage in the bar",
+            "remove the battery percentage from the bar",
+            "remove battery percentage from the top bar",
+            "don't show the battery percentage in the bar",
+            "take the battery % off the bar",
+        ];
+        all(&percentage("off"), "ok", requests);
+        all(&percentage("on"), OFF_THE_BAR, requests);
+        all(&percentage("off"), OFF_THE_BAR, &["remove the battery from the bar", "hide the battery icon in the bar"]);
+        all(&percentage("on"), "ok", &["show the battery percentage in the bar"]);
+        all(&cmd("menu summon setup.input"), OFF_THE_BAR, requests);
     }
 
     #[test]
