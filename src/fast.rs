@@ -32,7 +32,6 @@ const THEME_LEADS: &[&str] = &[
     "change to ",
     "theme to ",
     "theme ",
-    "use the ",
     "use ",
     "the ",
 ];
@@ -49,7 +48,6 @@ const FONT_LEADS: &[&str] = &[
     "switch font to ",
     "font to ",
     "font ",
-    "use the ",
     "use ",
     "the ",
 ];
@@ -378,6 +376,29 @@ mod tests {
         assert_eq!(theme("the grid").as_deref(), Some("The Grid"));
         assert_eq!(theme("grid").as_deref(), Some("Grid"));
         assert_eq!(theme("switch to the grid").as_deref(), Some("The Grid"));
+        for request in [
+            "use the grid",
+            "please use the grid",
+            "use the grid theme",
+            "set theme to the grid",
+            "use the the grid theme",
+        ] {
+            assert_eq!(theme(request).as_deref(), Some("The Grid"), "{request}");
+        }
+        assert_eq!(theme("use grid").as_deref(), Some("Grid"));
+        assert_eq!(theme("use the park theme").as_deref(), Some("Park"));
+        let fonts = Lists {
+            themes: vec![],
+            fonts: ["The Mono", "Mono", "Hack"].map(String::from).to_vec(),
+        };
+        let font = |name: &str| {
+            Some(vec![Action::Cmd {
+                argv: vec!["font".into(), "set".into(), name.into()],
+            }])
+        };
+        assert_eq!(fast_path("use the mono font", &fonts), font("The Mono"));
+        assert_eq!(fast_path("use mono font", &fonts), font("Mono"));
+        assert_eq!(fast_path("use the hack font", &fonts), font("Hack"));
         assert_eq!(theme("use case").as_deref(), Some("Use Case"));
         assert_eq!(theme("theme park").as_deref(), Some("Theme Park"));
         assert_eq!(theme("park theme").as_deref(), Some("Park"));
