@@ -74,7 +74,8 @@ fn plain(name: &str) -> bool {
 }
 
 /// Drops names the prompt cannot carry. The grammar uses the same lists, so
-/// the model is never offered a name it was not shown.
+/// the model is never offered one of those. A name that `prefix_that_fits`
+/// leaves out for want of room stays in the grammar.
 pub fn clean(lists: &Lists) -> Lists {
     let keep = |names: &[String]| names.iter().filter(|n| plain(n)).cloned().collect();
     Lists {
@@ -89,6 +90,39 @@ pub fn prefix(version: u32, lists: &Lists, style: Style) -> String {
     let (open, user) = style.turns();
     let system = if version == 2 { SYSTEM_V2 } else { SYSTEM };
     format!("{open}{system}\nThemes: {}\nFonts: {}{user}", lists.themes.join(", "), lists.fonts.join(", "))
+}
+
+/// The same with no more fonts than there is room for. The shortest names
+/// are kept, because the widths and weights of a font have longer names than
+/// the font itself. Themes go last, since there are few of them. The cut
+/// depends on the lists alone and not on the request, so the state of the
+/// prompt can be kept. The grammar still has every name.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+pub fn prefix_that_fits(version: u32, lists: &Lists, style: Style, fits: impl Fn(&str) -> bool) -> String {
+    let whole = prefix(version, lists, style);
+    if fits(&whole) {
+        return whole;
+    }
+    let themes = lists.themes.len();
+    let names: Vec<&String> = lists.themes.iter().chain(&lists.fonts).collect();
+    let mut order: Vec<usize> = (0..names.len()).collect();
+    order.sort_by_key(|&i| (i >= themes, names[i].len()));
+    let first = |count: usize| {
+        let mut kept = order[..count].to_vec();
+        kept.sort_unstable();
+        let (themes, fonts) = kept.split_at(kept.partition_point(|&i| i < themes));
+        let named = |places: &[usize]| places.iter().map(|&i| names[i].clone()).collect();
+        prefix(
+            version,
+            &Lists {
+                themes: named(themes),
+                fonts: named(fonts),
+            },
+            style,
+        )
+    };
+    let counts: Vec<usize> = (1..=names.len()).collect();
+    first(counts.partition_point(|&count| fits(&first(count))))
 }
 
 /// One line, no control characters, bounded length.
@@ -112,6 +146,44 @@ mod tests {
             "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\n\
              Themes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n"
         );
+    }
+
+    #[test]
+    fn a_prefix_that_is_too_long_loses_the_longest_fonts() {
+        let lists = |themes: &[&str], fonts: &[&str]| Lists {
+            themes: themes.iter().map(|name| name.to_string()).collect(),
+            fonts: fonts.iter().map(|name| name.to_string()).collect(),
+        };
+        let all = lists(&["Tokyo Night", "Nord"], &["Hack", "Hack Mono", "Hack Mono Light", "Zed", "Zed Mono"]);
+        let of = |lists: &Lists| prefix(2, lists, Style::Chatml);
+        let cut = |room: usize| prefix_that_fits(2, &all, Style::Chatml, |text| text.len() <= room);
+        // Nothing fits, and the shim then says what is too long.
+        assert_eq!(cut(0), of(&Lists::default()));
+        assert_eq!(prefix_that_fits(2, &Lists::default(), Style::Chatml, |_| false), of(&Lists::default()));
+        // What is left keeps its order, and no name is cut in half.
+        for left in [
+            lists(&["Nord"], &[]),
+            lists(&["Tokyo Night", "Nord"], &[]),
+            lists(&["Tokyo Night", "Nord"], &["Zed"]),
+            lists(&["Tokyo Night", "Nord"], &["Hack", "Zed", "Zed Mono"]),
+            lists(&["Tokyo Night", "Nord"], &["Hack", "Hack Mono", "Zed", "Zed Mono"]),
+            all.clone(),
+        ] {
+            assert_eq!(cut(of(&left).len()), of(&left));
+            assert_eq!(cut(of(&left).len() + 1), of(&left));
+        }
+    }
+
+    #[test]
+    fn names_of_one_length_fill_the_room_there_is() {
+        let all = Lists {
+            themes: vec!["A theme with a longer name than any font".into()],
+            fonts: (0..2000).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
+        };
+        let shown = prefix_that_fits(2, &all, Style::Chatml, |text| text.len() <= 16_000);
+        assert!(shown.contains(&all.themes[0]));
+        assert!(shown.len() > 16_000 - "Family 0000 Nerd Font Mono, ".len(), "{}", shown.len());
+        assert!(shown.contains("Fonts: Family 0000 Nerd Font Mono, Family 0001 Nerd Font Mono, "));
     }
 
     /// The same file is checked by `train/prompt.py`.
