@@ -61,7 +61,7 @@ use system::{words, Paths, RealSystem, System};
 
 const USAGE: &str = "\
 makase ask <request>          Plan a change from plain English. With no request,
-                              reads one line from standard input
+                              reads one line piped to standard input
 makase propose <action-json>  Plan a change from an action, skipping the model
 makase apply <plan-id>        Carry out a plan
 makase undo                   Reverse the last change
