@@ -146,6 +146,8 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
+    // "Tomorrow is a holiday" is the message and not when to ring.
+    const TELLS: &[&str] = &["is", "are", "was", "will", "we", "we're", "we'll"];
     const DAYS: &[&str] = &[
         "monday",
         "tuesday",
@@ -196,8 +198,13 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
     let mut day_words = 0..0;
     let mut at = 0;
     while at < typed.len() {
-        match phrase(&read, &typed, at, day, now) {
+        // "Tomorrow to buy milk and at 5pm to leave" says no day for the 5pm.
+        let anew = !day_words.is_empty() && at > 0 && ["and", "then"].contains(&word(at - 1));
+        match phrase(&read, &typed, at, if anew { Day::default() } else { day }, now) {
             Some((end, minutes, on)) => {
+                if anew {
+                    (day, day_words) = (Day::default(), 0..0);
+                }
                 // "Tonight" says nothing of "9am tomorrow", so it stays.
                 let words = std::mem::take(&mut day_words);
                 let held = (day.tomorrow.or(on.tomorrow), day.part.or(on.part)) == (on.tomorrow, on.part);
@@ -214,11 +221,13 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
                 at = end;
             }
             None => {
-                let leads = at == 0 || typed[at - 1].ends_with(',') || word(at - 1).starts_with("remind") || ["me", "and", "then"].contains(&word(at - 1));
-                let used = match day_in(&read, at).filter(|_| leads) {
+                // "A reminder for tomorrow", and not "a table for tomorrow".
+                let of = at > 1 && word(at - 1) == "for" && word(at - 2).starts_with("remind");
+                let leads = at == 0 || typed[at - 1].ends_with(',') || word(at - 1).starts_with("remind") || ["me", "and", "then"].contains(&word(at - 1)) || of;
+                let used = match day_in(&read, at).filter(|(_, used)| leads && !TELLS.contains(&word(at + used))) {
                     Some((said, used)) => {
                         day = said.and(Day { part: None, ..day }).unwrap_or(said);
-                        day_words = out.len()..out.len() + used;
+                        day_words = out.len() - usize::from(of)..out.len() + used;
                         used
                     }
                     None => 1,
@@ -288,8 +297,8 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     let named = matches!(bare, "noon" | "midday" | "midnight");
     // "look at 5 photos" is not a time, and "the 3pm call" says which call.
     let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and"].contains(&word(at));
-    // "At 10 to 5 to leave", but not "at 10 to 5 people".
-    let minutes_to = bare.parse().ok().filter(|n| (1..30).contains(n) && word(at + 1) == "to");
+    // "At 10 to 5 to leave", but not "at 10 to 5 people", and "8 to 9" is an hour.
+    let minutes_to = bare.parse().ok().filter(|n| [5, 10, 15, 20, 25].contains(n) && word(at + 1) == "to");
     let to = minutes_to
         .and_then(|before| {
             Some(Clock {
@@ -297,7 +306,7 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
                 ..clock(read, at + 2, beside)?
             })
         })
-        .filter(|to| ends(to.end));
+        .filter(|to| to.sure || ends(to.end));
     let said = to.or_else(|| clock(read, at, beside))?;
     let ends = ends(said.end);
     let dated = said.day != Day::default();
@@ -400,6 +409,24 @@ mod tests {
             ("remind me at 10 to 5 tomorrow morning to fly", "remind me in 844 minutes to fly"),
             ("remind me at 10 to 5 people a letter", "remind me in 434 minutes to 5 people a letter"),
             ("remind me at 10 to leave", "remind me in 434 minutes to leave"),
+            ("remind me at 10 to 5pm call sam", "remind me in 124 minutes call sam"),
+            // An hour that starts at 8.
+            ("remind me at 8 to 9 to rest", "remind me in 314 minutes to 9 to rest"),
+            ("remind me at 7 to 8pm to stretch", "remind me in 254 minutes to 8pm to stretch"),
+            ("set a reminder for tomorrow to call sam at 9", "set a reminder to call sam in 1094 minutes"),
+            (
+                "remind me to book a table for tomorrow with sam at 5pm",
+                "remind me to book a table for tomorrow with sam in 134 minutes",
+            ),
+            // Here the day is what the reminder says.
+            ("remind me today is garbage day at 5pm", "remind me today is garbage day in 134 minutes"),
+            ("remind me tonight is the big game at 8pm", "remind me tonight is the big game in 314 minutes"),
+            ("remind me tomorrow is a holiday at 6pm", "remind me tomorrow is a holiday in 194 minutes"),
+            ("remind me tomorrow we leave early at 9pm", "remind me tomorrow we leave early in 374 minutes"),
+            (
+                "remind me tomorrow to buy milk and at 5pm to leave",
+                "remind me tomorrow to buy milk and in 134 minutes to leave",
+            ),
         ] {
             assert_eq!(at(typed), wanted, "{typed}");
         }
