@@ -5,7 +5,8 @@ server.py sends this file over `instabox exec` and never writes it to the box. I
 import ast, glob, json, os, re, shutil, subprocess, sys, time
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "/data/workspace/makase-train"
-STEP = re.compile(r"^step (\d+)/(\d+) loss ([\d.eE+-]+|nan|inf) (\d+)s")
+# distill.py puts the two parts of its loss before the time.
+STEP = re.compile(r"^step (\d+)/(\d+) loss ([\d.eE+-]+|nan|inf)(?: ce \S+ kl \S+)? (\d+)s")
 VAL = re.compile(r"^== step (\d+) val loss ([\d.eE+-]+|nan|inf) exact ([\d.]+)")
 ROWS = re.compile(r"^(\d+) training rows, (\d+) validation rows, longest (\d+) tokens")
 BARS = re.compile(r"^(Loading|Fetching|Writing model shards|Map|Generating)|it/s\]|\d+%\|")
@@ -75,9 +76,15 @@ def read_run(path, procs):
             pending = line[len("== " + tag + " "):].strip()
         elif pending and line.startswith("{"):
             try:
-                score, end = json.JSONDecoder().raw_decode(line)
-                kinds = ast.literal_eval(line[end:].strip() or "{}")
-                score["by_kind"] = {k: (list(v) if isinstance(v, tuple) else [None, v]) for k, v in kinds.items()}
+                # eval.py spreads its score over many lines. An older one wrote
+                # it on one, with the kinds behind it.
+                text = "\n".join(lines[i:])
+                score, end = json.JSONDecoder().raw_decode(text)
+                kinds = ast.literal_eval(text[end:].split("\n")[0].strip() or "{}")
+                score["by_kind"] = {
+                    **{k: [v["rows"], v["exact"]] for k, v in score.get("by_kind", {}).items()},
+                    **{k: (list(v) if isinstance(v, tuple) else [None, v]) for k, v in kinds.items()},
+                }
                 score["name"] = pending
                 run["evals"].append(score)
             except Exception:

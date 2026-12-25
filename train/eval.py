@@ -2,8 +2,10 @@
 
     MAKASE_MODEL=model.gguf python3 eval.py testset.jsonl [path/to/makase]
 
-Every reply goes through the same grammar a user would get. The prompt cache
-is off, so the timings are the slow case.
+Every reply goes through the same grammar a user would get. The state on disk
+is off, but the fixed part of the prompt stays in memory from one row to the
+next, and rows answered without the model count as 0 ms. So the timings are
+those of a running session, not of a first request.
 """
 
 import collections
