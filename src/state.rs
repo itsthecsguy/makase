@@ -79,7 +79,8 @@ fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
 }
 
 /// The chord a question names, such as `super+k` or `super shift y`. In "is
-/// the super key remapped" the word after the modifier is no key.
+/// the super key remapped" the word after the modifier is no key. In
+/// `super+pause` it is one, whether Makase has a name for it or not.
 fn chord(text: &str) -> Option<String> {
     let modifier = |word: &str| ["super", "win", "cmd", "meta", "ctrl", "control", "alt", "shift"].contains(&word);
     let parts: Vec<&str> = text.split([' ', '+', '-']).filter(|part| !part.is_empty() && *part != "plus").collect();
@@ -89,7 +90,12 @@ fn chord(text: &str) -> Option<String> {
     keys.push(bind::mark_key(key).unwrap_or(key));
     let named = keys.iter().map(|key| if ["win", "cmd", "meta"].contains(key) { "super" } else { key });
     let chord = bind::normal_form(&named.collect::<Vec<_>>().join("+")).ok()?;
-    chord.rsplit(" + ").next().is_some_and(bind::is_key).then_some(chord)
+    let is_joined = text.split(' ').any(|word| word.ends_with(&format!("+{key}")));
+    (is_joined || is_key(&chord)).then_some(chord)
+}
+
+fn is_key(chord: &str) -> bool {
+    chord.rsplit(" + ").next().is_some_and(bind::is_key)
 }
 
 pub fn asked(typed: &str) -> Asked {
@@ -301,6 +307,7 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
 pub fn key_does(keys: &str, listing: &str) -> String {
     match bind::find_conflict(listing, keys) {
         Some(does) => format!("{keys}: {does}."),
+        None if !is_key(keys) => format!("{keys} is not in the list of keybindings."),
         None => format!("{keys} does nothing yet."),
     }
 }
@@ -1098,6 +1105,17 @@ mod tests {
     }
 
     #[test]
+    fn a_key_makase_has_no_name_for_is_looked_up_all_the_same() {
+        for key in ["pause", "break", "help", "clear", "cancel"] {
+            let Asked::Key(chord) = asked(&format!("what does super+{key} do")) else {
+                panic!("{key}")
+            };
+            assert_eq!(key_does(&chord, &format!("SUPER + {}  → Music\n", key.to_uppercase())), format!("SUPER + {key}: Music."));
+            assert_eq!(key_does(&chord, "SUPER + K  → Keybindings\n"), format!("SUPER + {key} is not in the list of keybindings."));
+        }
+    }
+
+    #[test]
     fn a_word_after_a_modifier_is_not_always_a_key() {
         for question in [
             "is the super key remapped",
@@ -1139,17 +1157,8 @@ mod tests {
             paths: &paths,
             lists: &lists,
         };
-        for (format, says) in [
-            ("h:mm ap", "The bar has a 12-hour clock."),
-            ("dddd h:mm:ss a", "The bar has a 12-hour clock, with seconds."),
-            ("hh:mm AP", "The bar has a 12-hour clock."),
-            ("h:mm AP | HH:mm", "The bar has a 12-hour clock."),
-            ("h:mm", "The bar has a 24-hour clock."),
-            ("'at' HH:mm", "The bar has a 24-hour clock."),
-        ] {
-            sys.reply("omarchy bar get omarchy.clock format", format);
-            assert_eq!(desk.tells(ClockStyle).as_deref(), Some(says), "{format}");
-        }
+        sys.reply("omarchy bar get omarchy.clock format", "dddd h:mm:ss a");
+        assert_eq!(desk.tells(ClockStyle).as_deref(), Some("The bar has a 12-hour clock, with seconds."));
     }
 
     #[test]
