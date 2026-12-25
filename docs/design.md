@@ -432,9 +432,9 @@ The laptop notes below have the times on an i7-1185G7.
 | LFM2.5-230M-Base, the model of 0.3.0 | 153 MB | 17 to 22 | 4.6 ms |
 | Granite 4.0 350M | 237 MB | 13 | 9.5 ms |
 
-SmolLM2-360M was dropped before its run finished, because its untrained file was both larger and slower than Granite's. Granite is the most accurate of the three after one run. It lost on size and speed, and the binary can still run it. The six-run average of SmolLM2-135M misses 13 hand-written requests, the same as the five-run average of LFM2.5 that 0.3.0 shipped.
+SmolLM2-360M was dropped before its run finished, because its untrained file was both larger and slower than Granite's. Granite is the most accurate of the three after one run. It lost on size and speed. The six-run average of SmolLM2-135M misses 13 hand-written requests, the same as the five-run average of LFM2.5 that 0.3.0 shipped.
 
-Each family marks the turns of a conversation with its own tokens. `src/prompt.rs` and `train/prompt.py` hold three styles and pick one from the model's vocabulary by the same rule: ChatML with an empty `<think>` block for Qwen and LFM2.5, plain ChatML for SmolLM2, which has no `<think>` token, and `<|start_of_role|>` turns for Granite. An earlier model keeps answering during an update, so the binary needs the old style as much as the new one.
+Each family marks the turns of a conversation with its own tokens. `src/prompt.rs` and `train/prompt.py` hold two styles and pick one from the model's vocabulary by the same rule: ChatML with an empty `<think>` block for Qwen and LFM2.5, and plain ChatML for SmolLM2, which has no `<think>` token. An earlier model keeps answering during an update, so the binary needs the old style as much as the new one.
 
 `hf/stage/README.md` is the model card of the 105 MB model, with per-test scores, the known misses, the prompt format and how the data was made. `hf/stage-v2/README.md` is the card of the 64 MB model.
 
