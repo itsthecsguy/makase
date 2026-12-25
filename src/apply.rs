@@ -8,7 +8,7 @@ use crate::lua;
 use crate::plan::{Plan, Step};
 use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
-use crate::settings::{self, Edit, Kind, LineEdit, Store};
+use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
 use crate::system::{words, Paths, System};
 use std::path::Path;
@@ -158,15 +158,23 @@ fn swap_line(text: &str, marker: &str, line: Option<&str>) -> Result<(String, Op
 /// not, every file goes back the way it was. An error that was there before is
 /// not held against the change, but it can keep the change from working.
 fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
-    let known = config_errors(sys).unwrap_or_default();
+    edit_lines_with(&config_errors(sys).unwrap_or_default(), edits, sys)
+}
+
+/// As `edit_lines`, with the errors that are in the config already.
+fn edit_lines_with(known: &[String], edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
     let mut originals: Vec<(&Path, String)> = Vec::new();
-    // Says so when a file could not be put back. The user has to know.
+    // Says so when a file could not be put back. The user has to know. Hyprland
+    // may have read a new file by itself, so it is told about the old ones.
     let put_back = |originals: &[(&Path, String)], why: String| {
         let stuck: Vec<String> = originals
             .iter()
             .rev()
             .filter_map(|(path, text)| files::replace(path, text).err().map(|e| format!("{} could not be put back: {e}", path.display())))
             .collect();
+        if !originals.is_empty() {
+            reload_hyprland(sys);
+        }
         if stuck.is_empty() {
             why
         } else {
@@ -197,14 +205,12 @@ fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
     }
     reload_hyprland(sys);
     let errors = match config_errors(sys) {
-        Ok(errors) => new_errors(&known, &errors).join("\n"),
+        Ok(errors) => new_errors(known, &errors).join("\n"),
         // If the config cannot be checked, treat the edit as unsafe.
         Err(why) => why,
     };
     if !errors.is_empty() {
-        let why = put_back(&originals, format!("Hyprland rejected the change, so it was taken back out: {errors}"));
-        reload_hyprland(sys);
-        return Err(why);
+        return Err(put_back(&originals, format!("Hyprland rejected the change, so it was taken back out: {errors}")));
     }
     let note = known.first().map(|error| {
         format!(
@@ -446,27 +452,38 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
     carry_out(plan, false, Vec::new(), sys, paths)
 }
 
-/// The lines of the settings that `steps` starts with, one for each step, so
-/// they can be written together. Stops at the first step that has to see the
-/// ones before it carried out. One that sets the same thing again counts from
-/// the new value. The keyboard options share a line, and are left out too.
-fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Vec<LineEdit> {
-    let mut lines: Vec<LineEdit> = Vec::new();
+/// The lines of the settings that `steps` starts with, one for each step, when
+/// there are several to write together. Stops at the first step that has to
+/// see the ones before it carried out. One that sets the same thing again
+/// counts from the new value. The keyboard options share a line, and are left
+/// out too.
+fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Option<Vec<LineEdit>> {
+    let mut row: Vec<(&Setting, &String)> = Vec::new();
     for step in steps {
         let Action::Set { key, to } = &step.action else { break };
         let Some(setting) = settings::find(key).filter(|setting| matches!(setting.store, Store::Hypr { .. })) else {
             break;
         };
-        // An error here comes up again when the step is run by itself.
-        let Ok(Edit::Lines(edits)) = settings::plan(setting, to, sys, paths).map(|change| change.edit) else {
-            break;
-        };
-        if edits.len() != 1 || lines.iter().any(|line| line.marker == edits[0].marker) {
+        if row.iter().any(|(earlier, _)| earlier.key == setting.key) {
             break;
         }
+        row.push((setting, to));
+    }
+    // With an error in the config already, each has to be looked at alone. One
+    // could clear that error and another bring it back, and the two together
+    // look like no change.
+    if row.len() < 2 || config_errors(sys) != Ok(Vec::new()) {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for (setting, to) in row {
+        // An error here comes up again when the step is run by itself.
+        let Ok(Edit::Lines(edits)) = settings::plan(setting, to, sys, paths).map(|change| change.edit) else {
+            return None;
+        };
         lines.extend(edits);
     }
-    lines
+    Some(lines)
 }
 
 /// As `apply`. With `setup` it is for the key that setup binds to open the box,
@@ -477,17 +494,15 @@ pub fn carry_out(plan: &Plan, setup: bool, gone: Vec<Undo>, sys: &dyn System, pa
     let mut note = None;
     let mut n = 0;
     while n < plan.steps.len() {
-        let lines = lines_in_a_row(&plan.steps[n..], sys, paths);
-        let landed = if lines.is_empty() {
-            run_step(&plan.steps[n], &format!("{}.{n}", plan.id), sys, paths)
-        } else {
-            edit_lines(&lines, sys)
+        let (steps, landed) = match lines_in_a_row(&plan.steps[n..], sys, paths) {
+            Some(lines) => (lines.len(), edit_lines_with(&[], &lines, sys)),
+            None => (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), sys, paths)),
         };
         match landed {
             Ok(landed) => {
                 undo.extend(landed.undo);
                 note = note.or(landed.note);
-                n += lines.len().max(1);
+                n += steps;
             }
             // A plan lands whole or not at all.
             Err(why) if n == 0 => return Err(why),
@@ -1195,12 +1210,55 @@ mod tests {
         assert!(fake.ran("omarchy bar position top") && !fake.ran("omarchy theme set nord"));
         assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
 
-        // The same when one of the files is not there.
+        // The same when one of the files is not there. Hyprland may have read
+        // the other one by itself by then.
         std::fs::remove_file(&input).unwrap();
+        let before = times(&fake, "hyprctl reload");
         let why = apply(&plan, &sys, &paths).err().unwrap();
         assert!(why.contains("input.lua is missing"), "{why}");
         assert_eq!(read(look), old);
+        assert_eq!(times(&fake, "hyprctl reload"), before + 1);
         assert!(journal::last_change(&paths).is_none());
+    }
+
+    /// Answers like the machine underneath, except that Hyprland says the same
+    /// of a border of 9 and of a corner radius of 9.
+    struct SaysTheSame<'a>(&'a FakeSystem, &'a Paths);
+
+    impl System for SaysTheSame<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let out = self.0.run(program, args)?;
+            if args.join(" ") != "configerrors" {
+                return Ok(out);
+            }
+            let text = read(self.1.hypr_dir.join("looknfeel.lua"));
+            let bad = text.lines().enumerate().filter(|(_, line)| line.contains(" = 9 "));
+            let stdout = bad.map(|(n, _)| format!("looknfeel.lua:{}: value out of range\n", n + 1)).collect();
+            Ok(crate::system::Output { stdout, ..out })
+        }
+    }
+
+    #[test]
+    fn a_refused_setting_does_not_hide_behind_an_error_that_another_one_clears() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = SaysTheSame(&fake, &paths);
+        let look = paths.hypr_dir.join("looknfeel.lua");
+        let old = "hl.config({ general = { border_size = 9 } }) -- makase:set:general.border_size\n";
+        for (id, border) in [("t1", "3"), ("t2", "reset")] {
+            std::fs::write(&look, old).unwrap();
+            let plan = plan_45(id, &[set("general.border_size", border), set("decoration.rounding", "9")], &fake, &paths);
+            let why = apply(&plan, &sys, &paths).err().unwrap();
+            assert!(why.contains("value out of range") && why.contains("taken back out"), "{why}");
+            assert_eq!(read(look.clone()), old);
+            assert!(journal::last_change(&paths).is_none());
+        }
+        // Two good ones land, and the user hears of the error that was there.
+        let plan = plan_45("t3", &[set("general.border_size", "3"), set("decoration.rounding", "8")], &fake, &paths);
+        let note = apply(&plan, &sys, &paths).unwrap().note.unwrap();
+        assert!(note.contains("already had an error"), "{note}");
+        assert!(read(look.clone()).contains("border_size = 3") && read(look.clone()).contains("rounding = 8"));
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look), old);
     }
 
     #[test]
