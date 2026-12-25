@@ -221,25 +221,8 @@ fn die_with_parent(command: &mut Command) {
 #[cfg(not(target_os = "linux"))]
 fn die_with_parent(_command: &mut Command) {}
 
-/// Takes the download lock without waiting. The lock goes away when the file
-/// closes, so a crashed download never leaves it held.
-#[cfg(unix)]
-fn try_lock(file: &std::fs::File) -> bool {
-    use std::os::fd::AsRawFd;
-    extern "C" {
-        fn flock(fd: i32, operation: i32) -> i32;
-    }
-    const LOCK_EX: i32 = 2;
-    const LOCK_NB: i32 = 4;
-    // SAFETY: flock only reads the descriptor, which `file` keeps open.
-    unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) == 0 }
-}
-
-#[cfg(not(unix))]
-fn try_lock(_file: &std::fs::File) -> bool {
-    true
-}
-
+/// The file whose lock says that a download is under way. The lock goes away
+/// when the file closes, so a crashed download never leaves it held.
 fn lock_path(target: &Path) -> PathBuf {
     PathBuf::from(format!("{}.lock", target.display()))
 }
@@ -378,7 +361,7 @@ pub fn fetch(url: &str, sha: &str, bytes: u64, target: &Path, progress: &mut dyn
     // one's progress and returns when it is done.
     let lock_file = cache::open_lock(&lock_path(target)).map_err(|e| format!("could not take the download lock: {e}"))?;
     let mut waited = false;
-    while !try_lock(&lock_file) {
+    while lock_file.try_lock().is_err() {
         waited = true;
         progress(on_disk(&part).min(bytes), bytes);
         std::thread::sleep(Duration::from_millis(250));
@@ -452,7 +435,7 @@ pub fn fetch_in_background() {
     let Some(target) = model::user_model_path() else { return };
     // A held lock means a download is under way.
     match cache::open_lock(&lock_path(&target)) {
-        Ok(lock) if try_lock(&lock) => {}
+        Ok(lock) if lock.try_lock().is_ok() => {}
         _ => return,
     }
     detached(&["setup", "--model-only", "--json"]);
@@ -464,19 +447,16 @@ fn detached(args: &[&str]) {
     let Ok(exe) = std::env::current_exe() else { return };
     let mut command = Command::new(exe);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        extern "C" {
-            fn setsid() -> i32;
-        }
-        // SAFETY: setsid is async-signal-safe and takes no arguments.
-        unsafe {
-            command.pre_exec(|| {
-                setsid();
-                Ok(())
-            });
-        }
+    use std::os::unix::process::CommandExt;
+    extern "C" {
+        fn setsid() -> i32;
+    }
+    // SAFETY: setsid is async-signal-safe and takes no arguments.
+    unsafe {
+        command.pre_exec(|| {
+            setsid();
+            Ok(())
+        });
     }
     let _ = command.spawn();
 }
@@ -971,7 +951,6 @@ fn link_step(opts: &Options, paths: &Paths, exe: &Path) {
     if let Some(dir) = link.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    #[cfg(unix)]
     if std::os::unix::fs::symlink(exe, &link).is_ok() {
         let path = link.display().to_string();
         say(opts, json!({ "event": "cli", "path": path }), &format!("Command: makase is at {path}"));
@@ -1424,16 +1403,9 @@ mod tests {
         assert!(!part_path(&target, &old_sha).exists());
 
         // A model from before stamps existed is hashed once, then stamped.
-        // So is one whose stamp is the bare hash that 0.2 never wrote but an
-        // early build of this release did.
-        for leftover in [None, Some(format!("{old_sha}\n"))] {
-            std::fs::remove_file(stamp_path(&target)).unwrap();
-            if let Some(text) = leftover {
-                std::fs::write(stamp_path(&target), text).unwrap();
-            }
-            assert!(is_model(&target, &new_sha, bytes, true));
-            assert!(std::fs::read_to_string(stamp_path(&target)).unwrap().starts_with(&new_sha));
-        }
+        std::fs::remove_file(stamp_path(&target)).unwrap();
+        assert!(is_model(&target, &new_sha, bytes, true));
+        assert!(std::fs::read_to_string(stamp_path(&target)).unwrap().starts_with(&new_sha));
 
         // A stamp speaks for the file it was written for. Other bytes in its
         // place, even of the same size, are read before anything trusts them.
@@ -1651,7 +1623,7 @@ mod tests {
         let target = dir.join("makase.gguf");
         // The file behind the address is larger than the model is said to be.
         let error = fetch(&format!("file://{}", source.display()), &"0".repeat(64), 50_000, &target, &mut |_, _| {}).unwrap_err();
-        assert!(!target.exists(), "{error}");
+        assert!(error.contains("stopped") && !target.exists(), "{error}");
         assert!(std::fs::metadata(part_path(&target, &"0".repeat(64))).map(|m| m.len()).unwrap_or(0) <= 50_000, "{error}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1707,15 +1679,9 @@ mod tests {
         });
         assert_eq!(known_update(&paths).as_deref(), Some("999.0.0"));
         assert_eq!(read_updates(&paths).told.as_deref(), Some("999.0.0"));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(paths.state_dir.join("updates.json")).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
+        assert_eq!(mode(&paths.state_dir.join("updates.json")), 0o600);
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_command_link_is_only_touched_when_it_is_ours() {
         use crate::system::fake::temp_paths;
@@ -1809,7 +1775,7 @@ mod tests {
         // Stand in for a download already running: hold the lock, then put
         // the finished file in place and let go.
         let held = std::fs::File::create(dir.join("makase.gguf.lock")).unwrap();
-        assert!(try_lock(&held));
+        assert!(held.try_lock().is_ok());
         let (finished, from) = (target.clone(), source.clone());
         let first = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(600));

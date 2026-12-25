@@ -110,11 +110,15 @@ pub fn is_talk(action: &Action) -> bool {
 /// Reads the model's reply. The grammar already fixes the shape, so a failure
 /// here means the reply was cut short.
 pub fn parse(reply: &str) -> Result<Vec<Action>, String> {
-    let lines: Vec<&str> = reply.trim().split('\n').collect();
+    read_lines(reply.trim(), |line| parse_one(line.trim()))
+}
+
+fn read_lines(reply: &str, one: fn(&str) -> Option<Action>) -> Result<Vec<Action>, String> {
+    let lines: Vec<&str> = reply.split('\n').collect();
     if lines.len() > MAX_ACTIONS {
         return Err(INCOMPLETE.into());
     }
-    let actions: Vec<Action> = lines.iter().map(|line| parse_one(line.trim())).collect::<Option<_>>().ok_or(INCOMPLETE)?;
+    let actions: Vec<Action> = lines.into_iter().map(one).collect::<Option<_>>().ok_or(INCOMPLETE)?;
     if actions.len() > 1 && actions.iter().any(is_talk) {
         return Err(INCOMPLETE.into());
     }
@@ -464,15 +468,7 @@ fn parse_one_v2(line: &str) -> Option<Action> {
 /// Reads a reply in the compact form. As with `parse`, the grammar already
 /// fixes the shape, so a failure means the reply was cut short.
 pub fn parse_v2(reply: &str) -> Result<Vec<Action>, String> {
-    let lines: Vec<&str> = reply.trim_matches(['\n', '\r']).split('\n').collect();
-    if lines.len() > MAX_ACTIONS {
-        return Err(INCOMPLETE.into());
-    }
-    let actions: Vec<Action> = lines.iter().map(|line| parse_one_v2(line)).collect::<Option<_>>().ok_or(INCOMPLETE)?;
-    if actions.len() > 1 && actions.iter().any(is_talk) {
-        return Err(INCOMPLETE.into());
-    }
-    Ok(actions)
+    read_lines(reply.trim_matches(['\n', '\r']), parse_one_v2)
 }
 
 #[cfg(test)]

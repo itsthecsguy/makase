@@ -163,7 +163,7 @@ check "Omarchy was asked once for it" test "$(asked_omarchy)" = "$((before + 1))
 rm -f "$state/lists.json"
 check "the text box of an earlier release can still warm up" "$makase" warm
 check "which brings the lists back" test -s "$state/lists.json"
-check "and leaves nothing half-written" bash -c "! compgen -G '$state/*.part' > /dev/null"
+check "and leaves nothing half-written" bash -c "! compgen -G '$state/*.new' > /dev/null"
 
 echo "The session the text box keeps while it is open"
 line() { printf '{"op":"ask","seq":%s,"text":"%s"}\n' "$1" "$2"; }
