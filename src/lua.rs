@@ -71,8 +71,8 @@ pub fn room_for_a_line(text: &str) -> Option<usize> {
     Some(if text[start..at].trim().is_empty() { start } else { at })
 }
 
-/// `text` without its comments. Of a file that cannot be followed to its end,
-/// it is the part up to there.
+/// `text` without its comments, with every line still at its own number. Of a
+/// file that cannot be followed to its end, it is the part up to there.
 pub fn without_comments(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::new();
@@ -87,6 +87,7 @@ pub fn without_comments(text: &str) -> String {
                     None => Some(line_end(bytes, at)),
                 };
                 kept = end.unwrap_or(kept);
+                out.extend(text[at..kept].chars().filter(|c| *c == '\n'));
                 end
             }
             b'[' => match long_bracket(bytes, at) {
@@ -202,7 +203,7 @@ mod tests {
         for (text, code) in [
             ("a = 1 -- one\nb = 2\n", "a = 1 \nb = 2\n"),
             ("-- o.bind()\n", "\n"),
-            ("--[[ o.bind()\nx ]] y = 1\n", " y = 1\n"),
+            ("--[[ o.bind()\nx ]] y = 1\n", "\n y = 1\n"),
             ("--[==[ ]] ]==]z()", "z()"),
             ("x = \"a -- b\" -- c", "x = \"a -- b\" "),
             ("x = '--[[' y = 1", "x = '--[[' y = 1"),

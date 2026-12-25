@@ -38,7 +38,8 @@ pub struct Entry {
     /// in the box, and undoing it would lock them out, so undo steps over it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup: bool,
-    /// How often undoing it has failed since the last time it got further.
+    /// How often undoing it has failed in a row: since it last got further, and
+    /// since the last change made after it.
     #[serde(skip)]
     pub failed: usize,
 }
@@ -93,15 +94,20 @@ pub fn record_part_undone(paths: &Paths, id: &str, left: usize) -> Result<(), St
     append(paths, &Record::PartUndone { id: id.into(), left })
 }
 
-/// The most recent change that has not been undone yet, with what is left of
-/// it when an undo stopped halfway.
-pub fn last_change(paths: &Paths) -> Option<Entry> {
-    let text = std::fs::read(paths.journal()).ok()?;
+/// The changes that have not been undone yet, oldest first, with what is left
+/// of one when an undo stopped halfway.
+pub fn changes(paths: &Paths) -> Vec<Entry> {
+    let text = std::fs::read(paths.journal()).unwrap_or_default();
     let mut applied: Vec<Entry> = Vec::new();
     for line in lines(&text) {
         // A torn or damaged line from a crash is skipped, not fatal.
         match serde_json::from_slice::<Record>(line) {
-            Ok(Record::Applied(e)) => applied.push(e),
+            Ok(Record::Applied(e)) => {
+                // What failed before the user went on to something else says
+                // little about now.
+                applied.iter_mut().for_each(|earlier| earlier.failed = 0);
+                applied.push(e);
+            }
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
@@ -113,7 +119,12 @@ pub fn last_change(paths: &Paths) -> Option<Entry> {
         }
     }
     applied.retain(|e| !e.setup);
-    applied.pop()
+    applied
+}
+
+#[cfg(test)]
+pub fn last_change(paths: &Paths) -> Option<Entry> {
+    changes(paths).pop()
 }
 
 /// The lines of a journal as bytes. After a crash a line can hold some that

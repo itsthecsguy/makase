@@ -296,7 +296,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             })
         }
         Action::Bind { keys, label, target } => {
-            let keys = bind::normalize_keys(keys)?;
+            let keys = bind::keys_to_bind(keys)?;
             let target = match target {
                 BindTarget::Run(argv) => BindTarget::Run(command(argv, catalog, paths)?.0),
                 other => other.clone(),

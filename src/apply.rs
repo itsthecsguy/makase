@@ -1,6 +1,7 @@
 //! Carries out a plan and records how to reverse it.
 
 use crate::action::Action;
+use crate::bind;
 use crate::files;
 use crate::journal::{self, Entry, Undo};
 use crate::lua;
@@ -330,6 +331,8 @@ struct RolledBack {
     /// undone. 0 when all went well.
     left: usize,
     result: Result<(), String>,
+    /// Something the user should know about what did go back.
+    note: Option<String>,
 }
 
 /// Reverses changes, last one first, and stops at the first that fails.
@@ -337,10 +340,18 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     let mut touched_hyprland = false;
     let mut left = undo.len();
     let mut result = Ok(());
+    let mut note = None;
+    let own: Vec<&str> = undo
+        .iter()
+        .filter_map(|step| if let Undo::Line { marker, .. } = step { Some(marker.as_str()) } else { None })
+        .collect();
     for step in undo.iter().rev() {
-        result = reverse(step, sys);
-        if result.is_err() {
-            break;
+        match reverse(step, &own, sys) {
+            Ok(said) => note = note.or(said),
+            Err(why) => {
+                result = Err(why);
+                break;
+            }
         }
         touched_hyprland |= matches!(step, Undo::Line { .. });
         left -= 1;
@@ -348,22 +359,63 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     if touched_hyprland {
         reload_hyprland(sys);
     }
-    RolledBack { left, result }
+    RolledBack { left, result, note }
 }
 
-fn reverse(step: &Undo, sys: &dyn System) -> Result<(), String> {
+/// What undo does with a line that gave the text box its key, when the line is
+/// no longer in the file. Two lines on one key would both run at one press.
+enum OldKey {
+    Back,
+    /// The user bound it by hand, and a key opens the box.
+    NotNeeded,
+    /// The user bound it to something else, and no key opens the box.
+    Taken(String),
+}
+
+/// `own` has the marks of the lines the same undo is about. Those do not count
+/// as a key the box has.
+fn old_key(text: &str, line: &str, own: &[&str]) -> OldKey {
+    let Some(keys) = bind::bound_by(line).filter(|_| line.contains(bind::SELF_PANEL)) else {
+        return OldKey::Back;
+    };
+    let code = lua::without_comments(text);
+    let is_own = |at: usize| text.lines().nth(at).is_some_and(|line| own.iter().any(|marker| line.trim_end().ends_with(marker)));
+    if !bind::is_bound(&code, keys) {
+        OldKey::Back
+    } else if bind::box_lines(&code).iter().any(|line| line.live && !is_own(line.at)) {
+        OldKey::NotNeeded
+    } else {
+        OldKey::Taken(keys.into())
+    }
+}
+
+/// Reverses one change. `own` is for `old_key`. Returns what the user should
+/// know about it.
+fn reverse(step: &Undo, own: &[&str], sys: &dyn System) -> Result<Option<String>, String> {
     match step {
-        Undo::None => Ok(()),
-        Undo::Run { argv } => omarchy(sys, argv).map(|_| ()),
+        Undo::None => Ok(None),
+        Undo::Run { argv } => omarchy(sys, argv).map(|_| None),
         Undo::Line { path, marker, line } => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+            let there = text.lines().any(|line| line.trim_end().ends_with(marker));
+            if let Some(line) = line.as_deref().filter(|_| !there) {
+                match old_key(&text, line, own) {
+                    OldKey::Back => {}
+                    OldKey::NotNeeded => return Ok(None),
+                    OldKey::Taken(keys) => {
+                        return Ok(Some(format!(
+                            "{keys} does something else now, so no key opens Makase. Pick one in a terminal: makase setup --key \"SUPER + Y\""
+                        )))
+                    }
+                }
+            }
             let (next, _) = swap_line(&text, marker, line.as_deref()).map_err(|why| format!("{}: {why}", path.display()))?;
             if next == text {
-                return Ok(());
+                return Ok(None);
             }
-            files::replace(path, &next).map_err(|e| format!("could not write {}: {e}", path.display()))
+            files::replace(path, &next).map(|()| None).map_err(|e| format!("could not write {}: {e}", path.display()))
         }
-        Undo::Json { path, keys, value } => set_json(path, keys, value.as_ref()).map(|_| ()),
+        Undo::Json { path, keys, value } => set_json(path, keys, value.as_ref()).map(|_| None),
     }
 }
 
@@ -456,43 +508,72 @@ fn carry_out(plan: &Plan, setup: bool, gone: Vec<Undo>, sys: &dyn System, paths:
     })
 }
 
-/// How often one undo is tried. A busy desktop may do it the next time. An
-/// old theme that was deleted never comes back, and it must not keep the
-/// changes before it from being undone.
+/// How often an undo may fail in a row before undo goes on to the change before
+/// it. A busy desktop may do it the next time. An old theme that was deleted
+/// never comes back, and it must not be in the way for good.
 const UNDO_TRIES: usize = 3;
 
+/// A summary as part of a sentence. One of several steps has a line for each.
+fn quoted(summary: &str) -> String {
+    format!("\"{}\"", summary.replace('\n', ", "))
+}
+
+/// Two sentences, where the first may end in a period of its own.
+fn and_then(one: &str, other: &str) -> String {
+    format!("{}. {other}", one.trim_end_matches('.'))
+}
+
 /// Reverses the most recent change and returns its summary.
+///
+/// A change whose undo keeps failing is still tried first every time. Only when
+/// it fails again is the one before it undone, and then the failed one is given
+/// up: put back after an older change, its old value would be the wrong one.
 pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
-    let entry = journal::last_change(paths).ok_or("there is nothing to undo")?;
-    if entry.undo.iter().all(|u| *u == Undo::None) {
-        // Step past it so the next undo reaches the change before.
-        journal::record_undone(paths, &entry.id)?;
-        return Err(format!("\"{}\" has no automatic undo", entry.summary));
-    }
-    let RolledBack { left, result } = roll_back(&entry.undo, sys);
-    if let Err(why) = result {
+    let mut changes = journal::changes(paths);
+    let mut stuck: Vec<Entry> = Vec::new();
+    let mut first_error = None;
+    while let Some(entry) = changes.pop() {
+        if entry.undo.iter().all(|u| *u == Undo::None) {
+            // Step past it so the next undo reaches the change before.
+            journal::record_undone(paths, &entry.id)?;
+            return Err(format!("{} has no automatic undo", quoted(&entry.summary)));
+        }
+        let RolledBack { left, result, note } = roll_back(&entry.undo, sys);
+        let Err(why) = result else {
+            journal::record_undone(paths, &entry.id)?;
+            let mut said = entry.summary.clone();
+            if entry.undo.contains(&Undo::None) {
+                said = and_then(&said, "One part of it has no automatic undo");
+            }
+            if let Some(note) = note {
+                said = and_then(&said, &note);
+            }
+            for passed in &stuck {
+                journal::record_undone(paths, &passed.id)?;
+                said = and_then(&said, &format!("{} could not be undone and is passed over", quoted(&passed.summary)));
+            }
+            return Ok(said);
+        };
+        let got_further = left < entry.undo.len();
+        if entry.failed >= UNDO_TRIES && !got_further {
+            first_error.get_or_insert(why);
+            stuck.push(entry);
+            continue;
+        }
         // What was undone stays undone. The next undo carries on from here,
         // so a switch that was flipped back is not flipped a second time.
-        let failed = if left < entry.undo.len() { 1 } else { entry.failed + 1 };
-        let (noted, next) = if failed == UNDO_TRIES {
-            let next = format!("\"{}\" is passed over now, and the next undo is for the change before it", entry.summary);
-            (journal::record_undone(paths, &entry.id), next)
-        } else {
-            let next = if failed + 1 == UNDO_TRIES {
-                "Once more, and undo goes on to the change before it"
-            } else {
-                ""
-            };
-            (journal::record_part_undone(paths, &entry.id, left), next.into())
-        };
-        let next = noted.err().unwrap_or(next);
-        return Err(if next.is_empty() { why } else { format!("{why}. {next}") });
+        if let Err(unnoted) = journal::record_part_undone(paths, &entry.id, left) {
+            return Err(and_then(&why, &unnoted));
+        }
+        return Err(match changes.last() {
+            Some(before) if entry.failed + 1 == UNDO_TRIES && !got_further => {
+                let next = format!("If it fails once more, undo goes on to the change before it, {}", quoted(&before.summary));
+                and_then(&why, &next)
+            }
+            _ => why,
+        });
     }
-    journal::record_undone(paths, &entry.id)?;
-    if entry.undo.contains(&Undo::None) {
-        return Ok(format!("{}. One part of it has no automatic undo", entry.summary));
-    }
-    Ok(entry.summary)
+    Err(first_error.unwrap_or_else(|| "there is nothing to undo".into()))
 }
 
 #[cfg(test)]
@@ -1160,21 +1241,92 @@ mod tests {
     fn an_undo_that_always_fails_does_not_block_the_ones_before_it() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("omarchy theme current", "Xtheme\n");
+        sys.reply("omarchy bar position", "top\n");
         apply(&plan_45("a1", &[cmd("bar position bottom"), cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
         apply(&plan_45("a2", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
         // The theme that was in use is deleted.
         sys.fail("omarchy theme set Xtheme", "Theme 'Xtheme' does not exist");
         let toggles = || sys.calls.borrow().iter().filter(|c| *c == "omarchy toggle nightlight").count();
         let first = undo(&sys, &paths).unwrap_err();
-        assert!(first.contains("does not exist") && !first.contains("passed over"), "{first}");
-        let second = undo(&sys, &paths).unwrap_err();
-        assert!(second.contains("does not exist") && second.contains("Once more"), "{second}");
+        assert!(first.ends_with("does not exist"), "{first}");
+        assert_eq!(undo(&sys, &paths).unwrap_err(), first);
+        // Said before any older change is touched, in one sentence each.
+        sys.fail("omarchy theme set Xtheme", "Theme 'Xtheme' does not exist.");
         let third = undo(&sys, &paths).unwrap_err();
-        assert!(third.contains("does not exist") && third.contains("\"Set the theme to nord\" is passed over"), "{third}");
-        // No older change is touched without a word about the newer one.
+        assert_eq!(
+            third,
+            format!("{first}. If it fails once more, undo goes on to the change before it, \"Move the bar to the bottom, Toggle the night light\"")
+        );
         assert_eq!(toggles(), 1);
-        assert!(undo(&sys, &paths).unwrap().contains("Toggle the night light"));
+        assert_eq!(
+            undo(&sys, &paths).unwrap(),
+            "Move the bar to the bottom\nToggle the night light. \"Set the theme to nord\" could not be undone and is passed over"
+        );
         assert_eq!(toggles(), 2);
+        assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+    }
+
+    #[test]
+    fn an_undo_that_works_again_is_done_in_its_turn() {
+        // With nothing before it, there is nothing to go on to.
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy theme current", "Tokyo Night\n");
+        apply(&plan_45("e1", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
+        sys.fail("omarchy theme set Tokyo Night", "busy");
+        for _ in 0..5 {
+            assert!(undo(&sys, &paths).unwrap_err().ends_with("busy"));
+        }
+        sys.reply("omarchy theme set Tokyo Night", "");
+        assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
+
+        // However often it failed, it comes before an older change.
+        apply(&plan_45("e2", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
+        apply(&plan_45("e3", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
+        sys.fail("omarchy theme set Tokyo Night", "busy");
+        for _ in 0..3 {
+            undo(&sys, &paths).unwrap_err();
+        }
+        sys.reply("omarchy theme set Tokyo Night", "");
+        assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
+        assert_eq!(undo(&sys, &paths).unwrap(), "Toggle the night light");
+    }
+
+    #[test]
+    fn failures_before_another_change_do_not_count() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy theme current", "Tokyo Night\n");
+        sys.reply("omarchy bar position", "top\n");
+        apply(&plan_45("f1", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
+        apply(&plan_45("f2", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
+        sys.fail("omarchy theme set Tokyo Night", "busy");
+        for _ in 0..2 {
+            undo(&sys, &paths).unwrap_err();
+        }
+        apply(&plan_45("f3", &[cmd("bar position bottom")], &sys, &paths), &sys, &paths).unwrap();
+        assert_eq!(undo(&sys, &paths).unwrap(), "Move the bar to the bottom");
+        for _ in 0..2 {
+            assert!(undo(&sys, &paths).unwrap_err().ends_with("busy"));
+        }
+        assert!(undo(&sys, &paths).unwrap_err().contains("once more"));
+        assert_eq!(sys.calls.borrow().iter().filter(|c| *c == "omarchy toggle nightlight").count(), 1);
+    }
+
+    #[test]
+    fn two_undos_that_always_fail_are_both_gone_past() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy theme current", "Xtheme\n");
+        sys.reply("omarchy bar position", "top\n");
+        for (id, change) in [("g1", "toggle nightlight"), ("g2", "bar position bottom"), ("g3", "theme set nord")] {
+            apply(&plan_45(id, &[cmd(change)], &sys, &paths), &sys, &paths).unwrap();
+        }
+        sys.fail("omarchy theme set Xtheme", "gone");
+        sys.fail("omarchy bar position top", "stuck");
+        for why in ["gone", "gone", "gone", "stuck", "stuck", "stuck"] {
+            let said = undo(&sys, &paths).unwrap_err();
+            assert!(said.contains(why), "{said}");
+        }
+        let said = undo(&sys, &paths).unwrap();
+        assert!(said.starts_with("Toggle the night light. ") && said.matches("is passed over").count() == 2, "{said}");
         assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
     }
 
@@ -1191,7 +1343,7 @@ mod tests {
         sys.reply("omarchy bar position top", "");
         sys.fail("omarchy theme set Tokyo Night", "no space");
         let why = undo(&sys, &paths).unwrap_err();
-        assert!(why.contains("no space") && !why.contains("passed over"), "{why}");
+        assert!(why.ends_with("no space"), "{why}");
         sys.reply("omarchy theme set Tokyo Night", "");
         assert!(undo(&sys, &paths).unwrap().contains("nord"));
     }
@@ -1207,7 +1359,10 @@ mod tests {
         for _ in 0..3 {
             assert!(undo(&sys, &paths).unwrap_err().contains("could not read"));
         }
-        assert_eq!(undo(&sys, &paths).unwrap(), "Toggle the night light");
+        assert_eq!(
+            undo(&sys, &paths).unwrap(),
+            "Toggle the night light. \"Start slack at every login\" could not be undone and is passed over"
+        );
         assert!(!auto.exists());
     }
 

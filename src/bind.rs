@@ -202,10 +202,21 @@ pub fn normal_form(keys: &str) -> Result<String, String> {
     Ok(join(&mods, &key))
 }
 
+/// The same, with the one rule the training rows and the guesses in `draft` are
+/// held to: a letter needs a modifier. It is for keys to bind and to unbind
+/// alike, so what else may not be bound is up to `keys_to_bind`.
+pub fn normalize_keys(keys: &str) -> Result<String, String> {
+    let (mods, key) = split(keys)?;
+    if mods.is_empty() && (key.len() == 1 || ["SPACE", "RETURN", "TAB", "BACKSPACE", "DELETE", "ESCAPE"].contains(&key.as_str())) {
+        return Err(format!("binding {key} on its own would stop it typing. Add a modifier, like SUPER + {key}"));
+    }
+    Ok(join(&mods, &key))
+}
+
 /// The same for keys that are about to be bound. A key on its own is fine when
 /// it is not one people type with, such as F9. Shift is no help with a letter
 /// or a mark, because the two of them type as well.
-pub fn normalize_keys(keys: &str) -> Result<String, String> {
+pub fn keys_to_bind(keys: &str) -> Result<String, String> {
     const EDITS: &[&str] = &["SPACE", "RETURN", "TAB", "BACKSPACE", "DELETE", "ESCAPE", "LEFT", "RIGHT", "UP", "DOWN"];
     let (mods, key) = split(keys)?;
     let types = key.len() == 1 || MARKS.iter().any(|(_, name)| *name == key);
@@ -262,6 +273,9 @@ pub fn check_program(name: &str) -> Result<(), String> {
 enum Runs {
     InAWindow,
     InATerminal,
+    /// The entry opens a site with Omarchy's own launcher. No program has the
+    /// name of the entry.
+    AsAWebApp,
 }
 
 /// Reads one `.desktop` file. Returns the program its `Exec` line starts and
@@ -276,8 +290,15 @@ fn desktop_entry(text: &str) -> Option<(String, bool)> {
         } else if in_main {
             if let Some(value) = line.strip_prefix("Exec=") {
                 // `env FOO=1 /usr/bin/app %U` starts `app`.
-                let program = value.split_whitespace().find(|word| *word != "env" && !word.contains('='))?;
-                exec = Some(program.trim_matches('"').rsplit('/').next()?.to_lowercase());
+                let mut words = value.split_whitespace().skip_while(|word| *word == "env" || word.contains('='));
+                let mut program = words.next()?.trim_matches('"').rsplit('/').next()?.to_lowercase();
+                // `omarchy launch webapp` is `omarchy-launch-webapp`.
+                if program == "omarchy" {
+                    for word in words.take_while(|word| word.chars().all(|c| c.is_ascii_lowercase())) {
+                        program = format!("{program}-{word}");
+                    }
+                }
+                exec = Some(program);
             } else if let Some(value) = line.strip_prefix("Terminal=") {
                 terminal = value.eq_ignore_ascii_case("true");
             }
@@ -310,16 +331,15 @@ fn how_it_runs(name: &str, app_dirs: &[std::path::PathBuf]) -> Option<Runs> {
             let Some((program, terminal)) = std::fs::read_to_string(&file).ok().as_deref().and_then(desktop_entry) else {
                 continue;
             };
-            // Omarchy's launcher for a web app. No program has its name.
-            if program.starts_with("omarchy-") && program.contains("webapp") {
-                continue;
-            }
             // `obsidian.desktop`, `md.obsidian.Obsidian.desktop`, or any entry that starts `obsidian`.
             if program == name || stem == name || stem.rsplit('.').next() == Some(name.as_str()) {
-                if !terminal {
+                if program.starts_with("omarchy-") && program.contains("webapp") {
+                    found = found.or(Some(Runs::AsAWebApp));
+                } else if terminal {
+                    found = Some(Runs::InATerminal);
+                } else {
                     return Some(Runs::InAWindow);
                 }
-                found = Some(Runs::InATerminal);
             }
         }
     }
@@ -334,7 +354,7 @@ pub fn settle_program(target: BindTarget, app_dirs: &[std::path::PathBuf]) -> Bi
         return target;
     };
     match how_it_runs(name, app_dirs) {
-        Some(Runs::InAWindow) => BindTarget::Launch(name.clone()),
+        Some(Runs::InAWindow | Runs::AsAWebApp) => BindTarget::Launch(name.clone()),
         Some(Runs::InATerminal) => BindTarget::Tui(name.clone()),
         None => target,
     }
@@ -363,7 +383,8 @@ pub fn settle_webapp(action: Action, said_terminal: bool, app_dirs: &[std::path:
     let site = match &target {
         BindTarget::Tui(_) if said_terminal => None,
         BindTarget::Launch(name) | BindTarget::Tui(name) if !ALSO_PROGRAMS.contains(&name.as_str()) => {
-            webapp(name).filter(|_| how_it_runs(name, app_dirs).is_none()).map(|site| (name, site))
+            let program = |runs| matches!(runs, Runs::InAWindow | Runs::InATerminal);
+            webapp(name).filter(|_| !how_it_runs(name, app_dirs).is_some_and(program)).map(|site| (name, site))
         }
         _ => None,
     };
@@ -814,6 +835,67 @@ pub fn same_chord(one: &str, other: &str) -> bool {
     chord_tokens(one) == chord_tokens(other)
 }
 
+/// How the comment at the end of a line of Makase's starts. The id of the
+/// change that wrote the line comes after it.
+pub const MARK: &str = "-- makase:";
+
+/// The change that wrote a line of Makase's.
+pub fn change_of(line: &str) -> Option<&str> {
+    line.rsplit_once(MARK).and_then(|(_, tag)| tag.split_once('.')).map(|(id, _)| id)
+}
+
+/// The keys a line of `bindings.lua` binds, the way they are written there.
+pub fn bound_by(line: &str) -> Option<&str> {
+    let call = line.split_once(".bind(")?.1.trim_start();
+    let quote = call.chars().next().filter(|c| ['"', '\''].contains(c))?;
+    call[1..].split(quote).next()
+}
+
+fn is_about(line: &str, keys: &str) -> bool {
+    line.split(['"', '\'']).any(|word| same_chord(word, keys))
+}
+
+/// A line of `bindings.lua` that binds a key to the text box.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BoxLine {
+    /// Its number, from 0.
+    pub at: usize,
+    pub keys: String,
+    /// Whether no line after it unbinds the key.
+    pub live: bool,
+}
+
+/// The lines that bind a key to the box, whoever wrote them. `code` is the
+/// file without its comments, as are the two below.
+pub fn box_lines(code: &str) -> Vec<BoxLine> {
+    let opens = |line: &str| line.contains(SELF_PANEL) && bound_by(line).is_some();
+    let lines = code.lines().enumerate().filter(|(_, line)| opens(line));
+    lines
+        .filter_map(|(at, line)| {
+            let keys = bound_by(line)?.to_string();
+            let live = !code.lines().skip(at + 1).any(|later| later.contains("unbind(") && !opens(later) && is_about(later, &keys));
+            Some(BoxLine { at, keys, live })
+        })
+        .collect()
+}
+
+/// Whether `keys` open the box. Of the lines about one key the last one counts.
+pub fn opens_the_box(code: &str, keys: &str) -> bool {
+    let last = code.lines().enumerate().filter(|(_, line)| is_about(line, keys)).last();
+    last.is_some_and(|(last, _)| box_lines(code).iter().any(|line| line.at == last && same_chord(&line.keys, keys)))
+}
+
+/// Whether a line of the user's file unbinds `keys`.
+pub fn is_unbound_somewhere(code: &str, keys: &str) -> bool {
+    code.lines().any(|line| line.contains("unbind(") && is_about(line, keys))
+}
+
+/// Whether the user's file binds `keys` to anything.
+pub fn is_bound(code: &str, keys: &str) -> bool {
+    let last = code.lines().rfind(|line| is_about(line, keys));
+    last.is_some_and(|line| bound_by(line).map_or(!line.contains("unbind("), |bound| same_chord(bound, keys)))
+}
+
 /// Looks for `keys` in the output of `omarchy menu keybindings --print` and
 /// returns what it is bound to now.
 ///
@@ -874,6 +956,16 @@ mod tests {
         // No entry: the model's pick stands.
         assert_eq!(settle_program(tui("lazygit"), &dirs), tui("lazygit"));
         assert_eq!(settle_program(launch("notes"), &dirs), launch("notes"));
+        // A site the user added opens in a window, however the launcher is spelled.
+        entry("MySite.desktop", "Exec=omarchy-launch-webapp https://my.site");
+        entry("Other.desktop", "Exec=omarchy launch webapp https://other.site\nTerminal=false");
+        for name in ["mysite", "other"] {
+            assert_eq!(settle_program(tui(name), &dirs), launch(name));
+            assert_eq!(settle_program(launch(name), &dirs), launch(name));
+        }
+        // A program of the same name comes first.
+        entry("vim-site.vim.desktop", "Exec=omarchy-launch-webapp https://vim.org");
+        assert_eq!(settle_program(launch("vim"), &dirs), tui("vim"));
         // Other targets pass through.
         assert_eq!(
             settle_program(BindTarget::Webapp("https://x.com".into()), &dirs),
@@ -934,6 +1026,7 @@ mod tests {
             ("HEY.desktop", "omarchy-webapp-handler-hey %u"),
             ("X.desktop", "/usr/bin/omarchy-launch-webapp https://x.com/"),
             ("netflix.desktop", "omarchy-launch-or-focus-webapp Netflix https://www.netflix.com/"),
+            ("Trello.desktop", "omarchy launch webapp https://trello.com"),
             ("figma.desktop", "figma-linux %U"),
         ] {
             std::fs::write(dir.join(file), format!("[Desktop Entry]\nExec={exec}\n")).unwrap();
@@ -943,6 +1036,7 @@ mod tests {
             ("hey", "HEY", "https://app.hey.com"),
             ("x", "X", "https://x.com"),
             ("netflix", "Netflix", "https://netflix.com"),
+            ("trello", "Trello", "https://trello.com"),
         ] {
             assert_eq!(settle_webapp(bound(label, launch(name)), false, &dirs), bound(label, web(link)), "{name}");
         }
@@ -999,7 +1093,7 @@ mod tests {
             "LEFT",
             "up",
         ] {
-            assert!(normalize_keys(bad).is_err(), "{bad}");
+            assert!(keys_to_bind(bad).is_err(), "{bad}");
         }
         for good in [
             "PRINT",
@@ -1019,8 +1113,45 @@ mod tests {
             "ALT + E",
             "CTRL + SHIFT + SLASH",
         ] {
-            assert_eq!(normalize_keys(good).unwrap(), good);
+            assert_eq!(keys_to_bind(good).unwrap(), good);
         }
+    }
+
+    #[test]
+    fn a_guess_and_a_training_row_may_have_a_key_that_is_not_to_be_bound() {
+        for keys in ["COMMA", "SHIFT + E", "SHIFT + 1", "SHIFT + COMMA", "LEFT"] {
+            assert_eq!(normalize_keys(keys).unwrap(), keys);
+            assert!(keys_to_bind(keys).is_err(), "{keys}");
+        }
+        assert!(normalize_keys("E").is_err());
+        // The guesses go to the model, so a rule about binding must not change them.
+        for (request, guess) in [
+            ("unbind shift+e", "U SHIFT+E"),
+            ("make super+j type shift+comma", "Bk SUPER+J|SHIFT+COMMA"),
+            ("make f9 press shift+1", "Bk SHIFT+1|F9"),
+        ] {
+            let all = crate::draft::likely(request, &Default::default());
+            assert!(all.lines().any(|line| line == guess), "{request}: {all}");
+        }
+    }
+
+    #[test]
+    fn the_box_is_found_in_the_bindings() {
+        let ask = |keys: &str| format!("o.bind(\"{keys}\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }}) -- makase:7.0");
+        let found = |text: &str| box_lines(text).into_iter().map(|line| (line.at, line.keys, line.live)).collect::<Vec<_>>();
+        let (page, m) = (ask("SUPER + Page_Up"), ask("SUPER + CTRL + M"));
+        let text = format!("{page}\n{m}\nhl.unbind(\"CTRL + SUPER + M\")\n");
+        assert_eq!(found(&text), [(0, "SUPER + Page_Up".into(), true), (1, "SUPER + CTRL + M".into(), false)]);
+        assert!(opens_the_box(&text, "SUPER + PAGEUP") && !opens_the_box(&text, "SUPER + CTRL + M"));
+        assert!(is_bound(&text, "SUPER + PAGEUP") && !is_bound(&text, "SUPER + CTRL + M") && !is_bound(&text, "SUPER + X"));
+        // The line that takes a key over unbinds it first.
+        let text = format!("{m}\n{} {m}\n", render_unbind("SUPER + CTRL + M"));
+        assert_eq!(found(&text).iter().map(|line| line.2).collect::<Vec<_>>(), [true, true]);
+        assert!(opens_the_box(&text, "CTRL + SUPER + M"));
+        // Something else on the key does not take the box off it.
+        let text = format!("{m}\no.bind('SUPER + CTRL + M', 'Music', {{ launch = 'music' }})\n");
+        assert!(found(&text)[0].2 && is_bound(&text, "SUPER + CTRL + M") && !opens_the_box(&text, "SUPER + CTRL + M"));
+        assert_eq!((change_of(&m), change_of("x()"), bound_by("x()")), (Some("7"), None, None));
     }
 
     #[test]
