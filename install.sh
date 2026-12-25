@@ -12,11 +12,9 @@
 #   ./install.sh --binary <file>       install a makase binary you already built
 #   ./install.sh --uninstall           remove everything Makase installed
 set -euo pipefail
-cd "$(dirname "$0")"
 
 ID="io.github.itsthecsguy.makase"
 LLAMA_REPO="https://github.com/ggml-org/llama.cpp.git"
-LLAMA_COMMIT="$(cat llama.commit)"
 
 SETUP_ARGS=()
 BINARY=""
@@ -31,6 +29,10 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+# A path given to --binary is relative to where the script was called from.
+case "$BINARY" in "" | /*) ;; *) BINARY="$PWD/$BINARY" ;; esac
+cd "$(dirname "$0")"
+LLAMA_COMMIT="$(cat llama.commit)"
 
 PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/$ID"
 # A script that starts the binary in the folder named after this processor.
