@@ -56,7 +56,6 @@ omarchy theme list
 omarchy toggle enabled
 omarchy toggle idle
 omarchy toggle nightlight
-omarchy update status
 omarchy version
 """.split("\n")[1:-1]
 # Entries of Omarchy 4.5 that 4.6 no longer has. Makase refuses them by name.
