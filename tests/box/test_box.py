@@ -576,6 +576,10 @@ class BoxTest(unittest.TestCase):
         self.box.asks("gaps 125")
         self.box.finish(self.DONE)
         self.assertEqual((self.box.ran, self.typed()), (["apply ab12"], "gaps 125"))
+        # It never started, so there is nothing to go on from.
+        self.box.type("6")
+        self.box.asks("gaps 1256")
+        self.assertNotIn("after", self.box.asked[-1])
 
     def test_opening_an_open_box_keeps_what_it_is_doing(self):
         self.previewed("apply")
@@ -592,20 +596,9 @@ class BoxTest(unittest.TestCase):
         self.box.finish({"event": "ready", "model": "there"})
         self.assertEqual(self.box.asked[-1]["text"], "volume up")
 
-    def test_only_what_was_applied_is_gone_on_from(self):
-        for event in (self.CHANGED, {"event": "question", "text": "Locked already."}, {"event": "error", "message": "that failed"}):
-            with self.subTest(event=event["event"]):
-                self.setUp()
-                self.previewed("apply")
-                self.box.enter()
-                self.box.finish(event)
-                self.box.key(Qt.Key.Key_Backspace)
-                self.box.type("x")
-                self.box.asks("lock ix")
-                self.assertNotIn("after", self.box.asked[-1])
-
-    def test_after_a_change_that_was_not_made_no_older_one_is_gone_on_from(self):
-        # "Make it 20" after a volume change that failed is not about the gaps.
+    def test_the_change_just_tried_is_gone_on_from_even_if_it_was_not_made(self):
+        # "Make it 20" after a volume change that failed is about the volume,
+        # and not about the gaps that were set before it.
         for event in self.NOT_MADE:
             with self.subTest(event=event and event["event"]):
                 self.setUp()
@@ -620,7 +613,7 @@ class BoxTest(unittest.TestCase):
                 self.box.finish(event) if event else self.box.leaves()
                 self.box.type("x")
                 self.box.asks("volume downx")
-                self.assertNotIn("after", self.box.asked[-1])
+                self.assertEqual(self.box.asked[-1]["after"], "ef56")
 
     def test_an_undo_that_failed_leaves_the_change_to_go_on_from(self):
         self.previewed("apply")

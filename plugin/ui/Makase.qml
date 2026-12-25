@@ -52,8 +52,9 @@ Item {
   property var found: []
   property var held: []
   property int chosen: -1
-  // The plan applied last, while the box stays open. "A bit more" goes on
-  // from it.
+  // The plan `apply` was started with last, while the box stays open. "A bit
+  // more" goes on from it. That holds for one that failed too: "make it 20"
+  // is about what was just tried, and not about the change before it.
   property string lastApplied: ""
   property string hint: ""
   property bool failed: false
@@ -307,6 +308,7 @@ Item {
     root.modelReady = false
     root.changing = args[0] === "apply" || args[0] === "undo"
     if (root.changing) root.late = ""
+    if (args[0] === "apply") root.lastApplied = args[1]
     root.doubted = doubt || ""
     // An argument list, never a shell string. The request is not in it.
     root.say = say ? String(say).replace(/[\r\n]+/g, " ") : ""
@@ -390,9 +392,6 @@ Item {
       root.previewForText = ""
       if (first && root.held.length > 0) root.found = root.held
       if (unread || root.risky && (first || sinceEnter < 400)) return
-      // Should this one fail, "make it 20" is about it and not about the
-      // change before it.
-      root.lastApplied = ""
       root.run(["apply", root.planId], strings.t("applying"), "", root.doubt)
     } else if (root.isUndo(text)) {
       root.forgetPreview()
@@ -444,8 +443,6 @@ Item {
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
     } else if (event.event === "applied") {
       input.text = ""
-      // The id `apply` was started with.
-      root.lastApplied = String(proc.command[2])
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)
     } else if (event.event === "undone") {
       input.text = ""
