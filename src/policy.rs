@@ -569,7 +569,8 @@ pub fn check(rule: &Rule, argv: &[String]) -> Result<(), String> {
 
 fn check_int(value: &str, min: i64, max: i64) -> Result<(), String> {
     match value.parse::<i64>() {
-        Ok(n) if (min..=max).contains(&n) => Ok(()),
+        // Rust reads `+40` as a number. A command may read it as 40 more.
+        Ok(n) if (min..=max).contains(&n) && !value.starts_with('+') => Ok(()),
         _ => Err(format!("`{value}` must be a number from {min} to {max}")),
     }
 }
@@ -627,6 +628,22 @@ mod tests {
     fn the_exported_table_is_checked_in() {
         let saved: serde_json::Value = serde_json::from_str(include_str!("../train/policy.json")).unwrap();
         assert_eq!(saved, export(), "run `makase policy > train/policy.json`");
+    }
+
+    #[test]
+    fn a_number_is_digits_and_nothing_more() {
+        for bad in ["brightness display +40%", "reminder +5", "display text size +14", "reminder -5"] {
+            assert!(verdict(bad).is_err(), "{bad}");
+        }
+        for ok in [
+            "brightness display 40%",
+            "reminder 5",
+            "display text size 14",
+            "display text size reset",
+            "brightness display 100%",
+        ] {
+            assert_eq!(verdict(ok), Ok(()), "{ok}");
+        }
     }
 
     #[test]
