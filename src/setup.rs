@@ -677,7 +677,7 @@ fn bind_key(opts: &Options, keys: &str, sys: &dyn System, paths: &Paths) -> Resu
     let places = places_in(&text, paths)?;
     let list = plan::keys_now(sys)?;
     let here: Vec<&Place> = places.iter().filter(|place| place.is_about(&keys)).collect();
-    let is_ours = |label: &str| label == "Makase" || here.iter().any(|place| place.opens_box_as(label));
+    let is_ours = |label: &str| bind::is_box(&places, &keys, label);
     let labels = bind::conflicts(&list, &keys);
     let taken = labels.iter().find(|label| !is_ours(label));
     if let Some(taken) = taken.filter(|_| !opts.replace) {
@@ -748,11 +748,11 @@ fn tell_kept(opts: &Options, sys: &dyn System, paths: &Paths, keys: &str) {
         return;
     }
     let list = plan::keys_now(sys).unwrap_or_default();
-    let works = |place: &Place, key: &String| !bind::same_chord(key, keys) && bind::conflicts(&list, key).iter().any(|label| place.opens_box_as(label));
-    let kept: Vec<String> = places_in(&text, paths)
-        .unwrap_or_default()
+    let places = places_in(&text, paths).unwrap_or_default();
+    let works = |key: &String| !bind::same_chord(key, keys) && bind::conflicts(&list, key).iter().any(|label| bind::is_box(&places, key, label));
+    let kept: Vec<String> = places
         .iter()
-        .filter(|place| place.opens_box && place.key.as_ref().is_none_or(|key| works(place, key)))
+        .filter(|place| place.opens_box && place.key.as_ref().is_none_or(works))
         .map(|place| format!("{} at line {}", place.key.as_deref().unwrap_or("a key"), place.line))
         .collect();
     if !kept.is_empty() {
@@ -2071,6 +2071,35 @@ mod tests {
                 assert_eq!(bindings(&paths), text);
             }
         }
+    }
+
+    #[test]
+    fn a_name_the_box_had_on_a_key_is_not_the_box_once_a_program_has_it() {
+        let program = |name: &str| BindTarget::Launch(name.into());
+        for (label, before) in [
+            ("Assistant", format!("o.bind(\"SUPER + Y\", \"Assistant\", {{ panel = \"{SELF_PANEL}\" }})\n")),
+            ("Makase", String::new()),
+        ] {
+            let (sys, paths) = desktop();
+            std::fs::write(paths.bindings(), &before).unwrap();
+            let live = Live(&sys, &paths);
+            bind_key(&quiet(), DEFAULT_KEY, &live, &paths).unwrap();
+            let line = bind::render("SUPER + Y", label, &program("assistant"), true);
+            let text = format!("{}{line} -- makase:7.0\n", bindings(&paths));
+            std::fs::write(paths.bindings(), &text).unwrap();
+            // It is in the way, and the key that works stays.
+            assert_eq!(bind_key(&moving(false), "SUPER + Y", &live, &paths).unwrap().as_deref(), Some(label));
+            assert_eq!(bindings(&paths), text);
+            // When the user takes it over, the box is what the key opens.
+            choose("SUPER + Y", true, &live, &paths);
+            assert!(opens(&paths, "SUPER + Y") && !opens(&paths, DEFAULT_KEY), "{}", bindings(&paths));
+            assert!(bindings(&paths).lines().last().unwrap().contains(SELF_PANEL));
+        }
+        // Before a program has it, the name is the box, and the box moves there.
+        let (sys, paths) = desktop();
+        std::fs::write(paths.bindings(), format!("o.bind(\"SUPER + Y\", \"Assistant\", {{ panel = \"{SELF_PANEL}\" }})\n")).unwrap();
+        choose("SUPER + Y", false, &Live(&sys, &paths), &paths);
+        assert_eq!(bindings(&paths).lines().count(), 1);
     }
 
     #[test]
