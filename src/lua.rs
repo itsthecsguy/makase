@@ -4,71 +4,163 @@
 //! `return` ends its block, so a line put after a file's last `return` stops
 //! the whole file from loading. The user's shortcuts and settings go with it.
 //!
-//! This reads strings, comments and the words that open and close a block,
-//! and nothing else. When it cannot follow a file to its end, it says so and
+//! This reads strings, comments, words and marks, and which of them open and
+//! close a block. When it cannot follow a file to its end, it says so and
 //! the file is left alone.
 
+use crate::files;
 use crate::system::{words, System};
+use std::ops::Range;
 use std::path::Path;
 
-/// Where in `text` a new line may go: a byte offset at the start of a line,
-/// or right in front of a `return` that shares its line. `None` when a string, a
-/// comment or a block is still open at the end, which is a file Lua would
-/// not load.
-pub fn room_for_a_line(text: &str) -> Option<usize> {
+/// Said of a file that cannot be followed to its end.
+pub const BROKEN: &str = "it has a Lua error in it already, so Makase left it alone";
+
+#[derive(Debug, Clone, Copy)]
+pub struct Token<'a> {
+    pub at: usize,
+    pub text: &'a str,
+    /// How many blocks and brackets it is in. One that opens or closes counts
+    /// as outside its own.
+    pub depth: usize,
+    pub in_function: bool,
+}
+
+/// Some editors put a mark at the start of a file, and Lua skips it.
+fn start_of(text: &str) -> usize {
+    text.len() - text.strip_prefix('\u{feff}').unwrap_or(text).len()
+}
+
+/// The words, strings, comments and marks of a file in order. `None` when a
+/// string, a comment or a block is still open at the end, which is a file Lua
+/// would not load.
+pub fn tokens(text: &str) -> Option<Vec<Token<'_>>> {
     let bytes = text.as_bytes();
-    // Some editors put this mark at the start of a file, and Lua skips it.
-    let first = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
-    let mut at = first;
-    // Open blocks and brackets.
-    let mut depth = 0usize;
-    let mut last_return = None;
+    let mut at = start_of(text);
     // Lua skips a first line that starts with `#`.
-    if bytes.get(first) == Some(&b'#') {
-        at = line_end(bytes, first);
+    if bytes.get(at) == Some(&b'#') {
+        at = line_end(bytes, at);
     }
+    let mut out = Vec::new();
+    let mut open: Vec<&str> = Vec::new();
     while let Some(&byte) = bytes.get(at) {
-        match byte {
-            b'-' if bytes.get(at + 1) == Some(&b'-') => {
-                at = match long_bracket(bytes, at + 2) {
-                    Some(level) => close_of(bytes, at + 2, level)?,
-                    None => line_end(bytes, at),
-                };
-            }
-            b'[' if long_bracket(bytes, at).is_some() => at = close_of(bytes, at, long_bracket(bytes, at)?)?,
-            b'"' | b'\'' => at = string_end(bytes, at)?,
-            b'(' | b'{' | b'[' => {
-                depth += 1;
-                at += 1;
-            }
-            b')' | b'}' | b']' => {
-                depth = depth.checked_sub(1)?;
-                at += 1;
-            }
-            b'0'..=b'9' => at = word_end(bytes, at),
-            _ if is_word(byte) => {
-                let end = word_end(bytes, at);
-                match &text[at..end] {
-                    // `for` and `while` have a `do` of their own.
-                    "function" | "if" | "do" | "repeat" => depth += 1,
-                    "end" | "until" => depth = depth.checked_sub(1)?,
-                    // Lua ends a file at its `return`. A second one is an error.
-                    "return" if depth == 0 && last_return.is_some() => return None,
-                    "return" if depth == 0 => last_return = Some(at),
-                    _ => {}
-                }
-                at = end;
-            }
-            _ => at += 1,
+        if byte.is_ascii_whitespace() {
+            at += 1;
+            continue;
         }
+        let end = match byte {
+            b'-' if bytes.get(at + 1) == Some(&b'-') => match long_bracket(bytes, at + 2) {
+                Some(level) => close_of(bytes, at + 2, level)?,
+                None => line_end(bytes, at),
+            },
+            b'[' if long_bracket(bytes, at).is_some() => close_of(bytes, at, long_bracket(bytes, at)?)?,
+            b'"' | b'\'' => string_end(bytes, at)?,
+            _ if is_word(byte) => word_end(bytes, at),
+            _ => at + 1,
+        };
+        let word = &text[at..end];
+        // `for` and `while` have a `do` of their own.
+        let opens = matches!(word, "(" | "{" | "[" | "function" | "if" | "do" | "repeat");
+        if matches!(word, ")" | "}" | "]" | "end" | "until") {
+            open.pop()?;
+        }
+        out.push(Token {
+            at,
+            text: word,
+            depth: open.len(),
+            in_function: open.contains(&"function"),
+        });
+        if opens {
+            open.push(word);
+        }
+        at = end;
     }
-    if depth > 0 {
+    open.is_empty().then_some(out)
+}
+
+/// Where in `text` a new line may go: a byte offset at the start of a line,
+/// or right in front of a `return` that shares its line. `None` for a file that
+/// cannot be followed to its end.
+pub fn room_for_a_line(text: &str) -> Option<usize> {
+    let tokens = tokens(text)?;
+    let mut returns = tokens.iter().filter(|token| token.text == "return" && token.depth == 0);
+    let Some(last) = returns.next() else { return Some(text.len()) };
+    // Lua ends a file at its `return`. A second one is an error.
+    if returns.next().is_some() {
         return None;
     }
-    let Some(at) = last_return else { return Some(text.len()) };
     // With nothing but space in front of it, the whole line moves down.
-    let start = text[..at].rfind('\n').map_or(first, |newline| newline + 1);
-    Some(if text[start..at].trim().is_empty() { start } else { at })
+    let start = text[..last.at].rfind('\n').map_or(start_of(text), |newline| newline + 1);
+    Some(if text[start..last.at].trim().is_empty() { start } else { last.at })
+}
+
+/// The number of the line that `at` is on, from 1.
+pub fn line_of(text: &str, at: usize) -> usize {
+    text[..at].matches('\n').count() + 1
+}
+
+/// The line where Lua may leave the file after `from` and before its end, by a
+/// `return` in an `if` or the like. What comes after it may never run. A `goto`
+/// stays in the file.
+pub fn may_leave(text: &str, from: usize) -> Option<usize> {
+    let leaves = |token: &Token| token.at >= from && !token.in_function && token.text == "return" && token.depth > 0;
+    tokens(text)?.into_iter().find(leaves).map(|token| line_of(text, token.at))
+}
+
+/// The whole line that ends in the comment `marker`, line break and all. A copy
+/// of it that someone put in a comment does not count. Of two, Lua goes by the
+/// last one.
+///
+/// `wrote` is the line as Makase left it. A user may have copied it and changed
+/// the copy, so that very line is the one, and one that always runs before one
+/// in an `if`. Without it the line has been changed, if only by a note after the
+/// comment.
+pub fn marked(text: &str, marker: &str, wrote: Option<&str>) -> Option<Range<usize>> {
+    let tokens = tokens(text)?;
+    let ends = |token: &&Token| token.text.trim_end() == marker;
+    let last = || tokens.iter().rfind(ends);
+    let found = match wrote {
+        None => last(),
+        Some(wrote) => {
+            let same = tokens.iter().filter(ends).filter(|token| text[line_at(text, token.at)].trim() == wrote.trim());
+            let noted = |token: &&Token| token.text.strip_prefix(marker).is_some_and(|rest| rest.starts_with(char::is_whitespace));
+            same.max_by_key(|token| (token.depth == 0, token.at)).or_else(last).or_else(|| tokens.iter().rfind(noted))
+        }
+    };
+    Some(line_at(text, found?.at))
+}
+
+/// How many lines end in the comment `marker`.
+pub fn count(text: &str, marker: &str) -> usize {
+    tokens(text).map_or(0, |tokens| tokens.iter().filter(|token| token.text.trim_end() == marker).count())
+}
+
+/// The whole line that `at` is on, line break and all.
+pub fn line_at(text: &str, at: usize) -> Range<usize> {
+    let start = text[..at].rfind('\n').map_or(start_of(text), |newline| newline + 1);
+    start..text[at..].find('\n').map_or(text.len(), |newline| at + newline + 1)
+}
+
+/// Asks Lua whether it could read the file at `path` with `text` in it, before
+/// anything is written there. Hyprland has kept quiet about a file that Lua
+/// cannot read. One it could not read before is left for Hyprland to judge, and
+/// what Lua said of it is returned.
+pub fn accepts(path: &Path, text: &str, sys: &dyn System) -> Result<Option<String>, String> {
+    let name = path.display().to_string();
+    let refuse = |why: String| format!("Lua could not read {name} with the change in it, so Makase left it alone{why}");
+    room_for_a_line(text).ok_or_else(|| refuse(String::new()))?;
+    match check(path, sys) {
+        Verdict::Loads => {}
+        Verdict::Broken(why) => return Ok(Some(format!("Lua could not read {name} before this either, which can keep it from working: {why}"))),
+        Verdict::Unknown => return Ok(None),
+    }
+    let copy = files::copy_with(path, text).map_err(|e| format!("could not write {name}: {e}"))?;
+    let verdict = check(&copy, sys);
+    let _ = std::fs::remove_file(&copy);
+    match verdict {
+        Verdict::Broken(why) => Err(refuse(format!(": {}", why.replace(&copy.display().to_string(), &name)))),
+        _ => Ok(None),
+    }
 }
 
 /// Names can hold letters from outside ASCII in LuaJIT. Whole words are read
@@ -223,6 +315,52 @@ mod tests {
         ] {
             assert_eq!(placed(&format!("{before}{after}")), Some(format!("{before}NEW\n{after}")), "{before}{after}");
         }
+    }
+
+    #[test]
+    fn a_marked_line_in_a_comment_is_not_the_one_makase_wrote() {
+        let live = "x = 1 -- makase:7.0\r\n";
+        for (before, after) in [
+            ("-- x = 1 -- makase:7.0\n", "y = 2"),
+            ("", "--[[\nx = 1 -- makase:7.0\n]]\n"),
+            ("x = 0 -- makase:7.0\n", ""),
+        ] {
+            let text = format!("{before}{live}{after}");
+            assert_eq!(&text[marked(&text, "-- makase:7.0", None).unwrap()], live, "{text}");
+        }
+        assert_eq!(marked("-- x = 1 -- makase:7.0\n", "-- makase:7.0", None), None);
+        assert_eq!(marked("x = {\ny = 1 -- makase:7.0", "-- makase:7.0", None), None);
+    }
+
+    #[test]
+    fn a_return_in_a_block_may_leave_the_file() {
+        for (text, line) in [
+            ("x = 1\nif x then return end\n", Some(2)),
+            ("do\n  return\nend\n", Some(2)),
+            ("for i = 1, 3 do\n  goto continue\n  ::continue::\nend\n", None),
+            ("function f() if x then return end end\nreturn f\n", None),
+            ("-- return\nx = \"goto\"\nreturn { f = function() return 1 end }\n", None),
+        ] {
+            assert_eq!(may_leave(text, 0), line, "{text}");
+        }
+        let text = "if x then return end\ny = 1\n";
+        assert_eq!(may_leave(text, text.find('y').unwrap()), None);
+    }
+
+    #[test]
+    fn a_line_is_told_from_a_changed_copy_of_it() {
+        let (line, copy) = ("x = 1 -- makase:7.0", "x = 2 -- makase:7.0");
+        for text in [
+            format!("{line}\n{copy}\n"),
+            format!("{copy}\n{line}\n"),
+            format!("{line}\nif y then\n{line}\nend\n{copy}\n"),
+        ] {
+            let at = marked(&text, "-- makase:7.0", Some(line)).unwrap();
+            assert_eq!((text[at.clone()].trim(), at.start), (line, text.find(line).unwrap()), "{text}");
+        }
+        let noted = format!("{line} mine\n");
+        assert_eq!(marked(&noted, "-- makase:7.0", Some(line)), Some(0..noted.len()));
+        assert_eq!(marked(&noted, "-- makase:7", Some("x = 1 -- makase:7")), None);
     }
 
     #[test]

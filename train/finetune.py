@@ -110,7 +110,9 @@ def evaluate(model, rows, size, pad):
     model.eval()
     loss_sum, token_count, exact, total = 0.0, 0, 0, 0
     for ids, mask, labels in batches(rows, size, False, pad):
-        ids, mask, labels = ids.cuda(), mask.cuda(), labels.cuda()
+        # soup.py also runs where there is no GPU.
+        device = next(model.parameters()).device
+        ids, mask, labels = ids.to(device), mask.to(device), labels.to(device)
         logits, target, keep = answer_logits(model, ids, mask, labels)
         loss_sum += torch.nn.functional.cross_entropy(logits, target, reduction="sum").item()
         token_count += int(keep.sum())

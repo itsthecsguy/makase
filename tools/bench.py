@@ -137,8 +137,11 @@ def has_session(binary, env):
 
 def live(binary, env, runs):
     """Every request down the pipe of one `makase session` process."""
+    # A file, because a pipe that nobody reads until the end fills up and
+    # stops the session.
+    errors = tempfile.TemporaryFile("w+")
     child = subprocess.Popen(
-        TIME + [binary, "session"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, bufsize=1
+        TIME + [binary, "session"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, env=env, bufsize=1
     )
     seq, rows = 0, {}
 
@@ -163,7 +166,10 @@ def live(binary, env, runs):
         rows[request] = dict(spread(walls), event=event)
     child.stdin.write('{"op":"quit"}\n')
     child.stdin.flush()
-    _, err = child.communicate(timeout=30)
+    child.communicate(timeout=30)
+    with errors:
+        errors.seek(0)
+        err = errors.read()
     every = [row["p50"] for row in rows.values()]
     return {
         "requests": rows,
