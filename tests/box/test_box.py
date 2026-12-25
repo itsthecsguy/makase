@@ -564,6 +564,37 @@ class BoxTest(unittest.TestCase):
                 self.box.finish({**self.CHANGED, "id": "ef56"})
                 self.assertEqual((self.see("doubt"), self.see("risky")), ("", False))
 
+    def test_a_plan_made_right_after_the_download_can_be_gone_on_from(self):
+        missing = {"event": "setup", "need": "model", "bytes": 1}
+        self.box.call("handleSession", json.dumps(missing))
+        self.box.session.setProperty("running", False)
+        self.box.session.exited.emit(0, 0)
+        self.box.type("volume up")
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["ask"])
+        self.box.finish(missing)
+        self.assertEqual(self.box.ran, ["ask", "setup --model-only --json"])
+        self.box.finish({"event": "ready", "model": "there"})
+        # `makase ask` keeps no plans, so a session has to make this one.
+        self.assertEqual((self.box.ran[2:], self.box.asked[-1]["text"]), ([], "volume up"))
+        self.box.answer()
+        QTest.qWait(READ)
+        self.box.enter()
+        self.box.finish(self.DONE)
+        self.box.previews("a bit more")
+        self.assertEqual(self.box.asked[-1]["after"], "ab12")
+
+    def test_a_session_that_fails_after_the_download_still_gets_an_answer(self):
+        self.box.call("handleSession", json.dumps({"event": "error", "message": "no session"}))
+        self.box.type("volume up")
+        self.box.enter()
+        self.box.finish({"event": "setup", "need": "model", "bytes": 1})
+        self.box.finish({"event": "ready", "model": "there"})
+        self.box.session.setProperty("running", False)
+        self.box.session.exited.emit(1, 0)
+        QTest.qWait(30)
+        self.assertEqual(self.box.ran, ["ask", "setup --model-only --json", "ask"])
+
     def test_a_key_that_does_the_same_is_named(self):
         self.box.previews("lock it")
         self.box.answer(shortcut="SUPER CTRL + L")

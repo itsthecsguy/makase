@@ -459,10 +459,11 @@ Item {
       root.modelReady = false
       const text = root.pending
       root.reset()
-      if (text) root.run(["ask"], strings.t("thinking"), text)
-      // The model is here now, so later requests can have a session.
+      // The model is here now, so there can be a session. It makes this plan
+      // too, because "a bit more" goes on only from a plan it made itself.
       root.sessionFailed = false
-      root.startSession()
+      if (text) root.askSession(text)
+      else root.startSession()
     } else if (!root.gotEvent && (root.phase === "busy" || root.phase === "setup")) {
       root.note(strings.t("error.noAnswer"), true)
     }
