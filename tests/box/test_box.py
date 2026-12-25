@@ -397,7 +397,7 @@ class BoxTest(unittest.TestCase):
         self.assertNotIn("after", self.box.asked[-1])
 
     PLAN = {"event": "proposal", "id": "ab12", "summary": "Lock", "detail": "", "tier": "apply", "changed": False}
-    CHANGED = {**PLAN, "changed": True}
+    CHANGED = {**PLAN, "changed": True, "message": "not done"}
     DONE = {"event": "applied", "summary": "Lock", "undoable": True}
     FAILED = {"event": "error", "message": "that failed"}
     SILENT = "Makase did not answer. Run makase doctor in a terminal to see why."
@@ -450,17 +450,8 @@ class BoxTest(unittest.TestCase):
         self.reopened()
         self.box.finish(self.CHANGED)
 
-    def changed_before_another_request(self):
-        self.reopened()
-        self.asks_alone("undo all")
-        self.box.finish(self.CHANGED)
-        self.box.finish(self.FAILED)
-        for _ in range(4):
-            self.box.key(Qt.Key.Key_Backspace)
-        self.box.enter()
-
     def test_a_plan_is_applied_only_under_the_words_it_was_made_for(self):
-        ways = [self.previewed, self.requested, self.alone, self.alone_after_a_wait, self.changed, self.changed_before, self.changed_before_another_request]
+        ways = [self.previewed, self.requested, self.alone, self.alone_after_a_wait, self.changed, self.changed_before]
         for way in ways:
             for same in (True, False):
                 with self.subTest(way=way.__name__, same=same):
@@ -499,14 +490,83 @@ class BoxTest(unittest.TestCase):
                 self.new_plan()
                 self.box.finish(event)
                 self.assertEqual((self.typed(), self.see("phase"), self.see("headline")), ("gaps 12", "proposal", "Gaps 12"))
+                self.assertEqual(self.see("missed"), "lock it: " + event["message"] if "message" in event else "")
                 self.box.enter()
                 self.assertEqual(self.box.ran, ["apply ab12", "apply ef56"])
-        # Nor before there is a plan for them.
+
+    def lines(self):
+        """The texts on screen."""
+        items = [item for item in self.box.root.findChildren(QObject) if item.metaObject().className() == "QQuickText"]
+        return [item.property("text") for item in items if item.property("visible")]
+
+    def test_a_change_from_before_that_was_not_made_is_told_next_to_newer_words(self):
+        for event, said in ((self.FAILED, "that failed"), (self.CHANGED, "not done"), ({"event": "question", "text": "already so"}, "already so"), (None, self.SILENT)):
+            with self.subTest(said=said):
+                said = "lock it: " + said
+                self.setUp()
+                self.reopened()
+                self.box.type("g")
+                self.box.finish(event) if event else self.box.leaves()
+                self.assertEqual((self.typed(), self.see("phase")), ("g", "input"))
+                self.assertIn(said, self.lines())
+                # Typing on, a new plan and its end leave it there to be read.
+                self.box.type("aps 12")
+                self.box.asks("gaps 12")
+                self.box.answer(id="ef56")
+                QTest.qWait(READ)
+                self.assertIn(said, self.lines())
+                self.box.enter()
+                self.box.finish(self.DONE)
+                self.assertEqual(self.see("headline"), "Done. Type undo to reverse it.")
+                self.assertIn(said, self.lines())
+                self.box.type("x")
+                self.assertNotIn(said, self.lines())
+
+    def test_a_change_that_was_not_made_is_told_after_an_enter_that_waited(self):
+        self.new_plan()
+        self.box.enter()
+        self.box.finish(self.FAILED)
+        self.assertEqual((self.box.ran, self.see("headline")), (["apply ab12", "apply ef56"], "Applying"))
+        self.assertIn("lock it: that failed", self.lines())
+        # Not when it is the same change tried again.
         self.setUp()
         self.reopened()
-        self.box.type("g")
-        self.box.finish(self.CHANGED)
-        self.assertEqual((self.typed(), self.see("phase")), ("g", "input"))
+        self.box.previews("lock it")
+        self.box.answer(id="ef56")
+        QTest.qWait(READ)
+        self.box.enter()
+        self.box.finish(self.FAILED)
+        self.box.finish(self.DONE)
+        self.assertEqual((self.box.ran, self.see("missed")), (["apply ab12", "apply ef56"], ""))
+
+    def test_a_typed_undo_never_puts_up_a_plan_to_apply(self):
+        for waits in (True, False):
+            with self.subTest(waits=waits):
+                self.setUp()
+                self.reopened()
+                self.box.type("undo")
+                if waits:
+                    self.box.enter()
+                self.box.finish(self.CHANGED)
+                if not waits:
+                    self.box.enter()
+                self.assertEqual((self.see("phase"), self.see("headline"), self.typed()), ("note", "lock it: not done", ""))
+                QTest.qWait(READ)
+                self.box.enter()
+                self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_a_change_that_leaves_late_is_no_answer_to_the_next_request(self):
+        self.previewed("apply")
+        self.box.enter()
+        self.box.proc.property("stdout").read.emit(json.dumps(self.DONE))
+        self.box.type("gaps 12")
+        self.box.enter()
+        QTest.qWait(150)
+        self.assertEqual(self.see("phase"), "busy")
+        self.box.leaves()
+        self.assertEqual((self.see("phase"), self.see("failed")), ("busy", False))
+        self.box.answer(id="ef56", summary="Gaps 12")
+        self.assertEqual((self.see("phase"), self.see("headline")), ("proposal", "Gaps 12"))
 
     def test_an_empty_box_shows_how_the_change_from_before_ended(self):
         for event, said in ((self.DONE, "Done. Type undo to reverse it."), (self.FAILED, "that failed"), (None, self.SILENT)):
@@ -517,7 +577,7 @@ class BoxTest(unittest.TestCase):
                 self.assertEqual((self.see("phase"), self.see("headline")), ("note", said))
 
     def test_undo_never_reaches_past_a_change_that_was_not_made(self):
-        for event, said, words in ((self.CHANGED, "Lock", "lock it"), (self.FAILED, "that failed", ""), (None, self.SILENT, "")):
+        for event, said in ((self.CHANGED, "lock it: not done"), (self.FAILED, "that failed"), (None, self.SILENT)):
             # Enter before the change has ended, and after.
             for waits in (True, False):
                 with self.subTest(said=said, waits=waits):
@@ -530,7 +590,7 @@ class BoxTest(unittest.TestCase):
                     if not waits:
                         self.assertEqual((self.typed(), self.see("phase")), ("undo", "input"))
                         self.box.enter()
-                    self.assertEqual((self.box.ran, self.see("headline"), self.typed()), (["apply ab12"], said, words))
+                    self.assertEqual((self.box.ran, self.see("headline"), self.typed()), (["apply ab12"], said, ""))
                     # Typed again, by someone who has read that, it is meant.
                     self.box.type("undo")
                     self.box.enter()

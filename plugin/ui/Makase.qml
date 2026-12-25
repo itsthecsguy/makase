@@ -32,8 +32,12 @@ Item {
   property bool ours: false
   // What `run` was asked for while such a process had not ended.
   property var queued: null
-  // How a change from before the box was last opened ended, until that is shown.
+  // How a change from before the box was last opened ended, until that is
+  // shown or the next change starts.
   property string late: ""
+  // If it was not made, a line that says so below everything else. The words
+  // and the plan above it are newer and stay.
+  property string missed: ""
   property string planId: ""
   property string headline: ""
   property string detail: ""
@@ -105,6 +109,8 @@ Item {
   Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
 
   function reset() {
+    // It has been on screen next to how a newer change ended.
+    if (root.phase === "note" && root.late === "") root.missed = ""
     root.phase = "input"
     root.planId = ""
     root.headline = ""
@@ -309,6 +315,8 @@ Item {
     root.changing = args[0] === "apply" || args[0] === "undo"
     if (root.changing) {
       root.late = ""
+      // Tried again, how that ends is what counts.
+      if (root.words === root.asked) root.missed = ""
       root.words = root.asked
       root.doubted = doubt || ""
     }
@@ -318,15 +326,21 @@ Item {
     proc.running = true
   }
 
-  // A plan is shown under its own words. They are selected, so the next key
-  // replaces them.
+  // In an empty box a plan is shown under its own words. They are selected, so
+  // the next key replaces them. Someone who typed undo gets no plan to apply,
+  // only the line that says the change was not made.
   function showLate() {
     const line = root.late
+    const missed = root.missed
+    const plan = root.parse(line).event === "proposal"
+    const empty = input.text === ""
     root.late = ""
+    root.missed = ""
     root.reset()
-    input.text = root.asked = root.parse(line).event === "proposal" ? root.words : ""
+    input.text = root.asked = plan && empty ? root.words : ""
     input.selectAll()
-    root.handle(line)
+    if (plan && !empty) root.note(missed, true)
+    else root.handle(line)
   }
 
   function note(text, isError) {
@@ -389,6 +403,7 @@ Item {
       root.run(["apply", root.planId], strings.t("applying"), "", root.doubt)
     } else if (root.isUndo(text)) {
       root.forgetPreview()
+      root.asked = text
       root.run(["undo"], strings.t("thinking"))
     } else if (text) {
       // The preview already has the answer to this text.
@@ -481,7 +496,7 @@ Item {
     if (root.queued) {
       root.run(...root.queued)
     } else if (!root.ours) {
-      // Not over newer words. A typed undo may still show it.
+      // Not over newer words. There, `missed` says it if it was not made.
       if (root.late !== "" && root.phase === "input" && input.text === "") root.showLate()
     } else if (root.needsModel) {
       root.needsModel = false
@@ -497,7 +512,7 @@ Item {
       // It has waited for the whole download. A key must not drop it now.
       root.phase = "busy"
       root.headline = strings.t("thinking")
-    } else if (!root.gotEvent && (root.phase === "busy" || root.phase === "setup")) {
+    } else if (!root.gotEvent && !root.waitingSession && (root.phase === "busy" || root.phase === "setup")) {
       root.note(strings.t("error.noAnswer"), true)
     }
   }
@@ -517,7 +532,12 @@ Item {
       }
     }
     onExited: function(exitCode, exitStatus) {
-      if (root.changing) root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
+      if (root.changing) {
+        root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
+        const event = root.parse(root.late)
+        if (event) root.missed = event.event === "applied" || event.event === "undone" ? ""
+          : root.words + ": " + String(event.message || event.text || strings.t("error.noAnswer"))
+      }
       root.changing = false
       if (root.leaving) {
         root.leaving = false
@@ -808,6 +828,17 @@ Item {
           text: root.hint
           color: root.risky ? root.caution : root.foreground
           opacity: root.risky ? 1 : 0.5
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          wrapMode: Text.Wrap
+        }
+
+        Text {
+          visible: root.missed !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: root.missed
+          color: Commons.Color.urgent
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
