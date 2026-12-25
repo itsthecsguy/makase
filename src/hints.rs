@@ -206,7 +206,7 @@ fn is_url_char(c: char) -> bool {
 
 /// `Example.com/Path` becomes `https://example.com/Path`. Anything that is
 /// not a host name with a dot and a letters-only ending is not a URL.
-fn url(token: &str) -> Option<String> {
+pub fn url(token: &str) -> Option<String> {
     let lower = token.to_ascii_lowercase();
     let start = if lower.starts_with("https://") {
         8
