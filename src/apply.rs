@@ -162,6 +162,8 @@ fn swap_line(text: &str, edit: &LineEdit, sys: &dyn System) -> Result<(String, L
     if let Some(at) = found {
         let old = text[at.clone()].trim_end_matches(['\r', '\n']);
         if edit.line.as_deref() == Some(old) {
+            // It was there before, so undo has nothing to take out.
+            back.line = Some(old.into());
             return Ok((text.into(), back));
         }
         let own = bind::own_line(old).filter(|_| edit.wrote.as_ref().is_none_or(|wrote| wrote == old.trim()));
@@ -228,7 +230,9 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Land
     let mut undo = Vec::new();
     for edit in edits {
         let name = edit.path.display();
-        let at = match files.iter().position(|(path, ..)| *path == edit.path) {
+        // One of the user's files can be a link to another.
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.into());
+        let at = match files.iter().position(|(path, ..)| real(path) == real(&edit.path)) {
             Some(at) => at,
             None => {
                 let text = std::fs::read_to_string(&edit.path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
@@ -705,6 +709,35 @@ mod tests {
         Action::Cmd {
             argv: s.split_whitespace().map(String::from).collect(),
         }
+    }
+
+    #[test]
+    fn a_setting_that_was_there_already_stays_after_undo() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let look = paths.hypr_dir.join("looknfeel.lua");
+        let old = "-- mine\nhl.config({ general = { gaps_in = 12 } }) -- makase:set:general.gaps_in\n";
+        std::fs::write(&look, old).unwrap();
+        let settings = [set("general.gaps_in", "12"), set("general.gaps_out", "12")];
+        apply(&plan_45("s1", &settings, &sys, &paths), &sys, &paths).unwrap();
+        assert!(read(look.clone()).contains("gaps_out = 12"));
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look), old);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn two_names_for_one_file_are_one_file() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        std::fs::write(&look, "-- mine\n").unwrap();
+        let _ = std::fs::remove_file(&input);
+        std::os::unix::fs::symlink(&look, &input).unwrap();
+        let settings = [set("general.gaps_in", "12"), set("input.sensitivity", "0.5")];
+        apply(&plan_45("l1", &settings, &sys, &paths), &sys, &paths).unwrap();
+        let text = read(look.clone());
+        assert!(text.contains("gaps_in = 12") && text.contains("sensitivity = 0.5"), "{text}");
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look), "-- mine\n");
     }
 
     #[test]
