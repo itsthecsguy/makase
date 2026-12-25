@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Makase appears in Omarchy's app launcher (`Super + Space` → Apps, and the `Super + Alt + Space` app grid) with its own orange icon. Opening it from there starts the same text box as `SUPER + CTRL + M`.
+
+- Setup writes `~/.local/share/applications/makase.desktop` and `~/.local/share/icons/hicolor/scalable/apps/makase.svg` (under `$XDG_DATA_HOME` when set). Both are embedded in the binary, so an update adds them even when the plugin folder carries no extra files.
+- Both files carry Makase's ownership marker. Setup updates files from older Makase releases, leaves an unmarked file or symlink alone, and does not rewrite files that already match, so login does not trigger needless launcher rescans.
+- `makase setup --remove` removes the launcher entry and icon along with the key, model, command link and undo history. Run it before `omarchy plugin remove`.
+- `makase doctor` reports whether Makase is in the app launcher.
+
 ## 0.5.0
 
 Makase tells you when it is guessing, answers questions about your desktop, and shows where to look for what it cannot do.

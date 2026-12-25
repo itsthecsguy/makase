@@ -38,6 +38,14 @@ pub const UPDATE_COMMAND: &str = "omarchy plugin update io.github.itsthecsguy.ma
 const CHECK_EVERY: u64 = 24 * 60 * 60;
 const RETRY_AFTER: u64 = 60 * 60;
 
+/// The launcher entry and icon, embedded so setup does not depend on files
+/// beside the binary.
+const APP_ENTRY: &str = include_str!("../plugin/makase.desktop");
+const APP_ICON: &str = include_str!("../plugin/makase.svg");
+/// What makes the launcher entry and icon ours to change or remove.
+const ENTRY_MARKER: &str = "X-Makase-Managed=true";
+const ICON_MARKER: &str = "<desc>Makase application icon, managed by makase setup</desc>";
+
 /// Models that earlier releases downloaded. After an update, one of these
 /// answers requests until the model this build expects has arrived, so the
 /// box never waits on a download it does not strictly need. A release that
@@ -783,6 +791,210 @@ fn link_step(opts: &Options, paths: &Paths, exe: &Path) {
     }
 }
 
+/// What became of a managed launcher file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Put {
+    /// A new file was put in place.
+    Written,
+    /// The file was already ours and had the wanted bytes.
+    Unchanged,
+    /// Someone else's file, or a link or folder, so it was left alone.
+    Kept,
+}
+
+/// `O_NOFOLLOW` for the platforms this runs on. `symlink_metadata` is checked
+/// too, so the own-file decision never reads through a link.
+#[cfg(target_os = "linux")]
+const O_NOFOLLOW: i32 = 0o400000;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const O_NOFOLLOW: i32 = 0x0100;
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+)))]
+const O_NOFOLLOW: i32 = 0;
+
+/// Reads a small regular file without following a link. `None` for anything
+/// that is not a regular file, is unreadable, or is not UTF-8.
+fn read_regular(path: &Path) -> Option<String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.file_type().is_file() {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(path).ok()?;
+    if !file.metadata().ok()?.file_type().is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(64 * 1024).read_to_string(&mut text).ok()?;
+    Some(text)
+}
+
+/// A desktop-entry marker has to be a line of its own. The icon marker is the
+/// exact `<desc>` element.
+fn carries_marker(text: &str, marker: &str) -> bool {
+    if marker == ENTRY_MARKER {
+        text.lines().any(|line| line.trim_end_matches('\r') == marker)
+    } else {
+        text.contains(marker)
+    }
+}
+
+/// True when the file is ours: a regular non-link file carrying our marker.
+fn is_ours(path: &Path, marker: &str) -> bool {
+    read_regular(path).is_some_and(|text| carries_marker(&text, marker))
+}
+
+/// How old a sibling temporary file has to be before cleanup may take it. A
+/// live run's file is newer than this.
+const STALE_FOR: Duration = Duration::from_secs(60 * 60);
+
+/// Takes out the sibling temporary files of a run that died long enough ago.
+/// A newer file, or anything else at such a name, is left alone.
+fn remove_stale_beside(path: &Path) {
+    let Some(name) = path.file_name() else { return };
+    let Some(dir) = path.parent() else { return };
+    let prefix = format!(".{}.makase-", name.to_string_lossy());
+    let cutoff = std::time::SystemTime::now().checked_sub(STALE_FOR).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        if !file_name.starts_with(prefix.as_str()) || !file_name.ends_with(".new") {
+            continue;
+        }
+        let file = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&file) else { continue };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        if meta.modified().is_ok_and(|when| when < cutoff) {
+            let _ = std::fs::remove_file(&file);
+        }
+    }
+}
+
+/// Puts a managed file in place without ever writing through a link. A file
+/// with our marker is ours to refresh; an unmarked file or a link is left
+/// alone. Nothing is written when the file is already right, so its time and
+/// launcher rescans stay put.
+fn put_managed(path: &Path, bytes: &[u8], marker: &str, mode: u32) -> std::io::Result<Put> {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+        Ok(meta) if !meta.file_type().is_file() => return Ok(Put::Kept),
+        Ok(_) => {
+            let Some(text) = read_regular(path) else { return Ok(Put::Kept) };
+            if !carries_marker(&text, marker) {
+                return Ok(Put::Kept);
+            }
+            if text.as_bytes() == bytes {
+                return Ok(Put::Unchanged);
+            }
+        }
+    }
+    write_beside(path, bytes, mode)?;
+    Ok(Put::Written)
+}
+
+/// Writes to a new file beside `path`, closes it and renames it into place. A
+/// failure leaves the old file whole and removes the new one. A name left by a
+/// crashed run is skipped rather than blocking the write.
+fn write_beside(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let name = path.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file"))?;
+    remove_stale_beside(path);
+    for _ in 0..16 {
+        let fresh = path.with_file_name(format!(
+            ".{}.makase-{}-{}.new",
+            name.to_string_lossy(),
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&fresh) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let result = (|| {
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+            drop(file);
+            std::fs::rename(&fresh, path)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&fresh);
+        }
+        return result;
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not make a temporary file for the launcher"))
+}
+
+/// Adds or refreshes Makase's launcher entry and icon. Only a binary running
+/// from the plugin folder does this, so a developer build leaves the machine's
+/// launcher alone.
+fn app_step(opts: &Options, paths: &Paths, exe: &Path) {
+    if !exe.starts_with(paths.omarchy_dir.join("plugins")) {
+        return;
+    }
+    // The icon goes first, so the entry never points at a missing icon.
+    for (what, path, bytes, marker, mode) in [
+        ("icon", paths.app_icon(), APP_ICON.as_bytes(), ICON_MARKER, 0o644),
+        ("entry", paths.app_entry(), APP_ENTRY.as_bytes(), ENTRY_MARKER, 0o755),
+    ] {
+        let Some(dir) = path.parent() else { continue };
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            say(
+                opts,
+                json!({ "event": "launcher", "what": what, "path": path.display().to_string(), "error": e.to_string() }),
+                &format!("Launcher: could not make {}: {e}", dir.display()),
+            );
+            continue;
+        }
+        remove_stale_beside(&path);
+        match put_managed(&path, bytes, marker, mode) {
+            Ok(Put::Written) => {
+                say(
+                    opts,
+                    json!({ "event": "launcher", "what": what, "path": path.display().to_string() }),
+                    &format!("Launcher: Makase is in your apps ({})", path.display()),
+                );
+            }
+            Ok(Put::Unchanged) => {}
+            Ok(Put::Kept) => {
+                let shown = path.display().to_string();
+                say(
+                    opts,
+                    json!({ "event": "launcher", "what": what, "path": shown, "kept": true }),
+                    &format!("Launcher: {shown} is not Makase's to change, so it was left alone."),
+                );
+            }
+            Err(e) => {
+                let shown = path.display().to_string();
+                say(
+                    opts,
+                    json!({ "event": "launcher", "what": what, "path": shown, "error": e.to_string() }),
+                    &format!("Launcher: could not write {shown}: {e}"),
+                );
+            }
+        }
+    }
+}
+
 /// The note that says the background service has bound its key once.
 fn key_marker(paths: &Paths) -> PathBuf {
     paths.state_dir.join("setup-key")
@@ -813,8 +1025,9 @@ fn drop_keys(sys: &dyn System, paths: &Paths, keep: Option<&str>) -> Result<bool
 }
 
 /// Takes out what setup put in: every key that opens the box, the model, the
-/// `makase` command link and the state directory. The plugin folder belongs
-/// to Omarchy, which removes it with `omarchy plugin remove`.
+/// `makase` command link, the launcher entry and icon, and the state directory.
+/// The plugin folder belongs to Omarchy, which removes it with
+/// `omarchy plugin remove`.
 fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf>, exe: &Path) -> Result<(), String> {
     if drop_keys(sys, paths, None)? {
         say(opts, json!({ "event": "removed", "what": "key" }), "Removed the key that opens Makase");
@@ -841,6 +1054,16 @@ fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf
     if link_is_ours(&link, exe, paths) && std::fs::remove_file(&link).is_ok() {
         say(opts, json!({ "event": "removed", "what": "cli" }), &format!("Removed {}", link.display()));
     }
+    // The launcher entry and icon go only when they are still ours. A file
+    // without the marker, or a link, belongs to the user and stays.
+    let entry = paths.app_entry();
+    if is_ours(&entry, ENTRY_MARKER) && std::fs::remove_file(&entry).is_ok() {
+        say(opts, json!({ "event": "removed", "what": "launcher-entry" }), &format!("Removed {}", entry.display()));
+    }
+    let icon = paths.app_icon();
+    if is_ours(&icon, ICON_MARKER) && std::fs::remove_file(&icon).is_ok() {
+        say(opts, json!({ "event": "removed", "what": "launcher-icon" }), &format!("Removed {}", icon.display()));
+    }
     if std::fs::remove_dir_all(&paths.state_dir).is_ok() {
         say(opts, json!({ "event": "removed", "what": "state" }), "Removed the undo history");
     }
@@ -858,6 +1081,7 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
         return remove(&opts, sys, &paths, model::user_model_path(), &exe);
     }
     link_step(&opts, &paths, &exe);
+    app_step(&opts, &paths, &exe);
     // Releases before 0.3 kept the request in the undo history and left the
     // state directory open to other users. This puts both right.
     journal::tighten(&paths);
@@ -1340,6 +1564,141 @@ mod tests {
         assert_eq!(target(), Some(exe.clone()));
         remove(&quiet(), &sys, &paths, None, &exe).unwrap();
         assert_eq!(target(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_launcher_entry_and_icon_are_only_touched_when_they_are_ours() {
+        use crate::system::fake::{temp_paths, FakeSystem};
+        use std::os::unix::fs::{symlink, MetadataExt};
+        let paths = temp_paths();
+        let plugin = paths.omarchy_dir.join("plugins").join(SELF_PANEL);
+        let exe = plugin.join("bin/makase");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "binary").unwrap();
+        let entry = paths.app_entry();
+        let icon = paths.app_icon();
+        let sys = FakeSystem::default();
+
+        // A build outside the plugin folder writes nothing.
+        app_step(&quiet(), &paths, &paths.home.join("elsewhere/makase"));
+        assert!(!entry.exists() && !icon.exists() && !paths.data_dir.exists());
+
+        // Install creates both with the expected content and modes.
+        app_step(&quiet(), &paths, &exe);
+        let text = std::fs::read_to_string(&entry).unwrap();
+        for line in [
+            "Type=Application",
+            "Terminal=false",
+            "Exec=omarchy-shell shell toggle io.github.itsthecsguy.makase",
+            "Icon=makase",
+            "X-Makase-Managed=true",
+        ] {
+            assert!(text.lines().any(|l| l == line), "{line} missing from {text}");
+        }
+        assert_eq!(std::fs::read(&icon).unwrap(), APP_ICON.as_bytes());
+        assert!(std::fs::read_to_string(&icon).unwrap().contains(ICON_MARKER));
+        assert_eq!((mode(&entry), mode(&icon)), (0o755, 0o644));
+        let names = |dir: &Path| {
+            let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(entry.parent().unwrap()), ["makase.desktop"]);
+        assert_eq!(names(icon.parent().unwrap()), ["makase.svg"]);
+
+        // A second run writes nothing: same inode and modification time.
+        let mark = |path: &Path| {
+            let meta = std::fs::metadata(path).unwrap();
+            (meta.ino(), meta.modified().unwrap())
+        };
+        let before = (mark(&entry), mark(&icon));
+        app_step(&quiet(), &paths, &exe);
+        assert_eq!((mark(&entry), mark(&icon)), before);
+
+        // Files from an older Makase carrying the markers are refreshed.
+        std::fs::write(&entry, "[Desktop Entry]\nName=Old\nX-Makase-Managed=true\n").unwrap();
+        std::fs::write(&icon, format!("<svg>{ICON_MARKER}</svg>")).unwrap();
+        chmod(&entry, 0o644);
+        chmod(&icon, 0o600);
+        app_step(&quiet(), &paths, &exe);
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), APP_ENTRY);
+        assert_eq!(std::fs::read(&icon).unwrap(), APP_ICON.as_bytes());
+        assert_eq!((mode(&entry), mode(&icon)), (0o755, 0o644));
+
+        // An unmarked desktop entry is the user's. A marker in another key
+        // does not make it ours.
+        let foreign = "[Desktop Entry]\nName=Mine\nComment=X-Makase-Managed=true\n";
+        std::fs::write(&entry, foreign).unwrap();
+        app_step(&quiet(), &paths, &exe);
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), foreign);
+        remove(&quiet(), &sys, &paths, None, &exe).unwrap();
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), foreign);
+        assert!(!icon.exists());
+
+        // A foreign regular icon is left alone too, and our own entry still
+        // goes on removal.
+        std::fs::remove_file(&entry).unwrap();
+        std::fs::write(&icon, "<svg>mine</svg>").unwrap();
+        app_step(&quiet(), &paths, &exe);
+        assert_eq!(std::fs::read_to_string(&icon).unwrap(), "<svg>mine</svg>");
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), APP_ENTRY);
+        remove(&quiet(), &sys, &paths, None, &exe).unwrap();
+        assert!(!entry.exists());
+        assert_eq!(std::fs::read_to_string(&icon).unwrap(), "<svg>mine</svg>");
+
+        // Symlinks at either path are preserved, and nothing behind them
+        // changes.
+        let (entry_target, icon_target) = (paths.home.join("my-entry.desktop"), paths.home.join("my-icon.svg"));
+        std::fs::write(&entry_target, "mine").unwrap();
+        std::fs::write(&icon_target, "mine").unwrap();
+        std::fs::remove_file(&entry).ok();
+        std::fs::remove_file(&icon).unwrap();
+        symlink(&entry_target, &entry).unwrap();
+        symlink(&icon_target, &icon).unwrap();
+        app_step(&quiet(), &paths, &exe);
+        assert!(std::fs::symlink_metadata(&entry).unwrap().file_type().is_symlink());
+        assert!(std::fs::symlink_metadata(&icon).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&entry_target).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(&icon_target).unwrap(), "mine");
+        remove(&quiet(), &sys, &paths, None, &exe).unwrap();
+        assert!(std::fs::symlink_metadata(&entry).unwrap().file_type().is_symlink());
+        assert!(std::fs::symlink_metadata(&icon).unwrap().file_type().is_symlink());
+        std::fs::remove_file(&entry).unwrap();
+        std::fs::remove_file(&icon).unwrap();
+
+        // Removal deletes our own files even from a binary outside the plugin
+        // folder, and leaves the shared folders.
+        app_step(&quiet(), &paths, &exe);
+        remove(&quiet(), &sys, &paths, None, &paths.home.join("elsewhere/makase")).unwrap();
+        assert!(!entry.exists() && !icon.exists());
+        assert!(entry.parent().unwrap().is_dir() && icon.parent().unwrap().is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stale_launcher_temp_files_are_cleaned_up() {
+        use crate::system::fake::temp_paths;
+        let paths = temp_paths();
+        let entry = paths.app_entry();
+        let stale = entry.with_file_name(".makase.desktop.makase-123-9.new");
+        let fresh = entry.with_file_name(".makase.desktop.makase-123-10.new");
+        let other = entry.with_file_name(".someone-else.new");
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::write(&stale, "left by a crashed run").unwrap();
+        std::fs::write(&fresh, "still being written").unwrap();
+        std::fs::write(&other, "not Makase's temp file").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(60 * 60 + 1);
+        std::fs::File::options().write(true).open(&stale).unwrap().set_modified(old).unwrap();
+
+        write_beside(&entry, APP_ENTRY.as_bytes(), 0o755).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), APP_ENTRY);
+        assert!(!stale.exists());
+        assert!(fresh.exists() && other.exists());
+        let _ = std::fs::remove_file(&fresh);
+        let _ = std::fs::remove_file(&other);
+        let _ = std::fs::remove_file(&entry);
     }
 
     #[test]

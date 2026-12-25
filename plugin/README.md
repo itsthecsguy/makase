@@ -23,11 +23,12 @@ This repository is the installable plugin. The source, the tests and the trainin
 omarchy plugin add https://github.com/itsthecsguy/omarchy-makase --enable
 ```
 
-That is the whole install. Once the plugin is enabled it does three things on its own, all inside your home folder:
+That is the whole install. Once the plugin is enabled it does four things on its own, all inside your home folder:
 
 1. Binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
 2. Downloads the model, 64 MB, from [Hugging Face](https://huggingface.co/thecsguy/makase-v2-GGUF) to `~/.local/share/makase/makase.gguf` and checks its SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. Links `~/.local/bin/makase` to `bin/makase` in this folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
+4. Writes `~/.local/share/applications/makase.desktop` and `~/.local/share/icons/hicolor/scalable/apps/makase.svg` (under `$XDG_DATA_HOME` when that is set), so Makase appears in `Super + Space` → Apps and the `Super + Alt + Space` app grid. A file already at either path without Makase's ownership marker is left alone. To take ownership of the desktop entry, remove its `X-Makase-Managed=true` line; to take ownership of the icon, replace it without the `<desc>` marker.
 
 To use another key:
 
@@ -64,10 +65,12 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 | File | What it is |
 |---|---|
 | `ui-<hash>/Makase.qml` | The text box |
-| `ui-<hash>/Service.qml` | Runs `makase setup --auto` when the plugin loads: the key, the model, the daily look for a newer release, and one run of the model so the first request is fast |
+| `ui-<hash>/Service.qml` | Runs `makase setup --auto` when the plugin loads: the launcher entry and icon, the key, the model, the daily look for a newer release, and one run of the model so the first request is fast |
 | `bin/makase` | A 30-line sh script that starts the binary for this machine's processor |
 | `bin/x86_64/makase`, `bin/aarch64/makase` | The program that does the work, one build for each processor type, built from [the source](https://github.com/itsthecsguy/makase) by its release workflow |
 | `i18n/en.json` | The strings |
+| `makase.desktop` | The launcher entry, marked as Makase's so setup can update and remove it |
+| `makase.svg` | The launcher icon, marked as Makase's the same way |
 
 The folder name carries a hash of the two QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
 
@@ -102,7 +105,7 @@ makase setup --remove
 omarchy plugin remove io.github.itsthecsguy.makase
 ```
 
-The first command takes out the key, the model, the `makase` link and the undo history. The second removes this folder.
+The first command takes out the key, the model, the `makase` link, the launcher entry and icon, and the undo history. The launcher files are removed only while they still carry Makase's marker; a file without it, or a link, is left alone. Run the first command before the second: once this folder is gone, the binary that removes them is gone too. The second command removes this folder.
 
 ## License
 

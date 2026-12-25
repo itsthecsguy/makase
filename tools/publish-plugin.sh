@@ -51,6 +51,8 @@ assemble() { # <x86_64 binary> <aarch64 binary> <dir>
   local x86_64="$1" aarch64="$2" dir="$3" tag
   mkdir -p "$dir/bin/x86_64" "$dir/bin/aarch64" "$dir/i18n"
   cp plugin/README.md "$dir/"
+  cp plugin/makase.desktop "$dir/"
+  cp plugin/makase.svg "$dir/"
   tag="$(cat plugin/ui/*.qml | shasum -a 256 | cut -c1-8)"
   mkdir -p "$dir/ui-$tag"
   cp plugin/ui/*.qml "$dir/ui-$tag/"

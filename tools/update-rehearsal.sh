@@ -85,6 +85,8 @@ plugin="$HOME/.config/omarchy/plugins/io.github.itsthecsguy.makase"
 mkdir -p "$plugin/bin"
 makase="$plugin/bin/makase" data="$HOME/.local/share/makase" model="$HOME/.local/share/makase/makase.gguf"
 state="$HOME/.local/state/makase" link="$HOME/.local/bin/makase"
+entry="$HOME/.local/share/applications/makase.desktop"
+icon="$HOME/.local/share/icons/hicolor/scalable/apps/makase.svg"
 # A new file under the old name, which is how git puts an update in place.
 swap() { cp "$work/bin-$1" "$makase.new" && mv "$makase.new" "$makase"; }
 ask() { "$makase" ask "move the bar to the bottom" 2> /dev/null; }
@@ -117,6 +119,11 @@ check "the model on disk is untouched" is_model "$old_model"
 check "nothing half-written is left" no_leftovers
 check "doctor says the model is from an earlier release" bash -c "'$makase' doctor | grep -q 'earlier release'"
 check "the background service reports the failure" bash -c "! '$makase' setup --auto --json"
+check "the launcher entry is there before the model" test -f "$entry"
+check "the launcher icon is there before the model" test -f "$icon"
+check "the launcher entry is marked as Makase's" grep -q '^X-Makase-Managed=true$' "$entry"
+check "the launcher icon matches the embedded one" cmp -s "$icon" "$work/src/plugin/makase.svg"
+check "the launcher icon is marked as Makase's" grep -q '<desc>Makase application icon, managed by makase setup</desc>' "$icon"
 check "requests are still answered" answers
 settles
 mv "$model_b.away" "$model_b"
@@ -306,9 +313,14 @@ check "a request asks for its own model again" wants_model
 
 echo "Remove"
 swap b
+check "the launcher files are there before removal" bash -c "test -f '$entry' && test -f '$icon'"
 check "setup --remove runs" "$makase" setup --remove --json
 check "the data directory is gone" test ! -e "$data"
 check "the state directory is gone" test ! -e "$state"
+check "the launcher entry is gone" test ! -e "$entry"
+check "the launcher icon is gone" test ! -e "$icon"
+check "the shared application folder remains" test -d "$HOME/.local/share/applications"
+check "the shared icon folder remains" test -d "$HOME/.local/share/icons/hicolor/scalable/apps"
 check "the link to another program is still there" test "$(readlink "$link")" = /usr/bin/true
 
 if [ "$failed" = 0 ]; then echo "The update rehearsal passed."; else echo "The update rehearsal FAILED." >&2; fi

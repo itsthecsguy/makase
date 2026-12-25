@@ -45,8 +45,9 @@ Once enabled, the plugin sets itself up without sudo:
 1. **The key.** It binds `SUPER + CTRL + M` to open the box. If that key already does something, Makase leaves it alone and sends a notification that says how to pick another.
 2. **The model.** It downloads 64 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-v2-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. **The command.** It links `~/.local/bin/makase` to the `makase` command in the plugin folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
+4. **The app launcher.** It writes `~/.local/share/applications/makase.desktop` and `~/.local/share/icons/hicolor/scalable/apps/makase.svg` (under `$XDG_DATA_HOME` when that is set), so Makase appears in `Super + Space` → Apps and the `Super + Alt + Space` app grid. A file already at either path without Makase's ownership marker is left alone. To take ownership of the desktop entry, remove its `X-Makase-Managed=true` line; to take ownership of the icon, replace it without the `<desc>` marker.
 
-[omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: two QML files, the strings and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
+[omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: two QML files, the strings, the launcher entry and icon, and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
 
 | Command | What it does |
 |---|---|
@@ -108,7 +109,7 @@ makase setup --remove
 omarchy plugin remove io.github.itsthecsguy.makase
 ```
 
-The first command takes out the key, the model, the `makase` link and the undo history. The second removes the plugin folder.
+The first command takes out the key, the model, the `makase` link, the launcher entry and icon, and the undo history. The launcher files are removed only while they still carry Makase's marker; a file without it, or a link, is left alone. Run the first command before the second: once the plugin folder is gone, the binary that removes them is gone too. The second command removes the plugin folder.
 
 ## Build it yourself
 

@@ -65,9 +65,10 @@ makase ask <request>          Plan a change from plain English. With no request,
 makase propose <action-json>  Plan a change from an action, skipping the model
 makase apply <plan-id>        Carry out a plan
 makase undo                   Reverse the last change
-makase setup                  Download the model and bind a key to open the box
+makase setup                  Download the model, bind a key and add Makase to the app launcher
                               Options: --key \"SUPER + Y\", --replace, --no-key, --model-only
-makase setup --remove         Take out the key, the model and the undo history
+makase setup --remove         Take out the key, the model, the command link, the
+                              launcher entry and icon, and the undo history
 makase updates                Say whether a newer Makase is out. Also: check, on, off
 makase doctor                 Check this machine
 makase --version";
@@ -773,6 +774,14 @@ fn doctor(sys: &dyn System) -> i32 {
             let files = ["bindings.lua", "input.lua", "looknfeel.lua", "autostart.lua"].map(|name| paths.hypr_dir.join(name));
             for file in files.iter().chain([&paths.shell_json()]) {
                 line(file.is_file(), format!("{} exists", file.display()));
+            }
+            let entry = paths.app_entry();
+            let icon = paths.app_icon();
+            let visible = std::fs::read_to_string(&entry).is_ok_and(|text| !text.lines().any(|line| matches!(line.trim_end_matches('\r'), "Hidden=true" | "NoDisplay=true")));
+            if entry.is_file() && icon.is_file() && visible {
+                line(true, "Makase is in the app launcher".into());
+            } else {
+                println!("     Makase is not in the app launcher yet. Run `makase setup` to add it");
             }
             println!("     state lives in {}", paths.state_dir.display());
         }

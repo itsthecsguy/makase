@@ -90,6 +90,8 @@ pub fn env(name: &str) -> Option<OsString> {
 pub struct Paths {
     pub home: PathBuf,
     pub state_dir: PathBuf,
+    /// `~/.local/share`, where desktop entries and icons go.
+    pub data_dir: PathBuf,
     pub hypr_dir: PathBuf,
     /// `~/.config/omarchy`, home of `shell.json` and the user's backgrounds.
     pub omarchy_dir: PathBuf,
@@ -123,6 +125,7 @@ impl Paths {
             // Omarchy looks for this one in `~/.config`, whatever XDG says.
             user_menu: home.join(".config/omarchy/extensions/omarchy-menu.jsonc"),
             state_dir: state.join("makase"),
+            data_dir: data,
             hypr_dir: config.join("hypr"),
             omarchy_dir: config.join("omarchy"),
             omarchy_state: state.join("omarchy"),
@@ -149,6 +152,16 @@ impl Paths {
 
     pub fn journal(&self) -> PathBuf {
         self.state_dir.join("journal.jsonl")
+    }
+
+    /// The launcher entry setup owns.
+    pub fn app_entry(&self) -> PathBuf {
+        self.data_dir.join("applications/makase.desktop")
+    }
+
+    /// The launcher icon setup owns.
+    pub fn app_icon(&self) -> PathBuf {
+        self.data_dir.join("icons/hicolor/scalable/apps/makase.svg")
     }
 }
 
@@ -299,13 +312,15 @@ pub mod fake {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let root = std::env::temp_dir().join(format!("makase-test-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        let data_dir = root.join("data");
         let paths = Paths {
             home: root.join("home"),
             state_dir: root.join("state"),
+            data_dir: data_dir.clone(),
             hypr_dir: root.join("hypr"),
             omarchy_dir: root.join("omarchy"),
             omarchy_state: root.join("omarchy-state"),
-            app_dirs: vec![root.join("applications")],
+            app_dirs: vec![data_dir.join("applications")],
             menus: vec![root.join("omarchy-menu.jsonc")],
             user_menu: root.join("user-menu.jsonc"),
         };
