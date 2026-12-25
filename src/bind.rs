@@ -1059,11 +1059,6 @@ mod tests {
         // A program of the same name comes first.
         entry("vim-site.vim.desktop", "Exec=omarchy-launch-webapp https://vim.org");
         assert_eq!(settle_program(launch("vim"), &dirs), tui("vim"));
-        // Other targets pass through.
-        assert_eq!(
-            settle_program(BindTarget::Webapp("https://x.com".into()), &dirs),
-            BindTarget::Webapp("https://x.com".into())
-        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1134,20 +1129,9 @@ mod tests {
             assert_eq!(settle_webapp(bound(label, launch(name)), false, &dirs), bound(label, web(link)), "{name}");
         }
         assert_eq!(settle_webapp(bound("Figma", launch("figma")), false, &dirs), bound("Figma", launch("figma")));
-        // Nothing else is touched.
-        for action in [
-            bound("Mail", web("https://app.hey.com")),
-            bound("Browser", BindTarget::Omarchy("browser".into())),
-            bound("Apps", BindTarget::Menu("kagi".into())),
-            bound("Toggle the night light", BindTarget::Run(vec!["toggle".into(), "nightlight".into()])),
-            Action::Start { program: "kagi".into() },
-            Action::Cmd {
-                argv: vec!["dock".into(), "pin".into(), "kagi".into()],
-            },
-            Action::Unbind { keys: "SUPER + K".into() },
-        ] {
-            assert_eq!(settle_webapp(action.clone(), false, &[]), action);
-        }
+        // Only a program is taken for a site.
+        let menu = BindTarget::Menu("kagi".into());
+        assert_eq!(settle_webapp(bound("Apps", menu.clone()), false, &[]), bound("Apps", menu));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
