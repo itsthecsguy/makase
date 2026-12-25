@@ -175,7 +175,8 @@ pub fn stem(word: &str) -> String {
     for ending in ["ings", "ing", "ers", "er", "ies", "ied", "es", "ed", "s", "e"] {
         if let Some(rest) = word.strip_suffix(ending) {
             if rest.len() >= 3 && !(ending == "s" && rest.ends_with('s')) {
-                return rest.to_string();
+                // "Batteries" is more than one "battery".
+                return if ["ies", "ied"].contains(&ending) { format!("{rest}y") } else { rest.to_string() };
             }
         }
     }
@@ -481,6 +482,21 @@ pub mod tests {
         ] {
             let rows = titles(&index, text);
             assert!(rows.iter().any(|row| row.contains(wanted)), "{text}: {rows:?}");
+        }
+    }
+
+    #[test]
+    fn one_and_many_find_the_same_places() {
+        let index = index();
+        for (one, many) in [("battery", "batteries"), ("copy", "copies"), ("display", "displays"), ("theme", "themes")] {
+            assert_eq!(stem(one), stem(many));
+        }
+        for (one, many) in [("copy", "copied"), ("tie", "ties")] {
+            assert_eq!(stem(one), stem(many));
+        }
+        let scored = |text: &str| index.scored(text).into_iter().map(|(_, row)| row.clone()).collect::<Vec<_>>();
+        for (one, many) in [("battery", "batteries"), ("copy", "copies")] {
+            assert!(!scored(one).is_empty() && scored(one) == scored(many), "{many}");
         }
     }
 
