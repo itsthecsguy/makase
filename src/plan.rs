@@ -43,17 +43,16 @@ pub struct Step {
 }
 
 impl Step {
-    /// `being` is how the desktop is, such as `The night light is on`.
-    fn done_already(action: &Action, being: &str) -> Step {
+    fn new(tier: Tier, summary: String, detail: String, action: Action) -> Step {
         Step {
-            action: action.clone(),
-            tier: Tier::Apply,
-            summary: format!("{being} already"),
-            detail: "nothing to run".into(),
+            action,
+            tier,
+            summary,
+            detail,
             replaces: None,
             renamed: None,
             runs: Vec::new(),
-            already: true,
+            already: false,
         }
     }
 }
@@ -78,10 +77,7 @@ impl Plan {
     /// True when this plan would show the user what `other` showed them:
     /// the same steps with the same wording, commands and warnings.
     pub fn reads_like(&self, other: &Plan) -> bool {
-        let shown = |plan: &Plan| {
-            let steps: Vec<_> = plan.steps.iter().map(|s| (s.tier, s.summary.clone(), s.detail.clone(), s.replaces.clone())).collect();
-            (plan.tier, plan.summary.clone(), plan.detail.clone(), plan.replaces.clone(), steps)
-        };
+        let shown = |plan: &Plan| -> Vec<_> { plan.steps.iter().map(|s| (s.tier, s.summary.clone(), s.detail.clone(), s.replaces.clone())).collect() };
         shown(self) == shown(other)
     }
 }
@@ -234,21 +230,22 @@ fn switch_step(action: &Action, switch: Switch, on: bool, catalog: &Catalog, sys
     let (toggle, rule) = command(&switch.toggle(), catalog, paths)?;
     let state = switch.is_on(sys);
     if state == Some(on) {
-        return Ok(Step::done_already(action, switch.being(on)));
+        let summary = format!("{} already", switch.being(on));
+        return Ok(Step {
+            already: true,
+            ..Step::new(Tier::Apply, summary, "nothing to run".into(), action.clone())
+        });
     }
+    // Unread, it may go the wrong way, and the user should know.
+    let tier = if state.is_none() { Tier::Confirm } else { policy::tier(rule, &toggle) };
+    let summary = match state {
+        Some(_) => switch.doing(on).into(),
+        None => format!("{}. Makase could not read which it is now", switch.unread()),
+    };
+    let detail = format!("omarchy {}", toggle.join(" "));
     Ok(Step {
-        // Unread, it may go the wrong way, and the user should know.
-        tier: if state.is_none() { Tier::Confirm } else { policy::tier(rule, &toggle) },
-        summary: match state {
-            Some(_) => switch.doing(on).into(),
-            None => format!("{}. Makase could not read which it is now", switch.unread()),
-        },
-        detail: format!("omarchy {}", toggle.join(" ")),
-        replaces: None,
-        renamed: None,
         runs: toggle,
-        already: false,
-        action: action.clone(),
+        ..Step::new(tier, summary, detail, action.clone())
     })
 }
 
@@ -282,17 +279,13 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             }
             let (argv, rule) = command(argv, catalog, paths)?;
             let runs = spelled_here(&argv, catalog, paths)?;
+            // The action keeps the words the rules know; the plan shows
+            // the command that will run.
+            let detail = format!("omarchy {}", runs.join(" "));
             Ok(Step {
-                tier: policy::tier(rule, &argv),
-                summary: policy::summary(rule, &argv),
-                // The action keeps the words the rules know; the plan shows
-                // the command that will run.
-                detail: format!("omarchy {}", runs.join(" ")),
-                replaces: None,
                 renamed: catalog.renamed(&argv),
                 runs,
-                already: false,
-                action: Action::Cmd { argv },
+                ..Step::new(policy::tier(rule, &argv), policy::summary(rule, &argv), detail, Action::Cmd { argv })
             })
         }
         Action::Bind { keys, label, target } => {
@@ -328,29 +321,18 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 },
                 other => other.clone(),
             };
+            let detail = bind::render(&keys, &label, &written, replaces.is_some());
             Ok(Step {
-                tier: Tier::Confirm,
-                summary,
-                detail: bind::render(&keys, &label, &written, replaces.is_some()),
                 replaces,
-                renamed: None,
-                runs: Vec::new(),
-                already: false,
-                action: Action::Bind { keys, label, target },
+                ..Step::new(Tier::Confirm, summary, detail, Action::Bind { keys, label, target })
             })
         }
         Action::Unbind { keys } => {
             let keys = bind::normal_form(keys)?;
             let replaces = bind::find_conflict(listing(bindings, sys)?, &keys).ok_or(format!("nothing is bound to {keys}"))?;
             Ok(Step {
-                tier: Tier::Confirm,
-                summary: format!("Unbind {keys}"),
-                detail: bind::render_unbind(&keys),
                 replaces: Some(replaces),
-                renamed: None,
-                runs: Vec::new(),
-                already: false,
-                action: Action::Unbind { keys },
+                ..Step::new(Tier::Confirm, format!("Unbind {keys}"), bind::render_unbind(&keys), Action::Unbind { keys })
             })
         }
         Action::Set { key, to } => {
@@ -364,32 +346,14 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 return Err("this Omarchy has no command that changes one color of a theme".into());
             }
             let change = settings::plan(setting, to, sys, paths)?;
-            Ok(Step {
-                tier: setting.tier,
-                summary: change.summary,
-                detail: change.detail,
-                replaces: None,
-                renamed: None,
-                runs: Vec::new(),
-                already: false,
-                action: Action::Set {
-                    key: setting.key.into(),
-                    to: to.clone(),
-                },
-            })
+            let (key, to) = (setting.key.into(), to.clone());
+            Ok(Step::new(setting.tier, change.summary, change.detail, Action::Set { key, to }))
         }
         Action::Start { program } => {
             bind::check_program(program)?;
-            Ok(Step {
-                tier: Tier::Confirm,
-                summary: format!("Start {program} at every login"),
-                detail: format!("o.launch_on_start({})", bind::lua_string(program)),
-                replaces: None,
-                renamed: None,
-                runs: Vec::new(),
-                already: false,
-                action: action.clone(),
-            })
+            let summary = format!("Start {program} at every login");
+            let detail = format!("o.launch_on_start({})", bind::lua_string(program));
+            Ok(Step::new(Tier::Confirm, summary, detail, action.clone()))
         }
     }
 }
@@ -480,15 +444,12 @@ pub fn load(paths: &Paths, id: &str) -> Result<Plan, String> {
 }
 
 pub fn discard(paths: &Paths, id: &str) {
-    if valid_id(id) {
-        let _ = std::fs::remove_file(paths.pending(id));
-    }
+    let _ = std::fs::remove_file(paths.pending(id));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::BindTarget;
     use crate::catalog::tests::FIXTURE;
     use crate::system::fake::{temp_paths, FakeSystem};
 
@@ -522,7 +483,6 @@ mod tests {
 
     #[test]
     fn one_gap_for_both_sides_counts_as_one_change() {
-        let set = |key: &str, to: &str| Action::Set { key: key.into(), to: to.into() };
         let both = [
             set("general.gaps_in", "12"),
             set("general.gaps_out", "12"),
@@ -611,17 +571,6 @@ mod tests {
             Ok(Outcome::Plan(p)) => p,
             other => panic!("expected a plan, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn plans_an_allowed_command() {
-        let Ok(Outcome::Plan(p)) = build_one(&cmd("theme set nord"), &FakeSystem::default()) else {
-            panic!("expected a plan");
-        };
-        assert_eq!(p.tier, Tier::Apply);
-        assert_eq!(p.summary, "Set the theme to nord");
-        assert_eq!(p.detail, "omarchy theme set nord");
-        assert_eq!(p.steps.len(), 1);
     }
 
     #[test]

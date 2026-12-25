@@ -43,6 +43,10 @@ const MOVED: &[(&str, &str)] = &[
 /// entry. Where the menu cannot be read, the id comes back as it is.
 pub fn entry_here(route: &str, paths: &Paths) -> Option<String> {
     let Some(there) = ids(paths) else { return Some(route.to_string()) };
+    entry_in(route, &there)
+}
+
+fn entry_in(route: &str, there: &HashSet<String>) -> Option<String> {
     let moved = MOVED.iter().find(|(old, _)| *old == route).map(|(_, new)| *new);
     [Some(route), moved].into_iter().flatten().find(|id| there.contains(*id)).map(String::from)
 }
@@ -61,7 +65,11 @@ pub struct Entry {
 /// is in both files counts as the user wrote it. Empty when there is no menu.
 pub fn entries(paths: &Paths) -> Vec<(String, Entry)> {
     let mut all: Vec<(String, Entry)> = Vec::new();
-    let read = |path: &std::path::PathBuf| std::fs::read_to_string(path).ok().and_then(|text| listed(&text)).unwrap_or_default();
+    let read = |path: &std::path::PathBuf| {
+        let mut found = std::fs::read_to_string(path).ok().and_then(|text| listed(&text)).unwrap_or_default();
+        found.retain(|(_, entry)| !entry.label.is_empty());
+        found
+    };
     let ours = paths.menus.iter().map(read).find(|entries| !entries.is_empty()).unwrap_or_default();
     for (id, entry) in ours.into_iter().chain(read(&paths.user_menu)) {
         match all.iter_mut().find(|(known, _)| *known == id) {
@@ -72,24 +80,22 @@ pub fn entries(paths: &Paths) -> Vec<(String, Entry)> {
     all
 }
 
+/// Reads a menu file the way Omarchy's `MenuModel.js` does.
 fn listed(text: &str) -> Option<Vec<(String, Entry)>> {
     let root: serde_json::Value = serde_json::from_str(&plain_json(text)).ok()?;
     let root = root.as_object()?;
     let entries = root.get("items").and_then(|items| items.as_object()).unwrap_or(root);
     let text = |entry: &serde_json::Value, field: &str| entry.get(field).and_then(|v| v.as_str()).unwrap_or_default().to_string();
     let read = |(id, entry): (&String, &serde_json::Value)| {
-        let label = text(entry, "label");
-        (!label.is_empty()).then(|| {
-            let read = Entry {
-                label,
-                description: text(entry, "description"),
-                aliases: aliases(entry),
-                runs: ["action", "provider", "target"].iter().any(|field| entry.get(field).is_some()),
-            };
-            (id.clone(), read)
-        })
+        let read = Entry {
+            label: text(entry, "label"),
+            description: text(entry, "description"),
+            aliases: aliases(entry),
+            runs: ["action", "provider", "target"].iter().any(|field| entry.get(field).is_some()),
+        };
+        (id.clone(), read)
     };
-    Some(entries.iter().filter_map(read).collect())
+    Some(entries.iter().filter(|(_, entry)| entry.is_object()).map(read).collect())
 }
 
 fn aliases(entry: &serde_json::Value) -> Vec<String> {
@@ -109,20 +115,9 @@ fn ids(paths: &Paths) -> Option<HashSet<String>> {
     Some(ids)
 }
 
-/// Reads a menu file the way Omarchy's `MenuModel.js` does.
 fn parse(text: &str) -> Option<HashSet<String>> {
-    let root: serde_json::Value = serde_json::from_str(&plain_json(text)).ok()?;
-    let root = root.as_object()?;
-    let entries = root.get("items").and_then(|items| items.as_object()).unwrap_or(root);
-    let mut ids = HashSet::new();
-    for (id, entry) in entries {
-        if !entry.is_object() {
-            continue;
-        }
-        ids.insert(id.clone());
-        ids.extend(aliases(entry).into_iter().map(|alias| alias.to_lowercase().replace('_', "-")));
-    }
-    Some(ids)
+    let names = |(id, entry): (String, Entry)| entry.aliases.into_iter().map(|alias| alias.to_lowercase().replace('_', "-")).chain([id]);
+    Some(listed(text)?.into_iter().flat_map(names).collect())
 }
 
 /// JSON with comment lines, and commas after a last entry, taken out.
@@ -166,16 +161,16 @@ pub mod tests {
 
     #[test]
     fn every_entry_is_there_on_4_5_under_its_own_id() {
-        let paths = with_menu(MENU_4_5);
+        let there = ids(&with_menu(MENU_4_5)).unwrap();
         for (route, _, _) in ROUTES {
-            assert_eq!(entry_here(route, &paths).as_deref(), Some(*route));
+            assert_eq!(entry_in(route, &there).as_deref(), Some(*route));
         }
     }
 
     #[test]
     fn an_entry_is_there_on_4_6_or_moved_or_known_to_be_gone() {
-        let paths = with_menu(MENU_4_6);
-        let gone: Vec<&str> = ROUTES.iter().map(|(route, _, _)| *route).filter(|route| entry_here(route, &paths).is_none()).collect();
+        let there = ids(&with_menu(MENU_4_6)).unwrap();
+        let gone: Vec<&str> = ROUTES.iter().map(|(route, _, _)| *route).filter(|route| entry_in(route, &there).is_none()).collect();
         assert_eq!(
             gone,
             [
@@ -189,7 +184,7 @@ pub mod tests {
                 "update.password.user",
             ]
         );
-        let moved = ROUTES.iter().filter(|(route, _, _)| entry_here(route, &paths).is_some_and(|id| id != *route)).count();
+        let moved = ROUTES.iter().filter(|(route, _, _)| entry_in(route, &there).is_some_and(|id| id != *route)).count();
         assert_eq!(moved, MOVED.len());
     }
 
@@ -234,6 +229,9 @@ pub mod tests {
         // One that has been moved still opens the entry with its own id first.
         std::fs::write(&paths.user_menu, "{\"mine\": {\"aliases\": [\"Install.AI_Ollama\", \"install.ai.ollama\"]}}").unwrap();
         assert_eq!(entry_here("install.ai.ollama", &paths).as_deref(), Some("install.ai.ollama"));
+        // One with no label is not shown, and hides none that has one.
+        std::fs::write(&paths.user_menu, "{\"appearance.theme\": {\"action\": \"x\"}}").unwrap();
+        assert!(super::entries(&paths).iter().any(|(id, entry)| id == "appearance.theme" && entry.label == "Theme"));
     }
 
     #[test]

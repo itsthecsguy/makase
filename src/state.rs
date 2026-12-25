@@ -13,7 +13,7 @@ use crate::bind;
 use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
 use crate::settings;
-use crate::switch::Switch;
+use crate::switch::{flag, Switch};
 use crate::system::{words, Paths, System};
 
 /// What the words of a request make of it.
@@ -46,7 +46,7 @@ fn plain(text: &str) -> String {
         if bare.ends_with('+') {
             bare = word.trim_start_matches(mark).trim_end_matches(['?', '!']);
         }
-        for (short, long) in [
+        let forms = [
             ("what's", "what is"),
             ("whats", "what is"),
             ("which's", "which is"),
@@ -57,13 +57,11 @@ fn plain(text: &str) -> String {
             ("who's", "who is"),
             ("why's", "why is"),
             ("hows", "how is"),
-        ] {
-            if bare == short {
-                out.extend(long.split(' ').map(String::from));
-            }
-        }
-        if !["what's", "whats", "which's", "where's", "wheres", "how's", "when's", "who's", "why's", "hows", ""].contains(&bare) {
-            out.push(bare.to_string());
+        ];
+        match forms.iter().find(|(short, _)| *short == bare) {
+            Some((_, long)) => out.extend(long.split(' ').map(String::from)),
+            None if bare.is_empty() => {}
+            None => out.push(bare.to_string()),
         }
     }
     while out.len() > 1 && ["hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "and", "please", "makase", "omarchy", "wait"].contains(&out[0].as_str()) {
@@ -212,28 +210,24 @@ pub fn asked(typed: &str) -> Asked {
         return if known { Asked::State } else { Asked::Change };
     }
     let has_key = text.split(' ').any(is_key);
-    {
-        if let Some(chord) = chord(text) {
-            return Asked::Key(chord);
-        }
-        let which = matches!(first, "what" | "which" | "is" | "where" | "does" | "do");
-        if which && has_key {
-            // "Which key is the app launcher" and "is there a key for sound".
-            let skip = [
-                "what", "which", "is", "are", "the", "do", "does", "i", "there", "a", "an", "any", "have", "where", "to", "for", "my", "of", "will", "can", "press", "use",
-                "should",
-            ];
-            let rest: Vec<&str> = text.split(' ').skip_while(|word| skip.contains(word) || is_key(word)).collect();
-            // "What are my keys" and "which keyboard layout".
-            return Asked::KeysFor(rest.join(" "));
-        }
-        if let Some(rest) = after(text, &["what opens", "what launches", "what closes", "what starts"]).filter(|rest| !rest.is_empty()) {
-            return Asked::KeysFor(rest.to_string());
-        }
-        // What a thing is or does. It has no value to tell.
-        if first == "what" && (["a", "an"].contains(&text.split(' ').nth(2).unwrap_or("")) || text.ends_with(" do") || text.ends_with(" mean")) {
-            return Asked::What;
-        }
+    if let Some(chord) = chord(text) {
+        return Asked::Key(chord);
+    }
+    let which = matches!(first, "what" | "which" | "is" | "where" | "does" | "do");
+    if which && has_key {
+        // "Which key is the app launcher" and "is there a key for sound".
+        let skip = [
+            "what", "which", "is", "are", "the", "do", "does", "i", "there", "a", "an", "any", "have", "where", "to", "for", "my", "of", "will", "can", "press", "use", "should",
+        ];
+        let rest: Vec<&str> = text.split(' ').skip_while(|word| skip.contains(word) || is_key(word)).collect();
+        return Asked::KeysFor(rest.join(" "));
+    }
+    if let Some(rest) = after(text, &["what opens", "what launches", "what closes", "what starts"]).filter(|rest| !rest.is_empty()) {
+        return Asked::KeysFor(rest.to_string());
+    }
+    // What a thing is or does. It has no value to tell.
+    if first == "what" && (["a", "an"].contains(&text.split(' ').nth(2).unwrap_or("")) || text.ends_with(" do") || text.ends_with(" mean")) {
+        return Asked::What;
     }
     Asked::State
 }
@@ -660,13 +654,6 @@ impl Desktop<'_> {
         settings::now(settings::find(key)?, self.sys, self.paths)
     }
 
-    /// Omarchy answers this one with how it ends, and prints nothing.
-    fn ends_well(&self, args: &str) -> Option<bool> {
-        let args: Vec<&str> = args.split(' ').collect();
-        let out = self.sys.run("omarchy", &words(&args)).ok()?;
-        (out.stdout.trim().is_empty() && out.stderr.trim().is_empty()).then_some(out.ok)
-    }
-
     /// A sentence that is true now, or `None` when the desktop does not say.
     pub fn tells(&self, topic: Topic) -> Option<String> {
         const SIDES: &[&str] = &["top", "bottom", "left", "right"];
@@ -736,13 +723,13 @@ impl Desktop<'_> {
                 let (inner, outer) = (self.setting("general.gaps_in")?, self.setting("general.gaps_out")?);
                 format!("Gaps are {inner} between windows and {outer} at the screen edge.")
             }
-            Animations => format!("Animations are {}.", on(!self.ends_well("hyprland toggle enabled no-animations")?)),
+            Animations => format!("Animations are {}.", on(!flag(self.sys, &["hyprland", "toggle", "enabled", "no-animations"])?)),
             Volume => {
                 let volume = self.setting("audio.volume")?;
                 let muted = if Switch::Speakers.is_on(self.sys) == Some(true) { ", and muted" } else { "" };
                 format!("The volume is {volume}{muted}.")
             }
-            Bluetooth => format!("Bluetooth is {}.", on(self.ends_well("bluetooth power is-on")?)),
+            Bluetooth => format!("Bluetooth is {}.", on(flag(self.sys, &["bluetooth", "power", "is-on"])?)),
             Network => {
                 let line = self.run("omarchy", "network status")?;
                 let mut fields = line.lines().next()?.split('\t');
@@ -1266,8 +1253,6 @@ mod tests {
         assert_eq!(shortcut(&cmd("system lock"), ""), None);
     }
 
-    /// Every setting has a word for each value the model may give it, so a
-    /// question about one can be told from its own reply.
     #[test]
     fn actions_name_what_they_are_about() {
         let cmd = |line: &str| Action::Cmd {

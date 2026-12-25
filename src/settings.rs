@@ -965,10 +965,6 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
     })
 }
 
-fn cmd(list: &[&str]) -> Vec<String> {
-    words(list)
-}
-
 fn theme_colors_file(paths: &Paths) -> PathBuf {
     paths.omarchy_state.join("current/theme/colors.toml")
 }
@@ -1003,7 +999,7 @@ fn colors_a_reset_loses(now: &str, own: Option<&str>) -> Vec<(&'static str, Stri
 }
 
 fn theme_color_set(key: &str, value: &str) -> Vec<String> {
-    cmd(&["theme", "color-set", key, value])
+    words(&["theme", "color-set", key, value])
 }
 
 fn plan_theme_color(name: &str, key: &str, to: &str, paths: &Paths) -> Result<Change, String> {
@@ -1018,7 +1014,7 @@ fn plan_theme_color(name: &str, key: &str, to: &str, paths: &Paths) -> Result<Ch
             summary: "Theme colors: back to the theme's own".into(),
             detail: "omarchy theme color-set reset".into(),
             edit: Edit::Run {
-                run: vec![cmd(&["theme", "color-set", "reset"])],
+                run: vec![words(&["theme", "color-set", "reset"])],
                 undo: lost.iter().map(|(key, value)| theme_color_set(key, value)).collect(),
             },
         });
@@ -1300,7 +1296,7 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
                 return Err(format!("{name} cannot be set this way"));
             };
             let stored = word_for(choices, to)?;
-            let get = cmd(&["bar", "get", "omarchy.clock", "format"]);
+            let get = words(&["bar", "get", "omarchy.clock", "format"]);
             let old = sys
                 .run("omarchy", &get)
                 .ok()
@@ -1430,8 +1426,8 @@ mod tests {
         assert_eq!(
             c.edit,
             Edit::Run {
-                run: vec![cmd(&["theme", "color-set", "accent", "#9933ff"])],
-                undo: vec![cmd(&["theme", "color-set", "accent", "#c2aaf4"])],
+                run: vec![words(&["theme", "color-set", "accent", "#9933ff"])],
+                undo: vec![words(&["theme", "color-set", "accent", "#c2aaf4"])],
             }
         );
         // `background`, and not the `dark_background` line above it.
@@ -1469,9 +1465,9 @@ mod tests {
         assert_eq!(c.summary, "Theme colors: back to the theme's own");
         assert_eq!(c.detail, "omarchy theme color-set reset");
         let Edit::Run { run, undo } = c.edit else { panic!("a reset runs a command") };
-        assert_eq!(run, vec![cmd(&["theme", "color-set", "reset"])]);
+        assert_eq!(run, vec![words(&["theme", "color-set", "reset"])]);
         assert_eq!(undo.len(), 3);
-        assert_eq!(undo[0], cmd(&["theme", "color-set", "accent", "#9933ff"]));
+        assert_eq!(undo[0], words(&["theme", "color-set", "accent", "#9933ff"]));
     }
 
     #[test]
