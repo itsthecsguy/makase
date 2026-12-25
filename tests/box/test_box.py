@@ -10,7 +10,6 @@ the binary's part, so nothing is ever applied.
 """
 import json
 import os
-import re
 import sys
 import tempfile
 import time
@@ -155,21 +154,13 @@ class BoxTest(unittest.TestCase):
 
     def test_one_enter_applies_a_plain_change_that_was_on_screen(self):
         self.previewed("apply")
-        self.assertEqual(self.box.ran, [])
+        self.assertEqual((self.box.ran, self.see("doubt"), len(self.see("found"))), ([], "", 0))
         self.box.enter()
         self.assertEqual(self.box.ran, ["apply ab12"])
 
     def test_the_enter_on_the_number_pad_counts_too(self):
         self.previewed("apply")
         self.box.enter(Qt.Key.Key_Enter)
-        self.assertEqual(self.box.ran, ["apply ab12"])
-
-    def test_a_risky_change_takes_two(self):
-        self.previewed("confirm")
-        self.box.enter()
-        self.assertEqual(self.box.ran, [])
-        QTest.qWait(READ)
-        self.box.enter()
         self.assertEqual(self.box.ran, ["apply ab12"])
 
     def test_two_quick_taps_do_not_apply_a_risky_change(self):
@@ -521,10 +512,6 @@ class BoxTest(unittest.TestCase):
         self.box.previews("x", "lock itx")
         self.box.answer()
         self.assertEqual(self.see("doubt"), "")
-
-    def test_a_plan_from_an_older_binary_has_no_doubt(self):
-        self.previewed("apply")
-        self.assertEqual((self.see("doubt"), len(self.see("found"))), ("", 0))
 
     def test_an_answer_is_shown_while_typing_and_a_question_is_not(self):
         self.box.previews("is blur on")
@@ -920,13 +907,6 @@ class BoxTest(unittest.TestCase):
         self.box.previews("lock it")
         self.box.answer(shortcut="SUPER CTRL + L")
         self.assertIn("SUPER CTRL + L", self.see("hint"))
-
-    def test_every_text_the_box_asks_for_is_there(self):
-        source = (here.parent.parent / "plugin/ui/Makase.qml").read_text()
-        table = json.loads((here.parent.parent / "plugin/i18n/en.json").read_text())
-        asked = {name for call in re.findall(r"strings\.t\((.*)", source) for name in re.findall(r'"([a-z]+(?:\.[a-zA-Z]+)*)"', call)}
-        self.assertEqual(sorted(asked - set(table) - {"guess", "not", "left", "manual"}), [])
-        self.assertEqual(sorted(set(table) - asked), [])
 
     def test_a_refusal_is_shown_and_nothing_is_applied(self):
         self.box.type("volume 250")

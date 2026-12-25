@@ -98,10 +98,7 @@ Item {
   // A request typed before the session had started. Sent once it has.
   property string sessionSay: ""
 
-  // With this on, the session is asked for a plan after every key, and
-  // Enter applies a plan that is already on screen. A preview only
-  // plans. Nothing changes until Enter. Set it to false to ask on Enter only.
-  property bool livePreview: true
+  // The session is asked for a plan after every key. Such a preview only plans.
   // The text a preview was asked for, while it is in flight or on screen.
   property string previewForText: ""
   // True from sending a preview until its answer is in.
@@ -219,7 +216,6 @@ Item {
   // `preview` marks one sent while the text is still being typed.
   function askSession(text, preview) {
     if (!preview) root.reset()
-    root.gotEvent = false
     root.requestSeq += 1
     root.waitingSession = true
     root.previewing = preview === true
@@ -635,7 +631,7 @@ Item {
     onTriggered: {
       const text = input.text.trim()
       if (root.waitingSession || root.phase !== "input") return
-      if (!root.livePreview || !root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text)) {
+      if (!root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text)) {
         root.dropPreview()
         return
       }
@@ -708,9 +704,8 @@ Item {
             const plan = root.phase === "proposal" || root.stale || root.phase === "note" && root.previewForText !== ""
             if (root.waitingSession) root.cancelWait()
             root.forgetPreview()
-            if (plan && root.livePreview) root.takeBack()
+            if (plan) root.takeBack()
             else root.reset()
-            if (!root.livePreview) return
             // The one from before may have left while nothing was typed.
             root.startSession()
             previewTimer.restart()
