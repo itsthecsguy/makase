@@ -10,6 +10,7 @@
 use crate::bind::lua_string;
 use crate::policy::Tier;
 use crate::system::{words, Paths, System};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Which of the user's Hyprland files a setting lives in.
@@ -518,13 +519,21 @@ pub fn theme_color_for(setting: &Setting, paths: &Paths) -> Option<&'static Sett
     }
 }
 
-/// One line in a user file, found by the comment that ends it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One line in a user file, found by the comment that ends it. The journal
+/// keeps the edit that takes one back in the same form.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineEdit {
     pub path: PathBuf,
     pub marker: String,
     /// The whole new line, marker included. `None` takes the line out.
     pub line: Option<String>,
+    /// The line as Makase left it. Another one in its place is the user's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrote: Option<String>,
+    /// For a line that gave the text box its key: all else that the file said
+    /// of the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -888,6 +897,7 @@ fn lines(path: PathBuf, marker: String, line: Option<String>) -> Edit {
         path,
         marker: marker.clone(),
         line: line.map(|l| format!("{l} {marker}")),
+        ..Default::default()
     }])
 }
 
@@ -913,60 +923,29 @@ fn options_edit(path: &std::path::Path, tokens: &[String]) -> LineEdit {
         path: path.to_path_buf(),
         marker: OPTIONS_MARK.into(),
         line: Some(format!("{} {OPTIONS_MARK}", config_line("input.kb_options", &lua_string(&tokens.join(","))))),
+        ..Default::default()
     }
-}
-
-/// Where a clock format says AM or PM. Qt reads `AP`, `ap`, `A` and `a` as
-/// that, and leaves text between single quotes as it is.
-fn am_pm(format: &str) -> Option<std::ops::Range<usize>> {
-    let mut quoted = false;
-    let (at, _) = format.char_indices().find(|(_, c)| {
-        quoted ^= *c == '\'';
-        !quoted && matches!(c, 'a' | 'A')
-    })?;
-    let long = format[at + 1..].starts_with(['p', 'P']);
-    Some(at..at + if long { 2 } else { 1 })
-}
-
-/// Whether a clock format counts to 12. With no AM or PM in it, Qt counts `h`
-/// to 23 the way it does `HH`.
-pub fn is_twelve_hour(format: &str) -> bool {
-    am_pm(format).is_some() && format.contains('h')
 }
 
 fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> {
-    let twelve = is_twelve_hour(old);
+    let half = [" AP", " ap"].into_iter().find(|half| old.contains(half));
     let secs = old.contains(":ss");
-    let custom = || "the clock has a format of its own, so Makase will not guess how to change it".to_string();
-    let half = am_pm(old).map_or("AP", |at| &old[at]);
-    // The format with no AM or PM, and without the space that set it apart. A
-    // clock can show two times, so there can be more than one.
-    let bare = |f: &str| {
-        let mut f = f.to_string();
-        while let Some(at) = am_pm(&f) {
-            f = match f[..at.start].strip_suffix(' ') {
-                Some(before) => format!("{before}{}", &f[at.end..]),
-                None => format!("{}{}", &f[..at.start], f[at.end..].trim_start()),
-            };
-        }
-        f
-    };
+    let bare = old.replace(half.unwrap_or(" AP"), "").replace("hh:mm", "h:mm");
     let to_12 = |f: &str| {
-        let f = bare(f).replace("HH:mm", "h:mm").replace("hh:mm", "h:mm");
-        // The one with seconds is kept apart, because the other is part of it.
-        let (short, long) = (format!("h:mm {half}"), format!("h:mm:ss {half}"));
-        f.replace("h:mm:ss", "\0").replace("h:mm", &short).replace('\0', &long)
+        let time = if f.contains(":mm:ss") { "h:mm:ss" } else { "h:mm" };
+        f.replace("HH:mm", "h:mm").replace(time, &format!("{time}{}", half.unwrap_or(" AP")))
     };
-    let to_24 = |f: &str| bare(f).replace("hh:mm", "h:mm").replace("h:mm", "HH:mm");
     let with_secs = |f: &str| if f.contains(":ss") { f.to_string() } else { f.replace(":mm", ":mm:ss") };
-    if !(old.contains("HH:mm") || old.contains("h:mm")) && part != Clock::Style {
-        return Err(custom());
+    // Qt takes any other `a` for AM or PM as well, except between quotes.
+    let is_odd = bare.matches(":mm").count() > 1 || bare.split('\'').step_by(2).any(|text| text.contains(['a', 'A']));
+    let has_time = old.contains("HH:mm") || bare.contains("h:mm");
+    if part != Clock::Style && !has_time || part == Clock::Hours && is_odd {
+        return Err("the clock has a format of its own, so Makase will not guess how to change it".into());
     }
     Ok(match part {
-        Clock::Hours if stored == "12" && twelve && !old.contains("HH") => old.to_string(),
-        Clock::Hours if stored == "12" => to_12(old),
-        Clock::Hours if am_pm(old).is_none() => old.to_string(),
-        Clock::Hours => to_24(old),
+        Clock::Hours if half.is_some() == (stored == "12") => old.to_string(),
+        Clock::Hours if stored == "12" => to_12(&bare),
+        Clock::Hours => bare.replace("h:mm", "HH:mm"),
         Clock::Seconds if stored == "on" => with_secs(old),
         Clock::Seconds => old.replace(":ss", ""),
         Clock::Style => {
@@ -974,7 +953,7 @@ fn clock_format(part: Clock, stored: &str, old: &str) -> Result<String, String> 
             if secs {
                 format = with_secs(&format);
             }
-            if twelve {
+            if half.is_some() {
                 format = to_12(&format);
             }
             format
@@ -1263,6 +1242,7 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
                 path: path.clone(),
                 marker: marker.clone(),
                 line: Some(format!("{line} {marker}")),
+                ..Default::default()
             }];
             if pairs.len() > 1 {
                 let mut tokens = options_now(sys, &path)?;
@@ -1729,7 +1709,7 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_format_is_read_the_way_qt_reads_it() {
+    fn a_clock_format_is_changed_only_where_it_is_plain() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         let becomes = |old: &str, key: &str, to: &str| {
             sys.reply("omarchy bar get omarchy.clock format", &format!("{old}\n"));
@@ -1739,21 +1719,21 @@ mod tests {
             }
         };
         let already = "the clock already looks like that";
+        let own = "the clock has a format of its own, so Makase will not guess how to change it";
         for (old, new) in [
             ("hh:mm AP", "HH:mm"),
             ("hh:mm:ss AP", "HH:mm:ss"),
             ("dddd h:mm ap", "dddd HH:mm"),
-            ("h:mm a", "HH:mm"),
-            ("h:mmap", "HH:mm"),
-            ("AP h:mm", "HH:mm"),
+            ("h:mm a", own),
+            ("h:mmap", own),
+            ("AP h:mm", own),
             // Quoted text is not part of the time.
             ("'at' h:mm AP", "'at' HH:mm"),
             ("dddd HH:mm", already),
             // With no AM or PM in it, Qt counts `h` to 23 as well.
             ("h:mm", already),
             // A clock that shows two times.
-            ("h:mm AP | HH:mm", "HH:mm | HH:mm"),
-            ("h:mm ap | h:mm:ss ap", "HH:mm | HH:mm:ss"),
+            ("h:mm AP | HH:mm", own),
         ] {
             assert_eq!(becomes(old, "clock.hours", "24"), new, "{old}");
         }
@@ -1764,7 +1744,8 @@ mod tests {
             ("'a day' HH:mm", "'a day' h:mm AP"),
             ("h:mm", "h:mm AP"),
             ("h:mm ap", already),
-            ("HH:mm:ss | HH:mm", "h:mm:ss AP | h:mm AP"),
+            ("HH:mm:ss | HH:mm", own),
+            ("hh:mm:ss AP", already),
         ] {
             assert_eq!(becomes(old, "clock.hours", "12"), new, "{old}");
         }

@@ -199,17 +199,17 @@ fn command(argv: &[String], catalog: &Catalog, paths: &Paths) -> Result<(Vec<Str
     Ok((argv, rule))
 }
 
+/// What every key does now, as Omarchy lists it. Without that there is no way to
+/// tell a new binding from a replacement, so stop instead of guessing.
+pub fn keys_now(sys: &dyn System) -> Result<String, String> {
+    let out = sys.run("omarchy", &words(&["menu", "keybindings", "--print"])).ok().filter(|o| o.ok);
+    Ok(out.ok_or("could not read the current keybindings")?.stdout)
+}
+
 /// Reads the current keybindings, once per plan.
 fn listing<'a>(cache: &'a mut Option<String>, sys: &dyn System) -> Result<&'a str, String> {
     if cache.is_none() {
-        // Without the current bindings there is no way to tell a new binding
-        // from a replacement, so stop instead of guessing.
-        let out = sys
-            .run("omarchy", &words(&["menu", "keybindings", "--print"]))
-            .ok()
-            .filter(|o| o.ok)
-            .ok_or("could not read the current keybindings")?;
-        *cache = Some(out.stdout);
+        *cache = Some(keys_now(sys)?);
     }
     Ok(cache.as_deref().unwrap_or(""))
 }

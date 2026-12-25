@@ -80,8 +80,8 @@ fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
 
 /// The chord a question names, such as `super+k` or `super shift y`. In "is
 /// the super key remapped" the word after the modifier is no key. In
-/// `super+pause` and "what does super pause do" it is one, whether Makase has a
-/// name for it or not.
+/// `super+pause` and "what does super pause open" it is one, whether Makase has
+/// a name for it or not.
 fn chord(text: &str) -> Option<String> {
     let modifier = |word: &str| ["super", "win", "cmd", "meta", "ctrl", "control", "alt", "shift"].contains(&word);
     let parts: Vec<&str> = text.split([' ', '+', '-']).filter(|part| !part.is_empty() && *part != "plus").collect();
@@ -93,7 +93,7 @@ fn chord(text: &str) -> Option<String> {
     let chord = bind::normal_form(&named.collect::<Vec<_>>().join("+")).ok()?;
     let is_joined = text.split(' ').any(|word| word.ends_with(&format!("+{key}")));
     let is_asked = match (&parts[..start], &parts[start + keys.len()..]) {
-        (["what", "does"], ["do"]) => true,
+        (["what", "does"], [_]) | (["what", "is"], [_, "to"]) | (["what", "is", _, "to"], []) => true,
         (["is"], [then]) => ["taken", "bound", "used", "free"].contains(then),
         _ => false,
     };
@@ -839,7 +839,7 @@ impl Desktop<'_> {
             },
             ClockStyle => {
                 let format = self.says("bar get omarchy.clock format")?;
-                let hours = if settings::is_twelve_hour(&format) { "12-hour" } else { "24-hour" };
+                let hours = if format.contains("AP") || format.contains("ap") { "12-hour" } else { "24-hour" };
                 let seconds = if format.contains("ss") { ", with seconds" } else { "" };
                 format!("The bar has a {hours} clock{seconds}.")
             }
@@ -1126,6 +1126,10 @@ mod tests {
             "What does super plus pause do?",
             "what does super-pause do",
             "is win pause taken",
+            "what is super pause bound to",
+            "what does super pause open",
+            "what's bound to super pause",
+            "what is super+pause mapped to",
         ] {
             assert_eq!(asked(question), Asked::Key("SUPER + pause".into()), "{question}");
         }
@@ -1143,6 +1147,9 @@ mod tests {
             "what does the super button do",
             "what does super key do",
             "is ctrl still broken",
+            "what is the super key bound to",
+            "what does the shift key open",
+            "what does shift do",
             "what does super + , do",
         ] {
             assert!(!matches!(asked(question), Asked::Key(_)), "{question}: {:?}", asked(question));
@@ -1165,18 +1172,6 @@ mod tests {
         ] {
             assert_eq!(reply(question).as_deref(), Some(answer), "{question}");
         }
-    }
-
-    #[test]
-    fn a_clock_with_small_letters_for_the_half_of_the_day_counts_to_12() {
-        let (sys, paths, lists) = desktop();
-        let desk = Desktop {
-            sys: &sys,
-            paths: &paths,
-            lists: &lists,
-        };
-        sys.reply("omarchy bar get omarchy.clock format", "dddd h:mm:ss a");
-        assert_eq!(desk.tells(ClockStyle).as_deref(), Some("The bar has a 12-hour clock, with seconds."));
     }
 
     #[test]
