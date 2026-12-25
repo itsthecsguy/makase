@@ -4,104 +4,112 @@
 //! `return` ends its block, so a line put after a file's last `return` stops
 //! the whole file from loading. The user's shortcuts and settings go with it.
 //!
-//! This reads strings, comments and the words that open and close a block,
-//! and nothing else. When it cannot follow a file to its end, it says so and
+//! This reads strings, comments, words and marks, and which of them open and
+//! close a block. When it cannot follow a file to its end, it says so and
 //! the file is left alone.
 
+use crate::files;
 use crate::system::{words, System};
 use std::path::Path;
 
-/// Where in `text` a new line may go: a byte offset at the start of a line,
-/// or right in front of a `return` that shares its line. `None` when a string, a
-/// comment or a block is still open at the end, which is a file Lua would
-/// not load.
-pub fn room_for_a_line(text: &str) -> Option<usize> {
-    let bytes = text.as_bytes();
-    // Some editors put this mark at the start of a file, and Lua skips it.
-    let first = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
-    let mut at = first;
-    // Open blocks and brackets.
-    let mut depth = 0usize;
-    let mut last_return = None;
-    // Lua skips a first line that starts with `#`.
-    if bytes.get(first) == Some(&b'#') {
-        at = line_end(bytes, first);
-    }
-    while let Some(&byte) = bytes.get(at) {
-        match byte {
-            b'-' if bytes.get(at + 1) == Some(&b'-') => {
-                at = match long_bracket(bytes, at + 2) {
-                    Some(level) => close_of(bytes, at + 2, level)?,
-                    None => line_end(bytes, at),
-                };
-            }
-            b'[' if long_bracket(bytes, at).is_some() => at = close_of(bytes, at, long_bracket(bytes, at)?)?,
-            b'"' | b'\'' => at = string_end(bytes, at)?,
-            b'(' | b'{' | b'[' => {
-                depth += 1;
-                at += 1;
-            }
-            b')' | b'}' | b']' => {
-                depth = depth.checked_sub(1)?;
-                at += 1;
-            }
-            b'0'..=b'9' => at = word_end(bytes, at),
-            _ if is_word(byte) => {
-                let end = word_end(bytes, at);
-                match &text[at..end] {
-                    // `for` and `while` have a `do` of their own.
-                    "function" | "if" | "do" | "repeat" => depth += 1,
-                    "end" | "until" => depth = depth.checked_sub(1)?,
-                    // Lua ends a file at its `return`. A second one is an error.
-                    "return" if depth == 0 && last_return.is_some() => return None,
-                    "return" if depth == 0 => last_return = Some(at),
-                    _ => {}
-                }
-                at = end;
-            }
-            _ => at += 1,
-        }
-    }
-    if depth > 0 {
-        return None;
-    }
-    let Some(at) = last_return else { return Some(text.len()) };
-    // With nothing but space in front of it, the whole line moves down.
-    let start = text[..at].rfind('\n').map_or(first, |newline| newline + 1);
-    Some(if text[start..at].trim().is_empty() { start } else { at })
+/// Said of a file that cannot be followed to its end.
+pub const BROKEN: &str = "it has a Lua error in it already, so Makase left it alone";
+
+#[derive(Debug, Clone, Copy)]
+pub struct Token<'a> {
+    pub at: usize,
+    pub text: &'a str,
+    /// How many blocks and brackets it is in. One that opens or closes counts
+    /// as outside its own.
+    pub depth: usize,
+    pub in_function: bool,
 }
 
-/// `text` without its comments, with every line still at its own number. Of a
-/// file that cannot be followed to its end, it is the part up to there.
-pub fn without_comments(text: &str) -> String {
+/// Some editors put a mark at the start of a file, and Lua skips it.
+fn start_of(text: &str) -> usize {
+    text.len() - text.strip_prefix('\u{feff}').unwrap_or(text).len()
+}
+
+/// The words, strings, comments and marks of a file in order. `None` when a
+/// string, a comment or a block is still open at the end, which is a file Lua
+/// would not load.
+pub fn tokens(text: &str) -> Option<Vec<Token<'_>>> {
     let bytes = text.as_bytes();
-    let mut out = String::new();
-    let (mut at, mut kept) = (0, 0);
+    let mut at = start_of(text);
+    // Lua skips a first line that starts with `#`.
+    if bytes.get(at) == Some(&b'#') {
+        at = line_end(bytes, at);
+    }
+    let mut out = Vec::new();
+    let mut open: Vec<&str> = Vec::new();
     while let Some(&byte) = bytes.get(at) {
+        if byte.is_ascii_whitespace() {
+            at += 1;
+            continue;
+        }
         let end = match byte {
-            b'-' if bytes.get(at + 1) == Some(&b'-') => {
-                out.push_str(&text[kept..at]);
-                kept = at;
-                let end = match long_bracket(bytes, at + 2) {
-                    Some(level) => close_of(bytes, at + 2, level),
-                    None => Some(line_end(bytes, at)),
-                };
-                kept = end.unwrap_or(kept);
-                out.extend(text[at..kept].chars().filter(|c| *c == '\n'));
-                end
-            }
-            b'[' => match long_bracket(bytes, at) {
-                Some(level) => close_of(bytes, at, level),
-                None => Some(at + 1),
+            b'-' if bytes.get(at + 1) == Some(&b'-') => match long_bracket(bytes, at + 2) {
+                Some(level) => close_of(bytes, at + 2, level)?,
+                None => line_end(bytes, at),
             },
-            b'"' | b'\'' => string_end(bytes, at),
-            _ => Some(at + 1),
+            b'[' if long_bracket(bytes, at).is_some() => close_of(bytes, at, long_bracket(bytes, at)?)?,
+            b'"' | b'\'' => string_end(bytes, at)?,
+            _ if is_word(byte) => word_end(bytes, at),
+            _ => at + 1,
         };
-        let Some(end) = end else { return out };
+        let word = &text[at..end];
+        // `for` and `while` have a `do` of their own.
+        let opens = matches!(word, "(" | "{" | "[" | "function" | "if" | "do" | "repeat");
+        if matches!(word, ")" | "}" | "]" | "end" | "until") {
+            open.pop()?;
+        }
+        out.push(Token {
+            at,
+            text: word,
+            depth: open.len(),
+            in_function: open.contains(&"function"),
+        });
+        if opens {
+            open.push(word);
+        }
         at = end;
     }
-    out.push_str(&text[kept..]);
-    out
+    open.is_empty().then_some(out)
+}
+
+/// Where in `text` a new line may go: a byte offset at the start of a line,
+/// or right in front of a `return` that shares its line. `None` for a file that
+/// cannot be followed to its end.
+pub fn room_for_a_line(text: &str) -> Option<usize> {
+    let tokens = tokens(text)?;
+    let mut returns = tokens.iter().filter(|token| token.text == "return" && token.depth == 0);
+    let Some(last) = returns.next() else { return Some(text.len()) };
+    // Lua ends a file at its `return`. A second one is an error.
+    if returns.next().is_some() {
+        return None;
+    }
+    // With nothing but space in front of it, the whole line moves down.
+    let start = text[..last.at].rfind('\n').map_or(start_of(text), |newline| newline + 1);
+    Some(if text[start..last.at].trim().is_empty() { start } else { last.at })
+}
+
+/// Puts `next` in the place of `text`, which the file at `path` holds. When Lua
+/// could read the file before and cannot now, the old text comes back. Hyprland
+/// has kept quiet about such a file, so Lua is asked.
+pub fn replace(path: &Path, text: &str, next: &str, sys: &dyn System) -> Result<(), String> {
+    let name = path.display();
+    if room_for_a_line(text).is_some() && room_for_a_line(next).is_none() {
+        return Err(format!("Lua could not read {name} with the change in it, so Makase left it alone"));
+    }
+    let before = check(path, sys);
+    files::replace(path, next).map_err(|e| format!("could not write {name}: {e}"))?;
+    match check(path, sys) {
+        Verdict::Broken(why) if before == Verdict::Loads => Err(match files::replace(path, text) {
+            Ok(()) => format!("Lua could not read {name} with the change in it, so it was taken back out: {why}"),
+            Err(e) => format!("Lua cannot read {name} with the change in it: {why}. {name} could not be put back: {e}"),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// Names can hold letters from outside ASCII in LuaJIT. Whole words are read
@@ -196,26 +204,6 @@ mod tests {
     /// `text` with `NEW` on a line of its own where the reader puts it.
     fn placed(text: &str) -> Option<String> {
         room_for_a_line(text).map(|at| format!("{}NEW\n{}", &text[..at], &text[at..]))
-    }
-
-    #[test]
-    fn comments_are_taken_out_and_strings_are_not() {
-        for (text, code) in [
-            ("a = 1 -- one\nb = 2\n", "a = 1 \nb = 2\n"),
-            ("-- o.bind()\n", "\n"),
-            ("--[[ o.bind()\nx ]] y = 1\n", "\n y = 1\n"),
-            ("--[==[ ]] ]==]z()", "z()"),
-            ("x = \"a -- b\" -- c", "x = \"a -- b\" "),
-            ("x = '--[[' y = 1", "x = '--[[' y = 1"),
-            ("x = [[ -- kept ]] -- gone\n", "x = [[ -- kept ]] \n"),
-            ("x = t[1] - -1 -- gr\u{fc}n\ny = '\u{fc}'", "x = t[1] - -1 \ny = '\u{fc}'"),
-            // What is open at the end hides the rest.
-            ("a() --[[ b()", "a() "),
-            ("a() -- x\n\"b", "a() "),
-            ("", ""),
-        ] {
-            assert_eq!(without_comments(text), code, "{text}");
-        }
     }
 
     #[test]

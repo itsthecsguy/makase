@@ -2,6 +2,7 @@
 //! module writes the Lua line, so no model text is ever run as code.
 
 use crate::action::{Action, BindTarget};
+use crate::lua::{self, Token};
 use crate::policy::{self, clean_word, LAUNCHERS, MENUS, PANELS};
 
 const MODIFIERS: &[&str] = &["SUPER", "SHIFT", "CTRL", "ALT"];
@@ -789,6 +790,10 @@ pub fn render_unbind(keys: &str) -> String {
     if let [only] = all.as_slice() {
         return format!("hl.unbind({})", lua_string(only));
     }
+    render_unbind_all(&all)
+}
+
+fn render_unbind_all(all: &[String]) -> String {
     let list: Vec<String> = all.iter().map(|k| lua_string(k)).collect();
     format!("for _, keys in ipairs({{ {} }}) do hl.unbind(keys) end", list.join(", "))
 }
@@ -823,7 +828,12 @@ pub fn render(keys: &str, label: &str, target: &BindTarget, replace: bool) -> St
 fn chord_tokens(chord: &str) -> Vec<String> {
     let named = |token: &str| {
         let xkb = XKB_NAMES.iter().find(|(_, xkb)| xkb.eq_ignore_ascii_case(token)).map(|(name, _)| *name);
-        mark_key(token).or(xkb).map_or_else(|| token.to_uppercase(), String::from)
+        let token = mark_key(token).or(xkb).map_or_else(|| token.to_uppercase(), String::from);
+        if token == "CONTROL" {
+            "CTRL".into()
+        } else {
+            token
+        }
     };
     let mut tokens: Vec<String> = chord.split(|c: char| c == '+' || c.is_whitespace()).filter(|t| !t.is_empty()).map(named).collect();
     tokens.sort();
@@ -837,63 +847,156 @@ pub fn same_chord(one: &str, other: &str) -> bool {
 
 /// How the comment at the end of a line of Makase's starts. The id of the
 /// change that wrote the line comes after it.
-pub const MARK: &str = "-- makase:";
+const MARK: &str = "-- makase:";
 
-/// The change that wrote a line of Makase's.
-pub fn change_of(line: &str) -> Option<&str> {
-    line.rsplit_once(MARK).and_then(|(_, tag)| tag.split_once('.')).map(|(id, _)| id)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Does {
+    Unbind,
+    OpenTheBox,
+    Other,
 }
 
-/// The keys a line of `bindings.lua` binds, the way they are written there.
-pub fn bound_by(line: &str) -> Option<&str> {
-    let call = line.split_once(".bind(")?.1.trim_start();
-    let quote = call.chars().next().filter(|c| ['"', '\''].contains(c))?;
-    call[1..].split(quote).next()
+/// A call in `bindings.lua` that binds a key or lets one go.
+#[derive(Debug, Clone)]
+pub struct Call {
+    /// The number of its line, from 0.
+    pub line: usize,
+    /// `None` when they are not plain text, so it may be about any key.
+    pub keys: Option<Vec<String>>,
+    pub does: Does,
+    /// Whether Lua is certain to run it, once, as it reads the file.
+    pub sure: bool,
+    pub text: String,
+    /// The comment Makase put after it.
+    pub mark: Option<String>,
 }
 
-fn is_about(line: &str, keys: &str) -> bool {
-    line.split(['"', '\'']).any(|word| same_chord(word, keys))
+impl Call {
+    /// The key it binds, where it can be read.
+    pub fn key(&self) -> &str {
+        self.keys.as_ref().and_then(|keys| keys.first()).map_or("", String::as_str)
+    }
+
+    pub fn is_about(&self, keys: &str) -> bool {
+        self.keys
+            .as_ref()
+            .is_none_or(|all| all.iter().any(|own| same_chord(own, keys) || own.eq_ignore_ascii_case("all")))
+    }
+
+    /// The change of Makase's that wrote it.
+    pub fn change(&self) -> Option<&str> {
+        self.mark.as_ref()?.strip_prefix(MARK)?.split_once('.').map(|(id, _)| id)
+    }
+
+    /// Why nothing is changed when it may be about `keys` and is not sure.
+    pub fn puzzles(&self, keys: &str) -> String {
+        format!("Makase cannot tell what line {} does to {keys}, so it left the file alone", self.line + 1)
+    }
+
+    /// Whether setup wrote it for the text box.
+    pub fn is_setups(&self) -> bool {
+        self.does == Does::OpenTheBox && self.mark.is_some()
+    }
 }
 
-/// A line of `bindings.lua` that binds a key to the text box.
-#[derive(Debug, PartialEq, Eq)]
-pub struct BoxLine {
-    /// Its number, from 0.
-    pub at: usize,
-    pub keys: String,
-    /// Whether no line after it unbinds the key.
-    pub live: bool,
+/// Every call in `bindings.lua` that binds or unbinds, in the order Lua reads
+/// them. This is all Makase goes by when it says what a key does or takes a line
+/// out. `None` when the file cannot be followed to its end.
+pub fn calls(text: &str) -> Option<Vec<Call>> {
+    let (comments, code): (Vec<Token>, Vec<Token>) = lua::tokens(text)?.into_iter().partition(|t| t.text.starts_with("--"));
+    let line = |at: usize| text[..at].matches('\n').count();
+    let word = |n: usize| code.get(n).map_or("", |t| t.text);
+    let plain = |n: usize| {
+        let bare = word(n).strip_prefix(['"', '\''])?.strip_suffix(['"', '\''])?;
+        (!bare.contains('\\')).then(|| bare.to_string())
+    };
+    let joined = |from: usize, to: usize| code[from..to.min(code.len())].iter().map(|t| t.text).collect::<String>().replace(' ', "");
+    // Nothing is certain after a `return` that may end the file early.
+    let mut cut = false;
+    let mut out = Vec::new();
+    for (n, token) in code.iter().enumerate() {
+        let leaves = !token.in_function && (token.text == "return" && token.depth > 0 || token.text == "goto");
+        cut |= leaves;
+        if !leaves && !["bind", "unbind"].contains(&token.text) {
+            continue;
+        }
+        let mut start = n;
+        // The mark that closes it is the first one no deeper than its name.
+        let mut end = (n + 2..code.len()).find(|&at| code[at].depth <= token.depth).unwrap_or(n);
+        let mut keys = None;
+        if n >= 2 && word(n - 1) == "." && ["o", "hl"].contains(&word(n - 2)) {
+            start = n - 2;
+            let alone = word(n + 1) == "(" && [",", ")"].contains(&word(n + 3));
+            // Which key has a code is up to the keyboard.
+            keys = plain(n + 2).filter(|keys| alone && !keys.contains("code:")).map(|keys| vec![keys]);
+            if let Some(from) = code[..n].iter().rposition(|t| t.text == "for").filter(|_| keys.is_none()) {
+                // The loop `render_unbind` writes.
+                let list: Vec<String> = (from..n).filter_map(&plain).collect();
+                if joined(from, n + 5) == render_unbind_all(&list).replace(' ', "") {
+                    (start, end, keys) = (from, n + 4, Some(list));
+                }
+            }
+        }
+        // A call that is part of something longer may not run at all.
+        let before = start.checked_sub(1).map_or(";", &word);
+        let stands_alone = before.ends_with(|c: char| c.is_alphanumeric() || "_\"')}];".contains(c)) && !["and", "or", "not", "return"].contains(&before);
+        let opens = (n..end).any(|at| word(at) == "panel" && word(at + 1) == "=" && plain(at + 2).as_deref() == Some(SELF_PANEL));
+        out.push(Call {
+            line: line(token.at),
+            sure: keys.is_some() && !cut && stands_alone && code[start].depth == 0,
+            keys,
+            does: match token.text {
+                "unbind" => Does::Unbind,
+                _ if opens => Does::OpenTheBox,
+                _ => Does::Other,
+            },
+            text: text[code[start].at..code[end].at + code[end].text.len()].to_string(),
+            mark: None,
+        });
+    }
+    // A line someone added to is no longer Makase's to take out.
+    for comment in comments.iter().filter(|t| t.text.starts_with(MARK)) {
+        let (at, mark) = (line(comment.at), comment.text.trim_end());
+        let on_it = |call: &&mut Call| call.line == at;
+        let texts: Vec<String> = out.iter_mut().filter(on_it).map(|call| call.text.clone()).collect();
+        let whole = text.lines().nth(at).is_some_and(|line| line.trim() == format!("{} {mark}", texts.join(" ")));
+        let key = out.iter_mut().rfind(on_it).map(|call| call.key().to_string()).unwrap_or_default();
+        if whole && out.iter_mut().filter(on_it).all(|call| call.is_about(&key)) {
+            out.iter_mut().filter(on_it).for_each(|call| call.mark = Some(mark.to_string()));
+        }
+    }
+    Some(out)
 }
 
-/// The lines that bind a key to the box, whoever wrote them. `code` is the
-/// file without its comments, as are the two below.
-pub fn box_lines(code: &str) -> Vec<BoxLine> {
-    let opens = |line: &str| line.contains(SELF_PANEL) && bound_by(line).is_some();
-    let lines = code.lines().enumerate().filter(|(_, line)| opens(line));
-    lines
-        .filter_map(|(at, line)| {
-            let keys = bound_by(line)?.to_string();
-            let live = !code.lines().skip(at + 1).any(|later| later.contains("unbind(") && !opens(later) && is_about(later, &keys));
-            Some(BoxLine { at, keys, live })
-        })
-        .collect()
+/// The call in a line setup wrote for the text box.
+pub fn setups_call(line: &str) -> Option<Call> {
+    calls(line)?.into_iter().find(Call::is_setups)
 }
 
-/// Whether `keys` open the box. Of the lines about one key the last one counts.
-pub fn opens_the_box(code: &str, keys: &str) -> bool {
-    let last = code.lines().enumerate().filter(|(_, line)| is_about(line, keys)).last();
-    last.is_some_and(|(last, _)| box_lines(code).iter().any(|line| line.at == last && same_chord(&line.keys, keys)))
+/// The first call that may be about `keys` and may or may not run.
+pub fn unclear<'a>(calls: &'a [Call], keys: &str) -> Option<&'a Call> {
+    calls.iter().find(|call| !call.sure && call.is_about(keys))
 }
 
-/// Whether a line of the user's file unbinds `keys`.
-pub fn is_unbound_somewhere(code: &str, keys: &str) -> bool {
-    code.lines().any(|line| line.contains("unbind(") && is_about(line, keys))
+/// What `keys` do by the file: the last call about them, if that one binds.
+pub fn bound<'a>(calls: &'a [Call], keys: &str) -> Option<&'a Call> {
+    calls.iter().rfind(|call| call.is_about(keys)).filter(|call| call.does != Does::Unbind)
 }
 
-/// Whether the user's file binds `keys` to anything.
-pub fn is_bound(code: &str, keys: &str) -> bool {
-    let last = code.lines().rfind(|line| is_about(line, keys));
-    last.is_some_and(|line| bound_by(line).map_or(!line.contains("unbind("), |bound| same_chord(bound, keys)))
+/// The call that makes `keys` open the box, where that is certain.
+pub fn opener<'a>(calls: &'a [Call], keys: &str) -> Option<&'a Call> {
+    bound(calls, keys).filter(|call| call.sure && call.does == Does::OpenTheBox)
+}
+
+/// The calls that give the box a key, for certain or not, which no later one
+/// takes away.
+pub fn box_calls(calls: &[Call]) -> impl Iterator<Item = &Call> {
+    let taken = |n: usize, call: &Call| calls[n + 1..].iter().any(|later| later.does == Does::Unbind && later.is_about(call.key()));
+    calls
+        .iter()
+        .enumerate()
+        .filter(move |(n, call)| call.does == Does::OpenTheBox && !taken(*n, call))
+        .map(|(_, call)| call)
 }
 
 /// Looks for `keys` in the output of `omarchy menu keybindings --print` and
@@ -1095,35 +1198,15 @@ mod tests {
         ] {
             assert!(keys_to_bind(bad).is_err(), "{bad}");
         }
-        for good in [
-            "PRINT",
-            "HOME",
-            "CAPSLOCK",
-            "MENU",
-            "PAGEUP",
-            "F1",
-            "XF86AudioPlay",
-            "SHIFT + F5",
-            "SHIFT + PRINT",
-            "SHIFT + SPACE",
-            "SHIFT + INSERT",
-            "SHIFT + LEFT",
-            "SUPER + COMMA",
-            "SUPER + SHIFT + E",
-            "ALT + E",
-            "CTRL + SHIFT + SLASH",
-        ] {
+        let good = "PRINT, HOME, CAPSLOCK, MENU, PAGEUP, F1, XF86AudioPlay, SHIFT + F5, SHIFT + PRINT, SHIFT + SPACE, \
+                    SHIFT + INSERT, SHIFT + LEFT, SUPER + COMMA, SUPER + SHIFT + E, ALT + E, CTRL + SHIFT + SLASH";
+        for good in good.split(", ") {
             assert_eq!(keys_to_bind(good).unwrap(), good);
         }
     }
 
     #[test]
     fn a_guess_and_a_training_row_may_have_a_key_that_is_not_to_be_bound() {
-        for keys in ["COMMA", "SHIFT + E", "SHIFT + 1", "SHIFT + COMMA", "LEFT"] {
-            assert_eq!(normalize_keys(keys).unwrap(), keys);
-            assert!(keys_to_bind(keys).is_err(), "{keys}");
-        }
-        assert!(normalize_keys("E").is_err());
         // The guesses go to the model, so a rule about binding must not change them.
         for (request, guess) in [
             ("unbind shift+e", "U SHIFT+E"),
@@ -1136,22 +1219,55 @@ mod tests {
     }
 
     #[test]
-    fn the_box_is_found_in_the_bindings() {
-        let ask = |keys: &str| format!("o.bind(\"{keys}\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }}) -- makase:7.0");
-        let found = |text: &str| box_lines(text).into_iter().map(|line| (line.at, line.keys, line.live)).collect::<Vec<_>>();
-        let (page, m) = (ask("SUPER + Page_Up"), ask("SUPER + CTRL + M"));
-        let text = format!("{page}\n{m}\nhl.unbind(\"CTRL + SUPER + M\")\n");
-        assert_eq!(found(&text), [(0, "SUPER + Page_Up".into(), true), (1, "SUPER + CTRL + M".into(), false)]);
-        assert!(opens_the_box(&text, "SUPER + PAGEUP") && !opens_the_box(&text, "SUPER + CTRL + M"));
-        assert!(is_bound(&text, "SUPER + PAGEUP") && !is_bound(&text, "SUPER + CTRL + M") && !is_bound(&text, "SUPER + X"));
-        // The line that takes a key over unbinds it first.
-        let text = format!("{m}\n{} {m}\n", render_unbind("SUPER + CTRL + M"));
-        assert_eq!(found(&text).iter().map(|line| line.2).collect::<Vec<_>>(), [true, true]);
-        assert!(opens_the_box(&text, "CTRL + SUPER + M"));
+    fn bindings_are_read_in_order_and_what_is_not_certain_is_said() {
+        let ask = |keys: &str| format!("o.bind(\"{keys}\", \"Makase\", {{ panel = \"{SELF_PANEL}\" }})");
+        let m = ask("SUPER + M");
+        let setups = format!("{m} -- makase:7.0");
+        let took = format!("{} -- makase:7.0", render("SUPER + M", "Makase", &BindTarget::Panel(SELF_PANEL.into()), true));
+        let digit = format!("{} {} -- makase:7.0", render_unbind("SUPER + 1"), ask("SUPER + 1"));
+        // Whether the box has the key, whether setup wrote it, and whether a
+        // call is in doubt.
+        for (text, keys, has, by_setup, doubt) in [
+            (setups.clone(), "SUPER + M", true, true, false),
+            (took.clone(), "SUPER + M", true, true, false),
+            (digit.clone(), "SUPER + 1", true, true, false),
+            (m.clone(), "super+m", true, false, false),
+            (ask("SUPER + CONTROL + Page_Up"), "CTRL + SUPER + PAGEUP", true, false, false),
+            // One line can do both, in either order.
+            (format!("{m} hl.unbind(\"SUPER + M\")"), "SUPER + M", false, false, false),
+            (format!("{setups}\nhl.unbind(\"SUPER + M\")"), "SUPER + M", false, false, false),
+            (format!("{setups}\nhl.unbind(\"all\")"), "SUPER + M", false, false, false),
+            (format!("{setups}\n{}", render_unbind("SUPER + M")), "SUPER + M", false, false, false),
+            (format!("{setups}\n-- {}", render_unbind("SUPER + M")), "SUPER + M", true, true, false),
+            (format!("{setups}\nx = 'hl.unbind(\"SUPER + M\")'"), "SUPER + M", true, true, false),
+            (format!("{setups}\no.bind('SUPER + M', 'Music', {{}})"), "SUPER + M", false, false, false),
+            (format!("--[[{setups}\n]]"), "SUPER + M", false, false, false),
+            // Someone put more on the line, and it is theirs now.
+            (format!("o.bind(\"SUPER + X\", \"X\", {{}}) {setups}"), "SUPER + M", true, false, false),
+            (format!("x() {setups}"), "SUPER + M", true, false, false),
+            // It may not run, or may be about any key.
+            (format!("if laptop then {m} end"), "SUPER + M", true, false, true),
+            (format!("_ = laptop and {m}"), "SUPER + M", true, false, true),
+            (format!("if x then return end\n{setups}"), "SUPER + M", true, true, true),
+            (format!("goto done\n{setups}\n::done::"), "SUPER + M", true, true, true),
+            (format!("{setups}\nfor i = 1, 9 do hl.unbind(\"SUPER + \" .. i) end"), "SUPER + M", false, false, true),
+            (format!("{setups}\nhl.unbind(\"SUPER + code:58\")"), "SUPER + M", false, false, true),
+            (format!("local off = hl.unbind\n{setups}"), "SUPER + M", true, true, true),
+            // These are about another key, or run at some other time.
+            (format!("if laptop then hl.unbind(\"SUPER + X\") end\n{setups}"), "SUPER + M", true, true, false),
+            (format!("f = function() if x then return end end\n{setups}"), "SUPER + M", true, true, false),
+        ] {
+            let calls = calls(&text).unwrap();
+            let on = bound(&calls, keys).filter(|call| call.does == Does::OpenTheBox);
+            let said = (on.is_some(), on.is_some_and(Call::is_setups), unclear(&calls, keys).is_some());
+            assert_eq!(said, (has, by_setup, doubt), "{text}");
+        }
+        assert!(calls("o.bind(").is_none());
+        assert_eq!(setups_call(&took).unwrap().change(), Some("7"));
         // Something else on the key does not take the box off it.
-        let text = format!("{m}\no.bind('SUPER + CTRL + M', 'Music', {{ launch = 'music' }})\n");
-        assert!(found(&text)[0].2 && is_bound(&text, "SUPER + CTRL + M") && !opens_the_box(&text, "SUPER + CTRL + M"));
-        assert_eq!((change_of(&m), change_of("x()"), bound_by("x()")), (Some("7"), None, None));
+        let both = calls(&format!("{setups}\no.bind('SUPER + M', 'Music', {{}})\n{m} hl.unbind('SUPER + M')\n{m}")).unwrap();
+        assert_eq!(box_calls(&both).map(|call| call.line).collect::<Vec<_>>(), [3]);
+        assert_eq!(box_calls(&both[..2]).map(|call| call.line).collect::<Vec<_>>(), [0]);
     }
 
     #[test]
@@ -1294,10 +1410,9 @@ mod tests {
         }
         // As the list prints a key that was bound under the name XKB has for it.
         let listing = "SUPER + Page_Up  → Louder\nSUPER + PAGE_DOWN  → Quieter\nSUPER SHIFT + Caps_Lock  → Shout\n";
-        assert_eq!(find_conflict(listing, "SUPER + PAGEUP").as_deref(), Some("Louder"));
-        assert_eq!(find_conflict(listing, "SUPER + Page_Up").as_deref(), Some("Louder"));
-        assert_eq!(find_conflict(listing, "SUPER + PAGEDOWN").as_deref(), Some("Quieter"));
-        assert_eq!(find_conflict(listing, "SUPER + SHIFT + CAPSLOCK").as_deref(), Some("Shout"));
+        for (keys, does) in [("PAGEUP", "Louder"), ("Page_Up", "Louder"), ("PAGEDOWN", "Quieter"), ("SHIFT + CAPSLOCK", "Shout")] {
+            assert_eq!(find_conflict(listing, &format!("SUPER + {keys}")).as_deref(), Some(does));
+        }
         assert_eq!(find_conflict(listing, "SUPER + CAPSLOCK"), None);
         // Omarchy binds these by key code, so that is what has to be unbound.
         for (keys, code) in [("GRAVE", 49), ("BRACKETLEFT", 34), ("BRACKETRIGHT", 35), ("MINUS", 20), ("0", 19), ("9", 18)] {

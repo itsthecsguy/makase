@@ -152,20 +152,10 @@ fn swap_line(text: &str, marker: &str, line: Option<&str>) -> Result<(String, Op
         start = end;
     }
     let Some(line) = line else { return Ok((text.to_string(), None)) };
-    let at = lua::room_for_a_line(text).ok_or("it has a Lua error in it already, so Makase left it alone")?;
+    let at = lua::room_for_a_line(text).ok_or(lua::BROKEN)?;
     let (before, after) = text.split_at(at);
     let gap = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
     Ok((format!("{before}{gap}{line}\n{after}"), None))
-}
-
-/// Why `next` must not be kept: Lua could read the file before the change and
-/// cannot now. Hyprland has kept quiet about such a file, so Lua is asked. A
-/// file that was broken before the change is left to Hyprland's own check.
-fn broke_the_file(path: &Path, before: &lua::Verdict, sys: &dyn System) -> Option<String> {
-    match lua::check(path, sys) {
-        lua::Verdict::Broken(why) if *before == lua::Verdict::Loads => Some(why),
-        _ => None,
-    }
 }
 
 /// Writes lines into the user's Hyprland files, then asks Lua whether each
@@ -198,21 +188,15 @@ fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
             Ok(swapped) => swapped,
             Err(why) => return Err(put_back(&originals, format!("{}: {why}", path.display()))),
         };
-        let before = lua::check(path, sys);
-        if let Err(e) = files::replace(path, &next) {
-            return Err(put_back(&originals, format!("could not write {}: {e}", path.display())));
+        if let Err(why) = lua::replace(path, &text, &next, sys) {
+            return Err(put_back(&originals, why));
         }
         originals.push((path, text));
-        if let Some(why) = broke_the_file(path, &before, sys) {
-            return Err(put_back(
-                &originals,
-                format!("Lua could not read {} with the change in it, so it was taken back out: {why}", path.display()),
-            ));
-        }
         undo.push(Undo::Line {
             path: edit.path.clone(),
             marker: edit.marker.clone(),
             line: old,
+            under: None,
         });
     }
     reload_hyprland(sys);
@@ -331,8 +315,6 @@ struct RolledBack {
     /// undone. 0 when all went well.
     left: usize,
     result: Result<(), String>,
-    /// Something the user should know about what did go back.
-    note: Option<String>,
 }
 
 /// Reverses changes, last one first, and stops at the first that fails.
@@ -340,18 +322,10 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     let mut touched_hyprland = false;
     let mut left = undo.len();
     let mut result = Ok(());
-    let mut note = None;
-    let own: Vec<&str> = undo
-        .iter()
-        .filter_map(|step| if let Undo::Line { marker, .. } = step { Some(marker.as_str()) } else { None })
-        .collect();
     for step in undo.iter().rev() {
-        match reverse(step, &own, sys) {
-            Ok(said) => note = note.or(said),
-            Err(why) => {
-                result = Err(why);
-                break;
-            }
+        result = reverse(step, undo, sys);
+        if result.is_err() {
+            break;
         }
         touched_hyprland |= matches!(step, Undo::Line { .. });
         left -= 1;
@@ -359,63 +333,55 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     if touched_hyprland {
         reload_hyprland(sys);
     }
-    RolledBack { left, result, note }
+    RolledBack { left, result }
 }
 
-/// What undo does with a line that gave the text box its key, when the line is
-/// no longer in the file. Two lines on one key would both run at one press.
-enum OldKey {
-    Back,
-    /// The user bound it by hand, and a key opens the box.
-    NotNeeded,
-    /// The user bound it to something else, and no key opens the box.
-    Taken(String),
-}
-
-/// `own` has the marks of the lines the same undo is about. Those do not count
-/// as a key the box has.
-fn old_key(text: &str, line: &str, own: &[&str]) -> OldKey {
-    let Some(keys) = bind::bound_by(line).filter(|_| line.contains(bind::SELF_PANEL)) else {
-        return OldKey::Back;
-    };
-    let code = lua::without_comments(text);
-    let is_own = |at: usize| text.lines().nth(at).is_some_and(|line| own.iter().any(|marker| line.trim_end().ends_with(marker)));
-    if !bind::is_bound(&code, keys) {
-        OldKey::Back
-    } else if bind::box_lines(&code).iter().any(|line| line.live && !is_own(line.at)) {
-        OldKey::NotNeeded
-    } else {
-        OldKey::Taken(keys.into())
+/// Whether undo puts back a line that gave the text box its key and is no
+/// longer in the file. Two lines on one key would both run at one press.
+///
+/// The lines the same undo is about do not count as a key the box has.
+fn gives_back(text: &str, line: &str, under: Option<&str>, all: &[Undo]) -> Result<bool, String> {
+    let Some(old) = bind::setups_call(line) else { return Ok(true) };
+    let keys = old.key();
+    let calls = bind::calls(text).ok_or(lua::BROKEN)?;
+    if let Some(odd) = bind::unclear(&calls, keys) {
+        return Err(odd.puzzles(keys));
+    }
+    match bind::bound(&calls, keys) {
+        Some(now) if under != Some(&now.text) => {
+            let goes = |call: &bind::Call| all.iter().any(|undo| matches!(undo, Undo::Line { marker, .. } if Some(marker) == call.mark.as_ref()));
+            if bind::box_calls(&calls).any(|call| call.sure && !goes(call)) {
+                return Ok(false);
+            }
+            Err(format!(
+                "{keys} does something else now, so this would leave no key for Makase. Pick one in a terminal: makase setup --key \"SUPER + Y\""
+            ))
+        }
+        _ => Ok(true),
     }
 }
 
-/// Reverses one change. `own` is for `old_key`. Returns what the user should
-/// know about it.
-fn reverse(step: &Undo, own: &[&str], sys: &dyn System) -> Result<Option<String>, String> {
+/// Reverses one change of `all` that are undone together.
+fn reverse(step: &Undo, all: &[Undo], sys: &dyn System) -> Result<(), String> {
     match step {
-        Undo::None => Ok(None),
-        Undo::Run { argv } => omarchy(sys, argv).map(|_| None),
-        Undo::Line { path, marker, line } => {
+        Undo::None => Ok(()),
+        Undo::Run { argv } => omarchy(sys, argv).map(|_| ()),
+        Undo::Line { path, marker, line, under } => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+            let at_path = |why: String| format!("{}: {why}", path.display());
             let there = text.lines().any(|line| line.trim_end().ends_with(marker));
             if let Some(line) = line.as_deref().filter(|_| !there) {
-                match old_key(&text, line, own) {
-                    OldKey::Back => {}
-                    OldKey::NotNeeded => return Ok(None),
-                    OldKey::Taken(keys) => {
-                        return Ok(Some(format!(
-                            "{keys} does something else now, so no key opens Makase. Pick one in a terminal: makase setup --key \"SUPER + Y\""
-                        )))
-                    }
+                if !gives_back(&text, line, under.as_deref(), all).map_err(at_path)? {
+                    return Ok(());
                 }
             }
-            let (next, _) = swap_line(&text, marker, line.as_deref()).map_err(|why| format!("{}: {why}", path.display()))?;
+            let (next, _) = swap_line(&text, marker, line.as_deref()).map_err(at_path)?;
             if next == text {
-                return Ok(None);
+                return Ok(());
             }
-            files::replace(path, &next).map(|()| None).map_err(|e| format!("could not write {}: {e}", path.display()))
+            lua::replace(path, &text, &next, sys)
         }
-        Undo::Json { path, keys, value } => set_json(path, keys, value.as_ref()).map(|_| None),
+        Undo::Json { path, keys, value } => set_json(path, keys, value.as_ref()).map(|_| ()),
     }
 }
 
@@ -447,20 +413,10 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
     carry_out(plan, false, Vec::new(), sys, paths)
 }
 
-/// As `apply`, for a change that makes lines somewhere else needless. The
-/// caller takes those out after it, and `gone` is what undo needs to put them
-/// back with the rest.
-pub fn apply_in_place_of(gone: Vec<Undo>, plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
-    carry_out(plan, false, gone, sys, paths)
-}
-
-/// As `apply`, for the key that setup binds to open the box. `makase undo`
-/// steps over it.
-pub fn apply_setup_key(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
-    carry_out(plan, true, Vec::new(), sys, paths)
-}
-
-fn carry_out(plan: &Plan, setup: bool, gone: Vec<Undo>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+/// As `apply`. With `setup` it is for the key that setup binds to open the box,
+/// which `makase undo` steps over. `gone` is for a change that makes other lines
+/// needless: the caller takes those out after it, and undo puts them back.
+pub fn carry_out(plan: &Plan, setup: bool, gone: Vec<Undo>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
     for (n, step) in plan.steps.iter().enumerate() {
@@ -526,8 +482,8 @@ fn and_then(one: &str, other: &str) -> String {
 /// Reverses the most recent change and returns its summary.
 ///
 /// A change whose undo keeps failing is still tried first every time. Only when
-/// it fails again is the one before it undone, and then the failed one is given
-/// up: put back after an older change, its old value would be the wrong one.
+/// it fails again is the one before it undone. Once any of that one is, the
+/// failed one is given up: its old value would be the wrong one by then.
 pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let mut changes = journal::changes(paths);
     let mut stuck: Vec<Entry> = Vec::new();
@@ -538,23 +494,22 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             journal::record_undone(paths, &entry.id)?;
             return Err(format!("{} has no automatic undo", quoted(&entry.summary)));
         }
-        let RolledBack { left, result, note } = roll_back(&entry.undo, sys);
-        let Err(why) = result else {
-            journal::record_undone(paths, &entry.id)?;
-            let mut said = entry.summary.clone();
-            if entry.undo.contains(&Undo::None) {
-                said = and_then(&said, "One part of it has no automatic undo");
-            }
-            if let Some(note) = note {
-                said = and_then(&said, &note);
-            }
-            for passed in &stuck {
-                journal::record_undone(paths, &passed.id)?;
-                said = and_then(&said, &format!("{} could not be undone and is passed over", quoted(&passed.summary)));
-            }
-            return Ok(said);
+        let RolledBack { left, result } = roll_back(&entry.undo, sys);
+        let got_further = entry.undo[left..].iter().any(|undo| *undo != Undo::None);
+        let passed = if got_further { stuck.as_slice() } else { &[] };
+        let past = |said: String| {
+            let all = passed.iter().map(|gone| format!("{} could not be undone and is passed over", quoted(&gone.summary)));
+            all.fold(said, |said, more| and_then(&said, &more))
         };
-        let got_further = left < entry.undo.len();
+        let Err(why) = result else {
+            journal::record_tried(paths, &entry.id, 0, passed)?;
+            let part = if entry.undo.contains(&Undo::None) {
+                ". One part of it has no automatic undo"
+            } else {
+                ""
+            };
+            return Ok(past(format!("{}{part}", entry.summary)));
+        };
         if entry.failed >= UNDO_TRIES && !got_further {
             first_error.get_or_insert(why);
             stuck.push(entry);
@@ -562,7 +517,7 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
         }
         // What was undone stays undone. The next undo carries on from here,
         // so a switch that was flipped back is not flipped a second time.
-        if let Err(unnoted) = journal::record_part_undone(paths, &entry.id, left) {
+        if let Err(unnoted) = journal::record_tried(paths, &entry.id, left, passed) {
             return Err(and_then(&why, &unnoted));
         }
         return Err(match changes.last() {
@@ -570,7 +525,7 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
                 let next = format!("If it fails once more, undo goes on to the change before it, {}", quoted(&before.summary));
                 and_then(&why, &next)
             }
-            _ => why,
+            _ => past(why),
         });
     }
     Err(first_error.unwrap_or_else(|| "there is nothing to undo".into()))
@@ -964,14 +919,7 @@ mod tests {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.65\n");
         apply(&plan_45("f1", &[set("audio.volume", "40%")], &sys, &paths), &sys, &paths).unwrap();
-        let ran = |sys: &FakeSystem| {
-            sys.calls
-                .borrow()
-                .iter()
-                .filter(|c| c.starts_with("omarchy audio output volume"))
-                .cloned()
-                .collect::<Vec<_>>()
-        };
+        let ran = |sys: &FakeSystem| sys.calls.borrow().iter().filter(|c| c.contains(" volume ")).cloned().collect::<Vec<_>>();
         assert_eq!(ran(&sys), ["omarchy audio output volume -100", "omarchy audio output volume +40"]);
         undo(&sys, &paths).unwrap();
         assert_eq!(ran(&sys)[2..], ["omarchy audio output volume -100", "omarchy audio output volume +65"]);
@@ -1237,133 +1185,90 @@ mod tests {
         assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
     }
 
-    #[test]
-    fn an_undo_that_always_fails_does_not_block_the_ones_before_it() {
+    /// Goes through changes and undos in turn, until none is left to undo.
+    fn story(lines: &str) {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("omarchy theme current", "Xtheme\n");
         sys.reply("omarchy bar position", "top\n");
-        apply(&plan_45("a1", &[cmd("bar position bottom"), cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
-        apply(&plan_45("a2", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
-        // The theme that was in use is deleted.
-        sys.fail("omarchy theme set Xtheme", "Theme 'Xtheme' does not exist");
-        let toggles = || sys.calls.borrow().iter().filter(|c| *c == "omarchy toggle nightlight").count();
-        let first = undo(&sys, &paths).unwrap_err();
-        assert!(first.ends_with("does not exist"), "{first}");
-        assert_eq!(undo(&sys, &paths).unwrap_err(), first);
-        // Said before any older change is touched, in one sentence each.
-        sys.fail("omarchy theme set Xtheme", "Theme 'Xtheme' does not exist.");
-        let third = undo(&sys, &paths).unwrap_err();
-        assert_eq!(
-            third,
-            format!("{first}. If it fails once more, undo goes on to the change before it, \"Move the bar to the bottom, Toggle the night light\"")
-        );
-        assert_eq!(toggles(), 1);
-        assert_eq!(
-            undo(&sys, &paths).unwrap(),
-            "Move the bar to the bottom\nToggle the night light. \"Set the theme to nord\" could not be undone and is passed over"
-        );
-        assert_eq!(toggles(), 2);
+        for (n, line) in lines.split(['\n', ';']).enumerate() {
+            let (what, rest) = line.trim().split_once(": ").unwrap();
+            let failed = || undo(&sys, &paths).unwrap_err();
+            match what {
+                "theme now" => drop(sys.reply("omarchy theme current", rest)),
+                "do" => {
+                    let plan = plan_45(&format!("s{n}"), &rest.split(", ").map(cmd).collect::<Vec<_>>(), &sys, &paths);
+                    apply(&plan, &sys, &paths).unwrap();
+                }
+                "breaks" => drop(sys.fail(&format!("omarchy {rest}"), "busy.")),
+                "works" => drop(sys.reply(&format!("omarchy {rest}"), "")),
+                "undone" => assert_eq!(undo(&sys, &paths).unwrap().replace('\n', ", "), rest, "{n}"),
+                "fails" => assert_eq!(failed(), format!("`omarchy {rest}` failed: busy."), "{n}"),
+                "warns" => assert!(
+                    failed().ends_with(&format!("busy. If it fails once more, undo goes on to the change before it, \"{rest}\"")),
+                    "{n}"
+                ),
+                "gives up" => assert!(failed().ends_with(&format!("busy. \"{rest}\" could not be undone and is passed over")), "{n}"),
+                "last" => assert_eq!(sys.calls.borrow().last().unwrap(), &format!("omarchy {rest}"), "{n}"),
+                _ => panic!("{line}"),
+            }
+        }
         assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
     }
 
     #[test]
-    fn an_undo_that_works_again_is_done_in_its_turn() {
-        // With nothing before it, there is nothing to go on to.
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("omarchy theme current", "Tokyo Night\n");
-        apply(&plan_45("e1", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
-        sys.fail("omarchy theme set Tokyo Night", "busy");
-        for _ in 0..5 {
-            assert!(undo(&sys, &paths).unwrap_err().ends_with("busy"));
-        }
-        sys.reply("omarchy theme set Tokyo Night", "");
-        assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
-
-        // However often it failed, it comes before an older change.
-        apply(&plan_45("e2", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
-        apply(&plan_45("e3", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
-        sys.fail("omarchy theme set Tokyo Night", "busy");
-        for _ in 0..3 {
-            undo(&sys, &paths).unwrap_err();
-        }
-        sys.reply("omarchy theme set Tokyo Night", "");
-        assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
-        assert_eq!(undo(&sys, &paths).unwrap(), "Toggle the night light");
-    }
-
-    #[test]
-    fn failures_before_another_change_do_not_count() {
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("omarchy theme current", "Tokyo Night\n");
-        sys.reply("omarchy bar position", "top\n");
-        apply(&plan_45("f1", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
-        apply(&plan_45("f2", &[cmd("theme set nord")], &sys, &paths), &sys, &paths).unwrap();
-        sys.fail("omarchy theme set Tokyo Night", "busy");
-        for _ in 0..2 {
-            undo(&sys, &paths).unwrap_err();
-        }
-        apply(&plan_45("f3", &[cmd("bar position bottom")], &sys, &paths), &sys, &paths).unwrap();
-        assert_eq!(undo(&sys, &paths).unwrap(), "Move the bar to the bottom");
-        for _ in 0..2 {
-            assert!(undo(&sys, &paths).unwrap_err().ends_with("busy"));
-        }
-        assert!(undo(&sys, &paths).unwrap_err().contains("once more"));
-        assert_eq!(sys.calls.borrow().iter().filter(|c| *c == "omarchy toggle nightlight").count(), 1);
-    }
-
-    #[test]
-    fn two_undos_that_always_fail_are_both_gone_past() {
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("omarchy theme current", "Xtheme\n");
-        sys.reply("omarchy bar position", "top\n");
-        for (id, change) in [("g1", "toggle nightlight"), ("g2", "bar position bottom"), ("g3", "theme set nord")] {
-            apply(&plan_45(id, &[cmd(change)], &sys, &paths), &sys, &paths).unwrap();
-        }
-        sys.fail("omarchy theme set Xtheme", "gone");
-        sys.fail("omarchy bar position top", "stuck");
-        for why in ["gone", "gone", "gone", "stuck", "stuck", "stuck"] {
-            let said = undo(&sys, &paths).unwrap_err();
-            assert!(said.contains(why), "{said}");
-        }
-        let said = undo(&sys, &paths).unwrap();
-        assert!(said.starts_with("Toggle the night light. ") && said.matches("is passed over").count() == 2, "{said}");
-        assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
-    }
-
-    #[test]
-    fn failures_are_counted_anew_when_an_undo_gets_further() {
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        sys.reply("omarchy theme current", "Tokyo Night\n");
-        sys.reply("omarchy bar position", "top\n");
-        apply(&plan_45("b1", &[cmd("theme set nord"), cmd("bar position bottom")], &sys, &paths), &sys, &paths).unwrap();
-        sys.fail("omarchy bar position top", "busy");
-        for _ in 0..2 {
-            assert!(undo(&sys, &paths).unwrap_err().contains("busy"));
-        }
-        sys.reply("omarchy bar position top", "");
-        sys.fail("omarchy theme set Tokyo Night", "no space");
-        let why = undo(&sys, &paths).unwrap_err();
-        assert!(why.ends_with("no space"), "{why}");
-        sys.reply("omarchy theme set Tokyo Night", "");
-        assert!(undo(&sys, &paths).unwrap().contains("nord"));
-    }
-
-    #[test]
-    fn a_deleted_file_does_not_block_the_undo_of_what_came_before() {
-        let (sys, paths) = (FakeSystem::default(), temp_paths());
-        let auto = paths.hypr_dir.join("autostart.lua");
-        std::fs::write(&auto, "").unwrap();
-        apply(&plan_45("c1", &[cmd("toggle nightlight")], &sys, &paths), &sys, &paths).unwrap();
-        apply(&plan_45("c2", &[Action::Start { program: "slack".into() }], &sys, &paths), &sys, &paths).unwrap();
-        std::fs::remove_file(&auto).unwrap();
-        for _ in 0..3 {
-            assert!(undo(&sys, &paths).unwrap_err().contains("could not read"));
-        }
-        assert_eq!(
-            undo(&sys, &paths).unwrap(),
-            "Toggle the night light. \"Start slack at every login\" could not be undone and is passed over"
+    fn an_undo_that_keeps_failing_is_passed_over_and_not_before() {
+        story(
+            "theme now: Old; do: bar position bottom, toggle nightlight; do: theme set nord; breaks: theme set Old
+            fails: theme set Old; fails: theme set Old; warns: Move the bar to the bottom, Toggle the night light
+            undone: Move the bar to the bottom, Toggle the night light. \"Set the theme to nord\" could not be undone and is passed over",
         );
-        assert!(!auto.exists());
+        // With nothing before it, there is nothing to go on to. With something
+        // before it, it still comes first once it works.
+        story(
+            "theme now: Old; do: theme set nord; breaks: theme set Old
+            fails: theme set Old; fails: theme set Old; fails: theme set Old; fails: theme set Old
+            works: theme set Old; undone: Set the theme to nord
+            do: toggle nightlight; do: theme set nord; breaks: theme set Old
+            fails: theme set Old; fails: theme set Old; warns: Toggle the night light
+            works: theme set Old; undone: Set the theme to nord; undone: Toggle the night light",
+        );
+        // Two of them.
+        story(
+            "theme now: Old; do: toggle nightlight; do: bar position bottom; do: theme set nord
+            breaks: theme set Old; breaks: bar position top
+            fails: theme set Old; fails: theme set Old; warns: Move the bar to the bottom
+            fails: bar position top; fails: bar position top; warns: Toggle the night light
+            undone: Toggle the night light. \"Set the theme to nord\" could not be undone and is passed over. \"Move the bar to the bottom\" could not be undone and is passed over",
+        );
+    }
+
+    #[test]
+    fn failures_are_counted_anew_after_a_change_and_when_an_undo_gets_further() {
+        story(
+            "theme now: Old; do: toggle nightlight; do: theme set nord; breaks: theme set Old
+            fails: theme set Old; fails: theme set Old
+            do: bar position bottom; undone: Move the bar to the bottom
+            fails: theme set Old; fails: theme set Old; warns: Toggle the night light
+            works: theme set Old; undone: Set the theme to nord; undone: Toggle the night light",
+        );
+        story(
+            "theme now: Old; do: toggle nightlight; do: theme set nord, bar position bottom; breaks: bar position top
+            fails: bar position top; fails: bar position top
+            works: bar position top; breaks: theme set Old
+            fails: theme set Old; fails: theme set Old; warns: Toggle the night light
+            undone: Toggle the night light. \"Set the theme to nord, Move the bar to the bottom\" could not be undone and is passed over",
+        );
+    }
+
+    #[test]
+    fn a_change_is_given_up_once_part_of_an_older_one_is_undone() {
+        story(
+            "theme now: Old; do: bar position bottom, theme set nord; theme now: Nord; do: theme set gruvbox
+            breaks: theme set Nord; breaks: bar position top
+            fails: theme set Nord; fails: theme set Nord; warns: Move the bar to the bottom, Set the theme to nord
+            gives up: Set the theme to gruvbox
+            works: theme set Nord; works: bar position top
+            undone: Move the bar to the bottom, Set the theme to nord; last: bar position top",
+        );
     }
 
     #[cfg(unix)]
@@ -1375,16 +1280,12 @@ mod tests {
         sys.fail("omarchy toggle nightlight", "busy");
         // The journal is read as before, and takes no new line.
         let journal = std::fs::read(paths.journal()).unwrap();
-        let elsewhere = paths.home.join("journal");
-        std::fs::write(&elsewhere, &journal).unwrap();
-        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o444)).unwrap();
-        std::fs::remove_file(paths.journal()).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, paths.journal()).unwrap();
+        std::fs::set_permissions(paths.journal(), std::fs::Permissions::from_mode(0o444)).unwrap();
         for _ in 0..4 {
             let why = undo(&sys, &paths).unwrap_err();
             assert!(why.contains("busy") && why.contains("could not open the journal"), "{why}");
         }
-        assert_eq!(std::fs::read(&elsewhere).unwrap(), journal);
+        assert_eq!(std::fs::read(paths.journal()).unwrap(), journal);
     }
 
     #[test]

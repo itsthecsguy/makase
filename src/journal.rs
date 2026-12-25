@@ -5,6 +5,7 @@
 
 use crate::system::{open_private, private_dir, Paths};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -17,7 +18,14 @@ pub enum Undo {
     Run { argv: Vec<String> },
     /// Put back the line in `path` that ended with `marker`, or take the
     /// line out if there was none before.
-    Line { path: PathBuf, marker: String, line: Option<String> },
+    Line {
+        path: PathBuf,
+        marker: String,
+        line: Option<String>,
+        /// What the line took its key from: the call that bound it before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        under: Option<String>,
+    },
     /// Put back one value in a JSON file, or remove the key if it was new.
     Json {
         path: PathBuf,
@@ -59,14 +67,14 @@ enum Record {
     },
 }
 
-fn append(paths: &Paths, record: &Record) -> Result<(), String> {
+fn append(paths: &Paths, records: &[Record]) -> Result<(), String> {
     private_dir(&paths.state_dir).map_err(|e| e.to_string())?;
     let mut file = open_private(&paths.journal(), true).map_err(|e| format!("could not open the journal: {e}"))?;
-    let line = serde_json::to_string(record).map_err(|e| e.to_string())?;
+    let lines = records.iter().map(serde_json::to_string).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     // After a line that was cut off this one starts on a line of its own, or
     // it would be lost along with it.
     let start = if ends_mid_line(&paths.journal()) { "\n" } else { "" };
-    file.write_all(format!("{start}{line}\n").as_bytes())
+    file.write_all(format!("{start}{}\n", lines.join("\n")).as_bytes())
         .map_err(|e| format!("could not write the journal: {e}"))
 }
 
@@ -83,15 +91,20 @@ fn ends_mid_line(path: &Path) -> bool {
 }
 
 pub fn record_applied(paths: &Paths, entry: Entry) -> Result<(), String> {
-    append(paths, &Record::Applied(entry))
+    append(paths, &[Record::Applied(entry)])
 }
 
 pub fn record_undone(paths: &Paths, id: &str) -> Result<(), String> {
-    append(paths, &Record::Undone { id: id.into() })
+    record_tried(paths, id, 0, &[])
 }
 
-pub fn record_part_undone(paths: &Paths, id: &str, left: usize) -> Result<(), String> {
-    append(paths, &Record::PartUndone { id: id.into(), left })
+/// Notes how far an undo got, and in the same write the changes it went past,
+/// which are given up. The first `left` entries of its list are still to undo.
+pub fn record_tried(paths: &Paths, id: &str, left: usize, passed: &[Entry]) -> Result<(), String> {
+    let mut records: Vec<Record> = passed.iter().map(|entry| Record::Undone { id: entry.id.clone() }).collect();
+    let id = id.into();
+    records.push(if left == 0 { Record::Undone { id } } else { Record::PartUndone { id, left } });
+    append(paths, &records)
 }
 
 /// The changes that have not been undone yet, oldest first, with what is left
@@ -99,19 +112,21 @@ pub fn record_part_undone(paths: &Paths, id: &str, left: usize) -> Result<(), St
 pub fn changes(paths: &Paths) -> Vec<Entry> {
     let text = std::fs::read(paths.journal()).unwrap_or_default();
     let mut applied: Vec<Entry> = Vec::new();
+    let mut failed: HashMap<String, usize> = HashMap::new();
     for line in lines(&text) {
         // A torn or damaged line from a crash is skipped, not fatal.
         match serde_json::from_slice::<Record>(line) {
             Ok(Record::Applied(e)) => {
                 // What failed before the user went on to something else says
                 // little about now.
-                applied.iter_mut().for_each(|earlier| earlier.failed = 0);
+                failed.clear();
                 applied.push(e);
             }
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
-                    entry.failed = if left < entry.undo.len() { 1 } else { entry.failed + 1 };
+                    let times = failed.entry(id.clone()).or_default();
+                    *times = if left < entry.undo.len() { 1 } else { *times + 1 };
                     entry.undo.truncate(left);
                 }
             }
@@ -119,6 +134,7 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
         }
     }
     applied.retain(|e| !e.setup);
+    applied.iter_mut().for_each(|e| e.failed = failed.get(&e.id).copied().unwrap_or(0));
     applied
 }
 
@@ -252,6 +268,7 @@ mod tests {
                 path: "bindings.lua".into(),
                 marker: marker.into(),
                 line: None,
+                under: None,
             }],
             ..entry(id)
         };
