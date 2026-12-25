@@ -68,9 +68,12 @@ impl Style {
 /// Longest request passed to the model, in characters.
 pub const MAX_REQUEST: usize = 400;
 
+/// Longest name the model is shown, in bytes.
+const LONGEST_NAME: usize = 80;
+
 /// A name is shown to the model only if it could not be read as markup.
 fn plain(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 80 && !name.contains(['<', '>', '|', ',']) && !name.chars().any(char::is_control)
+    !name.is_empty() && name.len() <= LONGEST_NAME && !name.contains(['<', '>', '|', ',']) && !name.chars().any(char::is_control)
 }
 
 /// Drops names the prompt cannot carry. The grammar uses the same lists, so
@@ -89,6 +92,29 @@ pub fn prefix(version: u32, lists: &Lists, style: Style) -> String {
     let (open, user) = style.turns();
     let system = if version == 2 { SYSTEM_V2 } else { SYSTEM };
     format!("{open}{system}\nThemes: {}\nFonts: {}{user}", lists.themes.join(", "), lists.fonts.join(", "))
+}
+
+/// The same with no more names than the model has room for, which is about
+/// 750. The longest go first. Those are the widths and weights of a font whose
+/// plain name is shorter, so each family stays. The cut depends on the lists
+/// alone and not on the request, so the state of the prompt can be kept. The
+/// grammar still has every name.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+pub fn prefix_that_fits(version: u32, lists: &Lists, style: Style, fits: impl Fn(&str) -> bool) -> String {
+    let whole = prefix(version, lists, style);
+    if fits(&whole) {
+        return whole;
+    }
+    let up_to = |length: usize| {
+        let short = |names: &[String]| names.iter().filter(|name| name.len() <= length).cloned().collect();
+        let some = Lists {
+            themes: short(&lists.themes),
+            fonts: short(&lists.fonts),
+        };
+        prefix(version, &some, style)
+    };
+    let lengths: Vec<usize> = (1..=LONGEST_NAME).collect();
+    up_to(lengths.partition_point(|&length| fits(&up_to(length))))
 }
 
 /// One line, no control characters, bounded length.
@@ -112,6 +138,33 @@ mod tests {
             "<|im_start|>system\nYou are Makase, the command box of an Omarchy desktop. Reply with one JSON action.\n\
              Themes: nord, tokyo-night\nFonts: Hack Nerd Font<|im_end|>\n<|im_start|>user\n"
         );
+    }
+
+    #[test]
+    fn a_prefix_that_is_too_long_loses_the_longest_names() {
+        let lists = |themes: &[&str], fonts: &[&str]| Lists {
+            themes: themes.iter().map(|name| name.to_string()).collect(),
+            fonts: fonts.iter().map(|name| name.to_string()).collect(),
+        };
+        let long = "x".repeat(LONGEST_NAME);
+        let all = lists(&["Nord", "Tokyo Night"], &["Hack", "Hack Mono", "Hack Mono Light", &long, "Zed", "Zed Mono"]);
+        let of = |lists: &Lists| prefix(2, lists, Style::Chatml);
+        let cut = |room: usize| prefix_that_fits(2, &all, Style::Chatml, |text| text.len() <= room);
+        // Nothing fits, and the shim then says what is too long.
+        assert_eq!(cut(0), of(&Lists::default()));
+        assert_eq!(prefix_that_fits(2, &Lists::default(), Style::Chatml, |_| false), of(&Lists::default()));
+        // What is left keeps its order, and no name is cut in half.
+        for left in [
+            lists(&[], &["Zed"]),
+            lists(&["Nord"], &["Hack", "Zed"]),
+            lists(&["Nord"], &["Hack", "Hack Mono", "Zed", "Zed Mono"]),
+            lists(&["Nord", "Tokyo Night"], &["Hack", "Hack Mono", "Hack Mono Light", "Zed", "Zed Mono"]),
+        ] {
+            assert_eq!(cut(of(&left).len()), of(&left));
+            assert_eq!(cut(of(&left).len() + 1), of(&left));
+        }
+        assert!(!cut(of(&all).len() - 1).contains(&long));
+        assert_eq!(cut(of(&all).len()), of(&all));
     }
 
     /// The same file is checked by `train/prompt.py`.

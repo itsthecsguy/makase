@@ -109,10 +109,11 @@ static bool too_late(void *data) {
 // nobody. So a step on several threads gets a limit, and one that goes over
 // it is stopped and done again on one thread, which has none. A slow laptop
 // reads a token in 2 ms and writes one in 10, so the limit is outside what a
-// slow machine explains.
-static int32_t run_step(mk_model *m, int32_t count) {
+// slow machine explains. A token at place `pos` looks at all before it, and
+// one at 7,000 takes four times as long as one at the start.
+static int32_t run_step(mk_model *m, int32_t count, llama_pos pos) {
     const bool limited = m->may_drop && m->n_threads > 1;
-    m->deadline = limited ? llama_time_us() + 80000 + 4000 * (int64_t) count : 0;
+    m->deadline = limited ? llama_time_us() + 80000 + (4000 + 3 * (int64_t) pos / 2) * count : 0;
     int32_t status = llama_process(m->ctx, LLAMA_PROCESS_TYPE_DECODE, m->batch);
     const bool late = too_late(m);
     m->deadline = 0;
@@ -145,7 +146,7 @@ static int32_t process(mk_model *m, const llama_token *tokens, int32_t n, llama_
         for (int32_t i = std::max(0, count - n_out); i < count; ++i) {
             llama_batch_ext_set_output_logits(m->batch, i, true);
         }
-        const int32_t status = run_step(m, count);
+        const int32_t status = run_step(m, count, pos_0 + done);
         if (status != 0) {
             return status;
         }
@@ -167,9 +168,15 @@ static void drop_context(mk_model *m) {
     m->held.clear();
 }
 
-// Largest context a request can ask for. A longer prompt is refused.
-static const int32_t CONTEXT_MAX = 4096;
+// Largest context a request can ask for. The model of 0.4 was made for no
+// more, and a longer prompt is refused.
+static const int32_t CONTEXT_MAX = 8192;
 static const int32_t BATCH = 256;
+
+static int32_t context_limit(const mk_model *m) {
+    const int32_t made_for = llama_model_n_ctx_train(m->model);
+    return made_for > 0 && made_for < CONTEXT_MAX ? made_for : CONTEXT_MAX;
+}
 
 // Makes sure the context has room for `needed` tokens. The memory for past
 // tokens is sized by the context, so it is kept as small as the prompt
@@ -180,8 +187,7 @@ static bool room_for(mk_model *m, int32_t needed) {
     if (m->ctx != nullptr && (uint32_t) needed <= llama_n_ctx(m->ctx)) {
         return true;
     }
-    int32_t limit = llama_model_n_ctx_train(m->model);
-    limit = limit > 0 && limit < CONTEXT_MAX ? limit : CONTEXT_MAX;
+    const int32_t limit = context_limit(m);
     if (needed > limit) {
         return false;
     }
@@ -512,6 +518,18 @@ int32_t mk_one_token(mk_model *m, const char *text) {
     return tokenize(m->vocab, text, true, ids) && ids.size() == 1 ? 1 : 0;
 }
 
+// 1 when the largest context has room for `prefix`, a request and a reply. The
+// smallest one holds all three on most machines, so its size is kept free.
+int32_t mk_fits(mk_model *m, const char *prefix) {
+    const size_t room = (size_t) (context_limit(m) - m->n_ctx_min);
+    // No token is shorter than a byte. Most prompts need no counting.
+    if (strlen(prefix) <= room) {
+        return 1;
+    }
+    std::vector<llama_token> ids;
+    return tokenize(m->vocab, prefix, true, ids) && ids.size() <= room ? 1 : 0;
+}
+
 // Runs `prefix + request + suffix` and writes the reply into `out`.
 //
 // `prefix` is the part that is the same for every request on this machine.
@@ -538,7 +556,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         return -1;
     }
     if (!room_for(m, n_head + n_tail + max_tokens)) {
-        fail(err, err_cap, m->ctx == nullptr && n_head + n_tail + max_tokens <= CONTEXT_MAX ? "could not start the model" : "the request is too long");
+        fail(err, err_cap, m->ctx == nullptr && n_head + n_tail + max_tokens <= context_limit(m) ? "could not start the model" : "the request is too long");
         return -1;
     }
 

@@ -206,6 +206,7 @@ mod ffi {
         pub fn mk_set_threads(model: *mut Raw, n_threads: i32, may_drop: i32);
         pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
         pub fn mk_meta_u32(model: *mut Raw, key: *const c_char, fallback: i32) -> i32;
+        pub fn mk_fits(model: *mut Raw, prefix: *const c_char) -> i32;
         pub fn mk_accepts(model: *mut Raw, grammar: *const c_char, text: *const c_char) -> i32;
         #[allow(clippy::too_many_arguments)]
         pub fn mk_generate(
@@ -301,7 +302,8 @@ impl Model {
     }
 
     fn generate(&self, lists: &Lists, grammar: &str, request: &str, drafts: Option<&str>, reply_tokens: i32) -> Result<(String, Timing), String> {
-        let prefix = cstring(&crate::prompt::prefix(self.prompt, lists, self.style))?;
+        let fits = |prefix: &str| cstring(prefix).is_ok_and(|text| unsafe { ffi::mk_fits(self.raw, text.as_ptr()) } == 1);
+        let prefix = cstring(&crate::prompt::prefix_that_fits(self.prompt, lists, self.style, fits))?;
         let request = cstring(request)?;
         let suffix = cstring(self.style.suffix())?;
         let grammar = cstring(grammar)?;
@@ -458,5 +460,33 @@ mod tests {
         std::fs::rename(&paths.state_dir, &elsewhere).unwrap();
         symlink(&elsewhere, &paths.state_dir).unwrap();
         assert!(!state_folder(&paths));
+    }
+
+    /// Runs the real model: `cargo test --features llama -- --ignored`.
+    #[test]
+    #[cfg(feature = "llama")]
+    #[ignore = "needs the model"]
+    fn a_list_of_any_length_gets_a_reply() {
+        let fonts = |count: usize| Lists {
+            themes: vec!["Nord".into(), "Tokyo Night".into()],
+            fonts: (0..count).map(|i| format!("Family {i:04} Nerd Font Mono")).collect(),
+        };
+        let model = Model::open(None).unwrap();
+        // Only a request that is too long by itself is refused for it.
+        for lists in [fonts(2), fonts(3000)] {
+            let why = model.reply(&lists, "", &"x y ".repeat(5000)).unwrap_err();
+            assert_eq!(why, "the request is too long");
+        }
+        // One that fits in 4,096 tokens, one that fits in what the model
+        // was made for, and one of 15 lengths that has to be cut.
+        let mut many = fonts(3000);
+        for (i, name) in many.fonts.iter_mut().enumerate() {
+            name.truncate(name.len() - i % 15);
+        }
+        for (lists, tokens) in [(fonts(250), 3000..4096), (fonts(500), 4097..7680), (many, 4097..7710)] {
+            let (reply, timing) = model.reply(&lists, "", "move the bar to the bottom").unwrap();
+            assert_eq!(reply, "C bar position bottom");
+            assert!(tokens.contains(&timing.prompt_tokens), "{} fonts: {timing:?}", lists.fonts.len());
+        }
     }
 }
