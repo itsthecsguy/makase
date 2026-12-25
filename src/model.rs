@@ -172,7 +172,6 @@ const LEFT_OVER: std::time::Duration = std::time::Duration::from_secs(600);
 /// new name, and the old state is removed so it can never be loaded into the
 /// wrong weights. Releases before 0.4.0 wrote `prefix-` files for a context
 /// of another shape, and those go too.
-#[cfg_attr(not(feature = "llama"), allow(dead_code))]
 fn state_path(paths: &Paths, model: &std::path::Path, memory: Memory) -> PathBuf {
     let meta = std::fs::metadata(model).ok();
     let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
