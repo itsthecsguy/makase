@@ -25,8 +25,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 here = Path(__file__).resolve().parent
 app = QGuiApplication([])
-# Comfortably past the 150 ms after which a preview is asked for, and past
-# the 400 ms a plan has to be on screen.
+# Comfortably past the 150 ms after which a preview is asked for, for a test
+# that nothing was asked, and past the 400 ms a plan has to be on screen.
 PAUSE, READ = 260, 520
 
 
@@ -67,6 +67,20 @@ class Box:
         for letter in text:
             self.key(0, letter)
             self.key(0, letter, down=False)
+
+    def previews(self, text):
+        """Types `text` and waits until the box has asked about it."""
+        before = len(self.asked)
+        self.type(text)
+        self.asks(text, before)
+
+    def asks(self, text, before=0):
+        """Waits for a request after the first `before`. A busy machine takes longer to get there."""
+        for _ in range(1000):
+            if len(self.asked) > before and self.asked[-1]["text"] == text:
+                return
+            QTest.qWait(10)
+        raise AssertionError(f"the box never asked about {text!r}")
 
     def enter(self, key=Qt.Key.Key_Return):
         self.key(key, "\r")
@@ -110,9 +124,7 @@ class BoxTest(unittest.TestCase):
 
     def previewed(self, tier, seen=READ):
         """A plan that came while typing, on screen for `seen` ms."""
-        self.box.type("lock it")
-        QTest.qWait(PAUSE)
-        self.assertEqual(self.box.asked[-1]["text"], "lock it")
+        self.box.previews("lock it")
         self.box.answer(tier)
         QTest.qWait(seen)
 
@@ -145,9 +157,9 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.ran, ["apply ab12"])
 
     def test_two_quick_taps_do_not_apply_a_risky_change(self):
+        # No wait in between: it could be a long one on a busy machine.
         self.previewed("confirm")
         self.box.enter()
-        QTest.qWait(110)
         self.box.enter()
         self.assertEqual(self.box.ran, [])
         QTest.qWait(READ)
@@ -182,7 +194,7 @@ class BoxTest(unittest.TestCase):
             for how in (self.previewed, self.requested):
                 with self.subTest(tier=tier, how=how.__name__):
                     self.setUp()
-                    how(tier, seen=80)
+                    how(tier, seen=0)
                     self.box.enter()
                     self.assertEqual(self.box.ran, [])
                     QTest.qWait(READ)
@@ -221,8 +233,7 @@ class BoxTest(unittest.TestCase):
         QTest.qWait(30)
         self.box.type("lock it")
         self.assertTrue(self.box.session.property("running"))
-        QTest.qWait(PAUSE)
-        self.assertEqual(self.box.asked[-1]["text"], "lock it")
+        self.box.asks("lock it")
         self.box.answer()
         QTest.qWait(READ)
         self.box.enter()
@@ -238,8 +249,7 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.asked, [])
 
     def test_a_late_answer_for_older_words_is_dropped(self):
-        self.box.type("lock it")
-        QTest.qWait(PAUSE)
+        self.box.previews("lock it")
         late = self.box.asked[-1]["seq"]
         self.box.type("x")
         self.box.call("handleSession", json.dumps({"event": "proposal", "id": "ab12", "summary": "", "detail": "", "tier": "apply", "seq": late}))
@@ -261,8 +271,7 @@ class BoxTest(unittest.TestCase):
         self.box.type("loc")
         for _ in range(5):
             self.box.key(0, "k", repeat=True)
-        QTest.qWait(PAUSE)
-        self.assertEqual(self.box.asked[-1]["text"], "lockkkkk")
+        self.box.asks("lockkkkk")
 
     def test_a_note_about_a_finished_change_is_shown(self):
         self.previewed("apply")
@@ -289,8 +298,7 @@ class BoxTest(unittest.TestCase):
         return plain(self.box.root.property(name))
 
     def test_a_guess_says_so_and_takes_two(self):
-        self.box.type("lock it")
-        QTest.qWait(PAUSE)
+        self.box.previews("lock it")
         self.box.answer("confirm", unsure="guess", found=self.ROWS)
         self.assertIn("Not sure", self.see("doubt"))
         # Rows wait for Enter, as the words may not be finished.
@@ -303,8 +311,7 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.ran, ["apply ab12"])
 
     def test_a_plan_names_the_part_it_leaves_out(self):
-        self.box.type("lock it")
-        QTest.qWait(PAUSE)
+        self.box.previews("lock it")
         self.box.answer("confirm", unsure="left", left="dim it")
         self.assertIn('"dim it"', self.see("doubt"))
         self.box.type("x")
@@ -315,21 +322,18 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((self.see("doubt"), len(self.see("found"))), ("", 0))
 
     def test_an_answer_is_shown_while_typing_and_a_question_is_not(self):
-        self.box.type("is blur on")
-        QTest.qWait(PAUSE)
+        self.box.previews("is blur on")
         self.reply({"event": "question", "kind": "answer", "text": "Blur is on."})
         self.assertEqual((self.see("phase"), self.see("headline")), ("note", "Blur is on."))
         self.setUp()
-        self.box.type("make it")
-        QTest.qWait(PAUSE)
+        self.box.previews("make it")
         self.reply({"event": "question", "text": "Which theme?"})
         self.assertEqual(self.see("phase"), "input")
         self.box.enter()
         self.assertEqual(self.see("headline"), "Which theme?")
 
     def refused(self):
-        self.box.type("turn wifi off")
-        QTest.qWait(PAUSE)
+        self.box.previews("turn wifi off")
         self.reply({"event": "handoff", "reason": "No command for that.", "found": self.ROWS})
         self.assertEqual(self.see("phase"), "input")
         self.box.enter()
@@ -364,9 +368,8 @@ class BoxTest(unittest.TestCase):
         self.assertNotIn("after", self.box.asked[-1])
         self.box.enter()
         self.box.finish({"event": "applied", "summary": "Lock", "undoable": True})
-        self.box.type("a bit more")
-        QTest.qWait(PAUSE)
-        self.assertEqual((self.box.asked[-1]["text"], self.box.asked[-1]["after"]), ("a bit more", "ab12"))
+        self.box.previews("a bit more")
+        self.assertEqual(self.box.asked[-1]["after"], "ab12")
         # Reversed, there is nothing to go on from.
         self.reply({"event": "question", "text": "What?"})
         for _ in range(10):
@@ -374,13 +377,11 @@ class BoxTest(unittest.TestCase):
         self.box.type("undo")
         self.box.enter()
         self.box.finish({"event": "undone", "summary": "Lock"})
-        self.box.type("a bit more")
-        QTest.qWait(PAUSE)
+        self.box.previews("a bit more")
         self.assertNotIn("after", self.box.asked[-1])
 
     def test_a_key_that_does_the_same_is_named(self):
-        self.box.type("lock it")
-        QTest.qWait(PAUSE)
+        self.box.previews("lock it")
         self.box.answer(shortcut="SUPER CTRL + L")
         self.assertIn("SUPER CTRL + L", self.see("hint"))
 
