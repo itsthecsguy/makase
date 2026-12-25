@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: [CHANGELOG.md, README.md, "docs/**"]
   pull_request:
+    paths-ignore: [CHANGELOG.md, README.md, "docs/**"]
 
 permissions:
   contents: read
@@ -20,6 +22,7 @@ jobs:
   test:
     name: Tests and lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
@@ -50,6 +53,15 @@ jobs:
           python3 train/wire.py
       - name: Plugin files are consistent
         run: python3 tools/check-plugin.py
+      - name: Shell scripts
+        run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh plugin/bin/makase
+
+  box:
+    name: Text box
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
       # Real key events in the real Makase.qml. The number is pinned for the
       # reason the Rust version is.
       - name: The text box, typed into
@@ -57,68 +69,31 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
           python3 -m venv /tmp/box && /tmp/box/bin/pip install -q PySide6-Essentials==6.12.1
           /tmp/box/bin/python tests/box/test_box.py
-      - name: Shell scripts
-        run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh plugin/bin/makase
 
-  build:
-    name: Release build, ${{ matrix.arch }}
+  arm:
+    name: Unit tests, aarch64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - name: Unit tests
+        run: cargo test --locked
+
+  # A pull request from a branch named release-* is built from nothing and runs
+  # every set, as the tag does, so both processor types are scored before a tag
+  # exists.
+  binary:
+    name: Binary
     strategy:
       fail-fast: false
       matrix:
         include:
           - { arch: x86_64, runner: ubuntu-24.04 }
           - { arch: aarch64, runner: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Rust toolchain
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            vendor/llama.cpp
-          key: build-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('Cargo.lock', 'llama.commit', 'build.rs') }}
-      - uses: actions/cache@v4
-        with:
-          path: dist/model
-          key: model-${{ hashFiles('src/setup.rs') }}
-          restore-keys: model-
-      - name: Unit tests on aarch64
-        if: matrix.arch == 'aarch64'
-        run: cargo test --locked
-      - name: Build with the model runtime linked in
-        run: tools/build-release.sh
-      # The release workflow runs every set, which takes 15 to 20 minutes. A
-      # pull request from a branch named release-* runs every set as well, so
-      # both processor types are scored before a tag exists.
-      - name: The real model answers the test sets on this processor
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          case "$HEAD_REF" in release-*) sets="" ;; *) sets="--quick" ;; esac
-          # shellcheck disable=SC2086
-          python3 tools/model-check.py "dist/makase-${{ matrix.arch }}-linux" $sets
-          # shellcheck disable=SC2086
-          python3 tools/guess-check.py "dist/makase-${{ matrix.arch }}-linux" $sets
-      - name: The start script picks this processor's binary
-        run: python3 tools/check-plugin.py
-      - name: Omarchy A, which cannot list its commands
-        run: tools/omarchy-a-rehearsal.sh "dist/makase-${{ matrix.arch }}-linux" "$(ls dist/model/*.gguf)"
-      - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
-        if: matrix.arch == 'aarch64'
-        run: |
-          sudo apt-get update -q && sudo apt-get install -y -q qemu-user
-          head -n 3 train/testset.jsonl > three.jsonl
-          export MAKASE_MODEL="$(ls dist/model/*.gguf)"
-          dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > here.txt
-          qemu-aarch64 -cpu cortex-a72 dist/makase-aarch64-linux eval three.jsonl | jq -c .reply > armv8.txt
-          cat armv8.txt
-          [ "$(wc -l < armv8.txt)" = 3 ] && cmp here.txt armv8.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: makase-${{ matrix.arch }}-linux
-          path: dist/makase-${{ matrix.arch }}-linux*
-          retention-days: 14
+    uses: ./.github/workflows/binary.yml
+    with:
+      arch: ${{ matrix.arch }}
+      runner: ${{ matrix.runner }}
+      full: ${{ startsWith(github.head_ref, 'release-') }}
