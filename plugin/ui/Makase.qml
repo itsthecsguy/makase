@@ -32,6 +32,12 @@ Item {
   property bool ours: false
   // What `run` was asked for while such a process had not ended.
   property var queued: null
+  // What a change from before the box was last opened came to, until the box
+  // shows it or starts another change.
+  property string late: ""
+  // The words are for a process that runs, so they cannot be edited. While
+  // Enter only waits for an older one, an edit still calls it off.
+  readonly property bool working: (root.phase === "busy" || root.phase === "setup") && root.queued === null
   property string planId: ""
   property string headline: ""
   property string detail: ""
@@ -128,6 +134,11 @@ Item {
   }
 
   function open(payloadJson) {
+    // Asked to open while it is open and at work, it goes on showing that.
+    if (root.opened && (root.phase === "busy" || root.phase === "setup")) {
+      input.forceActiveFocus()
+      return
+    }
     root.leaving = false
     // An answer still on its way was for the box as it was before.
     root.ours = false
@@ -202,10 +213,17 @@ Item {
     if (text) root.run(["ask"], strings.t("thinking"), text)
   }
 
+  // The event on a line, or null for a line that holds none.
+  function parse(line) {
+    try {
+      const event = JSON.parse(line)
+      return event && typeof event.event === "string" ? event : null
+    } catch (e) { return null }
+  }
+
   function handleSession(line) {
-    let event
-    try { event = JSON.parse(line) } catch (e) { return }
-    if (!event || typeof event.event !== "string") return
+    const event = root.parse(line)
+    if (!event) return
     if (event.seq === undefined) {
       // Not an answer to a request. The session says the model is missing or
       // that it failed. `makase ask` handles both, download included.
@@ -272,14 +290,14 @@ Item {
       root.shell.hide((root.manifest && root.manifest.id) || root.pluginId)
   }
 
-  function run(args, busyText, say) {
+  function run(args, busyText, say, doubt) {
     root.reset()
     root.phase = "busy"
     if (proc.running) {
       // Closing the box now still calls this one off, so it does not say
       // "Applying" yet.
       root.headline = strings.t("thinking")
-      root.queued = [args, busyText, say]
+      root.queued = [args, busyText, say, doubt]
       return
     }
     root.headline = busyText
@@ -288,10 +306,31 @@ Item {
     root.needsModel = false
     root.modelReady = false
     root.changing = args[0] === "apply" || args[0] === "undo"
+    if (root.changing) root.late = ""
+    root.doubted = doubt || ""
     // An argument list, never a shell string. The request is not in it.
     root.say = say ? String(say).replace(/[\r\n]+/g, " ") : ""
     proc.command = [root.binary].concat(args)
     proc.running = true
+  }
+
+  // Undo reverses the last change that was made. If the one from before the
+  // box was closed was not made, or was an undo itself, that is an older
+  // change than the user thinks of. So the box shows how it ended instead,
+  // and this is true.
+  function heldFromUndo() {
+    if (proc.running || root.late === "" || root.parse(root.late).event === "applied") return false
+    root.showLate()
+    return true
+  }
+
+  // The words go, so that a plan is never shown under words it is not for.
+  function showLate() {
+    const line = root.late
+    root.late = ""
+    root.reset()
+    input.text = ""
+    root.handle(line)
   }
 
   function note(text, isError) {
@@ -351,11 +390,13 @@ Item {
       root.previewForText = ""
       if (first && root.held.length > 0) root.found = root.held
       if (unread || root.risky && (first || sinceEnter < 400)) return
-      root.doubted = root.doubt
-      root.run(["apply", root.planId], strings.t("applying"))
+      // Should this one fail, "make it 20" is about it and not about the
+      // change before it.
+      root.lastApplied = ""
+      root.run(["apply", root.planId], strings.t("applying"), "", root.doubt)
     } else if (root.isUndo(text)) {
       root.forgetPreview()
-      root.run(["undo"], strings.t("thinking"))
+      if (!root.heldFromUndo()) root.run(["undo"], strings.t("thinking"))
     } else if (text) {
       // The preview already has the answer to this text.
       if (root.previewLine !== "" && root.previewForText === text) {
@@ -376,9 +417,8 @@ Item {
   }
 
   function handle(line) {
-    let event
-    try { event = JSON.parse(line) } catch (e) { return }
-    if (!event || typeof event.event !== "string") return
+    const event = root.parse(line)
+    if (!event) return
     root.gotEvent = true
     root.found = Array.isArray(event.found) ? event.found.slice(0, 5) : []
     root.chosen = -1
@@ -446,10 +486,15 @@ Item {
   function afterExit() {
     if (!root.opened) return
     if (root.queued) {
-      root.run(root.queued[0], root.queued[1], root.queued[2])
+      const [args, busyText, say, doubt] = root.queued
+      if (args[0] !== "undo" || !root.heldFromUndo()) root.run(args, busyText, say, doubt)
       return
     }
-    if (!root.ours) return
+    if (!root.ours) {
+      // Over other words it is not shown, and `undo` may still ask for it.
+      if (root.late !== "" && root.phase === "input" && input.text === "") root.showLate()
+      return
+    }
     if (root.needsModel) {
       root.needsModel = false
       root.gotEvent = false
@@ -462,8 +507,14 @@ Item {
       // The model is here now, so there can be a session. It makes this plan
       // too, because "a bit more" goes on only from a plan it made itself.
       root.sessionFailed = false
-      if (text) root.askSession(text)
-      else root.startSession()
+      if (text) {
+        root.askSession(text)
+        // It has waited for the whole download. A key must not drop it now.
+        root.phase = "busy"
+        root.headline = strings.t("thinking")
+      } else {
+        root.startSession()
+      }
     } else if (!root.gotEvent && (root.phase === "busy" || root.phase === "setup")) {
       root.note(strings.t("error.noAnswer"), true)
     }
@@ -478,9 +529,14 @@ Item {
       root.say = ""
     }
     stdout: SplitParser {
-      onRead: function(line) { if (root.ours) root.handle(line) }
+      onRead: function(line) {
+        if (root.ours) root.handle(line)
+        if (root.changing && root.parse(line)) root.late = line
+      }
     }
     onExited: function(exitCode, exitStatus) {
+      if (root.ours) root.late = ""
+      else if (root.changing && root.late === "") root.late = JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
       root.changing = false
       if (root.leaving) {
         root.leaving = false
@@ -597,12 +653,12 @@ Item {
           width: parent.width
           font.pixelSize: Style.font.heading
           placeholderText: strings.t("placeholder")
-          readOnly: root.phase === "busy" || root.phase === "setup"
+          readOnly: root.working
           onAccepted: root.submit()
           // Editing the request throws away a plan made for the old text,
           // and an answer still on its way for it.
           onTextEdited: {
-            if (root.phase === "busy" || root.phase === "setup") return
+            if (root.working) return
             if (root.waitingSession) root.cancelWait()
             root.forgetPreview()
             root.reset()
