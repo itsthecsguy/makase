@@ -55,6 +55,7 @@ use plan::Outcome;
 use request::Request;
 use serde_json::json;
 use setup::ModelState;
+use state::{Asked, Desktop};
 use std::io::IsTerminal;
 use std::time::Instant;
 use system::{words, Paths, RealSystem, System};
@@ -182,6 +183,35 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
     }
 }
 
+/// The event for a request that does not have to wait for the model to be
+/// downloaded, or `None`.
+fn without_model(request: &str, sys: &dyn System, paths: &Paths, sources: &Sources) -> Result<Option<serde_json::Value>, String> {
+    // Omarchy may be what fails here. The download does not need it, and an
+    // error in its place would leave the box with no model.
+    let Ok(lists::Read { catalog, lists, .. }) = lists::read(sys, paths, sources) else {
+        return Ok(None);
+    };
+    Ok(shortcut(request, &lists, &catalog, sys)?.or_else(|| told_by_desktop(request, &lists, sys, paths)))
+}
+
+/// The answer to a question that only the desktop is needed for, in the words
+/// `answer::Desk` has for it. `None` when the model should read it.
+fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths) -> Option<serde_json::Value> {
+    let keys = || {
+        let out = sys.run("omarchy", &words(&["menu", "keybindings", "--print"])).ok()?;
+        (out.ok && !out.stdout.trim().is_empty()).then_some(out.stdout)
+    };
+    let text = match state::asked(request) {
+        Asked::Makase => state::ABOUT.to_string(),
+        Asked::Key(chord) => state::key_does(&chord, &keys()?),
+        Asked::KeysFor(what) | Asked::HowTo(what) => state::keys_for(&what, &keys()?)?,
+        // A longer one and a "why" get another answer from the desk.
+        Asked::State if request.split_whitespace().count() <= 10 && !state::asks_why(request) => Desktop { sys, paths, lists }.tells(state::topic(request)?)?,
+        _ => return None,
+    };
+    Some(answer::answer(&text))
+}
+
 /// Opens a menu or a page of the manual that a search found.
 fn open(what: &str, sys: &dyn System) -> Result<(), String> {
     let argv = find::opening(what, &Paths::from_env()?)?;
@@ -283,6 +313,10 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     }
     match setup::model_state() {
         ModelState::Missing => {
+            if let Some(event) = without_model(request, sys, &paths, &Sources::from_env(&paths))? {
+                println!("{event}");
+                return Ok(());
+            }
             // The text box answers this by running `makase setup --model-only`
             // and then asking again.
             println!("{}", json!({ "event": "setup", "need": "model", "bytes": setup::MODEL_BYTES }));
@@ -819,6 +853,22 @@ mod tests {
         assert_eq!(peak_memory_mb("Name:\tmakase\nVmRSS:\t 1 kB\n"), None);
         assert_eq!(peak_memory_mb("VmHWM:\t lots\n"), None);
         assert_eq!(peak_memory_mb(""), None);
+    }
+
+    #[test]
+    fn a_failing_omarchy_does_not_stop_the_download() {
+        use system::fake::{temp_paths, FakeSystem};
+        let (paths, sources) = (temp_paths(), Sources::default());
+        let sys = FakeSystem::default();
+        sys.fail("omarchy commands --all --json", "");
+        for request in ["move the bar to the bottom", "tokyo night", "is bluetooth on"] {
+            assert_eq!(without_model(request, &sys, &paths, &sources), Ok(None), "{request}");
+        }
+        let sys = FakeSystem::default();
+        sys.reply("omarchy commands --all --json", catalog::tests::FIXTURE);
+        sys.reply("omarchy theme list", "Nord\nTokyo Night\n");
+        let event = without_model("tokyo night", &sys, &paths, &sources).unwrap().unwrap();
+        assert_eq!(event["detail"], "omarchy theme set Tokyo Night");
     }
 
     #[test]
