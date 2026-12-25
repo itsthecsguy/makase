@@ -25,19 +25,19 @@ ENDINGS = [("s", ""), ("es", ""), ("ies", "y"), ("ed", ""), ("ed", "e"), ("ied",
 
 
 def slips(words):
-    """Every way to get one letter wrong, and the words each may stand for.
+    """Every way to get one letter wrong.
     Nobody gets the first letter wrong or adds one in front of it often, and
     names are made that way: `kbackup`, `xwatch`."""
-    kinds = [collections.defaultdict(set) for _ in range(3)]
+    found = set()
     for word in words:
         for i in range(len(word)):
-            kinds[0][word[:i] + word[i + 1 :]].add(word)
+            found.add(word[:i] + word[i + 1 :])
         for i in range(1, len(word) + 1):
             for letter in LETTERS:
-                kinds[1][word[:i] + letter + word[i:]].add(word)
+                found.add(word[:i] + letter + word[i:])
                 if i < len(word):
-                    kinds[2][word[:i] + letter + word[i + 1 :]].add(word)
-    return kinds
+                    found.add(word[:i] + letter + word[i + 1 :])
+    return found
 
 
 def packages(folder):
@@ -78,7 +78,7 @@ def main():
         stems = [word[: -len(end)] + put for end, put in ENDINGS if word.endswith(end) and len(word) - len(end) >= 3]
         return any(stem in known or said[stem] >= 2 for stem in stems)
 
-    found = {slip for kind in slips(common) for slip in kind if len(slip) >= 4 and slip not in known and real(slip)}
+    found = {slip for slip in slips(common) if len(slip) >= 4 and slip not in known and real(slip)}
     print("\n".join(sorted(found)))
 
 

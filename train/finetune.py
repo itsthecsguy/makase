@@ -95,13 +95,12 @@ def answer_logits(model, ids, mask, labels):
     position would take gigabytes per batch. The prompt carries no loss, so
     they are skipped.
     """
-    inner = model.base_model.model if hasattr(model, "peft_config") else model
     with torch.autocast("cuda", dtype=torch.bfloat16):
-        hidden = inner.model(input_ids=ids, attention_mask=mask).last_hidden_state
+        hidden = model.model(input_ids=ids, attention_mask=mask).last_hidden_state
         keep = labels[:, 1:] != -100
-        logits = inner.lm_head(hidden[:, :-1][keep])
+        logits = model.lm_head(hidden[:, :-1][keep])
     # Granite divides its logits by a fixed number, as its own forward pass does.
-    return logits.float() / getattr(inner.config, "logits_scaling", 1.0), labels[:, 1:][keep], keep
+    return logits.float() / getattr(model.config, "logits_scaling", 1.0), labels[:, 1:][keep], keep
 
 
 @torch.no_grad()
@@ -134,7 +133,6 @@ def main():
     ap.add_argument("--batch", type=int, default=32, help="rows per optimizer step")
     ap.add_argument("--chunk", type=int, default=32, help="rows per forward pass. Lower it if the GPU runs out of memory")
     ap.add_argument("--lr", type=float, default=None)
-    ap.add_argument("--lora", type=int, default=0, help="LoRA rank. 0 trains every weight")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--wire", type=int, choices=prompt.VERSIONS, default=None, help="the reply form to train on. Default: what the base was made for")
@@ -152,18 +150,10 @@ def main():
     longest = max(len(r[0]) - r[1] for r in train)
     print(f"{len(train)} training rows, {len(val)} validation rows, longest {max(len(r[0]) for r in train)} tokens, longest answer {longest}, {prompt.style(tokenizer)} turns, reply form {version}", flush=True)
 
-    # Text weights only. The vision tower is left out of the fine-tune and the release.
     # A full fine-tune keeps the weights in float32: a 2e-5 step is smaller than
     # bfloat16 can add to a weight, so half-precision weights would barely move.
-    # With LoRA the base is frozen, so it can stay in bfloat16.
-    model = AutoModelForCausalLM.from_pretrained(args.base, dtype=torch.bfloat16 if args.lora else torch.float32).cuda()
-    if args.lora:
-        from peft import LoraConfig, get_peft_model
-
-        config = LoraConfig(r=args.lora, lora_alpha=2 * args.lora, lora_dropout=0.05, target_modules="all-linear", task_type="CAUSAL_LM")
-        model = get_peft_model(model, config)
-        model.print_trainable_parameters()
-    lr = args.lr or (2e-4 if args.lora else 2e-5)
+    model = AutoModelForCausalLM.from_pretrained(args.base, dtype=torch.float32).cuda()
+    lr = args.lr or 2e-5
     params = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0.01, betas=(0.9, 0.99))
 
@@ -194,14 +184,13 @@ def main():
                 piece = torch.nn.functional.cross_entropy(logits, target, reduction="sum") / answer_tokens
                 piece.backward()
                 loss_sum += piece.item()
-            loss = torch.tensor(loss_sum)
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             optimizer.step()
             schedule.step()
             optimizer.zero_grad(set_to_none=True)
             step += 1
             if step % 50 == 0:
-                print(f"step {step}/{total} loss {loss.item():.4f} {time.time() - started:.0f}s", flush=True)
+                print(f"step {step}/{total} loss {loss_sum:.4f} {time.time() - started:.0f}s", flush=True)
             if step % steps_per_epoch == 0 or step == total:
                 val_loss, val_exact = evaluate(model, val, args.chunk * 2, pad)
                 log.append({"step": step, "val_loss": val_loss, "val_exact": val_exact})
@@ -211,15 +200,12 @@ def main():
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    if args.lora:
-        model = model.merge_and_unload()
     model.to(torch.bfloat16).save_pretrained(out / "hf")
     tokenizer.save_pretrained(out / "hf")
     template = Path(args.base) / "chat_template.jinja"
     if template.exists():
         (out / "hf" / "chat_template.jinja").write_text(template.read_text())
-    if version != 1 or made:
-        (out / "hf" / "makase.json").write_text(json.dumps(made, indent=2) + "\n")
+    (out / "hf" / "makase.json").write_text(json.dumps(made, indent=2) + "\n")
     (out / "train_log.json").write_text(json.dumps({"args": vars(args), "lr": lr, "log": log, "seconds": time.time() - started}, indent=2))
     print("saved", out / "hf")
 

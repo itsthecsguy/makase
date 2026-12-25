@@ -337,16 +337,12 @@ MOD_STYLES = [
     ({"CTRL": "control", "ALT": "alt", "SUPER": "meta", "SHIFT": "shift"}, "+", str.lower, 3),
     ({"CTRL": "ctrl", "ALT": "alt", "SUPER": "mod", "SHIFT": "shift"}, "+", str.lower, 2),
 ]
-KEY_SAID = {"RETURN": "enter", "SPACE": "space", "TAB": "tab", "ESCAPE": "esc", "BACKSPACE": "backspace", "DELETE": "delete", "HOME": "home",
-            "END": "end", "COMMA": "comma", "PERIOD": "period", "SLASH": "slash", "SEMICOLON": "semicolon", "MINUS": "minus", "EQUAL": "equals",
-            "LEFT": "left", "RIGHT": "right", "UP": "up", "DOWN": "down", "PAGEUP": "pageup", "PAGEDOWN": "pagedown", "INSERT": "insert",
-            "MENU": "menu", "PRINT": "print"}
 
 
 def typed_keys(rng, mods, key):
     """One way a person writes `mods` + `key`."""
     words, joiner, case, _ = rng.choices(MOD_STYLES, [s[3] for s in MOD_STYLES])[0]
-    name = KEY_SAID.get(key, key)
+    name = spec.KEY_WORDS.get(key, [key])[0]
     return joiner.join([words[m] for m in mods] + [case(name) if len(name) == 1 else (name.capitalize() if case is str.upper else name)])
 
 

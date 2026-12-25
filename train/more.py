@@ -468,7 +468,7 @@ def _chord(mods, key):
 
 def add_items(add, spec, seed=31):
     rng = random.Random(seed)
-    routes = {route: (label, confirm) for route, label, confirm in spec.POLICY["routes"]}
+    routes = {route: label for route, label, _ in spec.POLICY["routes"]}
 
     def keys(mod_sets=None):
         mods = spec.weighted(rng, mod_sets or spec.MOD_SETS)
@@ -484,7 +484,7 @@ def add_items(add, spec, seed=31):
             "This is about the whole screen, not only text. The number must appear in the request.", rounds=2, plain=1, family="scale", sib="scale")
 
     # ---- the menu
-    for route, (label, _) in routes.items():
+    for route, label in routes.items():
         parts = label.split(" > ")
         if route in ROUTE_DESC:
             desc = ROUTE_DESC[route]
@@ -509,7 +509,7 @@ def add_items(add, spec, seed=31):
 
     # ---- settings
     def set_item(key, slug, to, desc, vocab, sib, rounds=2, plain=0, **extra):
-        add(f"set.{key}.{slug}", "set", key, wire.render(wire.setting(key, to)), desc, vocab, rounds=rounds, plain=plain, family="set", sib=sib, to=str(to), **extra)
+        add(f"set.{key}.{slug}", "set", key, wire.render(wire.setting(key, to)), desc, vocab, rounds=rounds, plain=plain, family="set", sib=sib, **extra)
 
     for key, what, unit, exact, (more, less), percents, steps, shares, vocab, sib in NUMBERS:
         for value in exact:
@@ -535,9 +535,9 @@ def add_items(add, spec, seed=31):
     v_gaps = "The request says only gaps or window gaps. It does not say inner, outer, between windows or screen edge, so both kinds of gap change."
     for value in [0, 2, 4, 5, 8, 10, 12, 15, 20]:
         add(f"set.gaps.{value}", "set", "gaps", both(value), f"Set the window gaps to exactly {value} pixels.", v_gaps + f" The number {value} must appear in the request.",
-            rounds=2, family="set", sib="gaps", to=str(value))
-    add("set.gaps.up", "set", "gaps", both("up"), "Make the window gaps bigger. No number is given.", v_gaps, rounds=3, plain=1, family="set", sib="gaps", to="up")
-    add("set.gaps.down", "set", "gaps", both("down"), "Make the window gaps smaller, without removing them. No number is given.", v_gaps, rounds=3, plain=1, family="set", sib="gaps", to="down")
+            rounds=2, family="set", sib="gaps")
+    add("set.gaps.up", "set", "gaps", both("up"), "Make the window gaps bigger. No number is given.", v_gaps, rounds=3, plain=1, family="set", sib="gaps")
+    add("set.gaps.down", "set", "gaps", both("down"), "Make the window gaps smaller, without removing them. No number is given.", v_gaps, rounds=3, plain=1, family="set", sib="gaps")
 
     # Opacity with no word about which windows changes all of them.
     v_all = ("The request says only window opacity, or how see-through windows are. It does not say active, focused, inactive or unfocused, "
@@ -545,7 +545,7 @@ def add_items(add, spec, seed=31):
     for share in (60, 70, 75, 80, 85, 90, 95, 100):
         to = f"{share}%"
         add(f"set.opacity.{share}", "set", "opacity", wire.render([wire.setting("decoration.active_opacity", to), wire.setting("decoration.inactive_opacity", to)]),
-            f"Set the opacity of windows to {share} percent.", v_all + f" The request must say {share} percent or {share}%.", rounds=2, family="set", sib="opacity", to=to)
+            f"Set the opacity of windows to {share} percent.", v_all + f" The request must say {share} percent or {share}%.", rounds=2, family="set", sib="opacity")
 
     for key, what, vocab, sib in SWITCHES:
         set_item(key, "on", "on", f"Turn on {what}.", vocab, sib, rounds=3)
