@@ -615,9 +615,7 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     let mut desk = Desk::open(sys, paths)?;
     // Not locked for good. The thread that loads the model says so if it fails.
     let mut stdout = std::io::stdout();
-    serve(&mut Stdin, &mut stdout, idle, &mut |request, last, typing, look| {
-        desk.answer(request, last, typing, look)
-    });
+    serve(&mut Stdin, &mut stdout, idle, &mut |request, last, typing, look| desk.answer(request, last, typing, look));
     // Told to leave early, it still reads to the end. The next box needs that
     // part, and leaving now would free memory the other thread works on.
     if desk.loaded.is_none() {

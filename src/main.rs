@@ -42,8 +42,8 @@ mod system;
 mod talk;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
-mod typing;
 mod turn;
+mod typing;
 mod wire;
 
 use action::Action;
