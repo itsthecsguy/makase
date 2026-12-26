@@ -811,18 +811,49 @@ class KeptWindowTest(unittest.TestCase):
             self.opens_in(self.kept)
             self.box.key(Qt.Key.Key_Escape)
 
-    def test_it_is_made_anew_once_the_user_stays_on_another_monitor(self):
+    def remaps(self, wait=1300):
+        QTest.qWait(wait)
+        return self.kept.property("remaps")
+
+    def test_it_is_made_anew_only_where_the_box_was_opened(self):
         for name in ("right", "left", "right"):
             self.on(name)
-            QTest.qWait(300)
-        self.assertEqual(self.kept.property("remaps"), 0)
-        QTest.qWait(1000)
-        self.assertEqual(self.kept.property("remaps"), 1)
-        # Never over a fullscreen window.
+            self.assertEqual(self.remaps(), 0)
+        self.opens_in(self.own)
+        # Never while the box is open, and once for each such opening.
+        self.assertEqual(self.remaps(), 0)
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual(self.remaps(500), 0)
+        self.assertEqual(self.remaps(1000), 1)
         self.on("left")
+        self.on("right")
+        self.assertEqual(self.remaps(), 1)
+
+    def test_it_waits_for_the_user_to_come_back(self):
+        self.on("right")
+        self.opens_in(self.own)
+        self.box.key(Qt.Key.Key_Escape)
+        self.on("left")
+        self.assertEqual(self.remaps(), 0)
+        # Never over a fullscreen window.
         self.on("right", fullscreen=True)
-        QTest.qWait(1300)
-        self.assertEqual(self.kept.property("remaps"), 1)
+        self.assertEqual(self.remaps(), 0)
+        self.on("right")
+        self.assertEqual(self.remaps(), 1)
+
+    def test_an_opening_in_the_kept_window_ends_the_wait(self):
+        self.on("right")
+        self.opens_in(self.own)
+        self.box.key(Qt.Key.Key_Escape)
+        self.on("left")
+        self.opens_in(self.kept)
+        # The user goes to the other monitor while the box is open.
+        self.on("right")
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual(self.remaps(), 0)
+        self.opens_in(self.own)
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual(self.remaps(), 1)
 
     def test_it_is_made_once_the_screen_is_free(self):
         self.kept.setProperty("shown", False)
@@ -836,12 +867,16 @@ class KeptWindowTest(unittest.TestCase):
         self.assertTrue(self.kept.property("shown"))
 
     def test_a_window_that_draws_nothing_gives_the_box_back(self):
-        self.box.call("open", "")
-        self.box.type("lock")
+        words = lambda: self.box.view.activeFocusItem().property("text")
+        self.opens_in(self.kept)
+        self.box.type(" lock")
+        self.assertEqual(words(), "a lock")
         late = next(child for child in self.kept.findChildren(QObject) if child.property("interval") == 500)
         late.triggered.emit()
         QTest.qWait(30)
+        self.assertEqual(words(), "a lock")
         self.holds(self.own)
+        self.assertEqual(words(), "a locka")
         self.assertEqual(self.kept.property("remaps"), 1)
 
     def test_an_unloaded_box_leaves_the_window_empty(self):
