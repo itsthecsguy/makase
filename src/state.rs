@@ -631,7 +631,7 @@ fn length(secs: i64) -> String {
 impl Desktop<'_> {
     fn run(&self, program: &str, args: &str) -> Option<String> {
         let args: Vec<&str> = args.split(' ').collect();
-        let out = self.sys.run(program, &words(&args)).ok().filter(|out| out.ok)?;
+        let out = self.sys.ask(program, &words(&args)).ok().filter(|out| out.ok)?;
         let text = out.stdout.trim().to_string();
         (!text.is_empty()).then_some(text)
     }
@@ -729,7 +729,8 @@ impl Desktop<'_> {
                 let muted = if Switch::Speakers.is_on(self.sys) == Some(true) { ", and muted" } else { "" };
                 format!("The volume is {volume}{muted}.")
             }
-            Bluetooth => format!("Bluetooth is {}.", on(flag(self.sys, &["bluetooth", "power", "is-on"])?)),
+            // Omarchy waits 2 seconds for an adapter that is not there.
+            Bluetooth => format!("Bluetooth is {}.", on(self.sys.has_bluetooth() && flag(self.sys, &["bluetooth", "power", "is-on"])?)),
             Network => {
                 let line = self.run("omarchy", "network status")?;
                 let mut fields = line.lines().next()?.split('\t');
@@ -1200,6 +1201,21 @@ mod tests {
             }
             assert!(!Desktop::called(*topic).is_empty());
         }
+    }
+
+    #[test]
+    fn bluetooth_is_off_without_an_adapter_and_omarchy_is_not_asked() {
+        let (sys, paths, lists) = desktop();
+        let desk = Desktop {
+            sys: &sys,
+            paths: &paths,
+            lists: &lists,
+        };
+        assert_eq!(desk.tells(Bluetooth).unwrap(), "Bluetooth is on.");
+        sys.calls.borrow_mut().clear();
+        sys.no_bluetooth.set(true);
+        assert_eq!(desk.tells(Bluetooth).unwrap(), "Bluetooth is off.");
+        assert!(sys.calls.borrow().is_empty());
     }
 
     #[test]
