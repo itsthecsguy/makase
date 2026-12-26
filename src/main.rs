@@ -43,6 +43,7 @@ mod talk;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
 mod typing;
+mod turn;
 mod wire;
 
 use action::Action;
@@ -365,7 +366,14 @@ fn prime(sys: &dyn System) -> Result<(), String> {
     if before.as_ref() == Some(&read.lists) && model::primed_lately(&paths, PRIMED_FOR) {
         return Ok(());
     }
-    Model::open(Some(&paths))?.prime(&read.lists).map(|_| ())
+    // A box that was open meanwhile may have read only some of the names before
+    // it was closed.
+    while !Model::read_ahead(&paths, &read.lists)? {
+        if model::primed_lately(&paths, PRIMED_FOR) || lists::last(&paths).as_ref() != Some(&read.lists) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// How long a saved prompt state counts as fresh to the background service.

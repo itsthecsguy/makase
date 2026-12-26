@@ -10,6 +10,8 @@ Speed:
 - On x86-64 the gain is larger with many fonts or themes. With 150 fonts and 60 themes the same ten requests went from 2,701 to 1,174 ms on the Intel server. No laptop has been timed yet.
 - With long font or theme lists a few requests, mostly unclear ones, can get another reply than in 0.5.1. There the reply could depend on how many threads were free. Now it is always the one that 0.5.1 gives on one thread. All other replies stay the same.
 - A list of changes such as "gaps 12, border 3 and rounding 8" or "turn off blur, shadows and animations" shows its plan sooner. Makase reads the parts without reading the whole list first, and a part you have typed is read once and not again with every key. In a test that typed the first one at 180 ms a key, the wait after the last key went from 443 to 148 ms on an AMD server processor and from 584 to 172 ms on an ARM one. At 80 ms a key it went from 451 to 317 and from 622 to 418 ms. Lists that already fit in one reply, such as "gaps 12 and border 3", take as long as before. A list of three with something Makase cannot do in it, such as "inner gap 4, scale 1.5, order a pizza", can take up to twice as long.
+- A slow computer keeps all its threads. Makase took it for a busy one and went on with a single thread.
+- A box opened while Makase gets ready at login goes on from what is read already. It read everything a second time, which made both slower.
 
 ## 0.5.1
 
