@@ -1,0 +1,14 @@
+diff --git a/plugin/ui/Kept.qml b/plugin/ui/Kept.qml
+index f22cb5f..c40eb4b 100644
+--- a/plugin/ui/Kept.qml
++++ b/plugin/ui/Kept.qml
+@@ -33,6 +33,9 @@ OverlayWindow {
+   shownLayer: box ? WlrLayer.Overlay : WlrLayer.Background
+   shownKeyboardFocus: box ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+   mask: box ? null : nothing
++  // Hyprland then leaves the empty window out of every frame it draws. Without
++  // this it blends a see-through picture as large as the screen into each one.
++  HyprlandWindow.visibleMask: box ? null : nothing
+   Region { id: nothing }
+   // Not the name of the box's own window. A blur or dim rule someone has for that
+   // one would otherwise stay on the desktop while the box is closed.
