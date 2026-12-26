@@ -102,9 +102,15 @@ with tempfile.TemporaryDirectory() as out:
             problems.append(f"published manifest.json names more than one QML folder: {sorted(folders)}")
         if {k: v for k, v in published.items() if k != "entryPoints"} != {k: v for k, v in manifest.items() if k != "entryPoints"}:
             problems.append("published manifest.json differs from plugin/manifest.json in more than its entry points")
-        extra = sorted(str(f.relative_to(built)) for f in built.rglob("*.qml") if str(f.relative_to(built)) not in published["entryPoints"].values())
+        named = set(published["entryPoints"].values())
+        # A file that one of those loads by its name counts too.
+        named |= {str(Path(file).parent / name) for file in named if (built / file).is_file() for name in re.findall(r'\bsource: "(\w+\.qml)"', (built / file).read_text())}
+        extra = sorted(str(f.relative_to(built)) for f in built.rglob("*.qml") if str(f.relative_to(built)) not in named)
         if extra:
-            problems.append(f"published folder has QML files the manifest does not name: {', '.join(extra)}")
+            problems.append(f"published folder has QML files that nothing loads: {', '.join(extra)}")
+        missing = sorted(name for name in named if not (built / name).is_file())
+        if missing:
+            problems.append(f"published folder lacks QML files that are loaded: {', '.join(missing)}")
         for needed in ["bin/makase", "bin/x86_64/makase", "bin/aarch64/makase", "i18n/en.json", "LICENSE", "NOTICE", "README.md"]:
             if not (built / needed).is_file():
                 problems.append(f"published folder has no {needed}")

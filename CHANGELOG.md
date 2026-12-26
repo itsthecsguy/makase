@@ -2,18 +2,16 @@
 
 ## Unreleased
 
-- The plan is there sooner after the last key. The box waited 100 ms after every key before it asked. Now a finished word is worked out at once, and while you are in the middle of a word Makase reads ahead what it will most likely be. In a test that typed 63 requests at 180 ms a key, the median wait after the last key went from 140 to 1 ms on an AMD server processor and from 169 to 3 ms on an ARM one, for 18 to 25% less processor time. The plans are the same.
-- A request that ends in half a word, or in a word that could go on, such as "tall", can take about 40 ms longer than before. Fast typing uses more processor time, up to 1.8 times as much with a key every 80 ms. Requests in other languages than English gain less, and use up to 1.6 times as much with a key every 100 ms.
 Speed:
 
+- The plan is there sooner after the last key. The box waited 100 ms after every key before it asked. Now a finished word is worked out at once, and while you are in the middle of a word Makase reads ahead what it will most likely be. In a test that typed 63 requests at 180 ms a key, the median wait after the last key went from 140 to 1 ms on an AMD server processor and from 169 to 3 ms on an ARM one, for 18 to 25% less processor time. The plans are the same.
+- A request that ends in half a word, or in a word that could go on, such as "tall", can take about 40 ms longer than before. Fast typing uses more processor time, up to 1.8 times as much with a key every 80 ms. Requests in other languages than English gain less, and use up to 1.6 times as much with a key every 100 ms.
 - A request that needs the model is 1.4 to 2.4 times as fast. Makase looks at the processor when it starts and uses the fastest instructions it has. Until now it used the ones every supported processor has. Ten requests in an open session went from 1,275 to 625 ms on an Intel server, from 1,671 to 725 ms on an ARM server and from 1,295 to 861 ms on an AMD server that has only AVX2.
 - On x86-64 the gain is larger with many fonts or themes. With 150 fonts and 60 themes the same ten requests went from 2,701 to 1,174 ms on the Intel server. No laptop has been timed yet.
 - With long font or theme lists a few requests, mostly unclear ones, can get another reply than in 0.5.1. There the reply could depend on how many threads were free. Now it is always the one that 0.5.1 gives on one thread. All other replies stay the same.
 - A list of changes such as "gaps 12, border 3 and rounding 8" or "turn off blur, shadows and animations" shows its plan sooner. Makase reads the parts without reading the whole list first, and a part you have typed is read once and not again with every key. In a test that typed the first one at 180 ms a key, the wait after the last key went from 443 to 148 ms on an AMD server processor and from 584 to 172 ms on an ARM one. At 80 ms a key it went from 451 to 317 and from 622 to 418 ms. Lists that already fit in one reply, such as "gaps 12 and border 3", take as long as before. A list of three with something Makase cannot do in it, such as "inner gap 4, scale 1.5, order a pizza", can take up to twice as long.
 - A slow computer keeps all its threads. Makase took it for a busy one and went on with a single thread.
 - A box opened while Makase gets ready at login goes on from what is read already. It read everything a second time, which made both slower.
-Speed:
-
 - After you install a theme or a font, the next box answers at once when you name a theme or a font, type a slash command or ask most questions about the desktop. It used to read all the names first, which took 4 to 8 seconds with 150 fonts on the machines this was measured on. A request that needs the model still waits for that, in some runs up to 0.15 seconds longer than before. If you close the box before all names are read, the next box reads them, and the first request that needs the model waits there.
 - With some long lists of fonts and nothing new in them, the first request in a box that needs the model is 10 to 60 ms quicker.
 - Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one. When another program saves the same Hyprland file while Makase makes a change, both stay.
@@ -21,6 +19,12 @@ Speed:
 - On a computer without a Bluetooth adapter, "is bluetooth on" took 2 seconds and turning it on took 9 seconds to fail. Both are answered at once now.
 - A background named by a part of its name is found faster in a folder with thousands of pictures.
 - When the sound, power profile or battery service hangs, a question about it is given up after 10 to 20 seconds. Most of these questions waited for as long as the service hung, and every later request in the open box waited behind them. The charge limit and the Wi-Fi band took 25 seconds when their service hung and take 10 now.
+
+The box:
+
+- It opens faster. An empty window now stays open for it, where each opening used to make a new one. In a virtual machine that draws without a graphics chip the box was on screen in full about 100 ms after the key, where it took about 310, and it took letters after about 65 ms, where it took about 140. Words typed right after the key lost their first letters there. With the new build a word that began 25 ms after the key came through whole every time. No computer with a graphics chip has run this yet.
+- The empty window costs about 50 MB of memory on a 1280 by 800 screen and about 70 MB on a 4K one. With two monitors it is on one of them, and the box opens as slowly as before on the other. After two openings in a row there it moves over, which is about as much work as one opening was. Over a fullscreen or maximized window, and on Omarchy 4.5, the box makes a new window as before.
+- The kept window is called `makase-kept`. A Hyprland layer rule you wrote for `makase` no longer reaches the box most of the time. A blur or a dim rule would stay on your desktop if it did.
 
 ## 0.5.1
 
