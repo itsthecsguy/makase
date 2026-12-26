@@ -87,6 +87,14 @@ struct mk_timing {
 
 }  // extern "C"
 
+// For measuring only.
+static void trace(const char *what, int64_t since, int32_t n) {
+    static const bool on = getenv("MAKASE_TRACE") != nullptr;
+    if (on) {
+        fprintf(stderr, "%s %d tokens %.1f ms\n", what, n, (llama_time_us() - since) / 1000.0);
+    }
+}
+
 static void quiet(enum ggml_log_level, const char *, void *) {}
 
 static void fail(char *err, size_t cap, const std::string &message) {
@@ -789,6 +797,9 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     }
 
     const int32_t n_cached = cached ? n_head : keeps_file ? restore(m, state_path, head) : 0;
+    if (!cached) {
+        trace("load", t_start, n_cached);
+    }
     // A long list takes a slow machine a minute. The state is saved on the
     // way, so a text box that is closed in that time has not read for nothing.
     // The next request needs this part too, so nothing stops it. The background
@@ -796,7 +807,9 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     const auto newer = only_prefix ? m->newer : std::exchange(m->newer, nullptr);
     for (int32_t at = n_cached; at < n_head;) {
         const int32_t count = m->trims ? std::min(SAVE_EVERY, n_head - at) : n_head - at;
+        const int64_t t_read = llama_time_us();
         const int32_t status = process(m, head.data() + at, count, at);
+        trace("read", t_read, count);
         if (status != 0) {
             m->newer = newer;
             const bool stopped = status == 2 && m->stale;
@@ -814,7 +827,9 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         }
         at += count;
         if (keeps_file) {
+            const int64_t t_save = llama_time_us();
             save(m, state_path, head, at);
+            trace("save", t_save, at);
         }
     }
     m->newer = newer;
