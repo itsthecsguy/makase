@@ -664,10 +664,10 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
     done
 }
 
-/// Hyprland can take a while over a change, and Makase may be stopped meanwhile.
-/// So a line goes in the journal before it goes in a file, and that entry is in
-/// `noted` until the change is through. Undoing one that never got into the file
-/// changes nothing.
+/// Hyprland can take a while over a change, and Makase may be killed meanwhile,
+/// as when the machine is out of memory. So a line goes in the journal before it
+/// goes in a file, and that entry is in `noted` until the change is through.
+/// Undoing one that never got into the file changes nothing.
 fn carry_out(plan: &Plan, noted: &RefCell<Vec<Entry>>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
