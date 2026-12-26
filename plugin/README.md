@@ -65,11 +65,12 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 |---|---|
 | `ui-<hash>/Makase.qml` | The text box |
 | `ui-<hash>/Service.qml` | Runs `makase setup --auto` when the plugin loads: the key, the model, the daily look for a newer release, and one run of the model so the first request is fast |
+| `ui-<hash>/Kept.qml` | The empty window that stays open for the text box, so it opens faster |
 | `bin/makase` | A 30-line sh script that starts the binary for this machine's processor |
 | `bin/x86_64/makase`, `bin/aarch64/makase` | The program that does the work, one build for each processor type, built from [the source](https://github.com/itsthecsguy/makase) by its release workflow |
 | `i18n/en.json` | The strings |
 
-The folder name carries a hash of the two QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
+The folder name carries a hash of the three QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
 
 The commit message of each release names the source tag and the SHA-256 of both binaries. The same files are attached to that tag's [release](https://github.com/itsthecsguy/makase/releases) as `makase-x86_64-linux` and `makase-aarch64-linux`, so you can compare them.
 
