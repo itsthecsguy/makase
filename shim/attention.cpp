@@ -121,7 +121,11 @@ struct Look {
 
 // Goes over all kept tokens for `n` looks at the same head of the memory.
 void attend(Look *looks, int n, const char *keys, size_t key_step, const char *values, size_t value_step, int64_t kept, float scale) {
-    float K[KEPT][WIDTH], V[KEPT][WIDTH];
+    // Side by side. In two arrays of 8 KB a processor takes a key it reads for
+    // the value it has just written 8 KB further on, and waits.
+    struct {
+        float key[WIDTH], value[WIDTH];
+    } wide[KEPT];
     for (int64_t from = 0; from < kept; from += KEPT) {
         const int cells = (int) std::min<int64_t>(KEPT, kept - from);
         bool ready[KEPT] = {};
@@ -137,11 +141,11 @@ void attend(Look *looks, int n, const char *keys, size_t key_step, const char *v
                     continue;
                 }
                 if (!ready[c]) {
-                    widen(keys + (from + c) * key_step, K[c]);
-                    widen(values + (from + c) * value_step, V[c]);
+                    widen(keys + (from + c) * key_step, wide[c].key);
+                    widen(values + (from + c) * value_step, wide[c].value);
                     ready[c] = true;
                 }
-                const float score = dot(look.query, K[c]) * scale + mask;
+                const float score = dot(look.query, wide[c].key) * scale + mask;
                 shrink[open] = 1.0f;
                 if (score > look.highest) {
                     shrink[open] = expf(look.highest - score);
@@ -167,7 +171,7 @@ void attend(Look *looks, int n, const char *keys, size_t key_step, const char *v
                 const Floats by = all(weight[c]);
 #pragma GCC unroll 16
                 for (int p = 0; p < PARTS; ++p) {
-                    sum[p] = plus(sum[p], load(V[cell[c]] + LANES * p), by);
+                    sum[p] = plus(sum[p], load(wide[cell[c]].value + LANES * p), by);
                 }
                 // In one step too, as the compiler does it in ggml.
                 look.weights = fmaf(look.weights, shrink[c], weight[c]);

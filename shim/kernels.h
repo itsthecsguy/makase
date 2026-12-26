@@ -54,7 +54,7 @@ constexpr int LANES = sizeof(Floats) / sizeof(float);
 template <class Work>
 void share(const ggml_compute_params *params, int64_t n, int64_t least, Work work) {
     constexpr int64_t MOST = 8;
-    const int64_t pieces = params->nth * std::clamp<int64_t>(n / (params->nth * least), 1, MOST);
+    const int64_t pieces = params->nth == 1 ? 1 : params->nth * std::clamp<int64_t>(n / (params->nth * least), 1, MOST);
     if (params->ith == 0) {
         ggml_threadpool_chunk_set(params->threadpool, params->nth);
     }

@@ -98,6 +98,11 @@ inline Bytes in_order(Bytes v) {
     return v;
 }
 
+// In one piece, because reading back two at once has to wait for both.
+inline void store(void *to, Bytes first, Bytes second) {
+    _mm256_store_si256((__m256i *) to, _mm256_set_m128i((__m128i) second, (__m128i) first));
+}
+
 inline Floats add(Floats sum, Ints products, float scale) {
     return plus(sum, _mm256_cvtepi32_ps((__m256i) products), all(scale));
 }
@@ -132,6 +137,11 @@ inline Bytes in_order(Bytes v) {
     return (Bytes) vreinterpretq_u8_u16(vzip1q_u16(w, vextq_u16(w, w, 4)));
 }
 
+inline void store(void *to, Bytes first, Bytes second) {
+    vst1q_u8((uint8_t *) to, (uint8x16_t) first);
+    vst1q_u8((uint8_t *) to + 16, (uint8x16_t) second);
+}
+
 // A product and then a sum, not both in one step.
 inline Floats add(Floats sum, Ints products, float scale) {
     return vaddq_f32(sum, vmulq_n_f32(vcvtq_f32_s32((int32x4_t) products), scale));
@@ -151,9 +161,8 @@ inline Bytes bytes(const void *from) {
 
 inline void unpack(const block_q4_0 *A, int64_t lda, Weights &to) {
     for (int i = 0; i < ROWS; ++i) {
-        const Bytes pairs = in_order(bytes(A[i * lda].qs)), low = pairs & 15, high = pairs >> 4;
-        memcpy(to.of[i], &low, sizeof(low));
-        memcpy(to.of[i] + 16, &high, sizeof(high));
+        const Bytes pairs = in_order(bytes(A[i * lda].qs));
+        store(to.of[i], pairs & 15, pairs >> 4);
         to.scale[i] = GGML_CPU_FP16_TO_FP32(A[i * lda].d);
     }
 }
@@ -162,10 +171,7 @@ template <class Kernel>
 void read(const block_q8_0 &from, Input &to) {
     alignas(32) uint8_t eight[32];
     memset(eight, 8, sizeof(eight));
-    for (int i = 0; i < 32; i += 16) {
-        const Bytes v = in_order(bytes(from.qs + i));
-        memcpy(to.of + i, &v, sizeof(v));
-    }
+    store(to.of, in_order(bytes(from.qs)), in_order(bytes(from.qs + 16)));
     to.less = -Kernel::add(Ints{}, eight, to.of);
     to.scale = GGML_CPU_FP16_TO_FP32(from.d);
 }
