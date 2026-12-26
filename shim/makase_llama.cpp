@@ -212,6 +212,9 @@ static const int32_t CONTEXT_MAX = 8192;
 // room for any request in any script.
 static const int32_t PREFIX_MAX = 4096;
 static const int32_t BATCH = 256;
+// The room left for a request and its reply when only the fixed part is read.
+// Without it the first request after a long list often made the context again.
+static const int32_t REQUEST_ROOM = 160;
 // How much of a long fixed part is read between two saves of its state.
 static const int32_t SAVE_EVERY = 4 * BATCH;
 
@@ -695,7 +698,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     }
     const int32_t needed = n_head + n_tail + max_tokens;
     const bool keeps_file = state_path != nullptr && state_path[0] != '\0';
-    int32_t room = needed;
+    int32_t room = only_prefix ? std::max(needed, std::min(needed + REQUEST_ROOM, context_limit(m))) : needed;
     if (keeps_file && m->pinned_head != head) {
         // A state is loaded whole before its end is cut off. The one from
         // before some fonts were removed is longer than this prompt.
