@@ -39,10 +39,12 @@ def plain(value):
 class Box:
     def __init__(self, folder, kept=False):
         for name in ("Makase.qml", "Kept.qml", "Service.qml"):
-            # The one line that needs a compiled Quickshell type.
+            # The lines that need a compiled Quickshell type.
             qml = (here.parent.parent / "plugin/ui" / name).read_text()
             qml, lines = re.subn(r'  WlrLayershell\.namespace: "[a-z-]+"\n', "", qml)
             assert lines == (name != "Service.qml")
+            qml, lines = re.subn(r"  HyprlandWindow\.visibleMask: box \? null : nothing\n", "", qml)
+            assert lines == (name == "Kept.qml")
             (Path(folder) / name).write_text(qml)
         self.view = QQuickView()
         self.view.engine().addImportPath(str(here / "stubs"))
