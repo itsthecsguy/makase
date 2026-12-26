@@ -74,8 +74,9 @@ fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (question, is_whole): (String, fn(&str) -> bool) = match args[..] {
         ["getoption", option, "-j"] => (format!("j/getoption {option}"), |said| said.trim_end().ends_with('}')),
-        ["configerrors"] => ("/configerrors".into(), |said| !said.is_empty()),
-        ["--batch", all] => (format!("[[BATCH]]{all}"), |said| said.contains("\n\n\n")),
+        // The errors end in a line break, and so does an empty list of them.
+        ["configerrors"] => ("/configerrors".into(), |said| said.ends_with('\n')),
+        ["--batch", all] => (format!("[[BATCH]]{all}"), |said| said.split_once("\n\n\n").is_some_and(|(_, last)| last.ends_with('\n'))),
         _ => return None,
     };
     let mut hyprland = UnixStream::connect(socket).ok()?;
@@ -395,7 +396,17 @@ mod tests {
         for args in [&["getoption", "general:gaps_in", "-j"][..], &["configerrors"], &reload] {
             assert_eq!(asked(args, drop).1, None);
         }
-        assert_eq!(asked(&reload, |mut to| to.write_all(b"ok").unwrap()).1, None);
+        // Cut off after the first answer, it must not pass for a config without
+        // errors.
+        let cut: [fn(UnixStream); 3] = [
+            |mut to| to.write_all(b"ok").unwrap(),
+            |mut to| to.write_all(b"ok\n\n\n").unwrap(),
+            |mut to| to.write_all(b"ok\n\n\na.lua:4: n").unwrap(),
+        ];
+        for answer in cut {
+            assert_eq!(asked(&reload, answer).1, None);
+        }
+        assert_eq!(asked(&reload, |mut to| to.write_all(b"ok\n\n\n\n").unwrap()).1.as_deref(), Some("ok\n\n\n\n"));
         assert_eq!(asked(&["getoption", "x", "-j"], |mut to| to.write_all(b"{\"int\":").unwrap()).1, None);
         // One that never answers is not waited for long.
         let started = std::time::Instant::now();
