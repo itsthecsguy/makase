@@ -11,6 +11,7 @@ use crate::renames::Rename;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
 use crate::system::{words, Paths, System};
+use std::cell::RefCell;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -204,7 +205,7 @@ impl Draft {
             if text == now {
                 return Ok(None);
             }
-            let old = files::replace(&self.path, Some(&now), &text).map_err(|e| e.to_string())?;
+            let old = files::replace(&self.path, &now, &text).map_err(|e| e.to_string())?;
             if old.is_some() {
                 return Ok(old);
             }
@@ -309,15 +310,18 @@ fn adds_key(edit: &LineEdit) -> bool {
     edit.line.as_ref().is_some_and(|line| line.contains("bind("))
 }
 
+/// Told how to take lines out again, right before they are written.
+type Note<'a> = &'a dyn Fn(&[Undo]) -> Result<(), String>;
+
 /// What was written, the old files for `reload_hyprland`, and how it landed.
 type Written = (Vec<Draft>, Vec<File>, Landed);
 
 /// Makes all of `edits` in memory, asks Lua whether it can read what comes out,
 /// and then writes each file once. When any of it cannot be done, no file is
 /// changed.
-fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Written, String> {
+fn write_lines(edits: &[LineEdit], tell: Note, sys: &dyn System) -> Result<Written, String> {
     for _ in 0..SAVE_TRIES {
-        if let Some(written) = try_write(edits, sys)? {
+        if let Some(written) = try_write(edits, tell, sys)? {
             return Ok(written);
         }
     }
@@ -326,7 +330,7 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Written, String> 
 
 /// As `write_lines`, but gives `None` when another program saved a file since it
 /// was read. No file has the change in it then.
-fn try_write(edits: &[LineEdit], sys: &dyn System) -> Result<Option<Written>, String> {
+fn try_write(edits: &[LineEdit], tell: Note, sys: &dyn System) -> Result<Option<Written>, String> {
     let mut files: Vec<Draft> = Vec::new();
     let mut undo = Vec::new();
     for edit in edits {
@@ -365,9 +369,12 @@ fn try_write(edits: &[LineEdit], sys: &dyn System) -> Result<Option<Written>, St
     for Draft { path, new, .. } in &files {
         note = note.or(lua::accepts(path, new, sys)?);
     }
+    if !files.is_empty() {
+        tell(&undo)?;
+    }
     let mut open = Vec::new();
     for (n, Draft { path, old, new, .. }) in files.iter().enumerate() {
-        let why = match files::replace(path, Some(old), new) {
+        let why = match files::replace(path, old, new) {
             Ok(Some(file)) => {
                 open.push(file);
                 continue;
@@ -392,12 +399,12 @@ fn try_write(edits: &[LineEdit], sys: &dyn System) -> Result<Option<Written>, St
 ///
 /// `known` are the errors the config is known to have, and is brought up to
 /// date.
-fn edit_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
+fn edit_lines(edits: &[LineEdit], tell: Note, known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
     if known.is_empty() {
         *known = config_errors(sys, paths).unwrap_or_default();
     }
     for _ in 0..2 {
-        if let Some(landed) = try_lines(edits, known, sys, paths)? {
+        if let Some(landed) = try_lines(edits, tell, known, sys, paths)? {
             return Ok(landed);
         }
     }
@@ -406,8 +413,8 @@ fn edit_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, pat
 
 /// As `edit_lines`, but gives `None` when the config turns out to have an older
 /// error that was not in `known`. It is by then, and the files are as they were.
-fn try_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Option<Landed>, String> {
-    let (files, open, mut landed) = write_lines(edits, sys)?;
+fn try_lines(edits: &[LineEdit], tell: Note, known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Option<Landed>, String> {
+    let (files, open, mut landed) = write_lines(edits, tell, sys)?;
     let refused = |why: &str, stuck: &str| format!("Hyprland rejected the change, so it was taken back out: {why}{stuck}");
     // If the config cannot be checked, treat the edit as unsafe.
     let errors = reload_hyprland(open, sys).map_err(|why| refused(&why, &put_back(&files, sys).0))?;
@@ -445,7 +452,7 @@ fn try_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, path
 
 /// Takes lines out, or puts them back, whatever Hyprland says of the rest.
 pub fn put_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(), String> {
-    let (_, open, _) = write_lines(edits, sys)?;
+    let (_, open, _) = write_lines(edits, &|_| Ok(()), sys)?;
     let _ = reload_hyprland(open, sys);
     Ok(())
 }
@@ -454,23 +461,27 @@ pub fn put_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(), String> {
 /// Returns what was there.
 fn set_json(path: &Path, keys: &[String], value: Option<&serde_json::Value>) -> Result<Option<serde_json::Value>, String> {
     let name = path.display();
-    let text = std::fs::read_to_string(path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
-    let mut root: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{name} is not valid JSON, so Makase left it alone: {e}"))?;
-    let (last, parents) = keys.split_last().ok_or("no key to set")?;
-    let mut at = &mut root;
-    for key in parents {
+    for _ in 0..SAVE_TRIES {
+        let text = std::fs::read_to_string(path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
+        let mut root: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{name} is not valid JSON, so Makase left it alone: {e}"))?;
+        let (last, parents) = keys.split_last().ok_or("no key to set")?;
+        let mut at = &mut root;
+        for key in parents {
+            let map = at.as_object_mut().ok_or(format!("{name} has an unexpected shape"))?;
+            at = map.entry(key.clone()).or_insert_with(|| serde_json::json!({}));
+        }
         let map = at.as_object_mut().ok_or(format!("{name} has an unexpected shape"))?;
-        at = map.entry(key.clone()).or_insert_with(|| serde_json::json!({}));
+        let old = match value {
+            Some(value) => map.insert(last.clone(), value.clone()),
+            None => map.shift_remove(last),
+        };
+        let mut out = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+        out.push('\n');
+        if files::replace(path, &text, &out).map_err(|e| format!("could not write {name}: {e}"))?.is_some() {
+            return Ok(old);
+        }
     }
-    let map = at.as_object_mut().ok_or(format!("{name} has an unexpected shape"))?;
-    let old = match value {
-        Some(value) => map.insert(last.clone(), value.clone()),
-        None => map.shift_remove(last),
-    };
-    let mut out = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
-    out.push('\n');
-    files::replace(path, None, &out).map_err(|e| format!("could not write {name}: {e}"))?;
-    Ok(old)
+    Err(format!("another program keeps saving {name}, so nothing was changed. Try again in a moment"))
 }
 
 /// A new line of Lua in one of the user's Hyprland files, tagged so undo
@@ -487,7 +498,7 @@ fn new_line(path: PathBuf, lua: &str, tag: &str) -> LineEdit {
 
 /// Carries out one step. The undo records come back in the order the changes
 /// were made. `known` is as in `edit_lines`.
-fn run_step(step: &Step, tag: &str, known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
+fn run_step(step: &Step, tag: &str, tell: Note, known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
     match &step.action {
         _ if step.already => Ok(Landed::default()),
         // One flip away from the way it should be.
@@ -505,12 +516,12 @@ fn run_step(step: &Step, tag: &str, known: &mut Vec<String>, sys: &dyn System, p
             omarchy(sys, &step.runs)?;
             Ok(vec![undo].into())
         }
-        Action::Bind { .. } | Action::Unbind { .. } => edit_lines(&[new_line(paths.bindings(), &step.detail, tag)], known, sys, paths),
-        Action::Start { .. } => edit_lines(&[new_line(paths.hypr_dir.join("autostart.lua"), &step.detail, tag)], known, sys, paths),
+        Action::Bind { .. } | Action::Unbind { .. } => edit_lines(&[new_line(paths.bindings(), &step.detail, tag)], tell, known, sys, paths),
+        Action::Start { .. } => edit_lines(&[new_line(paths.hypr_dir.join("autostart.lua"), &step.detail, tag)], tell, known, sys, paths),
         Action::Set { key, to } => {
             let setting = settings::find(key).ok_or("that setting is no longer known")?;
             match settings::plan(setting, to, sys, paths)?.edit {
-                Edit::Lines(edits) => edit_lines(&edits, known, sys, paths),
+                Edit::Lines(edits) => edit_lines(&edits, tell, known, sys, paths),
                 Edit::Json { path, keys, value } => {
                     let old = set_json(&path, &keys, Some(&value))?;
                     let null = old.as_ref().is_some_and(serde_json::Value::is_null);
@@ -644,18 +655,36 @@ fn lines_in_a_row(steps: &[Step], known: &mut Vec<String>, sys: &dyn System, pat
 }
 
 pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+    let noted = RefCell::new(Vec::new());
+    let done = carry_out(plan, &noted, sys, paths);
+    // The change has its own entry by now, or it is out of the files again.
+    for note in noted.take() {
+        let _ = journal::record_undone(paths, &note.id);
+    }
+    done
+}
+
+/// Hyprland can take a while over a change, and Makase may be stopped meanwhile.
+/// So a line goes in the journal before it goes in a file, and that entry is in
+/// `noted` until the change is through. Undoing one that never got into the file
+/// changes nothing.
+fn carry_out(plan: &Plan, noted: &RefCell<Vec<Entry>>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
     let mut known = Vec::new();
     let mut n = 0;
     while n < plan.steps.len() {
+        let tell = |lines: &[Undo]| {
+            let note = entry(plan::new_id(), &plan.summary, [&undo, lines].concat());
+            journal::record_applied(paths, note.clone(), &noted.replace(vec![note]))
+        };
         let (steps, landed) = match lines_in_a_row(&plan.steps[n..], &mut known, sys, paths) {
-            Some(lines) => match try_lines(&lines, &mut known, sys, paths).transpose() {
+            Some(lines) => match try_lines(&lines, &tell, &mut known, sys, paths).transpose() {
                 Some(landed) => (lines.len(), landed),
                 // There is an older error after all, so each goes alone.
                 None => continue,
             },
-            None => (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), &mut known, sys, paths)),
+            None => (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), &tell, &mut known, sys, paths)),
         };
         match landed {
             Ok(landed) => {
@@ -688,7 +717,7 @@ pub fn give_key(keys: &str, line: Option<&str>, gone: &[&Place], over: Option<&[
     let id = plan::new_id();
     let mut edits: Vec<LineEdit> = line.iter().map(|line| new_line(paths.bindings(), line, &format!("{id}.0"))).collect();
     edits.extend(gone_lines(gone, paths));
-    let Landed { mut undo, note } = edit_lines(&edits, &mut Vec::new(), sys, paths)?;
+    let Landed { mut undo, note } = edit_lines(&edits, &|_| Ok(()), &mut Vec::new(), sys, paths)?;
     if over.is_none() {
         note_does(&mut undo, keys, sys);
     }
@@ -733,16 +762,23 @@ pub fn gone_lines(places: &[&Place], paths: &Paths) -> Vec<LineEdit> {
     places.iter().map(gone).collect()
 }
 
-/// Notes a change that was made, for undo. Returns whether undo can reverse it.
-fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
-    let undoable = !undo.is_empty() && undo.iter().all(|u| *u != Undo::None);
-    let entry = Entry {
+fn entry(id: String, summary: &str, undo: Vec<Undo>) -> Entry {
+    Entry {
         id,
         at: journal::now(),
         summary: summary.into(),
         undo,
-        setup: over.is_some(),
+        setup: false,
         failed: 0,
+    }
+}
+
+/// Notes a change that was made, for undo. Returns whether undo can reverse it.
+fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
+    let undoable = !undo.is_empty() && undo.iter().all(|u| *u != Undo::None);
+    let entry = Entry {
+        setup: over.is_some(),
+        ..entry(id, summary, undo)
     };
     let Err(why) = journal::record_applied(paths, entry.clone(), over.unwrap_or_default()) else {
         return Ok(undoable);
@@ -1634,6 +1670,52 @@ mod tests {
         assert!(read(look).contains("rounding = 9 + 0 "));
     }
 
+    /// Ends in the middle of the call with this number, as Makase does when it is
+    /// killed there.
+    struct Killed<'a>(&'a dyn System, std::cell::Cell<usize>);
+
+    impl System for Killed<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let left = self.1.get().checked_sub(1).unwrap_or_else(|| std::panic::resume_unwind(Box::new("killed")));
+            self.1.set(left);
+            self.0.run(program, args)
+        }
+    }
+
+    #[test]
+    fn undo_knows_of_a_change_that_stayed_when_makase_was_killed() {
+        for older in ["", "x = 9 \n"] {
+            let mut stayed = 0;
+            for call in 0.. {
+                let (fake, paths) = (FakeSystem::default(), temp_paths());
+                let sys = SaysTheSame(&fake, &paths, true);
+                let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+                let old = format!("{older}hl.config({{ general = {{ border_size = 1 }} }}) -- makase:set:general.border_size\n");
+                std::fs::write(&look, &old).unwrap();
+                std::fs::write(&input, "").unwrap();
+                let two = [set("general.border_size", "3"), set("input.sensitivity", "0.5")];
+                let plan = plan_45("k1", &two, &fake, &paths);
+                let killed = Killed(&sys, call.into());
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| apply(&plan, &killed, &paths).unwrap()));
+                if run.is_ok() {
+                    // One entry is left of all that were made.
+                    assert_eq!(journal::changes(&paths).len(), 1);
+                    assert!(stayed > 0);
+                    break;
+                }
+                let changed = |path: &PathBuf, was: &str| read(path.clone()) != was;
+                if changed(&look, &old) || changed(&input, "") {
+                    stayed += 1;
+                    assert_eq!(undo(&sys, &paths).unwrap(), plan.summary);
+                } else if journal::last_change(&paths).is_some() {
+                    undo(&sys, &paths).unwrap();
+                }
+                assert!(!changed(&look, &old) && !changed(&input, ""), "killed at call {call}");
+                assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+            }
+        }
+    }
+
     #[test]
     fn a_file_saved_while_the_change_is_made_is_read_again() {
         let (fake, paths) = (FakeSystem::default(), temp_paths());
@@ -1821,14 +1903,14 @@ mod tests {
     }
 
     #[test]
-    fn a_change_that_cannot_be_recorded_is_taken_back() {
+    fn a_change_that_cannot_be_recorded_is_not_made() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         std::fs::write(paths.bindings(), "-- mine\n").unwrap();
         // Nothing can be written to a folder.
         std::fs::create_dir_all(paths.journal()).unwrap();
         let why = apply(&plan_for("j1", bind_action(), &sys), &sys, &paths).err().unwrap();
-        assert!(why.ends_with("The change was undone"), "{why}");
-        assert_eq!(read(paths.bindings()), "-- mine\n");
+        assert!(why.contains("could not open the journal"), "{why}");
+        assert!(read(paths.bindings()) == "-- mine\n" && !sys.ran(RELOAD));
         // This one has happened, and there is no way back from it.
         assert!(!apply(&plan_for("j2", cmd("system lock"), &sys), &sys, &paths).unwrap().undoable);
         assert!(sys.ran("omarchy system lock"));
@@ -1848,7 +1930,7 @@ mod tests {
             line: Some("x() -- makase:k5".into()),
             ..Default::default()
         };
-        let err = edit_lines(&[edit(&first), edit(&second)], &mut Vec::new(), &sys, &paths).unwrap_err();
+        let err = edit_lines(&[edit(&first), edit(&second)], &|_| Ok(()), &mut Vec::new(), &sys, &paths).unwrap_err();
         assert!(err.contains("could not write") && err.contains("read-only"), "{err}");
         assert_eq!((read(first), read(second)), ("-- first\n".into(), "-- second\n".into()));
     }

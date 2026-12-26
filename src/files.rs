@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 ///
 /// Returns the old file, open. A program that watches it hears of the change
 /// only when nobody has the old file open any more.
-pub fn replace(path: &Path, from: Option<&str>, text: &str) -> io::Result<Option<File>> {
+pub fn replace(path: &Path, from: &str, text: &str) -> io::Result<Option<File>> {
     let real = std::fs::canonicalize(path)?;
     let meta = std::fs::metadata(&real)?;
     // Renaming over a file asks nothing of the file itself, only of its
@@ -51,9 +51,8 @@ pub fn replace(path: &Path, from: Option<&str>, text: &str) -> io::Result<Option
 }
 
 /// The file at `real`, open, unless it holds another text than `from`.
-fn still(real: &Path, from: Option<&str>) -> io::Result<Option<File>> {
+fn still(real: &Path, from: &str) -> io::Result<Option<File>> {
     let mut file = File::open(real)?;
-    let Some(from) = from else { return Ok(Some(file)) };
     let mut now = Vec::new();
     file.read_to_end(&mut now)?;
     Ok((now == from.as_bytes()).then_some(file))
@@ -124,7 +123,7 @@ mod tests {
         let file = dir.join("input.lua");
         std::fs::write(&file, "old").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
-        let mut old = replace(&file, Some("old"), "new text").unwrap().unwrap();
+        let mut old = replace(&file, "old", "new text").unwrap().unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new text");
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o640);
         assert_eq!(names(&dir), ["input.lua"], "nothing is left beside it");
@@ -139,11 +138,11 @@ mod tests {
         let dir = temp_paths().hypr_dir;
         let file = dir.join("input.lua");
         std::fs::write(&file, "theirs").unwrap();
-        assert!(replace(&file, Some("old"), "new").unwrap().is_none());
+        assert!(replace(&file, "old", "new").unwrap().is_none());
         // Also where the text would go into the file as it is.
         let mode = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
         mode(0o555);
-        let written = replace(&file, Some("old"), "new");
+        let written = replace(&file, "old", "new");
         mode(0o755);
         assert!(written.unwrap().is_none());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "theirs");
@@ -156,7 +155,7 @@ mod tests {
         let (link, real) = (paths.hypr_dir.join("input.lua"), paths.home.join("dotfiles.lua"));
         std::fs::write(&real, "old").unwrap();
         symlink(&real, &link).unwrap();
-        replace(&link, None, "new").unwrap();
+        replace(&link, "old", "new").unwrap();
         assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
         assert_eq!(names(&paths.hypr_dir), ["input.lua"]);
@@ -165,12 +164,12 @@ mod tests {
     #[test]
     fn a_missing_or_read_only_file_is_an_error_and_is_left_alone() {
         let dir = temp_paths().hypr_dir;
-        assert!(replace(&dir.join("gone.lua"), None, "x").is_err());
+        assert!(replace(&dir.join("gone.lua"), "", "x").is_err());
         assert!(names(&dir).is_empty());
         let file = dir.join("input.lua");
         std::fs::write(&file, "old").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
-        assert!(replace(&file, None, "new").is_err());
+        assert!(replace(&file, "old", "new").is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
         assert_eq!(names(&dir), ["input.lua"]);
     }
@@ -182,7 +181,7 @@ mod tests {
         std::fs::write(&file, "old").unwrap();
         let mode = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
         mode(0o555);
-        let written = replace(&file, None, "new");
+        let written = replace(&file, "old", "new");
         mode(0o755);
         written.unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
@@ -196,7 +195,8 @@ mod tests {
     fn a_write_cut_off_halfway_leaves_the_file_whole() {
         const FILE: &str = "MAKASE_TEST_FULL_DISK";
         if let Some(file) = std::env::var_os(FILE).map(PathBuf::from) {
-            assert!(replace(&file, None, &"y".repeat(9000)).is_err(), "the write should not fit");
+            let before = std::fs::read_to_string(&file).unwrap();
+            assert!(replace(&file, &before, &"y".repeat(9000)).is_err(), "the write should not fit");
             assert!(copy_with(&file, &"y".repeat(9000)).is_err(), "nor should the copy");
             return;
         }
