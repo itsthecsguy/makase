@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A slow computer keeps all its threads. Makase took it for a busy one and went on with a single thread.
+- A box opened while Makase gets ready at login goes on from what is read already. It read everything a second time, which made both slower.
 
 ## 0.5.1
 

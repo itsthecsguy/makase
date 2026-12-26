@@ -236,6 +236,16 @@ Three things used to make the first request after login slower than the rest: th
 
 Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box starts `makase session` as it opens. The session brings the lists up to date if their mark has changed, loads the model and reads the prompt state. The request is typed in the meantime. The boxes of 0.3.1 and 0.3.2 ran `makase warm` for this, and the command is still there for them.
 
+### One reader at a time
+
+The fixed part of the prompt holds the names of all themes and fonts. With 150 fonts and 60 themes the model reads them for 3 to 8 seconds, depending on the processor. The login service does that ahead of time, and a box opened meanwhile needs the same. Two processes that read the names at once took up to four times as long as one. So `src/turn.rs` lets one read at a time:
+
+- Whoever reads holds the lock on `reading.lock` in the state directory. The kernel drops the lock when the process ends, however it ends.
+- A request does not wait for the service to finish. The service may have started on one thread, because the machine was busy. The request takes a shared lock on `wanted.lock`. The service looks at that lock while the model runs, stops within a step, saves the batches of 256 tokens it has done and lets go. The request loads those and reads the rest. When it is through, or when the box was closed before that, the service looks whether anything is left and reads it.
+- A second request waits for the first one and then finds everything read. After 30 seconds it gives up and reads by itself.
+
+The state that comes out is the same to the last byte, whoever read which part of it.
+
 The model can say these things.
 
 ```
@@ -605,6 +615,7 @@ src/clock.rs     a time of day in a reminder as minutes from now
 src/talk.rs      the questions and reasons a reply may hold
 src/model.rs     loads the model and caches the evaluated prompt
 src/threads.rs   how many threads a request gets
+src/turn.rs      one process at a time reads the names into the model
 src/session.rs   `makase session`: the process the text box keeps while it is open
 src/fast.rs      requests that name a theme or font and need no model
 shim/            the only C++: a small wrapper over llama.cpp

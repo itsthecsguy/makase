@@ -652,6 +652,12 @@ static std::vector<llama_token> saved_tokens(const mk_model *m, const char *path
     return tokens;
 }
 
+// 1 when the state file holds all of `prefix`.
+int32_t mk_is_saved(mk_model *m, const char *prefix, const char *state_path) {
+    std::vector<llama_token> head;
+    return tokenize(m->vocab, prefix, true, head) && saved_tokens(m, state_path) == head ? 1 : 0;
+}
+
 // How much of a saved state is of use for `head`. When a font has come or
 // gone, that is the whole batches before it. The rest is then read in the same
 // batches as in a full read, so the numbers are the same too.
@@ -714,7 +720,8 @@ static void save(mk_model *m, const char *path, const std::vector<llama_token> &
 // is read whole and the reply is written one token at a time.
 // Returns the reply length, -1 with a message in `err`, or -2 when the request
 // was stopped. A stopped one leaves the fixed part and as much of the request
-// as was read, which is what the next one finds after any other.
+// as was read, which is what the next one finds after any other. One that was
+// only to read the prefix leaves what it read in the file.
 int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const char *suffix, const char *grammar,
                     const char *drafts, const char *state_path, int32_t max_tokens, char *out, size_t out_cap,
                     mk_timing *timing, char *err, size_t err_cap) {
@@ -781,13 +788,24 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     const int32_t n_cached = cached ? n_head : keeps_file ? restore(m, state_path, head) : 0;
     // A long list takes a slow machine a minute. The state is saved on the
     // way, so a text box that is closed in that time has not read for nothing.
-    // The next request needs this part too, so nothing stops it.
-    const auto newer = std::exchange(m->newer, nullptr);
+    // The next request needs this part too, so nothing stops it. The background
+    // service reads nothing else, and does stop for a request.
+    const auto newer = only_prefix ? m->newer : std::exchange(m->newer, nullptr);
     for (int32_t at = n_cached; at < n_head;) {
         const int32_t count = m->trims ? std::min(SAVE_EVERY, n_head - at) : n_head - at;
-        if (process(m, head.data() + at, count, at) != 0) {
+        const int32_t status = process(m, head.data() + at, count, at);
+        if (status != 0) {
             m->newer = newer;
+            const bool stopped = status == 2 && m->stale;
+            // The batches that were done by then.
+            const int32_t done = (int32_t) llama_memory_seq_pos_max(memory, 0) + 1;
+            if (stopped && keeps_file && done > at) {
+                save(m, state_path, head, done);
+            }
             llama_memory_clear(memory, true);
+            if (stopped) {
+                return -2;
+            }
             fail(err, err_cap, "the model failed on the prompt");
             return -1;
         }
