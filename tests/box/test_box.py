@@ -25,8 +25,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 here = Path(__file__).resolve().parent
 app = QGuiApplication([])
-# Comfortably past the 100 ms after which a preview is asked for, for a test
-# that nothing was asked, and past the 400 ms a plan has to be on screen.
+# Long enough for a preview to be asked for, for a test that nothing was asked,
+# and past the 400 ms a plan has to be on screen.
 PAUSE, READ = 260, 520
 
 
@@ -259,15 +259,51 @@ class BoxTest(unittest.TestCase):
         self.assertFalse(self.box.session.property("running"))
         self.assertEqual(self.box.asked, [])
 
-    def test_a_key_stops_the_request_that_runs(self):
+    def test_every_version_goes_to_the_session_marked_as_typing(self):
+        # It decides how long each can wait, and the next one stops it.
         self.box.previews("lock it")
         self.box.type(" now")
-        self.assertEqual([line["op"] for line in self.box.said], ["ask", "drop"])
         self.box.asks("lock it now")
+        self.assertEqual({(line["op"], line.get("typing")) for line in self.box.said}, {("ask", True)})
         self.box.answer()
-        # Nothing runs any more, so there is nothing to stop.
+        self.assertEqual(self.see("phase"), "proposal")
+        # Enter on words that have no plan is not typing.
         self.box.type("x")
-        self.assertEqual([line["op"] for line in self.box.said], ["ask", "drop", "ask"])
+        self.box.enter()
+        self.assertNotIn("typing", self.box.asked[-1])
+
+    def test_words_that_are_not_asked_about_stop_the_request_that_runs(self):
+        for text, key, letter in (("loc", Qt.Key.Key_Backspace, ""), ("und", Qt.Key.Key_O, "o")):
+            with self.subTest(text):
+                self.setUp()
+                self.box.previews(text)
+                self.box.key(key, letter)
+                QTest.qWait(PAUSE)
+                self.assertEqual([line["op"] for line in self.box.said], ["ask", "drop"])
+
+    def test_a_space_leaves_the_plan_as_it_is(self):
+        self.box.previews("lock")
+        # It is a key like any other while there is no plan, and the session waits on.
+        self.box.type(" ")
+        QTest.qWait(PAUSE)
+        self.assertEqual([line["text"] for line in self.box.asked], ["lock", "lock"])
+        self.setUp()
+        self.previewed("apply")
+        self.box.type(" ")
+        QTest.qWait(PAUSE)
+        self.assertEqual((len(self.box.said), self.see("phase")), (1, "proposal"))
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_enter_ends_the_wait_for_the_next_key(self):
+        self.box.previews("lock it")
+        self.box.enter()
+        self.assertEqual([line["op"] for line in self.box.said], ["ask", "go"])
+        # What a binary from before this op says to it is about no request.
+        self.box.call("handleSession", json.dumps({"event": "error", "message": "a line needs `op`", "seq": self.box.said[-1]["seq"]}))
+        self.box.answer()
+        self.assertEqual(self.see("phase"), "proposal")
+        self.assertEqual(self.box.ran, [])
 
     def test_a_late_answer_for_older_words_is_dropped(self):
         self.box.previews("lock it")

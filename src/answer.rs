@@ -158,6 +158,20 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
     })
 }
 
+/// Has the model read a request that is not typed to its end yet. It keeps the
+/// reply for when it is. Nothing is planned and nothing is said about it.
+pub fn read_ahead(request: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, paths: &Paths) {
+    if matches!(state::asked(request), Asked::Change) {
+        let request = in_minutes(request);
+        let _ = understand(&request, model, lists, grammar, &|name| bind::is_here(name, &paths.app_dirs), &paths.app_dirs);
+    }
+}
+
+/// The model knows minutes and no time of day.
+fn in_minutes(request: &str) -> String {
+    clock::now().map_or_else(|| request.to_string(), |now| clock::as_minutes(request, now))
+}
+
 /// Why the user should look twice at a plan.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Doubt {
@@ -499,8 +513,7 @@ impl Desk<'_> {
     }
 
     fn change(&mut self, request: &str, paths: &Paths) -> Result<(Value, Timing), String> {
-        // The model knows minutes and no time of day.
-        let request = clock::now().map_or_else(|| request.to_string(), |now| clock::as_minutes(request, now));
+        let request = in_minutes(request);
         let understood = understand(
             &request,
             self.model,

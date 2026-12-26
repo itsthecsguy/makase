@@ -95,16 +95,31 @@ The context holds 512 tokens where it held 4,096. A prompt of about 175 tokens a
 
 ### The plan while typing
 
-The box does not wait for Enter to ask. 100 ms after the last key it sends the text to the session as an ordinary request, and the plan appears under the text. The session only plans, so nothing on the desktop changes while you type.
+The box does not wait for Enter to ask. After every key it sends the text to the session, marked as a version that is still being typed, and the plan appears under the text. The session only plans, so nothing on the desktop changes while you type.
+
+Through 0.5.1 the box waited 100 ms after each key and then asked. That wait was most of the time from the last key to the plan. Now the session decides how long each version can wait. `src/typing.rs` has the rules.
+
+- When the last word is a known one, the version is worked out at once. So is one that needs no model, such as the name of a theme, a slash command or "a bit more" after a change.
+- When the last word is only the start of a known word, or one like "the" after which more has to come, the version waits 140 ms for the next key. Meanwhile the model reads the request with that word written out, "move the bar to the bottom" for "move the bar to the bott". Its reply is kept and nothing is shown. When the word is there, so is the reply. A key that fits what the model reads does not stop it. Any other key does, and so does the end of the 140 ms. Words that need no model are never read ahead. After a word in no list nothing is read ahead either, as the request may be in another language.
+- The word is the most frequent one in the training phrases that starts that way, or else a word of an installed theme or font. `src/common.txt` has the list and `train/common.py` writes it.
+- A word that no known word starts like, such as the name of an app, could be over at any letter. It waits 80 ms, or not at all when there are more than 150 ms between two letters.
+- With less than about 60 ms between two letters every version waits 100 ms, as before, and the model does not read ahead. At that speed most words are over before a plan for them could be read.
+- Enter ends the wait. The box sends `go`.
+
+These rules decide when a version is worked out and never how. A finished word that is taken for the start of another, such as "tall" for "taller", gets the same plan about 40 ms later than it did.
+
+The session keeps the last 32 replies of the model in memory while it runs, by the text and the grammar they were made with. New lists or a new model empty that memory.
+
+A box that is older than its program does not mark its requests, and they are worked out as they come. A program that is older than the box ignores the mark and answers after every key, for about 1.4 times the processor time of 0.5.1. The plans are the same either way.
 
 - Enter applies the plan on screen when three things hold: the plan is for the exact text in the box, it has been on screen for 400 ms, and it is not a change of the `confirm` tier, such as a keybinding or a shutdown. Otherwise that Enter leaves the plan on screen, and the next one applies it.
 - The 400 ms count for every plan, also one that Enter asked for and one that took the place of another because the desktop had changed.
 - A change of the `confirm` tier takes two presses at least 400 ms apart, so a double tap does not confirm it.
 - A held Enter counts once. The key repeats about 30 times a second, and through 0.4.2 the repeats could ask, confirm and apply in one go.
-- Any edit drops the plan on screen. A plan for other words than the box holds is never applied.
+- An edit drops the plan on screen. Only a space at the end leaves it, until the first Enter on it. A plan for other words than the box holds is never applied.
 - Enter while the answer is still on its way turns that request into the one Enter asked for. The box does not ask twice.
 - Text shorter than three characters and the undo phrasings are not sent ahead.
-- A key typed while a request runs stops it. The box sends `drop`, and the session looks for one, or for a newer request, after every operation of the model. The fixed part of the prompt is always read to its end, because the next request needs it. A command of Omarchy's that has started runs to its end too. Of the requests that came in meanwhile only the newest is worked out.
+- A key typed while a request runs stops it. The session looks for a newer request after every operation of the model. When the words that are left are too short to ask about, the box sends `drop`, and that stops it too. The fixed part of the prompt is always read to its end, because the next request needs it. A command of Omarchy's that has started runs to its end too. Of the requests that came in meanwhile only the newest is worked out.
 - A session that left because nothing was typed for a minute is started again by the next key.
 - There is no preview without a session. When the box has fallen back to `makase ask`, Enter asks and a second Enter applies.
 
@@ -122,6 +137,25 @@ On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a scri
 | 180 ms | 100 ms wait, old work stopped | 148 ms | 347 ms | 3283 ms |
 
 Asking after every key, with no wait, took about 15 times the processor time at very fast typing.
+
+The rules above against 0.5.1, with requests typed into `makase session` by a script. The time is from the last key to the plan, and for 0.5.1 it has the 100 ms the box waited. Each cell is 0.5.1 first and the new rules second.
+
+| A key every | Requests | Median, x86-64 | Median, ARM | 9 in 10 within, x86-64 | 9 in 10 within, ARM | Processor time, x86-64 and ARM |
+|---|---|---|---|---|---|---|
+| 50 ms | 21 | 153, 140 ms | 189, 182 ms | 208, 161 ms | 237, 215 ms | 1.30 and 1.31 times |
+| 80 ms | 21 | 147, 4 ms | 181, 8 ms | 178, 100 ms | 210, 94 ms | 1.65 and 1.83 times |
+| 100 ms | 18 with app names, slips and reminders | 146, 36 ms | 185, 78 ms | 165, 129 ms | 228, 210 ms | 1.16 and 1.34 times |
+| 100 ms | 10 in other languages | 164, 141 ms | 210, 193 ms | 190, 183 ms | 259, 249 ms | 1.45 and 1.55 times |
+| 120 ms | 21 | 135, 2 ms | 165, 4 ms | 167, 37 ms | 215, 59 ms | 0.87 and 0.94 times |
+| 180 ms | 63 | 140, 1 ms | 169, 3 ms | 171, 43 ms | 211, 77 ms | 0.75 and 0.82 times |
+| 180 ms | 29 with app names, slips and reminders | 142, 40 ms | 175, 75 ms | 162, 119 ms | 215, 151 ms | 0.90 and 0.99 times |
+| 180 ms | 10 in other languages | 162, 70 ms | 206, 127 ms | 183, 178 ms | 285, 236 ms | 0.98 and 1.07 times |
+
+These ran on GitHub's servers, an AMD EPYC 9V45 and a Neoverse N2. No laptop has run them. One of the 10 requests in other languages, "mets la barre en bas", took 44 ms longer, because "bas" could be the start of "base". At 50 ms a key one request on ARM took 25 ms longer.
+
+A word in no list waits because without that every letter of a name would start the model. At 100 ms a key that took about twice the processor time of 0.5.1 for names and 2.5 to 2.7 times for other languages.
+
+Another 25 requests were picked to end badly, in half a word, in "at", or in a word that starts a longer one. At 180 ms a key 9 of them were more than 10 ms slower on x86-64 and 8 on ARM, by 53 ms at most. Fewer plans show up on the way, 7.0 a request where it was 9.9 on x86-64 and 5.5 where it was 7.6 on ARM, because half a word no longer gets one when the next key comes in time.
 
 ### Requests that need no model
 
@@ -604,6 +638,8 @@ src/talk.rs      the questions and reasons a reply may hold
 src/model.rs     loads the model and caches the evaluated prompt
 src/threads.rs   how many threads a request gets
 src/session.rs   `makase session`: the process the text box keeps while it is open
+src/typing.rs    how long a request that is still being typed waits for its plan, and the word it is likely to end in
+src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 shim/            the only C++: a small wrapper over llama.cpp
 src/plan.rs      action in, readable plan or refusal out

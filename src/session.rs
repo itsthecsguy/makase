@@ -11,29 +11,36 @@
 //! ```text
 //! {"op":"ask","seq":1,"text":"move the bar to the bottom"}
 //! {"op":"drop"}
+//! {"op":"go"}
 //! {"op":"quit"}
 //! ```
 //!
 //! An `ask` may add `"after"`, the id of the plan the box applied last, so
-//! that "a bit more" can go on from it. See `follow`.
+//! that "a bit more" can go on from it. See `follow`. With `"typing":true` it
+//! is a version of a request that is still being typed. `typing` says how long
+//! such a version waits for the next one. `go` ends that wait, because Enter
+//! was pressed.
 //!
 //! It answers each `ask` with one of the events `makase ask` prints, and adds
 //! the request's `seq` so the box can drop an answer it no longer waits for.
 //! A request is not worked out when a newer one waits behind it, and stops
 //! where it is when one comes in. It gets `{"event":"skipped"}`. The box sends
-//! `drop` when a key is typed while a request runs. That stops it too, before
-//! there is a newer one, and gets no event of its own.
+//! `drop` when the words on their way are no longer wanted and there are none
+//! to ask about instead. That stops the request too. Neither `drop` nor `go`
+//! gets an event of its own.
 //!
 //! A session only plans. `makase apply` and `makase undo` stay processes of
 //! their own, because they must outlive the box.
 
 use crate::action::Action;
+use crate::catalog::Catalog;
 use crate::follow::{self, Follow};
 use crate::grammar::{Lists, StaticGrammar};
 use crate::lists::{self, Sources};
 use crate::model::{self, Model};
 use crate::setup::{self, ModelState};
 use crate::system::{Paths, System};
+use crate::typing::{self, Key, Pace};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -127,7 +134,27 @@ struct Lines<'a> {
     /// Inside a line that is already too long.
     skipping: bool,
     ended: bool,
+    /// When something came in last.
+    heard: Instant,
 }
+
+/// What came in behind the request that is worked out.
+pub enum Behind {
+    Nothing,
+    /// Enter was pressed on that request.
+    Enter,
+    /// The words of a newer one and when they came, or no words for a `drop`.
+    Words(String, Instant),
+}
+
+impl Behind {
+    fn is_newer(&self) -> bool {
+        matches!(self, Behind::Words(..))
+    }
+}
+
+/// Looks for what came in, and waits up to so long for it.
+pub type Look<'a> = dyn FnMut(Duration) -> Behind + 'a;
 
 impl<'a> Lines<'a> {
     fn new(input: &'a mut dyn Input) -> Self {
@@ -136,13 +163,27 @@ impl<'a> Lines<'a> {
             held: Vec::new(),
             skipping: false,
             ended: false,
+            heard: Instant::now(),
         }
+    }
+
+    /// Reads what there is, and waits up to `wait` for it. False when nothing came.
+    fn read(&mut self, wait: Duration) -> bool {
+        let mut buf = [0u8; 4096];
+        match self.input.read(&mut buf, wait) {
+            Got::Bytes(n) => {
+                self.held.extend_from_slice(&buf[..n]);
+                self.heard = Instant::now();
+            }
+            Got::Idle => return false,
+            Got::End => self.ended = true,
+        }
+        true
     }
 
     /// The next line, without its newline. `idle` is how long to wait for it.
     fn next(&mut self, idle: Duration) -> Line {
         let deadline = Instant::now() + idle;
-        let mut buf = [0u8; 4096];
         loop {
             if let Some(at) = self.held.iter().position(|&b| b == b'\n') {
                 let line: Vec<u8> = self.held.drain(..=at).collect();
@@ -167,43 +208,54 @@ impl<'a> Lines<'a> {
                 return Line::Text(String::from_utf8_lossy(&std::mem::take(&mut self.held)).into_owned());
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            if left.is_zero() || !self.read(left) {
                 return Line::Idle;
-            }
-            match self.input.read(&mut buf, left) {
-                Got::Bytes(n) => self.held.extend_from_slice(&buf[..n]),
-                Got::Idle => return Line::Idle,
-                Got::End => self.ended = true,
             }
         }
     }
 }
 
 impl Lines<'_> {
-    /// Whether another request, or a `drop`, has already come in behind the
-    /// one just read.
-    fn newer(&mut self) -> bool {
-        let mut buf = [0u8; 4096];
-        while !self.ended && !self.held.contains(&b'\n') && self.held.len() <= MAX_LINE {
-            match self.input.read(&mut buf, Duration::ZERO) {
-                Got::Bytes(n) => self.held.extend_from_slice(&buf[..n]),
-                Got::Idle => return false,
-                Got::End => self.ended = true,
+    /// What has come in behind the line just read. Waits up to `wait` for a
+    /// line. When there are several requests the last one counts.
+    fn behind(&mut self, wait: Duration) -> Behind {
+        let end = Instant::now() + wait;
+        while !self.ended && self.held.len() <= MAX_LINE {
+            let line = self.held.contains(&b'\n');
+            let left = if line { Duration::ZERO } else { end.saturating_duration_since(Instant::now()) };
+            if !self.read(left) {
+                break;
             }
         }
-        let line = self.held.split(|&b| b == b'\n').next().unwrap_or_default();
-        asks(line).is_some() || drops(line)
+        let mut lines: Vec<&[u8]> = self.held.split(|&b| b == b'\n').collect();
+        if !self.ended {
+            // Half a line is not one yet.
+            lines.pop();
+        }
+        let mut found = Behind::Nothing;
+        for line in lines {
+            if let Some((_, words)) = asks(line) {
+                found = Behind::Words(words, self.heard);
+            } else if says(line, Some("drop")) {
+                found = Behind::Words(String::new(), self.heard);
+            } else if says(line, Some("go")) && !found.is_newer() {
+                found = Behind::Enter;
+            }
+        }
+        found
     }
 }
 
-/// The number of a request, if the line is one.
-fn asks(line: &[u8]) -> Option<u64> {
+/// The number and the words of a request, if the line is one.
+fn asks(line: &[u8]) -> Option<(u64, String)> {
     let message: Value = serde_json::from_slice(line).ok()?;
-    (message["op"] == "ask" && message["text"].is_string()).then(|| message["seq"].as_u64())?
+    let words = crate::prompt::request(message["text"].as_str()?);
+    (message["op"] == "ask").then(|| Some((message["seq"].as_u64()?, words)))?
 }
 
-fn drops(line: &[u8]) -> bool {
-    serde_json::from_slice::<Value>(line).is_ok_and(|message| message["op"].as_str() == Some("drop"))
+/// Whether the line is one of those that are a word and nothing else.
+fn says(line: &[u8], op: Option<&str>) -> bool {
+    serde_json::from_slice::<Value>(line).is_ok_and(|message| message["op"].as_str() == op)
 }
 
 fn skipped(seq: Option<u64>) -> Value {
@@ -245,12 +297,14 @@ fn mark_for(lists: &Lists, mark: Option<String>) -> Option<String> {
 }
 
 /// Answers a request. The second word is the plan that was applied last, if
-/// the box still shows what came of it. The third tells whether a newer
-/// request has come in. Then the answer may be the error `model::STOPPED`.
-type Answer<'a> = dyn FnMut(&str, Option<&str>, &mut dyn FnMut() -> bool) -> Result<Value, String> + 'a;
+/// the box still shows what came of it. The third is there when the request is
+/// still being typed. The last tells whether a newer one has come in. Then
+/// the answer may be the error `model::STOPPED`.
+type Answer<'a> = dyn FnMut(&str, Option<&str>, Option<Key>, &mut Look) -> Result<Value, String> + 'a;
 
 /// What one line asks for: an event to print, or the end of the session.
-fn respond(line: &str, answer: &mut Answer, newer: &mut dyn FnMut() -> bool) -> Option<Value> {
+/// `key` is called with a request that is still being typed.
+fn respond(line: &str, key: impl FnOnce(&str) -> Key, answer: &mut Answer, look: &mut Look) -> Option<Value> {
     let Ok(Value::Object(message)) = serde_json::from_str::<Value>(line) else {
         return Some(error(None, "that line is not a request"));
     };
@@ -274,7 +328,8 @@ fn respond(line: &str, answer: &mut Answer, newer: &mut dyn FnMut() -> bool) -> 
                 return Some(error(seq, "undo is a command of its own. Run: makase undo"));
             }
             let last = message.get("after").and_then(Value::as_str);
-            Some(match answer(&request, last, newer) {
+            let typing = (message.get("typing") == Some(&Value::Bool(true))).then(|| key(&request));
+            Some(match answer(&request, last, typing, look) {
                 // Not an answer to the request, so it carries no number.
                 Ok(event) if needs_model(&event) => event,
                 Ok(event) => with_seq(event, seq),
@@ -282,7 +337,7 @@ fn respond(line: &str, answer: &mut Answer, newer: &mut dyn FnMut() -> bool) -> 
                 Err(message) => error(seq, &message),
             })
         }
-        _ => Some(error(seq, "a line needs `op` to be `ask`, `drop` or `quit`")),
+        _ => Some(error(seq, "a line needs `op` to be `ask`, `drop`, `go` or `quit`")),
     }
 }
 
@@ -290,18 +345,25 @@ fn respond(line: &str, answer: &mut Answer, newer: &mut dyn FnMut() -> bool) -> 
 /// the input, or `idle` with nothing to read.
 pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, answer: &mut Answer) {
     let mut lines = Lines::new(input);
+    let mut pace = Pace::new();
     loop {
         let event = match lines.next(idle) {
             Line::Idle | Line::End => return,
             Line::TooLong => error(None, "that request is too long"),
-            Line::Text(line) if line.trim().is_empty() || drops(line.as_bytes()) => continue,
+            // There is no request that these are about.
+            Line::Text(line) if line.trim().is_empty() || [Some("drop"), Some("go")].iter().any(|op| says(line.as_bytes(), *op)) => continue,
             // Typing goes on while a request is worked out. On a slow machine
             // every version of the text would be answered in turn, and the
             // one on screen last.
-            Line::Text(line) if asks(line.as_bytes()).is_some() && lines.newer() => skipped(asks(line.as_bytes())),
-            Line::Text(line) => match respond(&line, answer, &mut || lines.newer()) {
-                Some(event) => event,
-                None => return,
+            Line::Text(line) => match asks(line.as_bytes()) {
+                Some((seq, _)) if lines.behind(Duration::ZERO).is_newer() => skipped(Some(seq)),
+                _ => {
+                    let at = lines.heard;
+                    match respond(&line, |text| pace.key(at, text.chars().count()), answer, &mut |wait| lines.behind(wait)) {
+                        Some(event) => event,
+                        None => return,
+                    }
+                }
             },
         };
         // The box may be gone. Then there is no one left to answer.
@@ -326,13 +388,21 @@ fn applied<'a>(planned: &'a mut Vec<(String, Vec<Action>)>, last: &str) -> Optio
     planned.last().map(|(_, actions)| actions.as_slice())
 }
 
+/// False when the words alone say what is meant. `last` is the plan that was
+/// applied last, one of `planned`.
+fn is_for_model(request: &str, last: Option<&str>, planned: &[(String, Vec<Action>)], lists: &Lists, catalog: &Catalog) -> bool {
+    let before = last.and_then(|last| planned.iter().find(|(id, _)| id == last));
+    let goes_on = before.is_some_and(|(_, actions)| follow::follow(request, actions).is_some());
+    !goes_on && !crate::is_shortcut(request, lists, catalog)
+}
+
 /// Everything a request needs that outlasts it.
 struct Desk<'a> {
     sys: &'a dyn System,
     paths: Paths,
     sources: Sources,
     mark: Option<String>,
-    catalog: crate::catalog::Catalog,
+    catalog: Catalog,
     lists: Lists,
     grammar: StaticGrammar,
     model: Model,
@@ -367,8 +437,11 @@ impl<'a> Desk<'a> {
         })
     }
 
-    fn answer(&mut self, request: &str, last: Option<&str>, newer: &mut dyn FnMut() -> bool) -> Result<Value, String> {
-        let event = self.event(request, last, newer)?;
+    fn answer(&mut self, request: &str, last: Option<&str>, typing: Option<Key>, look: &mut Look) -> Result<Value, String> {
+        if typing.is_some_and(|key| self.is_typed_on(request, last, &key, look)) {
+            return Err(model::STOPPED.into());
+        }
+        let event = self.event(request, last, &mut || look(Duration::ZERO).is_newer())?;
         // Kept for a follow-up. The plan itself is gone once it is applied.
         if let Some(plan) = event["id"].as_str().and_then(|id| crate::plan::load(&self.paths, id).ok()) {
             self.planned.push((plan.id.clone(), plan.actions()));
@@ -376,6 +449,30 @@ impl<'a> Desk<'a> {
             self.planned.drain(..extra);
         }
         Ok(event)
+    }
+
+    /// Waits for the next key as long as this version of a request is worth.
+    /// True when there was one. In the middle of a word the model reads ahead
+    /// meanwhile, and goes on with that while the keys fit what it reads.
+    fn is_typed_on(&self, request: &str, last: Option<&str>, key: &Key, look: &mut Look) -> bool {
+        let wait = key.wait(request, &self.lists);
+        let for_model = |words: &str| is_for_model(words, last, &self.planned, &self.lists, &self.catalog);
+        if wait.is_zero() || !key.is_fast() && !for_model(request) {
+            return false;
+        }
+        // Reading a request that takes no model would only be in its way.
+        let guess = typing::finished(request, &self.lists).filter(|guess| !key.is_fast() && for_model(guess));
+        if let Some(guess) = guess {
+            let mut stop = || match look(Duration::ZERO) {
+                Behind::Nothing => key.at.elapsed() >= wait,
+                Behind::Words(words, at) if !words.is_empty() && guess.starts_with(&words) => words != guess && at.elapsed() >= wait,
+                Behind::Enter | Behind::Words(..) => true,
+            };
+            self.model.unless(&mut stop, || {
+                crate::answer::read_ahead(&guess, &self.model, &self.lists, &self.grammar, &self.paths);
+            });
+        }
+        look(wait.saturating_sub(key.at.elapsed())).is_newer()
     }
 
     fn event(&mut self, request: &str, last: Option<&str>, newer: &mut dyn FnMut() -> bool) -> Result<Value, String> {
@@ -458,7 +555,9 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     setup::check_for_updates_in_background(&paths);
     let mut desk = Desk::open(sys, paths)?;
     let stdout = std::io::stdout();
-    serve(&mut Stdin, &mut stdout.lock(), idle, &mut |request, last, newer| desk.answer(request, last, newer));
+    serve(&mut Stdin, &mut stdout.lock(), idle, &mut |request, last, typing, look| {
+        desk.answer(request, last, typing, look)
+    });
     Ok(())
 }
 
@@ -512,7 +611,7 @@ mod tests {
     fn session(mut script: Script) -> (Vec<Value>, Vec<String>) {
         let mut out = Vec::new();
         let mut asked = Vec::new();
-        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _| {
+        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _, _| {
             asked.push(request.to_string());
             if request.contains("fail") {
                 return Err("the model failed on the request".into());
@@ -569,8 +668,8 @@ mod tests {
         let mut script = Script::of(&[first, second]);
         script.looks = 3;
         let mut out = Vec::new();
-        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, newer| {
-            if (0..10).any(|_| newer()) {
+        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _, look| {
+            if (0..10).any(|_| look(Duration::ZERO).is_newer()) {
                 return Err(model::STOPPED.into());
             }
             Ok(json!({ "event": "question", "text": request }))
@@ -605,6 +704,35 @@ mod tests {
     }
 
     #[test]
+    fn a_version_that_waits_for_the_next_key_hears_of_enter_and_of_newer_words() {
+        let typed = |seq: u64, text: &str| format!("{}\n", json!({ "op": "ask", "seq": seq, "text": text, "typing": true }));
+        let heard = |script: &[&str]| {
+            let mut heard = Vec::new();
+            let answer = &mut |request: &str, _: Option<&str>, typing: Option<Key>, look: &mut Look| {
+                heard.push(match look(Duration::from_secs(5)) {
+                    _ if typing.is_none() => format!("{request}: not typing"),
+                    Behind::Nothing => format!("{request}: nothing"),
+                    Behind::Enter => format!("{request}: enter"),
+                    Behind::Words(words, _) => format!("{request}: {words}"),
+                });
+                Ok(json!({ "event": "question", "text": request }))
+            };
+            let mut out = Vec::new();
+            serve(&mut Script::of(script), &mut out, Duration::from_secs(5), answer);
+            assert!(!String::from_utf8(out).unwrap().contains("error"), "{script:?}");
+            heard
+        };
+        let (go, drop) = ("{\"op\":\"go\",\"seq\":0}\n", "{\"op\":\"drop\"}\n");
+        assert_eq!(heard(&[&typed(1, "move the b"), go]), ["move the b: enter"]);
+        assert_eq!(heard(&[&typed(1, "move the b"), drop]), ["move the b: "]);
+        assert_eq!(heard(&[&typed(1, "move the b")]), ["move the b: nothing"]);
+        assert_eq!(heard(&[&ask(1, "move the bar")]), ["move the bar: not typing"]);
+        // The newest words count, and Enter was for the ones before it.
+        let more = [typed(2, "move the ba"), typed(3, "move the  bar "), go.into()].concat();
+        assert_eq!(heard(&[&typed(1, "move the b"), &more])[0], "move the b: move the bar");
+    }
+
+    #[test]
     fn the_applied_plan_is_kept_through_a_long_follow_up() {
         let plan = |id: &str| (id.to_string(), vec![Action::Unbind { keys: format!("SUPER + {id}") }]);
         let mut planned = vec![plan("a"), plan("b")];
@@ -616,6 +744,26 @@ mod tests {
             planned.drain(..extra);
         }
         assert_eq!(applied(&mut planned, "b"), None, "one nobody goes on from is dropped");
+    }
+
+    #[test]
+    fn words_that_say_it_all_need_no_model() {
+        let catalog = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
+        let lists = Lists {
+            themes: vec!["Tokyo Night".into()],
+            fonts: Vec::new(),
+        };
+        let argv = ["audio", "output", "volume", "raise"].map(String::from).to_vec();
+        let planned = [("louder".to_string(), vec![Action::Cmd { argv }])];
+        let needs = |request: &str, last: Option<&str>| is_for_model(request, last, &planned, &lists, &catalog);
+        for text in ["a bit more", "a bit less", "no, more"] {
+            assert!(!needs(text, Some("louder")), "{text}");
+            assert!(needs(text, None) && needs(text, Some("gone")), "nothing to go on from: {text}");
+        }
+        for text in ["tokyo night", "/theme tokyo", "/settings"] {
+            assert!(!needs(text, None), "{text}");
+        }
+        assert!(needs("move the bar", Some("louder")));
     }
 
     #[test]
@@ -739,7 +887,7 @@ mod tests {
         let mut out = Vec::new();
         let mut asked = 0;
         let mut script = Script::of(&[&ask(1, "move the bar"), &ask(2, "tokyo night"), &ask(3, "never read")]);
-        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _| {
+        serve(&mut script, &mut out, Duration::from_secs(5), &mut |request, _, _, _| {
             asked += 1;
             if asked == 2 {
                 return Ok(model_missing());
@@ -788,7 +936,7 @@ mod tests {
         }
         let mut asked = 0;
         let mut script = Script::of(&[&ask(1, "one"), &ask(2, "two")]);
-        serve(&mut script, &mut Closed, Duration::from_secs(5), &mut |_, _, _| {
+        serve(&mut script, &mut Closed, Duration::from_secs(5), &mut |_, _, _, _| {
             asked += 1;
             Ok(json!({ "event": "question", "text": "x" }))
         });

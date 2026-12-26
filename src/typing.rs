@@ -1,0 +1,239 @@
+//! When a request that is still being typed is worth a plan.
+//!
+//! The box sends the text after every key. Most versions end in the middle of
+//! a word, and nobody waits for a plan there. Such a version waits for the next
+//! key, and in that time the model reads what the word will most likely be.
+//! A known word is worked out at once. A name or a word of another language
+//! could be over at any letter, so it waits a little when keys come quickly.
+//!
+//! What is decided here is only when a version is worked out, never how. A
+//! word that is taken for half of one gets the same plan a little later.
+
+use crate::grammar::Lists;
+use std::time::{Duration, Instant};
+
+/// How long a word that is not finished waits for its next letter. The box of
+/// 0.5.1 waited 100 ms after every key, so no plan is much later than it was.
+const HOLD: Duration = Duration::from_millis(140);
+/// How long any version waits when somebody types very fast, as all did in
+/// 0.5.1. Most words are over before a plan for them could be read. The model
+/// does not read ahead then either.
+const FAST_HOLD: Duration = Duration::from_millis(100);
+/// Very fast is fewer milliseconds than this from one letter of a word to the next.
+const FAST: f64 = 60.0;
+/// How long a word that is in no list waits.
+const NEW_HOLD: Duration = Duration::from_millis(80);
+/// With more milliseconds than this between two letters it does not wait.
+const SLOW: f64 = 150.0;
+
+/// Words after which more has to come. `src/common.txt` has them too.
+const MORE: &str = "a add an and are as at be bind by can change decrease delete disable enable for from get give go hide i increase \
+                    install into is its launch let make me move my of onto open opens or our pick put reduce remap remind remove run set \
+                    should show start stop switch take than the to toggle turn unbind uninstall use via want with your";
+/// The keys that are held down with another one, which can be a single letter.
+const HELD: &str = "super shift ctrl alt";
+/// The words of two letters that a request can end in.
+const TWO: &str = "am in ip it no on pm px ui uk up us";
+
+fn is_in(list: &str, word: &str) -> bool {
+    list.split(' ').any(|other| other == word)
+}
+
+/// The words of the training phrases, the most frequent first. `train/common.py`
+/// writes the list.
+fn common() -> impl Iterator<Item = &'static str> {
+    include_str!("common.txt").lines()
+}
+
+/// The words in the names of the installed themes and fonts.
+fn names(lists: &Lists) -> impl Iterator<Item = String> + '_ {
+    lists.themes.iter().chain(&lists.fonts).flat_map(|name| name.split(' ')).map(str::to_lowercase)
+}
+
+/// What the last word of a request is.
+#[derive(Debug, PartialEq)]
+enum Ending {
+    /// A known word, a number or a key.
+    Whole,
+    /// Only the start of a known word, or a word after which more has to come.
+    Half,
+    /// No known word starts like it.
+    New,
+}
+
+fn ending(text: &str, lists: &Lists) -> Ending {
+    let lower = text.to_lowercase().replace('+', " ");
+    let mut words = lower.split_whitespace().rev();
+    let Some(last) = words.next() else { return Ending::Half };
+    let word = last.trim_matches(|c: char| !c.is_alphanumeric());
+    if word.chars().count() == 1 && words.next().is_some_and(|before| is_in(HELD, before)) {
+        return Ending::Whole;
+    }
+    if word.is_empty() || last.ends_with([',', ';', ':']) || is_in(MORE, word) || is_in(HELD, word) {
+        return Ending::Half;
+    }
+    if word.contains(|c: char| c.is_ascii_digit()) || is_in(TWO, word) {
+        return Ending::Whole;
+    }
+    if word.chars().count() < 3 {
+        return Ending::Half;
+    }
+    if common().any(|other| other == word) || names(lists).any(|other| other == word) {
+        return Ending::Whole;
+    }
+    if common().any(|other| other.starts_with(word)) || names(lists).any(|other| other.starts_with(word)) {
+        return Ending::Half;
+    }
+    Ending::New
+}
+
+/// `text` with its last word written out as the most frequent word that starts
+/// like it. `None` when there is no such word, or none that a request ends in,
+/// or when the word before is a new one. Then it may be another language.
+pub fn finished(text: &str, lists: &Lists) -> Option<String> {
+    let (before, start) = text.rsplit_once(' ').unwrap_or(("", text));
+    if start.len() < 2 || ending(before, lists) == Ending::New {
+        return None;
+    }
+    let word = common()
+        .find(|word| word.starts_with(start))
+        .map(String::from)
+        .or_else(|| names(lists).find(|name| name.starts_with(start)))?;
+    let whole = format!("{text}{}", &word[start.len()..]);
+    (word != start && ending(&whole, lists) == Ending::Whole).then_some(whole)
+}
+
+/// One key of a request that is being typed.
+pub struct Key {
+    pub at: Instant,
+    /// The usual milliseconds from one letter to the next.
+    gap: f64,
+}
+
+impl Key {
+    pub fn is_fast(&self) -> bool {
+        self.gap < FAST
+    }
+
+    /// How long after the key the version it made waits for the next one.
+    pub fn wait(&self, text: &str, lists: &Lists) -> Duration {
+        match ending(text, lists) {
+            _ if self.is_fast() => FAST_HOLD,
+            Ending::Half => HOLD,
+            Ending::New if self.gap < SLOW => NEW_HOLD,
+            Ending::New | Ending::Whole => Duration::ZERO,
+        }
+    }
+}
+
+/// How fast somebody types.
+pub struct Pace {
+    /// When the last version came and how long it was.
+    last: Option<(Instant, usize)>,
+    gap: f64,
+}
+
+impl Pace {
+    pub fn new() -> Self {
+        Pace { last: None, gap: 120.0 }
+    }
+
+    /// Takes in a version of `length` characters that came at `at`.
+    pub fn key(&mut self, at: Instant, length: usize) -> Key {
+        if let Some((last, before)) = self.last.replace((at, length)) {
+            let gap = at.duration_since(last).as_secs_f64() * 1000.0;
+            // A space before a new word is a key too, so only versions one
+            // letter apart tell the time between two. A long one is a pause.
+            if length.abs_diff(before) == 1 && gap < 1000.0 {
+                self.gap = self.gap * 0.7 + gap * 0.3;
+            }
+        }
+        Key { at, gap: self.gap }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lists() -> Lists {
+        Lists {
+            themes: vec!["Tokyo Night".into(), "Everforest".into()],
+            fonts: vec!["Hack Nerd Font".into()],
+        }
+    }
+
+    #[test]
+    fn a_word_that_is_cut_short_goes_on() {
+        for text in [
+            "mov",
+            "move the",
+            "move the bar to",
+            "gaps 12,",
+            "gaps 12 and",
+            "turn on bluetoo",
+            "switch to toky",
+            "x",
+            "super+",
+            "super+sh",
+            "unbind super shift",
+            "Turn On Wi",
+        ] {
+            assert_eq!(ending(text, &lists()), Ending::Half, "{text}");
+        }
+        for text in [
+            "move the bar",
+            "gaps 1",
+            "gaps 12",
+            "turn on bluetooth",
+            "switch to tokyo",
+            "mute",
+            "turn it up",
+            "super+k",
+            "unbind super shift q",
+            "unbind super a",
+            "Turn On Wifi",
+        ] {
+            assert_eq!(ending(text, &lists()), Ending::Whole, "{text}");
+        }
+        for text in ["remind me in 5 min to call zoltan", "mach die leiste", "größer"] {
+            assert_eq!(ending(text, &lists()), Ending::New, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_word_is_finished_with_the_most_frequent_one() {
+        for (text, whole) in [
+            ("move the bar to the bott", "move the bar to the bottom"),
+            ("turn on blu", "turn on bluetooth"),
+            ("use everf", "use everforest"),
+        ] {
+            assert_eq!(finished(text, &lists()).as_deref(), Some(whole));
+        }
+        // Nothing starts that way, it is a whole word, more would have to
+        // come after it, one letter could be anything, or the word before is
+        // not known.
+        for text in ["call zolt", "gaps 1", "", "turn on ", "move th", "move the", "turn on b", "größ", "mach die bott"] {
+            assert_eq!(finished(text, &lists()), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn how_long_a_version_waits_goes_by_its_last_word_and_the_pace() {
+        let start = Instant::now();
+        let after = |ms: u64| start + Duration::from_millis(ms);
+        let typed = |gap: u64| {
+            let mut pace = Pace::new();
+            (0..12).map(|n| pace.key(after(n * gap), n as usize)).last().unwrap()
+        };
+        let waits = |gap: u64| ["move the bar", "call zoltan", "move the ba"].map(|text| typed(gap).wait(text, &lists()).as_millis());
+        assert_eq!([waits(50), waits(80), waits(180)], [[100, 100, 100], [0, 80, 140], [0, 0, 140]]);
+        // Neither a pause nor the first letter of a word is slow typing.
+        let mut pace = Pace::new();
+        for n in 0..12 {
+            pace.key(after(n * 50), n as usize);
+        }
+        assert!(pace.key(after(700), 13).is_fast());
+        assert!(pace.key(after(9000), 14).is_fast());
+    }
+}
