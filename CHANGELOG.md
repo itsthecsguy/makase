@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A list of changes such as "gaps 12, border 3 and rounding 8" or "turn off blur, shadows and animations" shows its plan sooner, because a part you have typed is read once and not again with every key. In a test that typed the first one at 180 ms a key, the wait after the last key went from 483 to 154 ms on an AMD server processor and from 625 to 173 ms on an ARM one. Typed twice as fast, it went from 493 to 318 ms on the AMD one. Lists that already fit in one reply, such as "gaps 12 and border 3", take as long as before.
+- A list of changes such as "gaps 12, border 3 and rounding 8" or "turn off blur, shadows and animations" shows its plan sooner. Makase reads the parts without reading the whole list first, and a part you have typed is read once and not again with every key. In a test that typed the first one at 180 ms a key, the wait after the last key went from 443 to 148 ms on an AMD server processor and from 584 to 172 ms on an ARM one. At 80 ms a key it went from 451 to 317 and from 622 to 418 ms. Lists that already fit in one reply, such as "gaps 12 and border 3", take as long as before. A list of three with something Makase cannot do in it, such as "inner gap 4, scale 1.5, order a pizza", can take up to twice as long.
 
 ## 0.5.1
 
