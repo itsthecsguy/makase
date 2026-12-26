@@ -3,10 +3,12 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
 pub struct Output {
@@ -24,6 +26,15 @@ pub struct RealSystem;
 
 impl System for RealSystem {
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        if program == "hyprctl" {
+            if let Some(stdout) = hyprland_socket().and_then(|socket| ask_hyprland(&socket, args)) {
+                return Ok(Output {
+                    ok: true,
+                    stdout,
+                    ..Default::default()
+                });
+            }
+        }
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         let mut command = Command::new(program);
         command.args(args);
@@ -47,6 +58,32 @@ impl System for RealSystem {
             stderr: text(&whole(&warned)?),
         })
     }
+}
+
+fn hyprland_socket() -> Option<PathBuf> {
+    let (run, id) = (env("XDG_RUNTIME_DIR")?, env("HYPRLAND_INSTANCE_SIGNATURE")?);
+    Some(PathBuf::from(run).join("hypr").join(id).join(".socket.sock"))
+}
+
+/// What `hyprctl` would print, for the questions a change asks. It only passes
+/// them on to this socket, and starting it takes far longer than the answer.
+///
+/// `None` when no whole answer comes, or none within two seconds. `hyprctl` is
+/// started then. It may work where this does not, and it says what is wrong.
+fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (question, is_whole): (String, fn(&str) -> bool) = match args[..] {
+        ["getoption", option, "-j"] => (format!("j/getoption {option}"), |said| said.trim_end().ends_with('}')),
+        ["configerrors"] => ("/configerrors".into(), |said| !said.is_empty()),
+        ["--batch", all] => (format!("[[BATCH]]{all}"), |said| said.contains("\n\n\n")),
+        _ => return None,
+    };
+    let mut hyprland = UnixStream::connect(socket).ok()?;
+    hyprland.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    hyprland.write_all(question.as_bytes()).ok()?;
+    let mut said = String::new();
+    hyprland.read_to_string(&mut said).ok()?;
+    is_whole(&said).then_some(said)
 }
 
 /// A file with no name, for the user alone. It is gone once nobody has it open.
@@ -320,6 +357,53 @@ mod tests {
         }
         assert!(alive());
         let _ = std::fs::remove_file(&mark);
+    }
+
+    /// Asks a Hyprland that does `answer` with each question it gets. Returns
+    /// what it was asked, and what came of it.
+    fn asked(args: &[&str], answer: fn(UnixStream)) -> (String, Option<String>) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let socket = std::env::temp_dir().join(format!("makase-{}-{}.sock", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_file(&socket);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let hyprland = std::thread::spawn(move || {
+            let (mut from, _) = listener.accept().unwrap();
+            let mut question = [0; 200];
+            let n = from.read(&mut question).unwrap();
+            answer(from);
+            String::from_utf8_lossy(&question[..n]).into_owned()
+        });
+        let said = ask_hyprland(&socket, &words(args));
+        let _ = std::fs::remove_file(&socket);
+        (hyprland.join().unwrap(), said)
+    }
+
+    #[test]
+    fn hyprland_is_asked_on_its_socket() {
+        let (question, said) = asked(&["getoption", "general:gaps_in", "-j"], |mut to| to.write_all(b"{\"int\": 5}\n").unwrap());
+        assert_eq!((question.as_str(), said.as_deref()), ("j/getoption general:gaps_in", Some("{\"int\": 5}\n")));
+        let reload = ["--batch", "reload ; configerrors"];
+        let (question, said) = asked(&reload, |mut to| to.write_all(b"ok\n\n\na.lua:4: no\n").unwrap());
+        assert_eq!((question.as_str(), said.as_deref()), ("[[BATCH]]reload ; configerrors", Some("ok\n\n\na.lua:4: no\n")));
+        assert_eq!(asked(&["configerrors"], |mut to| to.write_all(b"\n").unwrap()).1.as_deref(), Some("\n"));
+    }
+
+    #[test]
+    fn hyprctl_is_left_to_ask_when_the_socket_gives_no_whole_answer() {
+        let reload = ["--batch", "reload ; configerrors"];
+        for args in [&["getoption", "general:gaps_in", "-j"][..], &["configerrors"], &reload] {
+            assert_eq!(asked(args, drop).1, None);
+        }
+        assert_eq!(asked(&reload, |mut to| to.write_all(b"ok").unwrap()).1, None);
+        assert_eq!(asked(&["getoption", "x", "-j"], |mut to| to.write_all(b"{\"int\":").unwrap()).1, None);
+        // One that never answers is not waited for long.
+        let started = std::time::Instant::now();
+        assert_eq!(asked(&["configerrors"], |_open| std::thread::sleep(Duration::from_millis(3000))).1, None);
+        assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+        // No such socket, and a question that is not one of these.
+        assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["configerrors"])), None);
+        assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["version"])), None);
     }
 
     #[test]

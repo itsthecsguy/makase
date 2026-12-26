@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one.
-- Hyprland reads its config once for a change or an undo, where it was twice.
+- Hyprland reads its config once for a change or an undo, where it was twice. Makase asks it over its socket and starts `hyprctl` only when that does not work. On Omarchy 4.6.3 in a virtual machine, a new border width took about 80 ms from Enter to Done, where it was 160 to 180, and undoing it 35 to 45 ms, where it was 100 to 107.
 
 ## 0.5.1
 
