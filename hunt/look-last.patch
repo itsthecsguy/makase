@@ -1,0 +1,56 @@
+diff --git a/src/main.rs b/src/main.rs
+index 4c52644..0be09d1 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -94,13 +94,18 @@ fn main() {
+         Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
+         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
+         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
+-        Some("setup") => setup::run(&args[1..], &sys).map(|()| {
++        Some("setup") => {
++            let done = setup::run(&args[1..], &sys);
+             // The background service. Once setup is through, it gets the
+-            // first request of this login ready.
++            // first request of this login ready. The network can wait.
+             if args.iter().any(|arg| arg == "--auto") {
+-                let _ = prime(&sys);
++                if done.is_ok() {
++                    let _ = prime(&sys);
++                }
++                setup::check_for_updates_at_login(&sys);
+             }
+-        }),
++            done
++        }
+         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
+         Some("doctor") => std::process::exit(doctor(&sys)),
+         // Not in the usage text. The text box runs this as it opens and
+diff --git a/src/setup.rs b/src/setup.rs
+index 663c623..3acfec9 100644
+--- a/src/setup.rs
++++ b/src/setup.rs
+@@ -602,6 +602,14 @@ fn notify_of_update(sys: &dyn System, paths: &Paths) {
+     change_updates(paths, |state| state.told = Some(newer));
+ }
+ 
++/// The look at login. It comes last, because the first thing a connection that
++/// hangs does is to hold it up for 20 seconds.
++pub fn check_for_updates_at_login(sys: &dyn System) {
++    if let Ok(paths) = Paths::from_env() {
++        notify_of_update(sys, &paths);
++    }
++}
++
+ /// The background service looks once at login. A desktop that stays up for
+ /// weeks never logs in again, so a request starts the look when one is due.
+ pub fn check_for_updates_in_background(paths: &Paths) {
+@@ -1083,9 +1091,6 @@ fn set_up(opts: &Options, sys: &dyn System, paths: &Paths) -> Result<(), String>
+         let _ = std::fs::create_dir_all(&paths.state_dir);
+         let _ = std::fs::write(&marker, "none\n");
+     }
+-    if opts.auto {
+-        notify_of_update(sys, paths);
+-    }
+     if opts.model {
+         model_step(opts)?;
+     }
