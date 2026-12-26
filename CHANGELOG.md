@@ -16,6 +16,8 @@ Speed:
 
 - After you install a theme or a font, the next box answers at once when you name a theme or a font, type a slash command or ask most questions about the desktop. It used to read all the names first, which took 4 to 8 seconds with 150 fonts on the machines this was measured on. A request that needs the model still waits for that, in some runs up to 0.15 seconds longer than before. If you close the box before all names are read, the next box reads them, and the first request that needs the model waits there.
 - With some long lists of fonts and nothing new in them, the first request in a box that needs the model is 10 to 60 ms quicker.
+- Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one. When another program saves the same Hyprland file while Makase makes a change, both stay.
+- Hyprland reads its config once for a change or an undo, where it was twice. Makase asks it over its socket and starts `hyprctl` only when that does not work. On Omarchy 4.6.3 in a virtual machine, applying a new border width took 60 to 80 ms, where it was 120 to 180, and undoing it 30 to 45 ms, where it was 80 to 107. With an older error in your config it still reads it twice, and three times for the first change after the error came up.
 
 ## 0.5.1
 
