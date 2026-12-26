@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.5.1
+
+Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.
+
+What it plans:
+
+- "Hide the bar when not in use" showed the bar, "don't disturb me" turned do not disturb off, and "turn on the night light because it's not light outside" turned it off. A "not" is now read with the words it belongs to.
+- "Remind me tomorrow to call Sam at 9" rang tonight. "Remind me at 10 to 5" rang at 10. Both are right now, and "tomorrow morning at 6" is no longer refused as too far away.
+- A key can open an address you typed, such as `https://192.168.1.1`. The end of the address was cut off.
+- "No more" after "brighter" went brighter again. Now it tells you how to undo.
+
+Speed:
+
+- The plan shows 100 ms after the last key, where it was 150 ms. A key typed while the model runs stops it, so work for old words is cut short. On the i7-1185G7 test laptop the time from the last key to the plan went from about 190 to 150 ms. It costs about the same processor time at normal typing speed, and 0.2 s more per request at a key every 80 ms.
+- Settings that stand next to each other in a plan are written together and Hyprland reloads once. Three of them took about 1 second on that laptop and take 0.25 seconds.
+- After you install or remove a font, less is read again before the next request, unless the font comes early in the list.
+
+Keys and undo:
+
+- SUPER + GRAVE, Page Up, Page Down and Caps Lock read as free when they were taken. The plan shows what they replace now.
+- A plain comma, an arrow or Shift with a letter can no longer be bound, because that took the key from every app.
+- One undo that failed blocked every older one. After three failures undo names the change that comes next, and a fourth try goes on to it.
+- Undo and a change of the box's own key only touch lines that are just as Makase wrote them. If you edited one, Makase names the line and leaves it alone.
+- `makase setup --key` could leave the box with no key at all. Undo gives the box its old key back.
+- Undo of a volume change that ran into 100% goes back to the volume from before.
+- A 24-hour clock on a bar format such as `hh:mm AP` came out as `hHH:mm`.
+
+The box:
+
+- After you closed the box during a change and opened it again, Enter could apply a plan for words that were no longer in it. Now the old change ends on a line of its own below, and your words and their plan stay.
+- "Not sure that is what you meant" stays above a plan that comes back because the desktop changed.
+
+First run:
+
+- A model download that drops goes on by itself from where it was. It used to end with an error, and one that went silent could wait for an hour.
+- Theme and font names and many questions are answered before the model is there.
+- A problem with the key at first login no longer stops the download.
+- With about 380 fonts or more, every request that needs the model failed with "the request is too long". They work now. With that many fonts the model sees only part of the list, so it may say that a font you have is not installed.
+
+Taken out: `makase grammar`, `makase find` and `makase compact`, which nothing used.
+
+A test build with all of this except the shorter wait ran on an Omarchy 4.6.1 laptop. A script typed into the real box there, applied changes and undid them. The build with the shorter wait was timed on the same laptop without the box.
+
+On the written test requests it misses the same ones as 0.5.0. The model is still the one from 0.4.0, so an update from 0.4 or 0.5 downloads nothing.
+
 ## 0.5.0
 
 Makase tells you when it is guessing, answers questions about your desktop, and shows where to look for what it cannot do.

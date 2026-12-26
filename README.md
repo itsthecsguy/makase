@@ -123,7 +123,7 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.5.0. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did every update from 0.2.1 to 0.3.2. The updates from 0.3.2 to 0.4.3 and from there to 0.4.4 ran there too, on Omarchy 4.6.1. 0.5.0 ran on Omarchy 4.6.2 in a virtual machine, where it was updated from 0.4.4, opened with its key and typed into. [The design notes](docs/design.md#typed-into-on-omarchy-462-in-a-virtual-machine) list what it did there. No person has typed into it on a computer of their own yet.
+Version 0.5.1. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did every update from 0.2.1 to 0.3.2. The updates from 0.3.2 to 0.4.3 and from there to 0.4.4 ran there too, on Omarchy 4.6.1. 0.5.0 ran on Omarchy 4.6.2 in a virtual machine, where it was updated from 0.4.4, opened with its key and typed into. [The design notes](docs/design.md#typed-into-on-omarchy-462-in-a-virtual-machine) list what it did there. A test build of 0.5.1 ran on the laptop with Omarchy 4.6.1, where a script typed into the box. No person has typed into a 0.5 box on a computer of their own yet.
 
 0.4.2 adds a first try at [Omarchy A](https://github.com/OrchardLinux/omarchy-a), the port of Omarchy to Apple tablets and phones, written by Tom Ballard. It has run against a stand-in for that port and never on a device. [The design notes](docs/design.md#omarchy-a) say what it needs from the port.
 
