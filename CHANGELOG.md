@@ -3,6 +3,7 @@
 ## Unreleased
 
 - On a computer without a Bluetooth adapter, "is bluetooth on" took 2 seconds and turning it on took 9 seconds to fail. Both are answered at once now.
+- A background named by a part of its name is found faster in a folder with thousands of pictures.
 
 ## 0.5.1
 
