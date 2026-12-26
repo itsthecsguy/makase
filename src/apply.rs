@@ -193,19 +193,29 @@ impl Draft {
     /// had to write. When another program has saved the file in the meantime,
     /// only the lines of Makase come out and the rest stays as it is.
     fn take_out(&self, sys: &dyn System) -> Result<Option<File>, String> {
-        let now = std::fs::read_to_string(&self.path).map_err(|e| e.to_string())?;
-        let text = if now == self.new {
-            self.old.clone()
-        } else {
-            let mut edits = self.back.iter().rev();
-            edits.try_fold(now.clone(), |text, edit| swap_line(&text, edit, sys).map(|(text, _)| text))?
-        };
-        if text == now {
-            return Ok(None);
+        for _ in 0..SAVE_TRIES {
+            let now = std::fs::read_to_string(&self.path).map_err(|e| e.to_string())?;
+            let text = if now == self.new {
+                self.old.clone()
+            } else {
+                let mut edits = self.back.iter().rev();
+                edits.try_fold(now.clone(), |text, edit| swap_line(&text, edit, sys).map(|(text, _)| text))?
+            };
+            if text == now {
+                return Ok(None);
+            }
+            let old = files::replace(&self.path, Some(&now), &text).map_err(|e| e.to_string())?;
+            if old.is_some() {
+                return Ok(old);
+            }
         }
-        files::replace(&self.path, &text).map(Some).map_err(|e| e.to_string())
+        Err("another program keeps saving it".into())
     }
 }
+
+/// How often Makase starts again when another program saves a file between
+/// reading and writing it.
+const SAVE_TRIES: usize = 5;
 
 /// `text` with `edit` made in it, and the edit that takes it back. A new line
 /// goes at the end, or in front of the `return` a file ends with. Everything
@@ -299,11 +309,24 @@ fn adds_key(edit: &LineEdit) -> bool {
     edit.line.as_ref().is_some_and(|line| line.contains("bind("))
 }
 
+/// What was written, the old files for `reload_hyprland`, and how it landed.
+type Written = (Vec<Draft>, Vec<File>, Landed);
+
 /// Makes all of `edits` in memory, asks Lua whether it can read what comes out,
 /// and then writes each file once. When any of it cannot be done, no file is
-/// changed. Returns what was written, the old files for `reload_hyprland`, and
-/// how it landed.
-fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Vec<File>, Landed), String> {
+/// changed.
+fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Written, String> {
+    for _ in 0..SAVE_TRIES {
+        if let Some(written) = try_write(edits, sys)? {
+            return Ok(written);
+        }
+    }
+    Err("another program keeps saving your Hyprland files, so nothing was changed. Try again in a moment".into())
+}
+
+/// As `write_lines`, but gives `None` when another program saved a file since it
+/// was read. No file has the change in it then.
+fn try_write(edits: &[LineEdit], sys: &dyn System) -> Result<Option<Written>, String> {
     let mut files: Vec<Draft> = Vec::new();
     let mut undo = Vec::new();
     for edit in edits {
@@ -343,11 +366,23 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Vec<
         note = note.or(lua::accepts(path, new, sys)?);
     }
     let mut open = Vec::new();
-    for (n, Draft { path, new, .. }) in files.iter().enumerate() {
-        let old = files::replace(path, new).map_err(|e| format!("could not write {}: {e}{}", path.display(), put_back(&files[..n], sys).0))?;
-        open.push(old);
+    for (n, Draft { path, old, new, .. }) in files.iter().enumerate() {
+        let why = match files::replace(path, Some(old), new) {
+            Ok(Some(file)) => {
+                open.push(file);
+                continue;
+            }
+            Ok(None) => None,
+            Err(e) => Some(e.to_string()),
+        };
+        let stuck = put_back(&files[..n], sys).0;
+        if why.is_none() && stuck.is_empty() {
+            return Ok(None);
+        }
+        let why = why.unwrap_or("another program saved it".into());
+        return Err(format!("could not write {}: {why}{stuck}", path.display()));
     }
-    Ok((files, open, Landed { undo, note }))
+    Ok(Some((files, open, Landed { undo, note })))
 }
 
 /// Writes lines into the user's Hyprland files, then asks Hyprland whether it
@@ -434,7 +469,7 @@ fn set_json(path: &Path, keys: &[String], value: Option<&serde_json::Value>) -> 
     };
     let mut out = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
     out.push('\n');
-    files::replace(path, &out).map_err(|e| format!("could not write {name}: {e}"))?;
+    files::replace(path, None, &out).map_err(|e| format!("could not write {name}: {e}"))?;
     Ok(old)
 }
 
@@ -1546,12 +1581,13 @@ mod tests {
     }
 
     /// Answers like the machine underneath, except that another program adds a
-    /// line to a file just before Hyprland reads its config the first time.
-    struct SavesMeanwhile<'a>(&'a dyn System, PathBuf, std::cell::Cell<bool>);
+    /// line to a file just before a call that has this word in it, so many times.
+    struct SavesMeanwhile<'a>(&'a dyn System, PathBuf, &'a str, std::cell::Cell<usize>);
 
     impl System for SavesMeanwhile<'_> {
         fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
-            if args.iter().any(|arg| arg.contains("reload")) && !self.2.replace(true) {
+            if self.3.get() > 0 && format!("{program} {}", args.join(" ")).contains(self.2) {
+                self.3.set(self.3.get() - 1);
                 std::fs::write(&self.1, read(self.1.clone()) + "-- saved meanwhile\n").unwrap();
             }
             self.0.run(program, args)
@@ -1566,7 +1602,7 @@ mod tests {
         let own = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\n";
         // The config has an older error, so the change goes in, out and in again.
         std::fs::write(&look, format!("x = 9 \n{own}")).unwrap();
-        let sys = SavesMeanwhile(&hyprland, look.clone(), Default::default());
+        let sys = SavesMeanwhile(&hyprland, look.clone(), "reload", 1.into());
         apply(&plan_45("m1", &[set("general.border_size", "3")], &fake, &paths), &sys, &paths).unwrap();
         let text = read(look.clone());
         assert_eq!(text, format!("x = 9 \n{}-- saved meanwhile\n", own.replace("= 1", "= 3")));
@@ -1574,7 +1610,7 @@ mod tests {
 
         // Hyprland refuses one of two, and both come out.
         std::fs::write(&look, own).unwrap();
-        let sys = SavesMeanwhile(&hyprland, look.clone(), Default::default());
+        let sys = SavesMeanwhile(&hyprland, look.clone(), "reload", 1.into());
         let two = [set("general.border_size", "3"), set("decoration.rounding", "9")];
         let why = apply(&plan_45("m2", &two, &fake, &paths), &sys, &paths).err().unwrap();
         assert!(why.contains("taken back out") && !why.contains("could not be put back"), "{why}");
@@ -1596,6 +1632,31 @@ mod tests {
         let why = apply(&plan_45("m3", &two[1..], &fake, &paths), &sys, &paths).err().unwrap();
         assert!(why.contains("could not be put back: line 1 is not as Makase wrote it"), "{why}");
         assert!(read(look).contains("rounding = 9 + 0 "));
+    }
+
+    #[test]
+    fn a_file_saved_while_the_change_is_made_is_read_again() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let empty = || [&look, &input].map(|file| std::fs::write(file, "").unwrap());
+        // Lua is asked after a file is read and before it is written. The other
+        // file is written first, comes out and goes in again.
+        let two = [set("decoration.rounding", "8"), set("input.sensitivity", "0.5")];
+        let two = plan_45("w1", &two, &fake, &paths);
+        for (file, reloads) in [(&look, 1), (&input, 2)] {
+            empty();
+            let before = times(&fake, RELOAD);
+            apply(&two, &SavesMeanwhile(&fake, file.clone(), "luac", 1.into()), &paths).unwrap();
+            assert!(read(look.clone()).contains("rounding = 8") && read(input.clone()).contains("sensitivity = 0.5"));
+            assert_eq!(read(file.clone()).matches("-- saved meanwhile\n").count(), 1);
+            assert_eq!(times(&fake, RELOAD), before + reloads);
+        }
+        // One that never stops wins, and nothing is changed.
+        empty();
+        let sys = SavesMeanwhile(&fake, look.clone(), "luac", usize::MAX.into());
+        let why = apply(&two, &sys, &paths).err().unwrap();
+        assert!(why.contains("keeps saving"), "{why}");
+        assert!(read(look.clone()).replace("-- saved meanwhile\n", "").is_empty() && read(input).is_empty());
     }
 
     #[test]
