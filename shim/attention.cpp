@@ -128,39 +128,48 @@ void attend(Look *looks, int n, const char *keys, size_t key_step, const char *v
     } wide[KEPT];
     for (int64_t from = 0; from < kept; from += KEPT) {
         const int cells = (int) std::min<int64_t>(KEPT, kept - from);
-        bool ready[KEPT] = {};
+        // The cells each may see, and what is added to their scores.
+        int cell[NEW][KEPT], open[NEW] = {}, seen = 0;
+        float mask[NEW][KEPT];
+        for (int i = 0; i < n; ++i) {
+            for (int c = 0; c < cells; ++c) {
+                const float add = looks[i].mask == nullptr ? 0.0f : GGML_CPU_FP16_TO_FP32(looks[i].mask[from + c]);
+                mask[i][open[i]] = add;
+                cell[i][open[i]] = c;
+                open[i] += add != -INFINITY;
+            }
+            seen += open[i];
+        }
+        if (seen == 0) {
+            continue;
+        }
+        for (int c = 0; c < cells; ++c) {
+            widen(keys + (from + c) * key_step, wide[c].key);
+            widen(values + (from + c) * value_step, wide[c].value);
+        }
         for (int i = 0; i < n; ++i) {
             Look &look = looks[i];
-            // The cells it may see, and by how much a new highest score shrinks
-            // what was there before.
-            int cell[KEPT], open = 0;
-            float shrink[KEPT], below[KEPT], weight[KEPT];
+            // By how much a new highest score shrinks what was there before.
+            float score[KEPT], shrink[KEPT], below[KEPT], weight[KEPT];
             for (int c = 0; c < cells; ++c) {
-                const float mask = look.mask == nullptr ? 0.0f : GGML_CPU_FP16_TO_FP32(look.mask[from + c]);
-                if (mask == -INFINITY) {
-                    continue;
-                }
-                if (!ready[c]) {
-                    widen(keys + (from + c) * key_step, wide[c].key);
-                    widen(values + (from + c) * value_step, wide[c].value);
-                    ready[c] = true;
-                }
-                const float score = dot(look.query, wide[c].key) * scale + mask;
-                shrink[open] = 1.0f;
-                if (score > look.highest) {
-                    shrink[open] = expf(look.highest - score);
-                    look.highest = score;
-                }
-                below[open] = score - look.highest;
-                cell[open++] = c;
+                score[c] = dot(look.query, wide[c].key);
             }
-            exp_all(below, weight, open);
+            for (int c = 0; c < open[i]; ++c) {
+                const float s = score[cell[i][c]] * scale + mask[i][c];
+                shrink[c] = 1.0f;
+                if (s > look.highest) {
+                    shrink[c] = expf(look.highest - s);
+                    look.highest = s;
+                }
+                below[c] = s - look.highest;
+            }
+            exp_all(below, weight, open[i]);
             Floats sum[PARTS];
 #pragma GCC unroll 16
             for (int p = 0; p < PARTS; ++p) {
                 sum[p] = load(look.values + LANES * p);
             }
-            for (int c = 0; c < open; ++c) {
+            for (int c = 0; c < open[i]; ++c) {
                 if (shrink[c] != 1.0f) {
                     const Floats by = all(shrink[c]);
 #pragma GCC unroll 16
@@ -171,7 +180,7 @@ void attend(Look *looks, int n, const char *keys, size_t key_step, const char *v
                 const Floats by = all(weight[c]);
 #pragma GCC unroll 16
                 for (int p = 0; p < PARTS; ++p) {
-                    sum[p] = plus(sum[p], load(wide[cell[c]].value + LANES * p), by);
+                    sum[p] = plus(sum[p], load(wide[cell[i][c]].value + LANES * p), by);
                 }
                 // In one step too, as the compiler does it in ggml.
                 look.weights = fmaf(look.weights, shrink[c], weight[c]);

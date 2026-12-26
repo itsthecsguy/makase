@@ -42,7 +42,7 @@ namespace {
 
 // Whole numbers, one for each of the floats.
 typedef int32_t Ints __attribute__((vector_size(sizeof(Floats))));
-typedef uint8_t Bytes __attribute__((vector_size(16)));
+typedef int16_t Shorts __attribute__((vector_size(sizeof(Floats) / 2)));
 typedef float Four __attribute__((vector_size(16)));
 
 // Rows are done four at a time and columns two at a time, more do not fit in
@@ -58,9 +58,9 @@ struct alignas(32) Weights {
 };
 
 // One block of a column, and minus 8 times the sums of its numbers.
-struct alignas(32) Input {
+struct alignas(64) Input {
     int8_t of[32];
-    Ints less;
+    Shorts less;
     float scale;
 };
 
@@ -95,13 +95,15 @@ struct Avx512Vnni {
 // ggml adds up the blocks in this many turns, each with its own sums.
 constexpr int TURNS = 1;
 
-inline Bytes in_order(Bytes v) {
-    return v;
+// The lower halves of 16 bytes and then the upper ones.
+inline void unpack(const uint8_t *from, uint8_t *to) {
+    const __m256i twice = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *) from));
+    const __m256i by = _mm256_set_epi32(4, 4, 4, 4, 0, 0, 0, 0);
+    _mm256_store_si256((__m256i *) to, _mm256_and_si256(_mm256_srlv_epi32(twice, by), _mm256_set1_epi8(15)));
 }
 
-// In one piece, because reading back two at once has to wait for both.
-inline void store(void *to, Bytes first, Bytes second) {
-    _mm256_store_si256((__m256i *) to, _mm256_set_m128i((__m128i) second, (__m128i) first));
+inline void copy(const int8_t *from, int8_t *to) {
+    memcpy(to, from, 32);
 }
 
 // Adds the products of row I.
@@ -136,14 +138,21 @@ constexpr int TURNS = 2;
 
 // ggml's code for ARMv8.0 adds bytes 0, 1, 8 and 9 in the first of four sums,
 // 2, 3, 10 and 11 in the second and so on. The instruction adds four in a row.
-inline Bytes in_order(Bytes v) {
-    const uint16x8_t w = vreinterpretq_u16_u8((uint8x16_t) v);
-    return (Bytes) vreinterpretq_u8_u16(vzip1q_u16(w, vextq_u16(w, w, 4)));
+inline int8x16_t in_order(int8x16_t v) {
+    const int16x8_t w = vreinterpretq_s16_s8(v);
+    return vreinterpretq_s8_s16(vzip1q_s16(w, vextq_s16(w, w, 4)));
 }
 
-inline void store(void *to, Bytes first, Bytes second) {
-    vst1q_u8((uint8_t *) to, (uint8x16_t) first);
-    vst1q_u8((uint8_t *) to + 16, (uint8x16_t) second);
+inline void copy(const int8_t *from, int8_t *to) {
+    vst1q_s8(to, in_order(vld1q_s8(from)));
+    vst1q_s8(to + 16, in_order(vld1q_s8(from + 16)));
+}
+
+// The lower halves of 16 bytes and then the upper ones.
+inline void unpack(const uint8_t *from, uint8_t *to) {
+    const uint8x16_t pairs = vreinterpretq_u8_s8(in_order(vld1q_s8((const int8_t *) from)));
+    vst1q_u8(to, vandq_u8(pairs, vdupq_n_u8(15)));
+    vst1q_u8(to + 16, vshrq_n_u8(pairs, 4));
 }
 
 // A product and then a sum, not both in one step.
@@ -158,27 +167,17 @@ bool has_dotprod() {
 
 #endif
 
-inline Bytes bytes(const void *from) {
-    Bytes v;
-    memcpy(&v, from, sizeof(v));
-    return v;
-}
-
-inline void unpack(const block_q4_0 *A, int64_t lda, Weights &to) {
-    for (int i = 0; i < ROWS; ++i) {
-        const Bytes pairs = in_order(bytes(A[i * lda].qs));
-        store(to.of[i], pairs & 15, pairs >> 4);
-    }
-    to.scale = Four{GGML_CPU_FP16_TO_FP32(A[0].d), GGML_CPU_FP16_TO_FP32(A[lda].d), GGML_CPU_FP16_TO_FP32(A[2 * lda].d), GGML_CPU_FP16_TO_FP32(A[3 * lda].d)};
+inline float number(ggml_fp16_t half) {
+    return GGML_CPU_FP16_TO_FP32(half);
 }
 
 template <class Kernel>
 void read(const block_q8_0 &from, Input &to) {
     alignas(32) uint8_t eight[32];
     memset(eight, 8, sizeof(eight));
-    store(to.of, in_order(bytes(from.qs)), in_order(bytes(from.qs + 16)));
-    to.less = -Kernel::add(Ints{}, eight, to.of);
-    to.scale = GGML_CPU_FP16_TO_FP32(from.d);
+    copy(from.qs, to.of);
+    to.less = __builtin_convertvector(-Kernel::add(Ints{}, eight, to.of), Shorts);
+    to.scale = number(from.d);
 }
 
 // Four rows times N columns. The first columns that meet the rows unpack them.
@@ -195,16 +194,21 @@ void tile(int64_t k, const block_q4_0 *A, int64_t lda, Weights *weights, const I
                 const char *next = (const char *) (A + ROWS * (2 * lda + l + t));
                 __builtin_prefetch(next);
                 __builtin_prefetch(next + 64);
-                unpack(A + l + t, lda, a);
+                const block_q4_0 *from = A + l + t;
+                for (int i = 0; i < ROWS; ++i) {
+                    unpack(from[i * lda].qs, a.of[i]);
+                }
+                a.scale = Four{number(from[0].d), number(from[lda].d), number(from[2 * lda].d), number(from[3 * lda].d)};
             }
 #pragma GCC unroll 2
             for (int j = 0; j < N; ++j) {
                 const Input &b = B[k * j + l + t];
                 const Four scales = a.scale * b.scale;
-                add<0>(sum[t][j][0], Kernel::add(b.less, a.of[0], b.of), scales);
-                add<1>(sum[t][j][1], Kernel::add(b.less, a.of[1], b.of), scales);
-                add<2>(sum[t][j][2], Kernel::add(b.less, a.of[2], b.of), scales);
-                add<3>(sum[t][j][3], Kernel::add(b.less, a.of[3], b.of), scales);
+                const Ints less = __builtin_convertvector(b.less, Ints);
+                add<0>(sum[t][j][0], Kernel::add(less, a.of[0], b.of), scales);
+                add<1>(sum[t][j][1], Kernel::add(less, a.of[1], b.of), scales);
+                add<2>(sum[t][j][2], Kernel::add(less, a.of[2], b.of), scales);
+                add<3>(sum[t][j][3], Kernel::add(less, a.of[3], b.of), scales);
             }
         }
     }
