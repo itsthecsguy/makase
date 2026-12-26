@@ -1,3 +1,5 @@
 module Quickshell
 Stub 1.0 Stub.qml
 Region 1.0 Region.qml
+PanelWindow 1.0 PanelWindow.qml
+ExclusionMode 1.0 ExclusionMode.qml

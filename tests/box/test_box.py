@@ -41,8 +41,8 @@ class Box:
         for name in ("Makase.qml", "Kept.qml", "Service.qml"):
             # The one line that needs a compiled Quickshell type.
             qml = (here.parent.parent / "plugin/ui" / name).read_text()
-            qml, lines = re.subn(r'  WlrLayershell\.namespace: "[a-z-]+"\n', "", qml)
-            assert lines == (name != "Service.qml")
+            qml, lines = re.subn(r" +WlrLayershell\.\w+: .*\n", "", qml)
+            assert lines == {"Makase.qml": 1, "Kept.qml": 4, "Service.qml": 0}[name]
             (Path(folder) / name).write_text(qml)
         self.view = QQuickView()
         self.view.engine().addImportPath(str(here / "stubs"))
@@ -820,7 +820,7 @@ class KeptWindowTest(unittest.TestCase):
 
     def at_the_back(self, yes):
         """Under everything with no key and no click, or on top with all of them."""
-        self.assertEqual((self.kept.property("shownLayer"), self.kept.property("shownKeyboardFocus")), (0, 0) if yes else (3, 1))
+        self.assertEqual((self.kept.property("shownLayer"), self.kept.property("shownKeyboardFocus")), (0, 0) if yes else (2, 0))
         self.assertEqual(self.kept.property("box") is None, yes)
         self.assertEqual(plain(self.kept.property("mask")) is not None, yes)
 

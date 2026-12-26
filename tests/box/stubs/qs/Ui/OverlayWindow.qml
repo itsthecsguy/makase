@@ -11,6 +11,8 @@ Item {
   property bool strictReady: shown
   property bool contentRevealed: shown
   property int remaps: 0
+  property bool remapping: false
+  property real devicePixelRatio: 1
   readonly property Item contentItem: root
   function remap() { remaps += 1 }
   width: 800
