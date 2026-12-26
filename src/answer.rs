@@ -100,8 +100,9 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
         let ails = first[0] == "no" || first.iter().any(|word| ["is", "are", "isn't", "too", "keeps"].contains(&word.as_str()));
         ails && (first[0] == "no" || last.iter().any(|word| ["it", "them", "restart"].contains(&word.as_str())))
     };
-    // The reply to the whole would be thrown away here, so the parts are read
-    // first. The rest of this function takes over when one is not clear.
+    // The reply to the whole would most likely be thrown away here, so the
+    // parts are read first. The rest of this function takes over when one is
+    // not clear.
     if !complains && request.outgrows_a_reply(&parts) {
         let mut all: Vec<Action> = Vec::new();
         let mut timing = Timing::default();
