@@ -12,6 +12,8 @@
 
 use crate::grammar::Lists;
 use crate::system::Paths;
+#[cfg(feature = "llama")]
+use crate::turn::{Found, Turn};
 use std::path::PathBuf;
 
 /// The smallest context made. It holds the usual prefix of about 160 tokens,
@@ -221,6 +223,7 @@ mod ffi {
         pub fn mk_is_stale(model: *mut Raw) -> i32;
         pub fn mk_one_token(model: *mut Raw, text: *const c_char) -> i32;
         pub fn mk_meta_u32(model: *mut Raw, key: *const c_char, fallback: i32) -> i32;
+        pub fn mk_is_saved(model: *mut Raw, prefix: *const c_char, state_path: *const c_char) -> i32;
         pub fn mk_fits(model: *mut Raw, prefix: *const c_char) -> i32;
         #[cfg(test)]
         pub fn mk_step_limit(model: *mut Raw, count: i32, pos: i32) -> i64;
@@ -257,6 +260,8 @@ pub struct Model {
     /// long list takes a dozen passes over it, and in a session it stays the
     /// same from one key press to the next.
     shown: std::cell::RefCell<Option<(Lists, String)>>,
+    /// The prefix this process has read.
+    read: std::cell::RefCell<String>,
 }
 
 #[cfg(feature = "llama")]
@@ -292,6 +297,7 @@ impl Model {
             wire,
             prompt,
             shown,
+            read: Default::default(),
         })
     }
 
@@ -320,11 +326,13 @@ impl Model {
             _ if self.wire == 2 => Some(crate::draft::likely(request, lists)),
             _ => Some(String::new()),
         };
+        let _turn = self.turn(lists);
         self.generate(lists, grammar, request, drafts.as_deref(), if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
     }
 
     /// Does `work`, in which every reply ends with `STOPPED` once `newer` says
-    /// yes. The fixed part of the prompt is always read to its end.
+    /// yes. The fixed part of the prompt is read to its end for a request, and
+    /// not when it is all there is to read.
     pub fn unless<T>(&self, mut newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
         extern "C" fn ask(newer: *mut std::ffi::c_void) -> bool {
             // SAFETY: the shim has this pointer only while `work` runs, and
@@ -341,7 +349,44 @@ impl Model {
     /// real request does not pay for it. Running the model once also pulls
     /// the whole model file into memory.
     pub fn prime(&self, lists: &Lists) -> Result<Timing, String> {
+        let _turn = self.turn(lists);
         self.generate(lists, "", "", None, 0).map(|(_, timing)| timing)
+    }
+
+    /// The same for the background service. It leaves the work to whoever is at
+    /// it, and to a request that comes in before it is done. Returns `false`
+    /// once that one is through or gone, and it may have left some of the work.
+    pub fn read_ahead(paths: &Paths, lists: &Lists) -> Result<bool, String> {
+        let turn = match Turn::ahead(&paths.state_dir) {
+            Found::Free(Some(turn)) => turn,
+            Found::Free(None) => return Model::open(Some(paths))?.generate(lists, "", "", None, 0).map(|_| true),
+            Found::Waited => return Ok(false),
+        };
+        let model = Model::open(Some(paths))?;
+        let read = model.unless(&mut || turn.is_wanted(), || model.generate(lists, "", "", None, 0));
+        // Its threads have to be gone before the request looks at how much is
+        // running, or it would take fewer for the whole of what is left.
+        drop(model);
+        match read {
+            Err(message) if message == STOPPED => turn.give_way().map(|()| false).map_err(|e| e.to_string()),
+            read => read.map(|_| true),
+        }
+    }
+
+    /// Waits until no other process reads the names, unless they are read
+    /// already. What that process saved is then there for this one.
+    fn turn(&self, lists: &Lists) -> Option<Turn> {
+        let state = self.state.as_deref()?;
+        let prefix = self.prefix(lists);
+        if *self.read.borrow() == prefix {
+            return None;
+        }
+        let (text, path) = (cstring(&prefix).ok()?, cstring(&state.to_string_lossy()).ok()?);
+        self.read.replace(prefix);
+        if unsafe { ffi::mk_is_saved(self.raw, text.as_ptr(), path.as_ptr()) } == 1 {
+            return None;
+        }
+        Turn::wait(state.parent()?)
     }
 
     /// The fixed part of the prompt, with no more names than there is room for.
@@ -436,6 +481,10 @@ impl Model {
 
     pub fn prime(&self, _lists: &Lists) -> Result<Timing, String> {
         Err("this build of makase has no model in it".into())
+    }
+
+    pub fn read_ahead(_paths: &Paths, _lists: &Lists) -> Result<bool, String> {
+        Ok(true)
     }
 
     pub fn wire_version(&self) -> u32 {
@@ -699,6 +748,74 @@ mod tests {
             assert!(tokens > 2048, "{tokens}");
             assert!(after == whole, "the state differs");
             assert_eq!(read(&paths, &lists).0, tokens);
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_request_takes_over_from_the_service() {
+            let paths = temp_paths();
+            let lists = fonts(200);
+            let started = std::time::Instant::now();
+            let whole = read_whole(&lists);
+            let half = started.elapsed() / 2;
+            let dir = paths.state_dir.clone();
+            std::fs::create_dir_all(&dir).unwrap();
+            let (kept, tokens, after) = std::thread::scope(|scope| {
+                let service = scope.spawn(|| Model::read_ahead(&paths, &lists).unwrap());
+                std::thread::sleep(half);
+                let request = read(&paths, &lists);
+                assert!(!service.join().unwrap(), "the service was not stopped");
+                request
+            });
+            println!("the service had read {kept} of {tokens} tokens");
+            assert!(kept > 0 && kept < tokens && kept % 256 == 0, "{kept} of {tokens}");
+            assert!(after == whole.2, "the state differs");
+            assert!(matches!(Turn::ahead(&dir), Found::Free(Some(_))), "nobody holds the lock");
+
+            // With nobody waiting the service reads all of it.
+            std::fs::remove_file(file(&paths)).unwrap();
+            assert!(Model::read_ahead(&paths, &lists).unwrap());
+            assert_eq!(read(&paths, &lists), (tokens, tokens, whole.2));
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn the_service_reads_what_a_closed_box_left() {
+            let paths = temp_paths();
+            let lists = fonts(200);
+            let started = std::time::Instant::now();
+            let whole = read_whole(&lists);
+            let half = started.elapsed() / 2;
+            std::fs::create_dir_all(&paths.state_dir).unwrap();
+            let turn = Turn::wait(&paths.state_dir).unwrap();
+            std::thread::scope(|scope| {
+                let service = scope.spawn(|| Model::read_ahead(&paths, &lists).unwrap());
+                let request = Model::open(Some(&paths)).unwrap();
+                let started = std::time::Instant::now();
+                let read = request.unless(&mut || started.elapsed() > half, || request.generate(&lists, "", "", None, 0));
+                assert_eq!(read.unwrap_err(), STOPPED);
+                assert!(!service.is_finished(), "the service did not wait");
+                drop(turn);
+                assert!(!service.join().unwrap(), "the service did not say that there may be more");
+            });
+            assert!(!primed_lately(&paths, Duration::from_secs(3600)), "a part is left to read");
+            assert!(Model::read_ahead(&paths, &lists).unwrap());
+            assert!(read(&paths, &lists) == (whole.1, whole.1, whole.2), "the state differs");
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn the_service_reads_on_a_disk_without_locks() {
+            let paths = temp_paths();
+            let lists = fonts(60);
+            // Stands in for one. No lock file can be made here.
+            std::fs::create_dir_all(paths.state_dir.join("reading.lock")).unwrap();
+            assert!(Model::read_ahead(&paths, &lists).unwrap());
+            assert!(primed_lately(&paths, Duration::from_secs(3600)));
+            assert!(read(&paths, &lists).2 == read_whole(&lists).2, "the state differs");
             std::fs::remove_dir_all(&paths.state_dir).unwrap();
         }
 

@@ -236,6 +236,18 @@ Three things used to make the first request after login slower than the rest: th
 
 Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box starts `makase session` as it opens. The session brings the lists up to date if their mark has changed, loads the model and reads the prompt state. The request is typed in the meantime. The boxes of 0.3.1 and 0.3.2 ran `makase warm` for this, and the command is still there for them.
 
+### One reader at a time
+
+The fixed part of the prompt holds the names of all themes and fonts. With 150 fonts and 60 themes the model reads them for 3 to 8 seconds, depending on the processor. The login service does that ahead of time, and a box opened meanwhile needs the same. Two processes that read the names at once took up to four times as long as one. So `src/turn.rs` lets one read at a time:
+
+- Whoever reads holds the lock on `reading.lock` in the state directory. The kernel drops the lock when the process ends, however it ends.
+- A request does not wait for the service to finish. The service may have started on one thread, because the machine was busy. The request takes a shared lock on `wanted.lock`. The service looks at that lock while the model runs, stops within a step, saves the batches of 256 tokens it has done and lets go. The request loads those and reads the rest. When it is through, or when the box was closed before that, the service looks whether anything is left and reads it.
+- A service that finds a request reading waits for it without using the CPU, and then looks in the same way.
+- A second request waits for the first one and then finds everything read. After 10 seconds it gives up and reads by itself. The first one may be a `makase ask` that was suspended in a terminal.
+- On a disk without file locks each one reads by itself, as in 0.5.1.
+
+The state that comes out is the same to the last byte, whoever read which part of it.
+
 The model can say these things.
 
 ```
@@ -511,6 +523,8 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 
 The model's threads wait for each other by spinning. On a machine where every CPU has work, a waiting thread takes the CPU from the one it waits for. On 14 CPUs with a load of 29, a request at 8 threads took 17 to 29 seconds and one at a single thread took 0.1 s. So `src/threads.rs` counts the threads that want a CPU before each request and takes no more than are left. If a step still takes far too long, the shim stops it, does it again on one thread and stays there for the rest of the reply. Four requests that start in the same instant need that, because each of them finds the machine idle.
 
+A slow machine goes over that limit too, with nothing else running. Through 0.5.1 the shim took it for a crowded one, threw the step away and went on with one thread, which made the slowest machines about twice as slow as they are. So a step over its limit is stopped only if other programs took CPU time from it. A thread that waits spins, so on a quiet machine every thread of a step uses a whole CPU from start to end. If at least 0.4 of a CPU is missing, something else had it. If not, the step goes on, and the shim looks again every 0.1 s.
+
 Measured on a Linux machine with the x86-64 builds, both held to four CPUs with `taskset`, beside programs that never pause. The times are the median and the worst of 24 requests. 0.4.2 ran on 4 threads and got one try at four requests. This was before [guessing ahead](#guessing-ahead), and has not been measured again since.
 
 | Busy programs | 0.4.3 median | 0.4.3 worst | 0.4.2 |
@@ -603,6 +617,7 @@ src/clock.rs     a time of day in a reminder as minutes from now
 src/talk.rs      the questions and reasons a reply may hold
 src/model.rs     loads the model and caches the evaluated prompt
 src/threads.rs   how many threads a request gets
+src/turn.rs      one process at a time reads the names into the model
 src/session.rs   `makase session`: the process the text box keeps while it is open
 src/fast.rs      requests that name a theme or font and need no model
 shim/            the only C++: a small wrapper over llama.cpp
