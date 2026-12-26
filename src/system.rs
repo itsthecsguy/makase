@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone, Default)]
@@ -18,6 +18,11 @@ pub struct Output {
 pub trait System {
     /// Runs `program` with `args` as an argument vector. No shell is involved.
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output>;
+
+    /// Whether this computer has a Bluetooth adapter, or may have one.
+    fn has_bluetooth(&self) -> bool {
+        true
+    }
 }
 
 pub struct RealSystem;
@@ -47,6 +52,27 @@ impl System for RealSystem {
             stderr: text(&whole(&warned)?),
         })
     }
+
+    fn has_bluetooth(&self) -> bool {
+        bluetooth_in(Path::new("/sys/class"))
+    }
+}
+
+/// Whether the kernel lists a Bluetooth adapter, or a switch for one. Some
+/// laptops take the adapter away while its switch is off, so a switch counts
+/// too. Only a clear no is a no, and what cannot be read counts as a yes.
+fn bluetooth_in(class: &Path) -> bool {
+    let listed = |name: &str| match std::fs::read_dir(class.join(name)) {
+        Ok(entries) => entries.collect::<io::Result<Vec<_>>>(),
+        // The kernel makes each folder when it loads the part it is for.
+        Err(e) if e.kind() == io::ErrorKind::NotFound && class.is_dir() => Ok(Vec::new()),
+        Err(e) => Err(e),
+    };
+    let (Ok(adapters), Ok(switches)) = (listed("bluetooth"), listed("rfkill")) else {
+        return true;
+    };
+    let other = |kind: String| kind.trim() != "bluetooth";
+    !adapters.is_empty() || switches.iter().any(|switch| !std::fs::read_to_string(switch.path().join("type")).is_ok_and(other))
 }
 
 /// A file with no name, for the user alone. It is gone once nobody has it open.
@@ -154,7 +180,7 @@ impl Paths {
 
 /// Makes `dir` if it is missing and closes it to everyone but the user. The
 /// state directory holds the undo history and the plan waiting for Enter.
-pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
+pub fn private_dir(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     // While others could write here, a saved state of the model may be
     // theirs. It is made again in a moment, so it is not worth the doubt.
@@ -170,7 +196,7 @@ pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
 
 /// Opens `path` for writing, readable by the user alone. A file that is
 /// already there, from a release that did not do this, is closed up too.
-pub fn open_private(path: &std::path::Path, append: bool) -> io::Result<std::fs::File> {
+pub fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -189,7 +215,7 @@ pub fn words(list: &[&str]) -> Vec<String> {
 #[cfg(test)]
 pub mod fake {
     use super::*;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::sync::atomic::{AtomicU32, Ordering};
 
     /// Records every call and answers from a table keyed by the full command line.
@@ -199,6 +225,7 @@ pub mod fake {
         replies: RefCell<Vec<(String, Output)>>,
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
+        pub no_bluetooth: Cell<bool>,
     }
 
     impl FakeSystem {
@@ -255,6 +282,10 @@ pub mod fake {
                 .find(|(l, _)| *l == line)
                 .map(|(_, o)| o.clone())
                 .unwrap_or(Output { ok: true, ..Default::default() }))
+        }
+
+        fn has_bluetooth(&self) -> bool {
+            !self.no_bluetooth.get()
         }
     }
 
@@ -316,6 +347,38 @@ mod tests {
         }
         assert!(alive());
         let _ = std::fs::remove_file(&mark);
+    }
+
+    #[test]
+    fn only_a_computer_that_lists_no_bluetooth_has_none() {
+        let class = fake::temp_paths().home.join("class");
+        let (adapters, switches) = (class.join("bluetooth"), class.join("rfkill"));
+        // Without the folder around them nothing is known.
+        assert!(bluetooth_in(&class));
+        std::fs::create_dir_all(&class).unwrap();
+        assert!(!bluetooth_in(&class));
+        std::fs::create_dir_all(&adapters).unwrap();
+        std::fs::create_dir_all(switches.join("rfkill0")).unwrap();
+        // A switch that does not say what it is for.
+        assert!(bluetooth_in(&class));
+        std::fs::write(switches.join("rfkill0/type"), "wlan\n").unwrap();
+        assert!(!bluetooth_in(&class));
+        // The switch of a laptop whose adapter is gone while it is off.
+        std::fs::create_dir_all(switches.join("rfkill1")).unwrap();
+        std::fs::write(switches.join("rfkill1/type"), "bluetooth\n").unwrap();
+        assert!(bluetooth_in(&class));
+        std::fs::remove_dir_all(switches.join("rfkill1")).unwrap();
+        assert!(!bluetooth_in(&class));
+        std::fs::create_dir_all(adapters.join("hci0")).unwrap();
+        assert!(bluetooth_in(&class));
+        // A file where the folder should be cannot be listed.
+        std::fs::remove_dir_all(&adapters).unwrap();
+        std::fs::write(&adapters, "").unwrap();
+        assert!(bluetooth_in(&class));
+        std::fs::remove_file(&adapters).unwrap();
+        std::fs::remove_dir_all(&switches).unwrap();
+        std::fs::write(&switches, "").unwrap();
+        assert!(bluetooth_in(&class));
     }
 
     #[test]

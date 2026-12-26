@@ -21,6 +21,12 @@ pub struct Applied {
 }
 
 fn omarchy(sys: &dyn System, argv: &[String]) -> Result<String, String> {
+    if argv == ["bluetooth", "power", "on"] && !sys.has_bluetooth() {
+        // Omarchy waits 9 seconds for an adapter that is not there. What it
+        // does first still counts for one that is plugged in later.
+        let _ = sys.run("rfkill", &words(&["unblock", "bluetooth"]));
+        return Err("found no Bluetooth adapter".into());
+    }
     let out = sys.run("omarchy", argv).map_err(|e| format!("could not run omarchy: {e}"))?;
     if out.ok {
         Ok(out.stdout)
@@ -775,6 +781,21 @@ mod tests {
         sys.reply("hyprctl getoption general:gaps_in -j", "{\"option\":\"general:gaps_in\",\"css\":\"0 0 0 0\",\"set\":true}");
         let plan = plan_45("b2", &[set("general.gaps_in", "5")], &sys, &paths);
         assert!(apply(&plan, &sys, &paths).unwrap().note.unwrap().contains("turn on the gaps"));
+    }
+
+    #[test]
+    fn bluetooth_without_an_adapter_is_not_waited_for() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.no_bluetooth.set(true);
+        let why = apply(&plan_45("b1", &[cmd("bluetooth power on")], &sys, &paths), &sys, &paths).err().unwrap();
+        assert_eq!(why, "found no Bluetooth adapter");
+        assert!(sys.ran("rfkill unblock bluetooth") && !sys.ran("omarchy bluetooth power on"));
+        // Off takes no time, and it holds for an adapter that comes later.
+        apply(&plan_45("b2", &[cmd("bluetooth power off")], &sys, &paths), &sys, &paths).unwrap();
+        assert!(sys.ran("omarchy bluetooth power off"));
+        sys.no_bluetooth.set(false);
+        apply(&plan_45("b3", &[cmd("bluetooth power on")], &sys, &paths), &sys, &paths).unwrap();
+        assert!(sys.ran("omarchy bluetooth power on"));
     }
 
     #[test]

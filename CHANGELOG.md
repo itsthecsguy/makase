@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On a computer without a Bluetooth adapter, "is bluetooth on" took 2 seconds and turning it on took 9 seconds to fail. Both are answered at once now.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.
