@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <sys/time.h>
 #include <unistd.h>
@@ -21,6 +22,10 @@
 #include <vector>
 
 extern "C" {
+
+// From src/threads.rs: whether other programs took CPU time from a step that
+// has run for `wall` microseconds and used `cpu` of them on all its threads.
+bool makase_is_crowded(int64_t wall, int64_t cpu, int32_t threads);
 
 struct mk_model {
     llama_model *model;
@@ -31,6 +36,12 @@ struct mk_model {
     bool may_drop;
     // When the step that is running has taken too long, or 0 for never.
     int64_t deadline;
+    // When that step was last looked at, or began, and how much CPU time the
+    // process had used by then.
+    int64_t step_wall;
+    int64_t step_cpu;
+    // Whether the step was found to be late on a crowded machine.
+    bool late;
     // Tells whether the request that runs is out of date, or null while there
     // is no telling. Then when it was last asked, and whether it said yes.
     bool (*newer)(void *);
@@ -120,8 +131,31 @@ static bool is_stale(mk_model *m) {
     return m->stale;
 }
 
-static bool is_late(const mk_model *m) {
-    return m->deadline != 0 && llama_time_us() > m->deadline;
+static int64_t cpu_time_us() {
+    timespec t;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
+    return (int64_t) t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+// How long a slow step goes on before it is looked at again.
+static const int64_t NEXT_LOOK = 100000;
+
+// Past its limit a step is on a crowded machine or on a slow one. On a slow one
+// a single thread would only take longer, so there the step goes on.
+static bool is_late(mk_model *m) {
+    if (m->late || m->deadline == 0) {
+        return m->late;
+    }
+    const int64_t now = llama_time_us();
+    if (now <= m->deadline) {
+        return false;
+    }
+    const int64_t cpu = cpu_time_us();
+    m->late = makase_is_crowded(now - m->step_wall, cpu - m->step_cpu, m->n_threads);
+    m->step_wall = now;
+    m->step_cpu = cpu;
+    m->deadline = now + NEXT_LOOK;
+    return m->late;
 }
 
 // llama.cpp asks this after every operation of a step.
@@ -132,10 +166,10 @@ static bool give_up(void *data) {
 
 // Threads that wait for each other on a machine with no CPU to spare take
 // seconds for a step that takes a few milliseconds. One thread waits for
-// nobody. So a step on several threads gets a limit, and one that goes over
-// it is stopped and done again on one thread, which has none. A slow laptop
-// reads a token in 2 ms and writes one in 10, so the limit is outside what a
-// slow machine explains.
+// nobody. So a step on several threads gets a limit. One that goes over it
+// while other programs take CPU time from the threads is stopped and done again
+// on one thread, which has no limit. A slow machine goes over it too, and keeps
+// its threads.
 //
 // A token looks at every one before it, and far into a long list that is most
 // of the work. One thread of an M1 takes 1.3 us for each of them in a batch
@@ -149,10 +183,14 @@ static int64_t step_limit(const mk_model *m, int32_t count, llama_pos pos) {
 
 static int32_t run_step(mk_model *m, int32_t count, llama_pos pos) {
     const bool limited = m->may_drop && m->n_threads > 1;
-    m->deadline = limited ? llama_time_us() + step_limit(m, count, pos) : 0;
+    m->late = false;
+    m->step_wall = llama_time_us();
+    m->step_cpu = cpu_time_us();
+    m->deadline = limited ? m->step_wall + step_limit(m, count, pos) : 0;
     int32_t status = llama_process(m->ctx, LLAMA_PROCESS_TYPE_DECODE, m->batch);
     const bool late = is_late(m);
     m->deadline = 0;
+    m->late = false;
     if (late) {
         m->n_threads = 1;
         llama_set_n_threads(m->ctx, 1, 1);
@@ -477,6 +515,7 @@ mk_model *mk_load(const char *path, int32_t n_ctx, int32_t kv_q8, char *err, siz
     m->n_threads = 1;
     m->may_drop = false;
     m->deadline = 0;
+    m->late = false;
     m->newer = nullptr;
     m->newer_data = nullptr;
     m->looked = 0;

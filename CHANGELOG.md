@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A slow computer keeps all its threads. Makase took it for a busy one and went on with a single thread.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

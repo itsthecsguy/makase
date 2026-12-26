@@ -511,6 +511,8 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 
 The model's threads wait for each other by spinning. On a machine where every CPU has work, a waiting thread takes the CPU from the one it waits for. On 14 CPUs with a load of 29, a request at 8 threads took 17 to 29 seconds and one at a single thread took 0.1 s. So `src/threads.rs` counts the threads that want a CPU before each request and takes no more than are left. If a step still takes far too long, the shim stops it, does it again on one thread and stays there for the rest of the reply. Four requests that start in the same instant need that, because each of them finds the machine idle.
 
+A slow machine goes over that limit too, with nothing else running. Through 0.5.1 the shim took it for a crowded one, threw the step away and went on with one thread, which made the slowest machines about twice as slow as they are. So a step over its limit is stopped only if other programs took CPU time from it. A thread that waits spins, so on a quiet machine every thread of a step uses a whole CPU from start to end. If at least 0.4 of a CPU is missing, something else had it. If not, the step goes on, and the shim looks again every 0.1 s.
+
 Measured on a Linux machine with the x86-64 builds, both held to four CPUs with `taskset`, beside programs that never pause. The times are the median and the worst of 24 requests. 0.4.2 ran on 4 threads and got one try at four requests. This was before [guessing ahead](#guessing-ahead), and has not been measured again since.
 
 | Busy programs | 0.4.3 median | 0.4.3 worst | 0.4.2 |
