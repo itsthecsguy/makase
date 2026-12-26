@@ -587,7 +587,7 @@ Item {
   // `ask` to the session, which plans and changes nothing.
   Timer {
     id: previewTimer
-    interval: 150
+    interval: 100
     onTriggered: {
       const text = input.text.trim()
       if (!root.opened || root.sessionFailed || !sessionProc.running) return
@@ -659,7 +659,11 @@ Item {
           // and an answer still on its way for it.
           onTextEdited: {
             if (root.phase === "busy" || root.phase === "setup") return
-            if (root.waitingSession) root.cancelWait()
+            if (root.waitingSession) {
+              root.cancelWait()
+              // The model stops there, so a key costs no more than was done.
+              if (sessionProc.running) sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
+            }
             root.forgetPreview()
             root.reset()
             // The one from before may have left while nothing was typed.

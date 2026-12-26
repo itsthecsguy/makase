@@ -81,7 +81,7 @@ makase session
 {"op":"quit"}
 ```
 
-One JSON object per line goes in and one event per line comes out. The events are the ones `ask` prints, with the request's `seq` added. The box counts its requests and drops any answer whose number is not the last one it sent, so an answer to text that has since been edited never reaches the screen. A request with a newer one already waiting behind it is not worked out at all and gets `{"event":"skipped"}`.
+One JSON object per line goes in and one event per line comes out. The events are the ones `ask` prints, with the request's `seq` added. The box counts its requests and drops any answer whose number is not the last one it sent, so an answer to text that has since been edited never reaches the screen. A request with a newer one already waiting behind it is not worked out at all, and one that is overtaken stops where it is. Both get `{"event":"skipped"}`.
 
 - A session only plans. It has no op that applies or undoes, and it refuses the typed undo phrasings. `makase apply` and `makase undo` stay processes of their own, started by Enter, because they must outlive the box.
 - A line may be 16 KB long. A longer one gets an error event and the session reads on from the next line.
@@ -93,7 +93,7 @@ The context holds 512 tokens where it held 4,096. A prompt of about 175 tokens a
 
 ### The plan while typing
 
-The box does not wait for Enter to ask. 150 ms after the last key it sends the text to the session as an ordinary request, and the plan appears under the text. The session only plans, so nothing on the desktop changes while you type.
+The box does not wait for Enter to ask. 100 ms after the last key it sends the text to the session as an ordinary request, and the plan appears under the text. The session only plans, so nothing on the desktop changes while you type.
 
 - Enter applies the plan on screen when three things hold: the plan is for the exact text in the box, it has been on screen for 400 ms, and it is not a change of the `confirm` tier, such as a keybinding or a shutdown. Otherwise that Enter leaves the plan on screen, and the next one applies it.
 - The 400 ms count for every plan, also one that Enter asked for and one that took the place of another because the desktop had changed.
@@ -102,7 +102,7 @@ The box does not wait for Enter to ask. 150 ms after the last key it sends the t
 - Any edit drops the plan on screen. A plan for other words than the box holds is never applied.
 - Enter while the answer is still on its way turns that request into the one Enter asked for. The box does not ask twice.
 - Text shorter than three characters and the undo phrasings are not sent ahead.
-- A request the typing has moved past is not stopped in the session. It runs to its end, 30 to 90 ms on the test laptop, and its answer is dropped by its number. Of the ones that came in meanwhile only the newest is worked out.
+- A key typed while a request runs stops it. The box sends `drop`, and the session looks for one, or for a newer request, after every operation of the model. The fixed part of the prompt is always read to its end, because the next request needs it. A command of Omarchy's that has started runs to its end too. Of the requests that came in meanwhile only the newest is worked out.
 - A session that left because nothing was typed for a minute is started again by the next key.
 - There is no preview without a session. When the box has fallen back to `makase ask`, Enter asks and a second Enter applies.
 
