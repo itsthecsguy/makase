@@ -22,6 +22,7 @@ const Q4_0: c_int = 2;
 
 extern "C" {
     fn mk_use_kernel(name: *const c_char) -> bool;
+    fn mk_check_kernel() -> bool;
     fn mk_kernel() -> *const c_char;
 
     fn ggml_cpu_init();
@@ -98,7 +99,7 @@ unsafe fn tensor(ctx: *mut c_void, kind: c_int, [a, b, c]: [usize; 3], from: &[f
 fn every_kernel_gives_the_bits_of_ggml() {
     unsafe { ggml_cpu_init() };
     let names: &[&CStr] = if cfg!(target_arch = "x86_64") {
-        &[c"avx512", c"avxvnni", c"avx2"]
+        &[c"avx512vnni", c"avxvnni", c"avx2"]
     } else {
         &[c"dotprod", c"neon"]
     };
@@ -107,8 +108,7 @@ fn every_kernel_gives_the_bits_of_ggml() {
     println!("compared with ggml: {here:?}, not checked because this processor cannot run them: {not_here:?}");
     let mut random = Random(0x9E37_79B9_7F4A_7C15);
 
-    // 12 rows are too few for the kernel that takes eight at a time, and
-    // 4,224 numbers in a row are more than any of them takes.
+    // 7 rows are too few for a kernel, and 4,224 numbers in a row too many.
     for (rows, width) in [(576, 576), (1536, 576), (576, 1536), (192, 576), (8, 64), (12, 64), (7, 64), (8, 4224)] {
         let weights = random.rows(rows, width, 0.3);
         for tokens in [1, 2, 3, 4, 5, 7, 16, 65] {
@@ -163,6 +163,7 @@ fn every_kernel_gives_the_bits_of_ggml() {
     // Both ways in were used, so llama.cpp still comes past our code.
     let (square, queries) = (random.rows(width, width, 1.0), random.rows(heads, width, 1.0));
     for name in here {
+        assert!(unsafe { mk_use_kernel(name.as_ptr()) && mk_check_kernel() }, "{name:?}: the check at the start fails");
         run(name, 1, 1, |ctx| unsafe {
             let q = ggml_mul_mat(ctx, tensor(ctx, Q4_0, [width, width, 1], &square), tensor(ctx, F32, [width, 1, heads], &queries));
             let [k, v] = [(); 2].map(|()| tensor(ctx, F16, [width, 1, heads], &queries));

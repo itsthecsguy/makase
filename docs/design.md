@@ -504,7 +504,7 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 | `MAKASE_THREADS` | CPU threads. Without it each request takes the number of physical cores, at most 8, and fewer when other programs are using the CPUs. See below |
 | `MAKASE_TIMING` | Print token counts, timings and the peak memory of the process to stderr |
 | `MAKASE_GUESS=off` | Read each request whole and write the reply one token at a time. See [Guessing ahead](#guessing-ahead) |
-| `MAKASE_KERNEL` | `off` leaves the sums to llama.cpp's own code, and `avx512`, `avxvnni`, `avx2`, `dotprod` or `neon` picks ours by name. A name this processor cannot run counts as `off`. See [The sums](#the-sums) |
+| `MAKASE_KERNEL` | `off` leaves the sums to llama.cpp's own code, and `avx512vnni`, `avxvnni`, `avx2`, `dotprod` or `neon` picks ours by name. A name this processor cannot run counts as `off`. See [The sums](#the-sums) |
 | `MAKASE_KV` | `f16` or `q8`: how the context stores past tokens. For measuring the two side by side |
 | `MAKASE_FAST=off` | Send every request to the model, including the ones that only name a theme or font |
 | `MAKASE_CPU=native` | At build time, compile llama.cpp for this CPU instead of plain AVX2 on x86-64 or plain ARMv8-A on aarch64, and leave our own code for the sums out |
@@ -576,13 +576,15 @@ These are from before [our own code for the sums](#the-sums). On aarch64 nothing
 
 ### The sums
 
-Most of the time of a request goes into two things. One is multiplying the model's 4-bit weights. The other is attention, in which each new token looks at all tokens before it, so it grows with the font and theme lists. llama.cpp picks its instructions when it is built, and a release is built for the oldest processor it must run on. So `shim/kernels.cpp` does the multiplying with what the running processor has: 512-bit or 256-bit VNNI or plain AVX2 on x86-64, and the dot product on ARM. `shim/attention.cpp` does the attention, with AVX2 or NEON.
+Most of the time of a request goes into two things. One is multiplying the model's 4-bit weights. The other is attention, in which each new token looks at all tokens before it, so it grows with the font and theme lists. llama.cpp picks its instructions when it is built, and a release is built for the oldest processor it must run on. So `shim/kernels.cpp` does the multiplying with what the running processor has: the VNNI instruction or plain AVX2 on x86-64, and the dot product on ARM. `shim/attention.cpp` does the attention, with AVX2 or NEON.
 
 Both add the numbers up in the order llama.cpp does, so the results are the same to the last bit. That keeps the replies, the test scores and the saved prompt state as they are. There is one exception, and it is in llama.cpp. Once a request has more than 256 tokens in memory, llama.cpp splits the attention of a single token between the threads, and rounds differently for each number of threads. So 0.5.1 could give one reply on one thread and another on three. Ours always gives the result of one thread. With stock lists few requests are that long, and no reply or sureness in the test sets changed. With 150 fonts and 60 themes every request is, and 3 of 217 replies differed from those of 0.5.1 on three threads. None differed from 0.5.1 on one thread.
 
 llama.cpp is not changed. The linker's `--wrap` puts our two functions in front of its own, and a shape they do not know goes on to llama.cpp. Do not add link time optimization over the C++ code. It can turn that off or stop the build, depending on how it is switched on. The checks below notice when our code is not in use.
 
-Three checks guard this:
+When Makase starts it does a few made-up sums with our code and with llama.cpp's. If one bit differs, llama.cpp does the work for as long as Makase runs, as with `MAKASE_KERNEL=off`. This takes about 0.1 ms.
+
+Three more checks guard this:
 
 - `tests/kernels.rs` compares every kernel the processor can run with llama.cpp, bit for bit, on made-up numbers. `tools/build-release.sh` runs it, so a new llama.cpp or compiler that rounds in another way fails the build. A changed form of one of the two functions does not compile. The build log names the kernels it compared and the ones this processor cannot run. The machines of GitHub differ, so after a change to a kernel run the build again until its name is among the compared ones.
 - `tools/guess-check.py` runs every request once more with `MAKASE_KERNEL=off`. It fails when a reply or its sureness differs, and when our code was not in use.
@@ -592,14 +594,16 @@ Ten requests in an open session, the sum of the medians, 0.5.1 against this code
 
 | Processor | Stock lists | 150 fonts, 60 themes | 300 fonts |
 |---|---|---|---|
-| Intel Xeon 6973P-C, 512-bit VNNI | 1,275 to 625 ms | 2,701 to 1,174 ms | 4,152 to 1,726 ms |
-| The same, held to 256-bit VNNI | 1,275 to 717 ms | 2,701 to 1,310 ms | 4,152 to 1,838 ms |
-| AMD EPYC 9V45, 512-bit VNNI | 1,001 to 415 ms | 2,428 to 803 ms | 3,968 to 1,150 ms |
-| AMD EPYC 9V74, 512-bit VNNI | 1,148 to 646 ms | 2,969 to 1,182 ms | 5,133 to 1,674 ms |
-| AMD EPYC 7763, AVX2 only | 1,295 to 861 ms | 4,001 to 1,429 ms | 6,512 to 1,964 ms |
-| ARM Neoverse V3, dot product | 1,671 to 725 ms | 3,119 to 1,359 ms | 4,429 to 1,957 ms |
+| AMD EPYC 9V45, VNNI | 1,126 to 674 ms | 2,703 to 1,128 ms | 4,511 to 1,579 ms |
+| The same, held to AVX2 | 1,126 to 746 ms | 2,703 to 1,191 ms | 4,511 to 1,641 ms |
+| Intel Xeon 6975P-C, VNNI | 1,148 to 751 ms | 3,032 to 1,351 ms | 4,754 to 1,931 ms |
+| Intel Xeon 8573C, VNNI | 1,409 to 929 ms | 3,133 to 1,560 ms | 4,929 to 2,245 ms |
+| AMD EPYC 7763, AVX2 only | 1,306 to 930 ms | 4,024 to 1,555 ms | 6,498 to 2,111 ms |
+| ARM Neoverse N2, dot product | 1,582 to 757 ms | 3,190 to 1,382 ms | 4,666 to 1,948 ms |
 
-Not timed yet: any laptop, a processor on battery, and one with fast and slow cores. Our code gives each thread the same share of the work. With one of two cores slowed down by 30 and 60% it was still 1.4 to 2.4 times as fast as before.
+A kernel with 512 bits would save another 10 to 23 ms a request on these processors where they have it. It is not here because it needs about 90 lines more, and because 512-bit work can lower the clock of a laptop.
+
+The threads take the rows in pieces, up to four for each thread, as in llama.cpp. So a slow core does fewer of them. With another program on one of two cores this took 8 to 16% less time than a fixed share for each thread. On cores that are all free it took up to 5% more. Not timed yet: any laptop, a processor on battery, and one with fast and slow cores.
 
 ## Layout
 

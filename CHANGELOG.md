@@ -4,8 +4,9 @@
 
 Speed:
 
-- A request that needs the model is 1.4 to 2.4 times as fast. Makase looks at the processor when it starts and uses the fastest instructions it has. Until now it used the ones every supported processor has. Ten requests in an open session went from 1,275 to 625 ms on an Intel server, from 1,671 to 725 ms on an ARM server and from 1,295 to 861 ms on an AMD server that has only AVX2.
-- On x86-64 the gain is larger with many fonts or themes. With 150 fonts and 60 themes the same ten requests went from 2,701 to 1,174 ms on the Intel server. No laptop has been timed yet.
+- A request that needs the model is 1.4 to 2.1 times as fast. Makase looks at the processor when it starts and uses the fastest instructions it has. Until now it used the ones every supported processor has. Ten requests in an open session went from 1,148 to 751 ms on an Intel server, from 1,582 to 757 ms on an ARM server and from 1,306 to 930 ms on an AMD server that has only AVX2.
+- The gain is larger with many fonts or themes. With 150 fonts and 60 themes the same ten requests went from 3,032 to 1,351 ms on the Intel server. No laptop has been timed yet.
+- When Makase starts it compares the new sums with the old ones on a few made-up numbers, which takes about 0.1 ms. If they differ it uses the old ones.
 - With long font or theme lists a few requests, mostly unclear ones, can get another reply than in 0.5.1. There the reply could depend on how many threads were free. Now it is always the one that 0.5.1 gives on one thread. All other replies stay the same.
 
 ## 0.5.1
