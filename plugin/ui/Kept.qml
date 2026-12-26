@@ -15,7 +15,9 @@ OverlayWindow {
   property Item box: null
   // Set by the box while it is open in a window of its own.
   property bool away: false
-  // The monitor of the last opening, if this window was not the one it used.
+  // The monitor of the last opening, if this window was not the one it used, and
+  // the one this window should move to.
+  property string last: ""
   property string wanted: ""
 
   // Under a fullscreen window Hyprland may draw nothing else. This one then gets
@@ -37,12 +39,16 @@ OverlayWindow {
   WlrLayershell.namespace: "makase-kept"
 
   // Makes the window, or makes it anew on another monitor. That costs as much as
-  // opening the box once did, so only an opening there asks for it, and it waits
-  // until the box has closed. A glance at a second monitor makes nothing.
+  // opening the box once did, so it takes two openings in a row there, and it
+  // waits until the box has closed. Someone who only looks at a second monitor,
+  // or opens the box on two of them in turns, pays nothing for it.
   // The OverlayWindow of Omarchy 4.5 cannot do it, and there it stays unmade.
   onAwayChanged: {
-    if (away) wanted = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
-    else settle.restart()
+    if (away) {
+      const here = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+      wanted = here === last ? here : ""
+      last = here
+    } else settle.restart()
   }
   onCoveredChanged: settle.restart()
   Connections {
@@ -57,7 +63,7 @@ OverlayWindow {
       if (window.fits || window.box || window.away || window.covered || !Hyprland.focusedMonitor || typeof window.remap !== "function") return
       if (!window.shown) window.shown = true
       else if (window.wanted === Hyprland.focusedMonitor.name) {
-        window.wanted = ""
+        window.last = window.wanted = ""
         window.remap()
       }
     }
@@ -66,7 +72,7 @@ OverlayWindow {
   // The layer and the keyboard change hands with the next frame. If none comes,
   // the box must not stay unseen, nor an empty window hold the keyboard.
   onBoxChanged: {
-    wanted = ""
+    last = wanted = ""
     late.restart()
   }
   Connections {

@@ -815,12 +815,19 @@ class KeptWindowTest(unittest.TestCase):
         QTest.qWait(wait)
         return self.kept.property("remaps")
 
-    def test_it_is_made_anew_only_where_the_box_was_opened(self):
+    def opens_and_closes_in(self, *windows):
+        for window in windows:
+            self.opens_in(window)
+            self.box.key(Qt.Key.Key_Escape)
+
+    def test_it_is_made_anew_after_two_openings_on_another_monitor(self):
         for name in ("right", "left", "right"):
             self.on(name)
             self.assertEqual(self.remaps(), 0)
+        self.opens_and_closes_in(self.own)
+        self.assertEqual(self.remaps(), 0)
         self.opens_in(self.own)
-        # Never while the box is open, and once for each such opening.
+        # Never while the box is open.
         self.assertEqual(self.remaps(), 0)
         self.box.key(Qt.Key.Key_Escape)
         self.assertEqual(self.remaps(500), 0)
@@ -829,10 +836,18 @@ class KeptWindowTest(unittest.TestCase):
         self.on("right")
         self.assertEqual(self.remaps(), 1)
 
+    def test_openings_on_two_monitors_in_turns_make_nothing(self):
+        for _ in range(3):
+            self.on("right")
+            self.opens_and_closes_in(self.own)
+            self.assertEqual(self.remaps(), 0)
+            self.on("left")
+            self.opens_and_closes_in(self.kept)
+            self.assertEqual(self.remaps(), 0)
+
     def test_it_waits_for_the_user_to_come_back(self):
         self.on("right")
-        self.opens_in(self.own)
-        self.box.key(Qt.Key.Key_Escape)
+        self.opens_and_closes_in(self.own, self.own)
         self.on("left")
         self.assertEqual(self.remaps(), 0)
         # Never over a fullscreen window.
@@ -843,16 +858,14 @@ class KeptWindowTest(unittest.TestCase):
 
     def test_an_opening_in_the_kept_window_ends_the_wait(self):
         self.on("right")
-        self.opens_in(self.own)
-        self.box.key(Qt.Key.Key_Escape)
+        self.opens_and_closes_in(self.own, self.own)
         self.on("left")
         self.opens_in(self.kept)
         # The user goes to the other monitor while the box is open.
         self.on("right")
         self.box.key(Qt.Key.Key_Escape)
         self.assertEqual(self.remaps(), 0)
-        self.opens_in(self.own)
-        self.box.key(Qt.Key.Key_Escape)
+        self.opens_and_closes_in(self.own, self.own)
         self.assertEqual(self.remaps(), 1)
 
     def test_it_is_made_once_the_screen_is_free(self):
