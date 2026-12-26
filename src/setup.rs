@@ -1869,7 +1869,7 @@ mod tests {
             std::fs::read_to_string(paths.bindings()).unwrap(),
             "o.bind(\"SUPER + B\", \"Browser\", { launch = \"browser\" })\n"
         );
-        assert!(sys.ran("hyprctl reload"));
+        assert!(sys.ran(crate::system::fake::RELOAD));
         assert!(!model.exists() && !model.parent().unwrap().exists() && !paths.state_dir.exists());
     }
 
@@ -2178,8 +2178,7 @@ mod tests {
         }
         // Hyprland does not like it. The old key works as before.
         std::fs::remove_dir(paths.journal()).unwrap();
-        sys.once("hyprctl configerrors", "");
-        sys.once("hyprctl configerrors", "bindings.lua:2: no\n");
+        sys.once(crate::system::fake::RELOAD, "ok\n\n\nbindings.lua:2: no\n");
         assert!(bind_key(&moving(true), "SUPER + B", &sys, &paths).unwrap_err().contains("taken back out"));
         assert_eq!(bindings(&paths), first);
     }
