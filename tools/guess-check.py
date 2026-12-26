@@ -93,6 +93,9 @@ def main():
         mean = lambda which, *keys: sum(pair[which][key] for pair in asked for key in keys) / len(asked)
         runs = mean(0, "steps"), mean(1, "steps")
         bad = bool(differ) or runs[1] >= runs[0]
+        # A request of more than 256 tokens can differ here with nothing wrong,
+        # because llama.cpp then rounds differently for each number of threads.
+        # Ours is right if it equals `MAKASE_KERNEL=off MAKASE_THREADS=1`.
         same = ("reply", "sureness", "unsure", "steps")
         changed = [(case["request"], a, b) for case, a, b in zip(cases, slow, ahead) if any(a[key] != b[key] for key in same)]
         for request, a, b in changed[:5]:

@@ -4,7 +4,7 @@
 //! longer comes past our code. `tools/build-release.sh` runs it.
 #![cfg(kernels)]
 
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::null_mut;
 
 type Tensor = *mut c_void;
@@ -97,10 +97,14 @@ unsafe fn tensor(ctx: *mut c_void, kind: c_int, [a, b, c]: [usize; 3], from: &[f
 #[test]
 fn every_kernel_gives_the_bits_of_ggml() {
     unsafe { ggml_cpu_init() };
-    let names = ["avx512", "avxvnni", "avx2", "dotprod", "neon"].map(|name| CString::new(name).unwrap());
-    let here: Vec<_> = names.iter().filter(|name| unsafe { mk_use_kernel(name.as_ptr()) }).collect();
+    let names: &[&CStr] = if cfg!(target_arch = "x86_64") {
+        &[c"avx512", c"avxvnni", c"avx2"]
+    } else {
+        &[c"dotprod", c"neon"]
+    };
+    let (here, not_here): (Vec<&CStr>, Vec<&CStr>) = names.iter().copied().partition(|name| unsafe { mk_use_kernel(name.as_ptr()) });
     assert!(!here.is_empty(), "this processor runs none of the kernels");
-    println!("on this processor: {here:?}");
+    println!("compared with ggml: {here:?}, not checked because this processor cannot run them: {not_here:?}");
     let mut random = Random(0x9E37_79B9_7F4A_7C15);
 
     // 12 rows are too few for the kernel that takes eight at a time, and
@@ -164,6 +168,6 @@ fn every_kernel_gives_the_bits_of_ggml() {
             let [k, v] = [(); 2].map(|()| tensor(ctx, F16, [width, 1, heads], &queries));
             ggml_flash_attn_ext(ctx, q, k, v, null_mut(), 0.125, 0.0, 0.0)
         });
-        assert_eq!(unsafe { CStr::from_ptr(mk_kernel()) }, name.as_c_str());
+        assert_eq!(unsafe { CStr::from_ptr(mk_kernel()) }, name);
     }
 }
