@@ -43,6 +43,7 @@ namespace {
 // Whole numbers, one for each of the floats.
 typedef int32_t Ints __attribute__((vector_size(sizeof(Floats))));
 typedef uint8_t Bytes __attribute__((vector_size(16)));
+typedef float Four __attribute__((vector_size(16)));
 
 // Rows are done four at a time and columns two at a time, more do not fit in
 // the registers. The longest row has this many blocks.
@@ -53,7 +54,7 @@ constexpr int64_t LONGEST = 128;
 // they stay 0 to 15, and 8 times the other side comes off as a whole number.
 struct alignas(32) Weights {
     uint8_t of[ROWS][32];
-    float scale[ROWS];
+    Four scale;
 };
 
 // One block of a column, and minus 8 times the sums of its numbers.
@@ -103,8 +104,11 @@ inline void store(void *to, Bytes first, Bytes second) {
     _mm256_store_si256((__m256i *) to, _mm256_set_m128i((__m128i) second, (__m128i) first));
 }
 
-inline Floats add(Floats sum, Ints products, float scale) {
-    return plus(sum, _mm256_cvtepi32_ps((__m256i) products), all(scale));
+// Adds the products of row I.
+template <int I>
+inline void add(Floats &sum, Ints products, Four scales) {
+    const __m256 twice = _mm256_insertf128_ps(_mm256_castps128_ps256((__m128) scales), (__m128) scales, 1);
+    sum = plus(sum, _mm256_cvtepi32_ps((__m256i) products), _mm256_permute_ps(twice, 0x55 * I));
 }
 
 bool has_avxvnni() {
@@ -143,8 +147,9 @@ inline void store(void *to, Bytes first, Bytes second) {
 }
 
 // A product and then a sum, not both in one step.
-inline Floats add(Floats sum, Ints products, float scale) {
-    return vaddq_f32(sum, vmulq_n_f32(vcvtq_f32_s32((int32x4_t) products), scale));
+template <int I>
+inline void add(Floats &sum, Ints products, Four scales) {
+    sum = vaddq_f32(sum, vmulq_laneq_f32(vcvtq_f32_s32((int32x4_t) products), (float32x4_t) scales, I));
 }
 
 bool has_dotprod() {
@@ -163,8 +168,8 @@ inline void unpack(const block_q4_0 *A, int64_t lda, Weights &to) {
     for (int i = 0; i < ROWS; ++i) {
         const Bytes pairs = in_order(bytes(A[i * lda].qs));
         store(to.of[i], pairs & 15, pairs >> 4);
-        to.scale[i] = GGML_CPU_FP16_TO_FP32(A[i * lda].d);
     }
+    to.scale = Four{GGML_CPU_FP16_TO_FP32(A[0].d), GGML_CPU_FP16_TO_FP32(A[lda].d), GGML_CPU_FP16_TO_FP32(A[2 * lda].d), GGML_CPU_FP16_TO_FP32(A[3 * lda].d)};
 }
 
 template <class Kernel>
@@ -195,15 +200,11 @@ void tile(int64_t k, const block_q4_0 *A, int64_t lda, Weights *weights, const I
 #pragma GCC unroll 2
             for (int j = 0; j < N; ++j) {
                 const Input &b = B[k * j + l + t];
-                float scale[ROWS];
-#pragma GCC unroll 4
-                for (int i = 0; i < ROWS; ++i) {
-                    scale[i] = a.scale[i] * b.scale;
-                }
-#pragma GCC unroll 4
-                for (int i = 0; i < ROWS; ++i) {
-                    sum[t][j][i] = add(sum[t][j][i], Kernel::add(b.less, a.of[i], b.of), scale[i]);
-                }
+                const Four scales = a.scale * b.scale;
+                add<0>(sum[t][j][0], Kernel::add(b.less, a.of[0], b.of), scales);
+                add<1>(sum[t][j][1], Kernel::add(b.less, a.of[1], b.of), scales);
+                add<2>(sum[t][j][2], Kernel::add(b.less, a.of[2], b.of), scales);
+                add<3>(sum[t][j][3], Kernel::add(b.less, a.of[3], b.of), scales);
             }
         }
     }
