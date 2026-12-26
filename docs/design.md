@@ -108,7 +108,7 @@ Through 0.5.1 the box waited 100 ms after each key and then asked. That wait was
 
 These rules decide when a version is worked out and never how. A finished word that is taken for the start of another, such as "tall" for "taller", gets the same plan about 40 ms later than it did.
 
-The session keeps the last 32 replies of the model in memory while it runs, by the text and the grammar they were made with. New lists or a new model empty that memory.
+The session keeps the 64 replies of the model that were used last in memory while it runs, by the text and the grammar they were made with. The parts of a list are among them, so "gaps 12" is read once while you type the rest of the list. New lists or a new model empty that memory.
 
 A box that is older than its program does not mark its requests, and they are worked out as they come. A program that is older than the box ignores the mark and answers after every key, for about 1.4 times the processor time of 0.5.1. The plans are the same either way.
 
@@ -180,7 +180,7 @@ The model was trained on requests in lower case with few typing slips, and it co
 - "Hey makase," in front of a request is left out.
 - The time of a reminder comes from the request's own words: "an hour and 15 minutes", "1 hour thirty", "1,5 hours", "2h30m", "half an hour", "a couple of hours". A bare "in 5" is 5 minutes. It has to be whole minutes, from 1 to 1,440. When two times are there and the model's number is neither, Makase asks.
 - A key for a script or a path, such as `~/bin/backup.sh`, is refused, because Makase cannot bind one. The model used to pick an app instead.
-- A request that lists more than three changes, or whose reply does not hold all of its parts, is read part by part, up to eight changes. The model was trained to give three at most. A part it cannot read is named in the box, and a number that is in no reply means nothing is planned.
+- A request that lists more than three changes, or whose reply does not hold all of its parts, is read part by part, up to eight changes. The model was trained to give three at most. When the reply to the whole is not expected to be the plan, the parts are read first, and the whole only if one of them is not clear. That is so with more than three parts, with one verb for all of them as in "turn off blur, shadows and animations", and with three parts where one gives a gap or an opacity as a number, because those are two settings each. A list with "remind" or a length of time in it, such as "in 5 min", is read whole first all the same, because the reply to the whole is used when it holds a reminder. A part it cannot read is named in the box, and a number that is in no reply means nothing is planned.
 - A web app the request does not name is not opened. If the model answers "super+k for zathura" with a known site, the key gets the program the request names.
 - A program that runs in a terminal gets one. `src/terminal.txt` lists about 75 of them, with the command where it is not the name, such as `spf` for superfile. A desktop entry on the machine still has the last word.
 
