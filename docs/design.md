@@ -146,15 +146,15 @@ Medians on the Omarchy 4.6.3 image in a virtual machine with four processors of 
 
 | | A new window each time | The kept window |
 |---|---|---|
-| The box is on screen in full | 304 to 312 ms | 99 to 106 ms |
-| The same with animations off | 161 and 173 ms | 72 and 75 ms |
-| The same with every core busy | 433 and 502 ms | 191 and 200 ms |
-| It takes letters | 123 to 142 ms | 62 to 67 ms |
-| "bar left", typed from 25 ms after the key, arrives whole | 0 of 8 | 8 of 8 |
-| Processor time of one opening and closing, shell and Hyprland together | about 1280 ms | about 510 ms |
-| Memory of the shell and Hyprland | about 570 MB | about 617 MB |
+| The box is on screen in full | 307 to 316 ms | 99 to 108 ms |
+| The same with animations off | 167 and 177 ms | 74 and 83 ms |
+| The same with every core busy | 467 and 509 ms | 179 and 189 ms |
+| It takes letters | 115 to 148 ms | 65 to 67 ms |
+| "bar left", typed 25 or 50 ms after the key, arrives whole | 0 of 16 | 16 of 16 |
+| Processor time of one opening and closing, shell and Hyprland together | 1268 to 1303 ms | 517 to 540 ms |
+| Memory of the shell and Hyprland | 550 to 562 MB | 601 to 609 MB |
 
-Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. In another run on an EPYC 9V45, making the window again after a move to a 4K monitor took 4 to 6 seconds of processor time, once, because the processor draws every pixel there. A computer with a graphics chip has not been tried, and neither has the kept window on ARM.
+Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. In another run on an EPYC 7763, making the window again on another monitor took about 2 seconds of processor time on a 1920 by 1080 screen and 4 to 8 seconds on a 4K one, once, because the processor draws every pixel there. A computer with a graphics chip has not been tried, and neither has the kept window on ARM.
 
 ### Requests that need no model
 
