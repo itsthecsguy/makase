@@ -100,13 +100,15 @@ The box does not wait for Enter to ask. After every key it sends the text to the
 Through 0.5.1 the box waited 100 ms after each key and then asked. That wait was most of the time from the last key to the plan. Now the session decides how long each version can wait. `src/typing.rs` has the rules.
 
 - When the last word is a known one, the version is worked out at once. So is one that needs no model, such as the name of a theme, a slash command or "a bit more" after a change.
-- When the last word is only the start of a known word, or one like "the" after which more has to come, the version waits 140 ms for the next key. Meanwhile the model reads the request with that word written out, "move the bar to the bottom" for "move the bar to the bott". Its reply is kept and nothing is shown. When the word is there, so is the reply. A key that fits what the model reads does not stop it. Any other key does, and so does the end of the 140 ms. Words that need no model are never read ahead. After a word in no list nothing is read ahead either, as the request may be in another language.
+- When the last word is only the start of a known word, or one like "the" after which more has to come, the version waits 100 ms for the next key, as every version did in 0.5.1. Meanwhile the model reads the request with that word written out, "move the bar to the bottom" for "move the bar to the bott". Its reply is kept and nothing is shown. When the word is there, so is the reply. A key that fits what the model reads does not stop it. Any other key does, and so does the end of the 100 ms. Words that need no model are never read ahead. After a word in no list nothing is read ahead either, as the request may be in another language.
 - The word is the most frequent one in the training phrases that starts that way, or else a word of an installed theme or font. `src/common.txt` has the list and `train/common.py` writes it.
-- A word that no known word starts like, such as the name of an app, could be over at any letter. It waits 80 ms, or not at all when there are more than 150 ms between two letters.
-- With less than about 60 ms between two letters every version waits 100 ms, as before, and the model does not read ahead. At that speed most words are over before a plan for them could be read.
+- A word that no known word starts like, such as the name of an app, could be over at any letter. It waits 100 ms too, or not at all when there are more than 150 ms between two letters.
+- When the letters come less than 110 ms apart, or faster than the model gave its last reply, every version waits 100 ms and the model does not read ahead. Most of that reading would be for nothing, because the next key comes before it is done. A session starts out this way, until the keys show that they are slower. One long pause does not count as slow typing.
 - Enter ends the wait. The box sends `go`.
 
-These rules decide when a version is worked out and never how. A finished word that is taken for the start of another, such as "tall" for "taller", gets the same plan about 40 ms later than it did.
+These rules decide when a version is worked out and never how. No version waits longer than it did in 0.5.1. The 100 ms count from when the key came. When it came while a command of Omarchy's ran, they count from the last time the session looked, which is earlier.
+
+`tools/typing-check.py <binary>` types into a session at random, with wrong letters, jumps and Enter, and compares every plan it shows with a fresh request for the same words. CI runs it on both processor types.
 
 The session keeps the last 32 replies of the model in memory while it runs, by the text and the grammar they were made with. New lists or a new model empty that memory.
 
@@ -138,24 +140,26 @@ On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a scri
 
 Asking after every key, with no wait, took about 15 times the processor time at very fast typing.
 
-The rules above against 0.5.1, with requests typed into `makase session` by a script. The time is from the last key to the plan, and for 0.5.1 it has the 100 ms the box waited. Each cell is 0.5.1 first and the new rules second.
+The rules above against 0.5.1, with requests typed into `makase session` by a script, each into a session of its own. The time is from the last key to the plan, and for 0.5.1 it has the 100 ms the box waited. Each cell is 0.5.1 first and the new rules second.
 
-| A key every | Requests | Median, x86-64 | Median, ARM | 9 in 10 within, x86-64 | 9 in 10 within, ARM | Processor time, x86-64 and ARM |
-|---|---|---|---|---|---|---|
-| 50 ms | 21 | 153, 140 ms | 189, 182 ms | 208, 161 ms | 237, 215 ms | 1.30 and 1.31 times |
-| 80 ms | 21 | 147, 4 ms | 181, 8 ms | 178, 100 ms | 210, 94 ms | 1.65 and 1.83 times |
-| 100 ms | 18 with app names, slips and reminders | 146, 36 ms | 185, 78 ms | 165, 129 ms | 228, 210 ms | 1.16 and 1.34 times |
-| 100 ms | 10 in other languages | 164, 141 ms | 210, 193 ms | 190, 183 ms | 259, 249 ms | 1.45 and 1.55 times |
-| 120 ms | 21 | 135, 2 ms | 165, 4 ms | 167, 37 ms | 215, 59 ms | 0.87 and 0.94 times |
-| 180 ms | 63 | 140, 1 ms | 169, 3 ms | 171, 43 ms | 211, 77 ms | 0.75 and 0.82 times |
-| 180 ms | 29 with app names, slips and reminders | 142, 40 ms | 175, 75 ms | 162, 119 ms | 215, 151 ms | 0.90 and 0.99 times |
-| 180 ms | 10 in other languages | 162, 70 ms | 206, 127 ms | 183, 178 ms | 285, 236 ms | 0.98 and 1.07 times |
+| A key every | Requests | Median, x86-64 | Median, ARM | Processor time, x86-64 and ARM |
+|---|---|---|---|---|
+| 60 ms | 21 | 152, 150 ms | 172, 170 ms | 1.04 and 1.02 times |
+| 80 ms | 21 | 156, 155 ms | 177, 178 ms | 1.03 and 1.00 times |
+| 100 ms | 21 | 157, 148 ms | 179, 161 ms | 1.04 and 1.05 times |
+| 120 ms | 21 | 145, 101 ms | 161, 103 ms | 1.10 and 1.08 times |
+| 150 ms | 21 | 144, 2 ms | 158, 2 ms | 1.05 and 1.02 times |
+| 180 ms | 63 | 152, 2 ms | 166, 2 ms | 1.03 and 1.07 times |
+| 120 ms | 18 with app names, slips and reminders | 149, 142 ms | 184, 179 ms | 1.06 and 1.12 times |
+| 180 ms | the same 18 | 148, 34 ms | 182, 84 ms | 1.00 and 1.11 times |
+| 120 ms | 10 in other languages | 163, 152 ms | 211, 190 ms | 1.16 and 1.14 times |
+| 180 ms | the same 10 | 164, 66 ms | 209, 128 ms | 1.08 and 1.19 times |
+| 130 ms, uneven | 16 | 137, 40 ms | 165, 74 ms | 0.95 and 1.06 times |
+| 180 ms, uneven | 16 | 143, 2 ms | 160, 2 ms | 0.88 and 0.92 times |
 
-These ran on GitHub's servers, an AMD EPYC 9V45 and a Neoverse N2. No laptop has run them. One of the 10 requests in other languages, "mets la barre en bas", took 44 ms longer, because "bas" could be the start of "base". At 50 ms a key one request on ARM took 25 ms longer.
+These ran on GitHub's servers, the first six rows on an Intel Xeon 6975P-C, the others on an AMD EPYC 9V45, and ARM on a Neoverse N2. No laptop has run them. "Uneven" is typing in bursts, with stops inside words and wrong letters taken back.
 
-A word in no list waits because without that every letter of a name would start the model. At 100 ms a key that took about twice the processor time of 0.5.1 for names and 2.5 to 2.7 times for other languages.
-
-Another 25 requests were picked to end badly, in half a word, in "at", or in a word that starts a longer one. At 180 ms a key 9 of them were more than 10 ms slower on x86-64 and 8 on ARM, by 53 ms at most. Fewer plans show up on the way, 7.0 a request where it was 9.9 on x86-64 and 5.5 where it was 7.6 on ARM, because half a word no longer gets one when the next key comes in time.
+An earlier version read ahead for everybody who left more than 60 ms between two letters. It made up for that by letting half a word wait 140 ms. Its median at 80 ms a key was 4 ms, but it took 1.35 to 2.2 times the processor time of 0.5.1 with a key every 65 or 80 ms, and up to 1.95 times for other languages. A request that ended in half a word came about 40 ms later than in 0.5.1. With a wait of 100 ms and a limit of 100 in place of 110 ms, other languages still took up to 1.31 times.
 
 ### Requests that need no model
 

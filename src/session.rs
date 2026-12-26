@@ -136,6 +136,8 @@ struct Lines<'a> {
     ended: bool,
     /// When something came in last.
     heard: Instant,
+    /// The last look at what has come in.
+    looked: Instant,
 }
 
 /// What came in behind the request that is worked out.
@@ -164,16 +166,23 @@ impl<'a> Lines<'a> {
             skipping: false,
             ended: false,
             heard: Instant::now(),
+            looked: Instant::now(),
         }
     }
 
     /// Reads what there is, and waits up to `wait` for it. False when nothing came.
     fn read(&mut self, wait: Duration) -> bool {
         let mut buf = [0u8; 4096];
-        match self.input.read(&mut buf, wait) {
+        let start = Instant::now();
+        let got = self.input.read(&mut buf, wait);
+        let now = Instant::now();
+        let before = std::mem::replace(&mut self.looked, now);
+        match got {
             Got::Bytes(n) => {
                 self.held.extend_from_slice(&buf[..n]);
-                self.heard = Instant::now();
+                // What is there already may have come right after the last
+                // look. Nobody looks while a command of Omarchy's runs.
+                self.heard = if now - start < Duration::from_millis(1) { before } else { now };
             }
             Got::Idle => return false,
             Got::End => self.ended = true,
@@ -409,6 +418,8 @@ struct Desk<'a> {
     near: crate::answer::Near,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
+    /// How many milliseconds the model took for the last reply.
+    reading: f64,
     stamp: Option<(std::path::PathBuf, u64, std::time::SystemTime)>,
 }
 
@@ -432,6 +443,7 @@ impl<'a> Desk<'a> {
             model,
             near: crate::answer::Near::soon(),
             planned: Vec::new(),
+            reading: 0.0,
             stamp,
             paths,
         })
@@ -455,13 +467,14 @@ impl<'a> Desk<'a> {
     /// True when there was one. In the middle of a word the model reads ahead
     /// meanwhile, and goes on with that while the keys fit what it reads.
     fn is_typed_on(&self, request: &str, last: Option<&str>, key: &Key, look: &mut Look) -> bool {
-        let wait = key.wait(request, &self.lists);
+        let fast = key.is_fast(self.reading);
+        let wait = key.wait(request, &self.lists, self.reading);
         let for_model = |words: &str| is_for_model(words, last, &self.planned, &self.lists, &self.catalog);
-        if wait.is_zero() || !key.is_fast() && !for_model(request) {
+        if wait.is_zero() || !for_model(request) {
             return false;
         }
         // Reading a request that takes no model would only be in its way.
-        let guess = typing::finished(request, &self.lists).filter(|guess| !key.is_fast() && for_model(guess));
+        let guess = typing::finished(request, &self.lists).filter(|guess| !fast && for_model(guess));
         if let Some(guess) = guess {
             let mut stop = || match look(Duration::ZERO) {
                 Behind::Nothing => key.at.elapsed() >= wait,
@@ -524,6 +537,10 @@ impl<'a> Desk<'a> {
             near: &mut self.near,
         };
         let (event, timing) = self.model.unless(newer, || desk.answer(request))?;
+        // A reply that was kept took no time.
+        if timing.output_tokens > 0 {
+            self.reading = timing.prompt_ms + timing.decode_ms;
+        }
         crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
         Ok(event)
     }
@@ -730,6 +747,18 @@ mod tests {
         // The newest words count, and Enter was for the ones before it.
         let more = [typed(2, "move the ba"), typed(3, "move the  bar "), go.into()].concat();
         assert_eq!(heard(&[&typed(1, "move the b"), &more])[0], "move the b: move the bar");
+    }
+
+    #[test]
+    fn a_key_typed_while_nobody_looked_does_not_wait_longer_for_it() {
+        let mut script = Script::of(&[&ask(1, "move the bar")]);
+        script.looks = 1;
+        let mut lines = Lines::new(&mut script);
+        assert!(!lines.behind(Duration::ZERO).is_newer());
+        let looked = Instant::now();
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(lines.behind(Duration::ZERO).is_newer());
+        assert!(lines.heard <= looked);
     }
 
     #[test]
