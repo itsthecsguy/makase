@@ -25,6 +25,8 @@ Early. The binary, the model and the training pipeline work and are tested. Vers
 
 0.5.0 ran on Omarchy 4.6.2 in a virtual machine, where it was typed into with real key presses. See [what it did there](#typed-into-on-omarchy-462-in-a-virtual-machine).
 
+A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into the box. See [what ran there](#a-test-build-of-051-on-the-same-laptop).
+
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
 0.4.2 is a first try at Omarchy A, the port to Apple tablets and phones. It has run against a stand-in for the port and on no device. See [Omarchy A](#omarchy-a).
@@ -89,7 +91,7 @@ One JSON object per line goes in and one event per line comes out. The events ar
 - Before each request it looks at the list mark and at the model file's size and date. A new theme or font means new lists and a new grammar. A new model file is loaded after the same checksum test `ask` makes.
 - When the model is missing, at the start or later, the session prints the `setup` event with no `seq` and ends. The box then sends the request to `makase ask`, which starts the download.
 
-The context holds 512 tokens where it held 4,096. A prompt of about 175 tokens and a reply fit in that with room to spare, and the shim makes a larger context, up to 4,096 tokens, for a prompt that does not. After the first request the evaluated prompt prefix stays in the context. The shim cuts the context back to the prefix with `llama_memory_seq_rm` before each request. LFM2.5, the model of 0.3.0, has convolution layers whose state cannot be cut back that way, and the call returns false for it. For such a model the shim keeps a copy of the prefix state in memory and loads it back with `llama_state_set_data`.
+The context holds 512 tokens where it held 4,096. A prompt of about 175 tokens and a reply fit in that with room to spare, and the shim makes a larger context, up to 8,192 tokens, for a prompt that does not. The model sees at most 4,096 tokens of theme and font names. Past that the shortest font names are kept until the room is full, so widths and weights go first and themes last. A request for a font that was left out can be told that it is not installed. When a list changes, the saved prompt state is kept up to the first name that differs, in steps of 256 tokens, and only the rest is read. After the first request the evaluated prompt prefix stays in the context. The shim cuts the context back to the prefix with `llama_memory_seq_rm` before each request. LFM2.5, the model of 0.3.0, has convolution layers whose state cannot be cut back that way, and the call returns false for it. For such a model the shim keeps a copy of the prefix state in memory and loads it back with `llama_state_set_data`.
 
 ### The plan while typing
 
@@ -106,7 +108,20 @@ The box does not wait for Enter to ask. 100 ms after the last key it sends the t
 - A session that left because nothing was typed for a minute is started again by the next key.
 - There is no preview without a session. When the box has fallen back to `makase ask`, Enter asks and a second Enter applies.
 
-`tools/check-plugin.py` reads the QML for these rules and fails if Enter can reach `apply` around them. `tests/box/test_box.py` loads the real `Makase.qml` in Qt with stand-ins for the Quickshell parts, sends it key events and checks what it would run. The box with this in it loaded on the test laptop without an error, but nobody has typed into it there yet, because the laptop was locked during both trials.
+`tools/check-plugin.py` reads the QML for these rules and fails if Enter can reach `apply` around them. `tests/box/test_box.py` loads the real `Makase.qml` in Qt with stand-ins for the Quickshell parts, sends it key events and checks what it would run. A script has typed into the box on the test laptop.
+
+A box can be closed while a change runs and opened again before it ends. The change and the new request are then kept apart. When the old change ends, one line below the plan says how, with the request it belonged to, and the words in the box and their plan stay. An Enter on the new plan waits for the old change, and Escape calls it off. A typed undo waits too. If the change it waited for was not made, the box shows that and does not undo, because `makase undo` would reverse an older change. A plan that comes back because the desktop changed keeps the doubt it had.
+
+On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a script, with uneven gaps between the keys:
+
+| A key every | Build | From the last key to the answer, median | 9 in 10 within | Processor time per request |
+|---|---|---|---|---|
+| 80 ms | 150 ms wait, nothing stopped | 193 ms | 350 ms | 360 ms |
+| 80 ms | 100 ms wait, old work stopped | 147 ms | 303 ms | 572 ms |
+| 180 ms | 150 ms wait, nothing stopped | 192 ms | 565 ms | 3470 ms |
+| 180 ms | 100 ms wait, old work stopped | 148 ms | 347 ms | 3283 ms |
+
+Asking after every key, with no wait, took about 15 times the processor time at very fast typing.
 
 ### Requests that need no model
 
@@ -137,11 +152,11 @@ The model was trained on requests in lower case with few typing slips, and it co
 
 0.4.4 added checks on what the reply does, because the model always writes the nearest thing it knows.
 
-- A shutdown, a restart, a logout and closing every window need words for them in the request, and no "do not" in front. `src/guard.rs` has the words. It refuses a program at login when the request says to stop one, anything but a bar or clock setting for "take X off the bar", and any change for "save this look as". "Turn it off" and "turn it on" are a question whatever the reply was. A keybinding is not checked, because making one does nothing yet.
+- A shutdown, a restart, a logout and closing every window need words for them in the request, and no "do not" in front. `src/guard.rs` has the words. It refuses a program at login when the request says to stop one, anything but a bar or clock setting, or the menu entry for the battery percentage, for "take X off the bar", and any change for "save this look as". "Turn it off" and "turn it on" are a question whatever the reply was. A keybinding is not checked, because making one does nothing yet.
 - `src/fit.rs` reads which way a mute goes from the request's words. The plan keeps that wish, `audio input muted on`, and not the switch Omarchy has. The planner asks `wpctl` or `pactl` how it is now and runs the switch only when it is the other way. `apply` plans again, so a microphone muted by hand between the plan and Enter stays muted. When neither program answers, the plan says it may go either way and takes a second Enter.
 - The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
 - A request with three parts whose reply has three settings, one of them half of a pair such as the inner and outer gaps, runs the model again for each part. Everything in the first reply has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
-- `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The test files are scored without this step.
+- `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". The test files are scored without this step.
 
 What a reply copies out of the request, such as a reminder's message or the name of a picture, is copied from what was typed and not from the version the model read.
 
@@ -263,7 +278,7 @@ A command is a list of words for `omarchy`. A keybinding names its keys and one 
 
 For a keybinding that opens a program, the binary looks for the program's `.desktop` file in the usual application folders. An entry with `Terminal=true` makes it a terminal binding and any other entry makes it a window binding, whatever the model picked. With no entry the model's pick stands.
 
-A request can hold up to three changes, and the reply then has one line per change. A question or a handoff is always the whole reply. If a later step fails, `apply` undoes the earlier ones.
+A request can hold up to three changes, and the reply then has one line per change. A question or a handoff is always the whole reply. If a later step fails, `apply` undoes the earlier ones. Settings that follow each other are written together: each file once, one `hyprctl reload` and one look at `hyprctl configerrors` for all of them. If Hyprland refuses one, all of them come out again. A setting that builds on an earlier one in the plan, keyboard options, the layout and gestures still go one at a time. So does every setting when Hyprland already reports an error, because errors are compared by their words.
 
 `apply` builds the plan again from the saved actions, against the desktop as it is at that moment. If the result reads differently from what the user saw, because a key got bound, a file moved or a setting changed in between, nothing is applied. `apply` saves the new plan under the same id and prints it as a `proposal` with `"changed":true`, and the box shows it and waits for another Enter.
 
@@ -271,7 +286,7 @@ A request can hold up to three changes, and the reply then has one line per chan
 
 ### Names are copied, not spelled
 
-A small model garbles names it has never seen. An early version turned `pavucontrol` into `pavu` and `ubuntuforums.org` into `ubentufim.org`. So for a keybinding, an autostart entry or a dock pin, the grammar lists the words of the request, and the app name has to be one of them. A web address typed in the request has to come back as typed. A background is any run of one to three words of the request, and the binary then looks for a file by that path or name in the theme's backgrounds, `~/Pictures` and `~/Downloads`. The model still decides which word is the app. It no longer spells it.
+A small model garbles names it has never seen. An early version turned `pavucontrol` into `pavu` and `ubuntuforums.org` into `ubentufim.org`. So for a keybinding, an autostart entry or a dock pin, the grammar lists the words of the request, and the app name has to be one of them. A web address typed in the request has to come back as typed, and a key can open one that the model was not offered. A background is any run of one to three words of the request, and the binary then looks for a file by that path or name in the theme's backgrounds, `~/Pictures` and `~/Downloads`. The model still decides which word is the app. It no longer spells it.
 
 Seven commands are exempt because nobody types them: `code`, `nvim`, `hx`, `ghb`, `xournalpp`, `element-desktop` and `telegram-desktop`. A site named without its address, such as "youtube", still comes from the model's memory.
 
@@ -334,13 +349,13 @@ Setup does three things. Run with `--auto`, it then gets the first request ready
 
 1. Links `~/.local/bin/makase` to `bin/makase` in the plugin folder, the script that starts the binary for this processor. A real file already at that path is left alone. So is a link that points anywhere but into the plugin folder, unless the user runs `makase setup --link`. Removal follows the same rule.
 2. Binds `SUPER + CTRL + M` to the text box through the same planner as any other keybinding, so a key that is taken is never replaced. This happens once. `~/.local/state/makase/setup-key` records it, and a key the user later removes stays removed.
-3. Downloads the model when the file in the data directory is missing or is not the one this build expects. Two models of the same design are the same size to the byte, so the size alone cannot tell an update from the model before it. Setup writes the model's SHA-256 to `makase.gguf.sha256` once it has checked the file, with the size, the modification and change times and the inode the file had then. Later runs compare that stamp with the hash in the build. A model with no stamp, one that no longer matches its stamp, or one with a stamp from before 0.4.3 is hashed again before anything trusts it. So is one that other users could write to, or whose stamp or folder they could. The folder has to belong to the user and is closed to everyone else, and it may not be a link. The model, the download, the lock and the stamp have to be plain files of the user's. A setup the user runs by hand hashes the file whatever the stamp says. `curl` writes to `makase.gguf.<hash>.part` and resumes a cut-off download. The hash in the name keeps the leftovers of one model from being continued with the bytes of another. `curl` may fetch what is left of the model's size and no more, over HTTPS only, and setup stops a download that grows past the size or runs longer than an hour. The binary checks the size and the SHA-256, then renames the file into place, so the old model stays whole until the new one is.
+3. Downloads the model when the file in the data directory is missing or is not the one this build expects. Two models of the same design are the same size to the byte, so the size alone cannot tell an update from the model before it. Setup writes the model's SHA-256 to `makase.gguf.sha256` once it has checked the file, with the size, the modification and change times and the inode the file had then. Later runs compare that stamp with the hash in the build. A model with no stamp, one that no longer matches its stamp, or one with a stamp from before 0.4.3 is hashed again before anything trusts it. So is one that other users could write to, or whose stamp or folder they could. The folder has to belong to the user and is closed to everyone else, and it may not be a link. The model, the download, the lock and the stamp have to be plain files of the user's. A setup the user runs by hand hashes the file whatever the stamp says. `curl` writes to `makase.gguf.<hash>.part` and resumes a cut-off download. The hash in the name keeps the leftovers of one model from being continued with the bytes of another. `curl` may fetch what is left of the model's size and no more, over HTTPS only, and setup stops a download that grows past the size or runs longer than an hour. A connection has 60 seconds for its first byte and is given up after 15 seconds with nothing new. Setup then opens another and goes on from the bytes on disk. Four tries in a row that bring less than 1 MB together end the download, and a silent one counts as two. A 404, a 403 on the first try, a full disk or a certificate that is not trusted ends it at once. The binary checks the size and the SHA-256, then renames the file into place, so the old model stays whole until the new one is.
 
 The address in `src/setup.rs` names one revision of the Hugging Face repository, so the file behind it cannot change. A release that ships a new model changes the address, the size and the hash, and the next setup run fetches it.
 
 One download runs at a time. Setup takes a lock on `makase.gguf.lock`. A second setup, such as the one the text box starts when a request arrives before the model, reports the first one's progress and returns when it finishes. `curl` is started so that it dies with the setup process that owns it.
 
-`makase ask` prints `{"event":"setup","need":"model"}` instead of a plan when no model Makase shipped is there. A file with any other checksum counts as missing and is never loaded. `MAKASE_MODEL` and a system-wide install are the user's own choice and are used as they are. The text box answers by running `makase setup --model-only`, draws the `download` events as a progress bar, and asks again on `ready`.
+`makase ask` prints `{"event":"setup","need":"model"}` instead of a plan when no model Makase shipped is there and the request needs one. Theme and font names and the questions the desktop can answer are answered without it. A file with any other checksum counts as missing and is never loaded. `MAKASE_MODEL` and a system-wide install are the user's own choice and are used as they are. The text box answers by running `makase setup --model-only`, draws the `download` events as a progress bar, and asks again on `ready`.
 
 Setup also brings the state directory of an older release up to date. Releases before 0.3 stored each request in the undo history and left the directory readable by other users. Setup takes the requests out and closes the directory, the history and the waiting plan to everyone but the user.
 
@@ -709,6 +724,16 @@ The x86-64 build of 0.4.4 from CI, run by a script from a terminal. The laptop h
 - "Turn on the night light" with `hyprsunset` not running. 0.4.4 came back after 498 ms with `hyprsunset` left running, and undo turned the night light off. 0.4.3 had not come back after 15 seconds, when the script stopped it, though the night light was on.
 - `shell.json` was the same before and after the whole run.
 - The update from 0.4.3 to 0.4.4 with `omarchy plugin update --yes`, after the release. The plugin was at the release's commit with the release's binary, and the command link gave 0.4.4. The model file, `bindings.lua` and `shell.json` were the same as before. `makase doctor` and `omarchy plugin validate` passed, and six requests got the right plan or the right reply.
+
+### A test build of 0.5.1 on the same laptop
+
+An x86-64 build from CI with everything in 0.5.1 except the shorter wait. It asked after every key instead, which was then dropped for its cost. A script put it and 0.5.0 in the plugin folder in turn, and put the installed 0.4.4 back at the end.
+
+- It typed requests into the real box, applied them with Enter and undid them. All of those checks passed.
+- Three window settings in one plan took about 0.25 seconds to apply, where 0.5.0 took about 1 second. After every undo the settings file was the same as before.
+- `tools/same-model-rehearsal.sh` from 0.5.0 to the new build passed.
+
+The build with the shorter wait was timed on the laptop through `makase session`, without the box. The numbers are in [the plan while typing](#the-plan-while-typing).
 
 ## Typed into on Omarchy 4.6.2, in a virtual machine
 
