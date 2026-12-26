@@ -7,7 +7,7 @@ use crate::find::{Index, Row};
 use crate::fit;
 use crate::grammar::{Lists, StaticGrammar};
 use crate::model::{Model, Timing};
-use crate::plan::changes;
+use crate::plan::{changes, is_half};
 use crate::policy::Tier;
 use crate::request::{self, Request};
 use crate::state::{self, Asked, Desktop};
@@ -60,17 +60,30 @@ fn says_nothing(actions: &[Action]) -> bool {
     actions.is_empty() || actions.iter().any(is_talk)
 }
 
+/// Adds the actions that are not there yet.
+fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
+    for action in actions {
+        if !all.contains(&action) {
+            all.push(action);
+        }
+    }
+}
+
+/// `Model::reply` or `Model::reply_once`.
+type Ask = fn(&Model, &Lists, &str, &str) -> Result<(String, Timing), String>;
+
 /// What a request asks for, read by the model and settled against its words.
 /// `here` says which programs this machine has, and `dirs` where it has them.
 pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, here: &dyn Fn(&str) -> bool, dirs: &[PathBuf]) -> Result<Understood, Failed> {
-    let one = |typed: &str| -> Result<(Request, Vec<Action>, Timing), Failed> {
-        let request = Request::read(typed, lists, here);
-        let (reply, timing) = model.reply(lists, &grammar.for_request(&request.hints), &request.text).map_err(Failed::Model)?;
+    let one = |request: &Request, ask: Ask| -> Result<(Vec<Action>, Timing), Failed> {
+        let (reply, timing) = ask(model, lists, &grammar.for_request(&request.hints), &request.text).map_err(Failed::Model)?;
         let actions = wire::parse_as(model.wire_version(), &reply, timing.ended != 0).map_err(|why| Failed::Reply(why, reply, timing))?;
         let actions = request.settle(actions, dirs).map_err(|why| Failed::Refused(why, timing))?;
-        Ok((request, actions, timing))
+        Ok((actions, timing))
     };
-    let (request, actions, mut timing) = one(typed)?;
+    // Each part comes back in later requests while the rest is typed.
+    let read = |part: &str| one(&Request::read(part, lists, here), Model::reply_once);
+    let request = Request::read(typed, lists, here);
     let whole = |actions: Vec<Action>, timing| {
         Ok(Understood {
             lost: request.lost_a_number(&actions),
@@ -80,6 +93,40 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
         })
     };
     let parts = request.clauses();
+    // "No sound, restart audio" and "the wifi is stuck, restart it" say what
+    // is wrong and then what to do about it.
+    let complains = parts.len() == 2 && {
+        let (first, last) = (plain(&parts[0]), plain(&parts[1]));
+        let ails = first[0] == "no" || first.iter().any(|word| ["is", "are", "isn't", "too", "keeps"].contains(&word.as_str()));
+        ails && (first[0] == "no" || last.iter().any(|word| ["it", "them", "restart"].contains(&word.as_str())))
+    };
+    // The reply to the whole would most likely be thrown away here, so the
+    // parts are read first. The rest of this function takes over when one is
+    // not clear.
+    if !complains && request.outgrows_a_reply(&parts) {
+        let mut all: Vec<Action> = Vec::new();
+        let mut timing = Timing::default();
+        let mut clear = true;
+        for part in &parts {
+            match read(part) {
+                Ok((actions, more)) if !is_unsure(&more) && !says_nothing(&actions) && !actions.iter().any(request::is_reminder) => {
+                    timing.add(&more);
+                    add(&mut all, actions);
+                }
+                Err(Failed::Model(why)) => return Err(Failed::Model(why)),
+                _ => {
+                    clear = false;
+                    break;
+                }
+            }
+        }
+        // With three parts it is the pair of settings that leaves no room.
+        if clear && (parts.len() != 3 || request.shares_a_verb() || all.iter().any(is_half)) {
+            timing.sureness = 1.0;
+            return whole(all, timing);
+        }
+    }
+    let (actions, mut timing) = one(&request, Model::reply)?;
     // One reply holds three settings, so a longer list is read part by part.
     // So is one where the reply has fewer changes than the request has parts.
     let fits = !request.shares_a_verb()
@@ -91,13 +138,7 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
     if parts.len() < 2 || fits || actions.iter().any(request::is_reminder) {
         return whole(actions, timing);
     }
-    // "No sound, restart audio" and "the wifi is stuck, restart it" say what
-    // is wrong and then what to do about it.
-    let first = plain(&parts[0]);
-    let last = plain(&parts[parts.len() - 1]);
-    let ails = first[0] == "no" || first.iter().any(|word| ["is", "are", "isn't", "too", "keeps"].contains(&word.as_str()));
-    let cure = first[0] == "no" || last.iter().any(|word| ["it", "them", "restart"].contains(&word.as_str()));
-    if parts.len() == 2 && ails && cure && !says_nothing(&actions) && !is_unsure(&timing) {
+    if complains && !says_nothing(&actions) && !is_unsure(&timing) {
         return whole(actions, timing);
     }
     let sureness = timing.sureness;
@@ -105,8 +146,8 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
     type Reply = Option<(Vec<Action>, bool)>;
     let mut replies: Vec<(String, Reply)> = Vec::new();
     for part in parts {
-        let reply = match one(&part) {
-            Ok((_, actions, more)) => {
+        let reply = match read(&part) {
+            Ok((actions, more)) => {
                 timing.add(&more);
                 Some((actions, !is_unsure(&more)))
             }
@@ -121,10 +162,8 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
         .all(|(_, reply)| reply.as_ref().is_some_and(|(actions, sure)| *sure && !says_nothing(actions)))
     {
         let mut all: Vec<Action> = Vec::new();
-        for action in replies.into_iter().filter_map(|(_, reply)| reply).flat_map(|(actions, _)| actions) {
-            if !all.contains(&action) {
-                all.push(action);
-            }
+        for (actions, _) in replies.into_iter().filter_map(|(_, reply)| reply) {
+            add(&mut all, actions);
         }
         // The parts were sure, whatever the reply to the whole was.
         timing.sureness = 1.0;
@@ -671,5 +710,43 @@ mod tests {
         assert_eq!(doubt("lock", &read(0.95, 3)), None);
         // No model was asked.
         assert_eq!(doubt("lock", &read(0.0, 0)), None);
+    }
+
+    /// `MAKASE_MODEL=<file> cargo test --release --features llama -- --ignored a_part_of_a_list`
+    #[cfg(feature = "llama")]
+    #[test]
+    #[ignore = "needs the model"]
+    fn a_part_of_a_list_is_read_once() {
+        let model = Model::open(None).unwrap();
+        let lists = |theme: &str| Lists {
+            themes: vec![theme.into()],
+            fonts: vec!["Hack Nerd Font".into()],
+        };
+        let read = |typed: &str, lists: &Lists| understand(typed, &model, lists, &StaticGrammar::of(model.wire_version(), lists), &|_| false, &[]);
+        let ask = |typed: &str, theme: &str| {
+            let Ok(understood) = read(typed, &lists(theme)) else { panic!("{typed}") };
+            (understood.actions, understood.timing.output_tokens)
+        };
+        let mut wanted = vec![
+            set("general.gaps_in", "12"),
+            set("general.gaps_out", "12"),
+            set("general.border_size", "3"),
+            set("decoration.rounding", "8"),
+        ];
+        let three = "gaps 12, border 3 and rounding 8";
+        let (actions, first) = ask(three, "Nord");
+        assert_eq!(actions, wanted);
+        assert!(first > 0);
+        assert_eq!(ask(three, "Nord"), (wanted.clone(), 0));
+        // Only the last part is new.
+        wanted.push(cmd("bar position bottom"));
+        let (actions, last) = ask("gaps 12, border 3, rounding 8 and bar at the bottom", "Nord");
+        assert_eq!(actions, wanted);
+        assert!(0 < last && last < first, "{last} of {first}");
+        // Other names may change a reply.
+        assert_eq!(ask(three, "White").1, first);
+        // Kept replies make no plan for words that are out of date.
+        let stopped = model.unless(&mut || true, || read(three, &lists("White")));
+        assert!(matches!(stopped, Err(Failed::Model(why)) if why == crate::model::STOPPED));
     }
 }
