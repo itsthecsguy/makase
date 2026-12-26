@@ -1,29 +1,26 @@
 //! When a request that is still being typed is worth a plan.
 //!
-//! The box sends the text after every key. Most versions end in the middle of
-//! a word, and nobody waits for a plan there. Such a version waits for the next
-//! key, and in that time the model reads what the word will most likely be.
-//! A known word is worked out at once. A name or a word of another language
-//! could be over at any letter, so it waits a little when keys come quickly.
+//! The box sends the text after every key. Through 0.5.1 it waited 100 ms for
+//! the next one first, and every version still waits that long at most. A known
+//! word is worked out at once. In the middle of a word the model reads in the
+//! meantime what the word will most likely be.
 //!
-//! What is decided here is only when a version is worked out, never how. A
-//! word that is taken for half of one gets the same plan a little later.
+//! That is work for nothing when the next key comes before the model is done.
+//! So all of this is for letters that come slower than the model reads, and
+//! somebody who types faster gets what 0.5.1 did.
+//!
+//! What is decided here is only when a version is worked out, never how.
 
 use crate::grammar::Lists;
 use std::time::{Duration, Instant};
 
-/// How long a word that is not finished waits for its next letter. The box of
-/// 0.5.1 waited 100 ms after every key, so no plan is much later than it was.
-const HOLD: Duration = Duration::from_millis(140);
-/// How long any version waits when somebody types very fast, as all did in
-/// 0.5.1. Most words are over before a plan for them could be read. The model
-/// does not read ahead then either.
-const FAST_HOLD: Duration = Duration::from_millis(100);
-/// Very fast is fewer milliseconds than this from one letter of a word to the next.
-const FAST: f64 = 60.0;
-/// How long a word that is in no list waits.
-const NEW_HOLD: Duration = Duration::from_millis(80);
-/// With more milliseconds than this between two letters it does not wait.
+/// How long a version waits for the next key when it does not look finished.
+/// The box of 0.5.1 waited as long after every key, so no plan is later than it was.
+const HOLD: Duration = Duration::from_millis(100);
+/// Fewer milliseconds than this from one letter of a word to the next are fast.
+const FAST: f64 = 110.0;
+/// With more than this a word that is in no list does not wait. It could be
+/// over at any letter.
 const SLOW: f64 = 150.0;
 
 /// Words after which more has to come. `src/common.txt` has them too.
@@ -111,17 +108,23 @@ pub struct Key {
 }
 
 impl Key {
-    pub fn is_fast(&self) -> bool {
-        self.gap < FAST
+    /// Whether the next key will likely be there before the model has read
+    /// this version. `reading` is how many milliseconds it took the last time.
+    pub fn is_fast(&self, reading: f64) -> bool {
+        self.gap < reading.max(FAST)
     }
 
     /// How long after the key the version it made waits for the next one.
-    pub fn wait(&self, text: &str, lists: &Lists) -> Duration {
-        match ending(text, lists) {
-            _ if self.is_fast() => FAST_HOLD,
-            Ending::Half => HOLD,
-            Ending::New if self.gap < SLOW => NEW_HOLD,
-            Ending::New | Ending::Whole => Duration::ZERO,
+    pub fn wait(&self, text: &str, lists: &Lists, reading: f64) -> Duration {
+        let ready = match ending(text, lists) {
+            Ending::Whole => true,
+            Ending::Half => false,
+            Ending::New => self.gap >= SLOW,
+        };
+        if ready && !self.is_fast(reading) {
+            Duration::ZERO
+        } else {
+            HOLD
         }
     }
 }
@@ -135,7 +138,8 @@ pub struct Pace {
 
 impl Pace {
     pub fn new() -> Self {
-        Pace { last: None, gap: 120.0 }
+        // Fast until the keys say otherwise.
+        Pace { last: None, gap: 90.0 }
     }
 
     /// Takes in a version of `length` characters that came at `at`.
@@ -143,9 +147,10 @@ impl Pace {
         if let Some((last, before)) = self.last.replace((at, length)) {
             let gap = at.duration_since(last).as_secs_f64() * 1000.0;
             // A space before a new word is a key too, so only versions one
-            // letter apart tell the time between two. A long one is a pause.
-            if length.abs_diff(before) == 1 && gap < 1000.0 {
-                self.gap = self.gap * 0.7 + gap * 0.3;
+            // letter apart tell the time between two. A long one is a pause,
+            // and says little about the keys after it.
+            if length.abs_diff(before) == 1 {
+                self.gap = self.gap * 0.7 + gap.min(2.0 * self.gap) * 0.3;
             }
         }
         Key { at, gap: self.gap }
@@ -226,14 +231,16 @@ mod tests {
             let mut pace = Pace::new();
             (0..12).map(|n| pace.key(after(n * gap), n as usize)).last().unwrap()
         };
-        let waits = |gap: u64| ["move the bar", "call zoltan", "move the ba"].map(|text| typed(gap).wait(text, &lists()).as_millis());
-        assert_eq!([waits(50), waits(80), waits(180)], [[100, 100, 100], [0, 80, 140], [0, 0, 140]]);
+        let waits = |gap: u64, reading: f64| ["move the bar", "call zoltan", "move the ba"].map(|text| typed(gap).wait(text, &lists(), reading).as_millis());
+        assert_eq!([waits(80, 40.0), waits(120, 40.0), waits(180, 40.0)], [[100, 100, 100], [0, 100, 100], [0, 0, 100]]);
+        // A model that takes longer than the next key is not asked early.
+        assert_eq!([waits(180, 170.0), waits(180, 250.0)], [[0, 0, 100], [100, 100, 100]]);
         // Neither a pause nor the first letter of a word is slow typing.
         let mut pace = Pace::new();
         for n in 0..12 {
-            pace.key(after(n * 50), n as usize);
+            pace.key(after(n * 60), n as usize);
         }
-        assert!(pace.key(after(700), 13).is_fast());
-        assert!(pace.key(after(9000), 14).is_fast());
+        assert!(pace.key(after(800), 13).is_fast(0.0));
+        assert!(pace.key(after(9000), 14).is_fast(0.0));
     }
 }

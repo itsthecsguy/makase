@@ -102,6 +102,9 @@ jobs:
         run: |
           case "$PART" in quick) set -- --quick ;; *) set -- --part "$PART" ;; esac
           python3 tools/guess-check.py "$BINARY" "$@"
+      - name: Random typing gets the plans a fresh request gets
+        if: matrix.part == 'quick'
+        run: python3 tools/typing-check.py "$BINARY"
       # A step in QEMU takes longer than Makase gives a stalled one, and it
       # would go on with one thread. A number of threads set by hand stays.
       - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
