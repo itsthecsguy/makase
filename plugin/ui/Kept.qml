@@ -1,24 +1,21 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Ui
 
 // A window that stays open while the box is closed, because making one is most
 // of what opening the box costs. Empty, it is see-through, lies under every
 // other window and takes no key and no click. The box moves in as it opens and
-// out as it closes. Whenever this window does not fit, the box makes its own.
+// out as it closes. Where this window cannot be used, the box makes its own.
 OverlayWindow {
   id: window
 
   // What the box shows, while it is in here. Null again if the box is unloaded.
   property Item box: null
-  // Set by the box while it is open in a window of its own.
-  property bool away: false
-  // The monitor of the last opening, if this window was not the one it used, and
-  // the one this window should move to.
+  // The monitor of the last opening, if this window did not fit there.
   property string last: ""
-  property string wanted: ""
 
   // Under a fullscreen window Hyprland may draw nothing else. This one then gets
   // no next frame, and a box that moved in would not come up.
@@ -26,9 +23,6 @@ OverlayWindow {
     const monitor = Hyprland.focusedMonitor
     return !!monitor && !!monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen
   }
-  // Drawn at the size and scale of the monitor the user is on.
-  readonly property bool fits: !box && !covered && !!window.strictReady && contentRevealed
-    && !!screen && !!Hyprland.focusedMonitor && screen.name === Hyprland.focusedMonitor.name
 
   shownLayer: box ? WlrLayer.Overlay : WlrLayer.Background
   shownKeyboardFocus: box ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -38,18 +32,31 @@ OverlayWindow {
   // one would otherwise stay on the desktop while the box is closed.
   WlrLayershell.namespace: "makase-kept"
 
-  // Makes the window, or makes it anew on another monitor. That costs as much as
-  // opening the box once did, so it takes two openings in a row there, and it
-  // waits until the box has closed. Someone who only looks at a second monitor,
-  // or opens the box on two of them in turns, pays nothing for it.
-  // The OverlayWindow of Omarchy 4.5 cannot do it, and there it stays unmade.
-  onAwayChanged: {
-    if (away) {
-      const here = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
-      wanted = here === last ? here : ""
-      last = here
-    } else settle.restart()
+  // The way back without an update. With this file there, the window is never
+  // made and the box makes its own at each opening. Read as the shell starts.
+  FileView {
+    id: off
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/makase/no-kept-window"
+    printErrors: false
   }
+
+  // Lets the box in, if this window is drawn for the monitor the user is on. If
+  // not, the box makes its own there, as it always did. At the second opening in
+  // a row there this window is made anew in place of that one. Someone who opens
+  // the box on two monitors in turns pays nothing for it.
+  function take(content) {
+    const here = Hyprland.focusedMonitor
+    if (box || !shown || covered || !here) return
+    const fits = !!strictReady && contentRevealed && !!screen && screen.name === here.name
+    const again = last === here.name
+    last = fits || again ? "" : here.name
+    if (!fits && !again) return
+    if (!fits) remap()
+    box = content
+  }
+
+  // Makes the window once the shell has settled and nothing is fullscreen. The
+  // OverlayWindow of Omarchy 4.5 cannot make it anew, and there it stays unmade.
   onCoveredChanged: settle.restart()
   Connections {
     target: Hyprland
@@ -59,21 +66,15 @@ OverlayWindow {
     id: settle
     interval: 1000
     running: true
-    onTriggered: {
-      if (window.fits || window.box || window.away || window.covered || !Hyprland.focusedMonitor || typeof window.remap !== "function") return
-      if (!window.shown) window.shown = true
-      else if (window.wanted === Hyprland.focusedMonitor.name) {
-        window.last = window.wanted = ""
-        window.remap()
-      }
-    }
+    onTriggered: if (!off.loaded && !window.covered && Hyprland.focusedMonitor && typeof window.remap === "function") window.shown = true
   }
 
   // The layer and the keyboard change hands with the next frame. If none comes,
-  // the box must not stay unseen, nor an empty window hold the keyboard.
+  // the box must not stay unseen, nor an empty window hold the keyboard. Making
+  // a window can take longer than that, so a box that waits for one is left alone.
   onBoxChanged: {
-    last = wanted = ""
-    late.restart()
+    if (!box || contentRevealed) late.restart()
+    else late.stop()
   }
   Connections {
     target: window.contentItem.Window.window

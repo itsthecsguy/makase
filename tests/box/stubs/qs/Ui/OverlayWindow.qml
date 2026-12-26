@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Hyprland
 
 // `remaps` counts how often the window was made anew.
 Item {
@@ -12,7 +13,13 @@ Item {
   property bool contentRevealed: shown
   property int remaps: 0
   readonly property Item contentItem: root
-  function remap() { remaps += 1 }
+  // It takes a moment, and the window comes up where the user is.
+  function remap() {
+    remaps += 1
+    strictReady = contentRevealed = false
+    screen = Hyprland.focusedMonitor
+    Qt.callLater(function() { root.strictReady = root.contentRevealed = Qt.binding(function() { return root.shown }) })
+  }
   width: 800
   height: 600
 }

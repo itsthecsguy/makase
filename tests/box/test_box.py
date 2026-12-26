@@ -797,76 +797,57 @@ class KeptWindowTest(unittest.TestCase):
         QTest.qWait(1200)
         self.assertEqual(self.kept.property("remaps"), 0)
 
-    def test_a_window_that_does_not_fit_is_not_used(self):
-        for spoil, mend in (
-            (lambda: self.on("right"), lambda: self.on("left")),
-            (lambda: self.on("left", fullscreen=True), lambda: self.on("left")),
-            (lambda: self.kept.setProperty("strictReady", False), lambda: self.kept.setProperty("strictReady", True)),
-            (lambda: self.kept.setProperty("contentRevealed", False), lambda: self.kept.setProperty("contentRevealed", True)),
-        ):
-            spoil()
-            self.opens_in(self.own)
-            self.box.key(Qt.Key.Key_Escape)
-            mend()
-            self.opens_in(self.kept)
-            self.box.key(Qt.Key.Key_Escape)
-
-    def remaps(self, wait=1300):
-        QTest.qWait(wait)
-        return self.kept.property("remaps")
-
-    def opens_and_closes_in(self, *windows):
-        for window in windows:
-            self.opens_in(window)
-            self.box.key(Qt.Key.Key_Escape)
-
-    def test_it_is_made_anew_after_two_openings_on_another_monitor(self):
-        for name in ("right", "left", "right"):
-            self.on(name)
-            self.assertEqual(self.remaps(), 0)
-        self.opens_and_closes_in(self.own)
-        self.assertEqual(self.remaps(), 0)
-        self.opens_in(self.own)
-        # Never while the box is open.
-        self.assertEqual(self.remaps(), 0)
+    def opens_and_closes_in(self, window, remaps):
+        """And has made the kept window anew that often by then."""
+        self.opens_in(window)
         self.box.key(Qt.Key.Key_Escape)
-        self.assertEqual(self.remaps(500), 0)
-        self.assertEqual(self.remaps(1000), 1)
-        self.on("left")
-        self.on("right")
-        self.assertEqual(self.remaps(), 1)
+        self.assertEqual(self.kept.property("remaps"), remaps)
+
+    def test_a_window_that_does_not_fit_is_made_anew_at_the_second_opening(self):
+        for remaps, name in ((0, "strictReady"), (1, "contentRevealed")):
+            self.kept.setProperty(name, False)
+            self.opens_and_closes_in(self.own, remaps)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+
+    def test_it_follows_the_box_and_not_the_user(self):
+        for remaps, name in ((0, "right"), (1, "left"), (2, "right")):
+            self.on(name)
+            QTest.qWait(1300)
+            self.opens_and_closes_in(self.own, remaps)
+            self.on("left" if name == "right" else "right")
+            self.on(name)
+            QTest.qWait(1300)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+            self.opens_and_closes_in(self.kept, remaps + 1)
 
     def test_openings_on_two_monitors_in_turns_make_nothing(self):
         for _ in range(3):
             self.on("right")
-            self.opens_and_closes_in(self.own)
-            self.assertEqual(self.remaps(), 0)
+            self.opens_and_closes_in(self.own, 0)
             self.on("left")
-            self.opens_and_closes_in(self.kept)
-            self.assertEqual(self.remaps(), 0)
+            self.opens_and_closes_in(self.kept, 0)
 
-    def test_it_waits_for_the_user_to_come_back(self):
-        self.on("right")
-        self.opens_and_closes_in(self.own, self.own)
+    def test_it_stays_out_of_the_way_of_a_fullscreen_window(self):
+        for name in ("left", "right"):
+            self.on(name, fullscreen=True)
+            self.opens_and_closes_in(self.own, 0)
+            QTest.qWait(1300)
+            self.opens_and_closes_in(self.own, 0)
         self.on("left")
-        self.assertEqual(self.remaps(), 0)
-        # Never over a fullscreen window.
-        self.on("right", fullscreen=True)
-        self.assertEqual(self.remaps(), 0)
-        self.on("right")
-        self.assertEqual(self.remaps(), 1)
+        self.opens_and_closes_in(self.kept, 0)
 
-    def test_an_opening_in_the_kept_window_ends_the_wait(self):
-        self.on("right")
-        self.opens_and_closes_in(self.own, self.own)
-        self.on("left")
+    def test_a_new_window_may_take_its_time(self):
+        late = next(child for child in self.kept.findChildren(QObject) if child.property("interval") == 500)
         self.opens_in(self.kept)
-        # The user goes to the other monitor while the box is open.
-        self.on("right")
         self.box.key(Qt.Key.Key_Escape)
-        self.assertEqual(self.remaps(), 0)
-        self.opens_and_closes_in(self.own, self.own)
-        self.assertEqual(self.remaps(), 1)
+        self.assertTrue(late.property("running"))
+        self.on("right")
+        self.opens_and_closes_in(self.own, 0)
+        self.box.call("open", "")
+        self.assertFalse(late.property("running"))
+        QTest.qWait(30)
+        self.holds(self.kept)
 
     def test_it_is_made_once_the_screen_is_free(self):
         self.kept.setProperty("shown", False)
@@ -878,6 +859,17 @@ class KeptWindowTest(unittest.TestCase):
         self.on("left")
         QTest.qWait(1300)
         self.assertTrue(self.kept.property("shown"))
+
+    def test_it_can_be_turned_off(self):
+        self.kept.setProperty("shown", False)
+        file = next(child for child in self.kept.findChildren(QObject) if child.metaObject().indexOfProperty("printErrors") >= 0)
+        self.assertEqual(file.property("path"), "/XDG_STATE_HOME/makase/no-kept-window")
+        file.setProperty("loaded", True)
+        self.on("right")
+        for _ in range(3):
+            self.opens_and_closes_in(self.own, 0)
+            QTest.qWait(1300)
+        self.assertFalse(self.kept.property("shown"))
 
     def test_a_window_that_draws_nothing_gives_the_box_back(self):
         words = lambda: self.box.view.activeFocusItem().property("text")

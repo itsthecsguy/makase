@@ -153,10 +153,7 @@ Item {
     root.reset()
     root.lastApplied = ""
     input.text = ""
-    if (!root.opened && root.keeper) {
-      if (root.keeper.fits) root.keeper.box = content
-      else root.keeper.away = true
-    }
+    if (!root.opened && root.keeper) root.keeper.take(content)
     root.opened = true
     root.sessionFailed = false
     root.startSession()
@@ -279,7 +276,6 @@ Item {
     root.stopSession()
     root.opened = false
     if (root.kept) root.keeper.box = null
-    if (root.keeper) root.keeper.away = false
   }
 
   // Should the kept window fail, the box goes on in its own with the same words.

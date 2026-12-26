@@ -1,3 +1,4 @@
 module Quickshell
 Stub 1.0 Stub.qml
 Region 1.0 Region.qml
+singleton Quickshell 1.0 Quickshell.qml
