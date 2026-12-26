@@ -241,6 +241,8 @@ mod ffi {
             err: *mut c_char,
             err_cap: usize,
         ) -> i32;
+        #[cfg(kernels)]
+        pub fn mk_kernel() -> *const c_char;
     }
 }
 
@@ -293,6 +295,15 @@ impl Model {
             prompt,
             shown,
         })
+    }
+
+    /// Which of the kernels in `shim/kernels.cpp` has done the work so far, or
+    /// `ggml` when llama.cpp did it with its own.
+    pub fn kernel(&self) -> &'static str {
+        #[cfg(kernels)]
+        return unsafe { std::ffi::CStr::from_ptr(ffi::mk_kernel()) }.to_str().unwrap_or_default();
+        #[cfg(not(kernels))]
+        "ggml"
     }
 
     /// The reply form this model writes. See `wire::parse_as`.
@@ -436,6 +447,10 @@ impl Model {
 
     pub fn prime(&self, _lists: &Lists) -> Result<Timing, String> {
         Err("this build of makase has no model in it".into())
+    }
+
+    pub fn kernel(&self) -> &'static str {
+        "ggml"
     }
 
     pub fn wire_version(&self) -> u32 {

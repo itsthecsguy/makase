@@ -88,7 +88,7 @@ def main():
     if sys.argv[1:2] == ["--parts"]:
         which, arch = sys.argv[2:]
         parts = {"full": [*PARTS], "quick": ["quick"]}[which]
-        return print(json.dumps(parts + ["armv8"] * (arch == "aarch64")))
+        return print(json.dumps(parts + ["oldest"]))
     binary = Path(sys.argv[1]).resolve()
     env = dict(os.environ, MAKASE_MODEL=str(model(root / "dist/model")))
     failed = False
