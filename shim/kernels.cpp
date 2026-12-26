@@ -42,7 +42,6 @@ namespace {
 
 // Whole numbers, one for each of the floats.
 typedef int32_t Ints __attribute__((vector_size(sizeof(Floats))));
-typedef int16_t Shorts __attribute__((vector_size(sizeof(Floats) / 2)));
 typedef float Four __attribute__((vector_size(16)));
 
 // Rows are done four at a time and columns two at a time, more do not fit in
@@ -58,9 +57,9 @@ struct alignas(32) Weights {
 };
 
 // One block of a column, and minus 8 times the sums of its numbers.
-struct alignas(64) Input {
+struct alignas(32) Input {
     int8_t of[32];
-    Shorts less;
+    Ints less;
     float scale;
 };
 
@@ -113,6 +112,16 @@ inline void add(Floats &sum, Ints products, Four scales) {
     sum = plus(sum, _mm256_cvtepi32_ps((__m256i) products), _mm256_permute_ps(twice, 0x55 * I));
 }
 
+// The sum of each row. As hsum() in ggml's sgemm.cpp, for four at once.
+inline void totals(const Floats (&sum)[TURNS][ROWS], float *to) {
+    __m128 r[ROWS];
+    for (int i = 0; i < ROWS; ++i) {
+        r[i] = _mm_add_ps(_mm256_extractf128_ps(sum[0][i], 1), _mm256_castps256_ps128(sum[0][i]));
+    }
+    _MM_TRANSPOSE4_PS(r[0], r[1], r[2], r[3]);
+    _mm_storeu_ps(to, _mm_add_ps(_mm_add_ps(r[0], r[2]), _mm_add_ps(r[1], r[3])));
+}
+
 bool has_avxvnni() {
     unsigned a = 0, b, c, d;
     return __get_cpuid_count(7, 1, &a, &b, &c, &d) != 0 && (a >> 4 & 1) != 0;
@@ -161,6 +170,12 @@ inline void add(Floats &sum, Ints products, Four scales) {
     sum = vaddq_f32(sum, vmulq_laneq_f32(vcvtq_f32_s32((int32x4_t) products), (float32x4_t) scales, I));
 }
 
+inline void totals(const Floats (&sum)[TURNS][ROWS], float *to) {
+    for (int i = 0; i < ROWS; ++i) {
+        to[i] = vaddvq_f32(sum[0][i]) + vaddvq_f32(sum[1][i]);
+    }
+}
+
 bool has_dotprod() {
     return (getauxval(AT_HWCAP) & HWCAP_ASIMDDP) != 0;
 }
@@ -176,14 +191,14 @@ void read(const block_q8_0 &from, Input &to) {
     alignas(32) uint8_t eight[32];
     memset(eight, 8, sizeof(eight));
     copy(from.qs, to.of);
-    to.less = __builtin_convertvector(-Kernel::add(Ints{}, eight, to.of), Shorts);
+    to.less = -Kernel::add(Ints{}, eight, to.of);
     to.scale = number(from.d);
 }
 
 // Four rows times N columns. The first columns that meet the rows unpack them.
 template <class Kernel, int N, bool FIRST>
 void tile(int64_t k, const block_q4_0 *A, int64_t lda, Weights *weights, const Input *B, float *C, int64_t ldc) {
-    Floats sum[TURNS][N][ROWS] = {};
+    Floats sum[N][TURNS][ROWS] = {};
     for (int64_t l = 0; l < k; l += TURNS) {
 #pragma GCC unroll 2
         for (int t = 0; t < TURNS; ++t) {
@@ -204,18 +219,15 @@ void tile(int64_t k, const block_q4_0 *A, int64_t lda, Weights *weights, const I
             for (int j = 0; j < N; ++j) {
                 const Input &b = B[k * j + l + t];
                 const Four scales = a.scale * b.scale;
-                const Ints less = __builtin_convertvector(b.less, Ints);
-                add<0>(sum[t][j][0], Kernel::add(less, a.of[0], b.of), scales);
-                add<1>(sum[t][j][1], Kernel::add(less, a.of[1], b.of), scales);
-                add<2>(sum[t][j][2], Kernel::add(less, a.of[2], b.of), scales);
-                add<3>(sum[t][j][3], Kernel::add(less, a.of[3], b.of), scales);
+                add<0>(sum[j][t][0], Kernel::add(b.less, a.of[0], b.of), scales);
+                add<1>(sum[j][t][1], Kernel::add(b.less, a.of[1], b.of), scales);
+                add<2>(sum[j][t][2], Kernel::add(b.less, a.of[2], b.of), scales);
+                add<3>(sum[j][t][3], Kernel::add(b.less, a.of[3], b.of), scales);
             }
         }
     }
     for (int j = 0; j < N; ++j) {
-        for (int i = 0; i < ROWS; ++i) {
-            C[ldc * j + i] = TURNS == 1 ? total(sum[0][j][i]) : total(sum[0][j][i]) + total(sum[TURNS - 1][j][i]);
-        }
+        totals(sum[j], C + ldc * j);
     }
 }
 
