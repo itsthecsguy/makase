@@ -8,6 +8,7 @@ use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
@@ -26,7 +27,7 @@ pub struct RealSystem;
 
 impl System for RealSystem {
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        if program == "hyprctl" {
+        if program == "hyprctl" && !HYPRLAND_IS_SILENT.load(Ordering::Relaxed) {
             if let Some(stdout) = hyprland_socket().and_then(|socket| ask_hyprland(&socket, args)) {
                 return Ok(Output {
                     ok: true,
@@ -60,6 +61,10 @@ impl System for RealSystem {
     }
 }
 
+/// Its socket was asked once and never answered. A change asks up to four
+/// questions, and only the first waits for that.
+static HYPRLAND_IS_SILENT: AtomicBool = AtomicBool::new(false);
+
 fn hyprland_socket() -> Option<PathBuf> {
     let (run, id) = (env("XDG_RUNTIME_DIR")?, env("HYPRLAND_INSTANCE_SIGNATURE")?);
     Some(PathBuf::from(run).join("hypr").join(id).join(".socket.sock"))
@@ -68,7 +73,7 @@ fn hyprland_socket() -> Option<PathBuf> {
 /// What `hyprctl` would print, for the questions a change asks. It only passes
 /// them on to this socket, and starting it takes far longer than the answer.
 ///
-/// `None` when no whole answer comes, or none within two seconds. `hyprctl` is
+/// `None` when no whole answer comes, or none within a second. `hyprctl` is
 /// started then. It may work where this does not, and it says what is wrong.
 fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -80,16 +85,21 @@ fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
         _ => return None,
     };
     let mut hyprland = UnixStream::connect(socket).ok()?;
-    hyprland.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    hyprland.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
     hyprland.write_all(question.as_bytes()).ok()?;
     let mut said = String::new();
-    hyprland.read_to_string(&mut said).ok()?;
+    if let Err(why) = hyprland.read_to_string(&mut said) {
+        // What a time that is up reads as.
+        if why.kind() == io::ErrorKind::WouldBlock {
+            HYPRLAND_IS_SILENT.store(true, Ordering::Relaxed);
+        }
+        return None;
+    }
     is_whole(&said).then_some(said)
 }
 
 /// A file with no name, for the user alone. It is gone once nobody has it open.
 fn scratch_file() -> io::Result<File> {
-    use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let name = format!("makase-{}-{}-{nanos:x}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
@@ -228,7 +238,6 @@ pub fn words(list: &[&str]) -> Vec<String> {
 pub mod fake {
     use super::*;
     use std::cell::RefCell;
-    use std::sync::atomic::{AtomicU32, Ordering};
 
     /// The call that has Hyprland read its config again. The errors it has
     /// against it come after `ok` and two empty lines.
@@ -363,7 +372,6 @@ mod tests {
     /// Asks a Hyprland that does `answer` with each question it gets. Returns
     /// what it was asked, and what came of it.
     fn asked(args: &[&str], answer: fn(UnixStream)) -> (String, Option<String>) {
-        use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let socket = std::env::temp_dir().join(format!("makase-{}-{}.sock", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         let _ = std::fs::remove_file(&socket);
@@ -412,6 +420,8 @@ mod tests {
         let started = std::time::Instant::now();
         assert_eq!(asked(&["configerrors"], |_open| std::thread::sleep(Duration::from_millis(3000))).1, None);
         assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+        // Nor is it asked a second time.
+        assert!(HYPRLAND_IS_SILENT.load(Ordering::Relaxed));
         // No such socket, and a question that is not one of these.
         assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["configerrors"])), None);
         assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["version"])), None);
