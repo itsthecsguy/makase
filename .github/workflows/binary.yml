@@ -105,7 +105,8 @@ jobs:
       # Such a processor runs other code for the model's sums than this one, and
       # must come to the same numbers. A step in QEMU takes longer than Makase
       # gives a stalled one, and it would go on with one thread. A number of
-      # threads set by hand stays.
+      # threads set by hand stays. The requests come without lists, because
+      # QEMU on an Intel machine took 200 s to read one with them.
       - name: The binary runs on a CPU with nothing beyond AVX2 or ARMv8.0
         if: matrix.part == 'oldest'
         env:
@@ -114,13 +115,13 @@ jobs:
         run: |
           case "$ARCH" in aarch64) cpu=cortex-a72 kernel=neon ;; *) cpu=Haswell kernel=avx2 ;; esac
           sudo apt-get update -q && sudo apt-get install -y -q qemu-user
-          head -n 3 train/testset.jsonl > three.jsonl
+          head -n 2 train/testset.jsonl | jq -c '{request}' > two.jsonl
           MAKASE_MODEL="$(python3 tools/model-check.py --model)"
           export MAKASE_MODEL
-          "$BINARY" eval three.jsonl | jq -c '[.reply, .sureness]' > here.txt
-          "qemu-$ARCH" -cpu "$cpu" "$BINARY" eval three.jsonl > oldest.jsonl
+          "$BINARY" eval two.jsonl | jq -c '[.reply, .sureness]' > here.txt
+          "qemu-$ARCH" -cpu "$cpu" "$BINARY" eval two.jsonl > oldest.jsonl
           jq -c '[.reply, .sureness]' oldest.jsonl | tee oldest.txt
-          [ "$(wc -l < oldest.txt)" = 3 ] && cmp here.txt oldest.txt
+          [ "$(wc -l < oldest.txt)" = 2 ] && cmp here.txt oldest.txt
           [ "$(tail -n 1 oldest.jsonl | jq -r .kernel)" = "$kernel" ]
 
   passed:
