@@ -138,23 +138,27 @@ The box makes a window of its own, as it always did, when the kept one does not 
 
 If the kept window draws nothing within half a second of the box moving in or out, the box goes to a window of its own and the kept one is made again.
 
-After two openings in a row on another monitor the kept window is made again there, a second after the box has closed. Making it costs about as much as an opening did. An earlier version followed the user to each monitor, and every glance at the other screen cost that much. One that moved after a single opening made the box slower than before for someone who uses it on two monitors in turns. None is made under a fullscreen window until that ends.
+The first opening on another monitor uses the box's own window. The second in a row there makes the kept window again on that monitor, in place of the own window that opening would have made. Three other rules were tried. Following the user to each monitor made every glance at the other screen cost as much as an opening. Moving at the first opening made the box slower than before for someone who uses it on two monitors in turns. Moving a second after the box had closed did the work of an opening once more, for nothing the user saw.
+
+A file named `no-kept-window` in the state folder turns all this off. The shell reads it when it starts.
 
 The kept window has a name of its own, `makase-kept`. A Hyprland layer rule for `makase` that blurs or dims would otherwise stay on the desktop with the box closed.
 
-Medians on the Omarchy 4.6.3 image in a virtual machine with four processors of an AMD EPYC 9V74, without a graphics chip, on a 1280 by 800 screen. Four rounds of 12 openings each, where a table gives a range.
+Medians on the Omarchy 4.6.3 image in a virtual machine with four processors of an Intel Xeon 6975P-C, without a graphics chip, on a 1280 by 800 screen. Four rounds of 12 openings each, where a table gives a range.
 
 | | A new window each time | The kept window |
 |---|---|---|
-| The box is on screen in full | 307 to 316 ms | 99 to 108 ms |
-| The same with animations off | 167 and 177 ms | 74 and 83 ms |
-| The same with every core busy | 467 and 509 ms | 179 and 189 ms |
-| It takes letters | 115 to 148 ms | 65 to 67 ms |
+| The box is on screen in full | 289 to 306 ms | 91 to 99 ms |
+| The same with animations off | 132 and 133 ms | 51 and 52 ms |
+| The same with every core busy | 359 and 399 ms | 145 and 158 ms |
+| It takes letters | 145 to 171 ms | 57 to 64 ms |
 | "bar left", typed 25 or 50 ms after the key, arrives whole | 0 of 16 | 16 of 16 |
-| Processor time of one opening and closing, shell and Hyprland together | 1268 to 1303 ms | 517 to 540 ms |
-| Memory of the shell and Hyprland | 550 to 562 MB | 601 to 609 MB |
+| Processor time of one opening and closing, shell and Hyprland together | 1176 to 1228 ms | 491 to 505 ms |
+| Memory of the shell and Hyprland | 550 to 584 MB | 597 to 623 MB |
 
-Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. In another run on an EPYC 7763, making the window again on another monitor took about 2 seconds of processor time on a 1920 by 1080 screen and 4 to 8 seconds on a 4K one, once, because the processor draws every pixel there. A computer with a graphics chip has not been tried, and neither has the kept window on ARM.
+Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. On a Xeon 6973P-C the opening that takes the kept window to another monitor cost 0.1 to 0.2 seconds more processor time than one of 0.5.1 on a 1920 by 1080 screen and 0.5 to 1.6 seconds more on a 4K one, once, because the processor draws every pixel there.
+
+The same image also ran with a graphics driver, virtio with virgl, which hands the drawing to the host. With `direct_scanout` on, Hyprland gave a fullscreen game straight to the screen, with the kept window there and without it. A computer with a graphics chip has not been tried, and neither has the kept window on ARM.
 
 ### Requests that need no model
 
@@ -816,7 +820,7 @@ The error note for a Hyprland config that was broken before, and `makase undo` r
 8. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop with 4.5, and the gaps, the border width and the corner radius with 4.6.1. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
 9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
-11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
+11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at variable refresh, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
 
 ## Not built yet
 

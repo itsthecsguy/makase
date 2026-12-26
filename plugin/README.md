@@ -90,6 +90,17 @@ The running shell loads the new text box on its own. Releases up to 0.3.0 needed
 
 `omarchy update` does not update plugins, so Makase tells you itself. Once a day it reads the release tags of this repository with `git ls-remote` and sends one notification when a newer release is out. `makase updates` shows what it knows and `makase updates off` stops the daily look.
 
+## If the text box looks wrong
+
+An empty, see-through window stays open so that the box comes up faster. If the box or a fullscreen game misbehaves, turn that window off. The box then makes a new one at each opening and comes up a little later.
+
+```
+touch ~/.local/state/makase/no-kept-window
+omarchy restart shell
+```
+
+Delete the file and restart the shell to turn it on again.
+
 ## What it sends and stores
 
 - Your requests stay on the machine. The text box hands each one to the binary on standard input, and nothing stores it.
