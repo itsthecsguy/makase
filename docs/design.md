@@ -215,7 +215,7 @@ The 0.9 was picked on 407 real requests, a set kept for that. There it warned ab
 
 ### Questions
 
-`src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A question never changes anything, and one with more than ten words is not matched to a setting.
+`src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting.
 
 "How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. Without a key it shows the plan.
 

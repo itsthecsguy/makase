@@ -6,8 +6,10 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
@@ -20,12 +22,27 @@ pub struct Output {
 pub trait System {
     /// Runs `program` with `args` as an argument vector. No shell is involved.
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output>;
+
+    /// The same for a command that only reads how something is now. It is
+    /// given up when the service it asks does not answer.
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.run(program, args)
+    }
+
+    /// Whether this computer has a Bluetooth adapter, or may have one.
+    fn has_bluetooth(&self) -> bool {
+        true
+    }
 }
 
 pub struct RealSystem;
 
-impl System for RealSystem {
-    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+/// The longest a read may take. An outside monitor may need seconds to tell
+/// its brightness. Nobody has timed one yet, so this leaves room to spare.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+impl RealSystem {
+    fn start(&self, program: &str, args: &[String], limit: Option<Duration>) -> io::Result<Output> {
         if program == "hyprctl" {
             if let Some(stdout) = hyprland_socket().and_then(|socket| ask_hyprland(&socket, args)) {
                 return Ok(Output {
@@ -39,7 +56,8 @@ impl System for RealSystem {
         let mut command = Command::new(program);
         command.args(args);
         let (Ok(said), Ok(warned)) = (scratch_file(), scratch_file()) else {
-            // With no room for a file, the output comes over a pipe.
+            // With no room for a file, the output comes over a pipe, and the
+            // command has no limit.
             let out = command.output()?;
             return Ok(Output {
                 ok: out.status.success(),
@@ -51,7 +69,11 @@ impl System for RealSystem {
         // pipe stays open until that program ends too, so Makase would wait
         // for it. The output goes to files instead, and only the command
         // itself is waited for.
-        let status = command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?).status()?;
+        command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
+        let status = match limit {
+            Some(limit) => status_within(&mut command, limit)?,
+            None => command.status()?,
+        };
         Ok(Output {
             ok: status.success(),
             stdout: text(&whole(&said)?),
@@ -85,6 +107,66 @@ fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
     let mut said = String::new();
     hyprland.read_to_string(&mut said).ok()?;
     is_whole(&said).then_some(said)
+}
+
+impl System for RealSystem {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, None)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, Some(PATIENCE))
+    }
+
+    fn has_bluetooth(&self) -> bool {
+        bluetooth_in(Path::new("/sys/class"))
+    }
+}
+
+/// Runs `command` to its end, or stops it after `limit` with everything it
+/// started. It gets a process group of its own for that, because Omarchy's
+/// commands are scripts and the program that hangs is a child of one.
+fn status_within(command: &mut Command, limit: Duration) -> io::Result<ExitStatus> {
+    extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    const SIGKILL: i32 = 9;
+    let mut child = command.process_group(0).spawn()?;
+    let group = -(child.id() as i32);
+    let (ended, end) = mpsc::channel::<()>();
+    let guard = std::thread::Builder::new().spawn(move || {
+        let late = end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout);
+        if late {
+            // SAFETY: a plain system call. The number stays the group's own
+            // until the wait below is over, and `ended` goes right after it.
+            unsafe { kill(group, SIGKILL) };
+        }
+        late
+    });
+    let status = child.wait()?;
+    drop(ended);
+    // With no thread to be had there was no limit, as in `run`.
+    match guard.is_ok_and(|guard| guard.join().unwrap_or(false)) {
+        true => Err(io::ErrorKind::TimedOut.into()),
+        false => Ok(status),
+    }
+}
+
+/// Whether the kernel lists a Bluetooth adapter, or a switch for one. Some
+/// laptops take the adapter away while its switch is off, so a switch counts
+/// too. Only a clear no is a no, and what cannot be read counts as a yes.
+fn bluetooth_in(class: &Path) -> bool {
+    let listed = |name: &str| match std::fs::read_dir(class.join(name)) {
+        Ok(entries) => entries.collect::<io::Result<Vec<_>>>(),
+        // The kernel makes each folder when it loads the part it is for.
+        Err(e) if e.kind() == io::ErrorKind::NotFound && class.is_dir() => Ok(Vec::new()),
+        Err(e) => Err(e),
+    };
+    let (Ok(adapters), Ok(switches)) = (listed("bluetooth"), listed("rfkill")) else {
+        return true;
+    };
+    let other = |kind: String| kind.trim() != "bluetooth";
+    !adapters.is_empty() || switches.iter().any(|switch| !std::fs::read_to_string(switch.path().join("type")).is_ok_and(other))
 }
 
 /// A file with no name, for the user alone. It is gone once nobody has it open.
@@ -192,7 +274,7 @@ impl Paths {
 
 /// Makes `dir` if it is missing and closes it to everyone but the user. The
 /// state directory holds the undo history and the plan waiting for Enter.
-pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
+pub fn private_dir(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     // While others could write here, a saved state of the model may be
     // theirs. It is made again in a moment, so it is not worth the doubt.
@@ -208,7 +290,7 @@ pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
 
 /// Opens `path` for writing, readable by the user alone. A file that is
 /// already there, from a release that did not do this, is closed up too.
-pub fn open_private(path: &std::path::Path, append: bool) -> io::Result<std::fs::File> {
+pub fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -227,7 +309,7 @@ pub fn words(list: &[&str]) -> Vec<String> {
 #[cfg(test)]
 pub mod fake {
     use super::*;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::sync::atomic::{AtomicU32, Ordering};
 
     /// The call that has Hyprland read its config again. The errors it has
@@ -241,6 +323,7 @@ pub mod fake {
         replies: RefCell<Vec<(String, Output)>>,
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
+        pub no_bluetooth: Cell<bool>,
     }
 
     impl FakeSystem {
@@ -297,6 +380,10 @@ pub mod fake {
                 stdout: if line == RELOAD { "ok\n\n\n".into() } else { String::new() },
                 ..Default::default()
             }))
+        }
+
+        fn has_bluetooth(&self) -> bool {
+            !self.no_bluetooth.get()
         }
     }
 
@@ -415,6 +502,55 @@ mod tests {
         // No such socket, and a question that is not one of these.
         assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["configerrors"])), None);
         assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["version"])), None);
+    }
+
+    #[test]
+    fn a_read_that_hangs_is_given_up_with_all_it_started() {
+        let mark = std::env::temp_dir().join(format!("makase-hangs-{}", std::process::id()));
+        let _ = std::fs::remove_file(&mark);
+        let started = std::time::Instant::now();
+        let script = format!("(sleep 2; echo alive > '{}') & sleep 60", mark.display());
+        let out = RealSystem.start("sh", &words(&["-c", &script]), Some(Duration::from_millis(200)));
+        assert_eq!(out.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(!mark.exists());
+        // One that ends in time is as it was.
+        let out = RealSystem.ask("sh", &words(&["-c", "echo said; echo warned >&2; exit 3"])).unwrap();
+        assert_eq!((out.ok, out.stdout.as_str(), out.stderr.as_str()), (false, "said\n", "warned\n"));
+        assert_eq!(RealSystem.ask("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn only_a_computer_that_lists_no_bluetooth_has_none() {
+        let class = fake::temp_paths().home.join("class");
+        let (adapters, switches) = (class.join("bluetooth"), class.join("rfkill"));
+        // Without the folder around them nothing is known.
+        assert!(bluetooth_in(&class));
+        std::fs::create_dir_all(&class).unwrap();
+        assert!(!bluetooth_in(&class));
+        std::fs::create_dir_all(&adapters).unwrap();
+        std::fs::create_dir_all(switches.join("rfkill0")).unwrap();
+        // A switch that does not say what it is for.
+        assert!(bluetooth_in(&class));
+        std::fs::write(switches.join("rfkill0/type"), "wlan\n").unwrap();
+        assert!(!bluetooth_in(&class));
+        // The switch of a laptop whose adapter is gone while it is off.
+        std::fs::create_dir_all(switches.join("rfkill1")).unwrap();
+        std::fs::write(switches.join("rfkill1/type"), "bluetooth\n").unwrap();
+        assert!(bluetooth_in(&class));
+        std::fs::remove_dir_all(switches.join("rfkill1")).unwrap();
+        assert!(!bluetooth_in(&class));
+        std::fs::create_dir_all(adapters.join("hci0")).unwrap();
+        assert!(bluetooth_in(&class));
+        // A file where the folder should be cannot be listed.
+        std::fs::remove_dir_all(&adapters).unwrap();
+        std::fs::write(&adapters, "").unwrap();
+        assert!(bluetooth_in(&class));
+        std::fs::remove_file(&adapters).unwrap();
+        std::fs::remove_dir_all(&switches).unwrap();
+        std::fs::write(&switches, "").unwrap();
+        assert!(bluetooth_in(&class));
     }
 
     #[test]

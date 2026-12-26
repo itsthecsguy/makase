@@ -18,6 +18,9 @@ Speed:
 - With some long lists of fonts and nothing new in them, the first request in a box that needs the model is 10 to 60 ms quicker.
 - Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one. When another program saves the same Hyprland file while Makase makes a change, both stay.
 - Hyprland reads its config once for a change or an undo, where it was twice. Makase asks it over its socket and starts `hyprctl` only when that does not work. On Omarchy 4.6.3 in a virtual machine, applying a new border width took 60 to 80 ms, where it was 120 to 180, and undoing it 30 to 45 ms, where it was 80 to 107. With an older error in your config it still reads it twice, and three times for the first change after the error came up.
+- On a computer without a Bluetooth adapter, "is bluetooth on" took 2 seconds and turning it on took 9 seconds to fail. Both are answered at once now.
+- A background named by a part of its name is found faster in a folder with thousands of pictures.
+- When the sound, power profile or battery service hangs, a question about it is given up after 10 to 20 seconds. Most of these questions waited for as long as the service hung, and every later request in the open box waited behind them. The charge limit and the Wi-Fi band took 25 seconds when their service hung and take 10 now.
 
 ## 0.5.1
 
