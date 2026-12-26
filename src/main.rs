@@ -578,6 +578,7 @@ fn eval(file: &str) -> Result<(), String> {
                 "kept_tokens": timing.kept_tokens,
                 "sureness": timing.sureness,
                 "unsure": unsure,
+                "kernel": model.kernel(),
             })
         );
     }

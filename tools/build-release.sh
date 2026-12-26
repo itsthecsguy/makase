@@ -16,6 +16,9 @@ if [ "$(git -C vendor/llama.cpp rev-parse HEAD 2>/dev/null || true)" != "$commit
 fi
 
 cargo build --release --locked --features llama
+# Our own code for the model's sums has to round as this llama.cpp does. The
+# output names the kernels this processor cannot run, which are not checked.
+cargo test --release --locked --features llama --test kernels -- --nocapture
 
 name="makase-$(uname -m)-linux"
 mkdir -p dist

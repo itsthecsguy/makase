@@ -4,6 +4,11 @@
 
 - The plan is there sooner after the last key. The box waited 100 ms after every key before it asked. Now a finished word is worked out at once, and while you are in the middle of a word Makase reads ahead what it will most likely be. In a test that typed 63 requests at 180 ms a key, the median wait after the last key went from 140 to 1 ms on an AMD server processor and from 169 to 3 ms on an ARM one, for 18 to 25% less processor time. The plans are the same.
 - A request that ends in half a word, or in a word that could go on, such as "tall", can take about 40 ms longer than before. Fast typing uses more processor time, up to 1.8 times as much with a key every 80 ms. Requests in other languages than English gain less, and use up to 1.6 times as much with a key every 100 ms.
+Speed:
+
+- A request that needs the model is 1.4 to 2.4 times as fast. Makase looks at the processor when it starts and uses the fastest instructions it has. Until now it used the ones every supported processor has. Ten requests in an open session went from 1,275 to 625 ms on an Intel server, from 1,671 to 725 ms on an ARM server and from 1,295 to 861 ms on an AMD server that has only AVX2.
+- On x86-64 the gain is larger with many fonts or themes. With 150 fonts and 60 themes the same ten requests went from 2,701 to 1,174 ms on the Intel server. No laptop has been timed yet.
+- With long font or theme lists a few requests, mostly unclear ones, can get another reply than in 0.5.1. There the reply could depend on how many threads were free. Now it is always the one that 0.5.1 gives on one thread. All other replies stay the same.
 
 ## 0.5.1
 
