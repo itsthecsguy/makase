@@ -180,8 +180,32 @@ impl From<Vec<Undo>> for Landed {
     }
 }
 
-/// A file as it was, and as it is to be.
-type Draft = (PathBuf, String, String);
+/// A file as it was and as it is to be, and the edits that take the change back.
+struct Draft {
+    path: PathBuf,
+    old: String,
+    new: String,
+    back: Vec<LineEdit>,
+}
+
+impl Draft {
+    /// Takes the change out of the file and returns the file it replaced, if it
+    /// had to write. When another program has saved the file in the meantime,
+    /// only the lines of Makase come out and the rest stays as it is.
+    fn take_out(&self, sys: &dyn System) -> Result<Option<File>, String> {
+        let now = std::fs::read_to_string(&self.path).map_err(|e| e.to_string())?;
+        let text = if now == self.new {
+            self.old.clone()
+        } else {
+            let mut edits = self.back.iter().rev();
+            edits.try_fold(now.clone(), |text, edit| swap_line(&text, edit, sys).map(|(text, _)| text))?
+        };
+        if text == now {
+            return Ok(None);
+        }
+        files::replace(&self.path, &text).map(Some).map_err(|e| e.to_string())
+    }
+}
 
 /// `text` with `edit` made in it, and the edit that takes it back. A new line
 /// goes at the end, or in front of the `return` a file ends with. Everything
@@ -259,10 +283,10 @@ fn put_back(files: &[Draft], sys: &dyn System) -> (String, Vec<String>) {
         return Default::default();
     }
     let (mut open, mut stuck) = (Vec::new(), String::new());
-    for (path, old, _) in files {
-        match files::replace(path, old) {
-            Ok(file) => open.push(file),
-            Err(e) => stuck += &format!(". {} could not be put back: {e}", path.display()),
+    for file in files {
+        match file.take_out(sys) {
+            Ok(old) => open.extend(old),
+            Err(e) => stuck += &format!(". {} could not be put back: {e}", file.path.display()),
         }
     }
     let errors = reload_hyprland(open, sys).unwrap_or_default();
@@ -286,34 +310,40 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Vec<
         let name = edit.path.display();
         // One of the user's files can be a link to another.
         let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.into());
-        let at = match files.iter().position(|(path, ..)| real(path) == real(&edit.path)) {
+        let at = match files.iter().position(|file| real(&file.path) == real(&edit.path)) {
             Some(at) => at,
             None => {
                 let text = std::fs::read_to_string(&edit.path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
-                files.push((edit.path.clone(), text.clone(), text));
+                files.push(Draft {
+                    path: edit.path.clone(),
+                    old: text.clone(),
+                    new: text,
+                    back: Vec::new(),
+                });
                 files.len() - 1
             }
         };
         // A key that works is not given up for one that Lua may never get to.
         if edit.line.is_none() && edits.iter().any(|other| other.path == edit.path && adds_key(other)) {
-            let goes = lua::marked(&files[at].2, &edit.marker, edit.wrote.as_deref());
-            if let Some(line) = goes.and_then(|goes| lua::may_leave(&files[at].2, goes.start)) {
+            let goes = lua::marked(&files[at].new, &edit.marker, edit.wrote.as_deref());
+            if let Some(line) = goes.and_then(|goes| lua::may_leave(&files[at].new, goes.start)) {
                 return Err(format!(
                     "{name}: Lua may leave the file at line {line}, before it gets to the other key, so nothing was changed"
                 ));
             }
         }
-        let (next, back) = swap_line(&files[at].2, edit, sys).map_err(|why| format!("{name}: {why}"))?;
-        files[at].2 = next;
+        let (next, back) = swap_line(&files[at].new, edit, sys).map_err(|why| format!("{name}: {why}"))?;
+        files[at].new = next;
+        files[at].back.push(back.clone());
         undo.push(Undo::Line(back));
     }
-    files.retain(|(_, old, new)| old != new);
+    files.retain(|file| file.old != file.new);
     let mut note = None;
-    for (path, _, new) in &files {
+    for Draft { path, new, .. } in &files {
         note = note.or(lua::accepts(path, new, sys)?);
     }
     let mut open = Vec::new();
-    for (n, (path, _, new)) in files.iter().enumerate() {
+    for (n, Draft { path, new, .. }) in files.iter().enumerate() {
         let old = files::replace(path, new).map_err(|e| format!("could not write {}: {e}{}", path.display(), put_back(&files[..n], sys).0))?;
         open.push(old);
     }
@@ -370,7 +400,7 @@ fn try_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, path
     *known = errors;
     landed.note = older.or(landed.note);
     if landed.note.is_none() && edits.iter().any(adds_key) {
-        landed.note = files.iter().find_map(|(path, _, new)| {
+        landed.note = files.iter().find_map(|Draft { path, new, .. }| {
             let at = lua::may_leave(new, 0)?;
             Some(format!("If Lua leaves {} at line {at}, it never gets to the key.", path.display()))
         });
@@ -1513,6 +1543,59 @@ mod tests {
         let before = times(&fake, RELOAD);
         apply(&plan("o7", "7"), &sys, &paths).unwrap();
         assert_eq!(times(&fake, RELOAD), before + 1);
+    }
+
+    /// Answers like the machine underneath, except that another program adds a
+    /// line to a file just before Hyprland reads its config the first time.
+    struct SavesMeanwhile<'a>(&'a dyn System, PathBuf, std::cell::Cell<bool>);
+
+    impl System for SavesMeanwhile<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            if args.iter().any(|arg| arg.contains("reload")) && !self.2.replace(true) {
+                std::fs::write(&self.1, read(self.1.clone()) + "-- saved meanwhile\n").unwrap();
+            }
+            self.0.run(program, args)
+        }
+    }
+
+    #[test]
+    fn what_another_program_saves_meanwhile_is_kept() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let hyprland = SaysTheSame(&fake, &paths, true);
+        let look = paths.hypr_dir.join("looknfeel.lua");
+        let own = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\n";
+        // The config has an older error, so the change goes in, out and in again.
+        std::fs::write(&look, format!("x = 9 \n{own}")).unwrap();
+        let sys = SavesMeanwhile(&hyprland, look.clone(), Default::default());
+        apply(&plan_45("m1", &[set("general.border_size", "3")], &fake, &paths), &sys, &paths).unwrap();
+        let text = read(look.clone());
+        assert_eq!(text, format!("x = 9 \n{}-- saved meanwhile\n", own.replace("= 1", "= 3")));
+        assert_eq!(times(&fake, RELOAD), 3);
+
+        // Hyprland refuses one of two, and both come out.
+        std::fs::write(&look, own).unwrap();
+        let sys = SavesMeanwhile(&hyprland, look.clone(), Default::default());
+        let two = [set("general.border_size", "3"), set("decoration.rounding", "9")];
+        let why = apply(&plan_45("m2", &two, &fake, &paths), &sys, &paths).err().unwrap();
+        assert!(why.contains("taken back out") && !why.contains("could not be put back"), "{why}");
+        assert_eq!(read(look.clone()), format!("{own}-- saved meanwhile\n"));
+
+        // A line somebody changed by then is left alone, and the user is told.
+        struct Changes<'a>(&'a dyn System, PathBuf);
+        impl System for Changes<'_> {
+            fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+                if args.iter().any(|arg| arg.contains("reload")) {
+                    std::fs::write(&self.1, read(self.1.clone()).replace("rounding = 9 ", "rounding = 9 + 0 ")).unwrap();
+                }
+                self.0.run(program, args)
+            }
+        }
+        std::fs::write(&look, "").unwrap();
+        fake.once(RELOAD, "ok\n\n\nlooknfeel.lua:1: no\n");
+        let sys = Changes(&fake, look.clone());
+        let why = apply(&plan_45("m3", &two[1..], &fake, &paths), &sys, &paths).err().unwrap();
+        assert!(why.contains("could not be put back: line 1 is not as Makase wrote it"), "{why}");
+        assert!(read(look).contains("rounding = 9 + 0 "));
     }
 
     #[test]
