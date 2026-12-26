@@ -113,7 +113,7 @@ mod llama {
         if of("CARGO_CFG_TARGET_ARCH") == "x86_64" {
             build.flag("-mavx2").flag("-mfma").flag("-mf16c");
         }
-        build.files(["shim/kernels.cpp", "shim/attention.cpp"]);
+        build.files(["shim/kernels.cpp", "shim/attention.cpp", "shim/attention_many.cpp"]);
         build.includes(["ggml/include", "ggml/src", "ggml/src/ggml-cpu"].map(|dir| src.join(dir)));
         build.compile("makase_kernels");
         println!("cargo:rustc-link-arg=-Wl,--wrap=llamafile_sgemm,--wrap=ggml_compute_forward_flash_attn_ext");

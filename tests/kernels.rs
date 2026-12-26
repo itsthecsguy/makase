@@ -128,9 +128,9 @@ fn every_kernel_gives_the_bits_of_ggml() {
     for kept in [1, 8, 31, 32, 33, 130, 577, 1751] {
         let keys = random.rows(kept * kept_heads, width, 2.0);
         let values = random.rows(kept * kept_heads, width, 1.0);
-        // 64 tokens and more are ggml's. The scores of the largest are so far
-        // apart that some weights come out as nothing.
-        for (tokens, size) in [(1, 1.0), (2, 1.0), (5, 10.0), (17, 1.0), (63, 1.0), (64, 1.0)] {
+        // From 64 tokens on both go another way. The scores of the largest are
+        // so far apart that some weights come out as nothing.
+        for (tokens, size) in [(1, 1.0), (2, 1.0), (5, 10.0), (17, 1.0), (63, 1.0), (64, 1.0), (67, 10.0), (130, 30.0), (256, 1.0)] {
             let queries = random.rows(tokens * heads, width, size);
             // Each token sees one cell more than the one before it. Now and
             // then a cell is hidden, or marked down.

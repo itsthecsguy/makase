@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -328,13 +329,12 @@ void attend(Look *looks, int n, const char *keys, size_t key_step, const char *v
 
 } // namespace
 
-bool mk_attention(const ggml_compute_params *params, ggml_tensor *dst) {
+bool mk_attention(const ggml_compute_params *params, ggml_tensor *dst, bool is_wide) {
     const ggml_tensor *q = dst->src[0], *k = dst->src[1], *v = dst->src[2], *mask = dst->src[3];
     float option[3];
     memcpy(option, dst->op_params, sizeof(option));
     const float scale = option[0], max_bias = option[1], softcap = option[2];
-    // ggml goes another way for GGML_FA_TILE_Q new tokens or more.
-    if (params->use_ref || max_bias != 0.0f || softcap != 0.0f || q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 || q->ne[1] >= GGML_FA_TILE_Q ||
+    if (params->use_ref || max_bias != 0.0f || softcap != 0.0f || q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 ||
         q->ne[0] != WIDTH || k->ne[0] != WIDTH || v->ne[0] != WIDTH || q->ne[3] != 1 || k->ne[3] != 1 || v->ne[3] != 1 || k->ne[2] != v->ne[2] || q->ne[2] % k->ne[2] != 0 ||
         q->nb[0] != sizeof(float) || k->nb[0] != sizeof(ggml_fp16_t) || v->nb[0] != sizeof(ggml_fp16_t) || dst->nb[0] != sizeof(float) ||
         (mask != nullptr && (mask->type != GGML_TYPE_F16 || mask->ne[3] != 1))) {
@@ -344,6 +344,15 @@ bool mk_attention(const ggml_compute_params *params, ggml_tensor *dst) {
         if (dst->src[i] != nullptr) {
             return false;
         }
+    }
+    // ggml adds up in another order for this many.
+    if (q->ne[1] >= GGML_FA_TILE_Q) {
+        static const char *many = getenv("MAKASE_MANY"); // for measuring only
+        if (many != nullptr && strcmp(many, "off") == 0) {
+            return false;
+        }
+        mk_attention_many(params, dst, is_wide && (many == nullptr || strcmp(many, "narrow") != 0));
+        return true;
     }
     const int64_t tokens = q->ne[1], heads = q->ne[2], share = heads / k->ne[2], all_looks = tokens * heads;
     const int64_t end = all_looks * (params->ith + 1) / params->nth;

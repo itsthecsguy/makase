@@ -446,7 +446,7 @@ bool __wrap_llamafile_sgemm(const ggml_compute_params *params, int64_t m, int64_
 }
 
 void __wrap_ggml_compute_forward_flash_attn_ext(const ggml_compute_params *params, ggml_tensor *dst) {
-    if (used != nullptr && mk_attention(params, dst)) {
+    if (used != nullptr && mk_attention(params, dst, strcmp(used->name, "avx512") == 0)) {
         set(has_attended);
         return;
     }
