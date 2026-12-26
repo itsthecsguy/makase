@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Speed:
+
+- After you install a theme or a font, the next box answers at once when you name a theme or a font, type a slash command or ask most questions about the desktop. It used to read all the names first, which took 4 to 8 seconds with 150 fonts on the machines this was measured on. A request that needs the model still waits for that.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

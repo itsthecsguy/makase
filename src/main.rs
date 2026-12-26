@@ -127,14 +127,19 @@ fn main() {
         }
     };
     if let Err(message) = result {
-        // The text box reads JSON lines. A person at a terminal gets plain words.
-        if std::io::stdout().is_terminal() {
-            eprintln!("makase: {message}");
-        } else {
-            tell(json!({ "event": "error", "message": message }));
-        }
-        std::process::exit(1);
+        fail(&message);
     }
+}
+
+/// Says why and ends the process. The text box reads JSON lines. A person at
+/// a terminal gets plain words.
+fn fail(message: &str) -> ! {
+    if std::io::stdout().is_terminal() {
+        eprintln!("makase: {message}");
+    } else {
+        tell(json!({ "event": "error", "message": message }));
+    }
+    std::process::exit(1);
 }
 
 /// The event for a request that needs no model, or `None` when the model
