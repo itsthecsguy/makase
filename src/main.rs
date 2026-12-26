@@ -94,13 +94,18 @@ fn main() {
         Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
-        Some("setup") => setup::run(&args[1..], &sys).map(|()| {
+        Some("setup") => {
+            let done = setup::run(&args[1..], &sys);
             // The background service. Once setup is through, it gets the
-            // first request of this login ready.
+            // first request of this login ready. The network can wait.
             if args.iter().any(|arg| arg == "--auto") {
-                let _ = prime(&sys);
+                if done.is_ok() {
+                    let _ = prime(&sys);
+                }
+                setup::check_for_updates_at_login(&sys);
             }
-        }),
+            done
+        }
         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),
         // Not in the usage text. The text box runs this as it opens and

@@ -602,6 +602,14 @@ fn notify_of_update(sys: &dyn System, paths: &Paths) {
     change_updates(paths, |state| state.told = Some(newer));
 }
 
+/// The look at login. It comes last, because the first thing a connection that
+/// hangs does is to hold it up for 20 seconds.
+pub fn check_for_updates_at_login(sys: &dyn System) {
+    if let Ok(paths) = Paths::from_env() {
+        notify_of_update(sys, &paths);
+    }
+}
+
 /// The background service looks once at login. A desktop that stays up for
 /// weeks never logs in again, so a request starts the look when one is due.
 pub fn check_for_updates_in_background(paths: &Paths) {
@@ -1082,9 +1090,6 @@ fn set_up(opts: &Options, sys: &dyn System, paths: &Paths) -> Result<(), String>
     if opts.no_key {
         let _ = std::fs::create_dir_all(&paths.state_dir);
         let _ = std::fs::write(&marker, "none\n");
-    }
-    if opts.auto {
-        notify_of_update(sys, paths);
     }
     if opts.model {
         model_step(opts)?;
