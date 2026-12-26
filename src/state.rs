@@ -631,7 +631,7 @@ fn length(secs: i64) -> String {
 impl Desktop<'_> {
     fn run(&self, program: &str, args: &str) -> Option<String> {
         let args: Vec<&str> = args.split(' ').collect();
-        let out = self.sys.run(program, &words(&args)).ok().filter(|out| out.ok)?;
+        let out = self.sys.ask(program, &words(&args)).ok().filter(|out| out.ok)?;
         let text = out.stdout.trim().to_string();
         (!text.is_empty()).then_some(text)
     }

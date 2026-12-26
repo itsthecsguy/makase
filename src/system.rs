@@ -5,8 +5,11 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
 pub struct Output {
@@ -19,6 +22,12 @@ pub trait System {
     /// Runs `program` with `args` as an argument vector. No shell is involved.
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output>;
 
+    /// The same for a command that only reads how something is now. It is
+    /// given up when the service it asks does not answer.
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.run(program, args)
+    }
+
     /// Whether this computer has a Bluetooth adapter, or may have one.
     fn has_bluetooth(&self) -> bool {
         true
@@ -27,13 +36,18 @@ pub trait System {
 
 pub struct RealSystem;
 
-impl System for RealSystem {
-    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+/// The longest a read may take. An outside monitor may need seconds to tell
+/// its brightness. Nobody has timed one yet, so this leaves room to spare.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+impl RealSystem {
+    fn start(&self, program: &str, args: &[String], limit: Option<Duration>) -> io::Result<Output> {
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         let mut command = Command::new(program);
         command.args(args);
         let (Ok(said), Ok(warned)) = (scratch_file(), scratch_file()) else {
-            // With no room for a file, the output comes over a pipe.
+            // With no room for a file, the output comes over a pipe, and the
+            // command has no limit.
             let out = command.output()?;
             return Ok(Output {
                 ok: out.status.success(),
@@ -45,16 +59,59 @@ impl System for RealSystem {
         // pipe stays open until that program ends too, so Makase would wait
         // for it. The output goes to files instead, and only the command
         // itself is waited for.
-        let status = command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?).status()?;
+        command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
+        let status = match limit {
+            Some(limit) => status_within(&mut command, limit)?,
+            None => command.status()?,
+        };
         Ok(Output {
             ok: status.success(),
             stdout: text(&whole(&said)?),
             stderr: text(&whole(&warned)?),
         })
     }
+}
+
+impl System for RealSystem {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, None)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, Some(PATIENCE))
+    }
 
     fn has_bluetooth(&self) -> bool {
         bluetooth_in(Path::new("/sys/class"))
+    }
+}
+
+/// Runs `command` to its end, or stops it after `limit` with everything it
+/// started. It gets a process group of its own for that, because Omarchy's
+/// commands are scripts and the program that hangs is a child of one.
+fn status_within(command: &mut Command, limit: Duration) -> io::Result<ExitStatus> {
+    extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    const SIGKILL: i32 = 9;
+    let mut child = command.process_group(0).spawn()?;
+    let group = -(child.id() as i32);
+    let (ended, end) = mpsc::channel::<()>();
+    let guard = std::thread::Builder::new().spawn(move || {
+        let late = end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout);
+        if late {
+            // SAFETY: a plain system call. The number stays the group's own
+            // until the wait below is over, and `ended` goes right after it.
+            unsafe { kill(group, SIGKILL) };
+        }
+        late
+    });
+    let status = child.wait()?;
+    drop(ended);
+    // With no thread to be had there was no limit, as in `run`.
+    match guard.is_ok_and(|guard| guard.join().unwrap_or(false)) {
+        true => Err(io::ErrorKind::TimedOut.into()),
+        false => Ok(status),
     }
 }
 
@@ -347,6 +404,23 @@ mod tests {
         }
         assert!(alive());
         let _ = std::fs::remove_file(&mark);
+    }
+
+    #[test]
+    fn a_read_that_hangs_is_given_up_with_all_it_started() {
+        let mark = std::env::temp_dir().join(format!("makase-hangs-{}", std::process::id()));
+        let _ = std::fs::remove_file(&mark);
+        let started = std::time::Instant::now();
+        let script = format!("(sleep 2; echo alive > '{}') & sleep 60", mark.display());
+        let out = RealSystem.start("sh", &words(&["-c", &script]), Some(Duration::from_millis(200)));
+        assert_eq!(out.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(!mark.exists());
+        // One that ends in time is as it was.
+        let out = RealSystem.ask("sh", &words(&["-c", "echo said; echo warned >&2; exit 3"])).unwrap();
+        assert_eq!((out.ok, out.stdout.as_str(), out.stderr.as_str()), (false, "said\n", "warned\n"));
+        assert_eq!(RealSystem.ask("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

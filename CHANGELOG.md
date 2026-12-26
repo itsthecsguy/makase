@@ -4,6 +4,7 @@
 
 - On a computer without a Bluetooth adapter, "is bluetooth on" took 2 seconds and turning it on took 9 seconds to fail. Both are answered at once now.
 - A background named by a part of its name is found faster in a folder with thousands of pictures.
+- When the sound, power profile or battery service hangs, a question about it is given up after 10 to 20 seconds. Most of these questions waited for as long as the service hung, and every later request in the open box waited behind them. The charge limit and the Wi-Fi band took 25 seconds when their service hung and take 10 now.
 
 ## 0.5.1
 
