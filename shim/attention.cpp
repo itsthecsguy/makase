@@ -79,8 +79,8 @@ const Powers POWERS;
 void exp_all(const float *x, float *out, int n) {
     constexpr double PER_STEP = 0x1.71547652b82fep+0 * 32, SHIFT = 0x1.8p+52;
     constexpr double C0 = 0x1.c6af84b912394p-5 / 32 / 32 / 32, C1 = 0x1.ebfce50fac4f3p-3 / 32 / 32, C2 = 0x1.62e42ff0c52d6p-1 / 32;
-    double r[KEPT], scale[KEPT];
-    uint64_t step[KEPT];
+    alignas(32) double r[KEPT], scale[KEPT];
+    alignas(32) uint64_t step[KEPT];
     for (int i = 0; i < n; ++i) {
         // glibc rounds to a step in another way on each of the two, and of all
         // floats one comes out different with the wrong one.
@@ -123,7 +123,7 @@ struct Look {
 void attend(Look *looks, int n, const char *keys, size_t key_step, const char *values, size_t value_step, int64_t kept, float scale) {
     // Side by side. In two arrays of 8 KB a processor takes a key it reads for
     // the value it has just written 8 KB further on, and waits.
-    struct {
+    struct alignas(64) {
         float key[WIDTH], value[WIDTH];
     } wide[KEPT];
     for (int64_t from = 0; from < kept; from += KEPT) {
@@ -150,7 +150,7 @@ void attend(Look *looks, int n, const char *keys, size_t key_step, const char *v
         for (int i = 0; i < n; ++i) {
             Look &look = looks[i];
             // By how much a new highest score shrinks what was there before.
-            float score[KEPT], shrink[KEPT], below[KEPT], weight[KEPT];
+            alignas(32) float score[KEPT], shrink[KEPT], below[KEPT], weight[KEPT];
             for (int c = 0; c < cells; ++c) {
                 score[c] = dot(look.query, wide[c].key);
             }
