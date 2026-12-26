@@ -84,8 +84,8 @@ Item {
   // A request typed before the session had started. Sent once it has.
   property string sessionSay: ""
 
-  // The session is asked for a plan once typing has paused. Such a preview only
-  // plans. Nothing changes until Enter.
+  // The session is asked for a plan after every key, and decides itself how
+  // long that can wait. Such a preview only plans. Nothing changes until Enter.
   // The text a preview was asked for, while it is in flight or on screen.
   property string previewForText: ""
   // True from sending a preview until its answer is in.
@@ -190,6 +190,7 @@ Item {
     // The binary reads 400 characters of a request. The cut here keeps the
     // line under the 16 KB a session reads, whatever was pasted.
     const ask = { op: "ask", seq: root.requestSeq, text: String(text).replace(/[\r\n]+/g, " ").slice(0, 2000) }
+    if (root.previewing) ask.typing = true
     if (root.lastApplied !== "") ask.after = root.lastApplied
     const line = JSON.stringify(ask) + "\n"
     // Most answers are back before "Thinking" could be read. It shows only
@@ -377,6 +378,9 @@ Item {
         root.previewing = false
         root.previewForText = ""
         busyTimer.restart()
+        // It may still wait for the next key. A binary that does not know the
+        // word says so under this number, and no request has that one.
+        if (sessionProc.running) sessionProc.write(JSON.stringify({ op: "go", seq: 0 }) + "\n")
       }
       return
     }
@@ -583,11 +587,12 @@ Item {
     }
   }
 
-  // Typing has paused. Ask what the text so far would do. This sends an
-  // `ask` to the session, which plans and changes nothing.
+  // A key was typed. Ask what the text so far would do. This sends an `ask`
+  // to the session, which plans and changes nothing. Keys that come in
+  // together are one version.
   Timer {
     id: previewTimer
-    interval: 100
+    interval: 0
     onTriggered: {
       const text = input.text.trim()
       if (!root.opened || root.sessionFailed || !sessionProc.running) return
@@ -659,10 +664,13 @@ Item {
           // and an answer still on its way for it.
           onTextEdited: {
             if (root.phase === "busy" || root.phase === "setup") return
+            const text = input.text.trim()
+            // A space changes nothing about a plan that is there.
+            if (text !== "" && root.previewForText === text && !root.waitingSession) return
             if (root.waitingSession) {
               root.cancelWait()
-              // The model stops there, so a key costs no more than was done.
-              if (sessionProc.running) sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
+              // The next request stops the model. This does it when there is none.
+              if (sessionProc.running && (text.length < 3 || root.isUndo(text))) sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
             }
             root.forgetPreview()
             root.reset()

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The plan is there sooner after the last key. The box waited 100 ms after every key before it asked. Now a finished word is worked out at once, and while you are in the middle of a word Makase reads ahead what it will most likely be. In a test that typed 63 requests at 180 ms a key, the median wait after the last key went from 152 to 2 ms on an Intel server processor and from 166 to 2 ms on an ARM one, for 3 to 7% more processor time. The plans are the same.
+- This is for keys that come slower than about 110 ms apart, and slower than the model reads. Faster typing works as it did in 0.5.1.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

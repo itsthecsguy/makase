@@ -104,6 +104,19 @@ impl Memory {
     }
 }
 
+/// How many replies a session keeps. Typing one request makes a dozen.
+#[cfg(feature = "llama")]
+const KEPT_REPLIES: usize = 32;
+
+/// A reply the model gave, with the request and the grammar it was given.
+#[cfg(feature = "llama")]
+struct Kept {
+    request: String,
+    grammar: String,
+    reply: String,
+    timing: Timing,
+}
+
 /// The error of a request that was stopped. See `Model::unless`.
 pub const STOPPED: &str = "a newer request has come in";
 
@@ -257,6 +270,9 @@ pub struct Model {
     /// long list takes a dozen passes over it, and in a session it stays the
     /// same from one key press to the next.
     shown: std::cell::RefCell<Option<(Lists, String)>>,
+    /// The last replies under that prefix, the newest at the end. A session
+    /// reads a word ahead while it is typed, and finds the reply here.
+    kept: std::cell::RefCell<Vec<Kept>>,
 }
 
 #[cfg(feature = "llama")]
@@ -292,6 +308,7 @@ impl Model {
             wire,
             prompt,
             shown,
+            kept: std::cell::RefCell::default(),
         })
     }
 
@@ -313,14 +330,40 @@ impl Model {
 
     /// The model's raw reply to one request, and how long it took.
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
+        let most = if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS };
         // `MAKASE_GUESS=off` reads the request whole and writes one token at a
         // time, which `tools/guess-check.py` compares every reply with.
-        let drafts = match std::env::var("MAKASE_GUESS").as_deref() {
-            Ok("off") => None,
-            _ if self.wire == 2 => Some(crate::draft::likely(request, lists)),
-            _ => Some(String::new()),
-        };
-        self.generate(lists, grammar, request, drafts.as_deref(), if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
+        if std::env::var("MAKASE_GUESS").as_deref() == Ok("off") {
+            return self.generate(lists, grammar, request, None, most);
+        }
+        // Other lists make another prompt, and this forgets the replies to the last one.
+        self.prefix(lists);
+        if let Some(found) = self.kept.borrow().iter().find(|kept| kept.request == request && kept.grammar == grammar) {
+            // The words can be out of date here, as they can after the model ran.
+            let stale = unsafe { ffi::mk_is_stale(self.raw) } == 1;
+            return if stale { Err(STOPPED.into()) } else { Ok((found.reply.clone(), found.timing)) };
+        }
+        let drafts = if self.wire == 2 { crate::draft::likely(request, lists) } else { String::new() };
+        let (reply, timing) = self.generate(lists, grammar, request, Some(&drafts), most)?;
+        let mut kept = self.kept.borrow_mut();
+        if kept.len() == KEPT_REPLIES {
+            kept.remove(0);
+        }
+        kept.push(Kept {
+            request: request.into(),
+            grammar: grammar.into(),
+            reply: reply.clone(),
+            // Nothing runs for it the next time. The steps stay, as none would
+            // say that no model was asked.
+            timing: Timing {
+                ended: timing.ended,
+                threads: timing.threads,
+                steps: timing.steps,
+                sureness: timing.sureness,
+                ..Timing::default()
+            },
+        });
+        Ok((reply, timing))
     }
 
     /// Does `work`, in which every reply ends with `STOPPED` once `newer` says
@@ -352,6 +395,7 @@ impl Model {
         }
         let fits = |prefix: &str| cstring(prefix).is_ok_and(|text| unsafe { ffi::mk_fits(self.raw, text.as_ptr()) } == 1);
         let prefix = crate::prompt::prefix_that_fits(self.prompt, lists, fits);
+        self.kept.borrow_mut().clear();
         *shown = Some((lists.clone(), prefix.clone()));
         prefix
     }
@@ -526,7 +570,11 @@ mod tests {
         };
         let (stopped, finished) = (Model::open(Some(&paths)).unwrap(), Model::open(None).unwrap());
         let grammar = crate::grammar::StaticGrammar::of(stopped.wire_version(), &lists);
-        let ask = |model: &Model, text: &str| model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text);
+        let ask = |model: &Model, text: &str| {
+            // A kept reply would run nothing.
+            model.kept.borrow_mut().clear();
+            model.reply(&lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text)
+        };
 
         // The fixed part is read and saved, whatever waits.
         assert_eq!(stopped.unless(&mut || true, || ask(&stopped, "bar")).unwrap_err(), STOPPED);
@@ -664,6 +712,29 @@ mod tests {
                 assert_eq!(read(&paths, &lists).0, full, "and the next request finds all of it");
             }
             std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_reply_is_kept_for_the_same_request_under_the_same_lists() {
+            let model = Model::open(None).unwrap();
+            let ask = |text: &str, lists: &Lists| {
+                let grammar = crate::grammar::StaticGrammar::of(model.wire_version(), lists);
+                model.reply(lists, &grammar.for_request(&crate::hints::Hints::from_request(text)), text)
+            };
+            let (reply, first) = ask("mute", &fonts(1)).unwrap();
+            let (again, second) = ask("mute", &fonts(1)).unwrap();
+            assert_eq!((&again, second.sureness, second.steps), (&reply, first.sureness, first.steps));
+            assert!(first.output_tokens > 0 && second.output_tokens == 0);
+            // Words that are out of date get no reply, kept or not.
+            assert_eq!(model.unless(&mut || true, || ask("mute", &fonts(1))).unwrap_err(), STOPPED);
+            // Other lists are another prompt.
+            assert!(ask("mute", &fonts(2)).unwrap().1.output_tokens > 0);
+            assert!(ask("mute", &fonts(1)).unwrap().1.output_tokens > 0);
+            for n in 0..2 * KEPT_REPLIES {
+                ask(&format!("gaps {n}"), &fonts(1)).unwrap();
+            }
+            assert_eq!(model.kept.borrow().len(), KEPT_REPLIES);
         }
 
         #[test]
