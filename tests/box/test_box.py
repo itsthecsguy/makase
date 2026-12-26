@@ -25,7 +25,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 here = Path(__file__).resolve().parent
 app = QGuiApplication([])
-# Comfortably past the 150 ms after which a preview is asked for, for a test
+# Comfortably past the 100 ms after which a preview is asked for, for a test
 # that nothing was asked, and past the 400 ms a plan has to be on screen.
 PAUSE, READ = 260, 520
 
@@ -96,8 +96,12 @@ class Box:
         self.key(key, "\r", down=False)
 
     @property
-    def asked(self):
+    def said(self):
         return [json.loads(line) for line in plain(self.session.property("sent")) or []]
+
+    @property
+    def asked(self):
+        return [line for line in self.said if line["op"] == "ask"]
 
     @property
     def ran(self):
@@ -254,6 +258,16 @@ class BoxTest(unittest.TestCase):
         QTest.qWait(PAUSE)
         self.assertFalse(self.box.session.property("running"))
         self.assertEqual(self.box.asked, [])
+
+    def test_a_key_stops_the_request_that_runs(self):
+        self.box.previews("lock it")
+        self.box.type(" now")
+        self.assertEqual([line["op"] for line in self.box.said], ["ask", "drop"])
+        self.box.asks("lock it now")
+        self.box.answer()
+        # Nothing runs any more, so there is nothing to stop.
+        self.box.type("x")
+        self.assertEqual([line["op"] for line in self.box.said], ["ask", "drop", "ask"])
 
     def test_a_late_answer_for_older_words_is_dropped(self):
         self.box.previews("lock it")

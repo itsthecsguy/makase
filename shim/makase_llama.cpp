@@ -17,6 +17,7 @@
 #include <string>
 #include <sys/time.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 extern "C" {
@@ -30,6 +31,12 @@ struct mk_model {
     bool may_drop;
     // When the step that is running has taken too long, or 0 for never.
     int64_t deadline;
+    // Tells whether the request that runs is out of date, or null while there
+    // is no telling. Then when it was last asked, and whether it said yes.
+    bool (*newer)(void *);
+    void *newer_data;
+    int64_t looked;
+    bool stale;
     bool kv_q8;
     // Made by the first request, when the size of the prompt is known, and
     // made again if a later one needs more room.
@@ -99,10 +106,28 @@ static bool tokenize(const llama_vocab *vocab, const char *text, bool special, s
     return true;
 }
 
-// llama.cpp asks this after every operation of a step.
-static bool too_late(void *data) {
-    const mk_model *m = (const mk_model *) data;
+// Whether the typing has moved past the request that runs. Asking reads a
+// pipe, so it is asked no more than twice in a millisecond.
+static bool is_stale(mk_model *m) {
+    if (m->stale || m->newer == nullptr) {
+        return m->stale;
+    }
+    const int64_t now = llama_time_us();
+    if (now - m->looked >= 500) {
+        m->looked = now;
+        m->stale = m->newer(m->newer_data);
+    }
+    return m->stale;
+}
+
+static bool is_late(const mk_model *m) {
     return m->deadline != 0 && llama_time_us() > m->deadline;
+}
+
+// llama.cpp asks this after every operation of a step.
+static bool give_up(void *data) {
+    mk_model *m = (mk_model *) data;
+    return is_stale(m) || is_late(m);
 }
 
 // Threads that wait for each other on a machine with no CPU to spare take
@@ -126,14 +151,14 @@ static int32_t run_step(mk_model *m, int32_t count, llama_pos pos) {
     const bool limited = m->may_drop && m->n_threads > 1;
     m->deadline = limited ? llama_time_us() + step_limit(m, count, pos) : 0;
     int32_t status = llama_process(m->ctx, LLAMA_PROCESS_TYPE_DECODE, m->batch);
-    const bool late = too_late(m);
+    const bool late = is_late(m);
     m->deadline = 0;
     if (late) {
         m->n_threads = 1;
         llama_set_n_threads(m->ctx, 1, 1);
     }
     // 2 says it was stopped, and its tokens are out of the memory again.
-    if (late && status == 2) {
+    if (late && status == 2 && !m->stale) {
         status = llama_process(m->ctx, LLAMA_PROCESS_TYPE_DECODE, m->batch);
     }
     return status;
@@ -237,7 +262,7 @@ static bool room_for(mk_model *m, int32_t needed) {
     // The memory of LFM2.5 cannot give back half a step, so there a slow one
     // runs to its end and only the next ones are on one thread.
     if (!llama_model_is_recurrent(m->model) && !llama_model_is_hybrid(m->model)) {
-        llama_set_abort_callback(m->ctx, too_late, m);
+        llama_set_abort_callback(m->ctx, give_up, m);
     }
     m->batch = llama_batch_ext_init(m->ctx);
     return m->batch != nullptr;
@@ -452,6 +477,10 @@ mk_model *mk_load(const char *path, int32_t n_ctx, int32_t kv_q8, char *err, siz
     m->n_threads = 1;
     m->may_drop = false;
     m->deadline = 0;
+    m->newer = nullptr;
+    m->newer_data = nullptr;
+    m->looked = 0;
+    m->stale = false;
     m->kv_q8 = kv_q8 != 0;
     m->ctx = nullptr;
     m->batch = nullptr;
@@ -467,6 +496,18 @@ void mk_set_threads(mk_model *m, int32_t n_threads, int32_t may_drop) {
     if (m->ctx != nullptr) {
         llama_set_n_threads(m->ctx, m->n_threads, m->n_threads);
     }
+}
+
+// From now on a request stops once `newer` says yes. Null ends that.
+void mk_stop_when(mk_model *m, bool (*newer)(void *), void *data) {
+    m->newer = newer;
+    m->newer_data = data;
+    m->looked = 0;
+    m->stale = false;
+}
+
+int32_t mk_is_stale(mk_model *m) {
+    return is_stale(m) ? 1 : 0;
 }
 
 void mk_free(mk_model *m) {
@@ -632,7 +673,9 @@ static void save(mk_model *m, const char *path, const std::vector<llama_token> &
 // calls skip it. With `max_tokens` 0 and no request, only the prefix is read.
 // `drafts` holds guesses at the reply, see `mk_drafts`. Without it the request
 // is read whole and the reply is written one token at a time.
-// Returns the reply length, or -1 with a message in `err`.
+// Returns the reply length, -1 with a message in `err`, or -2 when the request
+// was stopped. A stopped one leaves the fixed part and as much of the request
+// as was read, which is what the next one finds after any other.
 int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const char *suffix, const char *grammar,
                     const char *drafts, const char *state_path, int32_t max_tokens, char *out, size_t out_cap,
                     mk_timing *timing, char *err, size_t err_cap) {
@@ -699,9 +742,12 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     const int32_t n_cached = cached ? n_head : keeps_file ? restore(m, state_path, head) : 0;
     // A long list takes a slow machine a minute. The state is saved on the
     // way, so a text box that is closed in that time has not read for nothing.
+    // The next request needs this part too, so nothing stops it.
+    const auto newer = std::exchange(m->newer, nullptr);
     for (int32_t at = n_cached; at < n_head;) {
         const int32_t count = m->trims ? std::min(SAVE_EVERY, n_head - at) : n_head - at;
         if (process(m, head.data() + at, count, at) != 0) {
+            m->newer = newer;
             llama_memory_clear(memory, true);
             fail(err, err_cap, "the model failed on the prompt");
             return -1;
@@ -711,6 +757,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             save(m, state_path, head, at);
         }
     }
+    m->newer = newer;
     m->pinned_head = head;
     if (!m->trims && m->pinned_state.empty()) {
         m->pinned_state.resize(llama_state_get_size(m->ctx));
@@ -770,7 +817,13 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         std::vector<llama_token> step(tail.begin() + n_kept, tail.end());
         step.insert(step.end(), draft.begin(), draft.end());
         ++n_steps;
-        if (process(m, step.data(), (int32_t) step.size(), n_head + n_kept, (int32_t) draft.size() + 1) != 0) {
+        const int32_t status = process(m, step.data(), (int32_t) step.size(), n_head + n_kept, (int32_t) draft.size() + 1);
+        if (status == 2 && m->stale) {
+            m->held.assign(tail.begin(), tail.begin() + n_kept);
+            llama_sampler_free(rules);
+            return -2;
+        }
+        if (status != 0) {
             m->pinned_head.clear();
             llama_sampler_free(rules);
             fail(err, err_cap, "the model failed on the request");
@@ -832,7 +885,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             step.assign(1, token);
             step.insert(step.end(), draft.begin(), draft.end());
             ++n_steps;
-            if (process(m, step.data(), (int32_t) step.size(), pos++, (int32_t) step.size()) != 0) {
+            if (is_stale(m) || process(m, step.data(), (int32_t) step.size(), pos++, (int32_t) step.size()) != 0) {
                 break;
             }
         }
@@ -843,6 +896,9 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     m->held = tail;
     const int64_t t_end = llama_time_us();
     llama_sampler_free(rules);
+    if (m->stale) {
+        return -2;
+    }
 
     if (timing != nullptr) {
         timing->prompt_tokens = n_head + n_tail;

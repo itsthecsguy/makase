@@ -195,7 +195,7 @@ if not timer:
 else:
     body = timer.group(1)
     for needed, why in [
-        ("interval: 150", "the preview waits 150 ms after the last key"),
+        ("interval: 100", "the preview waits 100 ms after the last key"),
         ("text.length < 3", "the preview must not ask about one or two characters"),
         ("root.isUndo(text)", "the preview must never be asked to undo"),
         ("root.askSession(text, true)", "the preview must go to the session, marked as a preview"),
