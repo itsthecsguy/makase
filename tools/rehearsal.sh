@@ -3,6 +3,9 @@
 # and reads this from the top of the checkout.
 # shellcheck disable=SC2034,SC2154
 failed=0
+# Makase talks to Hyprland itself where it finds this. The rehearsals must reach
+# the stand-in and never the desktop they are run on.
+unset HYPRLAND_INSTANCE_SIGNATURE
 check() { # <what> <command...>
   local what="$1"
   shift
