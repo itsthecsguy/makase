@@ -98,25 +98,30 @@ jobs:
       - name: The binary is the one the build job made
         run: echo "$SHA256  $BINARY" | sha256sum -c && chmod +x "$BINARY"
       - name: The real model answers the test sets on this processor
-        if: matrix.part != 'armv8'
+        if: matrix.part != 'oldest'
         run: |
           case "$PART" in quick) set -- --quick ;; *) set -- --part "$PART" ;; esac
           python3 tools/guess-check.py "$BINARY" "$@"
-      # A step in QEMU takes longer than Makase gives a stalled one, and it
-      # would go on with one thread. A number of threads set by hand stays.
-      - name: The aarch64 binary runs on a CPU with nothing beyond ARMv8.0
-        if: matrix.part == 'armv8'
+      # Such a processor runs other code for the model's sums than this one, and
+      # must come to the same numbers. A step in QEMU takes longer than Makase
+      # gives a stalled one, and it would go on with one thread. A number of
+      # threads set by hand stays.
+      - name: The binary runs on a CPU with nothing beyond AVX2 or ARMv8.0
+        if: matrix.part == 'oldest'
         env:
           MAKASE_THREADS: "4"
+          ARCH: ${{ inputs.arch }}
         run: |
+          case "$ARCH" in aarch64) cpu=cortex-a72 kernel=neon ;; *) cpu=Haswell kernel=avx2 ;; esac
           sudo apt-get update -q && sudo apt-get install -y -q qemu-user
           head -n 3 train/testset.jsonl > three.jsonl
           MAKASE_MODEL="$(python3 tools/model-check.py --model)"
           export MAKASE_MODEL
-          "$BINARY" eval three.jsonl | jq -c .reply > here.txt
-          qemu-aarch64 -cpu cortex-a72 "$BINARY" eval three.jsonl | jq -c .reply > armv8.txt
-          cat armv8.txt
-          [ "$(wc -l < armv8.txt)" = 3 ] && cmp here.txt armv8.txt
+          "$BINARY" eval three.jsonl | jq -c '[.reply, .sureness]' > here.txt
+          "qemu-$ARCH" -cpu "$cpu" "$BINARY" eval three.jsonl > oldest.jsonl
+          jq -c '[.reply, .sureness]' oldest.jsonl | tee oldest.txt
+          [ "$(wc -l < oldest.txt)" = 3 ] && cmp here.txt oldest.txt
+          [ "$(tail -n 1 oldest.jsonl | jq -r .kernel)" = "$kernel" ]
 
   passed:
     name: Passed, ${{ inputs.arch }}

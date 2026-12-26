@@ -16,6 +16,8 @@ if [ "$(git -C vendor/llama.cpp rev-parse HEAD 2>/dev/null || true)" != "$commit
 fi
 
 cargo build --release --locked --features llama
+# Our own code for the model's sums has to round as this llama.cpp does.
+cargo test --release --locked --features llama --test kernels
 
 name="makase-$(uname -m)-linux"
 mkdir -p dist
