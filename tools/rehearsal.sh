@@ -10,6 +10,13 @@ check() { # <what> <command...>
 }
 plan_id() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p'; }
 mode() { stat -c %a "$1"; }
+# Hyprland, which likes every config it reads.
+fake_hyprctl() {
+  cat > "$work/fakebin/hyprctl" << 'SH'
+#!/usr/bin/env bash
+[ "$1" != --batch ] || printf 'ok\n\n\n'
+SH
+}
 # Omarchy 4.5, which reads its commands, keys and version from files in $work.
 fake_omarchy() {
   cp tests/fixtures/commands-4.5.0.json "$work/commands.json"

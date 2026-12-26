@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

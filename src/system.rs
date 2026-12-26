@@ -192,6 +192,10 @@ pub mod fake {
     use std::cell::RefCell;
     use std::sync::atomic::{AtomicU32, Ordering};
 
+    /// The call that has Hyprland read its config again. The errors it has
+    /// against it come after `ok` and two empty lines.
+    pub const RELOAD: &str = "hyprctl --batch reload ; configerrors";
+
     /// Records every call and answers from a table keyed by the full command line.
     #[derive(Default)]
     pub struct FakeSystem {
@@ -249,12 +253,12 @@ pub mod fake {
             }
             let replies = self.replies.borrow();
             // Later replies win, so a test can override an earlier default.
-            Ok(replies
-                .iter()
-                .rev()
-                .find(|(l, _)| *l == line)
-                .map(|(_, o)| o.clone())
-                .unwrap_or(Output { ok: true, ..Default::default() }))
+            Ok(replies.iter().rev().find(|(l, _)| *l == line).map(|(_, o)| o.clone()).unwrap_or(Output {
+                ok: true,
+                // Hyprland read its config again and likes it.
+                stdout: if line == RELOAD { "ok\n\n\n".into() } else { String::new() },
+                ..Default::default()
+            }))
         }
     }
 
