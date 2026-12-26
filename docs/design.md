@@ -123,6 +123,39 @@ On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a scri
 
 Asking after every key, with no wait, took about 15 times the processor time at very fast typing.
 
+### The window it opens in
+
+Most of the time from the key to the box went into making a window. So `Service.qml`, which is always loaded, keeps an empty one in `Kept.qml`. The box is still loaded at each opening and unloaded at each closing. Its contents move into the kept window and out again, and nothing from the last opening stays.
+
+While it is empty the window is see-through and lies in Hyprland's background layer, over the wallpaper and under everything else. It asks for no keyboard focus, its click area is empty and it reserves no room.
+
+The box makes a window of its own, as it always did, when the kept one does not fit.
+
+- The kept window is on another monitor than the user, or Hyprland has not yet confirmed its size and scale.
+- A fullscreen window is on the screen, or one that fills it beside the bar, which Hyprland counts as fullscreen too. Hyprland can hand such a window straight to the monitor. It looks only at the overlay layer to decide that, so the empty window does not stop it. But it then tells no other layer when to draw, and a box that moved into the kept window over a game did not come up at all.
+- Omarchy is 4.5, whose `OverlayWindow` cannot be made again after a change of monitor.
+- `Kept.qml` did not load. Setup runs all the same.
+
+If the kept window draws nothing within half a second of the box moving in or out, the box goes to a window of its own and the kept one is made again.
+
+After two openings in a row on another monitor the kept window is made again there, a second after the box has closed. Making it costs about as much as an opening did. An earlier version followed the user to each monitor, and every glance at the other screen cost that much. One that moved after a single opening made the box slower than before for someone who uses it on two monitors in turns. None is made under a fullscreen window until that ends.
+
+The kept window has a name of its own, `makase-kept`. A Hyprland layer rule for `makase` that blurs or dims would otherwise stay on the desktop with the box closed.
+
+Medians on the Omarchy 4.6.3 image in a virtual machine with four processors of an AMD EPYC 9V74, without a graphics chip, on a 1280 by 800 screen. Four rounds of 12 openings each, where a table gives a range.
+
+| | A new window each time | The kept window |
+|---|---|---|
+| The box is on screen in full | 307 to 316 ms | 99 to 108 ms |
+| The same with animations off | 167 and 177 ms | 74 and 83 ms |
+| The same with every core busy | 467 and 509 ms | 179 and 189 ms |
+| It takes letters | 115 to 148 ms | 65 to 67 ms |
+| "bar left", typed 25 or 50 ms after the key, arrives whole | 0 of 16 | 16 of 16 |
+| Processor time of one opening and closing, shell and Hyprland together | 1268 to 1303 ms | 517 to 540 ms |
+| Memory of the shell and Hyprland | 550 to 562 MB | 601 to 609 MB |
+
+Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. In another run on an EPYC 7763, making the window again on another monitor took about 2 seconds of processor time on a 1920 by 1080 screen and 4 to 8 seconds on a 4K one, once, because the processor draws every pixel there. A computer with a graphics chip has not been tried, and neither has the kept window on ARM.
+
 ### Requests that need no model
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
@@ -343,7 +376,7 @@ Keybindings can open an Omarchy launcher (browser, terminal, editor, file manage
 
 ## Setup
 
-`omarchy plugin add` clones the plugin repository and runs nothing from it, so the plugin sets itself up when Omarchy loads it. The manifest declares two kinds. `overlay` is the text box. `service` is `plugin/Service.qml`, which Omarchy loads as soon as the plugin is enabled and again each time the desktop starts. It runs `makase setup --auto`.
+`omarchy plugin add` clones the plugin repository and runs nothing from it, so the plugin sets itself up when Omarchy loads it. The manifest declares two kinds. `overlay` is the text box. `service` is `plugin/Service.qml`, which Omarchy loads as soon as the plugin is enabled and again each time the desktop starts. It runs `makase setup --auto`, and it keeps [the window the box opens in](#the-window-it-opens-in).
 
 Setup does three things. Run with `--auto`, it then gets the first request ready, as described above.
 
@@ -617,7 +650,7 @@ src/cache.rs     the rules for the folder the model is in
 src/journal.rs   append-only change log
 src/system.rs    process and path access, with a fake for tests
 src/setup.rs     setup: the model download, the key, the command link, the release notice, removal
-plugin/          the Omarchy shell plugin: manifest, the text box, the setup service, strings
+plugin/          the Omarchy shell plugin: manifest, the text box, the window kept for it, the setup service, strings
 tests/box/       types into the real text box, with stand-ins for Quickshell and Omarchy
 tools/           the release build, the real-model check, the timing bench, the plugin repository publisher, the plugin checks, the update and Omarchy A rehearsals, the check of a new Omarchy release
 train/           builds the training data and fine-tunes the model
@@ -783,6 +816,7 @@ The error note for a Hyprland config that was broken before, and `makase undo` r
 8. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop with 4.5, and the gaps, the border width and the corner radius with 4.6.1. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
 9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
+11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
 
 ## Not built yet
 
