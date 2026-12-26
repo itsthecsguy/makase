@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A list of changes such as "gaps 12, border 3 and rounding 8" or "turn off blur, shadows and animations" shows its plan sooner, because a part you have typed is read once and not again with every key. In a test that typed the first one at 180 ms a key, the wait after the last key went from 483 to 154 ms on an AMD server processor and from 625 to 173 ms on an ARM one. Typed twice as fast, it went from 493 to 318 ms on the AMD one. Lists that already fit in one reply, such as "gaps 12 and border 3", take as long as before.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

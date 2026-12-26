@@ -57,6 +57,7 @@ impl Timing {
         self.output_tokens += more.output_tokens;
         self.prompt_ms += more.prompt_ms;
         self.decode_ms += more.decode_ms;
+        self.threads = more.threads;
         self.steps += more.steps;
         self.kept_tokens += more.kept_tokens;
     }
@@ -101,6 +102,40 @@ impl Memory {
             Ok("q8") => Memory::Q8,
             _ => DEFAULT_MEMORY,
         }
+    }
+}
+
+/// How many replies to parts of a list are kept. Each key typed adds one.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+const KEPT_REPLIES: usize = 64;
+
+/// The replies to the last few parts of lists, by the text the model read.
+/// The one used last is at the end.
+#[derive(Default)]
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+struct Replies(Vec<(String, String, Timing)>);
+
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+impl Replies {
+    fn find(&mut self, request: &str) -> Option<(String, Timing)> {
+        let at = self.0.iter().position(|(text, ..)| text == request)?;
+        self.0[at..].rotate_left(1);
+        self.0.last().map(|(_, reply, timing)| (reply.clone(), *timing))
+    }
+
+    /// The model does not run for a kept reply, so it costs nothing. The steps
+    /// stay, because none would say that no model was asked.
+    fn keep(&mut self, request: &str, reply: &str, timing: &Timing) {
+        let timing = Timing {
+            ended: timing.ended,
+            threads: timing.threads,
+            steps: timing.steps,
+            sureness: timing.sureness,
+            ..Timing::default()
+        };
+        self.0.push((request.into(), reply.into(), timing));
+        let extra = self.0.len().saturating_sub(KEPT_REPLIES);
+        self.0.drain(..extra);
     }
 }
 
@@ -253,10 +288,18 @@ pub struct Model {
     /// 1 for every model through 0.3.2, whose files do not say.
     wire: u32,
     prompt: u32,
-    /// The last lists and the prefix made from them. Leaving names out of a
-    /// long list takes a dozen passes over it, and in a session it stays the
-    /// same from one key press to the next.
-    shown: std::cell::RefCell<Option<(Lists, String)>>,
+    shown: std::cell::RefCell<Option<Shown>>,
+}
+
+/// The last lists and the prefix made from them. Leaving names out of a long
+/// list takes a dozen passes over it, and in a session it stays the same from
+/// one key press to the next. The replies are to these lists, so new lists
+/// start with none.
+#[cfg(feature = "llama")]
+struct Shown {
+    lists: Lists,
+    prefix: String,
+    replies: Replies,
 }
 
 #[cfg(feature = "llama")]
@@ -323,6 +366,26 @@ impl Model {
         self.generate(lists, grammar, request, drafts.as_deref(), if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS })
     }
 
+    /// The same for a part of a list. The part comes back with every key typed
+    /// after it, and the model reads it once. The text and the lists decide
+    /// the grammar, so a reply is found by those two.
+    pub fn reply_once(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
+        let find = |shown: &mut Shown| (shown.lists == *lists).then(|| shown.replies.find(request))?;
+        if let Some(kept) = self.shown.borrow_mut().as_mut().and_then(find) {
+            // Nothing else looks for a newer request when no part is read.
+            return if self.is_stale() { Err(STOPPED.into()) } else { Ok(kept) };
+        }
+        let (reply, timing) = self.reply(lists, grammar, request)?;
+        if let Some(shown) = self.shown.borrow_mut().as_mut() {
+            shown.replies.keep(request, &reply, &timing);
+        }
+        Ok((reply, timing))
+    }
+
+    fn is_stale(&self) -> bool {
+        unsafe { ffi::mk_is_stale(self.raw) == 1 }
+    }
+
     /// Does `work`, in which every reply ends with `STOPPED` once `newer` says
     /// yes. The fixed part of the prompt is always read to its end.
     pub fn unless<T>(&self, mut newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
@@ -347,12 +410,16 @@ impl Model {
     /// The fixed part of the prompt, with no more names than there is room for.
     fn prefix(&self, lists: &Lists) -> String {
         let mut shown = self.shown.borrow_mut();
-        if let Some((_, prefix)) = shown.as_ref().filter(|(of, _)| of == lists) {
-            return prefix.clone();
+        if let Some(shown) = shown.as_ref().filter(|shown| shown.lists == *lists) {
+            return shown.prefix.clone();
         }
         let fits = |prefix: &str| cstring(prefix).is_ok_and(|text| unsafe { ffi::mk_fits(self.raw, text.as_ptr()) } == 1);
         let prefix = crate::prompt::prefix_that_fits(self.prompt, lists, fits);
-        *shown = Some((lists.clone(), prefix.clone()));
+        *shown = Some(Shown {
+            lists: lists.clone(),
+            prefix: prefix.clone(),
+            replies: Replies::default(),
+        });
         prefix
     }
 
@@ -388,7 +455,7 @@ impl Model {
         };
         // A whole reply is of no use either once there is a newer request. What
         // comes next would make a plan of it, and that can start a program.
-        if n == -2 || unsafe { ffi::mk_is_stale(self.raw) } == 1 {
+        if n == -2 || self.is_stale() {
             return Err(STOPPED.into());
         }
         if n < 0 {
@@ -430,6 +497,10 @@ impl Model {
         Err("this build of makase has no model in it".into())
     }
 
+    pub fn reply_once(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
+        self.reply(lists, grammar, request)
+    }
+
     pub fn unless<T>(&self, _newer: &mut dyn FnMut() -> bool, work: impl FnOnce() -> T) -> T {
         work()
     }
@@ -458,6 +529,30 @@ mod tests {
         if let Err(why) = model_path() {
             assert!(!why.contains("MAKASE_MODEL"), "{why}");
         }
+    }
+
+    #[test]
+    fn the_replies_used_last_are_kept() {
+        let read = Timing {
+            prompt_tokens: 200,
+            prompt_ms: 40.0,
+            steps: 3,
+            sureness: 0.7,
+            ..Timing::default()
+        };
+        let mut replies = Replies::default();
+        assert!(replies.find("gaps 0").is_none());
+        for n in 0..KEPT_REPLIES {
+            replies.keep(&format!("gaps {n}"), &format!("S general.gaps_in {n}"), &read);
+        }
+        let (reply, timing) = replies.find("gaps 0").unwrap();
+        assert_eq!(reply, "S general.gaps_in 0");
+        // As unsure as it was, and nothing was read for it.
+        assert_eq!((timing.steps, timing.sureness), (3, 0.7));
+        assert_eq!((timing.prompt_tokens, timing.prompt_ms), (0, 0.0));
+        replies.keep("border 3", "S general.border_size 3", &read);
+        assert!(replies.find("gaps 0").is_some() && replies.find("border 3").is_some());
+        assert!(replies.find("gaps 1").is_none());
     }
 
     #[test]
