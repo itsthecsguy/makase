@@ -5,6 +5,7 @@
 //! desktop reads these files as they change. The new text goes into a file
 //! beside the old one, and takes its name only once every byte is on the disk.
 
+use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,10 @@ use std::path::{Path, PathBuf};
 ///
 /// Where the folder does not take a second file, or the file is a mount of its
 /// own, the text is written into the file as it is.
-pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+///
+/// Returns the old file, open. A program that watches it hears of the change
+/// only when nobody has the old file open any more.
+pub fn replace(path: &Path, text: &str) -> io::Result<File> {
     let real = std::fs::canonicalize(path)?;
     let meta = std::fs::metadata(&real)?;
     // Renaming over a file asks nothing of the file itself, only of its
@@ -24,18 +28,19 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     if meta.permissions().readonly() {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the file is read-only"));
     }
+    let old = File::open(&real)?;
     let fresh = beside(&real)?;
     let written = write_new(&fresh, text, meta.permissions()).and_then(|()| std::fs::rename(&fresh, &real));
     match written {
         Err(why) => {
             let _ = std::fs::remove_file(&fresh);
             if why.kind() == io::ErrorKind::PermissionDenied || why.raw_os_error() == Some(EBUSY) {
-                write_in_place(&real, text)
+                write_in_place(&real, text).map(|()| old)
             } else {
                 Err(why)
             }
         }
-        done => done,
+        Ok(()) => Ok(old),
     }
 }
 
@@ -87,6 +92,7 @@ fn write_new(fresh: &Path, text: &str, permissions: std::fs::Permissions) -> io:
 mod tests {
     use super::*;
     use crate::system::fake::temp_paths;
+    use std::io::Read;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     fn names(dir: &Path) -> Vec<String> {
@@ -101,10 +107,13 @@ mod tests {
         let file = dir.join("input.lua");
         std::fs::write(&file, "old").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
-        replace(&file, "new text").unwrap();
+        let mut old = replace(&file, "new text").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new text");
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o640);
         assert_eq!(names(&dir), ["input.lua"], "nothing is left beside it");
+        let mut text = String::new();
+        old.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "old", "the old file can still be read");
     }
 
     #[test]

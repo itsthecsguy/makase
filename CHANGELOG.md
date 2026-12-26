@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one.
+- Hyprland reads its config once for a change or an undo, where it was twice.
 
 ## 0.5.1
 

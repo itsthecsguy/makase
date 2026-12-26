@@ -11,6 +11,7 @@ use crate::renames::Rename;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
 use crate::system::{words, Paths, System};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 pub struct Applied {
@@ -100,8 +101,14 @@ fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> 
 /// Both go in one request. Hyprland 0.57 forgets the errors of its config when
 /// it gets a `hyprctl eval`, and the desktop sends one after each reload. Asked
 /// a moment later, it often says that all is well.
-fn reload_hyprland(sys: &dyn System) -> Result<Vec<String>, String> {
-    let said = hyprctl(&["--batch", "reload ; configerrors"], sys)?;
+///
+/// `open` are the files that were replaced. Hyprland also reads its config by
+/// itself when one of them is gone, and it is gone once nobody has it open. By
+/// staying open until here they save it from doing all of that twice.
+fn reload_hyprland(open: Vec<File>, sys: &dyn System) -> Result<Vec<String>, String> {
+    let said = hyprctl(&["--batch", "reload ; configerrors"], sys);
+    drop(open);
+    let said = said?;
     // `hyprctl --batch` ends well even when Hyprland did not answer.
     match said.strip_prefix("ok\n\n\n") {
         Some(errors) => Ok(lines_of(errors)),
@@ -115,7 +122,7 @@ fn reload_hyprland(sys: &dyn System) -> Result<Vec<String>, String> {
 fn config_errors(sys: &dyn System, paths: &Paths) -> Result<Vec<String>, String> {
     let errors = lines_of(&hyprctl(&["configerrors"], sys)?);
     if errors.is_empty() && had_errors(paths).exists() {
-        return reload_hyprland(sys);
+        return reload_hyprland(Vec::new(), sys);
     }
     Ok(errors)
 }
@@ -251,11 +258,17 @@ fn put_back(files: &[Draft], sys: &dyn System) -> (String, Vec<String>) {
     if files.is_empty() {
         return Default::default();
     }
-    let stuck = files.iter().filter_map(|(path, old, _)| Some((path, files::replace(path, old).err()?)));
-    let stuck: Vec<String> = stuck.map(|(path, e)| format!(". {} could not be put back: {e}", path.display())).collect();
-    let errors = reload_hyprland(sys).unwrap_or_default();
+    let (mut open, mut stuck) = (Vec::new(), String::new());
+    for (path, old, _) in files {
+        match files::replace(path, old) {
+            Ok(file) => open.push(file),
+            Err(e) => stuck += &format!(". {} could not be put back: {e}", path.display()),
+        }
+    }
+    let errors = reload_hyprland(open, sys).unwrap_or_default();
     // With a new file still there, nobody can tell whose errors they are.
-    (stuck.concat(), if stuck.is_empty() { errors } else { Vec::new() })
+    let errors = if stuck.is_empty() { errors } else { Vec::new() };
+    (stuck, errors)
 }
 
 fn adds_key(edit: &LineEdit) -> bool {
@@ -264,8 +277,9 @@ fn adds_key(edit: &LineEdit) -> bool {
 
 /// Makes all of `edits` in memory, asks Lua whether it can read what comes out,
 /// and then writes each file once. When any of it cannot be done, no file is
-/// changed. Returns what was written, and how it landed.
-fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Landed), String> {
+/// changed. Returns what was written, the old files for `reload_hyprland`, and
+/// how it landed.
+fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Vec<File>, Landed), String> {
     let mut files: Vec<Draft> = Vec::new();
     let mut undo = Vec::new();
     for edit in edits {
@@ -298,10 +312,12 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Land
     for (path, _, new) in &files {
         note = note.or(lua::accepts(path, new, sys)?);
     }
+    let mut open = Vec::new();
     for (n, (path, _, new)) in files.iter().enumerate() {
-        files::replace(path, new).map_err(|e| format!("could not write {}: {e}{}", path.display(), put_back(&files[..n], sys).0))?;
+        let old = files::replace(path, new).map_err(|e| format!("could not write {}: {e}{}", path.display(), put_back(&files[..n], sys).0))?;
+        open.push(old);
     }
-    Ok((files, Landed { undo, note }))
+    Ok((files, open, Landed { undo, note }))
 }
 
 /// Writes lines into the user's Hyprland files, then asks Hyprland whether it
@@ -326,10 +342,10 @@ fn edit_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, pat
 /// As `edit_lines`, but gives `None` when the config turns out to have an older
 /// error that was not in `known`. It is by then, and the files are as they were.
 fn try_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Option<Landed>, String> {
-    let (files, mut landed) = write_lines(edits, sys)?;
+    let (files, open, mut landed) = write_lines(edits, sys)?;
     let refused = |why: &str, stuck: &str| format!("Hyprland rejected the change, so it was taken back out: {why}{stuck}");
     // If the config cannot be checked, treat the edit as unsafe.
-    let errors = reload_hyprland(sys).map_err(|why| refused(&why, &put_back(&files, sys).0))?;
+    let errors = reload_hyprland(open, sys).map_err(|why| refused(&why, &put_back(&files, sys).0))?;
     if files.is_empty() {
         // Nothing was written, so every error is an older one.
         known.clone_from(&errors);
@@ -364,8 +380,8 @@ fn try_lines(edits: &[LineEdit], known: &mut Vec<String>, sys: &dyn System, path
 
 /// Takes lines out, or puts them back, whatever Hyprland says of the rest.
 pub fn put_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(), String> {
-    write_lines(edits, sys)?;
-    let _ = reload_hyprland(sys);
+    let (_, open, _) = write_lines(edits, sys)?;
+    let _ = reload_hyprland(open, sys);
     Ok(())
 }
 
@@ -1346,6 +1362,44 @@ mod tests {
         assert_eq!(read(look), old);
         assert_eq!(times(&fake, RELOAD), before);
         assert!(journal::last_change(&paths).is_none());
+    }
+
+    /// Notes, at each call, how many files in the folder of Hyprland's config
+    /// are open under a name that is gone.
+    #[cfg(target_os = "linux")]
+    struct SeesOldFiles<'a>(&'a FakeSystem, &'a Paths, std::cell::RefCell<Vec<(String, usize)>>);
+
+    #[cfg(target_os = "linux")]
+    impl System for SeesOldFiles<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let open = std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|fd| std::fs::read_link(fd.ok()?.path()).ok());
+            let gone = |file: &PathBuf| file.starts_with(&self.1.hypr_dir) && file.to_string_lossy().ends_with(" (deleted)");
+            self.2.borrow_mut().push((args.join(" "), open.filter(gone).count()));
+            self.0.run(program, args)
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_old_files_stay_open_until_hyprland_was_asked() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = SeesOldFiles(&fake, &paths, Default::default());
+        for name in ["looknfeel.lua", "input.lua"] {
+            std::fs::write(paths.hypr_dir.join(name), "").unwrap();
+        }
+        let two = plan_45("h1", &[set("input.sensitivity", "0.5"), set("decoration.rounding", "8")], &fake, &paths);
+        let at_reload = || {
+            let seen = std::mem::take(&mut *sys.2.borrow_mut());
+            seen.into_iter().filter(|(call, _)| call.contains("reload")).map(|(_, open)| open).collect::<Vec<_>>()
+        };
+        apply(&two, &sys, &paths).unwrap();
+        assert_eq!(at_reload(), [2]);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(at_reload(), [2]);
+        // Refused, and put back.
+        fake.once(RELOAD, "ok\n\n\ninput.lua:1: no\n");
+        assert!(apply(&two, &sys, &paths).is_err());
+        assert_eq!(at_reload(), [2, 2]);
     }
 
     /// Answers like the machine underneath, except that Hyprland says the same
