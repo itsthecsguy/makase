@@ -129,14 +129,23 @@ fn main() {
         }
     };
     if let Err(message) = result {
-        // The text box reads JSON lines. A person at a terminal gets plain words.
-        if std::io::stdout().is_terminal() {
-            eprintln!("makase: {message}");
-        } else {
-            tell(json!({ "event": "error", "message": message }));
-        }
-        std::process::exit(1);
+        fail(&message);
     }
+}
+
+/// Says why and ends the process. The text box reads JSON lines. A person at
+/// a terminal gets plain words.
+///
+/// The thread that loads a session's model ends up here too. It keeps the
+/// output to itself until the process is gone, so nothing follows the error.
+fn fail(message: &str) -> ! {
+    let stdout = std::io::stdout().lock();
+    if stdout.is_terminal() {
+        eprintln!("makase: {message}");
+    } else {
+        tell(json!({ "event": "error", "message": message }));
+    }
+    std::process::exit(1);
 }
 
 /// The event for a request that needs no model, or `None` when the model

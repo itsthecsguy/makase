@@ -3,7 +3,8 @@
 //! A one-shot `makase ask` loads the model, reads the saved prompt state and
 //! leaves, and on a laptop that was most of the wait for a plan. A session
 //! does both once, as the box opens, and then answers each request with only
-//! the request's own words left to read.
+//! the request's own words left to read. What needs no model is answered while
+//! that goes on.
 //!
 //! It reads one JSON object per line on standard input, never from its
 //! arguments, so a request is not in the process list:
@@ -33,6 +34,7 @@
 //! their own, because they must outlive the box.
 
 use crate::action::Action;
+use crate::answer::Near;
 use crate::catalog::Catalog;
 use crate::follow::{self, Follow};
 use crate::grammar::{Lists, StaticGrammar};
@@ -43,6 +45,7 @@ use crate::system::{Paths, System};
 use crate::typing::{self, Key, Pace};
 use serde_json::{json, Value};
 use std::io::Write;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 /// A line longer than this is not a request. `makase ask` reads no more
@@ -396,6 +399,46 @@ fn is_for_model(request: &str, last: Option<&str>, planned: &[(String, Vec<Actio
     !goes_on && !crate::is_shortcut(request, lists, catalog)
 }
 
+/// What takes a while to get ready, and what a theme by name, a slash command
+/// and most questions can do without.
+struct Loaded {
+    model: Model,
+    near: Near,
+}
+
+/// Loads the model and reads the fixed part of the prompt while the session
+/// answers what needs neither. That part comes from its saved state if there
+/// is one. After a theme or a font has arrived it is read anew, which takes
+/// seconds with a long list.
+///
+/// If it fails, the thread ends the process, as the session is of no use
+/// then. The box goes on with `makase ask`.
+fn load(paths: Paths, lists: Lists) -> Result<Receiver<Loaded>, String> {
+    let (hand_over, loading) = channel();
+    let work = move || {
+        let read = Model::open(Some(&paths)).and_then(|model| model.prime(&lists).map(|_| model));
+        let model = read.unwrap_or_else(|why| crate::fail(&why));
+        let _ = hand_over.send(Loaded { model, near: Near::soon() });
+    };
+    // As much stack as the main thread has, where llama.cpp runs otherwise. A
+    // thread gets a quarter of that if nothing is said.
+    let thread = std::thread::Builder::new().stack_size(8 << 20);
+    thread.spawn(work).map_err(|why| format!("could not start loading the model: {why}"))?;
+    Ok(loading)
+}
+
+/// Waits for the model, but not once the typing has moved past the request.
+fn wait_for(loading: &Receiver<Loaded>, newer: &mut dyn FnMut() -> bool) -> Result<Loaded, String> {
+    loop {
+        match loading.recv_timeout(Duration::from_millis(5)) {
+            Ok(loaded) => return Ok(loaded),
+            Err(RecvTimeoutError::Timeout) if newer() => return Err(model::STOPPED.into()),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Err("the model could not be loaded".into()),
+        }
+    }
+}
+
 /// Everything a request needs that outlasts it.
 struct Desk<'a> {
     sys: &'a dyn System,
@@ -404,9 +447,12 @@ struct Desk<'a> {
     mark: Option<String>,
     catalog: Catalog,
     lists: Lists,
-    grammar: StaticGrammar,
-    model: Model,
-    near: crate::answer::Near,
+    /// Made for the first request that needs it, once the model is there. Its
+    /// form depends on the model.
+    grammar: Option<StaticGrammar>,
+    /// Where the model comes from, once.
+    loading: Receiver<Loaded>,
+    loaded: Option<Loaded>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
     stamp: Option<(std::path::PathBuf, u64, std::time::SystemTime)>,
@@ -418,19 +464,15 @@ impl<'a> Desk<'a> {
         let mark = sources.mark();
         let read = lists::read_at(sys, &paths, mark.clone())?;
         let stamp = model::stamp();
-        let model = Model::open(Some(&paths))?;
-        // Reads the fixed part of the prompt, from its saved state if there
-        // is one, and keeps it for every request of this session.
-        model.prime(&read.lists)?;
         Ok(Desk {
             sys,
             sources,
             mark: mark_for(&read.lists, mark),
-            grammar: StaticGrammar::of(model.wire_version(), &read.lists),
+            grammar: None,
+            loading: load(paths.clone(), read.lists.clone())?,
+            loaded: None,
             catalog: read.catalog,
             lists: read.lists,
-            model,
-            near: crate::answer::Near::soon(),
             planned: Vec::new(),
             stamp,
             paths,
@@ -454,7 +496,7 @@ impl<'a> Desk<'a> {
     /// Waits for the next key as long as this version of a request is worth.
     /// True when there was one. In the middle of a word the model reads ahead
     /// meanwhile, and goes on with that while the keys fit what it reads.
-    fn is_typed_on(&self, request: &str, last: Option<&str>, key: &Key, look: &mut Look) -> bool {
+    fn is_typed_on(&mut self, request: &str, last: Option<&str>, key: &Key, look: &mut Look) -> bool {
         let wait = key.wait(request, &self.lists);
         let for_model = |words: &str| is_for_model(words, last, &self.planned, &self.lists, &self.catalog);
         if wait.is_zero() || !key.is_fast() && !for_model(request) {
@@ -462,14 +504,19 @@ impl<'a> Desk<'a> {
         }
         // Reading a request that takes no model would only be in its way.
         let guess = typing::finished(request, &self.lists).filter(|guess| !key.is_fast() && for_model(guess));
-        if let Some(guess) = guess {
+        if self.loaded.is_none() {
+            self.loaded = self.loading.try_recv().ok();
+        }
+        // With no model yet there is nothing to read ahead with.
+        if let (Some(guess), Some(Loaded { model, .. })) = (guess, &self.loaded) {
+            let grammar = self.grammar.get_or_insert_with(|| StaticGrammar::of(model.wire_version(), &self.lists));
             let mut stop = || match look(Duration::ZERO) {
                 Behind::Nothing => key.at.elapsed() >= wait,
                 Behind::Words(words, at) if !words.is_empty() && guess.starts_with(&words) => words != guess && at.elapsed() >= wait,
                 Behind::Enter | Behind::Words(..) => true,
             };
-            self.model.unless(&mut stop, || {
-                crate::answer::read_ahead(&guess, &self.model, &self.lists, &self.grammar, &self.paths);
+            model.unless(&mut stop, || {
+                crate::answer::read_ahead(&guess, model, &self.lists, grammar, &self.paths);
             });
         }
         look(wait.saturating_sub(key.at.elapsed())).is_newer()
@@ -483,7 +530,7 @@ impl<'a> Desk<'a> {
         let kept = mark.is_some() && mark == self.mark;
         if !kept {
             let read = lists::read_at(self.sys, &self.paths, mark.clone())?;
-            self.grammar = StaticGrammar::of(self.model.wire_version(), &read.lists);
+            self.grammar = None;
             self.catalog = read.catalog;
             self.mark = mark_for(&read.lists, mark);
             self.lists = read.lists;
@@ -499,6 +546,18 @@ impl<'a> Desk<'a> {
             crate::report_timing(&crate::model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
             return Ok(event);
         }
+        if self.loaded.is_none() {
+            self.loaded = self.loading.try_recv().ok();
+        }
+        let Loaded { model, near } = match &mut self.loaded {
+            Some(loaded) => loaded,
+            None => {
+                if let Some(event) = crate::told_by_desktop(request, &self.lists, self.sys, &self.paths) {
+                    return Ok(event);
+                }
+                self.loaded.insert(wait_for(&self.loading, newer)?)
+            }
+        };
         // The model `makase setup` or an update put in place of this one. It
         // may write another reply form, so the grammar is made again for it.
         let stamp = model::stamp();
@@ -510,20 +569,20 @@ impl<'a> Desk<'a> {
             if matches!(setup::model_state(), ModelState::Missing) {
                 return Ok(model_missing());
             }
-            self.model = Model::open(Some(&self.paths))?;
-            self.grammar = StaticGrammar::of(self.model.wire_version(), &self.lists);
+            *model = Model::open(Some(&self.paths))?;
+            self.grammar = None;
             self.stamp = stamp;
         }
         let loaded = Instant::now();
         let mut desk = crate::answer::Desk {
-            model: &self.model,
+            model,
             lists: &self.lists,
-            grammar: &self.grammar,
+            grammar: self.grammar.get_or_insert_with(|| StaticGrammar::of(model.wire_version(), &self.lists)),
             catalog: &self.catalog,
             sys: self.sys,
-            near: &mut self.near,
+            near,
         };
-        let (event, timing) = self.model.unless(newer, || desk.answer(request))?;
+        let (event, timing) = model.unless(newer, || desk.answer(request))?;
         crate::report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
         Ok(event)
     }
@@ -554,10 +613,16 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     }
     setup::check_for_updates_in_background(&paths);
     let mut desk = Desk::open(sys, paths)?;
-    let stdout = std::io::stdout();
-    serve(&mut Stdin, &mut stdout.lock(), idle, &mut |request, last, typing, look| {
+    // Not locked for good. The thread that loads the model says so if it fails.
+    let mut stdout = std::io::stdout();
+    serve(&mut Stdin, &mut stdout, idle, &mut |request, last, typing, look| {
         desk.answer(request, last, typing, look)
     });
+    // Told to leave early, it still reads to the end. The next box needs that
+    // part, and leaving now would free memory the other thread works on.
+    if desk.loaded.is_none() {
+        let _ = desk.loading.recv();
+    }
     Ok(())
 }
 
@@ -941,5 +1006,63 @@ mod tests {
             Ok(json!({ "event": "question", "text": "x" }))
         });
         assert_eq!(asked, 1);
+    }
+
+    /// The model of this build is empty, so it can be handed over at will.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn what_needs_no_model_is_answered_while_it_loads() {
+        use crate::system::fake::{temp_paths, FakeSystem};
+        let sys = FakeSystem::default();
+        sys.reply("omarchy commands --all --json", crate::catalog::tests::FIXTURE);
+        sys.reply("omarchy theme list", "Nord\nTokyo Night\n");
+        sys.reply("omarchy font list", "Hack Nerd Font\n");
+        sys.reply("omarchy theme current", "Nord\n");
+        let paths = temp_paths();
+        let read = lists::read_at(&sys, &paths, None).unwrap();
+        let (hand_over, loading) = channel();
+        let mut desk = Desk {
+            sys: &sys,
+            // With no folder to look at there is no mark, and each request
+            // asks for the lists again.
+            sources: Sources {
+                bin: None,
+                themes: Vec::new(),
+                fonts: Vec::new(),
+            },
+            paths,
+            mark: None,
+            catalog: read.catalog,
+            lists: read.lists,
+            grammar: None,
+            loading,
+            loaded: None,
+            planned: Vec::new(),
+            stamp: model::stamp(),
+        };
+        let mut still = |_: Duration| Behind::Nothing;
+        assert_eq!(desk.answer("what theme is this", None, None, &mut still).unwrap()["text"], "The theme is Nord.");
+        let themes = desk.answer("/themes", None, None, &mut still).unwrap();
+        assert!(themes["text"].as_str().unwrap().contains("Tokyo Night"), "{themes}");
+        // A theme that arrives in that time is known at once.
+        sys.once("omarchy theme list", "Nord\nWhite\n");
+        let themes = desk.answer("/themes", None, None, &mut still).unwrap();
+        assert!(themes["text"].as_str().unwrap().contains("White"), "{themes}");
+
+        // The rest waits for the model, but not once the typing has moved on.
+        let mut looks = 0;
+        let mut newer = |_: Duration| {
+            looks += 1;
+            if looks == 3 {
+                Behind::Words(String::new(), Instant::now())
+            } else {
+                Behind::Nothing
+            }
+        };
+        assert_eq!(desk.answer("move the bar to the bottom", None, None, &mut newer).unwrap_err(), model::STOPPED);
+        let near = Near::later();
+        hand_over.send(Loaded { model: Model, near }).unwrap();
+        let why = desk.answer("move the bar to the bottom", None, None, &mut still).unwrap_err();
+        assert!(why.contains("no model in it"), "{why}");
     }
 }

@@ -532,6 +532,13 @@ impl Model {
     }
 }
 
+// SAFETY: a `Model` is the only owner of what `raw` points at, and llama.cpp
+// ties none of that to the thread that made it. Its worker threads last for one
+// step and are started by whoever runs it. `Model` is not `Sync`, so no two
+// threads can call the shim at once.
+#[cfg(feature = "llama")]
+unsafe impl Send for Model {}
+
 #[cfg(feature = "llama")]
 impl Drop for Model {
     fn drop(&mut self) {

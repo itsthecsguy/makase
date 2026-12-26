@@ -12,6 +12,10 @@ Speed:
 - A list of changes such as "gaps 12, border 3 and rounding 8" or "turn off blur, shadows and animations" shows its plan sooner. Makase reads the parts without reading the whole list first, and a part you have typed is read once and not again with every key. In a test that typed the first one at 180 ms a key, the wait after the last key went from 443 to 148 ms on an AMD server processor and from 584 to 172 ms on an ARM one. At 80 ms a key it went from 451 to 317 and from 622 to 418 ms. Lists that already fit in one reply, such as "gaps 12 and border 3", take as long as before. A list of three with something Makase cannot do in it, such as "inner gap 4, scale 1.5, order a pizza", can take up to twice as long.
 - A slow computer keeps all its threads. Makase took it for a busy one and went on with a single thread.
 - A box opened while Makase gets ready at login goes on from what is read already. It read everything a second time, which made both slower.
+Speed:
+
+- After you install a theme or a font, the next box answers at once when you name a theme or a font, type a slash command or ask most questions about the desktop. It used to read all the names first, which took 4 to 8 seconds with 150 fonts on the machines this was measured on. A request that needs the model still waits for that, in some runs up to 0.15 seconds longer than before. If you close the box before all names are read, the next box reads them, and the first request that needs the model waits there.
+- With some long lists of fonts and nothing new in them, the first request in a box that needs the model is 10 to 60 ms quicker.
 
 ## 0.5.1
 

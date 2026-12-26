@@ -17,8 +17,8 @@ case "$*" in
 esac
 "#;
 
-fn home() -> PathBuf {
-    let home = std::env::temp_dir().join(format!("makase-first-run-{}", std::process::id()));
+fn home(name: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("makase-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     for dir in ["bin", ".config/hypr", ".config/omarchy", ".local/share/makase"] {
         std::fs::create_dir_all(home.join(dir)).unwrap();
@@ -31,26 +31,30 @@ fn home() -> PathBuf {
     home
 }
 
-fn ask(home: &Path, request: &str) -> serde_json::Value {
+fn makase(home: &Path, command: &str) -> Command {
     let path = format!("{}:{}", home.join("bin").display(), std::env::var("PATH").unwrap());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_makase"))
-        .arg("ask")
+    let mut makase = Command::new(env!("CARGO_BIN_EXE_makase"));
+    makase
+        .arg(command)
         .env_clear()
         .env("HOME", home)
         .env("PATH", path)
         .env("COMMANDS", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/commands-4.5.0.json"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::null());
+    makase
+}
+
+fn ask(home: &Path, request: &str) -> serde_json::Value {
+    let mut child = makase(home, "ask").spawn().unwrap();
     writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
     serde_json::from_slice(&child.wait_with_output().unwrap().stdout).unwrap()
 }
 
 #[test]
 fn only_a_request_that_needs_the_model_waits_for_it() {
-    let home = home();
+    let home = home("first-run");
     for request in [
         "move the bar to the bottom",
         "nord and move the bar to the bottom",
@@ -79,5 +83,22 @@ fn only_a_request_that_needs_the_model_waits_for_it() {
     ] {
         assert_eq!(ask(&home, request), serde_json::json!({ "event": "question", "kind": "answer", "text": text }), "{request}");
     }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_session_whose_model_does_not_load_says_so_unasked() {
+    let home = home("no-model");
+    // Named like this, the file is not held against the models Makase knows.
+    let model = home.join(".local/share/makase/makase.gguf");
+    let mut child = makase(&home, "session").env("MAKASE_MODEL", model).spawn().unwrap();
+    // The box keeps this end open for as long as it is.
+    let stdin = child.stdin.take();
+    let out = child.wait_with_output().unwrap();
+    drop(stdin);
+    assert_eq!(out.status.code(), Some(1));
+    let event: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    // With no `seq` the box takes it as the end of the session.
+    assert!(event["event"] == "error" && event["message"].is_string() && event["seq"].is_null(), "{event}");
     let _ = std::fs::remove_dir_all(&home);
 }
