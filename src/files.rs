@@ -30,7 +30,9 @@ pub fn replace(path: &Path, text: &str) -> io::Result<File> {
     }
     let old = File::open(&real)?;
     let fresh = beside(&real)?;
-    let written = write_new(&fresh, text, meta.permissions()).and_then(|()| std::fs::rename(&fresh, &real));
+    let written = write_new(&fresh, text, meta.permissions())
+        .and_then(|new| new.sync_all())
+        .and_then(|()| std::fs::rename(&fresh, &real));
     match written {
         Err(why) => {
             let _ = std::fs::remove_file(&fresh);
@@ -69,7 +71,7 @@ pub fn copy_with(path: &Path, text: &str) -> io::Result<PathBuf> {
     }
     let _ = std::fs::remove_file(&fresh);
     let elsewhere = std::env::temp_dir().join(fresh.file_name().unwrap_or_default());
-    write_new(&elsewhere, text, permissions).map(|()| elsewhere)
+    write_new(&elsewhere, text, permissions).map(|_| elsewhere)
 }
 
 fn beside(real: &Path) -> io::Result<PathBuf> {
@@ -79,13 +81,15 @@ fn beside(real: &Path) -> io::Result<PathBuf> {
     Ok(real.with_file_name(fresh))
 }
 
-fn write_new(fresh: &Path, text: &str, permissions: std::fs::Permissions) -> io::Result<()> {
+/// Does not wait for the disk. A copy for a program to look at has no need of
+/// it, and on a busy disk it can take a while.
+fn write_new(fresh: &Path, text: &str, permissions: std::fs::Permissions) -> io::Result<File> {
     // Left by a process with this number that died halfway.
     let _ = std::fs::remove_file(fresh);
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(fresh)?;
     file.set_permissions(permissions)?;
     file.write_all(text.as_bytes())?;
-    file.sync_all()
+    Ok(file)
 }
 
 #[cfg(all(test, unix))]
@@ -163,6 +167,7 @@ mod tests {
         const FILE: &str = "MAKASE_TEST_FULL_DISK";
         if let Some(file) = std::env::var_os(FILE).map(PathBuf::from) {
             assert!(replace(&file, &"y".repeat(9000)).is_err(), "the write should not fit");
+            assert!(copy_with(&file, &"y".repeat(9000)).is_err(), "nor should the copy");
             return;
         }
         let dir = temp_paths().hypr_dir;
