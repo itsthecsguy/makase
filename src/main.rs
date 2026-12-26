@@ -357,7 +357,8 @@ fn prime(sys: &dyn System) -> Result<(), String> {
     if before.as_ref() == Some(&read.lists) && model::primed_lately(&paths, PRIMED_FOR) {
         return Ok(());
     }
-    // A box that was closed again at once has read only some of the names.
+    // A box that was open meanwhile may have read only some of the names before
+    // it was closed.
     while !Model::read_ahead(&paths, &read.lists)? {
         if model::primed_lately(&paths, PRIMED_FOR) || lists::last(&paths).as_ref() != Some(&read.lists) {
             break;

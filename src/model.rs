@@ -13,7 +13,7 @@
 use crate::grammar::Lists;
 use crate::system::Paths;
 #[cfg(feature = "llama")]
-use crate::turn::Turn;
+use crate::turn::{Found, Turn};
 use std::path::PathBuf;
 
 /// The smallest context made. It holds the usual prefix of about 160 tokens,
@@ -355,10 +355,12 @@ impl Model {
 
     /// The same for the background service. It leaves the work to whoever is at
     /// it, and to a request that comes in before it is done. Returns `false`
-    /// for such a request, once that one is through.
+    /// once that one is through or gone, and it may have left some of the work.
     pub fn read_ahead(paths: &Paths, lists: &Lists) -> Result<bool, String> {
-        let Some(turn) = Turn::if_free(&paths.state_dir) else {
-            return Ok(true);
+        let turn = match Turn::ahead(&paths.state_dir) {
+            Found::Free(Some(turn)) => turn,
+            Found::Free(None) => return Model::open(Some(paths))?.generate(lists, "", "", None, 0).map(|_| true),
+            Found::Waited => return Ok(false),
         };
         let model = Model::open(Some(paths))?;
         let read = model.unless(&mut || turn.is_wanted(), || model.generate(lists, "", "", None, 0));
@@ -769,12 +771,51 @@ mod tests {
             println!("the service had read {kept} of {tokens} tokens");
             assert!(kept > 0 && kept < tokens && kept % 256 == 0, "{kept} of {tokens}");
             assert!(after == whole.2, "the state differs");
-            assert!(Turn::if_free(&dir).is_some(), "nobody holds the lock");
+            assert!(matches!(Turn::ahead(&dir), Found::Free(Some(_))), "nobody holds the lock");
 
             // With nobody waiting the service reads all of it.
             std::fs::remove_file(file(&paths)).unwrap();
             assert!(Model::read_ahead(&paths, &lists).unwrap());
             assert_eq!(read(&paths, &lists), (tokens, tokens, whole.2));
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn the_service_reads_what_a_closed_box_left() {
+            let paths = temp_paths();
+            let lists = fonts(200);
+            let started = std::time::Instant::now();
+            let whole = read_whole(&lists);
+            let half = started.elapsed() / 2;
+            std::fs::create_dir_all(&paths.state_dir).unwrap();
+            let turn = Turn::wait(&paths.state_dir).unwrap();
+            std::thread::scope(|scope| {
+                let service = scope.spawn(|| Model::read_ahead(&paths, &lists).unwrap());
+                let request = Model::open(Some(&paths)).unwrap();
+                let started = std::time::Instant::now();
+                let read = request.unless(&mut || started.elapsed() > half, || request.generate(&lists, "", "", None, 0));
+                assert_eq!(read.unwrap_err(), STOPPED);
+                assert!(!service.is_finished(), "the service did not wait");
+                drop(turn);
+                assert!(!service.join().unwrap(), "the service did not say that there may be more");
+            });
+            assert!(!primed_lately(&paths, Duration::from_secs(3600)), "a part is left to read");
+            assert!(Model::read_ahead(&paths, &lists).unwrap());
+            assert!(read(&paths, &lists) == (whole.1, whole.1, whole.2), "the state differs");
+            std::fs::remove_dir_all(&paths.state_dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "needs the model"]
+        fn the_service_reads_on_a_disk_without_locks() {
+            let paths = temp_paths();
+            let lists = fonts(60);
+            // Stands in for one. No lock file can be made here.
+            std::fs::create_dir_all(paths.state_dir.join("reading.lock")).unwrap();
+            assert!(Model::read_ahead(&paths, &lists).unwrap());
+            assert!(primed_lately(&paths, Duration::from_secs(3600)));
+            assert!(read(&paths, &lists).2 == read_whole(&lists).2, "the state differs");
             std::fs::remove_dir_all(&paths.state_dir).unwrap();
         }
 

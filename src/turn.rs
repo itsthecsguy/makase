@@ -10,8 +10,9 @@
 //! A request does not wait for the service, which may run on fewer threads. It
 //! says that it wants the lock, by holding a second one, and the service stops,
 //! saves and lets go. It goes on when the request is through, in case the box
-//! was closed before that. The kernel drops the locks of a process that ends
-//! in any way, so none is ever left behind.
+//! was closed before that. A service that comes second waits in the same way.
+//! The kernel drops the locks of a process that ends in any way, so none is
+//! ever left behind. Where there are no locks, each one reads for itself.
 
 // A build without the model reads nothing.
 #![cfg_attr(not(feature = "llama"), allow(dead_code))]
@@ -23,12 +24,20 @@ use std::time::{Duration, Instant};
 
 /// After this long a request reads the names itself, whoever holds the lock.
 /// It may be a `makase ask` that was suspended in a terminal.
-const PATIENCE: Duration = Duration::from_secs(30);
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// Held while the names are read, and let go when it is dropped.
 pub struct Turn {
     reading: File,
     wanted: File,
+}
+
+/// What the background service finds when it comes to read.
+pub enum Found {
+    /// Nobody reads. Without a turn there are no locks on this disk.
+    Free(Option<Turn>),
+    /// Somebody read, and is through or gone by now.
+    Waited,
 }
 
 impl Turn {
@@ -56,15 +65,24 @@ impl Turn {
         Some(Turn { reading, wanted })
     }
 
-    /// For the background service. `None` when somebody reads already.
-    pub fn if_free(dir: &Path) -> Option<Turn> {
-        let (reading, wanted) = open(dir)?;
-        (!is_held(&reading)?).then_some(Turn { reading, wanted })
+    /// For the background service, which has time to wait.
+    pub fn ahead(dir: &Path) -> Found {
+        let Some((reading, wanted)) = open(dir) else { return Found::Free(None) };
+        match is_held(&reading) {
+            Some(false) => Found::Free(Some(Turn { reading, wanted })),
+            // The box may be closed before it has read everything.
+            Some(true) if reading.lock().is_ok() && (Turn { reading, wanted }).give_way().is_ok() => Found::Waited,
+            _ => Found::Free(None),
+        }
     }
 
     /// Whether a request waits for this turn to end.
     pub fn is_wanted(&self) -> bool {
-        self.wanted.try_lock().map(|()| self.wanted.unlock()).is_err()
+        let held = is_held(&self.wanted);
+        if held == Some(false) {
+            let _ = self.wanted.unlock();
+        }
+        held == Some(true)
     }
 
     /// Lets the requests that wait go first, and returns when they are through
@@ -109,9 +127,10 @@ mod tests {
     #[test]
     fn a_request_gets_the_turn_of_the_service() {
         let dir = temp_paths().home;
-        let service = Turn::if_free(&dir).unwrap();
+        let Found::Free(Some(service)) = Turn::ahead(&dir) else {
+            panic!("nobody else is there")
+        };
         assert!(!service.is_wanted());
-        assert!(Turn::if_free(&dir).is_none(), "a second service has nothing to do");
         std::thread::scope(|scope| {
             let requests = [0, 1].map(|_| scope.spawn(|| Turn::wait(&dir).is_some()));
             while !service.is_wanted() {
@@ -124,6 +143,30 @@ mod tests {
         });
         let free = Turn::wait(&dir).unwrap();
         assert!(!free.is_wanted(), "nobody waits any more");
+    }
+
+    #[test]
+    fn the_service_waits_for_a_request_that_was_first() {
+        let dir = temp_paths().home;
+        let request = Turn::wait(&dir).unwrap();
+        std::thread::scope(|scope| {
+            let service = scope.spawn(|| Turn::ahead(&dir));
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(!service.is_finished(), "the request may leave some for the service to read");
+            drop(request);
+            assert!(matches!(service.join().unwrap(), Found::Waited));
+        });
+        assert!(matches!(Turn::ahead(&dir), Found::Free(Some(_))), "and it holds nothing after that");
+    }
+
+    #[test]
+    fn without_locks_the_service_reads_all_the_same() {
+        let dir = temp_paths().home;
+        assert!(matches!(Turn::ahead(&dir.join("nowhere")), Found::Free(None)));
+        assert!(Turn::wait(&dir.join("nowhere")).is_none());
+        std::fs::create_dir(dir.join("wanted.lock")).unwrap();
+        assert!(matches!(Turn::ahead(&dir), Found::Free(None)));
+        assert!(Turn::wait(&dir).is_none());
     }
 
     #[test]

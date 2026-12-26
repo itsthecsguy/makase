@@ -242,7 +242,9 @@ The fixed part of the prompt holds the names of all themes and fonts. With 150 f
 
 - Whoever reads holds the lock on `reading.lock` in the state directory. The kernel drops the lock when the process ends, however it ends.
 - A request does not wait for the service to finish. The service may have started on one thread, because the machine was busy. The request takes a shared lock on `wanted.lock`. The service looks at that lock while the model runs, stops within a step, saves the batches of 256 tokens it has done and lets go. The request loads those and reads the rest. When it is through, or when the box was closed before that, the service looks whether anything is left and reads it.
-- A second request waits for the first one and then finds everything read. After 30 seconds it gives up and reads by itself.
+- A service that finds a request reading waits for it without using the CPU, and then looks in the same way.
+- A second request waits for the first one and then finds everything read. After 10 seconds it gives up and reads by itself. The first one may be a `makase ask` that was suspended in a terminal.
+- On a disk without file locks each one reads by itself, as in 0.5.1.
 
 The state that comes out is the same to the last byte, whoever read which part of it.
 
