@@ -154,7 +154,7 @@ Item {
     root.lastApplied = ""
     input.text = ""
     if (!root.opened && root.keeper) {
-      if (root.keeper.fits) root.keeper.box = content
+      if (root.keeper.fits) { root.keeper.card = card; root.keeper.box = content }
       else root.keeper.away = true
     }
     root.opened = true
@@ -648,6 +648,13 @@ Item {
       onClicked: root.dismiss()
     }
 
+    // In the kept window the card has one of its own, no larger than itself.
+    // Qt sends a whole window for every letter, so its size is what a letter costs.
+    Item {
+      id: face
+      parent: root.kept && root.keeper.front ? root.keeper.front.contentItem : content
+      anchors.fill: parent
+
     BorderSurface {
       id: card
       width: root.cardWidth
@@ -655,7 +662,8 @@ Item {
       radius: Style.cornerRadius
       anchors.horizontalCenter: parent.horizontalCenter
       // Sits a little above center, where the eye lands first.
-      y: Math.round(parent.height * 0.32)
+      y: face.parent === content ? Math.round(parent.height * 0.32) : 0
+      onHeightChanged: if (root.kept) root.keeper.grow(height)
       color: root.background
       borderSpec: root.borderSpec
       padding: Style.spacing.panelPadding
@@ -871,6 +879,7 @@ Item {
           wrapMode: Text.Wrap
         }
       }
+    }
     }
   }
 }
