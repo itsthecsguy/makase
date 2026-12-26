@@ -243,6 +243,8 @@ mod ffi {
         ) -> i32;
         #[cfg(kernels)]
         pub fn mk_kernel() -> *const c_char;
+        #[cfg(kernels)]
+        pub fn mk_check_kernel() -> bool;
     }
 }
 
@@ -265,6 +267,12 @@ pub struct Model {
 impl Model {
     /// Loads the model. With `paths`, the evaluated prefix is kept on disk.
     pub fn open(paths: Option<&Paths>) -> Result<Self, String> {
+        // Once, before the first model runs.
+        #[cfg(kernels)]
+        {
+            static CHECKED: std::sync::Once = std::sync::Once::new();
+            CHECKED.call_once(|| _ = unsafe { ffi::mk_check_kernel() });
+        }
         let path = model_path()?;
         let memory = Memory::from_env();
         let state = paths.filter(|p| state_folder(p)).map(|p| state_path(p, &path, memory));
