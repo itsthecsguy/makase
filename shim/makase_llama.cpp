@@ -95,6 +95,11 @@ static void trace(const char *what, int64_t since, int32_t n) {
     }
 }
 
+static bool is_rough() {
+    static const bool on = getenv("MAKASE_ROUGH") != nullptr;
+    return on;
+}
+
 static void quiet(enum ggml_log_level, const char *, void *) {}
 
 static void fail(char *err, size_t cap, const std::string &message) {
@@ -294,6 +299,10 @@ static bool room_for(mk_model *m, int32_t needed) {
     cp.n_batch = (uint32_t) std::min(n_ctx, BATCH);
     cp.n_ubatch = cp.n_batch;
     cp.n_seq_max = 1;
+    if (is_rough()) {
+        cp.n_seq_max = 2;
+        cp.kv_unified = true;
+    }
     if (m->kv_q8) {
         // One byte a number where the default takes two. A quantized value
         // cache needs flash attention.
@@ -700,6 +709,40 @@ static int32_t restore(mk_model *m, const char *path, const std::vector<llama_to
     return 0;
 }
 
+// Prototype. The context holds all of `old`. When `head` differs from it in one
+// place, only that is read, and what comes after it is moved to its new place.
+// Those tokens never saw the new name, so this is close to a full read and not
+// the same.
+static bool mend(mk_model *m, const std::vector<llama_token> &head, const std::vector<llama_token> &old) {
+    const size_t least = std::min(head.size(), old.size());
+    size_t before = 0, after = 0;
+    while (before < least && head[before] == old[before]) {
+        ++before;
+    }
+    while (after < least - before && head[head.size() - 1 - after] == old[old.size() - 1 - after]) {
+        ++after;
+    }
+    const llama_pos gone = (llama_pos) (old.size() - before - after), fresh = (llama_pos) (head.size() - before - after), at = (llama_pos) before;
+    llama_memory_t memory = llama_get_memory(m->ctx);
+    if (after == 0 || fresh > 200) {
+        return false;
+    }
+    const int64_t t0 = llama_time_us();
+    llama_memory_seq_cp(memory, 0, 1, at + gone, -1);
+    llama_memory_seq_rm(memory, 0, at, -1);
+    if (fresh != gone) {
+        llama_memory_seq_add(memory, 1, at + gone, -1, fresh - gone);
+    }
+    if (fresh > 0 && process(m, head.data() + before, fresh, at) != 0) {
+        llama_memory_clear(memory, true);
+        return false;
+    }
+    llama_memory_seq_cp(memory, 1, 0, -1, -1);
+    llama_memory_seq_rm(memory, 1, -1, -1);
+    trace("mend", t0, fresh);
+    return true;
+}
+
 // Saves the state after the first `n` tokens of `head`, which are all the
 // context holds.
 static void save(mk_model *m, const char *path, const std::vector<llama_token> &head, int32_t n) {
@@ -753,11 +796,14 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     const int32_t needed = n_head + n_tail + max_tokens;
     const bool keeps_file = state_path != nullptr && state_path[0] != '\0';
     int32_t room = only_prefix ? std::max(needed, std::min(needed + REQUEST_ROOM, context_limit(m))) : needed;
+    if (is_rough()) {
+        room = std::max(room, std::min(needed + REQUEST_ROOM, context_limit(m)));
+    }
     if (keeps_file && m->pinned_head != head) {
         // A state is loaded whole before its end is cut off. The one from
         // before some fonts were removed is longer than this prompt.
         const std::vector<llama_token> saved = saved_tokens(m, state_path);
-        if (same_start(m, head, saved) > 0) {
+        if (same_start(m, head, saved) > 0 || is_rough()) {
             room = std::max(room, (int32_t) saved.size());
         }
     }
@@ -789,6 +835,20 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         }
     }
     m->held.clear();
+    if (is_rough() && !cached) {
+        if (m->pinned_head.empty() && keeps_file) {
+            std::vector<llama_token> saved(llama_n_ctx(m->ctx));
+            size_t n_saved = 0;
+            llama_memory_clear(memory, true);
+            if (llama_state_load_file(m->ctx, state_path, saved.data(), saved.size(), &n_saved)) {
+                saved.resize(n_saved);
+                trace("load all", t_start, (int32_t) n_saved);
+                cached = saved == head || mend(m, head, saved);
+            }
+        } else if (!m->pinned_head.empty()) {
+            cached = llama_memory_seq_rm(memory, 0, (llama_pos) m->pinned_head.size(), -1) && mend(m, head, m->pinned_head);
+        }
+    }
     if (!cached) {
         n_kept = 0;
         m->pinned_head.clear();
