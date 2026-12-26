@@ -132,13 +132,13 @@ While it is empty the window is see-through and lies in Hyprland's background la
 The box makes a window of its own, as it always did, when the kept one does not fit.
 
 - The kept window is on another monitor than the user, or Hyprland has not yet confirmed its size and scale.
-- A fullscreen window is on the screen. Hyprland can hand such a window straight to the monitor. It looks only at the overlay layer to decide that, so the empty window does not stop it. But it then tells no other layer when to draw, and a box that moved into the kept window over a game did not come up at all.
+- A fullscreen window is on the screen, or one that fills it beside the bar, which Hyprland counts as fullscreen too. Hyprland can hand such a window straight to the monitor. It looks only at the overlay layer to decide that, so the empty window does not stop it. But it then tells no other layer when to draw, and a box that moved into the kept window over a game did not come up at all.
 - Omarchy is 4.5, whose `OverlayWindow` cannot be made again after a change of monitor.
 - `Kept.qml` did not load. Setup runs all the same.
 
 If the kept window draws nothing within half a second of the box moving in or out, the box goes to a window of its own and the kept one is made again.
 
-A second after the user has moved to another monitor the kept window is made again there, once. A quick pass over several monitors makes none, and none is made under a fullscreen window until that ends.
+After two openings in a row on another monitor the kept window is made again there, a second after the box has closed. Making it costs about as much as an opening did. An earlier version followed the user to each monitor, and every glance at the other screen cost that much. One that moved after a single opening made the box slower than before for someone who uses it on two monitors in turns. None is made under a fullscreen window until that ends.
 
 The kept window has a name of its own, `makase-kept`. A Hyprland layer rule for `makase` that blurs or dims would otherwise stay on the desktop with the box closed.
 

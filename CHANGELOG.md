@@ -5,7 +5,7 @@
 The box:
 
 - It opens faster. An empty window now stays open for it, where each opening used to make a new one. In a virtual machine that draws without a graphics chip the box was on screen in full about 105 ms after the key, where it took about 310, and it took letters after about 65 ms, where it took about 135. Words typed right after the key lost their first letters there. With the new build a word that began 25 ms after the key came through whole every time. No computer with a graphics chip has run this yet.
-- The empty window costs about 50 MB of memory on a 1280 by 800 screen and about 70 MB on a 4K one. After you move to another monitor it is made again there, once. Over a fullscreen window, and on Omarchy 4.5, the box makes a new window as before.
+- The empty window costs about 50 MB of memory on a 1280 by 800 screen and about 70 MB on a 4K one. With two monitors it is on one of them, and the box opens as slowly as before on the other. After two openings in a row there it moves over, which is about as much work as one opening was. Over a fullscreen or maximized window, and on Omarchy 4.5, the box makes a new window as before.
 - The kept window is called `makase-kept`. A Hyprland layer rule you wrote for `makase` no longer reaches the box most of the time. A blur or a dim rule would stay on your desktop if it did.
 
 ## 0.5.1
