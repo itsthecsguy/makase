@@ -23,6 +23,7 @@ On the desktop:
 - A background named by a part of its name is found faster in a folder with thousands of pictures.
 - When the sound, power profile or battery service hangs, a question about it is given up after 10 to 20 seconds. Most of these questions waited for as long as the service hung, and every later request in the open box waited behind them. The charge limit and the Wi-Fi band took 25 seconds when their service hung and take 10 now.
 - Makase no longer waits until you close a window that your change opened. "Make zed the default editor" opens a terminal when Zed is not installed. The box stayed on top of that terminal and said "Applying" until it was closed, and no other change was made. Now the box closes and the next change goes through. A page of the manual that has to start the browser first is handled the same way. While the install still runs, undo says so and changes nothing. When you called it off, undo goes to the change before it. Two installs in one request still run one after the other.
+- "Volume 40%" went down to 0 and up again, so the sound cut out for a moment. It goes to the level in one move now, and undo does too. From a volume above 100% it no longer ends too loud, and on Omarchy 4.6 and newer an uneven balance of left and right stays. On Omarchy 4.5 a volume that is louder on the right is still set the old way.
 
 ## 0.5.1
 
