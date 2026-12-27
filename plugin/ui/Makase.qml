@@ -329,7 +329,10 @@ Item {
     proc.running = true
     // The command takes longer to start than the box to close.
     root.hidden = args[0] === "apply" && root.hides
-    if (root.hidden) root.dismiss()
+    if (root.hidden) {
+      blank.restart()
+      root.dismiss()
+    }
   }
 
   // In an empty box a plan is shown under its own words. They are selected, so
@@ -634,12 +637,17 @@ Item {
     }
   }
 
+  // Hyprland fades out a closed window with what it showed last, and a screenshot
+  // would catch that. So the window first goes empty, and then away.
+  Timer { id: blank; interval: 100 }
+
   OverlayWindow {
     id: panel
-    shown: root.opened
+    shown: root.opened || blank.running
     WlrLayershell.namespace: "makase"
 
     Rectangle {
+      opacity: root.opened ? 1 : 0
       anchors.fill: parent
       color: Commons.Color.menu.scrim
     }
@@ -651,6 +659,7 @@ Item {
 
     BorderSurface {
       id: card
+      opacity: root.opened ? 1 : 0
       width: root.cardWidth
       height: column.implicitHeight + card.contentTopInset + card.contentBottomInset
       radius: Style.cornerRadius

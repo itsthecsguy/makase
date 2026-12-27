@@ -334,6 +334,34 @@ class BoxTest(unittest.TestCase):
         self.box.call("open", "")
         self.assertEqual((self.see("phase"), self.see("missed"), self.typed()), ("input", "", ""))
 
+    def looks(self):
+        """Whether the window is there, and how much of its two parts can be seen."""
+        window = next(child for child in self.box.root.findChildren(QObject) if child.metaObject().indexOfProperty("shown") >= 0)
+        parts = [part.opacity() for part in window.childItems() if part.metaObject().indexOfProperty("color") >= 0]
+        self.assertEqual(len(parts), 2)
+        return window.property("shown"), *parts
+
+    def test_the_window_goes_empty_before_it_goes_away(self):
+        self.assertEqual(self.looks(), (True, 1, 1))
+        self.hidden()
+        self.assertEqual(self.looks(), (True, 0, 0))
+        QTest.qWait(200)
+        self.assertEqual(self.looks(), (False, 0, 0))
+        self.box.finish(self.FAILED)
+        self.assertEqual(self.looks(), (True, 1, 1))
+        # An ordinary close takes the window away at once.
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertFalse(self.looks()[0])
+
+    def test_a_plan_that_fails_at_once_keeps_the_window(self):
+        self.hidden()
+        self.box.finish(self.FAILED)
+        self.assertEqual(self.looks(), (True, 1, 1))
+        QTest.qWait(200)
+        self.assertEqual(self.looks(), (True, 1, 1))
+        self.box.type("a")
+        self.assertEqual(self.typed(), "a")
+
     def test_the_box_comes_back_when_such_a_plan_fails(self):
         for how, says in ((lambda: self.box.finish(self.FAILED), "that failed"), (lambda: self.box.leaves(), self.SILENT)):
             with self.subTest(says):
