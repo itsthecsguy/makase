@@ -600,17 +600,15 @@ fn not_in_effect(action: &Action, sys: &dyn System, paths: &Paths) -> Option<Str
         Kind::Bool if to == "on" || to == "off" => to.clone(),
         _ => return None,
     };
-    // It gets a moment to read its files again.
-    for wait in [0, 60, 200] {
-        std::thread::sleep(std::time::Duration::from_millis(wait));
-        if settings::now(setting, sys, paths)? == wanted {
-            return None;
-        }
+    // Hyprland answers a reload, on its socket or through `hyprctl`, once it has
+    // read its files, so there is nothing to wait for.
+    let now = settings::now(setting, sys, paths)?;
+    if now == wanted {
+        return None;
     }
     if key.starts_with("general.gaps") && Switch::Gaps.is_on(sys) == Some(false) {
         return Some("Window gaps are turned off, so this shows once they are back on. For that, type: turn on the gaps".into());
     }
-    let now = settings::now(setting, sys, paths)?;
     Some(format!("{} still reads {now}, so something else in your Hyprland config sets it too.", setting.name))
 }
 
@@ -961,6 +959,8 @@ mod tests {
         reads(&sys, 2);
         let note = apply(&plan, &sys, &paths).unwrap().note.unwrap();
         assert!(note.starts_with("Window border width still reads 2"), "{note}");
+        // Hyprland has read its files by then, so each change asks it once.
+        assert_eq!(times(&sys, "hyprctl getoption general:border_size -j"), 2);
         // The switch for no gaps wins over any size of them.
         sys.reply("hyprctl getoption general:gaps_in -j", "{\"option\":\"general:gaps_in\",\"css\":\"0 0 0 0\",\"set\":true}");
         let plan = plan_45("b2", &[set("general.gaps_in", "5")], &sys, &paths);
