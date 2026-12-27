@@ -692,7 +692,7 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     }
     let done = apply::apply(&plan, sys, &paths)?;
     plan::discard(&paths, id);
-    tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable, "note": done.note }));
+    tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable, "note": done.note, "opened": done.opened }));
     Ok(())
 }
 

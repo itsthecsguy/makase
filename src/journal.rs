@@ -43,6 +43,10 @@ pub struct Entry {
     /// in the box, and undoing it would lock them out, so undo steps over it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup: bool,
+    /// The commands of a change that all went on in windows, where the user can
+    /// still call it off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub windows: Vec<Vec<String>>,
     /// How often undoing it has failed in a row: since it last got further, and
     /// since the last change made after it.
     #[serde(skip)]
@@ -233,6 +237,7 @@ mod tests {
                 argv: vec!["toggle".into(), "nightlight".into()],
             }],
             setup: false,
+            windows: Vec::new(),
             failed: 0,
         }
     }

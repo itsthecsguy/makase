@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Makase no longer waits until you close a window that your change opened. "Make zed the default editor" opens a terminal when Zed is not installed. The box stayed on top of that terminal and said "Applying" until it was closed, and no other change was made. Now the box closes and the next change goes through. A page of the manual that has to start the browser first is handled the same way. When you call the install off, undo goes to the change before it.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

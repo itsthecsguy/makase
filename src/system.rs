@@ -6,13 +6,18 @@ use std::fs::File;
 use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
 pub struct Output {
     pub ok: bool,
     pub stdout: String,
     pub stderr: String,
+    /// The command has become an app with a window of its own, which goes on.
+    /// How that ends is not known.
+    pub opened: bool,
 }
 
 pub trait System {
@@ -34,19 +39,61 @@ impl System for RealSystem {
                 ok: out.status.success(),
                 stdout: text(&out.stdout),
                 stderr: text(&out.stderr),
+                opened: false,
             });
         };
         // Some commands leave a program running, as the night light does. A
         // pipe stays open until that program ends too, so Makase would wait
         // for it. The output goes to files instead, and only the command
         // itself is waited for.
-        let status = command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?).status()?;
+        command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
+        let status = status_or_app(&mut command)?;
         Ok(Output {
-            ok: status.success(),
+            ok: status.is_none_or(|status| status.success()),
             stdout: text(&whole(&said)?),
             stderr: text(&whole(&warned)?),
+            opened: status.is_none(),
         })
     }
+}
+
+/// Runs `command` to its end, or gives `None` once it has become an app.
+///
+/// Omarchy's launchers end in `exec`, so the process that was started turns into
+/// the browser or the terminal and lives as long as its window. The desktop puts
+/// each app in a control group of its own first. A script stays in the one it was
+/// started in, so that tells the two apart.
+fn status_or_app(command: &mut Command) -> io::Result<Option<ExitStatus>> {
+    const LOOK: Duration = Duration::from_millis(20);
+    let (hand, taken) = mpsc::channel::<Child>();
+    let (ended, end) = mpsc::channel();
+    let waiter = move || {
+        let status = taken.recv().map(|mut child| child.wait());
+        let _ = status.map(|status| ended.send(status));
+    };
+    if std::thread::Builder::new().spawn(waiter).is_err() {
+        return command.status().map(Some);
+    }
+    let group = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok();
+    let child = command.spawn()?;
+    let (pid, own) = (child.id().to_string(), group("self"));
+    let _ = hand.send(child);
+    loop {
+        match end.recv_timeout(LOOK) {
+            Ok(status) => return status.map(Some),
+            Err(RecvTimeoutError::Disconnected) => return Err(io::ErrorKind::BrokenPipe.into()),
+            Err(RecvTimeoutError::Timeout) => {
+                if group(&pid).is_some_and(|now| Some(&now) != own.as_ref() && is_app(&now)) {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+}
+
+/// Whether a line of `/proc/<pid>/cgroup` names a scope for an app.
+fn is_app(group: &str) -> bool {
+    group.trim_end().rsplit('/').next().is_some_and(|last| last.starts_with("app-") && last.ends_with(".scope"))
 }
 
 /// A file with no name, for the user alone. It is gone once nobody has it open.
@@ -217,7 +264,15 @@ pub mod fake {
 
         fn answer(&self, list: &RefCell<Vec<(String, Output)>>, line: &str, ok: bool, stdout: &str, stderr: &str) -> &Self {
             let (stdout, stderr) = (stdout.to_string(), stderr.to_string());
-            list.borrow_mut().push((line.to_string(), Output { ok, stdout, stderr }));
+            let opened = false;
+            list.borrow_mut().push((line.to_string(), Output { ok, stdout, stderr, opened }));
+            self
+        }
+
+        /// `line` turns into an app that stays open.
+        pub fn opens(&self, line: &str) -> &Self {
+            self.reply(line, "");
+            self.replies.borrow_mut().last_mut().unwrap().1.opened = true;
             self
         }
 
@@ -299,6 +354,16 @@ mod tests {
         // Nothing to read, so a command that asks does not wait for an answer.
         assert_eq!(sh("cat; echo done").stdout, "done\n");
         assert_eq!(RealSystem.run("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn an_app_is_told_from_a_script_by_its_group() {
+        let of = |last: &str| is_app(&format!("0::/user.slice/user-1000.slice/user@1000.service/{last}\n"));
+        assert!(of("app.slice/app-graphical.slice/app-Hyprland-foot-1a2b.scope"));
+        for other in ["session.slice/omarchy-shell.service", "app.slice/app-foot.service", "app.slice/run-u12.scope", ""] {
+            assert!(!of(other), "{other}");
+        }
+        assert!(!sh("sleep 0.1").opened);
     }
 
     #[test]

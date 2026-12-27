@@ -450,6 +450,9 @@ Item {
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
     } else if (event.event === "applied") {
       input.text = ""
+      // It goes on in a window that opened, and that needs the keyboard. A box
+      // that was opened again since then stays.
+      if (event.opened && root.ours && !event.note) return root.dismiss()
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)
     } else if (event.event === "undone") {
       input.text = ""
