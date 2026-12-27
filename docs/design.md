@@ -15,7 +15,7 @@ let ctrl-a go to beginning of line
   and ctrl-e go to end of line          ->  CTRL + A presses HOME, CTRL + E presses END, in every app
 ```
 
-A small model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The only background work is setup, which runs when the plugin loads. It binds the key, fetches the model, looks once a day for a newer release and exits.
+A small model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The only background work is setup, which runs when the plugin loads. It binds the key, fetches the model, reads the theme and font names into the model, looks once a day for a newer release and exits. Between uses [an empty window](#the-window-it-opens-in) stays open for the box.
 
 ## Status
 
@@ -27,6 +27,10 @@ Early. The binary, the model and the training pipeline work and are tested. Vers
 
 A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into the box. See [what ran there](#a-test-build-of-051-on-the-same-laptop).
 
+0.5.1 has a tag and never went out to installed copies. So the update to 0.6.0 comes over 0.5.0 or an older release.
+
+0.6.0 ran on Omarchy 4.6.3 in a virtual machine, where a script typed into the box. No laptop and no computer with a graphics chip has run it. See [what it did there](#060-on-omarchy-463-in-a-virtual-machine).
+
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
 0.4.2 is a first try at Omarchy A, the port to Apple tablets and phones. It has run against a stand-in for the port and on no device. See [Omarchy A](#omarchy-a).
@@ -34,12 +38,12 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 | Part | State |
 |---|---|
 | Allowlist, argument checks, risk tiers | Done. 62 command rules, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
-| Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, the rest were not |
+| Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
 | Undo journal | Done, unit tested |
 | Model inside the binary | Done. llama.cpp linked statically, CPU only, built for x86-64 with AVX2 and for aarch64. [Our own code](#the-sums) does most of the work with what the processor has beyond that |
 | Fine-tuned model | Trained and published on Hugging Face. See [the model](#the-model) |
-| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script. The 0.5 box was typed into on Omarchy 4.6.2 in a virtual machine |
+| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script. The boxes of 0.5 and 0.6 were typed into by a script, in virtual machines with Omarchy 4.6.2 and 4.6.3 |
 | `omarchy plugin add` install | Done. Ran on the same laptop: key bound, model downloaded and checked, command linked |
 | `install.sh` | Ran in a throwaway home on a Linux box with stand-in `omarchy` and `hyprctl`. Not run on a real desktop |
 
@@ -142,7 +146,7 @@ On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a scri
 
 Asking after every key, with no wait, took about 15 times the processor time at very fast typing.
 
-The rules above against 0.5.1, with requests typed into `makase session` by a script, each into a session of its own. The time is from the last key to the plan, and for 0.5.1 it has the 100 ms the box waited. Each cell is 0.5.1 first and the new rules second.
+The rules above alone against 0.5.1, before the other changes of 0.6.0 were added, with requests typed into `makase session` by a script, each into a session of its own. The time is from the last key to the plan, and for 0.5.1 it has the 100 ms the box waited. Each cell is 0.5.1 first and the new rules second.
 
 | A key every | Requests | Median, x86-64 | Median, ARM | Processor time, x86-64 and ARM |
 |---|---|---|---|---|
@@ -162,6 +166,16 @@ The rules above against 0.5.1, with requests typed into `makase session` by a sc
 These ran on GitHub's servers, the first six rows on an Intel Xeon 6975P-C, the others on an AMD EPYC 9V45, and ARM on a Neoverse N2. No laptop has run them. "Uneven" is typing in bursts, with stops inside words and wrong letters taken back.
 
 An earlier version read ahead for everybody who left more than 60 ms between two letters. It made up for that by letting half a word wait 140 ms. Its median at 80 ms a key was 4 ms, but it took 1.35 to 2.2 times the processor time of 0.5.1 with a key every 65 or 80 ms, and up to 1.95 times for other languages. A request that ended in half a word came about 40 ms later than in 0.5.1. With a wait of 100 ms and a limit of 100 in place of 110 ms, other languages still took up to 1.31 times.
+
+All of 0.6.0 against 0.5.1, typed into `makase session` in the same way. Medians from the last key to the plan, for 10 requests for one change and 8 lists of changes. Here [the faster sums](#the-sums) and [reading the parts of a list first](#what-the-binary-reads-itself) count too.
+
+| A key every | One change, AMD EPYC 9V74 | One change, ARM Neoverse N2 | Lists, EPYC 9V74 | Lists, Neoverse N2 |
+|---|---|---|---|---|
+| 80 ms | 151, 131 ms | 181, 134 ms | 407, 168 ms | 511, 171 ms |
+| 120 ms | 150, 101 ms | 170, 101 ms | 417, 104 ms | 521, 105 ms |
+| 180 ms | 151, 2 ms | 160, 3 ms | 416, 17 ms | 505, 3 ms |
+
+For these 0.6.0 used 54 to 76% of the processor time of 0.5.1 on the EPYC and 43 to 69% on the Neoverse.
 
 ### The window it opens in
 
@@ -188,7 +202,7 @@ A file named `no-kept-window` in the state folder turns all this off. The shell 
 
 The kept window has a name of its own, `makase-kept`. A Hyprland layer rule for `makase` that blurs or dims would otherwise stay on the desktop with the box closed.
 
-Medians on the Omarchy 4.6.3 image in a virtual machine with four processors of an Intel Xeon 6975P-C, without a graphics chip, on a 1280 by 800 screen. Four rounds of 12 openings each, where a table gives a range.
+Medians of the kept window alone, before the other changes of 0.6.0 were added, on the Omarchy 4.6.3 image in a virtual machine with four processors of an Intel Xeon 6975P-C, without a graphics chip, on a 1280 by 800 screen. Four rounds of 12 openings each, where a table gives a range.
 
 | | A new window each time | The kept window |
 |---|---|---|
@@ -200,7 +214,7 @@ Medians on the Omarchy 4.6.3 image in a virtual machine with four processors of 
 | Processor time of one opening and closing, shell and Hyprland together | 1176 to 1228 ms | 491 to 505 ms |
 | Memory of the shell and Hyprland | 550 to 584 MB | 597 to 623 MB |
 
-Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. On a Xeon 6973P-C the opening that takes the kept window to another monitor cost 0.1 to 0.2 seconds more processor time than one of 0.5.1 on a 1920 by 1080 screen and 0.5 to 1.6 seconds more on a 4K one, once, because the processor draws every pixel there.
+With everything in 0.6.0 the first row is 91 ms and the letters come through after 56 ms, on the same kind of machine. Part of the first row is Hyprland's fade, which a new window gets and the kept one does not. On a Xeon 6973P-C the opening that takes the kept window to another monitor cost 0.1 to 0.2 seconds more processor time than one of 0.5.1 on a 1920 by 1080 screen and 0.5 to 1.6 seconds more on a 4K one, once, because the processor draws every pixel there.
 
 The same image also ran with a graphics driver, virtio with virgl, which hands the drawing to the host. With `direct_scanout` on, Hyprland gave a fullscreen game straight to the screen, with the kept window there and without it. A computer with a graphics chip has not been tried, and neither has the kept window on ARM.
 
@@ -236,7 +250,7 @@ The model was trained on requests in lower case with few typing slips, and it co
 - A shutdown, a restart, a logout and closing every window need words for them in the request, and no "do not" in front. `src/guard.rs` has the words. It refuses a program at login when the request says to stop one, anything but a bar or clock setting, or the menu entry for the battery percentage, for "take X off the bar", and any change for "save this look as". "Turn it off" and "turn it on" are a question whatever the reply was. A keybinding is not checked, because making one does nothing yet.
 - `src/fit.rs` reads which way a mute goes from the request's words. The plan keeps that wish, `audio input muted on`, and not the switch Omarchy has. The planner asks `wpctl` or `pactl` how it is now and runs the switch only when it is the other way. `apply` plans again, so a microphone muted by hand between the plan and Enter stays muted. When neither program answers, the plan says it may go either way and takes a second Enter.
 - The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
-- A request with three parts whose reply has three settings, one of them half of a pair such as the inner and outer gaps, runs the model again for each part. Everything in the first reply has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
+- A request with three parts, one of them a pair such as the inner and outer gaps, needs four settings, and a reply holds three. 0.4.4 read the whole and then each part. Since 0.6.0 the parts come first, as described above. The whole is still read when one part is not clear. Then everything in the reply to the whole has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
 - `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". The test files are scored without this step.
 
 What a reply copies out of the request, such as a reminder's message or the name of a picture, is copied from what was typed and not from the version the model read.
@@ -260,7 +274,7 @@ The 0.9 was picked on 407 real requests, a set kept for that. There it warned ab
 
 ### Questions
 
-`src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting.
+`src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting.
 
 "How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. Without a key it shows the plan.
 
@@ -319,7 +333,7 @@ Memory the system needs for something else is taken back, and a model that was r
 
 ### One reader at a time
 
-The fixed part of the prompt holds the names of all themes and fonts. With 150 fonts and 60 themes the model reads them for 3 to 8 seconds, depending on the processor. The login service does that ahead of time, and a box opened meanwhile needs the same. Two processes that read the names at once took up to four times as long as one. So `src/turn.rs` lets one read at a time:
+The fixed part of the prompt holds the names of all themes and fonts. With 150 fonts and 60 themes and nothing read yet, the first plan took 2.4 to 3.6 seconds on GitHub's servers, and 3.9 to 6.4 in 0.5.1. The login service does that ahead of time, and a box opened meanwhile needs the same. In 0.5.1 two processes that read the names at once took up to four times as long as one. So `src/turn.rs` lets one read at a time:
 
 - Whoever reads holds the lock on `reading.lock` in the state directory. The kernel drops the lock when the process ends, however it ends.
 - A request does not wait for the service to finish. The service may have started on one thread, because the machine was busy. The request takes a shared lock on `wanted.lock`. The service looks at that lock while the model runs, stops within a step, saves the batches of 256 tokens it has done and lets go. The request loads those and reads the rest. When it is through, or when the box was closed before that, the service looks whether anything is left and reads it.
@@ -484,8 +498,8 @@ A release goes out in this order, so that no step points at something that is no
 - **No shell.** Commands run as argument lists. Flags are refused.
 - **The risk tier comes from the rule**, never from the model. Changing a default app, logging out, shutting down and turning off Bluetooth or the touchpad always ask first.
 - **The request is data.** Makase tokenizes it without special tokens, so typed text cannot open or close a chat turn.
-- **Keybindings and settings are rendered by the binary.** There is no raw command target and no raw Lua. A setting is one tagged line in `input.lua` or `looknfeel.lua` with a value the table's range accepts. After writing a line, Makase runs `hyprctl --batch "reload ; configerrors"`, and removes the line if Hyprland reports an error it did not report before. An older error stays the user's to fix, and the box mentions it once the change is made.
-- **The reload and the question about errors are one request.** Hyprland 0.57.2 empties its list of config errors at each `hyprctl eval`, and Omarchy's shell sends one after each reload. With two requests the list was empty by the time Makase asked, and in a test on Omarchy 4.6.3 it said "applied" for a refused value 20 of 20 times. An older error can be missing from that list for the same reason. So when an error comes up, Makase puts the old files back and has them read too. If they give the same error, the change goes in again. From then on it reads the config once before each change, until the error is gone.
+- **Keybindings and settings are rendered by the binary.** There is no raw command target and no raw Lua. A setting is one tagged line in `input.lua` or `looknfeel.lua` with a value the table's range accepts. After writing a line, Makase has Hyprland read its config and asks for the errors, and removes the line if Hyprland reports an error it did not report before. An older error stays the user's to fix, and the box mentions it once the change is made.
+- **The reload and the question about errors are one request.** It is the one `hyprctl --batch "reload ; configerrors"` sends. Hyprland 0.57.2 empties its list of config errors at each `hyprctl eval`, and Omarchy's shell sends one after each reload. With two requests the list was empty by the time Makase asked, and in a test on Omarchy 4.6.3 it said "applied" for a refused value 20 of 20 times. An older error can be missing from that list for the same reason. So when an error comes up, Makase puts the old files back and has them read too. If they give the same error, the change goes in again. From then on it reads the config once before each change, until the error is gone.
 - **What another program saves is kept.** Makase looks at the file again right before the new one takes its name. If somebody saved it since it was read, Makase starts again from the new text, up to five times. The same goes for `shell.json`. A file saved after the change went in does not get its old text back when the change is taken out. Only the lines of Makase come out of it.
 - **One change, one reload.** Hyprland watches its files and reads all of them again when one is replaced. Makase asked for a reload as well, so every change laid out the screen twice. Hyprland hears that a file was replaced when the old one is gone, which is when nobody has it open. Makase keeps the old file open until its own reload is done. By then Hyprland watches the new file. Where this does not work, there are two reloads as before.
 - **Hyprland is asked on its own socket.** `hyprctl` only passes the question on, and starting it takes longer than the answer. Without a whole answer in a second Makase starts `hyprctl` after all, and does so for every later question of that run.
@@ -593,7 +607,7 @@ cargo test                                 # no model needed
 cargo build --release --features llama     # the real binary
 ```
 
-The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `vendor/llama.cpp`, or wherever `MAKASE_LLAMA_SRC` points, and links it statically. The binary is 7 to 8 MB and depends on libc only.
+The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `vendor/llama.cpp`, or wherever `MAKASE_LLAMA_SRC` points, and links it statically. The binary is about 9 MB and depends on libc only.
 
 `makase setup` puts the model at `~/.local/share/makase/makase.gguf`. `MAKASE_MODEL` points the binary at another file. `makase doctor` checks the result.
 
@@ -693,7 +707,7 @@ Three more checks guard this:
 - `tools/guess-check.py` runs every request once more with `MAKASE_KERNEL=off`. It fails when a reply or its sureness differs, and when our code was not in use.
 - CI runs each binary in QEMU on a processor with nothing beyond AVX2 or ARMv8.0, and compares the numbers with those of the processor it runs on.
 
-Ten requests in an open session, the sum of the medians, 0.5.1 against this code. All are servers of GitHub. The threads are the ones Makase picks.
+Ten requests in an open session, the sum of the medians, 0.5.1 against 0.5.1 with this code and nothing else. All are servers of GitHub. The threads are the ones Makase picks.
 
 | Processor | Stock lists | 150 fonts, 60 themes | 300 fonts |
 |---|---|---|---|
@@ -888,6 +902,42 @@ Omarchy 4.6.2 from its official image, in QEMU on a Mac, which has to imitate th
 
 Typing there found three faults, which are fixed. Every half-typed version of a request was worked out in turn. A box that had been open for a minute showed no plan until Enter. "How do I lock the screen" planned the lock, so an Enter would have locked it.
 
+## 0.6.0 on Omarchy 4.6.3, in a virtual machine
+
+The image Omarchy's own tests use, with Hyprland 0.57.2, on GitHub's servers with an Intel Xeon 6975P-C or an AMD EPYC 9V74. It has no graphics chip, so the processor draws the screen. A script pressed the keys on a keyboard the system takes for a real one. The box had extra lines in it that write down when things happen.
+
+- The update from 0.5.0 with `omarchy plugin update`, from a repository inside the machine. The new box came up without a restart of the shell. Undo took back a change 0.6.0 had made and then two that 0.5.0 had made, and the config was as at the start. After a restart of the shell it still worked.
+- `tools/same-model-rehearsal.sh` from 0.4.4 and from 0.5.0 passed beside it, on x86-64 and on ARM.
+- One change, lists of three and of five, a list with the bar in it and a theme did what the plan said. After each undo the settings and the config files were as before.
+- The volume went from 50 to 30 and back in one move each. The sound output had no sound card.
+- "Make zed the default editor" opened its terminal. The box closed, and the next change went through while the terminal was open.
+- 30 screenshots with Hyprland's animations on had no box in them. For 24 of those the machine was held to 1.3 processors, and for 12 of the 24 the kept window was turned off.
+- The theme menu and the audio panel opened with the box gone, and one Escape closed each.
+- A word typed 25 or 50 ms after the key that opens the box came through whole 40 of 40 times. In 0.5.1 it did in none.
+- "Blur off" left the blur on, because the file of Omarchy's glassy dock turns it on again. The box says so.
+
+Medians on the Xeon, with 0.5.1 and 0.6.0 taking turns. In ms unless the row says otherwise. The last three rows are from two other runs.
+
+| | 0.5.1 | 0.6.0 |
+|---|---|---|
+| The key to the whole box on screen | 279 | 91 |
+| The key until it takes letters | 141 | 56 |
+| One change, last key to plan, a key every 80, 120 and 180 ms | 155, 157, 153 | 140, 138, 67 |
+| A list, last key to plan, a key every 80, 120 and 180 ms | 415, 394, 411 | 236, 123, 42 |
+| One change, Enter to applied | 199 | 102 |
+| A list, Enter to applied | 402 | 183 |
+| One change, undo | 122 | 56 |
+| A list, undo | 156 | 91 |
+| Processor time of the whole machine, one change at 180 ms a key | 4510 | 3295 |
+| Memory of the shell and Hyprland | 559 MB | 615 MB |
+| Login service started 1 s before the box, one change | 138 | 129 |
+| The same with 150 more fonts | 6749 | 2818 |
+| 150 more fonts and a theme that has just arrived | 2763 | 1960 |
+
+With the box closed, both used 40 ms of processor time in 8 seconds.
+
+What is slower than in 0.5.1 is a list of three with something in it Makase cannot do. "Inner gap 4, scale 1.5, order a pizza" went from 266 to 335 ms at a key every 80 ms, and from 188 to 240 ms sent at once, on the EPYC and without the desktop.
+
 ## The sealed test
 
 150 requests, 100 from Omarchy's discussions and 50 from its issues, drawn at random by another AI model and set aside before the work on 0.5.0. Both versions answered them against a stand-in desktop that repeats what the virtual machine said. A model of another maker judged each request with each plan, in random order, without the version and without the warning.
@@ -905,23 +955,26 @@ Typing there found three faults, which are fixed. Every half-typed version of a 
 - 0.5.0 listed places to look for 40 requests. 16 of the lists had a row that helped, where the plan was for four in ten of all the requests it refused or doubted.
 - 27 replies without a plan missed the point. Since the test a reply the model is not sure of says so, which covers 23 of them. The plans are the same as before.
 
-The set has been read now, so the next version needs a new one.
+The set has been read now, so the next change to what Makase plans needs a new one. 0.6.0 had no such test, because it was not meant to change any plan. 2,188 finished test requests, 586 that go on from a change and 1,321 half typed ones got the same answer as from 0.5.1, on x86-64 and on ARM.
 
 ## Not checked yet
 
-The error note for a Hyprland config that was broken before, and `makase undo` right after an install, are tested against a fake only.
+`makase undo` right after Makase was installed is tested against a fake only.
 
-1. The 0.5 text box with a person typing, on a computer of their own. In the virtual machine the keys were real key events and a script pressed them. `/settings` is 61 names in one wrapped paragraph there, and no person has said whether they can read it.
+1. The text box of 0.5 or 0.6 with a person typing, on a computer of their own. In the virtual machines the keys were real key events and a script pressed them. `/settings` is 61 names in one wrapped paragraph there, and no person has said whether they can read it.
 2. The updates to 0.4.0, 0.4.1 and 0.4.2 on a real desktop. The one from 0.3.2 straight to 0.4.3 ran there, with the download of the 0.4 model.
-3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on ARM.
+3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on an ARM desktop.
 4. 0.4.2 on Omarchy A. `tools/omarchy-a-rehearsal.sh` runs it against stand-ins written from the port's scripts. Nobody has run this release on a device, and the port has not released the commands it needs. The text box, the key and setup were written for Hyprland and are untried on labwc. `/settings` lists the Hyprland settings there too, though that desktop has none of them.
-5. Bluetooth, the microphone, brightness and the battery with 0.5.0. The virtual machine has none of them. 0.4.4 muted and unmuted a microphone on the laptop.
+5. Bluetooth, the microphone, brightness and the battery since 0.5.0, and speakers with 0.6.0. The virtual machines have none of them. 0.4.4 muted and unmuted a microphone on the laptop.
 6. `install.sh`, the source build path, on a real desktop.
 7. The text box when the desktop changes between the plan and Enter. `tools/update-rehearsal.sh` checks that `apply` stops and returns the new plan. Nobody has looked at the box showing it on a real desktop.
 8. Every setting line, key remap, window action, menu entry and autostart line on a real Hyprland. Three were applied and undone on the laptop with 4.5, and the gaps, the border width and the corner radius with 4.6.1. The rest are written from the 0.56 and Omarchy 4.5 sources and tested against a fake.
 9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
-10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
+10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1, 4.6.2 and 4.6.3 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
 11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at variable refresh, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
+12. 0.6.0 on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0.
+13. 0.6.0 on Omarchy 4.5 and with two monitors. The kept window and the volume had tests of their own there, before everything was put together.
+14. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
 
 ## Not built yet
 

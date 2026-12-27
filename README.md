@@ -59,7 +59,7 @@ Once enabled, the plugin sets itself up without sudo:
 
 ## Use
 
-Press `SUPER + CTRL + M` and type a request. Makase shows what it is about to do while you type. Press Enter to apply it, or Esc to cancel. A keybinding, a shutdown and any other change Makase flags takes a second Enter, and holding the key down does not count as one. Type `undo` to reverse the last change.
+Press `SUPER + CTRL + M` and type a request. Makase shows what it is about to do while you type. Press Enter to apply it, or Esc to cancel. A keybinding, a shutdown and any other change Makase flags takes a second Enter, and holding the key down does not count as one. Type `undo` to reverse the last change. The box closes by itself before a screenshot, a menu or the lock screen, so it is not in the way.
 
 A request that starts with a slash is a command, and needs no model. `/themes`, `/fonts` and `/settings` list what there is to choose from on your machine. `/theme <name>` and `/font <name>` switch to one, with the same plan and the same Enter as any other request. `/undo` reverses the last change, and `/help` lists them all.
 
@@ -119,17 +119,24 @@ cargo test          # no model needed
 ./install.sh        # builds with the model runtime and installs that build
 ```
 
-`install.sh` needs `sudo pacman -S --needed rust cmake base-devel git` and takes a few minutes. It fetches llama.cpp at the commit in `llama.commit`, builds a CPU-only binary of about 8 MB, and installs it the same way the plugin does. `./install.sh --uninstall` removes it.
+`install.sh` needs `sudo pacman -S --needed rust cmake base-devel git` and takes a few minutes. It fetches llama.cpp at the commit in `llama.commit`, builds a CPU-only binary of about 9 MB, and installs it the same way the plugin does. `./install.sh --uninstall` removes it.
 
 ## Status
 
-Version 0.5.1. Early, and tested as far as one person can test it. Install, the model download, plans, apply, undo and remove all ran on a real Omarchy 4.5.0 laptop, and so did every update from 0.2.1 to 0.3.2. The updates from 0.3.2 to 0.4.3 and from there to 0.4.4 ran there too, on Omarchy 4.6.1. 0.5.0 ran on Omarchy 4.6.2 in a virtual machine, where it was updated from 0.4.4, opened with its key and typed into. [The design notes](docs/design.md#typed-into-on-omarchy-462-in-a-virtual-machine) list what it did there. A test build of 0.5.1 ran on the laptop with Omarchy 4.6.1, where a script typed into the box. No person has typed into a 0.5 box on a computer of their own yet.
+Version 0.6.0. Early, and tested as far as one person can test it.
+
+- **0.6.0 has not run on a laptop yet**, and no computer with a graphics chip has shown its new window. It ran on Omarchy 4.6.3 in a virtual machine, where a script opened the box with its key, typed into it, applied changes and undid them. [The design notes](docs/design.md#060-on-omarchy-463-in-a-virtual-machine) list what it did there.
+- 0.5.1 has a tag and never went out as an update, so an installed 0.5.0 goes straight to 0.6.0. A test build of 0.5.1 ran on a laptop with Omarchy 4.6.1, where a script typed into the box.
+- Install, the model download, plans, apply, undo and remove ran on that laptop with older releases, on Omarchy 4.5.0. So did every update from 0.2.1 to 0.3.2. The updates from 0.3.2 to 0.4.3 and from there to 0.4.4 ran there on 4.6.1.
+- No person has typed into a 0.5 or 0.6 box on a computer of their own yet.
 
 0.4.2 adds a first try at [Omarchy A](https://github.com/OrchardLinux/omarchy-a), the port of Omarchy to Apple tablets and phones, written by Tom Ballard. It has run against a stand-in for that port and never on a device. [The design notes](docs/design.md#omarchy-a) say what it needs from the port.
 
 - On 150 requests from Omarchy's public discussions, sealed until the work was done, 0.5.0 showed a wrong plan and no sign of doubt for 12, where 0.4.4 did for 103. Most of them ask for things Makase cannot do.
 - Makase gets all 840 requests built on app names the model never saw in training right. Across the five hand-written tests it misses 3 to 5 of 752, depending on the processor. [The model card](https://huggingface.co/thecsguy/makase-v2-GGUF) has every score and the known misses.
-- On a 2021 laptop with an i7-1185G7 a request takes 30 to 90 ms in the text box, which keeps the model loaded while it is open. As a process of its own it takes about 76 ms, where 0.3.2 took about 164 ms. The name of a theme or font alone takes under a millisecond.
+- In the virtual machine, on an Intel server, the whole box was on screen 91 ms after the key and took letters after 56 ms. The plan for one change was there 67 ms after the last key at a key every 180 ms, and 140 ms after it at a key every 80 ms. These are medians.
+- On a 2021 laptop with an i7-1185G7 the plan of 0.5.1 came about 150 ms after the last key, 100 of which were a wait that is mostly gone now. 0.6.0 has not been timed there.
+- An empty window stays open so that the box can open fast. It takes about 55 MB of memory on a 1280 by 800 screen. `touch ~/.local/state/makase/no-kept-window` and `omarchy restart shell` turn it off.
 - The model's most common miss is binding a key to something it has never heard of. A site it does not know comes back as an app. A program it does not know is taken for a window app unless you say terminal, and Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 
 If something fails, run `makase doctor` and open an issue with its output.
