@@ -1053,6 +1053,26 @@ class KeptWindowTest(unittest.TestCase):
         self.assertEqual(words(), "a locka")
         self.assertEqual(self.kept.property("remaps"), 1)
 
+    def test_the_kept_window_goes_empty_at_once_for_a_plan_that_needs_the_screen(self):
+        shown = []
+        self.own.shownChanged.connect(lambda: shown.append(self.own.property("shown")))
+        for how in (lambda: self.box.finish(BoxTest.DONE), lambda: self.box.finish(BoxTest.FAILED), self.box.leaves):
+            self.box.call("open", "")
+            QTest.qWait(30)
+            self.box.previews("take a picture")
+            self.box.answer(hides=True)
+            QTest.qWait(READ)
+            self.box.enter()
+            self.assertFalse(self.box.root.property("opened"))
+            self.at_the_back(True)
+            how()
+            if self.box.root.property("opened"):
+                self.assertEqual(self.box.view.activeFocusItem().property("text"), "take a picture")
+                self.holds(self.kept)
+                self.box.key(Qt.Key.Key_Escape)
+            self.at_the_back(True)
+        self.assertEqual((shown, len(self.box.ran)), ([], 3))
+
     def test_an_unloaded_box_leaves_the_window_empty(self):
         self.opens_in(self.kept)
         self.box.root.deleteLater()
