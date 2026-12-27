@@ -16,6 +16,10 @@ Item {
 
   property var shell: null
   property var manifest: null
+  property var service: null
+  // The window the service keeps open, and whether the box is in it.
+  readonly property var keeper: service && service.keptWindow ? service.keptWindow : null
+  readonly property bool kept: !!keeper && keeper.box === content
 
   readonly property string pluginId: "io.github.itsthecsguy.makase"
   readonly property string binary: decodeURIComponent(Qt.resolvedUrl("../bin/makase").toString().replace(/^file:\/\//, ""))
@@ -107,7 +111,7 @@ Item {
   // Omarchy 4.6 added a warning color. On 4.5 the accent stands in for it.
   property color caution: Commons.Color.warning || Commons.Color.accent
   property var borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
-  property int cardWidth: Math.min(Style.space(640), panel.width - Style.gapsOut * 2)
+  property int cardWidth: Math.min(Style.space(640), content.width - Style.gapsOut * 2)
 
   Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
 
@@ -155,6 +159,7 @@ Item {
     root.reset()
     root.lastApplied = ""
     input.text = ""
+    if (!root.opened && root.keeper) root.keeper.take(content)
     root.opened = true
     root.sessionFailed = false
     root.startSession()
@@ -277,7 +282,11 @@ Item {
     root.forgetPreview()
     root.stopSession()
     root.opened = false
+    if (root.kept) root.keeper.box = null
   }
+
+  // Should the kept window fail, the box goes on in its own with the same words.
+  onKeptChanged: Qt.callLater(function() { if (root.opened) input.forceActiveFocus() })
 
   function dismiss() {
     root.close()
@@ -331,7 +340,8 @@ Item {
     // The command takes longer to start than the box to close.
     root.hidden = args[0] === "apply" && root.hides
     if (root.hidden) {
-      blank.restart()
+      // The kept window goes empty by itself.
+      if (!root.kept) blank.restart()
       root.dismiss()
     }
   }
@@ -651,8 +661,14 @@ Item {
 
   OverlayWindow {
     id: panel
-    shown: root.opened || blank.running
+    shown: root.opened && !root.kept || blank.running
     WlrLayershell.namespace: "makase"
+  }
+
+  Item {
+    id: content
+    parent: root.kept ? root.keeper.contentItem : panel.contentItem
+    anchors.fill: parent
 
     Rectangle {
       opacity: root.opened ? 1 : 0

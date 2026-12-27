@@ -4,9 +4,9 @@
     tools/omarchy-check.py <omarchy checkout> <makase binary>
 
 The commands Makase may run, the commands it reads the desktop with, the menu
-entries it opens and the pages of the manual it points to. Omarchy moves these
-between releases. Needs bash 5, jq and gawk, as Omarchy does. The binary needs
-no model.
+entries it opens, the pages of the manual it points to and the window that
+plugin/ui/Kept.qml is made from. Omarchy moves these between releases. Needs
+bash 5, jq and gawk, as Omarchy does. The binary needs no model.
 """
 import json
 import os
@@ -106,6 +106,11 @@ for route, label, _ in policy["routes"]:
 pages = {re.sub(r"^\d+-", "", path.stem) for path in (omarchy / "manual").glob("[0-9]*.md")}
 known = {line.split("\t")[0].split("#")[0] for line in (root / "src/data/manual.tsv").read_text().splitlines() if not line.startswith("#")}
 problems += [f"the manual page `{page}` is gone" for page in sorted(known - pages)]
+
+window = (omarchy / "shell/Ui/OverlayWindow.qml").read_text()
+for name in ("shown", "shownLayer", "shownKeyboardFocus", "strictReady", "contentRevealed", "remap"):
+    if not re.search(rf"^  (readonly )?(property \w+|function) {name}\b", window, re.M):
+        problems.append(f"OverlayWindow has no `{name}`, so the box makes a window of its own each time it opens")
 
 for problem in problems:
     print(f"FAIL {problem}")

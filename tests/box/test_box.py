@@ -10,6 +10,7 @@ the binary's part, so nothing is ever applied.
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -18,8 +19,9 @@ from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
-from PySide6.QtCore import Q_ARG, QEvent, QMetaObject, QObject, Qt, QUrl  # noqa: E402
+from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
+from PySide6.QtQml import QQmlComponent  # noqa: E402
 from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
@@ -35,12 +37,17 @@ def plain(value):
 
 
 class Box:
-    def __init__(self, folder):
-        # The one line that needs a compiled Quickshell type.
-        qml = (here.parent.parent / "plugin/ui/Makase.qml").read_text()
-        line = '    WlrLayershell.namespace: "makase"\n'
-        assert qml.count(line) == 1
-        (Path(folder) / "Makase.qml").write_text(qml.replace(line, ""))
+    def __init__(self, folder, kept=False, loads=True):
+        for name in ("Makase.qml", "Kept.qml", "Service.qml"):
+            # The lines that need a compiled Quickshell type.
+            qml = (here.parent.parent / "plugin/ui" / name).read_text()
+            qml, lines = re.subn(r'  WlrLayershell\.namespace: "[a-z-]+"\n', "", qml)
+            assert lines == (name != "Service.qml")
+            masked, lines = re.subn(r"  HyprlandWindow\.visibleMask: box \? null : nothing\n", "", qml)
+            assert lines == (name == "Kept.qml")
+            # Left in, Kept.qml does not load.
+            qml = masked if loads else qml
+            (Path(folder) / name).write_text(qml)
         self.view = QQuickView()
         self.view.engine().addImportPath(str(here / "stubs"))
         self.view.setSource(QUrl.fromLocalFile(str(Path(folder) / "Makase.qml")))
@@ -51,6 +58,15 @@ class Box:
         self.root = self.view.rootObject()
         strings = next(child for child in self.root.findChildren(QObject) if child.metaObject().indexOfProperty("table") >= 0)
         strings.setProperty("table", json.loads((here.parent.parent / "plugin/i18n/en.json").read_text()))
+        if kept:
+            made = QQmlComponent(self.view.engine(), QUrl.fromLocalFile(str(Path(folder) / "Service.qml")))
+            self.service = made.create()
+            assert self.service, made.errorString()
+            self.service.setParent(self.view)
+            self.service.setParentItem(self.view.contentItem())
+            self.kept = self.service.property("keptWindow")
+            self.root.setProperty("service", self.service)
+            QTest.qWait(1200)
         self.call("open", "")
         QTest.qWait(30)
         found = [child for child in self.root.findChildren(QObject) if child.metaObject().indexOfProperty("runs") >= 0]
@@ -895,6 +911,176 @@ class BoxTest(unittest.TestCase):
         self.box.call("handleSession", json.dumps({"event": "error", "message": "out of range", "seq": self.box.asked[-1]["seq"]}))
         self.assertEqual((self.box.root.property("headline"), self.box.root.property("failed")), ("out of range", True))
         self.assertEqual(self.box.ran, [])
+
+
+class KeptWindowTest(unittest.TestCase):
+    """The box moves into the window that Service.qml keeps, and out again."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.box = Box(folder.name, kept=True)
+        self.addCleanup(self.box.view.close)
+        self.kept = self.box.kept
+        self.own = next(child for child in self.box.root.findChildren(QObject) if child.metaObject().indexOfProperty("remaps") >= 0)
+        self.box.key(Qt.Key.Key_Escape)
+
+    def on(self, monitor, fullscreen=False):
+        desktop = self.box.view.engine().singletonInstance("Quickshell.Hyprland", "Hyprland")
+        desktop.setProperty("focusedMonitor", monitor and {"name": monitor, "activeWorkspace": {"hasFullscreen": fullscreen}})
+
+    def opens_in(self, window):
+        self.box.call("open", "")
+        QTest.qWait(30)
+        self.holds(window)
+
+    def holds(self, window):
+        """`window` has the box, and the other one is not in the way."""
+        kept = window is self.kept
+        self.assertEqual((self.box.root.property("kept"), self.own.property("shown")), (kept, not kept))
+        self.at_the_back(not kept)
+        self.box.type("a")
+        self.assertEqual(self.box.view.activeFocusItem().property("text")[-1:], "a")
+
+    def at_the_back(self, yes):
+        """Under everything with no key and no click, or on top with all of them."""
+        self.assertEqual((self.kept.property("shownLayer"), self.kept.property("shownKeyboardFocus")), (0, 0) if yes else (3, 1))
+        self.assertEqual(self.kept.property("box") is None, yes)
+        self.assertEqual(plain(self.kept.property("mask")) is not None, yes)
+
+    def test_the_box_goes_in_and_out(self):
+        for _ in range(3):
+            self.opens_in(self.kept)
+            self.box.key(Qt.Key.Key_Escape)
+            self.at_the_back(True)
+            self.assertFalse(self.own.property("shown"))
+        QTest.qWait(1200)
+        self.assertEqual(self.kept.property("remaps"), 0)
+
+    def opens_and_closes_in(self, window, remaps):
+        """And has made the kept window anew that often by then."""
+        self.opens_in(window)
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual(self.kept.property("remaps"), remaps)
+
+    def test_a_window_that_does_not_fit_is_made_anew_at_the_second_opening(self):
+        for remaps, name in ((0, "strictReady"), (1, "contentRevealed")):
+            self.kept.setProperty(name, False)
+            self.opens_and_closes_in(self.own, remaps)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+
+    def test_a_new_window_waits_until_the_old_one_is_gone(self):
+        for _ in range(2):
+            QMetaObject.invokeMethod(self.kept, "remap")
+            QCoreApplication.sendPostedEvents()
+            self.assertEqual((self.kept.property("remapping"), self.kept.property("visible")), (False, False))
+            QTest.qWait(200)
+            self.assertTrue(self.kept.property("visible"))
+        self.opens_in(self.kept)
+
+    def test_it_follows_the_box_and_not_the_user(self):
+        for remaps, name in ((0, "right"), (1, "left"), (2, "right")):
+            self.on(name)
+            QTest.qWait(1300)
+            self.opens_and_closes_in(self.own, remaps)
+            self.on("left" if name == "right" else "right")
+            self.on(name)
+            QTest.qWait(1300)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+            self.opens_and_closes_in(self.kept, remaps + 1)
+
+    def test_openings_on_two_monitors_in_turns_make_nothing(self):
+        for _ in range(3):
+            self.on("right")
+            self.opens_and_closes_in(self.own, 0)
+            self.on("left")
+            self.opens_and_closes_in(self.kept, 0)
+
+    def test_it_stays_out_of_the_way_of_a_fullscreen_window(self):
+        for name in ("left", "right"):
+            self.on(name, fullscreen=True)
+            self.opens_and_closes_in(self.own, 0)
+            QTest.qWait(1300)
+            self.opens_and_closes_in(self.own, 0)
+        self.on("left")
+        self.opens_and_closes_in(self.kept, 0)
+
+    def test_a_new_window_may_take_its_time(self):
+        late = next(child for child in self.kept.findChildren(QObject) if child.property("interval") == 500)
+        self.opens_in(self.kept)
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertTrue(late.property("running"))
+        self.on("right")
+        self.opens_and_closes_in(self.own, 0)
+        self.box.call("open", "")
+        self.assertFalse(late.property("running"))
+        QTest.qWait(30)
+        self.holds(self.kept)
+
+    def test_it_is_made_once_the_screen_is_free(self):
+        self.kept.setProperty("shown", False)
+        # Nor is it made where there is no Hyprland to ask.
+        for taken in (lambda: self.on("left", fullscreen=True), lambda: self.on(None)):
+            taken()
+            QTest.qWait(1300)
+            self.assertFalse(self.kept.property("shown"))
+        self.on("left")
+        QTest.qWait(1300)
+        self.assertTrue(self.kept.property("shown"))
+
+    def test_it_can_be_turned_off(self):
+        self.kept.setProperty("shown", False)
+        file = next(child for child in self.kept.findChildren(QObject) if child.metaObject().indexOfProperty("printErrors") >= 0)
+        self.assertEqual(file.property("path"), "/XDG_STATE_HOME/makase/no-kept-window")
+        file.setProperty("loaded", True)
+        self.on("right")
+        for _ in range(3):
+            self.opens_and_closes_in(self.own, 0)
+            QTest.qWait(1300)
+        self.assertFalse(self.kept.property("shown"))
+
+    def test_a_window_that_draws_nothing_gives_the_box_back(self):
+        words = lambda: self.box.view.activeFocusItem().property("text")
+        self.opens_in(self.kept)
+        self.box.type(" lock")
+        self.assertEqual(words(), "a lock")
+        late = next(child for child in self.kept.findChildren(QObject) if child.property("interval") == 500)
+        late.triggered.emit()
+        QTest.qWait(30)
+        self.assertEqual(words(), "a lock")
+        self.holds(self.own)
+        self.assertEqual(words(), "a locka")
+        self.assertEqual(self.kept.property("remaps"), 1)
+
+    def test_an_unloaded_box_leaves_the_window_empty(self):
+        self.opens_in(self.kept)
+        self.box.root.deleteLater()
+        QTest.qWait(30)
+        self.at_the_back(True)
+
+    def test_without_the_service_the_box_makes_its_own_window(self):
+        self.opens_in(self.kept)
+        self.box.service.deleteLater()
+        QTest.qWait(30)
+        self.assertEqual((self.box.root.property("kept"), self.own.property("shown")), (False, True))
+
+    def test_a_kept_window_that_does_not_load_leaves_the_box_its_own(self):
+        with tempfile.TemporaryDirectory() as folder:
+            box = Box(folder, kept=True, loads=False)
+            self.addCleanup(box.view.close)
+            self.assertIsNone(box.kept)
+            # Setup runs from the same file.
+            self.assertTrue(any(plain(child.property("command"))[1:2] == ["setup"] for child in box.service.findChildren(QObject) if child.metaObject().indexOfProperty("command") >= 0))
+            own = next(child for child in box.root.findChildren(QObject) if child.metaObject().indexOfProperty("remaps") >= 0)
+            for _ in range(2):
+                self.assertEqual((box.root.property("kept"), own.property("shown")), (False, True))
+                box.type("a")
+                self.assertEqual(box.view.activeFocusItem().property("text"), "a")
+                box.key(Qt.Key.Key_Escape)
+                self.assertFalse(own.property("shown"))
+                box.call("open", "")
+                QTest.qWait(30)
 
 
 if __name__ == "__main__":
