@@ -6,6 +6,7 @@ The box:
 
 - It opens faster. An empty window now stays open for it, where each opening used to make a new one. In a virtual machine that draws without a graphics chip the box was on screen in full about 100 ms after the key, where it took about 300, and it took letters after about 60 ms, where it took about 160. Words typed right after the key lost their first letters there. With the new build a word that began 25 ms after the key came through whole every time. No computer with a graphics chip has run this yet.
 - The empty window costs about 50 MB of memory on a 1280 by 800 screen and about 70 MB on a 4K one. With two monitors it is on one of them, and the box opens as slowly as before on the other. The second opening in a row there takes it along and is a little slower, once. Over a fullscreen or maximized window, and on Omarchy 4.5, the box makes a new window as before.
+- While the box is closed, Hyprland leaves the empty window out of what it draws. In a virtual machine without a graphics chip, changing the workspace and text that changes cost about the same processor time as with 0.5.1.
 - You can turn the empty window off with `touch ~/.local/state/makase/no-kept-window` and `omarchy restart shell`. The box then opens the way it did in 0.5.1.
 - The kept window is called `makase-kept`. A Hyprland layer rule you wrote for `makase` no longer reaches the box most of the time. A blur or a dim rule would stay on your desktop if it did.
 

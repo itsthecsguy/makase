@@ -129,12 +129,16 @@ Most of the time from the key to the box went into making a window. So `Service.
 
 While it is empty the window is see-through and lies in Hyprland's background layer, over the wallpaper and under everything else. It asks for no keyboard focus, its click area is empty and it reserves no room.
 
+It also tells Hyprland that nothing of it can be seen, with `HyprlandWindow.visibleMask`. Hyprland then leaves it out when it draws. Before that, Hyprland blended an empty picture as large as the screen into every frame. While something else moved, that was 4 to 20 percent more processor time in a virtual machine without a graphics chip. Now it is the same as with no kept window, on an EPYC 7763, a Xeon 8573C and a Xeon 6975P-C.
+
+When the window is made again, the new one waits 1 ms until the old one is gone. Quickshell otherwise goes on sending the visible part for the old window, and Hyprland draws the new one in every frame.
+
 The box makes a window of its own, as it always did, when the kept one does not fit.
 
 - The kept window is on another monitor than the user, or Hyprland has not yet confirmed its size and scale.
 - A fullscreen window is on the screen, or one that fills it beside the bar, which Hyprland counts as fullscreen too. Hyprland can hand such a window straight to the monitor. It looks only at the overlay layer to decide that, so the empty window does not stop it. But it then tells no other layer when to draw, and a box that moved into the kept window over a game did not come up at all.
 - Omarchy is 4.5, whose `OverlayWindow` cannot be made again after a change of monitor.
-- `Kept.qml` did not load. Setup runs all the same.
+- `Kept.qml` did not load. Setup runs all the same. A Quickshell without `visibleMask` would end up here, and the box then opens as fast as in 0.5.1. Every Quickshell release since 0.1.0 has it.
 
 If the kept window draws nothing within half a second of the box moving in or out, the box goes to a window of its own and the kept one is made again.
 
