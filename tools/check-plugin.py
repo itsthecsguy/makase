@@ -152,6 +152,7 @@ COMMAND_LINES = [
     'if (args[0] === "apply") root.lastApplied = args[1]',
     'if (args[0] === "undo" &&',
     "proc.command = [root.binary].concat(args)",
+    'root.hidden = args[0] === "apply" && root.hides',
     'root.run(["ask"],',
     'root.run(["undo"],',
     'root.run(["apply", root.planId],',

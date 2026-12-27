@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+The box:
+
+- A screenshot no longer has Makase's own box in it. The box now closes before a screenshot, a menu, a panel, the About window, the screensaver and the lock screen. It does not say "Done" for these any more. If one of them fails, the box comes back with your words and the reason.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

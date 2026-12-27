@@ -318,6 +318,74 @@ class BoxTest(unittest.TestCase):
     def see(self, name):
         return plain(self.box.root.property(name))
 
+    def hidden(self):
+        """Enter on a plan that needs the screen, such as a screenshot."""
+        self.box.previews("take a picture")
+        self.box.answer(hides=True)
+        QTest.qWait(READ)
+        self.assertTrue(self.see("opened"))
+        self.box.enter()
+        self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12"], False))
+
+    def test_the_box_closes_before_a_plan_that_needs_the_screen(self):
+        self.hidden()
+        self.box.finish(self.DONE)
+        self.assertFalse(self.see("opened"))
+        self.box.call("open", "")
+        self.assertEqual((self.see("phase"), self.see("missed"), self.typed()), ("input", "", ""))
+
+    def test_the_box_comes_back_when_such_a_plan_fails(self):
+        for how, says in ((lambda: self.box.finish(self.FAILED), "that failed"), (lambda: self.box.leaves(), self.SILENT)):
+            with self.subTest(says):
+                self.setUp()
+                self.hidden()
+                how()
+                self.assertEqual((self.see("opened"), self.see("headline"), self.see("failed"), self.see("missed")), (True, says, True, ""))
+                self.assertEqual((self.typed(), self.field.property("selectedText")), ("take a picture", "take a picture"))
+                # It closes and types like any other box.
+                self.box.previews("gaps 12")
+                self.box.key(Qt.Key.Key_Escape)
+                self.assertFalse(self.see("opened"))
+
+    def test_the_box_comes_back_with_such_a_plan_that_changed(self):
+        self.hidden()
+        self.box.finish({**self.CHANGED, "id": "cd34", "hides": True})
+        self.assertEqual((self.see("opened"), self.see("phase"), self.typed()), (True, "proposal", "take a picture"))
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12"])
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12", "apply cd34"], False))
+
+    def test_a_box_opened_again_meanwhile_keeps_its_words(self):
+        self.hidden()
+        self.box.call("open", "")
+        self.box.type("gaps 12")
+        self.box.finish(self.FAILED)
+        self.assertEqual((self.see("opened"), self.typed(), self.see("missed")), (True, "gaps 12", "take a picture: that failed"))
+
+    def test_the_box_stays_while_such_a_plan_waits_for_another_change(self):
+        self.reopened()
+        self.box.previews("take a picture")
+        self.box.answer(id="cd34", hides=True)
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12"], True))
+        self.box.finish(self.DONE)
+        self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12", "apply cd34"], False))
+
+    def test_an_undo_after_such_a_plan_does_not_bring_the_box_back(self):
+        self.box.previews("take a picture")
+        self.box.answer(hides=True)
+        for _ in range(14):
+            self.box.key(Qt.Key.Key_Backspace)
+        self.box.type("undo")
+        self.box.enter()
+        self.assertEqual((self.box.ran, self.see("opened")), (["undo"], True))
+        self.box.key(Qt.Key.Key_Escape)
+        self.box.finish({"event": "undone", "summary": "Lock"})
+        self.assertFalse(self.see("opened"))
+
     def test_a_guess_says_so_and_takes_two(self):
         self.box.previews("lock it")
         self.box.answer("confirm", unsure="guess", found=self.ROWS)

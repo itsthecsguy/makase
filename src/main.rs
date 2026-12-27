@@ -594,6 +594,8 @@ fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
         "replaces": plan.replaces,
         "steps": steps,
         "changed": changed,
+        // The box closes before this plan runs, not after.
+        "hides": plan.steps.iter().any(|step| matches!(&step.action, Action::Cmd { argv } if policy::needs_the_screen(argv))),
     });
     if changed {
         // For a box that holds newer words by now and cannot show this plan.
@@ -825,6 +827,24 @@ mod tests {
         };
         assert!(proposal(&plan, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
         assert_eq!(proposal(&plan, false).get("message"), None);
+    }
+
+    #[test]
+    fn a_plan_hides_the_box_for_any_step_that_needs_the_screen() {
+        use system::fake::{temp_paths, FakeSystem};
+        let sys = FakeSystem::default();
+        sys.reply("omarchy commands --all --json", catalog::tests::FIXTURE);
+        let catalog = Catalog::load(&sys).unwrap();
+        let hides = |actions: &str| {
+            let actions: Vec<Action> = serde_json::from_str(actions).unwrap();
+            match plan::build("ab12", &actions, &catalog, &sys, &temp_paths()).unwrap() {
+                Outcome::Plan(plan) => proposal(&plan, false)["hides"].clone(),
+                _ => panic!("no plan"),
+            }
+        };
+        let (bar, lock) = (r#"{"type":"cmd","argv":["bar","position","top"]}"#, r#"{"type":"cmd","argv":["system","lock"]}"#);
+        assert_eq!(hides(&format!("[{bar}]")), false);
+        assert_eq!(hides(&format!("[{bar},{lock}]")), true);
     }
 
     #[test]
