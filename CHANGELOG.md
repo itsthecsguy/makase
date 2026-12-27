@@ -14,6 +14,10 @@ Speed:
 - A box opened while Makase gets ready at login goes on from what is read already. It read everything a second time, which made both slower.
 - At login, Makase gets the model ready before it looks for a new release. A slow connection held that up for as long as 20 seconds, and the first download of the model too.
 
+The box:
+
+- A screenshot no longer has Makase's own box in it. The box now closes before a screenshot, a menu, a panel, the About window, the screensaver and the lock screen. It does not say "Done" for these any more. If one of them fails, the box comes back with your words and the reason.
+
 On the desktop:
 
 - Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why. An older error in your config is told apart from a new one. When another program saves the same Hyprland file or `shell.json` while Makase makes a change, both stay. If Makase is killed in the middle of a change to your Hyprland files, `makase undo` can take it back.

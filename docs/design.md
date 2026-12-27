@@ -49,7 +49,7 @@ The text box in `plugin/ui/Makase.qml` runs `bin/makase` in the plugin folder an
 
 ```
 makase ask "move the bar to the bottom"
-{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false}
+{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false,"hides":false}
 
 makase apply 18a3f0c2
 {"event":"applied","summary":"Move the bar to the bottom","undoable":true,"note":null}
@@ -79,7 +79,7 @@ A one-shot `makase ask` starts a process, maps the model file, loads the saved p
 ```
 makase session
 {"op":"ask","seq":1,"text":"move the bar to the bottom"}
-{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false,"seq":1}
+{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false,"hides":false,"seq":1}
 {"op":"quit"}
 ```
 
@@ -128,6 +128,8 @@ A box that is older than its program does not mark its requests, and they are wo
 `tools/check-plugin.py` reads the QML for these rules and fails if Enter can reach `apply` around them. `tests/box/test_box.py` loads the real `Makase.qml` in Qt with stand-ins for the Quickshell parts, sends it key events and checks what it would run. A script has typed into the box on the test laptop.
 
 A box can be closed while a change runs and opened again before it ends. The change and the new request are then kept apart. When the old change ends, one line below the plan says how, with the request it belonged to, and the words in the box and their plan stay. An Enter on the new plan waits for the old change, and Escape calls it off. A typed undo waits too. If the change it waited for was not made, the box shows that and does not undo, because `makase undo` would reverse an older change. A plan that comes back because the desktop changed keeps the doubt it had.
+
+A screenshot, a menu, a panel, the About window, the screensaver and the lock screen need the screen to themselves. Through 0.5.1 the box stayed open until the change was made, so it was in every full screenshot and lay over the menu. A plan with one of these in it now carries `"hides":true`, and the box closes as Enter starts it. Its window goes empty first and is gone 100 ms later, because Hyprland fades out a closed window with what it showed last, and a fast screenshot tool caught the box in that fade. The box then has nowhere to say "Done". If the change fails, or the desktop changed since the plan was made, the box opens again with the words selected and says why. `policy::needs_the_screen` lists the commands.
 
 On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a script, with uneven gaps between the keys:
 

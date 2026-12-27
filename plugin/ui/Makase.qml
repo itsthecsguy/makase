@@ -59,6 +59,11 @@ Item {
   property string hint: ""
   property bool failed: false
   property bool risky: false
+  // The plan puts something of its own on the screen, such as a menu, or takes
+  // a picture of it. The box closes before such a plan runs.
+  property bool hides: false
+  // True while the box is closed for that. It comes back if the plan fails.
+  property bool hidden: false
   property bool gotEvent: false
 
   // The words asked about last. A plan on screen is for these, and Enter
@@ -142,6 +147,7 @@ Item {
       return
     }
     root.leaving = false
+    root.hidden = false
     // An answer still on its way was for the box as it was before.
     root.ours = false
     root.cancelWait()
@@ -322,6 +328,12 @@ Item {
     root.say = say ? String(say).replace(/[\r\n]+/g, " ") : ""
     proc.command = [root.binary].concat(args)
     proc.running = true
+    // The command takes longer to start than the box to close.
+    root.hidden = args[0] === "apply" && root.hides
+    if (root.hidden) {
+      blank.restart()
+      root.dismiss()
+    }
   }
 
   // In an empty box a plan is shown under its own words. They are selected, so
@@ -442,6 +454,7 @@ Item {
       // The binary marks changes people rely on, such as shutting down or
       // turning Bluetooth off. The box says so before the second Enter.
       root.risky = event.tier === "confirm"
+      root.hides = event.hides === true
       // `changed` marks a plan that takes the place of the one Enter was
       // pressed on, because the desktop moved on in between.
       root.doubt = event.unsure === "guess" ? strings.t("doubt.guess")
@@ -493,6 +506,15 @@ Item {
     }
   }
 
+  // The plan the box was closed for did not go through. The box opens again with
+  // its words, to show what the process says about it.
+  function comeBack() {
+    root.open("")
+    root.ours = true
+    input.text = root.asked = root.words
+    input.selectAll()
+  }
+
   // Runs after the process has let go, so the next one can start.
   function afterExit() {
     // Enter can have started the next one already.
@@ -531,11 +553,17 @@ Item {
     }
     stdout: SplitParser {
       onRead: function(line) {
+        const event = root.parse(line)
+        if (root.hidden && event && event.event !== "applied") root.comeBack()
         if (root.ours) root.handle(line)
-        if (root.changing && root.parse(line)) root.late = line
+        if (root.changing && event) root.late = line
       }
     }
     onExited: function(exitCode, exitStatus) {
+      if (root.hidden && !root.gotEvent) {
+        root.comeBack()
+        root.note(strings.t("error.noAnswer"), true)
+      }
       if (root.changing) {
         root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
         const event = root.parse(root.late)
@@ -617,12 +645,17 @@ Item {
     }
   }
 
+  // Hyprland fades out a closed window with what it showed last, and a screenshot
+  // would catch that. So the window first goes empty, and then away.
+  Timer { id: blank; interval: 100 }
+
   OverlayWindow {
     id: panel
-    shown: root.opened
+    shown: root.opened || blank.running
     WlrLayershell.namespace: "makase"
 
     Rectangle {
+      opacity: root.opened ? 1 : 0
       anchors.fill: parent
       color: Commons.Color.menu.scrim
     }
@@ -634,6 +667,7 @@ Item {
 
     BorderSurface {
       id: card
+      opacity: root.opened ? 1 : 0
       width: root.cardWidth
       height: column.implicitHeight + card.contentTopInset + card.contentBottomInset
       radius: Style.cornerRadius
