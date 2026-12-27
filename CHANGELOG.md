@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- "Volume 40%" went down to 0 and up again, so the sound cut out for a moment. It goes to the level in one move now, and undo does too. An uneven balance of left and right stays, and from a volume above 100% it no longer ends too loud. On Omarchy 4.5 a volume that differs left and right is still set the old way.
+- "Volume 40%" went down to 0 and up again, so the sound cut out for a moment. It goes to the level in one move now, and undo does too. From a volume above 100% it no longer ends too loud, and on Omarchy 4.6 and newer an uneven balance of left and right stays. On Omarchy 4.5 a volume that is louder on the right is still set the old way.
 
 ## 0.5.1
 

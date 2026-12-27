@@ -896,9 +896,9 @@ fn volume_from(channels: &[i64], level: i64, sys: &dyn System) -> Vec<Vec<String
     let Some(from) = channels.iter().copied().max() else {
         return volume_over_zero(level);
     };
-    // With uneven channels Omarchy goes by the loudest since 4.6. Before that
-    // it went by the first, and made them all even.
-    if channels.iter().any(|channel| *channel != from) && !omarchy_since(4, 6, sys) {
+    // Omarchy goes by the loudest channel since 4.6. Before that it went by the
+    // first, and made them all even.
+    if channels[0] != from && !omarchy_since(4, 6, sys) {
         return volume_over_zero(level);
     }
     vec![volume(format!("{:+}", level - from))]
@@ -1853,6 +1853,10 @@ mod tests {
             // Down by 100 and up by 55 would be 85.
             ("130", "130", "55%", "", "100% to 55%", "-75"),
             ("130", "130", "100%", "", "100% to 100%", "-30"),
+            // Every Omarchy starts from the left one here, so none is asked for
+            // its version.
+            ("65", "40", "50%", "", "65% to 50%", "-15"),
+            ("150", "20", "50%", "4.5.0-1\n", "100% to 50%", "-100"),
             // Omarchy 4.5 would start from the left one.
             ("40", "65", "50%", "4.6.0-1\n", "65% to 50%", "-15"),
             ("40", "65", "50%", "5.0.0-1\n", "65% to 50%", "-15"),
