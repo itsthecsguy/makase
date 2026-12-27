@@ -838,7 +838,7 @@ pub fn now(setting: &Setting, sys: &dyn System, paths: &Paths) -> Option<String>
 /// in front of the speakers that is not the one `wpctl` tells of, so `wpctl`
 /// is asked only when the other way gives nothing.
 fn volume_now(sys: &dyn System) -> Option<i64> {
-    let read = |program: &str, args: &[&str]| sys.run(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
+    let read = |program: &str, args: &[&str]| sys.ask(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
     let moved = || {
         let sink = read("omarchy", &["audio", "output", "sink"])?;
         let sink = sink.trim();

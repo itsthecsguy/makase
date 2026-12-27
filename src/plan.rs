@@ -149,17 +149,22 @@ fn find_media(value: &str, paths: &Paths) -> Result<String, String> {
     }
     let mut partial: Vec<PathBuf> = Vec::new();
     for dir in media_dirs(paths) {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| is_media(p)).collect();
+        // The names come first. A folder can hold thousands of photos, and only
+        // the ones that fit are worth a look at the file.
+        let fits = |file: PathBuf| {
+            let name = loose(&file.file_name()?.to_string_lossy());
+            let stem = loose(&file.file_stem()?.to_string_lossy());
+            let whole = name == wanted || stem == wanted;
+            (whole || stem.contains(&wanted)).then_some((file, whole))
+        };
+        let mut files: Vec<(PathBuf, bool)> = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| fits(e.path())).collect();
         files.sort();
-        for file in files {
-            let name = loose(&file.file_name().unwrap_or_default().to_string_lossy());
-            let stem = loose(&file.file_stem().unwrap_or_default().to_string_lossy());
-            if name == wanted || stem == wanted {
+        for (file, whole) in files.into_iter().filter(|(file, _)| is_media(file)) {
+            if whole {
                 return Ok(file.to_string_lossy().into_owned());
             }
-            if stem.contains(&wanted) && !partial.contains(&file) {
-                partial.push(file);
-            }
+            // Each folder is read once, so no file comes up twice.
+            partial.push(file);
         }
     }
     match partial.as_slice() {
@@ -842,6 +847,39 @@ mod tests {
         assert!(fails("/nope/x.png").contains("there is no file"));
         assert!(fails("Pictures/tokyo-sunset.JPG").contains("full path"));
         assert!(build_on(OMARCHY_4_5, &[background(&["a", "b"])], &sys, &paths).is_err());
+    }
+
+    #[test]
+    fn pictures_come_in_the_order_of_their_folders_and_names() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let theme = paths.omarchy_state.join("current/theme/backgrounds");
+        let (pictures, downloads) = (paths.home.join("Pictures"), paths.home.join("Downloads"));
+        let picture = |dir: &Path, name: &str| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "x").unwrap();
+        };
+        let set = |name: &str| match build_on(OMARCHY_4_5, &[background(&[name])], &sys, &paths) {
+            Ok(Outcome::Plan(plan)) => plan.detail,
+            Ok(_) => panic!("expected a plan"),
+            Err(why) => why,
+        };
+        picture(&downloads, "a-lake.png");
+        picture(&pictures, "lake-2.png");
+        picture(&pictures, "lake-1.png");
+        picture(&pictures, "lake.txt");
+        picture(&theme, "z-lake.png");
+        assert_eq!(set("lake"), "several pictures match `lake`: z-lake.png, lake-1.png, lake-2.png, a-lake.png. Say which one");
+        // A whole name in a later folder wins over a part of one before it.
+        picture(&downloads, "lake.webp");
+        assert_eq!(set("lake"), format!("omarchy theme bg set {}", downloads.join("lake.webp").display()));
+
+        // A folder and a dead link are no pictures, whatever their names say.
+        // A link to a picture is one.
+        std::fs::create_dir(pictures.join("storm.png")).unwrap();
+        std::os::unix::fs::symlink("/nowhere/storm.png", pictures.join("storm-1.png")).unwrap();
+        assert!(set("storm").contains("no picture called"));
+        std::os::unix::fs::symlink(downloads.join("lake.webp"), pictures.join("storm-2.png")).unwrap();
+        assert_eq!(set("storm"), format!("omarchy theme bg set {}", pictures.join("storm-2.png").display()));
     }
 
     #[test]
