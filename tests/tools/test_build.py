@@ -37,6 +37,8 @@ class Build(unittest.TestCase):
         # The same package, without what it needs beside the build script.
         (self.crate / "Cargo.toml").write_text(re.sub(r"\[profile\.release\].*", "", (root / "Cargo.toml").read_text(), flags=re.S))
         (self.crate / "shim/makase_llama.cpp").write_text('#include "llama.h"\nextern "C" int shim(void) { return llama_word(); }\n')
+        for name in ("kernels.cpp", "attention.cpp"):
+            (self.crate / "shim" / name).write_text("")
         (self.crate / "src/main.rs").write_text('extern "C" { fn shim() -> i32; }\nfn main() { println!("{}", unsafe { shim() }) }\n')
         self.vendor = self.crate / "vendor/llama.cpp"
 

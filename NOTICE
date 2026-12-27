@@ -2,7 +2,8 @@ Makase is under the license in LICENSE.
 
 It includes headings and search words taken from the Omarchy manual, in
 src/data/manual.tsv, and names of Omarchy commands, menu entries and keys.
-Omarchy is under this license:
+Omarchy is under this license. So are the Arm Optimized Routines, whose steps
+for expf are in shim/attention.cpp, Copyright (c) 2017-2018, Arm Limited:
 
 Copyright (c) David Heinemeier Hansson
 

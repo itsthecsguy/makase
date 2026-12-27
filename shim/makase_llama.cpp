@@ -1,4 +1,4 @@
-// The only C++ in Makase. It wraps the handful of llama.cpp calls the binary
+// The C++ between Makase and llama.cpp. It wraps the handful of calls the binary
 // needs behind a flat C interface, so the Rust side never has to mirror
 // llama.cpp's structs.
 //
