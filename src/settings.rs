@@ -834,27 +834,87 @@ pub fn now(setting: &Setting, sys: &dyn System, paths: &Paths) -> Option<String>
     }
 }
 
+/// What a program answers, or nothing when it fails.
+fn read(sys: &dyn System, program: &str, args: &[&str]) -> Option<String> {
+    sys.run(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout)
+}
+
 /// The level of the output Omarchy's own volume command moves. With a filter
 /// in front of the speakers that is not the one `wpctl` tells of, so `wpctl`
 /// is asked only when the other way gives nothing.
 fn volume_now(sys: &dyn System) -> Option<i64> {
-    let read = |program: &str, args: &[&str]| sys.run(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
-    let moved = || {
-        let sink = read("omarchy", &["audio", "output", "sink"])?;
+    volume_of(&channels(sys), sys)
+}
+
+fn volume_of(channels: &[i64], sys: &dyn System) -> Option<i64> {
+    channels.iter().copied().max().or_else(|| {
+        let out = read(sys, "wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+        let level: f64 = out.strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok()?;
+        Some((level * 100.0).round() as i64)
+    })
+}
+
+/// The level of each channel of that output, read the way the command does it.
+/// Empty when that does not work.
+fn channels(sys: &dyn System) -> Vec<i64> {
+    let levels = || {
+        let sink = read(sys, "omarchy", &["audio", "output", "sink"])?;
         let sink = sink.trim();
         if sink.is_empty() || sink.starts_with('-') || sink.contains(char::is_whitespace) {
             return None;
         }
-        // One level per channel, and the command goes by the loudest.
-        let levels = read("env", &["LC_ALL=C", "pactl", "get-sink-volume", sink])?;
+        let levels = read(sys, "env", &["LC_ALL=C", "pactl", "get-sink-volume", sink])?;
         let levels = levels.lines().next()?.strip_prefix("Volume:")?.split_whitespace();
-        levels.filter_map(|word| word.strip_suffix('%')?.parse().ok()).max()
+        Some(levels.filter_map(|word| word.strip_suffix('%')?.parse().ok()).collect())
     };
-    moved().or_else(|| {
-        let out = read("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
-        let level: f64 = out.strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok()?;
-        Some((level * 100.0).round() as i64)
-    })
+    levels().unwrap_or_default()
+}
+
+fn volume(change: String) -> Vec<String> {
+    words(&["audio", "output", "volume", &change])
+}
+
+/// Sets the volume to `level` without knowing where it is. The command only
+/// moves it by an amount. Down by 100 gets to 0 unless it was above 100, and
+/// up from there to the level.
+fn volume_over_zero(level: i64) -> Vec<Vec<String>> {
+    let mut run = vec![volume("-100".into())];
+    if level > 0 {
+        run.push(volume(format!("+{level}")));
+    }
+    run
+}
+
+pub fn volume_to(level: i64, sys: &dyn System) -> Vec<Vec<String>> {
+    volume_from(&channels(sys), level, sys)
+}
+
+/// Sets the volume to `level` in one move when it is sure where the command
+/// starts from. The sound stays on that way, and left and right keep their
+/// balance.
+fn volume_from(channels: &[i64], level: i64, sys: &dyn System) -> Vec<Vec<String>> {
+    let Some(from) = channels.iter().copied().max() else {
+        return volume_over_zero(level);
+    };
+    // With uneven channels Omarchy goes by the loudest since 4.6. Before that
+    // it went by the first, and made them all even.
+    if channels.iter().any(|channel| *channel != from) && !omarchy_since(4, 6, sys) {
+        return volume_over_zero(level);
+    }
+    vec![volume(format!("{:+}", level - from))]
+}
+
+/// The level that two commands in a row set, whatever it was before.
+pub fn volume_set_by(first: &[String], then: &[String]) -> Option<i64> {
+    let level = then.last()?.strip_prefix('+')?.parse().ok()?;
+    (*first == volume("-100".into()) && *then == volume(format!("+{level}"))).then_some(level)
+}
+
+/// A checkout of Omarchy tells no version, and counts as older.
+fn omarchy_since(major: u32, minor: u32, sys: &dyn System) -> bool {
+    let version = read(sys, "omarchy", &["version"]).unwrap_or_default();
+    let mut parts = version.trim().split('.').map(|part| part.parse::<u32>().ok());
+    matches!((parts.next().flatten(), parts.next().flatten()), (Some(a), Some(b)) if (a, b) >= (major, minor))
 }
 
 fn file(paths: &Paths, file: File) -> PathBuf {
@@ -1320,7 +1380,6 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
         }
         Store::ThemeColor(key) => plan_theme_color(name, key, to, paths),
         Store::Volume => {
-            let volume = |change: String| vec!["audio".to_string(), "output".into(), "volume".into(), change];
             let moved = to.strip_prefix("up ").map(|p| (true, p)).or_else(|| to.strip_prefix("down ").map(|p| (false, p)));
             if let Some((up, amount)) = moved {
                 let n = percent(amount).ok_or("that is not a percentage")?;
@@ -1338,25 +1397,20 @@ pub fn plan(setting: &Setting, to: &str, sys: &dyn System, paths: &Paths) -> Res
                 });
             }
             let n = percent(to).ok_or("that is not a percentage")?;
-            // The command only moves the volume by an amount. Down by 100
-            // always lands on 0, and up from there lands on the level asked for.
-            let exact = |level: i64| {
-                let mut run = vec![volume("-100".into())];
-                if level > 0 {
-                    run.push(volume(format!("+{level}")));
-                }
-                run
-            };
-            let old = volume_now(sys).map(|level| level.clamp(0, 100));
+            let channels = channels(sys);
+            let old = volume_of(&channels, sys).map(|level| level.clamp(0, 100));
+            let run = volume_from(&channels, n, sys);
             Ok(Change {
                 summary: match old {
                     Some(old) => format!("{name}: {old}% to {n}%"),
                     None => format!("{name}: {n}%"),
                 },
-                detail: exact(n).iter().map(|argv| format!("omarchy {}", argv.join(" "))).collect::<Vec<_>>().join(", then "),
+                detail: run.iter().map(|argv| format!("omarchy {}", argv.join(" "))).collect::<Vec<_>>().join(", then "),
                 edit: Edit::Run {
-                    run: exact(n),
-                    undo: old.map(exact).unwrap_or_default(),
+                    run,
+                    // The volume can move again before the undo, so that finds
+                    // its own way to this level.
+                    undo: old.map(volume_over_zero).unwrap_or_default(),
                 },
             })
         }
@@ -1760,7 +1814,7 @@ mod tests {
     }
 
     #[test]
-    fn an_exact_volume_goes_to_zero_first() {
+    fn an_exact_volume_goes_over_zero_when_the_level_is_not_sure() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.65\n");
         let c = change("audio.volume", "40%", &sys, &paths).unwrap();
@@ -1773,6 +1827,39 @@ mod tests {
         assert_eq!((run[0][3].as_str(), undo[0][3].as_str()), ("-15", "+15"));
         for bad in ["140%", "40", "up", "up 0%", "loud"] {
             assert!(change("audio.volume", bad, &sys, &paths).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_exact_volume_is_one_move() {
+        let paths = temp_paths();
+        let moves = |left: &str, right: &str, to: &str, version: &str| {
+            let sys = FakeSystem::default();
+            sys.reply("omarchy version", version);
+            sys.reply("omarchy audio output sink", "alsa_output.pci\n");
+            let levels = format!("Volume: front-left: 1 / {left}% / -9 dB,   front-right: 1 / {right}% / -9 dB\n        balance 0.00\n");
+            sys.reply("env LC_ALL=C pactl get-sink-volume alsa_output.pci", &levels);
+            let c = change("audio.volume", to, &sys, &paths).unwrap();
+            let Edit::Run { run, .. } = c.edit else { panic!() };
+            let run: Vec<_> = run.iter().map(|argv| argv[3].clone()).collect();
+            (c.summary.replace("Volume: ", ""), run.join(" "))
+        };
+        for (left, right, to, version, summary, run) in [
+            ("65", "65", "40%", "", "65% to 40%", "-25"),
+            ("40", "40", "65%", "", "40% to 65%", "+25"),
+            ("40", "40", "0%", "", "40% to 0%", "-40"),
+            // It also takes a mute off, so it runs when the level is there.
+            ("40", "40", "40%", "", "40% to 40%", "+0"),
+            // Down by 100 and up by 55 would be 85.
+            ("130", "130", "55%", "", "100% to 55%", "-75"),
+            ("130", "130", "100%", "", "100% to 100%", "-30"),
+            // Omarchy 4.5 would start from the left one.
+            ("40", "65", "50%", "4.6.0-1\n", "65% to 50%", "-15"),
+            ("40", "65", "50%", "5.0.0-1\n", "65% to 50%", "-15"),
+            ("40", "65", "50%", "4.5.0-1\n", "65% to 50%", "-100 +50"),
+            ("40", "65", "50%", "dev (1a2b3c4)\n", "65% to 50%", "-100 +50"),
+        ] {
+            assert_eq!(moves(left, right, to, version), (summary.to_string(), run.to_string()), "{left} {right} {to} {version}");
         }
     }
 

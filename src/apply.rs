@@ -404,13 +404,22 @@ struct RolledBack {
     result: Result<(), String>,
 }
 
+/// The level that two undo records in a row bring the volume back to.
+fn volume_back(then: &Undo, first: &Undo) -> Option<i64> {
+    let (Undo::Run { argv: then }, Undo::Run { argv: first }) = (then, first) else {
+        return None;
+    };
+    settings::volume_set_by(first, then)
+}
+
 /// Reverses changes, last one first, and stops at the first that fails. Lines
-/// that come one after the other go in one write, all of them or none.
+/// that come one after the other go in one write, all of them or none. So do
+/// the two halves of an exact volume.
 fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     let mut left = undo.len();
     let mut result = Ok(());
     let is_line = |undo: &Undo| matches!(undo, Undo::Line(_));
-    for steps in undo.chunk_by(|one, next| is_line(one) && is_line(next)).rev() {
+    for steps in undo.chunk_by(|one, next| is_line(one) && is_line(next) || volume_back(one, next).is_some()).rev() {
         result = reverse(steps, sys);
         if result.is_err() {
             break;
@@ -420,8 +429,11 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     RolledBack { left, result }
 }
 
-/// Reverses one change, or some that are all of lines.
+/// Reverses one change, some that are all of lines, or an exact volume.
 fn reverse(steps: &[Undo], sys: &dyn System) -> Result<(), String> {
+    if let Some(level) = steps.get(1).and_then(|first| volume_back(&steps[0], first)) {
+        return settings::volume_to(level, sys).iter().try_for_each(|argv| omarchy(sys, argv).map(|_| ()));
+    }
     match &steps[0] {
         Undo::None => Ok(()),
         Undo::Run { argv } => omarchy(sys, argv).map(|_| ()),
@@ -1068,6 +1080,33 @@ mod tests {
         assert_eq!(ran(&sys), ["omarchy audio output volume -100", "omarchy audio output volume +40"]);
         undo(&sys, &paths).unwrap();
         assert_eq!(ran(&sys)[2..], ["omarchy audio output volume -100", "omarchy audio output volume +65"]);
+    }
+
+    #[test]
+    fn an_exact_volume_is_undone_in_one_move_from_where_it_is() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let level = |n: u32| {
+            sys.reply("omarchy audio output sink", "alsa_output.pci\n");
+            sys.reply("env LC_ALL=C pactl get-sink-volume alsa_output.pci", &format!("Volume: mono: 1 / {n}% / -9 dB\n"));
+        };
+        let ran = || {
+            sys.calls
+                .borrow()
+                .iter()
+                .filter_map(|c| c.strip_prefix("omarchy audio output volume ").map(String::from))
+                .collect::<Vec<_>>()
+        };
+        level(80);
+        apply(&plan_45("f2", &[set("audio.volume", "20%")], &sys, &paths), &sys, &paths).unwrap();
+        // Somebody turned it up since. Back by as much as it went down would
+        // be 100.
+        level(70);
+        // A failed undo is still there for the next try.
+        sys.fail("omarchy audio output volume +10", "no sink");
+        assert!(undo(&sys, &paths).unwrap_err().contains("no sink"));
+        level(75);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(ran(), ["-60", "+10", "+5"]);
     }
 
     #[test]

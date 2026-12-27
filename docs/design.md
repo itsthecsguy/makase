@@ -282,6 +282,8 @@ A request can hold up to three changes, and the reply then has one line per chan
 
 `apply` builds the plan again from the saved actions, against the desktop as it is at that moment. If the result reads differently from what the user saw, because a key got bound, a file moved or a setting changed in between, nothing is applied. `apply` saves the new plan under the same id and prints it as a `proposal` with `"changed":true`, and the box shows it and waits for another Enter.
 
+Omarchy's volume command only moves the volume by an amount. For an exact level Makase reads where the volume is and makes one move. When it cannot read that, it goes down by 100 and up from there. It does the same on Omarchy 4.5 when left and right differ, because 4.5 starts from the left one and newer versions start from the louder one. The undo history holds the way over 0, which an older Makase can read too, and `undo` makes it one move from wherever the volume is by then.
+
 "undo", "undo that", "revert" and a few more phrasings typed into the box reverse the last change without going through the model.
 
 ### Names are copied, not spelled
