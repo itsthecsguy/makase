@@ -4,7 +4,7 @@
 //! can read it.
 
 use crate::settings::LineEdit;
-use crate::system::{open_private, private_dir, Paths};
+use crate::system::{open_private, private_dir, App, Paths};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -31,6 +31,13 @@ pub enum Undo {
     },
 }
 
+/// A command that opened a window, and the app it became.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Window {
+    pub argv: Vec<String>,
+    pub app: App,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub id: String,
@@ -43,10 +50,9 @@ pub struct Entry {
     /// in the box, and undoing it would lock them out, so undo steps over it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup: bool,
-    /// The commands of a change that all went on in windows, where the user can
-    /// still call it off.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub windows: Vec<Vec<String>>,
+    /// The change went on in a window, where the user can still call it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<Window>,
     /// How often undoing it has failed in a row: since it last got further, and
     /// since the last change made after it.
     #[serde(skip)]
@@ -237,7 +243,7 @@ mod tests {
                 argv: vec!["toggle".into(), "nightlight".into()],
             }],
             setup: false,
-            windows: Vec::new(),
+            window: None,
             failed: 0,
         }
     }

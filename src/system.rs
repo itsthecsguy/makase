@@ -1,6 +1,7 @@
 //! Every process Makase starts goes through `System`, so tests can swap in a
 //! fake and nothing is ever handed to a shell.
 
+use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io;
@@ -15,20 +16,39 @@ pub struct Output {
     pub ok: bool,
     pub stdout: String,
     pub stderr: String,
-    /// The command has become an app with a window of its own, which goes on.
-    /// How that ends is not known.
-    pub opened: bool,
+    /// The command has become this app, which goes on. How that ends is not
+    /// known.
+    pub opened: Option<App>,
+}
+
+/// An app with a window of its own, as its process and its control group. A
+/// process that gets the same number later has another group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct App {
+    pub pid: u32,
+    pub group: String,
 }
 
 pub trait System {
     /// Runs `program` with `args` as an argument vector. No shell is involved.
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output>;
+
+    /// The same for a command that may open a window. When it does, it is not
+    /// waited for any longer.
+    fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.run(program, args)
+    }
+
+    /// Whether an app that `launch` opened is still there.
+    fn is_open(&self, _app: &App) -> bool {
+        false
+    }
 }
 
 pub struct RealSystem;
 
-impl System for RealSystem {
-    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+impl RealSystem {
+    fn start(&self, program: &str, args: &[String], may_open: bool) -> io::Result<Output> {
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         let mut command = Command::new(program);
         command.args(args);
@@ -39,7 +59,7 @@ impl System for RealSystem {
                 ok: out.status.success(),
                 stdout: text(&out.stdout),
                 stderr: text(&out.stderr),
-                opened: false,
+                opened: None,
             });
         };
         // Some commands leave a program running, as the night light does. A
@@ -47,23 +67,54 @@ impl System for RealSystem {
         // for it. The output goes to files instead, and only the command
         // itself is waited for.
         command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
-        let status = status_or_app(&mut command)?;
+        let (ok, opened) = match may_open {
+            true => match status_or_app(&mut command)? {
+                Ended::Exit(status) => (status.success(), None),
+                Ended::Opened(app) => (true, Some(app)),
+            },
+            false => (command.status()?.success(), None),
+        };
         Ok(Output {
-            ok: status.is_none_or(|status| status.success()),
+            ok,
             stdout: text(&whole(&said)?),
             stderr: text(&whole(&warned)?),
-            opened: status.is_none(),
+            opened,
         })
     }
 }
 
-/// Runs `command` to its end, or gives `None` once it has become an app.
+impl System for RealSystem {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, false)
+    }
+
+    fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, true)
+    }
+
+    fn is_open(&self, app: &App) -> bool {
+        group_of(&app.pid.to_string()).is_some_and(|now| now == app.group)
+    }
+}
+
+/// The control group of a process. There is none to read once it has ended.
+fn group_of(pid: &str) -> Option<String> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    Some(text.trim_end().to_string())
+}
+
+enum Ended {
+    Exit(ExitStatus),
+    Opened(App),
+}
+
+/// Runs `command` to its end, or until it has become an app.
 ///
 /// Omarchy's launchers end in `exec`, so the process that was started turns into
 /// the browser or the terminal and lives as long as its window. The desktop puts
 /// each app in a control group of its own first. A script stays in the one it was
 /// started in, so that tells the two apart.
-fn status_or_app(command: &mut Command) -> io::Result<Option<ExitStatus>> {
+fn status_or_app(command: &mut Command) -> io::Result<Ended> {
     const LOOK: Duration = Duration::from_millis(20);
     let (hand, taken) = mpsc::channel::<Child>();
     let (ended, end) = mpsc::channel();
@@ -72,19 +123,18 @@ fn status_or_app(command: &mut Command) -> io::Result<Option<ExitStatus>> {
         let _ = status.map(|status| ended.send(status));
     };
     if std::thread::Builder::new().spawn(waiter).is_err() {
-        return command.status().map(Some);
+        return command.status().map(Ended::Exit);
     }
-    let group = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok();
     let child = command.spawn()?;
-    let (pid, own) = (child.id().to_string(), group("self"));
+    let (pid, own) = (child.id(), group_of("self"));
     let _ = hand.send(child);
     loop {
         match end.recv_timeout(LOOK) {
-            Ok(status) => return status.map(Some),
+            Ok(status) => return status.map(Ended::Exit),
             Err(RecvTimeoutError::Disconnected) => return Err(io::ErrorKind::BrokenPipe.into()),
             Err(RecvTimeoutError::Timeout) => {
-                if group(&pid).is_some_and(|now| Some(&now) != own.as_ref() && is_app(&now)) {
-                    return Ok(None);
+                if let Some(group) = group_of(&pid.to_string()).filter(|now| Some(now) != own.as_ref() && is_app(now)) {
+                    return Ok(Ended::Opened(App { pid, group }));
                 }
             }
         }
@@ -93,7 +143,7 @@ fn status_or_app(command: &mut Command) -> io::Result<Option<ExitStatus>> {
 
 /// Whether a line of `/proc/<pid>/cgroup` names a scope for an app.
 fn is_app(group: &str) -> bool {
-    group.trim_end().rsplit('/').next().is_some_and(|last| last.starts_with("app-") && last.ends_with(".scope"))
+    group.rsplit('/').next().is_some_and(|last| last.starts_with("app-") && last.ends_with(".scope"))
 }
 
 /// A file with no name, for the user alone. It is gone once nobody has it open.
@@ -246,6 +296,9 @@ pub mod fake {
         replies: RefCell<Vec<(String, Output)>>,
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
+        open: RefCell<Vec<App>>,
+        /// The commands that were started with `launch`.
+        pub launched: RefCell<Vec<String>>,
     }
 
     impl FakeSystem {
@@ -264,7 +317,7 @@ pub mod fake {
 
         fn answer(&self, list: &RefCell<Vec<(String, Output)>>, line: &str, ok: bool, stdout: &str, stderr: &str) -> &Self {
             let (stdout, stderr) = (stdout.to_string(), stderr.to_string());
-            let opened = false;
+            let opened = None;
             list.borrow_mut().push((line.to_string(), Output { ok, stdout, stderr, opened }));
             self
         }
@@ -272,8 +325,15 @@ pub mod fake {
         /// `line` turns into an app that stays open.
         pub fn opens(&self, line: &str) -> &Self {
             self.reply(line, "");
-            self.replies.borrow_mut().last_mut().unwrap().1.opened = true;
+            let (pid, group) = (self.open.borrow().len() as u32, line.to_string());
+            self.open.borrow_mut().push(App { pid, group });
+            self.replies.borrow_mut().last_mut().unwrap().1.opened = self.open.borrow().last().cloned();
             self
+        }
+
+        /// The user closes every window.
+        pub fn close(&self) {
+            self.open.borrow_mut().clear();
         }
 
         /// `program` is not installed, so it cannot be started.
@@ -310,6 +370,16 @@ pub mod fake {
                 .find(|(l, _)| *l == line)
                 .map(|(_, o)| o.clone())
                 .unwrap_or(Output { ok: true, ..Default::default() }))
+        }
+
+        fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+            let out = self.run(program, args)?;
+            self.launched.borrow_mut().extend(self.calls.borrow().last().cloned());
+            Ok(out)
+        }
+
+        fn is_open(&self, app: &App) -> bool {
+            self.open.borrow().contains(app)
         }
     }
 
@@ -358,12 +428,30 @@ mod tests {
 
     #[test]
     fn an_app_is_told_from_a_script_by_its_group() {
-        let of = |last: &str| is_app(&format!("0::/user.slice/user-1000.slice/user@1000.service/{last}\n"));
+        let of = |last: &str| is_app(&format!("0::/user.slice/user-1000.slice/user@1000.service/{last}"));
         assert!(of("app.slice/app-graphical.slice/app-Hyprland-foot-1a2b.scope"));
         for other in ["session.slice/omarchy-shell.service", "app.slice/app-foot.service", "app.slice/run-u12.scope", ""] {
             assert!(!of(other), "{other}");
         }
-        assert!(!sh("sleep 0.1").opened);
+        let out = RealSystem.launch("sh", &words(&["-c", "sleep 0.1; echo said; exit 3"])).unwrap();
+        assert_eq!((out.ok, out.stdout.as_str(), out.opened), (false, "said\n", None));
+        assert_eq!(RealSystem.launch("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_app_is_open_until_its_process_is_gone() {
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        let group = group_of(&child.id().to_string()).unwrap();
+        let app = App { pid: child.id(), group };
+        assert!(RealSystem.is_open(&app));
+        assert!(!RealSystem.is_open(&App {
+            group: "0::/app-other.scope".into(),
+            ..app.clone()
+        }));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!RealSystem.is_open(&app));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Makase no longer waits until you close a window that your change opened. "Make zed the default editor" opens a terminal when Zed is not installed. The box stayed on top of that terminal and said "Applying" until it was closed, and no other change was made. Now the box closes and the next change goes through. A page of the manual that has to start the browser first is handled the same way. When you call the install off, undo goes to the change before it.
+- Makase no longer waits until you close a window that your change opened. "Make zed the default editor" opens a terminal when Zed is not installed. The box stayed on top of that terminal and said "Applying" until it was closed, and no other change was made. Now the box closes and the next change goes through. A page of the manual that has to start the browser first is handled the same way. While the install still runs, undo says so and changes nothing. When you called it off, undo goes to the change before it. Two installs in one request still run one after the other.
 
 ## 0.5.1
 

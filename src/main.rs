@@ -198,7 +198,7 @@ fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths
 /// Opens a menu or a page of the manual that a search found.
 fn open(what: &str, sys: &dyn System) -> Result<(), String> {
     let argv = find::opening(what, &Paths::from_env()?)?;
-    let out = sys.run("omarchy", &argv).map_err(|why| format!("could not start omarchy: {why}"))?;
+    let out = sys.launch("omarchy", &argv).map_err(|why| format!("could not start omarchy: {why}"))?;
     if !out.ok {
         return Err(format!("omarchy {} did not work", argv.join(" ")));
     }

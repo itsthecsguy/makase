@@ -3,14 +3,14 @@
 use crate::action::Action;
 use crate::bind::{self, Place};
 use crate::files;
-use crate::journal::{self, Entry, Undo};
+use crate::journal::{self, Entry, Undo, Window};
 use crate::lua;
 use crate::plan::{self, Plan, Step};
 use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
-use crate::system::{words, Output, Paths, System};
+use crate::system::{words, App, Output, Paths, System};
 use std::path::{Path, PathBuf};
 
 pub struct Applied {
@@ -24,11 +24,11 @@ pub struct Applied {
 }
 
 fn omarchy(sys: &dyn System, argv: &[String]) -> Result<String, String> {
-    start(sys, argv).map(|out| out.stdout)
+    worked(sys.run("omarchy", argv), argv).map(|out| out.stdout)
 }
 
-fn start(sys: &dyn System, argv: &[String]) -> Result<Output, String> {
-    let out = sys.run("omarchy", argv).map_err(|e| format!("could not run omarchy: {e}"))?;
+fn worked(out: std::io::Result<Output>, argv: &[String]) -> Result<Output, String> {
+    let out = out.map_err(|e| format!("could not run omarchy: {e}"))?;
     if out.ok {
         Ok(out)
     } else {
@@ -135,7 +135,7 @@ fn new_errors(before: &[String], after: &[String]) -> Vec<String> {
 struct Landed {
     undo: Vec<Undo>,
     note: Option<String>,
-    opened: bool,
+    opened: Option<App>,
 }
 
 impl From<Vec<Undo>> for Landed {
@@ -269,7 +269,7 @@ fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Land
     for (n, (path, _, new)) in files.iter().enumerate() {
         files::replace(path, new).map_err(|e| put_back(&files[..n], format!("could not write {}: {e}", path.display()), sys))?;
     }
-    Ok((files, Landed { undo, note, opened: false }))
+    Ok((files, Landed { undo, note, opened: None }))
 }
 
 /// Writes lines into the user's Hyprland files, then asks Hyprland whether it
@@ -352,7 +352,7 @@ fn new_line(path: PathBuf, lua: &str, tag: &str) -> LineEdit {
 
 /// Carries out one step. The undo records come back in the order the changes
 /// were made.
-fn run_step(step: &Step, tag: &str, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
+fn run_step(step: &Step, tag: &str, to_end: bool, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
     match &step.action {
         _ if step.already => Ok(Landed::default()),
         // One flip away from the way it should be.
@@ -367,7 +367,11 @@ fn run_step(step: &Step, tag: &str, sys: &dyn System, paths: &Paths) -> Result<L
                 return Err("that plan was not built on this machine".into());
             }
             let undo = revert_for(rule, argv, step.renamed, sys, paths);
-            let opened = start(sys, &step.runs)?.opened;
+            let out = match to_end {
+                true => sys.run("omarchy", &step.runs),
+                false => sys.launch("omarchy", &step.runs),
+            };
+            let opened = worked(out, &step.runs)?.opened;
             Ok(Landed {
                 undo: vec![undo],
                 opened,
@@ -509,19 +513,25 @@ fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Option<Vec
 pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
-    let mut windows = Vec::new();
+    let (mut opened, mut window) = (false, None);
     let mut n = 0;
     while n < plan.steps.len() {
         let (steps, landed) = match lines_in_a_row(&plan.steps[n..], sys, paths) {
             Some(lines) => (lines.len(), edit_lines_with(&[], &lines, sys)),
-            None => (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), sys, paths)),
+            // Pacman does one install at a time, and a second one fails.
+            None => {
+                let to_end = plan.steps[n + 1..].iter().any(|step| may_install(&step.runs));
+                (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), to_end, sys, paths))
+            }
         };
         match landed {
             Ok(landed) => {
                 undo.extend(landed.undo);
                 note = note.or(landed.note);
-                if landed.opened {
-                    windows.push(plan.steps[n].runs.clone());
+                if let Some(app) = landed.opened {
+                    opened = true;
+                    let argv = plan.steps[n].runs.clone();
+                    window = (plan.steps.len() == 1).then_some(Window { argv, app });
                 }
                 n += steps;
             }
@@ -536,13 +546,9 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
         }
     }
     let note = note.or_else(|| plan.steps.iter().find_map(|step| not_in_effect(&step.action, sys, paths)));
-    let opened = !windows.is_empty();
-    if windows.len() < plan.steps.len() {
-        windows.clear();
-    }
     Ok(Applied {
         summary: plan.summary.clone(),
-        undoable: record(plan.id.clone(), &plan.summary, undo, None, windows, sys, paths)?,
+        undoable: record(plan.id.clone(), &plan.summary, undo, None, window, sys, paths)?,
         note,
         opened,
     })
@@ -559,7 +565,7 @@ pub fn give_key(keys: &str, line: Option<&str>, gone: &[&Place], over: Option<&[
     if over.is_none() {
         note_does(&mut undo, keys, sys);
     }
-    record(id, &format!("Bind {keys} to Makase"), undo, over, Vec::new(), sys, paths)?;
+    record(id, &format!("Bind {keys} to Makase"), undo, over, None, sys, paths)?;
     Ok(note)
 }
 
@@ -601,7 +607,7 @@ pub fn gone_lines(places: &[&Place], paths: &Paths) -> Vec<LineEdit> {
 }
 
 /// Notes a change that was made, for undo. Returns whether undo can reverse it.
-fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, windows: Vec<Vec<String>>, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
+fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, window: Option<Window>, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
     let undoable = !undo.is_empty() && undo.iter().all(|u| *u != Undo::None);
     let entry = Entry {
         id,
@@ -609,7 +615,7 @@ fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, wi
         summary: summary.into(),
         undo,
         setup: over.is_some(),
-        windows,
+        window,
         failed: 0,
     };
     let Err(why) = journal::record_applied(paths, entry.clone(), over.unwrap_or_default()) else {
@@ -641,10 +647,15 @@ fn and_then(one: &str, other: &str) -> String {
     format!("{}. {other}", one.trim_end_matches('.'))
 }
 
+/// Whether this command installs the app when it is not there.
+fn may_install(argv: &[String]) -> bool {
+    argv.first().is_some_and(|word| word == "default")
+}
+
 /// Whether Omarchy says that `argv`, which went on in a window, did not make its
 /// app the default. The user called the install off, or it is not through yet.
 fn not_made(argv: &[String], sys: &dyn System) -> bool {
-    let [default, _, app] = argv else { return false };
+    let [_, _, app] = argv else { return false };
     // Omarchy answers with the name of the program.
     let program = match app.as_str() {
         "zed" => "zeditor",
@@ -652,7 +663,7 @@ fn not_made(argv: &[String], sys: &dyn System) -> bool {
         same => same,
     };
     let other = |now: String| !["", app, program].contains(&now.trim());
-    default == "default" && omarchy(sys, &argv[..2]).is_ok_and(other)
+    may_install(argv) && omarchy(sys, &argv[..2]).is_ok_and(other)
 }
 
 /// Reverses the most recent change and returns its summary.
@@ -665,8 +676,14 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let mut stuck: Vec<Entry> = Vec::new();
     let mut first_error = None;
     while let Some(entry) = changes.pop() {
-        // It is not given up, because its window may still be open.
-        if !entry.windows.is_empty() && entry.windows.iter().all(|argv| not_made(argv, sys)) {
+        if let Some(window) = entry.window.as_ref().filter(|window| not_made(&window.argv, sys)) {
+            // The change before it is older than the one the user thinks of.
+            if sys.is_open(&window.app) {
+                return Err(format!(
+                    "{} is not made yet, and its window is still open. Close that window to call it off",
+                    quoted(&entry.summary)
+                ));
+            }
             continue;
         }
         if entry.undo.iter().all(|u| *u == Undo::None) {
@@ -826,6 +843,11 @@ mod tests {
         sys.reply("omarchy theme current", "Tokyo Night\n");
         assert!(!make("w1", "theme set nord").opened);
         assert!(make("w2", "default editor zed").opened && make("w3", "default browser firefox").opened);
+        // The terminal still asks for the password. An older change is not what
+        // the user thinks of now.
+        assert!(undo(&sys, &paths).unwrap_err().contains("firefox the default browser\" is not made yet"));
+        assert!(!sys.ran("omarchy theme set Tokyo Night"));
+        sys.close();
         // Both were called off, so nothing is there to take back.
         assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
         assert!(!sys.ran("omarchy default browser chrome"));
@@ -839,6 +861,18 @@ mod tests {
         assert!(sys.ran("omarchy default browser chrome"));
         sys.reply("omarchy default editor", "zeditor\n");
         assert!(undo(&sys, &paths).unwrap_err().contains("no automatic undo"));
+    }
+
+    #[test]
+    fn a_second_install_waits_for_the_first() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let make = |id: &str, acts: &[Action]| apply(&plan_45(id, acts, &sys, &paths), &sys, &paths).unwrap();
+        let (editor, browser) = (cmd("default editor zed"), cmd("default browser firefox"));
+        make("i1", &[editor.clone(), browser]);
+        assert_eq!(*sys.launched.borrow(), ["omarchy default browser firefox"]);
+        // Nothing after it installs anything.
+        make("i2", &[cmd("toggle nightlight on"), editor]);
+        assert_eq!(sys.launched.borrow().last().unwrap(), "omarchy default editor zed");
     }
 
     #[test]
