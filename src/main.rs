@@ -93,12 +93,8 @@ fn main() {
         Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
-        Some("setup") => setup::run(&args[1..], &sys).map(|()| {
-            // The background service. Once setup is through, it gets the
-            // first request of this login ready.
-            if args.iter().any(|arg| arg == "--auto") {
-                let _ = prime(&sys);
-            }
+        Some("setup") => setup::run(&args[1..], &sys, || {
+            let _ = prime(&sys);
         }),
         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),

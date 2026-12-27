@@ -4,6 +4,7 @@
 
 - A slow computer keeps all its threads. Makase took it for a busy one and went on with a single thread.
 - A box opened while Makase gets ready at login goes on from what is read already. It read everything a second time, which made both slower.
+- At login, Makase gets the model ready before it looks for a new release. A slow connection held that up for as long as 20 seconds, and the first download of the model too.
 
 ## 0.5.1
 
