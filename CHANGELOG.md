@@ -8,6 +8,8 @@ Speed:
 - The gain is larger with many fonts or themes. With 150 fonts and 60 themes the same ten requests went from 3,032 to 1,351 ms on the Intel server. No laptop has been timed yet.
 - When Makase starts it compares the new sums with the old ones on a few made-up numbers, which takes about 0.1 ms. If they differ it uses the old ones.
 - With long font or theme lists a few requests, mostly unclear ones, can get another reply than in 0.5.1. There the reply could depend on how many threads were free. Now it is always the one that 0.5.1 gives on one thread. All other replies stay the same.
+- The plan is there sooner after the last key. The box waited 100 ms after every key before it asked. Now a finished word is worked out at once, and while you are in the middle of a word Makase reads ahead what it will most likely be. In a test that typed 63 requests at 180 ms a key, the median wait after the last key went from 152 to 2 ms on an Intel server processor and from 166 to 2 ms on an ARM one, for 3 to 7% more processor time. The plans are the same.
+- This is for keys that come slower than about 110 ms apart, and slower than the model reads. Faster typing works as it did in 0.5.1.
 
 ## 0.5.1
 

@@ -42,6 +42,7 @@ mod system;
 mod talk;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
+mod typing;
 mod wire;
 
 use action::Action;
@@ -164,6 +165,14 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
         Some(actions) => outcome(&actions, catalog, sys).map(Some),
         None => Ok(None),
     }
+}
+
+/// True for a request that `shortcut` answers. A slash command that is not
+/// known counts too, as nobody can tell yet what it will be.
+fn is_shortcut(request: &str, lists: &Lists, catalog: &Catalog) -> bool {
+    slash::is(request)
+        || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
+        || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
 }
 
 /// The event for a request that does not have to wait for the model to be
