@@ -270,9 +270,21 @@ A request works the mark out again, which is a few hundred `stat` calls and no p
 
 ### The first request
 
-Three things used to make the first request after login slower than the rest: the model file had to come off the disk, the fixed part of the prompt had no saved state, and before 0.3.1 the lists were asked for anyway. The background service now ends by asking Omarchy for the lists and running the model once with an empty reply. That run reads the whole model into memory and writes the prompt state.
+Three things used to make the first request after login slower than the rest: the model file had to come off the disk, the fixed part of the prompt had no saved state, and before 0.3.1 the lists were asked for anyway. So the background service asks Omarchy for the lists once setup is through, and runs the model once with an empty reply. That run reads the whole model into memory and writes the prompt state.
 
 Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box starts `makase session` as it opens. The session brings the lists up to date if their mark has changed, loads the model and reads the prompt state. The request is typed in the meantime. The boxes of 0.3.1 and 0.3.2 ran `makase warm` for this, and the command is still there for them.
+
+### One reader at a time
+
+The fixed part of the prompt holds the names of all themes and fonts. With 150 fonts and 60 themes the model reads them for 3 to 8 seconds, depending on the processor. The login service does that ahead of time, and a box opened meanwhile needs the same. Two processes that read the names at once took up to four times as long as one. So `src/turn.rs` lets one read at a time:
+
+- Whoever reads holds the lock on `reading.lock` in the state directory. The kernel drops the lock when the process ends, however it ends.
+- A request does not wait for the service to finish. The service may have started on one thread, because the machine was busy. The request takes a shared lock on `wanted.lock`. The service looks at that lock while the model runs, stops within a step, saves the batches of 256 tokens it has done and lets go. The request loads those and reads the rest. When it is through, or when the box was closed before that, the service looks whether anything is left and reads it.
+- A service that finds a request reading waits for it without using the CPU, and then looks in the same way.
+- A second request waits for the first one and then finds everything read. After 10 seconds it gives up and reads by itself. The first one may be a `makase ask` that was suspended in a terminal.
+- On a disk without file locks each one reads by itself, as in 0.5.1.
+
+The state that comes out is the same to the last byte, whoever read which part of it.
 
 The model can say these things.
 
@@ -383,7 +395,7 @@ Keybindings can open an Omarchy launcher (browser, terminal, editor, file manage
 
 `omarchy plugin add` clones the plugin repository and runs nothing from it, so the plugin sets itself up when Omarchy loads it. The manifest declares two kinds. `overlay` is the text box. `service` is `plugin/Service.qml`, which Omarchy loads as soon as the plugin is enabled and again each time the desktop starts. It runs `makase setup --auto`.
 
-Setup does three things. Run with `--auto`, it then gets the first request ready, as described above.
+Setup does three things. Run with `--auto`, it then gets the first request ready, as described above, and looks for a newer release last.
 
 1. Links `~/.local/bin/makase` to `bin/makase` in the plugin folder, the script that starts the binary for this processor. A real file already at that path is left alone. So is a link that points anywhere but into the plugin folder, unless the user runs `makase setup --link`. Removal follows the same rule.
 2. Binds `SUPER + CTRL + M` to the text box through the same planner as any other keybinding, so a key that is taken is never replaced. This happens once. `~/.local/state/makase/setup-key` records it, and a key the user later removes stays removed.
@@ -407,7 +419,7 @@ The plugin repository, [omarchy-makase](https://github.com/itsthecsguy/omarchy-m
 
 That reload reads every manifest again and builds the plugins anew, but the running shell remembers each folder it has loaded QML from until it restarts. A changed file in a folder it knows still comes from memory. A new file in such a folder is refused with "File name case mismatch", which is what a first attempt with hashed file names ran into. So through 0.3.0 the old text box stayed in place after an update until `omarchy restart shell`. `tools/publish-plugin.sh` now publishes the QML in a folder whose name carries a hash of its contents, such as `ui-f97e7f0d/`, and points the manifest into it. Changed QML means a folder the shell has never seen, and the shell reads it from disk during the reload. `plugin/ui/` in this repository keeps the plain name.
 
-Nothing in Omarchy tells the user that a plugin has a newer release, so Makase looks for itself. The background service runs `git ls-remote --tags` against the repository the plugin folder was cloned from. So does a request when the last look is more than a day old, because a desktop that stays up for weeks never starts the service again. If the highest `vX.Y.Z` tag is above the running version, Makase sends one desktop notification with the update command, and `makase doctor` and `makase updates` repeat it. A look that fails is tried again after an hour. The call asks for a list of tags and sends nothing about the user, the desktop or the requests. `makase updates off` stops it. `~/.local/state/makase/updates.json` holds what it learned.
+Nothing in Omarchy tells the user that a plugin has a newer release, so Makase looks for itself. The background service runs `git ls-remote --tags` against the repository the plugin folder was cloned from. So does a request when the last look is more than a day old, because a desktop that stays up for weeks never starts the service again. The service looks last, after the download of the model and after it got the first request ready, because a connection that hangs holds the look up for 20 seconds. Through 0.5.1 it looked first, and all of that waited. A download that fails does not stop the look. If the highest `vX.Y.Z` tag is above the running version, Makase sends one desktop notification with the update command, and `makase doctor` and `makase updates` repeat it. A look that fails is tried again after an hour. The call asks for a list of tags and sends nothing about the user, the desktop or the requests. `makase updates off` stops it. `~/.local/state/makase/updates.json` holds what it learned.
 
 A release may expect a newer model. The reload after `omarchy plugin update` starts the background service again, and the service starts the download. Until the new file is in place and has passed its checksum, the model that is already there answers requests, as long as it is one an earlier release shipped. `src/setup.rs` lists the sizes and hashes of those. A request also starts the download when nothing else has, in a process that outlives the text box. The box shows a download bar only when there is no usable model at all, which is the first run.
 
@@ -550,6 +562,8 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 
 The model's threads wait for each other by spinning. On a machine where every CPU has work, a waiting thread takes the CPU from the one it waits for. On 14 CPUs with a load of 29, a request at 8 threads took 17 to 29 seconds and one at a single thread took 0.1 s. So `src/threads.rs` counts the threads that want a CPU before each request and takes no more than are left. If a step still takes far too long, the shim stops it, does it again on one thread and stays there for the rest of the reply. Four requests that start in the same instant need that, because each of them finds the machine idle.
 
+A slow machine goes over that limit too, with nothing else running. Through 0.5.1 the shim took it for a crowded one, threw the step away and went on with one thread, which made the slowest machines about twice as slow as they are. So a step over its limit is stopped only if other programs took CPU time from it. A thread that waits spins, so on a quiet machine every thread of a step uses a whole CPU from start to end. If at least 0.4 of a CPU is missing, something else had it. If not, the step goes on, and the shim looks again every 0.1 s.
+
 Measured on a Linux machine with the x86-64 builds, both held to four CPUs with `taskset`, beside programs that never pause. The times are the median and the worst of 24 requests. 0.4.2 ran on 4 threads and got one try at four requests. This was before [guessing ahead](#guessing-ahead), and has not been measured again since.
 
 | Busy programs | 0.4.3 median | 0.4.3 worst | 0.4.2 |
@@ -673,6 +687,7 @@ src/clock.rs     a time of day in a reminder as minutes from now
 src/talk.rs      the questions and reasons a reply may hold
 src/model.rs     loads the model and caches the evaluated prompt
 src/threads.rs   how many threads a request gets
+src/turn.rs      one process at a time reads the names into the model
 src/session.rs   `makase session`: the process the text box keeps while it is open
 src/typing.rs    how long a request that is still being typed waits for its plan, and the word it is likely to end in
 src/common.txt   the words of the training phrases, the most frequent first
