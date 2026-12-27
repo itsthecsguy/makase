@@ -58,6 +58,22 @@ OverlayWindow {
     box = content
   }
 
+  // A remap makes the new window before the old one is gone. Quickshell then goes
+  // on telling Hyprland what is visible of the old one, and the new one is drawn
+  // in every frame. So the new one waits until the old one is gone.
+  Connections {
+    target: window
+    ignoreUnknownSignals: true
+    function onRemappingChanged() { if (window.remapping) gap.restart() }
+  }
+  Timer { id: gap; interval: 1 }
+  Binding {
+    target: window
+    property: "visible"
+    value: false
+    when: gap.running
+  }
+
   // Makes the window once the shell has settled and nothing is fullscreen. The
   // OverlayWindow of Omarchy 4.5 cannot make it anew, and there it stays unmade.
   onCoveredChanged: settle.restart()

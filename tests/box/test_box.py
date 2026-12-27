@@ -19,7 +19,7 @@ from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
-from PySide6.QtCore import Q_ARG, QEvent, QMetaObject, QObject, Qt, QUrl  # noqa: E402
+from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 from PySide6.QtQuick import QQuickView  # noqa: E402
@@ -813,6 +813,15 @@ class KeptWindowTest(unittest.TestCase):
             self.opens_and_closes_in(self.own, remaps)
             self.opens_and_closes_in(self.kept, remaps + 1)
             self.opens_and_closes_in(self.kept, remaps + 1)
+
+    def test_a_new_window_waits_until_the_old_one_is_gone(self):
+        for _ in range(2):
+            QMetaObject.invokeMethod(self.kept, "remap")
+            QCoreApplication.sendPostedEvents()
+            self.assertEqual((self.kept.property("remapping"), self.kept.property("visible")), (False, False))
+            QTest.qWait(200)
+            self.assertTrue(self.kept.property("visible"))
+        self.opens_in(self.kept)
 
     def test_it_follows_the_box_and_not_the_user(self):
         for remaps, name in ((0, "right"), (1, "left"), (2, "right")):
