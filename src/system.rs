@@ -1,57 +1,273 @@
 //! Every process Makase starts goes through `System`, so tests can swap in a
 //! fake and nothing is ever handed to a shell.
 
+use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
 pub struct Output {
     pub ok: bool,
     pub stdout: String,
     pub stderr: String,
+    /// The command has become this app, which goes on. How that ends is not
+    /// known.
+    pub opened: Option<App>,
+}
+
+/// An app with a window of its own, as its process and its control group. A
+/// process that gets the same number later has another group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct App {
+    pub pid: u32,
+    pub group: String,
 }
 
 pub trait System {
     /// Runs `program` with `args` as an argument vector. No shell is involved.
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output>;
+
+    /// The same for a command that only reads how something is now. It is
+    /// given up when the service it asks does not answer.
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.run(program, args)
+    }
+
+    /// Whether this computer has a Bluetooth adapter, or may have one.
+    fn has_bluetooth(&self) -> bool {
+        true
+    }
+
+    /// Like `run`, for a command that may open a window. When it does, it is not
+    /// waited for any longer.
+    fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.run(program, args)
+    }
+
+    /// Whether an app that `launch` opened is still there.
+    fn is_open(&self, _app: &App) -> bool {
+        false
+    }
 }
 
 pub struct RealSystem;
 
-impl System for RealSystem {
-    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+/// The longest a read may take. An outside monitor may need seconds to tell
+/// its brightness. Nobody has timed one yet, so this leaves room to spare.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+impl RealSystem {
+    fn start(&self, program: &str, args: &[String], limit: Option<Duration>, may_open: bool) -> io::Result<Output> {
+        if program == "hyprctl" && !HYPRLAND_IS_SILENT.load(Ordering::Relaxed) {
+            if let Some(stdout) = hyprland_socket().and_then(|socket| ask_hyprland(&socket, args)) {
+                return Ok(Output {
+                    ok: true,
+                    stdout,
+                    ..Default::default()
+                });
+            }
+        }
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         let mut command = Command::new(program);
         command.args(args);
         let (Ok(said), Ok(warned)) = (scratch_file(), scratch_file()) else {
-            // With no room for a file, the output comes over a pipe.
+            // With no room for a file, the output comes over a pipe, and the
+            // command has no limit.
             let out = command.output()?;
             return Ok(Output {
                 ok: out.status.success(),
                 stdout: text(&out.stdout),
                 stderr: text(&out.stderr),
+                opened: None,
             });
         };
         // Some commands leave a program running, as the night light does. A
         // pipe stays open until that program ends too, so Makase would wait
         // for it. The output goes to files instead, and only the command
         // itself is waited for.
-        let status = command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?).status()?;
+        command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
+        let (ok, opened) = match limit {
+            Some(limit) => (status_within(&mut command, limit)?.success(), None),
+            None if may_open => match status_or_app(&mut command)? {
+                Ended::Exit(status) => (status.success(), None),
+                Ended::Opened(app) => (true, Some(app)),
+            },
+            None => (command.status()?.success(), None),
+        };
         Ok(Output {
-            ok: status.success(),
+            ok,
             stdout: text(&whole(&said)?),
             stderr: text(&whole(&warned)?),
+            opened,
         })
     }
 }
 
+/// Its socket was asked once and never answered. A change asks up to four
+/// questions, and only the first waits for that.
+static HYPRLAND_IS_SILENT: AtomicBool = AtomicBool::new(false);
+
+fn hyprland_socket() -> Option<PathBuf> {
+    let (run, id) = (env("XDG_RUNTIME_DIR")?, env("HYPRLAND_INSTANCE_SIGNATURE")?);
+    Some(PathBuf::from(run).join("hypr").join(id).join(".socket.sock"))
+}
+
+/// What `hyprctl` would print, for the questions a change asks. It only passes
+/// them on to this socket, and starting it takes far longer than the answer.
+///
+/// `None` when no whole answer comes, or none within a second. `hyprctl` is
+/// started then. It may work where this does not, and it says what is wrong.
+fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (question, is_whole): (String, fn(&str) -> bool) = match args[..] {
+        ["getoption", option, "-j"] => (format!("j/getoption {option}"), |said| said.trim_end().ends_with('}')),
+        // The errors end in a line break, and so does an empty list of them.
+        ["configerrors"] => ("/configerrors".into(), |said| said.ends_with('\n')),
+        ["--batch", all] => (format!("[[BATCH]]{all}"), |said| said.split_once("\n\n\n").is_some_and(|(_, last)| last.ends_with('\n'))),
+        _ => return None,
+    };
+    let mut hyprland = UnixStream::connect(socket).ok()?;
+    hyprland.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
+    hyprland.write_all(question.as_bytes()).ok()?;
+    let mut said = String::new();
+    if let Err(why) = hyprland.read_to_string(&mut said) {
+        // What a time that is up reads as.
+        if why.kind() == io::ErrorKind::WouldBlock {
+            HYPRLAND_IS_SILENT.store(true, Ordering::Relaxed);
+        }
+        return None;
+    }
+    is_whole(&said).then_some(said)
+}
+
+impl System for RealSystem {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, None, false)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, Some(PATIENCE), false)
+    }
+
+    fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.start(program, args, None, true)
+    }
+
+    fn is_open(&self, app: &App) -> bool {
+        group_of(&app.pid.to_string()).is_some_and(|now| now == app.group)
+    }
+
+    fn has_bluetooth(&self) -> bool {
+        bluetooth_in(Path::new("/sys/class"))
+    }
+}
+
+/// Runs `command` to its end, or stops it after `limit` with everything it
+/// started. It gets a process group of its own for that, because Omarchy's
+/// commands are scripts and the program that hangs is a child of one.
+fn status_within(command: &mut Command, limit: Duration) -> io::Result<ExitStatus> {
+    extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    const SIGKILL: i32 = 9;
+    let mut child = command.process_group(0).spawn()?;
+    let group = -(child.id() as i32);
+    let (ended, end) = mpsc::channel::<()>();
+    let guard = std::thread::Builder::new().spawn(move || {
+        let late = end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout);
+        if late {
+            // SAFETY: a plain system call. The number stays the group's own
+            // until the wait below is over, and `ended` goes right after it.
+            unsafe { kill(group, SIGKILL) };
+        }
+        late
+    });
+    let status = child.wait()?;
+    drop(ended);
+    // With no thread to be had there was no limit, as in `run`.
+    match guard.is_ok_and(|guard| guard.join().unwrap_or(false)) {
+        true => Err(io::ErrorKind::TimedOut.into()),
+        false => Ok(status),
+    }
+}
+
+/// Whether the kernel lists a Bluetooth adapter, or a switch for one. Some
+/// laptops take the adapter away while its switch is off, so a switch counts
+/// too. Only a clear no is a no, and what cannot be read counts as a yes.
+fn bluetooth_in(class: &Path) -> bool {
+    let listed = |name: &str| match std::fs::read_dir(class.join(name)) {
+        Ok(entries) => entries.collect::<io::Result<Vec<_>>>(),
+        // The kernel makes each folder when it loads the part it is for.
+        Err(e) if e.kind() == io::ErrorKind::NotFound && class.is_dir() => Ok(Vec::new()),
+        Err(e) => Err(e),
+    };
+    let (Ok(adapters), Ok(switches)) = (listed("bluetooth"), listed("rfkill")) else {
+        return true;
+    };
+    let other = |kind: String| kind.trim() != "bluetooth";
+    !adapters.is_empty() || switches.iter().any(|switch| !std::fs::read_to_string(switch.path().join("type")).is_ok_and(other))
+}
+
+/// The control group of a process. There is none to read once it has ended.
+fn group_of(pid: &str) -> Option<String> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    Some(text.trim_end().to_string())
+}
+
+enum Ended {
+    Exit(ExitStatus),
+    Opened(App),
+}
+
+/// Runs `command` to its end, or until it has become an app.
+///
+/// Omarchy's launchers end in `exec`, so the process that was started turns into
+/// the browser or the terminal and lives as long as its window. The desktop puts
+/// each app in a control group of its own first. A script stays in the one it was
+/// started in, so that tells the two apart.
+fn status_or_app(command: &mut Command) -> io::Result<Ended> {
+    const LOOK: Duration = Duration::from_millis(20);
+    let (hand, taken) = mpsc::channel::<Child>();
+    let (ended, end) = mpsc::channel();
+    let waiter = move || {
+        let status = taken.recv().map(|mut child| child.wait());
+        let _ = status.map(|status| ended.send(status));
+    };
+    if std::thread::Builder::new().spawn(waiter).is_err() {
+        return command.status().map(Ended::Exit);
+    }
+    let child = command.spawn()?;
+    let (pid, own) = (child.id(), group_of("self"));
+    let _ = hand.send(child);
+    loop {
+        match end.recv_timeout(LOOK) {
+            Ok(status) => return status.map(Ended::Exit),
+            Err(RecvTimeoutError::Disconnected) => return Err(io::ErrorKind::BrokenPipe.into()),
+            Err(RecvTimeoutError::Timeout) => {
+                if let Some(group) = group_of(&pid.to_string()).filter(|now| Some(now) != own.as_ref() && is_app(now)) {
+                    return Ok(Ended::Opened(App { pid, group }));
+                }
+            }
+        }
+    }
+}
+
+/// Whether a line of `/proc/<pid>/cgroup` names a scope for an app.
+fn is_app(group: &str) -> bool {
+    group.rsplit('/').next().is_some_and(|last| last.starts_with("app-") && last.ends_with(".scope"))
+}
+
 /// A file with no name, for the user alone. It is gone once nobody has it open.
 fn scratch_file() -> io::Result<File> {
-    use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let name = format!("makase-{}-{}-{nanos:x}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
@@ -154,7 +370,7 @@ impl Paths {
 
 /// Makes `dir` if it is missing and closes it to everyone but the user. The
 /// state directory holds the undo history and the plan waiting for Enter.
-pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
+pub fn private_dir(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     // While others could write here, a saved state of the model may be
     // theirs. It is made again in a moment, so it is not worth the doubt.
@@ -170,7 +386,7 @@ pub fn private_dir(dir: &std::path::Path) -> io::Result<()> {
 
 /// Opens `path` for writing, readable by the user alone. A file that is
 /// already there, from a release that did not do this, is closed up too.
-pub fn open_private(path: &std::path::Path, append: bool) -> io::Result<std::fs::File> {
+pub fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -189,8 +405,11 @@ pub fn words(list: &[&str]) -> Vec<String> {
 #[cfg(test)]
 pub mod fake {
     use super::*;
-    use std::cell::RefCell;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::cell::{Cell, RefCell};
+
+    /// The call that has Hyprland read its config again. The errors it has
+    /// against it come after `ok` and two empty lines.
+    pub const RELOAD: &str = "hyprctl --batch reload ; configerrors";
 
     /// Records every call and answers from a table keyed by the full command line.
     #[derive(Default)]
@@ -199,6 +418,10 @@ pub mod fake {
         replies: RefCell<Vec<(String, Output)>>,
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
+        pub no_bluetooth: Cell<bool>,
+        open: RefCell<Vec<App>>,
+        /// The commands that were started with `launch`.
+        pub launched: RefCell<Vec<String>>,
     }
 
     impl FakeSystem {
@@ -217,8 +440,23 @@ pub mod fake {
 
         fn answer(&self, list: &RefCell<Vec<(String, Output)>>, line: &str, ok: bool, stdout: &str, stderr: &str) -> &Self {
             let (stdout, stderr) = (stdout.to_string(), stderr.to_string());
-            list.borrow_mut().push((line.to_string(), Output { ok, stdout, stderr }));
+            let opened = None;
+            list.borrow_mut().push((line.to_string(), Output { ok, stdout, stderr, opened }));
             self
+        }
+
+        /// `line` turns into an app that stays open.
+        pub fn opens(&self, line: &str) -> &Self {
+            self.reply(line, "");
+            let (pid, group) = (self.open.borrow().len() as u32, line.to_string());
+            self.open.borrow_mut().push(App { pid, group });
+            self.replies.borrow_mut().last_mut().unwrap().1.opened = self.open.borrow().last().cloned();
+            self
+        }
+
+        /// The user closes every window.
+        pub fn close(&self) {
+            self.open.borrow_mut().clear();
         }
 
         /// `program` is not installed, so it cannot be started.
@@ -249,12 +487,26 @@ pub mod fake {
             }
             let replies = self.replies.borrow();
             // Later replies win, so a test can override an earlier default.
-            Ok(replies
-                .iter()
-                .rev()
-                .find(|(l, _)| *l == line)
-                .map(|(_, o)| o.clone())
-                .unwrap_or(Output { ok: true, ..Default::default() }))
+            Ok(replies.iter().rev().find(|(l, _)| *l == line).map(|(_, o)| o.clone()).unwrap_or(Output {
+                ok: true,
+                // Hyprland read its config again and likes it.
+                stdout: if line == RELOAD { "ok\n\n\n".into() } else { String::new() },
+                ..Default::default()
+            }))
+        }
+
+        fn has_bluetooth(&self) -> bool {
+            !self.no_bluetooth.get()
+        }
+
+        fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+            let out = self.run(program, args)?;
+            self.launched.borrow_mut().extend(self.calls.borrow().last().cloned());
+            Ok(out)
+        }
+
+        fn is_open(&self, app: &App) -> bool {
+            self.open.borrow().contains(app)
         }
     }
 
@@ -302,6 +554,34 @@ mod tests {
     }
 
     #[test]
+    fn an_app_is_told_from_a_script_by_its_group() {
+        let of = |last: &str| is_app(&format!("0::/user.slice/user-1000.slice/user@1000.service/{last}"));
+        assert!(of("app.slice/app-graphical.slice/app-Hyprland-foot-1a2b.scope"));
+        for other in ["session.slice/omarchy-shell.service", "app.slice/app-foot.service", "app.slice/run-u12.scope", ""] {
+            assert!(!of(other), "{other}");
+        }
+        let out = RealSystem.launch("sh", &words(&["-c", "sleep 0.1; echo said; exit 3"])).unwrap();
+        assert_eq!((out.ok, out.stdout.as_str(), out.opened), (false, "said\n", None));
+        assert_eq!(RealSystem.launch("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_app_is_open_until_its_process_is_gone() {
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        let group = group_of(&child.id().to_string()).unwrap();
+        let app = App { pid: child.id(), group };
+        assert!(RealSystem.is_open(&app));
+        assert!(!RealSystem.is_open(&App {
+            group: "0::/app-other.scope".into(),
+            ..app.clone()
+        }));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!RealSystem.is_open(&app));
+    }
+
+    #[test]
     fn a_program_the_command_leaves_running_is_not_waited_for() {
         let started = std::time::Instant::now();
         let mark = std::env::temp_dir().join(format!("makase-left-running-{}", std::process::id()));
@@ -316,6 +596,113 @@ mod tests {
         }
         assert!(alive());
         let _ = std::fs::remove_file(&mark);
+    }
+
+    /// Asks a Hyprland that does `answer` with each question it gets. Returns
+    /// what it was asked, and what came of it.
+    fn asked(args: &[&str], answer: fn(UnixStream)) -> (String, Option<String>) {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let socket = std::env::temp_dir().join(format!("makase-{}-{}.sock", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_file(&socket);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let hyprland = std::thread::spawn(move || {
+            let (mut from, _) = listener.accept().unwrap();
+            let mut question = [0; 200];
+            let n = from.read(&mut question).unwrap();
+            answer(from);
+            String::from_utf8_lossy(&question[..n]).into_owned()
+        });
+        let said = ask_hyprland(&socket, &words(args));
+        let _ = std::fs::remove_file(&socket);
+        (hyprland.join().unwrap(), said)
+    }
+
+    #[test]
+    fn hyprland_is_asked_on_its_socket() {
+        let (question, said) = asked(&["getoption", "general:gaps_in", "-j"], |mut to| to.write_all(b"{\"int\": 5}\n").unwrap());
+        assert_eq!((question.as_str(), said.as_deref()), ("j/getoption general:gaps_in", Some("{\"int\": 5}\n")));
+        let reload = ["--batch", "reload ; configerrors"];
+        let (question, said) = asked(&reload, |mut to| to.write_all(b"ok\n\n\na.lua:4: no\n").unwrap());
+        assert_eq!((question.as_str(), said.as_deref()), ("[[BATCH]]reload ; configerrors", Some("ok\n\n\na.lua:4: no\n")));
+        assert_eq!(asked(&["configerrors"], |mut to| to.write_all(b"\n").unwrap()).1.as_deref(), Some("\n"));
+    }
+
+    #[test]
+    fn hyprctl_is_left_to_ask_when_the_socket_gives_no_whole_answer() {
+        let reload = ["--batch", "reload ; configerrors"];
+        for args in [&["getoption", "general:gaps_in", "-j"][..], &["configerrors"], &reload] {
+            assert_eq!(asked(args, drop).1, None);
+        }
+        // Cut off after the first answer, it must not pass for a config without
+        // errors.
+        let cut: [fn(UnixStream); 3] = [
+            |mut to| to.write_all(b"ok").unwrap(),
+            |mut to| to.write_all(b"ok\n\n\n").unwrap(),
+            |mut to| to.write_all(b"ok\n\n\na.lua:4: n").unwrap(),
+        ];
+        for answer in cut {
+            assert_eq!(asked(&reload, answer).1, None);
+        }
+        assert_eq!(asked(&reload, |mut to| to.write_all(b"ok\n\n\n\n").unwrap()).1.as_deref(), Some("ok\n\n\n\n"));
+        assert_eq!(asked(&["getoption", "x", "-j"], |mut to| to.write_all(b"{\"int\":").unwrap()).1, None);
+        // One that never answers is not waited for long.
+        let started = std::time::Instant::now();
+        assert_eq!(asked(&["configerrors"], |_open| std::thread::sleep(Duration::from_millis(3000))).1, None);
+        assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+        // Nor is it asked a second time.
+        assert!(HYPRLAND_IS_SILENT.load(Ordering::Relaxed));
+        // No such socket, and a question that is not one of these.
+        assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["configerrors"])), None);
+        assert_eq!(ask_hyprland(Path::new("/nowhere/.socket.sock"), &words(&["version"])), None);
+    }
+
+    #[test]
+    fn a_read_that_hangs_is_given_up_with_all_it_started() {
+        let mark = std::env::temp_dir().join(format!("makase-hangs-{}", std::process::id()));
+        let _ = std::fs::remove_file(&mark);
+        let started = std::time::Instant::now();
+        let script = format!("(sleep 2; echo alive > '{}') & sleep 60", mark.display());
+        let out = RealSystem.start("sh", &words(&["-c", &script]), Some(Duration::from_millis(200)), false);
+        assert_eq!(out.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(!mark.exists());
+        // One that ends in time is as it was.
+        let out = RealSystem.ask("sh", &words(&["-c", "echo said; echo warned >&2; exit 3"])).unwrap();
+        assert_eq!((out.ok, out.stdout.as_str(), out.stderr.as_str()), (false, "said\n", "warned\n"));
+        assert_eq!(RealSystem.ask("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn only_a_computer_that_lists_no_bluetooth_has_none() {
+        let class = fake::temp_paths().home.join("class");
+        let (adapters, switches) = (class.join("bluetooth"), class.join("rfkill"));
+        // Without the folder around them nothing is known.
+        assert!(bluetooth_in(&class));
+        std::fs::create_dir_all(&class).unwrap();
+        assert!(!bluetooth_in(&class));
+        std::fs::create_dir_all(&adapters).unwrap();
+        std::fs::create_dir_all(switches.join("rfkill0")).unwrap();
+        // A switch that does not say what it is for.
+        assert!(bluetooth_in(&class));
+        std::fs::write(switches.join("rfkill0/type"), "wlan\n").unwrap();
+        assert!(!bluetooth_in(&class));
+        // The switch of a laptop whose adapter is gone while it is off.
+        std::fs::create_dir_all(switches.join("rfkill1")).unwrap();
+        std::fs::write(switches.join("rfkill1/type"), "bluetooth\n").unwrap();
+        assert!(bluetooth_in(&class));
+        std::fs::remove_dir_all(switches.join("rfkill1")).unwrap();
+        assert!(!bluetooth_in(&class));
+        std::fs::create_dir_all(adapters.join("hci0")).unwrap();
+        assert!(bluetooth_in(&class));
+        // A file where the folder should be cannot be listed.
+        std::fs::remove_dir_all(&adapters).unwrap();
+        std::fs::write(&adapters, "").unwrap();
+        assert!(bluetooth_in(&class));
+        std::fs::remove_file(&adapters).unwrap();
+        std::fs::remove_dir_all(&switches).unwrap();
+        std::fs::write(&switches, "").unwrap();
+        assert!(bluetooth_in(&class));
     }
 
     #[test]

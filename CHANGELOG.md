@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.6.0
+
+The box opens faster, the plan is there sooner after the last key, and a change takes about half as long to apply or undo. A screenshot no longer has the box in it, and music no longer cuts out when you set the volume.
+
+0.5.1 has a tag on GitHub but never went out as an update. If you come from 0.5.0, everything under 0.5.1 below is new for you too. The model is still the one from 0.4.0, so an update from 0.4 or 0.5 downloads nothing.
+
+What you notice first:
+
+- The box is there sooner after the key, and words you type right away keep their first letters. A word that began 25 or 50 ms after the key came through whole in 40 of 40 tries. In 0.5.1 it did in none.
+- The plan is there sooner. Makase no longer waits after every key, and while you are in the middle of a word it reads ahead what the word will most likely be. The model itself is faster too, because Makase now uses what your processor can do. With less than about 110 ms between two keys the gain is small for one change and still large for a list.
+- A list such as "gaps 12, border 3 and rounding 8" gains most. Makase reads each part once and not again with every key.
+- Changes and undo take about half the time. Hyprland reads its config once for a change, where it was twice.
+- The first plan after login comes sooner when you have many fonts. A box that you open while Makase still gets ready goes on from what is read already.
+- The box closes before a screenshot, a menu, a panel, the About window, the screensaver and the lock screen. In 0.5.1 it was in every full screenshot. If one of these fails, the box comes back with your words and the reason.
+- "Make zed the default editor" opens a terminal when Zed is not installed. The box stayed on top of it and nothing else could be changed until you closed it. Now the box goes away and the next change works. While the install runs, undo says so and changes nothing. If you called it off, undo goes to the change before it.
+- "Volume 40%" went down to 0 and up again. Now it goes to the level in one move, and so does undo.
+
+| Milliseconds | 0.5.1 | 0.6.0 |
+|---|---|---|
+| From the key to the whole box on screen | 279 | 91 |
+| From the key until it takes letters | 141 | 56 |
+| One change, last key to plan, a key every 180 ms | 153 | 67 |
+| The same, a key every 80 ms | 155 | 140 |
+| A list, last key to plan, a key every 180 ms | 411 | 42 |
+| The same, a key every 80 ms | 415 | 236 |
+| One change, Enter to applied | 199 | 102 |
+| A list, Enter to applied | 402 | 183 |
+| One change, undo | 122 | 56 |
+| 150 more fonts, 1 second after login, one change, last key to plan | 6749 | 2818 |
+
+These are medians from a virtual machine with Omarchy 4.6.3 on an Intel server, with no graphics chip. 0.5.0 was not in these runs. No laptop has run 0.6.0 yet.
+
+Fixes. The seconds here come from tests of each fix by itself.
+
+- Makase said "applied" for a setting or a key that Hyprland 0.57 refused, and left the line in the file. It takes the line out again now and tells you why.
+- When another program saves the same Hyprland file or `shell.json` while Makase makes a change, that program's lines stay. A save in the very same instant can still get lost, which happened in 1 of 391 tries in a test.
+- If Makase is killed in the middle of a change to your Hyprland files, `makase undo` can take it back.
+- An exact volume that started above 100% ended too loud. It ends where you asked now. On Omarchy 4.6 and newer an uneven balance of left and right stays, unless you go to 0%.
+- On a computer without a Bluetooth adapter, "is bluetooth on" took 2 seconds, and turning it on took 9 seconds to fail. Both are answered at once.
+- When the sound, power profile or battery service hangs, Makase gives up on a question about it after 10 to 20 seconds. Every later request in the open box used to wait behind it.
+- At login the model comes first and the look for a new release last. A connection that hangs held up the first download of the model for 20 seconds.
+- Makase took a slow computer for a busy one and went on with a single thread. It keeps all its threads now.
+- A background named by a part of its name is found faster in a folder with thousands of pictures.
+- When something else in your config sets the same thing as your change, Makase says so about a quarter of a second sooner.
+
+What got slower or takes more:
+
+- A list of three with something Makase cannot do in it can take up to 1.3 times as long. "Inner gap 4, scale 1.5, order a pizza" went from 266 to 335 ms at a key every 80 ms.
+- An empty window stays open so that the box can open fast. It takes about 55 MB of memory on a 1280 by 800 screen, and more on a larger one. `touch ~/.local/state/makase/no-kept-window` and `omarchy restart shell` turn it off, and the box then opens as it did before.
+- With two monitors the empty window is on one of them. On the other the box opens as slowly as before, and the second opening in a row there is slower, once. Over a fullscreen or maximized window, and on Omarchy 4.5, the box always opens the old way.
+- The empty window is called `makase-kept`. A Hyprland layer rule you wrote for `makase` no longer reaches the box most of the time.
+- The box does not say "Done" for a screenshot and the other things it closes for. It also does not tell you when an install in a terminal fails.
+- A question that takes more than 10 seconds to read from the desktop gets no answer, even if one was on its way.
+- When your Hyprland config has an error of its own, the first change after it came up makes Hyprland read the config three times.
+- On Omarchy 4.5 the sound still cuts out for a moment when the right side is louder than the left.
+- With very long font and theme lists a few requests can get another reply than in 0.5.1, where the reply could depend on how many threads were free.
+
+On x86-64 and on ARM, 2,188 test requests got the same answer as from 0.5.1. A script typed into the box on Omarchy 4.6.3, applied changes and undid them. The update from 0.5.0 ran there too. No computer with a graphics chip has shown the new window yet, and no person has typed into this version.
+
 ## 0.5.1
 
 Makase plans the opposite of what you asked less often, shows the plan sooner and applies several settings at once.

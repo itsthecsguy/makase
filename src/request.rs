@@ -18,7 +18,7 @@ use crate::plan::{changes, is_half, MOST};
 use crate::policy::{self, Arg};
 use crate::settings::{self, Kind};
 use crate::switch;
-use crate::wire::is_talk;
+use crate::wire::{is_talk, MAX_ACTIONS};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -244,6 +244,20 @@ impl Request {
     pub fn shares_a_verb(&self) -> bool {
         let parts: Vec<String> = parts(&self.text);
         parts.len() > 1 && self.shared_verb(&parts).is_some_and(|verb| verb != "mute" && verb != "unmute")
+    }
+
+    /// True when the reply to the whole list is not expected to be the plan. It
+    /// holds three settings, "gaps 12" is two of them, and a shared verb is
+    /// read for the first part only. "Gaps off" is one command and leaves room.
+    /// `parts` are the `clauses`. With "remind" or a length of time in the
+    /// request the whole is read first, because it may be a reminder, and then
+    /// the reply to the whole is the plan.
+    pub fn outgrows_a_reply(&self, parts: &[String]) -> bool {
+        let pair = |part: &String| part.contains(|c: char| c.is_ascii_digit()) && ["gap", "opacity"].iter().any(|name| part.to_lowercase().contains(name));
+        parts.len() > 1
+            && (parts.len() > MAX_ACTIONS || self.shares_a_verb() || parts.len() == MAX_ACTIONS && parts.iter().any(pair))
+            && !self.text.to_lowercase().contains("remind")
+            && times(&self.text).0.is_empty()
     }
 
     /// A number of the request that is in none of the actions, as when "inner
@@ -1999,6 +2013,31 @@ mod tests {
             ("set the volume to 40", &[]),
         ] {
             assert_eq!(read(typed).clauses(), parts, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_list_that_one_reply_cannot_hold_is_noticed() {
+        for (typed, outgrows) in [
+            ("gaps 12, border 3 and rounding 8", true),
+            ("opacity 80, border 3 and rounding 8", true),
+            ("border 3, rounding 8, volume 40 and mute the mic", true),
+            ("turn off blur and shadows", true),
+            // These fit.
+            ("gaps 12", false),
+            ("gaps 12 and border 3", false),
+            ("border 3, rounding 8 and volume 40", false),
+            ("toggle bar, gaps off and rounding 8", false),
+            // The message may be a list.
+            ("Remind me to buy milk, eggs, bread and salt", false),
+            // These may be reminders as well.
+            ("nudge me in 5 min to stretch, gaps 4 and border 2", false),
+            ("Gaps 4, opacity 80 and lunch in 45 M", false),
+            ("window opacity 90, set a half hour timer and touchpad", false),
+            ("turn off the dock, the touchpad and in 5 minutes stretch", false),
+        ] {
+            let request = read(typed);
+            assert_eq!(request.outgrows_a_reply(&request.clauses()), outgrows, "{typed}");
         }
     }
 

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Scores a release binary, and checks that guessing ahead never changes a reply.
+"""Scores a release binary, and checks that nothing done for speed changes a reply.
 
     tools/guess-check.py <binary> [--quick | --part <name>]
 
 Runs every request in train/ twice with the real model, as Makase does it and
 with `MAKASE_GUESS=off`, which writes one token at a time. Then it does the
 same for requests as they look while somebody types them, because a session
-keeps what it has read of the one before. It fails on the first reply that
-differs, when guessing does not save runs of the model, and when more replies
-are wrong than LIMITS in tools/model-check.py allows. `--quick` takes the first
+keeps what it has read of the one before. It fails when a reply differs, when
+guessing does not save runs of the model, and when more replies are wrong than
+LIMITS in tools/model-check.py allows. A third run with `MAKASE_KERNEL=off`
+leaves the sums to llama.cpp's own code. The replies and how sure the model was
+of them have to be the same to the last digit, and the other two runs must have
+used our code. `--quick` takes the first
 hand-written set and fewer of the half-typed requests. `--part` takes the
 groups PARTS lists under that name.
 """
@@ -53,6 +56,7 @@ def main():
     quick = "--quick" in sys.argv[2:]
     env = dict(os.environ, MAKASE_MODEL=str(model_check.model(root / "dist/model")))
     env.pop("MAKASE_GUESS", None)
+    env.pop("MAKASE_KERNEL", None)
     groups = model_check.QUICK if quick else model_check.LIMITS
     sets = {group: [row for name in files for row in rows(name)] for group, (files, _) in groups.items()}
     sets["half typed"] = typed(rows("testset2.jsonl"), 12 if quick else 3)
@@ -67,8 +71,9 @@ def main():
             file.flush()
             plain = run(binary, file.name, dict(env, MAKASE_GUESS="off"))
             ahead = run(binary, file.name, env)
-        if not len(plain) == len(ahead) == len(cases):
-            sys.exit(f"{group}: {len(cases)} requests and {len(plain)} and {len(ahead)} replies")
+            slow = run(binary, file.name, dict(env, MAKASE_KERNEL="off"))
+        if not len(plain) == len(ahead) == len(slow) == len(cases):
+            sys.exit(f"{group}: {len(cases)} requests and {len(plain)}, {len(ahead)} and {len(slow)} replies")
         differ = [(case["request"], a["reply"], b["reply"]) for case, a, b in zip(cases, plain, ahead) if a["reply"] != b["reply"]]
         for request, a, b in differ:
             print(f"  DIFFERS {request!r}: {a} became {b}")
@@ -88,7 +93,17 @@ def main():
         mean = lambda which, *keys: sum(pair[which][key] for pair in asked for key in keys) / len(asked)
         runs = mean(0, "steps"), mean(1, "steps")
         bad = bool(differ) or runs[1] >= runs[0]
-        failed |= bad
+        # A request of more than 256 tokens can differ here with nothing wrong,
+        # because llama.cpp then rounds differently for each number of threads.
+        # Ours is right if it equals `MAKASE_KERNEL=off MAKASE_THREADS=1`.
+        same = ("reply", "sureness", "unsure", "steps")
+        changed = [(case["request"], a, b) for case, a, b in zip(cases, slow, ahead) if any(a[key] != b[key] for key in same)]
+        for request, a, b in changed[:5]:
+            print(f"  OUR SUMS DIFFER {request!r}: {[a[key] for key in same]} became {[b[key] for key in same]}")
+        kernel, without = ahead[-1]["kernel"], slow[-1]["kernel"]
+        ours = not changed and kernel != "ggml" and without == "ggml"
+        took = sum(row["prompt_ms"] + row["decode_ms"] for row in slow) / len(asked)
+        failed |= bad or not ours
         times = mean(0, "prompt_ms", "decode_ms"), mean(1, "prompt_ms", "decode_ms")
         print(
             f"{group}: {len(differ)} of {len(cases)} replies differ, {runs[0]:.1f} runs of the model became {runs[1]:.1f}, "
@@ -96,6 +111,7 @@ def main():
             f"on {'/'.join(map(str, sorted({b['threads'] for _, b in asked})))} threads. {'FAIL' if bad else 'ok'}",
             flush=True,
         )
+        print(f"{group}: {len(changed)} of {len(cases)} differ between {without} and {kernel}, {took:.1f} ms became {times[1]:.1f}. {'ok' if ours else 'FAIL'}", flush=True)
     sys.exit(1 if failed else 0)
 
 

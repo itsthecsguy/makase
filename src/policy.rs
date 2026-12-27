@@ -490,6 +490,17 @@ pub fn tier(rule: &Rule, argv: &[String]) -> Tier {
     }
 }
 
+/// Whether a command puts something of its own on the screen. The box would
+/// lie in front of it, or be in the picture it takes.
+pub fn needs_the_screen(argv: &[String]) -> bool {
+    find(argv).is_some_and(|rule| {
+        matches!(
+            rule.prefix,
+            ["shell", "shell", "toggle"] | ["menu", "summon"] | ["launch", "about" | "screensaver"] | ["capture", "screenshot"] | ["system", "lock"]
+        )
+    })
+}
+
 /// The rule with the longest prefix matching `argv`.
 pub fn find(argv: &[String]) -> Option<&'static Rule> {
     RULES
@@ -622,6 +633,25 @@ mod tests {
         let argv = argv(s);
         let rule = find(&argv).ok_or("no rule")?;
         check(rule, &argv)
+    }
+
+    #[test]
+    fn the_box_hides_for_what_needs_the_screen() {
+        for (line, needs) in [
+            ("capture screenshot", true),
+            ("capture screenshot fullscreen copy", true),
+            ("menu summon appearance.theme", true),
+            ("shell shell toggle omarchy.audio", true),
+            ("launch about", true),
+            ("launch screensaver", true),
+            ("system lock", true),
+            ("system reboot", false),
+            ("toggle screensaver", false),
+            ("restart shell", false),
+        ] {
+            assert_eq!(verdict(line), Ok(()), "{line}");
+            assert_eq!(needs_the_screen(&argv(line)), needs, "{line}");
+        }
     }
 
     #[test]

@@ -16,6 +16,10 @@ Item {
 
   property var shell: null
   property var manifest: null
+  property var service: null
+  // The window the service keeps open, and whether the box is in it.
+  readonly property var keeper: service && service.keptWindow ? service.keptWindow : null
+  readonly property bool kept: !!keeper && keeper.box === content
 
   readonly property string pluginId: "io.github.itsthecsguy.makase"
   readonly property string binary: decodeURIComponent(Qt.resolvedUrl("../bin/makase").toString().replace(/^file:\/\//, ""))
@@ -59,6 +63,11 @@ Item {
   property string hint: ""
   property bool failed: false
   property bool risky: false
+  // The plan puts something of its own on the screen, such as a menu, or takes
+  // a picture of it. The box closes before such a plan runs.
+  property bool hides: false
+  // True while the box is closed for that. It comes back if the plan fails.
+  property bool hidden: false
   property bool gotEvent: false
 
   // The words asked about last. A plan on screen is for these, and Enter
@@ -84,8 +93,8 @@ Item {
   // A request typed before the session had started. Sent once it has.
   property string sessionSay: ""
 
-  // The session is asked for a plan once typing has paused. Such a preview only
-  // plans. Nothing changes until Enter.
+  // The session is asked for a plan after every key, and decides itself how
+  // long that can wait. Such a preview only plans. Nothing changes until Enter.
   // The text a preview was asked for, while it is in flight or on screen.
   property string previewForText: ""
   // True from sending a preview until its answer is in.
@@ -102,7 +111,7 @@ Item {
   // Omarchy 4.6 added a warning color. On 4.5 the accent stands in for it.
   property color caution: Commons.Color.warning || Commons.Color.accent
   property var borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
-  property int cardWidth: Math.min(Style.space(640), panel.width - Style.gapsOut * 2)
+  property int cardWidth: Math.min(Style.space(640), content.width - Style.gapsOut * 2)
 
   Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
 
@@ -142,6 +151,7 @@ Item {
       return
     }
     root.leaving = false
+    root.hidden = false
     // An answer still on its way was for the box as it was before.
     root.ours = false
     root.cancelWait()
@@ -149,6 +159,7 @@ Item {
     root.reset()
     root.lastApplied = ""
     input.text = ""
+    if (!root.opened && root.keeper) root.keeper.take(content)
     root.opened = true
     root.sessionFailed = false
     root.startSession()
@@ -190,6 +201,7 @@ Item {
     // The binary reads 400 characters of a request. The cut here keeps the
     // line under the 16 KB a session reads, whatever was pasted.
     const ask = { op: "ask", seq: root.requestSeq, text: String(text).replace(/[\r\n]+/g, " ").slice(0, 2000) }
+    if (root.previewing) ask.typing = true
     if (root.lastApplied !== "") ask.after = root.lastApplied
     const line = JSON.stringify(ask) + "\n"
     // Most answers are back before "Thinking" could be read. It shows only
@@ -270,7 +282,11 @@ Item {
     root.forgetPreview()
     root.stopSession()
     root.opened = false
+    if (root.kept) root.keeper.box = null
   }
+
+  // Should the kept window fail, the box goes on in its own with the same words.
+  onKeptChanged: Qt.callLater(function() { if (root.opened) input.forceActiveFocus() })
 
   function dismiss() {
     root.close()
@@ -321,6 +337,13 @@ Item {
     root.say = say ? String(say).replace(/[\r\n]+/g, " ") : ""
     proc.command = [root.binary].concat(args)
     proc.running = true
+    // The command takes longer to start than the box to close.
+    root.hidden = args[0] === "apply" && root.hides
+    if (root.hidden) {
+      // The kept window goes empty by itself.
+      if (!root.kept) blank.restart()
+      root.dismiss()
+    }
   }
 
   // In an empty box a plan is shown under its own words. They are selected, so
@@ -377,6 +400,9 @@ Item {
         root.previewing = false
         root.previewForText = ""
         busyTimer.restart()
+        // It may still wait for the next key. A binary that does not know the
+        // word says so under this number, and no request has that one.
+        if (sessionProc.running) sessionProc.write(JSON.stringify({ op: "go", seq: 0 }) + "\n")
       }
       return
     }
@@ -438,6 +464,7 @@ Item {
       // The binary marks changes people rely on, such as shutting down or
       // turning Bluetooth off. The box says so before the second Enter.
       root.risky = event.tier === "confirm"
+      root.hides = event.hides === true
       // `changed` marks a plan that takes the place of the one Enter was
       // pressed on, because the desktop moved on in between.
       root.doubt = event.unsure === "guess" ? strings.t("doubt.guess")
@@ -450,6 +477,9 @@ Item {
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
     } else if (event.event === "applied") {
       input.text = ""
+      // It goes on in a window that opened, and that needs the keyboard. A box
+      // that was opened again since then stays.
+      if (event.opened && root.ours && !event.note) return root.dismiss()
       root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)
     } else if (event.event === "undone") {
       input.text = ""
@@ -484,6 +514,15 @@ Item {
     } else if (event.event === "error") {
       root.note(String(event.message || ""), true)
     }
+  }
+
+  // The plan the box was closed for did not go through. The box opens again with
+  // its words, to show what the process says about it.
+  function comeBack() {
+    root.open("")
+    root.ours = true
+    input.text = root.asked = root.words
+    input.selectAll()
   }
 
   // Runs after the process has let go, so the next one can start.
@@ -524,11 +563,17 @@ Item {
     }
     stdout: SplitParser {
       onRead: function(line) {
+        const event = root.parse(line)
+        if (root.hidden && event && event.event !== "applied") root.comeBack()
         if (root.ours) root.handle(line)
-        if (root.changing && root.parse(line)) root.late = line
+        if (root.changing && event) root.late = line
       }
     }
     onExited: function(exitCode, exitStatus) {
+      if (root.hidden && !root.gotEvent) {
+        root.comeBack()
+        root.note(strings.t("error.noAnswer"), true)
+      }
       if (root.changing) {
         root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
         const event = root.parse(root.late)
@@ -583,11 +628,12 @@ Item {
     }
   }
 
-  // Typing has paused. Ask what the text so far would do. This sends an
-  // `ask` to the session, which plans and changes nothing.
+  // A key was typed. Ask what the text so far would do. This sends an `ask`
+  // to the session, which plans and changes nothing. Keys that come in
+  // together are one version.
   Timer {
     id: previewTimer
-    interval: 100
+    interval: 0
     onTriggered: {
       const text = input.text.trim()
       if (!root.opened || root.sessionFailed || !sessionProc.running) return
@@ -609,12 +655,23 @@ Item {
     }
   }
 
+  // Hyprland fades out a closed window with what it showed last, and a screenshot
+  // would catch that. So the window first goes empty, and then away.
+  Timer { id: blank; interval: 100 }
+
   OverlayWindow {
     id: panel
-    shown: root.opened
+    shown: root.opened && !root.kept || blank.running
     WlrLayershell.namespace: "makase"
+  }
+
+  Item {
+    id: content
+    parent: root.kept ? root.keeper.contentItem : panel.contentItem
+    anchors.fill: parent
 
     Rectangle {
+      opacity: root.opened ? 1 : 0
       anchors.fill: parent
       color: Commons.Color.menu.scrim
     }
@@ -626,6 +683,7 @@ Item {
 
     BorderSurface {
       id: card
+      opacity: root.opened ? 1 : 0
       width: root.cardWidth
       height: column.implicitHeight + card.contentTopInset + card.contentBottomInset
       radius: Style.cornerRadius
@@ -659,10 +717,13 @@ Item {
           // and an answer still on its way for it.
           onTextEdited: {
             if (root.phase === "busy" || root.phase === "setup") return
+            const text = input.text.trim()
+            // A space changes nothing about a plan that is there.
+            if (text !== "" && root.previewForText === text && !root.waitingSession) return
             if (root.waitingSession) {
               root.cancelWait()
-              // The model stops there, so a key costs no more than was done.
-              if (sessionProc.running) sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
+              // The next request stops the model. This does it when there is none.
+              if (sessionProc.running && (text.length < 3 || root.isUndo(text))) sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
             }
             root.forgetPreview()
             root.reset()

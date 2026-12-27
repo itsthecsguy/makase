@@ -1,2 +1,4 @@
 module Quickshell.Wayland
 Stub 1.0 Stub.qml
+WlrLayer 1.0 WlrLayer.qml
+WlrKeyboardFocus 1.0 WlrKeyboardFocus.qml

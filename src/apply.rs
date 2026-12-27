@@ -3,14 +3,16 @@
 use crate::action::Action;
 use crate::bind::{self, Place};
 use crate::files;
-use crate::journal::{self, Entry, Undo};
+use crate::journal::{self, Entry, Undo, Window};
 use crate::lua;
 use crate::plan::{self, Plan, Step};
 use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
-use crate::system::{words, Paths, System};
+use crate::system::{words, App, Output, Paths, System};
+use std::cell::RefCell;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 pub struct Applied {
@@ -18,12 +20,30 @@ pub struct Applied {
     pub undoable: bool,
     /// Something the user should know about a change that was made.
     pub note: Option<String>,
+    /// The change goes on in a window that opened, such as a terminal that
+    /// installs an app.
+    pub opened: bool,
 }
 
 fn omarchy(sys: &dyn System, argv: &[String]) -> Result<String, String> {
-    let out = sys.run("omarchy", argv).map_err(|e| format!("could not run omarchy: {e}"))?;
+    start(sys, argv, true).map(|out| out.stdout)
+}
+
+/// Runs a command of Omarchy to its end, or else only until it opens a window.
+fn start(sys: &dyn System, argv: &[String], to_end: bool) -> Result<Output, String> {
+    if argv == ["bluetooth", "power", "on"] && !sys.has_bluetooth() {
+        // Omarchy waits 9 seconds for an adapter that is not there. What it
+        // does first still counts for one that is plugged in later.
+        let _ = sys.run("rfkill", &words(&["unblock", "bluetooth"]));
+        return Err("found no Bluetooth adapter".into());
+    }
+    let out = match to_end {
+        true => sys.run("omarchy", argv),
+        false => sys.launch("omarchy", argv),
+    };
+    let out = out.map_err(|e| format!("could not run omarchy: {e}"))?;
     if out.ok {
-        Ok(out.stdout)
+        Ok(out)
     } else {
         let why = if out.stderr.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() };
         Err(format!("`omarchy {}` failed: {why}", argv.join(" ")))
@@ -94,18 +114,61 @@ fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> 
     }
 }
 
-fn reload_hyprland(sys: &dyn System) {
-    let _ = sys.run("hyprctl", &words(&["reload"]));
+/// Has Hyprland read its config again, and returns what it has against it, one
+/// line each. Empty when it accepted all of it.
+///
+/// Both go in one request. Hyprland 0.57 forgets the errors of its config when
+/// it gets a `hyprctl eval`, and the desktop sends one after each reload. Asked
+/// a moment later, it often says that all is well.
+///
+/// `open` are the files that were replaced. Hyprland also reads its config by
+/// itself when one of them is gone, and it is gone once nobody has it open. By
+/// staying open until here they save it from doing all of that twice.
+fn reload_hyprland(open: Vec<File>, sys: &dyn System) -> Result<Vec<String>, String> {
+    let said = hyprctl(&["--batch", "reload ; configerrors"], sys);
+    drop(open);
+    let said = said?;
+    // `hyprctl --batch` ends well even when Hyprland did not answer.
+    match said.strip_prefix("ok\n\n\n") {
+        Some(errors) => Ok(lines_of(errors)),
+        None => Err(format!("hyprctl could not check the config: {}", said.trim())),
+    }
 }
 
-/// What Hyprland has against its config, one line each. Empty when it
-/// accepted all of it.
-fn config_errors(sys: &dyn System) -> Result<Vec<String>, String> {
-    match sys.run("hyprctl", &words(&["configerrors"])) {
-        Ok(out) if out.ok => Ok(out.stdout.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect()),
+/// The errors the config has before a change. Hyprland may have forgotten them,
+/// see `reload_hyprland`. When Makase saw some at its last change, the config is
+/// read again to find out. Otherwise `try_lines` finds them, which takes longer.
+fn config_errors(sys: &dyn System, paths: &Paths) -> Result<Vec<String>, String> {
+    let errors = lines_of(&hyprctl(&["configerrors"], sys)?);
+    if errors.is_empty() && had_errors(paths).exists() {
+        return reload_hyprland(Vec::new(), sys);
+    }
+    Ok(errors)
+}
+
+/// Is there while the config has errors that no change of Makase brought in.
+fn had_errors(paths: &Paths) -> PathBuf {
+    paths.state_dir.join("config-has-errors")
+}
+
+fn note_errors(errors: &[String], paths: &Paths) {
+    let _ = if errors.is_empty() {
+        std::fs::remove_file(had_errors(paths))
+    } else {
+        std::fs::write(had_errors(paths), "")
+    };
+}
+
+fn hyprctl(args: &[&str], sys: &dyn System) -> Result<String, String> {
+    match sys.run("hyprctl", &words(args)) {
+        Ok(out) if out.ok => Ok(out.stdout),
         Ok(out) => Err(format!("hyprctl could not check the config: {}", out.stderr.trim())),
         Err(e) => Err(format!("hyprctl could not run: {e}")),
     }
+}
+
+fn lines_of(said: &str) -> Vec<String> {
+    said.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect()
 }
 
 /// The lines of `after` that `before` does not have. Line numbers are not
@@ -128,16 +191,51 @@ fn new_errors(before: &[String], after: &[String]) -> Vec<String> {
 struct Landed {
     undo: Vec<Undo>,
     note: Option<String>,
+    opened: Option<App>,
 }
 
 impl From<Vec<Undo>> for Landed {
     fn from(undo: Vec<Undo>) -> Self {
-        Landed { undo, note: None }
+        Landed { undo, ..Default::default() }
     }
 }
 
-/// A file as it was, and as it is to be.
-type Draft = (PathBuf, String, String);
+/// A file as it was and as it is to be, and the edits that take the change back.
+struct Draft {
+    path: PathBuf,
+    old: String,
+    new: String,
+    back: Vec<LineEdit>,
+}
+
+impl Draft {
+    /// Takes the change out of the file and returns the file it replaced, if it
+    /// had to write. When another program has saved the file in the meantime,
+    /// only the lines of Makase come out and the rest stays as it is.
+    fn take_out(&self, sys: &dyn System) -> Result<Option<File>, String> {
+        for _ in 0..SAVE_TRIES {
+            let now = std::fs::read_to_string(&self.path).map_err(|e| e.to_string())?;
+            let text = if now == self.new {
+                self.old.clone()
+            } else {
+                let mut edits = self.back.iter().rev();
+                edits.try_fold(now.clone(), |text, edit| swap_line(&text, edit, sys).map(|(text, _)| text))?
+            };
+            if text == now {
+                return Ok(None);
+            }
+            let old = files::replace(&self.path, &now, &text).map_err(|e| e.to_string())?;
+            if old.is_some() {
+                return Ok(old);
+            }
+        }
+        Err("another program keeps saving it".into())
+    }
+}
+
+/// How often Makase starts again when another program saves a file between
+/// reading and writing it.
+const SAVE_TRIES: usize = 5;
 
 /// `text` with `edit` made in it, and the edit that takes it back. A new line
 /// goes at the end, or in front of the `return` a file ends with. Everything
@@ -207,103 +305,174 @@ fn said_of<'a>(text: &'a str, keys: &str) -> (Vec<Place<'a>>, String) {
     (places, said)
 }
 
-/// Puts files back the way they were, and says so of one that could not be. The
-/// user has to know. Hyprland may have read a new one by itself, so it is told.
-fn put_back(files: &[Draft], why: String, sys: &dyn System) -> String {
-    let stuck = files.iter().filter_map(|(path, old, _)| Some((path, files::replace(path, old).err()?)));
-    let why = stuck.fold(why, |why, (path, e)| format!("{why}. {} could not be put back: {e}", path.display()));
-    if !files.is_empty() {
-        reload_hyprland(sys);
+/// Puts files back the way they were. Returns what to tell the user of one that
+/// could not be, and the errors the config has without the change. Hyprland may
+/// have read a new file by itself, so it is told.
+fn put_back(files: &[Draft], sys: &dyn System) -> (String, Vec<String>) {
+    if files.is_empty() {
+        return Default::default();
     }
-    why
+    let (mut open, mut stuck) = (Vec::new(), String::new());
+    for file in files {
+        match file.take_out(sys) {
+            Ok(old) => open.extend(old),
+            Err(e) => stuck += &format!(". {} could not be put back: {e}", file.path.display()),
+        }
+    }
+    let errors = reload_hyprland(open, sys).unwrap_or_default();
+    // With a new file still there, nobody can tell whose errors they are.
+    let errors = if stuck.is_empty() { errors } else { Vec::new() };
+    (stuck, errors)
 }
 
 fn adds_key(edit: &LineEdit) -> bool {
     edit.line.as_ref().is_some_and(|line| line.contains("bind("))
 }
 
+/// Told how to take lines out again, right before they are written.
+type Note<'a> = &'a dyn Fn(&[Undo]) -> Result<(), String>;
+
+/// What was written, the old files for `reload_hyprland`, and how it landed.
+type Written = (Vec<Draft>, Vec<File>, Landed);
+
 /// Makes all of `edits` in memory, asks Lua whether it can read what comes out,
 /// and then writes each file once. When any of it cannot be done, no file is
-/// changed. Returns what was written, and how it landed.
-fn write_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(Vec<Draft>, Landed), String> {
+/// changed.
+fn write_lines(edits: &[LineEdit], tell: Note, sys: &dyn System) -> Result<Written, String> {
+    for _ in 0..SAVE_TRIES {
+        if let Some(written) = try_write(edits, tell, sys)? {
+            return Ok(written);
+        }
+    }
+    Err("another program keeps saving your Hyprland files, so nothing was changed. Try again in a moment".into())
+}
+
+/// As `write_lines`, but gives `None` when another program saved a file since it
+/// was read. No file has the change in it then.
+fn try_write(edits: &[LineEdit], tell: Note, sys: &dyn System) -> Result<Option<Written>, String> {
     let mut files: Vec<Draft> = Vec::new();
     let mut undo = Vec::new();
     for edit in edits {
         let name = edit.path.display();
         // One of the user's files can be a link to another.
         let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.into());
-        let at = match files.iter().position(|(path, ..)| real(path) == real(&edit.path)) {
+        let at = match files.iter().position(|file| real(&file.path) == real(&edit.path)) {
             Some(at) => at,
             None => {
                 let text = std::fs::read_to_string(&edit.path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
-                files.push((edit.path.clone(), text.clone(), text));
+                files.push(Draft {
+                    path: edit.path.clone(),
+                    old: text.clone(),
+                    new: text,
+                    back: Vec::new(),
+                });
                 files.len() - 1
             }
         };
         // A key that works is not given up for one that Lua may never get to.
         if edit.line.is_none() && edits.iter().any(|other| other.path == edit.path && adds_key(other)) {
-            let goes = lua::marked(&files[at].2, &edit.marker, edit.wrote.as_deref());
-            if let Some(line) = goes.and_then(|goes| lua::may_leave(&files[at].2, goes.start)) {
+            let goes = lua::marked(&files[at].new, &edit.marker, edit.wrote.as_deref());
+            if let Some(line) = goes.and_then(|goes| lua::may_leave(&files[at].new, goes.start)) {
                 return Err(format!(
                     "{name}: Lua may leave the file at line {line}, before it gets to the other key, so nothing was changed"
                 ));
             }
         }
-        let (next, back) = swap_line(&files[at].2, edit, sys).map_err(|why| format!("{name}: {why}"))?;
-        files[at].2 = next;
+        let (next, back) = swap_line(&files[at].new, edit, sys).map_err(|why| format!("{name}: {why}"))?;
+        files[at].new = next;
+        files[at].back.push(back.clone());
         undo.push(Undo::Line(back));
     }
-    files.retain(|(_, old, new)| old != new);
+    files.retain(|file| file.old != file.new);
     let mut note = None;
-    for (path, _, new) in &files {
+    for Draft { path, new, .. } in &files {
         note = note.or(lua::accepts(path, new, sys)?);
     }
-    for (n, (path, _, new)) in files.iter().enumerate() {
-        files::replace(path, new).map_err(|e| put_back(&files[..n], format!("could not write {}: {e}", path.display()), sys))?;
+    if !files.is_empty() {
+        tell(&undo)?;
     }
-    Ok((files, Landed { undo, note }))
+    let mut open = Vec::new();
+    for (n, Draft { path, old, new, .. }) in files.iter().enumerate() {
+        let why = match files::replace(path, old, new) {
+            Ok(Some(file)) => {
+                open.push(file);
+                continue;
+            }
+            Ok(None) => None,
+            Err(e) => Some(e.to_string()),
+        };
+        let stuck = put_back(&files[..n], sys).0;
+        if why.is_none() && stuck.is_empty() {
+            return Ok(None);
+        }
+        let why = why.unwrap_or("another program saved it".into());
+        return Err(format!("could not write {}: {why}{stuck}", path.display()));
+    }
+    Ok(Some((files, open, Landed { undo, note, opened: None })))
 }
 
 /// Writes lines into the user's Hyprland files, then asks Hyprland whether it
 /// still likes its config. If not, every file goes back the way it was. An
 /// error that was there before is not held against the change, but it can keep
 /// the change from working.
-fn edit_lines(edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
-    edit_lines_with(&config_errors(sys).unwrap_or_default(), edits, sys)
+///
+/// `known` are the errors the config is known to have, and is brought up to
+/// date.
+fn edit_lines(edits: &[LineEdit], tell: Note, known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
+    if known.is_empty() {
+        *known = config_errors(sys, paths).unwrap_or_default();
+    }
+    for _ in 0..2 {
+        if let Some(landed) = try_lines(edits, tell, known, sys, paths)? {
+            return Ok(landed);
+        }
+    }
+    Err("Hyprland gives other errors each time it reads its config, so the change was taken back out".into())
 }
 
-/// As `edit_lines`, with the errors that are in the config already.
-fn edit_lines_with(known: &[String], edits: &[LineEdit], sys: &dyn System) -> Result<Landed, String> {
-    let (files, mut landed) = write_lines(edits, sys)?;
-    reload_hyprland(sys);
-    let errors = match config_errors(sys) {
-        Ok(errors) => new_errors(known, &errors).join("\n"),
-        // If the config cannot be checked, treat the edit as unsafe.
-        Err(why) => why,
-    };
-    if !errors.is_empty() {
-        return Err(put_back(&files, format!("Hyprland rejected the change, so it was taken back out: {errors}"), sys));
+/// As `edit_lines`, but gives `None` when the config turns out to have an older
+/// error that was not in `known`. It is by then, and the files are as they were.
+fn try_lines(edits: &[LineEdit], tell: Note, known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Result<Option<Landed>, String> {
+    let (files, open, mut landed) = write_lines(edits, tell, sys)?;
+    let refused = |why: &str, stuck: &str| format!("Hyprland rejected the change, so it was taken back out: {why}{stuck}");
+    // If the config cannot be checked, treat the edit as unsafe.
+    let errors = reload_hyprland(open, sys).map_err(|why| refused(&why, &put_back(&files, sys).0))?;
+    if files.is_empty() {
+        // Nothing was written, so every error is an older one.
+        known.clone_from(&errors);
     }
-    let known = known.first().map(|error| {
+    if !new_errors(known, &errors).is_empty() {
+        let (stuck, old) = put_back(&files, sys);
+        note_errors(&old, paths);
+        let fresh = new_errors(&old, &errors);
+        if !fresh.is_empty() {
+            return Err(refused(&fresh.join("\n"), &stuck));
+        }
+        *known = old;
+        return Ok(None);
+    }
+    let older = known.first().map(|error| {
         format!(
             "Your Hyprland config already had an error in it, which can keep this from working: {}",
             error.chars().take(200).collect::<String>()
         )
     });
-    landed.note = known.or(landed.note);
+    note_errors(&errors, paths);
+    *known = errors;
+    landed.note = older.or(landed.note);
     if landed.note.is_none() && edits.iter().any(adds_key) {
-        landed.note = files.iter().find_map(|(path, _, new)| {
+        landed.note = files.iter().find_map(|Draft { path, new, .. }| {
             let at = lua::may_leave(new, 0)?;
             Some(format!("If Lua leaves {} at line {at}, it never gets to the key.", path.display()))
         });
     }
-    Ok(landed)
+    Ok(Some(landed))
 }
 
 /// Takes lines out, or puts them back, whatever Hyprland says of the rest.
 pub fn put_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(), String> {
-    write_lines(edits, sys)?;
-    reload_hyprland(sys);
+    let (_, open, _) = write_lines(edits, &|_| Ok(()), sys)?;
+    let _ = reload_hyprland(open, sys);
     Ok(())
 }
 
@@ -311,23 +480,27 @@ pub fn put_lines(edits: &[LineEdit], sys: &dyn System) -> Result<(), String> {
 /// Returns what was there.
 fn set_json(path: &Path, keys: &[String], value: Option<&serde_json::Value>) -> Result<Option<serde_json::Value>, String> {
     let name = path.display();
-    let text = std::fs::read_to_string(path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
-    let mut root: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{name} is not valid JSON, so Makase left it alone: {e}"))?;
-    let (last, parents) = keys.split_last().ok_or("no key to set")?;
-    let mut at = &mut root;
-    for key in parents {
+    for _ in 0..SAVE_TRIES {
+        let text = std::fs::read_to_string(path).map_err(|_| format!("{name} is missing. Is this an Omarchy desktop?"))?;
+        let mut root: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{name} is not valid JSON, so Makase left it alone: {e}"))?;
+        let (last, parents) = keys.split_last().ok_or("no key to set")?;
+        let mut at = &mut root;
+        for key in parents {
+            let map = at.as_object_mut().ok_or(format!("{name} has an unexpected shape"))?;
+            at = map.entry(key.clone()).or_insert_with(|| serde_json::json!({}));
+        }
         let map = at.as_object_mut().ok_or(format!("{name} has an unexpected shape"))?;
-        at = map.entry(key.clone()).or_insert_with(|| serde_json::json!({}));
+        let old = match value {
+            Some(value) => map.insert(last.clone(), value.clone()),
+            None => map.shift_remove(last),
+        };
+        let mut out = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+        out.push('\n');
+        if files::replace(path, &text, &out).map_err(|e| format!("could not write {name}: {e}"))?.is_some() {
+            return Ok(old);
+        }
     }
-    let map = at.as_object_mut().ok_or(format!("{name} has an unexpected shape"))?;
-    let old = match value {
-        Some(value) => map.insert(last.clone(), value.clone()),
-        None => map.shift_remove(last),
-    };
-    let mut out = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
-    out.push('\n');
-    files::replace(path, &out).map_err(|e| format!("could not write {name}: {e}"))?;
-    Ok(old)
+    Err(format!("another program keeps saving {name}, so nothing was changed. Try again in a moment"))
 }
 
 /// A new line of Lua in one of the user's Hyprland files, tagged so undo
@@ -343,8 +516,8 @@ fn new_line(path: PathBuf, lua: &str, tag: &str) -> LineEdit {
 }
 
 /// Carries out one step. The undo records come back in the order the changes
-/// were made.
-fn run_step(step: &Step, tag: &str, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
+/// were made. `known` is as in `edit_lines`.
+fn run_step(step: &Step, tag: &str, tell: Note, known: &mut Vec<String>, to_end: bool, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
     match &step.action {
         _ if step.already => Ok(Landed::default()),
         // One flip away from the way it should be.
@@ -359,15 +532,19 @@ fn run_step(step: &Step, tag: &str, sys: &dyn System, paths: &Paths) -> Result<L
                 return Err("that plan was not built on this machine".into());
             }
             let undo = revert_for(rule, argv, step.renamed, sys, paths);
-            omarchy(sys, &step.runs)?;
-            Ok(vec![undo].into())
+            let opened = start(sys, &step.runs, to_end)?.opened;
+            Ok(Landed {
+                undo: vec![undo],
+                opened,
+                ..Default::default()
+            })
         }
-        Action::Bind { .. } | Action::Unbind { .. } => edit_lines(&[new_line(paths.bindings(), &step.detail, tag)], sys),
-        Action::Start { .. } => edit_lines(&[new_line(paths.hypr_dir.join("autostart.lua"), &step.detail, tag)], sys),
+        Action::Bind { .. } | Action::Unbind { .. } => edit_lines(&[new_line(paths.bindings(), &step.detail, tag)], tell, known, sys, paths),
+        Action::Start { .. } => edit_lines(&[new_line(paths.hypr_dir.join("autostart.lua"), &step.detail, tag)], tell, known, sys, paths),
         Action::Set { key, to } => {
             let setting = settings::find(key).ok_or("that setting is no longer known")?;
             match settings::plan(setting, to, sys, paths)?.edit {
-                Edit::Lines(edits) => edit_lines(&edits, sys),
+                Edit::Lines(edits) => edit_lines(&edits, tell, known, sys, paths),
                 Edit::Json { path, keys, value } => {
                     let old = set_json(&path, &keys, Some(&value))?;
                     let null = old.as_ref().is_some_and(serde_json::Value::is_null);
@@ -404,13 +581,22 @@ struct RolledBack {
     result: Result<(), String>,
 }
 
+/// The level that two undo records in a row bring the volume back to.
+fn volume_back(then: &Undo, first: &Undo) -> Option<i64> {
+    let (Undo::Run { argv: then }, Undo::Run { argv: first }) = (then, first) else {
+        return None;
+    };
+    settings::volume_set_by(first, then)
+}
+
 /// Reverses changes, last one first, and stops at the first that fails. Lines
-/// that come one after the other go in one write, all of them or none.
+/// that come one after the other go in one write, all of them or none. So do
+/// the two halves of an exact volume.
 fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     let mut left = undo.len();
     let mut result = Ok(());
     let is_line = |undo: &Undo| matches!(undo, Undo::Line(_));
-    for steps in undo.chunk_by(|one, next| is_line(one) && is_line(next)).rev() {
+    for steps in undo.chunk_by(|one, next| is_line(one) && is_line(next) || volume_back(one, next).is_some()).rev() {
         result = reverse(steps, sys);
         if result.is_err() {
             break;
@@ -420,8 +606,11 @@ fn roll_back(undo: &[Undo], sys: &dyn System) -> RolledBack {
     RolledBack { left, result }
 }
 
-/// Reverses one change, or some that are all of lines.
+/// Reverses one change, some that are all of lines, or an exact volume.
 fn reverse(steps: &[Undo], sys: &dyn System) -> Result<(), String> {
+    if let Some(level) = steps.get(1).and_then(|first| volume_back(&steps[0], first)) {
+        return settings::volume_to(level, sys).iter().try_for_each(|argv| omarchy(sys, argv).map(|_| ()));
+    }
     match &steps[0] {
         Undo::None => Ok(()),
         Undo::Run { argv } => omarchy(sys, argv).map(|_| ()),
@@ -446,17 +635,15 @@ fn not_in_effect(action: &Action, sys: &dyn System, paths: &Paths) -> Option<Str
         Kind::Bool if to == "on" || to == "off" => to.clone(),
         _ => return None,
     };
-    // It gets a moment to read its files again.
-    for wait in [0, 60, 200] {
-        std::thread::sleep(std::time::Duration::from_millis(wait));
-        if settings::now(setting, sys, paths)? == wanted {
-            return None;
-        }
+    // Hyprland answers a reload, on its socket or through `hyprctl`, once it has
+    // read its files, so there is nothing to wait for.
+    let now = settings::now(setting, sys, paths)?;
+    if now == wanted {
+        return None;
     }
     if key.starts_with("general.gaps") && Switch::Gaps.is_on(sys) == Some(false) {
         return Some("Window gaps are turned off, so this shows once they are back on. For that, type: turn on the gaps".into());
     }
-    let now = settings::now(setting, sys, paths)?;
     Some(format!("{} still reads {now}, so something else in your Hyprland config sets it too.", setting.name))
 }
 
@@ -465,7 +652,7 @@ fn not_in_effect(action: &Action, sys: &dyn System, paths: &Paths) -> Option<Str
 /// see the ones before it carried out. One that sets the same thing again
 /// counts from the new value. The keyboard options share a line, and are left
 /// out too.
-fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Option<Vec<LineEdit>> {
+fn lines_in_a_row(steps: &[Step], known: &mut Vec<String>, sys: &dyn System, paths: &Paths) -> Option<Vec<LineEdit>> {
     let mut row: Vec<(&Setting, &String)> = Vec::new();
     for step in steps {
         let Action::Set { key, to } = &step.action else { break };
@@ -480,7 +667,13 @@ fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Option<Vec
     // With an error in the config already, each has to be looked at alone. One
     // could clear that error and another bring it back, and the two together
     // look like no change.
-    if row.len() < 2 || config_errors(sys) != Ok(Vec::new()) {
+    if row.len() < 2 {
+        return None;
+    }
+    if known.is_empty() {
+        *known = config_errors(sys, paths).ok()?;
+    }
+    if !known.is_empty() {
         return None;
     }
     let mut lines = Vec::new();
@@ -495,18 +688,51 @@ fn lines_in_a_row(steps: &[Step], sys: &dyn System, paths: &Paths) -> Option<Vec
 }
 
 pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+    let noted = RefCell::new(Vec::new());
+    let done = carry_out(plan, &noted, sys, paths);
+    // The change has its own entry by now, or it is out of the files again.
+    for note in noted.take() {
+        let _ = journal::record_undone(paths, &note.id);
+    }
+    done
+}
+
+/// Hyprland can take a while over a change, and Makase may be killed meanwhile,
+/// as when the machine is out of memory. So a line goes in the journal before it
+/// goes in a file, and that entry is in `noted` until the change is through.
+/// Undoing one that never got into the file changes nothing.
+fn carry_out(plan: &Plan, noted: &RefCell<Vec<Entry>>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut undo: Vec<Undo> = Vec::new();
     let mut note = None;
+    let mut known = Vec::new();
+    let (mut opened, mut window) = (false, None);
     let mut n = 0;
     while n < plan.steps.len() {
-        let (steps, landed) = match lines_in_a_row(&plan.steps[n..], sys, paths) {
-            Some(lines) => (lines.len(), edit_lines_with(&[], &lines, sys)),
-            None => (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), sys, paths)),
+        let tell = |lines: &[Undo]| {
+            let note = entry(plan::new_id(), &plan.summary, [&undo, lines].concat());
+            journal::record_applied(paths, note.clone(), &noted.replace(vec![note]))
+        };
+        let (steps, landed) = match lines_in_a_row(&plan.steps[n..], &mut known, sys, paths) {
+            Some(lines) => match try_lines(&lines, &tell, &mut known, sys, paths).transpose() {
+                Some(landed) => (lines.len(), landed),
+                // There is an older error after all, so each goes alone.
+                None => continue,
+            },
+            // Pacman does one install at a time, and a second one fails.
+            None => {
+                let to_end = plan.steps[n + 1..].iter().any(|step| may_install(&step.runs));
+                (1, run_step(&plan.steps[n], &format!("{}.{n}", plan.id), &tell, &mut known, to_end, sys, paths))
+            }
         };
         match landed {
             Ok(landed) => {
                 undo.extend(landed.undo);
                 note = note.or(landed.note);
+                if let Some(app) = landed.opened {
+                    opened = true;
+                    let argv = plan.steps[n].runs.clone();
+                    window = (plan.steps.len() == 1).then_some(Window { argv, app });
+                }
                 n += steps;
             }
             // A plan lands whole or not at all.
@@ -522,8 +748,9 @@ pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, St
     let note = note.or_else(|| plan.steps.iter().find_map(|step| not_in_effect(&step.action, sys, paths)));
     Ok(Applied {
         summary: plan.summary.clone(),
-        undoable: record(plan.id.clone(), &plan.summary, undo, None, sys, paths)?,
+        undoable: record(plan.id.clone(), &plan.summary, undo, None, window, sys, paths)?,
         note,
+        opened,
     })
 }
 
@@ -534,11 +761,11 @@ pub fn give_key(keys: &str, line: Option<&str>, gone: &[&Place], over: Option<&[
     let id = plan::new_id();
     let mut edits: Vec<LineEdit> = line.iter().map(|line| new_line(paths.bindings(), line, &format!("{id}.0"))).collect();
     edits.extend(gone_lines(gone, paths));
-    let Landed { mut undo, note } = edit_lines(&edits, sys)?;
+    let Landed { mut undo, note, .. } = edit_lines(&edits, &|_| Ok(()), &mut Vec::new(), sys, paths)?;
     if over.is_none() {
         note_does(&mut undo, keys, sys);
     }
-    record(id, &format!("Bind {keys} to Makase"), undo, over, sys, paths)?;
+    record(id, &format!("Bind {keys} to Makase"), undo, over, None, sys, paths)?;
     Ok(note)
 }
 
@@ -579,16 +806,25 @@ pub fn gone_lines(places: &[&Place], paths: &Paths) -> Vec<LineEdit> {
     places.iter().map(gone).collect()
 }
 
-/// Notes a change that was made, for undo. Returns whether undo can reverse it.
-fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
-    let undoable = !undo.is_empty() && undo.iter().all(|u| *u != Undo::None);
-    let entry = Entry {
+fn entry(id: String, summary: &str, undo: Vec<Undo>) -> Entry {
+    Entry {
         id,
         at: journal::now(),
         summary: summary.into(),
         undo,
-        setup: over.is_some(),
+        setup: false,
+        window: None,
         failed: 0,
+    }
+}
+
+/// Notes a change that was made, for undo. Returns whether undo can reverse it.
+fn record(id: String, summary: &str, undo: Vec<Undo>, over: Option<&[Entry]>, window: Option<Window>, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
+    let undoable = !undo.is_empty() && undo.iter().all(|u| *u != Undo::None);
+    let entry = Entry {
+        setup: over.is_some(),
+        window,
+        ..entry(id, summary, undo)
     };
     let Err(why) = journal::record_applied(paths, entry.clone(), over.unwrap_or_default()) else {
         return Ok(undoable);
@@ -619,6 +855,25 @@ fn and_then(one: &str, other: &str) -> String {
     format!("{}. {other}", one.trim_end_matches('.'))
 }
 
+/// Whether this command installs the app when it is not there.
+fn may_install(argv: &[String]) -> bool {
+    argv.first().is_some_and(|word| word == "default")
+}
+
+/// Whether Omarchy says that `argv`, which went on in a window, did not make its
+/// app the default. The user called the install off, or it is not through yet.
+fn not_made(argv: &[String], sys: &dyn System) -> bool {
+    let [_, _, app] = argv else { return false };
+    // Omarchy answers with the name of the program.
+    let program = match app.as_str() {
+        "zed" => "zeditor",
+        "sublime_text" => "subl",
+        same => same,
+    };
+    let other = |now: String| !["", app, program].contains(&now.trim());
+    may_install(argv) && omarchy(sys, &argv[..2]).is_ok_and(other)
+}
+
 /// Reverses the most recent change and returns its summary.
 ///
 /// A change whose undo keeps failing is still tried first every time. Only when
@@ -629,6 +884,16 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let mut stuck: Vec<Entry> = Vec::new();
     let mut first_error = None;
     while let Some(entry) = changes.pop() {
+        if let Some(window) = entry.window.as_ref().filter(|window| not_made(&window.argv, sys)) {
+            // The change before it is older than the one the user thinks of.
+            if sys.is_open(&window.app) {
+                return Err(format!(
+                    "{} is not made yet, and its window is still open. Close that window to call it off",
+                    quoted(&entry.summary)
+                ));
+            }
+            continue;
+        }
         if entry.undo.iter().all(|u| *u == Undo::None) {
             // Step past it so the next undo reaches the change before.
             journal::record_undone(paths, &entry.id)?;
@@ -677,7 +942,7 @@ mod tests {
     use crate::action::BindTarget;
     use crate::catalog::{tests::FIXTURE, Catalog};
     use crate::plan::{build, Outcome};
-    use crate::system::fake::{temp_paths, FakeSystem};
+    use crate::system::fake::{temp_paths, FakeSystem, RELOAD};
     use crate::system::Paths;
 
     fn plan_on(json: &str, id: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Plan {
@@ -771,10 +1036,82 @@ mod tests {
         reads(&sys, 2);
         let note = apply(&plan, &sys, &paths).unwrap().note.unwrap();
         assert!(note.starts_with("Window border width still reads 2"), "{note}");
+        // Hyprland has read its files by then, so each change asks it once.
+        assert_eq!(times(&sys, "hyprctl getoption general:border_size -j"), 2);
         // The switch for no gaps wins over any size of them.
         sys.reply("hyprctl getoption general:gaps_in -j", "{\"option\":\"general:gaps_in\",\"css\":\"0 0 0 0\",\"set\":true}");
         let plan = plan_45("b2", &[set("general.gaps_in", "5")], &sys, &paths);
         assert!(apply(&plan, &sys, &paths).unwrap().note.unwrap().contains("turn on the gaps"));
+    }
+
+    #[test]
+    fn bluetooth_without_an_adapter_is_not_waited_for() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.no_bluetooth.set(true);
+        let why = apply(&plan_45("b1", &[cmd("bluetooth power on")], &sys, &paths), &sys, &paths).err().unwrap();
+        assert_eq!(why, "found no Bluetooth adapter");
+        assert!(sys.ran("rfkill unblock bluetooth") && !sys.ran("omarchy bluetooth power on"));
+        // Off takes no time, and it holds for an adapter that comes later.
+        apply(&plan_45("b2", &[cmd("bluetooth power off")], &sys, &paths), &sys, &paths).unwrap();
+        assert!(sys.ran("omarchy bluetooth power off"));
+        sys.no_bluetooth.set(false);
+        apply(&plan_45("b3", &[cmd("bluetooth power on")], &sys, &paths), &sys, &paths).unwrap();
+        assert!(sys.ran("omarchy bluetooth power on"));
+    }
+
+    #[test]
+    fn undo_steps_over_an_install_that_was_called_off() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let make = |id: &str, act: &str| apply(&plan_45(id, &[cmd(act)], &sys, &paths), &sys, &paths).unwrap();
+        sys.opens("omarchy default editor zed").reply("omarchy default editor", "nvim\n");
+        sys.opens("omarchy default browser firefox").reply("omarchy default browser", "chrome\n");
+        sys.reply("omarchy theme current", "Tokyo Night\n");
+        assert!(!make("w1", "theme set nord").opened);
+        assert!(make("w2", "default editor zed").opened && make("w3", "default browser firefox").opened);
+        // The terminal still asks for the password. An older change is not what
+        // the user thinks of now.
+        assert!(undo(&sys, &paths).unwrap_err().contains("firefox the default browser\" is not made yet"));
+        assert!(!sys.ran("omarchy theme set Tokyo Night"));
+        sys.close();
+        // Both were called off, so nothing is there to take back.
+        assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
+        assert!(!sys.ran("omarchy default browser chrome"));
+        assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+        // Another editor that was set by hand since then is not theirs either.
+        sys.reply("omarchy default editor", "vim\n");
+        assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+        // The installs were only slow and went through after all.
+        sys.reply("omarchy default browser", "firefox\n");
+        assert_eq!(undo(&sys, &paths).unwrap(), "Make firefox the default browser");
+        assert!(sys.ran("omarchy default browser chrome"));
+        sys.reply("omarchy default editor", "zeditor\n");
+        assert!(undo(&sys, &paths).unwrap_err().contains("no automatic undo"));
+    }
+
+    #[test]
+    fn a_second_install_waits_for_the_first() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let make = |id: &str, acts: &[Action]| apply(&plan_45(id, acts, &sys, &paths), &sys, &paths).unwrap();
+        let (editor, browser) = (cmd("default editor zed"), cmd("default browser firefox"));
+        make("i1", &[editor.clone(), browser]);
+        assert_eq!(*sys.launched.borrow(), ["omarchy default browser firefox"]);
+        // Nothing after it installs anything.
+        make("i2", &[cmd("toggle nightlight on"), editor]);
+        assert_eq!(sys.launched.borrow().last().unwrap(), "omarchy default editor zed");
+    }
+
+    #[test]
+    fn a_default_app_that_is_there_already_is_undone_as_before() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy default browser", "chrome\n");
+        assert!(!apply(&plan_45("w1", &[cmd("default browser brave")], &sys, &paths), &sys, &paths).unwrap().opened);
+        // No window came up, so nobody asks whether it was called off.
+        assert_eq!(undo(&sys, &paths).unwrap(), "Make brave the default browser");
+        // A plan that also changed something else is never stepped over.
+        sys.opens("omarchy default editor zed");
+        let both = [cmd("default editor zed"), cmd("toggle nightlight on")];
+        assert!(apply(&plan_45("w2", &both, &sys, &paths), &sys, &paths).unwrap().opened);
+        assert!(undo(&sys, &paths).unwrap().starts_with("Make zed the default editor"));
     }
 
     #[test]
@@ -911,7 +1248,7 @@ mod tests {
 
         let text = std::fs::read_to_string(paths.bindings()).unwrap();
         assert!(text.ends_with("o.bind(\"SUPER + SHIFT + E\", \"Email\", { webapp = \"https://app.hey.com\" }) -- makase:b1.0\n"));
-        assert!(sys.ran("hyprctl reload") && sys.ran("hyprctl configerrors"));
+        assert!(sys.ran(RELOAD));
 
         // A hand edit made after the binding survives the undo.
         std::fs::write(paths.bindings(), format!("{text}-- added later\n")).unwrap();
@@ -928,8 +1265,7 @@ mod tests {
         let paths = temp_paths();
         std::fs::write(paths.bindings(), "-- mine\n").unwrap();
         let plan = plan_for("b2", bind_action(), &sys);
-        sys.once("hyprctl configerrors", "\n\n");
-        sys.reply("hyprctl configerrors", "bindings.lua:2: attempt to call a nil value\n");
+        sys.once(RELOAD, "ok\n\n\nbindings.lua:2: attempt to call a nil value\n");
 
         let err = apply(&plan, &sys, &paths).err().unwrap();
         assert!(err.contains("taken back out"), "{err}");
@@ -968,7 +1304,7 @@ mod tests {
             read(input.clone()),
             "-- mine\nhl.config({ input = { sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n"
         );
-        assert!(sys.ran("hyprctl reload") && sys.ran("hyprctl configerrors"));
+        assert!(sys.ran(RELOAD));
 
         std::fs::write(&input, format!("{}-- later\n", read(input.clone()))).unwrap();
         apply(&plan_45("d2", &[set("input.sensitivity", "-0.2")], &sys, &paths), &sys, &paths).unwrap();
@@ -994,6 +1330,7 @@ mod tests {
         std::fs::write(&look, "-- mine\n").unwrap();
         let old = "monitors.lua:4: unknown option misc.old_thing\n";
         sys.reply("hyprctl configerrors", old);
+        sys.reply(RELOAD, &format!("ok\n\n\n{old}"));
         let done = apply(&plan_45("d4", &[set("decoration.rounding", "8")], &sys, &paths), &sys, &paths).unwrap();
         assert!(done.undoable && read(look.clone()).contains("rounding = 8"));
         assert!(done.note.unwrap().contains("misc.old_thing"));
@@ -1001,8 +1338,7 @@ mod tests {
         assert_eq!(read(look.clone()), "-- mine\n");
 
         // A new one next to it still takes the change out.
-        sys.once("hyprctl configerrors", old);
-        sys.once("hyprctl configerrors", &format!("{old}looknfeel.lua:2: bad value\n"));
+        sys.once(RELOAD, &format!("ok\n\n\n{old}looknfeel.lua:2: bad value\n"));
         let why = apply(&plan_45("d5", &[set("decoration.rounding", "9")], &sys, &paths), &sys, &paths).err().unwrap();
         assert!(why.contains("bad value") && !why.contains("old_thing"), "{why}");
         assert_eq!(read(look), "-- mine\n");
@@ -1024,9 +1360,16 @@ mod tests {
         let look = paths.hypr_dir.join("looknfeel.lua");
         std::fs::write(&look, "-- mine\n").unwrap();
         let plan = plan_45("d6", &[set("decoration.rounding", "8")], &sys, &paths);
-        sys.fail("hyprctl configerrors", "no answer");
+        sys.fail(RELOAD, "no answer");
         assert!(apply(&plan, &sys, &paths).err().unwrap().contains("no answer"));
-        assert_eq!(read(look), "-- mine\n");
+        assert_eq!(read(look.clone()), "-- mine\n");
+        // `hyprctl --batch` says that all went well and prints why it did not.
+        for said in ["Couldn't connect to .socket.sock. (4)\n", "\n", "ok"] {
+            sys.reply(RELOAD, said);
+            let why = apply(&plan, &sys, &paths).err().unwrap();
+            assert!(why.contains(&format!("could not check the config: {}", said.trim())), "{why}");
+            assert_eq!(read(look.clone()), "-- mine\n");
+        }
     }
 
     #[test]
@@ -1068,6 +1411,33 @@ mod tests {
         assert_eq!(ran(&sys), ["omarchy audio output volume -100", "omarchy audio output volume +40"]);
         undo(&sys, &paths).unwrap();
         assert_eq!(ran(&sys)[2..], ["omarchy audio output volume -100", "omarchy audio output volume +65"]);
+    }
+
+    #[test]
+    fn an_exact_volume_is_undone_in_one_move_from_where_it_is() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let level = |n: u32| {
+            sys.reply("omarchy audio output sink", "alsa_output.pci\n");
+            sys.reply("env LC_ALL=C pactl get-sink-volume alsa_output.pci", &format!("Volume: mono: 1 / {n}% / -9 dB\n"));
+        };
+        let ran = || {
+            sys.calls
+                .borrow()
+                .iter()
+                .filter_map(|c| c.strip_prefix("omarchy audio output volume ").map(String::from))
+                .collect::<Vec<_>>()
+        };
+        level(80);
+        apply(&plan_45("f2", &[set("audio.volume", "20%")], &sys, &paths), &sys, &paths).unwrap();
+        // Somebody turned it up since. Back by as much as it went down would
+        // be 100.
+        level(70);
+        // A failed undo is still there for the next try.
+        sys.fail("omarchy audio output volume +10", "no sink");
+        assert!(undo(&sys, &paths).unwrap_err().contains("no sink"));
+        level(75);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(ran(), ["-60", "+10", "+5"]);
     }
 
     #[test]
@@ -1169,7 +1539,7 @@ mod tests {
         let err = apply(&plan_for("k2", bind_action(), &sys), &sys, &paths).err().unwrap();
         assert!(err.contains("bindings.lua: it has a Lua error in it already"), "{err}");
         assert_eq!(read(paths.bindings()), before);
-        assert!(!sys.ran("hyprctl reload"));
+        assert!(!sys.ran(RELOAD));
     }
 
     /// Answers like the machine underneath, except that Lua reads a file up
@@ -1201,7 +1571,7 @@ mod tests {
             let radius = text.rsplit_once("rounding = ").map_or("0", |(_, rest)| rest.split(' ').next().unwrap());
             let stdout = match args.join(" ").as_str() {
                 "getoption decoration:rounding -j" => format!("{{\"option\":\"decoration:rounding\",\"int\":{radius}}}"),
-                "configerrors" if radius == "9" => "looknfeel.lua:4: bad radius\n".into(),
+                "--batch reload ; configerrors" if radius == "9" => format!("{}looknfeel.lua:4: bad radius\n", out.stdout),
                 _ => return Ok(out),
             };
             Ok(crate::system::Output { stdout, ..out })
@@ -1232,7 +1602,7 @@ mod tests {
         assert!(why.contains("bad radius") && why.contains("taken back out"), "{why}");
         assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
         // Hyprland is told about the old files as well.
-        assert_eq!(times(&fake, "hyprctl reload"), 2);
+        assert_eq!(times(&fake, RELOAD), 2);
         assert!(journal::last_change(&paths).is_none());
 
         // A step in front of them is undone, and one after them never runs.
@@ -1246,7 +1616,7 @@ mod tests {
         // read the other one by itself by then.
         let good = [set("general.border_size", "3"), set("input.sensitivity", "0.5")];
         let good = plan_45("p3", &good, &fake, &paths);
-        let before = times(&fake, "hyprctl reload");
+        let before = times(&fake, RELOAD);
         let closed = |is: bool| {
             let mut mode = std::fs::metadata(&input).unwrap().permissions();
             mode.set_readonly(is);
@@ -1256,40 +1626,90 @@ mod tests {
         let why = apply(&good, &sys, &paths).err().unwrap();
         assert!(why.contains("could not write") && why.contains("input.lua"), "{why}");
         assert_eq!((read(look.clone()), read(input.clone())), (old.into(), "-- mine".into()));
-        assert_eq!(times(&fake, "hyprctl reload"), before + 1);
+        assert_eq!(times(&fake, RELOAD), before + 1);
         closed(false);
 
         // Nothing is written at all when one of them is not there.
         std::fs::remove_file(&input).unwrap();
-        let before = times(&fake, "hyprctl reload");
+        let before = times(&fake, RELOAD);
         let why = apply(&plan, &sys, &paths).err().unwrap();
         assert!(why.contains("input.lua is missing"), "{why}");
         assert_eq!(read(look), old);
-        assert_eq!(times(&fake, "hyprctl reload"), before);
+        assert_eq!(times(&fake, RELOAD), before);
         assert!(journal::last_change(&paths).is_none());
     }
 
+    /// Notes, at each call, how many files in the folder of Hyprland's config
+    /// are open under a name that is gone.
+    #[cfg(target_os = "linux")]
+    struct SeesOldFiles<'a>(&'a FakeSystem, &'a Paths, std::cell::RefCell<Vec<(String, usize)>>);
+
+    #[cfg(target_os = "linux")]
+    impl System for SeesOldFiles<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let open = std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|fd| std::fs::read_link(fd.ok()?.path()).ok());
+            let gone = |file: &PathBuf| file.starts_with(&self.1.hypr_dir) && file.to_string_lossy().ends_with(" (deleted)");
+            self.2.borrow_mut().push((args.join(" "), open.filter(gone).count()));
+            self.0.run(program, args)
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_old_files_stay_open_until_hyprland_was_asked() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = SeesOldFiles(&fake, &paths, Default::default());
+        for name in ["looknfeel.lua", "input.lua"] {
+            std::fs::write(paths.hypr_dir.join(name), "").unwrap();
+        }
+        let two = plan_45("h1", &[set("input.sensitivity", "0.5"), set("decoration.rounding", "8")], &fake, &paths);
+        let at_reload = || {
+            let seen = std::mem::take(&mut *sys.2.borrow_mut());
+            seen.into_iter().filter(|(call, _)| call.contains("reload")).map(|(_, open)| open).collect::<Vec<_>>()
+        };
+        apply(&two, &sys, &paths).unwrap();
+        assert_eq!(at_reload(), [2]);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(at_reload(), [2]);
+        // Refused, and put back.
+        fake.once(RELOAD, "ok\n\n\ninput.lua:1: no\n");
+        assert!(apply(&two, &sys, &paths).is_err());
+        assert_eq!(at_reload(), [2, 2]);
+    }
+
     /// Answers like the machine underneath, except that Hyprland says the same
-    /// of a border of 9 and of a corner radius of 9.
-    struct SaysTheSame<'a>(&'a FakeSystem, &'a Paths);
+    /// of a border of 9 and of a corner radius of 9. With `true` it is Hyprland
+    /// 0.57, which has forgotten its errors when it is asked for them alone.
+    struct SaysTheSame<'a>(&'a FakeSystem, &'a Paths, bool);
 
     impl System for SaysTheSame<'_> {
         fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
             let out = self.0.run(program, args)?;
-            if args.join(" ") != "configerrors" {
-                return Ok(out);
+            match args.join(" ").as_str() {
+                "configerrors" if !self.2 => {}
+                "--batch reload ; configerrors" => {}
+                _ => return Ok(out),
             }
             let text = read(self.1.hypr_dir.join("looknfeel.lua"));
             let bad = text.lines().enumerate().filter(|(_, line)| line.contains(" = 9 "));
-            let stdout = bad.map(|(n, _)| format!("looknfeel.lua:{}: value out of range\n", n + 1)).collect();
-            Ok(crate::system::Output { stdout, ..out })
+            let bad: String = bad.map(|(n, _)| format!("looknfeel.lua:{}: value out of range\n", n + 1)).collect();
+            Ok(crate::system::Output {
+                stdout: out.stdout.clone() + &bad,
+                ..out
+            })
         }
     }
 
     #[test]
     fn a_refused_setting_does_not_hide_behind_an_error_that_another_one_clears() {
+        for forgets in [false, true] {
+            hides_behind(forgets);
+        }
+    }
+
+    fn hides_behind(forgets: bool) {
         let (fake, paths) = (FakeSystem::default(), temp_paths());
-        let sys = SaysTheSame(&fake, &paths);
+        let sys = SaysTheSame(&fake, &paths, forgets);
         let look = paths.hypr_dir.join("looknfeel.lua");
         let old = "hl.config({ general = { border_size = 9 } }) -- makase:set:general.border_size\n";
         for (id, border) in [("t1", "3"), ("t2", "reset")] {
@@ -1300,13 +1720,199 @@ mod tests {
             assert_eq!(read(look.clone()), old);
             assert!(journal::last_change(&paths).is_none());
         }
-        // Two good ones land, and the user hears of the error that was there.
+        // Two good ones land, and the user hears of the error that was there. It
+        // is gone by then, so with a Hyprland that forgets nobody ever saw it.
         let plan = plan_45("t3", &[set("general.border_size", "3"), set("decoration.rounding", "8")], &fake, &paths);
-        let note = apply(&plan, &sys, &paths).unwrap().note.unwrap();
-        assert!(note.contains("already had an error"), "{note}");
+        let note = apply(&plan, &sys, &paths).unwrap().note;
+        assert_eq!(note.is_some_and(|note| note.contains("already had an error")), !forgets);
         assert!(read(look.clone()).contains("border_size = 3") && read(look.clone()).contains("rounding = 8"));
         undo(&sys, &paths).unwrap();
         assert_eq!(read(look), old);
+    }
+
+    #[test]
+    fn an_older_error_that_hyprland_forgot_is_told_from_a_new_one() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let sys = SaysTheSame(&fake, &paths, true);
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let old = "x = 9 \n";
+        std::fs::write(&look, old).unwrap();
+        std::fs::write(&input, "").unwrap();
+        let plan = |id, to| plan_45(id, &[set("decoration.rounding", to)], &fake, &paths);
+        // Read with the change, without it, and with it again.
+        assert!(!had_errors(&paths).exists());
+        let done = apply(&plan("o1", "8"), &sys, &paths).unwrap();
+        assert!(done.note.unwrap().contains("already had an error"));
+        assert!(read(look.clone()).starts_with(old) && read(look.clone()).contains("rounding = 8"));
+        assert_eq!(times(&fake, RELOAD), 3);
+        // The next change asks for the older ones first.
+        let done = apply(&plan("o2", "7"), &sys, &paths).unwrap();
+        assert!(done.note.unwrap().contains("already had an error"));
+        assert_eq!(times(&fake, RELOAD), 5);
+        undo(&sys, &paths).unwrap();
+        undo(&sys, &paths).unwrap();
+        assert_eq!(read(look.clone()), old);
+
+        // A new error next to it still takes the change out.
+        let why = apply(&plan("o3", "9"), &sys, &paths).err().unwrap();
+        assert!(why.contains("taken back out") && why.matches("out of range").count() == 1, "{why}");
+        assert_eq!(read(look.clone()), old);
+        // Also when nobody knew of the older one, which is not named then.
+        std::fs::remove_file(had_errors(&paths)).unwrap();
+        let why = apply(&plan("o3", "9"), &sys, &paths).err().unwrap();
+        assert!(why.contains("looknfeel.lua:2") && why.matches("out of range").count() == 1, "{why}");
+        assert_eq!(read(look.clone()), old);
+
+        // Several at once go one at a time then.
+        std::fs::remove_file(had_errors(&paths)).unwrap();
+        let before = times(&fake, RELOAD);
+        let two = [set("input.sensitivity", "0.5"), set("decoration.rounding", "8")];
+        let done = apply(&plan_45("o4", &two, &fake, &paths), &sys, &paths).unwrap();
+        assert!(done.undoable && done.note.unwrap().contains("already had an error"));
+        assert!(read(look.clone()).contains("rounding = 8") && read(input.clone()).contains("sensitivity = 0.5"));
+        assert_eq!(times(&fake, RELOAD), before + 4);
+        undo(&sys, &paths).unwrap();
+        assert_eq!((read(look.clone()), read(input)), (old.into(), String::new()));
+
+        // A line that is there already is not written, so the errors are older.
+        let line = "hl.config({ decoration = { rounding = 8 } }) -- makase:set:decoration.rounding\n";
+        std::fs::write(&look, format!("{old}{line}")).unwrap();
+        std::fs::remove_file(had_errors(&paths)).unwrap();
+        let done = apply(&plan("o5", "8"), &sys, &paths).unwrap();
+        assert!(done.note.unwrap().contains("already had an error"));
+
+        // Once the user has mended the file, one reload is enough again.
+        std::fs::write(&look, "").unwrap();
+        apply(&plan("o6", "8"), &sys, &paths).unwrap();
+        assert!(!had_errors(&paths).exists());
+        let before = times(&fake, RELOAD);
+        apply(&plan("o7", "7"), &sys, &paths).unwrap();
+        assert_eq!(times(&fake, RELOAD), before + 1);
+    }
+
+    /// Answers like the machine underneath, except that another program adds a
+    /// line to a file just before a call that has this word in it, so many times.
+    struct SavesMeanwhile<'a>(&'a dyn System, PathBuf, &'a str, std::cell::Cell<usize>);
+
+    impl System for SavesMeanwhile<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            if self.3.get() > 0 && format!("{program} {}", args.join(" ")).contains(self.2) {
+                self.3.set(self.3.get() - 1);
+                std::fs::write(&self.1, read(self.1.clone()) + "-- saved meanwhile\n").unwrap();
+            }
+            self.0.run(program, args)
+        }
+    }
+
+    #[test]
+    fn what_another_program_saves_meanwhile_is_kept() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let hyprland = SaysTheSame(&fake, &paths, true);
+        let look = paths.hypr_dir.join("looknfeel.lua");
+        let own = "hl.config({ general = { border_size = 1 } }) -- makase:set:general.border_size\n";
+        // The config has an older error, so the change goes in, out and in again.
+        std::fs::write(&look, format!("x = 9 \n{own}")).unwrap();
+        let sys = SavesMeanwhile(&hyprland, look.clone(), "reload", 1.into());
+        apply(&plan_45("m1", &[set("general.border_size", "3")], &fake, &paths), &sys, &paths).unwrap();
+        let text = read(look.clone());
+        assert_eq!(text, format!("x = 9 \n{}-- saved meanwhile\n", own.replace("= 1", "= 3")));
+        assert_eq!(times(&fake, RELOAD), 3);
+
+        // Hyprland refuses one of two, and both come out.
+        std::fs::write(&look, own).unwrap();
+        let sys = SavesMeanwhile(&hyprland, look.clone(), "reload", 1.into());
+        let two = [set("general.border_size", "3"), set("decoration.rounding", "9")];
+        let why = apply(&plan_45("m2", &two, &fake, &paths), &sys, &paths).err().unwrap();
+        assert!(why.contains("taken back out") && !why.contains("could not be put back"), "{why}");
+        assert_eq!(read(look.clone()), format!("{own}-- saved meanwhile\n"));
+
+        // A line somebody changed by then is left alone, and the user is told.
+        struct Changes<'a>(&'a dyn System, PathBuf);
+        impl System for Changes<'_> {
+            fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+                if args.iter().any(|arg| arg.contains("reload")) {
+                    std::fs::write(&self.1, read(self.1.clone()).replace("rounding = 9 ", "rounding = 9 + 0 ")).unwrap();
+                }
+                self.0.run(program, args)
+            }
+        }
+        std::fs::write(&look, "").unwrap();
+        fake.once(RELOAD, "ok\n\n\nlooknfeel.lua:1: no\n");
+        let sys = Changes(&fake, look.clone());
+        let why = apply(&plan_45("m3", &two[1..], &fake, &paths), &sys, &paths).err().unwrap();
+        assert!(why.contains("could not be put back: line 1 is not as Makase wrote it"), "{why}");
+        assert!(read(look).contains("rounding = 9 + 0 "));
+    }
+
+    /// Ends in the middle of the call with this number, as Makase does when it is
+    /// killed there.
+    struct Killed<'a>(&'a dyn System, std::cell::Cell<usize>);
+
+    impl System for Killed<'_> {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<crate::system::Output> {
+            let left = self.1.get().checked_sub(1).unwrap_or_else(|| std::panic::resume_unwind(Box::new("killed")));
+            self.1.set(left);
+            self.0.run(program, args)
+        }
+    }
+
+    #[test]
+    fn undo_knows_of_a_change_that_stayed_when_makase_was_killed() {
+        for older in ["", "x = 9 \n"] {
+            let mut stayed = 0;
+            for call in 0.. {
+                let (fake, paths) = (FakeSystem::default(), temp_paths());
+                let sys = SaysTheSame(&fake, &paths, true);
+                let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+                let old = format!("{older}hl.config({{ general = {{ border_size = 1 }} }}) -- makase:set:general.border_size\n");
+                std::fs::write(&look, &old).unwrap();
+                std::fs::write(&input, "").unwrap();
+                let two = [set("general.border_size", "3"), set("input.sensitivity", "0.5")];
+                let plan = plan_45("k1", &two, &fake, &paths);
+                let killed = Killed(&sys, call.into());
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| apply(&plan, &killed, &paths).unwrap()));
+                if run.is_ok() {
+                    // One entry is left of all that were made.
+                    assert_eq!(journal::changes(&paths).len(), 1);
+                    assert!(stayed > 0);
+                    break;
+                }
+                let changed = |path: &PathBuf, was: &str| read(path.clone()) != was;
+                if changed(&look, &old) || changed(&input, "") {
+                    stayed += 1;
+                    assert_eq!(undo(&sys, &paths).unwrap(), plan.summary);
+                } else if journal::last_change(&paths).is_some() {
+                    undo(&sys, &paths).unwrap();
+                }
+                assert!(!changed(&look, &old) && !changed(&input, ""), "killed at call {call}");
+                assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_saved_while_the_change_is_made_is_read_again() {
+        let (fake, paths) = (FakeSystem::default(), temp_paths());
+        let (look, input) = (paths.hypr_dir.join("looknfeel.lua"), paths.hypr_dir.join("input.lua"));
+        let empty = || [&look, &input].map(|file| std::fs::write(file, "").unwrap());
+        // Lua is asked after a file is read and before it is written. The other
+        // file is written first, comes out and goes in again.
+        let two = [set("decoration.rounding", "8"), set("input.sensitivity", "0.5")];
+        let two = plan_45("w1", &two, &fake, &paths);
+        for (file, reloads) in [(&look, 1), (&input, 2)] {
+            empty();
+            let before = times(&fake, RELOAD);
+            apply(&two, &SavesMeanwhile(&fake, file.clone(), "luac", 1.into()), &paths).unwrap();
+            assert!(read(look.clone()).contains("rounding = 8") && read(input.clone()).contains("sensitivity = 0.5"));
+            assert_eq!(read(file.clone()).matches("-- saved meanwhile\n").count(), 1);
+            assert_eq!(times(&fake, RELOAD), before + reloads);
+        }
+        // One that never stops wins, and nothing is changed.
+        empty();
+        let sys = SavesMeanwhile(&fake, look.clone(), "luac", usize::MAX.into());
+        let why = apply(&two, &sys, &paths).err().unwrap();
+        assert!(why.contains("keeps saving"), "{why}");
+        assert!(read(look.clone()).replace("-- saved meanwhile\n", "").is_empty() && read(input).is_empty());
     }
 
     #[test]
@@ -1329,7 +1935,7 @@ mod tests {
              hl.config({ decoration = { rounding = 8 } }) -- makase:set:decoration.rounding\nreturn {}\n"
         );
         assert!(read(input.clone()).ends_with("sensitivity = 0.5 } }) -- makase:set:input.sensitivity\n"));
-        assert_eq!((times(&sys, "hyprctl reload"), times(&sys, "hyprctl configerrors")), (1, 2));
+        assert_eq!(times(&sys, RELOAD), 1);
         let undone: Vec<String> = journal::last_change(&paths).unwrap().undo.iter().map(|step| format!("{step:?}")).collect();
         let order = ["set:general.gaps_in", "set:input.sensitivity", "set:general.border_size", "set:decoration.rounding"];
         assert!(undone.len() == 4 && undone.iter().zip(order).all(|(step, key)| step.contains(key)), "{undone:?}");
@@ -1351,7 +1957,7 @@ mod tests {
         let twice = [set("decoration.rounding", "up 3"), set("general.gaps_in", "4"), set("decoration.rounding", "up 3")];
         apply(&plan_45("r1", &twice, &fake, &paths), &sys, &paths).unwrap();
         assert!(read(look.clone()).contains("rounding = 6 "), "{}", read(look));
-        assert_eq!(times(&fake, "hyprctl reload"), 2);
+        assert_eq!(times(&fake, RELOAD), 2);
         undo(&sys, &paths).unwrap();
         assert_eq!(read(look), "");
 
@@ -1471,14 +2077,14 @@ mod tests {
     }
 
     #[test]
-    fn a_change_that_cannot_be_recorded_is_taken_back() {
+    fn a_change_that_cannot_be_recorded_is_not_made() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         std::fs::write(paths.bindings(), "-- mine\n").unwrap();
         // Nothing can be written to a folder.
         std::fs::create_dir_all(paths.journal()).unwrap();
         let why = apply(&plan_for("j1", bind_action(), &sys), &sys, &paths).err().unwrap();
-        assert!(why.ends_with("The change was undone"), "{why}");
-        assert_eq!(read(paths.bindings()), "-- mine\n");
+        assert!(why.contains("could not open the journal"), "{why}");
+        assert!(read(paths.bindings()) == "-- mine\n" && !sys.ran(RELOAD));
         // This one has happened, and there is no way back from it.
         assert!(!apply(&plan_for("j2", cmd("system lock"), &sys), &sys, &paths).unwrap().undoable);
         assert!(sys.ran("omarchy system lock"));
@@ -1498,7 +2104,7 @@ mod tests {
             line: Some("x() -- makase:k5".into()),
             ..Default::default()
         };
-        let err = edit_lines(&[edit(&first), edit(&second)], &sys).unwrap_err();
+        let err = edit_lines(&[edit(&first), edit(&second)], &|_| Ok(()), &mut Vec::new(), &sys, &paths).unwrap_err();
         assert!(err.contains("could not write") && err.contains("read-only"), "{err}");
         assert_eq!((read(first), read(second)), ("-- first\n".into(), "-- second\n".into()));
     }

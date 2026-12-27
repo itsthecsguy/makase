@@ -143,7 +143,7 @@ impl Switch {
 
     /// Whether it is on now. `None` when the desktop does not say.
     pub fn is_on(self, sys: &dyn System) -> Option<bool> {
-        let read = |program: &str, args: &[&str]| sys.run(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
+        let read = |program: &str, args: &[&str]| sys.ask(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
         match self {
             // With no microphone wpctl prints an error and still ends well.
             Microphone => read("wpctl", &["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
@@ -273,7 +273,7 @@ impl Switch {
 /// What a flag of Omarchy says. The command prints nothing and answers with
 /// how it ends, so anything it does print is a complaint.
 pub fn flag(sys: &dyn System, args: &[&str]) -> Option<bool> {
-    let out = sys.run("omarchy", &words(args)).ok()?;
+    let out = sys.ask("omarchy", &words(args)).ok()?;
     let silent = out.stdout.trim().is_empty() && out.stderr.trim().is_empty();
     silent.then_some(out.ok)
 }

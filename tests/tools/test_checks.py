@@ -129,7 +129,7 @@ class OmarchyCheck(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.omarchy, self.binary = Path(scratch.name) / "omarchy", Path(scratch.name) / "makase"
-        for folder in ("bin", "default/omarchy", "manual"):
+        for folder in ("bin", "default/omarchy", "manual", "shell/Ui"):
             (self.omarchy / folder).mkdir(parents=True)
         self.program(self.omarchy / "bin/omarchy", f"cat '{self.omarchy}/commands.json'")
         self.program(self.binary, """case "$1" in policy) echo '{"rules": [], "routes": []}' ;; *) echo "ok   Omarchy commands found" ;; esac""")
@@ -138,6 +138,15 @@ class OmarchyCheck(unittest.TestCase):
             if not line.startswith("#"):
                 page = line.split("\t")[0].split("#")[0]
                 (self.omarchy / "manual" / f"01-{page}.md").write_text("")
+        self.window = self.omarchy / "shell/Ui/OverlayWindow.qml"
+        self.window.write_text("""
+  property bool shown: false
+  property int shownLayer: WlrLayer.Overlay
+  property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
+  readonly property bool strictReady: geometryReady && scaleReady
+  property bool contentRevealed: false
+  function remap() {
+""")
         self.commands = json.loads((root / "tests/fixtures/commands-4.6.0.json").read_text())["commands"]
         self.reads = re.search(r'READS = """\n(.*?)\n"""', (root / "tools/omarchy-check.py").read_text(), re.S).group(1).split("\n")
 
@@ -171,6 +180,10 @@ class OmarchyCheck(unittest.TestCase):
                     if command["route"] == route:
                         command["args"] = re.sub(rf"\b{word}\b", "", command["args"])
                 self.assertIn(f"FAIL `{route} {word}`", self.says(left))
+
+    def test_a_part_of_the_window_that_goes_is_missed(self):
+        self.window.write_text(self.window.read_text().replace("function remap", "function again"))
+        self.assertIn("FAIL OverlayWindow has no `remap`", self.says(self.commands))
 
     def test_every_command_the_source_reads_with_is_looked_for(self):
         pattern = r"""self\.(?:says|one_of|ends_well)\(\s*"([^"]+)"|\.(?:run|json)\(\s*"omarchy",\s*"([^"]+)"|(?:"omarchy",|\b(?:flag|names)\(sys,)\s*&(?:words\(&)?\[([^\]]+)\]"""

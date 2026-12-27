@@ -28,7 +28,8 @@ mkdir -p "$work/fakebin" "$plugin/bin" "$data" "$hypr"
 for file in bindings.lua input.lua looknfeel.lua autostart.lua; do : > "$hypr/$file"; done
 printf 'local o = require("omarchy")\n\nreturn {\n  o,\n}\n' > "$hypr/bindings.lua"
 fake_omarchy
-for name in hyprctl omarchy-shell notify-send; do printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/$name"; done
+fake_hyprctl
+for name in omarchy-shell notify-send; do printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/$name"; done
 # Any download fails, and is seen.
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/downloads"\nexit 6\n' "$work" > "$work/fakebin/curl"
 : > "$work/calls"

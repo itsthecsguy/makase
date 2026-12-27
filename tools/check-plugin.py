@@ -102,9 +102,15 @@ with tempfile.TemporaryDirectory() as out:
             problems.append(f"published manifest.json names more than one QML folder: {sorted(folders)}")
         if {k: v for k, v in published.items() if k != "entryPoints"} != {k: v for k, v in manifest.items() if k != "entryPoints"}:
             problems.append("published manifest.json differs from plugin/manifest.json in more than its entry points")
-        extra = sorted(str(f.relative_to(built)) for f in built.rglob("*.qml") if str(f.relative_to(built)) not in published["entryPoints"].values())
+        named = set(published["entryPoints"].values())
+        # A file that one of those loads by its name counts too.
+        named |= {str(Path(file).parent / name) for file in named if (built / file).is_file() for name in re.findall(r'\bsource: "(\w+\.qml)"', (built / file).read_text())}
+        extra = sorted(str(f.relative_to(built)) for f in built.rglob("*.qml") if str(f.relative_to(built)) not in named)
         if extra:
-            problems.append(f"published folder has QML files the manifest does not name: {', '.join(extra)}")
+            problems.append(f"published folder has QML files that nothing loads: {', '.join(extra)}")
+        missing = sorted(name for name in named if not (built / name).is_file())
+        if missing:
+            problems.append(f"published folder lacks QML files that are loaded: {', '.join(missing)}")
         for needed in ["bin/makase", "bin/x86_64/makase", "bin/aarch64/makase", "i18n/en.json", "LICENSE", "NOTICE", "README.md"]:
             if not (built / needed).is_file():
                 problems.append(f"published folder has no {needed}")
@@ -152,6 +158,7 @@ COMMAND_LINES = [
     'if (args[0] === "apply") root.lastApplied = args[1]',
     'if (args[0] === "undo" &&',
     "proc.command = [root.binary].concat(args)",
+    'root.hidden = args[0] === "apply" && root.hides',
     'root.run(["ask"],',
     'root.run(["undo"],',
     'root.run(["apply", root.planId],',
@@ -195,7 +202,7 @@ if not timer:
 else:
     body = timer.group(1)
     for needed, why in [
-        ("interval: 100", "the preview waits 100 ms after the last key"),
+        ("interval: 0", "the preview goes to the session at once, which knows how long it can wait"),
         ("text.length < 3", "the preview must not ask about one or two characters"),
         ("root.isUndo(text)", "the preview must never be asked to undo"),
         ("root.askSession(text, true)", "the preview must go to the session, marked as a preview"),

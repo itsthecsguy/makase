@@ -65,11 +65,12 @@ It can change themes, fonts, backgrounds, the bar and the dock, gaps and borders
 |---|---|
 | `ui-<hash>/Makase.qml` | The text box |
 | `ui-<hash>/Service.qml` | Runs `makase setup --auto` when the plugin loads: the key, the model, the daily look for a newer release, and one run of the model so the first request is fast |
+| `ui-<hash>/Kept.qml` | The empty window that stays open for the text box, so it opens faster |
 | `bin/makase` | A 30-line sh script that starts the binary for this machine's processor |
 | `bin/x86_64/makase`, `bin/aarch64/makase` | The program that does the work, one build for each processor type, built from [the source](https://github.com/itsthecsguy/makase) by its release workflow |
 | `i18n/en.json` | The strings |
 
-The folder name carries a hash of the two QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
+The folder name carries a hash of the three QML files. A release that changes them publishes a new folder, which the running shell loads without a restart.
 
 The commit message of each release names the source tag and the SHA-256 of both binaries. The same files are attached to that tag's [release](https://github.com/itsthecsguy/makase/releases) as `makase-x86_64-linux` and `makase-aarch64-linux`, so you can compare them.
 
@@ -88,6 +89,17 @@ omarchy plugin update io.github.itsthecsguy.makase
 The running shell loads the new text box on its own. Releases up to 0.3.0 needed `omarchy restart shell` after an update, and 0.3.1 ended that. When an update expects a newer model, Makase downloads it in the background, and the model you have keeps answering until the new one is there.
 
 `omarchy update` does not update plugins, so Makase tells you itself. Once a day it reads the release tags of this repository with `git ls-remote` and sends one notification when a newer release is out. `makase updates` shows what it knows and `makase updates off` stops the daily look.
+
+## If the text box looks wrong
+
+An empty, see-through window stays open so that the box comes up faster. If the box or a fullscreen game misbehaves, turn that window off. The box then makes a new one at each opening and comes up a little later.
+
+```
+touch ~/.local/state/makase/no-kept-window
+omarchy restart shell
+```
+
+Delete the file and restart the shell to turn it on again.
 
 ## What it sends and stores
 

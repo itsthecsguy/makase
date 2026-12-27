@@ -42,6 +42,8 @@ mod system;
 mod talk;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
+mod turn;
+mod typing;
 mod wire;
 
 use action::Action;
@@ -92,12 +94,8 @@ fn main() {
         Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
         Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
-        Some("setup") => setup::run(&args[1..], &sys).map(|()| {
-            // The background service. Once setup is through, it gets the
-            // first request of this login ready.
-            if args.iter().any(|arg| arg == "--auto") {
-                let _ = prime(&sys);
-            }
+        Some("setup") => setup::run(&args[1..], &sys, || {
+            let _ = prime(&sys);
         }),
         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
         Some("doctor") => std::process::exit(doctor(&sys)),
@@ -166,6 +164,14 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
     }
 }
 
+/// True for a request that `shortcut` answers. A slash command that is not
+/// known counts too, as nobody can tell yet what it will be.
+fn is_shortcut(request: &str, lists: &Lists, catalog: &Catalog) -> bool {
+    slash::is(request)
+        || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
+        || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
+}
+
 /// The event for a request that does not have to wait for the model to be
 /// downloaded, or `None`.
 fn without_model(request: &str, sys: &dyn System, paths: &Paths, sources: &Sources) -> Result<Option<serde_json::Value>, String> {
@@ -198,7 +204,7 @@ fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths
 /// Opens a menu or a page of the manual that a search found.
 fn open(what: &str, sys: &dyn System) -> Result<(), String> {
     let argv = find::opening(what, &Paths::from_env()?)?;
-    let out = sys.run("omarchy", &argv).map_err(|why| format!("could not start omarchy: {why}"))?;
+    let out = sys.launch("omarchy", &argv).map_err(|why| format!("could not start omarchy: {why}"))?;
     if !out.ok {
         return Err(format!("omarchy {} did not work", argv.join(" ")));
     }
@@ -356,7 +362,14 @@ fn prime(sys: &dyn System) -> Result<(), String> {
     if before.as_ref() == Some(&read.lists) && model::primed_lately(&paths, PRIMED_FOR) {
         return Ok(());
     }
-    Model::open(Some(&paths))?.prime(&read.lists).map(|_| ())
+    // A box that was open meanwhile may have read only some of the names before
+    // it was closed.
+    while !Model::read_ahead(&paths, &read.lists)? {
+        if model::primed_lately(&paths, PRIMED_FOR) || lists::last(&paths).as_ref() != Some(&read.lists) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// How long a saved prompt state counts as fresh to the background service.
@@ -569,6 +582,7 @@ fn eval(file: &str) -> Result<(), String> {
                 "kept_tokens": timing.kept_tokens,
                 "sureness": timing.sureness,
                 "unsure": unsure,
+                "kernel": model.kernel(),
             })
         );
     }
@@ -594,6 +608,8 @@ fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
         "replaces": plan.replaces,
         "steps": steps,
         "changed": changed,
+        // The box closes before this plan runs, not after.
+        "hides": plan.steps.iter().any(|step| matches!(&step.action, Action::Cmd { argv } if policy::needs_the_screen(argv))),
     });
     if changed {
         // For a box that holds newer words by now and cannot show this plan.
@@ -692,7 +708,7 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     }
     let done = apply::apply(&plan, sys, &paths)?;
     plan::discard(&paths, id);
-    tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable, "note": done.note }));
+    tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable, "note": done.note, "opened": done.opened }));
     Ok(())
 }
 
@@ -825,6 +841,24 @@ mod tests {
         };
         assert!(proposal(&plan, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
         assert_eq!(proposal(&plan, false).get("message"), None);
+    }
+
+    #[test]
+    fn a_plan_hides_the_box_for_any_step_that_needs_the_screen() {
+        use system::fake::{temp_paths, FakeSystem};
+        let sys = FakeSystem::default();
+        sys.reply("omarchy commands --all --json", catalog::tests::FIXTURE);
+        let catalog = Catalog::load(&sys).unwrap();
+        let hides = |actions: &str| {
+            let actions: Vec<Action> = serde_json::from_str(actions).unwrap();
+            match plan::build("ab12", &actions, &catalog, &sys, &temp_paths()).unwrap() {
+                Outcome::Plan(plan) => proposal(&plan, false)["hides"].clone(),
+                _ => panic!("no plan"),
+            }
+        };
+        let (bar, lock) = (r#"{"type":"cmd","argv":["bar","position","top"]}"#, r#"{"type":"cmd","argv":["system","lock"]}"#);
+        assert_eq!(hides(&format!("[{bar}]")), false);
+        assert_eq!(hides(&format!("[{bar},{lock}]")), true);
     }
 
     #[test]

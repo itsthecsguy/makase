@@ -7,6 +7,7 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rustc-check-cfg=cfg(kernels)");
     #[cfg(feature = "llama")]
     llama::build();
 }
@@ -26,7 +27,7 @@ mod llama {
         for name in ["MAKASE_LLAMA_SRC", "MAKASE_LLAMA_BUILD", "MAKASE_CPU", "MAKASE_REPACK"] {
             println!("cargo:rerun-if-env-changed={name}");
         }
-        println!("cargo:rerun-if-changed=shim/makase_llama.cpp");
+        println!("cargo:rerun-if-changed=shim");
 
         let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
         let src = std::env::var_os("MAKASE_LLAMA_SRC").map(PathBuf::from).unwrap_or_else(|| manifest.join("vendor/llama.cpp"));
@@ -57,6 +58,7 @@ mod llama {
             .include(src.join("ggml/include"))
             .warnings(false)
             .compile("makase_llama");
+        kernels(&src);
 
         println!("cargo:rustc-link-search=native={}", build.join("src").display());
         println!("cargo:rustc-link-search=native={}", build.join("ggml/src").display());
@@ -88,6 +90,33 @@ mod llama {
             println!("cargo:rustc-link-lib=m");
             println!("cargo:rustc-link-lib=dl");
         }
+    }
+
+    /// The code that stands in front of ggml's own for most of the work. See
+    /// shim/kernels.cpp. The linker's `--wrap` sends the calls for the two
+    /// functions there, and macOS has no such thing. A build with
+    /// `MAKASE_CPU=native` is for measuring what ggml does by itself.
+    fn kernels(src: &Path) {
+        let of = |name: &str| std::env::var(name).unwrap_or_default();
+        let known = of("CARGO_CFG_TARGET_OS") == "linux" && ["x86_64", "aarch64"].contains(&of("CARGO_CFG_TARGET_ARCH").as_str());
+        if !known || of("MAKASE_CPU") == "native" {
+            return;
+        }
+        println!("cargo:rustc-cfg=kernels");
+        let mut build = cc::Build::new();
+        // Cargo.toml asks for a small binary, and that made these slower than
+        // ggml's. A product and a sum must not become one step where the code
+        // does not say so, because that rounds differently.
+        build.cpp(true).std("c++17").opt_level(3).flag("-ffp-contract=off").warnings(false);
+        // ggml, which comes later on the linker's line, is what asks for it.
+        build.link_lib_modifier("+whole-archive");
+        if of("CARGO_CFG_TARGET_ARCH") == "x86_64" {
+            build.flag("-mavx2").flag("-mfma").flag("-mf16c");
+        }
+        build.files(["shim/kernels.cpp", "shim/attention.cpp"]);
+        build.includes(["ggml/include", "ggml/src", "ggml/src/ggml-cpu"].map(|dir| src.join(dir)));
+        build.compile("makase_kernels");
+        println!("cargo:rustc-link-arg=-Wl,--wrap=llamafile_sgemm,--wrap=ggml_compute_forward_flash_attn_ext");
     }
 
     /// CPU only, no OpenMP, no network code. The instruction set is fixed so

@@ -1019,7 +1019,9 @@ fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf
     Ok(())
 }
 
-pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
+/// `get_ready` is what the background service does for the first request of
+/// this login, once setup is through.
+pub fn run(args: &[String], sys: &dyn System, get_ready: impl FnOnce()) -> Result<(), String> {
     let opts = options(args)?;
     let paths = Paths::from_env()?;
     let exe = command_of(&std::env::current_exe().unwrap_or_default());
@@ -1027,7 +1029,16 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
         return remove(&opts, sys, &paths, model::user_model_path(), &exe);
     }
     link_step(&opts, &paths, &exe);
-    set_up(&opts, sys, &paths)
+    let done = set_up(&opts, sys, &paths);
+    if opts.auto {
+        if done.is_ok() {
+            get_ready();
+        }
+        // Last, and after a failed download too. A connection that hangs
+        // holds this up for 20 seconds.
+        notify_of_update(sys, &paths);
+    }
+    done
 }
 
 fn set_up(opts: &Options, sys: &dyn System, paths: &Paths) -> Result<(), String> {
@@ -1082,9 +1093,6 @@ fn set_up(opts: &Options, sys: &dyn System, paths: &Paths) -> Result<(), String>
     if opts.no_key {
         let _ = std::fs::create_dir_all(&paths.state_dir);
         let _ = std::fs::write(&marker, "none\n");
-    }
-    if opts.auto {
-        notify_of_update(sys, paths);
     }
     if opts.model {
         model_step(opts)?;
@@ -1869,7 +1877,7 @@ mod tests {
             std::fs::read_to_string(paths.bindings()).unwrap(),
             "o.bind(\"SUPER + B\", \"Browser\", { launch = \"browser\" })\n"
         );
-        assert!(sys.ran("hyprctl reload"));
+        assert!(sys.ran(crate::system::fake::RELOAD));
         assert!(!model.exists() && !model.parent().unwrap().exists() && !paths.state_dir.exists());
     }
 
@@ -2178,8 +2186,7 @@ mod tests {
         }
         // Hyprland does not like it. The old key works as before.
         std::fs::remove_dir(paths.journal()).unwrap();
-        sys.once("hyprctl configerrors", "");
-        sys.once("hyprctl configerrors", "bindings.lua:2: no\n");
+        sys.once(crate::system::fake::RELOAD, "ok\n\n\nbindings.lua:2: no\n");
         assert!(bind_key(&moving(true), "SUPER + B", &sys, &paths).unwrap_err().contains("taken back out"));
         assert_eq!(bindings(&paths), first);
     }

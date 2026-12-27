@@ -10,8 +10,8 @@
 //! So each request looks at how much is running first, and takes no more
 //! threads than there are CPUs left. The shim has a second rule for a load
 //! that starts later, such as another Makase in the same instant: a step that
-//! takes far too long is stopped and done again on one thread, and so is the
-//! rest of the reply.
+//! takes far too long because something else has the CPUs is stopped and done
+//! again on one thread, and so is the rest of the reply.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -35,6 +35,19 @@ pub fn now() -> (i32, bool) {
 /// CPUs that other programs can be on.
 fn pick(cores: usize, cpus: usize, others: usize) -> usize {
     cores.min(cpus).min(MOST).min(cpus.saturating_sub(others)).max(1)
+}
+
+/// For the shim: whether other programs took CPU time from a step on `threads`
+/// threads that has run for `wall` microseconds and used `cpu` of them.
+///
+/// A thread that waits for another spins, so on a machine with nothing else to
+/// do every thread of a step is busy from start to end, however slow it is. One
+/// program that never pauses takes half a CPU or more from them. The line is a
+/// little below that.
+#[no_mangle]
+extern "C" fn makase_is_crowded(wall: i64, cpu: i64, threads: i32) -> bool {
+    let lost = wall * i64::from(threads) - cpu;
+    lost * 10 > wall * 4
 }
 
 fn cores() -> usize {
@@ -118,6 +131,23 @@ mod tests {
     fn a_process_held_to_a_few_cpus_uses_no_more() {
         assert_eq!(pick(8, 2, 0), 2);
         assert_eq!(pick(8, 1, 0), 1);
+    }
+
+    #[test]
+    fn a_slow_step_is_not_a_crowded_one() {
+        // Every thread had its CPU, whether the step took 0.1 s or 10.
+        for wall in [100_000, 10_000_000] {
+            for threads in 2..=8 {
+                assert!(!makase_is_crowded(wall, wall * i64::from(threads), threads));
+                // The clocks are read a moment apart, and a desktop does a little.
+                assert!(!makase_is_crowded(wall, wall * i64::from(threads) + 50, threads));
+                assert!(!makase_is_crowded(wall, wall * i64::from(threads) - wall / 4, threads));
+                // One busy program shares a CPU with one of the threads.
+                assert!(makase_is_crowded(wall, wall * i64::from(threads) - wall / 2, threads));
+                // Another Makase took half of all of them.
+                assert!(makase_is_crowded(wall, wall * i64::from(threads) / 2, threads));
+            }
+        }
     }
 
     #[test]

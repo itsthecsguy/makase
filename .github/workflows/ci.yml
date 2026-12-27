@@ -51,6 +51,8 @@ jobs:
           python3 train/prompt.py
           python3 train/hints.py
           python3 train/wire.py
+          # The word list for reading ahead comes from the training phrases.
+          python3 train/common.py | diff - src/common.txt
       - name: Plugin files are consistent
         run: python3 tools/check-plugin.py
       - name: Shell scripts
