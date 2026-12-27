@@ -37,12 +37,16 @@ def plain(value):
 
 
 class Box:
-    def __init__(self, folder, kept=False):
+    def __init__(self, folder, kept=False, loads=True):
         for name in ("Makase.qml", "Kept.qml", "Service.qml"):
-            # The one line that needs a compiled Quickshell type.
+            # The lines that need a compiled Quickshell type.
             qml = (here.parent.parent / "plugin/ui" / name).read_text()
             qml, lines = re.subn(r'  WlrLayershell\.namespace: "[a-z-]+"\n', "", qml)
             assert lines == (name != "Service.qml")
+            masked, lines = re.subn(r"  HyprlandWindow\.visibleMask: box \? null : nothing\n", "", qml)
+            assert lines == (name == "Kept.qml")
+            # Left in, Kept.qml does not load.
+            qml = masked if loads else qml
             (Path(folder) / name).write_text(qml)
         self.view = QQuickView()
         self.view.engine().addImportPath(str(here / "stubs"))
@@ -895,6 +899,23 @@ class KeptWindowTest(unittest.TestCase):
         self.box.service.deleteLater()
         QTest.qWait(30)
         self.assertEqual((self.box.root.property("kept"), self.own.property("shown")), (False, True))
+
+    def test_a_kept_window_that_does_not_load_leaves_the_box_its_own(self):
+        with tempfile.TemporaryDirectory() as folder:
+            box = Box(folder, kept=True, loads=False)
+            self.addCleanup(box.view.close)
+            self.assertIsNone(box.kept)
+            # Setup runs from the same file.
+            self.assertTrue(any(plain(child.property("command"))[1:2] == ["setup"] for child in box.service.findChildren(QObject) if child.metaObject().indexOfProperty("command") >= 0))
+            own = next(child for child in box.root.findChildren(QObject) if child.metaObject().indexOfProperty("remaps") >= 0)
+            for _ in range(2):
+                self.assertEqual((box.root.property("kept"), own.property("shown")), (False, True))
+                box.type("a")
+                self.assertEqual(box.view.activeFocusItem().property("text"), "a")
+                box.key(Qt.Key.Key_Escape)
+                self.assertFalse(own.property("shown"))
+                box.call("open", "")
+                QTest.qWait(30)
 
 
 if __name__ == "__main__":
