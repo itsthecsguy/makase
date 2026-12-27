@@ -354,6 +354,29 @@ class BoxTest(unittest.TestCase):
     def see(self, name):
         return plain(self.box.root.property(name))
 
+    IN_A_WINDOW = {"event": "applied", "summary": "Make zed the default editor", "undoable": False, "note": None, "opened": True}
+
+    def test_the_box_leaves_a_window_that_opened_to_the_user(self):
+        self.previewed("apply")
+        self.box.enter()
+        self.box.finish(self.IN_A_WINDOW)
+        self.assertFalse(self.see("opened"))
+        # Something to read about the rest of the plan keeps it.
+        self.setUp()
+        self.previewed("apply")
+        self.box.enter()
+        self.box.finish({**self.IN_A_WINDOW, "note": "Something else sets it too."})
+        self.assertIn("Something else sets it too.", self.see("headline"))
+        self.assertTrue(self.see("opened"))
+
+    def test_a_box_opened_again_stays_when_the_window_comes_up(self):
+        self.previewed("apply")
+        self.box.enter()
+        self.box.key(Qt.Key.Key_Escape)
+        self.box.call("open", "")
+        self.box.finish(self.IN_A_WINDOW)
+        self.assertTrue(self.see("opened"))
+
     def test_a_guess_says_so_and_takes_two(self):
         self.box.previews("lock it")
         self.box.answer("confirm", unsure="guess", found=self.ROWS)
