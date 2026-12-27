@@ -46,7 +46,7 @@ Once enabled, the plugin sets itself up without sudo:
 2. **The model.** It downloads 64 MB from [Hugging Face](https://huggingface.co/thecsguy/makase-v2-GGUF) to `~/.local/share/makase/makase.gguf` and checks the SHA-256. Open the box while it downloads and you see the progress. A download that was cut off resumes.
 3. **The command.** It links `~/.local/bin/makase` to the `makase` command in the plugin folder, so `makase` works in a terminal. A file or a link to another program already at that path is left alone.
 
-[omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: two QML files, the strings and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
+[omarchy-makase](https://github.com/itsthecsguy/omarchy-makase) is the plugin folder on its own: three QML files, the strings and the release binary. Each release there names the tag it was built from and the binary's SHA-256.
 
 | Command | What it does |
 |---|---|
