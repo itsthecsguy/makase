@@ -24,10 +24,15 @@ pub struct Applied {
 }
 
 fn omarchy(sys: &dyn System, argv: &[String]) -> Result<String, String> {
-    worked(sys.run("omarchy", argv), argv).map(|out| out.stdout)
+    start(sys, argv, true).map(|out| out.stdout)
 }
 
-fn worked(out: std::io::Result<Output>, argv: &[String]) -> Result<Output, String> {
+/// Runs a command of Omarchy to its end, or else only until it opens a window.
+fn start(sys: &dyn System, argv: &[String], to_end: bool) -> Result<Output, String> {
+    let out = match to_end {
+        true => sys.run("omarchy", argv),
+        false => sys.launch("omarchy", argv),
+    };
     let out = out.map_err(|e| format!("could not run omarchy: {e}"))?;
     if out.ok {
         Ok(out)
@@ -367,11 +372,7 @@ fn run_step(step: &Step, tag: &str, to_end: bool, sys: &dyn System, paths: &Path
                 return Err("that plan was not built on this machine".into());
             }
             let undo = revert_for(rule, argv, step.renamed, sys, paths);
-            let out = match to_end {
-                true => sys.run("omarchy", &step.runs),
-                false => sys.launch("omarchy", &step.runs),
-            };
-            let opened = worked(out, &step.runs)?.opened;
+            let opened = start(sys, &step.runs, to_end)?.opened;
             Ok(Landed {
                 undo: vec![undo],
                 opened,
