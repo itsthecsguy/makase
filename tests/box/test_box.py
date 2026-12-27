@@ -20,7 +20,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
 from PySide6.QtCore import Q_ARG, QEvent, QMetaObject, QObject, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
-from PySide6.QtQuick import QQuickView  # noqa: E402
+from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 here = Path(__file__).resolve().parent
@@ -335,11 +335,12 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((self.see("phase"), self.see("missed"), self.typed()), ("input", "", ""))
 
     def looks(self):
-        """Whether the window is there, and how much of its two parts can be seen."""
-        window = next(child for child in self.box.root.findChildren(QObject) if child.metaObject().indexOfProperty("shown") >= 0)
-        parts = [part.opacity() for part in window.childItems() if part.metaObject().indexOfProperty("color") >= 0]
-        self.assertEqual(len(parts), 2)
-        return window.property("shown"), *parts
+        """Whether the window is there, and how much of the dark screen and of the box can be seen."""
+        has = lambda part, name: part.metaObject().indexOfProperty(name) >= 0
+        parts = self.box.root.findChildren(QQuickItem)
+        dark = next(part for part in parts if has(part, "color") and part.width() == 800)
+        card = next(part for part in parts if has(part, "borderSpec"))
+        return any(part.property("shown") for part in parts if has(part, "shown")), dark.opacity(), card.opacity()
 
     def test_the_window_goes_empty_before_it_goes_away(self):
         self.assertEqual(self.looks(), (True, 1, 1))
