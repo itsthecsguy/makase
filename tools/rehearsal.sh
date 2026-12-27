@@ -3,6 +3,9 @@
 # and reads this from the top of the checkout.
 # shellcheck disable=SC2034,SC2154
 failed=0
+# Makase talks to Hyprland itself where it finds this. The rehearsals must reach
+# the stand-in and never the desktop they are run on.
+unset HYPRLAND_INSTANCE_SIGNATURE
 check() { # <what> <command...>
   local what="$1"
   shift
@@ -10,6 +13,13 @@ check() { # <what> <command...>
 }
 plan_id() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p'; }
 mode() { stat -c %a "$1"; }
+# Hyprland, which likes every config it reads.
+fake_hyprctl() {
+  cat > "$work/fakebin/hyprctl" << 'SH'
+#!/usr/bin/env bash
+[ "$1" != --batch ] || printf 'ok\n\n\n'
+SH
+}
 # Omarchy 4.5, which reads its commands, keys and version from files in $work.
 fake_omarchy() {
   cp tests/fixtures/commands-4.5.0.json "$work/commands.json"

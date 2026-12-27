@@ -59,7 +59,8 @@ mkdir -p "$HOME/.config/hypr" "$HOME/.config/omarchy" "$HOME/.local/share/makase
 for file in bindings.lua input.lua looknfeel.lua autostart.lua; do : > "$HOME/.config/hypr/$file"; done
 echo '{}' > "$HOME/.config/omarchy/shell.json"
 fake_omarchy
-for name in hyprctl omarchy-shell; do printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/$name"; done
+fake_hyprctl
+printf '#!/usr/bin/env bash\nexit 0\n' > "$work/fakebin/omarchy-shell"
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/notified"\n' "$work" > "$work/fakebin/notify-send"
 : > "$work/notified"
 : > "$work/calls"
