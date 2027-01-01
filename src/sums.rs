@@ -60,7 +60,7 @@ fn is_sum(words: &[&str]) -> bool {
 /// `2026-12-31`, `1/2/2026` and `1920x1080` have the form of a sum.
 fn is_date_or_size(word: &str) -> bool {
     let digits = |part: &&str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    let parts = |mark: char| Some(bare(word).split(mark).collect::<Vec<_>>()).filter(|all| all.iter().all(|part| digits(&part)));
+    let parts = |mark: char| Some(bare(word).split(mark).collect::<Vec<_>>()).filter(|all| all.iter().all(|part| digits(part)));
     let is_date = |mark| parts(mark).is_some_and(|all| matches!(all[..], [first, _, last] if first.len() == 4 || last.len() == 4));
     let is_size = |mark| parts(mark).is_some_and(|all| matches!(all[..], [wide, high] if wide.len() > 2 && high.len() > 2));
     is_date('-') || is_date('/') || is_size('x')

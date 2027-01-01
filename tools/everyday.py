@@ -243,7 +243,7 @@ esac
 case "$*" in
   "radio wifi") way enabled disabled ;;
   *"connection show --active") way '8a1c3a52-0000-4000-8000-000000000001:vpn:work' '' ;;
-  *"device wifi"*) echo 'yes:Home' ;;
+  *"device wifi"*) echo '*:70:wlan0:Home' ;;
   *" device") printf 'wifi\nethernet\n' ;;
 esac
 """,
@@ -276,6 +276,15 @@ esac
     # place: timed-and-power
     #
     # place: questions
+    "omarchy-weather-status": "echo 'Bergen  ·  Temp 7°C  ·  Wind ↘9km/h'\n",
+    "omarchy-network-password": "echo 'correct horse'\n",
+    "df": "printf '       Avail         Size Use%%\\n212000000000 500000000000  58%%\\n'\n",
+    "free": """
+echo '               total        used        free      shared  buff/cache   available'
+echo 'Mem:     33360936960  9663676416  2147483648   536870912 21549776896 23622320128'
+""",
+    "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
+    "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
 }
 
 

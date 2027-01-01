@@ -112,8 +112,8 @@ fn no_secret_reaches_the_journal_a_plan_or_the_list_of_failed_requests() {
     for (request, secret) in [
         ("what's the wifi password", PASSWORD),
         ("show me the wifi password", PASSWORD),
-        ("what did that popup say", MESSAGE),
-        ("what was that popup", MESSAGE),
+        ("tell me the last notification", MESSAGE),
+        ("what does that popup say", MESSAGE),
     ] {
         let before = ask(&mut session, &mut out, next(request, true));
         assert!(before["on_enter"].is_string() && !before.to_string().contains(secret), "{before}");

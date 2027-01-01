@@ -467,6 +467,19 @@ mod tests {
         }
     }
 
+    /// `notices.rs` is asked first, and shows the last ones on the screen.
+    #[test]
+    fn the_last_notification_is_told_where_notices_lets_it_pass() {
+        for request in [
+            "tell me the last notification",
+            "give me my last popup",
+            "what does the last notification say",
+            "tell me what that alert said",
+        ] {
+            assert_eq!((card_of(request).as_str(), crate::notices::whole(request)), ("ask.notification", None), "{request}");
+        }
+    }
+
     /// A word more is another question, and one for nobody here.
     #[test]
     fn a_question_with_a_word_left_has_no_card() {
