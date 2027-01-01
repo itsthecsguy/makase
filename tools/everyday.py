@@ -187,6 +187,10 @@ TOPICS = {
     "wifi": ["network", "wi-fi"],
 }
 
+# And what the answer of a card has in it that asks something. No plan names such
+# a card.
+TOLD = {"media.what": ["blue in green"]}
+
 OMARCHY = r"""
 case "$*" in
   "commands --all --json") cat "$root/tests/fixtures/commands-4.6.0.json" ;;
@@ -253,16 +257,19 @@ esac
     "nmcli": """
 case "$*" in
   "radio wifi") way enabled disabled ;;
-  *"connection show --active") way 'work:8a1c3a52-0000-4000-8000-000000000001:vpn' '' ;;
+  *"connection show --active") way '8a1c3a52-0000-4000-8000-000000000001:vpn:work' '' ;;
   *"device wifi"*) echo 'yes:Home' ;;
+  *" device") printf 'wifi\nethernet\n' ;;
 esac
 """,
     "busctl": """
 case "$*" in
   *--list*) echo 'org.mpris.MediaPlayer2.spotify 4130 spotify' ;;
-  *" Position"*) echo 'x 60000000' ;;
+  *" Position") echo '{"type":"x","data":60000000}' ;;
+  *" PlaybackStatus") way '{"type":"s","data":"Playing"}' '{"type":"s","data":"Paused"}' ;;
 esac
 """,
+    "omarchy-default-dictation": "echo voxtype\n",
     "powerprofilesctl": "echo balanced\n",
     "xdg-user-dir": """
 case "$1" in
@@ -526,6 +533,9 @@ def is_right(wants, event, actions, listed, now):
                 return True
         elif want.startswith("topic:"):
             if not actions and event["event"] == "question" and any(word in said for word in TOPICS[want[6:].strip()]):
+                return True
+        elif want.removeprefix("card:") in TOLD:
+            if not actions and event["event"] == "question" and any(word in said for word in TOLD[want.removeprefix("card:")]):
                 return True
         else:
             left = list(actions)
