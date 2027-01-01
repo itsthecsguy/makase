@@ -1,2 +1,97 @@
 # The phrases of src/cards/values.rs. Three columns with tabs: card, say, may or ask, phrase.
 # src/phrase.rs says how to write one. The lists in shared.tsv are there as well.
+
+# The size of the picture
+res	list	[resolution|screen resolution|display resolution|monitor resolution]
+screen.size	say	[set|change|switch|put|turn] <my> <res> (to) {size}
+screen.size	say	[raise|increase|lower|reduce|drop|bump] <my> <res> (up|down) to {size}
+screen.size	say	<make> <my> <res> {size}
+screen.size	say	<my> <res> (to|at) {size}
+screen.size	say	[use|switch to|change to|go to|run at] {size} [resolution|mode]
+screen.size	say	[set|change|switch|put|run|drive] <my> <screen> [to|at|in] {size} (resolution|mode|pixels)
+screen.size	say	<make> <my> <screen> {size} (resolution|pixels)
+screen.size	say	{size} [resolution|screen resolution] (please)
+screen.size	may	[use|switch to|change to|go to] {size}
+screen.size	may	{size} on <my> <screen>
+screen.size	ask	[change|set|raise|increase|lower|reduce|adjust] <my> <res>
+screen.size	ask	[change|set] the resolution of [the|this] <screen>
+screen.size	ask	[change|set] the resolution of my [screen|display]
+screen.size	ask	[higher|lower|another|different] <res>
+
+# How often it draws the picture
+hz	list	[hz|hertz]
+often	list	[refresh rate|refresh-rate|screen refresh rate|refresh]
+screen.rate	say	[set|change|switch|put|turn|raise|increase|lower|reduce|drop|bump] <my> <often> (up|down) (to) {rate} (<hz>)
+screen.rate	say	[set|change|raise|lower] the refresh rate of <my> <screen> to {rate} (<hz>)
+screen.rate	say	<make> <my> <often> {rate} (<hz>)
+screen.rate	say	<my> <often> (to|at|of) {rate} (<hz>)
+screen.rate	say	[use|switch to|set|go to] {rate} <often>
+screen.rate	say	[set|change|switch|put|run|drive] <my> <screen> [to|at] {rate} <hz>
+screen.rate	say	<make> <my> <screen> (run|go) (at) {rate} <hz>
+screen.rate	say	[run|use|switch to|go to|change to] (at) {rate} <hz>
+screen.rate	say	{rate} <hz> (please|on my screen|on this screen|on my monitor)
+screen.rate	may	[set|change|switch|put|run|drive] <my> <screen> [to|at] {rate}
+screen.rate	may	<make> <my> <screen> (run|go) (at) {rate}
+screen.rate	may	[run|switch to|go to|change to] (at) {rate}
+screen.rate	ask	[change|set|raise|increase|lower|reduce|adjust] <my> <often>
+screen.rate	ask	[change|set] the refresh rate of <my> <screen>
+screen.rate	ask	[higher|lower|another|different|faster|slower] [refresh rate|refresh-rate]
+
+# Which way the picture stands
+picture	list	[<screen>|screen picture|picture on the screen]
+screen.turn	say	[turn|rotate|flip] <my> <picture> (by|to|back to) {turn}
+screen.turn	say	[put|set|switch|change] <my> <picture> (to|in|into|on|back to) {turn} (mode|orientation|position)
+screen.turn	say	<make> <my> <picture> {turn}
+screen.turn	say	{turn} [screen|display|monitor] [mode|orientation]
+screen.turn	say	{turn} mode [for|on] <my> <screen>
+screen.turn	say	[set|change|switch] <my> [screen|display|monitor] orientation to {turn}
+screen.turn	may	[switch to|go to|change to|use|back to|go back to] {turn} (mode|orientation)
+screen.turn	may	{turn} [mode|orientation]
+screen.turn	ask	[rotate|flip] <my> <picture>
+screen.turn	ask	[change|set|adjust] <my> [screen|display|monitor] [orientation|rotation]
+screen.turn	ask	[screen|display|monitor] [orientation|rotation]
+screen.turn	ask	turn <my> <picture> on its side
+
+# The cursor
+arrow	list	[cursor|pointer|mouse|mouse cursor|mouse pointer|mouse arrow]
+named	list	[cursor|pointer|mouse cursor|mouse pointer|mouse arrow]
+more	list	(<bit>|much|even)
+cursor.bigger	say	<make> <my> <arrow> <more> [bigger|larger]
+cursor.bigger	say	[make|i want|i need|give me|use|show me] a <more> [bigger|larger] <arrow>
+cursor.bigger	say	<more> [bigger|larger] <arrow>
+cursor.bigger	say	[enlarge|grow] <my> <arrow> (size) (<bit>)
+cursor.bigger	say	[increase|raise|bump up] (the|my) <named> size (<bit>)
+cursor.bigger	say	[increase|raise|bump up] the size of <my> <named>
+cursor.bigger	say	<my> <named> <more> [bigger|larger]
+cursor.bigger	may	<my> <named> is [too small|so small|tiny|too tiny|hard to see]
+cursor.bigger	may	i [can't see|can't find|keep losing|lost|cannot see|cannot find] <my> <named>
+cursor.bigger	may	[increase|enlarge] <my> <named>
+cursor.smaller	say	<make> <my> <arrow> <more> smaller
+cursor.smaller	say	[make|i want|i need|give me|use|show me] a <more> smaller <arrow>
+cursor.smaller	say	<more> smaller <arrow>
+cursor.smaller	say	shrink <my> <arrow> (size) (<bit>)
+cursor.smaller	say	[decrease|reduce|lower] (the|my) <named> size (<bit>)
+cursor.smaller	say	[decrease|reduce] the size of <my> <named>
+cursor.smaller	say	<my> <named> <more> smaller
+cursor.smaller	may	<my> <named> is [too big|too large|so big|huge|enormous]
+cursor.smaller	may	[decrease|reduce] <my> <named>
+cursor.set	say	[set|change|put|turn|increase|decrease|raise|lower] <my> <named> size (up|down) to {n} (pixels|px)
+cursor.set	say	[set|change|put] <my> <named> to (size) {n} (pixels|px)
+cursor.set	say	<make> <my> <named> (size) {n} (pixels|px)
+cursor.set	say	<my> <named> size (to|at|of) {n} (pixels|px)
+cursor.set	say	<my> <named> at (size) {n} (pixels|px)
+
+# Where the sound comes out. {output} takes "the" itself only where no word here is about the sound.
+noise	list	[sound|audio|music|sounds]
+to	list	[on|through|from|over|out of|to|via|onto]
+sound.output	say	play <my> <noise> <to> <my> {output}
+sound.output	say	play [it|this|everything|all sound] [on|through|from|over|out of] <my> {output}
+sound.output	say	[send|move|switch|change|route|put|set|output] <my> <noise> <to> <my> {output}
+sound.output	say	[set|switch|change|move] <my> [sound|audio] [output|device] to <my> {output}
+sound.output	say	[use|select] <my> {output} [for|as] (the|my) [sound|audio|music|sound output|audio output|output]
+sound.output	say	<my> [sound|audio] (output) <to> <my> {output}
+sound.output	say	[use|switch to|change to|select] {output}
+sound.output	say	[switch|change|move] (over|back) to {output}
+sound.output	may	[i want|let me|i'd like] (to) (hear|have) [it|this|the sound|my music|the music|music|sound] [on|through|from|over] <my> {output}
+sound.output	may	music [on|through|over] <my> {output}
+sound.output	may	[play on|listen on] <my> {output}
