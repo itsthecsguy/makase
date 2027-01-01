@@ -207,15 +207,12 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
         "wake.at" => {
             let Some(when) = when(deed)? else { return already(deed.with.to_vec(), PASSED) };
             let day = if time_of(when.at).is_some_and(|(_, days)| days > 0) { "That is tomorrow. " } else { "" };
-            // It is a notification like any other.
-            let hidden = match Hush::now(sys) {
-                Ok(Hush { on: true, until }) if until.is_none_or(|until| until > when.at) => " Do not disturb is on and hides it, so turn that off first.",
-                _ => "",
-            };
             Ok(Planned {
                 detail: format!("omarchy reminder <minutes until {}> \"{WAKE}\"", when.says),
                 says: vec![when.says],
-                about: Some(format!("{day}It is a reminder on the screen, so the computer has to be on and awake.{hidden}")),
+                about: Some(format!(
+                    "{day}It is a reminder on the screen, so the computer has to be on and awake. The screensaver covers it."
+                )),
                 ..Planned::default()
             })
         }
@@ -1091,14 +1088,7 @@ mod tests {
         let at = (journal::now() + 30 * 60 + 11).to_string();
         let planned = desk.plan("wake.at", &[&at]);
         assert_eq!(planned.detail, format!("omarchy reminder <minutes until {}> \"Wake up\"", planned.says[0]));
-        assert!(planned.about.unwrap().ends_with("so the computer has to be on and awake."));
-        // Do not disturb hides reminders, unless it ends before.
-        desk.quiet.set(true);
-        assert!(desk.about("wake.at", &[&at]).ends_with("Do not disturb is on and hides it, so turn that off first."));
-        desk.timers.borrow_mut().insert(QUIET.into(), journal::now() + 60);
-        assert!(desk.about("wake.at", &[&at]).ends_with("awake."));
-        desk.timers.borrow_mut().remove(QUIET);
-        desk.quiet.set(false);
+        assert!(planned.about.unwrap().ends_with("so the computer has to be on and awake. The screensaver covers it."));
         let way = desk.apply("wake.at", &[&at]).unwrap();
         assert!(desk.ran("omarchy reminder 30 Wake up"));
         assert_eq!(desk.timers.borrow().len(), 2);
