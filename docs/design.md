@@ -43,7 +43,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 135 of them. Each was asked for at least once on Omarchy 4.6.3 in a virtual machine. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 148 of them. Each was asked for at least once on Omarchy 4.6.3 in a virtual machine. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -96,7 +96,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 135 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 148 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs` and `src/outside.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -106,12 +106,16 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 15,000 phrases. `src/reader.rs` holds a request against them.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 22,000 phrases. `src/reader.rs` holds a request against them.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
 - When two cards fit, the one with more words of its own wins. When that does not settle it, the box asks which one.
 - If every part of a list fits a card, they become one plan, with up to eight steps. Only one of them may open something or close the box, and that has to come last.
+- A reason beside a request changes nothing. "Mute the sound, my head hurts" only mutes. So "the text is too small, turn off the wifi" only turns off Wi-Fi.
+- "It" is the thing the part before names. Where that is no window, "it" is never the window in use. "Pause Spotify and close it" closes nothing.
+- If no phrase fits, the request is put into plainer words and held against the phrases once more. Short forms of a chat are written out, "I want the bar hidden" becomes an order, and two sentences without a mark between them are taken apart. What is found that way always has to be read first.
+- "My email" opens the mail app. Without one it opens the mail web app that is installed, such as HEY, or else Gmail. With two mail apps Makase asks which one, unless one is set for mail links.
 
 `tools/words-check.py` holds the cards against the 2,189 labeled requests of `train/` and spells out the phrases. A card that answers a labeled request differently needs a reason in that file. It also changes one word in each of them and checks that no other card answers. CI runs it.
 
@@ -262,6 +266,16 @@ All of 0.6.0 against 0.5.1, typed into `makase session` in the same way. Medians
 
 For these 0.6.0 used 54 to 76% of the processor time of 0.5.1 on the EPYC and 43 to 69% on the Neoverse.
 
+### When a change is done
+
+Many of Omarchy's commands go on after their change is made, with a notice or a redraw. Since 0.7.0 Makase says "done" once it sees the change, and not when the command ends. `is_made` in `src/apply.rs` and `is_turned` in `src/outside.rs` know where to look: the sound server for a mute and a volume, the file of the shell for the place of the bar and the dock, Hyprland for the corners and the gaps. A command that is not listed there is waited for to its end, and so is do not disturb.
+
+The steps of a list run at the same time when each is about another part of the desktop: the sound, the night light, Hyprland, or the bar and the dock. All other lists run one step after the other. The visibility of the dock counts as part of Hyprland too, because the blur behind the dock is a file that Hyprland reads. When one step fails, the others are taken back.
+
+Omarchy's command for the mute does nothing within 250 ms of the last time and still ends well. So Makase takes a mute back no sooner than that.
+
+"Done" for the place of the bar means that the shell has its new file. The bar moves a moment later.
+
 ### The window it opens in
 
 Most of the time from the key to the box went into making a window. So `Service.qml`, which is always loaded, keeps an empty one in `Kept.qml`. The box is still loaded at each opening and unloaded at each closing. Its contents move into the kept window and out again, and nothing from the last opening stays.
@@ -307,7 +321,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 342 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 373 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -390,7 +404,17 @@ A request that names nothing in the table, such as "make it cozy", is left to th
 - the request says "don't", or points the other way, or says how things are already,
 - a plan that could surprise somebody, such as full screen mode for the whole desktop, has no word in the request that asks for it.
 
-Words it does not know prove nothing. A rule that made any unknown word a warning was tried on the everyday requests. It caught none of the wrong plans of the model that are left, and would have put a needless warning on 6 more of the 300 in each half.
+`src/cover/asked.rs` looks at the rest of the words. A plan of the model is sure only if words of the request name its thing, its way and its value. Every other word has to be for the plan or for the sentence around it. An order that went into the text of a reminder, or a sentence the plan dropped, gets a warning that names it. So "remind me in 10 minutes to turn off the wifi" can be sure and "remind me in 10 minutes to stretch and dim the screen" is not.
+
+Three more things get a warning.
+
+- The plan does something about what should stay as it is. "Unmute the speakers but keep the mic muted" came out as unmuting the microphone.
+- The request wants a reminder more than once, such as "every hour". A reminder comes once.
+- The screen should go dark and the plan keeps it on.
+
+The word lists in `src/cover/asked.rs` need an entry for a new command or setting. Without one a right plan can get a needless warning. On 212 plain requests that its author wrote before seeing a result, the check put a warning on about 1 in 12 plans of the model, most of them needless. `tests/everyday/tuning.tsv` has those requests and the ones that were meant to go wrong. Only the author of the rule judged them, and the rows marked `unread` nobody has judged.
+
+A plan from the cards never gets such a warning. What a card leaves out is meant to be a reason and nothing else.
 
 `src/guard.rs` goes further for plans that end or delete something. Without words for it in the request they are not planned at all.
 
@@ -412,7 +436,7 @@ In the sealed test of 0.5.0, 16 of the 40 lists had a row that helped.
 
 ### Rows while typing
 
-With each request the box asks for three rows, and the session sends them before the plan. `src/alike.rs` finds the cards that share words with the request. It knows each card by its title, its phrases and the lines in `src/data/like.tsv`, which are everyday ways to say it. A word that few cards have counts more. `src/rows.rs` adds the keys and menu entries of this desktop and the pages of the manual. Finding them takes about 1 ms.
+With each request the box asks for three rows, and the session sends them before the plan. When the model starts at once, they come right before its plan, or after 120 ms, because drawing them takes the processor from the model. `src/alike.rs` finds the cards that share words with the request. It knows each card by its title, its phrases and the lines in `src/data/like.tsv`, which are everyday ways to say it. A word that few cards have counts more. `src/rows.rs` adds the keys and menu entries of this desktop and the pages of the manual. Finding them takes about 1 ms.
 
 - A row never decides anything and never takes a request away from a card or the model. Enter without Down is about the plan.
 - The plan on screen is not among the rows. A card that goes the other way than the request is left out.
@@ -537,7 +561,7 @@ A command is a list of words for `omarchy`. A keybinding names its keys and one 
 
 For a keybinding that opens a program, the binary looks for the program's `.desktop` file in the usual application folders. An entry with `Terminal=true` makes it a terminal binding and any other entry makes it a window binding, whatever the model picked. With no entry the model's pick stands.
 
-A request can hold up to three changes, and the reply then has one line per change. A question or a handoff is always the whole reply. If a later step fails, `apply` undoes the earlier ones. Settings that follow each other are written together: each file once, one reload and one look at its errors for all of them. If Hyprland refuses one, all of them come out again. A setting that builds on an earlier one in the plan, keyboard options, the layout and gestures still go one at a time. So does every setting when Hyprland already reports an error, because errors are compared by their words.
+A request can hold up to three changes, and the reply then has one line per change. A question or a handoff is always the whole reply. If a later step fails, `apply` undoes the earlier ones. [Steps about different parts](#when-a-change-is-done) of the desktop run at the same time. Settings that follow each other are written together: each file once, one reload and one look at its errors for all of them. If Hyprland refuses one, all of them come out again. A setting that builds on an earlier one in the plan, keyboard options, the layout and gestures still go one at a time. So does every setting when Hyprland already reports an error, because errors are compared by their words.
 
 `apply` builds the plan again from the saved actions, against the desktop as it is at that moment. If the result reads differently from what the user saw, because a key got bound, a file moved or a setting changed in between, nothing is applied. `apply` saves the new plan under the same id and prints it as a `proposal` with `"changed":true`, and the box shows it and waits for another Enter.
 
@@ -925,7 +949,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 135 cards, in four tables
+src/cards/       the 148 cards, in four tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
@@ -1147,7 +1171,8 @@ The wordings were corrected after two reviews. The same requests ran again after
 
 A build from before the last fixes ran with the real box in virtual machines with Omarchy 4.6.3 and 4.5.0. A script pressed the keys. For 4.5.0 there is no public image, so one was made with its installer.
 
-- Each of the 135 cards was asked for at least once on 4.6.3, and none did the wrong thing. Undo brought the earlier state back wherever it is offered. Values that were at their default are written out after that, such as a text size of 12. Sleep, lock, log out, restart and shut down worked for real.
+- Each of the 135 cards there were by then was asked for at least once on 4.6.3, and none did the wrong thing. Undo brought the earlier state back wherever it is offered. Values that were at their default are written out after that, such as a text size of 12. Sleep, lock, log out, restart and shut down worked for real.
+- The 13 cards that came later, and lists of two or three changes, were asked for on 4.6.3 with `makase ask`, `apply` and `undo` and without the box. All did what they say but "take a screenshot", where nobody was there to pick a part of the screen. "Make everything smaller" changes nothing when the display is at its smallest, and its undo made everything bigger. Now the undo goes back to the size the display had.
 - The cards that do what 0.6.1 could do already ran on 4.5.0 and worked. Two small things are wrong there. After "move the bar to the right" the box was gone without a word, because Omarchy makes its bar anew and the box goes with it. And undo of "open the wifi panel" opens the panel again if the user has closed it. Three of the panels were not proven there, because the script left one open.
 - 600 pairs of Enter, 90 to 250 ms apart, on an app, a site and a folder. Each pair opened one thing, and no second tap reached the new window. For the site that is what the box counted, as the test page wrote down no keys.
 - Brightness, full power, Bluetooth on, the charge limit and dictation ended in a clear message, because the machine lacks the parts.
@@ -1172,25 +1197,27 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 ## The everyday requests
 
-`tests/everyday/dev.tsv` has 600 requests in everyday words with what each should come to. They were written for 0.7.0, in two halves. Half a could be read while the phrases were written. Half b was only counted, and its lines were not read to choose a phrase. So half b is the better guess for a new user.
+`tests/everyday/dev.tsv` has 600 requests in everyday words with what each should come to. They were written for 0.7.0, in two halves. Half a could be read while the phrases were written. Half b was only counted for the first version of 0.7.0. Then its lines were read to find out why 8 plans were wrong without a warning, and five of them are tests now. So its counts are not blind any more, and neither half says how good the plans are for somebody new.
 
 `tools/everyday.py` counts them on a stand-in desktop with the real binary and the real model. A question answered as it should be counts as right.
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 245 | 212 |
-| Right, with a warning | 34 | 39 |
-| Wrong, with a warning | 4 | 11 |
-| Wrong, without a warning | 0 | 8 |
+| Right | 250 | 240 |
+| Right, with a warning | 31 | 37 |
+| Wrong, with a warning | 4 | 3 |
+| Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 17 | 30 |
+| No plan where one was wanted | 15 | 19 |
 
-- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 24 in half a and 26 in half b. So 10 and 13 plans carry a warning they do not need, fewer than 1 in 20.
+- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 24 in half a and 26 in half b. So 7 and 11 plans carry a warning they do not need.
 - Of those without a plan, 11 and 12 ask for something Makase does not do yet, such as the weather or the trash.
-- The goal was at most 3 wrong plans without a warning in both halves together. There are 8, all in half b. The cards made 2 or 3 of them and the model the rest. What they say is not known, because nobody has read them.
-- These are the numbers of an Apple CPU. On x86-64 half b has 214, 37, 11, 8 and 30, and on aarch64 214, 38, 10, 8 and 30. Half a is the same on all three.
+- "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
+- When half b was still blind, it had 251 right and 8 wrong without a warning.
+- Three requests of half b got a second right answer after the plans were read. Without that it has 274 right and 4 wrong without a warning. The head of the file says which ones and why.
+- These are the numbers of an Apple CPU. On x86-64 and on aarch64 half b has 242, 35, 3, 1 and 19. Half a is the same on x86-64. On aarch64 it has 249, 32, 4, 0 and 15.
 
-The cards answer 342 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+The cards answer 373 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
