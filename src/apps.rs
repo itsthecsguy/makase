@@ -1407,7 +1407,7 @@ mod tests {
     use crate::phrase;
     use crate::reader;
     use crate::system::fake::{temp_paths, FakeSystem};
-    use crate::system::Output;
+    use crate::system::{Output, RealSystem};
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeSet;
 
@@ -2325,6 +2325,41 @@ mod tests {
         kit.windows(&[&a_window("0xa", "foot", "~"), &a_window("0xa'})", "firefox", "Odd")]);
         assert!(focus_new(&words(&["firefox", "0xa"]), &kit.sys).is_err());
         assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("dispatch")));
+    }
+
+    /// Goes to the app in `MAKASE_TEST_APP`, a desktop file id, and back again.
+    /// It takes the `makase` on the path for the keyboard.
+    #[test]
+    #[ignore = "needs a desktop where the app is open"]
+    fn going_to_a_real_window_and_back() {
+        let (sys, paths) = (RealSystem, Paths::from_env().unwrap());
+        let with = [std::env::var("MAKASE_TEST_APP").unwrap()];
+        let deed = Deed::of("focus.app", &with, None).unwrap();
+        let place = || {
+            let on = with_window(&sys, &paths, &with[0]);
+            (
+                hypr::workspace(&sys).unwrap(),
+                hypr::active(&sys).unwrap().map(|window| window.id.address),
+                on.workspace_name,
+            )
+        };
+        let before = place();
+        let Back::Deed { what, on, was, .. } = way_back(&deed, &sys, &paths).unwrap() else {
+            panic!("no way back")
+        };
+        run(&deed, &sys, &paths).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        println!("before {before:?}, there {:?}, was {was}", place());
+        assert_ne!(place(), before);
+        back(&what, on.as_ref(), &was, &sys, &paths).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        println!("back {:?}", place());
+        assert_eq!(place(), before);
+    }
+
+    fn with_window(sys: &dyn System, paths: &Paths, id: &str) -> Window {
+        let classes = find(id, paths).unwrap().classes(sys, paths);
+        hypr::windows(sys).unwrap().into_iter().find(|window| has_class(&classes, window)).unwrap()
     }
 
     /// The budget is 10 ms. Only a quiet computer with Linux can tell.
