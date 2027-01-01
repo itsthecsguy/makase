@@ -8,12 +8,14 @@
 //!
 //! Hyprland says `ok` to calls that do nothing, so each change is read back.
 
+use crate::apps;
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::{self, Monitor, Window, WindowId};
 use crate::journal::Back;
 use crate::system::{Paths, System};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 const NO_WINDOW: &str = "There is no window to change.";
 const GONE: &str = "That window is gone.";
@@ -455,6 +457,10 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
                 }
             }
         }
+        "window.restore" => {
+            turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys))?;
+            bring_to_front(id, sys)
+        }
         _ => turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys)),
     }?;
     Ok(None)
@@ -869,12 +875,12 @@ fn is_active(id: &WindowId, sys: &dyn System) -> Result<bool, String> {
     Ok(hypr::active(sys)?.is_some_and(|window| window.id == *id))
 }
 
-/// Gives the keyboard back to a window on the workspace the user is on. It takes
-/// nobody to another one.
+/// Gives the keyboard to a window on the workspace the user is on, once the box
+/// is gone. It takes nobody to another one.
 fn bring_to_front(id: &WindowId, sys: &dyn System) -> Result<(), String> {
-    if again(id, sys)?.workspace == spot(sys)?.workspace && !is_active(id, sys)? {
-        hypr::tell(&focus("window", &hypr::at(id)?), sys)?;
-        hypr::wait(|| is_active(id, sys), |is_it| *is_it)?;
+    let window = again(id, sys)?;
+    if window.workspace == spot(sys)?.workspace && !is_active(id, sys)? {
+        apps::give_keyboard_to(&window, sys)?;
     }
     Ok(())
 }
@@ -1137,6 +1143,7 @@ fn go(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     };
     let is_there = |now: &Spot| to.map_or(*now != here, |to| now.workspace == to);
     if hypr::wait(|| spot(sys), is_there)? {
+        stay_on(&spot(sys)?, &here, sys)?;
         Ok(Done::default())
     } else if deed.card.id == "ws.last" {
         Err("There is no workspace to go back to.".into())
@@ -1160,8 +1167,81 @@ fn go_back(to: &Spot, sys: &dyn System) -> Result<(), String> {
     if spot(sys)?.workspace != to.workspace {
         hypr::tell(&focus("workspace", &to.workspace.to_string()), sys)?;
     }
-    let back = hypr::wait(|| spot(sys), |now| now.workspace == to.workspace)?;
-    back.then_some(()).ok_or("Hyprland did not go back to that workspace.".into())
+    if !hypr::wait(|| spot(sys), |now| now.workspace == to.workspace)? {
+        return Err("Hyprland did not go back to that workspace.".into());
+    }
+    stay_on(&spot(sys)?, &here, sys)
+}
+
+/// As the box closes, Hyprland gives the keyboard to the window that had it, and
+/// with that goes back to the screen of that window. So a process that waits for
+/// the box goes to the other screen once more.
+fn stay_on(now: &Spot, before: &Spot, sys: &dyn System) -> Result<(), String> {
+    if now.screen == before.screen || !is_plain(&now.screen) || !is_box_open(sys) {
+        return Ok(());
+    }
+    let args = ["focus-screen".to_string(), now.screen.clone()];
+    sys.detach(&apps::this_program(), &args)
+        .map_err(|why| format!("could not start `makase focus-screen`: {why}"))
+}
+
+/// Whether a window of the box lies over everything else.
+fn is_box_open(sys: &dyn System) -> bool {
+    const ABOVE_ALL: &str = "3";
+    let screens = ask("j/layers", sys).unwrap_or_default();
+    let mut above = screens
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(_, screen)| screen["levels"][ABOVE_ALL].as_array())
+        .flatten();
+    above.any(|layer| layer["mapped"] != false && layer["namespace"].as_str().is_some_and(|name| name.starts_with("makase")))
+}
+
+/// How often `focus-screen` looks, how long it waits for the box, and how long
+/// after that Hyprland may take to go back.
+const LOOK: Duration = Duration::from_millis(20);
+const WAITS: Duration = Duration::from_secs(10);
+const GOES_BACK: Duration = Duration::from_millis(300);
+
+/// `makase focus-screen <name>`. Waits for the box to be gone and makes sure that
+/// this is still the screen in use. After that the user can go where they like.
+pub fn focus_screen(args: &[String], sys: &dyn System) -> Result<(), String> {
+    let begin = Instant::now();
+    keep_screen(args, &|| begin.elapsed(), &|| std::thread::sleep(LOOK), sys)
+}
+
+/// `time` is how long it has been at it, and `rest` waits for the next look.
+fn keep_screen(args: &[String], time: &dyn Fn() -> Duration, rest: &dyn Fn(), sys: &dyn System) -> Result<(), String> {
+    let [name] = args else {
+        return Err("`focus-screen` takes the name of a screen".into());
+    };
+    if !is_plain(name) {
+        return Err("that is not the name of a screen".into());
+    }
+    while is_box_open(sys) {
+        if time() >= WAITS {
+            return Ok(());
+        }
+        rest();
+    }
+    let gone = time();
+    while time() < gone + GOES_BACK {
+        let screens = hypr::monitors(sys)?;
+        let Some(screen) = screens.iter().find(|screen| screen.name == *name) else {
+            return Ok(());
+        };
+        if !screen.focused {
+            return hypr::tell(&focus("monitor", name), sys);
+        }
+        // The screen may be right and the keyboard still with the window before.
+        if hypr::active(sys)?.is_some_and(|window| window.monitor != screen.id) {
+            let here = hypr::windows(sys)?.into_iter().find(|window| window.workspace == screen.workspace);
+            return here.map_or(Ok(()), |window| hypr::tell(&focus("window", &hypr::at(&window.id)?), sys));
+        }
+        rest();
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1218,6 +1298,12 @@ mod tests {
         refuses: Cell<&'static str>,
         /// `0xa` went out of view, and the keyboard went to another window.
         left: Cell<bool>,
+        /// The box is open. Hyprland gives no window the keyboard then.
+        boxed: Cell<bool>,
+        /// The keyboard is with `0xa` on the other screen.
+        astray: Cell<bool>,
+        /// What goes on after the change.
+        started: RefCell<Vec<String>>,
         keys: RefCell<String>,
         sent: RefCell<Vec<String>>,
         paths: Paths,
@@ -1242,6 +1328,9 @@ mod tests {
                 deaf: Cell::new(false),
                 refuses: Cell::new("nothing is refused"),
                 left: Cell::new(false),
+                boxed: Cell::new(false),
+                astray: Cell::new(false),
+                started: RefCell::default(),
                 keys: RefCell::new(SUPER_W.into()),
                 sent: RefCell::default(),
                 paths: temp_paths(),
@@ -1371,9 +1460,19 @@ mod tests {
                 json!((0..shows.len()).map(screen).collect::<Vec<_>>()).to_string()
             };
             match request {
+                "j/activewindow" if self.astray.get() => {
+                    let first = self.screen.replace(0);
+                    let window = self.clients(true);
+                    self.screen.set(first);
+                    window
+                }
                 "j/activewindow" => self.clients(true),
                 "j/clients" => self.clients(false),
                 "j/monitors" => screens(),
+                "j/layers" => {
+                    let layers = if self.boxed.get() { json!([{ "namespace": "makase-kept" }]) } else { json!([]) };
+                    json!({ "eDP-1": { "levels": { "0": [{ "namespace": "makase-kept" }], "3": layers } } }).to_string()
+                }
                 "j/activeworkspace" => json!({ "id": self.view() }).to_string(),
                 "j/binds" => format!("[{}]", self.keys.borrow()),
                 "j/workspaces" => {
@@ -1510,7 +1609,7 @@ mod tests {
                             (win.workspace, win.screen) = (to.clone(), screen);
                             if rest.contains("follow=true") {
                                 self.show(to.parse().unwrap());
-                                self.left.set(false);
+                                self.left.set(self.boxed.get());
                             }
                             if to == self.floats.get() && !win.floating {
                                 (win.floating, win.floated, win.at, win.size) = (true, true, [230.0, 128.0], [820.0, 544.0]);
@@ -1562,8 +1661,7 @@ mod tests {
         }
 
         fn focus(&self, rest: &str) -> String {
-            if let Some(window) = Desk::field(rest, "window") {
-                self.left.set(window != "address:0xa");
+            if Desk::field(rest, "window").is_some() {
                 return "ok".into();
             }
             let screens = self.shows.borrow().len();
@@ -1608,6 +1706,12 @@ mod tests {
                 self.left.set(args[0] == "0xa" || self.left.get());
             }
             Ok(Output { ok: true, ..Default::default() })
+        }
+
+        fn detach(&self, program: &str, args: &[String]) -> io::Result<()> {
+            self.started.borrow_mut().push(format!("{program} {}", args.join(" ")));
+            self.left.set(self.left.get() && args[0] != "focus-new");
+            Ok(())
         }
 
         fn hypr(&self, request: &str) -> io::Result<String> {
@@ -1980,20 +2084,20 @@ mod tests {
 
     #[test]
     fn a_window_that_left_gets_the_keyboard_back() {
-        let in_use = |desk: &Desk| hypr::active(desk).unwrap().map(|window| window.id.address);
+        const TO_IT: &[&str] = &["makase focus-new firefox 0xb"];
         for (card, with) in [("window.to_ws", &["3"][..]), ("window.to_screen", &[]), ("window.min", &[])] {
             let desk = Desk::new();
             let way = apply(card, with, &desk).unwrap();
-            assert_eq!(in_use(&desk).as_deref(), Some("0xb"), "{card}");
+            assert_eq!(hypr::active(&desk).unwrap().unwrap().id.address, "0xb", "{card}");
             undo(&way, &desk).unwrap();
-            assert_eq!(in_use(&desk).as_deref(), Some("0xa"), "{card}");
+            assert_eq!(*desk.started.borrow(), TO_IT, "{card}");
 
             // The user is elsewhere by now, and stays there.
             let desk = Desk::new();
             let way = apply(card, with, &desk).unwrap();
             desk.show(5);
             undo(&way, &desk).unwrap();
-            assert_eq!((desk.view(), desk.sent().contains("focus")), (5, false), "{card}");
+            assert_eq!((desk.view(), desk.started.borrow().len()), (5, 0), "{card}");
         }
         // A plan for a window that was not in use, such as a saved one.
         let desk = Desk::new();
@@ -2003,7 +2107,62 @@ mod tests {
         let way = way_back(&deed, &desk, &desk.paths).unwrap();
         run(&deed, &desk, &desk.paths).unwrap();
         undo(&way, &desk).unwrap();
-        assert_eq!(in_use(&desk).as_deref(), Some("0xb"));
+        assert!(desk.started.borrow().is_empty());
+
+        // One that comes back from the dock is the one to go on with.
+        let desk = Desk::new();
+        desk.edit("0xa", |win| (win.workspace, win.tags) = (MINIMIZED.into(), vec!["omarchy-minimized-from-1".into()]));
+        desk.boxed.set(true);
+        desk.left.set(true);
+        apply("window.restore", &[], &desk).unwrap();
+        assert_eq!(*desk.started.borrow(), TO_IT);
+    }
+
+    #[test]
+    fn the_screen_stays_the_one_it_went_to() {
+        let desk = Desk::new();
+        let way = apply("screen.next", &[], &desk).unwrap();
+        assert!(desk.started.borrow().is_empty(), "without the box nothing goes back");
+        undo(&way, &desk).unwrap();
+        desk.boxed.set(true);
+        desk.sent.borrow_mut().clear();
+        apply("ws.go", &["4"], &desk).unwrap();
+        assert!(desk.started.borrow().is_empty(), "this is the same screen");
+        desk.sent.borrow_mut().clear();
+        let way = apply("screen.next", &[], &desk).unwrap();
+        undo(&way, &desk).unwrap();
+        assert_eq!(*desk.started.borrow(), ["makase focus-screen DP-2", "makase focus-screen eDP-1"]);
+
+        // The box closes after 100 ms, and Hyprland goes back 40 ms later.
+        let closes = |after: u64, goes_back: bool| {
+            let now = Cell::new(0);
+            desk.boxed.set(true);
+            desk.screen.set(1);
+            desk.sent.borrow_mut().clear();
+            let rest = || {
+                now.set(now.get() + 20);
+                desk.boxed.set(now.get() < after);
+                if goes_back && now.get() == after + 40 {
+                    desk.screen.set(0);
+                }
+            };
+            keep_screen(&words(&["DP-2"]), &|| Duration::from_millis(now.get()), &rest, &desk).unwrap();
+            (desk.screen.get(), now.get(), desk.sent())
+        };
+        assert_eq!(closes(100, true), (1, 140, r#"hl.dsp.focus({monitor="DP-2"})"#.into()));
+        assert_eq!(closes(100, false), (1, 400, String::new()));
+        // The screen is right, and the keyboard is not there.
+        desk.show(1);
+        desk.astray.set(true);
+        assert_eq!(closes(100, false), (1, 100, String::new()), "there is no window to go to");
+        desk.open("0xc", "gimp", "11").edit("0xc", |win| win.screen = 1);
+        assert_eq!(closes(100, false), (1, 100, r#"hl.dsp.focus({window="address:0xc"})"#.into()));
+        desk.astray.set(false);
+        // Nobody closes the box.
+        assert_eq!(closes(60_000, true), (1, 10_000, String::new()));
+        for bad in [&["DP-2\"})"][..], &[""], &[], &["DP-2", "eDP-1"]] {
+            assert!(focus_screen(&words(bad), &desk).is_err());
+        }
     }
 
     #[test]

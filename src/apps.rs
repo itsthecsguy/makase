@@ -1373,7 +1373,12 @@ fn give_keyboard(awaited: &Awaited, sys: &dyn System) -> Result<(), String> {
     sys.detach(&this_program(), &args).map_err(|why| format!("could not start `makase focus-new`: {why}"))
 }
 
-fn this_program() -> String {
+/// For a window that is there, as in `go`.
+pub fn give_keyboard_to(window: &Window, sys: &dyn System) -> Result<(), String> {
+    give_keyboard(&showing(window, &hypr::windows(sys)?), sys)
+}
+
+pub fn this_program() -> String {
     let path = if cfg!(test) { None } else { std::env::current_exe().ok() };
     path.and_then(|path| path.into_os_string().into_string().ok()).unwrap_or_else(|| "makase".into())
 }
@@ -1504,7 +1509,7 @@ fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
         let to = from.map_or_else(|| hypr::workspace(sys), Ok)?;
         move_to(&window.id, &to.to_string(), true, sys)?;
     }
-    give_keyboard(&showing(window, &hypr::windows(sys)?), sys)
+    give_keyboard_to(window, sys)
 }
 
 /// Moves a window to a workspace and sees that it got there.
@@ -1558,7 +1563,7 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
     }
     let Some(window) = on else { return Ok(()) };
     match hypr::again(window, sys)? {
-        Some(window) => give_keyboard(&showing(&window, &hypr::windows(sys)?), sys),
+        Some(window) => give_keyboard_to(&window, sys),
         // The window they came from closed. What could go back did.
         None if is_back => Ok(()),
         None => Err(GONE.into()),

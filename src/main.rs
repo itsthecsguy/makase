@@ -145,8 +145,9 @@ fn main() {
             cards::list();
             return;
         }
-        // What a change that opens something leaves running for a moment.
+        // What a change leaves running until the box is gone.
         Some("focus-new") => apps::focus_new(&args[1..], &sys),
+        Some("focus-screen") => window::focus_screen(&args[1..], &sys),
         Some("misses") => Paths::from_env().and_then(|paths| misses::run(&args[1..], &paths)).map(|said| println!("{said}")),
         Some("--version" | "-V") => {
             println!("makase {}", env!("CARGO_PKG_VERSION"));
