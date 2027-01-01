@@ -139,7 +139,8 @@ class Box:
     def texts(self, item=None):
         """Every text there is, those of the rows too."""
         item = item or self.view.contentItem()
-        own = [item] if item.metaObject().className() == "QQuickText" else []
+        # One with a property of its own has a longer class name.
+        own = [item] if re.fullmatch(r"QQuickText(_QML_\d+)?", item.metaObject().className()) else []
         return own + [text for child in item.childItems() for text in self.texts(child)]
 
     def click(self, title):
