@@ -73,7 +73,11 @@ class CheckPlugin(unittest.TestCase):
             (RUNS, "if (say) args = args.concat(say)\n    " + RUNS),
             (RUNS, "arguments[0].push(say)\n    " + RUNS),
             ("function run(args, busyText, say", "function run(args, busyText, say, all = say && args.push(say)"),
-            ('root.run(["apply", root.planId]', 'root.planId = text\n      root.run(["apply", root.planId]'),
+            ("root.run(unread ?", "root.planId = text\n    root.run(unread ?"),
+            ('"--unread"] :', '"--unread", text] :'),
+            ('root.run(["misses", "on"]', 'root.run(["misses", word]'),
+            ('root.run(["misses", "on"]', 'root.run(["misses", "on", text]'),
+            ("root.openRow(root.found[at])", "root.openRow({ open: text })"),
             (RUNS, 'proc["comm" + "and"] = ["makase", "ask", say]'),
             (RUNS, RUNS + '\n    Qt.openUrlExternally("https://example.com/?q=" + say)'),
         ):
@@ -114,6 +118,46 @@ class CheckPlugin(unittest.TestCase):
         ):
             with self.subTest(new):
                 self.assertIn("is consistent", self.says(old=old, new=new))
+
+    def test_a_way_to_apply_what_was_not_read_is_found(self):
+        early = "if (early && root.once) root.applyPlan(true)"
+        for old, new, says in (
+            # Who may start a change.
+            (early, early + "\n    root.applyPlan(false)", "from nowhere else"),
+            (early, "if (early) root.applyPlan(true)", "only a plan that takes one Enter"),
+            (early, "if (root.once) root.applyPlan(true)", "only a plan that takes one Enter"),
+            ("    root.openRow(root.found[at])", "    root.applyPlan(true)", "from nowhere else"),
+            ("function dropRows() {", 'function dropRows() {\n    root.run(["undo"], "")', "`undo` must start in one place"),
+            ("function dropRows() {", 'function dropRows() {\n    root.run(["misses", "on"], "")', "`misses on` must start in one place"),
+            # What an early Enter is good for.
+            ("root.early === root.asked && ", "", "only for the words"),
+            (" && root.early === input.text.trim()", "", "only for the words"),
+            (" - root.earlyAt < 1000", " - root.earlyAt < 9000", "for a second"),
+            ("""Date.now() - root.earlyAt < 1000
+    root.early = """"", "Date.now() - root.earlyAt < 1000", "counts once"),
+            ("""root.picking = null
+    root.early = """"", "root.picking = null", "cancelWait() must drop"),
+            ('if (root.chosen >= 0) root.early = ""', "", "choose() must drop"),
+            # What the first Enter is good for.
+            (" && !root.risky && !event.changed", "", "never a risky"),
+            ("if (first || unread && !root.once) return", "if (first) return", "before it could be read"),
+            ("const first = root.risky && !root.pressed", "const first = false", "two presses"),
+            ("    if (sinceEnter < 400) return\n", "", "count as one Enter"),
+            (" && event && !event.changed) root.pressed", ") root.pressed", "a plan that changed"),
+            # Rows.
+            ("onClicked: root.pick(row.index, true)", "onClicked: root.openRow(row.modelData)", "through pick()"),
+            ("now - root.rowsAt < 400 || ", "", "that just came"),
+            ("byMouse && now - root.movedAt < 400", "false", "that just came"),
+            ("!row || root.rowsOld || ", "!row || ", "for older words"),
+            ("root.picking || root.asked !== text || ", "root.picking || ", "the words it was found for"),
+            # The list of failed requests.
+            ("if (!root.misses || !sessionProc.running) return", "if (!sessionProc.running) return", "the list is on"),
+            ("root.misses = false\n    root.lastApplied", "root.misses = true\n    root.lastApplied", "only the session says"),
+            # The title of a window.
+            ("textFormat: Text.PlainText\n          text: root.about", "text: root.about", "every text is plain text"),
+        ):
+            with self.subTest(new or old):
+                self.assertIn(says, self.says(old=old, new=new))
 
     def test_an_event_the_box_does_not_know_is_found_in_any_file(self):
         for file in ("answer", "session", "main", "setup", "apply", "slash"):

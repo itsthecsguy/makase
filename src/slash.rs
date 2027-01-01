@@ -14,11 +14,18 @@
 //! and the same policy as a reply from the model. `/undo` is not here. It changes
 //! the desktop, so `main` and the text box send it to `makase undo` as they
 //! do "undo that".
+//!
+//! `/misses` shows the list of failed requests. `/misses on`, `off` and `clear`
+//! change it, and they are answered while they are still being typed. So here
+//! they only say what they would do. The text box runs `makase misses on` once
+//! Enter is pressed.
 
 use crate::action::Action;
 use crate::fast;
 use crate::grammar::Lists;
+use crate::misses;
 use crate::settings;
+use crate::system::Paths;
 
 /// What a slash command comes to.
 #[derive(Debug, PartialEq)]
@@ -36,6 +43,7 @@ const HELP: &str = "\
 /font <name>  switch to one of them
 /settings  the settings Makase can change
 /undo  reverse the last change
+/misses  the requests that came to nothing, if you keep a list of them
 Or say what you want changed in plain words.";
 
 /// The lines `/help` gains where theme colors can be changed.
@@ -79,9 +87,27 @@ pub fn reply(request: &str, lists: &Lists, current_theme: &dyn Fn() -> Option<St
             let names: Vec<String> = settings::SETTINGS.iter().map(|setting| setting.name.to_string()).collect();
             listing("Settings Makase can change", &names, "Ask for one in plain words, such as \"make the pointer faster\".")
         }
+        ("misses", _) => misses(&name, Paths::from_env().ok().as_ref()),
         (other, _) => format!("There is no /{other} command. /help lists the ones there are."),
     };
     Some(Reply::Text(text))
+}
+
+/// How many of the failed requests the box has room for.
+const MISSES: usize = 5;
+
+/// What `/misses` says with the words behind it. Nothing changes here.
+pub fn misses(words: &str, paths: Option<&Paths>) -> String {
+    match words.to_ascii_lowercase().as_str() {
+        "on" => "Keeps a list of the requests that come to nothing. It stays on this computer and is never sent anywhere. The command is: makase misses on".into(),
+        "off" => "Stops the list of failed requests. What is in it stays. The command is: makase misses off".into(),
+        "clear" => "Deletes what is in the list of failed requests. The command is: makase misses clear".into(),
+        "" | "show" => match paths {
+            Some(paths) => format!("{}\n/misses on, /misses off and /misses clear change it.", misses::shown(MISSES, paths)),
+            None => "There is no home folder to keep a list in.".into(),
+        },
+        other => format!("There is no /misses {other}. It takes on, off, show or clear."),
+    }
 }
 
 fn color(key: &str, to: &str) -> Reply {
@@ -148,6 +174,7 @@ fn themes(lists: &Lists, current: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::fake::temp_paths;
 
     fn lists() -> Lists {
         Lists {
@@ -195,7 +222,7 @@ mod tests {
     #[test]
     fn help_names_every_command_and_a_bare_slash_is_help() {
         let help = text("/help");
-        for command in ["/themes", "/theme <name>", "/fonts", "/font <name>", "/settings", "/undo"] {
+        for command in ["/themes", "/theme <name>", "/fonts", "/font <name>", "/settings", "/undo", "/misses"] {
             assert!(help.contains(command), "{command}");
         }
         assert_eq!(text("/"), help);
@@ -286,6 +313,26 @@ mod tests {
         // The commands that were there before answer as they did.
         assert_eq!(ask_with_colors("/themes"), ask("/themes"));
         assert_eq!(ask_with_colors("/theme nord"), ask("/theme nord"));
+    }
+
+    #[test]
+    fn misses_only_says_what_it_would_do() {
+        let paths = temp_paths();
+        let said = |words: &str| misses(words, Some(&paths));
+        for word in ["on", "off", "clear"] {
+            assert!(said(word).ends_with(&format!("The command is: makase misses {word}")), "{word}");
+            assert_eq!((said(&word.to_uppercase()), text(&format!("/misses {word}"))), (said(word), said(word)));
+        }
+        assert_eq!(said("show"), said(""));
+        assert!(said("").starts_with("The list of failed requests is off. There is nothing in it.\n/misses on"));
+        assert_eq!(said("now"), "There is no /misses now. It takes on, off, show or clear.");
+        assert_eq!(std::fs::read_dir(&paths.state_dir).unwrap().count(), 0);
+        crate::misses::run(&["on".to_string()], &paths).unwrap();
+        for n in 0..9 {
+            crate::misses::note(&format!("request {n}"), crate::misses::Why::Refused, &[], &paths);
+        }
+        assert!(said("").contains("is on. It holds 9 requests.\nThe last 5"));
+        assert!(said("").contains("request 4") && !said("").contains("request 3"));
     }
 
     #[test]

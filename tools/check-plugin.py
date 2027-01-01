@@ -143,7 +143,7 @@ for op in re.findall(r'op: "([a-z]+)"', qml):
 for needed, why in [
     ('command: [root.binary, "session"]', "the text box must start `makase session`"),
     ("event.seq !== root.requestSeq", "the text box must drop an answer to an older request"),
-    ('root.run(["apply", root.planId]', "apply must stay a process of its own"),
+    ('root.run(unread ? ["apply", root.planId, "--unread"] : ["apply", root.planId],', "apply must stay a process of its own, and the binary must hear when nobody may have read the plan"),
     ('root.run(["undo"]', "undo must stay a process of its own"),
 ]:
     if needed not in qml:
@@ -154,20 +154,25 @@ for needed, why in [
 # no request can be in it.
 COMMAND_LINES = [
     "function run(args,",
-    'root.changing = args[0] === "apply" || args[0] === "undo"',
+    'root.plain = args[0] === "misses"',
+    'root.changing = args[0] === "apply" || args[0] === "undo" || root.plain',
     'if (args[0] === "apply") root.lastApplied = args[1]',
     'if (args[0] === "undo" &&',
     "proc.command = [root.binary].concat(args)",
-    'root.hidden = args[0] === "apply" && root.hides',
+    'root.hidden = args[0] === "apply" && root.leaves === "first"',
+    'if (args[0] === "apply" && root.leaves === "goes") goes.restart()',
     'root.run(["ask"],',
     'root.run(["undo"],',
-    'root.run(["apply", root.planId],',
+    'root.run(unread ? ["apply", root.planId, "--unread"] : ["apply", root.planId],',
+    # Three fixed words, whatever was typed around them.
+    'root.run(["misses", "on"],',
+    'root.run(["misses", "off"],',
+    'root.run(["misses", "clear"],',
     'root.planId = ""',
     'root.planId = String(event.id || "")',
     "function openRow(row) {",
     'root.run(["open", String(row.open)],',
-    "root.openRow(root.found[root.chosen])",
-    "root.openRow(row.modelData)",
+    "root.openRow(root.found[at])",
     # What `run` was given while a change was still running, the request included.
     "property var queued: null",
     "root.queued = null",
@@ -211,24 +216,78 @@ else:
             problems.append(f"Makase.qml: {why}")
     if "root.run(" in body or "proc." in body.replace("sessionProc.", ""):
         problems.append("Makase.qml: the preview must not start a process")
-for name in ("apply", "undo"):
-    starts = [m.start() for m in re.finditer(r'root\.run\(\["%s"' % name, qml)]
-    inside = re.search(r"\n  function submit\(\) \{.*?\n  \}\n", qml, re.S)
-    if len(starts) != 1 or not inside or not inside.start() < starts[0] < inside.end():
-        problems.append(f"Makase.qml: `{name}` must start in one place, from Enter in submit()")
-if "if (root.previewing) {" not in qml or "root.planShownAt = Date.now()" not in qml:
+def function(name):
+    found = re.search(rf"\n  function {name}\([^)]*\) \{{(.*?)\n  \}}\n", qml, re.S)
+    return found.group(1) if found else ""
+
+
+def count(text, place):
+    """True if `text` is in the file once, and that once is inside `place`."""
+    return qml.count(text) == 1 and text in place
+
+
+submit = function("submit")
+session_answer = function("handleSession")
+if len(re.findall(r'"apply", root\.planId(?!, "--unread")', qml)) != 1 or 'root.run(unread ? ["apply"' not in function("applyPlan"):
+    problems.append("Makase.qml: `apply` must start in one place, in applyPlan()")
+if not count('root.run(["undo"]', submit):
+    problems.append("Makase.qml: `undo` must start in one place, from Enter in submit()")
+for word in ("on", "off", "clear"):
+    if not count(f'root.run(["misses", "{word}"]', submit):
+        problems.append(f"Makase.qml: `misses {word}` must start in one place, from Enter in submit()")
+# A plan starts to run from an Enter it has been read for, or from one that was
+# pressed just before it came. There is no third way.
+if qml.count("applyPlan(") != 3 or not count("root.applyPlan(unread)", submit) or not count("root.applyPlan(true)", session_answer):
+    problems.append("Makase.qml: applyPlan() must be called from Enter in submit() and for an early Enter in handleSession(), and from nowhere else")
+if "\n    root.handle(line)\n    if (early && root.once) root.applyPlan(true)" not in session_answer or "const early = root.takeEarly()\n    root.waitingSession = false" not in session_answer:
+    problems.append("Makase.qml: an early Enter applies only the answer that came next, and only a plan that takes one Enter")
+if "if (root.ours && root.changing && event && !event.changed) root.pressed = true" not in qml or qml.count("root.pressed = true") != 2:
+    problems.append("Makase.qml: the Enter before a plan that changed must not count as the first of two")
+early = function("takeEarly")
+for needed, why in [
+    ('const fits = root.early !== "" && root.early === root.asked && root.early === input.text.trim() && ', "an early Enter counts only for the words it was pressed on"),
+    (" && Date.now() - root.earlyAt < 1000\n", "an early Enter counts for a second"),
+    ('root.early = ""', "an early Enter counts once"),
+]:
+    if needed not in early:
+        problems.append(f"Makase.qml: {why}")
+if 'root.once = event.once === true && !root.risky && !event.changed' not in function("handle"):
+    problems.append("Makase.qml: only a plan the binary calls clear takes one Enter, and never a risky or a changed one")
+for name in ("cancelWait", "choose"):
+    if 'root.early = ""' not in function(name):
+        problems.append(f"Makase.qml: {name}() must drop an early Enter")
+# A row is picked by Enter or by a click, and only one that stood there for a while.
+if qml.count("root.pick(") != 2 or not count("root.pick(root.chosen, false)", submit) or qml.count("onClicked: root.pick(row.index, true)") != 1 or qml.count("root.openRow(") != 1:
+    problems.append("Makase.qml: a row must be picked through pick(), by Enter or by mouse")
+for needed, why in [
+    ("root.rowsOld ||", "a row for older words must not be picked"),
+    ("root.asked !== text", "a row must be picked only under the words it was found for"),
+    ("if (now - root.rowsAt < 400 || byMouse && now - root.movedAt < 400) return", "a row that just came must not be picked"),
+]:
+    if needed not in function("pick").split("root.beside")[0]:
+        problems.append(f"Makase.qml: {why}")
+# What was typed goes to the list of failed requests only while that is on.
+if qml.count('op: "missed"') != 1 or not function("tellMissed").startswith("\n    if (!root.misses || !sessionProc.running) return\n"):
+    problems.append("Makase.qml: a failed request is told only after the session said that the list is on")
+if qml.count("root.misses = true") or not count("root.misses = event.misses === true", session_answer):
+    problems.append("Makase.qml: only the session says that the list of failed requests is on")
+for block in re.findall(r"\n( *)Text \{\n(.*?)\n\1\}", qml, re.S):
+    if "textFormat: Text.PlainText" not in block[1]:
+        problems.append(f"Makase.qml: every text is plain text, or the title of a window could draw on the box: {block[1].split(chr(10))[0].strip()}")
+if "if (root.previewing) {" not in qml or "root.planShownAt = root.movedAt = Date.now()" not in qml:
     problems.append("Makase.qml: a preview's answer must be told apart from a request's")
-# Enter is the only way into `submit`, and `submit` holds the three rules that
-# keep a previewed plan from being applied unseen or for other words.
+# Enter is the only way into `submit`, and `submit` holds the rules that keep a
+# plan from being applied unseen or for other words.
 if qml.count("root.submit()") != 1 or "onAccepted: root.submit()" not in qml:
     problems.append("Makase.qml: submit() must be called from Enter and from nowhere else")
-submit = re.search(r"\n  function submit\(\) \{(.*?)\n  \}\n", qml, re.S)
 for needed, why in [
     ('root.previewForText !== "" && root.previewForText !== text', "a previewed plan for other words than the box holds must be dropped on Enter"),
     ("const unread = now - root.planShownAt < 400", "a plan that just appeared must take another Enter"),
-    ("if (unread || root.risky && (first || sinceEnter < 400)) return", "a risky plan must take a second Enter that is not a double tap"),
+    ("\n    if (sinceEnter < 400) return\n", "two quick taps must count as one Enter"),
+    ("const first = root.risky && !root.pressed\n", "a risky plan must take two presses after it came"),
+    ("if (first || unread && !root.once) return\n      root.applyPlan(unread)", "only a clear plan may be applied before it could be read"),
 ]:
-    if not submit or needed not in submit.group(1):
+    if needed not in submit:
         problems.append(f"Makase.qml: {why}")
 if "if (event.isAutoRepeat && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) event.accepted = true" not in qml:
     problems.append("Makase.qml: a held Enter must count once")
