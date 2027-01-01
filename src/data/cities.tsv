@@ -39,6 +39,7 @@ Busan	Asia/Seoul
 Calcutta	Asia/Kolkata
 Calgary	America/Edmonton
 California	America/Los_Angeles
+Canary Islands	Atlantic/Canary
 Canberra	Australia/Sydney
 Cape Town	Africa/Johannesburg
 Cardiff	Europe/London
@@ -49,6 +50,7 @@ Chennai	Asia/Kolkata
 Chiang Mai	Asia/Bangkok
 China	Asia/Shanghai
 Christchurch	Pacific/Auckland
+Christmas Island	Indian/Christmas
 Cleveland	America/New_York
 Cologne	Europe/Berlin
 Colombia	America/Bogota
@@ -66,6 +68,7 @@ Doha	Asia/Qatar
 Dresden	Europe/Berlin
 Durban	Africa/Johannesburg
 Dusseldorf	Europe/Berlin
+Easter Island	Pacific/Easter
 Edinburgh	Europe/London
 Egypt	Africa/Cairo
 England	Europe/London
@@ -124,6 +127,7 @@ Mecca	Asia/Riyadh
 Medellin	America/Bogota
 Memphis	America/Chicago
 Miami	America/New_York
+Midway Island	Pacific/Midway
 Milan	Europe/Rome
 Milwaukee	America/Chicago
 Minneapolis	America/Chicago
@@ -163,6 +167,7 @@ Pretoria	Africa/Johannesburg
 Pune	Asia/Kolkata
 Quebec	America/Toronto
 Quito	America/Guayaquil
+Resolute Bay	America/Resolute
 Rio de Janeiro	America/Sao_Paulo
 Rio	America/Sao_Paulo
 Romania	Europe/Bucharest
@@ -210,6 +215,7 @@ Valencia	Europe/Madrid
 Venezuela	America/Caracas
 Venice	Europe/Rome
 Vietnam	Asia/Ho_Chi_Minh
+Wake Island	Pacific/Wake
 Wales	Europe/London
 Washington DC	America/New_York
 Washington	America/New_York

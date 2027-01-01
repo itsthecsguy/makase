@@ -10,11 +10,13 @@
 
 use crate::action::Action;
 use crate::bind;
+use crate::facts;
 use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
 use crate::media::clean;
 use crate::request::{is_near, is_no_word, is_slip};
 use crate::settings;
+use crate::slot::Took;
 use crate::switch::{flag, Switch};
 use crate::system::{words, Paths, System};
 
@@ -158,16 +160,42 @@ fn is_beyond(text: &str) -> bool {
 
 /// "Weather on mars" and "will it rain tomorrow" ask, with no word that opens a
 /// question. The card takes the weather of here and now, and nothing has an
-/// answer to the others. "Weather in the bar" may be an order.
+/// answer to the others. "Weather in the bar" and "weather off" may be orders,
+/// and so may be a list that starts with it. So it takes a place or a day.
 fn is_weather(text: &str) -> bool {
-    const SHOWN: &[&str] = &[
-        "bar", "topbar", "panel", "dock", "desktop", "widget", "module", "icon", "app", "website", "site", "page", "menu",
-    ];
-    let said: Vec<&str> = text.split(' ').collect();
-    matches!(said[..], ["weather" | "forecast", ..] | ["will", "it", "rain" | "snow", ..])
-        && !said.iter().any(|word| SHOWN.contains(word))
-        && !text.ends_with(" on")
-        && !text.ends_with(" off")
+    const DAYS: &str = "today tonight tomorrow now later monday tuesday wednesday thursday friday saturday sunday weekend week morning afternoon evening";
+    // What is on the screen or sets how the weather is shown. None is a place.
+    const SHOWN: &str = "top bottom left right side middle center centre corner bar topbar panel dock desktop screen display monitor workspace window widget module icon \
+        app website site page menu browser terminal firefox chrome chromium click hover startup login boot super ctrl control alt shift win key \
+        celsius fahrenheit metric imperial";
+    // The places that have a "the" of their own.
+    const THE: &str = "hague netherlands uk us usa philippines bahamas maldives alps";
+    let is_in = |list: &str, word: &str| list.split_whitespace().any(|known| known == word);
+    let mut said: Vec<&str> = text.split(' ').collect();
+    while said.last().is_some_and(|word| ["please", "pls", "thanks"].contains(word)) {
+        said.pop();
+    }
+    if said.iter().any(|word| ["and", "then"].contains(word) || word.contains('+')) || matches!(said[..], [.., "on" | "off"]) {
+        return false;
+    }
+    let is_day = |words: &[&str]| match words {
+        [before @ .., day] => is_in(DAYS, day) && before.iter().all(|word| is_in(DAYS, word) || is_in("this next on for the", word)),
+        [] => true,
+    };
+    let is_place = |words: &[&str]| match words {
+        [] | ["a" | "an" | "my" | "this" | "that", ..] => false,
+        ["the", place, ..] => is_in(THE, place),
+        place => !place.iter().any(|word| is_in(SHOWN, word)),
+    };
+    match said[..] {
+        ["will", "it", "rain" | "snow", ..] => true,
+        ["weather", "forecast", ref rest @ ..] | ["weather" | "forecast", ref rest @ ..] => match rest {
+            rest if is_day(rest) => true,
+            ["in" | "on" | "for" | "at", place @ ..] => is_place(place),
+            place => !matches!(facts::city(place), Took::No),
+        },
+        _ => false,
+    }
 }
 
 pub fn asked(typed: &str) -> Asked {
@@ -1099,10 +1127,43 @@ mod tests {
 
     #[test]
     fn the_weather_of_another_place_is_a_question() {
-        for question in ["weather on mars", "Weather in Paris", "forecast for tomorrow", "will it rain tomorrow"] {
+        for question in [
+            "weather on mars",
+            "Weather in Paris",
+            "weather in san francisco please",
+            "weather in the hague",
+            "weather paris",
+            "weather forecast",
+            "weather tomorrow please",
+            "weather on friday",
+            "weather this weekend",
+            "weather for the next week",
+            "forecast for tomorrow",
+            "weather forecast for paris",
+            "will it rain tomorrow",
+        ] {
             assert_eq!((asked(question), topic(&plain(question))), (Asked::State, None), "{question}");
         }
-        for order in ["weather in the bar", "weather widget", "put the weather in the bar", "weather off"] {
+        for order in [
+            "weather in the bar",
+            "weather widget",
+            "put the weather in the bar",
+            "weather off",
+            "weather off please",
+            "weather on please",
+            "weather to the left",
+            "weather on the left",
+            "weather at the top",
+            "weather on top",
+            "weather next to the clock",
+            "weather hidden",
+            "weather in celsius",
+            "weather on super w",
+            "weather on super+w",
+            "weather location berlin",
+            "weather and open firefox",
+            "weather in paris and open firefox",
+        ] {
             assert_eq!(asked(order), Asked::Change, "{order}");
         }
     }

@@ -8,7 +8,8 @@ drive	list	[disk|drive|hard drive|ssd|storage]
 ram	list	[memory|ram]
 gpu	list	[gpu|graphics card|video card|graphics chip|graphics]
 network	list	[wi-fi|network|wi-fi network|wireless network]
-code	list	[password|passphrase|key]
+# No "key" alone: "what is the key for the wifi" asks for the shortcut.
+code	list	[password|passphrase|security key]
 popup	list	[notification|popup|pop-up|alert]
 ask.weather	say	<what> the weather (like|now|today|outside|like now|like today|like outside|like right now)
 ask.weather	say	how is the weather (now|today|outside)

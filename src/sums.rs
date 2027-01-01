@@ -57,13 +57,21 @@ fn is_sum(words: &[&str]) -> bool {
     words.first().is_some_and(|word| starts(word)) && !words.iter().any(|word| is_date_or_size(word)) && worked_out(bare(&words.join(" "))).is_some()
 }
 
-/// `2026-12-31`, `1/2/2026` and `1920x1080` have the form of a sum.
+/// `2026-12-31`, `1/2/2026`, `12/31/26`, `555-1234` and `1920x1080` have the form
+/// of a sum. With spaces in it, it is one.
 fn is_date_or_size(word: &str) -> bool {
     let digits = |part: &&str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
     let parts = |mark: char| Some(bare(word).split(mark).collect::<Vec<_>>()).filter(|all| all.iter().all(digits));
     let is_date = |mark| parts(mark).is_some_and(|all| matches!(all[..], [first, _, last] if first.len() == 4 || last.len() == 4));
+    // The day and the month in either order, and a year of two digits.
+    let is_short_date = |mark| {
+        let number = |part: &str| part.parse::<u8>().ok().filter(|number| *number > 0);
+        let in_year = |one: &str, other: &str| number(one).zip(number(other)).is_some_and(|(a, b)| a.min(b) <= 12 && a.max(b) <= 31);
+        parts(mark).is_some_and(|all| matches!(all[..], [one, other, year] if year.len() == 2 && in_year(one, other)))
+    };
+    let is_phone = parts('-').is_some_and(|all| matches!(all.iter().map(|part| part.len()).collect::<Vec<_>>()[..], [3, 4] | [3, 3, 4]));
     let is_size = |mark| parts(mark).is_some_and(|all| matches!(all[..], [wide, high] if wide.len() > 2 && high.len() > 2));
-    is_date('-') || is_date('/') || is_size('x')
+    ['-', '/'].into_iter().any(|mark| is_date(mark) || is_short_date(mark)) || is_phone || is_size('x')
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -318,7 +326,8 @@ impl Ratio {
             return format!("{sign}{whole}{point}{digits}");
         }
         if whole >= 1_000_000 {
-            return format!("about {sign}{whole}");
+            let (bottom, rest) = (self.bottom.unsigned_abs(), self.top.unsigned_abs() % self.bottom.unsigned_abs());
+            return format!("about {sign}{}", whole + u128::from(rest >= bottom - rest));
         }
         // Six digits that count, and two behind the point at least.
         let value = self.top.unsigned_abs() as f64 / self.bottom as f64;
@@ -380,6 +389,10 @@ mod tests {
             ("1 / 3000000", "about 0.000000333333"),
             ("1000 / 3", "about 333.333"),
             ("10000000 / 3", "about 3333333"),
+            ("20000000 / 3", "about 6666667"),
+            ("-20000000 / 3", "about -6666667"),
+            ("5000000.9 * 1.00000000001", "about 5000001"),
+            ("2999999 / 3", "about 999999.67"),
             ("1 / 1024", "0.0009765625"),
             ("1 / 0", "Zero"),
             ("5 / (3 - 3)", "Zero"),
@@ -424,10 +437,24 @@ mod tests {
         }
         let deep = format!("{}1 + 1{}", "(".repeat(90), ")".repeat(90));
         assert_eq!(result(&deep), "no");
-        for words in [&["2026-12-31"][..], &["1/2/2026"], &["31/12/2026?"], &["1920x1080"], &["of", "80"], &["what", "is", "3+4"]] {
+        for words in [
+            &["2026-12-31"][..],
+            &["1/2/2026"],
+            &["31/12/2026?"],
+            &["12/31/26"],
+            &["31-12-26"],
+            &["555-1234"],
+            &["555-123-4567"],
+            &["1920x1080"],
+            &["of", "80"],
+            &["what", "is", "3+4"],
+        ] {
             assert!(matches!(sum(words), Took::No), "{words:?}");
         }
         assert!(matches!(sum(&["2026", "-", "12", "-", "31"]), Took::Yes(value) if value.id == "2026 - 12 - 31"));
+        for words in ["100/5/2", "99/12/10", "1000-250", "100-25"] {
+            assert!(matches!(sum(&[words]), Took::Yes(_)), "{words}");
+        }
     }
 
     #[test]

@@ -33,7 +33,12 @@ pub const SAMPLES: &[&str] = &["tokyo", "new york"];
 /// private or takes long. Each has what the box says before Enter and while it
 /// waits. What is private has `Told::secret` as well.
 const ON_ENTER: &[(&str, &str, &str)] = &[
-    ("ask.weather", "Press Enter to ask wttr.in for the weather.", "Asking for the weather"),
+    // Omarchy asks the second one only when its settings have no place.
+    (
+        "ask.weather",
+        "Press Enter to ask wttr.in for the weather, and geo.omarchy.org for the place if none is set.",
+        "Asking for the weather",
+    ),
     ("ask.wifi_password", "Press Enter to see the Wi-Fi password.", "Reading the password"),
     ("ask.notification", "Press Enter to see the last notification.", "Reading the last notification"),
     #[cfg(test)]
@@ -72,6 +77,11 @@ pub fn city(words: &[&str]) -> Took {
 /// Each name as `folded` gives it, with the ways to write it and its zone.
 type Cities = HashMap<String, Vec<(String, String)>>;
 
+/// Zones with the name of an island or a small place that is a word as well.
+/// "Wake time" is an alarm and "Christmas time" is no place. `CITIES` has the
+/// islands with their full names.
+const WORDS: &[&str] = &["Wake", "Midway", "Easter", "Christmas", "Canary", "Center", "Troll", "Oral", "Resolute"];
+
 /// The cities of the zones on this disk and the ones of `CITIES`, read once. A
 /// zone that is not on the disk is left out, because `date` takes a wrong one
 /// for UTC and says nothing.
@@ -81,6 +91,7 @@ fn cities() -> &'static Cities {
         let list = std::fs::read_to_string(Path::new(ZONES).join("zone.tab")).unwrap_or_default();
         let on_disk = list.lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split('\t').nth(2));
         let on_disk = on_disk.map(|zone| (zone.rsplit('/').next().unwrap_or(zone).replace('_', " "), zone.to_string()));
+        let on_disk = on_disk.filter(|(name, _)| !WORDS.contains(&name.as_str()));
         let more = CITIES.lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split_once('\t'));
         let mut all = Cities::new();
         for (name, zone) in on_disk.chain(more.map(|(name, zone)| (name.to_string(), zone.to_string()))) {
@@ -123,7 +134,7 @@ fn unknown<T>(deed: &Deed) -> Result<T, String> {
 pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
     let given = deed.with.first().map_or("", String::as_str);
     let text = match deed.card.id {
-        "ask.weather" => weather(sys),
+        "ask.weather" => weather(sys)?,
         "ask.disk" => disk(sys, paths)?,
         "ask.memory" => memory(sys)?,
         "ask.graphics" => graphics(sys)?,
@@ -148,13 +159,14 @@ fn read(program: &str, args: &[&str], sys: &dyn System) -> Option<String> {
 
 /// Omarchy's own line, in the language of the desktop. It asks wttr.in for the
 /// place in its settings, or for the one that geo.omarchy.org takes the computer
-/// to be in. It knows how it is now and nothing about later.
-fn weather(sys: &dyn System) -> String {
-    let said = read("omarchy-weather-status", &[], sys).unwrap_or_default();
-    match clean(&one_spaced(&said)).as_str() {
-        "" => "wttr.in gave no weather. Is this computer online?".into(),
-        line => format!("Now: {line}, from wttr.in."),
-    }
+/// to be in. It knows how it is now and nothing about later. When it fails it
+/// does not say which of the two gave no answer.
+fn weather(sys: &dyn System) -> Result<String, String> {
+    let out = sys.ask("omarchy-weather-status", &[]).map_err(|_| "Makase could not ask Omarchy for the weather.")?;
+    Ok(match clean(&one_spaced(&out.stdout)).as_str() {
+        line if out.ok && !line.is_empty() => format!("Now: {line}, from wttr.in."),
+        _ => "Omarchy got no weather. Is this computer online?".into(),
+    })
 }
 
 /// Room as the file manager counts it, a GB being a thousand million bytes. The
@@ -222,7 +234,8 @@ fn graphics(sys: &dyn System) -> Result<String, String> {
 }
 
 /// The address that this computer has on its own network. The one the internet
-/// sees is the router's, and only another computer could tell.
+/// sees is the router's, and only another computer could tell. A VPN may take
+/// all that is sent, and its address is no use to a computer at home.
 fn address(sys: &dyn System) -> Result<String, String> {
     // Nothing is sent there. This is how the way to it would start.
     for (kind, far) in [("-4", "1.1.1.1"), ("-6", "2606:4700:4700::1111")] {
@@ -230,11 +243,39 @@ fn address(sys: &dyn System) -> Result<String, String> {
             return Err("Makase could not read the address of this computer.".into());
         };
         let said: Value = serde_json::from_str(&out.stdout).unwrap_or_default();
-        if let Some(address) = said[0]["prefsrc"].as_str().filter(|_| out.ok) {
-            return Ok(format!("This computer is {} on its network.", clean(address)));
+        let Some(address) = said[0]["prefsrc"].as_str().filter(|_| out.ok).map(clean) else {
+            continue;
+        };
+        let all: Value = read("ip", &["-d", "-j", "address"], sys)
+            .and_then(|said| serde_json::from_str(&said).ok())
+            .unwrap_or_default();
+        let all = all.as_array().map_or(&[][..], Vec::as_slice);
+        let device = said[0]["dev"].as_str().unwrap_or("");
+        if !all.iter().any(|one| one["ifname"] == device && is_tunnel(one)) {
+            return Ok(format!("This computer is {address} on its network."));
         }
+        return Ok(match all.iter().find_map(|one| own_address(one, kind)) {
+            Some(own) => format!("This computer is {own} on its network. A VPN is on, and there it is {address}."),
+            None => format!("This computer is {address} on the connection {}.", clean(device)),
+        });
     }
     Ok("This computer has no address, because it is on no network.".into())
+}
+
+/// True for a device of WireGuard, OpenVPN and the like.
+fn is_tunnel(device: &Value) -> bool {
+    let kind = device["linkinfo"]["info_kind"].as_str().unwrap_or("");
+    ["wireguard", "tun", "ppp"].contains(&kind) || device["link_type"] == "none"
+}
+
+/// The address of a Wi-Fi card or a cable. Only a device that a program made has
+/// a `linkinfo` with a kind, as the ones of Docker do.
+fn own_address(device: &Value, kind: &str) -> Option<String> {
+    let is_card = device["link_type"] == "ether" && device["operstate"] == "UP" && device["linkinfo"]["info_kind"].is_null();
+    let family = if kind == "-4" { "inet" } else { "inet6" };
+    let addresses = device["addr_info"].as_array().filter(|_| is_card)?;
+    let own = addresses.iter().find(|one| one["family"] == family && one["scope"] == "global")?;
+    own["local"].as_str().map(clean)
 }
 
 /// The Wi-Fi network in use.
@@ -244,22 +285,28 @@ struct Joined {
     interface: String,
 }
 
-/// `None` without one. Nothing looks for networks, which takes seconds.
-fn joined(sys: &dyn System) -> Option<Joined> {
+/// `None` without one, and an error when it cannot be read. Nothing looks for
+/// networks, which takes seconds.
+fn joined(sys: &dyn System) -> Result<Option<Joined>, ()> {
     let fields = ["LC_ALL=C", "nmcli", "-t", "-f", "IN-USE,SIGNAL,DEVICE,SSID", "device", "wifi", "list", "--rescan", "no"];
-    let said = read("env", &fields, sys)?;
-    let mut parts = said.lines().find_map(|line| line.strip_prefix("*:"))?.splitn(3, ':');
-    let (signal, interface, name) = (parts.next()?, parts.next()?, parts.next()?);
-    Some(Joined {
+    let said = read("env", &fields, sys).ok_or(())?;
+    let Some(line) = said.lines().find_map(|line| line.strip_prefix("*:")) else {
+        return Ok(None);
+    };
+    let mut parts = line.splitn(3, ':');
+    let (Some(signal), Some(interface), Some(name)) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(());
+    };
+    Ok(Some(Joined {
         // It writes `\:` for a colon in a name.
         name: clean(&name.replace("\\:", ":").replace("\\\\", "\\")),
         signal: signal.into(),
         interface: interface.into(),
-    })
+    }))
 }
 
 fn wifi(sys: &dyn System, paths: &Paths) -> Result<String, String> {
-    if let Some(Joined { name, signal, .. }) = joined(sys).filter(|joined| !joined.name.is_empty()) {
+    if let Some(Joined { name, signal, .. }) = joined(sys).ok().flatten().filter(|joined| !joined.name.is_empty()) {
         return Ok(format!("You are on the Wi-Fi network {name}, with a signal of {signal}%."));
     }
     // It may be a cable, or nothing.
@@ -274,10 +321,10 @@ fn wifi(sys: &dyn System, paths: &Paths) -> Result<String, String> {
 /// It goes into the answer as it is, and into nothing else. What went wrong is
 /// told in words of our own, so that no part of it can get into an error.
 fn wifi_password(sys: &dyn System) -> Result<String, String> {
-    let Some(Joined { name, interface, .. }) = joined(sys) else {
+    let no = || "Makase could not read the Wi-Fi password.".to_string();
+    let Some(Joined { name, interface, .. }) = joined(sys).map_err(|()| no())? else {
         return Ok("You are on no Wi-Fi network.".into());
     };
-    let no = || "Makase could not read the Wi-Fi password.".to_string();
     let Output { ok, stdout, stderr, .. } = sys.ask("omarchy-network-password", &[interface]).map_err(|_| no())?;
     // A space may be part of it.
     let password = stdout.trim_end_matches(['\n', '\r']);
@@ -456,17 +503,22 @@ mod tests {
             ("which network am I connected to?", "ask.wifi"),
             ("what's the wi-fi password", "ask.wifi_password"),
             ("i forgot the wifi password", "ask.wifi_password"),
-            ("what did that popup say", "ask.notification"),
+            ("what's the security key of the wifi", "ask.wifi_password"),
+            ("tell me what that popup said", "ask.notification"),
             ("what time is it in tokyo", "ask.city=Asia/Tokyo"),
             ("What time is it in New York right now?", "ask.city=America/New_York"),
             ("what's the time in S\u{e3}o Paulo", "ask.city=America/Sao_Paulo"),
             ("time in port-au-prince", "ask.city=America/Port-au-Prince"),
             ("what time is it in osaka", "ask.city=Asia/Tokyo"),
+            ("tokyo time", "ask.city=Asia/Tokyo"),
+            ("what time is it in easter island", "ask.city=Pacific/Easter"),
             ("what time is it in birmingham", "2 of them"),
             ("what time is it in another city", "ask.city?"),
             ("what is 15% of 80", "ask.sum=15% of 80"),
         ] {
             assert_eq!(card_of(request), wanted, "{request}");
+            // What is asked before the cards leaves it to them.
+            assert_eq!(crate::by_words(request, &Kit::new().here()), Ok(None), "{request}");
         }
     }
 
@@ -500,6 +552,13 @@ mod tests {
             "what's the time in 24 hour format",
             "what is my public ip",
             "what's my password",
+            "what is the key for the wifi",
+            "what's the key to the wifi",
+            "what's the key for the network",
+            "what's the wifi key",
+            "wake time",
+            "christmas time",
+            "center time",
             "change the wifi password",
             "what's the wifi password of my neighbor",
             "how much disk space does firefox use",
@@ -553,7 +612,9 @@ mod tests {
             })
         );
         kit.sys.fail("omarchy-weather-status", "");
-        assert_eq!(text(&kit, "ask.weather"), "wttr.in gave no weather. Is this computer online?");
+        assert_eq!(text(&kit, "ask.weather"), "Omarchy got no weather. Is this computer online?");
+        kit.sys.missing("omarchy-weather-status");
+        assert_eq!(text(&kit, "ask.weather"), "error: Makase could not ask Omarchy for the weather.");
     }
 
     #[test]
@@ -612,6 +673,29 @@ mod tests {
         assert_eq!(text(&kit, "ask.address"), "This computer is 10.0.2.15 on its network.");
     }
 
+    /// The route goes through the VPN, and only the card's address is of use at home.
+    #[test]
+    fn a_vpn_does_not_hide_the_address_at_home() {
+        let kit = Kit::new();
+        kit.sys.reply("ip -4 -j route get 1.1.1.1", r#"[{"dst":"1.1.1.1","dev":"wg0","prefsrc":"10.2.0.2"}]"#);
+        let lo = r#"{"ifname":"lo","link_type":"loopback","operstate":"UNKNOWN","addr_info":[{"family":"inet","local":"127.0.0.1","scope":"host"}]}"#;
+        let docker =
+            r#"{"ifname":"docker0","link_type":"ether","operstate":"UP","linkinfo":{"info_kind":"bridge"},"addr_info":[{"family":"inet","local":"172.17.0.1","scope":"global"}]}"#;
+        let card = r#"{"ifname":"wlan0","link_type":"ether","operstate":"UP","addr_info":[{"family":"inet6","local":"2001:db8::7","scope":"global"},{"family":"inet","local":"192.168.1.23","scope":"global"}]}"#;
+        let wg =
+            r#"{"ifname":"wg0","link_type":"none","operstate":"UNKNOWN","linkinfo":{"info_kind":"wireguard"},"addr_info":[{"family":"inet","local":"10.2.0.2","scope":"global"}]}"#;
+        kit.sys.reply("ip -d -j address", &format!("[{lo},{docker},{card},{wg}]"));
+        assert_eq!(
+            text(&kit, "ask.address"),
+            "This computer is 192.168.1.23 on its network. A VPN is on, and there it is 10.2.0.2."
+        );
+        kit.sys.reply("ip -d -j address", &format!("[{lo},{docker},{wg}]"));
+        assert_eq!(text(&kit, "ask.address"), "This computer is 10.2.0.2 on the connection wg0.");
+        // A bridge that the computer is on the network with is no VPN.
+        kit.sys.reply("ip -4 -j route get 1.1.1.1", r#"[{"dst":"1.1.1.1","dev":"docker0","prefsrc":"172.17.0.1"}]"#);
+        assert_eq!(text(&kit, "ask.address"), "This computer is 172.17.0.1 on its network.");
+    }
+
     #[test]
     fn the_network_is_named() {
         let kit = Kit::new();
@@ -627,6 +711,9 @@ mod tests {
     fn a_password_is_shown_as_it_is() {
         let kit = Kit::new();
         let ask = "omarchy-network-password wlan0";
+        kit.sys.fail(NMCLI, "Error: NetworkManager is not running.\n");
+        assert_eq!(text(&kit, "ask.wifi_password"), "error: Makase could not read the Wi-Fi password.");
+        kit.sys.reply(NMCLI, " :40:wlan0:Cafe\n");
         assert_eq!(text(&kit, "ask.wifi_password"), "You are on no Wi-Fi network.");
         kit.sys.reply(NMCLI, "*:70:wlan0:Home\n").reply(ask, &format!("{PASSWORD}\n"));
         let wanted = Told {
