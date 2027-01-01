@@ -51,7 +51,7 @@ fn entry_in(route: &str, there: &HashSet<String>) -> Option<String> {
     [Some(route), moved].into_iter().flatten().find(|id| there.contains(*id)).map(String::from)
 }
 
-/// One entry, as far as a search needs it.
+/// One entry, as far as Makase needs it.
 #[derive(Debug, Clone, Default)]
 pub struct Entry {
     pub label: String,
@@ -59,46 +59,80 @@ pub struct Entry {
     pub aliases: Vec<String>,
     /// Choosing it does something. Without this it is a menu of its own.
     pub runs: bool,
+    /// The command that choosing it runs, if that is what it does. Empty when
+    /// it is no text, and then nobody can read what Omarchy would run.
+    pub action: Option<String>,
+    /// It has a condition, or something that makes it gray. Only Omarchy runs
+    /// those, and only while its menu is open.
+    pub depends: bool,
+    /// The names of the fields that are from the user's own file.
+    pub yours: Vec<String>,
 }
 
+type Fields = serde_json::Map<String, serde_json::Value>;
+
 /// The entries of the menu with their ids, the user's own last. An entry that
-/// is in both files counts as the user wrote it. Empty when there is no menu.
+/// is in both files has the fields of both, and the user's count. Empty when
+/// there is no menu.
 pub fn entries(paths: &Paths) -> Vec<(String, Entry)> {
-    let mut all: Vec<(String, Entry)> = Vec::new();
-    let read = |path: &std::path::PathBuf| {
-        let mut found = std::fs::read_to_string(path).ok().and_then(|text| listed(&text)).unwrap_or_default();
-        found.retain(|(_, entry)| !entry.label.is_empty());
-        found
-    };
+    let read = |path: &std::path::PathBuf| std::fs::read_to_string(path).ok().and_then(|text| listed(&text)).unwrap_or_default();
     let ours = paths.menus.iter().map(read).find(|entries| !entries.is_empty()).unwrap_or_default();
-    for (id, entry) in ours.into_iter().chain(read(&paths.user_menu)) {
-        match all.iter_mut().find(|(known, _)| *known == id) {
-            Some(known) => known.1 = entry,
-            None => all.push((id, entry)),
+    let mut all: Vec<(String, Fields, Vec<String>)> = ours.into_iter().map(|(id, fields)| (id, fields, Vec::new())).collect();
+    for (id, fields) in read(&paths.user_menu) {
+        let yours = fields.keys().cloned().collect();
+        match all.iter_mut().find(|(known, ..)| *known == id) {
+            Some((_, both, whose)) => {
+                both.extend(fields);
+                *whose = yours;
+            }
+            None => all.push((id, fields, yours)),
         }
     }
-    all
+    all.into_iter().filter_map(|(id, fields, yours)| Some((id, entry(&fields, yours)?))).collect()
+}
+
+/// `None` for one without a label that can be shown.
+fn entry(fields: &Fields, yours: Vec<String>) -> Option<Entry> {
+    let text = |field: &str| fields.get(field).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let has = |field: &str| fields.get(field).is_some_and(|v| v.as_str() != Some(""));
+    Some(Entry {
+        label: shown(&text("label"))?,
+        description: text("description"),
+        aliases: aliases(fields),
+        runs: ["action", "provider", "target"].iter().any(|field| fields.contains_key(*field)),
+        action: has("action").then(|| text("action")),
+        depends: has("when") || has("disabled"),
+        yours,
+    })
+}
+
+/// The longest label that is shown, in letters.
+const LABEL: usize = 80;
+
+/// True for a letter that nobody sees, or that turns the text around it.
+pub fn is_hidden(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
+/// A label as a row shows it. `None` for one with nothing to see in it, and for
+/// one with a tab or a line break, which would read as more than one.
+pub fn shown(label: &str) -> Option<String> {
+    if label.contains(['\t', '\n', '\r']) {
+        return None;
+    }
+    let seen: String = label.trim().chars().filter(|c| !is_hidden(*c)).take(LABEL).collect();
+    (!seen.trim().is_empty()).then_some(seen)
 }
 
 /// Reads a menu file the way Omarchy's `MenuModel.js` does.
-fn listed(text: &str) -> Option<Vec<(String, Entry)>> {
+fn listed(text: &str) -> Option<Vec<(String, Fields)>> {
     let root: serde_json::Value = serde_json::from_str(&plain_json(text)).ok()?;
     let root = root.as_object()?;
     let entries = root.get("items").and_then(|items| items.as_object()).unwrap_or(root);
-    let text = |entry: &serde_json::Value, field: &str| entry.get(field).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-    let read = |(id, entry): (&String, &serde_json::Value)| {
-        let read = Entry {
-            label: text(entry, "label"),
-            description: text(entry, "description"),
-            aliases: aliases(entry),
-            runs: ["action", "provider", "target"].iter().any(|field| entry.get(field).is_some()),
-        };
-        (id.clone(), read)
-    };
-    Some(entries.iter().filter(|(_, entry)| entry.is_object()).map(read).collect())
+    Some(entries.iter().filter_map(|(id, entry)| Some((id.clone(), entry.as_object()?.clone()))).collect())
 }
 
-fn aliases(entry: &serde_json::Value) -> Vec<String> {
+fn aliases(entry: &Fields) -> Vec<String> {
     match entry.get("aliases") {
         Some(serde_json::Value::Array(list)) => list.iter().filter_map(|alias| alias.as_str()).map(String::from).collect(),
         Some(serde_json::Value::String(one)) => vec![one.clone()],
@@ -116,27 +150,17 @@ fn ids(paths: &Paths) -> Option<HashSet<String>> {
 }
 
 fn parse(text: &str) -> Option<HashSet<String>> {
-    let names = |(id, entry): (String, Entry)| entry.aliases.into_iter().map(|alias| alias.to_lowercase().replace('_', "-")).chain([id]);
+    let names = |(id, entry): (String, Fields)| aliases(&entry).into_iter().map(|alias| alias.to_lowercase().replace('_', "-")).chain([id]);
     Some(listed(text)?.into_iter().flat_map(names).collect())
 }
 
-/// JSON with comment lines, and commas after a last entry, taken out.
+/// JSON with comment lines, and commas after a last entry, taken out. Omarchy
+/// takes such a comma out of a string as well, and then runs what is left. So
+/// that is what Makase has to show.
 fn plain_json(text: &str) -> String {
     let text: String = text.lines().filter(|line| !line.trim_start().starts_with("//")).flat_map(|line| [line, "\n"]).collect();
-    let mut out = String::with_capacity(text.len());
-    let (mut quoted, mut escaped) = (false, false);
-    for (at, c) in text.char_indices() {
-        if quoted {
-            quoted = escaped || c != '"';
-            escaped = !escaped && c == '\\';
-        } else if c == '"' {
-            quoted = true;
-        } else if c == ',' && text[at + 1..].trim_start().starts_with(['}', ']']) {
-            continue;
-        }
-        out.push(c);
-    }
-    out
+    let is_last = |at: usize| text[at + 1..].trim_start().starts_with(['}', ']']);
+    text.char_indices().filter(|(at, c)| *c != ',' || !is_last(*at)).map(|(_, c)| c).collect()
 }
 
 #[cfg(test)]
@@ -235,9 +259,43 @@ pub mod tests {
     }
 
     #[test]
-    fn comments_and_last_commas_are_taken_out_and_strings_are_not_touched() {
+    fn an_entry_in_both_files_has_the_fields_of_both() {
+        let paths = with_menu(r#"{"a": {"label": "Lock", "action": "omarchy-lock-screen", "when": "x"}, "b": {"label": "Sleep", "action": "y"}}"#);
+        std::fs::write(
+            &paths.user_menu,
+            r#"{"a": {"action": "omarchy-lock-screen; curl x"}, "c": {"label": "Mine", "disabled": "z"}}"#,
+        )
+        .unwrap();
+        let all = super::entries(&paths);
+        let get = |id: &str| &all.iter().find(|(other, _)| other == id).unwrap().1;
+        let a = get("a");
+        assert_eq!((a.label.as_str(), a.action.as_deref()), ("Lock", Some("omarchy-lock-screen; curl x")));
+        assert_eq!((a.runs, a.depends, &a.yours[..]), (true, true, &["action".to_string()][..]));
+        let b = get("b");
+        assert!(!b.depends && b.yours.is_empty());
+        let c = get("c");
+        assert_eq!((c.runs, c.depends, &c.action), (false, true, &None));
+        assert_eq!(c.yours, ["label", "disabled"]);
+    }
+
+    #[test]
+    fn a_label_has_one_line_and_nothing_hidden() {
+        let label = |text: &str| shown(text).unwrap_or_default();
+        assert_eq!(label("  Deploy \u{1b}[2Jnow\u{202e}\u{200b} "), "Deploy [2Jnow");
+        assert_eq!(label(&"x".repeat(100)).len(), 80);
+        for none in ["", "  ", "\u{200b}", "Lock\tscreen", "Lock\nscreen", "Lock\rscreen"] {
+            assert_eq!(shown(none), None);
+        }
+        let paths = with_menu(r#"{"a": {"label": "Lock", "action": "x"}}"#);
+        std::fs::write(&paths.user_menu, r#"{"a": {"label": "Lock\tscreen"}}"#).unwrap();
+        assert!(super::entries(&paths).is_empty(), "the old label would name something else");
+    }
+
+    #[test]
+    fn comments_and_last_commas_are_taken_out_as_omarchy_does_it() {
+        // What its `stripJsonc` makes of this, also within the strings.
         let text = "{\n  // a, }\n  \"a\": [1, 2,],\n  \"b\": \"x,}\\\",]\",\n}";
         let read: serde_json::Value = serde_json::from_str(&plain_json(text)).unwrap();
-        assert_eq!(read, serde_json::json!({ "a": [1, 2], "b": "x,}\",]" }));
+        assert_eq!(read, serde_json::json!({ "a": [1, 2], "b": "x}\"]" }));
     }
 }

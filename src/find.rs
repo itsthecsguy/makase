@@ -9,8 +9,9 @@
 //! manual. An entry that does something as soon as it is chosen is shown in
 //! the menu around it, so opening a row never changes anything.
 
-use crate::action::Action;
+use crate::action::{Action, OwnPlace};
 use crate::cards::{Reading, Value};
+use crate::desk;
 use crate::menu::{self, Entry};
 use crate::system::Paths;
 use serde::Serialize;
@@ -179,8 +180,15 @@ impl Row {
     }
 }
 
-struct Doc {
-    row: Row,
+/// Something the search knows, and the row for it.
+pub struct Doc {
+    pub row: Row,
+    /// The key or the menu entry it is, by the id it has in `desk`.
+    pub own: Option<(OwnPlace, String)>,
+    /// It is a menu the user made or changed.
+    pub is_yours: bool,
+    /// Its own name in small letters, without the menus around it.
+    name: String,
     title: HashSet<String>,
     counts: HashMap<String, f64>,
     length: f64,
@@ -250,11 +258,20 @@ impl Doc {
         }
         Doc {
             row,
+            own: None,
+            is_yours: false,
+            name: split(title).join(" "),
             title: split(title).iter().chain(&split(around)).map(|word| stem(word)).collect(),
             length: counts.values().sum(),
             counts,
             weight,
         }
+    }
+}
+
+impl Doc {
+    pub fn is_called(&self, text: &str) -> bool {
+        !self.name.is_empty() && self.name == split(text).join(" ")
     }
 }
 
@@ -268,7 +285,8 @@ pub fn key_lines(listing: &str) -> impl Iterator<Item = (&str, &str)> {
 }
 
 impl Index {
-    /// `keys` is what `omarchy menu keybindings --print` said, if it did.
+    /// `keys` is what `omarchy menu keybindings` said, with `--print` or with
+    /// `--records`.
     pub fn new(paths: &Paths, keys: Option<&str>) -> Index {
         let mut docs = Vec::new();
         let menu = menu::entries(paths);
@@ -276,28 +294,26 @@ impl Index {
             let Some((opens, path)) = around(id, &menu) else { continue };
             let title = path.join(" > ");
             let (last, above) = path.split_last().map_or(("", String::new()), |(last, above)| (last.as_str(), above.join(" ")));
-            docs.push(Doc::new(
-                Row {
-                    open: Some(format!("menu:{opens}")),
-                    ..Row::new(Place::Menu, title)
-                },
-                last,
-                &above,
-                &format!("{} {}", entry.description, entry.aliases.join(" ")),
-                MENU_WEIGHT,
-            ));
+            let row = Row {
+                open: Some(format!("menu:{opens}")),
+                ..Row::new(Place::Menu, title)
+            };
+            let body = format!("{} {}", entry.description, entry.aliases.join(" "));
+            docs.push(Doc {
+                own: Some((OwnPlace::Menu, id.clone())),
+                is_yours: !entry.yours.is_empty(),
+                ..Doc::new(row, last, &above, &body, MENU_WEIGHT)
+            });
         }
-        for (chord, does) in keys.map(key_lines).into_iter().flatten() {
-            docs.push(Doc::new(
-                Row {
-                    keys: Some(chord.to_string()),
-                    ..Row::new(Place::Key, does.to_string())
-                },
-                does,
-                "",
-                "",
-                KEY_WEIGHT,
-            ));
+        for key in keys.map(desk::key_records).into_iter().flatten() {
+            let row = Row {
+                keys: Some(key.chord.to_string()),
+                ..Row::new(Place::Key, key.label.clone())
+            };
+            docs.push(Doc {
+                own: Some((OwnPlace::Key, key.chord.to_string())),
+                ..Doc::new(row, &key.label, "", "", KEY_WEIGHT)
+            });
         }
         for (page, chapter, heading, words) in manual() {
             docs.push(Doc::new(
@@ -330,17 +346,8 @@ impl Index {
     /// Up to `ROWS` places for `text`, the best first. Empty when nothing
     /// there is close enough to be worth a look.
     pub fn search(&self, text: &str) -> Vec<Row> {
-        let said = split(text);
-        let there = |place: &&str| {
-            self.docs.iter().map(|doc| &doc.row).find(|row| match place.strip_prefix("key:") {
-                Some(does) => row.place == Place::Key && row.title == does,
-                None => row.open.as_deref() == Some(*place),
-            })
-        };
-        let known = FIRST.iter().filter(|(words, _)| words.split(' ').any(|word| said.iter().any(|said| said == word)));
-        let first = known.flat_map(|(_, places)| places.iter().filter_map(there)).take(2);
         let mut rows: Vec<Row> = Vec::new();
-        for row in first.chain(self.scored(text).into_iter().map(|(_, row)| row)) {
+        for row in self.first(text).map(|doc| &doc.row).chain(self.scored(text).into_iter().map(|(_, row)| row)) {
             if !rows.contains(row) {
                 rows.push(row.clone());
             }
@@ -349,7 +356,38 @@ impl Index {
         rows
     }
 
+    /// Everything that is close enough to `text`, the best first. Nothing is
+    /// left out because it is like another, and one can be there twice. A key or
+    /// a menu entry that is called just that comes first, also when its name
+    /// says as little as `About`.
+    pub fn near(&self, text: &str) -> Vec<&Doc> {
+        let called = self.docs.iter().filter(|doc| doc.own.is_some() && doc.is_called(text));
+        called.chain(self.first(text)).chain(self.ranked(text).into_iter().map(|(_, doc)| doc)).collect()
+    }
+
+    /// Up to two places that go first, from `FIRST`.
+    fn first(&self, text: &str) -> impl Iterator<Item = &Doc> {
+        let said = split(text);
+        let there = |place: &&str| {
+            self.docs.iter().find(|Doc { row, .. }| match place.strip_prefix("key:") {
+                Some(does) => row.place == Place::Key && row.title == does,
+                None => row.open.as_deref() == Some(*place),
+            })
+        };
+        let known = FIRST.iter().filter(move |(words, _)| words.split(' ').any(|word| said.iter().any(|said| said == word)));
+        known.flat_map(move |(_, places)| places.iter().filter_map(there)).take(2)
+    }
+
     pub fn scored(&self, text: &str) -> Vec<(f64, &Row)> {
+        let mut found: Vec<(f64, &Row)> = self.ranked(text).into_iter().map(|(score, doc)| (score, &doc.row)).collect();
+        // One row for a menu, and one for keys that differ in a direction.
+        let mut shown: HashSet<String> = HashSet::new();
+        found.retain(|(_, row)| shown.insert(row.open.clone().unwrap_or_else(|| told(&row.title).join(" "))));
+        found.truncate(ROWS);
+        found
+    }
+
+    fn ranked(&self, text: &str) -> Vec<(f64, &Doc)> {
         let said = told(text);
         if said.is_empty() {
             return Vec::new();
@@ -365,7 +403,7 @@ impl Index {
             })
             .collect();
         let total: f64 = said.iter().map(|word| self.worth(word)).sum();
-        let mut found: Vec<(f64, &Row)> = Vec::new();
+        let mut found: Vec<(f64, &Doc)> = Vec::new();
         for doc in &self.docs {
             let (mut score, mut covered, mut titled) = (0.0, 0.0, 0.0);
             for (word, ways) in said.iter().zip(&wanted) {
@@ -386,16 +424,12 @@ impl Index {
             // Most of what was said has to be there, and the title has to
             // name some of it.
             if covered / total >= 0.5 && titled >= 2.0 {
-                found.push((score * doc.weight * (0.4 + 0.6 * covered / total), &doc.row));
+                found.push((score * doc.weight * (0.4 + 0.6 * covered / total), doc));
             }
         }
         found.sort_by(|a, b| b.0.total_cmp(&a.0));
         let best = found.first().map_or(0.0, |(score, _)| *score);
         found.retain(|(score, _)| *score >= LEAST && *score >= best * 0.45);
-        // One row for a menu, and one for keys that differ in a direction.
-        let mut shown: HashSet<String> = HashSet::new();
-        found.retain(|(_, row)| shown.insert(row.open.clone().unwrap_or_else(|| told(&row.title).join(" "))));
-        found.truncate(ROWS);
         found
     }
 }
@@ -412,12 +446,12 @@ fn manual() -> impl Iterator<Item = (&'static str, &'static str, &'static str, &
 
 /// The menu to open for an entry, and the labels on the way to the entry. An
 /// entry that runs something is opened as the menu it is in.
-fn around(id: &str, menu: &[(String, Entry)]) -> Option<(String, Vec<String>)> {
+pub fn around(id: &str, menu: &[(String, Entry)]) -> Option<(String, Vec<String>)> {
     let get = |id: &str| menu.iter().find(|(other, _)| other == id).map(|(_, entry)| entry);
     let entry = get(id)?;
     let parts: Vec<&str> = id.split('.').collect();
     let labels = (1..=parts.len())
-        .map(|n| get(&parts[..n].join(".")).map_or_else(|| parts[n - 1].to_string(), |entry| entry.label.clone()))
+        .map(|n| get(&parts[..n].join(".")).map_or_else(|| menu::shown(parts[n - 1]).unwrap_or_default(), |entry| entry.label.clone()))
         .collect();
     let opens = if entry.runs { parts[..parts.len() - 1].join(".") } else { id.to_string() };
     if opens.is_empty() {

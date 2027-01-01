@@ -1,0 +1,1272 @@
+# Everyday ways to ask for a card. Two columns with tabs: card, request.
+# They feed the word table in src/alike.rs, which only offers a card and never
+# decides. So a line may be vague, and none of them gives a reading. A line for
+# a card that is not there is passed over.
+sound.mute	silence the speakers
+sound.mute	quiet, someone is calling
+sound.mute	kill the audio
+sound.mute	no more noise
+sound.mute	make the laptop silent
+sound.mute	hush
+sound.mute	i want it silent
+sound.mute	stop the sound for a second
+sound.mute	a call is coming in, no sound
+sound.unmute	give me sound again
+sound.unmute	the speakers are silent
+sound.unmute	bring the audio back
+sound.unmute	why is there no sound
+sound.unmute	i want to hear it again
+sound.unmute	sound back on
+sound.unmute	the call is over, sound again
+sound.unmute	let me hear the video
+sound.up	make it louder
+sound.up	i can barely hear this
+sound.up	raise the audio level
+sound.up	more volume
+sound.up	crank it up
+sound.up	the video is too quiet
+sound.up	speak up
+sound.up	turn it up a notch
+sound.up	louder
+sound.down	make it quieter
+sound.down	lower the audio
+sound.down	less volume
+sound.down	it's too loud
+sound.down	softer sound please
+sound.down	turn it down a notch
+sound.down	my ears hurt
+sound.down	the music is too loud
+sound.down	quieter
+sound.set	volume at forty
+sound.set	put the sound at half
+sound.set	i want the volume at 30 percent
+sound.set	set the audio to 20
+sound.set	sound level 50
+sound.set	make the volume exactly 65
+sound.set	volume to the maximum
+sound.set	speakers at 10 percent
+sound.next	switch the speakers
+sound.next	use my headphones instead
+sound.next	sound should come out of the tv
+sound.next	change where the sound plays
+sound.next	other audio device
+sound.next	play sound on the headset
+sound.next	move the audio to the next device
+sound.next	wrong speakers
+mic.mute	turn my mic off
+mic.mute	don't let them hear me
+mic.mute	cut my microphone
+mic.mute	i need to cough
+mic.mute	silence my mic
+mic.mute	go quiet in the meeting
+mic.mute	stop listening to me
+mic.mute	microphone off
+mic.unmute	turn my mic on
+mic.unmute	let them hear me
+mic.unmute	i want to say something in the meeting
+mic.unmute	open my microphone
+mic.unmute	my mic is muted
+mic.unmute	microphone back on
+mic.unmute	let me speak
+mic.unmute	they can't hear me
+theme.dark	make everything dark
+theme.dark	night colors for the desktop
+theme.dark	white windows hurt my eyes
+theme.dark	dark colors please
+theme.dark	i prefer black windows
+theme.dark	a darker look
+theme.dark	switch to dark
+theme.dark	dark looks better
+theme.light	make everything light
+theme.light	bright colors for the desktop
+theme.light	it's sunny, i need a white look
+theme.light	light colors please
+theme.light	i prefer white windows
+theme.light	a brighter look
+theme.light	switch to light
+theme.light	day colors
+theme.any	surprise me with a theme
+theme.any	pick any theme
+theme.any	new colors, you choose
+theme.any	change up the look
+theme.any	try some other theme
+theme.any	a random color scheme
+theme.any	make my desktop look fresh
+theme.any	shuffle the theme
+theme.set	use the nord colors
+theme.set	i want the gruvbox look
+theme.set	put tokyo night on
+theme.set	change the colors to rose pine
+theme.set	catppuccin please
+theme.set	give me the everforest style
+theme.set	the matte black one
+theme.set	switch the look to kanagawa
+wall.next	another wallpaper
+wall.next	change the picture behind my windows
+wall.next	different background
+wall.next	new desktop picture
+wall.next	cycle the wallpaper
+wall.next	show me the following background
+wall.next	i want to see some other wallpaper
+wall.next	swap the background image
+text.bigger	letters are too small
+text.bigger	i need my glasses for this
+text.bigger	enlarge the writing
+text.bigger	bump up the font size
+text.bigger	larger letters
+text.bigger	words are hard to read
+text.bigger	increase the text
+text.bigger	make everything easier to read
+text.smaller	letters are too big
+text.smaller	fit more words on the screen
+text.smaller	shrink the writing
+text.smaller	reduce the font size
+text.smaller	tinier letters
+text.smaller	the text takes too much space
+text.smaller	decrease the text
+text.smaller	smaller words
+font.set	use fira code for text
+font.set	change the typeface to jetbrains mono
+font.set	i like cascadia better
+font.set	letters in hack
+font.set	write everything in iosevka
+font.set	another font, meslo
+font.set	the terminal should use victor mono
+font.set	switch typeface to caskaydia
+bar.hide	remove the menu bar
+bar.hide	i want no bar
+bar.hide	get rid of the top panel
+bar.hide	make the status bar disappear
+bar.hide	no bar on the screen
+bar.hide	the panel is in the way
+bar.hide	hide the clock bar
+bar.hide	drop the taskbar
+bar.show	bring back the menu bar
+bar.show	the top panel is gone
+bar.show	i miss the status bar
+bar.show	make the panel visible
+bar.show	where is my bar
+bar.show	i want the clock back
+bar.show	display the taskbar
+bar.show	put the top bar back
+bar.place	put the panel on the left
+bar.place	bar at the bottom like windows
+bar.place	i want the status bar below
+bar.place	top bar to the right side
+bar.place	the menu bar belongs at the top
+bar.place	taskbar at the bottom
+bar.place	panel on the other edge, right
+bar.place	stick the bar to the left edge
+dock.place	dock on the left like ubuntu
+dock.place	put the app strip on the right
+dock.place	i want the dock below
+dock.place	dock to the side, left
+dock.place	move my app icons to the top
+dock.place	launcher strip at the bottom
+dock.place	the dock belongs on the right edge
+dock.place	stick the dock to the left
+dock.hide	make the dock disappear until i point at it
+dock.hide	auto hide the dock
+dock.hide	the dock covers my window
+dock.hide	only show the dock when i go there
+dock.hide	tuck the dock away
+dock.hide	get the dock out of the way
+dock.hide	the dock should slide away
+dock.hide	no dock on screen all the time
+dock.show	the dock should stay
+dock.show	always show the dock
+dock.show	stop hiding the dock
+dock.show	pin the dock to the screen
+dock.show	i want to see the dock all the time
+dock.show	dock keeps vanishing
+dock.show	leave the dock visible
+dock.show	bring the dock back for good
+gaps.off	remove the space between windows
+gaps.off	windows should touch each other
+gaps.off	no gaps
+gaps.off	get rid of the borders of empty space
+gaps.off	use all the space for windows
+gaps.off	tight windows
+gaps.off	windows edge to edge
+gaps.off	wasted space between windows
+gaps.on	give windows some space
+gaps.on	i want a margin around windows
+gaps.on	windows are too close together
+gaps.on	bring the gaps back
+gaps.on	space between windows please
+gaps.on	windows should not touch
+gaps.on	airy layout
+gaps.on	some breathing room between windows
+corners.round	rounded windows
+corners.round	i like round edges
+corners.round	make the window corners soft
+corners.round	curved corners
+corners.round	windows with round corners like a mac
+corners.round	less pointy windows
+corners.round	smooth corners
+corners.round	round off the windows
+corners.sharp	no rounded windows
+corners.sharp	straight edges on windows
+corners.sharp	make the window corners pointy
+corners.sharp	hard corners
+corners.sharp	windows should be plain rectangles
+corners.sharp	remove the rounding
+corners.sharp	corners without a curve
+corners.sharp	boxy windows
+motion.off	no more animations
+motion.off	things move too much
+motion.off	windows should pop up at once
+motion.off	motion makes me sick
+motion.off	stop the window effects
+motion.off	make it snappy without effects
+motion.off	disable the fancy movement
+motion.off	less movement on screen
+motion.on	i want animations
+motion.on	smooth movement for windows
+motion.on	windows should glide again
+motion.on	bring back the effects
+motion.on	the desktop feels stiff
+motion.on	make windows slide in
+motion.on	fancy effects please
+motion.on	enable movement
+glass.on	transparent windows
+glass.on	i like see-through windows
+glass.on	make all windows a bit glassy
+glass.on	let the background shine through
+glass.on	translucent windows everywhere
+glass.on	glass look
+glass.on	windows like frosted glass
+glass.on	less solid windows
+glass.off	no transparency
+glass.off	windows should be solid
+glass.off	i can't read with the background shining through
+glass.off	opaque windows
+glass.off	remove the glass effect
+glass.off	stop making windows see-through
+glass.off	no more translucent windows
+glass.off	solid background in all windows
+night.on	blue light is killing my eyes
+night.on	warmer colors for the evening
+night.on	my eyes are tired
+night.on	make the screen yellowish
+night.on	reduce blue light
+night.on	it's late, be gentle on my eyes
+night.on	warm screen
+night.on	i can't sleep after looking at this screen
+night.off	the screen is too yellow
+night.off	normal colors again
+night.off	why is everything orange
+night.off	no warm tint
+night.off	stop the blue light filter
+night.off	i need true colors for photos
+night.off	cold colors back
+night.off	remove the yellow tint
+light.up	screen is too dim
+light.up	more light
+light.up	i can hardly see the display in the sun
+light.up	raise the brightness
+light.up	make the display lighter
+light.up	brighten it
+light.up	a brighter screen
+light.up	i'm sitting outside, can't see anything
+light.down	screen is too bright
+light.down	less light
+light.down	dim the display
+light.down	lower the brightness
+light.down	it hurts my eyes, it's so bright
+light.down	make the display dimmer
+light.down	darken the screen a bit
+light.down	not so bright
+light.set	brightness at half
+light.set	put the display at 40 percent
+light.set	screen light to 80
+light.set	i want the brightness at 25
+light.set	dim the screen to ten percent
+light.set	full brightness
+light.set	display brightness exactly 60
+light.set	set the backlight to 30
+keylight.up	i can't see the keys in the dark
+keylight.up	brighter keyboard
+keylight.up	more light on the keys
+keylight.up	keyboard backlight higher
+keylight.up	turn the key lights on
+keylight.up	make the keys glow
+keylight.up	raise the keyboard light
+keylight.up	it's dark and i can't find the letters
+keylight.down	dimmer keyboard
+keylight.down	less light on the keys
+keylight.down	lower the keyboard backlight
+keylight.down	the keys are too bright
+keylight.down	keyboard light a bit lower
+keylight.down	soften the key lights
+keylight.down	tone down the keyboard
+keylight.down	reduce the glow of the keys
+keylight.off	no light on the keys
+keylight.off	keyboard backlight off
+keylight.off	turn the key lights off
+keylight.off	make the keyboard dark
+keylight.off	stop the keys from glowing
+keylight.off	i don't need the keyboard lit
+keylight.off	switch the key glow off
+keylight.off	unlit keyboard
+awake.on	keep the screen on
+awake.on	i'm giving a presentation, don't turn off
+awake.on	stay awake
+awake.on	never dim during the film
+awake.on	don't lock while i read
+awake.on	no sleeping now
+awake.on	the display keeps turning off
+awake.on	leave the screen on all the time
+awake.off	the screen can turn off again
+awake.off	let it sleep when i'm away
+awake.off	lock itself after a while again
+awake.off	presentation is over, normal sleep
+awake.off	no need to stay awake
+awake.off	allow the computer to doze
+awake.off	save power when idle
+awake.off	go back to sleeping by itself
+saver.start	run the screen saver
+saver.start	show something pretty while i'm away
+saver.start	i want the moving pictures
+saver.start	screensaver now
+saver.start	start the animation for an idle screen
+saver.start	play the screensaver
+saver.start	cover my screen with the saver
+saver.start	let the saver run
+lock	i'm stepping away
+lock	keep others out of my computer
+lock	ask for my password
+lock	secure the computer
+lock	going for coffee
+lock	nobody should touch this while i'm gone
+lock	protect the screen
+lock	lock everything
+lock	back in five minutes, lock it
+sleep	suspend
+sleep	close down for a while but keep my windows
+sleep	go to standby
+sleep	take a nap
+sleep	i'll continue tomorrow, keep everything open
+sleep	put it on standby
+sleep	rest mode
+sleep	sleep now
+restart	start the computer again
+restart	turn it off and on again
+restart	i need a fresh boot
+restart	boot again
+restart	cycle the power
+restart	the update wants a new start
+restart	restart everything
+restart	reset the machine
+shutdown	turn the computer off
+shutdown	switch off the laptop
+shutdown	power off
+shutdown	i'm finished, off with it
+shutdown	going to bed, computer off
+shutdown	end the day
+shutdown	halt the system
+shutdown	stop the machine
+logout	end my session
+logout	let someone else log in
+logout	leave my account
+logout	switch user
+logout	get me to the login screen
+logout	log off
+logout	close my session
+logout	sign off
+bt.on	i want to pair my earbuds
+bt.on	turn the bluetooth radio on
+bt.on	use a wireless mouse
+bt.on	my headset needs bluetooth
+bt.on	enable wireless accessories
+bt.on	start bluetooth
+bt.on	let my phone connect to the laptop
+bt.on	activate bluetooth
+bt.off	no more bluetooth
+bt.off	disconnect wireless accessories
+bt.off	turn the bluetooth radio off
+bt.off	bluetooth eats my battery
+bt.off	stop my earbuds from connecting
+bt.off	deactivate bluetooth
+bt.off	i don't need bluetooth
+bt.off	disable bluetooth
+touchpad.on	the touchpad does nothing
+touchpad.on	enable the trackpad
+touchpad.on	my mouse died, i need the pad
+touchpad.on	let me use the touchpad again
+touchpad.on	activate the trackpad
+touchpad.on	bring back the mouse pad
+touchpad.on	touchpad back on
+touchpad.on	fingers on the pad do nothing
+touchpad.off	i use a mouse, no touchpad
+touchpad.off	my hand touches the pad while typing
+touchpad.off	disable the trackpad
+touchpad.off	the cursor jumps when i type
+touchpad.off	ignore the touchpad
+touchpad.off	stop the trackpad
+touchpad.off	no pad please
+touchpad.off	switch off the mouse pad
+power.save	i'm far from a plug
+power.save	use less battery
+power.save	eco mode
+power.save	low power
+power.save	be economical
+power.save	stretch the battery
+power.save	the charger is at home
+power.save	battery saver
+power.balanced	the default power setting
+power.balanced	a middle way between speed and battery
+power.balanced	balanced mode
+power.balanced	usual power mode
+power.balanced	neither slow nor loud
+power.balanced	standard power
+power.balanced	regular speed
+power.balanced	normal power profile
+power.fast	maximum performance
+power.fast	make the computer faster
+power.fast	i'm rendering a video
+power.fast	full throttle
+power.fast	high performance
+power.fast	don't hold the processor back
+power.fast	top speed
+power.fast	performance mode
+shot.area	screenshot of just this part
+shot.area	cut out a bit of the screen
+shot.area	snip
+shot.area	let me drag a box and save it
+shot.area	capture a region
+shot.area	i want to send someone a part of my screen
+shot.area	crop a screenshot
+shot.area	take a screenshot
+shot.screen	screenshot of everything
+shot.screen	picture of my whole screen
+shot.screen	capture the full display
+shot.screen	save what's on my monitor
+shot.screen	print screen
+shot.screen	take a full screenshot
+shot.screen	photo of the screen
+shot.screen	grab the complete screen
+shot.window	screenshot of one window
+shot.window	capture only this app
+shot.window	picture of the browser window
+shot.window	save an image of the window
+shot.window	snap the open window
+shot.window	just the window, no background
+shot.window	window screenshot
+shot.window	grab this app as an image
+record.start	make a video of my screen
+record.start	i want to show how this works in a clip
+record.start	start a screen recording
+record.start	capture video
+record.start	record what i'm doing
+record.start	screencast
+record.start	tape the screen
+record.start	make a tutorial video
+record.stop	stop filming
+record.stop	end the video
+record.stop	i'm done recording
+record.stop	stop the screencast
+record.stop	save the clip now
+record.stop	quit recording
+record.stop	recording is finished
+record.stop	that's enough video
+pick.color	what color is this
+pick.color	get the hex code from the screen
+pick.color	eyedropper
+pick.color	copy a color
+pick.color	i need the exact shade of that button
+pick.color	color picker
+pick.color	sample a color
+pick.color	tell me the code of this blue
+read.text	copy the text from a picture
+read.text	i can't select this text
+read.text	ocr
+read.text	read the words in this photo
+read.text	turn the image into text
+read.text	get the text out of a video frame
+read.text	extract text
+read.text	copy what it says in the screenshot
+panel.wifi	show me the networks around here
+panel.wifi	connect to the hotel internet
+panel.wifi	choose a wifi
+panel.wifi	i'm in a cafe and need internet
+panel.wifi	network settings
+panel.wifi	which networks are there
+panel.wifi	enter a wifi password
+panel.wifi	join a network
+panel.bluetooth	pair a new device
+panel.bluetooth	connect my headphones
+panel.bluetooth	which devices are paired
+panel.bluetooth	bluetooth settings
+panel.bluetooth	add my keyboard over bluetooth
+panel.bluetooth	find my earbuds
+panel.bluetooth	show bluetooth devices
+panel.bluetooth	remove a paired phone
+panel.sound	audio settings
+panel.sound	choose which microphone to use
+panel.sound	sound settings
+panel.sound	where can i change the output
+panel.sound	mix the volume of apps
+panel.sound	select an audio device
+panel.sound	show the volume sliders
+panel.sound	change my input device
+panel.power	battery settings
+panel.power	how much battery do i have
+panel.power	power settings
+panel.power	how long will the battery last
+panel.power	battery percentage
+panel.power	show the power panel
+panel.power	is it charging
+panel.power	change the energy mode
+panel.screen	display settings
+panel.screen	change the resolution
+panel.screen	arrange my monitors
+panel.screen	scale the display
+panel.screen	set up the projector
+panel.screen	monitor settings
+panel.screen	screen options
+panel.screen	the picture on the tv is wrong
+panel.calendar	what date is it
+panel.calendar	show a calendar
+panel.calendar	which weekday is the 14th
+panel.calendar	look at next month
+panel.calendar	what week are we in
+panel.calendar	open the month view
+panel.calendar	when is easter
+panel.calendar	date overview
+panel.clipboard	show what i copied earlier
+panel.clipboard	clipboard history
+panel.clipboard	paste something older
+panel.clipboard	i copied a link an hour ago
+panel.clipboard	list of copied things
+panel.clipboard	find the thing i copied
+panel.clipboard	previous copies
+panel.clipboard	open my clipboard
+panel.emoji	insert a smiley face
+panel.emoji	i want a heart symbol
+panel.emoji	emoji picker
+panel.emoji	find a thumbs up
+panel.emoji	type an emoji
+panel.emoji	where are the emojis
+panel.emoji	party face
+panel.emoji	little pictures for my message
+keys.show	list the shortcuts
+keys.show	how do i use this desktop with the keyboard
+keys.show	cheat sheet
+keys.show	which keys do what
+keys.show	help me with the hotkeys
+keys.show	all key combinations
+keys.show	i forgot the shortcut
+keys.show	show the keyboard shortcuts
+reminders.show	which reminders are set
+reminders.show	what do i have to remember
+reminders.show	list my reminders
+reminders.show	is there a reminder running
+reminders.show	show upcoming reminders
+reminders.show	did i set an alarm
+reminders.show	what's pending
+reminders.show	my open reminders
+reminders.clear	delete all reminders
+reminders.clear	cancel the reminder
+reminders.clear	i don't need to be reminded anymore
+reminders.clear	remove every alarm i set
+reminders.clear	no more reminders
+reminders.clear	drop my reminders
+reminders.clear	stop reminding me
+reminders.clear	wipe the reminders
+wifi.restart	wifi keeps dropping
+wifi.restart	reset the wireless
+wifi.restart	the internet hangs, reconnect
+wifi.restart	turn wifi off and on again
+wifi.restart	fix my wifi
+wifi.restart	the connection is flaky
+wifi.restart	restart the network card
+wifi.restart	wireless stopped working
+sound.restart	sound stopped working
+sound.restart	reset the audio
+sound.restart	the speakers crackle
+sound.restart	fix my sound
+sound.restart	no audio after waking up
+sound.restart	restart the audio service
+sound.restart	sound is distorted
+sound.restart	audio is stuck
+bluetooth.restart	my headphones won't connect
+bluetooth.restart	reset bluetooth
+bluetooth.restart	fix bluetooth
+bluetooth.restart	bluetooth is stuck
+bluetooth.restart	restart the bluetooth service
+bluetooth.restart	the mouse lost its connection
+bluetooth.restart	turn bluetooth off and on again
+bluetooth.restart	pairing fails all the time
+media.pause	stop the music
+media.pause	pause
+media.pause	hold on, stop playing
+media.pause	stop the video
+media.pause	freeze the song
+media.pause	quiet, pause that track
+media.pause	someone's at the door, stop the podcast
+media.pause	interrupt the music
+media.play	continue the music
+media.play	play
+media.play	resume the song
+media.play	start the music again
+media.play	go on with the video
+media.play	unpause
+media.play	let the podcast go on
+media.play	carry on playing
+media.next	skip this song
+media.next	next track
+media.next	play something else
+media.next	go to the following song
+media.next	not this one, skip
+media.next	another song
+media.next	jump to the next track
+media.next	i've heard this too often
+media.prev	go back a song
+media.prev	the song before
+media.prev	replay the previous track
+media.prev	what was that song, go back
+media.prev	one track back
+media.prev	last song again
+media.prev	return to the earlier song
+media.prev	previous
+media.ahead	skip the intro, 30 seconds
+media.ahead	jump forward a minute
+media.ahead	fast forward 10 seconds
+media.ahead	go forward in the video
+media.ahead	skip ahead a bit
+media.ahead	forward by 20
+media.ahead	move on 15 seconds
+media.ahead	past the ads, 60 seconds
+media.back	rewind 10 seconds
+media.back	what did he say, go back 15 seconds
+media.back	back up half a minute
+media.back	hear that again, 20 seconds
+media.back	jump back a bit
+media.back	rewind the video
+media.back	go back 5 seconds
+media.back	replay the last 30 seconds
+media.what	what song is this
+media.what	name of this track
+media.what	who is the artist
+media.what	what am i listening to
+media.what	tell me the title of the song
+media.what	which band is playing
+media.what	what's on right now
+media.what	name that tune
+net.wifi_off	disconnect from the internet
+net.wifi_off	cut the wireless
+net.wifi_off	no internet while i work
+net.wifi_off	turn the wifi radio off
+net.wifi_off	stop using wifi
+net.wifi_off	switch off the wireless network
+net.wifi_off	get off the wifi
+net.wifi_off	disable the internet
+net.wifi_on	connect to the internet again
+net.wifi_on	i need internet
+net.wifi_on	turn the wireless back on
+net.wifi_on	wifi is off, start it
+net.wifi_on	enable the wireless network
+net.wifi_on	why am i offline
+net.wifi_on	bring back the internet
+net.wifi_on	activate wifi
+net.vpn_off	stop the vpn
+net.vpn_off	i don't want the tunnel anymore
+net.vpn_off	end the secure connection to work
+net.vpn_off	use my own connection, no vpn
+net.vpn_off	log out of the vpn
+net.vpn_off	disconnect from the office network
+net.vpn_off	the vpn slows me down
+net.vpn_off	drop the vpn
+screen.off	turn the display off
+screen.off	dark screen but keep the music going
+screen.off	switch the monitor off
+screen.off	i'm listening only, screen off
+screen.off	blank the screen
+screen.off	make the screen go black
+screen.off	sleep the display
+screen.off	no picture for now
+charge.limit	stop charging at eighty
+charge.limit	keep the battery healthy
+charge.limit	always plugged in, save the battery
+charge.limit	don't charge all the way
+charge.limit	protect the battery
+charge.limit	limit the charge
+charge.limit	make my battery live longer over the years
+charge.limit	battery care
+charge.full	charge to one hundred percent
+charge.full	i need the whole battery tomorrow
+charge.full	fill the battery completely
+charge.full	long flight ahead, charge fully
+charge.full	no charge limit
+charge.full	why does it stop at 80 percent
+charge.full	top up the battery
+charge.full	complete charge
+dictation	write what i say
+dictation	voice typing
+dictation	i want to speak my text
+dictation	speech to text
+dictation	take a note by voice
+dictation	listen and type
+dictation	start listening and write
+dictation	my hands hurt, let me talk
+window.close	close this
+window.close	i'm done with this app
+window.close	exit this program
+window.close	shut this window
+window.close	quit the current app
+window.close	make this window go away
+window.close	close what i'm looking at
+window.close	end this app
+window.kill	the app hangs
+window.kill	force quit
+window.kill	it doesn't respond anymore
+window.kill	kill this process
+window.kill	the window won't close
+window.kill	terminate the program
+window.kill	stuck app, end it now
+window.kill	this app is not responding
+window.full	make it cover everything
+window.full	full screen
+window.full	hide everything but this window
+window.full	go full screen with this
+window.full	i want to see only this app
+window.full	as large as the screen
+window.full	blow this up to the full screen
+window.full	cinema view
+window.unfull	leave full screen
+window.unfull	back to a normal window size
+window.unfull	i want to see the bar again, no full screen
+window.unfull	exit the full view
+window.unfull	end full screen
+window.unfull	make it a normal window
+window.unfull	stop showing it full screen
+window.unfull	out of cinema view
+window.max	maximize
+window.max	make it as big as possible but keep the bar
+window.max	fill the screen with this window
+window.max	maximise this app
+window.max	stretch it over the workspace
+window.max	widen it to the whole width
+window.max	take all the space there is
+window.max	biggest size for this window
+window.min	minimize
+window.min	hide this window for now
+window.min	send it down to the dock
+window.min	get it out of sight but keep it running
+window.min	tuck this app away
+window.min	make the window vanish for later
+window.min	fold this away
+window.min	drop it to the dock
+window.restore	bring back what i minimized
+window.restore	open the window i put in the dock
+window.restore	show the hidden window
+window.restore	unminimize
+window.restore	the window i hid should come back
+window.restore	get my window out of the dock
+window.restore	restore it
+window.restore	i minimized something by mistake
+window.float	make this window loose
+window.float	i want to move it around by hand
+window.float	take it out of the tiling
+window.float	free this window
+window.float	windows over other windows
+window.float	let it hover
+window.float	don't tile this one
+window.float	pop it out of the layout
+window.tile	snap it into the layout
+window.tile	no floating
+window.tile	line this window up with the others
+window.tile	make it part of the grid
+window.tile	stop it from floating
+window.tile	dock it next to the others
+window.tile	arrange this window with the rest
+window.tile	fix it into place
+window.pin	keep this in front
+window.pin	stay above other windows
+window.pin	i want to see this video while i work
+window.pin	always on top
+window.pin	stick it to the front
+window.pin	don't let other windows cover it
+window.pin	show it on every workspace
+window.pin	float it above everything
+window.unpin	no longer on top
+window.unpin	other windows may cover it
+window.unpin	don't keep it in front
+window.unpin	remove the pin
+window.unpin	stop showing it everywhere
+window.unpin	let it go behind other windows
+window.unpin	release the pinned window
+window.unpin	normal order again
+window.center	move the window to the center
+window.center	it should be in the middle of the screen
+window.center	centre it
+window.center	place it right in front of me
+window.center	align it to the middle
+window.center	it's off to the side, fix that
+window.center	middle of the screen
+window.center	put the window halfway
+window.bigger	enlarge this window
+window.bigger	make it wider
+window.bigger	grow it a bit
+window.bigger	a larger window
+window.bigger	i need more space in this app
+window.bigger	expand this
+window.bigger	widen the window
+window.bigger	this window is too small
+window.smaller	shrink this window
+window.smaller	make it narrower
+window.smaller	reduce its size
+window.smaller	a smaller window
+window.smaller	give the other window more space
+window.smaller	contract this
+window.smaller	the window is too big
+window.smaller	less room for this app
+window.left	swap it with the left one
+window.left	move this to the left side
+window.left	put this window on the left
+window.left	exchange with the window left of it
+window.left	push it left
+window.left	shift this window over to the left
+window.left	left half for this one
+window.left	this belongs on the left
+window.right	swap it with the right one
+window.right	move this to the right side
+window.right	put this window on the right
+window.right	exchange with the window right of it
+window.right	push it right
+window.right	shift this window over to the right
+window.right	right half for this one
+window.right	this belongs on the right
+window.up	swap it with the one above
+window.up	move this window up
+window.up	put it on top of the other, upper half
+window.up	exchange with the window above it
+window.up	push it upwards
+window.up	shift this one higher
+window.up	upper place for this window
+window.up	this belongs above
+window.down	swap it with the one below
+window.down	move this window down
+window.down	put it under the other one
+window.down	exchange with the window beneath it
+window.down	push it downwards
+window.down	shift this one lower
+window.down	lower place for this window
+window.down	this belongs below
+window.to_ws	send this to desktop 3
+window.to_ws	put the window on workspace 4
+window.to_ws	this app belongs on my second desktop
+window.to_ws	throw it over to workspace 5
+window.to_ws	get this off my screen to desktop 2
+window.to_ws	shift this app to workspace 6
+window.to_ws	file this under workspace 9
+window.to_ws	park it on desktop 7
+window.to_screen	put it on the tv
+window.to_screen	show this on the projector
+window.to_screen	throw it on the second display
+window.to_screen	move this app to the big screen
+window.to_screen	this belongs on the external monitor
+window.to_screen	onto the other display
+window.to_screen	swap this window to the next monitor
+window.to_screen	let the audience see this window
+window.glass	make this one transparent
+window.glass	let me look through this window
+window.glass	fade this window
+window.glass	a see-through terminal
+window.glass	this app should be translucent
+window.glass	show what's behind this window
+window.glass	ghost this window
+window.glass	give this window some transparency
+window.solid	make this one opaque
+window.solid	i can't read this window, something shines through
+window.solid	no transparency for this app
+window.solid	this window should be solid
+window.solid	stop fading this window
+window.solid	fill in the window background
+window.solid	this app without the glass
+window.solid	not see-through, this one
+ws.go	show me desktop 2
+ws.go	over to workspace 5
+ws.go	take me to my third desktop
+ws.go	jump to 4
+ws.go	workspace number 7
+ws.go	i want to be on desktop 1
+ws.go	change to workspace 9
+ws.go	open desktop six
+ws.next	one desktop further
+ws.next	the following workspace
+ws.next	move on to the next desktop
+ws.next	go right one workspace
+ws.next	next desktop
+ws.next	switch forward a workspace
+ws.next	flip to the next page
+ws.next	show the workspace after this
+ws.prev	one desktop back
+ws.prev	the workspace before this
+ws.prev	go left one workspace
+ws.prev	previous desktop
+ws.prev	switch back a workspace
+ws.prev	return one desktop
+ws.prev	flip to the page before
+ws.prev	show the workspace on the left
+ws.last	where i was before
+ws.last	go back to the other workspace
+ws.last	jump between two desktops
+ws.last	the one i just left
+ws.last	return to my former desktop
+ws.last	back to where i came from
+ws.last	toggle to the last workspace
+ws.last	take me back
+ws.empty	a fresh desktop
+ws.empty	give me an empty workspace
+ws.empty	somewhere with no windows
+ws.empty	new desktop
+ws.empty	start with a clean slate
+ws.empty	free workspace
+ws.empty	an unused desktop
+ws.empty	blank workspace please
+ws.layout	arrange the windows another way
+ws.layout	change how windows are laid out
+ws.layout	different tiling
+ws.layout	switch to scrolling windows
+ws.layout	i don't like this arrangement
+ws.layout	next layout
+ws.layout	line the windows up differently
+ws.layout	rearrange my windows
+screen.next	look at the other monitor
+screen.next	move over to the second display
+screen.next	focus the other screen
+screen.next	jump to my external monitor
+screen.next	switch monitors
+screen.next	i want to type on the other display
+screen.next	next monitor
+screen.next	over to the big screen
+open.app	start spotify
+open.app	i need the calculator
+open.app	run blender
+open.app	get me gimp
+open.app	fire up steam
+open.app	bring up discord
+open.app	i want to write in obsidian
+open.app	can i have signal open
+open.terminal	give me a shell
+open.terminal	command line
+open.terminal	i want to run a command
+open.terminal	console please
+open.terminal	new terminal window
+open.terminal	bash
+open.terminal	where do i type commands
+open.terminal	a prompt
+open.browser	i want to go on the internet
+open.browser	surf the web
+open.browser	web browser
+open.browser	new browser window
+open.browser	let me look something up online
+open.browser	get me on the web
+open.browser	start browsing
+open.browser	a window for websites
+open.files	where are my files
+open.files	file explorer
+open.files	browse my folders
+open.files	look through my documents
+open.files	file manager
+open.files	find a file on my computer
+open.files	show my stuff
+open.files	finder
+open.editor	write some code
+open.editor	edit a text file
+open.editor	code editor
+open.editor	i need to write something down
+open.editor	start my editor
+open.editor	open something to edit text
+open.editor	programming window
+open.editor	notepad
+open.music	i want to hear some music
+open.music	music player
+open.music	listen to songs
+open.music	put some tunes on
+open.music	open my playlists
+open.music	start the music app
+open.music	something to listen to
+open.music	my songs
+open.private	incognito window
+open.private	browse in secret
+open.private	nobody should see my history
+open.private	private browsing
+open.private	don't save what i visit
+open.private	search for a present secretly
+open.private	a browser without history
+open.private	incognito
+open.site	go to youtube
+open.site	show me github
+open.site	take me to wikipedia
+open.site	i want to watch something on netflix
+open.site	bring up reddit
+open.site	check hacker news
+open.site	let me see my gmail
+open.site	maps please
+open.address	go to example.com
+open.address	visit archlinux.org
+open.address	load news.ycombinator.com
+open.address	take me to omarchy.org
+open.address	show me python.org in the browser
+open.address	i want to see example.net
+open.address	browse to kernel.org
+open.address	open the page docs.rs
+open.search	google how to cook rice
+open.search	look up the weather in paris online
+open.search	find a good pizza place on the web
+open.search	what does ephemeral mean, search it
+open.search	search the internet for cheap flights
+open.search	look online for a new chair
+open.search	web search for linux tips
+open.search	find out who won the game
+open.videos	find videos about guitar
+open.videos	youtube cat videos
+open.videos	watch something about space
+open.videos	look for a tutorial on knitting
+open.videos	show me clips of trains
+open.videos	find the trailer on youtube
+open.videos	videos on how to fix a bike
+open.videos	search youtube for lofi
+open.folder	show my downloads
+open.folder	where are my pictures
+open.folder	go to my documents
+open.folder	look in the music folder
+open.folder	open my home directory
+open.folder	my videos
+open.folder	get me to the screenshots folder
+open.folder	see what's on the desktop
+open.shot	show the screenshot i just took
+open.shot	where is my last screenshot
+open.shot	look at the newest screen capture
+open.shot	the picture i took a minute ago
+open.shot	view that screenshot
+open.shot	open the latest snip
+open.shot	let me see the screenshot
+open.shot	most recent screenshot
+open.download	what did i just download
+open.download	show the newest download
+open.download	where did my download go
+open.download	find the file i downloaded
+open.download	the thing i just got from the web
+open.download	latest download
+open.download	where is the pdf i saved
+open.download	most recent file from the internet
+open.activity	which programs are running
+open.activity	task manager
+open.activity	the computer is slow, what's going on
+open.activity	show cpu and memory use
+open.activity	why is the fan so loud
+open.activity	system monitor
+open.activity	list of processes
+open.activity	what uses so much memory
+focus.app	switch to firefox
+focus.app	go to my terminal
+focus.app	bring spotify to the front
+focus.app	where is the slack window
+focus.app	back to my editor
+focus.app	jump to the browser i have open
+focus.app	show me the chat window
+focus.app	find my open discord
+close.app	quit spotify
+close.app	shut all firefox windows
+close.app	end discord
+close.app	i'm finished with slack
+close.app	close the browser completely
+close.app	exit steam
+close.app	get rid of every terminal
+close.app	stop the zoom app
+screen.size	make the resolution 1920 by 1080
+screen.size	the screen should be full hd
+screen.size	use the 4k mode of my monitor
+screen.size	lower the resolution
+screen.size	everything is blurry, use the native resolution
+screen.size	set the display to 2560x1440
+screen.size	run the projector at 1280 by 720
+screen.size	change how many pixels the screen shows
+screen.rate	make the screen run at 144 hertz
+screen.rate	smoother picture, 120 hz
+screen.rate	my gaming monitor only runs at 60
+screen.rate	raise the refresh rate
+screen.rate	use the fastest rate of this display
+screen.rate	set the monitor to 75 hz
+screen.rate	the screen flickers, go to 60 hertz
+screen.rate	refresh at 165
+screen.turn	the screen is upside down
+screen.turn	turn the display sideways
+screen.turn	portrait mode for the monitor
+screen.turn	rotate the picture by 90 degrees
+screen.turn	i stood my monitor on its side
+screen.turn	flip the screen around
+screen.turn	back to landscape
+screen.turn	the image is on its head
+cursor.bigger	i keep losing the mouse pointer
+cursor.bigger	larger cursor
+cursor.bigger	where is the mouse, make it bigger
+cursor.bigger	the arrow is tiny
+cursor.bigger	enlarge the pointer
+cursor.bigger	i can't find my cursor
+cursor.bigger	a pointer i can see
+cursor.bigger	increase the mouse arrow
+cursor.smaller	the mouse pointer is huge
+cursor.smaller	smaller cursor
+cursor.smaller	shrink the arrow
+cursor.smaller	the cursor covers the text
+cursor.smaller	reduce the pointer
+cursor.smaller	a daintier mouse arrow
+cursor.smaller	pointer is too big
+cursor.smaller	decrease the cursor size
+cursor.set	cursor size 32
+cursor.set	make the pointer 48
+cursor.set	i want the mouse arrow at 24
+cursor.set	set the pointer to 36 pixels
+cursor.set	cursor at size 40
+cursor.set	pointer size twenty
+cursor.set	the arrow should be 64
+cursor.set	mouse cursor exactly 28
+sound.output	play it on the hdmi tv
+sound.output	use the usb headset for sound
+sound.output	sound to the living room speaker
+sound.output	switch the audio to my earbuds
+sound.output	i want it from the built-in speakers
+sound.output	send the audio to the dock
+sound.output	music on the sound bar
+sound.output	put the output on the monitor speakers
+quiet.for	no notifications for an hour
+quiet.for	leave me alone for 30 minutes
+quiet.for	i have a meeting, be quiet for 45 minutes
+quiet.for	don't bother me until the hour is over
+quiet.for	silence popups for two hours
+quiet.for	focus time, 25 minutes
+quiet.for	hold messages for a while
+quiet.for	no pings for ten minutes
+power.later	turn off in 20 minutes
+power.later	shut down after the film, in two hours
+power.later	i fall asleep with music, off in an hour
+power.later	power down in 45 minutes
+power.later	sleep timer for the computer
+power.later	switch the laptop off in half an hour
+power.later	halt in ten minutes
+power.later	end the day in 90 minutes
+power.keep	don't shut down after all
+power.keep	cancel the shutdown
+power.keep	stay on, i'm still here
+power.keep	forget the timer, keep running
+power.keep	stop the countdown
+power.keep	i changed my mind, leave it on
+power.keep	abort the power off
+power.keep	no turning off tonight
+wake.at	wake up at 7
+wake.at	start by itself tomorrow at six
+wake.at	be on when i get up at 6:30
+wake.at	turn on at 8 in the morning
+wake.at	the laptop should wake at noon
+wake.at	get out of sleep at 5
+wake.at	come back on at quarter past seven
+wake.at	alarm for the computer at 9
+plane.on	i'm on a plane
+plane.on	all radios off
+plane.on	flight mode
+plane.on	the cabin crew wants wireless off
+plane.on	no wifi and no bluetooth
+plane.on	boarding now
+plane.on	cut every wireless connection
+plane.on	airplane mode
+plane.off	we landed
+plane.off	radios back on
+plane.off	end flight mode
+plane.off	the flight is over, connect again
+plane.off	wifi and bluetooth back
+plane.off	leave airplane mode
+plane.off	i'm off the plane
+plane.off	allow wireless again
+trash.empty	delete what's in the bin for good
+trash.empty	clear out the trash
+trash.empty	the recycle bin is full
+trash.empty	throw the trash away
+trash.empty	free up space from deleted files
+trash.empty	take out the garbage
+trash.empty	get rid of deleted files forever
+trash.empty	clean the bin
+ask.weather	do i need an umbrella
+ask.weather	is it going to rain
+ask.weather	how warm is it outside
+ask.weather	what's it like out there
+ask.weather	will it snow
+ask.weather	forecast for today
+ask.weather	should i take a jacket
+ask.weather	is the sun coming out
+ask.disk	is my drive full
+ask.disk	how much space is left
+ask.disk	can i fit a 50 gb game
+ask.disk	am i running out of storage
+ask.disk	free space
+ask.disk	how big is my disk
+ask.disk	room left on the computer
+ask.disk	storage left
+ask.memory	how much ram is used
+ask.memory	is the memory full
+ask.memory	how many gigs of ram do i have
+ask.memory	do i have enough memory
+ask.memory	free ram
+ask.memory	memory usage right now
+ask.memory	what's left of my ram
+ask.memory	am i low on memory
+ask.graphics	which graphics card is in here
+ask.graphics	do i have nvidia
+ask.graphics	what gpu is this
+ask.graphics	the name of my video card
+ask.graphics	is there a real graphics chip
+ask.graphics	can this play games, what card is it
+ask.graphics	amd or nvidia
+ask.graphics	graphics hardware
+ask.address	what's my ip
+ask.address	my address on the network
+ask.address	local ip please
+ask.address	how do i reach this computer from my phone
+ask.address	the ip of this laptop
+ask.address	network address
+ask.address	which ip did i get
+ask.address	i need my ip for a server
+ask.wifi	which network am i on
+ask.wifi	am i connected to the internet
+ask.wifi	name of this wifi
+ask.wifi	is the signal good
+ask.wifi	what wifi is this
+ask.wifi	am i online
+ask.wifi	how strong is the wireless
+ask.wifi	what am i connected to
+ask.wifi_password	my friend needs the wifi code
+ask.wifi_password	what's the password of this network
+ask.wifi_password	show the wireless key
+ask.wifi_password	i forgot the wifi password
+ask.wifi_password	the code for the internet
+ask.wifi_password	share the wifi login
+ask.wifi_password	how do guests get on the wifi
+ask.wifi_password	passphrase of the network
+ask.city	what time is it in tokyo
+ask.city	is it night in new york
+ask.city	my sister lives in sydney, how late is it there
+ask.city	current time in london
+ask.city	can i call berlin now
+ask.city	the hour in los angeles
+ask.city	time difference with dubai
+ask.city	clock in paris
+ask.notification	what did that popup say
+ask.notification	i missed a message
+ask.notification	show the last notification again
+ask.notification	something flashed up, what was it
+ask.notification	which notification was that
+ask.notification	read me the last alert
+ask.notification	the message that just disappeared
+ask.notification	previous popup
+ask.sum	what's 15 percent of 80
+ask.sum	12 times 7
+ask.sum	add 340 and 89
+ask.sum	how much is 99 divided by 3
+ask.sum	square root of 144
+ask.sum	split 75 by 4
+ask.sum	2 to the power of 10
+ask.sum	what does 19 plus 23 make
