@@ -156,6 +156,23 @@ Item {
   // The session still has to read what it was told as the box closed.
   property bool telling: false
 
+  // The plan of a change that goes back by itself, while the box asks whether to
+  // keep it, and until when it asks.
+  property string keepId: ""
+  property double keepUntil: 0
+  // What to show while an answer that takes long is on its way. It is on screen
+  // as a sentence that asks for Enter until then. Empty for any other answer.
+  property string waits: ""
+  // The request on its way is for such an answer, and these are those words.
+  property string slowly: ""
+  // The request asked last was still being typed.
+  property bool asTyped: false
+  // The answer on screen is a secret. It goes with the next key.
+  property bool secret: false
+  // A sentence that came beside an answer. A session says it once, so it stays
+  // until the box closes.
+  property string also: ""
+
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
   // Omarchy 4.6 added a warning color. On 4.5 the accent stands in for it.
@@ -184,6 +201,9 @@ Item {
     root.planCard = ""
     root.refused = false
     root.queued = null
+    root.keepId = ""
+    root.waits = ""
+    root.secret = false
   }
 
   function dropRows() {
@@ -257,6 +277,7 @@ Item {
     root.leftOut = null
     root.misses = false
     root.lastApplied = ""
+    root.also = ""
     input.text = ""
     if (!root.opened && root.keeper) root.keeper.take(content)
     root.opened = true
@@ -317,6 +338,8 @@ Item {
     root.requestSeq = message.seq
     root.waitingSession = true
     root.previewing = preview
+    root.asTyped = message.typing === true
+    root.slowly = ""
     root.picking = null
     const line = JSON.stringify(message) + "\n"
     // Most answers are back before "Thinking" could be read. It shows only
@@ -329,6 +352,33 @@ Item {
       root.sessionSay = line
       sessionProc.running = true
     }
+  }
+
+  // An answer that waits for Enter got it. The same words go out again, now as a
+  // request that nobody types at any more.
+  function askSlowly(words) {
+    root.forgetPreview()
+    root.askSession(root.asked)
+    root.slowly = words
+    root.phase = "busy"
+    root.headline = words
+  }
+
+  // Says how long the change stays. The binary has a timer of its own, which
+  // started before this one. So this one ends a second before it.
+  function askToKeep() {
+    const left = Math.ceil((root.keepUntil - Date.now()) / 1000)
+    if (left > 0) {
+      root.hint = strings.t("keep.hint").arg(left)
+    } else {
+      root.keepId = ""
+      root.note(strings.t("keep.over"), false)
+    }
+  }
+
+  // Escape does not wait for the time to be up. No plan is on screen then.
+  function putBack() {
+    root.run(["undo"], strings.t("thinking"))
   }
 
   // The session went away or cannot answer. The request goes to `makase ask`.
@@ -359,6 +409,7 @@ Item {
       else if (root.waitingSession) root.cancelWait()
       return
     }
+    if (event.also) root.also = String(event.also)
     if (!root.waitingSession || event.seq !== root.requestSeq) return
     if (event.event === "skipped") {
       // For a pick it means that the row is gone. Else the typing had moved past
@@ -375,6 +426,8 @@ Item {
     root.waitingSession = false
     root.misses = event.misses === true
     busyTimer.stop()
+    // Enter came before the answer that asks for it.
+    if (event.on_enter && root.asTyped && !root.previewing) return root.askSlowly(String(event.on_enter))
     if (root.previewing) {
       root.previewing = false
       // The text can change without a key: a change that finishes applying
@@ -386,7 +439,7 @@ Item {
       }
       if (event.event === "proposal") {
         root.handle(line, true)
-      } else if (event.event === "question" && event.kind === "answer" && !event.found) {
+      } else if (event.event === "question" && event.kind === "answer" && (!event.found || event.secret === true)) {
         // An answer changes nothing, so it need not wait for Enter.
         root.handle(line)
       } else if (event.event === "question" && root.missesWord(root.asked) !== "") {
@@ -444,6 +497,9 @@ Item {
     goes.stop()
     hold.stop()
     root.opened = false
+    // Nobody is asked any more, and the change goes back by itself.
+    root.keepId = ""
+    if (root.secret) root.reset()
     root.setAside()
     root.judge("")
     root.forgetPreview()
@@ -506,7 +562,7 @@ Item {
     root.modelReady = false
     root.plain = args[0] === "misses"
     root.applies = args[0] === "apply"
-    root.changing = args[0] === "apply" || args[0] === "undo" || root.plain
+    root.changing = args[0] === "apply" || args[0] === "undo" || args[0] === "keep" || root.plain
     if (root.changing) {
       root.late = ""
       // Tried again, how that ends is what counts.
@@ -674,6 +730,15 @@ Item {
       return
     }
     if (root.phase === "busy" || root.phase === "setup") return
+    if (root.keepId !== "" && text === "") {
+      // The question has to be there long enough to read, like a plan.
+      if (now - root.movedAt >= 400) root.run(["keep", root.keepId], strings.t("thinking"))
+      return
+    }
+    if (root.waits !== "" && root.asked === text) {
+      root.askSlowly(root.waits)
+      return
+    }
     previewTimer.stop()
     // A plan for other words than the box holds now is never applied, however
     // it came. It is dropped, and Enter asks about the words that are there.
@@ -816,6 +881,13 @@ Item {
       // that was opened again since then stays.
       if (event.opened && root.ours && !event.note) return root.dismiss()
       root.note(root.doneLine(event), false)
+      // Not for a change from before the box was last opened.
+      if (Number(event.keep) > 0 && root.lastApplied !== "") {
+        root.keepId = root.lastApplied
+        root.keepUntil = Date.now() + (Number(event.keep) - 1) * 1000
+        root.headline = String(event.done || event.summary || "") + "\n" + strings.t("keep")
+        root.askToKeep()
+      }
     } else if (event.event === "undone") {
       input.text = ""
       root.lastApplied = ""
@@ -825,6 +897,8 @@ Item {
       root.note(strings.t("undone").arg(String(event.summary || "")), false)
     } else if (event.event === "question") {
       root.note(String(event.text || ""), false)
+      root.waits = root.asTyped ? String(event.on_enter || "") : ""
+      root.secret = event.secret === true
     } else if (event.event === "handoff") {
       // The reason is a sentence from the binary. It can quote a part of the
       // request, which the text shows as plain text.
@@ -932,7 +1006,7 @@ Item {
       if (root.changing) {
         root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
         const event = root.parse(root.late)
-        if (event) root.missed = event.event === "applied" || event.event === "undone" ? ""
+        if (event) root.missed = event.event === "applied" || event.event === "undone" || event.kind === "answer" ? ""
           : root.words + ": " + String(event.event === "proposal" && !event.changed ? strings.t("unread") : event.message || event.text || strings.t("error.noAnswer"))
       }
       root.changing = false
@@ -996,8 +1070,17 @@ Item {
       root.reset()
       root.movedAt = Date.now()
       root.phase = "busy"
-      root.headline = strings.t("thinking")
+      root.headline = root.slowly || strings.t("thinking")
     }
+  }
+
+  // While a change waits to be kept. Anything else on screen ends it.
+  Timer {
+    id: keepTimer
+    interval: 250
+    repeat: true
+    running: root.keepId !== ""
+    onTriggered: root.askToKeep()
   }
 
   // A key was typed. Ask what the text so far would do. This sends an `ask`
@@ -1138,10 +1221,17 @@ Item {
             root.startSession()
             previewTimer.restart()
           }
-          Keys.onEscapePressed: root.dismiss()
+          Keys.onEscapePressed: root.keepId !== "" ? root.putBack() : root.dismiss()
           // A held key repeats. Only the press itself counts as Enter, so
           // holding it cannot ask, confirm and apply in one go.
           Keys.onPressed: function(event) {
+            if (root.secret && !event.isAutoRepeat) {
+              root.forgetPreview()
+              root.reset()
+              // This Enter only puts it away.
+              event.accepted = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+              if (event.accepted) return
+            }
             if ((event.key === Qt.Key_Down || event.key === Qt.Key_Up) && root.choose(event.key === Qt.Key_Down ? 1 : -1)) {
               event.accepted = true
               return
@@ -1320,6 +1410,17 @@ Item {
           text: root.chosen < 0 ? root.hint : strings.t("hint.pick")
           color: warns ? root.caution : root.foreground
           opacity: warns ? 1 : 0.5
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          wrapMode: Text.Wrap
+        }
+
+        Text {
+          visible: root.also !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: root.also
+          color: root.caution
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
