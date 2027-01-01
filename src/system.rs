@@ -169,7 +169,7 @@ pub struct News {
 }
 
 impl News {
-    fn open(socket: &Path) -> Option<News> {
+    pub fn open(socket: &Path) -> Option<News> {
         let socket = UnixStream::connect(socket).ok()?;
         socket.set_nonblocking(true).ok()?;
         Some(News { socket, line: Vec::new() })

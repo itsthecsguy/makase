@@ -1405,7 +1405,7 @@ mod tests {
     use crate::catalog::{tests::FIXTURE, Catalog};
     use crate::plan::{build, Outcome};
     use crate::system::fake::{temp_paths, FakeSystem, RELOAD};
-    use crate::system::{Job, Paths, RealSystem};
+    use crate::system::{Job, News, Paths, RealSystem};
 
     fn plan_on(json: &str, id: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Plan {
         let catalog = Catalog::from_json(json).unwrap();
@@ -2329,6 +2329,10 @@ mod tests {
             let (home, json) = (self.paths.home.display().to_string(), self.paths.shell_json().display().to_string());
             RealSystem.begin("sh", &words(&["-c", script, "sh", &home, &json]))
         }
+
+        fn news(&self) -> Option<News> {
+            News::open(&self.paths.home.join("news"))
+        }
     }
 
     const MOVES_THE_BAR: &str = "echo '{\"bar\": {\"position\": \"bottom\"}}' > \"$2.new\" && mv \"$2.new\" \"$2\"";
@@ -2344,6 +2348,39 @@ mod tests {
         assert_eq!(undo(&desk, &desk.paths).unwrap(), "Move the bar to the bottom");
         assert_eq!(last_call(&desk.fake), "omarchy bar position top");
         assert!(!desk.has("going"));
+    }
+
+    #[test]
+    fn corners_are_done_once_hyprland_has_read_them() {
+        // Hyprland may read its config for somebody else just before.
+        let reload = |n: u32| format!("touch \"$1/reload-{n}\"; until [ -e \"$1/told-{n}\" ]; do sleep 0.02; done");
+        let rest = format!(
+            "{}; sleep 0.3; touch \"$1/going\" \"$0\"; sleep 0.2; touch \"$1/written\"; {}; sleep 1; rm \"$1/going\"",
+            reload(1),
+            reload(2)
+        );
+        let mut desk = Scripts::new(&[("hyprland corners rounded", "")]);
+        let toggles = desk.paths.omarchy_state.join("toggles/hypr");
+        std::fs::create_dir_all(&toggles).unwrap();
+        desk.scripts[0].1 = rest.replace("$0", &toggles.join("corners-rounded.lua").display().to_string());
+        let hyprland = std::os::unix::net::UnixListener::bind(desk.paths.home.join("news")).unwrap();
+        let home = desk.paths.home.clone();
+        let tells = std::thread::spawn(move || {
+            let (mut to, _) = hyprland.accept().unwrap();
+            for n in [1, 2] {
+                let started = std::time::Instant::now();
+                while !home.join(format!("reload-{n}")).exists() && started.elapsed().as_secs() < 20 {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                std::io::Write::write_all(&mut to, b"configreloaded>>\n").unwrap();
+                std::fs::write(home.join(format!("told-{n}")), "").unwrap();
+            }
+        });
+        let plan = plan_45("w7", &[cmd("hyprland corners rounded")], &desk.fake, &desk.paths);
+        assert!(apply(&plan, &desk, &desk.paths).unwrap().undoable);
+        assert!(desk.has("written") && desk.has("reload-2"), "Hyprland had not read it yet");
+        assert!(desk.has("going"), "it was waited for to its end");
+        tells.join().unwrap();
     }
 
     #[test]
