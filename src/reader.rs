@@ -234,22 +234,16 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let request = request.split_whitespace().collect::<Vec<_>>().join(" ");
     let called: Vec<&str> = request.split(' ').skip(request::greeting(&request)).collect();
     let request = called.join(" ");
-    let read = one(phrases, &request, here);
-    // "Play some jazz on youtube" fits a phrase too, with "on youtube" in the text.
-    let is_open = match &read {
-        Read::No => true,
-        Read::One(reading) => reading.card.is_some_and(has_text),
-        _ => false,
-    };
-    if let Some((place, text)) = searched(&request).filter(|_| is_open) {
+    if let Some((place, text)) = searched(&request) {
         match one(phrases, &format!("search {place} for {text}"), here) {
             // "My files" is no text for a search, and "the web for my files" is none either.
             Read::One(reading) if reading.values.iter().any(|value| value.id == text) => return Read::One(reading),
             _ => {}
         }
     }
-    if read != Read::No {
-        return read;
+    match one(phrases, &request, here) {
+        Read::No => {}
+        read => return read,
     }
     match several(phrases, &parts(&request), here) {
         Read::No => others(phrases, &request, here),
@@ -436,13 +430,32 @@ fn placed(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Reading> {
     }
 }
 
+/// The words an order starts with.
+const ORDERS: &[&str] = &[
+    "turn", "switch", "make", "set", "put", "open", "close", "start", "stop", "mute", "unmute", "pause", "play", "lock", "hide", "show", "fix", "kill", "move", "bring", "restart",
+    "raise", "lower", "dim", "use", "enable", "disable",
+];
+const POLITE: &[&str] = &["please", "pls", "can", "could"];
+
+/// True if there is an order among the words of a remark: "my head hurts lock the
+/// screen". "It won't close" and "the mic is open" have none.
+fn has_an_order(words: &[String]) -> bool {
+    const NONE_BEHIND: &[&str] = &[
+        "wont", "cant", "cannot", "doesnt", "dont", "didnt", "isnt", "not", "never", "to", "will", "can", "could", "barely", "hardly", "the", "a", "an", "my", "no", "is", "are",
+        "be", "was", "too", "so", "very", "stays", "keeps",
+    ];
+    // "The window over there is open" ends in one that is no order.
+    const STATES: &[&str] = &["open", "close", "set", "start", "show", "play", "use"];
+    let is_order = |at: usize| {
+        let word = words[at].as_str();
+        ORDERS.contains(&word) && !NONE_BEHIND.contains(&words[at - 1].as_str()) && !(at + 1 == words.len() && STATES.contains(&word))
+    };
+    (1..words.len()).any(is_order)
+}
+
 /// Two sentences without a mark between them: "it's too loud turn it down".
 /// One of them has to be a remark, and the other one an order.
 fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
-    const VERBS: &[&str] = &[
-        "turn", "switch", "make", "set", "put", "open", "close", "start", "stop", "mute", "unmute", "pause", "play", "lock", "hide", "show", "fix", "kill", "move", "bring",
-        "restart", "raise", "lower", "dim", "use", "enable", "disable", "please", "pls", "can", "could",
-    ];
     const REMARKS: &[&str] = &[
         "its", "it's", "i", "i'm", "im", "the", "my", "there's", "theres", "this", "that's", "thats", "because", "cause", "cuz",
     ];
@@ -450,10 +463,16 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let small: Vec<String> = words.iter().map(|word| close_edge(word).to_lowercase()).collect();
     for at in 1..words.len() {
         let (before, after) = (words[..at].join(" "), words[at..].join(" "));
-        let told_first = at > 1 && VERBS.contains(&small[at].as_str()) && is_remark(&before);
+        let told_first = at > 1 && (ORDERS.contains(&small[at].as_str()) || POLITE.contains(&small[at].as_str())) && is_remark(&before);
         let told_last = at + 2 < words.len() && REMARKS.contains(&small[at].as_str()) && is_remark(&after);
         if told_first || told_last {
-            match several(phrases, &[before, after], here) {
+            // Nothing is dropped with the remark, and the rest may be a list.
+            let halves = [parts(&before), parts(&after)];
+            let remark = &halves[usize::from(!told_first)];
+            if remark.len() > 1 {
+                continue;
+            }
+            match several(phrases, &halves.concat(), here) {
                 Read::No => {}
                 read => return read,
             }
@@ -518,11 +537,14 @@ fn searched(request: &str) -> Option<(&'static str, String)> {
 /// The parts of a request that may be a list. A new sentence starts one too,
 /// and so does a reason: "it's dark, so turn the brightness up".
 fn parts(request: &str) -> Vec<String> {
+    const IS: &[&str] = &["is", "are", "was", "its", "im", "am", "thats", "whats", "looks", "feels", "seems", "not", "too"];
     let mut words: Vec<String> = Vec::new();
     for word in request.split(' ') {
         let small = word.to_lowercase();
         let reason = ["because", "cause", "cuz"].contains(&small.as_str());
-        if reason || ["so", "but"].contains(&small.as_str()) {
+        // "It is so loud" goes on.
+        let is_how = small == "so" && words.last().is_some_and(|word| IS.contains(&phrase::plain(word).as_str()));
+        if reason || !is_how && ["so", "but"].contains(&small.as_str()) {
             if let Some(last) = words.last_mut() {
                 last.push(',');
             }
@@ -902,7 +924,7 @@ fn is_remark(part: &str) -> bool {
         "froze", "crashed",
     ];
     let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
-    if part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(|word| WISHES.contains(&word.as_str())) {
+    if part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(|word| WISHES.contains(&word.as_str())) || has_an_order(&words) {
         return false;
     }
     let text = format!("{} ", words.join(" "));
@@ -2023,6 +2045,15 @@ open.search	may	look for {text}
             ("turn off the screen my eyes hurt", "Turn the screen off"),
             ("pause the music i can't hear anything", "Pause the music"),
             ("the wifi is slow turn off bluetooth", "Turn Bluetooth off"),
+            ("my ears hurt mute the sound and lock the screen", "Mute the sound + Lock the screen"),
+            // An order is not dropped with the reason.
+            ("my eyes are tired, close everything and lock the screen", "no"),
+            ("it is late, order a pizza and lock the screen", "no"),
+            ("my head hurts mute the sound, lock the screen", "Mute the sound + Lock the screen"),
+            ("the sound doesn't play, restart the audio", "Restart the sound"),
+            // "So" starts no reason here.
+            ("my fan is so loud, lock the screen", "Lock the screen"),
+            ("it's so dark turn the brightness up", "Make the screen brighter"),
             // "It" is still what the reason is about.
             ("my computer is slow restart it", "Restart the computer"),
             ("the wifi isn't working, restart it", "Restart Wi-Fi"),
@@ -2097,6 +2128,7 @@ open.search	may	look for {text}
             ("make the text a lot bigger", "no"),
             ("find stuff on my desktop", "no"),
             ("find something about my computer", "no"),
+            ("find out about my laptop", "no"),
             // No search for "the web for my files".
             ("search my files online", "Search the web for my files online"),
             ("show me my files on google", "no"),
