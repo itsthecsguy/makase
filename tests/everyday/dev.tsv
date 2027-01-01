@@ -1,0 +1,604 @@
+# 600 requests in the words of people who never read a manual, written from
+# scenes before the author had read any phrase of a card.
+# Nobody takes a phrase from half b. It is there for its counts alone.
+# half	request	wants	note
+a	mute my mic	card:mic.mute	call
+b	my mic needs to be on, people can't hear me	card:mic.unmute	call
+a	unmute me	card:mic.unmute	call
+a	i have a meeting, silence notifications	do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	call
+b	No popups while I'm presenting	do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	call
+a	switch the sound to my headphones	card:sound.next | do:{"type":"cmd","argv":["menu","summon","setup.audio"]} | card:panel.sound	call
+a	the sound comes out of the wrong speaker	card:sound.next | card:panel.sound	call
+b	Turn the music off, I'm on the phone	card:media.pause	call
+a	volume way down please	card:sound.down	call
+b	bring the volume up to seventy five percent	card:sound.set=75	call
+b	I can't hear anything, louder.	card:sound.up	call
+b	sound back on	card:sound.unmute	call
+a	kill the audio	card:sound.mute	call
+a	is my mic muted?	topic:mic	call
+b	Am I muted	topic:mic	call
+b	turn off my microphone so nobody hears the dog	card:mic.mute	call
+b	I want notifications again.	do:{"type":"cmd","argv":["toggle","notification","silencing","off"]}	call
+b	do not disturb on	do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	call
+a	Be quiet until lunch	card:quiet.for	call, step 3
+a	No notifications for 30 minutes.	card:quiet.for	call, step 3
+b	get rid of all these notifications	do:{"type":"cmd","argv":["shell","notifications","dismissAll"]}	call
+b	Clear my notifications.	do:{"type":"cmd","argv":["shell","notifications","dismissAll"]}	call
+b	Dismiss that popup.	do:{"type":"cmd","argv":["shell","notifications","dismissOne"]} | do:{"type":"cmd","argv":["shell","notifications","dismissAll"]}	call
+b	What did that notification say	card:ask.notification | do:{"type":"cmd","argv":["shell","notifications","showHistory"]}	call, step 3
+b	Show me the notifications I missed	do:{"type":"cmd","argv":["shell","notifications","showHistory"]}	call
+b	Dark mode on	card:theme.dark	film
+b	full screen please	card:window.full	film
+b	Dim the screen	card:light.down	film
+a	Too bright	card:light.down	film
+a	screen is too dark	card:light.up	film
+b	brightness to 30	card:light.set=30	film
+b	don't let the screen go off while I watch	card:awake.on	film
+a	Keep the display on.	card:awake.on	film
+b	the screen may sleep again	card:awake.off	film
+b	Let it go to sleep normally	card:awake.off	film
+a	find videos of cats falling off tables	card:open.videos=cats falling off tables	film
+a	Search youtube for how to tie a bow tie	card:open.videos=how to tie a bow tie	film
+b	Look up the trailer for dune on YouTube	card:open.videos=the trailer for dune | card:open.videos=trailer for dune	film
+a	shut the computer down in an hour	card:power.later	film, step 3
+a	Turn yourself off in 45 minutes	card:power.later	film, step 3
+b	Actually don't shut down, cancel it	card:power.keep	film, step 3
+b	Skip ahead 30 seconds.	card:media.ahead=30	film
+b	Go back ten seconds.	card:media.back=10	film
+a	Rewind a bit.	card:media.back	film
+b	Jump forward a minute	card:media.ahead=60	film
+b	hide the bar at the top	card:bar.hide	film
+b	where did the bar go, bring it back	card:bar.show	film
+a	get rid of the top bar	card:bar.hide	film
+b	I want the clock bar back	card:bar.show	film
+a	Turn off the keyboard lights	card:keylight.off	film
+b	the keys are glowing too much	card:keylight.down | card:keylight.off	film
+b	Make the keyboard brighter	card:keylight.up	film
+b	nightlight	card:night.on | do:{"type":"cmd","argv":["toggle","nightlight"]}	night
+a	The colours look orange, turn that off	card:night.off	night
+b	Night light off please.	card:night.off	night
+b	No more night mode	card:night.off	night
+a	Turn off the screen.	card:screen.off	night
+b	screen off but leave it running	card:screen.off	night
+a	goodnight, go to sleep	card:sleep	night
+b	put the laptop to sleep	card:sleep	night
+b	suspend	card:sleep	night
+b	Shut down	card:shutdown	night
+a	Power off	card:shutdown	night
+a	Turn the computer off.	card:shutdown	night
+a	Restart the machine please	card:restart	night
+a	log me out	card:logout	night
+a	Sign out.	card:logout	night
+a	Lock my computer	card:lock	night
+b	I'm leaving my desk, lock up	card:lock	night
+a	start the screensaver	card:saver.start	night
+b	Remind me in 20 minutes to take the pizza out	do:{"type":"cmd","argv":["reminder","20","take the pizza out"]}	night
+b	in an hour remind me to take my pills	do:{"type":"cmd","argv":["reminder","60","take my pills"]}	night
+a	Set a timer for 5 minutes	do:{"type":"cmd","argv":["reminder","5"]}	night
+b	remind me in 90 min	do:{"type":"cmd","argv":["reminder","90"]}	night
+a	Remind me to call dad at 6pm	do:{"type":"cmd","argv":["reminder","*","call dad"]}	night
+b	what reminders do i have	card:reminders.show | topic:reminders	night
+a	Delete all my reminders	card:reminders.clear	night
+b	wake me up at 7	card:wake.at	night, step 3
+a	Close this window please	card:window.close	windows
+a	this thing is frozen, kill it	card:window.kill	windows
+b	force quit this app	card:window.kill	windows
+a	It's not responding, force it to close	card:window.kill	windows
+a	Close everything	do:{"type":"cmd","argv":["hyprland","window","close","all"]}	windows
+b	Close all my windows	do:{"type":"cmd","argv":["hyprland","window","close","all"]}	windows
+b	Make this bigger	card:window.bigger	windows
+a	This window is too small.	card:window.bigger	windows
+a	Make the window a little smaller	card:window.smaller	windows
+b	shrink this window	card:window.smaller	windows
+b	maximize	card:window.max	windows
+a	Maximise this window	card:window.max	windows
+a	Minimize this.	card:window.min	windows
+b	Put this window away for now	card:window.min	windows
+a	Bring back the window I minimized	card:window.restore	windows
+a	get my hidden window back	card:window.restore	windows
+b	Leave full screen.	card:window.unfull	windows
+a	Get me out of fullscreen	card:window.unfull	windows
+a	How do I exit full screen	card:window.unfull | topic:keys	windows
+a	make this window float	card:window.float	windows
+b	let me drag this window around freely	card:window.float	windows
+a	Put it back in the tiles	card:window.tile	windows
+b	Stop floating	card:window.tile	windows
+b	keep this window on top of the others	card:window.pin	windows
+b	always on top	card:window.pin	windows
+a	It doesn't need to stay on top anymore	card:window.unpin	windows
+b	unpin this window	card:window.unpin	windows
+a	Center the window	card:window.center	windows
+b	Put this in the middle of the screen.	card:window.center	windows
+a	Move this window to the left	card:window.left	windows
+b	Swap this window with the one on the right	card:window.right	windows
+a	move it up	card:window.up	windows
+b	send this window down	card:window.down	windows
+a	Move the window to my other monitor	card:window.to_screen	windows
+b	throw this on the second screen	card:window.to_screen	windows
+a	i want to see through this window	card:window.glass	windows
+a	make this window transparent	card:window.glass	windows
+a	this window shouldn't be see-through	card:window.solid	windows
+b	make the terminal solid again	card:window.solid	windows
+a	workspace 5	card:ws.go=5	windows
+a	next workspace	card:ws.next	windows
+a	go one desktop to the left	card:ws.prev	windows
+b	previous workspace	card:ws.prev	windows
+b	Back to where I was	card:ws.last	windows
+a	go back to the last workspace	card:ws.last	windows
+a	give me an empty workspace	card:ws.empty	windows
+a	Go to my other screen	card:screen.next	windows
+a	focus the second monitor	card:screen.next	windows
+b	change the layout of this workspace	card:ws.layout	windows
+b	Arrange the windows differently.	card:ws.layout	windows
+b	go to firefox	card:focus.app=firefox.desktop	windows
+b	Switch to Obsidian	card:focus.app=obsidian.desktop	windows
+b	Bring up the calculator	card:focus.app=org.gnome.Calculator.desktop | card:open.app=org.gnome.Calculator.desktop	windows
+a	close spotify	card:close.app=spotify.desktop	windows
+a	exit obsidian please	card:close.app=obsidian.desktop	windows
+a	Terminal	card:open.terminal	morning
+a	open the browser	card:open.browser	morning
+b	Start the internet	card:open.browser	morning
+a	new private window	card:open.private	morning
+b	open incognito	card:open.private	morning
+b	browse without history	card:open.private	morning
+b	show me my files	card:open.files	morning
+a	open the file manager	card:open.files	morning
+b	Open my editor	card:open.editor	morning
+b	open a text editor	card:open.editor	morning
+a	open my music	card:open.music | card:open.folder=Music	morning
+b	https://weather.gov	card:open.address=https://weather.gov	morning
+a	visit blog.example.org please	card:open.address=https://blog.example.org	morning
+a	Search the web for sourdough recipes	card:open.search=sourdough recipes	morning
+b	Find me a dentist nearby on the internet.	card:open.search	morning
+b	How's the weather	card:ask.weather	morning, step 3
+a	Is it going to rain today?	card:ask.weather	morning, step 3
+a	what's the temperature outside	card:ask.weather	morning, step 3
+b	what time is it in tokyo	card:ask.city	morning, step 3
+a	What's the time	topic:time	morning
+a	what day is it today	topic:date	morning
+a	open my calendar	card:panel.calendar | card:open.site=https://calendar.google.com	morning
+a	Show the month	card:panel.calendar	morning
+b	Launch Blender	say:Blender is not installed | say:no app called Blender	morning
+a	Show the last thing i downloaded.	card:open.download	files
+a	Where did my download go	card:open.download | card:open.folder=downloads	files
+b	open the last screenshot	card:open.shot	files
+b	show me the screenshot I just took	card:open.shot	files
+b	take a screenshot	card:shot.area | do:{"type":"cmd","argv":["capture","screenshot"]} | card:shot.screen	files
+a	Capture a part of the screen	card:shot.area	files
+a	Take a picture of the whole screen	card:shot.screen	files
+b	Screenshot of just this window	card:shot.window	files
+b	start recording my screen	card:record.start	files
+b	Record a video of the screen	card:record.start	files
+a	stop the recording	card:record.stop	files
+a	i'm done recording	card:record.stop	files
+a	what colour is that pixel	card:pick.color	files
+b	grab a color from the screen	card:pick.color	files
+b	Copy the text in this picture	card:read.text	files
+b	Read the words off the screen	card:read.text	files
+a	Clipboard history	card:panel.clipboard	files
+b	Insert an emoji.	card:panel.emoji	files
+a	i need a smiley	card:panel.emoji	files
+a	empty the trash	card:trash.empty	files, step 3
+b	Throw away what's in the bin	card:trash.empty	files, step 3
+b	How much space do I have left?	card:ask.disk	files, step 3
+a	Is my disk full.	card:ask.disk	files, step 3
+a	Send this file to my phone	do:{"type":"cmd","argv":["menu","summon","trigger.share.file"]}	files
+a	Share a folder with someone on my network	do:{"type":"cmd","argv":["menu","summon","trigger.share.folder"]}	files
+a	skip	card:media.next	music
+a	Play that again, the one before	card:media.prev	music
+b	previous track	card:media.prev	music
+a	pause	card:media.pause	music
+b	play	card:media.play	music
+a	Resume the music	card:media.play	music
+a	what song is this	card:media.what	music
+a	What's playing right now	card:media.what	music
+b	Make it less loud	card:sound.down	music
+a	turn wifi off	card:net.wifi_off	train
+a	Disconnect from the wifi	card:net.wifi_off	train
+b	wifi on	card:net.wifi_on	train
+a	Get me back online, turn the wireless on	card:net.wifi_on	train
+a	choose another wifi network	card:panel.wifi	train
+b	Show me the wifi networks	card:panel.wifi	train
+b	my wifi is acting up, restart it	card:wifi.restart	train
+b	Am i connected to the wifi.	card:ask.wifi | topic:wifi	train, step 3
+b	what's the wifi password	card:ask.wifi_password	train, step 3
+a	turn off the vpn	card:net.vpn_off	train
+b	Disconnect VPN	card:net.vpn_off	train
+b	Airplane mode	card:plane.on	train, step 3
+b	flight mode off	card:plane.off	train, step 3
+a	bluetooth on	card:bt.on	train
+a	Turn bluetooth off	card:bt.off	train
+b	Connect my headphones	card:panel.bluetooth	train
+a	pair a new bluetooth mouse	card:panel.bluetooth	train
+a	bluetooth isn't working, restart it	card:bluetooth.restart	train
+a	there's no sound at all, restart the audio	card:sound.restart	train
+b	how much battery is left	topic:battery	train
+b	Battery?	topic:battery	train
+b	Save battery	card:power.save	train
+b	make the battery last longer	card:power.save	train
+b	Full power please	card:power.fast	train
+a	I need max performance for this game	card:power.fast	train
+b	back to balanced power	card:power.balanced	train
+b	don't charge above 80 percent	card:charge.limit	train
+b	Protect my battery	card:charge.limit	train
+a	Charge it all the way	card:charge.full	train
+a	Turn the touchpad off, i have a mouse	card:touchpad.off	train
+b	Enable the trackpad	card:touchpad.on	train
+a	Disable the touchscreen	do:{"type":"cmd","argv":["toggle","touchscreen","off"]}	train
+a	what's my ip address	card:ask.address	train, step 3
+a	how much memory is being used	card:ask.memory	train, step 3
+a	What graphics card do I have	card:ask.graphics	train, step 3
+b	show running processes	card:open.activity	train
+a	Open the task manager	card:open.activity	train
+b	surprise me with a new theme	card:theme.any	looks
+a	pick any theme	card:theme.any	looks
+a	light mode	card:theme.light	looks
+a	what theme is this	topic:theme	looks
+a	which themes do I have	topic:themes | do:{"type":"cmd","argv":["menu","summon","appearance.theme"]}	looks
+b	let me choose a theme	do:{"type":"cmd","argv":["menu","summon","appearance.theme"]}	looks
+a	New wallpaper	card:wall.next	looks
+b	i'm bored of this wallpaper	card:wall.next	looks
+a	make everything easier to read, larger font	card:text.bigger	looks
+b	text is too big	card:text.smaller	looks
+b	Smaller font size	card:text.smaller	looks
+a	Text size 14	do:{"type":"cmd","argv":["display","text","size","14"]}	looks
+b	change font to Fira Code	card:font.set=FiraCode Nerd Font	looks
+b	Use the hack font	card:font.set=Hack Nerd Font	looks
+a	what font am I using	topic:font	looks
+b	move the bar to the bottom	card:bar.place=bottom	looks
+b	dock on the left	card:dock.place=left	looks
+a	I want the dock at the bottom	card:dock.place=bottom	looks
+b	hide the dock	card:dock.hide | do:{"type":"cmd","argv":["dock","visibility","hidden"]} | do:{"type":"cmd","argv":["dock","visibility","off"]}	looks
+a	Dock should always be visible	card:dock.show | do:{"type":"cmd","argv":["dock","visibility","always"]}	looks
+a	show the dock all the time	card:dock.show | do:{"type":"cmd","argv":["dock","visibility","always"]}	looks
+b	Remove the space between windows	card:gaps.off	looks
+a	No gaps	card:gaps.off	looks
+a	Put the gaps back.	card:gaps.on	looks
+a	more space between my windows	do:{"type":"set","key":"general.gaps_in","to":"up"} | card:gaps.on	looks
+b	Rounded corners	card:corners.round	looks
+b	I prefer square corners	card:corners.sharp	looks
+a	make the corners sharp	card:corners.sharp	looks
+a	no animations	card:motion.off	looks
+b	Stop things from sliding around	card:motion.off	looks
+a	turn the animations back on	card:motion.on	looks
+a	make windows see through	card:glass.on	looks
+a	Transparent windows	card:glass.on	looks
+a	Windows should be solid.	card:glass.off	looks
+b	turn off transparency	card:glass.off	looks
+b	Make the bar see-through	do:{"type":"cmd","argv":["bar","background","none"]} | do:{"type":"cmd","argv":["bar","background","glassy"]}	looks
+a	thicker window borders	do:{"type":"set","key":"general.border_size","to":"up"}	looks
+b	Window border 3 pixels	do:{"type":"set","key":"general.border_size","to":"3"}	looks
+b	Make the border of the active window green	do:{"type":"set","key":"general.col.active_border","to":"green"}	looks
+b	turn off blur	do:{"type":"set","key":"decoration.blur.enabled","to":"off"}	looks
+a	no shadows under windows	do:{"type":"set","key":"decoration.shadow.enabled","to":"off"}	looks
+a	dim the windows I'm not using	do:{"type":"set","key":"decoration.dim_inactive","to":"on"}	looks
+a	Install a new theme	do:{"type":"cmd","argv":["menu","summon","install.style.theme"]}	looks
+b	mouse is too slow	do:{"type":"set","key":"input.sensitivity","to":"up"}	settings
+b	Make the mouse slower	do:{"type":"set","key":"input.sensitivity","to":"down"}	settings
+b	pointer speed up	do:{"type":"set","key":"input.sensitivity","to":"up"}	settings
+b	scroll the other way on the touchpad	do:{"type":"set","key":"input.touchpad.natural_scroll","to":"on"}	settings
+a	Natural scrolling on.	do:{"type":"set","key":"input.touchpad.natural_scroll","to":"on"} | do:{"type":"set","key":"input.natural_scroll","to":"on"}	settings
+b	turn off tap to click	do:{"type":"set","key":"input.touchpad.tap_to_click","to":"off"}	settings
+b	Make caps lock an escape key	do:{"type":"set","key":"keyboard.caps_lock","to":"escape"}	settings
+b	turn caps lock into control	do:{"type":"set","key":"keyboard.caps_lock","to":"ctrl"}	settings
+a	I'm left handed, swap the mouse buttons	do:{"type":"set","key":"input.left_handed","to":"on"}	settings
+b	Add a german keyboard.	do:{"type":"set","key":"input.kb_layout","to":"*"}	settings
+a	24 hour clock	do:{"type":"set","key":"clock.hours","to":"24"}	settings
+a	Show AM and PM on the clock	do:{"type":"set","key":"clock.hours","to":"12"}	settings
+a	show seconds on the clock	do:{"type":"set","key":"clock.seconds","to":"on"}	settings
+a	Put the date next to the clock	do:{"type":"set","key":"clock.style","to":"date"} | do:{"type":"set","key":"clock.style","to":"*"}	settings
+b	lock the screen after 10 minutes	do:{"type":"set","key":"idle.lock","to":"600"} | do:{"type":"set","key":"idle.lock","to":"*"}	settings
+a	Start the screensaver after 5 minutes.	do:{"type":"set","key":"idle.screensaver","to":"300"} | do:{"type":"set","key":"idle.screensaver","to":"*"}	settings
+b	never use the screensaver	do:{"type":"cmd","argv":["toggle","screensaver","off"]} | do:{"type":"cmd","argv":["toggle","screensaver"]}	settings
+b	Make firefox my default browser	do:{"type":"cmd","argv":["default","browser","firefox"]}	settings
+a	Use kitty as my terminal	do:{"type":"cmd","argv":["default","terminal","kitty"]}	settings
+b	set zed as the default editor	do:{"type":"cmd","argv":["default","editor","zed"]}	settings
+b	show battery percentage in the bar	do:{"type":"cmd","argv":["menu","summon","appearance.top-bar.indicators.battery-percentage-on"]}	settings
+b	make everything on screen larger	do:{"type":"cmd","argv":["hyprland","monitor","scaling","up"]} | card:text.bigger	settings
+a	Scale the display to 1.5	do:{"type":"cmd","argv":["hyprland","monitor","scaling","1.5"]}	settings
+b	turn off the laptop screen, I use the monitor	do:{"type":"cmd","argv":["hyprland","monitor","internal","off"]}	settings
+b	Show the same thing on both screens	do:{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}	settings
+a	Use cloudflare dns.	do:{"type":"cmd","argv":["dns","Cloudflare"]}	settings
+b	only use the 5 ghz wifi	do:{"type":"cmd","argv":["network","band","5"]}	settings
+a	change my password	do:{"type":"cmd","argv":["menu","summon","update.password.user"]}	settings
+a	Change the time zone	do:{"type":"cmd","argv":["menu","summon","update.timezone"]}	settings
+b	Update the system	do:{"type":"cmd","argv":["menu","summon","update.omarchy"]}	settings
+b	check for updates	do:{"type":"cmd","argv":["menu","summon","update.omarchy"]} | topic:updates	settings
+b	Set up my fingerprint	do:{"type":"cmd","argv":["menu","summon","setup.security.fingerprint"]}	settings
+a	install spotify	do:{"type":"cmd","argv":["menu","summon","install.service.spotify"]}	settings
+b	Install Steam	do:{"type":"cmd","argv":["menu","summon","install.gaming.steam"]}	settings
+b	remove chrome	do:{"type":"cmd","argv":["menu","summon","remove.browser.chrome"]}	settings
+a	test my internet speed	do:{"type":"cmd","argv":["menu","summon","trigger.tests.network-speedtest"]} | card:open.site=https://speedtest.net	settings
+b	open sound settings	card:panel.sound	settings
+b	Display settings	card:panel.screen | do:{"type":"cmd","argv":["menu","summon","setup.monitors"]}	settings
+a	show power options	card:panel.power	settings
+a	bluetooth settings	card:panel.bluetooth	settings
+b	change the resolution to 1080p	card:screen.size	settings, step 3
+a	Set the refresh rate to 144	card:screen.rate	settings, step 3
+a	Turn the screen sideways	card:screen.turn	settings, step 3
+a	Rotate the display back to normal	card:screen.turn	settings, step 3
+a	Make the mouse pointer bigger.	card:cursor.bigger	settings, step 3
+b	My cursor is too big	card:cursor.smaller	settings, step 3
+b	play the sound through the hdmi	card:sound.output	settings, step 3
+a	type with my voice	card:dictation	settings
+a	start dictating	card:dictation	settings
+b	what are the keyboard shortcuts	card:keys.show	keys
+a	Show me all the hotkeys	card:keys.show	keys
+a	How do I take a screenshot?	topic:keys | card:shot.area	keys
+a	what does super + space do	topic:keys	keys
+a	Super shift m opens spotify	do:{"type":"bind","keys":"SUPER + SHIFT + M","label":"*","target":{"kind":"launch","value":"spotify"}} | do:{"type":"bind","keys":"SUPER + SHIFT + M","label":"*","target":{"kind":"omarchy","value":"spotify"}}	keys
+a	make super f9 open youtube	do:{"type":"bind","keys":"SUPER + F9","label":"*","target":{"kind":"webapp","value":"https://youtube.com"}}	keys
+b	Ctrl alt t should open a terminal.	do:{"type":"bind","keys":"CTRL + ALT + T","label":"*","target":{"kind":"omarchy","value":"terminal"}}	keys
+a	Bind super shift n to the next song	do:{"type":"bind","keys":"SUPER + SHIFT + N","label":"*","target":{"kind":"do","value":"next-track"}}	keys
+b	use f10 to mute the sound	do:{"type":"bind","keys":"F10","label":"*","target":{"kind":"run","value":["audio","output","volume","mute-toggle"]}} | do:{"type":"bind","keys":"F10","label":"*","target":{"kind":"run","value":["audio","output","muted","on"]}}	keys
+b	Remove the shortcut super shift k	do:{"type":"unbind","keys":"SUPER + SHIFT + K"}	keys
+a	is the night light on	topic:nightlight	questions
+a	Is bluetooth on?	topic:bluetooth	questions
+a	what can you do	topic:makase	questions
+b	how bright is my screen	topic:brightness	questions
+b	how loud is it	topic:volume	questions
+b	which version of omarchy is this	topic:version	questions
+a	is do not disturb on	topic:dnd	questions
+b	where is the bar right now	topic:bar	questions
+b	trun off the wifi	card:net.wifi_off	slip
+b	make this windwo full screen	card:window.full	slip
+a	Opne firefox	card:open.app=firefox.desktop	slip
+a	pasue the music	card:media.pause	slip
+b	Volumne up	card:sound.up	slip
+b	next sogn	card:media.next	slip
+b	brigthness down	card:light.down	slip
+b	Clsoe this window	card:window.close	slip
+a	Take a screnshot.	card:shot.area | do:{"type":"cmd","argv":["capture","screenshot"]} | card:shot.screen	slip
+b	dark moed	card:theme.dark	slip
+a	go to worksapce 4	card:ws.go=4	slip
+b	Move this window to workspce 6	card:window.to_ws=6	slip
+b	Blutooth off	card:bt.off	slip
+b	restrat the computer	card:restart	slip
+a	Lokc the screen	card:lock	slip
+b	mute teh sound	card:sound.mute	slip
+b	open spotfy	card:open.app=spotify.desktop	slip
+a	Nightligth on	card:night.on	slip
+a	chnage the wallpaper	card:wall.next | do:{"type":"cmd","argv":["menu","summon","appearance.background"]}	slip
+b	Hide teh bar.	card:bar.hide	slip
+a	set volume to 3O	card:sound.set=30 | say:number | say:volume	slip
+b	Open dowloads	card:open.folder=downloads	slip
+a	Serach for a used bike in leeds	card:open.search=a used bike in leeds	slip
+b	Previuos song	card:media.prev	slip
+a	unmute the micorphone	card:mic.unmute	slip
+a	fulscreen	card:window.full	slip
+a	move the bar to the botom	card:bar.place=bottom	slip
+b	keep the screen awke	card:awake.on	slip
+a	screen brightnes 80%	card:light.set=80	slip
+b	Trun on the nigth light	card:night.on	slip
+a	make the text biger	card:text.bigger	slip
+b	Minimze this window	card:window.min	slip
+a	Center teh window.	card:window.center	slip
+a	pin thsi window	card:window.pin	slip
+b	Clear the notifcations	do:{"type":"cmd","argv":["shell","notifications","dismissAll"]}	slip
+b	Theme gruvbxo	card:theme.set=Gruvbox	slip
+b	Open the brwoser	card:open.browser	slip
+a	Open teh terminal	card:open.terminal	slip
+a	whats playng	card:media.what	slip
+b	turn of the touchpad	card:touchpad.off	slip
+a	how much batery do i have	topic:battery	slip
+a	remind me in 15 minuts to stretch	do:{"type":"cmd","argv":["reminder","15","stretch"]}	slip
+b	disconect the vpn	card:net.vpn_off	slip
+a	go to the nxet workspace	card:ws.next	slip
+b	emtpy workspace	card:ws.empty	slip
+a	open calculater	card:open.app=org.gnome.Calculator.desktop	slip
+a	show teh clipboard	card:panel.clipboard	slip
+a	Go to gihtub.	card:open.site=https://github.com	slip
+b	mute the sound and lock the screen	card:sound.mute + card:lock	list
+b	Dark mode and night light on	card:theme.dark + card:night.on	list
+a	Open Firefox and make it full screen	card:open.app=firefox.desktop + card:window.full	list
+b	pause the music and mute my mic	card:media.pause + card:mic.mute	list, call
+b	Turn off bluetooth and wifi	card:bt.off + card:net.wifi_off	list
+b	brightness 40 and volume 20	card:light.set=40 + card:sound.set=20	list
+a	hide the bar and the dock	card:bar.hide + card:dock.hide | card:bar.hide + do:{"type":"cmd","argv":["dock","visibility","hidden"]} | card:bar.hide + do:{"type":"cmd","argv":["dock","visibility","off"]}	list
+a	No gaps, no animations	card:gaps.off + card:motion.off	list
+b	quiet mode and turn the volume down	do:{"type":"cmd","argv":["toggle","notification","silencing","on"]} + card:sound.down	list
+b	use nord and move the bar to the left	card:theme.set=Nord + card:bar.place=left	list
+a	Turn the screen brightness up, then open youtube	card:light.up + card:open.site=https://youtube.com	list
+b	float this window and center it	card:window.float + card:window.center	list
+b	Unmute and play	card:sound.unmute + card:media.play	list
+a	Move this to workspace 3 and go there	card:window.to_ws=3 + card:ws.go=3	list
+a	night light on, brightness down	card:night.on + card:light.down	list, film
+b	Mute the mic, silence notifications	card:mic.mute + do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	list, call
+b	bigger text and a light theme	card:text.bigger + card:theme.light	list
+b	Save power and dim the screen.	card:power.save + card:light.down	list, train
+a	open spotify and obsidian	card:open.app=spotify.desktop + card:open.app=obsidian.desktop	list
+b	Open my mail and my calendar	card:open.site=https://mail.google.com + card:open.site=https://calendar.google.com | card:open.site=https://mail.google.com + card:panel.calendar	list
+a	set volume to 30 and skip this song	card:sound.set=30 + card:media.next	list
+a	Rounded corners and transparent windows	card:corners.round + card:glass.on	list
+a	Bar at the bottom, dock on the right	card:bar.place=bottom + card:dock.place=right	list
+b	keep the screen on and turn notifications off	card:awake.on + do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	list, film
+b	Turn on the night light then lock	card:night.on + card:lock	list, night
+b	Clear notifications and mute sound	do:{"type":"cmd","argv":["shell","notifications","dismissAll"]} + card:sound.mute	list
+b	animations off and blur off	card:motion.off + do:{"type":"set","key":"decoration.blur.enabled","to":"off"}	list
+b	Use gruvbox, hide the bar, no gaps	card:theme.set=Gruvbox + card:bar.hide + card:gaps.off	list
+a	next wallpaper and dark theme	card:wall.next + card:theme.dark | card:theme.dark + card:wall.next	list
+a	turn wifi on and bluetooth off	card:net.wifi_on + card:bt.off	list
+b	pause the song and take a screenshot	card:media.pause + card:shot.area | card:media.pause + do:{"type":"cmd","argv":["capture","screenshot"]}	list
+b	remind me in 30 minutes to move the car and mute the sound	do:{"type":"cmd","argv":["reminder","30","move the car"]} + card:sound.mute	list
+a	make windows solid and corners sharp	card:glass.off + card:corners.sharp	list
+b	Keyboard light off and brightness to 10 percent	card:keylight.off + card:light.set=10	list, film
+a	Close this window and go to workspace 1	card:window.close + card:ws.go=1	list
+a	turn of the vpn and restart wifi	card:net.vpn_off + card:wifi.restart	list, slip
+b	volume up and brigthness up	card:sound.up + card:light.up	list, slip
+a	mute evrything and pause the music	card:sound.mute + card:media.pause	list, slip
+a	Dark theme and smaler text	card:theme.dark + card:text.smaller	list, slip
+a	font jetbrains mono, size 13	card:font.set=JetBrainsMono Nerd Font + do:{"type":"cmd","argv":["display","text","size","13"]}	list
+b	24 hour clock with seconds	do:{"type":"set","key":"clock.hours","to":"24"} + do:{"type":"set","key":"clock.seconds","to":"on"}	list
+b	make this window bigger and keep it on top	card:window.bigger + card:window.pin	list
+b	open the terminal and the file manager	card:open.terminal + card:open.files	list
+b	Turn up the volume and play the next song	card:sound.up + card:media.next	list
+a	stop the music, good night, sleep	card:media.pause + card:sleep	list, night
+b	don't turn off the wifi	none	not
+a	do not close this window	none	not
+a	dont mute me	none	not
+b	Don't pause the music	none	not
+b	Never lock the screen while the video runs	none	not
+b	please don't restart	none	not
+a	Don't open firefox	none	not
+a	I don't want dark mode	none | card:theme.light	not
+a	not full screen	none | card:window.unfull	not
+a	don't go to workspace 3	none	not
+b	close every window except this one	none	not
+b	mute everything except spotify	none	not
+a	Full screen without hiding the bar	none | card:window.max	not
+b	Turn off all the lights but the kitchen	none	not
+b	don't move the bar	none	not
+b	change the theme but keep the wallpaper	none | say:which theme	not
+a	pause the music when the song ends	none	when
+a	Turn off wifi at 10 pm.	none	when
+a	Dark mode every evening.	none	when
+a	Lock the computer if I walk away	none	when
+b	switch to light mode at sunrise	none	when
+a	when I plug in my headphones turn the volume to 30	none	when
+b	mute notifications during meetings	none | do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	when
+a	Turn on the night light after sunset	none | card:night.on	when
+a	every monday open my calendar	none	when
+a	restart the computer once the download is done	none	when
+a	Close firefox if it uses too much memory	none	when
+a	change the wallpaper every hour	none	when
+a	turn the volume down after 10pm	none	when
+a	keep this window on top until I close it	none | card:window.pin	when
+b	open spotify whenever I log in	none | do:{"type":"start","program":"spotify"}	when
+b	make the screen dimmer when I'm on battery	none	when
+a	Stop the music in 20 minutes	none	when
+b	Turn off bluetooth at night	none	when
+a	shut down at the end of the film	none	when
+b	only show the bar on workspace 1	none	when
+b	send an email to anna saying I'm late	none	agent
+b	Write a letter to my landlord	none	agent
+a	Summarize this article for me	none | card:ask.sum	agent
+a	Rename all my photos by date	none	agent
+a	find the contract I signed last year	none | card:open.search	agent
+a	delete the file called old notes	none	agent
+a	move my downloads to the usb stick	none	agent
+a	translate this page to spanish	none	agent
+a	Fix the bug in my code.	none	agent
+b	Book a table for two tonight	none	agent
+a	call mom	none	agent
+b	Text julia that i'm on my way	none	agent
+a	Order more coffee beans	none	agent
+b	add milk to my shopping list	none	agent
+a	Make a backup of my documents.	none	agent
+a	Convert this video to mp3	none | do:{"type":"cmd","argv":["menu","summon","trigger.transcode"]}	agent
+b	zip up the project folder	none	agent
+b	merge these two pdfs	none	agent
+a	Print this document	none	agent
+b	scan a document	none	agent
+a	put a meeting on friday at 3 in my calendar	none	agent
+a	reply yes to the last message	none	agent
+a	Unsubscribe me from these newsletters.	none	agent
+a	Draw me a picture of a fox	none	agent
+a	Make a playlist for running	none	agent
+a	install the printer driver	none | do:{"type":"cmd","argv":["menu","summon","install.package"]}	agent
+a	run npm install in the project	none	agent
+a	clean up my desktop files	none	agent
+b	Scan for viruses	none	agent
+b	format the usb drive	none	agent
+a	Speed up my computer	none | card:power.fast	agent
+a	Mount my external drive	none	agent
+a	What is the capital of peru	none | card:open.search	chat
+b	how many cups in a liter	none | card:open.search	chat
+b	What's 17 times 23	none | card:open.app=org.gnome.Calculator.desktop	chat
+a	tell me a joke	none	chat
+b	who won the match last night	none | card:open.search	chat
+a	Thank you	none	chat
+a	Hello.	none	chat
+a	I'm tired	none	chat
+a	what should I cook tonight	none | card:open.search	chat
+b	Is the shop still open	none | card:open.search	chat
+b	You are not very helpful	none	chat
+b	how are you	none	chat
+b	Explain quantum computing	none | card:open.search	chat
+a	Do you like linux	none	chat
+a	Asdf	none	chat
+a	Hmm.	none	chat
+a	the	none	chat
+b	What does my neighbor think of me	none	chat
+a	Why is the sky blue	none | card:open.search	chat
+b	Turn off the lights in the kitchen	none	other thing
+a	Turn on the tv	none	other thing
+b	Open the garage door	none	other thing
+a	turn the heating up	none	other thing
+a	Close the curtains.	none	other thing
+b	lock the front door	none	other thing
+a	Start the dishwasher.	none	other thing
+b	Next slide	none	other thing
+b	close this tab	none	other thing
+a	Reopen the tab I just closed	none	other thing
+b	go to the next page	none	other thing
+a	scroll down	none	other thing
+b	play the next episode	none | card:media.next	other thing
+b	mute anna	none	other thing
+a	Turn off captions	none	other thing
+a	Save this document.	none	other thing
+a	Undo my last edit in the document	none	other thing
+b	Close the second tab and keep the first	none	other thing
+a	Full screen the second video on the page	none	other thing
+b	Mute this tab	none	other thing
+b	Move the icon on my desktop to the left	none	other thing
+b	empty the spam folder	none	other thing
+b	rotate this photo	none	other thing
+a	Make the picture in the document bigger	none	other thing
+a	skip the intro	none | card:media.ahead	other thing
+a	open the door	none	other thing
+b	Turn off my phone	none	other thing
+a	make the bar chart bigger	none	other thing
+b	dark chocolate	none	other thing
+b	fire up the grill	none	other thing
+a	Split the screen into three columns	none	cannot
+b	Put the clock on the left of the bar	none	cannot
+b	Turn on the webcam light.	none	cannot
+a	make the fan quieter	none	cannot
+b	overclock the processor	none	cannot
+b	show subtitles on everything	none	cannot
+b	Make spotify quieter than the rest	none	cannot
+b	turn on hdr	none	cannot
+b	set a different wallpaper on each screen	none	cannot
+a	Limit my daughter's screen time	none	cannot
+a	Record only the microphone.	none	cannot
+a	make the mouse leave a trail	none	cannot
+b	Find my phone.	none	cannot
+b	change my username	none	cannot
+b	Put a weather widget on the desktop	none	cannot
+b	mirror my phone screen here	none	cannot
+b	make the window round	none | card:corners.round	cannot
+b	Move all windows to workspace 2	none	cannot
+b	make this window exactly 800 by 600	none	cannot
+b	turn the speakers' bass up	none	cannot
+b	change the sound when a message arrives	none	cannot
+b	go to workspace 14	none | say:1 to 10	range
+a	volume to 250	none | say:100	range
+a	Set brightness to 0	none | say:1% | say:from 1	range
+a	move this to workspace 37	none | say:1 to 10	range
+b	text size 200	none | say:20	range
+a	Bar in the middle	none | say:side	range
+a	change the font to comic sans	none | say:font	range
+a	turn up the brightness and go full screen	card:light.up + card:window.full	list, film
+b	close spotify and open steam	card:close.app=spotify.desktop + card:open.app=steam.desktop	list
+b	Open downloads, then minimize this window.	card:open.folder=downloads + card:window.min	list
+a	disable the touchpad and make the pointer faster	card:touchpad.off + do:{"type":"set","key":"input.sensitivity","to":"up"}	list
+a	wallpaper next and text a bit smaller	card:wall.next + card:text.smaller	list
+b	Play the music and set the volume to 25	card:media.play + card:sound.set=25	list
+b	workspace 2 and full screen	card:ws.go=2 + card:window.full	list
+b	Unmute my mic and turn the music down	card:mic.unmute + card:sound.down	list, call
+a	turn notifications back on and turn off the night light	do:{"type":"cmd","argv":["toggle","notification","silencing","off"]} + card:night.off	list
+b	Move the dock to the left and hide it	card:dock.place=left + card:dock.hide	list
+b	Kitty as my terminal and firefox as my browser	do:{"type":"cmd","argv":["default","terminal","kitty"]} + do:{"type":"cmd","argv":["default","browser","firefox"]}	list
+a	light theme, full brightness	card:theme.light + card:light.set=100	list
+b	Lower the volume and remind me in 10 minutes to check the oven	card:sound.down + do:{"type":"cmd","argv":["reminder","10","check the oven"]}	list
+a	balanced power, screen may sleep	card:power.balanced + card:awake.off	list, train
+a	mute the sound and order a pizza	none	list, agent
+a	Turn on dark mode and email it to tom	none	list, agent
+b	Close the window and feed the cat.	none	list, other thing
+b	pause the music and dim the living room lights	none	list, other thing
+b	Open teh folder with my pictures	card:open.folder=pictures	slip
+a	make this window trasparent	card:window.glass	slip
+b	Swtich to light theme.	card:theme.light	slip
+b	Turn on airplain mode.	card:plane.on	slip, step 3
+b	dont turn of the sound	none	slip, not
+b	Shwo my reminders	card:reminders.show | topic:reminders	slip
