@@ -2,7 +2,7 @@
 //! to a question, or where to find what Makase does not do.
 
 use crate::action::Action;
-use crate::cards::{Basis, Evidence, Here, Reading};
+use crate::cards::{Basis, Evidence, Here, Read, Reading};
 use crate::cover::{self, Left};
 use crate::find::{Index, Row};
 use crate::fit;
@@ -705,7 +705,10 @@ impl Desk<'_> {
                 if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
                     return Ok((answer(&keys), Timing::default()));
                 }
-                let (event, timing, _) = self.change(&what)?;
+                let (event, timing) = match self.card_for(&what)? {
+                    Some(event) => (event, Timing::default()),
+                    None => self.change(&what).map(|(event, timing, _)| (event, timing))?,
+                };
                 // Enter on a question should not lock the screen. With a key
                 // to name, the key is the answer.
                 Ok(match (event["summary"].as_str(), event["shortcut"].as_str()) {
@@ -724,6 +727,28 @@ impl Desk<'_> {
             }
             Asked::State => self.state(request),
         }
+    }
+
+    /// The plan of the card for what somebody asks how to do, with its key. It
+    /// was a question, so the plan is to be read first.
+    fn card_for(&mut self, what: &str) -> Result<Option<Value>, String> {
+        let Read::One(reading) = crate::read_cards(what, &self.here) else {
+            return Ok(None);
+        };
+        let reading = Reading {
+            evidence: reading.evidence.min(Evidence::Likely),
+            ..reading
+        };
+        let Some(mut event) = crate::by_card(Read::One(reading.clone()), &self.here)? else {
+            return Ok(None);
+        };
+        let keys = self.near.keys(self.here.sys).unwrap_or("");
+        if let ("proposal", [action]) = (event["event"].as_str().unwrap_or(""), &reading.actions[..]) {
+            if let Some((_, keys)) = state::shortcut(action, keys) {
+                event["shortcut"] = keys.into();
+            }
+        }
+        Ok(Some(event))
     }
 
     fn understand(&self, text: &str) -> Result<Understood, Failed> {

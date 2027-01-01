@@ -12,7 +12,7 @@ use crate::action::Action;
 use crate::bind;
 use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
-use crate::request::is_slip;
+use crate::request::{is_near, is_no_word, is_slip};
 use crate::settings;
 use crate::switch::{flag, Switch};
 use crate::system::{words, Paths, System};
@@ -588,11 +588,19 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Switched(Switch::Suspend), &["suspend menu", "suspend"]),
 ];
 
-/// What a question is about, by its words.
+/// What a question is about, by its words. One of them may have a slip in it.
 pub fn topic(question: &str) -> Option<Topic> {
     let text = plain(question).replace("wi-fi", "wifi");
+    topic_by(&text).or_else(|| {
+        let names = || NAMED.iter().flat_map(|(_, entries)| entries.iter()).flat_map(|entry| entry.split(' '));
+        let right = |word: &str| names().find(|name| is_no_word(word) && is_near(word, name)).unwrap_or(word).to_string();
+        topic_by(&text.split(' ').map(right).collect::<Vec<_>>().join(" "))
+    })
+}
+
+fn topic_by(text: &str) -> Option<Topic> {
     let said: Vec<&str> = text.split(' ').collect();
-    let stems: Vec<String> = split(&text).iter().map(|word| stem(word)).collect();
+    let stems: Vec<String> = split(text).iter().map(|word| stem(word)).collect();
     // `themes` is another question than `theme`, so an entry that has the
     // very words goes first.
     let mut best: Option<((usize, usize), Topic)> = None;

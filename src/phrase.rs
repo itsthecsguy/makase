@@ -5,7 +5,8 @@
 //!
 //! - `[a|b]` is one of these and `(a|b)` is one of these or nothing. They do
 //!   not nest in what one line writes. Each way may be several words.
-//! - `{n}` is a slot of the card.
+//! - `{n}` is a slot of the card. `{n=100}` fills it and takes no word, for "turn
+//!   the volume all the way up".
 //! - `<window>` is a list of words from `shared.tsv`, or from a line
 //!   `window list ...` in the same file. A list may use other lists.
 //! - Everything is in small letters, with no punctuation but `'` and `-`.
@@ -20,7 +21,7 @@
 
 use crate::cards::{self, Card, Here, Slot, Value};
 use crate::fast;
-use crate::request::{distance, is_slip};
+use crate::request;
 use crate::slot::{self, Took};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -62,7 +63,6 @@ pub struct Fit {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fits {
-    No,
     Yes(Fit),
     /// All of it fits but for a value out of range. This is the range in words.
     Out(String),
@@ -75,6 +75,8 @@ enum Part {
     Ways(Vec<Vec<Part>>),
     /// The place of a slot in the card's list.
     Slot(usize),
+    /// The same with what the phrase fills it with.
+    Filled(usize, &'static str),
 }
 
 #[derive(Debug, Clone)]
@@ -124,15 +126,10 @@ impl Word {
         }
     }
 
-    /// Whether `typed` is this word with one letter missing, too many or
-    /// wrong. Only a word that nobody uses counts as a slip.
+    /// Whether `typed` is this word with a slip in it. Only a word that nobody
+    /// uses counts as one.
     fn is_meant_by(&self, typed: &str) -> bool {
-        typed.len() >= 5
-            && typed.len().abs_diff(self.plain.len()) <= 1
-            && !KEEP.contains(&typed)
-            && !KEEP.contains(&self.plain.as_str())
-            && distance(typed, &self.plain) == 1
-            && is_slip(typed, &[&self.plain])
+        !KEEP.contains(&typed) && !KEEP.contains(&self.plain.as_str()) && request::is_near(typed, &self.plain) && request::is_no_word(typed)
     }
 }
 
@@ -197,7 +194,7 @@ fn times(parts: &[Part], slot: usize) -> (usize, usize) {
     parts.iter().fold((0, 0), |(least, most), part| {
         let (a, b) = match part {
             Part::Word(_) => (0, 0),
-            Part::Slot(at) => (usize::from(*at == slot), usize::from(*at == slot)),
+            Part::Slot(at) | Part::Filled(at, _) => (usize::from(*at == slot), usize::from(*at == slot)),
             Part::Ways(ways) => {
                 let each = || ways.iter().map(|way| times(way, slot));
                 (each().map(|(least, _)| least).min().unwrap_or(0), each().map(|(_, most)| most).max().unwrap_or(0))
@@ -210,6 +207,7 @@ fn times(parts: &[Part], slot: usize) -> (usize, usize) {
 fn least_words(parts: &[Part]) -> usize {
     let of = |part: &Part| match part {
         Part::Word(_) | Part::Slot(_) => 1,
+        Part::Filled(..) => 0,
         Part::Ways(ways) => ways.iter().map(|way| least_words(way)).min().unwrap_or(0),
     };
     parts.iter().map(of).sum()
@@ -246,7 +244,10 @@ impl Reader<'_> {
             let end = rest.find(close).ok_or(format!("{name} has no end"))?;
             let inside = &rest[1..end];
             match first {
-                '{' => parts.push(Part::Slot(self.slot(inside)?)),
+                '{' => parts.push(match inside.split_once('=') {
+                    Some((name, value)) => Part::Filled(self.slot(name)?, self.value(name, value)?),
+                    None => Part::Slot(self.slot(inside)?),
+                }),
                 '<' => parts.extend(self.list(inside, deep)?),
                 _ => parts.push(Part::Ways(self.ways(inside, first == '(', deep)?)),
             }
@@ -266,6 +267,16 @@ impl Reader<'_> {
     fn slot(&self, name: &str) -> Result<usize, String> {
         let at = self.card.slots.iter().position(|(slot, _)| *slot == name);
         at.ok_or(format!("the card has no slot {{{name}}}"))
+    }
+
+    /// A number for a slot, if the slot takes it.
+    fn value(&self, name: &str, value: &str) -> Result<&'static str, String> {
+        let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
+            return Err(format!("{{{name}}} takes no number"));
+        };
+        let fits = value.parse::<i64>().is_ok_and(|n| (min..=max).contains(&n));
+        // The phrases are read once and stay for good.
+        fits.then(|| &*String::from(value).leak()).ok_or(format!("{{{name}}} does not take {value}"))
     }
 
     fn list(&self, name: &str, deep: usize) -> Result<Vec<Part>, String> {
@@ -309,7 +320,7 @@ enum Filled {
     No,
     /// More than one for two apps with one name.
     Yes(Vec<Value>),
-    Out(String),
+    Out,
 }
 
 /// The longest name of anything, in words. Free text has no such limit.
@@ -337,7 +348,7 @@ impl<'a> Said<'a> {
             let words = &self.words[start..end];
             Rc::new(match slot::take(slot, words, self.here) {
                 Took::Yes(value) => Filled::Yes(vec![value]),
-                Took::Out(why) => Filled::Out(why),
+                Took::Out => Filled::Out,
                 Took::No if slot == Slot::App => match slot::apps(words, self.here) {
                     some if some.is_empty() => Filled::No,
                     several => Filled::Yes(several),
@@ -353,17 +364,6 @@ impl<'a> Said<'a> {
         let word = self.words[at];
         let Here { lists, apps, .. } = self.here;
         fast::theme_named(word, lists).is_some() || fast::font_named(word, lists).is_some() || !apps.named(&[word]).is_empty()
-    }
-}
-
-/// Holds all of `words` against a phrase, as they were typed. Two apps with
-/// one name settle nothing, so that is no fit here.
-pub fn fits(phrase: &Phrase, words: &[&str], here: &Here) -> Fits {
-    let mut all = every(phrase, &Said::new(words, here), false);
-    if all.len() == 1 {
-        all.remove(0)
-    } else {
-        Fits::No
     }
 }
 
@@ -435,6 +435,14 @@ impl Held<'_> {
                 ways.iter().any(|way| self.rest(way, Some(&next), at))
             }
             Part::Slot(slot) => self.slot(*slot, parts, then, at),
+            Part::Filled(slot, value) => {
+                let value = Value {
+                    id: value.to_string(),
+                    says: value.to_string(),
+                };
+                self.values[*slot] = Some(Rc::new(Filled::Yes(vec![value])));
+                self.rest(parts, then, at)
+            }
         }
     }
 
@@ -484,12 +492,12 @@ impl Held<'_> {
                 Filled::Yes(ones) => {
                     self.values[slot] = Some(Rc::clone(&filled));
                     let before = self.mended;
-                    self.mended |= slot::is_put_right(kind, &self.said.words[at..end], &ones[0]);
+                    self.mended |= slot::is_put_right(kind, &self.said.words[at..end], &ones[0], self.said.here);
                     let fits = self.rest(parts, then, end);
                     self.mended &= fits || before;
                     fits
                 }
-                Filled::Out(_) => {
+                Filled::Out => {
                     let before = self.out.replace(slot::range(kind, self.card.things));
                     let fits = self.rest(parts, then, end);
                     self.out = before;
@@ -537,7 +545,7 @@ fn count(parts: &[Part], slots: &Slots) -> usize {
 
 fn ways(part: &Part, slots: &Slots) -> usize {
     match part {
-        Part::Word(_) => 1,
+        Part::Word(_) | Part::Filled(..) => 1,
         Part::Slot(at) => choices(slots[*at].1).len(),
         Part::Ways(ways) => ways.iter().fold(0, |all, way| all.saturating_add(count(way, slots))),
     }
@@ -551,6 +559,7 @@ fn nth(parts: &[Part], slots: &Slots, mut n: usize, words: &mut Vec<String>) {
         n /= here;
         match part {
             Part::Word(word) => words.push(word.text.clone()),
+            Part::Filled(..) => {}
             Part::Slot(slot) => words.extend(choices(slots[*slot].1).into_iter().nth(at)),
             Part::Ways(ways) => {
                 for way in ways {
@@ -584,13 +593,15 @@ mod tests {
         compile(card, Kind::Say, text, &lists)
     }
 
-    fn held(phrase: &Phrase, request: &str) -> Fits {
-        fits(phrase, &request.split(' ').collect::<Vec<_>>(), &Kit::new().here())
+    /// What a request makes of a phrase as it was typed.
+    fn held(phrase: &Phrase, request: &str) -> Option<Fits> {
+        let words: Vec<&str> = request.split(' ').collect();
+        every(phrase, &Said::new(&words, &Kit::new().here()), false).pop()
     }
 
     fn fill(slots: &'static [(&'static str, Slot)], text: &str, request: &str) -> Option<Vec<String>> {
         match held(&made(slots, text).unwrap(), request) {
-            Fits::Yes(fit) => Some(fit.values.into_iter().map(|value| value.id).collect()),
+            Some(Fits::Yes(fit)) => Some(fit.values.into_iter().map(|value| value.id).collect()),
             _ => None,
         }
     }
@@ -622,7 +633,8 @@ mod tests {
     fn no_request_is_said_for_two_cards() {
         let kit = Kit::new();
         let here = kit.here();
-        for phrase in all().iter().filter(|phrase| phrase.kind == Kind::Say) {
+        let mut twice = std::collections::BTreeSet::new();
+        for phrase in all() {
             for request in spelled(phrase, 20) {
                 let words: Vec<&str> = request.split(' ').collect();
                 let said = Said::new(&words, &here);
@@ -633,10 +645,13 @@ mod tests {
                 let own = rank(phrase);
                 assert!(own.is_some(), "{} does not fit `{request}`, which it allows", phrase.card.id);
                 for other in all().iter().filter(|other| other.card.id != phrase.card.id) {
-                    assert_ne!(rank(other), own, "`{request}` is said for {} and {}", phrase.card.id, other.card.id);
+                    if rank(other) == own {
+                        twice.insert(format!("`{request}` is said for {} and {}", phrase.card.id, other.card.id));
+                    }
                 }
             }
         }
+        assert!(twice.is_empty(), "{twice:#?}");
     }
 
     #[test]
@@ -675,10 +690,14 @@ mod tests {
             assert_eq!(fill(NUMBER, go, request), Some(vec![wanted.into()]), "{request}");
         }
         let go = made(NUMBER, go).unwrap();
-        assert_eq!(held(&go, "go to workspace 14"), Fits::Out("Give a number from 1 to 10.".into()));
+        assert_eq!(held(&go, "go to workspace 14"), Some(Fits::Out("Give a number from 1 to 10.".into())));
         // Out of range and still no fit.
-        assert_eq!(held(&go, "go to workspace 14 now"), Fits::No);
-        assert!(matches!(held(&go, "go to workspace 4"), Fits::Yes(Fit { literal: 3, repaired: false, .. })));
+        assert_eq!(held(&go, "go to workspace 14 now"), None);
+        assert!(matches!(held(&go, "go to workspace 4"), Some(Fits::Yes(Fit { literal: 3, repaired: false, .. }))));
+
+        for (request, wanted) in [("go to the first one", "1"), ("go to workspace 3", "3")] {
+            assert_eq!(fill(NUMBER, "go to [the first one {n=1}|workspace {n}]", request), Some(vec![wanted.into()]), "{request}");
+        }
 
         const THEME: &[(&str, Slot)] = &[("theme", Slot::Theme)];
         assert_eq!(fill(THEME, "use {theme} theme", "use tokyo night theme"), Some(vec!["Tokyo Night".into()]));
@@ -703,6 +722,8 @@ mod tests {
             (NUMBER, "go", "there once"),
             (NUMBER, "go ({n})", "there once"),
             (NUMBER, "go {n} {n}", "there once"),
+            (NUMBER, "go {n} {n=3}", "there once"),
+            (NUMBER, "go {n=30}", "does not take 30"),
             (TEXT, "find {text} now", "at the end"),
         ] {
             let said = made(slots, text).unwrap_err();

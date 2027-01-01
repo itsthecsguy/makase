@@ -582,11 +582,11 @@ pub mod tests {
     #[test]
     fn a_number_in_the_request_fills_the_row() {
         let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
-        let found = rows.find("put the sound at 40 percent", ROWS, &kit.here());
+        let found = rows.find("put the sound around 40 percent", ROWS, &kit.here());
         let set = found.iter().find(|row| row.card.as_deref() == Some("sound.set")).unwrap();
         assert!(set.title.contains("40") && set.values[0].id == "40", "{set:?}");
         // Out of range, or without one, it is no row.
-        for request in ["put the sound at 400 percent", "put the sound at some percent"] {
+        for request in ["put the sound around 400 percent", "put the sound around some percent"] {
             assert!(!ids(&rows.find(request, ROWS, &kit.here())).contains(&"sound.set"));
         }
     }

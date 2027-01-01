@@ -183,10 +183,10 @@ def spelled(text, named, most, rng):
                 yield from parts(named[inside])
             elif token[0] in "[(":
                 yield [list(parts(way)) for way in inside.split("|")] + ([[]] if token[0] == "(" else [])
-            elif token[0] == "{":
-                yield FILLED.get(inside, NUMBER)
-            else:
+            elif token[0] != "{":
                 yield token
+            elif "=" not in inside:  # `{n=100}` takes no word.
+                yield FILLED.get(inside, NUMBER)
 
     def one(some):
         out = []
@@ -214,7 +214,7 @@ def asks_for(text, named, word):
                 out += form(named[inside])
             elif token[0] in "[(":
                 out += "(?:" + "|".join(map(form, inside.split("|"))) + ")" + "?" * (token[0] == "(")
-            else:
+            elif token[0] != "{" or "=" not in inside:
                 out += " " + re.escape(FILLED.get(inside, NUMBER) if token[0] == "{" else token)
         return out
 

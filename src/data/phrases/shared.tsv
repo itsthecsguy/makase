@@ -3,8 +3,8 @@
 # This window, and no other one.
 window	list	[this|the|my|that] (current|active) [window|app|program]
 make	list	[make|set|put]
-on	list	[turn on|switch on|enable]
-off	list	[turn off|switch off|disable]
+on	list	[turn on|switch on|enable|activate]
+off	list	[turn off|switch off|disable|deactivate|shut off]
 open	list	[open|open up|launch|start|run]
 show	list	[show|show me|see|view]
 bit	list	[a bit|a little|slightly]

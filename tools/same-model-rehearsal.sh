@@ -39,8 +39,8 @@ export PATH="$work/fakebin:$PATH"
 
 swap() { cp "$1" "$makase.new" && chmod +x "$makase.new" && mv "$makase.new" "$makase"; }
 ask() { "$makase" ask "$1" 2> /dev/null; }
-answers() { ask "move the bar to the bottom" | grep -q '"event":"proposal"'; }
-wants_model() { ask "move the bar to the bottom" | grep -q '"event":"setup"'; }
+answers() { ask "have the bar sit along the bottom edge" | grep -q '"event":"proposal"'; }
+wants_model() { ask "have the bar sit along the bottom edge" | grep -q '"event":"setup"'; }
 applies() { "$makase" apply "$(ask "$1" | plan_id)" | grep -q '"event":"applied"'; }
 undoes() { "$makase" undo | grep -q '"event":"undone"'; }
 no_download() { ! grep -q gguf "$work/downloads"; }
@@ -51,7 +51,7 @@ cp "$given" "$model"
 chmod 755 "$data"
 swap "$old"
 check "it answers" answers
-check "and applies a change" applies "move the bar to the bottom"
+check "and applies a change" applies "have the bar sit along the bottom edge"
 check "and again from the lists it kept" answers
 
 echo "The new binary over it"
@@ -89,7 +89,7 @@ together() { # every one of them finds a file others can read, and no stamp
   for round in $(seq 25); do
     rm -f "$model.sha256" "$work"/together.*
     chmod 644 "$model"
-    for n in 1 2 3 4; do ask "move the bar to the bottom" > "$work/together.$round.$n" & done
+    for n in 1 2 3 4; do ask "have the bar sit along the bottom edge" > "$work/together.$round.$n" & done
     "$makase" setup --auto --json > /dev/null 2>&1 &
     wait
     [ "$(cat "$work"/together.* | grep -c '"event":"proposal"')" = 4 ] || return 1
@@ -104,7 +104,7 @@ echo 4.6.0 > "$work/version"
 printf '#!/usr/bin/env bash\n' > "$work/fakebin/omarchy-new-thing"
 chmod +x "$work/fakebin/omarchy-new-thing"
 check "a request is answered" answers
-check "and applied" applies "turn on night light"
+check "and applied" applies "use the night light from now on"
 check "and undone" undoes
 
 echo "Back to the release before"

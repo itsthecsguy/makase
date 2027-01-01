@@ -52,9 +52,9 @@ fn ask(home: &Path, request: &str) -> serde_json::Value {
 fn only_a_request_that_needs_the_model_waits_for_it() {
     let home = home();
     for request in [
-        "the bar belongs at the bottom",
-        "nord and the bar belongs at the bottom",
-        "how do i mute the sound",
+        "make the window borders 4 pixels wide",
+        "nord and make the window borders 4 pixels wide",
+        "how do i get window borders of 4 pixels",
         // Omarchy does not say, so there is nothing to answer with.
         "what font is this",
         "why is the theme nord",
@@ -63,6 +63,8 @@ fn only_a_request_that_needs_the_model_waits_for_it() {
         assert_eq!(ask(&home, request)["event"], "setup", "{request}");
     }
     for (request, detail) in [
+        // A card needs no model.
+        ("the bar belongs at the bottom", "omarchy bar position bottom"),
         ("tokyo night", "omarchy theme set Tokyo Night"),
         ("set the font to hack nerd font", "omarchy font set Hack Nerd Font"),
     ] {

@@ -73,7 +73,17 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ("animation", &["animation", "animated", "transition"]),
     (
         "theme",
-        &["theme", "colorscheme", "color scheme", "colour scheme", "dark mode", "light mode", "night mode", "day mode"],
+        &[
+            "theme",
+            "colorscheme",
+            "color scheme",
+            "colour scheme",
+            "dark mode",
+            "light mode",
+            "night mode",
+            "day mode",
+            "light",
+        ],
     ),
     ("wallpaper", &["wallpaper", "background", "backdrop", "background picture", "background image"]),
     ("font", &["font", "typeface"]),
@@ -90,10 +100,14 @@ pub const THINGS: &[(&str, &[&str])] = &[
             "redshift",
             "warmer",
             "sunset filter",
+            "light",
         ],
     ),
-    ("brightness", &["brightness", "brighter", "dim", "dimmer", "backlight", "screen light"]),
-    ("keylight", &["keylight", "keyboard light", "keyboard backlight", "key light", "keyboard brightness"]),
+    ("brightness", &["brightness", "brighter", "dim", "dimmer", "backlight", "screen light", "light"]),
+    (
+        "keylight",
+        &["light", "keylight", "keyboard light", "keyboard backlight", "key light", "keyboard brightness"],
+    ),
     (
         "sound",
         &[
@@ -114,7 +128,7 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ),
     ("microphone", &["mic", "microphone", "mute me", "unmute me"]),
     ("output", &["output", "speaker", "headphone", "headset", "earbud", "hdmi"]),
-    ("music", &["music", "song", "track", "playback", "podcast", "album", "playlist", "video", "movie"]),
+    ("music", &["music", "song", "track", "playback", "podcast", "album", "playlist", "video", "movie", "skip"]),
     ("wifi", &["wifi", "wi fi", "wireless", "internet", "network", "online", "connection"]),
     ("bluetooth", &["bluetooth", "bt", "airpod", "headset"]),
     ("vpn", &["vpn", "tailscale", "wireguard"]),
@@ -167,7 +181,24 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ("file", &["file"]),
     ("search", &["search", "google"]),
     ("settings", &["setting", "preferences", "config", "configuration"]),
-    ("keys", &["key", "keyboard", "shortcut", "hotkey", "keybinding", "keybind", "typing", "keyboard layout"]),
+    (
+        "keys",
+        &[
+            "key",
+            "keyboard",
+            "shortcut",
+            "hotkey",
+            "keybinding",
+            "keybind",
+            "typing",
+            "keyboard layout",
+            "keyboard language",
+            "typing language",
+            "input language",
+        ],
+    ),
+    // The layout of the keys is no language of the menus.
+    ("language", &["language"]),
     ("dictation", &["dictation", "dictate", "voice typing", "speech to text"]),
     ("trash", &["trash", "recycle bin", "trash can"]),
     ("weather", &["weather", "forecast"]),
@@ -345,6 +376,48 @@ const WAYS: &[(&str, &str, &[&str])] = &[
 const NOT: &[&str] = &["dont", "do not", "not", "never", "without", "shouldnt", "no longer"];
 /// These say what goes wrong. In "bluetooth won't turn off" the wish is off.
 const FAILS: &[&str] = &["wont", "cannot"];
+
+/// What people say about a thing that fails or looks wrong. It names no other.
+const STATES: &[&str] = &[
+    "isnt",
+    "arent",
+    "doesnt",
+    "didnt",
+    "wasnt",
+    "cant",
+    "couldnt",
+    "wouldnt",
+    "im",
+    "ive",
+    "id",
+    "youre",
+    "theyre",
+    "its",
+    "thats",
+    "theres",
+    "lets",
+    "whats",
+    "stuck",
+    "glitchy",
+    "crackling",
+    "stuttering",
+    "frozen",
+    "laggy",
+    "choppy",
+    "huge",
+    "tiny",
+    "wide",
+    "tall",
+    "harsh",
+    "annoying",
+    "crazy",
+    "weird",
+    "funny",
+    "awful",
+    "ugly",
+    "buggy",
+    "wonky",
+];
 
 /// "Stop hiding the bar" asks for the bar, and "stop recording" for no recording.
 const STOPPED: &[&str] = &[
@@ -529,6 +602,9 @@ pub struct Left {
     pub not: bool,
     /// It names a time or a condition.
     pub when: bool,
+    /// Words that the model was never taught, so the plan is for something else
+    /// or leaves them out. "Only" is one, as no plan can tell what it excludes.
+    pub odd: Vec<String>,
 }
 
 impl Left {
@@ -560,6 +636,7 @@ pub fn left_over(request: &str, actions: &[Action]) -> Left {
         ways: ways.into_iter().map(String::from).collect(),
         not: said.forbids(&does),
         when: !does.iter().any(|does| does.timed) && said.waits(&numbers),
+        odd: said.odd_but(&does),
         numbers,
     }
 }
@@ -569,6 +646,16 @@ pub fn against(request: &str, card: &Card) -> bool {
     let said = Said::new(request);
     let does = [Does::card(card)];
     !said.things_but(&does).is_empty() || !said.ways_but(&does).is_empty()
+}
+
+/// True if these words name a thing, and none of it is what the card is about.
+pub fn names_another(words: &str, card: &Card) -> bool {
+    !Said::new(words).things_but(&[Does::card(card)]).is_empty()
+}
+
+/// True if these words name no thing at all.
+pub fn names_nothing(words: &str) -> bool {
+    Said::new(words).things().is_empty()
 }
 
 /// What one action does, as far as a request can name it.
@@ -588,6 +675,8 @@ struct Does {
     no_way: bool,
     /// It is a reminder, and "don't forget" is what it says.
     reminds: bool,
+    /// It sets how long the computer may be left alone.
+    idles: bool,
     numbers: Vec<f64>,
     timed: bool,
 }
@@ -664,6 +753,7 @@ impl Does {
             ends: ["clear", "dismissAll", "dismissOne"].contains(&last) || line.starts_with("restart") || line == "system reboot",
             no_way: has_no_way(&line),
             reminds,
+            idles: false,
             timed: reminds || TIMED.iter().any(|start| line.starts_with(start)),
         }
     }
@@ -682,6 +772,7 @@ impl Does {
             ends: false,
             no_way: has_no_way(key),
             reminds: false,
+            idles: key.starts_with("idle."),
             numbers: numbers_in(to),
             timed: TIMED.iter().any(|start| key.starts_with(start)),
         }
@@ -1026,6 +1117,77 @@ impl Said {
         self.words.iter().filter(number).cloned().collect()
     }
 
+    /// The words that no training request has and the plan does not name.
+    fn odd_but(&self, does: &[Does]) -> Vec<String> {
+        // "No notifications for 30 minutes" is no reminder, although it has a time.
+        const REMINDS: &[&str] = &[
+            "remind",
+            "timer",
+            "alarm",
+            "alert",
+            "tell",
+            "wake",
+            "ping",
+            "nudge",
+            "know",
+            "forget",
+            "remember",
+            "countdown",
+        ];
+        let reminds = || self.words.iter().any(|word| REMINDS.iter().any(|start| word.starts_with(start)));
+        if does.iter().any(|does| does.reminds) && !reminds() {
+            return self.things().into_iter().map(|named| named.words).collect();
+        }
+        let pins = |does: &Does| does.words.starts_with(&["dock".into(), "pin".into()]);
+        if let Some(window) = self.words.iter().find(|word| *word == "window" && does.iter().any(pins)) {
+            return vec![window.clone()];
+        }
+        if does.iter().any(|does| does.anything) {
+            return Vec::new();
+        }
+        if let Some(other) = self.other_screen(does).or_else(|| self.from_now(does)) {
+            return vec![other];
+        }
+        // "Wi-Fi only on 5ghz" has its number in the plan.
+        let only = |word: &str| word == "only" && !does.iter().any(|does| does.timed || !does.numbers.is_empty());
+        // These are in no list as they are compared here, without what joins them.
+        let listed = |names: &[&str], word: &str| names.iter().any(|name| name.split(' ').any(|part| part == word));
+        let here = |word: &str| {
+            listed(NOT, word)
+                || listed(FAILS, word)
+                || listed(STATES, word)
+                || listed(WAYS.iter().flat_map(|way| way.2).copied().collect::<Vec<_>>().as_slice(), word)
+                || THINGS.iter().any(|(_, names)| listed(names, word))
+        };
+        // "Make Spotify quieter" is not about all of the sound.
+        let of_one = |word: &str| crate::apps::is_known(word) && !does.iter().any(|does| does.words[..].starts_with(&["default".into()]) || does.words.contains(&word.into()));
+        let odd = |word: &&String| only(word) || of_one(word) || !request::is_heard(word) && !here(word) && !does.iter().any(|does| does.words.contains(word));
+        self.words.iter().filter(odd).cloned().collect()
+    }
+
+    /// The word for another screen than the one of the laptop, when the plan is
+    /// for the one of the laptop.
+    fn other_screen(&self, does: &[Does]) -> Option<String> {
+        const OTHER: &[&str] = &["second", "2nd", "external", "other", "big", "left", "right"];
+        const OWN: &[&str] = &["laptop", "internal", "built", "builtin", "main"];
+        let own = self.words.iter().any(|word| OWN.contains(&word.as_str()));
+        let plan = does.iter().any(|does| does.words.iter().any(|word| word == "internal"));
+        let pair = |pair: &&[String]| OTHER.contains(&pair[0].as_str()) && ["screen", "display", "monitor"].contains(&pair[1].trim_end_matches('s'));
+        self.words.windows(2).find(pair).filter(|_| plan && !own).map(|pair| pair[0].clone())
+    }
+
+    /// The "in" of "lock the screen in 5 minutes". An idle time starts again
+    /// with every key, and this one does not.
+    fn from_now(&self, does: &[Does]) -> Option<String> {
+        const UNITS: &[&str] = &["second", "minute", "min", "hour"];
+        let counts = |three: &&[String]| three[0] == "in" && three[1].starts_with(|c: char| c.is_ascii_digit()) && UNITS.contains(&three[2].trim_end_matches('s'));
+        self.words
+            .windows(3)
+            .find(counts)
+            .filter(|_| does.iter().any(|does| does.idles))
+            .map(|three| three[0].clone())
+    }
+
     /// Whether it says what not to do, and the plan does more than leave that.
     fn forbids(&self, does: &[Does]) -> bool {
         const BUT: &[&str] = &["except", "but not", "anything but", "apart from", "instead of", "rather than", "leave alone"];
@@ -1103,7 +1265,7 @@ impl Said {
             self.words.iter().rev().skip(1).any(|word| WHEN.contains(&word.as_str())) || ["tomorrow", "tonight", "later"].contains(&word(self.words.len().saturating_sub(1)));
         let timed = (0..self.words.len()).any(|at| match word(at) {
             "at" => is_time(word(at + 1)) || numbers.iter().any(|n| n == word(at + 1)) || ["am", "pm"].contains(&word(at + 2)),
-            "every" | "each" => is_time(word(at + 1)) || is_time(word(at + 2)),
+            "every" | "each" => word(at + 1) == "time" || is_time(word(at + 1)) || is_time(word(at + 2)),
             "in" | "for" => is_time(word(at + 2)) && word(at + 1) != "the",
             _ => false,
         });
@@ -1134,6 +1296,20 @@ mod tests {
         all.extend(left.not.then(|| "not".to_string()));
         all.extend(left.when.then(|| "when".to_string()));
         all.join(" ")
+    }
+
+    #[test]
+    fn a_plan_for_another_screen_or_another_time_has_words_left() {
+        let odd = |request: &str, actions: Vec<Action>| left_over(request, &actions).odd;
+        assert_eq!(odd("turn off the second monitor", cmd("hyprland monitor internal off")), ["second"]);
+        assert_eq!(odd("turn off the laptop screen, i use the external monitor", cmd("hyprland monitor internal off")), [""; 0]);
+        assert_eq!(odd("lock the screen in 5 minutes", set("idle.lock", "5m")), ["in"]);
+        assert_eq!(odd("lock the screen after 5 minutes", set("idle.lock", "5m")), [""; 0]);
+        assert_eq!(odd("put this window next to firefox", cmd("dock pin firefox")), ["window"]);
+        assert_eq!(odd("put firefox in the dock", cmd("dock pin firefox")), [""; 0]);
+        assert_eq!(odd("make spotify quieter", cmd("audio output volume lower")), ["spotify"]);
+        assert_eq!(left_over("change the language to spanish", &set("input.kb_layout", "es")).things, ["language"]);
+        assert!(left_over("change the keyboard language to spanish", &set("input.kb_layout", "es")).is_empty());
     }
 
     #[test]

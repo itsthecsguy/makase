@@ -16,6 +16,7 @@ use crate::hints::{close_edge, open_edge};
 use crate::hypr::{self, Window, WindowId};
 use crate::journal::Back;
 use crate::menu;
+use crate::request;
 use crate::system::{env, words, Paths, System};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -147,6 +148,26 @@ impl Shelf {
         Some(value(id, says))
     }
 
+    /// The one app whose name was typed with a slip in it, such as `firfox`. A
+    /// word of its own is no slip, and a short name is too near to others.
+    pub fn slipped(&self, words: &[&str]) -> Option<&App> {
+        let bare: Vec<String> = words.iter().map(|word| word.to_lowercase()).filter(|word| !AROUND.contains(&word.as_str())).collect();
+        let [typed] = &bare[..] else { return None };
+        if !request::is_no_word(typed) || !self.named(words).is_empty() {
+            return None;
+        }
+        let is_it = |name: &str| name.chars().count() >= 5 && request::is_near(typed, name);
+        let by_name = self
+            .by_name
+            .iter()
+            .chain(&self.by_core)
+            .filter(|(name, _)| is_it(name))
+            .flat_map(|(_, at)| at.iter().map(|at| &self.apps[*at]));
+        let called = known().called.iter().filter(|(name, _)| is_it(name));
+        let called = called.filter_map(|(_, ids)| ids.iter().find_map(|(id, _)| self.get(id)));
+        only(by_name.chain(called).collect())
+    }
+
     /// True for an app whose name is a plain word, such as Files. That word
     /// alone does not ask for the app. This knows the app and not the word that
     /// was typed, so it is false for Google Photos, which `photos` also finds.
@@ -154,6 +175,12 @@ impl Shelf {
         let name = self.get(id).map_or_else(|| name_of(id), |app| app.name.clone());
         is_plain(&squash(&name))
     }
+}
+
+/// The one app these all are.
+fn only(found: Vec<&App>) -> Option<&App> {
+    let first = *found.first()?;
+    found.iter().all(|app| app.id == first.id).then_some(first)
 }
 
 fn value(id: &str, says: &str) -> cards::Value {
@@ -261,6 +288,12 @@ fn known() -> &'static Known {
         }
         Known { called, any }
     })
+}
+
+/// Whether a word names an app or a site. "Keep" and "zen" are words of their
+/// own, as is anything in `PLAIN`.
+pub fn is_known(word: &str) -> bool {
+    word.len() > 3 && !is_plain(word) && (known().any.contains_key(word) || bind::webapp(word).is_some())
 }
 
 /// What to call an app that is not here.
@@ -711,6 +744,33 @@ fn site(words: &[&str]) -> Option<(&'static str, &'static str)> {
         listed.chain(others).collect()
     });
     known.get(&squash(&words.concat())).copied()
+}
+
+/// The name of the one site that was typed with a slip in it, such as `yotube`.
+/// See `Shelf::slipped`.
+fn site_slipped(words: &[&str]) -> Option<&'static str> {
+    let [typed] = words else { return None };
+    let typed = typed.to_lowercase();
+    if !request::is_no_word(&typed) {
+        return None;
+    }
+    let mut found: Vec<&str> = bind::WEBAPP_ALIASES
+        .iter()
+        .map(|(slug, ..)| *slug)
+        .filter(|slug| slug.len() >= 5 && request::is_near(&typed, slug))
+        .collect();
+    found.dedup();
+    if let [slug] = found[..] {
+        Some(slug)
+    } else {
+        None
+    }
+}
+
+/// The site whose name was typed with a slip in it.
+pub fn site_meant(words: &[&str], shelf: &Shelf) -> Option<cards::Value> {
+    let known = shelf.named(words).is_empty() && shelf.slipped(words).is_none() && site(words).is_none();
+    site_slipped(words).filter(|_| known).and_then(|slug| site_named(&[slug], shelf))
 }
 
 /// The site a name stands for, such as `youtube`. It is the user's own web app

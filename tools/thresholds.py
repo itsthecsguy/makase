@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Picks the two numbers that say when the word table may offer a card.
 
-    tools/thresholds.py [<requests.tsv>]
+    tools/thresholds.py [--half-a] [<requests.tsv>]
 
 The numbers are LOWEST_OFFER and LEAD in `src/alike.rs`, and this prints what
 they should be. It changes no file. The requests are in
-`tests/everyday/dev.tsv` unless another file is named, with four columns: the
+`tests/everyday/dev.tsv` unless another file is named. With `--half-a` the
+counts of half b are left out, for a look before the phrases are done. Each
+request has four columns: the
 half `a` or `b`, the request, the answers that are right with ` | ` between
 them, and a note. The requests the model already handles come from
 `train/testset*.jsonl`.
@@ -132,7 +134,10 @@ def says(rows, pair):
 
 
 def main():
-    known = cases(sys.argv[1] if len(sys.argv) > 1 else ROOT / "tests/everyday/dev.tsv")
+    args = sys.argv[1:]
+    only_a = "--half-a" in args
+    args = [arg for arg in args if arg != "--half-a"]
+    known = cases(args[0] if args else ROOT / "tests/everyday/dev.tsv")
     old = handled()
     rows = scores([text for _, text, _ in known] + [text for text, _ in old])
     halves = {half: [(row, wants) for row, (of, _, wants) in zip(rows, known) if of == half] for half in "ab"}
@@ -157,8 +162,9 @@ def main():
     best = max(fit, key=lambda pair: (count(halves["a"], pair)[0], pair))
     print(f"half a with {best[0] / 100:.2f} and {best[1] / 100:.2f}: {says(halves['a'], best)}")
     print(f"requests the model handles: {sum(offers(row, best) for row in other)} offers for {len(old)}")
-    print(f"half b: {says(halves['b'], best)}")
-    if breaks(halves["b"], best):
+    if not only_a:
+        print(f"half b: {says(halves['b'], best)}")
+    if not only_a and breaks(halves["b"], best):
         best = (best[0] + UP, best[1])
         print(f"That breaks a rule, so the score goes up by 0.03. half b: {says(halves['b'], best)}")
     print(f"LOWEST_OFFER {best[0] / 100:.2f}, LEAD {best[1] / 100:.2f}")

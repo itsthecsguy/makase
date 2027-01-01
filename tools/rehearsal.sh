@@ -2,6 +2,8 @@
 # What the rehearsals share. Each one makes `$work`, its scratch folder, first
 # and reads this from the top of the checkout.
 # shellcheck disable=SC2034,SC2154
+# They ask for changes in words that no card knows, so the model is what answers:
+# "have the bar sit along the bottom edge" and "use the night light from now on".
 failed=0
 # Makase talks to Hyprland itself where it finds this. The rehearsals must reach
 # the stand-in and never the desktop they are run on.

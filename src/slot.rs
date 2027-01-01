@@ -7,8 +7,8 @@ use crate::fast;
 pub enum Took {
     No,
     Yes(Value),
-    /// A value of the right kind and out of range. This is the range in words.
-    Out(String),
+    /// A value of the right kind and out of range, see `range`.
+    Out,
 }
 
 pub const SIDES: &[&str] = &["left", "right", "top", "bottom"];
@@ -28,6 +28,43 @@ pub fn number_word(word: &str) -> Option<&'static str> {
         ("ten", "10"),
     ];
     WORDS.iter().find(|(name, _)| *name == word).map(|(_, digits)| *digits)
+}
+
+/// The digits of "third" and "3rd".
+fn place(word: &str) -> Option<&'static str> {
+    const WORDS: &[(&str, &str, &str)] = &[
+        ("first", "1st", "1"),
+        ("second", "2nd", "2"),
+        ("third", "3rd", "3"),
+        ("fourth", "4th", "4"),
+        ("fifth", "5th", "5"),
+        ("sixth", "6th", "6"),
+        ("seventh", "7th", "7"),
+        ("eighth", "8th", "8"),
+        ("ninth", "9th", "9"),
+        ("tenth", "10th", "10"),
+    ];
+    WORDS.iter().find(|(name, short, _)| word == *name || word == *short).map(|(.., digits)| *digits)
+}
+
+/// A percentage that is written as a word.
+fn share(word: &str) -> Option<&'static str> {
+    const WORDS: &[(&str, &str)] = &[
+        ("full", "100"),
+        ("max", "100"),
+        ("maximum", "100"),
+        ("hundred", "100"),
+        ("half", "50"),
+        ("twenty", "20"),
+        ("thirty", "30"),
+        ("forty", "40"),
+        ("fifty", "50"),
+        ("sixty", "60"),
+        ("seventy", "70"),
+        ("eighty", "80"),
+        ("ninety", "90"),
+    ];
+    WORDS.iter().find(|(name, _)| word.eq_ignore_ascii_case(name)).map(|(_, digits)| *digits)
 }
 
 /// The range of a number, in words for the user. `things` are those of the card.
@@ -67,8 +104,9 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             _ => Took::No,
         },
         Slot::Percent { .. } => match words {
-            [word] => number(word.strip_suffix('%').unwrap_or(word), slot),
-            [word, "%" | "percent"] => number(word, slot),
+            ["the", word] if share(word).is_some() => number(share(word).unwrap_or(word), slot),
+            [word] => number(share(word).unwrap_or_else(|| word.strip_suffix('%').unwrap_or(word)), slot),
+            [word, "%" | "percent"] => number(share(word).unwrap_or(word), slot),
             _ => Took::No,
         },
         Slot::Side => yes(name(SIDES.iter().find(|side| text.eq_ignore_ascii_case(side)).map(|side| side.to_string()))),
@@ -81,10 +119,15 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
                 id: app.id.clone(),
                 says: app.name.clone(),
             }),
-            [] => yes(here.apps.missing(words)),
+            [] => yes(here.apps.missing(words).or_else(|| {
+                here.apps.slipped(words).map(|app| Value {
+                    id: app.id.clone(),
+                    says: app.name.clone(),
+                })
+            })),
             _ => Took::No,
         },
-        Slot::Site => yes(apps::site_named(words, here.apps)),
+        Slot::Site => yes(apps::site_named(words, here.apps).or_else(|| apps::site_meant(words, here.apps))),
         Slot::Address => match words {
             [word] => yes(apps::address(word)),
             _ => Took::No,
@@ -106,10 +149,15 @@ fn short_font(text: &str, fonts: &[String]) -> Option<String> {
 }
 
 /// True if a name was taken for these words although they spell it otherwise.
-/// Only the themes have such names, see `fast::theme_named`.
-pub fn is_put_right(slot: Slot, words: &[&str], value: &Value) -> bool {
+/// For themes see `fast::theme_named`, and for apps and sites `Shelf::slipped`.
+pub fn is_put_right(slot: Slot, words: &[&str], value: &Value, here: &Here) -> bool {
     let text = words.join(" ").to_lowercase();
-    slot == Slot::Theme && text.strip_suffix(" theme").unwrap_or(&text) != value.id.to_lowercase()
+    match slot {
+        Slot::Theme => text.strip_suffix(" theme").unwrap_or(&text) != value.id.to_lowercase(),
+        Slot::App => here.apps.named(words).is_empty() && here.apps.missing(words).is_none(),
+        Slot::Site => apps::site_named(words, here.apps).is_none(),
+        _ => false,
+    }
 }
 
 fn number(word: &str, slot: Slot) -> Took {
@@ -117,7 +165,7 @@ fn number(word: &str, slot: Slot) -> Took {
         return Took::No;
     };
     let lower = word.to_lowercase();
-    let digits = number_word(&lower).unwrap_or(&lower);
+    let digits = number_word(&lower).or_else(|| place(&lower)).unwrap_or(&lower);
     let bare = digits.strip_prefix('-').unwrap_or(digits);
     if bare.is_empty() || !bare.bytes().all(|byte| byte.is_ascii_digit()) {
         return Took::No;
@@ -127,7 +175,7 @@ fn number(word: &str, slot: Slot) -> Took {
             id: n.to_string(),
             says: n.to_string(),
         }),
-        _ => Took::Out(range(slot, &[])),
+        _ => Took::Out,
     }
 }
 
@@ -140,7 +188,7 @@ mod tests {
         match take(slot, words, &Kit::new().here()) {
             Took::No => "no".into(),
             Took::Yes(value) => value.id,
-            Took::Out(why) => why,
+            Took::Out => range(slot, &[]),
         }
     }
 
@@ -162,7 +210,9 @@ mod tests {
             (&["14"], "Give a number from 1 to 10."),
             (&["-1"], "Give a number from 1 to 10."),
             (&["99999999999999999999"], "Give a number from 1 to 10."),
-            (&["4th"], "no"),
+            (&["4th"], "4"),
+            (&["fourth"], "4"),
+            (&["11th"], "no"),
             (&["-"], "no"),
             (&["4", "5"], "no"),
         ] {
@@ -174,6 +224,9 @@ mod tests {
             (&["40"], "40"),
             (&["40", "percent"], "40"),
             (&["140%"], "Give a number from 0% to 100%."),
+            (&["full"], "100"),
+            (&["the", "max"], "100"),
+            (&["fifty", "percent"], "50"),
             (&["%"], "no"),
         ] {
             assert_eq!(took(volume, words), wanted, "{words:?}");

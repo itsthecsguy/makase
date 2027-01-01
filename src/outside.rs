@@ -652,7 +652,9 @@ mod tests {
         let kit = crate::cards::tests::Kit::new();
         let full = |phrase: &&crate::phrase::Phrase| phrase.card.id == "charge.full" && phrase.kind == crate::phrase::Kind::Say;
         let asked = ["charge", "to", "the", "top"];
-        let fits = |phrase| matches!(crate::phrase::fits(phrase, &asked, &kit.here()), crate::phrase::Fits::Yes(_));
+        let here = kit.here();
+        let said = crate::phrase::Said::new(&asked, &here);
+        let fits = |phrase| matches!(crate::phrase::every(phrase, &said, false)[..], [crate::phrase::Fits::Yes(_)]);
         assert!(crate::phrase::all().iter().filter(full).any(fits));
         // A saved plan may hold anything.
         for wrong in ["0", "101", "all", ""] {

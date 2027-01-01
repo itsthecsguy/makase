@@ -796,6 +796,18 @@ pub fn is_known(word: &str) -> bool {
     known_words().contains_key(word)
 }
 
+/// Whether the training requests or phrases have this word, or one it may be a
+/// slip of. A word of one or two letters, a number and a name with a dash say too
+/// little to ask about them.
+pub fn is_heard(word: &str) -> bool {
+    static COMMON: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    let common = COMMON.get_or_init(|| include_str!("common.txt").lines().collect());
+    let knows = |word: &str| known_words().contains_key(word) || common.contains(word);
+    let plain = word.len() >= 3 && word.bytes().all(|b| b.is_ascii_lowercase());
+    let is_slip = || known_words().keys().any(|right| is_near(word, right));
+    !plain || knows(word) || word.strip_suffix('s').is_some_and(knows) || is_slip()
+}
+
 /// Words and program names that are one letter away from a common word.
 /// `train/slips.py` goes through every such slip and writes down the real ones.
 fn is_real(word: &str) -> bool {
@@ -895,23 +907,34 @@ fn repaired(word: &str, may_be_a_name: bool, lists: &Lists) -> Option<&'static s
 /// requests do not use. Two neighbours are swapped, or a letter is missing, one
 /// too many or wrong. Long words may have two of those.
 pub fn is_slip(word: &str, list: &[&str]) -> bool {
-    let plain = word.len() >= 4 && word.bytes().all(|b| b.is_ascii_lowercase());
-    if !plain || known_words().contains_key(word) || is_real(word) {
-        return false;
-    }
-    let swapped = |right: &str| {
-        word.len() == right.len()
-            && (0..word.len() - 1).any(|at| {
-                let mut letters = word.as_bytes().to_vec();
-                letters.swap(at, at + 1);
-                letters == right.as_bytes()
-            })
-    };
-    let near = |right: &str| {
-        let slips = distance(word, right);
-        right.as_bytes()[0] == word.as_bytes()[0] && (right.len() >= 5 && slips == 1 || right.len() >= 10 && slips == 2)
-    };
-    list.iter().any(|right| swapped(right) || near(right))
+    word.len() >= 4 && is_no_word(word) && list.iter().any(|right| is_near(word, right))
+}
+
+/// Wrong spellings that `words.txt` or `real.txt` has, so that the model gets
+/// them as they are. Nobody means a word of its own by one of them.
+const MISSPELT: &str = "actvate aditional backgroud backround backrounds bakcground bakground bakgrounds batery bettery betwen biger brighness brigthness calculater calender canel chage \
+    chagne chane changs chaging chenge chnage chnge clipbord clour compter consol defualt delet delets desktip desktob diable disbale disble editer enalbe enble fastr foder froward \
+    fullscren gogle hte increse keybaord keyboarrd keybord lanch lauch launchs launnch layour layput leaunch machin memry panle pervious playes proces profle quiter remider remindr \
+    remiders remindrs remov remve remvoe runing sapce scren scree searchs shorcuts shortcurs shotcuts shortuts slighty smalles spead speakrs spoify swich swith swtch swtich sytem teh \
+    temrinal theem theeme themme togle untill volum volumn volums whats widht widnow";
+
+/// Whether this is in no list of words, or only as a wrong spelling.
+pub fn is_no_word(word: &str) -> bool {
+    let plain = word.bytes().all(|b| b.is_ascii_lowercase());
+    plain && (MISSPELT.split_whitespace().any(|wrong| wrong == word) || word.len() >= 4 && !known_words().contains_key(word) && !is_real(word))
+}
+
+/// Whether one slip makes `word` of `right`. In a short word only two swapped
+/// letters are one, as a letter more or less makes another word of it.
+pub fn is_near(word: &str, right: &str) -> bool {
+    let swapped = word.len() == right.len()
+        && (1..word.len()).any(|at| {
+            let mut letters = word.as_bytes().to_vec();
+            letters.swap(at - 1, at);
+            letters == right.as_bytes()
+        });
+    let slips = || distance(word, right);
+    swapped && word != right || right.as_bytes().first() == word.as_bytes().first() && (right.len() >= 5 && slips() == 1 || right.len() >= 10 && slips() == 2)
 }
 
 /// How many words at the start of a request only call Makase: `hey makase,`.

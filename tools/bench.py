@@ -28,10 +28,11 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 
+# All but the theme are for the model. A card answers "move the bar to the bottom".
 REQUESTS = [
-    "move the bar to the bottom",
+    "have the bar sit along the bottom edge",
     "tokyo night",
-    "turn on night light",
+    "use the night light from now on",
     "remind me in 10 min to call mom",
     "make the window borders 4 pixels wide",
     "super shift y opens youtube",

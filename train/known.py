@@ -26,16 +26,20 @@ RIGHT = {
 DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"
 STEP = "the label asks for a size, and the card takes one step"
 OPEN = "the label is from before Makase could open things"
+MANY = "the model was taught a limit of three, and a list may have eight now"
 for card, why, requests in [
     ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide"]),
     ("dock.show", DOCK, ["stop hiding the dock", "keep the dock visible all the time", "stop hidng the dock"]),
     ("text.bigger", STEP, ["bigger text", "text bigger", "make text bigger", "biggger text", "text buigger", "make text bifger"]),
     ("text.smaller", STEP, ["smaller text", "smalleer text"]),
     ("open.app", OPEN, ["open firefox", "launch spotify", "start discord", "open spotify", "open slack"]),
-    ("open.site", OPEN, ["open youtube"]),
+    ("open.app", OPEN, ["open spotfy", "open fireefox", "launch spotift"]),
+    ("close.app", "the label is from before Makase could close an app", ["kill chrome"]),
+    ("open.site", OPEN, ["open youtube", "open youtue"]),
     ("open.address", OPEN, ["go to github.com", "go to githyb.com"]),
     ("open.terminal", OPEN, ["open the terminal", "open the terminl"]),
     ("open.browser", OPEN, ["launch the browser", "launch the brlowser"]),
+    (None, MANY, ["mute, lock, hide the bar and turn on the night light", "louder, dimmer, lock, and hide the bar", "louder, dimker, lock, and hide the bar"]),
 ]:
     RIGHT.update({request: (card, why) for request in requests})
 

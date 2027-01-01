@@ -1,6 +1,10 @@
 # The phrases of src/cards/windows.rs. Three columns with tabs: card, say or may, phrase.
 # src/phrase.rs says how to write one. The lists in shared.tsv are there as well.
 # This window, and no other one. It takes the place of the shared list.
+far	list	(way|a bit|much|far|so|a little)
+hung	list	[frozen|stuck|hung|hanging|unresponsive|not responding|not reacting|not answering]
+thing	list	[window|app|program|application|thing|one]
+seen	list	[see-through|transparent|translucent]
 window	list	[this|the|my|that] (current|active|focused) [window|app|program|application]
 it	list	[this|it|that]
 full	list	[full-screen|full screen mode|fullscreen mode]
@@ -16,11 +20,28 @@ window.close	say	[close|quit|exit|shut] <window>
 window.close	say	[close|quit|exit] the [window|app|program] [i am in|i'm in]
 window.close	may	[close|quit|exit|shut] <it>
 window.close	may	[close|quit] [window|app|program]
+window.close	say	[close|quit|exit|shut] down <window>
+window.close	may	get rid of <window>
+window.close	may	i'm [done|finished] with <window>
+window.close	may	i don't need <window> (anymore)
+window.close	may	close this (thing|one)
 window.kill	say	[kill|force quit|force close|force kill|force stop] <window>
 window.kill	say	[kill|end|stop|quit|close] [this|the|that|my] [frozen|stuck|hung|unresponsive|crashed|hanging] [window|app|program]
 window.kill	say	[close|quit|end] <window> by force
 window.kill	say	force <window> to [close|quit]
 window.kill	may	[kill|force quit|force close] <it>
+window.kill	say	[end|terminate|destroy] <window>
+window.kill	say	force <window> [closed|shut]
+window.kill	may	<window> [is|looks] <hung>
+window.kill	may	<window> [won't|will not|doesn't] [close|quit|respond|react|answer]
+window.kill	may	<window> [froze|crashed|hangs|stopped responding|isn't responding|stopped working|got stuck]
+window.kill	may	force [it|this|that] to [close|quit|stop|end]
+window.kill	may	force [it|this|that] [closed|shut]
+window.kill	may	[end|terminate] [it|this|that] (by force)
+window.kill	may	[it|this|that|this thing] [won't|will not|doesn't] [close|quit|respond|react]
+window.kill	may	[it's|it is|this is|this thing is|this one is] <hung>
+window.kill	may	[this|it|this thing] [froze|hangs|stopped responding|isn't responding]
+window.kill	may	kill [this thing|this one]
 
 window.full	say	<make> <window> (go|be|in|into|to) <full>
 window.full	say	<full> <window>
@@ -29,6 +50,14 @@ window.full	say	<window> in <full>
 window.full	may	<make> <it> <full>
 window.full	may	<full> (<it>)
 window.full	may	go <full>
+window.full	say	[i want|put|show] <window> in <full>
+window.full	say	[go|switch|change] [to|into] <full>
+window.full	say	<window> <full>
+window.full	say	<on> <full>
+window.full	say	enter <full>
+window.full	may	<full> [on|please]
+window.full	may	[put|show] <it> in <full>
+window.full	may	[make|let|have] <it> [go|be|into|in] <full>
 window.unfull	say	[exit|leave|stop|end|quit|close|get out of|go out of|come out of] (the) <full>
 window.unfull	say	[turn|switch] off <full>
 window.unfull	say	take <window> out of <full>
@@ -37,32 +66,77 @@ window.unfull	say	make <window> not <full>
 window.unfull	may	no <full>
 window.unfull	may	not <full>
 window.unfull	may	<full> off
+window.unfull	say	[go|get|come] back from <full>
+window.unfull	say	back out of <full>
+window.unfull	say	[no more|i don't want|end the] <full>
+window.unfull	say	take [it|this|that] out of <full>
+window.unfull	say	<window> [shouldn't|should not] be <full>
+window.unfull	say	[stop|don't make] <window> (being) <full>
+window.unfull	may	[make|turn] <it> [normal|normal size|the normal size] (again)
+window.unfull	may	[make|turn] <window> [normal|normal size|the normal size] (again)
+window.unfull	may	back to (the) normal size
+window.unfull	say	[unmaximize|unmaximise] <window>
+window.unfull	may	[unmaximize|unmaximise] (<it>)
 window.max	say	[maximize|maximise] <window>
 window.max	say	[make|let|have] <window> fill the [screen|display|monitor]
 window.max	say	[make|let] <window> [take up|use|cover] the [whole|entire|full] [screen|display|monitor]
 window.max	say	make <window> [as big as possible|as large as possible|full width]
 window.max	may	[maximize|maximise] (<it>)
+window.max	say	[make|let|have] <window> fill the [whole|entire] [screen|display|monitor]
+window.max	say	[make|let|have] <window> use all (of) the [space|room]
+window.max	say	stretch <window> [to|over] the [whole|entire|full] [screen|width]
+window.max	may	[make|let|have] <it> fill the (whole|entire) [screen|display|monitor]
+window.max	may	make <it> [as big as possible|as large as possible|full width]
+window.max	may	fill the (whole|entire) screen
 window.min	say	[minimize|minimise|hide] <window>
 window.min	say	[put|send|move] <window> [in|into|to|down to] the dock
 window.min	may	[minimize|minimise] (<it>)
+window.min	say	put <window> [away|aside]
+window.min	say	[get|move] <window> out of [the way|my way|my sight|sight]
+window.min	may	[hide|put away] <it>
+window.min	may	put <it> [away|aside]
+window.min	may	[get|move] <it> out of [the way|my way|sight]
+window.min	may	(send|put|move) <it> [in|into|to|down to] the dock
 window.restore	say	[bring back|restore|show|get back|reopen|unhide|unminimize|unminimise] (<my>) [minimized|minimised|hidden] [window|app]
 window.restore	say	bring (<my>) [minimized|minimised|hidden] [window|app] back
 window.restore	say	get (<my>) [minimized|minimised|hidden] [window|app] back
 window.restore	say	[bring back|get back|restore] the [window|app] i (just) [minimized|minimised|hid]
 window.restore	may	[unminimize|unminimise] (<it>)
 window.restore	may	[unminimize|unminimise|restore|bring back] <window>
+window.restore	say	[bring back|get back|restore|show|show me|reopen|unhide|unminimize] the [one|window|app] [i|that i] (just) [minimized|minimised|hid|put away]
+window.restore	say	[bring|get] the [window|app] i (just) [minimized|minimised|hid|put away] back
+window.restore	say	bring back what i (just) [minimized|minimised|hid]
+window.restore	may	[where did|where has] my window [go|gone]
+window.restore	may	[bring|get] my window back
+window.restore	may	i [lost|can't find] my window
+window.restore	may	my window [is gone|disappeared|vanished]
+window.restore	may	[unhide|restore] (<it>)
 
 window.float	say	[float|unsnap|detach|untile] <window>
 window.float	say	[make|let|have] <window> [float|floating]
 window.float	say	<window> should float
 window.float	may	[float|untile] (<it>)
 window.float	may	[make|let] <it> [float|floating]
+window.float	say	[take|pull|pop|get|move] <window> out of the [grid|tiles|tiling|layout]
+window.float	say	[don't|do not|stop] [tile|tiling] <window>
+window.float	say	make <window> a floating (window|one)
+window.float	say	let <window> float [freely|around|free]
+window.float	say	[pop|pop out|undock] <window> (out)
+window.float	may	[take|pull|pop|get|move] <it> out of the [grid|tiles|tiling|layout]
+window.float	may	[floating|floating window|float this|pop this out|pop it out]
 window.tile	say	tile <window>
 window.tile	say	[stop floating|unfloat] <window>
 window.tile	say	[make|let|have] <window> [tile|tiled|not float|not floating]
 window.tile	say	[put|snap] <window> back [in|into|to] the [grid|tiles|tiling|layout]
 window.tile	may	[tile|unfloat] (<it>)
 window.tile	may	snap <window>
+window.tile	say	[don't|do not|stop] [float|floating|letting float] <window>
+window.tile	say	<window> [shouldn't|should not] float (anymore)
+window.tile	say	[put|snap|move] <window> (back) [in|into|to|with] the [grid|tiles|tiling|layout|others|other windows]
+window.tile	may	[put|snap|move] <it> (back) [in|into|to|with] the [grid|tiles|tiling|layout|others|other windows]
+window.tile	may	[stop floating|no floating|stop it floating|don't float]
+window.tile	may	make <it> [tile|tiled|not float|not floating]
+window.tile	may	put [<window>|<it>] back (in place|where it was)
 window.pin	say	[pin|keep|stick|hold] <window> (always) <on top>
 window.pin	say	[pin|stick] <window>
 window.pin	say	[make|let|have] <window> (always) [stay|be] (always) <on top>
@@ -70,76 +144,169 @@ window.pin	say	<window> always <on top>
 window.pin	may	[keep|pin|put] <it> (always) <on top>
 window.pin	may	always <on top>
 window.pin	may	put <window> <on top>
+window.pin	say	[keep|hold|leave] <window> (always) [visible|in view|where i can see it]
+window.pin	say	<window> should (always) [stay|be] <on top>
+window.pin	say	[i want|have] <window> (always) <on top>
+window.pin	say	don't let [anything|other windows|another window] [cover|hide|go over] <window>
+window.pin	may	[pin|stick] [it|this|that]
+window.pin	may	[keep|hold|leave] <it> (always) [visible|in view|where i can see it]
+window.pin	may	[it|this] should (always) [stay|be] <on top>
+window.pin	may	[stay|go] <on top>
 window.unpin	say	[unpin|unstick] <window>
 window.unpin	say	[stop keeping|stop pinning|don't keep|do not keep] <window> (always) <on top>
 window.unpin	say	<window> should not (always) [stay|be] (always) <on top>
 window.unpin	may	[unpin|unstick] (<it>)
+window.unpin	say	<window> [doesn't|does not] [need to|have to] [stay|be] <on top> (anymore|any more)
+window.unpin	say	<window> [shouldn't|should not] [stay|be] <on top> (anymore|any more)
+window.unpin	say	[stop keeping|don't keep|stop holding] <window> [in front|visible|on top] (of everything) (anymore)
+window.unpin	say	stop <window> [being|staying] <on top>
+window.unpin	may	[it|this|that] [doesn't|does not] [need to|have to] [stay|be] <on top> (anymore|any more)
+window.unpin	may	[it|this|that] [shouldn't|should not] [stay|be] <on top> (anymore|any more)
+window.unpin	may	[stop keeping|stop pinning|don't keep] <it> <on top> (anymore|any more)
+window.unpin	may	[not|no longer|stop staying] <on top> (anymore|any more)
+window.unpin	may	let (the) other windows (go|come) [in front|on top]
 
 window.center	say	[center|centre] <window>
 window.center	say	[move|put|place] <window> [in|into|to] the [center|centre|middle] (of the screen)
 window.center	may	[center|centre] <it>
+window.center	say	<window> in the [center|centre|middle] (of the screen)
+window.center	say	[have|show] <window> in the [center|centre|middle] (of the screen)
+window.center	may	[put|move|place|have] <it> [in|into|to] the [center|centre|middle] (of the screen)
+window.center	may	[center|centre|in the middle]
 # Not wider or narrower. Which way a tile can go depends on its neighbours.
 window.bigger	say	make <window> (<bit>|much|a lot) [bigger|larger]
 window.bigger	say	[grow|enlarge|expand] <window> (<bit>)
 window.bigger	may	[bigger|larger] window
+window.bigger	say	make <window> (<bit>|even) [bigger|larger]
+window.bigger	say	give <window> (<bit>|some) more [room|space]
+window.bigger	say	more [room|space] for <window>
+window.bigger	may	<window> is <far> too [small|tiny]
+window.bigger	say	<window> [should|needs to|must] be (<bit>) [bigger|larger]
+window.bigger	say	[i want|i need] <window> (<bit>) [bigger|larger]
+window.bigger	say	scale up <window>
 window.smaller	say	make <window> (<bit>|much|a lot) smaller
 window.smaller	say	shrink <window> (<bit>)
 window.smaller	may	smaller window
+window.smaller	say	make <window> (<bit>|even) smaller
+window.smaller	may	<window> is <far> too [big|large|huge]
+window.smaller	may	<window> takes up (<bit>|way) too much [room|space]
+window.smaller	say	<window> [should|needs to|must] be (<bit>) smaller
+window.smaller	say	[i want|i need] <window> (<bit>) smaller
+window.smaller	say	scale down <window>
 window.left	say	[move|swap|shift|push|put] <window> (over) (to the|on the) left
 window.left	say	swap <window> with the [one|window] (on the|to the) left
 window.left	say	swap with the [window|one] (on the|to the) left
+window.left	say	[move|put|place] <window> [on|to] the left (hand) side
+window.left	may	[move|swap|shift|push|put] <it> (over) (to the|on the) left
+window.left	may	swap <it> with the [one|window] (on the|to the) left
 window.right	say	[move|swap|shift|push|put] <window> (over) (to the|on the) right
 window.right	say	swap <window> with the [one|window] (on the|to the) right
 window.right	say	swap with the [window|one] (on the|to the) right
+window.right	say	[move|put|place] <window> [on|to] the right (hand) side
+window.right	may	[move|swap|shift|push|put] <it> (over) (to the|on the) right
+window.right	may	swap <it> with the [one|window] (on the|to the) right
 window.up	say	[move|swap|shift|push] <window> [up|upwards]
 window.up	say	swap <window> with the [one|window] [above|on top|above it]
+window.up	say	[move|put|place|push] <window> [higher|above the other one|above the other window]
+window.up	may	[move|swap|shift|push] <it> [up|upwards|higher]
 window.down	say	[move|swap|shift|push] <window> [down|downwards]
 window.down	say	swap <window> with the [one|window] [below|under it|underneath|below it]
+window.down	say	[move|put|place|push] <window> [lower|below the other one|below the other window|under the other window]
+window.down	may	[move|swap|shift|push] <it> [down|downwards|lower]
 window.to_ws	say	<move> <window> (over) [to|on|onto|in|into] <workspace> (number) {n}
 window.to_ws	may	<move> <it> (over) [to|on|onto|in|into] <workspace> (number) {n}
 window.to_ws	say	<window> [to|on] <workspace> (number) {n}
+window.to_ws	say	i want <window> [on|in] <workspace> (number) {n}
+window.to_ws	say	<move> <window> [to|on|onto] the {n} <workspace>
+window.to_ws	may	<move> <it> [to|on|onto] the {n} <workspace>
+window.to_ws	may	<move> <window> (over) to (number) {n}
 window.to_screen	say	<move> <window> (over) [to|on|onto] [the|my] <other>
 window.to_screen	say	<window> [to|on] [the|my] <other>
 window.to_screen	may	<move> <it> (over) [to|on|onto] [the|my] <other>
 window.to_screen	may	<move> <window> (over) [to|on|onto] [the|my] <certain>
 window.to_screen	may	<move> <it> (over) [to|on|onto] [the|my] <certain>
 window.to_screen	may	<window> [to|on] [the|my] <certain>
+window.to_screen	say	i want <window> on [the|my] <other>
+window.to_screen	may	i want <window> on [the|my] <certain>
+window.to_screen	may	<move> [<window>|<it>] (over) [to|on|onto] [the|my] [tv|projector|laptop screen|big screen|big monitor]
+window.to_screen	may	<move> [<window>|<it>] [over there|across]
 
 window.glass	say	make <window> (<bit>|more) [see-through|transparent|translucent]
 window.glass	say	[let me see|see|look] through <window>
 window.glass	may	make <it> (<bit>|more) [see-through|transparent|translucent]
+window.glass	say	<window> should be <seen>
+window.glass	say	[i want to|let me] [see|look] through <window>
+window.glass	say	<on> transparency [for|on] <window>
+window.glass	may	let me see what's [behind|under|underneath] <window>
+window.glass	may	show me what's [behind|under|underneath] <window>
 window.solid	say	make <window> [solid|opaque|not see-through|not transparent]
 window.solid	say	stop <window> being [see-through|transparent|translucent]
 window.solid	may	make <it> [solid|opaque|not see-through|not transparent]
+window.solid	say	<window> [shouldn't|should not] be <seen>
+window.solid	may	<window> is <far> too <seen>
+window.solid	say	[no|<off>] transparency [for|on] <window>
+window.solid	say	i [don't|do not] want to see through <window>
+window.solid	say	[don't|do not] make <window> <seen>
+window.solid	say	make <window> less <seen>
+window.solid	may	[it|this|that] [shouldn't|should not] be <seen>
+window.solid	may	i can see through <window>
+window.solid	may	stop <it> being <seen>
 
 ws.go	say	<go> (over) to <workspace> (number) {n}
 ws.go	say	[show|show me|open] <workspace> (number) {n}
 ws.go	may	<workspace> (number) {n}
+ws.go	say	<go> (over) to the {n} <workspace>
+ws.go	say	[show|show me|open] the {n} <workspace>
+ws.go	say	<go> <workspace> (number) {n}
+ws.go	may	<go> (over|back) to (number) {n}
+ws.go	may	the {n} <workspace>
 ws.next	say	<go> (over) to the next <workspace>
 ws.next	say	[show|show me] the next <workspace>
 ws.next	may	next <workspace>
 ws.next	may	one <workspace> [further|forward|to the right]
 ws.next	may	<go> one <workspace> [further|forward|to the right]
+ws.next	say	<go> (over) to the <workspace> [to|on] the right
+ws.next	say	<go> to the <workspace> after this (one)
+ws.next	may	[the workspace to the right|one over to the right]
 ws.prev	say	<go> (back|over) to the previous <workspace>
 ws.prev	say	[show|show me] the previous <workspace>
 ws.prev	may	previous <workspace>
 ws.prev	may	one <workspace> [back|to the left]
 ws.prev	may	<go> one <workspace> [back|to the left]
+ws.prev	say	<go> (over) to the <workspace> [to|on] the left
+ws.prev	say	<go> back [a|one] <workspace>
+ws.prev	say	<go> to the <workspace> before this (one)
+ws.prev	may	[the workspace to the left|one over to the left]
 ws.last	say	<go> back to the last <workspace>
 ws.last	say	<go> (back) to the <workspace> [i was on|i was on before|i came from|from before]
 ws.last	say	<go> (back) to my last <workspace>
 ws.last	may	last <workspace>
 ws.last	may	<go> to the last <workspace>
+ws.last	say	<go> back to the (other) <workspace> i (just) [came from|was on|left]
+ws.last	may	<go> back to where i was (before)
+ws.last	may	(back to) where i was before
+ws.last	may	<go> back to the other <workspace>
 ws.empty	say	<go> to [an|the next|the first|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	[open|show|show me|give me|find] [an|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	may	[empty|free|new] <workspace>
+ws.empty	say	[i need|i want|create|make|start] [an|a] [empty|free|new|fresh|clean|blank] <workspace>
+ws.empty	say	<go> to an unused <workspace>
+ws.empty	may	<go> somewhere [empty|with no windows|without windows]
+ws.empty	may	(find me|i need) (an|a) [empty|free|clean|blank] [desktop|workspace]
+ws.empty	may	[show|show me|see] [the|my] desktop
 ws.layout	say	[switch|change|cycle|toggle] (the|this|my) (current) workspace layout
 ws.layout	say	[switch|change|cycle|toggle] the layout (of|on) this workspace
 ws.layout	say	[switch|change] this workspace to [the next|another|a different] layout
 ws.layout	may	[next|another] workspace layout
+ws.layout	say	[switch|change|cycle|toggle] (the|this|my) [tiling|window] layout
+ws.layout	say	[switch|change|cycle|toggle] the layout
+ws.layout	may	[arrange|lay out] (the|my) windows [differently|another way]
+ws.layout	may	try another layout
 screen.next	say	[go|switch|jump|change|take me] (over) to [the|my] <other>
 screen.next	say	focus (on) [the|my] <other>
 screen.next	may	<other>
 screen.next	may	[go|switch|jump|change|take me] (over) to [the|my] <certain>
 screen.next	may	focus (on) [the|my] <certain>
 screen.next	may	<certain>
+screen.next	say	[go|switch|jump|move] [my focus|the focus|focus|the keyboard] to [the|my] <other>
+screen.next	may	[go|switch|jump|change|take me] (over) to [the|my] [tv|projector|laptop screen|big screen|big monitor]
