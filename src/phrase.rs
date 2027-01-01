@@ -12,10 +12,19 @@
 //!
 //! A phrase fits only from end to end. `full-screen` in a phrase also fits
 //! `full screen` and `fullscreen`, and so do the three ways to write wifi. The
-//! numbers from one to ten may be words.
+//! numbers from one to ten may be words, and `what's` may be `whats`.
+//!
+//! One word of a request may have a letter missing, one too many or a wrong
+//! one. Such a fit is marked, and the reader asks for it only when nothing
+//! fits as it was typed.
 
 use crate::cards::{self, Card, Here, Slot, Value};
+use crate::fast;
+use crate::request::{distance, is_slip};
 use crate::slot::{self, Took};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,19 +79,24 @@ struct Word {
     splits: bool,
 }
 
-/// A word as it is compared: in small letters, without its dashes, and a
-/// number from one to ten in digits.
-fn plain(word: &str) -> String {
+/// A word as it is compared: in small letters, without its dashes and
+/// apostrophes, and a number from one to ten in digits.
+pub fn plain(word: &str) -> String {
     let word = word.to_lowercase();
     if let Some(digits) = slot::number_word(&word) {
         return digits.to_string();
     }
-    if word.len() > 1 {
-        word.replace('-', "")
+    // A dash on its own, or a number below zero, says something else without it.
+    if word.len() > 1 && !word.trim_start_matches('-').bytes().all(|byte| byte.is_ascii_digit()) {
+        word.replace(['-', '\'', '\u{2019}'], "")
     } else {
         word
     }
 }
+
+/// Words that are never put right and never what a slip is put right to. One
+/// letter here turns a request around.
+const KEEP: &[&str] = &["on", "off", "up", "down", "left", "right"];
 
 impl Word {
     fn new(text: &str) -> Word {
@@ -102,20 +116,34 @@ impl Word {
             _ => None,
         }
     }
+
+    /// Whether `typed` is this word with one letter missing, too many or
+    /// wrong. Only a word that nobody uses counts as a slip.
+    fn is_meant_by(&self, typed: &str) -> bool {
+        typed.len() >= 5
+            && typed.len().abs_diff(self.plain.len()) <= 1
+            && !KEEP.contains(&typed)
+            && !KEEP.contains(&self.plain.as_str())
+            && distance(typed, &self.plain) == 1
+            && is_slip(typed, &[&self.plain])
+    }
 }
 
 /// The phrases of all tables, read once. A line that cannot be read is left
 /// out here, and the tests fail for it.
 pub fn all() -> &'static [Phrase] {
     static ALL: OnceLock<Vec<Phrase>> = OnceLock::new();
-    ALL.get_or_init(|| cards::PHRASES.iter().flat_map(|file| read(file)).flatten().collect())
+    ALL.get_or_init(|| cards::PHRASES.iter().flat_map(|file| read(file, &cards::find)).flatten().collect())
 }
 
+/// Finds a card by its id.
+type Find<'a> = &'a dyn Fn(&str) -> Option<&'static Card>;
+
 /// The phrases of one file, or why a line of it is none.
-fn read(file: &str) -> Vec<Result<Phrase, String>> {
+pub fn read(file: &str, find: Find) -> Vec<Result<Phrase, String>> {
     let lists: Vec<(&str, &str)> = cards::SHARED.lines().chain(file.lines()).filter_map(list).collect();
     let lines = file.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#') && list(line).is_none());
-    lines.map(|line| phrase(line, &lists).map_err(|why| format!("{line}: {why}"))).collect()
+    lines.map(|line| phrase(line, &lists, find).map_err(|why| format!("{line}: {why}"))).collect()
 }
 
 /// The name and the words of a line that is a list.
@@ -126,11 +154,11 @@ fn list(line: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn phrase(line: &str, lists: &[(&str, &str)]) -> Result<Phrase, String> {
+fn phrase(line: &str, lists: &[(&str, &str)], find: Find) -> Result<Phrase, String> {
     let [id, kind, text] = line.split('\t').collect::<Vec<_>>()[..] else {
         return Err("needs three columns with tabs".into());
     };
-    let card = cards::find(id).ok_or("no such card")?;
+    let card = find(id).ok_or("no such card")?;
     let kind = match kind {
         "say" => Kind::Say,
         "may" => Kind::May,
@@ -258,90 +286,210 @@ impl Reader<'_> {
     }
 }
 
-/// Holds all of `words` against a phrase. They come without the punctuation
-/// around them. A slot gets its words as they are here, capitals included.
+/// A request made ready to be held against many phrases.
+pub struct Said<'a> {
+    words: &'a [&'a str],
+    plain: Vec<String>,
+    here: &'a Here<'a>,
+    /// What a run of words fills a slot with. Many phrases ask the same.
+    filled: RefCell<Vec<(Slot, Runs)>>,
+}
+
+/// By where a run of words starts and ends.
+type Runs = HashMap<(usize, usize), Rc<Filled>>;
+
+enum Filled {
+    No,
+    /// More than one for two apps with one name.
+    Yes(Vec<Value>),
+    Out(String),
+}
+
+/// The longest name of anything, in words. Free text has no such limit.
+const LONGEST_NAME: usize = 8;
+
+impl<'a> Said<'a> {
+    /// The words come without the punctuation around them. A slot gets its
+    /// words as they are here, capitals included.
+    pub fn new(words: &'a [&'a str], here: &'a Here<'a>) -> Said<'a> {
+        Said {
+            words,
+            plain: words.iter().map(|word| plain(word)).collect(),
+            here,
+            filled: RefCell::default(),
+        }
+    }
+
+    fn fill(&self, slot: Slot, start: usize, end: usize) -> Rc<Filled> {
+        let mut filled = self.filled.borrow_mut();
+        let at = filled.iter().position(|(other, _)| *other == slot).unwrap_or_else(|| {
+            filled.push((slot, HashMap::new()));
+            filled.len() - 1
+        });
+        let found = filled[at].1.entry((start, end)).or_insert_with(|| {
+            let words = &self.words[start..end];
+            Rc::new(match slot::take(slot, words, self.here) {
+                Took::Yes(value) => Filled::Yes(vec![value]),
+                Took::Out(why) => Filled::Out(why),
+                Took::No if slot == Slot::App => match slot::apps(words, self.here) {
+                    some if some.is_empty() => Filled::No,
+                    several => Filled::Yes(several),
+                },
+                Took::No => Filled::No,
+            })
+        });
+        Rc::clone(found)
+    }
+
+    /// True for a word that names something on this desktop. It is no slip.
+    fn is_a_name(&self, at: usize) -> bool {
+        let word = self.words[at];
+        let Here { lists, apps, .. } = self.here;
+        fast::theme_named(word, lists).is_some() || fast::font_named(word, lists).is_some() || !apps.named(&[word]).is_empty()
+    }
+}
+
+/// Holds all of `words` against a phrase, as they were typed. Two apps with
+/// one name settle nothing, so that is no fit here.
 pub fn fits(phrase: &Phrase, words: &[&str], here: &Here) -> Fits {
-    let plain: Vec<String> = words.iter().map(|word| plain(word)).collect();
+    let mut all = every(phrase, &Said::new(words, here), false);
+    if all.len() == 1 {
+        all.remove(0)
+    } else {
+        Fits::No
+    }
+}
+
+/// What a request makes of a phrase. Empty if it does not fit, and more than
+/// one for two apps with one name. With `mend` one word may have a slip in it.
+pub fn every(phrase: &Phrase, said: &Said, mend: bool) -> Vec<Fits> {
     let mut held = Held {
         card: phrase.card,
-        words,
-        plain: &plain,
-        here,
+        said,
         values: vec![None; phrase.card.slots.len()],
         literal: 0,
+        mend,
+        mended: false,
         out: None,
         late: None,
     };
-    let parts: Vec<&Part> = phrase.parts.iter().rev().collect();
-    if held.rest(parts, 0) {
-        return Fits::Yes(Fit {
-            values: held.values.into_iter().flatten().collect(),
-            repaired: false,
-            literal: held.literal,
-        });
+    if !held.rest(&phrase.parts, None, 0) {
+        return held.late.map(Fits::Out).into_iter().collect();
     }
-    held.late.map_or(Fits::No, Fits::Out)
+    let (repaired, literal) = (held.mended, held.literal);
+    let mut all: Vec<Vec<Value>> = vec![Vec::new()];
+    for value in held.values.into_iter().flatten() {
+        if let Filled::Yes(ones) = &*value {
+            all = all
+                .iter()
+                .flat_map(|before| ones.iter().map(|one| [before.as_slice(), std::slice::from_ref(one)].concat()))
+                .collect();
+        }
+    }
+    let fit = |values| Fits::Yes(Fit { values, repaired, literal });
+    all.into_iter().map(fit).collect()
 }
 
 /// A request on its way through a phrase.
 struct Held<'a> {
     card: &'static Card,
-    words: &'a [&'a str],
-    plain: &'a [String],
-    here: &'a Here<'a>,
-    values: Vec<Option<Value>>,
+    said: &'a Said<'a>,
+    values: Vec<Option<Rc<Filled>>>,
     literal: usize,
+    /// One word may still be put right.
+    mend: bool,
+    mended: bool,
     /// A value out of range on the way tried now.
     out: Option<String>,
     /// The same on a way that fits to the end.
     late: Option<String>,
 }
 
+/// The parts that come after the ones at hand.
+struct Then<'a> {
+    parts: &'a [Part],
+    then: Option<&'a Then<'a>>,
+}
+
 impl Held<'_> {
-    /// Whether the words from `at` on are what the parts still to come say.
-    /// The next part is the last one of `parts`.
-    fn rest(&mut self, mut parts: Vec<&Part>, at: usize) -> bool {
-        let Some(part) = parts.pop() else {
-            if at < self.words.len() {
-                return false;
-            }
-            if let Some(why) = &self.out {
-                self.late.get_or_insert(why.clone());
-                return false;
-            }
-            return true;
+    /// Whether the words from `at` on are what these parts say, and then the
+    /// ones after them.
+    fn rest(&mut self, parts: &[Part], then: Option<&Then>, at: usize) -> bool {
+        let Some((part, parts)) = parts.split_first() else {
+            return match then {
+                Some(next) => self.rest(next.parts, next.then, at),
+                None => self.ends(at),
+            };
         };
         match part {
-            Part::Word(word) => {
-                let Some(taken) = word.takes(&self.plain[at..]) else { return false };
-                self.literal += taken;
-                if self.rest(parts, at + taken) {
-                    return true;
-                }
-                self.literal -= taken;
-                false
+            Part::Word(word) => self.word(word, parts, then, at),
+            Part::Ways(ways) => {
+                let next = Then { parts, then };
+                ways.iter().any(|way| self.rest(way, Some(&next), at))
             }
-            Part::Ways(ways) => ways.iter().any(|way| {
-                let next = parts.iter().copied().chain(way.iter().rev()).collect();
-                self.rest(next, at)
-            }),
-            // The longest run of words comes first.
-            Part::Slot(slot) => (at + 1..=self.words.len())
-                .rev()
-                .any(|end| match slot::take(self.card.slots[*slot].1, &self.words[at..end], self.here) {
-                    Took::No => false,
-                    Took::Yes(value) => {
-                        self.values[*slot] = Some(value);
-                        self.rest(parts.clone(), end)
-                    }
-                    Took::Out(why) => {
-                        let before = self.out.replace(why);
-                        let fits = self.rest(parts.clone(), end);
-                        self.out = before;
-                        fits
-                    }
-                }),
+            Part::Slot(slot) => self.slot(*slot, parts, then, at),
         }
+    }
+
+    fn ends(&mut self, at: usize) -> bool {
+        if at < self.said.words.len() {
+            return false;
+        }
+        if let Some(why) = &self.out {
+            self.late.get_or_insert(why.clone());
+            return false;
+        }
+        true
+    }
+
+    fn word(&mut self, word: &Word, parts: &[Part], then: Option<&Then>, at: usize) -> bool {
+        if let Some(taken) = word.takes(&self.said.plain[at..]) {
+            self.literal += taken;
+            if self.rest(parts, then, at + taken) {
+                return true;
+            }
+            self.literal -= taken;
+            return false;
+        }
+        let typed = self.said.plain.get(at);
+        if !self.mend || self.mended || !typed.is_some_and(|typed| word.is_meant_by(typed)) || self.said.is_a_name(at) {
+            return false;
+        }
+        self.mended = true;
+        self.literal += 1;
+        if self.rest(parts, then, at + 1) {
+            return true;
+        }
+        self.mended = false;
+        self.literal -= 1;
+        false
+    }
+
+    /// The longest run of words comes first.
+    fn slot(&mut self, slot: usize, parts: &[Part], then: Option<&Then>, at: usize) -> bool {
+        let kind = self.card.slots[slot].1;
+        let all = self.said.words.len();
+        let last = if kind == Slot::Text { all } else { all.min(at + LONGEST_NAME) };
+        (at + 1..=last).rev().any(|end| {
+            let filled = self.said.fill(kind, at, end);
+            match &*filled {
+                Filled::No => false,
+                Filled::Yes(ones) => {
+                    self.values[slot] = Some(Rc::clone(&filled));
+                    let before = self.mended;
+                    self.mended |= slot::is_put_right(kind, &self.said.words[at..end], &ones[0]);
+                    let fits = self.rest(parts, then, end);
+                    self.mended &= fits || before;
+                    fits
+                }
+                Filled::Out(_) => {
+                    let before = self.out.replace(slot::range(kind, self.card.things));
+                    let fits = self.rest(parts, then, end);
+                    self.out = before;
+                    fits
+                }
+            }
+        })
     }
 }
 
@@ -415,6 +563,7 @@ fn nth(parts: &[Part], slots: &Slots, mut n: usize, words: &mut Vec<String>) {
 mod tests {
     use super::*;
     use crate::cards::tests::Kit;
+    use crate::reader;
 
     const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
@@ -445,7 +594,7 @@ mod tests {
 
     #[test]
     fn every_line_of_the_phrase_files_is_read() {
-        for phrase in cards::PHRASES.iter().flat_map(|file| read(file)) {
+        for phrase in cards::PHRASES.iter().flat_map(|file| read(file, &cards::find)) {
             if let Err(why) = phrase {
                 panic!("{why}");
             }
@@ -460,21 +609,24 @@ mod tests {
         }
     }
 
-    /// Two cards may both fit when one has more words of its own. Then it wins.
+    /// Two cards may both fit when `reader::rank` says which one is meant.
+    /// Otherwise the box would ask "Which one?" for a plain order.
     #[test]
     fn no_request_is_said_for_two_cards() {
         let kit = Kit::new();
-        let said: Vec<&Phrase> = all().iter().filter(|phrase| phrase.kind == Kind::Say).collect();
-        for phrase in &said {
+        let here = kit.here();
+        for phrase in all().iter().filter(|phrase| phrase.kind == Kind::Say) {
             for request in spelled(phrase, 20) {
                 let words: Vec<&str> = request.split(' ').collect();
-                let Fits::Yes(own) = fits(phrase, &words, &kit.here()) else {
-                    panic!("{} does not fit `{request}`, which it allows", phrase.card.id)
+                let said = Said::new(&words, &here);
+                let rank = |phrase: &Phrase| match every(phrase, &said, false)[..] {
+                    [Fits::Yes(ref fit)] => Some(reader::rank(phrase.card, words.len() - fit.literal)),
+                    _ => None,
                 };
-                for other in said.iter().filter(|other| other.card.id != phrase.card.id) {
-                    if let Fits::Yes(fit) = fits(other, &words, &kit.here()) {
-                        assert_ne!(fit.literal, own.literal, "`{request}` is said for {} and {}", phrase.card.id, other.card.id);
-                    }
+                let own = rank(phrase);
+                assert!(own.is_some(), "{} does not fit `{request}`, which it allows", phrase.card.id);
+                for other in all().iter().filter(|other| other.card.id != phrase.card.id) {
+                    assert_ne!(rank(other), own, "`{request}` is said for {} and {}", phrase.card.id, other.card.id);
                 }
             }
         }
@@ -549,7 +701,7 @@ mod tests {
             let said = made(slots, text).unwrap_err();
             assert!(said.contains(why), "{text}: {said}");
         }
-        let line = |line: &str| read(line).pop().unwrap().unwrap_err();
+        let line = |line: &str| read(line, &cards::find).pop().unwrap().unwrap_err();
         assert!(line("test.flip\tflip it").contains("three columns"));
         assert!(line("test.gone\tsay\tflip it").contains("no such card"));
         assert!(line("test.flip\tsays\tflip it").contains("say or may"));
