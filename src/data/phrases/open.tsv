@@ -39,6 +39,7 @@ open.activity	may	[what is|what's|whats] [using|eating|hogging|taking up] (all) 
 open.activity	may	[task manager|activity monitor|system monitor]
 open.shot	say	[open|open up|show|show me|view|look at] <my> <last> [screenshot|screen shot|screen capture]
 open.shot	say	[open|show|show me|view] the screenshot i just [took|made]
+open.shot	say	[open|show|show me|view] the <last> screenshot i [took|made]
 open.shot	may	<my> <last> screenshot
 open.download	say	[open|open up|show|show me|find|view] <my> <last> [download|downloaded file]
 open.download	say	[open|show|show me|find] [what i just downloaded|the file i just downloaded|the thing i just downloaded]
