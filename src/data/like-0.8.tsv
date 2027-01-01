@@ -80,13 +80,13 @@ power.keep	i changed my mind, leave it on
 power.keep	abort the power off
 power.keep	no turning off tonight
 wake.at	wake up at 7
-wake.at	start by itself tomorrow at six
-wake.at	be on when i get up at 6:30
-wake.at	turn on at 8 in the morning
-wake.at	the laptop should wake at noon
-wake.at	get out of sleep at 5
-wake.at	come back on at quarter past seven
-wake.at	alarm for the computer at 9
+wake.at	get me out of bed tomorrow at six
+wake.at	i have to be up by 6:30
+wake.at	morning alarm for 8
+wake.at	do not let me sleep past noon
+wake.at	ring at 5 so i get up
+wake.at	alarm at quarter past seven
+wake.at	i want an alarm at 9
 plane.on	i'm on a plane
 plane.on	all radios off
 plane.on	flight mode

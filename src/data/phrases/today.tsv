@@ -1366,7 +1366,6 @@ quiet.on	say	<on> do not disturb (mode)
 quiet.on	say	do not disturb (mode) on
 quiet.on	may	do not disturb (mode)
 quiet.on	say	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging] me (with notifications)
-quiet.on	may	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging] me for [a while|a bit|some time]
 quiet.on	say	[silence|mute|pause|block|stop|disable|quiet|snooze|hold] (all|the|my|all my|all the) [notifications|alerts|popups|pop-up notifications]
 quiet.on	may	[no|no more] (new) [notifications|alerts|popups|interruptions|distractions|disturbances]
 quiet.on	say	[turn|switch] (the|my|all) [notifications|alerts] off

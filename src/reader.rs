@@ -374,8 +374,13 @@ fn others(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         return Read::One(reading);
     }
     let words: Vec<&str> = long.as_deref().map_or(words, |long| long.split(' ').collect());
-    // Nobody puts it back after "a while", so the user reads what the plan is.
+    // Nobody puts it back after "a while", so the user reads what the plan is. A
+    // card that could do that asks how long it is.
     if let [before @ .., "for", "a", "while" | "bit" | "moment" | "second" | "sec"] = &words[..] {
+        match talkback::needs(phrases, request, here) {
+            Read::No => {}
+            asks => return asks,
+        }
         if let Some(reading) = order(&before.join(" "), Kind::May) {
             return Read::One(reading);
         }
@@ -2702,7 +2707,7 @@ open.search	may	look for {text}
             other => format!("{other:?}"),
         };
         for (request, wanted) in [
-            ("don't bother me for a while", "quiet.on Likely"),
+            ("don't bother me", "quiet.on Whole"),
             ("hide the bar for a while", "bar.hide Likely"),
             ("hide the bar for an hour", "no"),
             ("i want my notifications back", "quiet.off Whole"),
@@ -2725,7 +2730,7 @@ open.search	may	look for {text}
             ("make this window bigger", "window.bigger Whole"),
             ("make it bigger", "window.bigger Likely"),
             // These ask for something else, or for more.
-            ("don't bother me for 20 minutes", "no"),
+            ("don't bother me for 20 minutes", "quiet.for Likely"),
             ("turn notifications off for spotify", "no"),
             ("make the mouse bigger", "no"),
             ("scroll down", "no"),

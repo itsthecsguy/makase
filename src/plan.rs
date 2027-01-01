@@ -14,6 +14,7 @@ use crate::renames::Rename;
 use crate::settings;
 use crate::switch::{self, Switch};
 use crate::system::{words, Paths, System};
+use crate::timers;
 use crate::wire::is_talk;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -274,7 +275,9 @@ fn switch_step(action: &Action, switch: Switch, on: bool, catalog: &Catalog, sys
     let (toggle, rule) = command(&switch.toggle(), catalog, paths)?;
     let state = switch.is_on(sys);
     if state == Some(on) {
-        let summary = format!("{} already", switch.being(on));
+        let ends = (on && switch == Switch::DoNotDisturb).then(|| timers::quiet_ends(sys, paths)).flatten();
+        let ends = ends.map_or(String::new(), |time| format!(", and it ends at {time}"));
+        let summary = format!("{} already{ends}", switch.being(on));
         return Ok(Step {
             already: true,
             ..Step::new(Tier::Apply, summary, "nothing to run".into(), action.clone())
@@ -1083,6 +1086,22 @@ mod tests {
             with: Vec::new(),
             on: None,
         }
+    }
+
+    #[test]
+    fn do_not_disturb_that_is_on_says_when_it_ends() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy-shell notifications isDnd", "on\n");
+        let said = || match build_on(OMARCHY_4_5, &[cmd("toggle notification silencing on")], &sys, &paths) {
+            Ok(Outcome::Question(said)) => said,
+            _ => panic!("it is on"),
+        };
+        let timers = "systemctl --user list-timers --all --output=json makase-quiet.timer";
+        sys.reply(timers, "[]");
+        assert_eq!(said(), "Do not disturb is on already.");
+        let next = (crate::journal::now() + 3600) * 1_000_000;
+        sys.reply(timers, &format!(r#"[{{"next":{next},"unit":"makase-quiet.timer"}}]"#));
+        assert!(said().starts_with("Do not disturb is on already, and it ends at "), "{}", said());
     }
 
     #[test]

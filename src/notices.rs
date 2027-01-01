@@ -670,6 +670,28 @@ mod tests {
     use super::*;
     use crate::system::fake::temp_paths;
 
+    /// `whole` is asked before the cards, and quiet.for would never see these.
+    #[test]
+    fn do_not_disturb_for_a_while_is_left_to_its_card() {
+        for request in [
+            "do not disturb for an hour",
+            "do not disturb me for 30 minutes",
+            "don't disturb me until 5pm",
+            "turn on do not disturb for 2 hours",
+            "no notifications for an hour",
+            "no more notifications for the next hour",
+            "mute notifications for 30 minutes",
+            "silence all notifications for 2 hours",
+            "turn off notifications for an hour",
+            "hide notifications for an hour",
+            "snooze notifications until tomorrow at 8",
+            "stop the popups for 10 minutes",
+            "for an hour no notifications",
+        ] {
+            assert_eq!(whole(request), None, "{request}");
+        }
+    }
+
     const CLEARED: &[&str] = &[
         "clear all notifications",
         "Clear all notifications",
