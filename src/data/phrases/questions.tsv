@@ -75,7 +75,7 @@ ask.city	ask	<what> the time in another [city|country|time zone]
 # `notices.rs` comes before the cards and takes "what did the last notification
 # say". It shows the last ones on the screen. The first three get past it.
 ask.notification	say	[tell|give] me [the|my] last <popup>
-ask.notification	say	tell me what [the|my|that] last <popup> [says|said|was|was about]
+ask.notification	say	tell me what [the|my|that] (last) <popup> [says|said|was|was about]
 ask.notification	say	what does [the|my|that] (last) <popup> say
 ask.notification	say	what did [the|that|my] (last) <popup> say
 ask.notification	say	<what> [the|my] last <popup>
