@@ -10,6 +10,7 @@
 //! somebody keeps the change, no file has it. So a power cut or a reload of
 //! Hyprland brings the old values back as well.
 
+use crate::action::Action;
 use crate::cards::{Owner, Value};
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::WindowId;
@@ -20,6 +21,7 @@ use crate::system::{wait, words, Paths, System};
 use crate::{files, lua};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -28,7 +30,7 @@ use std::time::Duration;
 pub const KEEP: u32 = 15;
 
 /// One way to say each turn that `turn` takes, for the checks.
-pub const TURNS: &[&str] = &["left", "right", "upside down", "normal"];
+pub const TURNS: &[&str] = &["left", "right", "upside down", "upright"];
 
 /// How long the screen gets to do what it was told.
 const SOON: Duration = Duration::from_secs(3);
@@ -108,6 +110,10 @@ fn spelled(size: [u32; 2]) -> String {
     format!("{}x{}", size[0], size[1])
 }
 
+fn size_at(size: [u32; 2], rate: &str) -> String {
+    format!("{} at {} Hz", spelled(size), hz(rate))
+}
+
 /// "60 and 75", "a, b and c".
 fn listed(all: &[String]) -> String {
     match all {
@@ -173,21 +179,26 @@ impl Screen {
         all
     }
 
-    /// The rate that is nearest to what somebody asked for.
-    fn rate_near(&self, asked: f64) -> Option<&str> {
+    /// The rate of a size that is nearest to this one.
+    fn rate_near(&self, size: [u32; 2], asked: f64) -> Option<&str> {
         let off = |rate: &str| (rate_of(rate) - asked).abs();
-        let near = self.rates(self.size).into_iter().min_by(|a, b| off(a).total_cmp(&off(b)))?;
+        let near = self.rates(size).into_iter().min_by(|a, b| off(a).total_cmp(&off(b)))?;
         (off(near) < 0.6).then_some(near)
     }
 
-    /// Whether it shows its picture like `other`.
+    /// Whether it shows its picture like `other`. A screen can have both 60 and
+    /// 59.94 Hz, and 24 and 23.98, so those are not alike.
     fn is_like(&self, other: &Screen) -> bool {
-        self.size == other.size && self.turn == other.turn && (rate_of(&self.rate) - rate_of(&other.rate)).abs() < 0.1
+        self.size == other.size && self.turn == other.turn && (rate_of(&self.rate) - rate_of(&other.rate)).abs() < 0.015
     }
 
     /// The same with where it is and how big things are on it.
     fn is(&self, other: &Screen) -> bool {
-        self.is_like(other) && self.at == other.at && (self.scale - other.scale).abs() < 0.011
+        self.is_like(other) && self.at == other.at && self.has_scale_of(other)
+    }
+
+    fn has_scale_of(&self, other: &Screen) -> bool {
+        (self.scale - other.scale).abs() < 0.011
     }
 
     /// Its name and its numbers go into a line of Lua. They may come from the
@@ -226,14 +237,19 @@ fn exact_scale(said: f64, size: [u32; 2]) -> f64 {
     (part as f64 / 120.0 * 1e6).round() / 1e6
 }
 
-/// "1080p", "2560x1440". The id is as `availableModes` has it. One that this
-/// screen lacks is `Took::Says` with the ones it has.
+/// "1080p", "2560x1440", "1080p at 60 hz". The id is as `availableModes` has it,
+/// with the rate only where one was asked for. What this screen lacks is
+/// `Took::Says` with what it has.
 ///
 /// The four functions here are called for every run of up to eight words, also
 /// while somebody types. So the words come first, and the desktop is asked only
-/// for words that can be a value.
+/// for words that can be a value. They do not see the rest of the request, so a
+/// word that is about something else as well counts only with a word beside it
+/// that tells. The phrases leave that word to the slot.
 pub fn size(words: &[&str], sys: &dyn System) -> Took {
-    let Some(asked) = Size::of(words) else { return Took::No };
+    let text = words.join(" ").to_lowercase();
+    let (text, rate) = with_rate(&text).map_or((text.as_str(), None), |(text, rate)| (text, Some(rate)));
+    let Some(asked) = Size::of(text) else { return Took::No };
     let Some(screen) = in_use(sys) else { return Took::No };
     let all = screen.sizes();
     let found = match asked {
@@ -245,13 +261,56 @@ pub fn size(words: &[&str], sys: &dyn System) -> Took {
         // A screen names the one it is made for first.
         Size::Own => screen.modes.first().map(|mode| mode.size),
     };
-    match found.filter(|size| all.contains(size)) {
-        Some(size) => Took::Yes(Value {
+    let Some(size) = found.filter(|size| all.contains(size)) else {
+        return Took::Says(format!("This screen can do {}.", some_of(&all)));
+    };
+    let Some(rate) = rate else {
+        return Took::Yes(Value {
             id: spelled(size),
             says: spelled(size),
+        });
+    };
+    match screen.rate_near(size, rate) {
+        Some(rate) => Took::Yes(Value {
+            id: format!("{}@{rate}", spelled(size)),
+            says: size_at(size, rate),
         }),
-        None => Took::Says(format!("This screen can do {}.", some_of(&all))),
+        None => Took::Says(format!("At {} this screen can do {} Hz.", spelled(size), rates_of(&screen, size))),
     }
+}
+
+/// The rates of a size for the user, the slowest first.
+fn rates_of(screen: &Screen, size: [u32; 2]) -> String {
+    let mut all: Vec<String> = screen.rates(size).into_iter().rev().map(hz).collect();
+    all.dedup();
+    listed(&all)
+}
+
+/// A size and the rate behind it: "1080p at 60", "1080p 60hz", "1080p and the
+/// refresh rate to 60".
+fn with_rate(text: &str) -> Option<(&str, f64)> {
+    const NAMED: &[&str] = &[" refresh rate to", " refresh rate of", " refresh rate at", " refresh rate", " rate to", " rate of"];
+    const JOINS: &[&str] = &[" and set the", " and the", " and a", " with the", " with a", " at a", " and", " with", " at"];
+    let bare = UNITS.iter().find_map(|unit| text.strip_suffix(unit));
+    let (size, rate) = bare.unwrap_or(text).trim_end().rsplit_once([' ', '@'])?;
+    let rate = a_rate(rate)?;
+    let named = NAMED.iter().find_map(|name| size.strip_suffix(name));
+    let size = named.unwrap_or(size).trim_end_matches([' ', '@']);
+    // "1920 1080" is no rate.
+    let sure = bare.is_some() || named.is_some() || text.contains('@') || size.ends_with(" at");
+    let size = JOINS.iter().find_map(|join| size.strip_suffix(join)).unwrap_or(size);
+    sure.then_some((size, rate))
+}
+
+const UNITS: &[&str] = &["hertz", "hz", "fps"];
+
+fn a_rate(text: &str) -> Option<f64> {
+    number(text).filter(|rate| (10.0..1000.0).contains(rate))
+}
+
+/// The first of these that `text` starts with, taken off.
+fn without<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
+    starts.iter().find_map(|start| text.strip_prefix(start))
 }
 
 /// How many sizes are named before the rest is only counted.
@@ -277,24 +336,34 @@ enum Size {
 }
 
 impl Size {
-    fn of(words: &[&str]) -> Option<Size> {
-        let text = words.join(" ").to_lowercase();
-        let text = ["the ", "a ", "its "].iter().find_map(|article| text.strip_prefix(article)).unwrap_or(&text);
-        let (text, noun) = [" resolution", " pixels", " mode", " size"]
-            .iter()
-            .find_map(|noun| text.strip_suffix(noun))
-            .map_or((text, false), |text| (text, true));
+    fn of(text: &str) -> Option<Size> {
+        const RESOLUTION: &[&str] = &["resolution ", "screen resolution ", "display resolution ", "monitor resolution "];
+        let named = without(text, RESOLUTION);
+        let text = named.unwrap_or(text);
+        let placed = without(text, &["to ", "at ", "in "]);
+        let text = placed.unwrap_or(text);
+        let text = without(text, &["the ", "a ", "its "]).unwrap_or(text);
+        let noun = [" resolution", " pixels", " mode"].into_iter().find(|noun| text.ends_with(noun));
+        let text = noun.and_then(|noun| text.strip_suffix(noun)).unwrap_or(text);
+        // "Use the default" and "set the screen to max" are about anything.
+        let is_size = named.is_some() || noun == Some(" resolution");
+        // "Go to 720" is no screen.
+        let is_number = is_size || placed.is_some() || noun.is_some();
         Some(match text {
+            "720" | "1080" | "1440" | "2160" if !is_number => return None,
             "720p" | "720" => Size::High(1280, 720),
             "1080p" | "1080" | "full hd" | "fullhd" | "fhd" => Size::High(1920, 1080),
             "1440p" | "1440" | "qhd" | "quad hd" | "wqhd" | "2k" => Size::High(2560, 1440),
             "2160p" | "2160" | "4k" | "uhd" | "ultra hd" => Size::High(3840, 2160),
             "5k" => Size::High(5120, 2880),
-            "highest" | "largest" | "biggest" => Size::Most,
-            // "Set the screen to max" is about its light.
-            "maximum" | "max" | "best" if noun => Size::Most,
-            "native" | "recommended" | "default" | "preferred" => Size::Own,
-            _ => Size::Is(size_of(&text.replace([' ', '\u{d7}', '*'], "x").replace("xbyx", "x").replace("xxx", "x"))?),
+            "highest" | "largest" | "biggest" | "maximum" | "max" | "best" if is_size => Size::Most,
+            "native" | "recommended" | "default" | "preferred" if is_size => Size::Own,
+            // "12 * 4" is a sum.
+            _ if !is_number && text.contains('*') => return None,
+            _ => {
+                let size = size_of(&text.replace([' ', '\u{d7}', '*'], "x").replace("xbyx", "x").replace("xxx", "x"))?;
+                (is_number || size.iter().all(|side| *side >= 480)).then_some(Size::Is(size))?
+            }
         })
     }
 }
@@ -302,32 +371,36 @@ impl Size {
 /// "60", "144 hz". As `size`.
 pub fn rate(words: &[&str], sys: &dyn System) -> Took {
     let text = words.join(" ").to_lowercase();
-    let text = ["the ", "its "].iter().find_map(|article| text.strip_prefix(article)).unwrap_or(&text);
-    let text = [" refresh rate", " rate", " possible"].iter().find_map(|noun| text.strip_suffix(noun)).unwrap_or(text);
-    let most = matches!(text, "highest" | "fastest" | "maximum" | "max" | "best");
-    let bare = ["hertz", "hz", "fps"].iter().find_map(|unit| text.strip_suffix(unit)).unwrap_or(text).trim_end();
-    let asked = number(bare).filter(|asked| (10.0..1000.0).contains(asked));
+    // "Rate to max" of "set the refresh rate to max".
+    let named = without(&text, &["rate to ", "rate at ", "rate "]);
+    let text = named.unwrap_or(&text);
+    let text = without(text, &["the ", "its "]).unwrap_or(text);
+    let noun = [" refresh", " refresh rate"].iter().find_map(|noun| text.strip_suffix(noun));
+    let text = noun.unwrap_or(text);
+    // "Set the screen to max" is about its light.
+    let most = (named.is_some() || noun.is_some()) && matches!(text, "highest" | "fastest" | "maximum" | "max" | "best");
+    let asked = a_rate(UNITS.iter().find_map(|unit| text.strip_suffix(unit)).unwrap_or(text).trim_end());
     if !most && asked.is_none() {
         return Took::No;
     }
     let Some(screen) = in_use(sys) else { return Took::No };
     let all = screen.rates(screen.size);
-    match asked.map_or(all.first().copied(), |asked| screen.rate_near(asked)) {
+    match asked.map_or(all.first().copied(), |asked| screen.rate_near(screen.size, asked)) {
         Some(rate) => Took::Yes(Value { id: rate.into(), says: hz(rate) }),
         None if all.is_empty() => Took::No,
-        None => {
-            let mut all: Vec<String> = all.into_iter().rev().map(hz).collect();
-            all.dedup();
-            Took::Says(format!("This screen can do {} Hz.", listed(&all)))
-        }
+        None => Took::Says(format!("This screen can do {} Hz.", rates_of(&screen, screen.size))),
     }
 }
 
 /// One of `TURNS`, in the words people use. The id is 0, 90, 180 or 270.
 pub fn turn(words: &[&str]) -> Took {
     let text = words.join(" ").to_lowercase().replace('-', " ");
-    let text = text.strip_prefix("90 degrees ").unwrap_or(&text);
-    let text = ["to the ", "the "].iter().find_map(|article| text.strip_prefix(article)).unwrap_or(text);
+    // "Screen back to normal" of "rotate the screen back to normal".
+    let named = without(&text, &["screen ", "display ", "monitor "]);
+    let text = named.unwrap_or(&text);
+    let text = without(text, &["back ", "by "]).unwrap_or(text);
+    let text = without(text, &["90 degrees "]).unwrap_or(text);
+    let text = without(text, &["to the ", "to "]).unwrap_or(text);
     let turned = |id: &str| {
         TURNED.iter().find(|(turn, _)| *turn == id).map(|(id, says)| Value {
             id: (*id).into(),
@@ -337,11 +410,13 @@ pub fn turn(words: &[&str]) -> Took {
     let id = match text {
         "left" | "on its left side" | "counterclockwise" | "counter clockwise" | "anticlockwise" | "anti clockwise" => LEFT,
         "right" | "on its right side" | "clockwise" => RIGHT,
-        // A number alone is the one of Omarchy's command.
+        // "Set the display to 90" is about its light, and "normal mode" about anything.
+        "90" | "270" | "180" | "0" | "normal" if named.is_none() => return Took::No,
+        // A number without a side is the one of Omarchy's command.
         "90" | "90 degrees" => LEFT,
         "270" | "270 degrees" => RIGHT,
         "upside down" | "on its head" | "180" | "180 degrees" | "around" | "half way around" => "180",
-        "normal" | "normal way" | "landscape" | "upright" | "straight" | "horizontal" | "right side up" | "right way up" | "0" | "0 degrees" => "0",
+        "normal" | "normal way" | "landscape" | "upright" | "straight" | "horizontal" | "right side up" | "right way up" | "the right way up" | "0" | "0 degrees" => "0",
         // It stands up either way.
         "portrait" | "vertical" | "sideways" | "on its side" => return Took::Which([LEFT, RIGHT].into_iter().filter_map(turned).collect()),
         _ => return Took::No,
@@ -356,21 +431,30 @@ const RIGHT: &str = "270";
 /// By quarter turns, as Hyprland counts them.
 const TURNED: &[(&str, &str)] = &[("0", "upright"), (LEFT, "to the left"), ("180", "upside down"), (RIGHT, "to the right")];
 
-/// "headphones". The id is the name of a sink. Two that fit are `Took::Which`.
+/// "headphones", "on the tv", "the tv for sound". The id is the name of a sink.
+/// Two that fit are `Took::Which`.
 ///
 /// Asking for the outputs takes 8 ms, so one of the words has to name a kind of
-/// device or a maker of them.
+/// device or a maker of them. "Switch to monitor" is about a screen. So a word
+/// such as `monitor` counts only with "on" or the like in front of it, which only
+/// the phrases about sound leave to the slot, or with "for sound" behind it.
 pub fn output(words: &[&str], sys: &dyn System) -> Took {
-    let text = words.join(" ").to_lowercase().replace('-', " ").replace("sound bar", "soundbar");
-    let (article, text) = match ARTICLES.iter().find_map(|article| text.strip_prefix(article)) {
-        Some(text) => (true, text),
-        None => (false, text.as_str()),
-    };
+    let text = words
+        .join(" ")
+        .to_lowercase()
+        .replace('-', " ")
+        .replace("sound bar", "soundbar")
+        .replace("built in", "built");
+    let (text, for_sound) = without_purpose(&text).map_or((text.as_str(), false), |text| (text, true));
+    let placed = without(text, PLACES);
+    let about = for_sound || placed.is_some();
+    let text = placed.unwrap_or(text);
+    let article = without(text, ARTICLES);
+    let text = article.unwrap_or(text);
     let asked: Vec<&str> = text.split_whitespace().filter(|word| !FILLER.contains(word)).collect();
-    let sure = asked.iter().any(|word| EARS.contains(word) || ALOUD.contains(word) || MAKERS.contains(word));
-    // The phrases about sound take "the" themselves. So "the tv" with it comes
-    // from "switch to the tv", and that is about the screen.
-    if !sure && (article || !asked.iter().any(|word| PLUGS.contains(word))) {
+    let has = |list: &[&str]| asked.iter().any(|word| list.contains(word));
+    let plays = has(EARS) || has(ALOUD);
+    if !(plays || has(MAKERS) || about && has(PLUGS)) {
         return Took::No;
     }
     let Ok(all) = sinks(sys) else { return Took::No };
@@ -382,9 +466,15 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
         id: sink.name.clone(),
         says: sink.says.clone(),
     };
+    // With more words behind the device it is about something else, such as
+    // "my headphones as microphone". A maker may have any word for a name.
+    let ends_there = asked
+        .last()
+        .is_some_and(|word| EARS.contains(word) || ALOUD.contains(word) || about && MAKERS.contains(word));
+    let ends_there = ends_there && !has(&["to", "on", "from", "with", "for", "as", "and", "or", "not"]);
     match fit[..] {
         [one] => Took::Yes(value(&one)),
-        [] if !sure => Took::No,
+        [] if !ends_there => Took::No,
         [] if all.is_empty() => Took::Says("There is no sound output here.".into()),
         [] => {
             let names: Vec<String> = all.iter().map(|sink| sink.says.clone()).collect();
@@ -395,6 +485,16 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     }
 }
 
+/// What is used "for sound" or "as the audio output".
+fn without_purpose(text: &str) -> Option<&str> {
+    let (what, purpose) = [" for ", " as "].iter().find_map(|join| text.rsplit_once(join))?;
+    let purpose = without(purpose, &["the ", "my "]).unwrap_or(purpose);
+    let about = ["sound", "audio", "music", "sound output", "audio output", "output"];
+    about.contains(&purpose).then_some(what)
+}
+
+/// What stands in front of an output in a phrase about sound.
+const PLACES: &[&str] = &["on ", "through ", "from ", "over ", "out of ", "to ", "via ", "onto "];
 const ARTICLES: &[&str] = &["the ", "my ", "this ", "our "];
 const FILLER: &[&str] = &["sound", "audio", "output", "device", "connected", "pair", "of"];
 const EARS: &[&str] = &["headphones", "headphone", "headset", "earphones", "earbuds", "earbud", "buds", "airpods"];
@@ -490,8 +590,6 @@ impl Sink {
                 "bluetooth" | "wireless" => self.bluetooth,
                 "usb" | "dock" | "dac" => self.says_any(&["usb"]),
                 "laptop" | "built" | "internal" => self.form == "internal" || self.says_any(&["built-in", "internal"]),
-                // The other half of "built in".
-                "in" => self.says_any(&["built-in"]),
                 "jack" => self.says_any(&["analog"]),
                 _ => false,
             }
@@ -503,6 +601,8 @@ impl Sink {
 struct Before {
     /// Every screen, because Omarchy moves the others when one gets another size.
     screens: Vec<Screen>,
+    /// The same right after the change.
+    after: Vec<Screen>,
     /// What keeps it over a restart. `keep` writes it, and nothing before that.
     file: Lasts,
     lines: Vec<Line>,
@@ -518,6 +618,23 @@ enum Lasts {
     Saved,
     /// Before that it is a line of Lua in the user's `monitors.lua`.
     Lua,
+}
+
+impl Before {
+    /// How each screen of `now` is to be. What the change did goes back. What
+    /// somebody did to another screen since then stays, and so does a screen
+    /// that somebody moved.
+    fn goal(&self, now: &[Screen]) -> Vec<Screen> {
+        let find = |all: &[Screen], name: &str| all.iter().find(|screen| screen.name == name).cloned();
+        let goal = |now: &Screen| {
+            let old = find(&self.screens, &now.name)?;
+            let Some(after) = find(&self.after, &now.name) else { return Some(old) };
+            let picture = if after.is_like(&old) && after.has_scale_of(&old) { now.clone() } else { old.clone() };
+            let at = if now.at == after.at { old.at } else { now.at };
+            Some(Screen { at, ..picture })
+        };
+        now.iter().filter_map(goal).collect()
+    }
 }
 
 /// A line of a file before the change and after it.
@@ -551,10 +668,17 @@ fn change(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Change, String
     let mut to = screen.clone();
     match deed.card.id {
         "screen.size" => {
-            let size = size_of(with).ok_or("That is no size for a screen.")?;
+            let (size, rate) = with.split_once('@').map_or((with, None), |(size, rate)| (size, Some(rate)));
+            let size = size_of(size).ok_or("That is no size for a screen.")?;
             let rates = screen.rates(size);
-            let same = rates.iter().find(|rate| (rate_of(rate) - rate_of(&screen.rate)).abs() < 0.1);
-            to.rate = same.or(rates.first()).ok_or("This screen does not have that size.")?.to_string();
+            let found = match rate {
+                Some(asked) => rates.into_iter().find(|rate| *rate == asked).ok_or("This screen does not have that rate at that size.")?,
+                None => screen
+                    .rate_near(size, rate_of(&screen.rate))
+                    .or(rates.first().copied())
+                    .ok_or("This screen does not have that size.")?,
+            };
+            to.rate = found.into();
             to.size = size;
         }
         "screen.rate" => {
@@ -588,6 +712,17 @@ impl Change {
     }
 }
 
+/// Why a list with a change of the screen in it cannot run. There is one timer,
+/// so there is one change at a time. Another step may have Hyprland read its files
+/// again, which ends the change, and Escape would undo that step as well.
+pub fn goes_alone(actions: &[Action]) -> Option<String> {
+    let turns_over = |action: &Action| matches!(action, Action::Do { card, .. } if ["screen.size", "screen.rate", "screen.turn"].contains(&card.as_str()));
+    (actions.len() > 1 && actions.iter().any(turns_over)).then(|| {
+        let all = "The screen changes alone, because it goes back unless you keep it. Ask for one thing at a time.";
+        format!("{all} A size and a rate go together, as in \"1080p at 60 Hz\".")
+    })
+}
+
 pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
     let with = deed.with.first().map(String::as_str).unwrap_or_default();
     match deed.card.id {
@@ -595,11 +730,12 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             let change = change(deed, sys, paths)?;
             let Change { screen, to, .. } = &change;
             let says = match deed.card.id {
+                "screen.size" if with.contains('@') => size_at(to.size, &to.rate),
                 "screen.size" => spelled(to.size),
                 "screen.rate" => hz(&to.rate),
                 _ => TURNED[usize::from(to.turn)].1.into(),
             };
-            let now = format!("{} at {} Hz", spelled(screen.size), hz(&screen.rate));
+            let now = size_at(screen.size, &screen.rate);
             let detail = change
                 .command
                 .as_ref()
@@ -754,10 +890,10 @@ fn given<const N: usize>(names: [&str; N], sys: &dyn System) -> [Option<String>;
 
 const GIVEN: &str = "makase reads ";
 
-/// The line of Lua that makes the screens as they were.
-fn old_line(screens: &[Screen], now: &[Screen]) -> String {
-    let there = screens.iter().filter(|old| old.is_plain() && now.iter().any(|screen| screen.name == old.name));
-    there.map(|old| old.line(&old.place())).collect::<Vec<_>>().join(" ")
+/// The line of Lua that makes the screens like this.
+fn line_of(screens: &[Screen]) -> String {
+    let plain = screens.iter().filter(|screen| screen.is_plain());
+    plain.map(|screen| screen.line(&screen.place())).collect::<Vec<_>>().join(" ")
 }
 
 /// Changes the screen for as long as the timer runs.
@@ -767,13 +903,13 @@ fn turn_over(change: &Change, sys: &dyn System, paths: &Paths) -> Result<Done, S
         return Err("A screen has a name that Makase does not use in a command.".into());
     }
     if is_active(TIMER, sys) {
-        return Err(format!("The last change of the screen can still go back. Keep it, or ask again in {KEEP} seconds."));
+        return Err(format!("The last change of the screen can still go back. Ask again in {KEEP} seconds."));
     }
     let mut before = Before {
         screens: all,
         ..Before::default()
     };
-    let old = old_line(&before.screens, &before.screens);
+    let old = line_of(&before.screens);
     start_timer(&old, sys)?;
     let changed = match &change.command {
         Some(command) => omarchy(command, &mut before, sys, paths),
@@ -789,19 +925,25 @@ fn turn_over(change: &Change, sys: &dyn System, paths: &Paths) -> Result<Done, S
             eval(&line, "The screen did not change", sys)
         }
     };
+    let after = RefCell::default();
     let changed = changed.and_then(|()| {
-        let is_so = || Ok(screens(sys)?.iter().any(|screen| screen.name == change.to.name && screen.is_like(&change.to)));
+        let is_so = || {
+            let now = screens(sys)?;
+            let is_so = now.iter().any(|screen| screen.name == change.to.name && screen.is_like(&change.to));
+            after.replace(now);
+            Ok(is_so)
+        };
         match wait(SOON, is_so)? {
             true => Ok(()),
             false => Err("The screen did not take that.".to_string()),
         }
     });
     if let Err(why) = changed {
-        // If this fails too, the timer does it once more.
-        return Err(put_back(&Before { lines: Vec::new(), ..before }, sys, paths)
-            .err()
-            .map_or(why.clone(), |more| format!("{why} {more}")));
+        // A slow screen may still do it, and then it looks as before right now.
+        // So it is told all the same, and the timer stays and tells it once more.
+        return Err(eval(&old, "The screen did not go back", sys).err().map_or(why.clone(), |more| format!("{why} {more}")));
     }
+    before.after = after.into_inner();
     Ok(Done {
         back: Some(screen_back(&before)),
         keep: Some(KEEP),
@@ -889,18 +1031,18 @@ fn monitors_lua(paths: &Paths) -> PathBuf {
 }
 
 /// Puts the new lines where the old ones are, or the other way around. A line
-/// that somebody changed since is left alone. True if it wrote something.
-fn exchange(before: &Before, forth: bool, sys: &dyn System, paths: &Paths) -> Result<bool, String> {
-    let mut wrote = false;
+/// that somebody changed since is left alone. Gives how many it wrote.
+fn exchange(before: &Before, forth: bool, sys: &dyn System, paths: &Paths) -> Result<usize, String> {
+    let mut wrote = 0;
     for line in &before.lines {
         let (from, to) = if forth { (&line.old, &line.new) } else { (&line.new, &line.old) };
         if [from, to].into_iter().flatten().any(|text| text.contains(['\n', '\r'])) {
             return Err("The line to write is broken.".into());
         }
-        wrote |= match before.file {
+        wrote += usize::from(match before.file {
             Lasts::Lua => swap_lua(&monitors_lua(paths), &line.of, from.as_deref(), to.as_deref(), sys)?,
             Lasts::Saved => swap_saved(&paths.omarchy_state.join("monitors/settings"), &line.of, from.as_deref(), to.as_deref())?,
-        };
+        });
     }
     Ok(wrote)
 }
@@ -964,28 +1106,29 @@ fn swap_lua(path: &Path, mark: &str, from: Option<&str>, to: Option<&str>, sys: 
 /// Makes the screen as it was. It is no error when the timer did that before.
 fn put_back(before: &Before, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     let now = screens(sys)?;
-    let is_old = |now: &[Screen]| {
-        before
-            .screens
-            .iter()
-            .all(|old| now.iter().find(|screen| screen.name == old.name).is_none_or(|screen| screen.is(old)))
+    let goal = if is_active(TIMER, sys) {
+        // Nobody kept it yet, so it goes back the way the timer does it.
+        Before {
+            after: Vec::new(),
+            ..before.clone()
+        }
+        .goal(&now)
+    } else {
+        before.goal(&now)
     };
-    if !is_old(&now) {
-        eval(&old_line(&before.screens, &now), "The screen did not go back", sys)?;
+    let is_so = |now: &[Screen], like: fn(&Screen, &Screen) -> bool| {
+        goal.iter()
+            .all(|goal| now.iter().find(|screen| screen.name == goal.name).is_none_or(|screen| like(screen, goal)))
+    };
+    if !is_so(&now, Screen::is) {
+        eval(&line_of(&goal), "The screen did not go back", sys)?;
         // Hyprland may move a screen a little, so only the picture counts here.
-        let shows = || {
-            let now = screens(sys)?;
-            Ok(before
-                .screens
-                .iter()
-                .all(|old| now.iter().find(|screen| screen.name == old.name).is_none_or(|screen| screen.is_like(old))))
-        };
-        if !wait(SOON, shows)? {
+        if !wait(SOON, || Ok(is_so(&screens(sys)?, Screen::is_like)))? {
             return Err("The screen did not go back.".into());
         }
     }
     // Only a change that somebody kept is in the file.
-    let kept = exchange(before, false, sys, paths)?;
+    let kept = exchange(before, false, sys, paths)? > 0;
     if let Some(gdk) = before.gdk.as_deref().filter(|gdk| kept && number(gdk).is_some()) {
         let _ = eval(&format!("hl.env(\"GDK_SCALE\", \"{gdk}\")"), "", sys);
     }
@@ -1021,8 +1164,11 @@ pub fn keep(id: &str, sys: &dyn System, paths: &Paths) -> Result<String, String>
     if !over || before.screens.iter().all(|old| now.iter().any(|screen| screen.name == old.name && screen.is_like(old))) {
         return Ok(LATE.into());
     }
-    if let Err(why) = exchange(&before, true, sys, paths) {
-        return Ok(format!("The screen stays this way until Hyprland starts again. Makase could not save it: {why}"));
+    let not_saved = |why: &str| Ok(format!("The screen stays this way until Hyprland starts again. Makase could not save it: {why}"));
+    match exchange(&before, true, sys, paths) {
+        Err(why) => return not_saved(&why),
+        Ok(wrote) if wrote < before.lines.len() => return not_saved("something else has changed how this screen is set up."),
+        Ok(_) => {}
     }
     if before.file == Lasts::Saved {
         let _ = eval(GDK, "", sys);
@@ -1057,18 +1203,25 @@ fn cursor(sys: &dyn System) -> Result<Cursor, String> {
     let size = |text: Option<String>| text.and_then(|text| text.parse().ok()).filter(|size| (1..=512).contains(size));
     let apps = size(setting("cursor-size"));
     let now = size(own).or(size(x11)).or(apps).ok_or("The desktop did not say how big the cursor is.")?;
-    let theme = theme.or(x11_theme).or(setting("cursor-theme")).filter(|theme| is_theme(theme));
+    let theme = theme.or(x11_theme).or(setting("cursor-theme")).filter(|theme| !theme.is_empty());
+    let theme = theme.unwrap_or("default".into());
+    if !is_theme(&theme) {
+        return Err("The cursor has a theme with a name that Makase does not use in a command.".into());
+    }
     Ok(Cursor {
         size: now,
         apps: apps.unwrap_or(now),
-        theme: theme.unwrap_or("default".into()),
+        theme,
         line: None,
     })
 }
 
-/// A name that can go into a request with words on both sides of it.
+/// A name that can go into a request. The last word there is the size and all
+/// before it is the name, so it may have single spaces in it. What comes before a
+/// `/` would change what Hyprland answers.
 fn is_theme(name: &str) -> bool {
-    !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-+".contains(&byte))
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b" ._-+()".contains(&byte);
+    !name.is_empty() && name.bytes().all(plain) && name.split(' ').all(|word| !word.is_empty())
 }
 
 /// The size a card asks for. `None` at the end of `SIZES`.
@@ -1166,10 +1319,11 @@ mod tests {
     use super::*;
     use crate::cards::{self, tests::Kit, Read};
     use crate::journal::{Entry, Undo, Way};
+    use crate::plan::{self, Outcome};
     use crate::reader;
     use crate::system::fake::temp_paths;
     use crate::system::Output;
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
     use std::collections::BTreeMap;
 
     /// A desktop that does what it is told.
@@ -1539,7 +1693,7 @@ mod tests {
         let (desk, paths) = (desk(), paths());
         does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
         let why = does("screen.turn", "180", "b", &desk, &paths).unwrap_err();
-        assert_eq!(why, "The last change of the screen can still go back. Keep it, or ask again in 15 seconds.");
+        assert_eq!(why, "The last change of the screen can still go back. Ask again in 15 seconds.");
         assert_eq!(desk.shows(), "1920x1080 144.0 0");
     }
 
@@ -1553,8 +1707,13 @@ mod tests {
             desk.stuck.set(stuck);
             desk.broken.set(broken);
             assert_eq!(does("screen.size", "1920x1080", "a", &desk, &paths).unwrap_err(), says);
-            assert!(desk.timer.borrow().is_none() && journal::changes(&paths).is_empty());
-            assert_eq!((desk.shows().as_str(), read(saved(&paths)).as_str()), (AS_IT_WAS, OTHER));
+            assert!(journal::changes(&paths).is_empty());
+            // It may come late. The screen was told to go back, and the timer is
+            // there to tell it again.
+            assert!(desk.ran("hyprctl eval hl.monitor"));
+            desk.set("DP-1", "1920x1080@144.00", None);
+            desk.goes_off();
+            assert_eq!((desk.shows().as_str(), read(saved(&paths)).as_str()), (WENT_BACK, OTHER));
         }
     }
 
@@ -1574,6 +1733,9 @@ mod tests {
         assert_eq!(so("screen.rate", "144.00").as_deref(), Some("The screen runs at 144 Hz already."));
         assert_eq!(so("screen.turn", "0").as_deref(), Some("The screen is turned upright already."));
         assert_eq!(planned("screen.turn", "270", &desk, &paths).unwrap().says, ["to the right"]);
+        let both = planned("screen.size", "1920x1080@59.94", &desk, &paths).unwrap();
+        assert!(both.says == ["1920x1080 at 59.94 Hz"] && both.detail.ends_with("1920x1080@59.94"), "{both:?}");
+        assert!(planned("screen.size", "1920x1080@75", &desk, &paths).is_err());
         // A saved plan may name anything.
         for (card, with) in [("screen.size", "1x1"), ("screen.size", "x"), ("screen.rate", "60\" })"), ("screen.turn", "45")] {
             assert!(planned(card, with, &desk, &paths).is_err() && does(card, with, "a", &desk, &paths).is_err(), "{with}");
@@ -1581,6 +1743,43 @@ mod tests {
         desk.screens.borrow_mut()[0]["name"] = json!("DP-1\" }) os.exit()");
         assert!(planned("screen.turn", "90", &desk, &paths).is_err() && does("screen.turn", "90", "a", &desk, &paths).is_err());
         assert!(!desk.ran("systemd-run"));
+    }
+
+    #[test]
+    fn two_rates_that_are_near_each_other_are_two() {
+        let (desk, paths) = (desk(), paths());
+        desk.set("DP-1", "1920x1080@60.00", None);
+        assert_eq!(planned("screen.rate", "59.94", &desk, &paths).unwrap().already, None);
+        assert!(planned("screen.rate", "60.00", &desk, &paths).unwrap().already.is_some());
+        let (_, way) = does("screen.rate", "59.94", "a", &desk, &paths).unwrap();
+        keep("a", &desk, &paths).unwrap();
+        assert_eq!(desk.shows(), "1920x1080 59.94 0");
+        undo(&way, &desk, &paths).unwrap();
+        assert_eq!(desk.shows(), "1920x1080 60.0 0");
+        // Another size keeps the rate that is nearest.
+        desk.set("DP-1", "2560x1440@59.95", None);
+        assert!(planned("screen.size", "1920x1080", &desk, &paths).unwrap().detail.ends_with("1920x1080@59.94"));
+        // One that did nothing did not do the other.
+        desk.set("DP-1", "1920x1080@60.00", None);
+        desk.stuck.set(RESOLUTION);
+        assert_eq!(does("screen.rate", "59.94", "b", &desk, &paths).unwrap_err(), "The screen did not take that.");
+    }
+
+    #[test]
+    fn a_change_of_the_screen_is_no_part_of_a_list() {
+        let kit = Kit::new();
+        let deed = |card: &str, with: &str| Action::Do {
+            card: card.into(),
+            with: vec![with.into()],
+            on: None,
+        };
+        let build = |actions: &[Action]| plan::build("ab12", actions, &kit.catalog, &desk(), &paths()).unwrap();
+        let turn = deed("screen.turn", "90");
+        for other in [deed("screen.size", "1920x1080"), deed("cursor.set", "32")] {
+            let Outcome::Question(why) = build(&[other, turn.clone()]) else { panic!() };
+            assert!(why.starts_with("The screen changes alone, because it goes back unless you keep it."), "{why}");
+        }
+        assert!(matches!(build(&[turn]), Outcome::Plan(_)));
     }
 
     #[test]
@@ -1606,6 +1805,52 @@ mod tests {
     }
 
     #[test]
+    fn undo_of_one_that_was_kept_leaves_the_other_screen_alone() {
+        // Each screen as `shows` has it, and where it is.
+        let all = |desk: &Desk| -> Vec<String> {
+            let one = |screen: &Json| format!("{}x{} {} at {}", screen["width"], screen["height"], screen["transform"], screen["x"]);
+            desk.screens.borrow().iter().map(one).collect()
+        };
+        let (desk, paths) = (desk(), paths());
+        desk.screens.borrow_mut().push(a_screen("DP-2", 1920, false));
+        let (_, way) = does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
+        keep("a", &desk, &paths).unwrap();
+        desk.set("DP-2", "1920x1080@60.00", Some(1));
+        undo(&way, &desk, &paths).unwrap();
+        assert_eq!(all(&desk), ["2560x1440 0 at 0", "1920x1080 1 at 1920"]);
+
+        // While nobody kept it, all goes back, as the timer does it.
+        let (_, way) = does("screen.size", "1920x1080", "b", &desk, &paths).unwrap();
+        desk.set("DP-2", "2560x1440@144.00", Some(0));
+        undo(&way, &desk, &paths).unwrap();
+        assert_eq!(all(&desk), ["2560x1440 0 at 0", "1920x1080 1 at 1920"]);
+    }
+
+    #[test]
+    fn a_screen_goes_back_to_its_place_unless_somebody_moved_it() {
+        let at = |x: i64, size: u32, turn: u8| Screen {
+            size: [size, 1440],
+            turn,
+            at: [x, 0],
+            ..screen(&a_screen("DP-2", x, false)).unwrap()
+        };
+        let before = Before {
+            screens: vec![at(1920, 2560, 0)],
+            after: vec![at(1440, 2560, 0)],
+            ..Before::default()
+        };
+        for (now, goal) in [
+            // Omarchy moved it, because the one beside it got smaller.
+            (at(1440, 2560, 0), at(1920, 2560, 0)),
+            // Somebody set it up since. It still has to make room.
+            (at(1440, 1920, 1), at(1920, 1920, 1)),
+            (at(3000, 2560, 0), at(3000, 2560, 0)),
+        ] {
+            assert_eq!(before.goal(std::slice::from_ref(&now)), [goal], "{now:?}");
+        }
+    }
+
+    #[test]
     fn a_line_that_somebody_changed_since_stays() {
         let (desk, paths) = (desk(), paths());
         let (_, way) = does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
@@ -1614,6 +1859,16 @@ mod tests {
         std::fs::write(saved(&paths), &theirs).unwrap();
         undo(&way, &desk, &paths).unwrap();
         assert_eq!(read(saved(&paths)), theirs);
+
+        // The same between the change and `keep`, which must not say it is saved.
+        does("screen.size", "1920x1080", "b", &desk, &paths).unwrap();
+        let theirs = theirs.replace("1.5", "2");
+        std::fs::write(saved(&paths), &theirs).unwrap();
+        assert_eq!(
+            keep("b", &desk, &paths).unwrap(),
+            "The screen stays this way until Hyprland starts again. Makase could not save it: something else has changed how this screen is set up."
+        );
+        assert_eq!((desk.shows().as_str(), read(saved(&paths))), ("1920x1080 144.0 0", theirs));
     }
 
     #[test]
@@ -1654,11 +1909,27 @@ mod tests {
             ("1920 x 1080", "=1920x1080"),
             ("1920 by 1080", "=1920x1080"),
             ("1440p", "=2560x1440"),
-            ("the highest", "=3440x1440"),
+            ("the highest resolution", "=3440x1440"),
             ("max resolution", "=3440x1440"),
+            ("resolution to max", "=3440x1440"),
+            ("to 1080", "=1920x1080"),
+            ("1080p at 60 hz", "=1920x1080@60.00"),
+            ("1080p 59.94hz", "=1920x1080@59.94"),
+            ("1920x1080@144", "=1920x1080@144.00"),
+            ("1080p and the refresh rate to 60", "=1920x1080@60.00"),
+            ("1080p with a refresh rate of 60", "=1920x1080@60.00"),
+            ("1080p at 75", "At 1920x1080 this screen can do 59.94, 60 and 144 Hz."),
+            // These are about anything.
+            ("the highest", "no"),
+            ("the default", "no"),
+            ("the default mode", "no"),
+            ("1080", "no"),
+            ("1080p 60", "no"),
+            ("12 * 4", "no"),
+            ("12 x 4", "no"),
             ("the native resolution", "=2560x1440"),
             ("4k", "This screen can do 3440x1440, 2560x1440 and 1920x1080."),
-            ("1x1", "This screen can do 3440x1440, 2560x1440 and 1920x1080."),
+            ("to 1x1", "This screen can do 3440x1440, 2560x1440 and 1920x1080."),
             ("max", "no"),
             ("tokyo night", "no"),
             ("60", "no"),
@@ -1690,7 +1961,9 @@ mod tests {
             ("144hz", "=144.00"),
             ("144 Hertz", "=144.00"),
             ("60", "=59.95"),
-            ("the fastest", "=144.00"),
+            ("the fastest refresh", "=144.00"),
+            ("rate to max", "=144.00"),
+            ("the fastest", "no"),
             ("75 hz", "This screen can do 60 and 144 Hz."),
             ("5", "no"),
             ("fast", "no"),
@@ -1710,8 +1983,15 @@ mod tests {
             ("to the right", "=270"),
             ("90 degrees clockwise", "=270"),
             ("90 degrees", "=90"),
+            ("screen 90", "=90"),
+            ("screen by 180", "=180"),
+            ("90", "no"),
+            ("to 0", "no"),
             ("upside-down", "=180"),
-            ("normal", "=0"),
+            ("screen back to normal", "=0"),
+            ("normal", "no"),
+            ("the right", "no"),
+            ("the right way up", "=0"),
             ("landscape", "=0"),
             ("portrait", "=90 or 270"),
             ("off", "no"),
@@ -1731,16 +2011,26 @@ mod tests {
         for (words, is) in [
             ("headphones", SONY),
             ("my Sony headphones", SONY),
-            ("bluetooth", SONY),
+            ("on bluetooth", SONY),
             ("the speakers", INSIDE),
             ("built-in speakers", INSIDE),
-            ("hdmi", HDMI),
-            ("tv", HDMI),
+            ("the built in speakers", INSIDE),
+            ("to hdmi", HDMI),
+            ("on the tv", HDMI),
+            ("the tv for sound", HDMI),
+            // Without a word about sound these are a screen and a computer.
+            ("tv", "no"),
             ("the tv", "no"),
+            ("monitor", "no"),
+            ("laptop", "no"),
             (
-                "headphones with",
+                "the kitchen speaker",
                 "No sound output is called that. The outputs here are Built-in Audio Analog Stereo, GPU HDMI and Sony WH-1000XM4.",
             ),
+            ("headphones as microphone", "no"),
+            ("headset microphone", "no"),
+            ("creative", "no"),
+            ("on", "no"),
             // Nothing is plugged into that one.
             ("dock", "no"),
             ("spotify", "no"),
@@ -1810,6 +2100,19 @@ mod tests {
         assert_eq!((desk.cursor.borrow().as_str(), read(file.clone()).as_str()), ("default 24", "-- mine\n"));
         assert_eq!(desk.settings.borrow()["cursor-size"], "24");
 
+        // A name may have spaces in it. Another one is not put in its place.
+        desk.settings.borrow_mut().insert("cursor-theme".into(), "'Capitaine Cursors'".into());
+        let (_, third) = does("cursor.bigger", "", "x", &desk, &paths).unwrap();
+        assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 32");
+        undo(&third, &desk, &paths).unwrap();
+        assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 24");
+        for name in ["j/one", "two  spaces", " one", "one\ntwo"] {
+            desk.given.borrow_mut().insert("XCURSOR_THEME".into(), name.into());
+            assert!(does("cursor.bigger", "", "y", &desk, &paths).is_err(), "{name}");
+        }
+        desk.given.borrow_mut().insert("XCURSOR_THEME".into(), "default".into());
+        assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 24");
+
         // An app that could not be told is an error, and the rest goes back.
         desk.broken.set("gsettings set org.gnome.desktop.interface cursor-size 32");
         assert_eq!(
@@ -1872,8 +2175,56 @@ mod tests {
                 "No sound output is called that. The outputs here are Built-in Audio Analog Stereo, GPU HDMI and Sony WH-1000XM4.",
             ),
             ("switch the sound output", "sound.next"),
+            ("1080p at 60hz", "screen.size 1920x1080@60.00"),
+            ("set the resolution to 1080p and the refresh rate to 60", "screen.size 1920x1080@60.00"),
+            ("set the resolution to max", "screen.size 3440x1440"),
+            ("use the native resolution", "screen.size 2560x1440"),
+            ("highest refresh rate", "screen.rate 144.00"),
+            ("rotate the screen 90", "screen.turn 90"),
+            ("rotate the screen back to normal", "screen.turn 0"),
+            ("landscape mode", "screen.turn 0"),
+            ("switch the sound to the monitor", "sound.output alsa_output.pci-0000_01_00.1.hdmi-stereo"),
+            ("use the tv for sound", "sound.output alsa_output.pci-0000_01_00.1.hdmi-stereo"),
+            ("set the display to 0", "The brightness goes from 1% to 100%."),
+            ("set my monitor to 90", "light.set 90"),
         ] {
             assert_eq!(read(request), is, "{request}");
+        }
+    }
+
+    /// None of these says what it is about, or it is not the screen or the sound.
+    #[test]
+    fn a_word_that_is_about_anything_changes_nothing() {
+        let mut kit = Kit::new();
+        kit.sys.reply("hypr j/monitors", &json!([a_screen("DP-1", 0, true)]).to_string());
+        kit.sys.reply("env LC_ALL=C pactl -f json list sinks", &desk().sinks.borrow().to_string());
+        kit.paths = paths();
+        for request in [
+            "switch to monitor",
+            "move to monitor",
+            "switch to screen",
+            "change to screen",
+            "switch to display",
+            "switch to tv screen",
+            "move to hdmi monitor",
+            "move to laptop",
+            "switch to laptop",
+            "play it on the tv",
+            "go back to normal",
+            "back to normal",
+            "normal mode",
+            "go to the left",
+            "go to the right",
+            "switch to right",
+            "switch to vertical",
+            "switch the screen to the right",
+            "use the default",
+            "switch to default",
+            "go to the biggest",
+            "go to the fastest",
+            "use my headphones as microphone",
+        ] {
+            assert_eq!(reader::read(request, &kit.here()), Read::No, "{request}");
         }
     }
 

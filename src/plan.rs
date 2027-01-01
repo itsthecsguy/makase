@@ -11,6 +11,7 @@ use crate::menu;
 use crate::notices;
 use crate::policy::{self, Arg, Rule, Tier};
 use crate::renames::Rename;
+use crate::screen;
 use crate::settings;
 use crate::switch::{self, Switch};
 use crate::system::{words, Paths, System};
@@ -492,6 +493,9 @@ pub fn build(id: &str, actions: &[Action], catalog: &Catalog, sys: &dyn System, 
             return Err(format!("Makase makes up to {MOST} changes at a time"));
         }
         _ => {}
+    }
+    if let Some(why) = screen::goes_alone(actions) {
+        return Ok(Outcome::Question(why));
     }
     let mut bindings = None;
     let mut steps: Vec<Step> = Vec::new();
