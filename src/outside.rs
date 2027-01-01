@@ -1,29 +1,611 @@
-//! Wi-Fi, a VPN, the screen, the battery and dictation.
+//! Things outside Omarchy's commands: the network, the screen's light, the
+//! battery's limit and dictation.
 
+use crate::cards::Owner;
 use crate::deed::{Deed, Done, Planned, Told};
-use crate::hypr::WindowId;
+use crate::hypr::{self, WindowId};
 use crate::journal::Back;
-use crate::system::{Paths, System};
-use serde_json::Value;
+use crate::media::{clean, wait};
+use crate::system::{words, Paths, System};
+use serde_json::{json, Value};
+use std::io::ErrorKind;
+use std::time::Duration;
 
-const NOT_YET: &str = "not built yet";
+/// How long the network manager and the battery get to do what they were told.
+const SOON: Duration = Duration::from_secs(1);
 
-pub fn plan(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Planned, String> {
-    Err(NOT_YET.into())
+pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, String> {
+    let planned = Planned {
+        says: deed.with.to_vec(),
+        ..Planned::default()
+    };
+    let already = |why: &str| {
+        let already = Some(why.to_string());
+        Ok(Planned { already, ..planned.clone() })
+    };
+    let runs = |detail: String| Ok(Planned { detail, ..planned.clone() });
+    match deed.card.id {
+        "net.wifi_off" | "net.wifi_on" => {
+            let on = deed.card.id == "net.wifi_on";
+            match (radio(sys)?, on) {
+                (true, _) if !has_wifi(sys)? => already("This computer has no Wi-Fi."),
+                (true, true) => already("Wi-Fi is on already."),
+                (false, false) => already("Wi-Fi is off already."),
+                _ => runs(format!("nmcli radio wifi {}", on_off(on))),
+            }
+        }
+        "net.vpn_off" => {
+            let all = vpns(sys)?;
+            if all.is_empty() {
+                return already("No VPN is connected in the network settings.");
+            }
+            let lines = all.iter().map(|vpn| format!("nmcli connection down uuid {}", vpn.uuid));
+            Ok(Planned {
+                detail: lines.collect::<Vec<_>>().join("\n"),
+                about: Some(all.iter().map(|vpn| vpn.name.as_str()).collect::<Vec<_>>().join(", ")),
+                ..planned.clone()
+            })
+        }
+        "screen.off" => runs(DARK.into()),
+        "charge.limit" | "charge.limit_to" | "charge.full" => {
+            let on = deed.card.id != "charge.full";
+            match (limit(sys)?.as_str(), on) {
+                ("missing", _) => already("A limit for charging needs Omarchy 4.6."),
+                ("unsupported", _) => already("This computer cannot limit charging."),
+                ("on", true) => already("Charging is limited already."),
+                ("off", false) => already("The battery charges to the top already."),
+                ("once", false) => already("The battery charges to the top this once already."),
+                (_, true) => Ok(Planned {
+                    detail: "omarchy-battery-limit on".into(),
+                    about: Some("The hardware sets where charging stops, often near 80%.".into()),
+                    ..planned.clone()
+                }),
+                (_, false) => runs("omarchy-battery-limit off".into()),
+            }
+        }
+        "dictation" => match sys.ask("omarchy-default-dictation", &[]) {
+            Err(why) if why.kind() == ErrorKind::NotFound => already("Dictation needs Omarchy 4.6."),
+            Ok(out) if out.ok && !out.stdout.trim().is_empty() => runs("omarchy-dictation start".into()),
+            Ok(_) => already("Dictation is not set up. Choose one in the Omarchy menu, under Setup, Defaults, Dictation."),
+            Err(why) => Err(format!("Omarchy did not say how dictation is set up: {why}")),
+        },
+        id => Err(format!("`{id}` is nothing that is done outside Omarchy")),
+    }
 }
 
-pub fn way_back(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Back, String> {
-    Err(NOT_YET.into())
+pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, String> {
+    Ok(match deed.card.id {
+        "net.wifi_off" | "net.wifi_on" => deed_back("wifi", json!({ "on": radio(sys)? })),
+        "net.vpn_off" => vpns_back(&vpns(sys)?),
+        "screen.off" => Back::Nothing {
+            says: "The screen comes back on when you press a key or move the mouse.".into(),
+        },
+        "charge.limit" | "charge.limit_to" | "charge.full" => match limit(sys)?.as_str() {
+            was @ ("on" | "off" | "once") => deed_back("charge", json!({ "limit": was })),
+            // Two batteries that are not set the same. No command does that.
+            _ => Back::None,
+        },
+        "dictation" => Back::Nothing {
+            says: "Undo does not stop dictation. Press the dictation key for that.".into(),
+        },
+        _ => Back::None,
+    })
 }
 
-pub fn run(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
-    Err(NOT_YET.into())
+pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
+    match deed.card.id {
+        "net.wifi_off" => set_radio(false, sys)?,
+        "net.wifi_on" => set_radio(true, sys)?,
+        "net.vpn_off" => return leave(&vpns(sys)?, sys),
+        "screen.off" => dark(sys)?,
+        "charge.limit" | "charge.limit_to" => set_limit("on", sys)?,
+        "charge.full" => set_limit("off", sys)?,
+        "dictation" => done(sys.run("omarchy-dictation", &words(&["start"])), "Dictation did not start")?,
+        id => return Err(format!("`{id}` is nothing that is done outside Omarchy")),
+    }
+    Ok(Done::default())
 }
 
-pub fn back(_what: &str, _on: Option<&WindowId>, _was: &Value, _sys: &dyn System, _paths: &Paths) -> Result<(), String> {
-    Err(NOT_YET.into())
+pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
+    match what {
+        "wifi" => set_radio(was["on"].as_bool().ok_or("Whether Wi-Fi was on is not known.")?, sys),
+        "vpn" => {
+            let known = |vpn: &Value| Vpn::known(vpn["uuid"].as_str()?, vpn["name"].as_str()?);
+            let all: Vec<Vpn> = was.as_array().into_iter().flatten().filter_map(known).collect();
+            if all.is_empty() {
+                return Err("Which VPN was connected is not known.".into());
+            }
+            join(&all, sys)
+        }
+        "charge" => match was["limit"].as_str() {
+            Some(limit @ ("on" | "off" | "once")) => set_limit(limit, sys),
+            _ => Err("How charging was limited is not known.".into()),
+        },
+        _ => Err("that is not something that can be taken back".into()),
+    }
 }
 
-pub fn tell(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
-    Err(NOT_YET.into())
+pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
+    Err(format!("`{}` is no question", deed.card.id))
+}
+
+fn deed_back(what: &str, was: Value) -> Back {
+    Back::Deed {
+        owner: Owner::Outside.name().into(),
+        what: what.into(),
+        on: None,
+        was,
+    }
+}
+
+fn on_off(on: bool) -> &'static str {
+    if on {
+        "on"
+    } else {
+        "off"
+    }
+}
+
+/// An error with what the program said, if it failed.
+fn done(out: std::io::Result<crate::system::Output>, what: &str) -> Result<(), String> {
+    match out {
+        Ok(out) if out.ok => Ok(()),
+        Ok(out) => match clean(out.stderr.lines().next().unwrap_or_default()) {
+            why if why.is_empty() => Err(format!("{what}.")),
+            why => Err(format!("{what}: {why}")),
+        },
+        Err(why) => Err(format!("{what}: {why}")),
+    }
+}
+
+/// The network manager's answer, in English.
+fn nmcli(args: &[&str], sys: &dyn System) -> Result<String, String> {
+    match sys.ask("env", &words(&[&["LC_ALL=C", "nmcli"], args].concat())) {
+        Ok(out) if out.ok => Ok(out.stdout),
+        _ => Err("The network manager did not answer.".into()),
+    }
+}
+
+/// Changes something. It may take a while, so nothing stops it half way.
+fn nmcli_change(args: &[&str], what: &str, sys: &dyn System) -> Result<(), String> {
+    done(sys.run("env", &words(&[&["LC_ALL=C", "nmcli"], args].concat())), what)
+}
+
+/// Whether Wi-Fi is on. A computer without any says on.
+fn radio(sys: &dyn System) -> Result<bool, String> {
+    match nmcli(&["radio", "wifi"], sys)?.trim() {
+        "enabled" => Ok(true),
+        "disabled" => Ok(false),
+        _ => Err("The network manager did not say whether Wi-Fi is on.".into()),
+    }
+}
+
+fn has_wifi(sys: &dyn System) -> Result<bool, String> {
+    Ok(nmcli(&["-t", "-f", "TYPE", "device"], sys)?.lines().any(|kind| kind.trim() == "wifi"))
+}
+
+fn set_radio(on: bool, sys: &dyn System) -> Result<(), String> {
+    if radio(sys)? == on {
+        return Ok(());
+    }
+    nmcli_change(&["radio", "wifi", on_off(on)], &format!("Wi-Fi did not go {}", on_off(on)), sys)?;
+    if wait(SOON, || Ok(radio(sys)? == on))? {
+        Ok(())
+    } else {
+        Err(format!("Wi-Fi is still {}.", on_off(!on)))
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Vpn {
+    uuid: String,
+    name: String,
+}
+
+impl Vpn {
+    /// `None` for an id that is none. It goes into a command, and it may come
+    /// from the journal.
+    fn known(uuid: &str, name: &str) -> Option<Vpn> {
+        let is_id = uuid.len() == 36 && uuid.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-') && !uuid.starts_with('-');
+        is_id.then(|| Vpn {
+            uuid: uuid.into(),
+            name: clean(name),
+        })
+    }
+
+    fn is_up(&self, sys: &dyn System) -> Result<bool, String> {
+        Ok(vpns(sys)?.iter().any(|vpn| vpn.uuid == self.uuid))
+    }
+}
+
+/// The VPNs that are connected now.
+fn vpns(sys: &dyn System) -> Result<Vec<Vpn>, String> {
+    let all = nmcli(&["-t", "-f", "UUID,TYPE,NAME", "connection", "show", "--active"], sys)?;
+    let vpn = |line: &str| {
+        let mut parts = line.splitn(3, ':');
+        let (uuid, kind, name) = (parts.next()?, parts.next()?, parts.next()?);
+        // It writes a colon in a name as `\:`.
+        matches!(kind, "vpn" | "wireguard").then(|| Vpn::known(uuid, &name.replace("\\:", ":").replace("\\\\", "\\")))?
+    };
+    Ok(all.lines().filter_map(vpn).collect())
+}
+
+fn vpns_back(all: &[Vpn]) -> Back {
+    if all.is_empty() {
+        return Back::None;
+    }
+    deed_back("vpn", all.iter().map(|vpn| json!({ "uuid": vpn.uuid, "name": vpn.name })).collect())
+}
+
+/// Takes every one of them down. If one stays, those before it come back.
+fn leave(all: &[Vpn], sys: &dyn System) -> Result<Done, String> {
+    for (at, vpn) in all.iter().enumerate() {
+        let left = nmcli_change(&["connection", "down", "uuid", &vpn.uuid], &format!("{} did not disconnect", vpn.name), sys)
+            .and_then(|()| wait(SOON, || Ok(!vpn.is_up(sys)?)))
+            .and_then(|gone| if gone { Ok(()) } else { Err(format!("{} is still connected.", vpn.name)) });
+        if let Err(why) = left {
+            return Err(match join(&all[..at], sys) {
+                Ok(()) => why,
+                Err(more) => format!("{why} {more}"),
+            });
+        }
+    }
+    Ok(Done {
+        back: Some(vpns_back(all)),
+        ..Done::default()
+    })
+}
+
+/// Connects them again. One that fails does not keep the others away.
+fn join(all: &[Vpn], sys: &dyn System) -> Result<(), String> {
+    let mut failed = Vec::new();
+    for vpn in all {
+        if vpn.is_up(sys)? {
+            continue;
+        }
+        let up = nmcli_change(&["connection", "up", "uuid", &vpn.uuid], &format!("{} did not connect", vpn.name), sys)
+            .and_then(|()| wait(SOON, || vpn.is_up(sys)))
+            .and_then(|there| if there { Ok(()) } else { Err(format!("{} did not connect.", vpn.name)) });
+        failed.extend(up.err());
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join(" "))
+    }
+}
+
+const DARK: &str = "hl.dsp.dpms({action=\"disable\"})";
+/// Hyprland lights the screen for every key, and Enter comes up after the box
+/// has closed.
+const ENTER_IS_UP: Duration = Duration::from_millis(400);
+const DARK_SOON: Duration = Duration::from_millis(250);
+
+fn dark(sys: &dyn System) -> Result<(), String> {
+    for _ in 0..2 {
+        std::thread::sleep(ENTER_IS_UP);
+        hypr::tell(DARK, sys)?;
+        // A key that was still down would light it again right after.
+        std::thread::sleep(DARK_SOON);
+        if hypr::monitors(sys)?.iter().all(|monitor| !monitor.on) {
+            return Ok(());
+        }
+    }
+    Err("The screen did not stay off.".into())
+}
+
+/// `unsupported`, `on`, `off`, `once`, or `mixed` with two batteries. `missing`
+/// without the command, which came with Omarchy 4.6.
+fn limit(sys: &dyn System) -> Result<String, String> {
+    match sys.ask("omarchy-battery-limit", &words(&["status"])) {
+        Ok(out) if out.ok => Ok(out.stdout.trim().to_string()),
+        Err(why) if why.kind() == ErrorKind::NotFound => Ok("missing".into()),
+        _ => Err("Omarchy did not say how charging is limited.".into()),
+    }
+}
+
+fn set_limit(to: &str, sys: &dyn System) -> Result<(), String> {
+    done(sys.run("omarchy-battery-limit", &words(&[to])), "The limit for charging did not change")?;
+    if wait(SOON, || Ok(limit(sys)? == to))? {
+        Ok(())
+    } else {
+        Err("The limit for charging did not change.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::fake::temp_paths;
+    use crate::system::Output;
+    use std::cell::{Cell, RefCell};
+
+    const WORK: &str = "0b0a6f6e-1111-4222-8333-444455556666";
+    const HOME: &str = "3edb60d9-0193-4742-9c7a-11fe4d425883";
+
+    /// A computer that does what it is told, unless it is `stuck`.
+    struct Desk {
+        wifi: Cell<bool>,
+        has_wifi: bool,
+        /// The id of each VPN and whether it is up.
+        vpns: RefCell<Vec<(&'static str, &'static str, bool)>>,
+        limit: RefCell<String>,
+        dictation: &'static str,
+        /// How often a key lights the screen again.
+        keys: Cell<u32>,
+        lit: Cell<bool>,
+        /// A command with this in it says `ok` and does nothing.
+        stuck: &'static str,
+        calls: RefCell<Vec<String>>,
+    }
+
+    fn desk() -> Desk {
+        Desk {
+            wifi: Cell::new(true),
+            has_wifi: true,
+            vpns: RefCell::new(vec![(WORK, "Work\\: Oslo", true), (HOME, "home", true)]),
+            limit: RefCell::new("off".into()),
+            dictation: "voxtype",
+            keys: Cell::new(0),
+            lit: Cell::new(true),
+            stuck: "nothing",
+            calls: RefCell::default(),
+        }
+    }
+
+    impl System for Desk {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<Output> {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let line = format!("{program} {}", args.join(" "));
+            self.calls.borrow_mut().push(line.clone());
+            let ok = |stdout: String| {
+                Ok(Output {
+                    ok: true,
+                    stdout,
+                    ..Output::default()
+                })
+            };
+            let fails = |stderr: &str| {
+                let stderr = stderr.to_string();
+                Ok(Output { stderr, ..Output::default() })
+            };
+            if line.contains(self.stuck) {
+                return ok(String::new());
+            }
+            match (program, args.as_slice()) {
+                ("env", ["LC_ALL=C", "nmcli", rest @ ..]) => match rest {
+                    ["radio", "wifi"] => ok(if self.wifi.get() { "enabled\n" } else { "disabled\n" }.into()),
+                    ["radio", "wifi", to] => {
+                        self.wifi.set(*to == "on");
+                        ok(String::new())
+                    }
+                    ["-t", "-f", "TYPE", "device"] => ok(if self.has_wifi { "ethernet\nwifi\nloopback\n" } else { "ethernet\nloopback\n" }.into()),
+                    ["-t", "-f", "UUID,TYPE,NAME", "connection", "show", "--active"] => {
+                        let vpns = self.vpns.borrow();
+                        let lines = vpns.iter().filter(|vpn| vpn.2).map(|(id, name, _)| format!("{id}:wireguard:{name}\n"));
+                        ok(lines.chain(["aa0b6f6e-1111-4222-8333-444455556666:802-3-ethernet:Wired\n".into()]).collect())
+                    }
+                    ["connection", way, "uuid", id] => match self.vpns.borrow_mut().iter_mut().find(|vpn| vpn.0 == *id) {
+                        Some(vpn) => {
+                            vpn.2 = *way == "up";
+                            ok(String::new())
+                        }
+                        None => fails("Error: not an active connection.\n"),
+                    },
+                    other => panic!("{other:?}"),
+                },
+                ("omarchy-battery-limit", ["status"]) if self.limit.borrow().is_empty() => Err(ErrorKind::NotFound.into()),
+                ("omarchy-battery-limit", ["status"]) => ok(format!("{}\n", self.limit.borrow())),
+                ("omarchy-battery-limit", [to]) => {
+                    *self.limit.borrow_mut() = to.to_string();
+                    ok(String::new())
+                }
+                ("omarchy-default-dictation", []) => match self.dictation {
+                    "" => fails("No dictation backend configured.\n"),
+                    "4.5" => Err(ErrorKind::NotFound.into()),
+                    name => ok(format!("{name}\n")),
+                },
+                ("omarchy-dictation", ["start"]) => ok(String::new()),
+                other => panic!("{other:?}"),
+            }
+        }
+
+        fn hypr(&self, request: &str) -> std::io::Result<String> {
+            self.calls.borrow_mut().push(format!("hypr {request}"));
+            if request == "j/monitors" {
+                if !self.lit.get() && self.keys.get() > 0 {
+                    self.keys.set(self.keys.get() - 1);
+                    self.lit.set(true);
+                }
+                return Ok(json!([{ "id": 0, "name": "eDP-1", "dpmsStatus": self.lit.get() }]).to_string());
+            }
+            assert_eq!(request, r#"dispatch hl.dsp.dpms({action="disable"})"#);
+            self.lit.set(false);
+            Ok("ok".into())
+        }
+    }
+
+    impl Desk {
+        fn ran(&self, line: &str) -> usize {
+            self.calls.borrow().iter().filter(|call| *call == line).count()
+        }
+
+        fn plan(&self, card: &str) -> Planned {
+            let with = with(card);
+            plan(&Deed::of(card, &with, None).unwrap(), self, &temp_paths()).unwrap()
+        }
+
+        fn already(&self, card: &str) -> String {
+            self.plan(card).already.expect("there is something to do")
+        }
+
+        /// Runs it as `apply` does, and gives the way back.
+        fn apply(&self, card: &str) -> Result<Back, String> {
+            let with = with(card);
+            let deed = Deed::of(card, &with, None).unwrap();
+            assert_eq!(self.plan(card).already, None);
+            let way = way_back(&deed, self, &temp_paths())?;
+            let done = run(&deed, self, &temp_paths())?;
+            Ok(done.back.unwrap_or(way))
+        }
+
+        fn undo(&self, way: Back) -> Result<(), String> {
+            let Back::Deed { owner, what, on, was } = way else { panic!("{way:?}") };
+            assert_eq!(owner, "outside");
+            back(&what, on.as_ref(), &was, self, &temp_paths())
+        }
+
+        fn up(&self) -> Vec<bool> {
+            self.vpns.borrow().iter().map(|vpn| vpn.2).collect()
+        }
+    }
+
+    fn with(card: &str) -> Vec<String> {
+        words(if card == "charge.limit_to" { &["60"] } else { &[] })
+    }
+
+    #[test]
+    fn wifi_goes_off_and_comes_back() {
+        let desk = desk();
+        assert_eq!(desk.plan("net.wifi_off").detail, "nmcli radio wifi off");
+        assert_eq!(desk.already("net.wifi_on"), "Wi-Fi is on already.");
+        let way = desk.apply("net.wifi_off").unwrap();
+        assert!(!desk.wifi.get());
+        assert_eq!(desk.already("net.wifi_off"), "Wi-Fi is off already.");
+        desk.undo(way).unwrap();
+        assert!(desk.wifi.get());
+        desk.wifi.set(false);
+        let way = desk.apply("net.wifi_on").unwrap();
+        assert!(desk.wifi.get());
+        desk.undo(way).unwrap();
+        assert!(!desk.wifi.get());
+    }
+
+    #[test]
+    fn a_computer_without_wifi_says_so() {
+        let desk = Desk { has_wifi: false, ..desk() };
+        assert_eq!(desk.already("net.wifi_on"), "This computer has no Wi-Fi.");
+        assert_eq!(desk.already("net.wifi_off"), "This computer has no Wi-Fi.");
+    }
+
+    #[test]
+    fn what_says_ok_and_does_nothing_is_an_error() {
+        let stuck = |stuck| Desk { stuck, ..desk() };
+        assert_eq!(stuck("radio wifi off").apply("net.wifi_off").unwrap_err(), "Wi-Fi is still on.");
+        assert_eq!(stuck("connection down").apply("net.vpn_off").unwrap_err(), "Work: Oslo is still connected.");
+        assert_eq!(stuck("battery-limit on").apply("charge.limit").unwrap_err(), "The limit for charging did not change.");
+        let lit = desk();
+        lit.keys.set(2);
+        assert_eq!(lit.apply("screen.off").unwrap_err(), "The screen did not stay off.");
+    }
+
+    #[test]
+    fn every_vpn_goes_down_and_comes_back() {
+        let desk = desk();
+        let planned = desk.plan("net.vpn_off");
+        assert_eq!(planned.about.as_deref(), Some("Work: Oslo, home"));
+        assert_eq!(planned.detail, format!("nmcli connection down uuid {WORK}\nnmcli connection down uuid {HOME}"));
+        let way = desk.apply("net.vpn_off").unwrap();
+        assert_eq!(desk.up(), [false, false]);
+        assert_eq!(desk.already("net.vpn_off"), "No VPN is connected in the network settings.");
+        // One that the user connected again is left alone.
+        desk.vpns.borrow_mut()[1].2 = true;
+        desk.undo(way).unwrap();
+        assert_eq!(desk.up(), [true, true]);
+        assert_eq!(desk.ran(&format!("env LC_ALL=C nmcli connection up uuid {HOME}")), 0);
+    }
+
+    #[test]
+    fn a_vpn_that_stays_brings_the_others_back() {
+        let desk = Desk {
+            stuck: "connection down uuid 3edb",
+            ..desk()
+        };
+        assert_eq!(desk.apply("net.vpn_off").unwrap_err(), "home is still connected.");
+        assert_eq!(desk.up(), [true, true]);
+        assert_eq!(desk.ran(&format!("env LC_ALL=C nmcli connection up uuid {WORK}")), 1);
+    }
+
+    #[test]
+    fn the_screen_goes_dark_also_when_enter_lights_it_once() {
+        let desk = desk();
+        let way = desk.apply("screen.off").unwrap();
+        assert!(matches!(way, Back::Nothing { .. }) && !desk.lit.get());
+        assert_eq!(desk.ran(&format!("hypr dispatch {DARK}")), 1);
+        desk.lit.set(true);
+        desk.keys.set(1);
+        desk.apply("screen.off").unwrap();
+        assert!(!desk.lit.get());
+        assert_eq!(desk.ran(&format!("hypr dispatch {DARK}")), 3);
+    }
+
+    #[test]
+    fn charging_is_limited_and_back_to_what_it_was() {
+        let desk = desk();
+        for (was, card, now) in [("off", "charge.limit", "on"), ("once", "charge.limit_to", "on"), ("on", "charge.full", "off")] {
+            *desk.limit.borrow_mut() = was.into();
+            let way = desk.apply(card).unwrap();
+            assert_eq!(*desk.limit.borrow(), now);
+            desk.undo(way).unwrap();
+            assert_eq!(*desk.limit.borrow(), was);
+        }
+        // A number has no say in it, and the plan tells so.
+        let planned = desk.plan("charge.full");
+        assert_eq!((planned.detail.as_str(), planned.about), ("omarchy-battery-limit off", None));
+        *desk.limit.borrow_mut() = "off".into();
+        let planned = desk.plan("charge.limit_to");
+        assert_eq!((planned.says, planned.detail.as_str()), (words(&["60"]), "omarchy-battery-limit on"));
+        assert!(planned.about.unwrap().starts_with("The hardware sets where charging stops"));
+
+        for (limit, card, says) in [
+            ("on", "charge.limit", "Charging is limited already."),
+            ("off", "charge.full", "The battery charges to the top already."),
+            ("once", "charge.full", "The battery charges to the top this once already."),
+            ("unsupported", "charge.limit", "This computer cannot limit charging."),
+            ("unsupported", "charge.full", "This computer cannot limit charging."),
+        ] {
+            *desk.limit.borrow_mut() = limit.into();
+            assert_eq!(desk.already(card), says);
+        }
+        // Two batteries that differ. They cannot be put back to that.
+        *desk.limit.borrow_mut() = "mixed".into();
+        assert_eq!(desk.apply("charge.limit").unwrap(), Back::None);
+        // No command at all.
+        *desk.limit.borrow_mut() = String::new();
+        assert_eq!(desk.already("charge.limit"), "A limit for charging needs Omarchy 4.6.");
+    }
+
+    #[test]
+    fn dictation_starts_where_it_is_set_up() {
+        let desk = desk();
+        assert!(matches!(desk.apply("dictation").unwrap(), Back::Nothing { .. }));
+        assert_eq!(desk.ran("omarchy-dictation start"), 1);
+        assert!(Desk { dictation: "", ..self::desk() }.already("dictation").starts_with("Dictation is not set up."));
+        let old = Desk { dictation: "4.5", ..self::desk() };
+        assert_eq!(old.already("dictation"), "Dictation needs Omarchy 4.6.");
+    }
+
+    #[test]
+    fn what_the_journal_holds_is_checked() {
+        let desk = desk();
+        for (what, was) in [
+            ("wifi", json!({})),
+            ("vpn", json!([])),
+            ("vpn", json!([{ "uuid": "--help", "name": "x" }])),
+            ("vpn", json!([{ "uuid": "id 3edb60d9-0193-4742-9c7a-11fe4d4258", "name": "x" }])),
+            ("charge", json!({ "limit": "mixed" })),
+            ("fly", json!({})),
+        ] {
+            assert!(back(what, None, &was, &desk, &temp_paths()).is_err(), "{what} {was}");
+        }
+        assert!(desk.calls.borrow().is_empty());
+        // One that is gone does not keep the other away.
+        desk.vpns.borrow_mut()[1].2 = false;
+        let gone = json!([{ "uuid": "9edb60d9-0193-4742-9c7a-11fe4d425883", "name": "old" }, { "uuid": HOME, "name": "home" }]);
+        assert_eq!(
+            back("vpn", None, &gone, &desk, &temp_paths()).unwrap_err(),
+            "old did not connect: Error: not an active connection."
+        );
+        assert_eq!(desk.up(), [true, true]);
+    }
 }
