@@ -544,12 +544,15 @@ impl Entry {
     /// The line that starts the app. A program for the terminal goes through
     /// Omarchy's launcher for those, which gives its window a class of its own.
     /// `uwsm-app` does not take the name of every file, such as one with a space.
+    /// It also refuses a line with quotes such as those in `bash -c 'dust; read'`,
+    /// which `omarchy-tui-install` writes. `gtk-launch` starts both.
     fn line(&self) -> Vec<String> {
         let id = self.app.id.as_str();
         if self.terminal && !self.words.is_empty() {
             return [words(&["omarchy-launch-tui"]), self.words.clone()].concat();
         }
-        if id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)) {
+        let is_simple = |byte: u8| byte.is_ascii_alphanumeric() || b"._-".contains(&byte);
+        if id.bytes().all(is_simple) && !self.app.exec.contains(['\'', '`', '$', ';', '&', '|', '<', '>', '(', ')', '*', '?', '#', '~']) {
             return words(&["uwsm-app", "--", id]);
         }
         words(&["uwsm-app", "--", "gtk-launch", "--", id])
@@ -619,7 +622,7 @@ impl Entry {
         classes.extend(inside.map(|name| format!("org.omarchy.{name}")));
         // A page that Chrome installed starts with `chrome --app-id=...`. Chrome's
         // own windows are not its windows, and the same goes for a link.
-        let is_for_one = |word: &String| word.starts_with("--app") || word.starts_with("--class") || word.ends_with(".asar") || is_link(word);
+        let is_for_one = |word: &String| word.starts_with("--app") || word.starts_with("--class") || is_link(word);
         if !self.words.iter().any(is_for_one) {
             classes.extend(self.program_class());
         }
@@ -1693,6 +1696,10 @@ mod tests {
         // `uwsm-app` takes no name with a space.
         let planned = kit.plan("open.app", &["wine-Programs-Note Pad.desktop"]).unwrap();
         assert_eq!(planned.detail, "uwsm-app -- gtk-launch -- wine-Programs-Note Pad.desktop");
+        // Nor a line with a quote like this one.
+        let kit = with_apps(&[], &[("dust.desktop", "Name=Dust\nExec=xdg-terminal-exec -e bash -c 'dust; read'"), FIREFOX]);
+        assert_eq!(kit.plan("open.app", &["dust.desktop"]).unwrap().detail, "uwsm-app -- gtk-launch -- dust.desktop");
+        assert_eq!(kit.plan("open.app", &[FIREFOX.0]).unwrap().detail, "uwsm-app -- firefox.desktop");
     }
 
     #[test]
