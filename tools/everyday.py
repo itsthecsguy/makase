@@ -344,6 +344,10 @@ class Hyprland(threading.Thread):
             return "1.0"
         if request == "/configerrors":
             return "\n"
+        if request == "j/binds":
+            return "[]"
+        if request.startswith("j/"):
+            return "{}"  # No other question changes anything either.
         with (self.work / "orders").open("a") as orders:
             orders.write(request + "\n")
         return "a question changes nothing"
