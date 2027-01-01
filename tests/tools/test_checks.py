@@ -144,6 +144,11 @@ class CheckPlugin(unittest.TestCase):
             ("const first = root.risky && !root.pressed", "const first = false", "two presses"),
             ("    if (sinceEnter < 400) return\n", "", "count as one Enter"),
             (" && event && !event.changed) root.pressed", ") root.pressed", "a plan that changed"),
+            (" && !root.cameBack", "", "never a risky"),
+            # A plan that waits in an empty box.
+            ("    hold.stop()\n", "", "must call off a plan that is held"),
+            ("root.applyPlan(hold.unread, true)", "root.applyPlan(hold.unread, true)\n    running: root.opened", "start from there alone"),
+            ("function dropRows() {", "function dropRows() {\n    hold.restart()", "may start the hold timer"),
             # Rows.
             ("onClicked: root.pick(row.index, true)", "onClicked: root.openRow(row.modelData)", "through pick()"),
             ("now - root.rowsAt < 400 || ", "", "that just came"),

@@ -588,7 +588,7 @@ Item {
     const row = root.found[at]
     const text = input.text.trim()
     const now = Date.now()
-    if (!row || hold.running || root.rowsOld || root.picking || root.asked !== text || !root.canPick(row)) return
+    if (!row || root.rowsOld || root.picking || root.asked !== text || hold.running || !root.canPick(row)) return
     if (now - root.rowsAt < 400 || byMouse && now - root.movedAt < 400) return
     // An answer to a question is no sign that something went wrong.
     if (root.beside) {

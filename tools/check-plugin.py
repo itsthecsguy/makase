@@ -260,7 +260,7 @@ for needed, why in [
 ]:
     if needed not in early:
         problems.append(f"Makase.qml: {why}")
-if 'root.once = event.once === true && !root.risky && !event.changed' not in function("handle"):
+if 'root.once = event.once === true && !root.risky && !event.changed && !root.cameBack' not in function("handle"):
     problems.append("Makase.qml: only a plan the binary calls clear takes one Enter, and never a risky or a changed one")
 for name in ("cancelWait", "choose"):
     if 'root.early = ""' not in function(name):
