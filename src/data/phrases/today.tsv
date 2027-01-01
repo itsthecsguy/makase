@@ -515,7 +515,8 @@ bar.clear	say	<off> the background [of|behind] <my> <bar>
 bar.clear	say	no background [behind|for|on|in] <my> <bar>
 bar.clear	say	<bar> without (a) background
 bar.clear	say	[let me see|i want to see] through <my> <bar>
-bar.clear	say	[let me see|i want to see|show] <my> [wallpaper|background] [through|behind] <my> <bar>
+bar.clear	say	[let me see|i want to see] <my> [wallpaper|background] [through|behind] <my> <bar>
+bar.clear	may	show <my> [wallpaper|background] [through|behind] <my> <bar>
 bar.clear	say	turn <my> <bar> <clear>
 bar.clear	say	[remove|take away|get rid of|hide|drop] <my> [bar background|bar's background|bars background]
 bar.clear	say	i [want|need] no background [on|behind|for] <my> <bar>
@@ -526,7 +527,8 @@ bar.clear	say	bar transparency on
 bar.clear	may	<make> <my> <bar> clear
 bar.clear	may	(a) clear <bar>
 bar.clear	may	[give me|i want] a clear <bar>
-bar.solid	say	<make> <my> <bar> [solid|opaque] (again)
+bar.solid	say	<make> <my> <bar> [solid|opaque]
+bar.solid	may	<make> <my> <bar> [solid|opaque] again
 bar.solid	say	[solid|opaque] <bar>
 bar.solid	say	<bar> [solid|opaque]
 bar.solid	say	[i want|give me|use] a [solid|opaque] <bar>
