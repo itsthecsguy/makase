@@ -9,9 +9,10 @@
 //! goes: "turn on wifi" and "turn off wifi" are almost the same to it. So what
 //! it finds is shown as a row or as a guess, and never decides anything.
 
-use crate::cards::{self, Card, Slot, Way};
-use crate::find::{split, told};
+use crate::cards::{self, Card, Effect, Slot, Way};
+use crate::find::{split, stem, told};
 use crate::phrase;
+use crate::request;
 use std::collections::{HashMap, HashSet};
 
 /// Made by `tools/word-table.py`, which also says how it is laid out.
@@ -277,10 +278,65 @@ pub fn says_not_or_when(request: &str) -> bool {
     said.iter().any(|said| said.ends_with("n't") || UNLESS.split_whitespace().any(|word| word == said)) || !is_percent && said.windows(2).any(time)
 }
 
+/// Words that say to leave a thing be.
+const LEAVE: &str = "avoid prevent prevents refuse refuses forbid forbids";
+/// The same with a "from" behind them: "keep the screen from locking".
+const FROM: &str = "keep keeps stop stops block blocks hold holds save";
+/// The same with a "no" behind them.
+const LACKS: &str = "have has had got get gets getting hear is are there there's with";
+/// Words that end a thing. They fit a card that turns something off.
+const ENDS: &str = "stop stops stopping cancel cancels block blocks quit cease abort";
+
+/// True if a request says to leave or to end what the card does. "Stop locking
+/// the screen" is near "Lock the screen", and the opposite of it.
+pub fn says_to_leave(request: &str, card: &Card) -> bool {
+    let said = split(request);
+    let is_in = |words: &str, word: &String| words.split(' ').any(|other| other == word);
+    let from = said
+        .iter()
+        .position(|word| is_in(FROM, word))
+        .is_some_and(|at| said[at..].iter().any(|word| word == "from"));
+    // "I have no sound" does not ask for less of it.
+    let lacks = said.windows(2).any(|pair| pair[1] == "no" && is_in(LACKS, &pair[0]));
+    if from || lacks || said.iter().any(|word| is_in(LEAVE, word)) {
+        return true;
+    }
+    let (ways, title) = (ways_of(request), split(card.title));
+    let ends = said.iter().any(|word| is_in(ENDS, word));
+    // "Stop recording" is what that card does.
+    if title.iter().any(|word| is_in(ENDS, word)) {
+        return false;
+    }
+    // Undo has nothing to bring back after a lock or a sleep, so they end
+    // nothing. They are what a request can want ended.
+    if !matches!(card.way, Way::Off | Way::Close | Way::Down) || card.effect == Effect::Free {
+        return ends || (ways.contains(&Way::Off) || ways.contains(&Way::Close)) && !ways.contains(&card.way);
+    }
+    // "Stop muting" is not "mute", and "stop dimming" is not "dim".
+    let does = title.first().map(|word| stem(word));
+    let goes_on = said.windows(2).any(|pair| is_in(ENDS, &pair[0]) && pair[1].ends_with("ing"));
+    goes_on || ends && said.iter().any(|word| Some(stem(word)) == does)
+}
+
+/// True for a question that is answered with yes or no, such as "did i mute the
+/// sound". It asks for nothing to be done.
+pub fn asks_whether(request: &str) -> bool {
+    let typed = request.trim();
+    let said = split(typed.splitn(request::greeting(typed) + 1, ' ').last().unwrap_or(typed));
+    let word = |at: usize| said.get(at).map_or("", String::as_str);
+    match word(0) {
+        "did" | "does" | "was" | "were" | "has" | "am" | "are" => true,
+        "do" | "have" => ["i", "we", "you"].contains(&word(1)),
+        // "Is there a way to" and "is it possible to" are polite.
+        "is" => !["a", "any", "possible"].contains(&word(2)),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::cards::{Effect, Enter, How, Leaves, Owner};
+    use crate::cards::{Enter, How, Leaves, Owner};
 
     /// The planned cards of 0.7.0. One that is built by now is the real one.
     /// The others stand in for it, with their title and no phrases, so that
@@ -417,10 +473,12 @@ pub mod tests {
             ("blue light bothers me", "night.on"),
             ("make the letters larger", "text.bigger"),
             ("put the sound at 40 percent", "sound.set"),
-            ("the program does not react", "window.kill"),
+            ("this program hangs", "window.kill"),
         ] {
             let scores = alike.scores(request);
-            assert!(scores[..3].iter().any(|(_, card)| card.id == id), "{request}: {:?}", &scores[..3]);
+            // Near enough for a row, too.
+            let is_row = |(score, card): &(f32, &Card)| card.id == id && *score >= crate::rows::LOWEST_ROW;
+            assert!(scores[..3].iter().any(is_row), "{request}: {:?}", &scores[..3]);
             assert!(scores.windows(2).all(|pair| pair[0].0 >= pair[1].0));
         }
         assert!(alike.scores("").is_empty());

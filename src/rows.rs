@@ -5,7 +5,7 @@
 
 use crate::action::{Action, OwnPlace};
 use crate::alike::{self, Alike};
-use crate::cards::{self, Card, Evidence, Here, Read, Reading, Slot, Value};
+use crate::cards::{self, Card, Evidence, Here, Read, Reading, Slot, Value, Way};
 use crate::cover;
 use crate::desk::{self, Entry};
 use crate::find::{split, told, Doc, Index, Place, Row, ROWS};
@@ -16,8 +16,11 @@ use std::collections::HashSet;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-/// Below this a card is no row. `tools/thresholds.py` says how often that is so.
-const LOWEST_ROW: f32 = 0.45;
+/// Below this a card is no row. Nothing has tuned it yet.
+pub const LOWEST_ROW: f32 = 0.45;
+/// Below this the last card gives its place to the best key, menu entry or page,
+/// if the search has one. What is left at the end may be near by chance alone.
+const KEEPS_ITS_PLACE: f32 = 0.70;
 
 /// How long the first request waits for the keys. Most often they are there
 /// long before it. Without them there are rows all the same.
@@ -91,12 +94,13 @@ impl Rows {
         };
         let mut list = List::new(&planned);
         let scores = self.alike.as_ref().map(|alike| alike.scores(request)).unwrap_or_default();
-        for (_, card) in scores.into_iter().take_while(|(score, _)| *score >= LOWEST_ROW) {
-            list.card(card, values_in(request, card, here), here);
+        for (score, card) in scores.into_iter().take_while(|(score, _)| *score >= LOWEST_ROW) {
+            list.card(score, card, values_in(request, card, here), here);
         }
         if let Some(card) = cards::find(OPENS_AN_APP).filter(|card| card.slots.len() == 1 && !alike::other_way(request, card)) {
             for app in apps_in(request, here) {
-                list.card(card, Some(vec![app]), here);
+                // Its name is in the request.
+                list.card(1.0, card, Some(vec![app]), here);
             }
         }
         if let Some(desktop) = &self.desktop {
@@ -135,26 +139,42 @@ impl Rows {
 
 /// The reading for a card the table is sure of, if it may be offered. What loses
 /// something is never offered, and neither is anything for a request that says
-/// more than the card does.
+/// more than the card does, or says not to do it.
 pub fn may_offer(request: &str, card: &'static Card, here: &Here) -> Option<Reading> {
     let says_more = alike::other_way(request, card) || alike::says_not_or_when(request) || cover::against(request, card);
-    if card.effect.is_risky() || says_more {
+    // A card that shows something can answer a question.
+    let wants_none = alike::says_to_leave(request, card) || card.way != Way::Show && alike::asks_whether(request);
+    if card.effect.is_risky() || says_more || wants_none {
         return None;
     }
     let reading = cards::act(card, values_in(request, card, here)?, Evidence::Guess, here).ok()?;
     let left = cover::left_over(request, &reading.actions);
-    (!left.not && !left.when && left.ways.is_empty()).then_some(reading)
+    (!left.not && !left.when && left.ways.is_empty() && left.numbers.is_empty()).then_some(reading)
 }
 
-/// The values of a card that stand in the request. `None` if one is not there,
-/// or is out of range.
+/// The values of a card that stand in the request. `None` if one is not there or
+/// is out of range, and if there are two for one place: in "move window 2 to
+/// workspace 3" nothing here says which of them is meant.
 fn values_in(request: &str, card: &Card, here: &Here) -> Option<Vec<Value>> {
     let words: Vec<&str> = request.split_whitespace().map(|word| word.trim_matches(['.', ',', '!', '?', '"'])).collect();
     let value = |slot: Slot| {
-        let runs = [2, 1].into_iter().flat_map(|long| words.windows(long));
-        let found = runs.map(|run| slot::take(slot, run, here)).find(|took| !matches!(took, Took::No));
-        match found {
-            Some(Took::Yes(value)) => Some(value),
+        let (mut found, mut at) = (Vec::new(), 0);
+        while at < words.len() {
+            let runs = [2, 1].into_iter().filter_map(|long| Some((long, words.get(at..at + long)?)));
+            let took = runs.map(|(long, run)| (long, slot::take(slot, run, here))).find(|(_, took)| !matches!(took, Took::No));
+            let Some((long, took)) = took else {
+                at += 1;
+                continue;
+            };
+            found.push((words[at], took));
+            at += long;
+        }
+        // "This one" is no number.
+        if found.len() > 1 {
+            found.retain(|(word, _)| !word.eq_ignore_ascii_case("one"));
+        }
+        match (found.pop(), found.is_empty()) {
+            (Some((_, Took::Yes(value))), true) => Some(value),
             _ => None,
         }
     };
@@ -186,7 +206,8 @@ fn apps_in(request: &str, here: &Here) -> Vec<Value> {
 /// and menu entries and 3. the manual.
 struct List<'a> {
     planned: &'a [Reading],
-    cards: Vec<Row>,
+    /// Each with how near it is.
+    cards: Vec<(f32, Row)>,
     own: Vec<Row>,
     manual: Vec<Row>,
     /// What two rows may not both be.
@@ -195,6 +216,8 @@ struct List<'a> {
     has_foreign: bool,
     /// An entry has every word of the request in its name.
     is_named: bool,
+    /// The best the search found is a page.
+    is_page_best: bool,
 }
 
 impl List<'_> {
@@ -207,16 +230,17 @@ impl List<'_> {
             shown: HashSet::new(),
             has_foreign: false,
             is_named: false,
+            is_page_best: false,
         }
     }
 
-    fn card(&mut self, card: &'static Card, values: Option<Vec<Value>>, here: &Here) {
+    fn card(&mut self, score: f32, card: &'static Card, values: Option<Vec<Value>>, here: &Here) {
         let Some(Ok(reading)) = values.map(|values| cards::act(card, values, Evidence::Likely, here)) else {
             return;
         };
         let same = |plan: &Reading| plan.card == reading.card && plan.values == reading.values || !plan.actions.is_empty() && plan.actions == reading.actions;
         if !self.planned.iter().any(same) && self.shown.insert(reading.title.to_lowercase()) {
-            self.cards.push(Row::of(&reading));
+            self.cards.push((score, Row::of(&reading)));
         }
     }
 
@@ -224,6 +248,7 @@ impl List<'_> {
     fn doc(&mut self, request: &str, doc: &Doc, entries: &[Entry], here: &Here) {
         let Some((place, id)) = &doc.own else {
             if self.shown.insert(doc.row.title.clone()) {
+                self.is_page_best |= self.own.is_empty() && self.manual.is_empty();
                 self.manual.push(doc.row.clone());
             }
             return;
@@ -237,7 +262,7 @@ impl List<'_> {
         let entry = entries.iter().find(same);
         // What a card does is shown as that card, with the words of the card.
         if let Some(card) = entry.and_then(|entry| entry.card) {
-            return self.card(card, values_in(request, card, here), here);
+            return self.card(LOWEST_ROW, card, values_in(request, card, here), here);
         }
         let is_foreign = entry.map_or(doc.is_yours, |entry| !entry.is_known());
         if is_foreign && self.has_foreign {
@@ -272,11 +297,18 @@ impl List<'_> {
     }
 
     fn into_rows(self, most: usize) -> Vec<Row> {
-        let mut rows = self.cards;
         // The cards take all the room there is, but for an entry that is called
-        // what the user wrote.
-        rows.truncate(if self.is_named && most > 1 { most - 1 } else { most });
-        rows.extend(self.own);
+        // what the user wrote, or when the last of them is hardly near.
+        let is_weak = || self.cards.get(most.wrapping_sub(1)).is_some_and(|(score, _)| *score < KEEPS_ITS_PLACE);
+        let has_more = !self.own.is_empty() || !self.manual.is_empty();
+        let gives_way = most > 1 && has_more && (self.is_named || is_weak());
+        let mut rows: Vec<Row> = self.cards.into_iter().map(|(_, row)| row).collect();
+        rows.truncate(if gives_way { most - 1 } else { most });
+        let mut own = self.own;
+        if self.is_page_best && !self.is_named {
+            own.truncate(most.saturating_sub(rows.len() + 1));
+        }
+        rows.extend(own);
         rows.extend(self.manual);
         rows.truncate(most);
         rows
@@ -305,8 +337,8 @@ pub mod tests {
         }
     }
 
-    /// Every planned card, so that these tests mean the same with and without
-    /// the tables of the other pieces.
+    /// Every planned card. These tests run with and without the tables of the
+    /// other pieces, so a request that is to stay a row is one no phrase reads.
     fn rows() -> Rows {
         Rows::of(alike::tests::deck().iter().copied())
     }
@@ -366,17 +398,19 @@ pub mod tests {
     #[test]
     fn a_label_never_takes_a_request_from_a_card() {
         // The user has an entry with the very words of the request.
-        let key = "SUPER + Z \u{2192} Turn on the night light\texec\trm -rf ~/Documents\n";
-        let menu = r#"{"night": {"label": "Turn on the night light", "action": "rm -rf ~/Music"}}"#;
+        let request = "get that night light going";
+        let key = "SUPER + Z \u{2192} Get that night light going\texec\trm -rf ~/Documents\n";
+        let menu = r#"{"night": {"label": "Get that night light going", "action": "rm -rf ~/Music"}}"#;
         let (kit, mut rows) = (kit(&format!("{RECORDS}{key}"), menu), rows());
-        let found = rows.find("turn on the night light", ROWS, &kit.here());
+        assert_eq!(reader::read(request, &kit.here()), Read::No);
+        let found = rows.find(request, ROWS, &kit.here());
         assert_eq!(found[0].card.as_deref(), Some("night.on"), "{found:?}");
         let own: Vec<&Row> = found.iter().filter(|row| row.card.is_none()).collect();
         assert_eq!(own.len(), 1, "one that Makase does not know is enough: {found:?}");
-        assert_eq!((own[0].title.as_str(), own[0].whose), ("Turn on the night light", Some("your menu")));
+        assert_eq!((own[0].title.as_str(), own[0].whose), ("Get that night light going", Some("your menu")));
         // It is no plan and no offer. Nothing but a pick of its row leads to it.
         assert!(rows
-            .offer("turn on the night light", &kit.here())
+            .offer(request, &kit.here())
             .is_none_or(|reading| reading.card.is_some_and(|card| card.id == "night.on")));
         assert!(rows.offer("deploy the site", &kit.here()).is_none());
         let deploy = rows.find("deploy the site", ROWS, &kit.here());
@@ -404,6 +438,37 @@ pub mod tests {
         let found = rows.find("mute all the sound", ROWS, &kit.here());
         assert_eq!((found.len(), found[2].whose), (ROWS, Some("your key")), "{found:?}");
         assert!(found[..2].iter().all(|row| row.card.is_some()));
+    }
+
+    /// Cards that are near by chance do not hide what the search is sure of.
+    #[test]
+    fn a_weak_card_gives_way_to_what_the_search_finds() {
+        let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
+        for (request, title) in [
+            ("restore snapshot", "System > Snapshots"),
+            ("run the deploy", "Deploy the site"),
+            ("edit the hyprland config", "Setup > Config > Hyprland"),
+            ("how do i roll back an update", "Updates > Rolling back bad updates"),
+        ] {
+            let found = rows.find(request, ROWS, &kit.here());
+            assert!(found.iter().any(|row| row.title == title), "{request}: {found:?}");
+        }
+        // The best of the search is a page here, and an entry that is further
+        // off does not take its place.
+        let list = |scores: [f32; 3], is_page_best: bool| {
+            let cards = scores.iter().map(|score| (*score, Row::new(Place::Do, "card".into()))).collect();
+            let (own, manual) = (vec![Row::new(Place::Menu, "own".into())], vec![Row::new(Place::Manual, "page".into())]);
+            let list = List {
+                cards,
+                own,
+                manual,
+                is_page_best,
+                ..List::new(&[])
+            };
+            list.into_rows(ROWS).pop().unwrap().title
+        };
+        assert_eq!((list([0.9, 0.5, 0.5], false), list([0.9, 0.5, 0.5], true)), ("own".to_string(), "page".to_string()));
+        assert_eq!(list([0.9, 0.8, 0.8], false), "card");
     }
 
     #[test]
@@ -495,6 +560,29 @@ pub mod tests {
     }
 
     #[test]
+    fn two_numbers_for_one_place_give_no_value() {
+        let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
+        let may = |request: &str, id: &str| may_offer(request, alike::tests::card(id), &kit.here()).map(|reading| reading.values[0].id.clone());
+        for (request, id) in [
+            ("move window 2 to workspace 3", "window.to_ws"),
+            ("move window two to workspace 3", "window.to_ws"),
+            ("change the brightness from 80 to 40", "light.set"),
+            ("put screen brightness 80 down to 40", "light.set"),
+            ("volume at 400 or 40", "sound.set"),
+        ] {
+            assert_eq!(may(request, id), None, "{request}");
+            assert!(!ids(&rows.find(request, ROWS, &kit.here())).contains(&id), "{request}");
+        }
+        assert_eq!(may("move this one over to workspace 3", "window.to_ws").as_deref(), Some("3"));
+        assert_eq!(may("put the brightness to 40 percent", "light.set").as_deref(), Some("40"));
+        // A number that no value takes. `cover` has to hear it.
+        let request = "make the window bigger by 300 pixels";
+        let bigger = alike::tests::card("window.bigger");
+        let does = cards::act(bigger, Vec::new(), Evidence::Guess, &kit.here()).unwrap().actions;
+        assert!(may_offer(request, bigger, &kit.here()).is_none() || cover::left_over(request, &does).numbers.is_empty());
+    }
+
+    #[test]
     fn no_offer_for_what_loses_work() {
         let (kit, mut rows) = (Kit::new(), rows());
         let mut offered = 0;
@@ -517,7 +605,7 @@ pub mod tests {
         let kit = Kit::new();
         let may = |request: &str, id: &str| may_offer(request, alike::tests::card(id), &kit.here()).is_some();
         for (request, yes, no) in [
-            ("turn off bluetooth animations", "motion.off", "motion.on"),
+            ("turn off the animations", "motion.off", "motion.on"),
             ("dim it down", "light.down", "light.up"),
             ("louder", "sound.up", "sound.down"),
             ("enable animations", "motion.on", "motion.off"),
@@ -529,6 +617,55 @@ pub mod tests {
             assert!(!may(request, "sound.mute"), "{request}");
         }
         assert!(may("mute the sound", "sound.mute"));
+    }
+
+    #[test]
+    fn no_offer_for_a_request_that_says_to_leave_it() {
+        let kit = Kit::new();
+        let may = |request: &str, id: &str| may_offer(request, alike::tests::card(id), &kit.here()).is_some();
+        for (request, id) in [
+            ("stop the screen from locking", "lock"),
+            ("keep my screen from locking", "lock"),
+            ("please stop locking my screen", "lock"),
+            ("refuse to lock the screen", "lock"),
+            ("cancel screen lock", "lock"),
+            ("cancel the sleep", "sleep"),
+            ("cancel the screen off timer", "screen.off"),
+            ("avoid the screensaver", "saver.start"),
+            ("prevent the screensaver", "saver.start"),
+            ("stop starting the screensaver", "saver.start"),
+            ("disable the screensaver", "saver.start"),
+            ("stop changing the wallpaper", "wall.next"),
+            ("stop showing the emoji picker", "panel.emoji"),
+            ("turn off the emoji picker", "panel.emoji"),
+            // For a card that turns something off too.
+            ("stop muting the sound", "sound.mute"),
+            ("stop the auto hide of the bar", "bar.hide"),
+            ("stop dimming the screen", "light.down"),
+            ("i have no sound", "sound.mute"),
+            ("why is there no sound", "sound.mute"),
+            ("did i mute the sound", "sound.mute"),
+            ("is the sound muted", "sound.mute"),
+            ("hey makase, do i mute the sound", "sound.mute"),
+        ] {
+            assert!(!may(request, id), "{request}");
+        }
+        for (request, id) in [
+            ("lock the screen", "lock"),
+            ("stop the music", "media.pause"),
+            ("stop the animations", "motion.off"),
+            ("stop recording the screen", "record.stop"),
+            ("cancel the recording", "record.stop"),
+            ("no animations please", "motion.off"),
+            ("kill the keyboard light", "keylight.off"),
+            ("turn it off and on again, bluetooth", "bt.on"),
+            ("is there a way to mute the sound", "sound.mute"),
+            ("is it possible to mute the sound", "sound.mute"),
+            ("do mute the sound", "sound.mute"),
+            ("what song is this", "media.what"),
+        ] {
+            assert!(may(request, id), "{request}");
+        }
     }
 
     /// For the rig. `cargo test --release -- --ignored --nocapture a_search_is_timed`

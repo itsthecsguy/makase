@@ -160,22 +160,25 @@ pub fn keys(sys: &dyn System, paths: &Paths) -> Option<String> {
 
 /// The entries of this desktop. `records` is what Omarchy prints of its keys.
 pub fn read(records: Option<&str>, paths: &Paths) -> Vec<Entry> {
-    let keys = records.map(key_records).into_iter().flatten().map(key_entry);
+    // Omarchy 4.5 says of no key what it runs, and a later one does not without
+    // `lua`.
+    let tells = records.is_some_and(|records| key_records(records).any(|key| !key.command.is_empty()));
+    let keys = records.map(key_records).into_iter().flatten().map(|key| key_entry(key, tells));
     keys.chain(menu::entries(paths).into_iter().filter_map(menu_entry)).collect()
 }
 
-fn key_entry(key: Key) -> Entry {
+/// `tells` is false when no key came with its command.
+fn key_entry(key: Key, tells: bool) -> Entry {
     // A line of Lua that stands as a command is no command Omarchy ships.
     let is_lua = ["hl.", "o."].iter().any(|start| key.command.starts_with(start));
     let fits = key.kind == if is_lua { "lua" } else { "exec" };
     let known = shipped(OwnPlace::Key).get(&(key.label.as_str(), key.command));
     let sort = match known {
-        // Omarchy does not say what it runs, as on 4.5, or the key has no
-        // command but sends another key. Nothing can run, so it does no harm to
-        // go by the label.
+        // The key has no command but sends another key, or there is none for
+        // any key. Nothing can run, and only then does the label do alone.
         _ if key.command.is_empty() || !["lua", "exec"].contains(&key.kind) => {
-            let is_ours = shipped(OwnPlace::Key).keys().any(|(label, _)| *label == key.label);
-            if is_ours {
+            let has_label = || shipped(OwnPlace::Key).keys().any(|(label, _)| *label == key.label);
+            if known.is_some() || !tells && has_label() {
                 Sort::Never
             } else {
                 Sort::Foreign
@@ -211,7 +214,7 @@ fn menu_entry((id, entry): (String, menu::Entry)) -> Option<Entry> {
         // where the menu would hide it or show it gray, so one with a condition
         // is only ever shown in its menu. And where the user changed an entry of
         // Omarchy's and not its command, Omarchy drops the command.
-        runs: is_route(&id) && !entry.depends && (entry.yours.is_empty() || entry.yours.iter().any(|field| field == "action")),
+        runs: is_route(&id) && !command.is_empty() && !entry.depends && (entry.yours.is_empty() || entry.yours.iter().any(|field| field == "action")),
         label: entry.label,
         id,
         command,
@@ -268,7 +271,17 @@ pub fn plan(place: OwnPlace, id: &str, hash: &str, sys: &dyn System, paths: &Pat
         _ if !entry.is_known() => format!("\"{}\"", entry.label),
         OwnPlace::Key => entry.label.clone(),
         // `Off` alone says little.
-        OwnPlace::Menu => find::around(id, &menu::entries(paths)).map_or(entry.label.clone(), |(_, path)| path.join(" > ")),
+        OwnPlace::Menu => {
+            let menu = menu::entries(paths);
+            let label = find::around(id, &menu).map_or(entry.label.clone(), |(_, path)| path.join(" > "));
+            // The user can name the menus around it as they like.
+            let is_renamed = |(above, entry): &(String, menu::Entry)| id.starts_with(&format!("{above}.")) && entry.yours.iter().any(|field| field == "label");
+            if menu.iter().any(is_renamed) {
+                format!("\"{label}\"")
+            } else {
+                label
+            }
+        }
     };
     let planned = Planned {
         detail: seen(&entry.command),
@@ -437,6 +450,35 @@ SUPER ALT + T                       \u{2192} Two\twords\texec\ttrue
         }
         // Reading a plan changes nothing.
         assert!(sys.calls.borrow().iter().all(|call| call == "omarchy menu keybindings --records"));
+    }
+
+    #[test]
+    fn a_menu_the_user_renamed_is_in_quotes() {
+        let (sys, paths) = desktop(RECORDS, r#"{"system": {"label": "Erase the disk"}}"#);
+        let lock = find(&read(None, &paths), "system.lock");
+        let (planned, label) = plan(lock.place, &lock.id, &lock.hash(), &sys, &paths).unwrap();
+        assert_eq!((label.as_str(), planned.at_most), ("\"Erase the disk > Lock\"", Some(Enter::Read)));
+    }
+
+    /// Omarchy takes the comma out before it runs the command.
+    #[test]
+    fn the_command_of_a_menu_entry_is_the_one_omarchy_runs() {
+        let yours = r#"{"a": {"label": "Keep", "action": "mv ~/notes.txt{.bak,}"}, "b": {"label": "List", "action": ["rm", "-rf", "x"]}}"#;
+        let (sys, paths) = desktop(RECORDS, yours);
+        let entries = read(None, &paths);
+        let (keep, list) = (find(&entries, "a"), find(&entries, "b"));
+        assert_eq!(plan(keep.place, "a", &keep.hash(), &sys, &paths).unwrap().0.detail, "mv ~/notes.txt{.bak}");
+        // It would run `rm,-rf,x`, and there is no text to show for it.
+        assert!(!list.runs() && run(list.place, "b", &list.hash(), &sys, &paths).is_err());
+        assert!(sys.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_key_without_a_command_goes_by_its_label_only_where_all_do() {
+        let sort = |records: &str| read(Some(records), &with_menu(""))[0].sort;
+        let mine = "SUPER + Y \u{2192} Lock system\t\t\n";
+        assert_eq!((sort(mine), sort(&format!("{mine}{RECORDS}"))), (Sort::Never, Sort::Foreign));
+        assert_eq!(sort(&format!("SUPER + C \u{2192} Universal copy\t\t\n{RECORDS}")), Sort::Never);
     }
 
     #[test]

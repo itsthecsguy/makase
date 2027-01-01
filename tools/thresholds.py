@@ -13,9 +13,7 @@ them, and a note. The requests the model already handles come from
 1. Every pair from 0.60 to 0.95 and from 0.00 to 0.20 is tried.
 2. A pair is out when it offers something for more than 1 in 200 requests the
    model handles, or for more than 1 in 20 requests of half a that nothing
-   should be offered for. An offer for a request that the cards read does not
-   count, since the table is not asked then. Neither does one that does just
-   what the label says.
+   should be offered for. One that does just what the label says does not count.
 3. It is out when fewer than 9 in 10 of its offers in half a are right.
 4. Of the rest the one with the most right offers wins, and in a tie the one
    with the higher score, then with the larger lead.
@@ -23,6 +21,10 @@ them, and a note. The requests the model already handles come from
    score goes up by 0.03, and that is the end of it.
 
 Only counts are printed for half b, so that nobody gets to know its requests.
+The table is not asked about a request that the cards read, so there is no offer
+for one in any count, neither right nor wrong. It still counts as one of the
+requests of its half. The model is not asked here. So the right offers of a half
+are the most the table can add to it, and the model may have some of them already.
 The scores come from the code itself, through a test that prints them. cargo
 has to be there, and no model and no desktop is needed.
 """
@@ -108,7 +110,7 @@ def is_right(row, wants):
 
 def offers(row, pair):
     # The same sum as `clear` makes, and no rounding of ours in between.
-    return bool(row.get("may")) and row["score"] >= pair[0] / 100 and row["lead"] >= pair[1] / 100
+    return not row["read"] and bool(row.get("may")) and row["score"] >= pair[0] / 100 and row["lead"] >= pair[1] / 100
 
 
 def count(rows, pair):
@@ -135,10 +137,10 @@ def main():
     rows = scores([text for _, text, _ in known] + [text for text, _ in old])
     halves = {half: [(row, wants) for row, (of, _, wants) in zip(rows, known) if of == half] for half in "ab"}
     # Only these can count against a pair.
-    unread = [row for row, (_, does) in zip(rows[len(known) :], old) if not row["read"] and (does is None or row.get("actions") != does)]
+    other = [row for row, (_, does) in zip(rows[len(known) :], old) if does is None or row.get("actions") != does]
 
     def too_many(pair):
-        return sum(offers(row, pair) for row in unread) * 200 > len(old)
+        return sum(offers(row, pair) for row in other) * 200 > len(old)
 
     pairs = [(score, lead) for score in SCORES for lead in LEADS]
     quiet = [pair for pair in pairs if not too_many(pair)]
@@ -146,7 +148,7 @@ def main():
     print(f"{len(pairs)} pairs, {len(quiet)} leave the model's requests alone, and {len(fit)} of them are right often enough")
     if not fit:
         # Something to go by: what the highest pair does.
-        made = [row for row in unread if offers(row, pairs[-1])]
+        made = [row for row in other if offers(row, pairs[-1])]
         print(f"with {pairs[-1][0] / 100:.2f} and {pairs[-1][1] / 100:.2f}: {len(made)} offers for the {len(old)} requests the model handles")
         for row in made:
             print(f"  {row['text']}: {row['card']}")
@@ -154,7 +156,7 @@ def main():
         sys.exit("No pair keeps to the rules, so the table may offer nothing. Take out words.bin and Rows::offer.")
     best = max(fit, key=lambda pair: (count(halves["a"], pair)[0], pair))
     print(f"half a with {best[0] / 100:.2f} and {best[1] / 100:.2f}: {says(halves['a'], best)}")
-    print(f"requests the model handles: {sum(offers(row, best) for row in unread)} offers for {len(old)}")
+    print(f"requests the model handles: {sum(offers(row, best) for row in other)} offers for {len(old)}")
     print(f"half b: {says(halves['b'], best)}")
     if breaks(halves["b"], best):
         best = (best[0] + UP, best[1])

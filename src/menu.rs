@@ -59,7 +59,8 @@ pub struct Entry {
     pub aliases: Vec<String>,
     /// Choosing it does something. Without this it is a menu of its own.
     pub runs: bool,
-    /// The command that choosing it runs, if that is what it does.
+    /// The command that choosing it runs, if that is what it does. Empty when
+    /// it is no text, and then nobody can read what Omarchy would run.
     pub action: Option<String>,
     /// It has a condition, or something that makes it gray. Only Omarchy runs
     /// those, and only while its menu is open.
@@ -153,23 +154,13 @@ fn parse(text: &str) -> Option<HashSet<String>> {
     Some(listed(text)?.into_iter().flat_map(names).collect())
 }
 
-/// JSON with comment lines, and commas after a last entry, taken out.
+/// JSON with comment lines, and commas after a last entry, taken out. Omarchy
+/// takes such a comma out of a string as well, and then runs what is left. So
+/// that is what Makase has to show.
 fn plain_json(text: &str) -> String {
     let text: String = text.lines().filter(|line| !line.trim_start().starts_with("//")).flat_map(|line| [line, "\n"]).collect();
-    let mut out = String::with_capacity(text.len());
-    let (mut quoted, mut escaped) = (false, false);
-    for (at, c) in text.char_indices() {
-        if quoted {
-            quoted = escaped || c != '"';
-            escaped = !escaped && c == '\\';
-        } else if c == '"' {
-            quoted = true;
-        } else if c == ',' && text[at + 1..].trim_start().starts_with(['}', ']']) {
-            continue;
-        }
-        out.push(c);
-    }
-    out
+    let is_last = |at: usize| text[at + 1..].trim_start().starts_with(['}', ']']);
+    text.char_indices().filter(|(at, c)| *c != ',' || !is_last(*at)).map(|(_, c)| c).collect()
 }
 
 #[cfg(test)]
@@ -301,9 +292,10 @@ pub mod tests {
     }
 
     #[test]
-    fn comments_and_last_commas_are_taken_out_and_strings_are_not_touched() {
+    fn comments_and_last_commas_are_taken_out_as_omarchy_does_it() {
+        // What its `stripJsonc` makes of this, also within the strings.
         let text = "{\n  // a, }\n  \"a\": [1, 2,],\n  \"b\": \"x,}\\\",]\",\n}";
         let read: serde_json::Value = serde_json::from_str(&plain_json(text)).unwrap();
-        assert_eq!(read, serde_json::json!({ "a": [1, 2], "b": "x,}\",]" }));
+        assert_eq!(read, serde_json::json!({ "a": [1, 2], "b": "x}\"]" }));
     }
 }
