@@ -46,6 +46,7 @@ omarchy hyprland toggle enabled
 omarchy hyprland window transparency
 omarchy hyprland workspace layout default
 omarchy menu keybindings
+omarchy menu summon
 omarchy network band
 omarchy network status
 omarchy plugin list

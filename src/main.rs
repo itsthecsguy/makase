@@ -5,29 +5,21 @@
 
 mod about;
 mod action;
-// Each `dead_code` line below goes once its module has all its callers.
-#[allow(dead_code)]
 mod alike;
 mod answer;
 mod apply;
-#[allow(dead_code)]
 mod apps;
 mod bind;
 mod cache;
-#[allow(dead_code)]
 mod cards;
 mod catalog;
 mod clock;
-#[allow(dead_code)]
 mod cover;
-#[allow(dead_code)]
 mod deed;
-#[allow(dead_code)]
 mod desk;
 // Only the model is given guesses.
 #[cfg(any(feature = "llama", test))]
 mod draft;
-#[allow(dead_code)]
 mod enter;
 mod fast;
 mod files;
@@ -37,23 +29,17 @@ mod follow;
 mod grammar;
 mod guard;
 mod hints;
-#[allow(dead_code)]
 mod hypr;
 mod journal;
 mod lists;
-#[allow(dead_code)]
 mod look;
 mod lua;
-#[allow(dead_code)]
 mod media;
 mod menu;
-#[allow(dead_code)]
 mod misses;
 mod model;
 mod notices;
-#[allow(dead_code)]
 mod outside;
-#[allow(dead_code)]
 mod phrase;
 mod plan;
 mod policy;
@@ -62,7 +48,6 @@ mod reader;
 mod renames;
 mod request;
 mod routes;
-#[allow(dead_code)]
 mod rows;
 mod session;
 mod settings;
@@ -77,7 +62,6 @@ mod talk;
 mod threads;
 mod turn;
 mod typing;
-#[allow(dead_code)]
 mod window;
 mod wire;
 
@@ -108,6 +92,8 @@ makase setup                  Download the model and bind a key to open the box
                               Options: --key \"SUPER + Y\", --replace, --no-key, --model-only
 makase setup --remove         Take out the key, the model and the undo history
 makase updates                Say whether a newer Makase is out. Also: check, on, off
+makase misses                 Show the list of failed requests. It is off until you
+                              turn it on. Also: on, off, clear
 makase doctor                 Check this machine
 makase --version";
 
@@ -181,8 +167,6 @@ fn main() {
         std::process::exit(1);
     }
 }
-
-// place: session
 
 /// The event for a request that needs no model, or `None` when the model
 /// should read it. See `slash`, `fast` and `reader`. A plan is built and saved
@@ -782,8 +766,6 @@ fn card_reply(read: &Read) -> Option<String> {
     })
 }
 
-// place: one-enter
-
 /// What the box does around a plan.
 fn leaves(plan: &plan::Plan, basis: &Basis) -> Leaves {
     let steps = plan.steps.iter().map(|step| enter::leaves(&step.action));
@@ -1077,8 +1059,6 @@ fn doctor(sys: &dyn System) -> i32 {
 mod tests {
     use super::*;
 
-    // place: session
-
     #[test]
     fn a_card_answers_as_its_reading_says() {
         let kit = cards::tests::Kit::new();
@@ -1136,8 +1116,6 @@ mod tests {
         let event = |picked| from_card(&reader::read("flip the test switch", &kit.here()), picked, &kit.here()).unwrap().unwrap();
         assert_eq!((&event(true)["picked"], &event(false)["picked"]), (&json!(true), &json!(false)));
     }
-
-    // place: one-enter
 
     /// The plan of a request with a card, as `outcome` makes and saves it.
     fn plan_of(request: &str, kit: &cards::tests::Kit) -> (plan::Plan, serde_json::Value) {
