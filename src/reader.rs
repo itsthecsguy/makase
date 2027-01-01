@@ -6,6 +6,7 @@ use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
 use crate::cover;
 use crate::deed::{self, Deed};
+use crate::gist;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
@@ -340,6 +341,15 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     others(phrases, &request, here)
 }
 
+/// What a request in no known order of words says about a window, see `gist`.
+fn about_a_window(request: &str, here: &Here) -> Option<Reading> {
+    let long = written_out(request);
+    let request = long.as_deref().unwrap_or(request);
+    let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
+    let reading = gist::read(bare(&words)[0].words, here)?;
+    Some(opened_there(&reading, here).unwrap_or(reading))
+}
+
 /// The request in other words that mean the same, and what the cards make of
 /// those. It is an order with a word or two in an unusual place, so it is never
 /// more than likely.
@@ -388,6 +398,10 @@ fn others(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         return Read::One(reading);
     }
     if let Some(reading) = wished(&words).iter().find_map(|text| order(text, Kind::Say)) {
+        return Read::One(reading);
+    }
+    // What is left takes a request apart, and "so they're stacked" is no remark.
+    if let Some(reading) = about_a_window(request, here) {
         return Read::One(reading);
     }
     run_on(phrases, written_out(request).as_deref().unwrap_or(request), here)
@@ -1056,6 +1070,10 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
             });
         }
     }
+    // "It keeps staying on top, stop that" is about no music.
+    if let Some(reading) = about_a_window(&parts.join(" "), here) {
+        return Read::One(reading);
+    }
     let orders: Vec<String> = orders.into_iter().cloned().collect();
     let read = match &orders[..] {
         [order] => one(phrases, order, here),
@@ -1348,7 +1366,9 @@ fn is_remark(part: &str) -> bool {
     let tells = is && !ASKS.contains(&first) && !ORDERS.contains(&first);
     let says = ["the", "my", "this", "that", "these", "everything"].contains(&first)
         || (!cover::names_nothing(first) || apps::is_known(first)) && !ORDERS.contains(&first) && !MORE.contains(&first);
-    starts || tells || says && words.iter().skip(1).take(4).any(|word| SAYS.contains(&word.as_str()))
+    // "The left" in "close the one on the left" is a side.
+    let told = |(at, word): (usize, &String)| SAYS.contains(&word.as_str()) && !(word == "left" && ["the", "to", "my", "far"].contains(&words[at - 1].as_str()));
+    starts || tells || says && words.iter().enumerate().skip(1).take(4).any(told)
 }
 
 /// One reading for these parts, if every one of them fits a card.
@@ -2940,6 +2960,14 @@ open.search	may	look for {text}
             ("make both windows the same size", "Give both windows here the same size"),
             ("split the other way", "Turn the split of this window the other way"),
             ("alt tab", "Go to the window from before"),
+            ("turn the windows so they're stacked", "Put the windows here one above the other"),
+            ("it keeps staying on top, stop that", "Stop keeping this window on top"),
+            ("close the one on the left", "no"),
+            ("minimize the one on the right", "no"),
+            ("go back to where i just was", "Go back to the last workspace"),
+            ("pull firefox into this workspace", "Bring Firefox to this workspace"),
+            ("i can't find my firefox window", "Go to Firefox"),
+            ("reset the window sizes", "Give both windows here the same size"),
             ("take me bck to the window i was jst in", "Go to the window from before"),
             ("go to the window on the left", "Go to the window on the left"),
             ("keep firefox on top of everything", "Keep Firefox on top"),

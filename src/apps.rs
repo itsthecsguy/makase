@@ -1311,7 +1311,9 @@ pub fn name_here(id: &str, paths: &Paths) -> Result<String, (String, String)> {
 
 /// The window of an app that was used last, or why there is none.
 pub fn window_of(id: &str, sys: &dyn System, paths: &Paths) -> Result<Result<Window, String>, String> {
-    let Ok(entry) = app(id, paths) else { return Ok(Err(format!("{} is not installed.", name_of(id)))) };
+    let Ok(entry) = app(id, paths) else {
+        return Ok(Err(format!("{} is not installed.", name_of(id))));
+    };
     let classes = entry.classes(sys, paths);
     let mut windows = hypr::windows(sys)?;
     windows.retain(|window| has_class(&classes, window));

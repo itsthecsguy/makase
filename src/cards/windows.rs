@@ -105,7 +105,12 @@ pub const CARDS: &[Card] = &[
     window("window.even", Way::Set, "Give both windows here the same size", "The windows have the same size."),
     window("window.split", Way::Next, "Turn the split of this window the other way", "The split goes the other way."),
     window("window.beside", Way::Set, "Put the windows here side by side", "The windows are side by side."),
-    window("window.stacked", Way::Set, "Put the windows here one above the other", "The windows are one above the other."),
+    window(
+        "window.stacked",
+        Way::Set,
+        "Put the windows here one above the other",
+        "The windows are one above the other.",
+    ),
     window("window.swap", Way::Next, "Swap this window with the other one here", "The windows changed places."),
     window("window.left", Way::Left, "Swap this window with the one on the left", "The window moved to the left."),
     window("window.right", Way::Right, "Swap this window with the one on the right", "The window moved to the right."),
@@ -120,9 +125,24 @@ pub const CARDS: &[Card] = &[
         things: &["window", "monitor", "screen"],
         ..window("window.to_screen", Way::Next, "Move this window to the other screen", "The window is on the other screen.")
     },
-    window("window.to_next", Way::Next, "Move this window to the next workspace", "The window is on the next workspace."),
-    window("window.to_prev", Way::Back, "Move this window to the previous workspace", "The window is on the previous workspace."),
-    window("window.to_empty", Way::Set, "Move this window to an empty workspace", "The window has a workspace to itself."),
+    window(
+        "window.to_next",
+        Way::Next,
+        "Move this window to the next workspace",
+        "The window is on the next workspace.",
+    ),
+    window(
+        "window.to_prev",
+        Way::Back,
+        "Move this window to the previous workspace",
+        "The window is on the previous workspace.",
+    ),
+    window(
+        "window.to_empty",
+        Way::Set,
+        "Move this window to an empty workspace",
+        "The window has a workspace to itself.",
+    ),
     window("window.to_scratch", Way::Off, "Move this window to the scratchpad", "The window is on the scratchpad."),
     Card {
         slots: APP_NUMBER,

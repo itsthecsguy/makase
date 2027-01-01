@@ -99,7 +99,11 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             Ok(name) => Some(name),
             Err((name, why)) => {
                 let says = says(deed, Some(&name));
-                return Ok(Planned { says, already: Some(why), ..planned });
+                return Ok(Planned {
+                    says,
+                    already: Some(why),
+                    ..planned
+                });
             }
         },
         None => None,
@@ -284,7 +288,10 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         card => return Err(format!("`{card}` is no question about windows")),
     };
     // Titles can hold anything, and nobody needs to keep them.
-    Ok(Told { text, secret: deed.card.id != "ws.which" })
+    Ok(Told {
+        text,
+        secret: deed.card.id != "ws.which",
+    })
 }
 
 /// The window of a deed, or why there is none.
@@ -509,7 +516,21 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
     if window.full > 0 && !stays_full {
         turns.push(leave_full(window)?);
     }
-    if window.pinned && matches!(card, "window.full" | "window.max" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev" | "window.to_scratch" | "window.here" | "window.to_screen") {
+    if window.pinned
+        && matches!(
+            card,
+            "window.full"
+                | "window.max"
+                | "window.min"
+                | "window.to_ws"
+                | "window.to_empty"
+                | "window.to_next"
+                | "window.to_prev"
+                | "window.to_scratch"
+                | "window.here"
+                | "window.to_screen"
+        )
+    {
         turns.push(pin(&window.id, false)?);
     }
     Ok(turns)
@@ -1100,8 +1121,7 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             ..full
         },
         // A size and a place mean nothing without it.
-        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter"
-        | "window.even" => Was {
+        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" | "window.even" => Was {
             floating: Some(window.floating),
             ..placed
         },
@@ -1121,8 +1141,8 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             pinned: Some(window.pinned),
             ..full
         },
-        "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next"
-        | "window.to_prev" | "window.to_scratch" | "window.here" | "window.to_screen" => {
+        "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev"
+        | "window.to_scratch" | "window.here" | "window.to_screen" => {
             let Some(workspace) = Space::of(window) else { return Ok(None) };
             let moved = !swaps(card);
             Was {
@@ -2474,7 +2494,19 @@ mod tests {
     fn a_question_about_windows_gets_an_answer() {
         let desk = Desk::new();
         desk.open("0xc", "gimp", "3").edit("0xc", |win| win.workspace = MINIMIZED.into());
-        let told = |card: &str, with: &[&str]| tell(&Deed { card: cards::find(card).unwrap(), with: &words(with), on: None }, &desk, &desk.paths).unwrap().text;
+        let told = |card: &str, with: &[&str]| {
+            tell(
+                &Deed {
+                    card: cards::find(card).unwrap(),
+                    with: &words(with),
+                    on: None,
+                },
+                &desk,
+                &desk.paths,
+            )
+            .unwrap()
+            .text
+        };
         assert_eq!(told("ws.which", &[]), "You are on workspace 1.");
         assert_eq!(told("ws.what", &["1"]), "On workspace 1:\nfirefox: About firefox\nfoot: About foot");
         assert_eq!(told("ws.what", &["3"]), "Workspace 3 is empty.");

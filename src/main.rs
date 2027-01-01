@@ -26,6 +26,7 @@ mod files;
 mod find;
 mod fit;
 mod follow;
+mod gist;
 mod grammar;
 mod guard;
 mod hints;
