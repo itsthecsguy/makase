@@ -1546,6 +1546,7 @@ mod tests {
         apply(&plan_45("b2", &[cmd("bluetooth power off")], &sys, &paths), &sys, &paths).unwrap();
         assert!(sys.ran("omarchy bluetooth power off"));
         sys.no_bluetooth.set(false);
+        sys.fail("omarchy bluetooth power is-on", "");
         apply(&plan_45("b3", &[cmd("bluetooth power on")], &sys, &paths), &sys, &paths).unwrap();
         assert!(sys.ran("omarchy bluetooth power on"));
     }
@@ -1707,6 +1708,7 @@ mod tests {
     fn on_and_off_undo_each_other() {
         let sys = FakeSystem::default();
         let paths = temp_paths();
+        sys.fail("omarchy hyprland toggle enabled no-animations", "");
         apply(&plan_for("a4", cmd("toggle animations off"), &sys), &sys, &paths).unwrap();
         undo(&sys, &paths).unwrap();
         assert!(sys.ran("omarchy toggle animations on"));

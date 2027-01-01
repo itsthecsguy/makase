@@ -315,6 +315,28 @@ pub fn is_half(action: &Action) -> bool {
     matches!(action, Action::Set { key, .. } if PAIRS.iter().flatten().any(|half| half == key))
 }
 
+/// What to say when the desktop is the way this command would make it. Undo
+/// turns these around without a look at how it was, so a second "turn on
+/// Bluetooth" would leave it off after an undo. `None` also when nobody can say.
+fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
+    let stays_awake = || {
+        let out = sys.ask("omarchy", &words(&["toggle", "idle", "status"])).ok().filter(|out| out.ok)?;
+        serde_json::from_str::<serde_json::Value>(&out.stdout).ok()?["enabled"].as_bool()
+    };
+    let is_still = || switch::flag(sys, &["hyprland", "toggle", "enabled", "no-animations"]);
+    let said = argv.iter().map(String::as_str).collect::<Vec<_>>().join(" ");
+    let (is_so, says) = match said.as_str() {
+        "toggle idle stay-awake" => (stays_awake()?, "The screen stays awake already"),
+        "toggle idle allow-idle" => (!stays_awake()?, "The screen may sleep already"),
+        "toggle animations on" => (!is_still()?, "Animations are on already"),
+        "toggle animations off" => (is_still()?, "Animations are off already"),
+        // Omarchy waits 2 seconds for an adapter that is not there.
+        "bluetooth power on" => (sys.has_bluetooth() && switch::flag(sys, &["bluetooth", "power", "is-on"])?, "Bluetooth is on already"),
+        _ => return None,
+    };
+    is_so.then_some(says)
+}
+
 /// How many changes the user would count. The gaps between windows and at the
 /// screen edge are two settings, and one change when both get the same value.
 pub fn changes(actions: &[Action]) -> usize {
@@ -336,6 +358,12 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 return switch_step(action, switch, on, catalog, sys, paths);
             }
             let (argv, rule) = command(argv, catalog, paths)?;
+            if let Some(says) = already(&argv, sys) {
+                return Ok(Step {
+                    already: true,
+                    ..Step::new(Tier::Apply, says.into(), "nothing to run".into(), Action::Cmd { argv })
+                });
+            }
             let runs = spelled_here(&argv, catalog, paths)?;
             // The action keeps the words the rules know; the plan shows
             // the command that will run.
@@ -565,6 +593,63 @@ mod tests {
             said(plan(&[mute, cmd("toggle bar")])),
             "The microphone is muted already\nShow or hide the bar | nothing to run\nomarchy toggle bar | Apply"
         );
+    }
+
+    #[test]
+    fn what_is_that_way_already_is_not_turned_around_by_undo() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let catalog = Catalog::from_json(OMARCHY_4_5).unwrap();
+        let said = |line: &str| match build("a1", &[cmd(line)], &catalog, &sys, &paths).unwrap() {
+            Outcome::Plan(plan) => plan.detail,
+            Outcome::Question(text) | Outcome::Handoff(text) => text,
+        };
+        let lines = [
+            "toggle idle stay-awake",
+            "toggle idle allow-idle",
+            "toggle animations on",
+            "toggle animations off",
+            "bluetooth power on",
+        ];
+        // Nothing says how it is, so each of them runs.
+        for flag in ["hyprland toggle enabled no-animations", "bluetooth power is-on"] {
+            sys.reply(&format!("omarchy {flag}"), "no such flag");
+        }
+        for line in lines {
+            assert_eq!(said(line), format!("omarchy {line}"));
+        }
+        let desktop = |awake: bool, still: bool, bluetooth: bool| {
+            sys.reply("omarchy toggle idle status", &format!("{{\"enabled\":{awake}}}"));
+            for (flag, is_so) in [("hyprland toggle enabled no-animations", still), ("bluetooth power is-on", bluetooth)] {
+                match is_so {
+                    true => sys.reply(&format!("omarchy {flag}"), ""),
+                    false => sys.fail(&format!("omarchy {flag}"), ""),
+                };
+            }
+        };
+        desktop(true, true, true);
+        assert_eq!(
+            lines.map(said),
+            [
+                "The screen stays awake already.",
+                "omarchy toggle idle allow-idle",
+                "omarchy toggle animations on",
+                "Animations are off already.",
+                "Bluetooth is on already.",
+            ]
+        );
+        desktop(false, false, false);
+        assert_eq!(
+            lines.map(said),
+            [
+                "omarchy toggle idle stay-awake",
+                "The screen may sleep already.",
+                "Animations are on already.",
+                "omarchy toggle animations off",
+                "omarchy bluetooth power on",
+            ]
+        );
+        // Bluetooth is never said to be off already, as an adapter that is slow looks the same.
+        assert_eq!(said("bluetooth power off"), "omarchy bluetooth power off");
     }
 
     #[test]

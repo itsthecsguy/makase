@@ -177,6 +177,12 @@ mod tests {
                 false => sys.reply(&format!("omarchy {flag}"), word(true)),
             };
         }
+        for flag in ["hyprland toggle enabled no-animations", "bluetooth power is-on"] {
+            match on {
+                true => sys.reply(&format!("omarchy {flag}"), ""),
+                false => sys.fail(&format!("omarchy {flag}"), ""),
+            };
+        }
         sys
     }
 
@@ -237,8 +243,8 @@ mod tests {
                     }
                     match plan {
                         Ok(Outcome::Plan(_)) => planned.push(card.id),
-                        // A switch that is that way already has nothing to plan.
-                        Ok(Outcome::Question(_)) if is_switch(card) => {}
+                        // What is that way already has nothing to plan.
+                        Ok(Outcome::Question(said)) if said.ends_with(" already.") => {}
                         other => panic!("{}: {other:?}", card.id),
                     }
                 }
