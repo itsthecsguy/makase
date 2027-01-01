@@ -14,6 +14,9 @@ use crate::policy;
 use crate::request;
 
 mod asked;
+mod cannot;
+
+pub use cannot::{cannot, is_timed, only_forbids};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is
@@ -650,6 +653,29 @@ pub fn left_over(request: &str, actions: &[Action]) -> Left {
             .unwrap_or_else(|| asked::unasked(&said, &does)),
         numbers,
     }
+}
+
+/// Whether words of the request name what these actions do and which way, though
+/// some other word is left over. The plan may be the right one all the same.
+pub fn is_asked_for(request: &str, actions: &[Action], left: &Left) -> bool {
+    // These change what the rest of a sentence means.
+    const CHANGES_IT: &[&str] = &["only", "this", "other", "*"];
+    const VERBS: &[&str] = &["turn", "switch", "make", "toggle", "show", "hide", "open", "close", "mute", "pause"];
+    let does: Vec<Does> = actions.iter().filter_map(Does::of).collect();
+    let said = Said::new(request);
+    // In a list each part has a step of its own, and names it.
+    let parts = request::parts(request);
+    if parts.len() > 1 && parts.len() == does.len() {
+        let names = |(part, does): (&String, &Does)| {
+            let said = Said::new(part);
+            !does.anything && !said.things().is_empty() && said.fits(does)
+        };
+        return parts.iter().zip(&does).all(names);
+    }
+    // "Pair a new mouse" is about Bluetooth, and not about the pointer.
+    let pairs = ["pair", "connect"].contains(&said.words.first().map_or("", String::as_str)) && does.iter().all(|does| does.things.contains(&"bluetooth"));
+    let is_lost = |word: &String| CHANGES_IT.contains(&word.as_str()) || said.words.first() == Some(word) && !request::is_slip(word, VERBS);
+    (left.things.is_empty() || pairs) && left.ways.is_empty() && left.numbers.is_empty() && left.order.is_none() && !left.odd.iter().any(is_lost) && !asked::is_bare(&said, &does)
 }
 
 /// The same for a list that the cards read.
