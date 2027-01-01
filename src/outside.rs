@@ -1,7 +1,7 @@
 //! Things outside Omarchy's commands: the network, the screen's light, the
 //! battery's limit and dictation.
 
-use crate::cards::Owner;
+use crate::cards::{Effect, Owner};
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::{self, WindowId};
 use crate::journal::Back;
@@ -48,20 +48,29 @@ pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, St
         }
         "screen.off" => runs(DARK.into()),
         "charge.limit" | "charge.limit_to" | "charge.full" => {
-            let on = deed.card.id != "charge.full";
-            match (limit(sys)?.as_str(), on) {
-                ("missing", _) => already("A limit for charging needs Omarchy 4.6."),
-                ("unsupported", _) => already("This computer cannot limit charging."),
-                ("on", true) => already("Charging is limited already."),
-                ("off", false) => already("The battery charges to the top already."),
-                ("once", false) => already("The battery charges to the top this once already."),
-                (_, true) => Ok(Planned {
-                    detail: "omarchy-battery-limit on".into(),
-                    about: Some("The hardware sets where charging stops, often near 80%.".into()),
-                    ..planned.clone()
-                }),
-                (_, false) => runs("omarchy-battery-limit off".into()),
+            let asked = percent(deed)?;
+            let on = deed.card.id != "charge.full" && asked != Some(FULL);
+            let now = limit(sys)?;
+            match (now.as_str(), on) {
+                ("missing", _) => return already("A limit for charging needs Omarchy 4.6."),
+                ("unsupported", _) => return already("This computer cannot limit charging."),
+                ("on", true) if asked.is_some() => return already(&format!("Charging is limited already. {HARDWARE}")),
+                ("on", true) => return already("Charging is limited already."),
+                ("off", false) => return already("The battery charges to the top already."),
+                ("once", false) => return already("The battery charges to the top this once already."),
+                // The card says that it limits charging, and this would not.
+                (_, false) if asked.is_some() => return already("At 100% there is no limit. Ask for \"charge to the top\" to take it off."),
+                _ => {}
             }
+            let mixed = now == "mixed";
+            let about = [(mixed, MIXED), (on, HARDWARE)].into_iter().filter(|(is_so, _)| *is_so).map(|(_, says)| says);
+            let about = about.collect::<Vec<_>>().join(" ");
+            Ok(Planned {
+                detail: format!("omarchy-battery-limit {}", on_off(on)),
+                about: Some(about).filter(|about| !about.is_empty()),
+                effect: mixed.then_some(Effect::Loses),
+                ..planned.clone()
+            })
         }
         "dictation" => match sys.ask("omarchy-default-dictation", &[]) {
             Err(why) if why.kind() == ErrorKind::NotFound => already("Dictation needs Omarchy 4.6."),
@@ -98,6 +107,7 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
         "net.wifi_on" => set_radio(true, sys)?,
         "net.vpn_off" => return leave(&vpns(sys)?, sys),
         "screen.off" => dark(sys)?,
+        "charge.limit_to" if percent(deed)? == Some(FULL) => return Err("At 100% there is no limit.".into()),
         "charge.limit" | "charge.limit_to" => set_limit("on", sys)?,
         "charge.full" => set_limit("off", sys)?,
         "dictation" => dictate(sys)?,
@@ -304,6 +314,17 @@ fn dark(sys: &dyn System) -> Result<(), String> {
         }
     }
     Err("The screen did not stay off.".into())
+}
+
+const FULL: i64 = 100;
+const HARDWARE: &str = "The hardware sets where charging stops, often near 80%.";
+const MIXED: &str = "The batteries are not set the same now, and undo cannot bring that back.";
+
+/// The number of `charge.limit_to`. The other cards have none.
+fn percent(deed: &Deed) -> Result<Option<i64>, String> {
+    let Some(said) = deed.with.first() else { return Ok(None) };
+    let known = said.parse().ok().filter(|n| (1..=FULL).contains(n));
+    known.map(Some).ok_or(format!("`{said}` is no limit for charging"))
 }
 
 /// `unsupported`, `on`, `off`, `once`, or `mixed` with two batteries. `missing`
@@ -575,6 +596,11 @@ mod tests {
 
         for (limit, card, says) in [
             ("on", "charge.limit", "Charging is limited already."),
+            (
+                "on",
+                "charge.limit_to",
+                "Charging is limited already. The hardware sets where charging stops, often near 80%.",
+            ),
             ("off", "charge.full", "The battery charges to the top already."),
             ("once", "charge.full", "The battery charges to the top this once already."),
             ("unsupported", "charge.limit", "This computer cannot limit charging."),
@@ -583,12 +609,52 @@ mod tests {
             *desk.limit.borrow_mut() = limit.into();
             assert_eq!(desk.already(card), says);
         }
-        // Two batteries that differ. They cannot be put back to that.
-        *desk.limit.borrow_mut() = "mixed".into();
-        assert_eq!(desk.apply("charge.limit").unwrap(), Back::None);
+        // Two batteries that differ. They cannot be put back to that, so it
+        // costs more than the card says.
+        for (card, now) in [("charge.limit", "on"), ("charge.limit_to", "on"), ("charge.full", "off")] {
+            *desk.limit.borrow_mut() = "mixed".into();
+            let planned = desk.plan(card);
+            assert_eq!(planned.effect, Some(Effect::Loses), "{card}");
+            assert!(planned.about.unwrap().starts_with(MIXED), "{card}");
+            assert_eq!(desk.apply(card).unwrap(), Back::None);
+            assert_eq!(*desk.limit.borrow(), now);
+        }
+        *desk.limit.borrow_mut() = "once".into();
+        assert_eq!(desk.plan("charge.limit").effect, None);
         // No command at all.
         *desk.limit.borrow_mut() = String::new();
         assert_eq!(desk.already("charge.limit"), "A limit for charging needs Omarchy 4.6.");
+    }
+
+    #[test]
+    fn a_limit_of_all_of_it_is_no_limit() {
+        let desk = desk();
+        let all = words(&["100"]);
+        let deed = Deed::of("charge.limit_to", &all, None).unwrap();
+        for (limit, says) in [
+            ("off", "The battery charges to the top already."),
+            ("once", "The battery charges to the top this once already."),
+            ("on", "At 100% there is no limit. Ask for \"charge to the top\" to take it off."),
+            ("mixed", "At 100% there is no limit. Ask for \"charge to the top\" to take it off."),
+            ("unsupported", "This computer cannot limit charging."),
+        ] {
+            *desk.limit.borrow_mut() = limit.into();
+            assert_eq!(plan(&deed, &desk, &temp_paths()).unwrap().already.as_deref(), Some(says));
+            assert!(run(&deed, &desk, &temp_paths()).is_err());
+            assert_eq!(*desk.limit.borrow(), limit);
+        }
+        // What the answer tells the user to ask for is an order for that card.
+        let kit = crate::cards::tests::Kit::new();
+        let full = |phrase: &&crate::phrase::Phrase| phrase.card.id == "charge.full" && phrase.kind == crate::phrase::Kind::Say;
+        let asked = ["charge", "to", "the", "top"];
+        let fits = |phrase| matches!(crate::phrase::fits(phrase, &asked, &kit.here()), crate::phrase::Fits::Yes(_));
+        assert!(crate::phrase::all().iter().filter(full).any(fits));
+        // A saved plan may hold anything.
+        for wrong in ["0", "101", "all", ""] {
+            let with = words(&[wrong]);
+            let deed = Deed::of("charge.limit_to", &with, None).unwrap();
+            assert!(plan(&deed, &desk, &temp_paths()).is_err() && run(&deed, &desk, &temp_paths()).is_err(), "{wrong}");
+        }
     }
 
     #[test]

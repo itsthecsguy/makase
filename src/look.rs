@@ -54,8 +54,8 @@ fn theme<'a>(wanted: Mode, here: &Here<'a>) -> Result<&'a str, String> {
         Mode::Light => ("light", "catppuccin-latte"),
     };
     let fits = |folder: &str| mode_of(folder, here.paths) == Some(wanted);
-    let now = theme_now(here.paths);
-    if let Some(now) = now.as_deref().filter(|now| fits(now)) {
+    let now = theme_now(here.paths).filter(|now| mode_now(now, here.paths) == Some(wanted));
+    if let Some(now) = now.as_deref() {
         let name = installed(now, here).unwrap_or(now);
         return Err(format!("{name} is a {word} theme already."));
     }
@@ -103,15 +103,24 @@ fn used_before(paths: &Paths) -> Vec<String> {
     undo.filter_map(theme).collect()
 }
 
-/// Where the theme in this folder may be. The user's own come before those of
-/// Omarchy, as they do there.
+/// Where the files of this theme may be. Omarchy lays those of the user over
+/// its own, one by one, so a file counts where it is found first.
 fn theme_dirs(folder: &str, paths: &Paths) -> Vec<PathBuf> {
     let roots = paths.shells.iter().filter_map(|shell| shell.parent());
-    [paths.omarchy_dir.as_path()]
-        .into_iter()
-        .chain(roots)
-        .map(|root| root.join("themes").join(folder))
-        .collect()
+    let dir = |root: &Path| root.join("themes").join(folder);
+    // Of the places Omarchy may be in, only one is in use.
+    let stock = roots.map(dir).find(|dir| dir.is_dir());
+    [dir(&paths.omarchy_dir)].into_iter().chain(stock).collect()
+}
+
+/// The mode of the theme in use. Omarchy keeps what it made of its files, and
+/// takes a theme that tells nothing for dark.
+fn mode_now(folder: &str, paths: &Paths) -> Option<Mode> {
+    let made = [paths.omarchy_state.join("current/theme")];
+    if made[0].join("colors.toml").is_file() {
+        return mode_in(&made).or(Some(Mode::Dark));
+    }
+    mode_of(folder, paths)
 }
 
 fn mode_of(folder: &str, paths: &Paths) -> Option<Mode> {
@@ -119,24 +128,26 @@ fn mode_of(folder: &str, paths: &Paths) -> Option<Mode> {
     if folder.is_empty() || folder.starts_with('.') || folder.contains('/') {
         return None;
     }
-    let dir = theme_dirs(folder, paths).into_iter().find(|dir| dir.is_dir())?;
-    mode_in(&dir)
+    mode_in(&theme_dirs(folder, paths))
 }
 
 /// Whether a theme is dark or light, in the order Omarchy goes by: the theme
 /// says so, or it has a file named `light.mode`, or its background tells.
-fn mode_in(dir: &Path) -> Option<Mode> {
-    let colors = std::fs::read_to_string(dir.join("colors.toml")).unwrap_or_default();
-    match text_of(&colors, "mode").or_else(|| text_of(&colors, "theme_type")) {
-        Some("dark") => return Some(Mode::Dark),
+fn mode_in(dirs: &[PathBuf]) -> Option<Mode> {
+    let colors = dirs.iter().find_map(|dir| std::fs::read_to_string(dir.join("colors.toml")).ok()).unwrap_or_default();
+    let first = |keys: &[&str]| keys.iter().find_map(|key| text_of(&colors, key));
+    match first(&["mode", "theme_type"]) {
         Some("light") => return Some(Mode::Light),
-        _ => {}
+        // Omarchy takes any other word for dark.
+        Some(_) => return Some(Mode::Dark),
+        None => {}
     }
-    if dir.join("light.mode").exists() {
+    if dirs.iter().any(|dir| dir.join("light.mode").is_file()) {
         return Some(Mode::Light);
     }
-    let hex = text_of(&colors, "background")?.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.is_ascii() {
+    // The other two are names from older themes.
+    let hex = first(&["background", "bg", "color0"])?.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let parts = [0, 2, 4].map(|at| u32::from_str_radix(&hex[at..at + 2], 16).ok());
@@ -144,12 +155,19 @@ fn mode_in(dir: &Path) -> Option<Mode> {
     Some(if sum > 3 * 255 / 2 { Mode::Light } else { Mode::Dark })
 }
 
-/// The text a line of a `colors.toml` gives `key`.
+/// The text a `colors.toml` gives `key`, read as `omarchy-theme-color` does:
+/// in either kind of quotes or in none, and the last line counts.
 fn text_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines().find_map(|line| {
-        let value = line.trim().strip_prefix(key)?.trim_start().strip_prefix('=')?.trim_start();
-        value.strip_prefix('"')?.split('"').next()
-    })
+    const QUOTES: [char; 2] = ['"', '\''];
+    let value = text.lines().rev().find_map(|line| {
+        let (name, value) = line.split_once('=')?;
+        let is_it = name.chars().filter(|c| *c != ' ' && !QUOTES.contains(c)).eq(key.chars());
+        is_it.then(|| match value.split_once(QUOTES) {
+            Some((_, rest)) => rest.split(QUOTES).next().unwrap_or_default(),
+            None => value.trim(),
+        })
+    });
+    value.filter(|value| !value.is_empty())
 }
 
 /// Any theme but the one in use.
@@ -295,16 +313,65 @@ mod tests {
             ("background = \"#7f7f7f\"", Some(Mode::Dark)),
             ("background = \"#\u{e9}\u{e9}\u{e9}\"", None),
             ("background = \"white\"", None),
+            ("background = \"#+f+f+f\"", None),
             ("", None),
+            // The ways to write one that Omarchy takes.
+            ("mode = 'light'\nbackground = '#000000'", Some(Mode::Light)),
+            ("mode = light\nbackground = \"#000000\"", Some(Mode::Light)),
+            ("  \"mode\"=\"light\" # by day\nbackground = \"#000000\"", Some(Mode::Light)),
+            ("mode = \"dark\"\nmode = \"light\"", Some(Mode::Light)),
+            ("mode = \"\"\ntheme_type = \"light\"", Some(Mode::Light)),
+            ("mode = \"night\"\nbackground = \"#ffffff\"", Some(Mode::Dark)),
+            ("# mode = \"light\"\nbackground = #101010", Some(Mode::Dark)),
+            ("bg = \"#ffffff\"", Some(Mode::Light)),
+            ("color0 = \"#101010\"", Some(Mode::Dark)),
         ] {
             add(&root, "Odd", colors);
             assert_eq!(mode_of("odd", &kit.paths), wanted, "{colors}");
         }
         std::fs::write(root.join("themes/odd/light.mode"), "").unwrap();
         assert_eq!(mode_of("odd", &kit.paths), Some(Mode::Light));
-        // The user's own theme of that name is the one in use.
+        add(&root, "Odd", "");
+        assert_eq!(mode_of("odd", &kit.paths), Some(Mode::Light));
+        // The user's own file of that name is the one in use.
         add(&kit.paths.omarchy_dir, "Odd", DARK);
         assert_eq!(mode_of("odd", &kit.paths), Some(Mode::Dark));
+    }
+
+    /// What Omarchy made of the theme it set.
+    fn made(colors: &str, kit: &Kit) {
+        let dir = kit.paths.omarchy_state.join("current/theme");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("colors.toml"), colors).unwrap();
+    }
+
+    #[test]
+    fn what_omarchy_made_of_the_theme_tells_how_it_is() {
+        // Its own folder tells nothing, such as that of an old theme with
+        // colors for a terminal only.
+        let kit = desktop(&[("Catppuccin Latte", LIGHT), ("Old", ""), ("Tokyo Night", DARK)], "Old");
+        for (colors, dark, light) in [
+            (DARK, "Old is a dark theme already.", "theme set Catppuccin Latte"),
+            ("background = \"#101010\"", "Old is a dark theme already.", "theme set Catppuccin Latte"),
+            (LIGHT, "theme set Tokyo Night", "Old is a light theme already."),
+            // Omarchy takes it for dark.
+            ("accent = \"#ffffff\"", "Old is a dark theme already.", "theme set Catppuccin Latte"),
+        ] {
+            made(colors, &kit);
+            assert_eq!((picked(Pick::Dark, &kit).as_str(), picked(Pick::Light, &kit).as_str()), (dark, light), "{colors}");
+        }
+    }
+
+    #[test]
+    fn a_folder_of_the_user_lies_over_the_one_of_omarchy() {
+        for now in ["Nord", "White"] {
+            let kit = desktop(&[("Nord", DARK), ("White", LIGHT)], now);
+            for name in ["nord", "white"] {
+                std::fs::create_dir_all(kit.paths.omarchy_dir.join("themes").join(name).join("backgrounds")).unwrap();
+            }
+            let dark = if now == "Nord" { "Nord is a dark theme already." } else { "theme set Nord" };
+            assert_eq!(picked(Pick::Dark, &kit), dark);
+        }
     }
 
     #[test]

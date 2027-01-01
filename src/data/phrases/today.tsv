@@ -304,7 +304,7 @@ keylight.off	say	[turn|switch] <my> [keyboard light|keyboard lights|keyboard bac
 keylight.off	say	[keyboard light|keyboard lights|keyboard backlight] off
 
 # Sleep, lock and power
-awake.on	say	keep <my> [<screen>|<computer>] (awake|on)
+awake.on	say	keep <my> [<screen>|<computer>] [awake|on]
 awake.on	say	[don't|do not] let <my> [<screen>|<computer>] [sleep|go to sleep|turn off]
 awake.on	say	[stop|keep|prevent] <my> [<screen>|<computer>] from [sleeping|going to sleep|turning off]
 awake.on	say	[caffeine|stay awake] mode
