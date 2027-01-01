@@ -20,18 +20,27 @@ const NUMBER: f32 = 0.10;
 /// How many ways of saying a phrase are kept.
 const SPELLED: usize = 20;
 
+/// The words that say something in a title, a phrase or a line.
+struct Line {
+    /// Their places in `Alike::weights`.
+    words: Vec<usize>,
+    /// What they weigh together.
+    weight: f32,
+}
+
 /// A card and what it is known by.
 struct Known {
     card: &'static Card,
-    /// The words that say something in a title, a phrase or a line.
-    lines: Vec<HashSet<String>>,
+    lines: Vec<Line>,
 }
 
-/// The words of every card.
+/// The words of every card. There are thousands of lines, and each key the user
+/// types goes through them, so a word is a number here.
 pub struct Alike {
     cards: Vec<Known>,
+    words: HashMap<String, usize>,
     /// How much a word says.
-    weights: HashMap<String, f32>,
+    weights: Vec<f32>,
 }
 
 impl Alike {
@@ -44,30 +53,48 @@ impl Alike {
         for (card, line) in LIKE.lines().filter_map(|line| line.split_once('\t')) {
             like.entry(card).or_default().push(line);
         }
+        let mut words: HashMap<String, usize> = HashMap::new();
         let know = |card: &'static Card| {
             let phrases = phrase::all().iter().filter(|phrase| phrase.card.id == card.id);
             let title = card.slots.iter().fold(card.title.to_string(), |title, (name, _)| title.replace(&format!("{{{name}}}"), ""));
             let texts = std::iter::once(title)
                 .chain(phrases.flat_map(|phrase| phrase::spelled(phrase, SPELLED)))
                 .chain(like.get(card.id).into_iter().flatten().map(|line| line.to_string()));
-            let mut lines: Vec<HashSet<String>> = Vec::new();
-            for line in texts.map(|text| about(&text).into_iter().collect::<HashSet<_>>()) {
-                if !line.is_empty() && !lines.contains(&line) {
-                    lines.push(line);
-                }
+            let mut lines: HashSet<Vec<usize>> = HashSet::new();
+            for text in texts {
+                let mut line: Vec<usize> = about(&text)
+                    .into_iter()
+                    .map(|word| {
+                        let next = words.len();
+                        *words.entry(word).or_insert(next)
+                    })
+                    .collect();
+                line.sort_unstable();
+                line.dedup();
+                lines.insert(line);
             }
-            Known { card, lines }
+            lines.retain(|line| !line.is_empty());
+            (card, lines)
         };
-        let cards: Vec<Known> = cards.filter(|card| !card.slots.iter().any(|(_, slot)| is_open(*slot))).map(know).collect();
-        let mut has: HashMap<String, f32> = HashMap::new();
-        for known in &cards {
-            for word in known.lines.iter().flatten().collect::<HashSet<_>>() {
-                *has.entry(word.clone()).or_default() += 1.0;
+        let cards: Vec<_> = cards.filter(|card| !card.slots.iter().any(|(_, slot)| is_open(*slot))).map(know).collect();
+        let mut has = vec![0.0; words.len()];
+        for (_, lines) in &cards {
+            for word in lines.iter().flatten().collect::<HashSet<_>>() {
+                has[*word] += 1.0;
             }
         }
         let all = cards.len() as f32;
-        let weights = has.into_iter().map(|(word, cards)| (word, (1.0 + all / cards).ln())).collect();
-        Alike { cards, weights }
+        let weights: Vec<f32> = has.into_iter().map(|cards: f32| (1.0 + all / cards).ln()).collect();
+        let weigh = |words: Vec<usize>| Line {
+            weight: words.iter().map(|word| weights[*word]).sum(),
+            words,
+        };
+        let known = |(card, lines): (_, HashSet<Vec<usize>>)| Known {
+            card,
+            lines: lines.into_iter().map(weigh).collect(),
+        };
+        let cards = cards.into_iter().map(known).collect();
+        Alike { cards, words, weights }
     }
 
     /// The cards without an open slot that share a word, the best first. A score
@@ -75,13 +102,19 @@ impl Alike {
     pub fn scores(&self, request: &str) -> Vec<(f32, &'static Card)> {
         let (said, ways) = (about(request), ways_of(request));
         let has_number = split(request).iter().any(|word| word.starts_with(|c: char| c.is_ascii_digit()));
-        // A word no card has says that the request is about something else.
-        let weight = |word: &String| self.weights.get(word).copied().unwrap_or(NEW_WORD);
-        let of_request: f32 = said.iter().map(weight).sum();
+        let (mut of_request, mut in_request) = (0.0, vec![0.0; self.weights.len()]);
+        for word in &said {
+            // A word no card has says that the request is about something else.
+            let weight = self.words.get(word).map_or(NEW_WORD, |word| {
+                in_request[*word] += self.weights[*word];
+                self.weights[*word]
+            });
+            of_request += weight;
+        }
         let score = |known: &Known| {
-            let near = |line: &HashSet<String>| {
-                let common: f32 = said.iter().filter(|word| line.contains(*word)).map(weight).sum();
-                2.0 * common / (of_request + line.iter().map(weight).sum::<f32>()).max(f32::EPSILON)
+            let near = |line: &Line| {
+                let common: f32 = line.words.iter().map(|word| in_request[*word]).sum();
+                2.0 * common / (of_request + line.weight).max(f32::EPSILON)
             };
             let best = known.lines.iter().map(near).fold(0.0, f32::max);
             let takes_number = known.card.slots.iter().any(|(_, slot)| matches!(slot, Slot::Number { .. } | Slot::Percent { .. }));
