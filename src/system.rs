@@ -157,7 +157,11 @@ fn leave(child: Child) {
 
 /// Waits for what `Job::end` left. The next step may be about the same thing.
 pub fn finish_left() {
-    for mut child in LEFT.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+    // `leave` must not wait here, so its own lock is free while this waits.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let left = std::mem::take(&mut *LEFT.lock().unwrap_or_else(PoisonError::into_inner));
+    for mut child in left {
         let _ = child.wait();
     }
 }
