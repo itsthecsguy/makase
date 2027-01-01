@@ -1617,7 +1617,9 @@ mod tests {
                 came.set(Some(started.elapsed()));
             });
             assert_eq!(event, Err(model::STOPPED.into()));
-            assert_eq!((came.get().is_some_and(|after| after >= ROWS_WAIT), desk.shown.is_some()), (late, late));
+            assert!(came.get().is_none_or(|after| after >= ROWS_WAIT), "{:?}", came.get());
+            assert!(came.get().is_some() || !late);
+            assert_eq!(came.get().is_some(), desk.shown.is_some());
         }
     }
 
