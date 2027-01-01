@@ -1289,12 +1289,36 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
         Job::Start { .. } => Back::Nothing {
             says: format!("{} cannot be undone. Close it with SUPER + W.", opening(deed, &work.says.unwrap_or_default())),
         },
-        Job::Go(window) => Back::Deed {
-            owner: cards::Owner::Apps.name().into(),
-            what: FOCUS.into(),
-            on: hypr::active(sys)?.map(|window| window.id),
-            was: json!({ "workspace": hypr::workspace(sys)?, "minimized": window.is_minimized().then_some(window.id) }),
-        },
+        Job::Go(window) => way_back_from(&window, sys)?,
+    })
+}
+
+/// The way back from a window that the user is about to go to.
+pub fn way_back_from(window: &Window, sys: &dyn System) -> Result<Back, String> {
+    Ok(Back::Deed {
+        owner: cards::Owner::Apps.name().into(),
+        what: FOCUS.into(),
+        on: hypr::active(sys)?.map(|window| window.id),
+        was: json!({ "workspace": hypr::workspace(sys)?, "minimized": window.is_minimized().then_some(&window.id) }),
+    })
+}
+
+/// What an app on this computer is called. Or its name and that it is not here.
+pub fn name_here(id: &str, paths: &Paths) -> Result<String, (String, String)> {
+    let missing = || (name_of(id), format!("{} is not installed.", name_of(id)));
+    app(id, paths).map(|entry| entry.app.name).map_err(|_| missing())
+}
+
+/// The window of an app that was used last, or why there is none.
+pub fn window_of(id: &str, sys: &dyn System, paths: &Paths) -> Result<Result<Window, String>, String> {
+    let Ok(entry) = app(id, paths) else { return Ok(Err(format!("{} is not installed.", name_of(id)))) };
+    let classes = entry.classes(sys, paths);
+    let mut windows = hypr::windows(sys)?;
+    windows.retain(|window| has_class(&classes, window));
+    let name = &entry.app.name;
+    Ok(match of_this_app(&entry, windows, command_line) {
+        None => Err(format!("Makase cannot tell which window is the one of {name}.")),
+        Some(windows) => windows.into_iter().next().ok_or(format!("{name} is not open.")),
     })
 }
 
@@ -1500,7 +1524,8 @@ fn follow(awaited: &Awaited, time: &dyn Fn() -> Duration, rest: &dyn Fn(), sys: 
     Ok(Ended::Late)
 }
 
-fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
+/// Goes to a window that is there.
+pub fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
     if window.is_minimized() {
         // Going to it where it is would lay the hidden workspace over the screen.
         let to = window.came_from().map_or_else(|| hypr::workspace(sys), Ok)?;
@@ -1574,10 +1599,11 @@ pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, Stri
 /// Rows for a card that came to an answer and no plan: to open the app that is
 /// not open, or the menu that installs it.
 pub fn instead(reading: &Reading, here: &Here) -> Vec<Row> {
-    let (Some(card), [app]) = (reading.card, reading.values.as_slice()) else {
+    let (Some(card), Some(app)) = (reading.card, reading.values.first()) else {
         return Vec::new();
     };
-    match (card.id, here.apps.get(&app.id)) {
+    let id = if card.id.starts_with("app.") { "focus.app" } else { card.id };
+    match (id, here.apps.get(&app.id)) {
         ("focus.app", Some(_)) => {
             let open = cards::find("open.app").map(|open| cards::act(open, vec![app.clone()], Evidence::Likely, here));
             open.and_then(Result::ok).iter().map(Row::of).collect()

@@ -9,6 +9,7 @@
 //! Hyprland says `ok` to calls that do nothing, so each change is read back.
 
 use crate::apps;
+use crate::cards::Card;
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::{self, Monitor, Window, WindowId, GONE, MINIMIZED};
 use crate::journal::Back;
@@ -18,6 +19,9 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 const NO_WINDOW: &str = "There is no window to change.";
+const NO_EMPTY: &str = "Every workspace has a window on it.";
+const LAST: &str = "This is the last workspace.";
+const FIRST: &str = "This is the first workspace.";
 const NO_PLACE: &str = "the journal does not say where the window was";
 const UNCHANGED: &str = "Hyprland said yes, and the window did not change.";
 /// Workspaces on each screen. The second screen starts at 11.
@@ -28,6 +32,39 @@ const STEP: i64 = 100;
 const GLASS: f64 = 0.75;
 /// Two places or sizes this close are the same one, in pixels.
 const CLOSE_BY: i64 = 2;
+
+/// The cards about a window of an app that is named, and what each of them does
+/// to it. "Move Spotify to workspace 5" is "move this window" with another window.
+const OF_APPS: &[(&str, &str)] = &[
+    ("app.to_ws", "window.to_ws"),
+    ("app.to_screen", "window.to_screen"),
+    ("app.here", "window.here"),
+    ("app.min", "window.min"),
+    ("app.full", "window.full"),
+    ("app.max", "window.max"),
+    ("app.float", "window.float"),
+    ("app.pin", "window.pin"),
+    ("app.unpin", "window.unpin"),
+    ("app.center", "window.center"),
+    ("app.bigger", "window.bigger"),
+    ("app.smaller", "window.smaller"),
+    ("app.left", "window.left"),
+    ("app.right", "window.right"),
+];
+
+/// What a deed does, whichever window it is about.
+fn act(deed: &Deed) -> &'static str {
+    OF_APPS.iter().find(|(card, _)| *card == deed.card.id).map_or(deed.card.id, |(_, act)| act)
+}
+
+/// The file of the app whose window a deed is about. `None` for the one in use.
+fn app_of<'a>(deed: &Deed<'a>) -> Option<&'a str> {
+    is_of_app(deed.card).then(|| deed.with.first().map(String::as_str)).flatten()
+}
+
+fn is_of_app(card: &Card) -> bool {
+    OF_APPS.iter().any(|(of_app, _)| *of_app == card.id)
+}
 
 pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
     let planned = Planned {
@@ -40,11 +77,44 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             Route::Go { lua, .. } => Planned { detail: lua, ..planned },
         });
     }
-    let window = match find(deed, sys)? {
+    if deed.card.id == SCRATCH {
+        return Ok(Planned {
+            detail: TOGGLE_SCRATCH.into(),
+            ..planned
+        });
+    }
+    if leads_to_a_window(deed) {
+        return Ok(match other_window(deed, sys)? {
+            Ok(window) => Planned {
+                detail: focus("window", &hypr::at(&window.id)?),
+                about: Some(window.shown()),
+                on: Some(window.id),
+                ..planned
+            },
+            Err(why) => Planned { already: Some(why), ..planned },
+        });
+    }
+    let name = match app_of(deed) {
+        Some(app) => match apps::name_here(app, paths) {
+            Ok(name) => Some(name),
+            Err((name, why)) => {
+                let says = says(deed, Some(&name));
+                return Ok(Planned { says, already: Some(why), ..planned });
+            }
+        },
+        None => None,
+    };
+    let planned = Planned {
+        says: says(deed, name.as_deref()),
+        ..planned
+    };
+    let window = match find(deed, sys, paths)? {
         Ok(window) => window,
         Err(why) => return Ok(Planned { already: Some(why), ..planned }),
     };
     let already = nothing_to_do(deed, &window, sys, paths)?;
+    // "This window is on workspace 5 already" is about the app here.
+    let already = already.map(|why| name.iter().fold(why, |why, name| why.replacen("This window", name, 1)));
     let detail = if already.is_some() { String::new() } else { detail(deed, &window, sys, paths)? };
     Ok(Planned {
         detail,
@@ -55,14 +125,33 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     })
 }
 
-pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, String> {
+/// What the values of a deed are called. The first one of a card about an app is
+/// its file.
+fn says(deed: &Deed, name: Option<&str>) -> Vec<String> {
+    let mut says = deed.with.to_vec();
+    if let (Some(first), Some(name)) = (says.first_mut(), name) {
+        *first = name.into();
+    }
+    says
+}
+
+pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
     if goes_somewhere(deed) {
         let here = spot(sys)?;
         // One with a name of its own instead of a number cannot be gone back to.
         return Ok(if here.workspace > 0 { back_as("at", None, json!(here)) } else { Back::None });
     }
-    let window = find(deed, sys)??;
-    let was = was(deed.card.id, &window, sys)?;
+    if deed.card.id == SCRATCH {
+        return Ok(back_as("scratch", None, json!({ "shown": shows_scratch(sys)? })));
+    }
+    if leads_to_a_window(deed) {
+        return apps::way_back_from(&other_window(deed, sys)??, sys);
+    }
+    let window = find(deed, sys, paths)??;
+    if turns_the_split(deed) {
+        return Ok(back_as("split", Some(window.id.clone()), json!({ "full": window.full })));
+    }
+    let was = was(act(deed), &window, sys)?;
     Ok(was.map_or(Back::None, |was| back_of(deed, &window, &was)))
 }
 
@@ -70,25 +159,32 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
     if goes_somewhere(deed) {
         return go(deed, sys, paths);
     }
-    let window = find(deed, sys)??;
+    if deed.card.id == SCRATCH {
+        return show_scratch(!shows_scratch(sys)?, sys).map(|()| Done::default());
+    }
+    if leads_to_a_window(deed) {
+        apps::go(&other_window(deed, sys)??, sys)?;
+        return Ok(Done { opened: true, ..Done::default() });
+    }
+    let window = find(deed, sys, paths)??;
     if let Some(why) = nothing_to_do(deed, &window, sys, paths)? {
         return Ok(Done {
             note: Some(why),
             ..Default::default()
         });
     }
-    let mut way = was(deed.card.id, &window, sys)?;
+    let mut way = was(act(deed), &window, sys)?;
     let changed = clear_the_way(deed, &window, sys).and_then(|()| {
         let window = again(&window.id, sys)?;
         if let Some(way) = &mut way {
             // Only now does a window that was full screen tell its own place.
-            if let Some(seen) = was(deed.card.id, &window, sys)? {
+            if let Some(seen) = was(act(deed), &window, sys)? {
                 (way.at, way.size) = (seen.at, seen.size);
             }
         }
         change(deed, &window, sys, paths)
     });
-    let swapped = direction(deed.card.id).is_some();
+    let swapped = swaps(act(deed));
     match changed {
         Ok(other) => Ok(Done {
             // `way_back` could not know this yet.
@@ -107,7 +203,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
 }
 
 fn back_of(deed: &Deed, window: &Window, was: &Was) -> Back {
-    back_as(if direction(deed.card.id).is_some() { "swap" } else { "was" }, Some(window.id.clone()), json!(was))
+    back_as(if swaps(act(deed)) { "swap" } else { "was" }, Some(window.id.clone()), json!(was))
 }
 
 fn back_as(what: &str, on: Option<WindowId>, was: Value) -> Back {
@@ -121,7 +217,7 @@ fn back_as(what: &str, on: Option<WindowId>, was: Value) -> Back {
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, "at" | "was" | "swap")
+    matches!(what, "at" | "was" | "swap" | "split" | "scratch")
 }
 
 pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -135,17 +231,68 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
             }
             put_back(id, &was, what == "swap", sys)
         }
+        ("scratch", _) => show_scratch(was["shown"].as_bool().ok_or(UNREADABLE)?, sys),
+        ("split", Some(id)) => {
+            turn_split(id, sys)?;
+            match was["full"].as_u64() {
+                Some(full @ (1 | 2)) => make(&fill(id, full as u8)?, id, sys),
+                _ => Ok(()),
+            }
+        }
         _ => Err("this Makase does not know how to take that back".into()),
     }
 }
 
-pub fn tell(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
-    Err("no card asks about windows".into())
+pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
+    /// How many windows an answer names.
+    const MOST: usize = 12;
+    let here = spot(sys)?;
+    let of_this = |workspace: i64| Some(workspace - block(&here, paths)).filter(|n| (1..=PER_SCREEN).contains(n));
+    let lines = |windows: &[Window], place: &dyn Fn(&Window) -> String| {
+        let mut lines: Vec<String> = windows.iter().take(MOST).map(|window| format!("{}{}", window.shown(), place(window))).collect();
+        if windows.len() > MOST {
+            lines.push(format!("and {} more", windows.len() - MOST));
+        }
+        lines.join("\n")
+    };
+    let text = match deed.card.id {
+        "ws.which" => match of_this(here.workspace) {
+            Some(n) => format!("You are on workspace {n}."),
+            None => "This workspace is none of the ten on this screen.".into(),
+        },
+        "ws.what" => {
+            let n = number(deed)?;
+            let mut windows = hypr::windows(sys)?;
+            windows.retain(|window| of_this(window.workspace) == Some(n));
+            match windows.len() {
+                0 => format!("Workspace {n} is empty."),
+                _ => format!("On workspace {n}:\n{}", lines(&windows, &|_| String::new())),
+            }
+        }
+        "window.list" => {
+            let windows = hypr::windows(sys)?;
+            let place = |window: &Window| match of_this(window.workspace) {
+                _ if window.is_minimized() => ", minimized".to_string(),
+                Some(n) => format!(", workspace {n}"),
+                None => format!(", workspace {}", window.workspace_name),
+            };
+            match windows.len() {
+                0 => "No window is open.".into(),
+                _ => format!("Open now:\n{}", lines(&windows, &place)),
+            }
+        }
+        card => return Err(format!("`{card}` is no question about windows")),
+    };
+    // Titles can hold anything, and nobody needs to keep them.
+    Ok(Told { text, secret: deed.card.id != "ws.which" })
 }
 
 /// The window of a deed, or why there is none.
-fn find(deed: &Deed, sys: &dyn System) -> Result<Result<Window, String>, String> {
-    let restores = deed.card.id == "window.restore";
+fn find(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Window, String>, String> {
+    if let (None, Some(app)) = (deed.on, app_of(deed)) {
+        return apps::window_of(app, sys, paths);
+    }
+    let restores = act(deed) == "window.restore";
     let found = match deed.on {
         Some(id) => return Ok(hypr::again(id, sys)?.ok_or(GONE.into())),
         // The one used last of those.
@@ -157,7 +304,7 @@ fn find(deed: &Deed, sys: &dyn System) -> Result<Result<Window, String>, String>
 
 /// The number in `with`. It may come from a saved plan, so it is checked again.
 fn number(deed: &Deed) -> Result<i64, String> {
-    let number = deed.with.first().and_then(|n| n.parse().ok()).filter(|n| (1..=PER_SCREEN).contains(n));
+    let number = deed.with.last().and_then(|n| n.parse().ok()).filter(|n| (1..=PER_SCREEN).contains(n));
     number.ok_or(format!("Workspaces go from 1 to {PER_SCREEN}."))
 }
 
@@ -176,9 +323,32 @@ fn block(here: &Spot, paths: &Paths) -> i64 {
     block.unwrap_or((here.workspace.max(1) - 1) / PER_SCREEN) * PER_SCREEN
 }
 
-/// The workspace that the number of a deed means on the screen in use.
-fn meant(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<i64, String> {
-    Ok(block(&spot(sys)?, paths) + number(deed)?)
+/// The workspace a window should go to: its number on the screen in use, and the
+/// one it is for Hyprland. The inner error says why there is none.
+fn meant(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Target, String>, String> {
+    let here = spot(sys)?;
+    let block = block(&here, paths);
+    let number = match act(deed) {
+        "window.to_empty" => {
+            let used: Vec<i64> = hypr::windows(sys)?.iter().map(|window| window.workspace).collect();
+            match (1..=PER_SCREEN).find(|n| !used.contains(&(block + n)) && block + n != here.workspace) {
+                Some(n) => n,
+                None => return Ok(Err(NO_EMPTY.into())),
+            }
+        }
+        act @ ("window.to_next" | "window.to_prev") => {
+            let next = act == "window.to_next";
+            match here.workspace - block + if next { 1 } else { -1 } {
+                n if (1..=PER_SCREEN).contains(&n) => n,
+                _ => return Ok(Err(if next { LAST } else { FIRST }.into())),
+            }
+        }
+        _ => number(deed)?,
+    };
+    Ok(Ok(Target {
+        workspace: block + number,
+        number,
+    }))
 }
 
 /// True for a name that can stand in a line of Lua as it is.
@@ -198,7 +368,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<Value, String> {
 fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
     let flat = window.full == 0;
     let hidden = window.workspace <= 0;
-    let why = match deed.card.id {
+    let why = match act(deed) {
         "window.full" if window.full == 2 => "This window is full screen already.",
         "window.unfull" if flat => "This window is not full screen.",
         "window.max" if window.full == 1 => "This window fills the screen already.",
@@ -212,9 +382,33 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         "window.unpin" if !window.pinned => "This window is not kept on top.",
         "window.center" if flat && window.floating && is_centered(window, sys)? => "This window is in the center already.",
         "window.bigger" | "window.smaller" if !window.floating && beside(window, sys)?.is_empty() => "This is the only tiled window here, so it has all the room.",
-        "window.left" | "window.right" | "window.up" | "window.down" if window.floating => "This window floats. Only tiled windows can be swapped.",
+        act @ ("window.wider" | "window.narrower" | "window.taller" | "window.shorter") if flat && !window.floating && !has_beside(window, axis_of(act), sys)? => match act {
+            "window.wider" => "No window is beside this one, so it is as wide as it gets.",
+            "window.narrower" => "No window is beside this one, so it cannot get narrower.",
+            "window.taller" => "No window is above or below this one, so it is as tall as it gets.",
+            _ => "No window is above or below this one, so it cannot get shorter.",
+        },
+        "window.even" | "window.split" | "window.beside" | "window.stacked" if window.floating => "This window floats. Only tiled windows share the room.",
+        "window.even" | "window.split" | "window.beside" | "window.stacked" | "window.swap" if !window.floating && beside(window, sys)?.is_empty() => {
+            "This is the only tiled window here."
+        }
+        "window.even" | "window.beside" | "window.stacked" if beside(window, sys)?.len() > 1 => "There are more than two windows here. Makase can only do that for two.",
+        "window.even" if flat && lacks(window, sys)?[1].abs() <= 2 * CLOSE_BY => "The two windows have the same size already.",
+        "window.beside" if flat && has_beside(window, 0, sys)? => "The windows are side by side already.",
+        "window.stacked" if flat && has_beside(window, 1, sys)? => "The windows are one above the other already.",
+        "window.swap" if !window.floating && beside(window, sys)?.len() > 1 => "There are more than two windows here. Say on which side the other one is.",
+        "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" if window.floating => "This window floats. Only tiled windows can be swapped.",
         "window.left" | "window.right" | "window.up" | "window.down" if beside(window, sys)?.is_empty() => "There is no other window here to swap with.",
-        "window.to_ws" if window.workspace == meant(deed, sys, paths)? => return Ok(Some(format!("This window is on workspace {} already.", number(deed)?))),
+        "window.to_empty" if window.workspace > 0 && hypr::windows(sys)?.iter().filter(|other| other.workspace == window.workspace).count() == 1 => {
+            "This window has its workspace to itself already."
+        }
+        "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev" => match meant(deed, sys, paths)? {
+            Ok(to) if to.workspace == window.workspace => return Ok(Some(format!("This window is on workspace {} already.", to.number))),
+            Ok(_) => return Ok(None),
+            Err(why) => return Ok(Some(why)),
+        },
+        "window.here" if window.workspace == spot(sys)?.workspace => "This window is on this workspace already.",
+        "window.to_scratch" if window.workspace_name == SCRATCHPAD => "This window is on the scratchpad already.",
         "window.to_screen" if hypr::monitors(sys)?.len() < 2 => "There is only one screen.",
         "window.glass" if opacity(&window.id, sys)?.iter().all(|now| *now < GLASS + 0.005) => "This window is see-through already.",
         "window.solid" if opacity(&window.id, sys)?.iter().all(|now| *now > 0.995) => "Hyprland draws this window solid already. What is see-through in it comes from the app.",
@@ -282,6 +476,27 @@ fn direction(card: &str) -> Option<&'static str> {
     })
 }
 
+/// True if the window changes places with another tile.
+fn swaps(card: &str) -> bool {
+    direction(card).is_some() || card == "window.swap"
+}
+
+/// Which other window a card of `swaps` means, as `swap` takes it.
+fn swap_partner(card: &str, window: &Window, sys: &dyn System) -> Result<Option<String>, String> {
+    Ok(match direction(card) {
+        Some(side) => Some(toward(side)),
+        None if card == "window.swap" => match &beside(window, sys)?[..] {
+            [other] => Some(target(&other.id)?),
+            _ => return Err("There is no one window here to swap with.".into()),
+        },
+        None => None,
+    })
+}
+
+fn target(other: &WindowId) -> Result<String, String> {
+    Ok(format!("target=\"{}\",", hypr::at(other)?))
+}
+
 /// What has to go out of the way first. A full screen window cannot be pinned,
 /// swapped or resized. A pinned one is on every workspace, and Hyprland says
 /// `ok` and does not make it full screen.
@@ -294,7 +509,7 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
     if window.full > 0 && !stays_full {
         turns.push(leave_full(window)?);
     }
-    if window.pinned && matches!(card, "window.full" | "window.max" | "window.min" | "window.to_ws" | "window.to_screen") {
+    if window.pinned && matches!(card, "window.full" | "window.max" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev" | "window.to_scratch" | "window.here" | "window.to_screen") {
         turns.push(pin(&window.id, false)?);
     }
     Ok(turns)
@@ -304,10 +519,10 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
 /// and is not here.
 fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Vec<Turn>, String> {
     let id = &window.id;
-    let card = deed.card.id;
-    if let Some(side) = direction(card) {
+    let card = act(deed);
+    if let Some(with) = swap_partner(card, window, sys)? {
         // `swap` looks at all windows to see what came of it.
-        return Ok(vec![turn("swap", &toward(side), id, |_| true)?]);
+        return Ok(vec![turn("swap", &with, id, |_| true)?]);
     }
     Ok(match card {
         // These two wait for the window to go.
@@ -331,7 +546,31 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
             turns.push(turn("center", "", id, |_| true)?);
             turns
         }
-        "window.bigger" | "window.smaller" => vec![step(deed, window, sys)?],
+        "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" => vec![step(deed, window, sys)?],
+        "window.even" => {
+            let [axis, by] = lacks(window, sys)?;
+            let by = if axis == 0 { [by / 2, 0] } else { [0, by / 2] };
+            vec![turn("resize", &relative(by), id, |_| true)?]
+        }
+        "window.split" | "window.beside" | "window.stacked" => {
+            // The line has no address in it. It is checked like any other.
+            hypr::at(id)?;
+            vec![Turn {
+                lua: TURN_SPLIT.into(),
+                done: Box::new(|_| true),
+            }]
+        }
+        "window.here" => {
+            let to = spot(sys)?.workspace;
+            if to < 1 {
+                return Err("Makase cannot bring a window to this workspace.".into());
+            }
+            vec![turn("move", &format!("workspace=\"{to}\",follow=true,"), id, move |now| now.workspace == to)?]
+        }
+        "window.to_scratch" => {
+            let to = format!("workspace=\"{SCRATCHPAD}\",follow=false,");
+            vec![turn("move", &to, id, |now| now.workspace_name == SCRATCHPAD)?]
+        }
         "window.restore" => {
             let to = match window.came_from() {
                 Some(workspace) => workspace,
@@ -339,8 +578,8 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
             };
             vec![turn("move", &format!("workspace=\"{to}\",follow=true,"), id, move |now| now.workspace == to)?]
         }
-        "window.to_ws" => {
-            let (n, to) = (number(deed)?, meant(deed, sys, paths)?);
+        "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev" => {
+            let Target { workspace: to, number: n } = meant(deed, sys, paths)??;
             let workspace = format!("workspace=tostring(o.workspaces.workspace_id(hl.get_active_monitor(),{n})),follow=false,");
             vec![turn("move", &workspace, id, move |now| now.workspace == to)?]
         }
@@ -364,7 +603,7 @@ fn on_if(needed: bool, turn: Turn) -> Vec<Turn> {
 
 /// The lines as the user may read them before they run.
 fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<String, String> {
-    let card = deed.card.id;
+    let card = act(deed);
     let mut lines: Vec<String> = first(card, window)?.into_iter().map(|turn| turn.lua).collect();
     if card == "window.min" {
         // The address goes to a command here.
@@ -389,6 +628,8 @@ fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
     Ok(lines.join("\n"))
 }
 
+/// The hidden workspace that Omarchy's keys call the scratchpad.
+const SCRATCHPAD: &str = "special:scratchpad";
 const MINIMIZE: &str = "omarchy-hyprland-window-minimize";
 
 /// The program as it calls itself, as safe to show as a title is.
@@ -412,14 +653,14 @@ fn closes_with_super_w(sys: &dyn System) -> bool {
 }
 
 fn clear_the_way(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), String> {
-    first(deed.card.id, window)?.iter().try_for_each(|turn| make(turn, &window.id, sys))
+    first(act(deed), window)?.iter().try_for_each(|turn| make(turn, &window.id, sys))
 }
 
 /// Makes the change. Tells the window that this one changed places with.
 fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<Other>, String> {
     let id = &window.id;
-    if let Some(side) = direction(deed.card.id) {
-        return swap(&toward(side), id, sys).map_err(|why| {
+    if let Some(with) = swap_partner(act(deed), window, sys)? {
+        return swap(&with, id, sys).map_err(|why| {
             if why.contains("No window to swap with") {
                 "There is no window on that side to swap with.".into()
             } else {
@@ -427,30 +668,36 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
             }
         });
     }
-    match deed.card.id {
+    match act(deed) {
         "window.close" | "window.kill" => {
             hypr::tell(&turns(deed, window, sys, paths)?[0].lua, sys)?;
-            is_gone(id, sys)?.then_some(()).ok_or(if deed.card.id == "window.kill" {
+            is_gone(id, sys)?.then_some(()).ok_or(if act(deed) == "window.kill" {
                 "The program did not end.".into()
             } else {
                 "The window is still open. It may be asking you something.".into()
             })
         }
         "window.min" => minimize(id, sys),
-        "window.bigger" | "window.smaller" => resize(deed, id, sys),
+        "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" => resize(deed, id, sys),
+        "window.even" => {
+            let [axis, by] = lacks(window, sys)?;
+            let is_even = by.abs() <= 2 * CLOSE_BY || stretch(id, axis as usize, by / 2, sys)?;
+            is_even.then_some(()).ok_or(UNCHANGED.into())
+        }
+        "window.split" | "window.beside" | "window.stacked" => turn_split(id, sys),
         "window.center" => {
             turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys))?;
             let centered = hypr::wait(|| is_centered(&again(id, sys)?, sys), |centered| *centered)?;
             centered.then_some(()).ok_or(UNCHANGED.into())
         }
         "window.glass" | "window.solid" => {
-            let to = if deed.card.id == "window.glass" { GLASS } else { 1.0 };
+            let to = if act(deed) == "window.glass" { GLASS } else { 1.0 };
             set_opacity(id, [to; 2], sys)
         }
-        "window.to_ws" => {
+        "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev" => {
             let turn = turns(deed, window, sys, paths)?.remove(0);
             // A Hyprland without Omarchy's workspaces counts them through.
-            let n = number(deed)?;
+            let n = meant(deed, sys, paths)??.number;
             match hypr::tell(&turn.lua, sys) {
                 Ok(()) => settle(&turn.done, id, sys),
                 Err(_) => {
@@ -459,7 +706,7 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
                 }
             }
         }
-        "window.restore" => {
+        "window.restore" | "window.here" => {
             turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys))?;
             bring_to_front(id, sys)
         }
@@ -564,6 +811,47 @@ fn beside(window: &Window, sys: &dyn System) -> Result<Vec<Window>, String> {
     Ok(hypr::windows(sys)?.into_iter().filter(is_beside).collect())
 }
 
+/// Whether another tile is beside it, 0 for on the left or right and 1 for above
+/// or below.
+fn has_beside(window: &Window, axis: usize, sys: &dyn System) -> Result<bool, String> {
+    let others = beside(window, sys)?;
+    Ok(others.iter().any(|other| is_apart(window, other, axis)))
+}
+
+fn is_apart(one: &Window, other: &Window, axis: usize) -> bool {
+    other.at[axis] >= one.at[axis] + one.size[axis] || one.at[axis] >= other.at[axis] + other.size[axis]
+}
+
+/// The way the two tiles here share the room, and how much more of it the other
+/// one has.
+fn lacks(window: &Window, sys: &dyn System) -> Result<[i64; 2], String> {
+    let others = beside(window, sys)?;
+    let other = others.first().ok_or("There is no other window here.")?;
+    let axis = usize::from(!is_apart(window, other, 0));
+    Ok([axis as i64, other.size[axis] - window.size[axis]])
+}
+
+/// Turns the line between two tiles, so that what was side by side is one above
+/// the other. Hyprland does it for the window in use and has no other way to
+/// name one.
+const TURN_SPLIT: &str = "hl.dsp.layout(\"togglesplit\")";
+
+fn turns_the_split(deed: &Deed) -> bool {
+    ["window.split", "window.beside", "window.stacked"].contains(&act(deed))
+}
+
+fn turn_split(id: &WindowId, sys: &dyn System) -> Result<(), String> {
+    hypr::at(&again(id, sys)?.id)?;
+    let places = |sys: &dyn System| -> Result<Vec<([i64; 2], [i64; 2])>, String> { Ok(tiles(sys)?.iter().map(|tile| (tile.at, tile.size)).collect()) };
+    if !is_active(id, sys)? {
+        return Err("Another window is in use now, and only its split can be turned.".into());
+    }
+    let before = places(sys)?;
+    hypr::tell(TURN_SPLIT, sys)?;
+    let turned = hypr::wait(|| places(sys), |now| *now != before)?;
+    turned.then_some(()).ok_or("The layout of this workspace has no split to turn.".into())
+}
+
 fn near(one: [i64; 2], other: [i64; 2]) -> bool {
     (0..2).all(|axis| (one[axis] - other[axis]).abs() <= CLOSE_BY)
 }
@@ -590,6 +878,11 @@ fn step(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Turn, String> 
     let by = by(deed);
     let size = window.size;
     let by = match window.floating {
+        _ if is_one_way(deed) => {
+            let mut both = [0, 0];
+            both[axis_of(act(deed))] = by;
+            both
+        }
         true => [by; 2],
         false if ways_to_grow(window, sys)?[0] == 1 => [0, by],
         false => [by, 0],
@@ -602,11 +895,21 @@ fn step(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Turn, String> 
 }
 
 fn by(deed: &Deed) -> i64 {
-    if deed.card.id == "window.bigger" {
+    if ["window.bigger", "window.wider", "window.taller"].contains(&act(deed)) {
         STEP
     } else {
         -STEP
     }
+}
+
+/// True for a card that changes only the width or only the height.
+fn is_one_way(deed: &Deed) -> bool {
+    !["window.bigger", "window.smaller"].contains(&act(deed))
+}
+
+/// 0 for the width and 1 for the height.
+fn axis_of(card: &str) -> usize {
+    usize::from(["window.taller", "window.shorter"].contains(&card))
 }
 
 fn relative(by: [i64; 2]) -> String {
@@ -616,7 +919,7 @@ fn relative(by: [i64; 2]) -> String {
 /// The ways a tiled window can get bigger, 0 for wider and 1 for higher. The
 /// first one has a window beside it to take the room from.
 fn ways_to_grow(window: &Window, sys: &dyn System) -> Result<[usize; 2], String> {
-    let is_next_to = |other: &Window| other.at[0] >= window.at[0] + window.size[0] || window.at[0] >= other.at[0] + other.size[0];
+    let is_next_to = |other: &Window| is_apart(window, other, 0);
     let others = beside(window, sys)?;
     // A full screen window covers the others. Most windows stand side by side.
     let is_wide = others.iter().any(is_next_to) || window.full > 0 && !others.is_empty();
@@ -629,11 +932,13 @@ fn resize(deed: &Deed, id: &WindowId, sys: &dyn System) -> Result<(), String> {
         let turn = step(deed, &window, sys)?;
         hypr::tell(&turn.lua, sys)?;
         hypr::wait(|| again(id, sys), turn.done)?
+    } else if is_one_way(deed) {
+        stretch(id, axis_of(act(deed)), by(deed), sys)?
     } else {
         let [one, other] = ways_to_grow(&window, sys)?;
         stretch(id, one, by(deed), sys)? || stretch(id, other, by(deed), sys)?
     };
-    let way = if by(deed) > 0 { "bigger" } else { "smaller" };
+    let way = act(deed).trim_start_matches("window.");
     changed.then_some(()).ok_or(format!("This window does not get any {way} here."))
 }
 
@@ -795,7 +1100,8 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             ..full
         },
         // A size and a place mean nothing without it.
-        "window.float" | "window.center" | "window.bigger" | "window.smaller" => Was {
+        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter"
+        | "window.even" => Was {
             floating: Some(window.floating),
             ..placed
         },
@@ -815,9 +1121,10 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             pinned: Some(window.pinned),
             ..full
         },
-        "window.left" | "window.right" | "window.up" | "window.down" | "window.min" | "window.to_ws" | "window.to_screen" => {
+        "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next"
+        | "window.to_prev" | "window.to_scratch" | "window.here" | "window.to_screen" => {
             let Some(workspace) = Space::of(window) else { return Ok(None) };
-            let moved = direction(card).is_none();
+            let moved = !swaps(card);
             Was {
                 // Omarchy may float or tile a window that gets to another workspace.
                 floating: moved.then_some(window.floating),
@@ -942,7 +1249,7 @@ fn tiled_at(at: [i64; 2], id: &WindowId, is_there: impl Fn(&Window) -> bool, sys
 }
 
 fn swap_with(other: &WindowId, id: &WindowId, sys: &dyn System) -> Result<(), String> {
-    swap(&format!("target=\"{}\",", hypr::at(other)?), id, sys).map(|_| ())
+    swap(&target(other)?, id, sys).map(|_| ())
 }
 
 /// A tiled window gets its old place by changing with the one that has it now,
@@ -1012,6 +1319,52 @@ fn swap_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     swap_with(&taken_by.ok_or(MOVED)?.id, id, sys)
 }
 
+// From window to window.
+
+/// True for a card that goes to another window and changes none.
+fn leads_to_a_window(deed: &Deed) -> bool {
+    ["window.last", "window.next", "window.at_left", "window.at_right", "window.at_top", "window.at_bottom"].contains(&deed.card.id)
+}
+
+/// The window such a card means, or why there is none.
+fn other_window(deed: &Deed, sys: &dyn System) -> Result<Result<Window, String>, String> {
+    if let Some(id) = deed.on {
+        return Ok(hypr::again(id, sys)?.ok_or(GONE.into()));
+    }
+    let here = hypr::active(sys)?;
+    let mut all = hypr::windows(sys)?;
+    // A hidden workspace would lie over this one.
+    all.retain(|window| window.workspace > 0 && here.as_ref().is_none_or(|here| here.id != window.id));
+    let last = all.first().cloned().ok_or("There is no other window.".to_string());
+    let Some(here) = here else {
+        return Ok(if deed.card.id == "window.last" { last } else { Err(NO_WINDOW.into()) });
+    };
+    let beside = all.iter().filter(|window| window.workspace == here.workspace);
+    let side = match deed.card.id {
+        "window.last" => return Ok(last),
+        "window.next" => {
+            let mut beside: Vec<&Window> = beside.collect();
+            beside.sort_by_key(|window| (window.at, window.id.address.clone()));
+            let after = beside.iter().find(|window| (window.at, &window.id.address) > (here.at, &here.id.address));
+            // Alone on its workspace, the next one is the one from before.
+            return Ok(after.or(beside.first()).map_or(last, |window| Ok((*window).clone())));
+        }
+        "window.at_left" => (0, false, "on the left"),
+        "window.at_right" => (0, true, "on the right"),
+        "window.at_top" => (1, false, "above"),
+        _ => (1, true, "below"),
+    };
+    let (axis, is_after, name) = side;
+    let gap = |window: &Window| match is_after {
+        true => window.at[axis] - (here.at[axis] + here.size[axis]),
+        false => here.at[axis] - (window.at[axis] + window.size[axis]),
+    };
+    // How far it is off to the side of this one.
+    let off = |window: &Window| (window.at[1 - axis] - here.at[1 - axis]).abs();
+    let found = beside.filter(|window| gap(window) >= 0).min_by_key(|window| (gap(window), off(window)));
+    Ok(found.cloned().ok_or(format!("There is no window {name}.")))
+}
+
 // Workspaces and screens.
 
 /// Where the user is.
@@ -1032,8 +1385,29 @@ fn spot(sys: &dyn System) -> Result<Spot, String> {
     })
 }
 
+/// The card for the scratchpad, which lies over the workspace in use.
+const SCRATCH: &str = "ws.scratch";
+const TOGGLE_SCRATCH: &str = "hl.dsp.workspace.toggle_special(\"scratchpad\")";
+
+/// Whether the screen in use shows the scratchpad.
+fn shows_scratch(sys: &dyn System) -> Result<bool, String> {
+    let screens = ask("j/monitors", sys)?;
+    let screens = screens.as_array().ok_or("Hyprland gave no list of screens")?;
+    Ok(screens.iter().any(|screen| screen["focused"] == true && screen["specialWorkspace"]["name"] == SCRATCHPAD))
+}
+
+fn show_scratch(show: bool, sys: &dyn System) -> Result<(), String> {
+    if shows_scratch(sys)? == show {
+        return Ok(());
+    }
+    hypr::tell(TOGGLE_SCRATCH, sys)?;
+    let changed = hypr::wait(|| shows_scratch(sys), |now| *now == show)?;
+    changed.then_some(()).ok_or("Hyprland said yes, and the scratchpad stayed as it was.".into())
+}
+
+/// True for a card that goes to another workspace or screen.
 fn goes_somewhere(deed: &Deed) -> bool {
-    deed.card.id.starts_with("ws.") || deed.card.id == "screen.next"
+    deed.card.id == "screen.next" || deed.card.id.starts_with("ws.") && deed.card.id != SCRATCH
 }
 
 enum Route {
@@ -1070,13 +1444,13 @@ fn route(deed: &Deed, here: &Spot, sys: &dyn System, paths: &Paths) -> Result<Ro
     };
     // 0 for one that is not of this screen or has no number.
     let now = Some(here.workspace - block).filter(|n| (1..=PER_SCREEN).contains(n)).unwrap_or(0);
-    match deed.card.id {
+    match act(deed) {
         "ws.go" => match number(deed)? {
             n if n == now => Ok(Route::Stay(format!("You are on workspace {n} already."))),
             n => Ok(to_number(n)),
         },
         "ws.next" | "ws.prev" => {
-            let next = deed.card.id == "ws.next";
+            let next = act(deed) == "ws.next";
             if has_others(here, sys)? {
                 // Round the workspaces in use, as with Omarchy's keys.
                 return to(focus("workspace", if next { "m+1" } else { "m-1" }));
@@ -1084,8 +1458,8 @@ fn route(deed: &Deed, here: &Spot, sys: &dyn System, paths: &Paths) -> Result<Ro
             // Going round one workspace would stay on it.
             match now + if next { 1 } else { -1 } {
                 n if (1..=PER_SCREEN).contains(&n) => Ok(to_number(n)),
-                _ if next => stay("This is the last workspace."),
-                _ => stay("This is the first workspace."),
+                _ if next => stay(LAST),
+                _ => stay(FIRST),
             }
         }
         "ws.last" => to(focus("workspace", "previous_per_monitor")),
@@ -1097,7 +1471,7 @@ fn route(deed: &Deed, here: &Spot, sys: &dyn System, paths: &Paths) -> Result<Ro
             }
             match (1..=PER_SCREEN).find(|n| !used.contains(&(block + n))) {
                 Some(n) => Ok(to_number(n)),
-                None => stay("Every workspace has a window on it."),
+                None => stay(NO_EMPTY),
             }
         }
         "screen.next" if hypr::monitors(sys)?.len() < 2 => stay("There is only one screen."),
@@ -1137,7 +1511,7 @@ fn go(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     if hypr::wait(|| spot(sys), is_there)? {
         stay_on(&spot(sys)?, &here, sys)?;
         Ok(Done::default())
-    } else if deed.card.id == "ws.last" {
+    } else if act(deed) == "ws.last" {
         Err("There is no workspace to go back to.".into())
     } else {
         Err("Hyprland said yes, and the workspace did not change.".into())
@@ -1277,6 +1651,10 @@ mod tests {
         before: Cell<i64>,
         /// The share of the first of two tiled windows.
         split: Cell<f64>,
+        /// The tiles are one above the other.
+        stacked: Cell<bool>,
+        /// The scratchpad lies over the first screen.
+        scratch: Cell<bool>,
         /// Omarchy's numbers for workspaces are there.
         omarchy: Cell<bool>,
         dock: Cell<bool>,
@@ -1313,6 +1691,8 @@ mod tests {
                 screen: Cell::new(0),
                 before: Cell::new(0),
                 split: Cell::new(0.5),
+                stacked: Cell::new(false),
+                scratch: Cell::new(false),
                 omarchy: Cell::new(true),
                 dock: Cell::new(true),
                 floats: Cell::new("none"),
@@ -1327,6 +1707,9 @@ mod tests {
                 sent: RefCell::default(),
                 paths: temp_paths(),
             };
+            let file = desk.paths.app_dirs[0].join("firefox.desktop");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox %u\n").unwrap();
             desk.open("0xa", "firefox", "1").open("0xb", "foot", "1");
             desk
         }
@@ -1367,7 +1750,8 @@ mod tests {
             self
         }
 
-        /// Side by side, in the order of the list, under a bar of 26.
+        /// Side by side or one above the other, in the order of the list, under a
+        /// bar of 26.
         fn tile(&self) {
             let mut wins = self.wins.borrow_mut();
             let mut spaces: Vec<String> = wins.iter().map(|win| win.workspace.clone()).collect();
@@ -1375,15 +1759,19 @@ mod tests {
             for space in spaces {
                 let mut tiled: Vec<&mut Win> = wins.iter_mut().filter(|win| !win.floating && win.workspace == space).collect();
                 let count = tiled.len();
-                let mut x = 0.0;
+                let (stacked, mut x) = (self.stacked.get(), 0.0);
                 for (n, win) in tiled.iter_mut().enumerate() {
                     let share = match (count, n) {
                         (2, 0) => self.split.get(),
                         (2, _) => 1.0 - self.split.get(),
                         _ => 1.0 / count as f64,
                     };
-                    (win.at, win.size) = ([1280.0 * win.screen as f64 + x, 26.0], [1280.0 * share, 774.0]);
-                    x += 1280.0 * share;
+                    let left = 1280.0 * win.screen as f64;
+                    (win.at, win.size) = match stacked {
+                        true => ([left, 26.0 + f64::round(774.0 * x)], [1280.0, f64::round(774.0 * share)]),
+                        false => ([left + 1280.0 * x, 26.0], [1280.0 * share, 774.0]),
+                    };
+                    x += share;
                 }
                 let scrolled = tiled.iter().find(|win| self.scrolls.get() && win.address == "0xa").map(|win| win.at[0] - 17.0);
                 tiled.iter_mut().for_each(|win| win.at[0] -= scrolled.unwrap_or(0.0));
@@ -1447,6 +1835,7 @@ mod tests {
                 let shows = self.shows.borrow();
                 let screen = |n: usize| {
                     json!({ "id": n, "name": SCREENS[n], "focused": n == self.screen.get(), "activeWorkspace": { "id": shows[n] },
+                        "specialWorkspace": { "name": if self.scratch.get() && n == 0 { SCRATCHPAD } else { "" } },
                         "width": 1920, "height": 1200, "scale": 1.5, "transform": 0, "x": 1280 * n, "y": 0, "reserved": [0, 26, 0, 0] })
                 };
                 json!((0..shows.len()).map(screen).collect::<Vec<_>>()).to_string()
@@ -1502,6 +1891,15 @@ mod tests {
             let base = self.screen.get() as i64 * 10;
             if let Some(n) = line.strip_prefix("o.workspaces.focus(").and_then(|rest| rest.strip_suffix(')')) {
                 self.show(base + n.parse::<i64>().unwrap());
+                return ok();
+            }
+            if line == TOGGLE_SCRATCH {
+                self.scratch.set(!self.scratch.get());
+                return ok();
+            }
+            if line == TURN_SPLIT {
+                self.stacked.set(!self.stacked.get());
+                self.tile();
                 return ok();
             }
             if let Some(rest) = line.strip_prefix("hl.dsp.focus({") {
@@ -1577,7 +1975,8 @@ mod tests {
                             }
                         } else {
                             // The line between two windows moves, whichever asks.
-                            self.split.set((self.split.get() + by[0] / 1280.0).clamp(0.05, 0.95));
+                            let by = if self.stacked.get() { by[1] / 774.0 } else { by[0] / 1280.0 };
+                            self.split.set((self.split.get() + by).clamp(0.05, 0.95));
                         }
                         ok()
                     }
@@ -1743,6 +2142,9 @@ mod tests {
         // Through the journal and back.
         let way: Back = serde_json::from_str(&json!(way).to_string()).unwrap();
         let Back::Deed { owner, what, on, was } = way else { panic!("{way:?}") };
+        if owner == "apps" {
+            return apps::back(&what, on.as_ref(), &was, desk, &desk.paths);
+        }
         assert_eq!(owner, "window");
         back(&what, on.as_ref(), &was, desk, &desk.paths)
     }
@@ -1942,6 +2344,144 @@ mod tests {
         there_and_back("window.smaller", &[], &desk, |win| assert_eq!(win.size[0], 540.0));
         desk.wins.borrow_mut().retain(|win| win.address == "0xa");
         assert!(already("window.bigger", &[], &desk).starts_with("This is the only tiled window"));
+    }
+
+    #[test]
+    fn a_tile_gets_wider_only_where_one_is_beside_it() {
+        let size = |card: &str, desk: &Desk| {
+            there_and_back(card, &[], desk, |win| {
+                let (before, now) = (if card.ends_with("er") && desk.stacked.get() { 387.0 } else { 640.0 }, win.size);
+                let axis = usize::from(desk.stacked.get());
+                let grows = ["window.wider", "window.taller"].contains(&card);
+                assert_eq!(now[axis] > before, grows, "{card}: {now:?}");
+            })
+        };
+        let desk = Desk::new();
+        size("window.wider", &desk);
+        size("window.narrower", &desk);
+        assert_eq!(already("window.taller", &[], &desk), "No window is above or below this one, so it is as tall as it gets.");
+        desk.stacked.set(true);
+        desk.edit("0xa", |_| {});
+        size("window.taller", &desk);
+        size("window.shorter", &desk);
+        assert_eq!(already("window.wider", &[], &desk), "No window is beside this one, so it is as wide as it gets.");
+        // One that floats has no neighbours to ask.
+        let sent = there_and_back("window.wider", &[], floating(&desk), |win| assert_eq!(win.size, [600.0, 300.0]));
+        assert!(sent.starts_with("hl.dsp.window.resize({x=100,y=0,relative=true,"), "{sent}");
+    }
+
+    #[test]
+    fn two_tiles_share_the_room_and_change_places() {
+        let desk = Desk::new();
+        assert_eq!(already("window.even", &[], &desk), "The two windows have the same size already.");
+        assert_eq!(already("window.beside", &[], &desk), "The windows are side by side already.");
+        desk.split.set(0.3);
+        desk.edit("0xa", |_| {});
+        there_and_back("window.even", &[], &desk, |win| assert_eq!(win.size[0], 640.0));
+        for card in ["window.split", "window.stacked"] {
+            let sent = there_and_back(card, &[], &desk, |win| assert_eq!(win.size[0], 1280.0));
+            assert_eq!(sent, TURN_SPLIT);
+        }
+        there_and_back("window.swap", &[], &desk, |win| assert!(win.at[0] > 0.0));
+        desk.open("0xc", "gimp", "1");
+        for card in ["window.even", "window.stacked", "window.swap"] {
+            assert!(already(card, &[], &desk).starts_with("There are more than two windows here."), "{card}");
+        }
+        for address in ["0xb", "0xc"] {
+            desk.edit(address, |win| win.workspace = "2".into());
+        }
+        assert_eq!(already("window.split", &[], &desk), "This is the only tiled window here.");
+    }
+
+    #[test]
+    fn a_split_is_only_turned_for_the_window_in_use() {
+        let desk = Desk::new();
+        let way = apply("window.split", &[], &desk).unwrap();
+        desk.left.set(true);
+        assert_eq!(undo(&way, &desk).unwrap_err(), "Another window is in use now, and only its split can be turned.");
+        assert!(desk.stacked.get());
+    }
+
+    #[test]
+    fn a_window_goes_to_a_workspace_without_a_number() {
+        let desk = Desk::new();
+        desk.open("0xc", "gimp", "2");
+        for (card, to) in [("window.to_next", "2"), ("window.to_empty", "3"), ("window.to_scratch", SCRATCHPAD)] {
+            there_and_back(card, &[], &desk, |win| assert_eq!(win.workspace, to, "{card}"));
+        }
+        assert_eq!(already("window.to_prev", &[], &desk), FIRST);
+        desk.edit("0xb", |win| win.workspace = "2".into());
+        assert_eq!(already("window.to_empty", &[], &desk), "This window has its workspace to itself already.");
+    }
+
+    #[test]
+    fn the_window_of_an_app_that_is_named_is_changed() {
+        const FIREFOX: &str = "firefox.desktop";
+        let desk = Desk::new();
+        // Another window is the one in use.
+        desk.left.set(true);
+        let plan = planned("app.to_ws", &[FIREFOX, "4"], &desk);
+        assert_eq!((plan.says, plan.about.as_deref()), (words(&["Firefox", "4"]), Some("firefox: About firefox")));
+        apply("app.to_ws", &[FIREFOX, "4"], &desk).unwrap();
+        assert_eq!(desk.win("0xa").workspace, "4");
+        assert_eq!(already("app.to_ws", &[FIREFOX, "4"], &desk), "Firefox is on workspace 4 already.");
+        desk.sent.borrow_mut().clear();
+        let way = apply("app.here", &[FIREFOX], &desk).unwrap();
+        assert_eq!((desk.win("0xa").workspace.as_str(), desk.view()), ("1", 1));
+        assert_eq!(already("app.here", &[FIREFOX], &desk), "Firefox is on this workspace already.");
+        undo(&way, &desk).unwrap();
+        assert_eq!(desk.win("0xa").workspace, "4");
+
+        desk.wins.borrow_mut().retain(|win| win.class != "firefox");
+        assert_eq!(already("app.min", &[FIREFOX], &desk), "Firefox is not open.");
+        assert_eq!(already("app.min", &["spotify.desktop"], &desk), "Spotify is not installed.");
+    }
+
+    #[test]
+    fn another_window_is_found_by_its_place_and_by_its_time() {
+        let desk = Desk::new();
+        let on = |card: &str| planned(card, &[], &desk).on.unwrap().address;
+        assert_eq!((on("window.last"), on("window.next"), on("window.at_right")), ("0xb".into(), "0xb".into(), "0xb".into()));
+        assert_eq!(already("window.at_left", &[], &desk), "There is no window on the left.");
+        assert_eq!(already("window.at_bottom", &[], &desk), "There is no window below.");
+        // The next one is of this workspace, and the last one can be anywhere.
+        desk.wins.borrow_mut().swap(0, 1);
+        desk.open("0xc", "gimp", "2");
+        desk.edit("0xa", |_| {});
+        assert_eq!((on("window.next"), on("window.at_left")), ("0xb".into(), "0xb".into()));
+        desk.edit("0xb", |win| win.workspace = MINIMIZED.into());
+        assert_eq!((on("window.last"), on("window.next")), ("0xc".into(), "0xc".into()));
+        desk.edit("0xc", |win| win.workspace = MINIMIZED.into());
+        assert_eq!(already("window.last", &[], &desk), "There is no other window.");
+    }
+
+    #[test]
+    fn the_scratchpad_comes_and_goes() {
+        let desk = Desk::new();
+        for shown in [true, false] {
+            let way = apply(SCRATCH, &[], &desk).unwrap();
+            assert_eq!(desk.scratch.get(), shown);
+            undo(&way, &desk).unwrap();
+            assert_eq!(desk.scratch.get(), !shown);
+            undo(&way, &desk).unwrap();
+            assert_eq!(desk.sent(), [TOGGLE_SCRATCH; 2].join("\n"), "it is back already");
+            desk.sent.borrow_mut().clear();
+            desk.scratch.set(shown);
+        }
+    }
+
+    #[test]
+    fn a_question_about_windows_gets_an_answer() {
+        let desk = Desk::new();
+        desk.open("0xc", "gimp", "3").edit("0xc", |win| win.workspace = MINIMIZED.into());
+        let told = |card: &str, with: &[&str]| tell(&Deed { card: cards::find(card).unwrap(), with: &words(with), on: None }, &desk, &desk.paths).unwrap().text;
+        assert_eq!(told("ws.which", &[]), "You are on workspace 1.");
+        assert_eq!(told("ws.what", &["1"]), "On workspace 1:\nfirefox: About firefox\nfoot: About foot");
+        assert_eq!(told("ws.what", &["3"]), "Workspace 3 is empty.");
+        assert_eq!(
+            told("window.list", &[]),
+            "Open now:\nfirefox: About firefox, workspace 1\nfoot: About foot, workspace 1\ngimp: About gimp, minimized"
+        );
     }
 
     #[test]
@@ -2306,6 +2846,14 @@ mod tests {
         assert_eq!(already("ws.next", &[], &desk), "This is the last workspace.");
     }
 
+    /// The cards that go to another window.
+    const WAYS: &[&str] = &["window.last", "window.next", "window.at_left", "window.at_right", "window.at_top", "window.at_bottom"];
+
+    /// Every card about the window in use.
+    fn each_of_this() -> impl Iterator<Item = (&'static str, Vec<&'static str>, Desk)> {
+        each_card().into_iter().filter(|(card, ..)| card.starts_with("window.") && !WAYS.contains(card))
+    }
+
     /// Every card with a deed, on a desktop where it can run.
     fn each_card() -> Vec<(&'static str, Vec<&'static str>, Desk)> {
         let deeds = cards::all().filter(|card| card.how == How::Do(Owner::Window));
@@ -2327,9 +2875,39 @@ mod tests {
                     &desk
                 }
                 "ws.prev" => desk.open("0xc", "gimp", "4"),
+                "window.to_prev" => {
+                    desk.wins.borrow_mut().iter_mut().for_each(|win| win.workspace = "2".into());
+                    desk.show(2);
+                    desk.edit("0xa", |_| {})
+                }
+                "window.even" => {
+                    desk.split.set(0.3);
+                    desk.edit("0xa", |_| {})
+                }
+                "window.taller" | "window.shorter" | "window.beside" | "window.at_bottom" => {
+                    desk.stacked.set(true);
+                    desk.edit("0xa", |_| {})
+                }
+                "window.at_top" => {
+                    desk.stacked.set(true);
+                    desk.wins.borrow_mut().reverse();
+                    desk.edit("0xa", |_| {})
+                }
+                "window.at_left" => {
+                    desk.wins.borrow_mut().reverse();
+                    desk.edit("0xa", |_| {})
+                }
+                "app.here" => desk.edit("0xa", |win| win.workspace = "3".into()),
+                "app.center" => floating(&desk),
+                "app.unpin" => floating(&desk).edit("0xa", |win| win.pinned = true),
+                "app.left" => {
+                    desk.wins.borrow_mut().reverse();
+                    desk.edit("0xa", |_| {})
+                }
                 _ => &desk,
             };
-            (card.id, if card.slots.is_empty() { vec![] } else { vec!["4"] }, desk)
+            let with = card.slots.iter().map(|(_, slot)| if *slot == cards::Slot::App { "firefox.desktop" } else { "4" });
+            (card.id, with.collect(), desk)
         });
         made.collect()
     }
@@ -2338,7 +2916,8 @@ mod tests {
     fn an_ok_that_changed_nothing_is_a_failure() {
         // Each one is waited for, so they fail side by side.
         std::thread::scope(|scope| {
-            for (card, with, desk) in each_card() {
+            // Nobody waits for a window to get the keyboard. `focus-new` does it.
+            for (card, with, desk) in each_card().into_iter().filter(|(card, ..)| !WAYS.contains(card)) {
                 scope.spawn(move || {
                     desk.deaf.set(true);
                     desk.dock.set(false);
@@ -2363,7 +2942,7 @@ mod tests {
 
     #[test]
     fn no_window_is_said() {
-        for (card, with, desk) in each_card().into_iter().filter(|(card, ..)| card.starts_with("window.")) {
+        for (card, with, desk) in each_of_this() {
             desk.wins.borrow_mut().clear();
             let wanted = if card == "window.restore" { "No window is minimized." } else { NO_WINDOW };
             assert_eq!(already(card, &with, &desk), wanted, "{card}");
@@ -2377,7 +2956,7 @@ mod tests {
 
     #[test]
     fn a_new_window_at_an_old_address_is_left_alone() {
-        for (card, with, desk) in each_card().into_iter().filter(|(card, ..)| card.starts_with("window.")) {
+        for (card, with, desk) in each_of_this() {
             let on = desk.id();
             let (with, paths) = (words(&with), temp_paths());
             let deed = Deed::of(card, &with, Some(&on)).unwrap();
@@ -2402,7 +2981,7 @@ mod tests {
             desk.edit("0xa", |win| win.title = ODD.into());
             let odd = planned(card, &with, &desk);
             assert_eq!((&odd.detail, &odd.on, &odd.already), (&plain.detail, &plain.on, &plain.already), "{card}");
-            if card.starts_with("window.") {
+            if card.starts_with("window.") && !WAYS.contains(&card) {
                 assert_eq!(odd.about.as_deref(), Some("firefox: \"}) hl.exec_cmd(\"true\")workspace 9"), "{card}");
             }
             let way = apply(card, &with, &desk).unwrap_or_else(|why| panic!("{card}: {why}"));
@@ -2418,7 +2997,7 @@ mod tests {
 
     #[test]
     fn an_odd_address_is_refused() {
-        for (card, with, desk) in each_card().into_iter().filter(|(card, ..)| card.starts_with("window.")) {
+        for (card, with, desk) in each_of_this() {
             let odd = "0xa\"})--";
             let on = WindowId { address: odd.into(), ..desk.id() };
             desk.edit("0xa", |win| win.address = odd.into());
@@ -2519,8 +3098,13 @@ mod tests {
             assert_eq!(read(request), None, "{request}");
         }
         // Bigger may be higher, and then it is not what was asked.
-        for request in ["make this window wider", "widen this window", "make this window narrower", "wider window"] {
-            assert!(read(request).is_none_or(|(_, evidence)| evidence == Evidence::Guess), "{request}");
+        for (request, card) in [
+            ("make this window wider", "window.wider"),
+            ("widen this window", "window.wider"),
+            ("make this window a bit narrower", "window.narrower"),
+            ("make this window taller", "window.taller"),
+        ] {
+            assert_eq!(read(request), Some((card, Evidence::Whole)), "{request}");
         }
     }
 }

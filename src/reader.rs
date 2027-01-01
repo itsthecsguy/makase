@@ -566,7 +566,7 @@ fn wished(words: &[&str]) -> Vec<String> {
 fn placed(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Reading> {
     let at = words.iter().rposition(|word| ["on", "in"].contains(word)).filter(|at| *at > 0)?;
     let (order, place) = (words[..at].join(" "), words[at + 1..].join(" "));
-    let goes = |id: &str| id.starts_with("ws.") || id == "screen.next";
+    let goes = |id: &str| id == "screen.next" || id.starts_with("ws.") && id != "ws.scratch";
     let go = match held(phrases, &format!("go to {place}"), here, Kind::Say) {
         Read::One(go) if go.card.is_some_and(|card| goes(card.id)) => format!("go to {place}"),
         _ => return None,
@@ -947,7 +947,10 @@ fn settle(mut found: Vec<Found>, here: &Here) -> Read {
         }
     }
     match (readings.len(), why_not) {
-        (1, None) => Read::One(readings.remove(0)),
+        (1, None) => {
+            let only = readings.remove(0);
+            Read::One(opened_there(&only, here).unwrap_or(only))
+        }
         // The other one that fits cannot run here.
         (1, Some(_)) => {
             let mut only = readings.remove(0);
@@ -977,6 +980,27 @@ fn there_or_new(readings: &[Reading], here: &Here) -> Option<Reading> {
     let deed = Deed::of("focus.app", &with, None).ok()?;
     let has_none = deed::plan(&deed, here.sys, here.paths).is_ok_and(|plan| plan.already.is_some_and(|why| why.ends_with("is not open.")));
     Some(if has_none { new.clone() } else { there.clone() })
+}
+
+/// "Put Spotify on workspace 5" opens it there when it has no window to move, and
+/// "bring Spotify here" opens it.
+fn opened_there(reading: &Reading, here: &Here) -> Option<Reading> {
+    let card = reading.card.filter(|card| ["app.to_ws", "app.here"].contains(&card.id))?;
+    let with: Vec<String> = reading.values.iter().map(|value| value.id.clone()).collect();
+    let deed = Deed::of(card.id, &with, None).ok()?;
+    let is_closed = deed::plan(&deed, here.sys, here.paths).is_ok_and(|plan| plan.already.is_some_and(|why| why.ends_with(" is not open.")));
+    let (app, number) = reading.values.split_first().filter(|_| is_closed)?;
+    let act = |id: &str, values: &[cards::Value]| cards::act(cards::find(id)?, values.to_vec(), reading.evidence, here).ok();
+    let open = act("open.app", std::slice::from_ref(app))?;
+    if number.is_empty() {
+        return Some(open);
+    }
+    let part = |reading: Reading| Part {
+        reading,
+        kind: Kind::Say,
+        said: Vec::new(),
+    };
+    joined(vec![part(act("ws.go", number)?), part(open)])
 }
 
 /// A list is one plan when every part of it fits a card, or only says why.
@@ -1455,8 +1479,8 @@ fn there(part: &str, before: &Reading) -> Option<String> {
     ];
     let card = before.card.filter(|_| THERE.contains(&part.to_lowercase().as_str()))?;
     match (card.id, &before.values[..]) {
-        ("window.to_ws", [number]) => Some(format!("go to workspace {}", number.id)),
-        ("window.to_screen", _) => Some("go to the other screen".into()),
+        ("window.to_ws", [number]) | ("app.to_ws", [_, number]) => Some(format!("go to workspace {}", number.id)),
+        ("window.to_screen" | "app.to_screen", _) => Some("go to the other screen".into()),
         _ => None,
     }
 }
@@ -1676,7 +1700,11 @@ fn is_a_step(card: &cards::Card) -> bool {
 fn quarrel(one: &Reading, other: &Reading) -> bool {
     let (Some(card), Some(new)) = (one.card, other.card) else { return false };
     if card.id == new.id {
-        // "Open Spotify and Obsidian" wants both.
+        // "Open Spotify and Obsidian" wants both. "Spotify on 2 and Signal on 3"
+        // is about two windows.
+        if card.id.starts_with("app.") && one.values.first() != other.values.first() {
+            return false;
+        }
         return one.values != other.values && !is_an_opening(card) && card.id != "close.app";
     }
     let opposite = matches!(
@@ -2650,6 +2678,17 @@ open.search	may	look for {text}
             let Read::One(reading) = read("bring up firefox", &kit.here()) else { panic!("{id}") };
             assert_eq!(reading.card.map(|card| card.id), Some(id));
         }
+        // The same for one that should come to a workspace.
+        for (windows, here, there) in [
+            (window, "Bring Firefox to this workspace", "Move Firefox to workspace 5"),
+            ("", "Open Firefox", "Go to workspace 5\nOpen Firefox"),
+        ] {
+            kit.sys.reply("hypr j/clients", &format!("[{windows}]"));
+            for (request, wanted) in [("bring firefox over here", here), ("put firefox on workspace 5", there)] {
+                let Read::One(reading) = read(request, &kit.here()) else { panic!("{request}") };
+                assert_eq!(reading.title, wanted, "{request}");
+            }
+        }
     }
 
     #[test]
@@ -2868,7 +2907,7 @@ open.search	may	look for {text}
             // Only an app or a page is opened for something.
             ("i want to code lock the screen", "no"),
             ("i have firefox open", "no"),
-            ("what is open", "no"),
+            ("what is open", "Say which windows are open"),
             ("the baby is sleeping mute everything", "Mute the sound"),
             ("im recording turn on do not disturb", "Turn do not disturb on"),
         ]);
@@ -2878,8 +2917,7 @@ open.search	may	look for {text}
     fn it_is_what_the_remark_is_about() {
         say_all(&[
             ("firefox is annoying close it", "Close Firefox"),
-            // Only the window in use has another size.
-            ("firefox is annoying make it bigger", "no"),
+            ("firefox is annoying make it bigger", "Make the window of Firefox bigger"),
             ("everything is huge make it smaller", "Make everything smaller"),
             ("the screen keeps going dark stop that", "Keep the screen awake"),
             ("the mic is on turn it off", "Mute the microphone"),
@@ -2888,6 +2926,34 @@ open.search	may	look for {text}
             // There is no next one of these.
             ("the gaps are ugly next one", "no"),
             ("the bar is annoying hide it", "Hide the bar"),
+        ]);
+    }
+
+    #[test]
+    fn windows_are_moved_and_found_in_everyday_words() {
+        say_all(&[
+            ("chuck this on my external monitor", "Move this window to the other screen"),
+            ("get this onto the next desktop", "Move this window to the next workspace"),
+            ("put this on its own workspace", "Move this window to an empty workspace"),
+            ("chuck this window on 3 but keep me here", "Move this window to workspace 3"),
+            ("this is way too narrow", "Make this window wider"),
+            ("make both windows the same size", "Give both windows here the same size"),
+            ("split the other way", "Turn the split of this window the other way"),
+            ("alt tab", "Go to the window from before"),
+            ("take me bck to the window i was jst in", "Go to the window from before"),
+            ("go to the window on the left", "Go to the window on the left"),
+            ("keep firefox on top of everything", "Keep Firefox on top"),
+            ("i'm stuck in full screen", "Leave full screen"),
+            ("minimize everything", "Go to an empty workspace"),
+            ("which desktop am i on", "Say which workspace this is"),
+            ("move firefox to workspace 2 and go there", "Move Firefox to workspace 2\nGo to workspace 2"),
+            ("firefox on workspace 2 and calculator on 3", "Move Firefox to workspace 2\nMove Calculator to workspace 3"),
+            // None of these is about a window.
+            ("don't minimize everything", "no"),
+            ("make the bar wider", "no"),
+            ("bind alt tab to the last window", "no"),
+            ("what does alt f4 do", "no"),
+            ("split the bill", "no"),
         ]);
     }
 

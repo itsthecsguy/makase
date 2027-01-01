@@ -823,15 +823,15 @@ window.center	it's off to the side, fix that
 window.center	middle of the screen
 window.center	put the window halfway
 window.bigger	enlarge this window
-window.bigger	make it wider
+window.bigger	scale this window up
 window.bigger	grow it a bit
 window.bigger	a larger window
 window.bigger	i need more space in this app
 window.bigger	expand this
-window.bigger	widen the window
+window.bigger	blow this window up a little
 window.bigger	this window is too small
 window.smaller	shrink this window
-window.smaller	make it narrower
+window.smaller	scale this window down
 window.smaller	reduce its size
 window.smaller	a smaller window
 window.smaller	give the other window more space
@@ -886,6 +886,294 @@ window.to_screen	this belongs on the external monitor
 window.to_screen	onto the other display
 window.to_screen	swap this window to the next monitor
 window.to_screen	let the audience see this window
+window.wider	make it wider
+window.wider	widen the window
+window.wider	it is too narrow
+window.wider	i need more width
+window.wider	stretch it sideways
+window.wider	broader please
+window.wider	the lines wrap, give it more width
+window.wider	a wider window
+window.narrower	make it narrower
+window.narrower	narrow the window
+window.narrower	it is too wide
+window.narrower	less width
+window.narrower	squeeze it from the sides
+window.narrower	slimmer please
+window.narrower	this takes up too much width
+window.narrower	a narrower window
+window.taller	make it taller
+window.taller	more height
+window.taller	it is too short
+window.taller	stretch it upwards
+window.taller	i want to see more lines
+window.taller	a taller window
+window.taller	higher please
+window.taller	grow it downwards
+window.shorter	make it shorter
+window.shorter	less height
+window.shorter	it is too tall
+window.shorter	squeeze it from the top
+window.shorter	a shorter window
+window.shorter	cut its height
+window.shorter	lower the height of this one
+window.shorter	this takes up too much height
+window.even	make both windows the same size
+window.even	fifty fifty
+window.even	half the screen each
+window.even	even them out
+window.even	split it equally
+window.even	balance the windows
+window.even	equal halves
+window.even	one is bigger than the other, fix that
+window.split	split the other way
+window.split	turn the split
+window.split	rotate the tiles
+window.split	flip the split
+window.split	the other orientation
+window.split	from side by side to one above the other
+window.split	toggle the split
+window.split	vertical instead of horizontal
+window.beside	side by side
+window.beside	put them next to each other
+window.beside	split screen
+window.beside	left and right
+window.beside	two columns
+window.beside	i want to compare two windows
+window.beside	split view
+window.beside	one on each half
+window.stacked	one above the other
+window.stacked	stack them
+window.stacked	top and bottom
+window.stacked	two rows
+window.stacked	on top of each other
+window.stacked	stack the windows
+window.stacked	one over the other
+window.stacked	horizontal split
+window.swap	swap these two
+window.swap	they should trade places
+window.swap	switch the windows around
+window.swap	exchange the two windows
+window.swap	the left one should be right
+window.swap	swap sides
+window.swap	change places
+window.swap	the other way round
+window.to_next	move this to the next workspace
+window.to_next	send it one workspace over
+window.to_next	put it on the desktop to the right
+window.to_next	push it to the following desktop
+window.to_next	one desktop further with this window
+window.to_next	this goes on the next desktop
+window.to_next	shift it along one workspace
+window.to_next	throw it on the workspace after this
+window.to_prev	move this to the previous workspace
+window.to_prev	send it back one workspace
+window.to_prev	put it on the desktop to the left
+window.to_prev	push it one desktop back
+window.to_prev	this goes on the desktop before
+window.to_prev	shift it back a workspace
+window.to_prev	throw it on the workspace before this
+window.to_prev	one workspace back with this window
+window.to_empty	give it its own workspace
+window.to_empty	put this on an empty workspace
+window.to_empty	move it to a new desktop
+window.to_empty	somewhere with nothing else on it
+window.to_empty	this window needs room for itself
+window.to_empty	a desktop only for this
+window.to_empty	send it to a free workspace
+window.to_empty	take this to a blank desktop
+window.to_scratch	send it to the scratchpad
+window.to_scratch	put this on the scratchpad
+window.to_scratch	scratchpad this
+window.to_scratch	keep it on the scratch workspace
+window.to_scratch	throw it in the scratchpad
+window.to_scratch	move the window to the scratch pad
+window.to_scratch	hide it on the scratchpad
+window.to_scratch	into the scratchpad with it
+app.to_ws	put an app on a workspace
+app.to_ws	move the browser to workspace 3
+app.to_ws	send the music app to desktop 5
+app.to_ws	the chat belongs on workspace 4
+app.to_ws	the terminal goes to workspace 2
+app.to_ws	have the editor on desktop 1
+app.to_ws	park the mail app on workspace 9
+app.to_ws	an app on another desktop
+app.to_screen	put an app on the other screen
+app.to_screen	move the browser to the tv
+app.to_screen	the music app belongs on the second monitor
+app.to_screen	throw the terminal on the other display
+app.to_screen	the chat on the external screen
+app.to_screen	send the editor to the big monitor
+app.to_screen	have the mail app on my other screen
+app.to_screen	an app to the next display
+app.here	bring an app here
+app.here	get the browser over here
+app.here	pull the terminal to this workspace
+app.here	fetch the music app
+app.here	i want the chat on this desktop
+app.here	drag the editor over here
+app.here	summon the mail app
+app.here	have that app on this workspace
+app.min	minimize an app
+app.min	hide the browser
+app.min	put the music app away
+app.min	the chat can go to the dock
+app.min	get the terminal out of my way
+app.min	tuck the editor away
+app.min	put the mail app in the background
+app.min	an app out of sight
+app.full	make an app full screen
+app.full	the browser should be full screen
+app.full	full screen for the video player
+app.full	put the game in full screen
+app.full	show the editor in full screen
+app.full	the terminal over the whole screen
+app.full	full screen with the browser
+app.full	go full screen in an app
+app.max	maximize an app
+app.max	maximize the browser
+app.max	the editor should fill the screen
+app.max	make the terminal as big as possible
+app.max	blow the browser up to fill the screen
+app.max	the music app as big as it gets
+app.max	max out the browser
+app.max	let an app take all the room
+app.float	let an app float
+app.float	float the calculator
+app.float	pop the music app out
+app.float	the chat should float
+app.float	take the terminal out of the tiles
+app.float	undock the browser
+app.float	a floating calculator
+app.float	detach the music app
+app.pin	keep an app on top
+app.pin	keep the calculator on top
+app.pin	the music app always in front
+app.pin	pin the chat above the others
+app.pin	the video player should stay on top
+app.pin	hold the terminal in front
+app.pin	never cover the calculator
+app.pin	the chat over everything else
+app.unpin	stop keeping an app on top
+app.unpin	the calculator need not stay on top
+app.unpin	unpin the music app
+app.unpin	let other windows cover the chat
+app.unpin	the terminal not in front anymore
+app.unpin	no longer keep the video player on top
+app.unpin	the browser can go behind the others
+app.unpin	an app is always in front, stop that
+app.center	center an app
+app.center	put the calculator in the middle
+app.center	center the terminal
+app.center	the browser in the middle of the screen
+app.center	move the chat to the center
+app.center	the music app should sit in the middle
+app.center	centre the editor
+app.center	an app in the middle
+app.bigger	make an app bigger
+app.bigger	a bigger browser window
+app.bigger	the terminal is too small
+app.bigger	enlarge the editor
+app.bigger	more room for the browser
+app.bigger	give the chat more space
+app.bigger	grow the music app
+app.bigger	scale up the calculator
+app.smaller	make an app smaller
+app.smaller	a smaller browser window
+app.smaller	the terminal is too big
+app.smaller	shrink the editor
+app.smaller	less room for the browser
+app.smaller	the chat takes too much space
+app.smaller	reduce the music app
+app.smaller	scale down the calculator
+app.left	put an app on the left
+app.left	the browser on the left half
+app.left	move the terminal to the left
+app.left	the chat belongs on the left side
+app.left	snap the editor left
+app.left	the music app to the left
+app.left	left side for the browser
+app.left	swap the mail app to the left
+app.right	put an app on the right
+app.right	the browser on the right half
+app.right	move the terminal to the right
+app.right	the chat belongs on the right side
+app.right	snap the editor right
+app.right	the music app to the right
+app.right	right side for the browser
+app.right	swap the mail app to the right
+window.last	go back to the last window
+window.last	alt tab
+window.last	the window i was just in
+window.last	my previous app
+window.last	what i was working on before
+window.last	switch back to the one from before
+window.last	the app i used before this
+window.last	return to the former window
+window.next	next window
+window.next	switch windows
+window.next	the other window
+window.next	go through my windows
+window.next	cycle windows
+window.next	another window please
+window.next	focus the next window
+window.next	on to the next app
+window.at_left	focus the window on the left
+window.at_left	go to the left window
+window.at_left	move the focus left
+window.at_left	look at the left one
+window.at_left	type in the window on the left
+window.at_left	over to the window left of this
+window.at_left	select the left tile
+window.at_left	the keyboard to the left window
+window.at_right	focus the window on the right
+window.at_right	go to the right window
+window.at_right	move the focus right
+window.at_right	look at the right one
+window.at_right	type in the window on the right
+window.at_right	over to the window right of this
+window.at_right	select the right tile
+window.at_right	the keyboard to the right window
+window.at_top	focus the window above
+window.at_top	go to the top window
+window.at_top	move the focus up
+window.at_top	look at the one above
+window.at_top	type in the upper window
+window.at_top	over to the window above this
+window.at_top	select the tile above
+window.at_top	the keyboard to the top window
+window.at_bottom	focus the window below
+window.at_bottom	go to the bottom window
+window.at_bottom	move the focus down
+window.at_bottom	look at the one below
+window.at_bottom	type in the lower window
+window.at_bottom	over to the window below this
+window.at_bottom	select the tile below
+window.at_bottom	the keyboard to the bottom window
+window.list	what windows are open
+window.list	list my windows
+window.list	what do i have open
+window.list	task view
+window.list	show me everything that is open
+window.list	mission control
+window.list	which apps are open
+window.list	how many windows are there
+ws.which	which workspace am i on
+ws.which	what desktop is this
+ws.which	where am i
+ws.which	the number of this workspace
+ws.which	am i on desktop 2
+ws.which	what is the current workspace
+ws.which	tell me the workspace
+ws.which	which desktop is showing
+ws.what	what is on workspace 3
+ws.what	is workspace 5 empty
+ws.what	which windows are on desktop 2
+ws.what	anything on workspace 4
+ws.what	tell me what runs on desktop 1
+ws.what	what did i leave on workspace 6
+ws.what	windows on another workspace
+ws.what	is desktop 8 free
 window.glass	make this one transparent
 window.glass	let me look through this window
 window.glass	fade this window
@@ -942,6 +1230,14 @@ ws.empty	start with a clean slate
 ws.empty	free workspace
 ws.empty	an unused desktop
 ws.empty	blank workspace please
+ws.scratch	open the scratchpad
+ws.scratch	show what i keep on the scratchpad
+ws.scratch	toggle the scratchpad
+ws.scratch	scratch pad
+ws.scratch	close the scratchpad
+ws.scratch	hide the scratch workspace
+ws.scratch	bring up my scratchpad
+ws.scratch	the scratchpad please
 ws.layout	arrange the windows another way
 ws.layout	change how windows are laid out
 ws.layout	different tiling

@@ -8,6 +8,8 @@ const COVERS: &[&str] = &["window", "screen"];
 const WORKSPACE: &[&str] = &["workspace"];
 const SCREEN: &[&str] = &["monitor", "screen"];
 /// Omarchy has ten workspaces on each screen.
+const APP: &[(&str, Slot)] = &[("app", Slot::App)];
+const APP_NUMBER: &[(&str, Slot)] = &[("app", Slot::App), ("n", Slot::Number { min: 1, max: 10 })];
 const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
 /// A change to one window that undo reverses.
@@ -46,6 +48,32 @@ const fn go(id: &'static str, way: Way, title: &'static str, done: &'static str)
     }
 }
 
+/// A change to the window of an app that is named.
+const fn of_app(id: &'static str, way: Way, title: &'static str, done: &'static str) -> Card {
+    Card {
+        things: &["window", "app"],
+        slots: APP,
+        ..window(id, way, title, done)
+    }
+}
+
+/// A way to another window.
+const fn to_window(id: &'static str, way: Way, title: &'static str, done: &'static str) -> Card {
+    Card {
+        leaves: Leaves::Goes,
+        ..window(id, way, title, done)
+    }
+}
+
+/// A question about the windows.
+const fn asks(id: &'static str, title: &'static str) -> Card {
+    Card {
+        how: How::Tell(Owner::Window),
+        effect: Effect::Free,
+        ..window(id, Way::Show, title, "")
+    }
+}
+
 pub const CARDS: &[Card] = &[
     end("window.close", "Close this window", "Closed the window."),
     end("window.kill", "End this program by force", "Ended the program."),
@@ -70,6 +98,15 @@ pub const CARDS: &[Card] = &[
     window("window.center", Way::Set, "Center this window", "Centered the window."),
     window("window.bigger", Way::Up, "Make this window bigger", "The window is bigger."),
     window("window.smaller", Way::Down, "Make this window smaller", "The window is smaller."),
+    window("window.wider", Way::Up, "Make this window wider", "The window is wider."),
+    window("window.narrower", Way::Down, "Make this window narrower", "The window is narrower."),
+    window("window.taller", Way::Up, "Make this window taller", "The window is taller."),
+    window("window.shorter", Way::Down, "Make this window shorter", "The window is shorter."),
+    window("window.even", Way::Set, "Give both windows here the same size", "The windows have the same size."),
+    window("window.split", Way::Next, "Turn the split of this window the other way", "The split goes the other way."),
+    window("window.beside", Way::Set, "Put the windows here side by side", "The windows are side by side."),
+    window("window.stacked", Way::Set, "Put the windows here one above the other", "The windows are one above the other."),
+    window("window.swap", Way::Next, "Swap this window with the other one here", "The windows changed places."),
     window("window.left", Way::Left, "Swap this window with the one on the left", "The window moved to the left."),
     window("window.right", Way::Right, "Swap this window with the one on the right", "The window moved to the right."),
     window("window.up", Way::Up, "Swap this window with the one above", "The window moved up."),
@@ -83,6 +120,43 @@ pub const CARDS: &[Card] = &[
         things: &["window", "monitor", "screen"],
         ..window("window.to_screen", Way::Next, "Move this window to the other screen", "The window is on the other screen.")
     },
+    window("window.to_next", Way::Next, "Move this window to the next workspace", "The window is on the next workspace."),
+    window("window.to_prev", Way::Back, "Move this window to the previous workspace", "The window is on the previous workspace."),
+    window("window.to_empty", Way::Set, "Move this window to an empty workspace", "The window has a workspace to itself."),
+    window("window.to_scratch", Way::Off, "Move this window to the scratchpad", "The window is on the scratchpad."),
+    Card {
+        slots: APP_NUMBER,
+        ..of_app("app.to_ws", Way::Set, "Move {app} to workspace {n}", "{app} is on workspace {n}.")
+    },
+    of_app("app.to_screen", Way::Next, "Move {app} to the other screen", "{app} is on the other screen."),
+    of_app("app.here", Way::Show, "Bring {app} to this workspace", "{app} is on this workspace."),
+    of_app("app.min", Way::Off, "Minimize {app}", "Minimized {app}."),
+    of_app("app.full", Way::On, "Make {app} full screen", "{app} is full screen."),
+    of_app("app.max", Way::On, "Make {app} fill the screen", "{app} fills the screen."),
+    of_app("app.float", Way::On, "Let {app} float", "{app} floats."),
+    of_app("app.pin", Way::On, "Keep {app} on top", "{app} stays on top."),
+    of_app("app.unpin", Way::Off, "Stop keeping {app} on top", "{app} no longer stays on top."),
+    of_app("app.center", Way::Set, "Center {app}", "Centered {app}."),
+    of_app("app.bigger", Way::Up, "Make the window of {app} bigger", "{app} is bigger."),
+    of_app("app.smaller", Way::Down, "Make the window of {app} smaller", "{app} is smaller."),
+    of_app("app.left", Way::Left, "Swap {app} with the window on the left", "{app} moved to the left."),
+    of_app("app.right", Way::Right, "Swap {app} with the window on the right", "{app} moved to the right."),
+    to_window("window.last", Way::Back, "Go to the window from before", "This is the window from before."),
+    to_window("window.next", Way::Next, "Go to the next window", "This is the next window."),
+    to_window("window.at_left", Way::Left, "Go to the window on the left", "This is the window on the left."),
+    to_window("window.at_right", Way::Right, "Go to the window on the right", "This is the window on the right."),
+    to_window("window.at_top", Way::Up, "Go to the window above", "This is the window above."),
+    to_window("window.at_bottom", Way::Down, "Go to the window below", "This is the window below."),
+    asks("window.list", "Say which windows are open"),
+    Card {
+        things: WORKSPACE,
+        ..asks("ws.which", "Say which workspace this is")
+    },
+    Card {
+        things: WORKSPACE,
+        slots: NUMBER,
+        ..asks("ws.what", "Say what is on workspace {n}")
+    },
     window("window.glass", Way::On, "Make this window see-through", "The window is see-through."),
     window("window.solid", Way::Off, "Make this window solid", "The window is solid."),
     Card {
@@ -93,6 +167,7 @@ pub const CARDS: &[Card] = &[
     go("ws.prev", Way::Back, "Go to the previous workspace", "This is the previous workspace."),
     go("ws.last", Way::Back, "Go back to the last workspace", "This is the workspace from before."),
     go("ws.empty", Way::Set, "Go to an empty workspace", "This workspace is empty."),
+    window("ws.scratch", Way::Next, "Show or hide the scratchpad", "Switched the scratchpad."),
     Card {
         how: How::Cmd("hyprland workspace layout toggle"),
         things: WORKSPACE,
