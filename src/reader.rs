@@ -1,39 +1,371 @@
 //! Reads a request with the cards, without the model.
 
+use crate::action::Action;
 use crate::apps::Shelf;
-use crate::cards::{self, Evidence, Here, Read, Slot};
+use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
-use crate::phrase::{self, Fit, Fits, Kind, Phrase};
+use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
+use crate::plan::MOST;
+use crate::request;
 use crate::system::{Paths, System};
 use serde_json::{json, Value};
 
+/// What people say before a request and after it, and mean nothing by. In the
+/// form `phrase::plain` gives. "Again", "always", "never", "every", "all",
+/// "other" and "not" change a request, so they are not here.
+const BEFORE: &[&str] = &[
+    "please",
+    "can you",
+    "could you",
+    "would you",
+    "i want to",
+    "id like to",
+    "i need to",
+    "lets",
+    "hey",
+    "ok",
+    "just",
+    "now",
+];
+const BEHIND: &[&str] = &["please", "thanks", "thank you", "for me", "now", "right now"];
+/// The ones of them that are courtesy behind a search too. "Apocalypse now" is
+/// a film.
+const BEHIND_TEXT: &[&str] = &["please", "thanks", "thank you"];
+
 /// What the cards make of a request. Anything but a whole fit is `No`.
+///
+/// The request is read as it was typed first, then with one slip put right,
+/// and then as a list of several.
 pub fn read(request: &str, here: &Here) -> Read {
-    let words: Vec<&str> = request.split_whitespace().map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
-    let mut out = None;
-    for phrase in phrase::all() {
-        let fit = match phrase::fits(phrase, &words, here) {
-            Fits::No => continue,
-            Fits::Out(why) => {
-                out.get_or_insert(why);
-                continue;
-            }
-            Fits::Yes(fit) => fit,
-        };
-        if is_a_plain_word(phrase, &fit, here) {
-            continue;
-        }
-        let evidence = if phrase.kind == Kind::Say && !fit.repaired { Evidence::Whole } else { Evidence::Likely };
-        return match cards::act(phrase.card, fit.values, evidence, here) {
-            Ok(reading) => Read::One(reading),
-            // Such as that the text is as big as it gets.
-            Err(why) => Read::Out(why),
-        };
+    read_with(phrase::all(), request, here)
+}
+
+fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    let request = request.split_whitespace().collect::<Vec<_>>().join(" ");
+    let called: Vec<&str> = request.split(' ').skip(request::greeting(&request)).collect();
+    let request = called.join(" ");
+    match one(phrases, &request, here) {
+        Read::No => several(phrases, &request::parts(&request), here),
+        read => read,
     }
-    out.map_or(Read::No, Read::Out)
+}
+
+/// What the cards make of a request for one thing.
+fn one(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    held(phrases, request, here, Kind::May)
+}
+
+/// The same with only the `say` phrases, or with both kinds for `May`.
+fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
+    let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
+    // "Dark mode?" may ask how it is. "Can you go dark?" does not.
+    let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');
+    let asks = asks && !words.windows(2).any(|pair| pair[1].eq_ignore_ascii_case("you"));
+    let ways = bare(&words);
+    let said: Vec<Said> = ways.iter().map(|way| Said::new(way.words, here)).collect();
+    let mut out = None;
+    for mend in [false, true] {
+        // Of two ways to take the courtesy, a clear order counts more.
+        let mut likely: Option<Vec<Found>> = None;
+        for (way, said) in ways.iter().zip(&said) {
+            let mut found: Vec<Found> = Vec::new();
+            let takes = |phrase: &&Phrase| (kind == Kind::May || phrase.kind == Kind::Say) && !(way.cuts && phrase.takes_text());
+            for phrase in phrases.iter().filter(takes) {
+                for fits in phrase::every(phrase, said, mend) {
+                    match fits {
+                        Fits::No => {}
+                        Fits::Out(why) => {
+                            out.get_or_insert(why);
+                        }
+                        Fits::Yes(fit) if is_a_plain_word(phrase, &fit, here) => {}
+                        Fits::Yes(fit) => add(&mut found, Found::new(phrase, fit, way.words.len(), asks)),
+                    }
+                }
+            }
+            if found.iter().any(|one| one.evidence == Evidence::Whole) {
+                return settle(found, here);
+            }
+            if !found.is_empty() {
+                likely.get_or_insert(found);
+            }
+        }
+        if let Some(found) = likely {
+            return settle(found, here);
+        }
+        if let Some(why) = out {
+            return Read::Out(why);
+        }
+    }
+    Read::No
+}
+
+/// A request with some of its courtesy taken off.
+struct Bare<'a, 'b> {
+    words: &'b [&'a str],
+    /// Words are gone that could be the end of a text to search for.
+    cuts: bool,
+}
+
+/// The words without the courtesy around them, then with less of it taken
+/// off, for a request such as "search for thank you".
+fn bare<'a, 'b>(words: &'b [&'a str]) -> Vec<Bare<'a, 'b>> {
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // How many words are courtesy at one end. Something has to be left.
+    let count = |list: &[&str], is: &dyn Fn(&[&str]) -> bool, all: usize| {
+        let said = list.iter().map(|said| said.split(' ').collect::<Vec<_>>());
+        said.filter(|said| said.len() < all && is(said)).map(|said| said.len()).max().unwrap_or(0)
+    };
+    let cut = |behind: &[&str]| {
+        let (mut start, mut end) = (0, words.len());
+        loop {
+            let left = &plain[start..end];
+            let front = count(BEFORE, &|said| left.starts_with(said), left.len());
+            let back = count(behind, &|said| left.ends_with(said), left.len());
+            if front > 0 {
+                start += front;
+            } else if back > 0 {
+                end -= back;
+            } else {
+                return (start, end);
+            }
+        }
+    };
+    let (start, end) = cut(BEHIND);
+    let (_, text_end) = cut(BEHIND_TEXT);
+    let mut ways = vec![Bare {
+        words: &words[start..end],
+        cuts: end < text_end,
+    }];
+    for way in [&words[start..text_end], &words[start..], words] {
+        if ways.last().is_some_and(|last| last.words.len() < way.len()) {
+            ways.push(Bare { words: way, cuts: false });
+        }
+    }
+    ways
+}
+
+/// A card that fits.
+struct Found {
+    card: &'static cards::Card,
+    fit: Fit,
+    evidence: Evidence,
+    /// See `rank`.
+    rank: (usize, usize),
+}
+
+impl Found {
+    fn new(phrase: &Phrase, fit: Fit, words: usize, asks: bool) -> Found {
+        let card = phrase.card;
+        let asks = asks && !matches!(card.how, How::Tell(_));
+        let whole = phrase.kind == Kind::Say && !fit.repaired && !asks;
+        Found {
+            card,
+            evidence: if whole { Evidence::Whole } else { Evidence::Likely },
+            rank: rank(card, words - fit.literal),
+            fit,
+        }
+    }
+}
+
+/// Of two cards that fit, the one with the lower rank is meant. First comes how
+/// many words are in slots, then how loose the loosest slot is.
+pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
+    let loose = |slot: &Slot| match slot {
+        Slot::Folder => 0,
+        Slot::App => 1,
+        Slot::Site => 2,
+        Slot::Text => 4,
+        // The ones no other slot is taken for stand beside the themes.
+        Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
+    };
+    (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
+}
+
+/// Two phrases of one card that fill it alike are one find. The better one counts.
+fn add(all: &mut Vec<Found>, new: Found) {
+    let same = |old: &Found| old.card.id == new.card.id && old.fit.values == new.fit.values;
+    match all.iter_mut().find(|old| same(old)) {
+        Some(old) => {
+            old.evidence = old.evidence.max(new.evidence);
+            old.rank = old.rank.min(new.rank);
+        }
+        None => all.push(new),
+    }
+}
+
+/// The card that is meant, or the ones to ask about.
+fn settle(mut found: Vec<Found>, here: &Here) -> Read {
+    let best = found.iter().map(|one| one.rank).min();
+    found.retain(|one| Some(one.rank) == best);
+    let mut readings = Vec::new();
+    let mut why_not = None;
+    for Found { card, fit, evidence, .. } in found {
+        match cards::act(card, fit.values, evidence, here) {
+            Ok(reading) => readings.push(reading),
+            // Such as that the text is as big as it gets.
+            Err(why) => why_not = why_not.or(Some(why)),
+        }
+    }
+    match (readings.len(), why_not) {
+        (1, None) => Read::One(readings.remove(0)),
+        // The other one that fits cannot run here.
+        (1, Some(_)) => {
+            let mut only = readings.remove(0);
+            only.evidence = Evidence::Likely;
+            Read::One(only)
+        }
+        (0, Some(why)) => Read::Out(why),
+        (0, None) => Read::No,
+        _ => Read::Which(readings),
+    }
+}
+
+/// A list is one plan when every part of it fits a card.
+fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
+    if parts.len() < 2 || parts.len() > MOST {
+        return Read::No;
+    }
+    let mut readings: Vec<(Reading, Kind)> = Vec::new();
+    // The part before, with its verb.
+    let mut before: Vec<String> = Vec::new();
+    for part in parts {
+        let Some((reading, said)) = part_of(phrases, part, &before, here) else {
+            return Read::No;
+        };
+        let kind = match reading.evidence {
+            Evidence::Whole => Kind::Say,
+            // A slip makes a `say` phrase no less of an order.
+            _ if held(phrases, &said.join(" "), here, Kind::Say) != Read::No => Kind::Say,
+            _ => Kind::May,
+        };
+        readings.push((reading, kind));
+        before = said;
+    }
+    joined(readings).map_or(Read::No, Read::One)
+}
+
+/// What one part of a list asks for, and its words in full.
+///
+/// "Bluetooth" alone may open its panel. In "turn off wifi and bluetooth" it
+/// is to be turned off. So a part that is no order on its own is read with the
+/// first words of the part before it.
+fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Option<(Reading, Vec<String>)> {
+    let words: Vec<String> = part.split(' ').map(String::from).collect();
+    let alone = match one(phrases, part, here) {
+        Read::One(reading) => Some(reading),
+        _ => None,
+    };
+    if !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole) {
+        for end in (1..before.len()).rev() {
+            let full = [&before[..end], &words].concat();
+            match one(phrases, &full.join(" "), here) {
+                Read::One(reading) if reading.evidence == Evidence::Whole => return Some((reading, full)),
+                _ => {}
+            }
+        }
+    }
+    alone.map(|reading| (reading, words))
+}
+
+/// One reading for all parts, or `None` if they do not go together.
+fn joined(all: Vec<(Reading, Kind)>) -> Option<Reading> {
+    let mut kept: Vec<(Reading, Kind)> = Vec::new();
+    for (reading, kind) in all {
+        if kept
+            .iter()
+            .any(|(before, other)| quarrel(before, &reading) || (*other, kind) != (Kind::Say, Kind::Say) && is_about_one(before, &reading))
+        {
+            return None;
+        }
+        // "Louder, louder" is two steps. To mute twice is to mute, and "it's too
+        // loud, volume down" is one step with its reason.
+        let same = |(before, other): &(Reading, Kind)| (before.card == reading.card && before.actions == reading.actions).then_some(*other);
+        let again = kept.iter().find_map(same);
+        if again.is_none() || again == Some(kind) && reading.card.is_some_and(is_a_step) {
+            kept.push((reading, kind));
+        }
+    }
+    let readings: Vec<Reading> = kept.into_iter().map(|(reading, _)| reading).collect();
+    // The box can close only once, after all else is done.
+    let (last, others) = readings.split_last()?;
+    let stays = |reading: &Reading| reading.card.is_some_and(|card| card.leaves == Leaves::Stays);
+    // An answer and a change do not fit in one event.
+    if !others.iter().all(stays) || readings.iter().any(|reading| reading.actions.is_empty()) {
+        return None;
+    }
+    if others.is_empty() {
+        return Some(Reading {
+            evidence: Evidence::Likely,
+            ..last.clone()
+        });
+    }
+    let lines = |of: fn(&Reading) -> &str, between: &str| readings.iter().map(of).collect::<Vec<_>>().join(between);
+    Some(Reading {
+        card: None,
+        values: Vec::new(),
+        title: lines(|reading| &reading.title, "\n"),
+        done: lines(|reading| &reading.done, " "),
+        evidence: Evidence::Likely,
+        actions: readings.into_iter().flat_map(|reading| reading.actions).collect(),
+    })
+}
+
+/// True if doing a card twice goes twice as far.
+fn is_a_step(card: &cards::Card) -> bool {
+    // A look was worked out from how the desktop is now.
+    let goes_on = !matches!(card.how, How::Look(_));
+    goes_on && matches!(card.way, Way::Up | Way::Down | Way::Left | Way::Right | Way::Next | Way::Back)
+}
+
+/// True if two parts of a list want the same thing in two ways, such as
+/// "volume 30 and 50". Which one is meant is not for a card to say.
+fn quarrel(one: &Reading, other: &Reading) -> bool {
+    let (Some(card), Some(new)) = (one.card, other.card) else { return false };
+    if card.id == new.id {
+        return one.values != other.values;
+    }
+    let opposite = matches!(
+        (card.way, new.way),
+        (Way::On, Way::Off)
+            | (Way::Off, Way::On)
+            | (Way::Up, Way::Down)
+            | (Way::Down, Way::Up)
+            | (Way::Left, Way::Right)
+            | (Way::Right, Way::Left)
+            | (Way::Open, Way::Close)
+            | (Way::Close, Way::Open)
+            | (Way::Next, Way::Back)
+            | (Way::Back, Way::Next)
+    );
+    // A window has many switches, so "unpin it" and "float it" go together.
+    opposite && card.things == new.things && !card.things.contains(&"window")
+        || one
+            .actions
+            .iter()
+            .any(|action| other.actions.iter().any(|new| place(action).is_some_and(|at| place(new) == Some(at))))
+}
+
+/// True for two cards about the same thing. When one of them is only a `may`
+/// phrase, it can be what is wrong and not an order: "no sound, volume up".
+fn is_about_one(one: &Reading, other: &Reading) -> bool {
+    let (Some(card), Some(new)) = (one.card, other.card) else { return false };
+    let thing = card.things.first();
+    card.id != new.id && thing == new.things.first() && thing != Some(&"window")
+}
+
+/// What a command or a setting changes, without what it is changed to.
+fn place(action: &Action) -> Option<&[String]> {
+    match action {
+        // This one ends in what is restarted.
+        Action::Cmd { argv } if argv[0] == "restart" => None,
+        Action::Cmd { argv } => argv.split_last().map(|(_, before)| before),
+        Action::Set { key, .. } => Some(std::slice::from_ref(key)),
+        _ => None,
+    }
 }
 
 /// True if the request is only the name of an app, and that is a plain word.
@@ -93,8 +425,491 @@ fn told(text: &str, read: &Read) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::Action;
     use crate::cards::tests::Kit;
+
+    use crate::apps::App;
+    use crate::cards::{Card, Effect, Enter, Owner};
+    use crate::switch::Switch;
+    use std::sync::OnceLock;
+
+    const N: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
+    const SECONDS: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 600 })];
+    const VOLUME: &[(&str, Slot)] = &[("n", Slot::Percent { min: 0, max: 100 })];
+    const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
+
+    const fn card(id: &'static str, title: &'static str, how: How, way: Way, things: &'static [&'static str], slots: &'static [(&'static str, Slot)]) -> Card {
+        Card {
+            id,
+            title,
+            done: title,
+            how,
+            effect: Effect::Back,
+            at_most: Enter::Now,
+            leaves: Leaves::Stays,
+            way,
+            things,
+            slots,
+        }
+    }
+
+    const fn leaving(card: Card, leaves: Leaves) -> Card {
+        Card { leaves, ..card }
+    }
+
+    /// Cards like the real ones, which other modules fill. Half of them have a slot.
+    pub static CARDS: &[Card] = &[
+        card("sound.mute", "Mute the sound", How::Switch(Switch::Speakers, true), Way::Off, &["sound"], &[]),
+        card("sound.up", "Turn the volume up", How::Cmd("audio output volume raise"), Way::Up, &["sound"], &[]),
+        card("sound.unmute", "Unmute the sound", How::Switch(Switch::Speakers, false), Way::On, &["sound"], &[]),
+        card("sound.set", "Set the volume to {n}%", How::Set("audio.volume", "{}%"), Way::Set, &["sound"], VOLUME),
+        card("mic.mute", "Mute the microphone", How::Switch(Switch::Microphone, true), Way::Off, &["microphone"], &[]),
+        card(
+            "theme.set",
+            "Use the theme {theme}",
+            How::Cmd("theme set {}"),
+            Way::Set,
+            &["theme"],
+            &[("theme", Slot::Theme)],
+        ),
+        card("font.set", "Use the font {font}", How::Cmd("font set {}"), Way::Set, &["font"], &[("font", Slot::Font)]),
+        card("bar.hide", "Hide the bar", How::Switch(Switch::Bar, false), Way::Off, &["bar"], &[]),
+        card("bar.place", "Move the bar to the {side}", How::Cmd("bar position {}"), Way::Set, &["bar"], SIDE),
+        card("dock.place", "Move the dock to the {side}", How::Cmd("dock position {}"), Way::Set, &["dock"], SIDE),
+        card("night.on", "Turn the night light on", How::Switch(Switch::NightLight, true), Way::On, &["nightlight"], &[]),
+        card(
+            "night.off",
+            "Turn the night light off",
+            How::Switch(Switch::NightLight, false),
+            Way::Off,
+            &["nightlight"],
+            &[],
+        ),
+        card("bt.on", "Turn Bluetooth on", How::Cmd("bluetooth power on"), Way::On, &["bluetooth"], &[]),
+        card("bt.off", "Turn Bluetooth off", How::Cmd("bluetooth power off"), Way::Off, &["bluetooth"], &[]),
+        leaving(
+            card(
+                "panel.bluetooth",
+                "Open the Bluetooth panel",
+                How::Cmd("shell shell toggle omarchy.bluetooth"),
+                Way::Open,
+                &["bluetooth"],
+                &[],
+            ),
+            Leaves::First,
+        ),
+        leaving(card("lock", "Lock the screen", How::Cmd("system lock"), Way::On, &["lock", "screen"], &[]), Leaves::First),
+        card("wifi.off", "Turn Wi-Fi off", How::Do(Owner::Test), Way::Off, &["wifi"], &[]),
+        card("window.full", "Make this window full screen", How::Do(Owner::Test), Way::On, &["window", "screen"], &[]),
+        card("music.ahead", "Skip ahead {n} seconds", How::Do(Owner::Test), Way::Next, &["music"], SECONDS),
+        card("music.what", "What is playing", How::Tell(Owner::Test), Way::Show, &["music", "song"], &[]),
+        leaving(card("ws.go", "Go to workspace {n}", How::Do(Owner::Test), Way::Set, &["workspace"], N), Leaves::Goes),
+        leaving(
+            card("open.app", "Open {app}", How::Do(Owner::Test), Way::Open, &["app"], &[("app", Slot::App)]),
+            Leaves::Goes,
+        ),
+        leaving(
+            card(
+                "open.search",
+                "Search the web for {text}",
+                How::Do(Owner::Test),
+                Way::Open,
+                &["search"],
+                &[("text", Slot::Text)],
+            ),
+            Leaves::Goes,
+        ),
+    ];
+
+    const PHRASES: &str = "\
+sound.mute	say	mute <my> [sound|audio|speakers]
+sound.mute	say	mute
+sound.mute	say	turn <my> sound off
+sound.mute	may	no sound
+sound.up	say	volume up
+sound.up	may	louder
+sound.up	say	turn up <my> volume
+sound.mute	say	<off> <my> sound
+sound.unmute	say	unmute <my> [sound|audio|speakers]
+sound.unmute	say	unmute
+sound.unmute	say	turn <my> sound on
+sound.set	say	(set|turn) <my> volume (to) {n}
+sound.set	say	volume at {n}
+mic.mute	say	mute <my> [mic|microphone]
+mic.mute	say	<off> <my> [mic|microphone]
+theme.set	say	use (the) {theme} (theme)
+theme.set	say	(the) {theme} theme
+theme.set	may	{theme}
+font.set	say	use (the) {font} (font)
+font.set	say	(the) {font} font
+bar.hide	say	hide <my> bar
+bar.hide	say	<off> <my> bar
+bar.place	say	[move|put] <my> bar (to|on|at) (the) {side}
+bar.place	say	bar (on|at) (the) {side}
+dock.place	say	[move|put] <my> dock (to|on|at) (the) {side}
+dock.place	say	dock (on|at) (the) {side}
+night.on	say	<on> <my> night-light
+night.on	say	night-light on
+night.off	say	<off> <my> night-light
+night.off	say	night-light off
+bt.on	say	<on> <my> bluetooth
+bt.on	say	bluetooth on
+bt.off	say	<off> <my> bluetooth
+bt.off	say	bluetooth off
+panel.bluetooth	say	<open> bluetooth [settings|panel]
+panel.bluetooth	say	bluetooth settings
+panel.bluetooth	may	bluetooth
+lock	say	lock <my> [screen|computer]
+lock	say	lock
+lock	say	lock up <computer>
+lock	say	lights-out now
+lock	may	lights-out
+wifi.off	say	<off> <my> wifi
+wifi.off	say	wifi off
+window.full	say	make <window> (go) full-screen
+window.full	say	full-screen <window>
+window.full	may	full-screen
+music.ahead	say	skip (ahead) {n} [seconds|sec]
+music.ahead	say	go {n} seconds ahead
+music.what	say	what song is this
+music.what	say	what's playing
+ws.go	say	(go|switch|take me) to [workspace|desktop] {n}
+ws.go	say	workspace {n}
+open.app	say	<open> (the) {app}
+open.app	say	start up {app}
+open.app	may	{app}
+open.search	say	search (the web) for {text}
+open.search	say	google {text}
+open.search	may	look for {text}
+";
+
+    /// The cards above with their phrases.
+    fn phrases() -> &'static [Phrase] {
+        static ALL: OnceLock<Vec<Phrase>> = OnceLock::new();
+        let find = |id: &str| CARDS.iter().find(|card| card.id == id);
+        ALL.get_or_init(|| phrase::read(PHRASES, &find).into_iter().map(Result::unwrap).collect())
+    }
+
+    fn app(id: &str, name: &str) -> App {
+        App {
+            id: id.into(),
+            name: name.into(),
+            exec: name.to_lowercase(),
+            class: None,
+            web: None,
+            own: false,
+        }
+    }
+
+    /// Two programs here have one name, and one has the name of a theme.
+    fn desktop() -> Kit {
+        let mut kit = Kit::new();
+        kit.apps = Shelf::of(vec![
+            app("firefox.desktop", "Firefox"),
+            app("files.desktop", "Files"),
+            app("org.files.desktop", "Files"),
+            app("nord.desktop", "Nord"),
+            app("cat.desktop", "Cat Videos"),
+        ]);
+        kit
+    }
+
+    fn made(request: &str) -> Read {
+        thread_local!(static DESKTOP: Kit = desktop());
+        DESKTOP.with(|kit| read_with(phrases(), request, &kit.here()))
+    }
+
+    /// The card, its values and how sure it is: `ws.go=4 Whole`.
+    fn short(request: &str) -> String {
+        let one = |reading: &Reading| {
+            let values: Vec<&str> = reading.values.iter().map(|value| value.id.as_str()).collect();
+            let id = reading.card.map_or("list", |card| card.id);
+            if values.is_empty() {
+                id.to_string()
+            } else {
+                format!("{id}={}", values.join(","))
+            }
+        };
+        match made(request) {
+            Read::No => "no".into(),
+            Read::Out(why) => why,
+            Read::Which(readings) => readings.iter().map(one).collect::<Vec<_>>().join(" or "),
+            Read::One(reading) => format!("{} {:?}", one(&reading), reading.evidence),
+        }
+    }
+
+    fn all_are(wanted: &[(&str, &str)]) {
+        for (request, wanted) in wanted {
+            assert_eq!(short(request), *wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn one_word_too_many_is_not_whole() {
+        for phrase in phrases() {
+            for said in phrase::spelled(phrase, 20) {
+                for more in ["twice", "again", "every", "never", "other", "not"] {
+                    for request in [format!("{said} {more}"), format!("{more} {said}")] {
+                        assert_eq!(short(&request), "no", "{request}");
+                    }
+                }
+            }
+        }
+        all_are(&[
+            ("don't mute the sound", "no"),
+            ("mute the sound when the song ends", "no"),
+            ("turn off the wifi at 7", "no"),
+            ("go to workspace 4 and wait", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_repaired_word_is_likely() {
+        all_are(&[
+            ("make this window full screen", "window.full Whole"),
+            ("make this windw full screen", "window.full Likely"),
+            ("make this windoow full screen", "window.full Likely"),
+            ("mute the soumd", "sound.mute Likely"),
+            ("serch for cats", "open.search=cats Likely"),
+            ("go to workspce 4", "ws.go=4 Likely"),
+            // One word and no more.
+            ("mkae this windw full screen", "no"),
+            ("turn of the bluetoth", "no"),
+            // Too short to say what was meant.
+            ("lokc", "no"),
+            ("mutw the sound", "no"),
+            // A word people use, and the name of an app, are what they are.
+            ("make this widow full screen", "no"),
+        ]);
+    }
+
+    #[test]
+    fn never_repairs_on_to_off() {
+        for (request, never) in [
+            ("turn bluetooth of", "bt.off"),
+            ("bluetooth onn", "bt.on"),
+            ("bluetooth offf", "bt.off"),
+            ("wifi oof", "wifi.off"),
+            ("night light o", "night.on"),
+        ] {
+            assert!(!short(request).contains(never), "{request}");
+        }
+        // Not when the word is long enough for a slip either.
+        let side = phrase::read("bar.hide\tsay\tshove <my> bar right", &|_| CARDS.iter().find(|card| card.id == "bar.hide"));
+        let side: Vec<Phrase> = side.into_iter().map(Result::unwrap).collect();
+        let kit = desktop();
+        assert!(matches!(read_with(&side, "shove the bar right", &kit.here()), Read::One(_)));
+        assert!(matches!(read_with(&side, "shovee the bar right", &kit.here()), Read::One(_)));
+        assert_eq!(read_with(&side, "shove the bar rightt", &kit.here()), Read::No);
+    }
+
+    #[test]
+    fn a_number_out_of_range_says_the_range() {
+        all_are(&[
+            ("workspace 14", "Workspaces go from 1 to 10."),
+            ("please go to workspace 0", "Workspaces go from 1 to 10."),
+            ("volume at 130%", "The volume goes from 0% to 100%."),
+            ("skip ahead 900 seconds", "Give a number from 1 to 600."),
+            ("go to workspace ten", "ws.go=10 Whole"),
+            ("set the volume to 130 tomorrow", "no"),
+        ]);
+    }
+
+    #[test]
+    fn two_that_fit_are_asked_about() {
+        all_are(&[
+            // Two apps with one name.
+            ("open files", "open.app=files.desktop or open.app=org.files.desktop"),
+            // Fewer words in slots.
+            ("search for firefox", "open.search=firefox Whole"),
+            // An app before a theme, and both before free text.
+            ("nord", "open.app=nord.desktop Likely"),
+            ("the nord theme", "theme.set=Nord Whole"),
+        ]);
+        let Read::Which(readings) = made("open files") else { panic!() };
+        assert_eq!(
+            (readings[0].title.as_str(), readings[1].title.as_str()),
+            ("Open Files, files.desktop", "Open Files, org.files.desktop")
+        );
+
+        let twice = "sound.mute\tsay\tquiet down\nbar.hide\tmay\tquiet down\nlock\tsay\tquiet down\nlock\tmay\tquiet (down)";
+        let find = |id: &str| CARDS.iter().find(|card| card.id == id);
+        let twice: Vec<Phrase> = phrase::read(twice, &find).into_iter().map(Result::unwrap).collect();
+        let Read::Which(readings) = read_with(&twice, "quiet down", &desktop().here()) else {
+            panic!()
+        };
+        let ids: Vec<&str> = readings.iter().filter_map(|reading| Some(reading.card?.id)).collect();
+        assert_eq!(ids, ["sound.mute", "bar.hide", "lock"], "each card once");
+    }
+
+    #[test]
+    fn the_narrower_slot_wins() {
+        let ranks = ["folder", "app", "site", "theme", "text"].map(|name| {
+            let slots: &'static [(&str, Slot)] = match name {
+                "folder" => &[("x", Slot::Folder)],
+                "app" => &[("x", Slot::App)],
+                "site" => &[("x", Slot::Site)],
+                "theme" => &[("x", Slot::Theme)],
+                _ => &[("x", Slot::Text)],
+            };
+            rank(&Card { slots, ..CARDS[0] }, 1)
+        });
+        assert!(ranks.is_sorted_by(|a, b| a < b), "{ranks:?}");
+        assert!(rank(&CARDS[0], 0) < ranks[0]);
+    }
+
+    #[test]
+    fn a_list_of_two_cards_is_one_plan() {
+        let Read::One(list) = made("mute the sound and turn on night light") else { panic!() };
+        assert_eq!((list.card, list.evidence), (None, Evidence::Likely));
+        assert_eq!(list.title, "Mute the sound\nTurn the night light on");
+        let argv = |action: &Action| match action {
+            Action::Cmd { argv } => argv.join(" "),
+            other => format!("{other:?}"),
+        };
+        assert_eq!(list.actions.iter().map(argv).collect::<Vec<_>>(), ["audio output muted on", "toggle nightlight on"]);
+
+        for (request, titles) in [
+            ("hide the bar, mute, lock", "Hide the bar\nMute the sound\nLock the screen"),
+            ("please mute the sound and then lock the screen, thanks", "Mute the sound\nLock the screen"),
+            // The second has no verb of its own.
+            ("turn off night light and bluetooth", "Turn the night light off\nTurn Bluetooth off"),
+            ("turn off night light, wifi and bluetooth", "Turn the night light off\nTurn Wi-Fi off\nTurn Bluetooth off"),
+            ("mute the mic and the sound", "Mute the microphone\nMute the sound"),
+            ("mute the sound and bluetooth", "Mute the sound\nOpen the Bluetooth panel"),
+            // One that could mean something else, beside another thing.
+            ("no sound and turn on night light", "Mute the sound\nTurn the night light on"),
+            ("louder and hide the bar", "Turn the volume up\nHide the bar"),
+            ("louder, louder", "Turn the volume up\nTurn the volume up"),
+            ("louder please, turn up the volume", "Turn the volume up"),
+            // Twice as far, and no further.
+            ("volume up, volume up", "Turn the volume up\nTurn the volume up"),
+            ("volume up, up, up", "Turn the volume up\nTurn the volume up\nTurn the volume up"),
+            ("mute the sound, mute the sound and hide the bar", "Mute the sound\nHide the bar"),
+            ("mute the sound and mute", "Mute the sound"),
+        ] {
+            let Read::One(list) = made(request) else { panic!("{request}: {}", short(request)) };
+            assert_eq!(list.title, titles, "{request}");
+            assert_eq!(list.actions.len(), titles.lines().count(), "{request}");
+        }
+    }
+
+    #[test]
+    fn a_list_with_one_unknown_part_goes_to_the_model() {
+        all_are(&[
+            ("mute the sound and order a pizza", "no"),
+            ("turn off the wifi and the lights", "no"),
+            ("open files and mute the sound", "no"),
+            ("go to workspace 14 and mute the sound", "no"),
+            // The box is gone after the first of these.
+            ("lock the screen and mute the sound", "no"),
+            ("open firefox and make this window full screen", "no"),
+            // The first is a complaint.
+            ("no sound, volume up", "no"),
+            ("no sound", "sound.mute Likely"),
+            ("no sonud, volume up", "no"),
+            // Both of these cannot be.
+            ("volume at 30 and volume at 50", "no"),
+            ("volume at 30 and 50", "no"),
+            ("move the bar to the top and left", "no"),
+            ("mute the sound and unmute the sound", "no"),
+            ("turn on bluetooth and turn off bluetooth", "no"),
+            // An answer is no change.
+            ("mute the sound and what song is this", "no"),
+            // A whole request is not taken apart.
+            ("search for cats and dogs", "open.search=cats and dogs Whole"),
+        ]);
+    }
+
+    #[test]
+    fn courtesy_changes_nothing() {
+        for (request, wanted) in [
+            ("mute the sound", "sound.mute Whole"),
+            ("full screen", "window.full Likely"),
+            ("workspace 4", "ws.go=4 Whole"),
+        ] {
+            for polite in [
+                "{}",
+                "please {}",
+                "{} please",
+                "Can you {}?",
+                "could you please {} for me?",
+                "hey makase, {}",
+                "Hey, {}!",
+                "ok now {} right now, thank you",
+                "I'd like to {}",
+                "I\u{2019}d like to {}",
+                "let's just {}",
+                "I need to {} now please.",
+            ] {
+                let request = polite.replace("{}", request);
+                assert_eq!(short(&request), wanted, "{request}");
+            }
+        }
+        all_are(&[
+            // Words of the user's own stay when nothing else is left.
+            ("search for thank you", "open.search=thank you Whole"),
+            ("search for cats please", "open.search=cats Whole"),
+            // These could be part of the text.
+            ("google apocalypse now", "open.search=apocalypse now Whole"),
+            ("please google apocalypse now, thanks", "open.search=apocalypse now Whole"),
+            ("search for a gift for me", "open.search=a gift for me Whole"),
+            // Here "now" makes an order of it.
+            ("lights out now please", "lock Whole"),
+            ("lights out please", "lock Likely"),
+            ("please", "no"),
+            ("hey", "no"),
+            // These say something.
+            ("always mute the sound", "no"),
+            ("mute the sound again", "no"),
+            ("mute all the sound", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_question_mark_asks() {
+        all_are(&[
+            ("bluetooth on?", "bt.on Likely"),
+            ("could you turn bluetooth on?", "no"),
+            ("could you turn on bluetooth?", "bt.on Whole"),
+            ("what song is this?", "music.what Whole"),
+        ]);
+    }
+
+    #[test]
+    fn a_theme_with_a_slip_is_likely() {
+        all_are(&[("use tokyo night", "theme.set=Tokyo Night Whole"), ("use tokyonight theme", "theme.set=Tokyo Night Likely")]);
+    }
+
+    /// Times reading with 150 phrases. Run it by name on a machine that is idle:
+    /// `cargo test --release reading_takes -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement"]
+    fn reading_takes_under_a_millisecond() {
+        let find = |id: &str| CARDS.iter().find(|card| card.id == id);
+        let many: Vec<Phrase> = PHRASES.repeat(4).lines().filter_map(|line| phrase::read(line, &find).pop()?.ok()).take(150).collect();
+        assert_eq!(many.len(), 150);
+        let mut kit = desktop();
+        kit.apps = Shelf::of((0..300).map(|n| app(&format!("{n}.desktop"), &format!("Program Number {n}"))).collect());
+        let here = kit.here();
+        for request in [
+            "mute the sound",
+            "could you please make this windw full screen for me",
+            "search for a long list of words that nobody has in a name",
+            "mute the sound, turn off bluetooth, hide the bar and go to workspace 4",
+            "what does the man in the red coat want from the two of us tonight",
+        ] {
+            let mut took: Vec<f64> = (0..200)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    std::hint::black_box(read_with(&many, request, &here));
+                    start.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            took.sort_by(f64::total_cmp);
+            println!("{:.3} ms median, {:.3} ms at most: {request}", took[100], took[199]);
+            assert!(took[100] < 1.0, "{request}");
+        }
+    }
 
     fn reading(request: &str) -> Option<(Vec<Action>, Evidence)> {
         match read(request, &Kit::new().here()) {
