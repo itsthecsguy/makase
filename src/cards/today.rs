@@ -394,6 +394,17 @@ mod tests {
     }
 
     #[test]
+    fn what_was_missed_is_no_end_of_do_not_disturb() {
+        for request in ["show me the notifications I missed", "show my notifications", "zen mode"] {
+            assert_eq!(planned(request), "No", "{request}");
+        }
+        assert_eq!(planned("show me my notifications again"), "Turn do not disturb off");
+        // This one is for now, and the other one for later.
+        assert_eq!(planned("Please let the computer go to sleep now."), "Put the computer to sleep");
+        assert_eq!(planned("let the computer sleep"), "Let the screen sleep");
+    }
+
+    #[test]
     fn gaps_borders_and_corners_go_in_one_list() {
         const ALL: &str = "Turn window gaps off, Hide the window borders, Sharp window corners";
         for request in [
@@ -403,6 +414,7 @@ mod tests {
             "get rid of gaps borders and rounded corners",
             "gaps, borders, corners off",
             "gaps borders rounding off",
+            "gaps borders rounding all off",
             "no gaps, borders or rounding",
             "no gaps no borders no round corners",
             "no gaps, no borders and no rounding",

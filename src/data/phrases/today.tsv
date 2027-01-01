@@ -1205,7 +1205,7 @@ light.set	say	[dim|lower|reduce|turn down] <my> <lum> [all the way|completely|to
 light.set	say	<my> <lum> (to|at) [minimum|min|the minimum|the lowest|lowest|its lowest] {n=1}
 light.set	say	[set|put|turn] <my> <lum> [to|at] [minimum|min|the minimum|the lowest|lowest|its lowest] {n=1}
 light.set	say	<my> <lum> (to|at) [maximum|max|the maximum|full|the highest|highest|its highest] {n=100}
-light.set	say	[set|put|turn|crank|turn up|raise] <my> <lum> [to|at|to the] [maximum|max|the maximum|full|the highest|highest|its highest] {n=100}
+light.set	say	[set|put|turn] <my> <lum> [to|at|to the] [maximum|max|the maximum|full|the highest|highest|its highest] {n=100}
 light.set	say	[crank|turn|raise|turn up|crank up|put] <my> <lum> [all the way up|up all the way|all the way|as far as it goes|to the top] {n=100}
 light.set	say	[brighten|turn up] <my> <screen> [all the way|completely|to the maximum|as far as possible|as much as possible|as far as it goes] {n=100}
 light.set	say	[full|max|maximum] <lum> please {n=100}
@@ -1547,7 +1547,7 @@ record.start	say	[take|make|start|begin|do] (a|another) [<screen> recording|reco
 record.start	say	[capture|record] (a) video (of my screen)
 record.start	may	start [filming|capturing|a screencast]
 record.start	say	[screen record|screen-record|screen recording]
-record.start	say	i want to [record|film|capture] <my> <screen>
+record.start	say	i want to [record|film] <my> <screen>
 record.start	may	[record|film] [it|this|what happens|what i do|everything] (on <my> <screen>)
 record.stop	say	[stop|end|finish] <my> [recording|screen recording]
 record.stop	say	[stop|end|finish] recording <my> <screen>
@@ -1734,6 +1734,7 @@ reminders.show	say	<show> all (the|my) reminders
 reminders.show	say	[list|check|open] <my> reminders
 reminders.show	say	[what reminders do i have|what are my reminders]
 reminders.show	say	do i have any reminders
+reminders.show	may	what [am i supposed to|do i have to|should i|must i|do i need to] remember (today)
 reminders.show	may	reminders
 reminders.show	say	[what|which] reminders [are there|are set|do i have|have i set]
 reminders.show	say	any reminders
@@ -1832,7 +1833,7 @@ quiet.on	may	(the|these|my|those|all these) <alerts> [are annoying|are distracti
 quiet.on	may	[<alerts>|these popups] are [annoying|distracting|driving me crazy|in the way|too much]
 quiet.on	may	[shut up|stfu|silence|quiet|enough] <alerts>
 quiet.on	may	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging|pinging|notifying|notify] me (<forawhile>)
-quiet.on	say	[quiet|focus|silent|meeting|presentation|presentation|study|work|concentration|dnd|zen] mode (on|please)
+quiet.on	say	[quiet|focus|silent|meeting|presentation|presentation|study|work|concentration|dnd] mode (on|please)
 quiet.on	say	<on> [quiet|focus|silent|meeting|presentation|study|concentration|dnd] mode
 quiet.on	may	[i'm|i am] [in a meeting|presenting|on a call|in a call|busy|working|studying|trying to focus|trying to work|streaming] [no <alerts>|no <alerts> please|mute <alerts>|silence <alerts>|<alerts> off|no popups|no interruptions|keep the popups away|keep popups away|don't bother me|don't disturb me|hide <alerts>|stop the popups|don't show <alerts>]
 quiet.on	may	[i need|i want|i have|i'm trying|time] to [focus|concentrate|work|study] [no <alerts>|mute <alerts>|silence <alerts>|<alerts> off|no popups|no interruptions|no distractions|don't bother me|don't disturb me|hide <alerts>|turn off <alerts>|block <alerts>]
@@ -1851,10 +1852,15 @@ quiet.off	say	(the|my) [notifications|alerts] [can|may] come (back) (in|through)
 quiet.off	may	you [can|may] [bother|disturb|interrupt] me again
 quiet.off	may	i'm [done|finished] [focusing|concentrating]
 quiet.off	may	[i'm not getting|i don't get|i'm not seeing|i don't see|i'm missing] (any|my|the) [notifications|alerts]
-quiet.off	say	[turn|switch] (the|my|all) <alerts> (back) on (again)
-quiet.off	say	(the|my) <alerts> (back) on (again|please)
-quiet.off	say	<on> (the|my|all) <alerts> (again)
-quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|re-enable|enable|start showing|show me] (the|my|all|all my) <alerts> (again|back)
+quiet.off	say	[turn|switch] (the|my|all) <alerts> (back) on
+quiet.off	say	[turn|switch] (the|my|all) <alerts> (back) on again
+quiet.off	say	(the|my) <alerts> (back) on
+quiet.off	say	(the|my) <alerts> (back) on again
+quiet.off	say	<on> (the|my|all) <alerts>
+quiet.off	say	<on> (the|my|all) <alerts> again
+quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|re-enable|enable] (the|my|all|all my) <alerts> (back)
+quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|re-enable|enable] (the|my|all|all my) <alerts> again
+quiet.off	say	[start showing|show me|show|give me] (the|my|all|all my) <alerts> again
 quiet.off	say	[bring|get] (the|my) <alerts> back
 quiet.off	say	[i want|i need|i'd like|i would like] (to) (get|see|have|receive) (the|my) <alerts> [back|again|back on|on|on again]
 quiet.off	may	you [can|may] [show|send|give] (me) (the|my) <alerts> (again|now)

@@ -157,13 +157,9 @@ const OTHER_WAY: &[(&str, &str)] = &[
     ("reddish", "cooler"),
     ("transparent", "solid"),
     ("seethrough", "solid"),
-    ("round", "square"),
-    ("rounded", "square"),
-    ("sharp", "rounder"),
-    ("pointy", "rounder"),
 ];
 
-const TEXT: &str = "text texts font fonts fontsize textsize letter letters lettering writing words print characters";
+const TEXT: &str = "text texts font fonts fontsize textsize letters lettering writing words print characters";
 const BIGGER: &str = "bigger larger big large readable legible";
 const SMALLER: &str = "smaller small tiny tinier";
 const MORE: &str = "up increase raise boost bump enlarge grow magnify zoom scale blow crank higher + ++ expand embiggen";
@@ -267,9 +263,16 @@ const RULES: &[Rule] = &[
 /// The card with its value, such as `light.set=100`. `words` are as
 /// `phrase::plain` gives them, with the short forms of a chat written out.
 pub fn read(words: &[&str]) -> Option<&'static str> {
-    if words.len() > 20 || is_question(words) {
+    if words.len() > 20 {
         return None;
     }
+    // "Why is the text so small, make it bigger" ends in an order.
+    let words = match words {
+        ["why", rest @ ..] if rest.iter().any(|word| ["make", "fix", "change", "turn", "remove", "hide"].contains(word)) => rest,
+        ["why", ..] => return None,
+        words if is_question(words) => return None,
+        words => words,
+    };
     let mut line = format!(" {} ", words.join(" "));
     for reason in REASONS {
         line = line.replace(&format!(" {reason} "), " ");
@@ -372,7 +375,6 @@ fn is_told(before: &[&str]) -> bool {
 }
 
 /// A question is for an answer: "is the bar hidden", "should I use a dark theme".
-/// "Why is the text so small, make it bigger" ends in an order.
 fn is_question(words: &[&str]) -> bool {
     const ASKS: &[&str] = &[
         "is", "are", "am", "do", "does", "did", "has", "what", "whats", "which", "how", "when", "where", "who", "should",
@@ -429,6 +431,7 @@ mod tests {
         for (request, id) in [
             ("up the font size", "text.bigger"),
             ("the font is so tiny make it bigger", "text.bigger"),
+            ("why is the font so tiny make it bigger", "text.bigger"),
             ("go down a font size", "text.smaller"),
             ("less big text", "text.smaller"),
             ("lighten the display a bit", "light.up"),
@@ -473,6 +476,10 @@ mod tests {
             "a picture of the desktop",
             "what makes the screen so dark",
             "the last wallpaper",
+            "why is the font so tiny",
+            "why is the screen so dark",
+            "a letter with large print",
+            "make the windows less round",
             "put the text back",
             "turn off the screen",
             "turn the light off",

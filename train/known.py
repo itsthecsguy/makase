@@ -25,13 +25,16 @@ RIGHT = {
 }
 DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"
 STEP = "the label asks for a size, and the card takes one step"
+PICK = "the label asks which theme, and the card opens the list of them or picks one"
 OPEN = "the label is from before Makase could open things"
 MANY = "the model was taught a limit of three, and a list may have eight now"
 for card, why, requests in [
-    ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide"]),
+    ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide", "the dock should hide itself"]),
     ("dock.show", DOCK, ["stop hiding the dock", "keep the dock visible all the time", "stop hidng the dock"]),
     ("text.bigger", STEP, ["bigger text", "text bigger", "make text bigger", "biggger text", "text buigger", "make text bifger"]),
     ("text.smaller", STEP, ["smaller text", "smalleer text"]),
+    ("theme.pick", PICK, ["change the theme", "switch themes", "chanfe the theme"]),
+    ("theme.any", PICK, ["pick a new theme"]),
     ("open.app", OPEN, ["open firefox", "launch spotify", "start discord", "open spotify", "open slack"]),
     ("open.app", OPEN, ["open spotfy", "open fireefox", "launch spotift"]),
     ("close.app", "the label is from before Makase could close an app", ["kill chrome"]),

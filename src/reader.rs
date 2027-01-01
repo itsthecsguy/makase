@@ -831,6 +831,12 @@ fn parts(request: &str) -> Vec<String> {
         let bare = word.trim_end_matches(['.', '!', '?']);
         words.push(if bare.len() < word.len() && !bare.is_empty() { format!("{bare},") } else { word.into() });
     }
+    // "Gaps, borders, rounding all off".
+    if let [.., all, end] = &words[..] {
+        if all == "all" && ["on", "off"].contains(&end.as_str()) {
+            words.remove(words.len() - 2);
+        }
+    }
     request::parts(&words.join(" "))
 }
 
