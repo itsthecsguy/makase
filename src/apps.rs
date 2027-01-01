@@ -1008,15 +1008,31 @@ pub fn folder_named(words: &[&str]) -> Option<cards::Value> {
 /// one that is there counts.
 pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
     let name = match words {
+        [hidden] if hidden.starts_with('.') => hidden.trim_end_matches('/').to_string(),
         [path] => path.strip_prefix("~/")?.trim_end_matches('/').to_string(),
-        [name @ .., "folder" | "directory" | "dir"] => name.join(" "),
+        ["folder" | "directory", name @ ..] | [name @ .., "folder" | "directory" | "dir"] => name.join(" "),
         _ => return None,
     };
-    let found = at_home(&name, paths).or_else(|| std::fs::read_dir(&paths.home).ok()?.flatten().find_map(|entry| {
-        let there = entry.file_name().into_string().ok()?;
-        let is_it = squash(&there) == squash(&name) && !squash(&name).is_empty();
-        at_home(&there, paths).filter(|_| is_it)
-    }))?;
+    // Downloads may be elsewhere than in the home folder.
+    if folder_named(&[name.as_str()]).is_some() {
+        return None;
+    }
+    // As it is written there, or nearly so. A path has to be right.
+    let all = || {
+        std::fs::read_dir(&paths.home)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+    };
+    let wanted = squash(&name);
+    let like = || all().find(|there| !wanted.is_empty() && squash(there) == wanted);
+    let there = if name.contains('/') {
+        Some(name.clone())
+    } else {
+        all().find(|there| *there == name).or_else(like)
+    };
+    let found = there.and_then(|there| at_home(&there, paths))?;
     Some(value(&format!("~/{found}"), &shown(&found)))
 }
 
@@ -1198,6 +1214,7 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         "open.move" => to_workspace(deed, with, sys, paths)?,
         "open.settings" => summon("setup", paths),
         "open.apps" => summon("apps", paths),
+        "open.store" => summon("install", paths),
         "open.site" if is_id(with) => open_app(with, paths),
         "open.site" => {
             let known = bind::WEBAPP_ALIASES.iter().find(|(.., link)| *link == with);
@@ -1400,7 +1417,10 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     let work = work(deed, sys, paths)?;
     let mut planned = Planned {
         // Only the first value has a name of its own.
-        says: (0..).zip(deed.with).map(|(at, id)| work.says.clone().filter(|_| at == 0).unwrap_or_else(|| shown(id))).collect(),
+        says: (0..)
+            .zip(deed.with)
+            .map(|(at, id)| work.says.clone().filter(|_| at == 0).unwrap_or_else(|| shown(id)))
+            .collect(),
         about: work.about,
         at_most: work.at_most,
         ..Planned::default()
@@ -2054,8 +2074,192 @@ mod tests {
         assert_eq!(kit.read("start the files app").0, "open.files");
         assert_eq!(reader::read("files", &kit.here()), Read::No);
         // So does one that is not installed.
-        assert!(Shelf::empty().needs_a_verb("signal-desktop.desktop"));
+        assert!(Shelf::empty().needs_a_verb("org.gnome.DiskUtility.desktop"));
         assert!(!Shelf::empty().needs_a_verb("spotify.desktop"));
+    }
+
+    /// The actions of a request that is a list, or of one thing.
+    fn done(kit: &Kit, request: &str) -> Vec<String> {
+        let Read::One(reading) = reader::read(request, &kit.here()) else { return Vec::new() };
+        let said = |action: &crate::action::Action| match action {
+            crate::action::Action::Do { card, with, .. } => [&[card.clone()], &with[..]].concat().join(" "),
+            other => format!("{other:?}"),
+        };
+        reading.actions.iter().map(said).collect()
+    }
+
+    fn with_four() -> Kit {
+        let kit = with_apps(
+            &[],
+            &[
+                FIREFOX,
+                ("spotify.desktop", "Name=Spotify\nExec=spotify"),
+                ("obsidian.desktop", "Name=Obsidian\nExec=obsidian"),
+                ("org.gnome.Calculator.desktop", "Name=Calculator\nExec=gnome-calculator"),
+            ],
+        );
+        kit.windows(&[&a_window("0x1", "firefox", "Inbox"), &on("3", "0x2", "spotify", "Song")]);
+        kit
+    }
+
+    #[test]
+    fn several_things_open_from_one_request() {
+        let kit = with_four();
+        let three = ["open.app firefox.desktop", "open.app spotify.desktop", "open.app obsidian.desktop"];
+        for request in [
+            "firefox spotify and obsidian please",
+            "open firefox spotify obsidian",
+            "firefox + spotify + obsidian",
+            "I should like Firefox, Spotify and my notes, please.",
+            "lets get to work, open firefox, launch spotify and obsidian too",
+            "firefox, spotify, obsidian, go",
+        ] {
+            assert_eq!(done(&kit, request), three, "{request}");
+        }
+        assert_eq!(done(&kit, "open my browser and my notes"), ["open.browser", "open.app obsidian.desktop"]);
+        assert_eq!(done(&kit, "open two terminals"), ["open.terminal", "open.terminal"]);
+        assert_eq!(done(&kit, "open spotify on another workspace"), ["ws.empty", "open.app spotify.desktop"]);
+        assert_eq!(done(&kit, "open a new workspace and start obsidian there"), ["ws.empty", "open.app obsidian.desktop"]);
+        // A kind beside a name is a part of it.
+        assert_eq!(
+            done(&kit, "i need the firefox browser and obsidian"),
+            ["open.app firefox.desktop", "open.app obsidian.desktop"]
+        );
+    }
+
+    #[test]
+    fn a_list_with_more_in_it_is_left_alone() {
+        let kit = with_four();
+        for request in [
+            "open firefox when spotify stops",
+            "open firefox but not spotify",
+            "default editor obsidian",
+            "firefox as my default browser",
+            "install firefox and spotify",
+            "pin firefox and spotify to the dock",
+            "open firefox and delete my files",
+            "stop the music at ten, firefox",
+            "open firefox and obsidian in an hour",
+            "open firefox on both screens",
+            "start spotify at login",
+            "take a note buy milk",
+            "send an email to bob",
+            "open the browser on the second monitor",
+            "keep the calculator open",
+            "i need a browser open firefox",
+        ] {
+            let all = done(&kit, request);
+            assert!(!all.iter().any(|one| one.starts_with("open.")), "{request}: {all:?}");
+        }
+    }
+
+    #[test]
+    fn what_for_and_what_it_is_name_an_app() {
+        let kit = with_four();
+        for (request, app) in [
+            ("open my notes", "obsidian.desktop"),
+            ("notes", "obsidian.desktop"),
+            ("i want to take some notes", "obsidian.desktop"),
+            ("need to do some math, calculator pls", "org.gnome.Calculator.desktop"),
+            ("let me do some calculations", "org.gnome.Calculator.desktop"),
+            ("i'd like to write a letter", "libreoffice-writer.desktop"),
+            ("something to edit pictures with", "gimp.desktop"),
+            ("open the password manager", "1password.desktop"),
+            ("could i please have spotify", "spotify.desktop"),
+        ] {
+            assert_eq!(done(&kit, request), [format!("open.app {app}")], "{request}");
+        }
+        assert_eq!(done(&kit, "open settings"), ["open.settings"]);
+        assert_eq!(done(&kit, "show me all my apps"), ["open.apps"]);
+    }
+
+    #[test]
+    fn the_browser_by_name_is_the_one_that_opens() {
+        let kit = with_four();
+        assert_eq!(done(&kit, "open youtube in firefox"), ["open.site https://youtube.com"]);
+        assert_eq!(done(&kit, "open a private firefox window"), ["open.private"]);
+        // With two of them and none set, nobody knows which one would open it.
+        let both = with_apps(&[], &[FIREFOX, ("chromium.desktop", "Name=Chromium\nExec=chromium")]);
+        assert!(done(&both, "open a private firefox window").is_empty());
+        assert!(done(&both, "open youtube in firefox").is_empty());
+    }
+
+    #[test]
+    fn an_app_gets_a_workspace() {
+        let kit = with_four();
+        for request in ["put spotify on workspace 5", "move spotify to workspace five", "open spotify and move it to workspace 5"] {
+            assert_eq!(done(&kit, request), ["open.move spotify.desktop 5"], "{request}");
+        }
+        // One without a window opens there.
+        assert_eq!(done(&kit, "i want obsidian on workspace 5"), ["ws.go 5", "open.app obsidian.desktop"]);
+        assert_eq!(
+            done(&kit, "firefox on workspace 2 and spotify on 4"),
+            ["open.move firefox.desktop 2", "open.move spotify.desktop 4"]
+        );
+        // Two cannot, as the workspace in use changes for each.
+        assert!(done(&kit, "obsidian on workspace 2 and calculator on 4").is_empty());
+        let planned = kit.plan("open.move", &["obsidian.desktop", "5"]).unwrap();
+        assert_eq!(planned.already.as_deref(), Some("Obsidian is not open."));
+        assert!(kit.plan("open.move", &["spotify.desktop", "99"]).is_err());
+    }
+
+    #[test]
+    fn a_window_can_fill_the_screen_once_it_is_there() {
+        let kit = with_four();
+        for (request, card) in [
+            ("open spotify and make it fullscreen", "open.full"),
+            ("open spotify full screen", "open.full"),
+            ("open spotify and maximize it", "open.max"),
+            ("open spotify and let it float", "open.float"),
+        ] {
+            assert_eq!(done(&kit, request), [format!("{card} spotify.desktop")], "{request}");
+        }
+        kit.run("open.full", &["obsidian.desktop"]).unwrap();
+        let ran = kit.sys.calls.borrow().join("\n");
+        assert!(ran.contains("focus-new") && ran.contains("window.full"), "{ran}");
+        // Nobody knows what another word would do to the window.
+        assert!(THEN
+            .iter()
+            .all(|(card, then)| cards::find(card).is_some() && cards::find(then).is_some_and(|card| !card.effect.is_risky())));
+    }
+
+    #[test]
+    fn a_program_for_the_terminal_needs_no_desktop_file() {
+        let shelf = Shelf::empty();
+        let missing = |name: &str| shelf.missing(&[name]).map(|value| value.id);
+        assert_eq!(missing("lazygit").as_deref(), Some("lazygit.desktop"));
+        assert_eq!(missing("rm"), None);
+        assert_eq!(missing("dust"), None);
+        // A name that is a word is no order on its own.
+        assert!(shelf.needs_a_verb("glances.desktop") && !shelf.needs_a_verb("lazygit.desktop"));
+        assert_eq!(terminal_app("rm.desktop"), None);
+        let kit = Kit::new();
+        assert_eq!(kit.read("run lazygit").1, ["lazygit.desktop"]);
+        if let Some(vim) = terminal_app("vim.desktop") {
+            assert_eq!(vim.line(), ["omarchy-launch-tui", "vim"]);
+            assert_eq!(vim.own_classes(), ["org.omarchy.vim"]);
+        }
+    }
+
+    #[test]
+    fn other_folders_at_home_have_to_be_there() {
+        let kit = with_four();
+        for name in ["Projects", ".dotfiles", "Downloads"] {
+            std::fs::create_dir_all(kit.paths.home.join(name)).unwrap();
+        }
+        for (request, id) in [
+            ("open my projects folder", "~/Projects"),
+            ("open ~/Projects", "~/Projects"),
+            ("open the folder projects", "~/Projects"),
+            ("open my downloads folder", "downloads"),
+        ] {
+            assert_eq!(done(&kit, request), [format!("open.folder {id}")], "{request}");
+        }
+        assert!(done(&kit, "open my secrets folder").is_empty());
+        assert_eq!(kit.plan("open.folder", &["~/Projects"]).unwrap().detail, "xdg-open ~/Projects");
+        for bad in ["~/../etc", "~/", "~//etc", "~/gone"] {
+            assert!(kit.plan("open.folder", &[bad]).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -2774,6 +2978,7 @@ mod tests {
                 classes: words(classes),
                 before: words(&["0xa", "0xb"]),
                 instead: instead.map(String::from),
+                then: None,
             };
             let time = || LOOK * self.rounds.get();
             follow(&awaited, &time, &|| (), self).unwrap()

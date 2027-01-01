@@ -264,3 +264,15 @@ webstorm	jetbrains-webstorm.desktop	WebStorm
 wezterm	org.wezfurlong.wezterm.desktop	WezTerm
 wireshark	org.wireshark.Wireshark.desktop	Wireshark
 zotero	zotero.desktop	Zotero
+messages	signal-desktop.desktop	Signal
+messages	signal.desktop	Signal
+messages	WhatsApp.desktop	WhatsApp
+messages	org.telegram.desktop.desktop	Telegram
+messaging app	signal-desktop.desktop	Signal
+messaging app	signal.desktop	Signal
+messaging app	WhatsApp.desktop	WhatsApp
+chat app	signal-desktop.desktop	Signal
+chat app	signal.desktop	Signal
+chat app	WhatsApp.desktop	WhatsApp
+writer	libreoffice-writer.desktop	LibreOffice Writer
+file archiver	org.gnome.FileRoller.desktop	File Roller

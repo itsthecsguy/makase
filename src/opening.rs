@@ -53,28 +53,182 @@ const VERBS: &[&str] = &[
     "need",
     "want",
     "have",
+    "can i have",
+    "could i have",
+    "may i have",
+    "might i have",
+    "can i get",
+    "could i get",
+    "lets have",
+    "let me have",
     "opening",
     "launching",
     "starting",
 ];
 /// These move a window that is there.
 const MOVES: &[&str] = &["put", "move", "send", "throw", "stick", "keep", "have", "i want", "place"];
-const BETWEEN: &[&str] = &["and", "then", "plus", "&", "+", "also", "with", "next", "followed", "by", "as", "well", "along", "both", "alongside", "together"];
+const BETWEEN: &[&str] = &["and", "then", "plus", "also", "with", "along", "both", "alongside", "together"];
 const AROUND: &[&str] = &[
-    "the", "a", "an", "my", "our", "some", "me", "up", "too", "please", "pls", "plz", "app", "apps", "window", "program", "open", "opened", "running", "for", "now", "thanks",
-    "there", "first", "quickly", "real", "quick", "to", "start", "right", "away", "ready",
+    "the",
+    "a",
+    "an",
+    "my",
+    "our",
+    "some",
+    "me",
+    "up",
+    "too",
+    "app",
+    "apps",
+    "window",
+    "program",
+    "open",
+    "opened",
+    "running",
+    "for",
+    "now",
+    "thanks",
+    "there",
+    "first",
+    "quickly",
+    "real",
+    "quick",
+    "start",
+    "right",
+    "away",
+    "ready",
+    "programme",
+    "going",
+];
+/// A kind of program. "The kitty terminal" and "firefox browser" are one app.
+const KINDS: &[&str] = &[
+    "terminal",
+    "browser",
+    "editor",
+    "web browser",
+    "text editor",
+    "code editor",
+    "file manager",
+    "music player",
+    "music app",
 ];
 /// With one of these in front the order may be for later, or for not at all.
 const LATER: &[&str] = &[
-    "dont", "do not", "not", "never", "no", "when", "whenever", "if", "until", "till", "unless", "after", "before", "every", "always", "later", "tomorrow", "tonight", "once",
-    "while", "instead", "except", "without", "stop", "close", "quit", "kill", "install", "uninstall", "remove", "delete", "remind", "bind", "key", "shortcut", "login", "startup",
-    "boot", "default", "which", "what", "why", "how", "where", "who", "says", "called", "press", "hit", "minutes", "minute", "hour", "hours", "seconds",
+    "dont",
+    "do not",
+    "not",
+    "never",
+    "no",
+    "when",
+    "whenever",
+    "if",
+    "until",
+    "till",
+    "unless",
+    "after",
+    "before",
+    "every",
+    "always",
+    "later",
+    "tomorrow",
+    "tonight",
+    "once",
+    "while",
+    "instead",
+    "except",
+    "without",
+    "stop",
+    "close",
+    "quit",
+    "kill",
+    "install",
+    "uninstall",
+    "remove",
+    "delete",
+    "remind",
+    "bind",
+    "key",
+    "shortcut",
+    "login",
+    "startup",
+    "boot",
+    "default",
+    "which",
+    "what",
+    "why",
+    "how",
+    "where",
+    "who",
+    "says",
+    "called",
+    "press",
+    "hit",
+    "minutes",
+    "minute",
+    "hour",
+    "hours",
+    "seconds",
 ];
 /// What an aim starts with: "time to relax, open Spotify".
 const AIMS: &[&str] = &[
-    "time to", "time for", "need to", "gotta", "got to", "have to", "want to", "wanna", "going to", "gonna", "about to", "i should like to", "i would like to", "id like to",
-    "i need to", "i want to", "i have to", "i gotta", "im going to", "im gonna", "i am going to", "im about to", "lets", "let us", "let me", "i need some", "im bored", "im hungry",
-    "i feel like", "feel like", "ready to", "trying to", "im trying to", "work time", "game time", "break time", "movie night", "im", "i am", "its", "it is", "my", "i",
+    "time to",
+    "time for",
+    "need to",
+    "gotta",
+    "got to",
+    "have to",
+    "want to",
+    "wanna",
+    "going to",
+    "gonna",
+    "about to",
+    "i should like to",
+    "i would like to",
+    "id like to",
+    "i need to",
+    "i want to",
+    "i have to",
+    "i gotta",
+    "im going to",
+    "im gonna",
+    "i am going to",
+    "im about to",
+    "lets",
+    "let us",
+    "let me",
+    "i need some",
+    "im bored",
+    "im hungry",
+    "i feel like",
+    "feel like",
+    "alright",
+    "ok",
+    "okay",
+    "so",
+    "well",
+    "right",
+    "yo",
+    "hmm",
+    "get to work",
+    "get going",
+    "get started",
+    "work",
+    "good morning",
+    "morning",
+    "back to work",
+    "ready to",
+    "trying to",
+    "im trying to",
+    "work time",
+    "game time",
+    "break time",
+    "movie night",
+    "im",
+    "i am",
+    "its",
+    "it is",
+    "my",
+    "i",
 ];
 const PLACES: &[&str] = &["workspace", "desktop", "ws", "space"];
 
@@ -82,8 +236,21 @@ const PLACES: &[&str] = &["workspace", "desktop", "ws", "space"];
 /// when a word is left. `names` tells what "open" and some words open.
 pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&str) -> bool) -> Option<Vec<String>> {
     let words = words(request);
-    if words.len() < 2 {
+    // "Default editor vscode" sets one.
+    if words.len() > MOST || words.iter().any(|word| word == "default") {
         return None;
+    }
+    if let [word] = &words[..] {
+        return ALONE.contains(&word.as_str()).then(|| vec![format!("open my {word}")]);
+    }
+    if let Some(name) = wanted(&words) {
+        return (names(name) != Names::Nothing).then(|| vec![format!("open {name}")]);
+    }
+    let goes = ["open", "go to", "switch to", "start", "make", "create", "give me", "i need", "get me"];
+    let to = verb(&words, &goes);
+    if let (true, Some((place, rest))) = (to > 0, new_place(&words[to..])) {
+        let (all, _) = items(rest, names)?;
+        return Some([format!("go to {place}")].into_iter().chain(all.into_iter().map(|name| format!("open {name}"))).collect());
     }
     // Everything in front of the verb is what it is for.
     for at in 0..words.len() {
@@ -97,13 +264,23 @@ pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&s
         if !is_aim(lead, is_order) {
             continue;
         }
+        if let Some(orders) = several(&rest[verb..], names).filter(|_| verb > 0) {
+            return Some(orders);
+        }
         if let Some(orders) = placed(&rest[moves..], names, moves > 0) {
             return Some(orders);
         }
         let Some((all, place)) = items(&rest[verb..], names) else { continue };
-        // A name alone is for the phrases, unless it has an aim in front.
-        if all.len() == 1 && verb == 0 && lead.is_empty() {
+        // A name alone is for the phrases, unless it has an aim in front. What is
+        // run is a program and no site.
+        if all.len() == 1 && (verb == 0 && lead.is_empty() || rest[0] == "run") {
             continue;
+        }
+        // "Open Spotify and move it there" is for the window it has.
+        if let ([name], Some(n)) = (&all[..], place.as_deref().and_then(|place| place.strip_prefix("workspace "))) {
+            if moves_it(rest) && names(name) == Names::Runs {
+                return Some(vec![format!("move {name} to workspace {n}")]);
+            }
         }
         let go = place.map(|place| format!("go to {place}"));
         return Some(go.into_iter().chain(all.into_iter().map(|name| format!("open {name}"))).collect());
@@ -111,14 +288,134 @@ pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&s
     None
 }
 
+/// More words than this are no list of names.
+const MOST: usize = 30;
+/// Words that are too plain for the phrases to take them for an app. With
+/// nothing beside them there is not much else they could be.
+const ALONE: &[&str] = &["mail", "email", "code", "notes", "messages"];
+
+/// What people want to do, and the kind of app for it: "I want to write a
+/// letter", "something to edit pictures with".
+const WANTED: &[(&[&str], &[&str], &str)] = &[
+    (
+        &["write", "writing", "type", "draft", "make", "create", "work"],
+        &["letter", "letters", "document", "documents", "essay", "report", "resume", "cv", "paper", "book"],
+        "word processor",
+    ),
+    (
+        &["edit", "editing", "crop", "retouch", "fix", "touch"],
+        &["photo", "photos", "picture", "pictures", "image", "images", "pic", "pics"],
+        "photo editor",
+    ),
+    (
+        &["make", "create", "edit", "start", "work", "do"],
+        &["spreadsheet", "spreadsheets", "budget"],
+        "spreadsheet",
+    ),
+    (
+        &["make", "create", "edit", "work", "prepare"],
+        &["presentation", "presentations", "slides", "slideshow"],
+        "presentation",
+    ),
+    (&["edit", "editing", "cut", "trim"], &["video", "videos", "clip", "clips", "movie"], "video editor"),
+    (
+        &["do", "calculate", "work", "add"],
+        &["math", "maths", "sum", "sums", "calculation", "calculations", "numbers"],
+        "calculator",
+    ),
+    (&["take", "write", "jot", "make", "taking"], &["note", "notes"], "notes"),
+    (&["play", "playing"], &["game", "games"], "steam"),
+    (&["send", "write", "check", "read"], &["email", "emails", "mail"], "my email"),
+    (&["check", "read", "see", "answer"], &["messages", "texts"], "my messages"),
+];
+
+/// The app for what somebody wants to do, if the request says that and no more.
+fn wanted(words: &[String]) -> Option<&'static str> {
+    const AROUND: &[&str] = &[
+        "i",
+        "want",
+        "wanna",
+        "need",
+        "to",
+        "id",
+        "like",
+        "should",
+        "would",
+        "have",
+        "gotta",
+        "got",
+        "must",
+        "a",
+        "an",
+        "some",
+        "my",
+        "the",
+        "new",
+        "something",
+        "app",
+        "program",
+        "for",
+        "with",
+        "in",
+        "let",
+        "me",
+        "lets",
+        "open",
+        "where",
+        "can",
+        "do",
+        "down",
+        "quick",
+        "on",
+        "up",
+        "am",
+        "im",
+        "going",
+        "gonna",
+        "time",
+        "of",
+        "please",
+        ",",
+        "few",
+    ];
+    WANTED.iter().find_map(|(verbs, things, name)| {
+        let is = |list: &[&str]| words.iter().any(|word| list.contains(&word.as_str()));
+        let fits = is(verbs) && is(things);
+        let is_all = || {
+            words
+                .iter()
+                .map(String::as_str)
+                .all(|word| AROUND.contains(&word) || verbs.contains(&word) || things.contains(&word))
+        };
+        (fits && is_all()).then_some(*name)
+    })
+}
+
+/// "Two terminals" and "3 browser windows".
+fn several(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<Vec<String>> {
+    let [n, rest @ ..] = words else { return None };
+    let n: usize = crate::slot::number_word(n).unwrap_or(n).parse().ok().filter(|n| (2..=4).contains(n))?;
+    let rest: Vec<&str> = rest
+        .iter()
+        .map(String::as_str)
+        .filter(|word| !["new", "more", "separate", "please"].contains(word))
+        .collect();
+    let name = match rest[..] {
+        [name, "windows"] => name,
+        [names] => names.strip_suffix('s')?,
+        _ => return None,
+    };
+    (names(name) != Names::Nothing).then(|| vec![format!("open {name}"); n])
+}
+
 /// The words in small letters, and each mark between two parts as a word.
 fn words(request: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for word in request.split_whitespace() {
         let bare = close_edge(open_edge(word));
-        if bare.is_empty() {
-            // "Steam + Signal" and "Steam / Signal".
-            out.push(if word == "+" || word == "&" { "and".into() } else { ",".into() });
+        // "Steam + Signal" and "Steam / Signal".
+        if bare.chars().all(|c| !c.is_alphanumeric()) {
+            out.push(",".into());
             continue;
         }
         let small = bare.to_lowercase();
@@ -126,6 +423,16 @@ fn words(request: &str) -> Vec<String> {
         out.push(small.replace(['\'', '\u{2019}'], ""));
         if word.ends_with([',', '.', ';', ':', '!', '?']) {
             out.push(",".into());
+        }
+    }
+    out.retain(|word| !["please", "pls", "plz"].contains(&word.as_str()));
+    if out.last().is_some_and(|last| last == "go") {
+        out.pop();
+    }
+    // Tiles are side by side anyway.
+    for end in [&["side", "by", "side"][..], &["next", "to", "each", "other"]] {
+        if out.len() > end.len() && out.ends_with(&end.iter().map(|word| String::from(*word)).collect::<Vec<_>>()) {
+            out.truncate(out.len() - end.len());
         }
     }
     while out.last().is_some_and(|last| last == ",") {
@@ -160,20 +467,32 @@ fn is_aim(lead: &[String], is_order: &dyn Fn(&str) -> bool) -> bool {
 fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>, Option<String>)> {
     let (words, place) = place(words);
     let (mut all, mut at) = (Vec::<String>::new(), 0);
+    // True right behind a name.
+    let mut beside = false;
     while at < words.len() {
         // A name first, as in "the terminal and My Notes".
         if let Some((name, long)) = name(&words[at..], names) {
-            if !all.contains(&name) {
-                all.push(name);
-            }
             at += long;
+            let before = all.last().filter(|_| beside);
+            match before {
+                Some(_) if KINDS.contains(&name.as_str()) => {}
+                // "Terminal btop" may be one thing.
+                Some(before) if KINDS.contains(&before.as_str()) => return None,
+                _ if all.contains(&name) => {}
+                _ => all.push(name),
+            }
+            beside = true;
             continue;
         }
         let verb = verb(&words[at..], VERBS);
         let is_between = |word: &String| word == "," || BETWEEN.contains(&word.as_str()) || AROUND.contains(&word.as_str());
         match &words[at] {
             _ if verb > 0 => at += verb,
-            word if is_between(word) => at += 1,
+            word if is_between(word) => {
+                // "I need a browser open Firefox" goes on about the browser.
+                beside &= !(word == "," || BETWEEN.contains(&word.as_str()));
+                at += 1;
+            }
             _ => return None,
         }
     }
@@ -186,7 +505,8 @@ fn name(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(String, usiz
     (1..=words.len().min(LONGEST)).rev().find_map(|long| {
         let said = &words[..long];
         let edge = |word: &String| word == "," || BETWEEN.contains(&word.as_str()) || AROUND.contains(&word.as_str());
-        if said.iter().any(|word| word == ",") || edge(&said[0]) || edge(&said[long - 1]) && long > 1 {
+        // "Keep the calculator open" asks for no Google Keep.
+        if said.iter().any(|word| word == "," || word == "keep") || edge(&said[0]) || edge(&said[long - 1]) && long > 1 {
             return None;
         }
         let name = said.join(" ");
@@ -209,9 +529,35 @@ fn place(words: &[String]) -> (&[String], Option<String>) {
         _ => None,
     };
     match found {
-        Some((long, place)) if long < words.len() => (&words[..words.len() - long], Some(place)),
+        Some((long, place)) if long < words.len() => {
+            // "Open Spotify and move it to workspace 4".
+            let words = &words[..words.len() - long];
+            let words = match words {
+                [before @ .., and, verb, it] if it == "it" && and == "and" && !before.is_empty() && MOVES.contains(&verb.as_str()) => before,
+                words => words,
+            };
+            (words, Some(place))
+        }
         _ => (words, None),
     }
+}
+
+/// True for "and move it" in these words.
+fn moves_it(words: &[String]) -> bool {
+    words.windows(3).any(|three| three[0] == "and" && MOVES.contains(&three[1].as_str()) && three[2] == "it")
+}
+
+/// "A new workspace and", and what comes behind it.
+fn new_place(words: &[String]) -> Option<(&'static str, &[String])> {
+    let plain: Vec<&str> = words.iter().map(String::as_str).collect();
+    let long = match plain[..] {
+        ["a" | "an", "new", "empty", place, ..] if PLACES.contains(&place) => 4,
+        ["a" | "an", "new" | "empty" | "fresh" | "free", place, ..] if PLACES.contains(&place) => 3,
+        ["another", place, ..] if PLACES.contains(&place) => 2,
+        _ => return None,
+    };
+    let rest = &words[long..];
+    (!rest.is_empty()).then_some(("an empty workspace", rest))
 }
 
 fn is_number(word: &str) -> bool {
@@ -233,7 +579,7 @@ fn placed(words: &[String], names: &dyn Fn(&str) -> Names, moves: bool) -> Optio
             let (n, long) = match rest[..] {
                 ["on" | "in" | "to" | "onto", place, "number", n, ..] if PLACES.contains(&place) && is_number(n) => (n, 4),
                 ["on" | "in" | "to" | "onto", place, n, ..] if PLACES.contains(&place) && is_number(n) => (n, 3),
-                ["on" | "in" | "to" | "onto", n, ..] if !all.is_empty() && is_number(n) => (n, 2),
+                ["on" | "in" | "to" | "onto", n, ..] if is_number(n) => (n, 2),
                 _ => return None,
             };
             all.push((name, n.to_string()));
@@ -247,10 +593,9 @@ fn placed(words: &[String], names: &dyn Fn(&str) -> Names, moves: bool) -> Optio
     let runs = |name: &String| names(name) == Names::Runs;
     match &all[..] {
         [] => None,
-        // Who opens one wants a new window there, and the phrases know that.
         [(name, n)] if moves && !runs(name) => Some(vec![format!("go to workspace {n}"), format!("open {name}")]),
         [(name, n)] if moves => Some(vec![format!("move {name} to workspace {n}")]),
-        [(name, n)] => Some(vec![format!("go to workspace {n}"), format!("open {name}")]),
+        [_] => None,
         all if all.iter().all(|(name, _)| runs(name)) => Some(all.iter().map(|(name, n)| format!("move {name} to workspace {n}")).collect()),
         _ => None,
     }

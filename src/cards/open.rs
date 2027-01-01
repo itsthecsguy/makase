@@ -65,6 +65,10 @@ pub const CARDS: &[Card] = &[
         leaves: Leaves::First,
         ..opens("open.apps", "Open the list of apps", "Opened the list of apps.", &["app"])
     },
+    Card {
+        leaves: Leaves::First,
+        ..opens("open.store", "Open Omarchy's install menu", "Opened the install menu.", &["app"])
+    },
     with(FOLDER, opens("open.folder", "Open the {folder} folder", "Opened the {folder} folder.", &["folder"])),
     with(SITE, opens("open.site", "Open {site}", "Opened {site}.", &["site"])),
     read(with(ADDRESS, opens("open.address", "Open {address}", "Opened {address}.", &["site"]))),

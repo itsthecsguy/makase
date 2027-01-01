@@ -214,7 +214,7 @@ open.terminal	say	<at> <a> [command prompt|command line] <window>
 open.browser	may	[new tab|new browser tab|another tab|another browser window]
 open.browser	say	[open|start|launch] <my> (default|usual|normal) <web>
 open.private	say	<at> <a> new <private> [window|tab|one]
-open.music	may	[let me|i want to|i'd like to|i feel like] [listen|listening] to (some|my) [music|tunes|songs]
+open.music	may	[let me|i feel like] [listen|listening] to (some|my) [music|tunes|songs]
 open.editor	say	[open|start|launch] <my> (default|usual|normal|text|code) editor
 open.files	may	[file|files] [manager|browser|explorer] (app|window|program)
 open.activity	say	[open|open up|launch|start|run|show|show me] [btop|htop] (in) (a|the) [terminal|terminal window|console]
@@ -240,7 +240,7 @@ open.apps	say	[show|show me|list|see|bring up|i want to see] (all|all of) (the|m
 open.apps	say	[show|show me|bring up] (the|my) [app menu|app launcher|launcher|application launcher|applications menu|app list|apps menu|start menu|app drawer|list of apps|application menu]
 open.apps	may	[app menu|app launcher|launcher|apps|all apps|start menu|app list|app drawer|applications|my apps]
 open.apps	say	[what|which] [apps|programs|applications] [do i have|are installed|have i got|are there] (installed|here)
-open.app	say	<open> <my> {app} [again|back up]
+open.app	may	<open> <my> {app} [again|back up]
 open.app	may	[check|check on|look at|read|see] <my> {app} [messages|chats|chat|notifications|inbox]
 open.app	may	<open> <my> {app} [messages|chats|chat|messenger]
 open.app	may	[message|text|call|chat with|talk to|write|write to] [someone|somebody|my friends|friends|my friend|people|my mom|my family|mom|my dad] [on|in|with|over|using|via] {app}
@@ -254,3 +254,17 @@ open.site	may	[open|launch|start] <my> {site} again
 open.site	may	[check|read] <my> {site} [messages|feed|page|notifications|timeline|inbox]
 open.site	say	have {site} open
 open.folder	may	[open|show me|go to|browse] {folder}
+open.app	may	[new|another] {app} window
+open.app	may	put <my> {app} on
+open.site	may	put {site} on
+open.terminal	may	<open> <my> [term|cmd]
+open.browser	may	look something up (online|on the internet|on the web|on google)
+open.music	say	<at> <a> music [app|player|program|programme]
+open.folder	may	[what's|what is|show me what's|show me what is|see what's|look what's] [in|on] <my> {folder} (folder|directory)
+open.folder	say	[open|show|show me|go to|pull up|bring up|find] (the|my) [folder|directory] [where|with|that has] (all) (my|the) {folder} (are|is|are in)
+open.download	may	[open|show|show me|find] the [pdf|picture|image|photo|document|zip|video|song|thing] i (just) downloaded
+open.store	say	[open|show|show me|go to|take me to] (the|an|omarchy) [app store|software store|software center|software centre|store for apps|install menu|package manager|package store]
+open.store	say	open the menu to install [apps|an app|programs]
+open.store	say	[show me|where are|where do i find] (the|all the|all) apps i can [install|download|get]
+open.store	may	[app store|software store|software center|install menu]
+open.store	may	[install|download|get] [an app|apps|new apps|a new app|some apps|more apps|a program|new software|software|something new]

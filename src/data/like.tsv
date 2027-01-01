@@ -966,6 +966,62 @@ open.app	fire up steam
 open.app	bring up discord
 open.app	i want to write in obsidian
 open.app	can i have signal open
+open.full	open spotify in full screen
+open.full	start the game full screen
+open.full	launch firefox and fill the whole screen
+open.full	open the app so it covers everything
+open.full	start it big over the whole screen
+open.full	run steam in fullscreen mode
+open.full	show me the app without the bar
+open.full	open a program with nothing else around it
+open.max	open firefox maximized
+open.max	start the app as large as it goes
+open.max	launch obsidian and maximize it
+open.max	open the editor at full width
+open.max	open it wide
+open.max	start spotify maximised
+open.max	run the program in a large window
+open.max	open the app and make it as wide as the screen
+open.float	open the calculator as a floating window
+open.float	start the app above the tiles
+open.float	launch the calculator and let it float
+open.float	open a small window on top
+open.float	open it loose and not tiled
+open.float	start spotify floating
+open.float	have the app float when it opens
+open.float	open the program out of the grid
+open.move	put spotify on workspace 3
+open.move	move firefox to desktop 2
+open.move	send the chat to workspace 4
+open.move	have obsidian on the second workspace
+open.move	the music app belongs on workspace 5
+open.move	get steam over to workspace 2
+open.move	shift signal to another desktop number
+open.move	i want the browser window on workspace 1
+open.settings	where are the settings
+open.settings	system preferences
+open.settings	open the control panel
+open.settings	i want to change some settings
+open.settings	setup menu
+open.settings	take me to the settings
+open.settings	configure this computer
+open.settings	where can i set things up
+open.apps	which apps do i have
+open.apps	show all my programs
+open.apps	app launcher
+open.apps	start menu
+open.apps	list of installed apps
+open.apps	what can i open here
+open.apps	the menu with all applications
+open.apps	app drawer
+open.store	open the app store
+open.store	where can i get new apps
+open.store	software center
+open.store	i want to install something
+open.store	get more programs
+open.store	package manager
+open.store	browse apps to install
+open.store	download a new program
 open.terminal	give me a shell
 open.terminal	command line
 open.terminal	i want to run a command
