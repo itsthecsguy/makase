@@ -151,8 +151,9 @@ pub const CARDS: &[Card] = &[
     card("quiet.off", "Turn do not disturb off", "Do not disturb is off.", How::Switch(Switch::DoNotDisturb, false), Way::Off, &["quiet", "notification"]),
     card("pointer.faster", "Make the mouse faster", "The mouse is faster.", How::Set("input.sensitivity", "up"), Way::Up, &["cursor"]),
     card("pointer.slower", "Make the mouse slower", "The mouse is slower.", How::Set("input.sensitivity", "down"), Way::Down, &["cursor"]),
-    card("scroll.touchpad", "Turn the scrolling of the touchpad around", "The touchpad scrolls the other way.", How::Set("input.touchpad.natural_scroll", "toggle"), Way::Set, &["touchpad"]),
-    card("scroll.mouse", "Turn the scrolling of the mouse around", "The mouse scrolls the other way.", How::Set("input.natural_scroll", "toggle"), Way::Set, &["cursor"]),
+    // Which way that is depends on how it is now, so the plan is read first.
+    reads("scroll.touchpad", "Turn the scrolling of the touchpad around", "The touchpad scrolls the other way.", How::Set("input.touchpad.natural_scroll", "toggle"), Way::Set, &["touchpad"]),
+    reads("scroll.mouse", "Turn the scrolling of the mouse around", "The mouse scrolls the other way.", How::Set("input.natural_scroll", "toggle"), Way::Set, &["cursor"]),
     Card { at_most: Enter::Twice, ..card("scale.up", "Make everything bigger", "Everything is bigger.", How::Cmd("hyprland monitor scaling up"), Way::Up, &["screen", "text"]) },
     Card { at_most: Enter::Twice, ..card("scale.down", "Make everything smaller", "Everything is smaller.", How::Cmd("hyprland monitor scaling down"), Way::Down, &["screen", "text"]) },
     opens("theme.pick", "Open the list of themes", "Opened the list of themes.", How::Cmd("menu summon appearance.theme"), Way::Open, &["theme"]),
