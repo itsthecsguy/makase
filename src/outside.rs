@@ -100,7 +100,7 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
         "screen.off" => dark(sys)?,
         "charge.limit" | "charge.limit_to" => set_limit("on", sys)?,
         "charge.full" => set_limit("off", sys)?,
-        "dictation" => done(sys.run("omarchy-dictation", &words(&["start"])), "Dictation did not start")?,
+        "dictation" => dictate(sys)?,
         id => return Err(format!("`{id}` is nothing that is done outside Omarchy")),
     }
     Ok(Done::default())
@@ -156,6 +156,18 @@ fn done(out: std::io::Result<crate::system::Output>, what: &str) -> Result<(), S
         },
         Err(why) => Err(format!("{what}: {why}")),
     }
+}
+
+/// What Omarchy starts says why it did not as JSON on standard output, such as
+/// that there is no microphone.
+fn dictate(sys: &dyn System) -> Result<(), String> {
+    let out = sys.run("omarchy-dictation", &words(&["start"])).map(|mut out| {
+        if let Some(why) = serde_json::from_str::<Value>(&out.stdout).ok().and_then(|said| said["error"].as_str().map(String::from)) {
+            out.stderr = why;
+        }
+        out
+    });
+    done(out, "Dictation did not start")
 }
 
 /// The network manager's answer, in English.
@@ -405,6 +417,10 @@ mod tests {
                     "4.5" => Err(ErrorKind::NotFound.into()),
                     name => ok(format!("{name}\n")),
                 },
+                ("omarchy-dictation", ["start"]) if self.dictation == "superwhisper" => Ok(Output {
+                    stdout: "{\"error\":\"No available microphone\"}\n".into(),
+                    ..Output::default()
+                }),
                 ("omarchy-dictation", ["start"]) => ok(String::new()),
                 other => panic!("{other:?}"),
             }
@@ -581,6 +597,11 @@ mod tests {
         assert!(matches!(desk.apply("dictation").unwrap(), Back::Nothing { .. }));
         assert_eq!(desk.ran("omarchy-dictation start"), 1);
         assert!(Desk { dictation: "", ..self::desk() }.already("dictation").starts_with("Dictation is not set up."));
+        let deaf = Desk {
+            dictation: "superwhisper",
+            ..self::desk()
+        };
+        assert_eq!(deaf.apply("dictation").unwrap_err(), "Dictation did not start: No available microphone");
         let old = Desk { dictation: "4.5", ..self::desk() };
         assert_eq!(old.already("dictation"), "Dictation needs Omarchy 4.6.");
     }

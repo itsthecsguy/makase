@@ -390,8 +390,9 @@ fn on_bus(args: &[String], sys: &dyn System) -> Result<String, String> {
     }
 }
 
+/// Without the two dashes busctl takes a number below 0 for an option.
 fn seek_words(name: &str, by: i64) -> Vec<String> {
-    words(&["--user", "call", name, PATH, PLAYER, "Seek", "x", &by.to_string()])
+    words(&["--user", "call", "--", name, PATH, PLAYER, "Seek", "x", &by.to_string()])
 }
 
 /// Jumps, and looks whether the player did.
@@ -518,7 +519,10 @@ mod tests {
                     };
                     json!({ "type": "?", "data": data }).to_string()
                 }
-                ["--user", "call", name, PATH, PLAYER, method, rest @ ..] => {
+                ["--user", "call", "--", name, PATH, PLAYER, method, rest @ ..] | ["--user", "call", name, PATH, PLAYER, method, rest @ ..] => {
+                    if args[2] != "--" && args.iter().any(|word| word.starts_with("-") && !word.starts_with("--")) {
+                        return None; // busctl: unrecognized option '-1'
+                    }
                     self.change(at(name)?, method, rest.get(1).map_or(0, |by| by.parse().unwrap()));
                     String::new()
                 }
@@ -672,7 +676,7 @@ mod tests {
         let desk = Desk::with(&[player("mpv", false), player("spotify", true)]);
         let (at, to) = (|| desk.players.borrow()[1].at / SECOND, words(&["45"]));
         let planned = desk.plan("media.back", &to);
-        let line = "busctl --user call org.mpris.MediaPlayer2.spotify /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player Seek x -45000000";
+        let line = "busctl --user call -- org.mpris.MediaPlayer2.spotify /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player Seek x -45000000";
         assert_eq!((planned.detail.as_str(), planned.says), (line, to.clone()));
         let (_, way) = desk.apply("media.back", &to).unwrap();
         assert_eq!(at(), 15);
