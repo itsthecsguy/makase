@@ -1557,7 +1557,8 @@ mod tests {
             other => panic!("{other:?}"),
         };
         assert_eq!(title("do not disturb for an hour"), "Do not disturb for 1 hour");
-        assert_eq!(title("shut down at 23:00"), "Shut down at 23:00");
+        // Each of these may be tomorrow.
+        assert!(title("shut down at 23:00").starts_with("Shut down at 23:00"));
         // Also in the afternoon.
         assert!(title("wake me up at 7").starts_with("Wake you up at 07:00"));
         assert!(title("shut down tomorrow at 7").starts_with("Shut down at 07:00 tomorrow"));
