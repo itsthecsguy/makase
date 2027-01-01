@@ -14,10 +14,19 @@ media.pause	say	[turn|switch] <my> <playing> off
 media.pause	say	[halt|hold|kill|end|shut off|cut] <my> [music|song|video|movie|podcast|playback]
 media.pause	say	pause [what|whatever] is playing
 media.pause	say	no more music
+media.pause	say	music off
 media.pause	may	[pause|stop] [it|this|that]
 media.pause	say	shut <my> <playing> off
 media.pause	say	shut <my> <playing> down
 media.pause	say	[pause|stop] <my> <playing> for a [second|minute|moment|bit]
+media.pause	say	[pause|stop|halt] [everything|whatever|anything] [that is playing|that's playing|playing]
+media.pause	may	[hold on|wait] [pause|stop] (it|the music|the song|the video)
+media.pause	may	[pause|stop] for a [second|sec|minute|moment|bit]
+media.pause	say	[pause|stop] <my> [<playing>|spotify] (for now|for a sec|for a while)
+media.pause	may	[make] the music stop
+media.pause	may	[music|song|video] off
+media.pause	may	[stop|pause] [singing|the singing|this song|the noise from the music]
+media.pause	say	[pause|stop] my [tunes|jam|jams|songs]
 media.play	say	[play|resume|continue|unpause] <my> <playing>
 media.play	say	play [some|my] music
 media.play	say	start the music
@@ -36,6 +45,14 @@ media.play	may	[continue|go on|carry on|keep going]
 media.play	may	play it
 media.play	may	[hit|press] play
 media.play	may	start playing
+media.play	say	[unpause|resume|continue] <my> [<playing>|spotify|tunes]
+media.play	say	[turn|put|switch] the music (back) on
+media.play	may	[music|tunes] [on|please]
+media.play	say	[play|put on] (me) (some) [music|tunes|jams]
+media.play	say	[play|resume|continue] [where i left off|what was playing|what i was listening to|what i was playing]
+media.play	say	[bring|get|i want] the music back (on)
+media.play	say	let the music play
+media.play	may	play spotify
 media.next	say	next <song>
 media.next	say	[play|skip to|go to|jump to] the next <song>
 media.next	say	play next <song>
@@ -52,6 +69,13 @@ media.next	may	[next one|skip this one|skip that|skip to the next one|play the n
 media.next	may	[play|put on] something else
 media.next	may	i [hate|can't stand|don't want|don't want to hear] this <song>
 media.next	may	not this <song>
+media.next	say	[play|put on|give me|i want|i want to hear] [another|the next|some other|a different|a new] [song|track|tune]
+media.next	may	[i'm] [tired|sick|bored] of this <song>
+media.next	may	this <song> [sucks|is bad|is boring|is annoying|is terrible|is awful]
+media.next	may	[go] [forward a|one] <song> (forward|ahead)
+media.next	say	[skip|jump] [ahead|forward] [a|one] <song>
+media.next	say	skip (to) [the next|this] [episode|video|one|part|chapter|podcast]
+media.next	may	[play] [next up|what's next|the next]
 media.prev	say	[previous|last] <song>
 media.prev	say	[play|go to|go back to|skip to|skip back to] the [previous|last] <song>
 media.prev	say	go back [a|one] <song>
@@ -67,6 +91,9 @@ media.prev	may	play [it|that] again the one before
 media.prev	may	[the one before|previous one|last one|go back one]
 media.prev	may	(play) [the|that|my] last [song|track] (again)
 media.prev	may	last [song|track] (again)
+media.prev	say	[play|put on|go to|go back to|back to|skip back to] (the|my) [previous|last|earlier] [song|track|tune|video|episode]
+media.prev	say	[go|skip|jump] back (to) (a|one|the last|the previous) [song|track|tune]
+media.prev	say	[song|track] back
 secs	list	[seconds|second|secs|sec]
 media.ahead	say	[skip|jump|go|seek|fast-forward|move] (ahead|forward|forwards) {n} <secs>
 media.ahead	say	[skip|jump|go|seek|move] {n} <secs> [ahead|forward|forwards]
@@ -77,6 +104,10 @@ media.ahead	may	[go|move] [ahead|forward|forwards] <bit> {n=10}
 media.ahead	may	fast-forward (<bit>|it|this) {n=10}
 media.ahead	may	skip <bit> (ahead|forward) {n=10}
 media.ahead	may	skip the [intro|ad|advert|ads|credits] {n=30}
+media.ahead	say	[skip|jump|go|seek|fast-forward|move] (ahead|forward|forwards) (by) {n} <secs>
+media.ahead	say	[fast-forward|forward] (the) (song|video|movie|podcast|track) (by) {n} <secs>
+media.ahead	say	[skip|jump|go|seek|move] (the) [song|video|movie|podcast|track] [ahead|forward] (by) {n} <secs>
+media.ahead	may	[skip|fast-forward] (past|over) (the|this) [intro|ad|ads|commercial|commercials|advert|credits|opening] {n=30}
 media.back	say	[skip|jump|go|seek|move] [back|backward|backwards] {n} <secs>
 media.back	say	[rewind|back] {n} <secs>
 media.back	say	[skip|jump|go|seek|move] {n} <secs> [back|backward|backwards]
@@ -87,6 +118,9 @@ media.back	may	rewind (<bit>|it|this|it <bit>) {n=10}
 media.back	may	[skip|jump|seek|scrub] back (<bit>) {n=10}
 media.back	may	go back <bit> {n=10}
 media.back	may	what did [he|she|they] (just) say {n=10}
+media.back	say	[skip|jump|go|seek|move|rewind] [back|backward|backwards] by {n} <secs>
+media.back	say	rewind (the) [song|video|movie|podcast|track] (by) {n} <secs>
+media.back	may	[i missed that|what did they say|say that again] [go back|rewind] (a bit|a little) {n=10}
 media.what	say	what <song> is (this|playing|that|on)
 media.what	say	[what's|what is] the [name|title] of this <song>
 media.what	say	[what's|what is|whats] this <song> (called)
@@ -95,12 +129,20 @@ media.what	say	[which|what] <song> is playing
 media.what	say	[name this|what is the current] <song>
 media.what	say	who [sings|is singing] this
 media.what	may	what am i listening to
+media.what	may	what was that [song|track] (again)
 media.what	say	who is [this|this song by|singing|the singer|playing]
 media.what	say	who's [this by|singing|the singer|this song by]
 media.what	say	[what's|what is] the [name|title] of [the|that] <song>
 media.what	say	[what|which] [song|album|artist|band|track] is (this|that|playing)
 media.what	say	what [am i|are we] (listening to|hearing)
 media.what	may	(the) name of [this|the] <song>
+media.what	say	[what|which] [song|track|tune|music] is [playing|on] (right now|at the moment|currently)
+media.what	say	[tell me] [what|which] [song|track|tune] [this is|is this|that is]
+media.what	may	(who) [sings|made|wrote] this (song|track)
+media.what	may	[what's|whats] this [called|song called|track called]
+media.what	say	[show|tell|give] me (the) [song|track|name of the song|song name|song title|title of this song|name of this song]
+media.what	say	who [is the artist|is this by|sings this song|made this song|plays this]
+media.what	say	what [is playing|am i listening to] right now
 
 # Wi-Fi and VPN
 net.wifi_off	say	<off> <my> wifi
@@ -114,6 +156,10 @@ net.wifi_off	say	[turn|switch] <my> wireless off
 net.wifi_off	say	[kill|stop] <my> <wf>
 net.wifi_off	say	(go|take me) offline
 net.wifi_off	may	i want to [be|go|get] offline
+net.wifi_off	say	[cut|drop|kill|disconnect] <my> [<wf>|<wf> connection]
+net.wifi_off	say	disconnect (me) from (the|my) [<wf>|network|internet]
+net.wifi_off	say	[get|take|kick] me off [the|my|this] [<wf>|network|internet]
+net.wifi_off	say	[i don't want|i don't need] <wf>
 net.wifi_on	say	<on> <my> wifi
 net.wifi_on	say	[turn|switch] <my> wifi (back) on
 net.wifi_on	say	turn back on <my> wifi
@@ -129,6 +175,9 @@ net.wifi_on	may	(go|i want to go) back online
 net.wifi_on	may	connect me to the internet again
 net.wifi_on	may	get me (back) online
 net.wifi_on	may	i want to [be|go|get] (back) online
+net.wifi_on	say	[i need|i want] (my|the) <wf> (back) (on)
+net.wifi_on	say	[get|put|bring] (the|my) <wf> back (on|up)
+net.wifi_on	say	<wf> back on
 net.vpn_off	say	[disconnect|disconnect from|leave|stop|close] <my> vpn
 net.vpn_off	say	<off> <my> vpn
 net.vpn_off	say	[turn|switch] <my> vpn off
@@ -137,6 +186,9 @@ net.vpn_off	say	[kill|end|exit|drop] <my> vpn
 net.vpn_off	say	stop using <my> vpn
 net.vpn_off	say	[get|take] me off <my> vpn
 net.vpn_off	say	[no vpn|no more vpn|vpn disconnect]
+net.vpn_off	say	[get|take|kick] me off (the|my) vpn
+net.vpn_off	say	[cut|close|stop|exit|quit|end|drop|leave] <my> vpn (connection)
+net.vpn_off	say	i don't [need|want] <my> vpn (anymore|on)
 
 # Screen
 screen.off	say	<off> <my> <screen>
@@ -148,6 +200,13 @@ screen.off	say	[shut off|power off] <my> <screen>
 screen.off	say	[make|turn] <my> <screen> [black|go black|go dark]
 screen.off	may	[<screen> black|black screen|lights off]
 screen.off	say	black out <my> <screen>
+screen.off	say	[<off> <my> <screen>|<screen> off] but [keep|leave] [it|everything|<my> <computer>] [running|on|going]
+screen.off	say	[<off>|turn off|switch off] [only|just] the <screen>
+screen.off	say	[only|just] [turn|switch] <my> <screen> off
+screen.off	say	[only|just] <off> <my> <screen>
+screen.off	say	[make|let] <my> <screen> go [black|dark|off]
+screen.off	may	go [black|dark screen]
+screen.off	may	[<screen> should go off|put the <screen> to sleep|sleep the <screen>]
 
 # Battery
 battery	list	[battery|battery charge|battery charging|charging|charge]
@@ -159,6 +218,11 @@ charge.limit	say	[don't|do not|never] charge <my> battery [all the way|fully|to 
 charge.limit	say	[don't|do not] overcharge <my> [battery|<computer>]
 charge.limit	say	[save|spare|preserve|look after|take care of] <my> battery health
 charge.limit	may	[make <my> battery live longer|battery care|battery health]
+charge.limit	say	[stop|don't] [overcharging|charging fully|charge fully|charge all the way] (<my> battery|<my> <computer>)
+charge.limit	say	<my> battery [should|must] [not|never] [charge|be charged] [fully|all the way|to the top]
+charge.limit	may	[save|protect|spare|baby] my battery [from wear|for the long run|long term]
+charge.limit	may	i'm always plugged in
+charge.limit	say	[don't|do not|never] [fill|charge] <my> [battery|<computer>] (up) [all the way|to the top|completely|fully]
 charge.limit_to	say	[limit|cap] <my> <battery> [to|at] {n}
 charge.limit_to	say	[stop|end] charging at {n}
 charge.limit_to	say	[stop|end] charging <my> battery at {n}
@@ -168,6 +232,11 @@ charge.limit_to	say	(only) charge (<my>) (battery) (only) [to|up to] {n}
 charge.limit_to	say	[don't|do not|never] charge (<my>) (battery) [over|past|above|beyond|more than] {n}
 charge.limit_to	say	[battery|charge|charging] limit (to|at|of) {n}
 charge.limit_to	say	keep <my> battery [at|under|below] {n}
+charge.limit_to	say	[stop|end|cut|halt] (<my> battery|the charge|charging) [at|when it hits|when it reaches|once it hits] {n}
+charge.limit_to	say	<my> battery [stop|stops|should stop] (charging) at {n}
+charge.limit_to	say	[max|maximum] [charge|battery charge|battery] (to|at|of) {n}
+charge.limit_to	say	[charge|fill] (<my> battery|<my> <computer>|it) (only|just|no further than|no more than) (up) to {n}
+charge.limit_to	say	don't let <my> battery [go|charge|get] [over|above|past|beyond] {n}
 charge.full	say	[charge|fill] <my> battery [fully|completely|to the top|all the way]
 charge.full	say	fully charge <my> [battery|<computer>]
 charge.full	say	<off> <my> [charge limit|charging limit|battery limit|battery charge limit]
@@ -180,6 +249,9 @@ charge.full	say	[i want|i need|give me] a full battery
 charge.full	may	charge [it|this|everything] [all the way|fully|completely|to the top|to full]
 charge.full	may	[charge all the way|fully charge|charge fully|full charge]
 charge.full	may	charge [all the way|fully|completely] this time
+charge.full	say	[charge|fill up|fill] <my> [battery|<computer>] (up) [full|to full|to the brim|all the way up]
+charge.full	may	i need [all|all of] <my> battery [today|tomorrow|for a trip|for the trip]
+charge.full	may	[stop|no more] [limiting|capping] <my> [charge|battery|charging]
 
 # Dictation
 dictation	say	[start|begin] [dictation|dictating]
@@ -195,3 +267,6 @@ dictation	say	voice [input|to text]
 dictation	may	(let me) [talk|speak] (instead of typing)
 dictation	may	[listen to me|take a dictation|i don't want to type|write this down|take notes for me]
 dictation	say	i want to dictate (something|a text|a message|a note)
+dictation	may	[let me|i want to|i'd rather] [speak|talk|dictate] (to type|to write|my text|this|an email|a note)
+dictation	say	[use|turn on|start] (the|my) [voice|speech] (to type|input|typing|dictation|recognition)
+dictation	may	[write|type] [for me while i talk|while i talk|as i talk|as i speak]

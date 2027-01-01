@@ -3,12 +3,12 @@
 # This window, and no other one.
 window	list	[this|the|my|that] (current|active) [window|app|program]
 make	list	[make|set|put]
-on	list	[turn on|switch on|enable|activate]
-off	list	[turn off|switch off|disable|deactivate|shut off]
-open	list	[open|open up|launch|start|run]
-show	list	[show|show me|see|view]
-bit	list	[a bit|a little|slightly]
+on	list	[turn on|switch on|enable|activate|turn back on|switch back on|re-enable|flip on]
+off	list	[turn off|switch off|disable|deactivate|shut off|cut off|power off]
+open	list	[open|open up|launch|start|run|start up|fire up|pull up|pop open]
+show	list	[show|show me|see|view|let me see|i want to see|check|display]
+bit	list	[a bit|a little|slightly|a little bit|a tad|a tiny bit|just a bit|just a little|by a bit|by a little|even more|some more]
 screen	list	[screen|display|monitor]
-computer	list	[computer|laptop|pc|machine]
+computer	list	[computer|laptop|pc|machine|notebook]
 # May be left out.
-my	list	(the|my|this)
+my	list	(the|my|this|your|that)

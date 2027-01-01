@@ -126,6 +126,7 @@ pub const CARDS: &[Card] = &[
     free("power.save", "Save power", "The computer saves power.", How::Cmd("powerprofiles set autodetect power-saver"), Way::Set, &["power"]),
     free("power.balanced", "Use balanced power", "Power is balanced.", How::Cmd("powerprofiles set autodetect balanced"), Way::Set, &["power"]),
     free("power.fast", "Use full power", "The computer uses full power.", How::Cmd("powerprofiles set autodetect performance"), Way::Set, &["power"]),
+    opens("shot.any", "Take a screenshot", "Took a screenshot.", How::Cmd("capture screenshot"), Way::Open, &["screenshot"]),
     opens("shot.area", "Take a screenshot of an area", "Took a screenshot.", How::Cmd("capture screenshot region"), Way::Open, &["screenshot"]),
     opens("shot.screen", "Take a screenshot of the screen", "Took a screenshot.", How::Cmd("capture screenshot fullscreen"), Way::Open, &["screenshot", "screen"]),
     opens("shot.window", "Take a screenshot of a window", "Took a screenshot.", How::Cmd("capture screenshot windows"), Way::Open, &["screenshot", "window"]),
@@ -144,6 +145,21 @@ pub const CARDS: &[Card] = &[
     opens("keys.show", "Show the keys", "Opened the list of keys.", How::Cmd("menu summon learn.keybindings"), Way::Open, &["keys"]),
     Card { effect: Effect::Free, ..card("reminders.show", "Show the reminders", "Showed the reminders.", How::Cmd("reminder show"), Way::Show, &["reminder"]) },
     loses("reminders.clear", "Clear every reminder", "Cleared every reminder.", How::Cmd("reminder clear"), Way::Close, &["reminder"]),
+    // `notices.rs` has every request that says "do not disturb". These are the
+    // others that mean it.
+    card("quiet.on", "Turn do not disturb on", "Do not disturb is on.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]),
+    card("quiet.off", "Turn do not disturb off", "Do not disturb is off.", How::Switch(Switch::DoNotDisturb, false), Way::Off, &["quiet", "notification"]),
+    card("pointer.faster", "Make the mouse faster", "The mouse is faster.", How::Set("input.sensitivity", "up"), Way::Up, &["cursor"]),
+    card("pointer.slower", "Make the mouse slower", "The mouse is slower.", How::Set("input.sensitivity", "down"), Way::Down, &["cursor"]),
+    // Which way that is depends on how it is now, so the plan is read first.
+    reads("scroll.touchpad", "Turn the scrolling of the touchpad around", "The touchpad scrolls the other way.", How::Set("input.touchpad.natural_scroll", "toggle"), Way::Set, &["touchpad"]),
+    reads("scroll.mouse", "Turn the scrolling of the mouse around", "The mouse scrolls the other way.", How::Set("input.natural_scroll", "toggle"), Way::Set, &["cursor"]),
+    Card { at_most: Enter::Twice, ..card("scale.up", "Make everything bigger", "Everything is bigger.", How::Cmd("hyprland monitor scaling up"), Way::Up, &["screen", "text"]) },
+    Card { at_most: Enter::Twice, ..card("scale.down", "Make everything smaller", "Everything is smaller.", How::Cmd("hyprland monitor scaling down"), Way::Down, &["screen", "text"]) },
+    opens("theme.pick", "Open the list of themes", "Opened the list of themes.", How::Cmd("menu summon appearance.theme"), Way::Open, &["theme"]),
+    opens("wall.pick", "Open the list of backgrounds", "Opened the list of backgrounds.", How::Cmd("menu summon appearance.background"), Way::Open, &["wallpaper"]),
+    opens("font.pick", "Open the list of fonts", "Opened the list of fonts.", How::Cmd("menu summon appearance.font"), Way::Open, &["font"]),
+    opens("share.file", "Share a file", "Opened the way to share a file.", How::Cmd("menu summon trigger.share.file"), Way::Open, &["file"]),
     cuts("wifi.restart", "Restart Wi-Fi", "Restarted Wi-Fi.", How::Cmd("restart wifi"), Way::Set, &["wifi"]),
     cuts("sound.restart", "Restart the sound", "Restarted the sound.", How::Cmd("restart audio"), Way::Set, &["sound"]),
     cuts("bluetooth.restart", "Restart Bluetooth", "Restarted Bluetooth.", How::Cmd("restart bluetooth"), Way::Set, &["bluetooth"]),
@@ -170,6 +186,14 @@ mod tests {
         sys.reply("omarchy audio output sink", "speakers\n");
         sys.reply("env LC_ALL=C pactl get-sink-mute speakers", if on { "Mute: yes\n" } else { "Mute: no\n" });
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SOURCE@", if on { "Volume: 0.40 [MUTED]\n" } else { "Volume: 0.40\n" });
+        sys.reply("omarchy-shell notifications isDnd", word(on));
+        sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 0.2, "set": true}"#);
+        for device in ["input", "input:touchpad"] {
+            sys.reply(
+                &format!("hyprctl getoption {device}:natural_scroll -j"),
+                r#"{"option": "natural_scroll", "bool": false, "set": true}"#,
+            );
+        }
         sys.reply("omarchy toggle nightlight --status", &format!(r#"{{"enabled":{on}}}"#));
         for flag in ["toggle enabled bar-off", "hyprland toggle enabled window-no-gaps"] {
             match on {
