@@ -1,5 +1,6 @@
-//! Looks that depend on what this desktop has: a dark theme, a light one, a
-//! step of text size, the two ways to keep a dock.
+//! Looks that depend on what this desktop has: a dark theme, a light one, one of
+//! a color, a step of text size, the two ways to keep a dock. And the ones that
+//! take two settings, such as wider gaps.
 
 use crate::action::Action;
 use crate::cards::Here;
@@ -13,12 +14,53 @@ pub enum Pick {
     Dark,
     Light,
     AnyTheme,
+    /// A theme people call by this color.
+    Colored(Hue),
     TextBigger,
     TextSmaller,
+    GapsWider,
+    GapsNarrower,
     /// Omarchy 4.6 has more ways to show a dock than the switch of 4.5.
     DockShown,
     DockHidden,
 }
+
+/// The colors people ask for a theme by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hue {
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+    Pink,
+    Brown,
+    Black,
+    Gray,
+}
+
+/// What people call the themes of Omarchy by, as the accent does not tell. The
+/// one of Gruvbox is blue, and nobody would say so.
+const CALLED: &[(&str, &[Hue])] = &[
+    ("catppuccin", &[Hue::Purple, Hue::Blue, Hue::Pink]),
+    ("catppuccin-latte", &[Hue::Purple, Hue::Blue, Hue::Pink]),
+    ("ethereal", &[Hue::Blue, Hue::Purple]),
+    ("everforest", &[Hue::Green]),
+    ("flexoki-light", &[Hue::Yellow, Hue::Brown]),
+    ("gruvbox", &[Hue::Orange, Hue::Brown, Hue::Yellow]),
+    ("hackerman", &[Hue::Green]),
+    ("kanagawa", &[Hue::Blue, Hue::Purple]),
+    ("matte-black", &[Hue::Black, Hue::Gray, Hue::Red]),
+    ("miasma", &[Hue::Green, Hue::Brown]),
+    ("nord", &[Hue::Blue, Hue::Gray]),
+    ("osaka-jade", &[Hue::Green]),
+    ("ristretto", &[Hue::Brown, Hue::Red, Hue::Orange]),
+    ("rose-pine", &[Hue::Pink, Hue::Purple]),
+    ("tokyo-night", &[Hue::Blue, Hue::Purple]),
+    ("vantablack", &[Hue::Black]),
+    ("white", &[Hue::Gray]),
+];
 
 /// The sizes `omarchy display text size` takes. One step is 1.
 const SIZES: std::ops::RangeInclusive<i64> = 9..=20;
@@ -29,6 +71,9 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::Dark => set_theme(theme(Mode::Dark, here)?),
         Pick::Light => set_theme(theme(Mode::Light, here)?),
         Pick::AnyTheme => set_theme(any_theme(here)?),
+        Pick::Colored(hue) => set_theme(colored(hue, here)?),
+        Pick::GapsWider => return Ok(gaps("up")),
+        Pick::GapsNarrower => return Ok(gaps("down")),
         Pick::TextBigger => text_size(1, here)?,
         Pick::TextSmaller => text_size(-1, here)?,
         Pick::DockShown => dock(true, here),
@@ -39,6 +84,12 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
 
 fn set_theme(name: &str) -> Vec<String> {
     words(&["theme", "set", name])
+}
+
+/// Both the gaps between windows and the one at the edge of the screen.
+fn gaps(to: &str) -> Vec<Action> {
+    let set = |key: &str| Action::Set { key: key.into(), to: to.into() };
+    vec![set("general.gaps_in"), set("general.gaps_out")]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,12 +197,7 @@ fn mode_in(dirs: &[PathBuf]) -> Option<Mode> {
         return Some(Mode::Light);
     }
     // The other two are names from older themes.
-    let hex = first(&["background", "bg", "color0"])?.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    let parts = [0, 2, 4].map(|at| u32::from_str_radix(&hex[at..at + 2], 16).ok());
-    let sum: u32 = parts.into_iter().sum::<Option<u32>>()?;
+    let sum: u32 = rgb(first(&["background", "bg", "color0"])?)?.iter().sum();
     Some(if sum > 3 * 255 / 2 { Mode::Light } else { Mode::Dark })
 }
 
@@ -180,6 +226,81 @@ fn any_theme<'a>(here: &Here<'a>) -> Result<&'a str, String> {
     // Each of these starts from a number nobody can guess.
     let number = std::collections::hash_map::RandomState::new().build_hasher().finish();
     Ok(others[(number % others.len() as u64) as usize])
+}
+
+/// A theme of this color, and not the one in use. One that is as dark or as light
+/// as the one in use comes first, then one that is best known for the color.
+fn colored<'a>(hue: Hue, here: &Here<'a>) -> Result<&'a str, String> {
+    let word = format!("{hue:?}").to_lowercase();
+    let now = theme_now(here.paths);
+    let mode = now.as_deref().and_then(|now| mode_now(now, here.paths));
+    let rank = |name: &str| {
+        let folder = folder_of(name);
+        let called = CALLED.iter().find(|(theme, _)| *theme == folder);
+        // Where nobody said what a theme is called by, its accent tells.
+        let at = match called {
+            Some((_, hues)) => hues.iter().position(|one| *one == hue)?,
+            None => (accent(&folder, here.paths)? == hue).then_some(1)?,
+        };
+        Some((mode_of(&folder, here.paths) != mode, at))
+    };
+    let (mut best, mut is_on) = (None, None);
+    for name in here.lists.themes.iter().map(String::as_str) {
+        let Some(rank) = rank(name) else { continue };
+        if Some(folder_of(name)) == now {
+            is_on = Some(name);
+        } else if best.is_none_or(|(before, _)| rank < before) {
+            best = Some((rank, name));
+        }
+    }
+    match (best, is_on) {
+        (Some((_, name)), _) => Ok(name),
+        (None, Some(name)) => Err(format!("{name} is the only {word} theme on this computer.")),
+        (None, None) => Err(format!("No theme on this computer is {word}. To see them all, type: themes")),
+    }
+}
+
+/// The color of a theme's accent.
+fn accent(folder: &str, paths: &Paths) -> Option<Hue> {
+    if folder.is_empty() || folder.starts_with('.') || folder.contains('/') {
+        return None;
+    }
+    let colors = theme_dirs(folder, paths).iter().find_map(|dir| std::fs::read_to_string(dir.join("colors.toml")).ok())?;
+    hue_of(rgb(text_of(&colors, "accent")?)?)
+}
+
+/// What a color is called. `None` for one that is nearly gray.
+fn hue_of(parts: [u32; 3]) -> Option<Hue> {
+    let [red, green, blue] = parts.map(f64::from);
+    let (most, least) = (red.max(green).max(blue), red.min(green).min(blue));
+    let spread = most - least;
+    if spread < 0.15 * most || most < 40.0 {
+        return None;
+    }
+    let angle = if most == red {
+        (green - blue) / spread * 60.0
+    } else if most == green {
+        (blue - red) / spread * 60.0 + 120.0
+    } else {
+        (red - green) / spread * 60.0 + 240.0
+    };
+    Some(match angle.rem_euclid(360.0) as u32 {
+        15..=39 if most < 160.0 => Hue::Brown,
+        15..=39 => Hue::Orange,
+        40..=69 => Hue::Yellow,
+        70..=169 => Hue::Green,
+        170..=254 => Hue::Blue,
+        255..=299 => Hue::Purple,
+        300..=344 => Hue::Pink,
+        _ => Hue::Red,
+    })
+}
+
+/// `#1a1b26` in its three parts.
+fn rgb(text: &str) -> Option<[u32; 3]> {
+    let hex = text.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))?;
+    let part = |at: usize| u32::from_str_radix(&hex[at..at + 2], 16).ok();
+    Some([part(0)?, part(2)?, part(4)?])
 }
 
 fn text_size(step: i64, here: &Here) -> Result<Vec<String>, String> {
@@ -313,6 +434,42 @@ mod tests {
         changed_from("Ristretto", "a4", &kit);
         changed_from("../../etc", "a5", &kit);
         assert_eq!(picked(Pick::Dark, &kit), "theme set Nord");
+    }
+
+    #[test]
+    fn a_color_takes_a_theme_people_call_by_it() {
+        let accent = |hex: &str| format!("{DARK}accent = \"{hex}\"\n");
+        let (own, gray) = (accent("#e040c0"), accent("#8d8d8d"));
+        let themes = &[STOCK, &[("Everforest", DARK), ("Bubblegum", &own), ("Fog", &gray)]].concat();
+        let kit = desktop(themes, "Nord");
+        assert_eq!(picked(Pick::Colored(Hue::Green), &kit), "theme set Everforest");
+        assert_eq!(picked(Pick::Colored(Hue::Orange), &kit), "theme set Gruvbox");
+        // One that Makase has never heard of goes by its accent.
+        assert_eq!(picked(Pick::Colored(Hue::Pink), &kit), "theme set Bubblegum");
+        // Nord is blue, and somebody who has it wants another one.
+        assert_eq!(picked(Pick::Colored(Hue::Blue), &kit), "theme set Tokyo Night");
+        let light = desktop(themes, "White");
+        assert_eq!(picked(Pick::Colored(Hue::Blue), &light), "theme set Catppuccin Latte");
+        assert_eq!(picked(Pick::Colored(Hue::Black), &kit), "No theme on this computer is black. To see them all, type: themes");
+        let kit = desktop(themes, "Everforest");
+        assert_eq!(picked(Pick::Colored(Hue::Green), &kit), "Everforest is the only green theme on this computer.");
+    }
+
+    #[test]
+    fn a_color_has_the_name_people_give_it() {
+        for (hex, hue) in [
+            ("#7aa2f7", Some(Hue::Blue)),
+            ("#82fb9c", Some(Hue::Green)),
+            ("#e68e0d", Some(Hue::Orange)),
+            ("#f7768e", Some(Hue::Red)),
+            ("#bb9af7", Some(Hue::Purple)),
+            ("#f5c2e7", Some(Hue::Pink)),
+            ("#f9e2af", Some(Hue::Yellow)),
+            ("#8d8d8d", None),
+        ] {
+            assert_eq!(hue_of(rgb(hex).unwrap()), hue, "{hex}");
+        }
+        assert_eq!(rgb("#12"), None);
     }
 
     #[test]

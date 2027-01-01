@@ -1,7 +1,7 @@
 //! Cards with commands Makase has. Their phrases are in `src/data/phrases/today.tsv`.
 
 use super::*;
-use look::Pick;
+use look::{Hue, Pick};
 
 /// A card as most of them are: undo reverses it, the first Enter is enough and
 /// the box stays.
@@ -55,6 +55,11 @@ pub(super) const fn cuts(id: &'static str, title: &'static str, done: &'static s
     }
 }
 
+/// Which theme that is, Makase picks. So the plan is read first.
+const fn hued(id: &'static str, title: &'static str, done: &'static str, hue: Hue) -> Card {
+    reads(id, title, done, How::Look(Pick::Colored(hue)), Way::Set, &["theme"])
+}
+
 const fn loses(id: &'static str, title: &'static str, done: &'static str, how: How, way: Way, things: Things) -> Card {
     Card {
         effect: Effect::Loses,
@@ -83,6 +88,16 @@ pub const CARDS: &[Card] = &[
     card("theme.dark", "Use a dark theme", "A dark theme is on.", How::Look(Pick::Dark), Way::Set, &["theme"]),
     card("theme.light", "Use a light theme", "A light theme is on.", How::Look(Pick::Light), Way::Set, &["theme"]),
     card("theme.any", "Use a random theme", "Picked a theme at random.", How::Look(Pick::AnyTheme), Way::Set, &["theme"]),
+    hued("theme.red", "Use a red theme", "A red theme is on.", Hue::Red),
+    hued("theme.orange", "Use an orange theme", "An orange theme is on.", Hue::Orange),
+    hued("theme.yellow", "Use a yellow theme", "A yellow theme is on.", Hue::Yellow),
+    hued("theme.green", "Use a green theme", "A green theme is on.", Hue::Green),
+    hued("theme.blue", "Use a blue theme", "A blue theme is on.", Hue::Blue),
+    hued("theme.purple", "Use a purple theme", "A purple theme is on.", Hue::Purple),
+    hued("theme.pink", "Use a pink theme", "A pink theme is on.", Hue::Pink),
+    hued("theme.brown", "Use a brown theme", "A brown theme is on.", Hue::Brown),
+    hued("theme.black", "Use a black theme", "A black theme is on.", Hue::Black),
+    hued("theme.gray", "Use a gray theme", "A gray theme is on.", Hue::Gray),
     with(&[("theme", Slot::Theme)], card("theme.set", "Use the theme {theme}", "The theme is {theme}.", How::Cmd("theme set {}"), Way::Set, &["theme"])),
     free("wall.next", "Show the next background", "Switched to the next background.", How::Cmd("theme bg next"), Way::Next, &["wallpaper"]),
     card("text.bigger", "Make the text bigger", "The text is bigger.", How::Look(Pick::TextBigger), Way::Up, &["text"]),
@@ -98,6 +113,12 @@ pub const CARDS: &[Card] = &[
     card("dock.show", "Keep the dock in view", "The dock stays in view.", How::Look(Pick::DockShown), Way::On, &["dock"]),
     card("gaps.off", "Turn window gaps off", "Window gaps are off.", How::Switch(Switch::Gaps, false), Way::Off, &["gaps"]),
     card("gaps.on", "Turn window gaps on", "Window gaps are on.", How::Switch(Switch::Gaps, true), Way::On, &["gaps"]),
+    card("gaps.wider", "Make the gaps between windows wider", "The gaps are wider.", How::Look(Pick::GapsWider), Way::Up, &["gaps"]),
+    card("gaps.narrower", "Make the gaps between windows narrower", "The gaps are narrower.", How::Look(Pick::GapsNarrower), Way::Down, &["gaps"]),
+    card("borders.off", "Hide the window borders", "The window borders are gone.", How::Set("general.border_size", "0"), Way::Off, &["window"]),
+    card("borders.on", "Show the window borders again", "The window borders are back.", How::Set("general.border_size", "reset"), Way::On, &["window"]),
+    card("borders.thick", "Make the window borders thicker", "The window borders are thicker.", How::Set("general.border_size", "up"), Way::Up, &["window"]),
+    card("borders.thin", "Make the window borders thinner", "The window borders are thinner.", How::Set("general.border_size", "down"), Way::Down, &["window"]),
     card("corners.round", "Round window corners", "Window corners are round.", How::Cmd("hyprland corners rounded"), Way::On, &["corners"]),
     card("corners.sharp", "Sharp window corners", "Window corners are sharp.", How::Cmd("hyprland corners sharp"), Way::Off, &["corners"]),
     card("motion.off", "Turn animations off", "Animations are off.", How::Cmd("toggle animations off"), Way::Off, &["animation"]),
@@ -176,12 +197,15 @@ mod tests {
     use crate::policy::{self, Revert, Tier};
     use crate::{cards, system::fake::FakeSystem};
 
+    /// One of every color a card has.
+    const THEMES: &[&str] = &["Everforest", "Gruvbox", "Matte Black", "Nord", "Ristretto", "Rose Pine", "Tokyo Night"];
+
     /// A desktop where everything a card needs to read has an answer. The
     /// switches are all `on`.
     fn desktop(on: bool) -> FakeSystem {
         let sys = FakeSystem::default();
         let word = |yes: bool| if yes { "on\n" } else { "off\n" };
-        sys.reply("omarchy theme list", "Nord\nTokyo Night\n");
+        sys.reply("omarchy theme list", &format!("{}\n", THEMES.join("\n")));
         sys.reply("omarchy theme current", "Catppuccin Latte\n");
         sys.reply("omarchy font list", "Hack Nerd Font\nJetBrainsMono Nerd Font\n");
         sys.reply("omarchy display text size", "text size: 12 px\n");
@@ -190,6 +214,12 @@ mod tests {
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SOURCE@", if on { "Volume: 0.40 [MUTED]\n" } else { "Volume: 0.40\n" });
         sys.reply("omarchy-shell notifications isDnd", word(on));
         sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 0.2, "set": true}"#);
+        for (option, px) in [("gaps_in", 5), ("gaps_out", 10), ("border_size", 2)] {
+            sys.reply(
+                &format!("hyprctl getoption general:{option} -j"),
+                &format!(r#"{{"option": "general:{option}", "int": {px}, "set": true}}"#),
+            );
+        }
         for device in ["input", "input:touchpad"] {
             sys.reply(
                 &format!("hyprctl getoption {device}:natural_scroll -j"),
@@ -230,23 +260,26 @@ mod tests {
 
     /// The cards, each with what it does on this desktop.
     fn read_on(catalog: &str, menu: &str, on: bool) -> Vec<(&'static Card, Action, Result<Outcome, String>)> {
-        let kit = cards::tests::Kit {
+        let mut kit = cards::tests::Kit {
             sys: desktop(on),
             catalog: Catalog::from_json(catalog).unwrap(),
             paths: with_menu(menu),
             ..cards::tests::Kit::new()
         };
+        kit.lists.themes = THEMES.iter().chain(&["Catppuccin Latte"]).map(|name| name.to_string()).collect();
         let themes = kit.paths.omarchy_dir.join("themes");
-        for (name, mode) in [("catppuccin-latte", "light"), ("nord", "dark"), ("tokyo-night", "dark")] {
-            std::fs::create_dir_all(themes.join(name)).unwrap();
-            std::fs::write(themes.join(name).join("colors.toml"), format!("mode = \"{mode}\"\n")).unwrap();
+        for name in &kit.lists.themes {
+            let folder = themes.join(name.to_lowercase().replace(' ', "-"));
+            std::fs::create_dir_all(&folder).unwrap();
+            let mode = if name == "Catppuccin Latte" { "light" } else { "dark" };
+            std::fs::write(folder.join("colors.toml"), format!("mode = \"{mode}\"\n")).unwrap();
         }
         let read = |card: &'static Card| {
             let values = card.slots.iter().map(|(_, slot)| sample(*slot)).collect();
             let reading = act(card, values, Evidence::Whole, &kit.here()).unwrap();
-            let [action] = reading.actions.as_slice() else {
-                panic!("{}: {:?}", card.id, reading.actions)
-            };
+            // The gaps are two settings of one kind.
+            let action = &reading.actions[0];
+            assert!(reading.actions.len() == 1 || card.id.starts_with("gaps."), "{}: {:?}", card.id, reading.actions);
             let plan = plan::build("abc", &reading.actions, &kit.catalog, &kit.sys, &kit.paths);
             (card, action.clone(), plan)
         };
@@ -271,6 +304,8 @@ mod tests {
                         Ok(Outcome::Plan(_)) => planned.push(card.id),
                         // What is that way already has nothing to plan.
                         Ok(Outcome::Question(said)) if said.ends_with(" already.") => {}
+                        // And what is as it came has nothing to reset.
+                        Err(_) if card.id == "borders.on" => planned.push(card.id),
                         other => panic!("{}: {other:?}", card.id),
                     }
                 }
@@ -305,5 +340,78 @@ mod tests {
         assert_eq!(loses, all);
         let cuts: Vec<&str> = CARDS.iter().filter(|card| card.effect == Effect::Cuts).map(|card| card.id).collect();
         assert_eq!(cuts, ["bt.off", "touchpad.on", "touchpad.off", "wifi.restart", "sound.restart", "bluetooth.restart"]);
+    }
+
+    /// What the phrases of all tables make of a request: the titles of the plan.
+    fn planned(request: &str) -> String {
+        let mut kit = cards::tests::Kit {
+            sys: desktop(false),
+            ..cards::tests::Kit::new()
+        };
+        kit.lists.themes = THEMES.iter().map(|name| name.to_string()).collect();
+        match crate::reader::read(request, &kit.here()) {
+            Read::One(reading) => reading.title.replace('\n', ", "),
+            other => format!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_wish_without_a_number_takes_one_step() {
+        for (request, title) in [
+            ("The writing is too small for me to read.", "Make the text bigger"),
+            ("zoom the text in a little", "Make the text bigger"),
+            ("the text takes up too much room, make it smaller", "Make the text smaller"),
+            ("The display is a little dim. Could you brighten it?", "Make the screen brighter"),
+            ("tone down the brightness", "Make the screen darker"),
+            ("dim the screen all the way", "Set the brightness to 1%"),
+            ("eyes r tired less blue", "Turn the night light on"),
+            ("yellow tint for night pls", "Turn the night light on"),
+            ("make the windows borderless", "Hide the window borders"),
+            ("smaller gaps", "Make the gaps between windows narrower"),
+            ("thicker borders", "Make the window borders thicker"),
+            ("stop showing me popups", "Turn do not disturb on"),
+            ("The meeting is over. You may show me notifications again.", "Turn do not disturb off"),
+            ("let me select what to screenshot", "Take a screenshot of an area"),
+        ] {
+            assert_eq!(planned(request), title, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_theme_is_asked_for_by_its_color() {
+        for (request, title) in [
+            ("a green theme", "Use a green theme"),
+            ("smth pink for the theme", "Use a pink theme"),
+            ("I would like a theme with warm red colours.", "Use a red theme"),
+            ("give me something purple", "Use a purple theme"),
+        ] {
+            assert_eq!(planned(request), title, "{request}");
+        }
+        // These are about something else.
+        for request in ["paint my walls green", "green border", "make this text red", "a green theme park", "red wallpaper"] {
+            assert_eq!(planned(request), "No", "{request}");
+        }
+    }
+
+    #[test]
+    fn gaps_borders_and_corners_go_in_one_list() {
+        const ALL: &str = "Turn window gaps off, Hide the window borders, Sharp window corners";
+        for request in [
+            "turn off gaps, borders and rounded corners",
+            "turn off the gaps, the borders and the round corners",
+            "Please remove the gaps, the borders and the rounded corners of the windows.",
+            "get rid of gaps borders and rounded corners",
+            "gaps, borders, corners off",
+            "gaps borders rounding off",
+            "no gaps, borders or rounding",
+            "no gaps no borders no round corners",
+            "no gaps, no borders and no rounding",
+        ] {
+            assert_eq!(planned(request), ALL, "{request}");
+        }
+        // Here the second part is wanted.
+        assert_eq!(planned("turn off gaps and use rounded corners"), "Turn window gaps off, Round window corners");
+        assert_eq!(planned("no gaps and turn on rounded corners"), "Turn window gaps off, Round window corners");
+        assert_eq!(planned("hide the bar and round the corners"), "Hide the bar, Round window corners");
     }
 }

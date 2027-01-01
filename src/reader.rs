@@ -589,6 +589,10 @@ const MORE: &[&str] = &[
 ];
 const POLITE: &[&str] = &["please", "pls", "can", "could"];
 
+fn starts_an_order(word: &str) -> bool {
+    [ORDERS, MORE, POLITE].iter().any(|list| list.contains(&phrase::plain(word).as_str()))
+}
+
 /// True if there is an order among the words of a remark: "my head hurts lock the
 /// screen". "It won't close" and "the mic is open" have none.
 fn has_an_order(words: &[String]) -> bool {
@@ -755,6 +759,14 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
 /// and so does a reason: "it's dark, so turn the brightness up".
 fn parts(request: &str) -> Vec<String> {
     const IS: &[&str] = &["is", "are", "was", "its", "im", "am", "thats", "whats", "looks", "feels", "seems", "not", "too"];
+    // Things of the windows that are never one thing side by side.
+    const LOOKS: &[&str] = &["gaps", "borders", "animations", "shadows", "blur", "rounding", "transparency", "corners"];
+    let is_no = |word: &str| ["no", "without"].contains(&phrase::plain(word).as_str());
+    let end_part = |words: &mut Vec<String>| {
+        if let Some(last) = words.last_mut().filter(|last| !last.ends_with(',') && !["and", "then", "&", "n"].contains(&last.as_str())) {
+            last.push(',');
+        }
+    };
     // This is one look, and no black screen with the theme White.
     if request.to_lowercase().contains("black and white") {
         return vec![request.into()];
@@ -772,6 +784,22 @@ fn parts(request: &str) -> Vec<String> {
             if !reason {
                 continue;
             }
+        }
+        let before = words.last().map(|word| phrase::plain(close_edge(word)));
+        match before.as_deref() {
+            // "No gaps no borders", and "no gaps, borders or rounding".
+            Some(_) if is_no(&words[0]) && ["no", "without"].contains(&small.as_str()) => end_part(&mut words),
+            Some("no") => {}
+            Some(_) if is_no(&words[0]) && ["or", "nor"].contains(&small.as_str()) => {
+                end_part(&mut words);
+                if !request.to_lowercase().split(' ').skip_while(|word| *word != small).nth(1).is_some_and(is_no) {
+                    words.push("no".into());
+                }
+                continue;
+            }
+            // "Gaps borders and rounded corners off".
+            Some(before) if LOOKS.contains(&before) && LOOKS.contains(&phrase::plain(close_edge(word)).as_str()) => end_part(&mut words),
+            _ => {}
         }
         let bare = word.trim_end_matches(['.', '!', '?']);
         words.push(if bare.len() < word.len() && !bare.is_empty() { format!("{bare},") } else { word.into() });
@@ -1533,11 +1561,21 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
         Read::Out(why) if why.ends_with("already.") => stays(phrases, part, here),
         _ => None,
     };
-    if !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole) {
+    // In "turn off the gaps and the rounded corners" both go.
+    const TAKES: &[&str] = &["off", "disable", "remove", "rid", "kill", "drop", "hide", "lose", "ditch", "away", "no", "without"];
+    let taken = before.iter().take(4).any(|word| TAKES.contains(&phrase::plain(word).as_str()));
+    let may_go = |reading: &Reading| taken && reading.card.is_some_and(|card| card.way == Way::On && !starts_an_order(&words[0]));
+    let other_way = |reading: &Reading, off: &Reading| match (reading.card, off.card) {
+        (Some(on), Some(off)) => off.way == Way::Off && on.things == off.things,
+        _ => false,
+    };
+    if !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole && !may_go(reading)) {
         for end in (1..before.len()).rev() {
             let full = [&before[..end], &words].concat();
             match one(phrases, &full.join(" "), here) {
-                Read::One(reading) if reading.evidence == Evidence::Whole => return Some((reading, full)),
+                Read::One(reading) if reading.evidence == Evidence::Whole && alone.as_ref().is_none_or(|alone| alone.evidence != Evidence::Whole || other_way(alone, &reading)) => {
+                    return Some((reading, full))
+                }
                 _ => {}
             }
         }

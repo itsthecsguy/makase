@@ -213,6 +213,54 @@ gaps.on	space between windows please
 gaps.on	windows should not touch
 gaps.on	airy layout
 gaps.on	some breathing room between windows
+gaps.wider	more room around every window
+gaps.wider	windows further apart
+gaps.wider	gaps are too narrow
+gaps.wider	wider spacing between tiles
+gaps.wider	bigger margins around my windows
+gaps.wider	spread the tiles out more
+gaps.wider	more air between tiles
+gaps.wider	the gap could be larger
+gaps.narrower	less room around every window
+gaps.narrower	windows closer together but not touching
+gaps.narrower	the gaps waste my screen
+gaps.narrower	tighter spacing between tiles
+gaps.narrower	smaller margins around my windows
+gaps.narrower	a thinner gap would do
+gaps.narrower	the gap is huge
+gaps.narrower	windows nearer to each other
+borders.thin	a slimmer frame around my windows
+borders.thin	the outline is too thick
+borders.thin	finer border lines
+borders.thin	the border is too fat
+borders.thin	thinner outline around the active window
+borders.thin	the line around windows is too wide
+borders.thin	slim borders
+borders.thin	make the outline less bulky
+borders.thick	a fatter frame around my windows
+borders.thick	i can't see which window is active
+borders.thick	bolder outline
+borders.thick	the border is hard to see
+borders.thick	thicker outline around the active window
+borders.thick	the line around windows is too thin
+borders.thick	wider frame for windows
+borders.thick	make the outline stand out
+borders.on	draw the frame around windows again
+borders.on	where did my window borders go
+borders.on	i want the outline back
+borders.on	frame around the active window please
+borders.on	show which window is active with a line
+borders.on	borders like before
+borders.on	bring back the outline
+borders.on	put the frame back
+borders.off	no line around my windows
+borders.off	windows without a frame
+borders.off	the colored frame bothers me
+borders.off	get rid of that outline
+borders.off	i don't need a frame around each window
+borders.off	remove the outline of the active window
+borders.off	plain windows with no edges drawn
+borders.off	stop drawing borders
 corners.round	rounded windows
 corners.round	i like round edges
 corners.round	make the window corners soft
@@ -1373,6 +1421,86 @@ theme.pick	i want to see the themes first
 theme.pick	theme menu
 theme.pick	what colors can i pick
 theme.pick	a list of themes
+theme.red	something red for my desktop
+theme.red	red is my favorite color
+theme.red	i love red make my desktop like that
+theme.red	a desktop in red
+theme.red	red windows and red bar
+theme.red	colors like cherry
+theme.red	a cherry look
+theme.red	i want to see more red
+theme.orange	something orange for my desktop
+theme.orange	orange is my favorite color
+theme.orange	i love orange make my desktop like that
+theme.orange	a desktop in orange
+theme.orange	orange windows and orange bar
+theme.orange	colors like pumpkin
+theme.orange	a pumpkin look
+theme.orange	i want to see more orange
+theme.yellow	something yellow for my desktop
+theme.yellow	yellow is my favorite color
+theme.yellow	i love yellow make my desktop like that
+theme.yellow	a desktop in yellow
+theme.yellow	yellow windows and yellow bar
+theme.yellow	colors like lemon
+theme.yellow	a lemon look
+theme.yellow	i want to see more yellow
+theme.green	something green for my desktop
+theme.green	green is my favorite color
+theme.green	i love green make my desktop like that
+theme.green	a desktop in green
+theme.green	green windows and green bar
+theme.green	colors like forest
+theme.green	a forest look
+theme.green	i want to see more green
+theme.blue	something blue for my desktop
+theme.blue	blue is my favorite color
+theme.blue	i love blue make my desktop like that
+theme.blue	a desktop in blue
+theme.blue	blue windows and blue bar
+theme.blue	colors like ocean
+theme.blue	a ocean look
+theme.blue	i want to see more blue
+theme.purple	something purple for my desktop
+theme.purple	purple is my favorite color
+theme.purple	i love purple make my desktop like that
+theme.purple	a desktop in purple
+theme.purple	purple windows and purple bar
+theme.purple	colors like grape
+theme.purple	a grape look
+theme.purple	i want to see more purple
+theme.pink	something pink for my desktop
+theme.pink	pink is my favorite color
+theme.pink	i love pink make my desktop like that
+theme.pink	a desktop in pink
+theme.pink	pink windows and pink bar
+theme.pink	colors like bubblegum
+theme.pink	a bubblegum look
+theme.pink	i want to see more pink
+theme.brown	something brown for my desktop
+theme.brown	brown is my favorite color
+theme.brown	i love brown make my desktop like that
+theme.brown	a desktop in brown
+theme.brown	brown windows and brown bar
+theme.brown	colors like chocolate
+theme.brown	a chocolate look
+theme.brown	i want to see more brown
+theme.black	something black for my desktop
+theme.black	black is my favorite color
+theme.black	i love black make my desktop like that
+theme.black	a desktop in black
+theme.black	black windows and black bar
+theme.black	colors like midnight black
+theme.black	a midnight black look
+theme.black	i want to see more black
+theme.gray	something gray for my desktop
+theme.gray	gray is my favorite color
+theme.gray	i love gray make my desktop like that
+theme.gray	a desktop in gray
+theme.gray	gray windows and gray bar
+theme.gray	colors like slate
+theme.gray	a slate look
+theme.gray	i want to see more gray
 wall.pick	which wallpapers are there
 wall.pick	let me choose a background
 wall.pick	show me all wallpapers
