@@ -1,2 +1,496 @@
 # The phrases of src/cards/today.rs. Three columns with tabs: card, say or may, phrase.
 # src/phrase.rs says how to write one. The lists in shared.tsv are there as well.
+
+# Sound
+sound	list	[sound|audio|speakers|computer]
+step	list	[<bit>|a notch|a touch]
+sound.mute	say	[mute|silence] <my> <sound>
+sound.mute	say	mute <my> volume
+sound.mute	say	<off> <my> [sound|audio|speakers]
+sound.mute	say	[turn|switch] <my> [sound|audio|speakers] off
+sound.mute	say	[sound|audio|speakers] off
+sound.mute	may	[mute|mute it|mute everything|silence]
+sound.mute	may	[kill the|cut the] sound
+sound.unmute	say	unmute <my> <sound>
+sound.unmute	say	unmute <my> volume
+sound.unmute	say	<on> <my> [sound|audio|speakers]
+sound.unmute	say	[turn|switch] <my> [sound|audio|speakers] (back) on
+sound.unmute	say	turn back on <my> [sound|audio|speakers]
+sound.unmute	say	[sound|audio|speakers] on
+sound.unmute	may	[unmute|unmute it]
+sound.unmute	may	[bring|give me] back the sound
+loudness	list	[volume|sound|audio]
+sound.up	say	turn up <my> <loudness> (<step>)
+sound.up	say	turn <my> <loudness> up (<step>)
+sound.up	say	[raise|increase|boost] <my> [volume|sound volume] (<step>)
+sound.up	say	<loudness> up (<step>)
+sound.up	say	<make> <my> [sound|audio|volume|speakers|music] (<step>) louder
+sound.up	say	<make> <my> [volume|sound] (<step>) higher
+sound.up	say	more volume
+sound.up	may	(<step>) louder
+sound.up	may	<make> it (<step>) louder
+sound.up	may	turn it up (<step>)
+sound.up	may	crank it up
+sound.up	may	[it's|it is|this is|that's] too quiet
+sound.up	may	the [sound|volume|music] is too [quiet|low]
+sound.up	may	i can't hear [it|anything]
+sound.down	say	turn down <my> <loudness> (<step>)
+sound.down	say	turn <my> <loudness> down (<step>)
+sound.down	say	[lower|reduce|decrease] <my> [volume|sound volume|sound] (<step>)
+sound.down	say	<loudness> down (<step>)
+sound.down	say	<make> <my> [sound|audio|volume|speakers|music] (<step>) quieter
+sound.down	say	<make> <my> [volume|sound] (<step>) lower
+sound.down	say	less volume
+sound.down	may	(<step>) [quieter|softer]
+sound.down	may	<make> it (<step>) [quieter|softer|less loud]
+sound.down	may	turn it down (<step>)
+sound.down	may	[it's|it is|this is|that's] too loud
+sound.down	may	the [sound|volume|music] is too [loud|high]
+sound.set	say	[set|turn|put|change] <my> [volume|sound|sound volume] to {n}
+sound.set	say	[turn|bring] <my> [volume|sound] [up|down] to {n}
+sound.set	say	turn [up|down] <my> [volume|sound] to {n}
+sound.set	say	[raise|increase|lower|reduce|decrease] <my> volume to {n}
+sound.set	say	<my> volume (to|at) {n}
+sound.set	say	{n} volume
+sound.next	say	[use|switch to|change to|go to] [the next|the other|another] [sound|audio] [output|device]
+sound.next	say	next [sound|audio] [output|device]
+sound.next	say	[switch|change|cycle] <my> [sound|audio] [output|outputs|device]
+sound.next	may	[switch|change] <my> [speakers|output]
+sound.next	may	[switch|change] between <my> [speakers and headphones|headphones and speakers]
+
+# Microphone
+mic	list	[microphone|mic]
+mic.mute	say	mute <my> <mic>
+mic.mute	say	<off> <my> <mic>
+mic.mute	say	[turn|switch] <my> <mic> off
+mic.mute	say	<mic> off
+mic.mute	say	mute me
+mic.mute	may	[cut|kill] <my> <mic>
+mic.unmute	say	unmute <my> <mic>
+mic.unmute	say	<on> <my> <mic>
+mic.unmute	say	[turn|switch] <my> <mic> (back) on
+mic.unmute	say	<mic> on
+mic.unmute	say	unmute me
+
+# Themes and backgrounds
+use	list	[use|switch to|change to|go to|set]
+theme.dark	say	[dark|night] mode
+theme.dark	say	(a) dark theme
+theme.dark	say	<use> (a|the) dark [mode|theme|look]
+theme.dark	say	<on> (the) dark [mode|theme]
+theme.dark	say	[turn|switch] (the) dark mode on
+theme.dark	say	dark mode on
+theme.dark	say	<off> (the) light [mode|theme]
+theme.dark	say	[turn|switch] (the) light mode off
+theme.dark	say	[set|change|switch] <my> theme to [dark|dark mode|a dark one]
+theme.dark	say	<make> <my> [theme|desktop|computer] dark
+theme.dark	may	go dark
+theme.dark	may	<make> [it|everything] dark
+theme.light	say	[light|day] mode
+theme.light	say	(a) [light|bright] theme
+theme.light	say	<use> (a|the) light [mode|theme|look]
+theme.light	say	<on> (the) light [mode|theme]
+theme.light	say	[turn|switch] (the) light mode on
+theme.light	say	light mode on
+theme.light	say	<off> (the) dark [mode|theme]
+theme.light	say	[turn|switch] (the) dark mode off
+theme.light	say	[set|change|switch] <my> theme to [light|light mode|a light one]
+theme.light	say	<make> <my> [theme|desktop] light
+theme.light	may	go light
+theme.light	may	<make> [it|everything] light
+theme.any	say	(a) random theme
+theme.any	say	[use|set|pick|choose|try|apply|give me|switch to|change to] a random theme
+theme.any	say	pick a theme for me
+theme.any	say	[use|pick|choose|try|give me|switch to] any theme
+theme.any	may	surprise me
+theme.any	may	surprise me with a (new|different) theme
+theme.set	say	[set|change|switch] <my> theme to {theme}
+theme.set	say	[use|apply|set|try|switch to|change to|go to|activate] (the) {theme} theme
+theme.set	say	[use|apply|set|try|switch to|change to|go to|activate] the theme {theme}
+theme.set	say	{theme} theme
+theme.set	say	theme {theme}
+theme.set	may	{theme}
+theme.set	may	go with {theme}
+theme.set	may	[use|apply|try|switch to|change to|go to] {theme}
+paper	list	[wallpaper|background|desktop background|background image|background picture]
+wall.next	say	next <paper>
+wall.next	say	<paper> next
+wall.next	say	[use|show|switch to|change to|go to|give me|set] the next <paper>
+wall.next	say	[cycle|rotate|switch] <my> [wallpaper|background|desktop background|wallpapers|backgrounds]
+wall.next	say	(a) [new|different|another] <paper>
+wall.next	say	[use|show|show me|switch to|change to|give me|set|i want] [a new|a different|another] <paper>
+wall.next	may	change <my> <paper>
+
+# Text and fonts
+letters	list	[text|font|fonts|font size|text size]
+text.bigger	say	<make> <my> <letters> (<bit>) [bigger|larger]
+text.bigger	say	[bigger|larger] [text|font|fonts|letters]
+text.bigger	say	[increase|raise|enlarge] <my> <letters>
+text.bigger	say	turn up <my> [text|font] size
+text.bigger	say	<letters> [bigger|larger]
+text.bigger	may	the [text|font] is too small
+text.bigger	may	i can't read [this|the text]
+text.smaller	say	<make> <my> <letters> (<bit>) smaller
+text.smaller	say	smaller [text|font|fonts|letters]
+text.smaller	say	[decrease|reduce|lower|shrink] <my> <letters>
+text.smaller	say	turn down <my> [text|font] size
+text.smaller	say	<letters> smaller
+text.smaller	may	the [text|font] is too [big|large]
+font.set	say	[set|change|switch] <my> font to {font}
+font.set	say	[use|set|try|switch to|change to|apply] (the) {font} font
+font.set	say	[use|set|try|switch to|change to|apply] the font {font}
+font.set	say	{font} font
+font.set	say	font {font}
+font.set	say	font to {font}
+font.set	may	{font}
+font.set	may	[use|try|switch to|change to] {font}
+
+# Bar and dock
+bar	list	[bar|top-bar|menu-bar|status-bar|waybar]
+bar.hide	say	[hide|remove|get rid of] <my> <bar>
+bar.hide	say	<off> <my> <bar>
+bar.hide	say	[turn|switch] <my> <bar> off
+bar.hide	say	<bar> off
+bar.hide	may	no <bar>
+bar.show	say	[show|show me|unhide|bring back] <my> <bar>
+bar.show	say	bring <my> <bar> back
+bar.show	say	[show|bring back] <my> <bar> again
+bar.show	say	<on> <my> <bar>
+bar.show	say	[turn|switch] <my> <bar> (back) on
+bar.show	say	<bar> on
+bar.show	may	[where is|where's] my <bar>
+place	list	[to|on|at]
+bar.place	say	[move|put|place|set|dock|shift|stick] <my> <bar> <place> (the) {side} (side|edge)
+bar.place	say	[move|put|place|set|dock|shift|stick] <my> <bar> <place> the {side} (side|edge) of the screen
+bar.place	say	<bar> (to|on|at) (the) {side} (side|edge)
+bar.place	say	<make> <my> <bar> {side}
+bar.place	say	(a) {side} bar
+dock.place	say	[move|put|place|set|shift|stick] <my> dock <place> (the) {side} (side|edge)
+dock.place	say	[move|put|place|set|shift|stick] <my> dock <place> the {side} (side|edge) of the screen
+dock.place	say	dock (to|on|at) (the) {side} (side|edge)
+dock.hide	say	[hide|auto-hide] <my> dock
+dock.hide	say	hide <my> dock until i need it
+dock.hide	say	<make> <my> dock [auto-hide|hide|hide itself|hide by itself|hide automatically]
+dock.hide	say	<on> [dock auto-hide|auto-hide for the dock]
+dock.hide	say	let <my> dock hide
+dock.hide	say	dock auto-hide
+dock.hide	may	[remove|get rid of] <my> dock
+dock.hide	may	<off> <my> dock
+dock.show	say	[show|unhide|pin|bring back] <my> dock
+dock.show	say	[keep|leave] <my> dock [in view|visible|open|on screen|on the screen|shown]
+dock.show	say	<make> <my> dock stay (visible|in view|open)
+dock.show	say	[keep|leave] <my> dock [visible|open|in view] all the time
+dock.show	say	always show <my> dock
+dock.show	say	<off> [dock auto-hide|auto-hide for the dock]
+dock.show	say	stop hiding <my> dock
+dock.show	say	bring <my> dock back
+dock.show	may	<on> <my> dock
+
+# Windows as a whole
+gaps	list	[gaps|window gaps|gaps between windows|gaps between the windows|space between windows|space between the windows|spacing between windows]
+gaps.off	say	<off> <my> <gaps>
+gaps.off	say	[turn|switch] <my> [gaps|window gaps] off
+gaps.off	say	[remove|get rid of|hide|drop] <my> <gaps>
+gaps.off	say	no <gaps>
+gaps.off	say	gaps off
+gaps.on	say	<on> <my> <gaps>
+gaps.on	say	[turn|switch] <my> [gaps|window gaps] (back) on
+gaps.on	say	[show|add|bring back] <my> <gaps>
+gaps.on	say	gaps on
+corners	list	[corners|window corners|windows corners|corners of windows|corners of the windows]
+corners.round	say	[round|rounded|curved] <corners>
+corners.round	say	round <my> <corners>
+corners.round	say	[round|rounded] windows
+corners.round	say	[i want|give me] [round|rounded] windows
+corners.round	say	<make> <my> <corners> (<bit>) [round|rounded]
+corners.round	say	<make> <my> windows [round|rounded]
+corners.round	say	[use|i want|give me|switch to] [round|rounded] <corners>
+corners.round	say	<on> [round|rounded] <corners>
+corners.round	say	<off> [sharp|square] <corners>
+corners.sharp	say	[sharp|square|pointy] <corners>
+corners.sharp	say	[square|square off|sharpen] <my> <corners>
+corners.sharp	say	<make> <my> <corners> [sharp|square]
+corners.sharp	say	[use|i want|give me|switch to] [sharp|square] <corners>
+corners.sharp	say	<on> [sharp|square] <corners>
+corners.sharp	say	<off> [round|rounded] <corners>
+corners.sharp	say	no [round|rounded] <corners>
+motion	list	[animations|animation|window animations|desktop animations]
+motion.off	say	<off> <my> <motion>
+motion.off	say	[turn|switch] <my> <motion> off
+motion.off	say	[stop|remove|get rid of|kill] <my> [animations|window animations]
+motion.off	say	no animations
+motion.off	say	animations off
+motion.off	may	reduce motion
+motion.on	say	<on> <my> <motion>
+motion.on	say	[turn|switch] <my> <motion> (back) on
+motion.on	say	bring back <my> animations
+motion.on	say	bring <my> animations back
+motion.on	say	animations on
+clear	list	[see-through|transparent|translucent]
+glass.on	say	<make> <my> windows (<bit>) <clear>
+glass.on	say	<make> all (my|the) windows <clear>
+glass.on	say	<clear> windows
+glass.on	say	<on> (the|my) [transparency|window transparency]
+glass.on	say	[turn|switch] (the|my) [transparency|window transparency] on
+glass.off	say	<make> <my> windows [solid|opaque]
+glass.off	say	<make> all (my|the) windows [solid|opaque]
+glass.off	say	[solid|opaque] windows
+glass.off	say	<off> (the|my) [transparency|window transparency]
+glass.off	say	[turn|switch] (the|my) [transparency|window transparency] off
+glass.off	say	no [transparency|window transparency]
+
+# The screen's light
+night	list	[night-light|blue light filter|blue-light filter]
+night.on	say	<on> <my> <night>
+night.on	say	[turn|switch] <my> <night> on
+night.on	say	start <my> <night>
+night.on	say	<night> on
+night.on	may	[warm up|warm] <my> <screen>
+night.on	may	<make> <my> <screen> (<step>) warmer
+night.on	may	less blue light
+night.off	say	<off> <my> <night>
+night.off	say	[turn|switch] <my> <night> off
+night.off	say	[stop|end] <my> <night>
+night.off	say	<night> off
+night.off	may	<make> <my> <screen> (<step>) cooler
+light.up	say	<make> <my> <screen> (<step>) brighter
+light.up	say	turn up <my> [brightness|screen brightness|display brightness] (<step>)
+light.up	say	turn <my> [brightness|screen brightness|display brightness] up (<step>)
+light.up	say	[raise|increase] <my> [brightness|screen brightness|display brightness] (<step>)
+light.up	say	brighten <my> <screen> (<step>)
+light.up	say	[brightness|screen brightness] up (<step>)
+light.up	say	more brightness
+light.up	say	brighter <screen>
+light.up	say	<screen> (<step>) brighter
+light.up	may	(<step>) brighter
+light.up	may	<make> it (<step>) brighter
+light.up	may	<my> <screen> is (way|a bit) too [dark|dim]
+light.down	say	<make> <my> <screen> (<step>) [darker|dimmer|less bright]
+light.down	say	turn down <my> [brightness|screen brightness|display brightness] (<step>)
+light.down	say	turn <my> [brightness|screen brightness|display brightness] down (<step>)
+light.down	say	[lower|reduce|decrease] <my> [brightness|screen brightness|display brightness] (<step>)
+light.down	say	[dim|darken] <my> <screen> (<step>)
+light.down	say	[brightness|screen brightness] down (<step>)
+light.down	say	less brightness
+light.down	say	[darker|dimmer] <screen>
+light.down	say	<screen> (<step>) [darker|dimmer]
+light.down	may	(<step>) [darker|dimmer]
+light.down	may	<make> it (<step>) [darker|dimmer|less bright]
+light.down	may	<my> <screen> is (way|a bit) too bright
+light.set	say	[set|turn|put|change] <my> [brightness|screen brightness|display brightness] to {n}
+light.set	say	[turn|bring] <my> [brightness|screen brightness] [up|down] to {n}
+light.set	say	turn [up|down] <my> [brightness|screen brightness] to {n}
+light.set	say	[raise|increase|lower|reduce|decrease|dim] <my> [brightness|screen brightness] to {n}
+light.set	say	dim <my> <screen> to {n}
+light.set	say	<my> [brightness|screen brightness] (to|at) {n}
+light.set	say	{n} brightness
+keylight	list	[keyboard light|keyboard lights|keyboard backlight|keyboard brightness|key lights|key light]
+keylight.up	say	turn up <my> <keylight> (<step>)
+keylight.up	say	turn <my> <keylight> up (<step>)
+keylight.up	say	[raise|increase] <my> [keyboard brightness|keyboard backlight|keyboard light] (<step>)
+keylight.up	say	<make> <my> [keyboard|keys|keyboard light|keyboard backlight] (<step>) brighter
+keylight.up	say	brighten <my> [keyboard|keyboard light|keyboard backlight]
+keylight.up	say	<keylight> up
+keylight.up	say	brighter <keylight>
+keylight.down	say	turn down <my> <keylight> (<step>)
+keylight.down	say	turn <my> <keylight> down (<step>)
+keylight.down	say	[lower|reduce|decrease] <my> [keyboard brightness|keyboard backlight|keyboard light] (<step>)
+keylight.down	say	<make> <my> [keyboard|keys|keyboard light|keyboard backlight] (<step>) [darker|dimmer]
+keylight.down	say	dim <my> [keyboard|<keylight>]
+keylight.down	say	<keylight> down
+keylight.down	say	[darker|dimmer] <keylight>
+keylight.off	say	<off> <my> [keyboard light|keyboard lights|keyboard backlight|key lights]
+keylight.off	say	[turn|switch] <my> [keyboard light|keyboard lights|keyboard backlight|key lights] off
+keylight.off	say	[keyboard light|keyboard lights|keyboard backlight] off
+
+# Sleep, lock and power
+awake.on	say	keep <my> [<screen>|<computer>] [awake|on]
+awake.on	say	[don't|do not] let <my> [<screen>|<computer>] [sleep|go to sleep|turn off]
+awake.on	say	[stop|keep|prevent] <my> [<screen>|<computer>] from [sleeping|going to sleep|turning off]
+awake.on	say	[caffeine|stay awake] mode
+awake.on	say	<on> [caffeine|caffeine mode|stay awake|stay awake mode]
+awake.on	may	[stay awake|don't sleep|do not sleep|caffeine]
+awake.on	may	keep [it|everything] awake
+awake.off	say	let <my> [<screen>|<computer>] [sleep|go to sleep]
+awake.off	say	stop keeping <my> [<screen>|<computer>] [awake|on]
+awake.off	say	<off> [caffeine|caffeine mode|stay awake|stay awake mode]
+awake.off	say	allow <my> [<screen>|<computer>] to [sleep|go to sleep]
+awake.off	say	allow <my> [<screen>|<computer>] to sleep again
+awake.off	say	let <my> [<screen>|<computer>] sleep again
+awake.off	may	let it [sleep|sleep again]
+saver.start	say	[start|launch|run|show|show me|open|activate|play] <my> screen-saver
+saver.start	say	put on <my> screen-saver
+saver.start	may	screen-saver
+lock	say	lock <my> [<screen>|<computer>]
+lock	say	lock my session
+lock	say	[screen|computer] lock
+lock	may	[lock|lock it|lock up|lock me out]
+lock	may	i'm stepping away
+sleep	say	put <my> <computer> to sleep
+sleep	say	[suspend|sleep] <my> <computer>
+sleep	say	send <my> <computer> to sleep
+sleep	may	[sleep|suspend|go to sleep]
+restart	say	[restart|reboot] <my> <computer>
+restart	say	[restart|reboot] the system
+restart	say	[turn|switch] <my> <computer> off and (back) on
+restart	may	reboot
+shutdown	say	[shut-down|power-off|power-down|turn off|switch off] <my> <computer>
+shutdown	say	[turn|shut|power|switch] <my> <computer> [off|down]
+shutdown	say	[shut-down|power-off] the system
+shutdown	may	[shut-down|power-off|power-down]
+logout	say	[log-out|sign-out] of <my> [<computer>|session|desktop|account]
+logout	say	[log|sign] me out
+logout	say	[log|sign] me out of <my> [session|<computer>|account]
+logout	say	end my session
+logout	may	[log-out|sign-out|log-off]
+
+# Inputs
+blue	list	[blue-tooth|bt]
+bt.on	say	<on> <my> <blue>
+bt.on	say	[turn|switch] <my> <blue> (back) on
+bt.on	say	<blue> on
+bt.off	say	<off> <my> <blue>
+bt.off	say	[turn|switch] <my> <blue> off
+bt.off	say	<blue> off
+pad	list	[touch-pad|track-pad]
+touchpad.on	say	<on> <my> <pad>
+touchpad.on	say	[turn|switch] <my> <pad> (back) on
+touchpad.on	say	<pad> on
+touchpad.off	say	<off> <my> <pad>
+touchpad.off	say	[turn|switch] <my> <pad> off
+touchpad.off	say	<pad> off
+
+# Power profiles
+mode	list	[mode|profile|power mode|power profile]
+power.save	say	[save|conserve] [power|battery|energy|the battery|my battery]
+power.save	say	[battery|power|energy] [saver|saving] (mode)
+power.save	say	[use|switch to|change to|go to|<on>] (the) [battery saver|battery saving|power saver|power saving|low power] (mode|profile)
+power.save	say	low power mode
+power.save	say	[set|change|switch] <my> power [mode|profile] to [power saver|power saving|low power]
+power.save	may	use less [power|battery]
+power.save	may	make my battery last longer
+power.balanced	say	[use|switch to|change to|go to|<on>] (the) balanced <mode>
+power.balanced	say	balanced <mode>
+power.balanced	say	use balanced power
+power.balanced	say	[set|change|switch] <my> power [mode|profile] to balanced
+power.fast	say	[use|switch to|change to|go to|<on>] (the) [performance|high performance|full performance] <mode>
+power.fast	say	[performance|high performance] <mode>
+power.fast	say	use full power
+power.fast	say	[set|change|switch] <my> power [mode|profile] to [performance|high performance]
+power.fast	may	[full power|full speed|max performance|maximum performance]
+power.fast	may	make <my> <computer> faster
+
+# Pictures of the screen
+shot	list	[screen-shot|screen capture|screen grab]
+take	list	[take|grab|capture|make|get]
+shot.area	say	<take> (a) <shot> of [an area|a region|a part of the screen|part of the screen|a section|a selection]
+shot.area	say	<take> a [region|area|partial] <shot>
+shot.area	say	[screen-shot|capture] [an area|a region|a part of the screen|part of the screen|a selection]
+shot.area	say	[region|area] <shot>
+shot.area	say	select an area to screen-shot
+shot.screen	say	<take> (a) <shot> of <my> [<screen>|full-screen|whole screen|entire screen|desktop]
+shot.screen	say	<take> a [full-screen|full] <shot>
+shot.screen	say	[screen-shot|capture] <my> [<screen>|full-screen|whole screen|entire screen|desktop]
+shot.screen	say	[full-screen|full] <shot>
+shot.screen	say	<shot> of <my> [<screen>|full-screen|whole screen|entire screen|desktop]
+shot.screen	may	<shot> everything
+shot.window	say	<take> (a) <shot> of [a|the|this|my|that] window
+shot.window	say	<take> a window <shot>
+shot.window	say	[screen-shot|capture] [a|the|this|my|that] window
+shot.window	say	window <shot>
+record.start	say	record <my> <screen>
+record.start	say	[start|begin] recording <my> <screen>
+record.start	say	[start|begin|make|take] (a) screen recording
+record.start	say	record a video of <my> <screen>
+record.start	may	[start recording|start a recording|screen recording]
+record.stop	say	[stop|end|finish] <my> [recording|screen recording]
+record.stop	say	[stop|end|finish] recording <my> <screen>
+record.stop	may	i'm done recording
+color	list	[color|colour]
+pick.color	say	[pick|grab|sample|choose|copy|get] a <color>
+pick.color	say	[pick|grab|sample|choose|copy|get] a <color> [from|off] <my> <screen>
+pick.color	say	[open|start|launch|use] (the|a) <color> picker
+pick.color	say	<color> picker
+pick.color	may	what <color> is this
+read.text	say	[copy|grab|get|extract|read|capture|pull] (the) text [from|on] <my> <screen>
+read.text	say	[copy|grab|get|extract] text from [an image|a picture|the image|the picture]
+read.text	say	select text on <my> <screen>
+read.text	may	[ocr|text extraction]
+
+# Panels
+pane	list	[settings|panel|menu|controls|options]
+see	list	[<open>|<show>|go to|bring up]
+net	list	[wifi|network|internet]
+panel.wifi	say	<see> <my> <net> <pane>
+panel.wifi	say	<net> <pane>
+panel.wifi	say	<see> <my> [wifi networks|networks|available networks]
+panel.wifi	say	[connect|connect me] to [wifi|the wifi|a wifi network|a network|the internet]
+panel.wifi	say	[choose|pick|change|switch|join] [wifi|the wifi|a wifi network|wifi network|wifi networks|a network|networks]
+panel.wifi	may	<see> <my> <net>
+panel.bluetooth	say	<see> <my> <blue> <pane>
+panel.bluetooth	say	<blue> <pane>
+panel.bluetooth	say	<see> <my> <blue> devices
+panel.bluetooth	say	[pair|connect] [my|a|the] [headphones|headset|earbuds|airpods|mouse|keyboard|speaker|controller|device]
+panel.bluetooth	say	[pair|connect] a new (bluetooth) device
+panel.bluetooth	say	[pair|connect] [my|a|the] bluetooth [headphones|headset|earbuds|mouse|keyboard|speaker|controller|device]
+panel.bluetooth	may	<see> <my> <blue>
+panel.bluetooth	may	[pair|connect] to <blue>
+panel.sound	say	<see> <my> [sound|audio|volume] <pane>
+panel.sound	say	[sound|audio|volume] <pane>
+panel.sound	say	<see> <my> [mixer|volume mixer|audio mixer]
+panel.sound	say	[choose|pick] [a|an|my|the] [sound|audio] [output|device|input]
+panel.power	say	<see> <my> [power|battery] [settings|panel|options|controls]
+panel.power	say	[power|battery] [settings|panel|options|controls]
+panel.power	say	<see> <my> power [profiles|modes]
+panel.screen	say	<see> <my> [<screen>|screens|monitors|displays] <pane>
+panel.screen	say	[<screen>|screens|monitors|displays] <pane>
+panel.screen	say	[arrange|configure] <my> [monitors|screens|displays]
+panel.calendar	say	<show> <my> calendar
+panel.calendar	say	<see> <my> calendar [panel|popup]
+panel.calendar	say	[open|open up] the calendar panel
+panel.calendar	may	[open|open up] <my> calendar
+panel.calendar	may	calendar
+panel.clipboard	say	<see> <my> [clipboard|clipboard history|clipboard manager|copy history]
+panel.clipboard	say	clipboard history
+panel.clipboard	say	what did i copy
+panel.clipboard	may	clipboard
+panel.emoji	say	[insert|add|type|pick|choose|find|search for] an emoji
+panel.emoji	say	<see> <my> [emoji picker|emojis|emoji panel|emoji menu|emoji list]
+panel.emoji	say	<on> <my> emoji picker
+panel.emoji	say	emoji picker
+panel.emoji	may	[emoji|emojis]
+hotkeys	list	[shortcuts|keyboard shortcuts|hotkeys|key-bindings|key bindings|keybinds|keys]
+keys.show	say	<show> <my> <hotkeys>
+keys.show	say	<show> all (the|my) <hotkeys>
+keys.show	say	open <my> [shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds]
+keys.show	say	[list|list all] (the|my) <hotkeys>
+keys.show	say	[what are|what're] (the|my) <hotkeys>
+keys.show	say	[keyboard shortcuts|hotkeys|key-bindings|keybinds]
+keys.show	say	<see> <my> <hotkeys> cheat sheet
+keys.show	may	[what keys can i press|how do i use the keyboard]
+
+# Reminders
+reminders.show	say	<show> <my> reminders
+reminders.show	say	<show> all (the|my) reminders
+reminders.show	say	[list|check|open] <my> reminders
+reminders.show	say	[what reminders do i have|what are my reminders]
+reminders.show	say	do i have any reminders
+reminders.show	may	reminders
+reminders.clear	say	[clear|delete|remove|cancel|get rid of] all (the|my|of my) reminders
+reminders.clear	say	[clear|delete|remove|cancel] every reminder
+reminders.clear	say	[clear|delete|remove|cancel] (the|my) reminders
+
+# When something hangs
+again	list	[restart|reset|reload]
+wifi.restart	say	<again> <my> [wifi|network|internet]
+wifi.restart	say	[turn|switch] <my> wifi off and (back) on
+wifi.restart	may	[fix|repair] <my> [wifi|network|internet]
+wifi.restart	may	<my> wifi [isn't working|is not working|doesn't work|does not work|is broken]
+sound.restart	say	<again> <my> [sound|audio|sound system|audio system|sound server]
+sound.restart	say	[turn|switch] <my> [sound|audio] off and (back) on
+sound.restart	may	[fix|repair] <my> [sound|audio]
+sound.restart	may	<my> [sound|audio] [isn't working|is not working|doesn't work|does not work|is broken]
+bluetooth.restart	say	<again> <my> <blue>
+bluetooth.restart	say	[turn|switch] <my> <blue> off and (back) on
+bluetooth.restart	may	[fix|repair] <my> <blue>
+bluetooth.restart	may	<my> <blue> [isn't working|is not working|doesn't work|does not work|is broken]

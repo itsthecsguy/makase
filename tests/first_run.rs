@@ -52,8 +52,8 @@ fn ask(home: &Path, request: &str) -> serde_json::Value {
 fn only_a_request_that_needs_the_model_waits_for_it() {
     let home = home();
     for request in [
-        "move the bar to the bottom",
-        "nord and move the bar to the bottom",
+        "the bar belongs at the bottom",
+        "nord and the bar belongs at the bottom",
         "how do i mute the sound",
         // Omarchy does not say, so there is nothing to answer with.
         "what font is this",

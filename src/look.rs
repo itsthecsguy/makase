@@ -1,8 +1,12 @@
 //! Looks that depend on what this desktop has: a dark theme, a light one, a
-//! step of text size.
+//! step of text size, the two ways to keep a dock.
 
 use crate::action::Action;
 use crate::cards::Here;
+use crate::journal::{self, Undo};
+use crate::system::{words, Paths, System};
+use std::hash::{BuildHasher, Hasher};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
@@ -11,9 +15,405 @@ pub enum Pick {
     AnyTheme,
     TextBigger,
     TextSmaller,
+    /// Omarchy 4.6 has more ways to show a dock than the switch of 4.5.
+    DockShown,
+    DockHidden,
 }
 
-/// The actions here, or why not.
-pub fn resolve(_pick: Pick, _here: &Here) -> Result<Vec<Action>, String> {
-    Err("not built yet".into())
+/// The sizes `omarchy display text size` takes. One step is 1.
+const SIZES: std::ops::RangeInclusive<i64> = 9..=20;
+
+/// The actions here, or why not. The reason is a sentence for the user.
+pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
+    let argv = match pick {
+        Pick::Dark => set_theme(theme(Mode::Dark, here)?),
+        Pick::Light => set_theme(theme(Mode::Light, here)?),
+        Pick::AnyTheme => set_theme(any_theme(here)?),
+        Pick::TextBigger => text_size(1, here.sys)?,
+        Pick::TextSmaller => text_size(-1, here.sys)?,
+        Pick::DockShown => dock(true, here),
+        Pick::DockHidden => dock(false, here),
+    };
+    Ok(vec![Action::Cmd { argv }])
+}
+
+fn set_theme(name: &str) -> Vec<String> {
+    words(&["theme", "set", name])
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Dark,
+    Light,
+}
+
+/// The theme to use for "go dark". One that is dark stays.
+fn theme<'a>(wanted: Mode, here: &Here<'a>) -> Result<&'a str, String> {
+    let (word, first) = match wanted {
+        Mode::Dark => ("dark", "tokyo-night"),
+        Mode::Light => ("light", "catppuccin-latte"),
+    };
+    let fits = |folder: &str| mode_of(folder, here.paths) == Some(wanted);
+    let now = theme_now(here.paths).filter(|now| mode_now(now, here.paths) == Some(wanted));
+    if let Some(now) = now.as_deref() {
+        let name = installed(now, here).unwrap_or(now);
+        return Err(format!("{name} is a {word} theme already."));
+    }
+    let used = used_before(here.paths);
+    let known = used
+        .iter()
+        .map(String::as_str)
+        .chain([first])
+        .find(|folder| fits(folder) && installed(folder, here).is_some());
+    let any = || here.lists.themes.iter().map(String::as_str).find(|name| fits(&folder_of(name)));
+    known
+        .and_then(|folder| installed(folder, here))
+        .or_else(any)
+        .ok_or(format!("There is no {word} theme on this computer."))
+}
+
+/// The name of a theme's folder. `Tokyo Night` is in `tokyo-night`.
+fn folder_of(name: &str) -> String {
+    name.trim().to_lowercase().replace(' ', "-")
+}
+
+/// How Omarchy lists the theme in this folder, if it does.
+fn installed<'a>(folder: &str, here: &Here<'a>) -> Option<&'a str> {
+    here.lists.themes.iter().map(String::as_str).find(|name| folder_of(name) == folder)
+}
+
+/// The folder of the theme in use.
+fn theme_now(paths: &Paths) -> Option<String> {
+    let name = std::fs::read_to_string(paths.omarchy_state.join("current/theme.name")).ok()?;
+    Some(folder_of(&name)).filter(|name| !name.is_empty())
+}
+
+/// The themes Makase took down and that nobody put back, the last one first.
+/// What undoes a change of theme names the one before it.
+fn used_before(paths: &Paths) -> Vec<String> {
+    let changes = journal::changes(paths);
+    let undo = changes.iter().rev().flat_map(|entry| entry.undo.iter().rev());
+    let theme = |undo: &Undo| match undo {
+        Undo::Run { argv } => match argv.as_slice() {
+            [theme, set, name] if theme == "theme" && set == "set" => Some(folder_of(name)),
+            _ => None,
+        },
+        _ => None,
+    };
+    undo.filter_map(theme).collect()
+}
+
+/// Where the files of this theme may be. Omarchy lays those of the user over
+/// its own, one by one, so a file counts where it is found first.
+fn theme_dirs(folder: &str, paths: &Paths) -> Vec<PathBuf> {
+    let roots = paths.shells.iter().filter_map(|shell| shell.parent());
+    let dir = |root: &Path| root.join("themes").join(folder);
+    // Of the places Omarchy may be in, only one is in use.
+    let stock = roots.map(dir).find(|dir| dir.is_dir());
+    [dir(&paths.omarchy_dir)].into_iter().chain(stock).collect()
+}
+
+/// The mode of the theme in use. Omarchy keeps what it made of its files, and
+/// takes a theme that tells nothing for dark.
+fn mode_now(folder: &str, paths: &Paths) -> Option<Mode> {
+    let made = [paths.omarchy_state.join("current/theme")];
+    if made[0].join("colors.toml").is_file() {
+        return mode_in(&made).or(Some(Mode::Dark));
+    }
+    mode_of(folder, paths)
+}
+
+fn mode_of(folder: &str, paths: &Paths) -> Option<Mode> {
+    // The name may come from the journal, and it goes into a path.
+    if folder.is_empty() || folder.starts_with('.') || folder.contains('/') {
+        return None;
+    }
+    mode_in(&theme_dirs(folder, paths))
+}
+
+/// Whether a theme is dark or light, in the order Omarchy goes by: the theme
+/// says so, or it has a file named `light.mode`, or its background tells.
+fn mode_in(dirs: &[PathBuf]) -> Option<Mode> {
+    let colors = dirs.iter().find_map(|dir| std::fs::read_to_string(dir.join("colors.toml")).ok()).unwrap_or_default();
+    let first = |keys: &[&str]| keys.iter().find_map(|key| text_of(&colors, key));
+    match first(&["mode", "theme_type"]) {
+        Some("light") => return Some(Mode::Light),
+        // Omarchy takes any other word for dark.
+        Some(_) => return Some(Mode::Dark),
+        None => {}
+    }
+    if dirs.iter().any(|dir| dir.join("light.mode").is_file()) {
+        return Some(Mode::Light);
+    }
+    // The other two are names from older themes.
+    let hex = first(&["background", "bg", "color0"])?.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let parts = [0, 2, 4].map(|at| u32::from_str_radix(&hex[at..at + 2], 16).ok());
+    let sum: u32 = parts.into_iter().sum::<Option<u32>>()?;
+    Some(if sum > 3 * 255 / 2 { Mode::Light } else { Mode::Dark })
+}
+
+/// The text a `colors.toml` gives `key`, read as `omarchy-theme-color` does:
+/// in either kind of quotes or in none, and the last line counts.
+fn text_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    const QUOTES: [char; 2] = ['"', '\''];
+    let value = text.lines().rev().find_map(|line| {
+        let (name, value) = line.split_once('=')?;
+        let is_it = name.chars().filter(|c| *c != ' ' && !QUOTES.contains(c)).eq(key.chars());
+        is_it.then(|| match value.split_once(QUOTES) {
+            Some((_, rest)) => rest.split(QUOTES).next().unwrap_or_default(),
+            None => value.trim(),
+        })
+    });
+    value.filter(|value| !value.is_empty())
+}
+
+/// Any theme but the one in use.
+fn any_theme<'a>(here: &Here<'a>) -> Result<&'a str, String> {
+    let now = theme_now(here.paths);
+    let others: Vec<&str> = here.lists.themes.iter().map(String::as_str).filter(|name| Some(folder_of(name)) != now).collect();
+    if others.is_empty() {
+        return Err("There is no other theme on this computer.".into());
+    }
+    // Each of these starts from a number nobody can guess.
+    let number = std::collections::hash_map::RandomState::new().build_hasher().finish();
+    Ok(others[(number % others.len() as u64) as usize])
+}
+
+fn text_size(step: i64, sys: &dyn System) -> Result<Vec<String>, String> {
+    let now = size_now(sys).ok_or("Makase could not read how big the text is.")?;
+    let size = now + step;
+    if !SIZES.contains(&size) {
+        return Err(format!("The text is as {} as it gets.", if step > 0 { "big" } else { "small" }));
+    }
+    Ok(words(&["display", "text", "size", &size.to_string()]))
+}
+
+/// From a first line such as `text size: 12 (default) px`.
+fn size_now(sys: &dyn System) -> Option<i64> {
+    let out = sys.ask("omarchy", &words(&["display", "text", "size"])).ok().filter(|out| out.ok)?;
+    let said = out.stdout.lines().next()?.trim().strip_prefix("text size:")?;
+    said.split_whitespace().next()?.trim_end_matches("px").parse().ok()
+}
+
+/// Omarchy 4.5 only hides the dock or not. In 4.6 that switch is gone, and
+/// what stands for it when off hides the dock once a window is open.
+fn dock(shown: bool, here: &Here) -> Vec<String> {
+    match (here.catalog.supports(&["dock", "visibility"]), shown) {
+        (true, true) => words(&["dock", "visibility", "always"]),
+        (true, false) => words(&["dock", "visibility", "hidden"]),
+        (false, true) => words(&["dock", "autohide", "off"]),
+        (false, false) => words(&["dock", "autohide", "on"]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::tests::Kit;
+    use crate::catalog::Catalog;
+    use crate::journal::Entry;
+
+    /// A desktop with these themes of Omarchy's own, and one of them in use.
+    fn desktop(themes: &[(&str, &str)], now: &str) -> Kit {
+        let mut kit = Kit::new();
+        kit.lists.themes = themes.iter().map(|(name, _)| name.to_string()).collect();
+        let root = kit.paths.shells[0].parent().unwrap().to_path_buf();
+        for (name, colors) in themes {
+            add(&root, name, colors);
+        }
+        std::fs::create_dir_all(kit.paths.omarchy_state.join("current")).unwrap();
+        std::fs::write(kit.paths.omarchy_state.join("current/theme.name"), format!("{}\n", folder_of(now))).unwrap();
+        kit
+    }
+
+    fn add(root: &Path, name: &str, colors: &str) {
+        let dir = root.join("themes").join(folder_of(name));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("colors.toml"), colors).unwrap();
+    }
+
+    const DARK: &str = "mode = \"dark\"\nbackground = \"#1a1b26\"\n";
+    const LIGHT: &str = "mode = \"light\"\nbackground = \"#eff1f5\"\n";
+    const STOCK: &[(&str, &str)] = &[("Catppuccin Latte", LIGHT), ("Gruvbox", DARK), ("Nord", DARK), ("Tokyo Night", DARK), ("White", LIGHT)];
+
+    fn picked(pick: Pick, kit: &Kit) -> String {
+        match resolve(pick, &kit.here()) {
+            Ok(actions) => match actions.as_slice() {
+                [Action::Cmd { argv }] => argv.join(" "),
+                other => panic!("{other:?}"),
+            },
+            Err(why) => why,
+        }
+    }
+
+    /// Notes that Makase changed the theme from `before` to another one.
+    fn changed_from(before: &str, id: &str, kit: &Kit) {
+        let entry = Entry {
+            id: id.into(),
+            at: 1,
+            summary: "Use a light theme".into(),
+            undo: vec![Undo::Run { argv: set_theme(before) }],
+            back: Vec::new(),
+            setup: false,
+            window: None,
+            failed: 0,
+        };
+        journal::record_applied(&kit.paths, entry, &[]).unwrap();
+    }
+
+    #[test]
+    fn dark_keeps_a_dark_theme() {
+        let kit = desktop(STOCK, "Nord");
+        changed_from("Gruvbox", "a1", &kit);
+        assert_eq!(picked(Pick::Dark, &kit), "Nord is a dark theme already.");
+        assert_eq!(picked(Pick::Light, &kit), "theme set Catppuccin Latte");
+        let kit = desktop(STOCK, "White");
+        assert_eq!(picked(Pick::Light, &kit), "White is a light theme already.");
+    }
+
+    #[test]
+    fn dark_takes_the_last_dark_one() {
+        let kit = desktop(STOCK, "White");
+        assert_eq!(picked(Pick::Dark, &kit), "theme set Tokyo Night");
+        changed_from("Nord", "a1", &kit);
+        changed_from("Gruvbox", "a2", &kit);
+        changed_from("Catppuccin Latte", "a3", &kit);
+        assert_eq!(picked(Pick::Dark, &kit), "theme set Gruvbox");
+        // One that was undone was not in use last, and one that is gone is no choice.
+        journal::record_undone(&kit.paths, "a2").unwrap();
+        assert_eq!(picked(Pick::Dark, &kit), "theme set Nord");
+        changed_from("Ristretto", "a4", &kit);
+        changed_from("../../etc", "a5", &kit);
+        assert_eq!(picked(Pick::Dark, &kit), "theme set Nord");
+    }
+
+    #[test]
+    fn without_the_usual_one_the_first_that_fits_is_taken() {
+        let kit = desktop(&[("Lupine", LIGHT), ("Nord", DARK), ("Ristretto", DARK)], "Lupine");
+        assert_eq!(picked(Pick::Dark, &kit), "theme set Nord");
+        let kit = desktop(&[("Lupine", LIGHT), ("White", LIGHT)], "Lupine");
+        assert_eq!(picked(Pick::Dark, &kit), "There is no dark theme on this computer.");
+    }
+
+    #[test]
+    fn a_theme_without_a_word_on_it_is_told_by_its_background() {
+        let kit = desktop(
+            &[("Paper", "background = \"#ffffff\"\n"), ("Ink", "mode_of_old = \"light\"\nbackground = \"#101010\"\n")],
+            "Ink",
+        );
+        assert_eq!(picked(Pick::Light, &kit), "theme set Paper");
+        assert_eq!(picked(Pick::Dark, &kit), "Ink is a dark theme already.");
+        let root = kit.paths.shells[0].parent().unwrap().to_path_buf();
+        for (colors, wanted) in [
+            ("theme_type = \"light\"\nbackground = \"#000000\"", Some(Mode::Light)),
+            ("background = \"#808080\"", Some(Mode::Light)),
+            ("background = \"#7f7f7f\"", Some(Mode::Dark)),
+            ("background = \"#\u{e9}\u{e9}\u{e9}\"", None),
+            ("background = \"white\"", None),
+            ("background = \"#+f+f+f\"", None),
+            ("", None),
+            // The ways to write one that Omarchy takes.
+            ("mode = 'light'\nbackground = '#000000'", Some(Mode::Light)),
+            ("mode = light\nbackground = \"#000000\"", Some(Mode::Light)),
+            ("  \"mode\"=\"light\" # by day\nbackground = \"#000000\"", Some(Mode::Light)),
+            ("mode = \"dark\"\nmode = \"light\"", Some(Mode::Light)),
+            ("mode = \"\"\ntheme_type = \"light\"", Some(Mode::Light)),
+            ("mode = \"night\"\nbackground = \"#ffffff\"", Some(Mode::Dark)),
+            ("# mode = \"light\"\nbackground = #101010", Some(Mode::Dark)),
+            ("bg = \"#ffffff\"", Some(Mode::Light)),
+            ("color0 = \"#101010\"", Some(Mode::Dark)),
+        ] {
+            add(&root, "Odd", colors);
+            assert_eq!(mode_of("odd", &kit.paths), wanted, "{colors}");
+        }
+        std::fs::write(root.join("themes/odd/light.mode"), "").unwrap();
+        assert_eq!(mode_of("odd", &kit.paths), Some(Mode::Light));
+        add(&root, "Odd", "");
+        assert_eq!(mode_of("odd", &kit.paths), Some(Mode::Light));
+        // The user's own file of that name is the one in use.
+        add(&kit.paths.omarchy_dir, "Odd", DARK);
+        assert_eq!(mode_of("odd", &kit.paths), Some(Mode::Dark));
+    }
+
+    /// What Omarchy made of the theme it set.
+    fn made(colors: &str, kit: &Kit) {
+        let dir = kit.paths.omarchy_state.join("current/theme");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("colors.toml"), colors).unwrap();
+    }
+
+    #[test]
+    fn what_omarchy_made_of_the_theme_tells_how_it_is() {
+        // Its own folder tells nothing, such as that of an old theme with
+        // colors for a terminal only.
+        let kit = desktop(&[("Catppuccin Latte", LIGHT), ("Old", ""), ("Tokyo Night", DARK)], "Old");
+        for (colors, dark, light) in [
+            (DARK, "Old is a dark theme already.", "theme set Catppuccin Latte"),
+            ("background = \"#101010\"", "Old is a dark theme already.", "theme set Catppuccin Latte"),
+            (LIGHT, "theme set Tokyo Night", "Old is a light theme already."),
+            // Omarchy takes it for dark.
+            ("accent = \"#ffffff\"", "Old is a dark theme already.", "theme set Catppuccin Latte"),
+        ] {
+            made(colors, &kit);
+            assert_eq!((picked(Pick::Dark, &kit).as_str(), picked(Pick::Light, &kit).as_str()), (dark, light), "{colors}");
+        }
+    }
+
+    #[test]
+    fn a_folder_of_the_user_lies_over_the_one_of_omarchy() {
+        for now in ["Nord", "White"] {
+            let kit = desktop(&[("Nord", DARK), ("White", LIGHT)], now);
+            for name in ["nord", "white"] {
+                std::fs::create_dir_all(kit.paths.omarchy_dir.join("themes").join(name).join("backgrounds")).unwrap();
+            }
+            let dark = if now == "Nord" { "Nord is a dark theme already." } else { "theme set Nord" };
+            assert_eq!(picked(Pick::Dark, &kit), dark);
+        }
+    }
+
+    #[test]
+    fn any_theme_is_another_one() {
+        let kit = desktop(STOCK, "Nord");
+        let mut seen: Vec<String> = (0..200).map(|_| picked(Pick::AnyTheme, &kit)).collect();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen, ["theme set Catppuccin Latte", "theme set Gruvbox", "theme set Tokyo Night", "theme set White"]);
+        assert_eq!(picked(Pick::AnyTheme, &desktop(&[("Nord", DARK)], "Nord")), "There is no other theme on this computer.");
+    }
+
+    #[test]
+    fn text_grows_by_one_until_it_cannot() {
+        let kit = Kit::new();
+        for (said, bigger, smaller) in [
+            ("text size: 12 px\nGTK factor: 1.0\n", "display text size 13", "display text size 11"),
+            ("text size: 12 (default) px\n", "display text size 13", "display text size 11"),
+            ("text size: 20 px\n", "The text is as big as it gets.", "display text size 19"),
+            ("text size: 9 px\n", "display text size 10", "The text is as small as it gets."),
+            (
+                "something else\n",
+                "Makase could not read how big the text is.",
+                "Makase could not read how big the text is.",
+            ),
+        ] {
+            kit.sys.reply("omarchy display text size", said);
+            assert_eq!((picked(Pick::TextBigger, &kit).as_str(), picked(Pick::TextSmaller, &kit).as_str()), (bigger, smaller));
+        }
+    }
+
+    #[test]
+    fn the_dock_is_kept_in_view_on_both_releases() {
+        let mut kit = Kit::new();
+        assert_eq!(
+            (picked(Pick::DockShown, &kit), picked(Pick::DockHidden, &kit)),
+            ("dock visibility always".into(), "dock visibility hidden".into())
+        );
+        kit.catalog = Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
+        assert_eq!(
+            (picked(Pick::DockShown, &kit), picked(Pick::DockHidden, &kit)),
+            ("dock autohide off".into(), "dock autohide on".into())
+        );
+    }
 }
