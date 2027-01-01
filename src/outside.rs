@@ -117,7 +117,6 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
     Ok(Done::default())
 }
 
-/// What `back` can take back.
 /// A switch of `switch.rs`. Its command flips it whichever way it is.
 const SWITCH: &str = "switch";
 
@@ -127,6 +126,7 @@ pub fn switch_back(to: bool, runs: &[String], switch: Switch) -> Back {
     deed_back(SWITCH, json!({ "was": switch.spelled(!to), "runs": runs }))
 }
 
+/// What `back` can take back.
 pub fn knows(what: &str) -> bool {
     matches!(what, "wifi" | "vpn" | "charge" | SWITCH)
 }

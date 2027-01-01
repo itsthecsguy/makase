@@ -15,7 +15,9 @@ let ctrl-a go to beginning of line
   and ctrl-e go to end of line          ->  CTRL + A presses HOME, CTRL + E presses END, in every app
 ```
 
-A small model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The only background work is setup, which runs when the plugin loads. It binds the key, fetches the model, reads the theme and font names into the model, looks once a day for a newer release and exits. Between uses [an empty window](#the-window-it-opens-in) stays open for the box.
+Makase reads most everyday requests with [cards](#cards), which are lists of phrases. A small model reads the rest. It runs on your CPU, inside the `makase` binary. Nothing is sent anywhere, except for a web search the user asks for, which goes to their browser.
+
+Nothing of Makase stays running between uses. Setup runs when the plugin loads. It binds the key, fetches the model, reads the theme and font names into the model, looks once a day for a newer release and exits. After a change that opens or moves something, [a small helper](#who-gets-the-keyboard) can go on for up to 10 seconds. [An empty window](#the-window-it-opens-in) stays open for the box, in Omarchy's own shell.
 
 ## Status
 
@@ -33,19 +35,22 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 0.6.1 adds the notification requests and a check on what a plan is about. A script typed them into the box in the same kind of virtual machine. See [what ran there](#061-in-the-same-machine).
 
+0.7.0 adds the cards, the rows while typing and one Enter for a clear request. A build of it from before the last fixes ran on Omarchy 4.6.3 and 4.5.0 in virtual machines. No laptop has run it. See [what ran there](#070-in-virtual-machines).
+
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
 0.4.2 is a first try at Omarchy A, the port to Apple tablets and phones. It has run against a stand-in for the port and on no device. See [Omarchy A](#omarchy-a).
 
 | Part | State |
 |---|---|
+| Cards | Done. 135 of them. Each was asked for at least once on Omarchy 4.6.3 in a virtual machine. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
 | Undo journal | Done, unit tested |
 | Model inside the binary | Done. llama.cpp linked statically, CPU only, built for x86-64 with AVX2 and for aarch64. [Our own code](#the-sums) does most of the work with what the processor has beyond that |
 | Fine-tuned model | Trained and published on Hugging Face. See [the model](#the-model) |
-| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script. The boxes of 0.5 and 0.6 were typed into by a script, in virtual machines with Omarchy 4.6.2 and 4.6.3 |
+| Text box plugin | Done. Ran on a real Omarchy 4.5.0 laptop, typed by a person and driven by a script. The boxes of 0.5, 0.6 and 0.7 were typed into by a script, in virtual machines with Omarchy 4.6.2 and 4.6.3 |
 | `omarchy plugin add` install | Done. Ran on the same laptop: key bound, model downloaded and checked, command linked |
 | `install.sh` | Ran in a throwaway home on a Linux box with stand-in `omarchy` and `hyprctl`. Not run on a real desktop |
 
@@ -55,7 +60,7 @@ The text box in `plugin/ui/Makase.qml` runs `bin/makase` in the plugin folder an
 
 ```
 makase ask "move the bar to the bottom"
-{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false,"hides":false}
+{"event":"proposal","id":"18a3f0c2","tier":"apply","summary":"Move the bar to the bottom","detail":"omarchy bar position bottom","replaces":null,"changed":false,"hides":false,"once":true,"leaves":"stays","card":"bar.place"}
 
 makase apply 18a3f0c2
 {"event":"applied","summary":"Move the bar to the bottom","undoable":true,"note":null}
@@ -66,7 +71,20 @@ makase undo
 
 While it is open, the text box keeps one `makase session` process and writes each request to its standard input. A command line is in the process list for every user of the machine to read, and standard input is not. `makase ask` answers one request and leaves. It reads the request from standard input too, and a terminal can still pass it as words. The box falls back to `ask` when a session cannot start. [The session](#the-session) has the details.
 
-Either way a request goes through five steps.
+Either way the first of these that has an answer gives it.
+
+1. The undo words, such as "undo that".
+2. [A way to go on from the last change](#going-on-from-the-last-change), such as "a bit more".
+3. [Slash commands](#slash-commands), [requests about notifications](#notifications) and [the name of a theme or font](#requests-that-need-no-model).
+4. [The cards](#cards).
+5. [Questions about the desktop](#questions).
+6. The model.
+
+The rows come beside all that and decide nothing. See [rows while typing](#rows-while-typing).
+
+The first five need no model. They work while it is still being downloaded.
+
+The model's part has five steps.
 
 1. Reads the machine's own lists: what `omarchy commands --all --json`, `omarchy theme list` and `omarchy font list` print. They come from a kept copy while nothing on disk has changed. See the next section.
 2. Builds a grammar from the allowlist, those lists and the request. A theme that is not installed is not in the grammar. A command this Omarchy lacks is, and the planner refuses it by name. Through 0.4.2 it was left out, and "turn off the touchpad" on an Omarchy without that command became the nearest one that was there.
@@ -76,7 +94,69 @@ Either way a request goes through five steps.
 
 A question takes another way. See [questions](#questions). A plan the model was not sure of carries a mark that says so. See [when it is not sure](#when-it-is-not-sure).
 
-A request that is only the name of an installed theme or font skips steps 2 and 3. [Requests that need no model](#requests-that-need-no-model) says which ones.
+### Cards
+
+A card is one thing Makase can do. `src/cards/` has 135 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+
+A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs` and `src/outside.rs` carries out. The model cannot write a card, because its grammar has no word for one.
+
+The phrases that lead to a card are in `src/data/phrases/`. A line has the card, `say` or `may`, and the phrase, such as
+
+```
+window.float	say	[make|let|have] <it> float
+```
+
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 15,000 phrases. `src/reader.rs` holds a request against them.
+
+- A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
+- One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
+- When two cards fit, the one with more words of its own wins. When that does not settle it, the box asks which one.
+- If every part of a list fits a card, they become one plan, with up to eight steps. Only one of them may open something or close the box, and that has to come last.
+
+`tools/words-check.py` holds the cards against the 2,189 labeled requests of `train/` and spells out the phrases. A card that answers a labeled request differently needs a reason in that file. It also changes one word in each of them and checks that no other card answers. CI runs it.
+
+What the user types is never changed by a card, and no card looks at what a window or an app is called, apart from the names of installed apps.
+
+### Which Enter
+
+`src/enter.rs` works out how many times Enter has to be pressed from two things: how clear the request is and what the change costs.
+
+| | Undo reverses it, or nothing is lost | It cuts a connection, loses something, installs something or wants a password |
+|---|---|---|
+| A phrase fits word for word | One Enter, at any time | Two |
+| A looser phrase fits, or one word was put right, or the model's plan covers the request | One Enter, once the plan was on screen for 400 ms | Two |
+| A guess | Two | Two |
+
+- A plan with more than one step, one that replaces a key, one that came back changed, and one for which the box closes first always have to be on screen for 400 ms.
+- Some cards ask for more than the table says. Closing a window takes two, and the brightness has to be read, because not every screen says how bright it is.
+- A change of the `confirm` tier in `src/policy.rs` takes two whatever a card says.
+- An event with `"once":true` is for a plan that the first Enter applies, also when it came up to one second before the plan. The box then runs `makase apply <id> --unread`. That works out the way back first. If there is none, it changes nothing and sends the plan back to be read.
+
+### What the box does around a change
+
+Each plan has `leaves`, which is one of three words. A box from before 0.7.0 goes by `hides`, which is true for `first`.
+
+- `stays`. The box stays and says what was done.
+- `goes`. The plan opens something or goes to a window. The box starts it, keeps the keyboard for 300 ms and then closes. Many people tap Enter twice, and the second one would land in the new window. In a virtual machine 600 pairs of taps, 90 to 250 ms apart, opened one thing each and none reached the new window.
+- `first`. The plan needs the screen or puts up a menu. The box goes empty, keeps the keyboard for 300 ms, closes, and then the plan starts. Escape calls it off in that time. A plan that took two Enters has had its second one and starts at once. Before, the second tap picked the first line of the clipboard history, which was pasted into the window below. These 300 ms are time the user waits.
+
+If such a plan fails, the box comes back by itself. Somebody may be typing in another window by then. So in that box no plan is applied before it was on screen, and a plan that changed takes two Enters. Opened by its key, it is a box like any other.
+
+### Who gets the keyboard
+
+While the box is open, Hyprland gives the keyboard to no other window. When it closes, the window from before gets it back. So "open firefox" would leave the keyboard where it was. A plan that opens a window or goes to one starts `makase focus-new`, and a change to another screen or an undo that brings a window back starts `makase focus-screen`. They wait for the box to be gone, put the keyboard where it belongs, and stop. They give up after 10 seconds, or when the user has gone to another window by then.
+
+### Windows and workspaces
+
+"This window" is the one that was in use when the box opened. The plan has its address, process and class, and `apply` looks for all three again. If they do not fit, nothing happens. Hyprland says `ok` also for calls that do nothing, so each change is read back.
+
+The title of a window comes from an app or a web page. The box shows it on a line of its own, cut to 80 letters and without control letters. Nothing reads it as words.
+
+Undo puts a window back to its size, place, screen, workspace and mode. It cannot tell whether the user moved the window in the meantime. If a window was closed since, undo says so once, and the rest of that change can still be undone.
+
+### Opening things
+
+Apps come from their desktop files, as in Omarchy's own list. 123 common nicknames are in `src/data/nicknames.tsv`. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
 
 ### The session
 
@@ -89,13 +169,14 @@ makase session
 {"op":"quit"}
 ```
 
-One JSON object per line goes in and one event per line comes out. The events are the ones `ask` prints, with the request's `seq` added. The box counts its requests and drops any answer whose number is not the last one it sent, so an answer to text that has since been edited never reaches the screen. A request with a newer one already waiting behind it is not worked out at all, and one that is overtaken stops where it is. Both get `{"event":"skipped"}`.
+One JSON object per line goes in and one event per line comes out. The events are the ones `ask` prints, with the request's `seq` added. With `"rows":3` in the request, a `matches` event with the same number comes before the answer. See [rows while typing](#rows-while-typing). The box counts its requests and drops any answer whose number is not the last one it sent, so an answer to text that has since been edited never reaches the screen. A request with a newer one already waiting behind it is not worked out at all, and one that is overtaken stops where it is. Both get `{"event":"skipped"}`.
 
+- `{"op":"pick","seq":4,"of":3,"row":1}` asks for the plan of a row, by its place in the rows that came last. `missed` tells the session about a request for [the list of failed requests](#the-list-of-failed-requests), and `go` and `drop` are for [the plan while typing](#the-plan-while-typing).
 - A session only plans. It has no op that applies or undoes, and it refuses the typed undo phrasings. `makase apply` and `makase undo` stay processes of their own, started by Enter, because they must outlive the box.
 - A line may be 16 KB long. A longer one gets an error event and the session reads on from the next line.
 - The session ends on `quit`, when its input closes, or after 120 seconds with nothing to read. The box sends `quit` after 60 seconds without a request, which gives the model's memory back, and starts a new session with the next request.
 - Before each request it looks at the list mark and at the model file's size and date. A new theme or font means new lists and a new grammar. A new model file is loaded after the same checksum test `ask` makes.
-- When the model is missing, at the start or later, the session prints the `setup` event with no `seq` and ends. The box then sends the request to `makase ask`, which starts the download.
+- When the model is missing, the session goes on without it. What the cards read gets its plan. A request for the model gets an error while it is being typed. When Enter asks for it, the session prints the `setup` event with no `seq` and ends. The box then sends the request to `makase ask`, which starts the download.
 
 The context holds 512 tokens where it held 4,096. A prompt of about 175 tokens and a reply fit in that with room to spare, and the shim makes a larger context, up to 8,192 tokens, for a prompt that does not. The model sees at most 4,096 tokens of theme and font names. Past that the shortest font names are kept until the room is full, so widths and weights go first and themes last. A request for a font that was left out can be told that it is not installed. When a list changes, the saved prompt state is kept up to the first name that differs, in steps of 256 tokens, and only the rest is read. After the first request the evaluated prompt prefix stays in the context. The shim cuts the context back to the prefix with `llama_memory_seq_rm` before each request. LFM2.5, the model of 0.3.0, has convolution layers whose state cannot be cut back that way, and the call returns false for it. For such a model the shim keeps a copy of the prefix state in memory and loads it back with `llama_state_set_data`.
 
@@ -105,6 +186,7 @@ The box does not wait for Enter to ask. After every key it sends the text to the
 
 Through 0.5.1 the box waited 100 ms after each key and then asked. That wait was most of the time from the last key to the plan. Now the session decides how long each version can wait. `src/typing.rs` has the rules.
 
+- What a card reads is planned at once, and nothing of this list is for it.
 - When the last word is a known one, the version is worked out at once. So is one that needs no model, such as the name of a theme, a slash command or "a bit more" after a change.
 - When the last word is only the start of a known word, or one like "the" after which more has to come, the version waits 100 ms for the next key, as every version did in 0.5.1. Meanwhile the model reads the request with that word written out, "move the bar to the bottom" for "move the bar to the bott". Its reply is kept and nothing is shown. When the word is there, so is the reply. A key that fits what the model reads does not stop it. Any other key does, and so does the end of the 100 ms. Words that need no model are never read ahead. After a word in no list nothing is read ahead either, as the request may be in another language.
 - The word is the most frequent one in the training phrases that starts that way, or else a word of an installed theme or font. `src/common.txt` has the list and `train/common.py` writes it.
@@ -120,9 +202,10 @@ The session keeps the 64 replies of the model that were used last in memory whil
 
 A box that is older than its program does not mark its requests, and they are worked out as they come. A program that is older than the box ignores the mark and answers after every key, for about 1.4 times the processor time of 0.5.1. The plans are the same either way.
 
-- Enter applies the plan on screen when three things hold: the plan is for the exact text in the box, it has been on screen for 400 ms, and it is not a change of the `confirm` tier, such as a keybinding or a shutdown. Otherwise that Enter leaves the plan on screen, and the next one applies it.
-- The 400 ms count for every plan, also one that Enter asked for and one that took the place of another because the desktop had changed.
-- A change of the `confirm` tier takes two presses at least 400 ms apart, so a double tap does not confirm it.
+- Enter applies the plan on screen only when the plan is for the exact text in the box. [Which Enter](#which-enter) says how many it takes and how long the plan has to be there. An Enter that is too early leaves the plan on screen, and the next one applies it.
+- An Enter that comes before its plan counts for one second, for the words it was pressed on, and only for a plan with `once`. For any other plan it is forgotten, and it is never the first of two. A key that changes the text, Escape, and an answer that is no plan drop it.
+- The 400 ms count for every plan without `once`, also one that Enter asked for and one that took the place of another because the desktop had changed.
+- Two presses have to be at least 400 ms apart, so a double tap does not confirm anything.
 - A held Enter counts once. The key repeats about 30 times a second, and through 0.4.2 the repeats could ask, confirm and apply in one go.
 - An edit drops the plan on screen. Only a space at the end leaves it, until the first Enter on it. A plan for other words than the box holds is never applied.
 - Enter while the answer is still on its way turns that request into the one Enter asked for. The box does not ask twice.
@@ -133,9 +216,9 @@ A box that is older than its program does not mark its requests, and they are wo
 
 `tools/check-plugin.py` reads the QML for these rules and fails if Enter can reach `apply` around them. `tests/box/test_box.py` loads the real `Makase.qml` in Qt with stand-ins for the Quickshell parts, sends it key events and checks what it would run. A script has typed into the box on the test laptop.
 
-A box can be closed while a change runs and opened again before it ends. The change and the new request are then kept apart. When the old change ends, one line below the plan says how, with the request it belonged to, and the words in the box and their plan stay. An Enter on the new plan waits for the old change, and Escape calls it off. A typed undo waits too. If the change it waited for was not made, the box shows that and does not undo, because `makase undo` would reverse an older change. A plan that comes back because the desktop changed keeps the doubt it had.
+A box can be closed while a change runs and opened again before it ends. The change and the new request are then kept apart. When the old change ends, one line below the plan says how, with the request it belonged to, and the words in the box and their plan stay. An Enter on the new plan waits for the old change, and Escape calls it off. A typed undo waits too. If the change it waited for was not made, the box shows that and does not undo, because `makase undo` would reverse an older change. The same goes for an undo typed in the box that showed the failure. Typed once more, it is meant. A plan that comes back because the desktop changed keeps the doubt it had.
 
-A screenshot, a menu, a panel, the About window, the screensaver and the lock screen need the screen to themselves. Through 0.5.1 the box stayed open until the change was made, so it was in every full screenshot and lay over the menu. A plan with one of these in it now carries `"hides":true`, and the box closes as Enter starts it. Its window goes empty first and is gone 100 ms later, because Hyprland fades out a closed window with what it showed last, and a fast screenshot tool caught the box in that fade. The box then has nowhere to say "Done". If the change fails, or the desktop changed since the plan was made, the box opens again with the words selected and says why. `policy::needs_the_screen` lists the commands.
+A screenshot, a menu, a panel, the About window, the screensaver and the lock screen need the screen to themselves. Through 0.5.1 the box stayed open until the change was made, so it was in every full screenshot and lay over the menu. Since 0.6.0 the box closes first for a plan with one of these in it. See [what the box does around a change](#what-the-box-does-around-a-change). Its window goes empty first and is gone 100 ms later, because Hyprland fades out a closed window with what it showed last, and a fast screenshot tool caught the box in that fade. The box then has nowhere to say "Done". If the change fails, or the desktop changed since the plan was made, the box opens again with the words selected and says why. `policy::needs_the_screen` lists the commands.
 
 On the i7-1185G7 laptop, 10 requests typed twice into `makase session` by a script, with uneven gaps between the keys:
 
@@ -224,6 +307,8 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
+Since 0.7.0 [the cards](#cards) read far more. They answer 342 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
 - The whole request has to be the name, with at most a lead such as "switch to" or "set the theme to" in front and "theme", "font" or "please" behind.
@@ -232,7 +317,7 @@ The rules lean towards leaving a request to the model, because a miss costs a fe
 - A theme name of six or more characters may have one typing slip in it, if the slip keeps the letters: two neighbours swapped, a space missing or extra, a letter doubled or a double typed once, or an `i` for a `y`. "tokio night theme" is Tokyo Night. The slip has to fit exactly one name in the two lists.
 - Any other wrong letter goes to the model. "tokyo light" is one letter from Tokyo Night and asks for something else. So do "rose pink" and "lost horizon".
 
-The action goes through the same planner and policy as a reply from the model. `MAKASE_FAST=off` sends every request to the model, which is how the model is scored by itself.
+The action goes through the same planner and policy as a reply from the model. `MAKASE_FAST=off` sends every request to the model, the ones for the cards too, which is how the model is scored by itself.
 
 ### Notifications
 
@@ -277,13 +362,14 @@ On 752 hand-written requests typed in capitals 0.4.2 missed 151 and this misses 
 
 ### When it is not sure
 
-The model always writes the nearest thing the grammar allows, so a request Makase has no command for becomes a plan for something else. On 150 real requests 0.4.4 did that 103 times. The shim now works out how likely the model held each token it wrote, out of every token there is and not only those the grammar allowed. A model that wanted to write something else shows up as doubt that way. The least likely token of the reply says how sure it was. `src/answer.rs` marks a plan in five cases.
+The model always writes the nearest thing the grammar allows, so a request Makase has no command for becomes a plan for something else. On 150 real requests 0.4.4 did that 103 times. The shim now works out how likely the model held each token it wrote, out of every token there is and not only those the grammar allowed. A model that wanted to write something else shows up as doubt that way. The least likely token of the reply says how sure it was. `src/answer.rs` marks a plan in six cases.
 
 - That number is under 0.9, and the plan does not simply repeat words of the request.
 - The request says not to do what the plan does. "Don't lock the screen" planned the lock.
 - The request only says what is wrong, such as "my wifi keeps dropping", and the plan is no remedy for it.
 - A part of a longer request has no plan.
 - The plan is about something else than the request names. See below.
+- The request has more in it than the plan. See [what a plan leaves out](#what-a-plan-leaves-out).
 
 The box writes the doubt above the plan, and such a plan takes a second Enter whatever its tier is. The saved plan keeps its own tier. A question or a refusal under 0.9 says it is not sure, too, because "that font is not installed" is no answer to a request about spelling.
 
@@ -296,6 +382,18 @@ The model can be sure of a plan for the wrong thing. "Pin this window on top" mo
 
 A request that names nothing in the table, such as "make it cozy", is left to the other checks. So are keybindings, reminders with a text, programs at login, and things that are installed, removed or pinned by name. The check put no mark on the right plans of the 2,189 test requests and of 22,540 training phrases. The first drafts did, so the table was tuned on them, together with 1,800 requests kept for validation. How often it marks a right plan on requests it was not tuned on has not been measured.
 
+### What a plan leaves out
+
+`src/cover.rs` holds the whole request against a plan of the model. Every thing the request names, every way it points and every number in it has to be somewhere in the plan. What is left over makes the plan a guess, and the box names it where it can. It warns when
+
+- the request speaks of another screen, a time, a condition or all windows, and the plan does not,
+- the request says "don't", or points the other way, or says how things are already,
+- a plan that could surprise somebody, such as full screen mode for the whole desktop, has no word in the request that asks for it.
+
+Words it does not know prove nothing. A rule that made any unknown word a warning was tried on the everyday requests. It caught none of the wrong plans of the model that are left, and would have put a needless warning on 6 more of the 300 in each half.
+
+`src/guard.rs` goes further for plans that end or delete something. Without words for it in the request they are not planned at all.
+
 ### Questions
 
 `src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting.
@@ -306,19 +404,46 @@ Words of a topic also turn up by chance. "What's 17 times 23" and "what time is 
 
 ### Where to look
 
-When Makase refuses, or is not sure, `src/find.rs` searches three things on the machine: the Omarchy menu as this release has it, the keybindings, and an index of the Omarchy manual. The index is `src/data/manual.tsv`, 180 KB of headings and words that `tools/manual-index.py` takes from the manual of 4.6.2. The words are searched and never shown. The search weighs rare words more, wants most of the request's words in a row and one of them in its title, and shows three rows at most.
+For a question, and when Makase refuses or is not sure, `src/find.rs` searches three things on the machine: the Omarchy menu as this release has it, the keybindings, and an index of the Omarchy manual. The index is `src/data/manual.tsv`, 180 KB of headings and words that `tools/manual-index.py` takes from the manual of 4.6.2. The words are searched and never shown. The search weighs rare words more, wants most of the request's words in a row and one of them in its title, and shows three rows at most.
 
-A row for a menu opens that menu and never runs an entry. A row for the manual opens its page. `makase open` takes only a menu that is there and a page that is in the index. A key is shown and not pressed.
+A row for a menu opens that menu. A row for the manual opens its page. `makase open` takes only a menu that is there and a page that is in the index. What happens with a key or an entry of a menu is in the next section.
 
-This is the weakest part of 0.5.0. In the sealed test 16 of the 40 lists had a row that helped.
+In the sealed test of 0.5.0, 16 of the 40 lists had a row that helped.
+
+### Rows while typing
+
+With each request the box asks for three rows, and the session sends them before the plan. `src/alike.rs` finds the cards that share words with the request. It knows each card by its title, its phrases and the lines in `src/data/like.tsv`, which are everyday ways to say it. A word that few cards have counts more. `src/rows.rs` adds the keys and menu entries of this desktop and the pages of the manual. Finding them takes about 1 ms.
+
+- A row never decides anything and never takes a request away from a card or the model. Enter without Down is about the plan.
+- The plan on screen is not among the rows. A card that goes the other way than the request is left out.
+- Rows of older words are gray and cannot be picked, and neither can a row that came less than 400 ms ago.
+- A picked card is planned again from how the desktop is at that moment. If undo can reverse it or nothing is lost, it happens at once. Any other shows its plan.
+
+`src/desk.rs` reads the keys and the menu of this desktop with the commands behind them. `src/data/sorts.tsv` has a list of 732 that Omarchy ships, and what each one costs. An entry counts as known only when its name and its command are both as shipped. Its plan takes one Enter once it was on screen for 400 ms, or two if it costs something. Any other is the user's own. The row says so, the plan shows the whole command, and it takes two. At most one row is of that kind. Before it runs, Makase reads the entry again and runs nothing if the command is another one by then. Hyprland runs a key and Omarchy a menu entry, as they do without Makase. On Omarchy 4.5 keys come without their commands, so those rows only show the keys.
+
+### The list of failed requests
+
+`src/misses.rs` keeps it, and only when the file `misses.on` is in the state folder. Only `makase misses on` and `/misses on` make that file. A line has the day, the version, the request, why it is there and which cards came near. Why is one of five.
+
+- `refused`. Makase said it cannot do it.
+- `unsure`. The plan had a warning and nobody took it.
+- `not_taken`. The plan was on screen for 400 ms, nobody took it, and the next request was about something else.
+- `other_row`. Another row was picked.
+- `undone`. The change was undone within a minute.
+
+A request is left out when it may hold something private: a reminder, a search, an address, a path, a time with words around it, text in quotes, or a word such as "password", "pin" or "token". That is told by single words with one wrong letter allowed. So it leaves out more than it has to, and it cannot know every way to say something private.
+
+The list is `misses.jsonl`, with mode 0600. It holds 200 requests, and none older than 30 days. Old ones go when the next one comes and with every `makase misses` command. So on a computer where neither happens, an old line stays in the file. Nothing sends the list anywhere. `makase setup --remove` deletes it.
 
 ### Going on from the last change
 
-While the box shows what came of a change, the next request may go on from it. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. The session forgets its plans when it leaves.
+While the box shows what came of a change, the next request may go on from it. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. The session forgets its plans when it leaves. A follow-up that turns something on or off has to be on screen for 400 ms, because "it" may not be what the user thinks of. "Put it back how it was" is answered with "To reverse the last change, type undo."
 
 ### Switches
 
 Omarchy turns nine things on and off with one command that goes the other way each time: both mutes, the night light, do not disturb, the screensaver, suspend, the bar, the gaps and the square window. `src/switch.rs` reads which way the request wants it and how it is now. The plan keeps the wish, and `apply` looks once more before it runs the switch. When it cannot tell how it is now, the plan says it may go either way and takes a second Enter.
+
+Undo of such a switch looks too, since 0.7.0. If the user has set it back by hand, undo leaves it that way. A Makase from before 0.7.0 reads the same journal and flips the switch as it always did.
 
 ### Slash commands
 
@@ -332,6 +457,7 @@ A request that starts with a slash never reaches the model either. `src/slash.rs
 | `/fonts` | The installed fonts |
 | `/font <name>` | A plan that switches to that font |
 | `/settings` | The names of the settings Makase can change |
+| `/misses` | The last requests in [the list of failed requests](#the-list-of-failed-requests), and whether it is on. `/misses on`, `/misses off` and `/misses clear` say what they would do, and Enter does it |
 | `/undo` | The last change is reversed |
 
 - A listing is a `question` event, the same event that asks for a missing detail. It is words to read and nothing to apply. The text box holds one that arrives while you type until Enter, as it does every question.
@@ -466,6 +592,16 @@ What this needs from the port, as of 2026-12-11: the released Omarchy A routes `
 
 ## What it can change
 
+With a window, always the one in use or one of an app that was named: close it, end its program by force, full screen and back, fill the screen, minimize and bring back, float or tile, keep on top, center, bigger, smaller, swap with a neighbor, move to a workspace or to the other screen, see-through or solid.
+
+Go to a workspace by number, to the next, the previous, the last one used or an empty one, and to the other screen.
+
+Open and close: an installed app, the terminal, browser, file manager, editor or music app, a private window, a site by name or address, a folder by name, the last screenshot, the last download, a web search or a YouTube search. Go to an app that runs, or close it.
+
+The music player: play, pause, next, previous, skip by seconds, and what is playing.
+
+Outside of Omarchy's commands: Wi-Fi on and off, disconnecting a VPN of the network settings, the screen off until a key is pressed, a charge limit for the battery where the kernel offers one, and dictation.
+
 Through `omarchy` commands: themes and fonts from the lists your machine reports, installing a theme from a repository address and removing one. A background by file or name, or the next one. Bar position and background. Dock position, auto-hide and pinned apps. Window corners, transparency, gaps on or off and the default layout. Display scaling, by step or exact. The laptop's own screen on, off or mirrored. Text size. Night light, screen and keyboard brightness, volume, microphone mute, audio output, Bluetooth, touchpad, touchscreen. Power profiles. Wi-Fi band and DNS. Stay-awake and do not disturb. Clearing the notifications, dismissing the last one and showing the last few again. Reminders. Screenshots. Default browser, terminal and editor. Lock, log out, restart and shut down. Restarting Wi-Fi, Bluetooth, audio or the shell.
 
 Through settings, each with an exact value, a relative change or a reset: pointer speed and acceleration, scrolling, touchpad taps and gestures, key repeat rate and delay, keyboard layouts, Caps Lock and modifier swaps, the compose key, gap sizes, border size and colors, corner radius, opacity, dimming, blur, shadows, snapping, tearing, variable refresh rate, cursor hiding, zoom, idle lock and screensaver times, the bar clock's format and the volume as a percentage.
@@ -474,7 +610,9 @@ Through the Omarchy menu: any of its 214 entries, such as installing or removing
 
 Keybindings can open an Omarchy launcher (browser, terminal, editor, file manager, Spotify, Signal, 1Password), any app or terminal program by name, a web app, an Omarchy menu or a shell panel. They can press another key ("ctrl-a goes to the beginning of the line"), run one of 58 window actions such as close, fullscreen, focus left or workspace 3, or run an allowlisted command. A keybinding can also be removed.
 
-`makase policy` prints the full table.
+The user's own keys and menu entries, once one is picked from [the rows](#rows-while-typing).
+
+`makase policy` prints the commands, settings and menu entries the model may write. `makase cards` prints the cards.
 
 ## Setup
 
@@ -519,10 +657,11 @@ A release goes out in this order, so that no step points at something that is no
 
 ## Safety rules
 
-- **Default deny.** A command runs only if a rule in `src/policy.rs` matches it and accepts its arguments.
+- **Default deny.** A command runs only if a rule in `src/policy.rs` matches it and accepts its arguments. What is not an Omarchy command runs only as a card, and a plan names the card and its values. It holds no command line and no Lua.
 - **The installed Omarchy has the last word.** The command must appear in that machine's `omarchy commands --all --json`, and must not be hidden or marked as needing sudo. A subcommand such as `bar position` must appear in the usage text of its command.
-- **No shell.** Commands run as argument lists. Flags are refused.
-- **The risk tier comes from the rule**, never from the model. Changing a default app, logging out, shutting down and turning off Bluetooth or the touchpad always ask first.
+- **No shell.** Commands run as argument lists. Flags are refused. The user's own keys and menu entries are the exception. `src/desk.rs` hands a key's command to Hyprland with `hl.dsp.exec_cmd`, which runs it in a shell, as pressing the key does. It can only be a command that is in the user's config at that moment, after they picked its row.
+- **Names are only names.** The title of a window, the name of an app and the label of a menu entry can come from anybody. They are shown as plain text, without control letters, and never become part of a command, apart from the file name of an app's desktop entry.
+- **The risk tier comes from the rule**, never from the model. Changing a default app, logging out, shutting down and turning off Bluetooth or the touchpad always ask first. For a card the tier comes from what the card costs, and a test holds the two against each other.
 - **The request is data.** Makase tokenizes it without special tokens, so typed text cannot open or close a chat turn.
 - **Keybindings and settings are rendered by the binary.** There is no raw command target and no raw Lua. A setting is one tagged line in `input.lua` or `looknfeel.lua` with a value the table's range accepts. After writing a line, Makase has Hyprland read its config and asks for the errors, and removes the line if Hyprland reports an error it did not report before. An older error stays the user's to fix, and the box mentions it once the change is made.
 - **The reload and the question about errors are one request.** It is the one `hyprctl --batch "reload ; configerrors"` sends. Hyprland 0.57.2 empties its list of config errors at each `hyprctl eval`, and Omarchy's shell sends one after each reload. With two requests the list was empty by the time Makase asked, and in a test on Omarchy 4.6.3 it said "applied" for a refused value 20 of 20 times. An older error can be missing from that list for the same reason. So when an error comes up, Makase puts the old files back and has them read too. If they give the same error, the change goes in again. From then on it reads the config once before each change, until the error is gone.
@@ -533,8 +672,8 @@ A release goes out in this order, so that no step points at something that is no
 - **The menu is an allowlist too.** Each of the 214 routes is listed in `src/routes.rs`. 167 of them ask first, including every install, removal, update and reset.
 - **Undo reads the old value first.** If the old value can't be read or fails the same checks as a new value, the change is recorded as having no automatic undo.
 - **A window is not waited for.** Omarchy installs a missing app in a terminal, and that command ends when the terminal is closed. Makase stops waiting once its command has moved to a control group for an app, and the box closes. It does not learn how the install ends. Undo asks for the default app again and steps over an install that changed nothing. While the window of such an install is open, undo stops there, because the change before it is older than the one the user thinks of. An install with another one after it in the same request is waited for as before. Pacman lets only one run at a time.
-- **A saved plan is not trusted.** `apply` runs every check again, and applies nothing if the plan no longer reads the way the user saw it.
-- **The request is not kept.** It reaches the binary on standard input, in a session as in a one-shot `ask`, and neither the saved plan nor the undo history stores it. The saved prompt state holds the fixed part of the prompt and nothing of a request. The state directory is readable by the user alone.
+- **A saved plan is not trusted.** `apply` runs every check again, and applies nothing if the plan no longer reads the way the user saw it. An Enter that came before the plan is only good for one that `apply` can find the way back for, or that loses nothing.
+- **The request is not kept,** unless the user turns on [the list of failed requests](#the-list-of-failed-requests). It reaches the binary on standard input, in a session as in a one-shot `ask`, and neither the saved plan nor the undo history stores it. They do hold what the plan does, such as the text of a reminder or the words of a web search. The saved prompt state holds the fixed part of the prompt and nothing of a request. The state directory is readable by the user alone.
 - **A session only plans.** It cannot apply or undo. Those start from Enter, as processes of their own.
 - **Only shipped weights are loaded.** A file in the data directory must match the SHA-256 of a model Makase released. A session checks again when the file changes under it.
 - **Setup stays in its lane.** It touches `~/.local/bin/makase` only when that path is empty or holds its own link.
@@ -633,7 +772,7 @@ cargo test                                 # no model needed
 cargo build --release --features llama     # the real binary
 ```
 
-The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `vendor/llama.cpp`, or wherever `MAKASE_LLAMA_SRC` points, and links it statically. The binary is about 9 MB and depends on libc only.
+The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `vendor/llama.cpp`, or wherever `MAKASE_LLAMA_SRC` points, and links it statically. The binary is about 10 MB on x86-64 and 9 MB on aarch64, and depends on libc only.
 
 `makase setup` puts the model at `~/.local/share/makase/makase.gguf`. `MAKASE_MODEL` points the binary at another file. `makase doctor` checks the result.
 
@@ -647,7 +786,7 @@ The `llama` feature needs cmake and a C++ compiler. It expects llama.cpp at `ven
 | `MAKASE_GUESS=off` | Read each request whole and write the reply one token at a time. See [Guessing ahead](#guessing-ahead) |
 | `MAKASE_KERNEL` | `off` leaves the sums to llama.cpp's own code, and `avx512vnni`, `avxvnni`, `avx2`, `dotprod` or `neon` picks ours by name. A name this processor cannot run counts as `off`. See [The sums](#the-sums) |
 | `MAKASE_KV` | `f16` or `q8`: how the context stores past tokens. For measuring the two side by side |
-| `MAKASE_FAST=off` | Send every request to the model, including the ones that only name a theme or font |
+| `MAKASE_FAST=off` | Send every request to the model, including the ones that a card reads or that only name a theme or font |
 | `MAKASE_CPU=native` | At build time, compile llama.cpp for this CPU instead of plain AVX2 on x86-64 or plain ARMv8-A on aarch64, and leave our own code for the sums out |
 | `MAKASE_REPACK=on` | At build time, let llama.cpp repack 4-bit weights when it loads them. See below |
 
@@ -774,7 +913,7 @@ src/state.rs     questions, and how the desktop is now
 src/find.rs      the search for where to look
 src/follow.rs    requests that go on from the last change
 src/switch.rs    things one command turns on and off
-src/data/        the index of the Omarchy manual
+src/data/        the phrases, the everyday lines, app nicknames, the commands Omarchy ships, and the index of its manual
 src/fit.rs       the dock's modes on this Omarchy, and other replies that need changing
 src/clock.rs     a time of day in a reminder as minutes from now
 src/talk.rs      the questions and reasons a reply may hold
@@ -785,6 +924,25 @@ src/session.rs   `makase session`: the process the text box keeps while it is op
 src/typing.rs    how long a request that is still being typed waits for its plan, and the word it is likely to end in
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
+src/cards.rs     what a card is, and the plan for one
+src/cards/       the 135 cards, in four tables
+src/phrase.rs    the phrases that lead to a card, and how a request is held against one
+src/slot.rs      numbers, apps, sites, folders and texts in a phrase
+src/reader.rs    reads a request with the cards
+src/cover.rs     what a request says that the plan leaves out
+src/enter.rs     which Enter a plan takes, and what the box does around it
+src/deed.rs      what Makase does without an Omarchy command, passed on to the next four
+src/window.rs    changes a window, goes to workspaces and screens
+src/apps.rs      finds, opens and closes apps, sites and folders
+src/media.rs     the music player
+src/outside.rs   Wi-Fi, VPN, screen off, the charge limit and dictation
+src/hypr.rs      Hyprland's windows, workspaces and screens, asked on its socket
+src/look.rs      a dark or light theme, steps of text size, the dock
+src/alike.rs     which cards share words with a request
+src/rows.rs      the rows under a plan
+src/desk.rs      the keys and menu entries of this desktop, and which ones Omarchy ships
+src/misses.rs    the list of failed requests
+src/slash.rs     the slash commands
 shim/            the C++: a small wrapper over llama.cpp, and our own code for the sums
 src/plan.rs      action in, readable plan or refusal out
 src/bind.rs      keybinding checks and the Lua line
@@ -799,6 +957,7 @@ src/system.rs    process and path access, with a fake for tests
 src/setup.rs     setup: the model download, the key, the command link, the release notice, removal
 plugin/          the Omarchy shell plugin: manifest, the text box, the window kept for it, the setup service, strings
 tests/box/       types into the real text box, with stand-ins for Quickshell and Omarchy
+tests/everyday/  600 everyday requests and what each should come to
 tools/           the release build, the real-model check, the timing bench, the plugin repository publisher, the plugin checks, the update and Omarchy A rehearsals, the check of a new Omarchy release
 train/           builds the training data and fine-tunes the model
 hf/              the Hugging Face model cards and upload script
@@ -984,6 +1143,55 @@ The wordings were corrected after two reviews. The same requests ran again after
 - A card sent with `notify-send --transient` and an ordinary one were cleared together. Only the ordinary one was in Omarchy's history file afterwards.
 - "Dismiss the slack notification" was refused and changed nothing.
 
+## 0.7.0 in virtual machines
+
+A build from before the last fixes ran with the real box in virtual machines with Omarchy 4.6.3 and 4.5.0. A script pressed the keys. For 4.5.0 there is no public image, so one was made with its installer.
+
+- Each of the 135 cards was asked for at least once on 4.6.3, and none did the wrong thing. Undo brought the earlier state back wherever it is offered. Values that were at their default are written out after that, such as a text size of 12. Sleep, lock, log out, restart and shut down worked for real.
+- The cards that do what 0.6.1 could do already ran on 4.5.0 and worked. Two small things are wrong there. After "move the bar to the right" the box was gone without a word, because Omarchy makes its bar anew and the box goes with it. And undo of "open the wifi panel" opens the panel again if the user has closed it. Three of the panels were not proven there, because the script left one open.
+- 600 pairs of Enter, 90 to 250 ms apart, on an app, a site and a folder. Each pair opened one thing, and no second tap reached the new window. For the site that is what the box counted, as the test page wrote down no keys.
+- Brightness, full power, Bluetooth on, the charge limit and dictation ended in a clear message, because the machine lacks the parts.
+
+The last build ran in the 4.6.3 machine for what had changed.
+
+- 60 pairs of Enter, 90 to 250 ms apart, on the clipboard history, the emoji picker, the list of keys, the Wi-Fi panel and a screenshot. No second tap reached the window below or picked anything. In the build before, and in 0.6.0, most of them did. The box was gone 304 ms after the first Enter, and the menu was there after 380 to 420 ms.
+- Undo of "mute the sound" after the sound was turned on again by hand left it on.
+- "Make the screen brighter" failed for want of a backlight. An undo in the same box said that there is nothing of it to undo and changed nothing. The second one turned the gaps back on, which was the change before.
+- Muting, the gaps, full screen, a move to workspace 3 and the bar at the bottom worked with one Enter each, and undo brought all of it back.
+
+Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need the model, in turn with 0.6.0. Medians, 0.6.0 first. They are from the build before the last fixes.
+
+| A key every | Last key to plan, cards | Enter to done, cards | Last key to plan, model | Enter to done, model |
+|---|---|---|---|---|
+| 180 ms | 30, 10 ms | 142, 134 ms | 121, 144 ms | 122, 67 ms |
+| 80 ms | 173, 14 ms | 183, 178 ms | 181, 178 ms | 118, 69 ms |
+
+- With Enter right behind the last key, a card is done 235 ms after that key. Most of it is the time Omarchy's commands take. Muting the sound took 195 ms, turning off the gaps 83 ms, and a change to a window 31 to 38 ms.
+- The plan for a request that needs the model comes 23 ms later than in 0.6.0 at a key every 180 ms. In the session alone, without the box, it is 3 to 5 ms. That was measured with the last build and six requests, on an EPYC 7763 and a Neoverse V3. The rest was not traced.
+- "Make the text bigger" took 94 to 156 ms to plan there, because the size came from one of Omarchy's commands. Makase reads it from the file now where it can. With the last build it took 4 ms in the one try there was.
+
+## The everyday requests
+
+`tests/everyday/dev.tsv` has 600 requests in everyday words with what each should come to. They were written for 0.7.0, in two halves. Half a could be read while the phrases were written. Half b was only counted, and its lines were not read to choose a phrase. So half b is the better guess for a new user.
+
+`tools/everyday.py` counts them on a stand-in desktop with the real binary and the real model. A question answered as it should be counts as right.
+
+| | Half a | Half b |
+|---|---|---|
+| Right | 245 | 212 |
+| Right, with a warning | 34 | 39 |
+| Wrong, with a warning | 4 | 11 |
+| Wrong, without a warning | 0 | 8 |
+| Of all wrong ones, those the first Enter runs | 0 | 0 |
+| No plan where one was wanted | 17 | 30 |
+
+- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 24 in half a and 26 in half b. So 10 and 13 plans carry a warning they do not need, fewer than 1 in 20.
+- Of those without a plan, 11 and 12 ask for something Makase does not do yet, such as the weather or the trash.
+- The goal was at most 3 wrong plans without a warning in both halves together. There are 8, all in half b. The cards made 2 or 3 of them and the model the rest. What they say is not known, because nobody has read them.
+- These are the numbers of an Apple CPU. On x86-64 half b has 214, 37, 11, 8 and 30, and on aarch64 214, 38, 10, 8 and 30. Half a is the same on all three.
+
+The cards answer 342 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+
 ## The sealed test
 
 150 requests, 100 from Omarchy's discussions and 50 from its issues, drawn at random by another AI model and set aside before the work on 0.5.0. Both versions answered them against a stand-in desktop that repeats what the virtual machine said. A model of another maker judged each request with each plan, in random order, without the version and without the warning.
@@ -1009,7 +1217,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 
 `makase undo` right after Makase was installed is tested against a fake only.
 
-1. The text box of 0.5 or 0.6 with a person typing, on a computer of their own. In the virtual machines the keys were real key events and a script pressed them. `/settings` is 61 names in one wrapped paragraph there, and no person has said whether they can read it.
+1. The text box of 0.5, 0.6 or 0.7 with a person typing, on a computer of their own. In the virtual machines the keys were real key events and a script pressed them. `/settings` is 61 names in one wrapped paragraph there, and no person has said whether they can read it.
 2. The updates to 0.4.0, 0.4.1 and 0.4.2 on a real desktop. The one from 0.3.2 straight to 0.4.3 ran there, with the download of the 0.4 model.
 3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on an ARM desktop.
 4. 0.4.2 on Omarchy A. `tools/omarchy-a-rehearsal.sh` runs it against stand-ins written from the port's scripts. Nobody has run this release on a device, and the port has not released the commands it needs. The text box, the key and setup were written for Hyprland and are untried on labwc. `/settings` lists the Hyprland settings there too, though that desktop has none of them.
@@ -1020,15 +1228,19 @@ The set has been read now, so the next change to what Makase plans needs a new o
 9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1, 4.6.2 and 4.6.3 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
 11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at variable refresh, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
-12. 0.6.0 or 0.6.1 on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0.
+12. 0.6.0, 0.6.1 or 0.7.0 on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0 or later.
 13. 0.6.0 on Omarchy 4.5 and with two monitors. The kept window and the volume had tests of their own there, before everything was put together.
 14. The notification requests on Omarchy 4.5, and on a shell that lacks the commands. The source of 4.5.0 has them, and the refusal is tested with a made-up shell.
 15. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
+16. What 0.7.0 does with a charge limit, dictation, a screen that is really off, and a second monitor that is not made up. The virtual machines have none of these.
+17. Another sealed test. Nobody has run 0.7.0 on requests that were written after it was done.
 
 ## Not built yet
 
 - Monitor resolution, rotation and refresh rate, cursor and icon themes, and a night light temperature. Makase hands these off.
 - Keybindings that run a shell command or type text.
+- Opening something at a time, or a change when something happens, such as "when I plug in my headphones".
+- Apps on a workspace of your choice, such as "open firefox on workspace 2".
 - Going on from a question. After "Which theme?" the user types the full request again.
 - Trying a value with the arrow keys before it is applied.
 - An AUR package.
