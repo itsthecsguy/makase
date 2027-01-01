@@ -532,7 +532,8 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let actions = &understood.actions;
     let guessed = is_unsure(&understood.timing);
     if !says_nothing(actions) && doubt.is_none() {
-        return None;
+        let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
+        return is_elsewhere.then(|| cover::INSIDE.into());
     }
     let is_timed = !guessed && cover::is_timed(actions);
     if let Some(why) = cover::cannot(text, is_timed) {
@@ -1021,6 +1022,7 @@ mod tests {
             ("turn on the night light", "toggle nightlight on", 0.7),
             // A word more than the plan has a use for.
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
+            ("shh, mute it", "audio output muted on", 0.7),
             ("trun on the nigth light", "toggle nightlight", 0.86),
             ("pair a new bluetooth mouse", "shell shell toggle omarchy.bluetooth", 0.88),
             ("lock it brb getting coffee", "system lock", 1.0),

@@ -26,7 +26,7 @@ const BUYS: &str = "Makase cannot buy, order or book anything.";
 const DOWNLOADS: &str = "Makase cannot download anything.";
 const BLOCKS: &str = "Makase cannot block a site, an app or a person.";
 const PLAYS: &str = "Makase can pause the music and go on with it, but it cannot pick what plays.";
-const INSIDE: &str = "Makase cannot work inside another app or on a page. It changes the desktop around it.";
+pub const INSIDE: &str = "Makase cannot work inside another app or on a page. It changes the desktop around it.";
 const RECORDS: &str = "Makase records the screen. It cannot record sound alone.";
 const FILES: &str = "Makase opens files and folders, but it cannot change, move or print them.";
 
@@ -39,7 +39,7 @@ const SPANS: &str = "second sec minute min hour hr day night morning evening aft
 
 /// What is at home or on a desk and is no part of a desktop.
 const DEVICES: &str =
-    "tv telly television fan heating heater heat radiator thermostat lamp oven kettle fridge dishwasher doorbell door blinds curtains ac aircon phone tablet ipad \
+    "tv telly television fan heating heater heat radiator thermostat lamp oven kettle microwave fridge dishwasher doorbell door blinds curtains ac aircon phone tablet ipad \
      iphone watch printer scanner controller gamepad joystick console xbox playstation ps5 camera webcam router modem car alexa vacuum hoover";
 
 /// Rooms have lights of their own.
@@ -47,7 +47,7 @@ const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement att
 
 /// Things in other programs, games and the machine that nothing here changes.
 const ABSENT: &str =
-    "vsync dlss fsr ray raytracing fps framerate fov hyperthreading overclock overclocking undervolt undervolting bios uefi rgb led bass treble equalizer equaliser eq subtitle \
+    "vsync dlss fsr ray raytracing fps framerate fov hyperthreading overclock overclocking undervolt undervolting bios uefi rgb led polling bass treble equalizer equaliser eq subtitle \
      caption adblock ping latency playlist spelling crosshair autocorrect spellcheck";
 
 /// Names for what can be mute, and the words around them.
@@ -100,7 +100,9 @@ impl Words<'_> {
         while at < self.all.len() {
             let end = (at..self.all.len()).find(|other| self.part[*other] != self.part[at]).unwrap_or(self.all.len());
             let is_polite = |at: usize| is_one(self.at(at), POLITE) || self.at(at) == "like" && is_one(self.before(at), "i id would");
-            let start = (at..end).find(|at| !is_polite(*at));
+            // "So I can send it to Tom" says what it is for.
+            let is_why = at > 0 && (self.at(at) == "because" || self.at(at) == "so" && is_one(self.at(at + 1), "i we he she they that nobody my the it its you"));
+            let start = (at..end).find(|at| !is_polite(*at) && !is_why);
             all.extend(start.map(|start| (start, end)));
             at = end;
         }
@@ -257,7 +259,8 @@ impl Words<'_> {
 
     /// Whether a word is the name of an app, or stands for the one in front.
     fn is_app(&self, at: usize) -> bool {
-        crate::apps::is_known(self.at(at)) || is_one(self.at(at), "game browser zoom teams slack vlc mpv cs chat")
+        let word = self.at(at);
+        crate::apps::is_known(word) || word.strip_suffix('s').is_some_and(crate::apps::is_known) || is_one(self.at(at), "game browser zoom teams slack vlc mpv cs chat")
     }
 
     /// The object of a verb: the words behind it, up to the next small word that
@@ -538,6 +541,15 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     (!timed && words.is_for_later() && !words.has("tell ping know")).then(|| LATER.into())
 }
 
+/// Whether a key is to do something in one program: "remap w to jump in
+/// Minecraft". A key that opens one is for the desktop.
+pub fn is_key_of_a_program(request: &str) -> bool {
+    let words = Said::new(request).words;
+    let opens = words.iter().any(|word| is_one(word, "open launch start run go focus"));
+    let [.., before, last] = &words[..] else { return false };
+    !opens && before == "in" && !is_one(last, "background terminal browser fullscreen general app everywhere workspace desktop it there makase")
+}
+
 /// Whether the request only says what not to do. "Don't mute me, just turn it
 /// down" has an order of its own.
 pub fn only_forbids(request: &str) -> bool {
@@ -614,6 +626,7 @@ mod tests {
                 "mute discord only",
                 "volume 65 for the game and 20 for discord",
                 "turn firefox volume down",
+                "turn steam's volume to 15",
                 "mute anna",
                 "mute this tab",
             ],
@@ -675,6 +688,7 @@ mod tests {
             "stop the screen from turning off every 5 minutes",
             "wifi keeps dropping every hour restart it",
             "mute please i have to take a call",
+            "screenshot this area so i can send it to tom",
             "add firefox to the dock",
             "tell me what is playing",
             "open spotify whenever I log in",
@@ -703,6 +717,14 @@ mod tests {
             assert_eq!(cannot(request, false), None, "{request}");
         }
         assert_eq!(cannot("use full power when plugged in", true), None);
+    }
+
+    #[test]
+    fn a_key_in_a_game_is_no_key_of_the_desktop() {
+        assert!(is_key_of_a_program("remap w to jump in minecraft"));
+        for request in ["super+m mutes the sound", "super+b opens youtube in firefox", "make caps lock escape in every app"] {
+            assert!(!is_key_of_a_program(request), "{request}");
+        }
     }
 
     #[test]
