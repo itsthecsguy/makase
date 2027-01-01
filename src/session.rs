@@ -28,8 +28,9 @@
 //! was pressed.
 //!
 //! With `"rows":3` an `ask` also wants up to three rows for its words. They
-//! come first, in an event of their own, `matches`. A plan can take longer, and
-//! a version that waits for the next key has its rows already.
+//! come first, in an event of their own, `matches`. A version that waits for the
+//! next key has its rows already. When the model starts at once, they come right
+//! before its plan, or after 120 ms, because drawing them slows it down.
 //!
 //! It answers each `ask` with one of the events `makase ask` prints, and adds
 //! the request's `seq` so the box can drop an answer it no longer waits for.
@@ -481,6 +482,9 @@ pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, desk: &
 
 /// Every preview is a plan, and typing makes a few before one is applied.
 const KEPT_PLANS: usize = 16;
+/// How long the rows of a request wait for the model. A slow computer shows them
+/// before it has the plan.
+const ROWS_WAIT: Duration = Duration::from_millis(120);
 
 /// The actions of the plan `last`. It moves to the end, because every letter
 /// of "a bit more" can make a plan, and enough of them would push it out.
@@ -673,6 +677,14 @@ struct Shown {
     rows: Vec<Row>,
 }
 
+/// Sends the rows that are still there, and notes them in `sent`.
+fn tell_rows(rows: &mut Option<Shown>, sent: &mut Option<Shown>, tell: &mut Tell) {
+    if let Some(shown) = rows.take() {
+        tell(json!({ "event": "matches", "rows": shown.rows }));
+        *sent = Some(shown);
+    }
+}
+
 /// Everything a request needs that outlasts it.
 struct Desk<'a> {
     known: Known<'a>,
@@ -735,14 +747,14 @@ impl<'a> Desk<'a> {
         Ok(from_card(&read, false, &here)?.map(|(event, rows)| (event, By::Cards, rows)))
     }
 
-    /// Sends the rows for a request, if the box wants some and there are any.
+    /// The rows for a request, if the box wants some and there are any.
     ///
     /// The search waits for the keys of this desktop, which Omarchy reads as the
     /// session starts. An answer that is there already does not wait for them,
     /// and has only the rows that are found without them.
-    fn tell_rows(&mut self, asked: &Asked, takes_model: bool, tell: &mut Tell) -> bool {
+    fn rows_for(&mut self, asked: &Asked, takes_model: bool) -> Option<Shown> {
         if asked.rows == 0 {
-            return false;
+            return None;
         }
         let here = self.known.here();
         let all = self.rows.get_or_insert_with(Rows::soon);
@@ -751,12 +763,7 @@ impl<'a> Desk<'a> {
         } else {
             all.find_now(asked.text, asked.rows, &here)
         };
-        if rows.is_empty() {
-            return false;
-        }
-        tell(json!({ "event": "matches", "rows": rows }));
-        self.shown = Some(Shown { seq: asked.seq, rows });
-        true
+        (!rows.is_empty()).then_some(Shown { seq: asked.seq, rows })
     }
 
     /// Keeps what a plan does for a follow-up. The plan itself is gone once it
@@ -856,7 +863,15 @@ impl<'a> Desk<'a> {
     /// Ends a request, with what there is for it without the model or with the
     /// model. `at` is as in `with_model`.
     fn finish(&mut self, asked: &Asked, quick: Result<Option<Quick>, String>, at: [Instant; 2], kept: bool, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
-        let has_rows = self.tell_rows(asked, matches!(quick, Ok(None)), tell);
+        let takes_model = matches!(quick, Ok(None));
+        let mut rows = self.rows_for(asked, takes_model);
+        let has_rows = rows.is_some();
+        let waits = |key: &Key| !key.wait(asked.text, &self.known.lists, self.reading).is_zero();
+        // The model starts at once, and the box would draw the rows meanwhile.
+        // That takes the CPU from the model, and the plan comes later for it.
+        if !takes_model || asked.typing.as_ref().is_some_and(waits) {
+            tell_rows(&mut rows, &mut self.shown, tell);
+        }
         let event = match quick? {
             Some((event, by, rows)) => {
                 crate::report_timing(by, &Timing::default(), kept, [at[0], at[1], at[1], Instant::now()]);
@@ -869,7 +884,20 @@ impl<'a> Desk<'a> {
                 if asked.typing.as_ref().is_some_and(|key| self.is_typed_on(asked.text, asked.after, key, look)) {
                     return Err(model::STOPPED.into());
                 }
-                let (event, rows) = self.with_model(asked, has_rows, at, kept, &mut || look(Duration::ZERO).is_newer())?;
+                let (begun, mut sent) = (Instant::now(), None);
+                let mut newer = || {
+                    if begun.elapsed() >= ROWS_WAIT {
+                        tell_rows(&mut rows, &mut sent, tell);
+                    }
+                    look(Duration::ZERO).is_newer()
+                };
+                let answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                // They are of no use once there are newer words.
+                if !matches!(&answer, Err(why) if why == model::STOPPED) {
+                    tell_rows(&mut rows, &mut sent, tell);
+                }
+                self.shown = sent.or(self.shown.take());
+                let (event, rows) = answer?;
                 // The box shows these in place of the ones it had, so a pick is for them.
                 if event.get("rows").is_some() {
                     self.shown = Some(Shown { seq: asked.seq, rows });
@@ -1562,6 +1590,35 @@ mod tests {
         );
         // More than the box can show is never asked for.
         assert_eq!(told(Script::of(&[&line(99)]), &mut desk)[0]["rows"], find::ROWS);
+    }
+
+    /// Drawing them takes the CPU from the model.
+    #[test]
+    fn rows_wait_for_a_model_that_starts_at_once() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let (_let_go, _, mind) = slow();
+        desk.mind = mind;
+        // Newer words end it before the rows are late, and then once they came.
+        for late in [false, true] {
+            let (started, came) = (Instant::now(), std::cell::Cell::new(None));
+            let mut looks = 0;
+            let mut look = |_| {
+                looks += 1;
+                assert!(started.elapsed() < Duration::from_secs(15), "the rows never come");
+                match late {
+                    true if came.get().is_none() => Behind::Nothing,
+                    false if looks < 3 => Behind::Nothing,
+                    _ => Behind::Words("more".into(), Instant::now()),
+                }
+            };
+            let event = desk.ask(&asks_for(1, FOR_MODEL, 3), &mut look, &mut |event| {
+                assert_eq!(event["event"], "matches");
+                came.set(Some(started.elapsed()));
+            });
+            assert_eq!(event, Err(model::STOPPED.into()));
+            assert_eq!((came.get().is_some_and(|after| after >= ROWS_WAIT), desk.shown.is_some()), (late, late));
+        }
     }
 
     #[test]
