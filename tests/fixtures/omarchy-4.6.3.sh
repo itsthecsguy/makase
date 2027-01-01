@@ -13,7 +13,9 @@ fi
 METADATA_SCAN_LIMIT=80
 declare -A BINARY_TO_KEY
 
-# Not part of Omarchy. These stand in for the lists and the help.
+# Not part of Omarchy. The first line tells a test that this ran, and the rest
+# stands in for the lists and the help.
+[[ -z ${MAKASE_TEST_RAN:-} ]] || touch "$MAKASE_TEST_RAN"
 load_command_by_binary() { BINARY_TO_KEY[$1]=$1; }
 load_child_commands_by_binary() { :; }
 load_group_commands() { :; }

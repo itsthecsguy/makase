@@ -2353,7 +2353,7 @@ mod tests {
     #[test]
     fn corners_are_done_once_hyprland_has_read_them() {
         // Hyprland may read its config for somebody else just before.
-        let reload = |n: u32| format!("touch \"$1/reload-{n}\"; until [ -e \"$1/told-{n}\" ]; do sleep 0.02; done");
+        let reload = |n: u32| format!("touch \"$1/reload-{n}\"; for n in $(seq 400); do [ -e \"$1/told-{n}\" ] && break; sleep 0.02; done");
         let rest = format!(
             "{}; sleep 0.3; touch \"$1/going\" \"$0\"; sleep 0.2; touch \"$1/written\"; {}; sleep 1; rm \"$1/going\"",
             reload(1),

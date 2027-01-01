@@ -1304,6 +1304,41 @@ mod tests {
         assert_eq!(found(&["toggle", "bar"]), None);
     }
 
+    /// Each way to start a command, in a process of its own, because it is about
+    /// where that finds `omarchy`.
+    #[test]
+    fn omarchy_is_not_started_to_find_its_script() {
+        const RAN: &str = "MAKASE_TEST_RAN";
+        let args = words(&["toggle", "bar", "off"]);
+        if let Some(ran) = std::env::var_os(RAN) {
+            let begun = RealSystem.begin("omarchy", &args).unwrap().end(&mut |over| over);
+            for out in [
+                RealSystem.run("omarchy", &args),
+                RealSystem.launch("omarchy", &args),
+                RealSystem.ask("omarchy", &args),
+                begun,
+            ] {
+                assert!(out.unwrap().stdout.ends_with("/omarchy-toggle-bar|off\n"));
+            }
+            assert!(!Path::new(&ran).exists());
+            return;
+        }
+        let home = fake::temp_paths().home;
+        for (name, text) in [
+            ("omarchy", include_str!("../tests/fixtures/omarchy-4.6.3.sh")),
+            ("omarchy-toggle-bar", "#!/bin/bash\necho \"$0|$*\"\n"),
+        ] {
+            std::fs::write(home.join(name), text).unwrap();
+            std::fs::set_permissions(home.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut this = Command::new(std::env::current_exe().unwrap());
+        this.args(["--exact", "system::tests::omarchy_is_not_started_to_find_its_script"])
+            .env(RAN, home.join("ran"));
+        this.env("PATH", format!("{}:/usr/bin:/bin", home.display()));
+        let out = this.output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    }
+
     #[test]
     fn a_change_is_made_before_its_command_has_ended() {
         let dir = fake::temp_paths().home;
