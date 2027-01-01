@@ -58,23 +58,14 @@ pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, St
 }
 
 pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, String> {
-    let back = |what: &str, on: Option<WindowId>, was: Value| Back::Deed {
-        owner: crate::cards::Owner::Window.name().into(),
-        what: what.into(),
-        on,
-        was,
-    };
     if goes_somewhere(deed) {
         let here = spot(sys)?;
         // One with a name of its own instead of a number cannot be gone back to.
-        return Ok(if here.workspace > 0 { back("at", None, json!(here)) } else { Back::None });
+        return Ok(if here.workspace > 0 { back_as("at", None, json!(here)) } else { Back::None });
     }
     let window = find(deed, sys)??;
-    let what = if direction(deed.card.id).is_some() { "swap" } else { "was" };
-    Ok(match was(deed.card.id, &window, sys)? {
-        Some(was) => back(what, Some(window.id), json!(was)),
-        None => Back::None,
-    })
+    let was = was(deed.card.id, &window, sys)?;
+    Ok(was.map_or(Back::None, |was| back_of(deed, &window, &was)))
 }
 
 pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
@@ -88,15 +79,42 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
             ..Default::default()
         });
     }
-    let was = was(deed.card.id, &window, sys)?;
-    change(deed, &window, sys).inspect_err(|_| {
+    let mut way = was(deed.card.id, &window, sys)?;
+    let changed = clear_the_way(deed, &window, sys).and_then(|()| {
+        let window = again(&window.id, sys)?;
+        if let Some(way) = &mut way {
+            // Only now does a window that was full screen tell its own place.
+            if let Some(seen) = was(deed.card.id, &window, sys)? {
+                (way.at, way.size) = (seen.at, seen.size);
+            }
+        }
+        change(deed, &window, sys)
+    });
+    if let Err(why) = changed {
         // Half a change, such as a window that floats and could not be pinned,
         // is in no journal. It goes back here.
-        if let Some(was) = was {
-            let _ = put_back(&window.id, &was, direction(deed.card.id).is_some(), sys);
+        if let Some(way) = way {
+            let _ = put_back(&window.id, &way, direction(deed.card.id).is_some(), sys);
         }
-    })?;
-    Ok(Done::default())
+        return Err(why);
+    }
+    Ok(Done {
+        back: way.filter(|_| window.full > 0).map(|way| back_of(deed, &window, &way)),
+        ..Default::default()
+    })
+}
+
+fn back_of(deed: &Deed, window: &Window, was: &Was) -> Back {
+    back_as(if direction(deed.card.id).is_some() { "swap" } else { "was" }, Some(window.id.clone()), json!(was))
+}
+
+fn back_as(what: &str, on: Option<WindowId>, was: Value) -> Back {
+    Back::Deed {
+        owner: crate::cards::Owner::Window.name().into(),
+        what: what.into(),
+        on,
+        was,
+    }
 }
 
 pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -361,11 +379,12 @@ fn closes_with_super_w(sys: &dyn System) -> bool {
     on_it.next().is_some_and(|key| key["description"] == "Close window") && on_it.next().is_none()
 }
 
+fn clear_the_way(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), String> {
+    first(deed.card.id, window)?.iter().try_for_each(|turn| make(turn, &window.id, sys))
+}
+
 fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), String> {
     let id = &window.id;
-    for turn in first(deed.card.id, window)? {
-        make(&turn, id, sys)?;
-    }
     match deed.card.id {
         "window.close" | "window.kill" => {
             hypr::tell(&turns(deed, window, sys)?[0].lua, sys)?;
@@ -526,7 +545,10 @@ fn relative(by: [i64; 2]) -> String {
 /// first one has a window beside it to take the room from.
 fn ways_to_grow(window: &Window, sys: &dyn System) -> Result<[usize; 2], String> {
     let is_next_to = |other: &Window| other.at[0] >= window.at[0] + window.size[0] || window.at[0] >= other.at[0] + other.size[0];
-    Ok(if beside(window, sys)?.iter().any(is_next_to) { [0, 1] } else { [1, 0] })
+    let others = beside(window, sys)?;
+    // A full screen window covers the others. Most windows stand side by side.
+    let is_wide = others.iter().any(is_next_to) || window.full > 0 && !others.is_empty();
+    Ok(if is_wide { [0, 1] } else { [1, 0] })
 }
 
 fn resize(deed: &Deed, id: &WindowId, sys: &dyn System) -> Result<(), String> {
@@ -668,9 +690,11 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
         full: Some(window.full),
         ..Default::default()
     };
+    // A full screen window gives the place of the screen and not its own.
+    let is_seen = window.full == 0;
     let placed = Was {
-        at: Some(window.at),
-        size: Some(window.size),
+        at: is_seen.then_some(window.at),
+        size: is_seen.then_some(window.size),
         ..full.clone()
     };
     let was = match card {
@@ -699,6 +723,8 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
         "window.left" | "window.right" | "window.up" | "window.down" | "window.min" | "window.to_ws" | "window.to_screen" => {
             let Some(workspace) = Space::of(window) else { return Ok(None) };
             Was {
+                // Omarchy may float or tile a window that gets to another workspace.
+                floating: direction(card).is_none().then_some(window.floating),
                 pinned: Some(window.pinned),
                 workspace: Some(workspace),
                 ..placed
@@ -727,8 +753,15 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
     if window.full > 0 && (moves || was.full.is_some_and(|full| full != window.full)) {
         make(leave_full(&window))?;
     }
-    if let Some(floating) = was.floating.filter(|floating| *floating != window.floating) {
-        make(float(id, floating))?;
+    let space = was.workspace.as_ref().filter(|space| !swapped && !space.has(&window));
+    let float_back = |now: &Window| match was.floating.filter(|floating| *floating != now.floating) {
+        Some(floating) => make(float(id, floating)),
+        None => Ok(()),
+    };
+    // On the way to another workspace Omarchy may do it, and keeps note of it.
+    // Only a window that gets pinned has to float before.
+    if space.is_none() || was.pinned == Some(true) {
+        float_back(&window)?;
     }
     place(id, was, sys)?;
     if let Some(pinned) = was.pinned {
@@ -739,13 +772,18 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
     }
     if swapped {
         swap_back(id, was, sys)?;
-    } else if let Some(space) = &was.workspace {
+    } else if let Some(space) = space {
+        // The pin may have brought it there.
         if !space.has(&again(id, sys)?) {
             let to = space.clone();
             make(turn("move", &format!("workspace=\"{}\",follow=false,", space.selector()?), id, move |now| to.has(now)))?;
-            // Another screen has other places.
-            place(id, was, sys)?;
         }
+        if let Some(floating) = was.floating {
+            hypr::wait(|| again(id, sys), |now| now.floating == floating)?;
+            float_back(&again(id, sys)?)?;
+        }
+        // Another screen has other places.
+        place(id, was, sys)?;
     }
     tile_back(id, was, sys)?;
     if let Some(full) = was.full.filter(|full| *full > 0) {
@@ -761,7 +799,7 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
 
 /// Gives a floating window its old size and place.
 fn place(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
-    if !again(id, sys)?.floating {
+    if was.floating == Some(false) || !again(id, sys)?.floating {
         return Ok(());
     }
     if let Some(size) = was.size {
@@ -802,9 +840,15 @@ fn tile_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     }
     let Some(size) = was.size else { return Ok(()) };
     for (axis, size) in size.into_iter().enumerate() {
-        let by = size - again(id, sys)?.size[axis];
+        let before = again(id, sys)?.size[axis];
+        let by = size - before;
         if by.abs() > CLOSE_BY && !beside(&window, sys)?.is_empty() {
             stretch(id, axis, by, sys)?;
+            let got = again(id, sys)?.size[axis] - before;
+            // It has no room for that here, and has squashed the others.
+            if got != 0 && (got - by).abs() > CLOSE_BY {
+                stretch(id, axis, -got, sys)?;
+            }
         }
     }
     Ok(())
@@ -987,6 +1031,8 @@ mod tests {
         size: [f64; 2],
         tags: Vec<String>,
         opacity: [String; 2],
+        /// Omarchy made it float, as its workspace does.
+        floated: bool,
     }
 
     /// Stands in for Hyprland 0.57 with two screens of 1280 by 800, as far as
@@ -1004,6 +1050,8 @@ mod tests {
         /// Omarchy's numbers for workspaces are there.
         omarchy: Cell<bool>,
         dock: Cell<bool>,
+        /// The workspace where Omarchy lets every window float.
+        floats: Cell<&'static str>,
         /// Says `ok` and does nothing.
         deaf: Cell<bool>,
         /// Refuses lines that hold this.
@@ -1026,6 +1074,7 @@ mod tests {
                 split: Cell::new(0.5),
                 omarchy: Cell::new(true),
                 dock: Cell::new(true),
+                floats: Cell::new("none"),
                 deaf: Cell::new(false),
                 refuses: Cell::new("nothing is refused"),
                 keys: RefCell::new(SUPER_W.into()),
@@ -1051,6 +1100,7 @@ mod tests {
                 size: [600.0, 400.0],
                 tags: Vec::new(),
                 opacity: ["1".into(), "1".into()],
+                floated: false,
             });
             self.tile();
             self
@@ -1113,9 +1163,15 @@ mod tests {
             let active = in_view().find(|win| win.address == "0xa").or(in_view().next()).map(|win| win.address.as_str());
             let mut all = wins.iter().map(|win| {
                 let id = win.workspace.parse::<i64>().unwrap_or(-98);
+                let left = 1280.0 * win.screen as f64;
+                let (at, size) = match win.full {
+                    0 => (win.at, win.size),
+                    1 => ([left, 26.0], [1280.0, 774.0]),
+                    _ => ([left, 0.0], [1280.0, 800.0]),
+                };
                 json!({ "address": win.address, "pid": win.pid, "class": win.class, "title": win.title, "monitor": win.screen,
                     "workspace": { "id": id, "name": win.workspace }, "floating": win.floating, "pinned": win.pinned, "fullscreen": win.full,
-                    "at": win.at.map(|n| n as i64), "size": win.size.map(|n| n as i64), "tags": win.tags, "focusHistoryID": i64::from(Some(win.address.as_str()) != active) })
+                    "at": at.map(|n| n as i64), "size": size.map(|n| n as i64), "tags": win.tags, "focusHistoryID": i64::from(Some(win.address.as_str()) != active) })
             });
             if only_active {
                 let active = all.find(|win| win["focusHistoryID"] == 0);
@@ -1273,6 +1329,11 @@ mod tests {
                             if rest.contains("follow=true") {
                                 self.show(to.parse().unwrap());
                             }
+                            if to == self.floats.get() && !win.floating {
+                                (win.floating, win.floated, win.at, win.size) = (true, true, [230.0, 128.0], [820.0, 544.0]);
+                            } else if to != self.floats.get() && win.floated && !to.starts_with("special:") {
+                                (win.floating, win.floated) = (false, false);
+                            }
                             let win = wins.remove(n);
                             wins.push(win);
                         }
@@ -1380,8 +1441,7 @@ mod tests {
         assert!(desk.sent.borrow().is_empty(), "a plan changes nothing");
         let deed = Deed::of(card, &with, planned.on.as_ref()).unwrap();
         let way = way_back(&deed, desk, &paths).unwrap();
-        run(&deed, desk, &paths)?;
-        Ok(way)
+        Ok(run(&deed, desk, &paths)?.back.unwrap_or(way))
     }
 
     fn undo(way: &Back, desk: &Desk) -> Result<(), String> {
@@ -1448,6 +1508,35 @@ mod tests {
         desk.wins.borrow_mut().retain(|win| win.address == "0xa");
         undo(&way, &desk).unwrap();
         assert!(!desk.win("0xa").floating);
+
+        // It had all the room, and now there are two. Undo squashes nobody.
+        desk.sent.borrow_mut().clear();
+        desk.split.set(0.5);
+        let way = apply("window.float", &[], &desk).unwrap();
+        desk.open("0xc", "gimp", "1");
+        undo(&way, &desk).unwrap();
+        assert_eq!([desk.win("0xa").size[0].round(), desk.win("0xc").size[0].round()], [640.0, 640.0]);
+    }
+
+    #[test]
+    fn a_workspace_where_windows_float_is_no_trap() {
+        let desk = Desk::new();
+        // From a tile to a place where it floats.
+        desk.floats.set("4");
+        there_and_back("window.to_ws", &["4"], &desk, |win| assert!(win.floating && win.floated));
+        // And from there to a tile.
+        desk.floats.set("1");
+        desk.edit("0xa", |win| win.floated = true);
+        floating(&desk);
+        there_and_back("window.to_ws", &["4"], &desk, |win| assert!(!win.floating));
+        // Hyprland only pins a window that floats.
+        desk.edit("0xa", |win| win.pinned = true);
+        let way = apply("window.to_ws", &["4"], &desk).unwrap();
+        assert!(!desk.win("0xa").floating);
+        undo(&way, &desk).unwrap();
+        let back = desk.win("0xa");
+        assert!(back.floating && back.pinned);
+        assert_eq!((back.workspace.as_str(), back.at, back.size), ("1", [40.0, 60.0], [500.0, 300.0]));
     }
 
     #[test]
@@ -1494,6 +1583,12 @@ mod tests {
                 let sent = there_and_back(card, &[], &desk, |win| assert_eq!(win.full, 0, "{card}"));
                 assert!(sent.starts_with("hl.dsp.window.fullscreen({mode="), "{card}: {sent}");
             }
+            // Before it leaves full screen it only tells the place of the screen.
+            let on = desk.id();
+            let Ok(Back::Deed { was, .. }) = way_back(&Deed::of("window.float", &[], Some(&on)).unwrap(), &desk, &temp_paths()) else {
+                panic!()
+            };
+            assert_eq!(was, json!({ "floating": false, "full": full }));
             floating(&desk).edit("0xa", |win| win.full = full);
             for card in ["window.tile", "window.center"] {
                 there_and_back(card, &[], &desk, |win| assert_eq!(win.full, 0, "{card}"));
