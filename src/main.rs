@@ -1192,8 +1192,9 @@ mod tests {
         }));
         let basis = Basis {
             card: Some(card),
-            title: Some("Mute the microphone"),
-            done: Some("Muted the microphone."),
+            // Not in the words of the step, to tell the two apart.
+            title: Some("Silence the microphone"),
+            done: Some("Silenced the microphone."),
             ..Basis::WHOLE
         };
         let mute = Action::Cmd {
@@ -1225,13 +1226,21 @@ mod tests {
         // It could be read for the preview, and not when Enter came.
         microphone("Volume: 0.40\n");
         let (done, event) = save(std::slice::from_ref(&mute));
-        assert_eq!((done.as_deref(), &event["summary"]), (basis.done, &json!("Mute the microphone")));
+        assert_eq!((done.as_deref(), &event["summary"]), (basis.done, &json!(basis.title)));
         microphone("");
         let event = run(true, &kit).unwrap();
         assert_eq!((&event["changed"], &event["summary"], &event["tier"]), (&json!(true), &json!(warning), &json!("confirm")));
         assert_eq!(flips(), 1);
         assert_eq!(run(false, &kit).unwrap()["done"], json!(null));
         assert_eq!(flips(), 2);
+
+        // While it can be read, the sentences of the card hold to the end.
+        microphone("Volume: 0.40\n");
+        save(std::slice::from_ref(&mute));
+        let event = run(true, &kit).unwrap();
+        assert_eq!((&event["summary"], &event["done"]), (&json!(basis.title), &json!(basis.done)));
+        assert_eq!(flips(), 3);
+        microphone("");
 
         // One such step is enough in a list.
         let nord = Action::Cmd {

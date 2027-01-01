@@ -1360,6 +1360,12 @@ mod tests {
         let run = |line: &str| Undo::Run {
             argv: line.split(' ').map(String::from).collect(),
         };
+        let robot = Back::Deed {
+            owner: "robot".into(),
+            what: "arm".into(),
+            on: None,
+            was: serde_json::json!(1),
+        };
         // A newer Makase may have put something in both lists.
         let both = |line: &str, back: Back| Way { undo: run(line), back };
         let ways = vec![
@@ -1367,6 +1373,7 @@ mod tests {
             both("theme set nord", Back::Unknown),
             both("bar position top", Back::None),
             both("dock position left", nothing("The dock stays.").back),
+            both("bar position left", robot),
         ];
         note_change("k1", ways, &paths);
         let said = undo(&sys, &paths).unwrap();
