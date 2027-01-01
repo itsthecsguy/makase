@@ -90,18 +90,22 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
         }
         change(deed, &window, sys)
     });
-    if let Err(why) = changed {
-        // Half a change, such as a window that floats and could not be pinned,
-        // is in no journal. It goes back here.
-        if let Some(way) = way {
-            let _ = put_back(&window.id, &way, direction(deed.card.id).is_some(), sys);
+    let swapped = direction(deed.card.id).is_some();
+    match changed {
+        Ok(other) => Ok(Done {
+            // `way_back` could not know this yet.
+            back: way.filter(|_| swapped || window.full > 0).map(|way| back_of(deed, &window, &Was { other, ..way })),
+            ..Default::default()
+        }),
+        Err(why) => {
+            // Half a change, such as a window that floats and could not be
+            // pinned, is in no journal. It goes back here.
+            if let Some(way) = way {
+                let _ = put_back(&window.id, &way, swapped, sys);
+            }
+            Err(why)
         }
-        return Err(why);
     }
-    Ok(Done {
-        back: way.filter(|_| window.full > 0).map(|way| back_of(deed, &window, &way)),
-        ..Default::default()
-    })
 }
 
 fn back_of(deed: &Deed, window: &Window, was: &Was) -> Back {
@@ -282,8 +286,8 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Vec<Turn>, St
     let id = &window.id;
     let card = deed.card.id;
     if let Some(side) = direction(card) {
-        let before = (window.workspace, window.at);
-        return Ok(vec![turn("swap", &format!("direction=\"{side}\","), id, move |now| (now.workspace, now.at) != before)?]);
+        // `swap` looks at all windows to see what came of it.
+        return Ok(vec![turn("swap", &toward(side), id, |_| true)?]);
     }
     Ok(match card {
         // These two wait for the window to go.
@@ -383,8 +387,18 @@ fn clear_the_way(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), S
     first(deed.card.id, window)?.iter().try_for_each(|turn| make(turn, &window.id, sys))
 }
 
-fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), String> {
+/// Makes the change. Tells the window that this one changed places with.
+fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Option<Other>, String> {
     let id = &window.id;
+    if let Some(side) = direction(deed.card.id) {
+        return swap(&toward(side), id, sys).map_err(|why| {
+            if why.contains("No window to swap with") {
+                "There is no window on that side to swap with.".into()
+            } else {
+                why
+            }
+        });
+    }
     match deed.card.id {
         "window.close" | "window.kill" => {
             hypr::tell(&turns(deed, window, sys)?[0].lua, sys)?;
@@ -412,14 +426,38 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), String> 
             hypr::tell(&turn.lua, sys).or_else(|_| hypr::tell(&plain, sys))?;
             settle(&turn.done, id, sys)
         }
-        _ => turns(deed, window, sys)?.iter().try_for_each(|turn| make(turn, id, sys)).map_err(|why| {
-            if why.contains("No window to swap with") {
-                "There is no window on that side to swap with.".into()
-            } else {
-                why
-            }
-        }),
+        _ => turns(deed, window, sys)?.iter().try_for_each(|turn| make(turn, id, sys)),
+    }?;
+    Ok(None)
+}
+
+fn toward(side: &str) -> String {
+    format!("direction=\"{side}\",")
+}
+
+/// The tiled windows, by workspace and from left to right. A layout that scrolls
+/// moves them all, and keeps this order.
+fn tiles(sys: &dyn System) -> Result<Vec<WindowId>, String> {
+    let mut tiles = hypr::windows(sys)?;
+    tiles.retain(|window| !window.floating);
+    tiles.sort_by_key(|window| (window.workspace, window.at));
+    Ok(tiles.into_iter().map(|window| window.id).collect())
+}
+
+/// Lets two tiled windows change places. Tells the other one.
+fn swap(with: &str, id: &WindowId, sys: &dyn System) -> Result<Option<Other>, String> {
+    let before = tiles(sys)?;
+    hypr::tell(&lua("swap", with, id)?, sys)?;
+    if !hypr::wait(|| tiles(sys), |now| *now != before)? {
+        return Err(UNCHANGED.into());
     }
+    let after = tiles(sys)?;
+    let place = |id: &WindowId| before.iter().position(|tile| tile == id);
+    let other = place(id).and_then(|place| after.get(place)).filter(|other| *other != id);
+    Ok(other.map(|other| Other {
+        id: other.clone(),
+        came_after: place(other) > place(id),
+    }))
 }
 
 /// The window as it is now.
@@ -679,9 +717,20 @@ struct Was {
     workspace: Option<Space>,
     #[serde(skip_serializing_if = "Option::is_none")]
     opacity: Option<[f64; 2]>,
+    /// The window it changed places with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    other: Option<Other>,
     /// The workspace the user was on, for a deed that goes to another one.
     #[serde(skip_serializing_if = "Option::is_none")]
     view: Option<Spot>,
+}
+
+/// The other window of a swap.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Other {
+    id: WindowId,
+    /// Whether it came after this one, in the order of `tiles`.
+    came_after: bool,
 }
 
 /// `None` if there is no way back.
@@ -785,7 +834,9 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
         // Another screen has other places.
         place(id, was, sys)?;
     }
-    tile_back(id, was, sys)?;
+    if !swapped {
+        tile_back(id, was, sys)?;
+    }
     if let Some(full) = was.full.filter(|full| *full > 0) {
         if again(id, sys)?.full != full {
             make(fill(id, full))?;
@@ -821,8 +872,8 @@ fn tiled_at(at: [i64; 2], id: &WindowId, is_there: impl Fn(&Window) -> bool, sys
     Ok(hypr::windows(sys)?.into_iter().find(is_it))
 }
 
-fn swap_with(other: &Window, id: &WindowId, at: [i64; 2], sys: &dyn System) -> Result<(), String> {
-    make(&turn("swap", &format!("target=\"{}\",", hypr::at(&other.id)?), id, move |now| near(now.at, at))?, id, sys)
+fn swap_with(other: &WindowId, id: &WindowId, sys: &dyn System) -> Result<(), String> {
+    swap(&format!("target=\"{}\",", hypr::at(other)?), id, sys).map(|_| ())
 }
 
 /// A tiled window gets its old place by changing with the one that has it now,
@@ -835,7 +886,7 @@ fn tile_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     }
     if let Some(at) = was.at.filter(|at| !near(*at, window.at)) {
         if let Some(other) = tiled_at(at, id, |other| other.workspace == window.workspace, sys)? {
-            swap_with(&other, id, at, sys)?;
+            swap_with(&other.id, id, sys)?;
         }
     }
     let Some(size) = was.size else { return Ok(()) };
@@ -856,6 +907,15 @@ fn tile_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
 
 /// Changes back with the window that took the place, on whichever screen.
 fn swap_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
+    const MOVED: &str = "The windows here have moved since.";
+    if let Some(other) = &was.other {
+        let tiles = tiles(sys)?;
+        let place = |id: &WindowId| tiles.iter().position(|tile| tile == id);
+        if let (Some(this), Some(that)) = (place(id), place(&other.id)) {
+            // The user may have changed them back already.
+            return if (that > this) == other.came_after { Ok(()) } else { swap_with(&other.id, id, sys) };
+        }
+    }
     let (Some(at), Some(space)) = (was.at, &was.workspace) else {
         return Err("the journal does not say where the window was".into());
     };
@@ -863,8 +923,10 @@ fn swap_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     if space.has(&window) && near(at, window.at) {
         return Ok(());
     }
-    let other = tiled_at(at, id, |other| space.has(other), sys)?;
-    swap_with(&other.ok_or("The windows here have moved since.")?, id, at, sys)
+    // Without the other window there is nothing to change with, and before the
+    // swap has run its place is all that is known of it.
+    let taken_by = if was.other.is_some() { None } else { tiled_at(at, id, |other| space.has(other), sys)? };
+    swap_with(&taken_by.ok_or(MOVED)?.id, id, sys)
 }
 
 // Workspaces and screens.
@@ -1052,6 +1114,8 @@ mod tests {
         dock: Cell<bool>,
         /// The workspace where Omarchy lets every window float.
         floats: Cell<&'static str>,
+        /// The layout that scrolls. `0xa` stays where it is and the others move.
+        scrolls: Cell<bool>,
         /// Says `ok` and does nothing.
         deaf: Cell<bool>,
         /// Refuses lines that hold this.
@@ -1075,6 +1139,7 @@ mod tests {
                 omarchy: Cell::new(true),
                 dock: Cell::new(true),
                 floats: Cell::new("none"),
+                scrolls: Cell::new(false),
                 deaf: Cell::new(false),
                 refuses: Cell::new("nothing is refused"),
                 keys: RefCell::new(SUPER_W.into()),
@@ -1138,6 +1203,8 @@ mod tests {
                     (win.at, win.size) = ([x, 26.0], [1280.0 * share, 774.0]);
                     x += 1280.0 * share;
                 }
+                let scrolled = tiled.iter().find(|win| self.scrolls.get() && win.address == "0xa").map(|win| win.at[0] - 17.0);
+                tiled.iter_mut().for_each(|win| win.at[0] -= scrolled.unwrap_or(0.0));
             }
         }
 
@@ -1627,6 +1694,29 @@ mod tests {
         assert_eq!(already("window.right", &[], &desk), "There is no other window here to swap with.");
         floating(&desk);
         assert_eq!(already("window.up", &[], &desk), "This window floats. Only tiled windows can be swapped.");
+    }
+
+    #[test]
+    fn a_swap_goes_back_where_the_view_scrolls() {
+        let desk = Desk::new();
+        desk.scrolls.set(true);
+        desk.open("0xc", "gimp", "1");
+        for card in ["window.right", "window.left"] {
+            there_and_back(card, &[], &desk, |win| assert_eq!(win.at[0], 17.0));
+            // Once more with one on the left.
+            desk.wins.borrow_mut().rotate_right(1);
+            desk.tile();
+        }
+        // The user changed them back by hand, and undo does not do it again.
+        let order = |desk: &Desk| desk.wins.borrow().iter().map(|win| win.address.clone()).collect::<Vec<_>>();
+        desk.wins.borrow_mut().sort_by(|one, other| one.address.cmp(&other.address));
+        desk.tile();
+        let before = order(&desk);
+        let way = apply("window.right", &[], &desk).unwrap();
+        desk.wins.borrow_mut().swap(0, 1);
+        desk.tile();
+        undo(&way, &desk).unwrap();
+        assert_eq!(order(&desk), before);
     }
 
     #[test]
