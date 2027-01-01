@@ -164,6 +164,14 @@ fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> 
             let Some(value) = argv.get(rule.prefix.len()) else {
                 return Undo::Run { argv: argv.to_vec() };
             };
+            // At its smallest the display stays as it is, and one step up would
+            // make everything bigger. So the way back is the size it had.
+            if prefix.ends_with(&words(&["monitor", "scaling"])) {
+                let had = omarchy(sys, &modern(&prefix)).map_or(Undo::None, |out| with_value(out.trim()));
+                if had != Undo::None {
+                    return had;
+                }
+            }
             match pairs.iter().find(|(from, _)| from == value) {
                 Some((_, to)) => with_value(to),
                 None => Undo::None,
@@ -1968,6 +1976,17 @@ mod tests {
         let done = apply(&plan_for("a3", cmd("bar position bottom"), &sys), &sys, &paths).unwrap();
         assert!(!done.undoable);
         assert!(undo(&sys, &paths).unwrap_err().contains("no automatic undo"));
+    }
+
+    #[test]
+    fn a_display_at_its_smallest_stays_so_after_the_undo() {
+        for (says, back) in [("1\n", "1"), ("1.25\n", "1.25"), ("1.33\n", "up"), ("no display\n", "up")] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            sys.reply("omarchy hyprland monitor scaling", says);
+            assert!(apply(&plan_for("a7", cmd("hyprland monitor scaling down"), &sys), &sys, &paths).unwrap().undoable);
+            undo(&sys, &paths).unwrap();
+            assert_eq!(sys.calls.borrow().last().unwrap(), &format!("omarchy hyprland monitor scaling {back}"), "{says}");
+        }
     }
 
     #[test]
