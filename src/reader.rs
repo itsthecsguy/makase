@@ -35,8 +35,6 @@ const BEFORE: &[&str] = &[
     "could we",
     "can ya",
     "why dont you",
-    "is there a way to",
-    "is it possible to",
     "i want to",
     "i wanna",
     "i want u to",
@@ -51,7 +49,6 @@ const BEFORE: &[&str] = &[
     "i was wondering if you could",
     "i wonder if you could",
     "i was hoping you could",
-    "would it be possible to",
     "it would be great if you could",
     "it would be nice if you could",
     "itd be great if you could",
@@ -161,7 +158,7 @@ const BEHIND: &[&str] = &[
 /// a film.
 const BEHIND_TEXT: &[&str] = &["please", "pls", "plz", "thanks", "thx", "thank you", "thank u"];
 
-/// Two words that are often written as one.
+/// What people write in a chat, and the same in full.
 const SHORT: &[(&str, &str)] = &[
     ("gimme", "give me"),
     ("lemme", "let me"),
@@ -188,8 +185,12 @@ const SHORT: &[(&str, &str)] = &[
     ("powersave", "power save"),
 ];
 
-/// What people say in front of a thing they want to have.
+/// What people say in front of a thing they want to have, or before an order
+/// that could be a question too.
 const WISHES: &[&str] = &[
+    "is there a way to",
+    "is it possible to",
+    "would it be possible to",
     "want",
     "need",
     "i want",
@@ -1810,6 +1811,8 @@ open.search	may	look for {text}
             ("i wish the sound was off", "sound.mute Likely"),
             ("i want firefox open", "open.app=firefox.desktop Likely"),
             ("i want the bar to be at the top", "bar.place=top Likely"),
+            // This may ask how.
+            ("is there a way to hide the bar", "bar.hide Likely"),
             // These want it the other way, or only some of the time.
             ("i don't want the bar hidden", "no"),
             ("the bar should not be hidden", "no"),
