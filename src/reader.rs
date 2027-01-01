@@ -9,6 +9,7 @@ use crate::deed::{self, Deed};
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
+use crate::opening;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
@@ -337,7 +338,37 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             ..reading
         });
     }
+    if let Some(reading) = opened(phrases, &request, here) {
+        return Read::One(reading);
+    }
     others(phrases, &request, here)
+}
+
+/// Several things to open, or one with more said around it, see `opening`.
+fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    let long = written_out(request);
+    let words: Vec<&str> = long.as_deref().unwrap_or(request).split(' ').collect();
+    let bare = bare(&words)[0].words.join(" ");
+    let names = |name: &str| match held(phrases, &format!("open {name}"), here, Kind::May) {
+        Read::One(reading) if reading.card.is_some_and(|card| is_an_opening(card) && !has_text(card)) => match &reading.values[..] {
+            [app] if apps::is_open(&app.id, here) => opening::Names::Runs,
+            _ => opening::Names::Opens,
+        },
+        _ => opening::Names::Nothing,
+    };
+    let is_order = |text: &str| one(phrases, text, here) != Read::No;
+    let orders = opening::orders(&bare, &names, &is_order)?;
+    let reading = match &orders[..] {
+        [only] => match one(phrases, only, here) {
+            Read::One(reading) => Some(reading),
+            _ => None,
+        },
+        orders => listed(phrases, orders, here),
+    };
+    reading.map(|reading| Reading {
+        evidence: Evidence::Likely,
+        ..reading
+    })
 }
 
 /// The request in other words that mean the same, and what the cards make of

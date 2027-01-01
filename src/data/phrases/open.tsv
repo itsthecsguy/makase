@@ -8,8 +8,14 @@ window	list	(window|app|application|program)
 term	list	[terminal|terminal emulator|console|command line|command prompt|shell window]
 web	list	[browser|web browser|internet browser]
 private	list	[private|incognito]
-in browser	list	[<web>|my <web>|the <web>|a <web>|a new tab|a new browser tab|a browser tab|a browser window]
+in browser	list	[<web>|a new window|a new one|a new browser window|a separate window|another tab|my <web>|the <web>|a <web>|a new tab|a new browser tab|a browser tab|a browser window]
 to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me to|take me back to|bring me to]
+full	list	[full-screen|full-screen mode|the whole screen]
+maxed	list	[maximized|full width|maximised]
+floats	list	[floating|in a floating window|as a floating window]
+turn it	list	[and make it|and then make it|then make it|and put it in|and put it|and set it to|and switch it to|and have it|and get it|and|in|on|as]
+desk	list	[workspace|desktop|ws|space|virtual desktop]
+move	list	[move|send|put|shift|throw|bring|take|push|drag]
 open.terminal	say	<at> <a> <term> <window>
 open.terminal	say	open <a> shell
 open.terminal	may	[terminal|new terminal|console|command line]
@@ -202,3 +208,49 @@ open.search	may	[find out|find out about|read up on|tell me about|find me some|f
 open.search	may	[look for|search for|find] [info|information|something|stuff] [about|on] {text}
 open.search	say	do a (quick) (web|google) search (for|on|about) {text}
 open.search	may	[can you|please] google {text}
+open.terminal	may	[give me|i need|i want] <a> shell
+open.terminal	may	(a) command [prompt|line]
+open.terminal	say	<at> <a> [command prompt|command line] <window>
+open.browser	may	[new tab|new browser tab|another tab|another browser window]
+open.browser	say	[open|start|launch] <my> (default|usual|normal) <web>
+open.private	say	<at> <a> new <private> [window|tab|one]
+open.music	may	[let me|i want to|i'd like to|i feel like] [listen|listening] to (some|my) [music|tunes|songs]
+open.editor	say	[open|start|launch] <my> (default|usual|normal|text|code) editor
+open.files	may	[file|files] [manager|browser|explorer] (app|window|program)
+open.activity	say	[open|open up|launch|start|run|show|show me] [btop|htop] (in) (a|the) [terminal|terminal window|console]
+open.full	say	<open> <my> {app} <turn it> <full>
+open.full	say	<open> <my> {app} full-screen
+open.full	may	{app} (in) full-screen
+open.full	say	<open> <my> {app} [and|then|and then] [full-screen it|make it fill the screen|make it take up the whole screen|make it go full-screen|go full-screen]
+open.max	say	<open> <my> {app} <turn it> <maxed>
+open.max	say	<open> <my> {app} [and|then|and then] maximize it
+open.max	say	<open> <my> {app} maximized
+open.float	say	<open> <my> {app} <turn it> <floats>
+open.float	say	<open> <my> {app} [and|then|and then] [float it|let it float|make it float]
+open.float	say	<open> <my> {app} floating
+open.move	say	<move> <my> {app} <window> (over) [to|on|onto|in|into] <desk> (number) {n}
+open.move	say	<move> <my> {app} <window> [to|on|onto] the {n} <desk>
+open.move	may	<move> <my> {app} <window> (over) [to|onto] (number) {n}
+open.settings	say	<open> (the|my|omarchy|system|all|all the) [settings|preferences|control panel|system settings|control center|setup menu|settings menu|settings app]
+open.settings	say	[show|show me|go to|take me to|bring up|get me to] (the|my|omarchy|system|all|all the) [settings|preferences|control panel|system settings|setup menu|settings menu]
+open.settings	may	(the|my|omarchy|system) [settings|preferences|control panel|system settings|settings menu|setup menu]
+open.settings	say	[where are|where do i find|where can i find] (the|my|omarchy|system|all the) [settings|preferences]
+open.apps	say	<open> (the|my) [app menu|app launcher|launcher|application launcher|applications menu|app list|apps menu|start menu|app drawer|list of apps|application menu|program list]
+open.apps	say	[show|show me|list|see|bring up|i want to see] (all|all of) (the|my) (installed|available) [apps|applications|programs]
+open.apps	say	[show|show me|bring up] (the|my) [app menu|app launcher|launcher|application launcher|applications menu|app list|apps menu|start menu|app drawer|list of apps|application menu]
+open.apps	may	[app menu|app launcher|launcher|apps|all apps|start menu|app list|app drawer|applications|my apps]
+open.apps	say	[what|which] [apps|programs|applications] [do i have|are installed|have i got|are there] (installed|here)
+open.app	say	<open> <my> {app} [again|back up]
+open.app	may	[check|check on|look at|read|see] <my> {app} [messages|chats|chat|notifications|inbox]
+open.app	may	<open> <my> {app} [messages|chats|chat|messenger]
+open.app	may	[message|text|call|chat with|talk to|write|write to] [someone|somebody|my friends|friends|my friend|people|my mom|my family|mom|my dad] [on|in|with|over|using|via] {app}
+open.app	may	[put|turn|fire|boot|load|crank] (on|up) <my> {app}
+open.app	say	have {app} open
+open.app	say	have {app} [start|started|running|opened]
+open.app	may	[launch|load|boot|run|start|open] {app} (up) [real quick|quickly|quick|for a sec|for a second|once more]
+open.app	may	[do i have|have i got] {app}
+open.site	may	[put on|watch|watch something on|watch a movie on|watch a show on|watch some|listen to] {site}
+open.site	may	[open|launch|start] <my> {site} again
+open.site	may	[check|read] <my> {site} [messages|feed|page|notifications|timeline|inbox]
+open.site	say	have {site} open
+open.folder	may	[open|show me|go to|browse] {folder}

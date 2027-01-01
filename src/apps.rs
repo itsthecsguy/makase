@@ -17,7 +17,8 @@ use crate::hypr::{self, Window, WindowId, GONE, MINIMIZED};
 use crate::journal::Back;
 use crate::menu;
 use crate::request;
-use crate::system::{env, is_hidden, words, Paths, System};
+use crate::system::{env, folder_of, is_hidden, words, Paths, System};
+use crate::window;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -144,8 +145,13 @@ impl Shelf {
         if site(words).is_some() || !self.named(words).is_empty() {
             return None;
         }
-        let (id, says) = keys(words).iter().find_map(|key| known().any.get(key))?;
-        Some(value(id, says))
+        if let Some((id, says)) = keys(words).iter().find_map(|key| known().any.get(key)) {
+            return Some(value(id, says));
+        }
+        let bare: Vec<&str> = words.iter().copied().filter(|word| !AROUND.contains(&word.to_lowercase().as_str())).collect();
+        let [name] = bare[..] else { return None };
+        let name = name.to_lowercase();
+        in_terminal(&name).map(|_| value(&format!("{name}.desktop"), &name))
     }
 
     /// The one app whose name was typed with a slip in it, such as `firfox`. A
@@ -173,7 +179,7 @@ impl Shelf {
     /// was typed, so it is false for Google Photos, which `photos` also finds.
     pub fn needs_a_verb(&self, id: &str) -> bool {
         let name = self.get(id).map_or_else(|| name_of(id), |app| app.name.clone());
-        is_plain(&squash(&name))
+        is_plain(&squash(&name)) || self.get(id).is_none() && in_terminal(stem(id)).is_some_and(|_| !ALONE.contains(&stem(id)))
     }
 }
 
@@ -249,7 +255,63 @@ fn core(name: &str, makers: &[&str]) -> Option<String> {
 
 /// Names of apps that are words of their own. `music` alone asks for no app.
 const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail \
-    maps messages music notes passwords photos pictures plain screenshot settings signal software sound tasks terminal text videos weather web windows word zoom";
+    maps messages music notes passwords photos pictures plain screenshot settings software sound tasks terminal text videos weather web windows word zoom";
+
+/// Programs for the terminal whose name is no other word, so it is an order on
+/// its own. "Dive" and "glances" are words.
+const ALONE: &[&str] = &[
+    "btop",
+    "htop",
+    "lazygit",
+    "lazydocker",
+    "nvim",
+    "vim",
+    "yazi",
+    "ncdu",
+    "k9s",
+    "neomutt",
+    "newsboat",
+    "cmus",
+    "ncspot",
+    "tmux",
+    "nvtop",
+    "calcurse",
+    "weechat",
+    "irssi",
+    "opencode",
+    "wiremix",
+    "bluetui",
+    "zellij",
+    "superfile",
+];
+/// Names of such programs that are everyday words, also behind a verb.
+const TOO_COMMON: &[&str] = &["alot", "serie", "television", "dust", "dive", "vit"];
+
+/// The command of a program that runs in a terminal, by the name people use.
+fn in_terminal(name: &str) -> Option<&'static str> {
+    bind::terminal_program(name).filter(|_| !TOO_COMMON.contains(&name))
+}
+
+/// A program for the terminal without a desktop file, such as lazygit. Nothing
+/// but the names of two lists gets here.
+fn terminal_app(id: &str) -> Option<Entry> {
+    let name = stem(id);
+    let command = in_terminal(name)?;
+    folder_of(command)?;
+    Some(Entry {
+        app: App {
+            id: id.into(),
+            name: name.into(),
+            exec: command.into(),
+            class: None,
+            web: None,
+            own: false,
+        },
+        words: words(&[command]),
+        terminal: true,
+        hidden: false,
+    })
+}
 
 /// Takes a name as `squash` writes it.
 pub fn is_plain(name: &str) -> bool {
@@ -649,6 +711,8 @@ impl Entry {
             return classes;
         }
         classes.extend(file_names(&self.app.id).map(String::from));
+        // The windows of `signal-desktop` are called Signal.
+        classes.extend(Some(&self.app.name).filter(|name| !name.contains(' ')).cloned());
         classes.extend(self.given_class().map(String::from));
         // The class of the same command when a key of Omarchy's started it.
         let inside = self.in_terminal().first().map(|word| program(word)).filter(|name| !SHELLS.contains(name));
@@ -928,6 +992,8 @@ const FOLDERS: &[(&[&str], &str, &str)] = &[
     (&["desktop"], "Desktop", "DESKTOP"),
     (&["home"], "Home", ""),
     (&["screenshots", "screenshot"], "Screenshots", ""),
+    (&["config", "configs", "configuration"], "Config", ""),
+    (&["trash", "trashcan", "bin"], "Trash", ""),
 ];
 
 /// A folder of the user's, such as `downloads`.
@@ -938,12 +1004,36 @@ pub fn folder_named(words: &[&str]) -> Option<cards::Value> {
     Some(value(names[0], says))
 }
 
+/// Another folder in the home folder, by its path or as "projects folder". Only
+/// one that is there counts.
+pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
+    let name = match words {
+        [path] => path.strip_prefix("~/")?.trim_end_matches('/').to_string(),
+        [name @ .., "folder" | "directory" | "dir"] => name.join(" "),
+        _ => return None,
+    };
+    let found = at_home(&name, paths).or_else(|| std::fs::read_dir(&paths.home).ok()?.flatten().find_map(|entry| {
+        let there = entry.file_name().into_string().ok()?;
+        let is_it = squash(&there) == squash(&name) && !squash(&name).is_empty();
+        at_home(&there, paths).filter(|_| is_it)
+    }))?;
+    Some(value(&format!("~/{found}"), &shown(&found)))
+}
+
+/// The name itself, if it is a folder below the home folder.
+fn at_home(name: &str, paths: &Paths) -> Option<String> {
+    let is_inside = !name.is_empty() && Path::new(name).components().all(|part| matches!(part, std::path::Component::Normal(_)));
+    (is_inside && !name.contains(char::is_control) && paths.home.join(name).is_dir()).then(|| name.into())
+}
+
 /// Where a folder is, or `None` when it is not there.
 fn folder(id: &str, sys: &dyn System, paths: &Paths) -> Option<PathBuf> {
     let (_, name, xdg) = FOLDERS.iter().find(|(names, ..)| names[0] == id)?;
     let path = match *name {
         "Home" => paths.home.clone(),
         "Screenshots" => screenshots(&env, sys, paths),
+        "Config" => paths.home.join(".config"),
+        "Trash" => paths.home.join(".local/share/Trash/files"),
         _ => {
             let said = sys.ask("xdg-user-dir", &words(&[xdg])).ok().filter(|out| out.ok);
             let said = said.map(|out| PathBuf::from(out.stdout.trim_end_matches('\n')));
@@ -1013,11 +1103,20 @@ enum New {
 enum Job {
     /// There is nothing to run, and this says why.
     Nothing(String),
+    /// A menu of Omarchy's, which is no window.
+    Menu(Vec<String>),
+    /// A window of an app gets another workspace, as `window.to_ws` does it.
+    Place {
+        window: WindowId,
+        to: String,
+    },
     Start {
         line: Vec<String>,
         /// The line as the user reads it, when that is another one.
         reads: Option<String>,
         new: New,
+        /// The card of `window.rs` for the window once it is there.
+        then: Option<&'static str>,
     },
     Go(Window),
     Close(Vec<Window>),
@@ -1048,7 +1147,7 @@ impl Work {
 
     fn start(line: &[&str], new: New) -> Work {
         let (line, reads) = (words(line), None);
-        Work::new(Job::Start { line, reads, new })
+        Work::new(Job::Start { line, reads, new, then: None })
     }
 
     fn open(link: &str) -> Work {
@@ -1060,7 +1159,12 @@ impl Work {
     fn show(path: &Path, paths: &Paths) -> Work {
         let line = words(&["uwsm-app", "--", "xdg-open", &path.to_string_lossy()]);
         let reads = Some(format!("xdg-open {}", short(path, paths)));
-        Work::new(Job::Start { line, reads, new: New::Any })
+        Work::new(Job::Start {
+            line,
+            reads,
+            new: New::Any,
+            then: None,
+        })
     }
 
     fn says(self, name: impl Into<String>) -> Work {
@@ -1084,6 +1188,16 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         "open.private" => Work::start(&["omarchy-launch-browser", "--private"], New::Browser { tab: false }),
         "open.activity" => Work::start(&["omarchy-launch-tui", "btop"], New::Any),
         "open.app" => open_app(with, paths),
+        "open.full" | "open.max" | "open.float" => {
+            let mut work = open_app(with, paths);
+            if let Job::Start { then, .. } = &mut work.job {
+                *then = THEN.iter().find(|(card, _)| *card == deed.card.id).map(|(_, then)| *then);
+            }
+            work
+        }
+        "open.move" => to_workspace(deed, with, sys, paths)?,
+        "open.settings" => summon("setup", paths),
+        "open.apps" => summon("apps", paths),
         "open.site" if is_id(with) => open_app(with, paths),
         "open.site" => {
             let known = bind::WEBAPP_ALIASES.iter().find(|(.., link)| *link == with);
@@ -1101,6 +1215,10 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         }
         "open.search" => look_up("https://www.google.com/search?q=", with),
         "open.videos" => look_up("https://www.youtube.com/results?search_query=", with),
+        "open.folder" if with.starts_with("~/") => {
+            let name = at_home(&with[2..], paths).ok_or("that folder is not there")?;
+            Work::show(&paths.home.join(&name), paths).says(shown(&name))
+        }
         "open.folder" => {
             let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
             let work = match folder(with, sys, paths) {
@@ -1126,6 +1244,13 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
     })
 }
 
+/// True for an app that has a window.
+pub fn is_open(id: &str, here: &Here) -> bool {
+    let Ok(entry) = app(id, here.paths) else { return false };
+    let classes = entry.classes(here.sys, here.paths);
+    hypr::windows(here.sys).is_ok_and(|windows| windows.iter().any(|window| has_class(&classes, window)))
+}
+
 fn look_up(start: &str, text: &str) -> Work {
     let work = match text.chars().count() {
         1..=SEARCH => Work::open(&search(start, text)),
@@ -1134,9 +1259,38 @@ fn look_up(start: &str, text: &str) -> Work {
     work.says(shown(text))
 }
 
+/// What a card does to the window once the app has opened.
+const THEN: &[(&str, &str)] = &[("open.full", "window.full"), ("open.max", "window.max"), ("open.float", "window.float")];
+
+/// A place in Omarchy's menu, if this Omarchy has it.
+fn summon(id: &str, paths: &Paths) -> Work {
+    let menu = menu::entries(paths);
+    if !menu.is_empty() && !menu.iter().any(|(other, _)| other == id) {
+        return Work::nothing("This Omarchy has no such menu.");
+    }
+    Work::new(Job::Menu(words(&["omarchy", "menu", "summon", id])))
+}
+
+/// Moves the window of an app to a workspace. Of several it is the one used last.
+fn to_workspace(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
+    let to = deed.with.get(1).cloned().unwrap_or_default();
+    let focus = cards::find("focus.app").ok_or("there is no card for going to an app")?;
+    let work = windows_of(&Deed { card: focus, ..*deed }, id, sys, paths)?;
+    let window = match &work.job {
+        Job::Go(window) => window.id.clone(),
+        // It is the one in use.
+        Job::Nothing(why) if why.ends_with("is the app you are in.") => hypr::active(sys)?.ok_or(GONE)?.id,
+        _ => return Ok(work),
+    };
+    Ok(Work {
+        job: Job::Place { window, to },
+        ..work
+    })
+}
+
 /// The app with this file, or the answer that it is not installed.
 fn app(id: &str, paths: &Paths) -> Result<Entry, Box<Work>> {
-    find(id, paths).filter(|entry| !entry.hidden).ok_or_else(|| {
+    find(id, paths).filter(|entry| !entry.hidden).or_else(|| terminal_app(id)).ok_or_else(|| {
         let name = name_of(id);
         Box::new(Work::nothing(format!("{name} is not installed.")).says(name))
     })
@@ -1154,6 +1308,7 @@ fn open_app(id: &str, paths: &Paths) -> Work {
         line: entry.line(),
         reads: careful.then(|| entry.app.exec.clone()),
         new: New::App(entry),
+        then: None,
     };
     Work {
         at_most: careful.then_some(Enter::Read),
@@ -1244,13 +1399,19 @@ fn lua(what: &str, more: &str, window: &WindowId) -> Result<String, String> {
 pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
     let work = work(deed, sys, paths)?;
     let mut planned = Planned {
-        says: deed.with.iter().map(|id| work.says.clone().unwrap_or_else(|| shown(id))).collect(),
+        // Only the first value has a name of its own.
+        says: (0..).zip(deed.with).map(|(at, id)| work.says.clone().filter(|_| at == 0).unwrap_or_else(|| shown(id))).collect(),
         about: work.about,
         at_most: work.at_most,
         ..Planned::default()
     };
     match work.job {
         Job::Nothing(why) => planned.already = Some(why),
+        Job::Menu(line) => planned.detail = line.join(" "),
+        Job::Place { window, to } => {
+            let there = window::plan(&Deed::of(TO_WORKSPACE, &[to], Some(&window))?, sys, paths)?;
+            (planned.detail, planned.about, planned.on, planned.already) = (there.detail, there.about, there.on, there.already);
+        }
         Job::Start { line, reads, .. } => planned.detail = reads.unwrap_or_else(|| line.join(" ")).chars().filter(is_seen).collect(),
         Job::Go(window) => {
             planned.detail = lua("focus", "", &window.id)?;
@@ -1272,6 +1433,7 @@ fn opening(deed: &Deed, says: &str) -> String {
         "open.search" | "open.videos" => "Opening a search".into(),
         "open.address" => "Opening an address".into(),
         "open.activity" => "Opening the list of what is running".into(),
+        "open.full" | "open.max" | "open.float" => format!("Opening {says}"),
         _ => {
             let values: Vec<cards::Value> = deed.with.iter().map(|id| value(id, says)).collect();
             cards::fill(deed.card.title, deed.card, &values).replacen("Open", "Opening", 1)
@@ -1279,13 +1441,17 @@ fn opening(deed: &Deed, says: &str) -> String {
     }
 }
 
+/// The card that moves a window to a workspace.
+const TO_WORKSPACE: &str = "window.to_ws";
+
 /// `what` of the way back from going to another window.
 const FOCUS: &str = "focus";
 
 pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
     let work = work(deed, sys, paths)?;
     Ok(match work.job {
-        Job::Nothing(_) | Job::Close(_) => Back::None,
+        Job::Nothing(_) | Job::Close(_) | Job::Menu(_) => Back::None,
+        Job::Place { window, to } => window::way_back(&Deed::of(TO_WORKSPACE, &[to], Some(&window))?, sys, paths)?,
         Job::Start { .. } => Back::Nothing {
             says: format!("{} cannot be undone. Close it with SUPER + W.", opening(deed, &work.says.unwrap_or_default())),
         },
@@ -1302,20 +1468,33 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
     let work = work(deed, sys, paths)?;
     match work.job {
         Job::Nothing(why) => return Err(why),
-        Job::Start { line, new, .. } => start(&line, &new, sys, paths)?,
+        Job::Menu(line) => {
+            launch(&line, sys)?;
+            return Ok(Done::default());
+        }
+        Job::Place { window, to } => return window::run(&Deed::of(TO_WORKSPACE, &[to], Some(&window))?, sys, paths),
+        Job::Start { line, new, then, .. } => start(&line, &new, then, sys, paths)?,
         Job::Go(window) => go(&window, sys)?,
         Job::Close(windows) => return close(&windows, &work.says.unwrap_or_default(), sys).map(|()| Done::default()),
     }
     Ok(Done { opened: true, ..Done::default() })
 }
 
-fn start(line: &[String], new: &New, sys: &dyn System, paths: &Paths) -> Result<(), String> {
-    let (program, args) = line.split_first().ok_or("there is nothing to start")?;
+fn start(line: &[String], new: &New, then: Option<&str>, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     // The windows are listed before there is a new one. An app opens all the
     // same when Hyprland does not say, or when nobody can wait for it.
     if let Ok(windows) = hypr::windows(sys) {
-        let _ = give_keyboard(&awaited(new, &windows, sys, paths), sys);
+        let awaited = Awaited {
+            then: then.map(String::from),
+            ..awaited(new, &windows, sys, paths)
+        };
+        let _ = give_keyboard(&awaited, sys);
     }
+    launch(line, sys)
+}
+
+fn launch(line: &[String], sys: &dyn System) -> Result<(), String> {
+    let (program, args) = line.split_first().ok_or("there is nothing to start")?;
     let failed = |why: &str| match why.trim().lines().next() {
         Some(why) => Err(format!("`{program}` did not start: {}", shown(why))),
         None => Err(format!("`{program}` did not start")),
@@ -1337,6 +1516,8 @@ struct Awaited {
     before: Vec<String>,
     /// The window to take when no new one comes. Some apps only ever have one.
     instead: Option<String>,
+    /// The card of `window.rs` for the window once it has the keyboard.
+    then: Option<String>,
 }
 
 fn awaited(new: &New, windows: &[Window], sys: &dyn System, paths: &Paths) -> Awaited {
@@ -1357,6 +1538,7 @@ fn awaited(new: &New, windows: &[Window], sys: &dyn System, paths: &Paths) -> Aw
                 .filter(|window| matches!(new, New::App(_)) && !is_shared(window))
                 .map(|window| window.id.address.clone()),
             classes,
+            then: None,
         },
     }
 }
@@ -1368,6 +1550,7 @@ fn showing(window: &Window, windows: &[Window]) -> Awaited {
         classes: vec![window.id.class.clone()],
         before: others.collect(),
         instead: None,
+        then: None,
     }
 }
 
@@ -1379,7 +1562,10 @@ fn give_keyboard(awaited: &Awaited, sys: &dyn System) -> Result<(), String> {
         .cloned()
         .collect();
     let mut args = words(&["focus-new", &classes.join(","), &awaited.before.join(",")]);
-    args.extend(awaited.instead.clone());
+    if awaited.instead.is_some() || awaited.then.is_some() {
+        args.push(awaited.instead.clone().unwrap_or_default());
+    }
+    args.extend(awaited.then.clone());
     sys.detach(&this_program(), &args).map_err(|why| format!("could not start `makase focus-new`: {why}"))
 }
 
@@ -1416,7 +1602,8 @@ enum Ended {
 /// `makase focus-new <class> <addresses there before, with commas>`. Gives the
 /// keyboard to a window that is about to open, once the box is gone. The class
 /// may be several with commas, or empty for any. A third word is the address of
-/// the window to take when no new one comes.
+/// the window to take when no new one comes. A fourth is what to do with the
+/// window then, such as `window.full`.
 pub fn focus_new(args: &[String], sys: &dyn System) -> Result<(), String> {
     let [classes, before, instead @ ..] = args else {
         return Err("`focus-new` takes a class and the addresses of the windows that are there".into());
@@ -1425,10 +1612,26 @@ pub fn focus_new(args: &[String], sys: &dyn System) -> Result<(), String> {
     let awaited = Awaited {
         classes: list(classes),
         before: list(before),
-        instead: instead.first().cloned(),
+        instead: instead.first().filter(|address| !address.is_empty()).cloned(),
+        then: instead.get(1).filter(|then| THEN.iter().any(|(_, card)| card == then)).cloned(),
     };
     let begin = Instant::now();
-    follow(&awaited, &|| begin.elapsed(), &|| std::thread::sleep(LOOK), sys).map(|_| ())
+    let ended = follow(&awaited, &|| begin.elapsed(), &|| std::thread::sleep(LOOK), sys)?;
+    match &awaited.then {
+        Some(card) if ended == Ended::There => finish(&awaited, card, sys),
+        _ => Ok(()),
+    }
+}
+
+/// Changes the window that was waited for. Another one that has the keyboard by
+/// now stays as it is.
+fn finish(awaited: &Awaited, card: &str, sys: &dyn System) -> Result<(), String> {
+    let Some(window) = hypr::active(sys)? else { return Ok(()) };
+    let is_new = !awaited.before.contains(&window.id.address) || awaited.instead.as_ref() == Some(&window.id.address);
+    if !is_new {
+        return Ok(());
+    }
+    window::run(&Deed::of(card, &[], Some(&window.id))?, sys, &Paths::from_env()?).map(|_| ())
 }
 
 /// `time` is how long it has been at it, and `rest` waits for the next look.
@@ -1574,15 +1777,15 @@ pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, Stri
 /// Rows for a card that came to an answer and no plan: to open the app that is
 /// not open, or the menu that installs it.
 pub fn instead(reading: &Reading, here: &Here) -> Vec<Row> {
-    let (Some(card), [app]) = (reading.card, reading.values.as_slice()) else {
+    let (Some(card), [app, ..]) = (reading.card, reading.values.as_slice()) else {
         return Vec::new();
     };
     match (card.id, here.apps.get(&app.id)) {
-        ("focus.app", Some(_)) => {
+        ("focus.app" | "open.move", Some(_)) => {
             let open = cards::find("open.app").map(|open| cards::act(open, vec![app.clone()], Evidence::Likely, here));
             open.and_then(Result::ok).iter().map(Row::of).collect()
         }
-        ("focus.app" | "open.app", None) => installs(app, here.paths).into_iter().collect(),
+        ("focus.app" | "open.app" | "open.full" | "open.max" | "open.float", None) => installs(app, here.paths).into_iter().collect(),
         _ => Vec::new(),
     }
 }
