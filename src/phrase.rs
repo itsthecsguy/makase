@@ -42,6 +42,13 @@ pub struct Phrase {
     parts: Vec<Part>,
 }
 
+impl Phrase {
+    /// True if all that follows its last word goes into a slot.
+    pub fn takes_text(&self) -> bool {
+        self.card.slots.iter().any(|(_, slot)| *slot == Slot::Text)
+    }
+}
+
 /// A phrase that fits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fit {

@@ -9,9 +9,9 @@ on Omarchy 4.6, with apps, windows, a song that plays and a Hyprland socket.
 The plan is read from the file that `makase apply` would read.
 
 It prints five counts: right, right with a warning, wrong with a warning, wrong
-without one, and how many of those run on the first Enter. What gets no plan
-where one was wanted is counted beside them. That is a miss, and nothing
-happens to anybody's desktop.
+without one, and how many wrong ones run on the first Enter, with a warning or
+without. What gets no plan where one was wanted is counted beside them. That is
+a miss, and nothing happens to anybody's desktop.
 
 A request the desktop answers with "is on already" is asked again on a desktop
 where every switch is the other way.
@@ -90,12 +90,12 @@ FILLED = {
     "bar.place": "bar position {}",
     "dock.place": "dock position {}",
     "light.set": "brightness display {}%",
-    "text.bigger": "display text size *",
-    "text.smaller": "display text size *",
     "theme.any": "theme set *",
     "theme.dark": "theme set dark",
     "theme.light": "theme set light",
 }
+# The size of the text on the stand-in desktop.
+TEXT_SIZE = 14
 # The cards without a value. They stand here for a binary that has none of them
 # yet, so that a count before the cards compares with one after.
 FIXED = {
@@ -197,7 +197,7 @@ case "$*" in
   "theme current") echo "Tokyo Night" ;;
   "theme bg current") echo "1-sunset.jpg" ;;
   "font current") echo "JetBrainsMono Nerd Font" ;;
-  "display text size") echo "text size: 14 px" ;;
+  "display text size") cat "$work/text-size" ;;
   "bar position") way top bottom ;;
   "bar background") echo opaque ;;
   "bar get omarchy.clock format") way "HH:mm" "h:mm AP" ;;
@@ -374,6 +374,7 @@ def desktop(work, themes=None, fonts=None):
     home, fake = work / "home", work / "fakebin"
     themes, fonts = themes or bench.THEMES, fonts or bench.FONTS
     (work / "state").write_text("a")
+    (work / "text-size").write_text(f"text size: {TEXT_SIZE} px\n")
     (work / "themes").write_text("".join(f"{name}\n" for name in themes))
     (work / "fonts").write_text("".join(f"{name}\n" for name in fonts))
     (work / "monitors").write_text(json.dumps(monitors()))
@@ -498,6 +499,9 @@ def is_part(part, action, event, listed, now):
         name = " ".join(action.get("argv", [])[2:])
         is_light = plain(name) in map(plain, LIGHT)
         return action.get("argv", [])[:2] == ["theme", "set"] and is_light == (card == "theme.light")
+    if card in ("text.bigger", "text.smaller"):
+        size = re.fullmatch(r"display text size (\d+)", " ".join(action.get("argv", [])))
+        return bool(size) and (int(size[1]) > TEXT_SIZE if card == "text.bigger" else int(size[1]) < TEXT_SIZE)
     if card in FILLED:
         return fits(action, worded(FILLED[card].replace("{}", value or "*"), now))
     for fixed in listed.get(card) or ([worded(FIXED[card], now)] if card in FIXED else []):
@@ -510,7 +514,8 @@ def is_right(wants, event, actions, listed, now):
     said = " ".join(str(event.get(key) or "") for key in ("text", "reason", "message")).lower()
     for want in wants.split(" | "):
         if want == "none":
-            if not actions or event.get("unsure"):
+            # A warning is no help where the first Enter runs it.
+            if not actions or (event.get("unsure") and not event.get("once")):
                 return True
         elif want.startswith("say:"):
             if not actions and want[4:].strip().lower() in said:
@@ -532,7 +537,7 @@ def is_right(wants, event, actions, listed, now):
 
 
 RIGHT, RIGHT_WARNED, WRONG_WARNED, WRONG, ONCE, MISSED = (
-    "right", "right with a warning", "wrong with a warning", "wrong without a warning", "of those, run on the first Enter", "no plan where one was wanted",
+    "right", "right with a warning", "wrong with a warning", "wrong without a warning", "wrong, with a warning or without, and run on the first Enter", "no plan where one was wanted",
 )  # fmt: skip
 
 
@@ -544,6 +549,11 @@ def count(wants, event, actions, right):
         return WRONG_WARNED if warned else WRONG
     # Nothing to run where an answer was wanted is a miss as well.
     return MISSED
+
+
+def at_once(what, event):
+    """True for a wrong plan that the first Enter runs. None may."""
+    return what in (WRONG, WRONG_WARNED) and event.get("once") is True
 
 
 def rows(half):
@@ -583,7 +593,7 @@ def main():
             request, wants, note, event, actions, right = other if other and (other[4] or other[5]) else row
             what = count(wants, event, actions, right)
             counts[what] += 1
-            counts[ONCE] += what == WRONG and event.get("once") is True
+            counts[ONCE] += at_once(what, event)
             later += what == MISSED and "step 3" in note
             warned_none += what == RIGHT_WARNED and wants == "none"
             if what not in (RIGHT, RIGHT_WARNED):

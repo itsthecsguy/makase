@@ -43,6 +43,10 @@ pub const THINGS: &[(&str, &[&str])] = &[
             "seethrough",
             "see through",
             "translucent",
+            // Most windows are an app, and both words are used for one.
+            "app",
+            "application",
+            "program",
         ],
     ),
     ("workspace", &["workspace", "virtual desktop", "desktop"]),
@@ -67,10 +71,13 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ("gaps", &["gap", "space between windows", "spacing", "space around"]),
     ("corners", &["corner", "rounding", "rounded", "rounder"]),
     ("animation", &["animation", "animated", "transition"]),
-    ("theme", &["theme", "colorscheme", "color scheme", "colour scheme", "dark mode", "light mode"]),
+    (
+        "theme",
+        &["theme", "colorscheme", "color scheme", "colour scheme", "dark mode", "light mode", "night mode", "day mode"],
+    ),
     ("wallpaper", &["wallpaper", "background", "backdrop", "background picture", "background image"]),
     ("font", &["font", "typeface"]),
-    ("text", &["text", "text size", "font size", "letters", "writing"]),
+    ("text", &["text", "text size", "font size", "font", "letters", "writing"]),
     ("cursor", &["cursor", "pointer", "mouse"]),
     (
         "nightlight",
@@ -109,7 +116,7 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ("output", &["output", "speaker", "headphone", "headset", "earbud", "hdmi"]),
     ("music", &["music", "song", "track", "playback", "podcast", "album", "playlist", "video", "movie"]),
     ("wifi", &["wifi", "wi fi", "wireless", "internet", "network", "online", "connection"]),
-    ("bluetooth", &["bluetooth", "airpod", "headset"]),
+    ("bluetooth", &["bluetooth", "bt", "airpod", "headset"]),
     ("vpn", &["vpn", "tailscale", "wireguard"]),
     ("touchpad", &["touchpad", "trackpad", "tap to click"]),
     ("touchscreen", &["touchscreen", "touch screen"]),
@@ -134,20 +141,34 @@ pub const THINGS: &[(&str, &[&str])] = &[
         ],
     ),
     ("screenshot", &["screenshot", "screen shot", "screengrab", "screen grab", "screen capture"]),
-    ("recording", &["recording", "screen recording", "screenrecord", "screencast"]),
+    ("recording", &["recording", "screen recording", "screenrecord", "screencast", "record a video"]),
     ("notification", &["notification", "notif", "popup", "pop up", "toast", "alert", "banner"]),
     ("quiet", &["do not disturb", "dont disturb", "dnd", "quiet mode", "quiet hours"]),
     ("reminder", &["reminder", "remind me", "remind", "timer", "alarm", "countdown"]),
     ("clipboard", &["clipboard", "copied", "copy history"]),
     ("emoji", &["emoji", "smiley"]),
-    ("app", &["app", "application", "program", "browser", "terminal", "editor"]),
+    (
+        "app",
+        &[
+            "app",
+            "application",
+            "program",
+            "browser",
+            "internet browser",
+            "terminal",
+            "editor",
+            "activity monitor",
+            "system monitor",
+            "resource monitor",
+        ],
+    ),
     ("site", &["site", "website", "web page", "webpage", "web app"]),
     ("folder", &["folder", "directory", "download", "document"]),
     ("file", &["file"]),
     ("search", &["search", "google"]),
     ("settings", &["setting", "preferences", "config", "configuration"]),
     ("keys", &["key", "keyboard", "shortcut", "hotkey", "keybinding", "keybind", "typing", "keyboard layout"]),
-    ("dictation", &["dictation", "dictate", "voice typing"]),
+    ("dictation", &["dictation", "dictate", "voice typing", "speech to text"]),
     ("trash", &["trash", "recycle bin", "trash can"]),
     ("weather", &["weather", "forecast"]),
     ("disk", &["disk", "disk space", "storage"]),
@@ -165,6 +186,10 @@ pub const THINGS: &[(&str, &[&str])] = &[
 /// Things that are often only where the request is about: "turn the volume up
 /// on this computer". They count when a plan touches nothing that is named.
 const PLACES: &[&str] = &["window", "screen", "monitor", "computer", "app", "settings", "workspace", "text", "color"];
+
+/// Words that can also be for a panel of the shell, such as "sound panel" and
+/// "calendar popup". They count as the places do.
+const PANES: &[&str] = &["panel", "popup"];
 
 /// Words that look like a thing, a way or a time and are none.
 const NOTHING: &[&str] = &[
@@ -188,6 +213,8 @@ const NOTHING: &[&str] = &[
     "log on",
     "power down",
     "and so on",
+    "not in use",
+    "stay on top",
 ];
 
 /// The ways a request can point, each with its opposite and the words for it.
@@ -196,7 +223,25 @@ const WAYS: &[(&str, &str, &[&str])] = &[
         "on",
         "off",
         &[
-            "on", "enable", "activate", "unmute", "show", "bring", "enter", "unhide", "reveal", "allow", "resume", "start",
+            "on",
+            "enable",
+            "activate",
+            "unmute",
+            "show",
+            "bring",
+            "enter",
+            "unhide",
+            "reveal",
+            "allow",
+            "resume",
+            "start",
+            "play",
+            "connect",
+            "pin",
+            "transparent",
+            "seethrough",
+            "see through",
+            "translucent",
         ],
     ),
     (
@@ -213,11 +258,22 @@ const WAYS: &[(&str, &str, &[&str])] = &[
             "stop",
             "kill",
             "exit",
-            "leave",
+            "leave full",
+            "leave fullscreen",
             "no",
             "get rid of",
             "pause",
             "end",
+            "hiding",
+            "muting",
+            "disabling",
+            "silencing",
+            "pausing",
+            "removing",
+            "disconnect",
+            "unpin",
+            "solid",
+            "opaque",
         ],
     ),
     (
@@ -259,6 +315,7 @@ const WAYS: &[(&str, &str, &[&str])] = &[
             "smaller",
             "dimmer",
             "dim",
+            "dimming",
             "darker",
             "slower",
             "thinner",
@@ -280,9 +337,31 @@ const WAYS: &[(&str, &str, &[&str])] = &[
     ("bottom", "top", &["bottom"]),
     ("next", "back", &["next"]),
     ("back", "next", &["previous", "go back", "rewind"]),
-    ("open", "close", &["open", "launch"]),
-    ("close", "open", &["close", "quit", "exit"]),
+    ("open", "close", &["open", "launch", "start", "run"]),
+    ("close", "open", &["close", "closing", "quit", "exit", "stop", "kill", "end"]),
 ];
+
+/// Words that turn around what comes after them.
+const NOT: &[&str] = &["dont", "do not", "not", "never", "without", "shouldnt", "no longer"];
+/// These say what goes wrong. In "bluetooth won't turn off" the wish is off.
+const FAILS: &[&str] = &["wont", "cannot"];
+
+/// "Stop hiding the bar" asks for the bar, and "stop recording" for no recording.
+const STOPPED: &[&str] = &[
+    "turning",
+    "switching",
+    "hiding",
+    "muting",
+    "disabling",
+    "silencing",
+    "pausing",
+    "removing",
+    "dimming",
+    "closing",
+];
+
+/// Orders that end something and go no way: "don't clear my reminders".
+const ENDS: &[&str] = &["clear", "dismiss", "delete", "empty", "restart", "reset", "reload", "reboot"];
 
 /// What each command touches, by its first words. The longest that fits counts.
 const COMMANDS: &[(&str, &[&str])] = &[
@@ -381,7 +460,7 @@ const SETTINGS: &[(&str, &[&str])] = &[
     ("theme.color", &["theme", "color", "text", "wallpaper"]),
 ];
 
-/// Commands and settings whose last word does not say which way they go. "Stop
+/// Commands, settings and cards whose last word does not say which way they go. "Stop
 /// the screen from sleeping" turns `stay-awake` on, and a shorter delay is faster.
 const NO_WAY: &[&str] = &[
     "toggle idle",
@@ -400,6 +479,9 @@ const NO_WAY: &[&str] = &[
     "idle.",
     "xwayland.",
     "keyboard.",
+    // "Turn off sharp corners" and "turn off dock auto-hide" name the way it is now.
+    "hyprland corners",
+    "charge.",
 ];
 
 /// Last words of commands that leave something off or as it was.
@@ -418,8 +500,12 @@ const LESS: &[&str] = &[
     "dismissOne",
 ];
 
-/// Commands and settings that are about a time or a condition themselves.
+/// Commands, settings and cards that are about a time or a condition themselves.
 const TIMED: &[&str] = &[
+    // It hides "until I need it".
+    "dock autohide",
+    "dock visibility",
+    "dock.hide",
     "toggle idle",
     "powerprofiles",
     "idle.",
@@ -496,6 +582,12 @@ struct Does {
     ways: Vec<&'static str>,
     /// It turns something off or leaves it be, as "don't" and "never" ask.
     less: bool,
+    /// It clears or restarts something.
+    ends: bool,
+    /// Its words do not tell which way it goes, see `NO_WAY`.
+    no_way: bool,
+    /// It is a reminder, and "don't forget" is what it says.
+    reminds: bool,
     numbers: Vec<f64>,
     timed: bool,
 }
@@ -569,6 +661,9 @@ impl Does {
             ways: if has_no_way(&line) || way.is_empty() { Vec::new() } else { vec![way] },
             less: LESS.contains(&last) || way == "off" || way == "down" || line == "toggle notification silencing on" || line.starts_with("restart"),
             numbers: argv.iter().flat_map(|word| numbers_in(word)).collect(),
+            ends: ["clear", "dismissAll", "dismissOne"].contains(&last) || line.starts_with("restart") || line == "system reboot",
+            no_way: has_no_way(&line),
+            reminds,
             timed: reminds || TIMED.iter().any(|start| line.starts_with(start)),
         }
     }
@@ -584,6 +679,9 @@ impl Does {
                 || to.starts_with('-')
                 || key.contains("disable")
                 || key.contains("hide"),
+            ends: false,
+            no_way: has_no_way(key),
+            reminds: false,
             numbers: numbers_in(to),
             timed: TIMED.iter().any(|start| key.starts_with(start)),
         }
@@ -604,7 +702,8 @@ impl Does {
             Way::Set | Way::Show => "",
         };
         let words = |line: &str| line.split(' ').map(String::from).collect::<Vec<_>>();
-        // A command says more about itself than its card does.
+        // A command says more about itself than its card does. Where it says no
+        // way, the one of the card counts.
         let own = match card.how {
             How::Cmd(line) => Does::command(&words(line)),
             How::Switch(switch, on) => Does::command(&switch.spelled(on)),
@@ -612,13 +711,21 @@ impl Does {
             // A question goes no way.
             How::Tell(_) => Does::default(),
             How::Look(_) | How::Do(_) => Does {
-                ways: if way.is_empty() { Vec::new() } else { vec![way] },
                 less: ["off", "down", "close"].contains(&way),
                 ..Does::default()
             },
         };
+        let no_way = own.no_way || has_no_way(card.id);
+        let ways = if own.ways.is_empty() && !no_way && !way.is_empty() && !matches!(card.how, How::Tell(_)) {
+            vec![way]
+        } else {
+            own.ways
+        };
         Does {
             things: [card.things, &own.things].concat(),
+            ways,
+            no_way,
+            timed: own.timed || TIMED.iter().any(|start| card.id.starts_with(start)),
             ..own
         }
     }
@@ -630,8 +737,8 @@ fn has_no_way(line: &str) -> bool {
 
 fn way_of(word: &str) -> &'static str {
     match word {
-        "on" | "enable" => "on",
-        "off" | "disable" | "none" => "off",
+        "on" | "enable" | "shown" | "transparent" => "on",
+        "off" | "disable" | "none" | "hidden" | "opaque" => "off",
         "up" | "raise" | "+10%" => "up",
         "down" | "lower" | "10%-" => "down",
         "left" => "left",
@@ -639,6 +746,8 @@ fn way_of(word: &str) -> &'static str {
         "top" => "top",
         "bottom" => "bottom",
         "next" => "next",
+        "trigger.capture.screenrecord" => "open",
+        "trigger.capture.screenrecord.stop" => "close",
         _ => "",
     }
 }
@@ -664,18 +773,58 @@ struct Named {
     things: Vec<&'static str>,
 }
 
+/// True where a new order starts without a word between: "I don't need the
+/// bar, hide it" is often typed without the comma.
+fn is_new_order(before: &str, word: &str, next: &str) -> bool {
+    const ORDERS: &[&str] = &[
+        "turn", "switch", "make", "hide", "show", "mute", "unmute", "disable", "enable", "stop", "pause", "kill", "remove", "lower", "reduce", "raise", "increase", "close",
+        "shrink", "dim", "clear",
+    ];
+    const LEADS: &[&str] = &["to", "ever", "let", "you", "please", "just", "longer"];
+    ["it", "them"].contains(&next) && ORDERS.contains(&word) && !LEADS.contains(&before) && !NOT.contains(&plain(before).as_str())
+}
+
+/// Whether "one" between these words is a number. "The next one" counts nothing.
+fn is_a_number(before: &str, next: &str) -> bool {
+    const UNITS: &[&str] = &["percent", "pixel", "px", "point", "minute", "second", "hour"];
+    UNITS.contains(&next) || ["to", "at", "by", "number", "workspace", "desktop"].contains(&before) && ["", "please", "and", "then", "now"].contains(&next)
+}
+
 /// The words of a request.
 struct Said {
     words: Vec<String>,
+    /// Which part of the request each word is in. A "don't" ends with its part.
+    part: Vec<usize>,
 }
 
 impl Said {
     fn new(request: &str) -> Said {
-        let words: Vec<String> = request.split_whitespace().map(|word| plain(close_edge(open_edge(word)))).collect();
-        Said {
-            words: words.into_iter().filter(|word| !word.is_empty()).collect(),
+        let typed: Vec<&str> = request.split_whitespace().collect();
+        let bare: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
+        let word = |at: usize| bare.get(at).map_or("", String::as_str);
+        let mut said = Said {
+            words: Vec::new(),
+            part: Vec::new(),
+        };
+        let mut part = 0;
+        for (at, raw) in typed.iter().enumerate() {
+            let before = if at == 0 { "" } else { word(at - 1) };
+            if ["and", "then", "but", "so", "because"].contains(&word(at)) || is_new_order(before, word(at), word(at + 1)) {
+                part += 1;
+            }
+            let plain = match word(at) {
+                "one" if !is_a_number(before, word(at + 1)) => "one".to_string(),
+                word => plain(word),
+            };
+            if !plain.is_empty() {
+                said.words.push(plain);
+                said.part.push(part);
+            }
+            if raw.ends_with([',', ';', '.', ':', '!', '?']) {
+                part += 1;
+            }
         }
-        .without(NOTHING)
+        said.without(NOTHING)
     }
 
     /// Without the words of these phrases. A mark stays in their place, so that
@@ -685,6 +834,7 @@ impl Said {
             let phrase: Vec<&str> = phrase.split(' ').collect();
             while let Some(at) = self.find(&phrase) {
                 self.words.splice(at..at + phrase.len(), ["*".to_string()]);
+                self.part.drain(at + 1..at + phrase.len());
             }
         }
         self
@@ -744,18 +894,115 @@ impl Said {
             does.iter().any(in_it)
         };
         let (done, left): (Vec<_>, Vec<_>) = self.things().into_iter().partition(touched);
-        let is_place = |named: &Named| named.things.iter().any(|thing| PLACES.contains(thing));
+        let is_place = |named: &Named| PANES.contains(&named.words.as_str()) || named.things.iter().any(|thing| PLACES.contains(thing));
         let mut names: Vec<&str> = left.iter().filter(|named| done.is_empty() || !is_place(named)).map(|named| named.things[0]).collect();
         names.dedup();
         names
     }
 
-    fn ways_but(&self, does: &[Does]) -> Vec<&'static str> {
+    /// Where one of these words or phrases starts.
+    fn places(&self, phrases: &[&str]) -> Vec<usize> {
+        let starts = |at: usize, phrase: &str| {
+            let mut words = self.words[at..].iter();
+            phrase.split(' ').all(|part| words.next().is_some_and(|word| word == part))
+        };
         // `enale` is a word for a way as well.
-        let any = |words: &[&str]| words.iter().any(|word| self.has(word)) || self.words.iter().any(|said| request::is_slip(said, words));
-        let says = |way: &str| WAYS.iter().any(|(name, _, words)| *name == way && any(words));
+        let here = |at: &usize| phrases.iter().any(|phrase| starts(*at, phrase)) || request::is_slip(&self.words[*at], phrases);
+        (0..self.words.len()).filter(here).collect()
+    }
+
+    /// Where a word stands that turns around the rest of its part.
+    fn nots(&self) -> Vec<usize> {
+        let word = |at: usize| self.words.get(at).map_or("", String::as_str);
+        // "Do not disturb" is the name of a switch.
+        let mut nots = self.places(NOT);
+        nots.retain(|at| word(at + 1) != "disturb" && word(at + 2) != "disturb");
+        let stops = |at: &usize| word(*at) == "stop" && (at + 1..self.words.len()).any(|next| self.part[next] == self.part[*at] && STOPPED.contains(&word(next)));
+        nots.extend((0..self.words.len()).filter(stops));
+        nots
+    }
+
+    /// The ways it asks for, and the ones it says not to go. "Don't turn it
+    /// off" asks for on.
+    fn ways(&self) -> (Vec<&'static str>, Vec<&'static str>) {
+        let nots = self.nots();
+        let (mut asked, mut forbidden) = (Vec::new(), Vec::new());
+        // Turning auto-hide on hides.
+        if self.has("autohide") || self.has("auto hide") {
+            return (asked, forbidden);
+        }
+        for (way, other, words) in WAYS {
+            for at in self.places(words) {
+                if nots.contains(&at) || self.is_a_place(at) {
+                    continue;
+                }
+                if !nots.iter().any(|not| *not < at && self.part[*not] == self.part[at]) {
+                    asked.push(*way);
+                    continue;
+                }
+                forbidden.push(*way);
+                // Not left may still be the top.
+                if ["on", "off", "up", "down", "open", "close"].contains(way) {
+                    asked.push(*other);
+                }
+            }
+        }
+        (asked, forbidden)
+    }
+
+    /// True for the "on" of "on this laptop", which says where and not which way.
+    fn is_a_place(&self, at: usize) -> bool {
+        const TURN: &[&str] = &[
+            "turn",
+            "back",
+            "turned",
+            "turning",
+            "switch",
+            "switching",
+            "power",
+            "put",
+            "be",
+            "is",
+            "keep",
+            "leave",
+            "stay",
+        ];
+        const WHERE: &[&str] = &[
+            "this",
+            "the",
+            "my",
+            "that",
+            "these",
+            "those",
+            "a",
+            "an",
+            "our",
+            "every",
+            "each",
+            "all",
+            "both",
+            "another",
+            "top",
+            "screen",
+            "display",
+            "monitor",
+            "laptop",
+            "computer",
+            "workspace",
+            "desktop",
+            "startup",
+            "battery",
+        ];
+        let word = |at: usize| self.words.get(at).map_or("", String::as_str);
+        word(at) == "on" && WHERE.contains(&word(at + 1)) && (at == 0 || !TURN.contains(&word(at - 1)))
+    }
+
+    fn ways_but(&self, does: &[Does]) -> Vec<&'static str> {
+        let (asked, _) = self.ways();
         let goes = |way: &str| does.iter().any(|does| does.ways.contains(&way));
-        let wrong = WAYS.iter().filter(|(way, other, _)| goes(other) && !goes(way) && says(way) && !says(other));
+        let wrong = WAYS
+            .iter()
+            .filter(|(way, other, _)| goes(other) && !goes(way) && asked.contains(way) && !asked.contains(other));
         wrong.map(|(way, ..)| *way).collect()
     }
 
@@ -776,19 +1023,34 @@ impl Said {
             let end = word.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(word.len());
             word[..end].parse::<f64>().is_ok_and(|n| UNITS.contains(&&word[end..]) && !done(n))
         };
-        // "This one" counts nothing.
-        self.words.iter().filter(number).filter(|word| *word != "1").cloned().collect()
+        self.words.iter().filter(number).cloned().collect()
     }
 
     /// Whether it says what not to do, and the plan does more than leave that.
     fn forbids(&self, does: &[Does]) -> bool {
         const BUT: &[&str] = &["except", "but not", "anything but", "apart from", "instead of", "rather than", "leave alone"];
-        const NOT: &[&str] = &["dont", "do not", "not", "never", "without", "shouldnt", "wont", "no longer", "cannot"];
         if BUT.iter().any(|but| self.has(but)) || self.has("leave") && self.has("alone") {
             return true;
         }
-        let quiet = self.has("do not disturb") || self.has("dont disturb");
-        !quiet && NOT.iter().any(|not| self.has(not)) && !does.iter().all(|does| does.less)
+        if !self.places(FAILS).is_empty() && !does.iter().all(|does| does.less || does.reminds) {
+            return true;
+        }
+        let nots = self.nots();
+        // "I don't like this wallpaper" asks for the next one.
+        let moves_on = self.has("dont like") && does.iter().all(|does| does.ways == ["next"]);
+        if nots.is_empty() || moves_on || does.iter().all(|does| does.reminds) {
+            return false;
+        }
+        let (_, forbidden) = self.ways();
+        let any = |ways: &[&'static str], of: &[&str]| ways.iter().any(|way| of.contains(way));
+        // "Don't turn it off" is no wish for less.
+        let keeps = any(&forbidden, &["off", "down", "close"]);
+        let ends = self.places(ENDS).iter().any(|at| nots.iter().any(|not| not < at && self.part[*not] == self.part[*at]));
+        let leaves_it = |does: &Does| match keeps {
+            true => any(&does.ways, &["on", "up", "open"]) || does.less && does.no_way,
+            false => does.less,
+        };
+        does.iter().any(|does| !leaves_it(does) || does.ends && (ends || keeps))
     }
 
     /// Whether it names a time or a condition. `numbers` are the ones that are
@@ -891,6 +1153,21 @@ mod tests {
             // A plain toggle does not say which way it goes.
             ("turn off the night light", "toggle nightlight", ""),
             ("stop the screen from going to sleep", "toggle idle stay-awake", ""),
+            // "On" before a place is no way.
+            ("turn off bluetooth on this laptop", "bluetooth power on", "off"),
+            ("turn off bluetooth on this laptop", "bluetooth power off", ""),
+            ("turn the sound off on this computer", "audio output muted off", "off"),
+            ("turn off the night light on my screen", "toggle nightlight on", "off"),
+            ("turn on the night light", "toggle nightlight off", "on"),
+            ("turn bluetooth on please", "bluetooth power off", "on"),
+            // Words of their own for the two ways.
+            ("hide the bar", "toggle bar shown", "off"),
+            ("show the bar", "toggle bar hidden", "on"),
+            ("show the bar on this screen", "toggle bar shown", ""),
+            ("turn off transparency", "hyprland window transparency transparent", "off"),
+            ("stop recording", "menu summon trigger.capture.screenrecord", "close"),
+            ("stop recording", "menu summon trigger.capture.screenrecord.stop", ""),
+            ("start recording", "menu summon trigger.capture.screenrecord.stop", "open"),
         ] {
             assert_eq!(left(request, &cmd(line)), wanted, "{request}: {line}");
         }
@@ -898,6 +1175,45 @@ mod tests {
         let both = [cmd("audio output volume raise"), cmd("brightness display +10%")].concat();
         assert_eq!(left("volume up, brightness down", &both), "down");
         assert_eq!(left("volume up and brightness up", &both), "");
+    }
+
+    #[test]
+    fn a_plan_that_does_what_was_forbidden_is_left_over() {
+        for (request, off, on) in [
+            ("don't turn off the bluetooth", "bluetooth power off", "bluetooth power on"),
+            ("don't mute the sound", "audio output muted on", "audio output muted off"),
+            ("don't hide the bar", "toggle bar hidden", "toggle bar shown"),
+            ("stop hiding the bar", "toggle bar hidden", "toggle bar shown"),
+            ("do not turn the touchpad off", "toggle touchpad off", "toggle touchpad on"),
+            ("don't mute the sound on this laptop", "audio output muted on", "audio output muted off"),
+            ("please never turn the volume down", "audio output volume lower", "audio output volume raise"),
+            ("i no longer want the night light off", "toggle nightlight off", "toggle nightlight on"),
+        ] {
+            assert!(left(request, &cmd(off)).ends_with("not"), "{request}: {off}");
+            assert_eq!(left(request, &cmd(on)), "", "{request}: {on}");
+        }
+        for (request, actions, wanted) in [
+            ("don't clear my reminders", cmd("reminder clear"), "not"),
+            ("don't restart the wifi", cmd("restart wifi"), "not"),
+            ("don't turn off notifications", cmd("shell notifications dismissAll"), "not"),
+            ("i don't want these notifications", cmd("shell notifications dismissAll"), ""),
+            ("don't show the bar", cmd("toggle bar hidden"), ""),
+            ("don't show the bar", cmd("toggle bar shown"), "off not"),
+            ("don't hide the cursor", set("cursor.hide_on_key_press", "off"), ""),
+            ("don't let the screen turn off", cmd("toggle idle stay-awake"), ""),
+            ("when not in use hide the dock", cmd("dock autohide on"), ""),
+            ("bluetooth won't turn off", cmd("bluetooth power off"), ""),
+            ("i cannot turn off the sound", cmd("audio output muted on"), ""),
+            ("the wifi won't connect", cmd("restart wifi"), ""),
+            ("i don't like this wallpaper", cmd("theme bg next"), ""),
+            ("i don't like this wallpaper", cmd("theme bg set 2"), "not"),
+            // The "don't" ends where the next order starts.
+            ("i don't need the bar hide it", cmd("toggle bar hidden"), ""),
+            ("i don't like the noise, mute the sound", cmd("audio output muted on"), ""),
+            ("remind me in 5 minutes don't turn off the oven", cmd("reminder 5 oven"), ""),
+        ] {
+            assert_eq!(left(request, &actions), wanted, "{request}");
+        }
     }
 
     #[test]
@@ -913,6 +1229,8 @@ mod tests {
             // The message is the user's own.
             ("remind me in 5 minutes to unplug the battery", cmd("reminder 5 unplug"), ""),
             ("wi-fi settings", cmd("shell shell toggle omarchy.network"), ""),
+            ("sound panel", cmd("shell shell toggle omarchy.audio"), ""),
+            ("hide the panel", cmd("toggle nightlight on"), "bar off"),
         ] {
             assert_eq!(left(request, &actions), wanted, "{request}");
         }
@@ -937,11 +1255,17 @@ mod tests {
             ("mute the sound when the song ends", cmd("audio output muted on"), "when"),
             ("turn off bluetooth at 7", cmd("bluetooth power off"), "7 when"),
             ("turn off bluetooth at 10pm", cmd("bluetooth power off"), "when"),
+            ("put the dock on the left at 7", cmd("dock position left"), "7 when"),
             ("next wallpaper every hour", cmd("theme bg next"), "when"),
             ("turn on the night light until morning", cmd("toggle nightlight on"), "when"),
             ("mute the sound for 20 minutes", cmd("audio output muted on"), "20 when"),
             ("set the brightness at 40%", cmd("brightness display 40%"), ""),
             ("close every window", cmd("hyprland window close all"), ""),
+            ("volume to 1", set("audio.volume", "80%"), "1"),
+            ("volume to 1", set("audio.volume", "1%"), ""),
+            ("set gaps to one", set("general.gaps_in", "12"), "1"),
+            ("use the next one", cmd("theme bg next"), ""),
+            ("change the wallpaper to one i like", cmd("theme bg next"), ""),
         ] {
             let said = left(request, &actions);
             assert_eq!(said, wanted, "{request}");
@@ -972,6 +1296,48 @@ mod tests {
         }
         let full = card(How::Do(Owner::Test), Way::On, &["window"]);
         assert!(!against("fill everything with this window", &full) && against("exit full screen", &full));
+        // A command that does not say its way leaves that to the card.
+        for (how, way, thing, yes, no) in [
+            (How::Switch(Switch::Bar, false), Way::Off, "bar", "show the bar", "hide the bar"),
+            (How::Switch(Switch::Bar, true), Way::On, "bar", "hide the bar", "show the bar"),
+            (
+                How::Cmd("menu summon trigger.capture.screenrecord"),
+                Way::Open,
+                "recording",
+                "stop recording",
+                "start recording",
+            ),
+            (
+                How::Cmd("menu summon trigger.capture.screenrecord.stop"),
+                Way::Close,
+                "recording",
+                "start recording",
+                "stop recording",
+            ),
+            (
+                How::Cmd("hyprland window transparency transparent"),
+                Way::On,
+                "window",
+                "disable transparency",
+                "enable transparency",
+            ),
+            (How::Cmd("hyprland corners rounded"), Way::On, "corners", "turn on bluetooth", "turn off sharp corners"),
+            (How::Do(Owner::Test), Way::Close, "window", "open this app", "close the app i am in"),
+            (
+                How::Switch(Switch::NightLight, true),
+                Way::On,
+                "nightlight",
+                "turn off the night light on this laptop",
+                "night light",
+            ),
+            (How::Look(crate::look::Pick::TextBigger), Way::Up, "text", "smaller text", "bigger text"),
+        ] {
+            let card = card(how, way, Box::leak(Box::new([thing])));
+            assert!(against(yes, &card) && !against(no, &card), "{yes}");
+        }
+        // The one that keeps the screen awake is right for "stop".
+        let awake = card(How::Cmd("toggle idle stay-awake"), Way::On, &["sleep", "screen"]);
+        assert!(!against("stop the screen from sleeping", &awake));
     }
 
     #[test]
