@@ -3,6 +3,7 @@
 //! The text box in `plugin/ui/Makase.qml` runs this binary and reads one JSON
 //! event per line from stdout.
 
+mod about;
 mod action;
 mod answer;
 mod apply;
@@ -26,6 +27,7 @@ mod lists;
 mod lua;
 mod menu;
 mod model;
+mod notices;
 mod plan;
 mod policy;
 mod prompt;
@@ -158,6 +160,10 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
             return outcome(&[Action::Set { key: key.into(), to }], catalog, sys).map(Some);
         }
     }
+    if let Some(actions) = notices::whole(request) {
+        let actions = notices::settled(request, actions, sys);
+        return planned(&actions, catalog, sys).map(Some);
+    }
     match fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {
         Some(actions) => outcome(&actions, catalog, sys).map(Some),
         None => Ok(None),
@@ -169,6 +175,7 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
 fn is_shortcut(request: &str, lists: &Lists, catalog: &Catalog) -> bool {
     slash::is(request)
         || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
+        || notices::whole(request).is_some()
         || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
 }
 
@@ -554,7 +561,7 @@ fn eval(file: &str) -> Result<(), String> {
         // writes, the score is taken on the JSON form, which the test files
         // are written in. No program counts as installed here.
         let mut unsure = false;
-        let (reply, timing) = match fast::for_machine(&typed, &lists, &|_| true) {
+        let (reply, timing) = match notices::whole(&typed).or_else(|| fast::for_machine(&typed, &lists, &|_| true)) {
             Some(actions) => (wire::render(&actions), model::Timing::default()),
             None => {
                 let grammar = StaticGrammar::of(model.wire_version(), &lists);
@@ -632,6 +639,14 @@ fn outcome(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<se
             proposal(&plan, false)
         }
     })
+}
+
+/// `outcome` for actions that need no model. What this Omarchy lacks is named.
+fn planned(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
+    match outcome(actions, catalog, sys) {
+        Err(why) if answer::is_gone(&why) => Ok(answer::gone(&why)),
+        other => other,
+    }
 }
 
 /// Omarchy unloads the text box when it closes, and that kills the process

@@ -7,6 +7,7 @@ use crate::find::{Index, Row};
 use crate::fit;
 use crate::grammar::{Lists, StaticGrammar};
 use crate::model::{Model, Timing};
+use crate::notices::{self, Sorted};
 use crate::plan::{changes, is_half};
 use crate::policy::Tier;
 use crate::request::{self, Request};
@@ -14,7 +15,7 @@ use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{bind, clock};
+use crate::{about, bind, clock};
 use serde_json::{json, Value};
 use std::cell::OnceCell;
 use std::path::PathBuf;
@@ -48,6 +49,8 @@ pub struct Understood {
     pub left: Option<String>,
     /// A number of the request is in no action.
     pub lost: bool,
+    /// The actions are about something else than the request names.
+    pub strays: bool,
 }
 
 /// True when the model wrote these and was not sure of them. No steps means
@@ -69,9 +72,137 @@ fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
     }
 }
 
-/// What a request asks for, read by the model and settled against its words.
-/// `here` says which programs this machine has, and `dirs` where it has them.
+/// What a request asks for, settled against its words. The model reads it, but
+/// for the parts about notifications, which it was never taught. `here` says
+/// which programs this machine has, and `dirs` where it has them.
 pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, here: &dyn Fn(&str) -> bool, dirs: &[PathBuf]) -> Result<Understood, Failed> {
+    let read = |text: &str| -> Result<Understood, Failed> {
+        let understood = one_shot(text, understand_all(text, model, lists, grammar, here, dirs)?);
+        let strays = about::strays(&Request::read(text, lists, here).text, &understood.actions);
+        Ok(Understood { strays, ..understood })
+    };
+    match notices::sort(typed) {
+        None => read(typed),
+        Some(sorted) => {
+            let rest = sorted.rest.as_deref().map(read);
+            joined(sorted, rest)
+        }
+    }
+}
+
+/// The parts about notifications, put together with what the model made of the
+/// others.
+fn joined(sorted: Sorted, read: Option<Result<Understood, Failed>>) -> Result<Understood, Failed> {
+    let Sorted { before, after, waits, rest } = sorted;
+    let nothing = before.is_empty() && after.is_empty();
+    let mut understood = match read {
+        Some(Ok(understood)) => understood,
+        Some(Err(why)) if nothing || matches!(why, Failed::Model(_)) => return Err(why),
+        None => Understood {
+            actions: Vec::new(),
+            timing: Timing::default(),
+            left: None,
+            lost: false,
+            strays: false,
+        },
+        Some(Err(Failed::Reply(_, _, timing) | Failed::Refused(_, timing))) => Understood {
+            actions: Vec::new(),
+            timing,
+            left: None,
+            lost: false,
+            strays: false,
+        },
+        Some(Err(Failed::Model(why))) => return Err(Failed::Model(why)),
+    };
+    // A question back is passed on, and its answer makes the rest. What was
+    // refused or not understood is named beside what can be done.
+    let refused = |action: &Action| matches!(action, Action::Handoff { .. });
+    if !nothing && (understood.actions.is_empty() || understood.actions.iter().any(refused)) {
+        understood.actions = [before, after].concat();
+        understood.left = rest;
+    } else if !says_nothing(&understood.actions) {
+        understood.actions = [before, understood.actions, after].concat();
+    }
+    understood.left = understood.left.or(waits);
+    Ok(understood)
+}
+
+/// How a part keeps a picture that was named before it: "copy it to the
+/// clipboard", "save it". Every word has to be known.
+fn keeps(part: &str) -> Option<&'static str> {
+    const SMALL: &[&str] = &[
+        "it",
+        "that",
+        "this",
+        "the",
+        "my",
+        "to",
+        "on",
+        "in",
+        "into",
+        "and",
+        "then",
+        "put",
+        "send",
+        "a",
+        "as",
+        "please",
+        "also",
+        "image",
+        "picture",
+        "screenshot",
+    ];
+    let said = plain(part);
+    let has = |list: &[&str]| said.iter().any(|word| list.contains(&word.as_str()));
+    const COPY: &[&str] = &["copy", "clipboard"];
+    const SAVE: &[&str] = &["save", "file", "disk"];
+    let known = said.iter().all(|word| [SMALL, COPY, SAVE].iter().any(|list| list.contains(&word.as_str())));
+    match (known, has(COPY), has(SAVE)) {
+        (true, true, false) => Some("copy"),
+        (true, false, true) => Some("save"),
+        _ => None,
+    }
+}
+
+/// "Screenshot and copy to clipboard" is one picture. The model reads its
+/// second half as another one, or the first half as left out.
+fn one_shot(text: &str, mut understood: Understood) -> Understood {
+    const SHOTS: &[&str] = &["screenshot", "screenshots", "screengrab", "screencap", "capture", "snip", "snap", "grab", "shot", "picture"];
+    let parts = request::parts(text);
+    let names_one = |part: &String| plain(part).iter().any(|word| SHOTS.contains(&word.as_str()));
+    let taken: Vec<&String> = parts.iter().filter(|part| names_one(part) && keeps(part).is_none()).collect();
+    let kept = parts.windows(2).find_map(|two| keeps(&two[1]).filter(|_| names_one(&two[0]) && keeps(&two[0]).is_none()));
+    let ([_], Some(how)) = (taken.as_slice(), kept) else { return understood };
+    let shoots = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["capture", "screenshot"])));
+    let shots: Vec<usize> = (0..understood.actions.len()).filter(|at| shoots(&understood.actions[*at])).collect();
+    if shots.is_empty() || shots.len() > 2 {
+        return understood;
+    }
+    let area = |at: usize| match &understood.actions[at] {
+        Action::Cmd { argv } => argv.get(2).cloned(),
+        _ => None,
+    };
+    let said = plain(text);
+    let says_where = said
+        .iter()
+        .any(|word| ["whole", "full", "fullscreen", "entire", "screen", "region", "area", "part", "window"].contains(&word.as_str()));
+    // The area of the second picture is a guess of the model's, unless the
+    // request names one.
+    let first = area(shots[0]);
+    let area = first.or_else(|| shots.get(1).filter(|_| says_where).and_then(|at| area(*at)));
+    understood.actions[shots[0]] = Action::Cmd {
+        argv: words(&["capture", "screenshot", area.as_deref().unwrap_or("smart"), how]),
+    };
+    if let Some(second) = shots.get(1) {
+        understood.actions.remove(*second);
+    }
+    // Both halves are in the plan now.
+    let is_half = |left: &String| keeps(left).is_some() || names_one(left);
+    understood.left = understood.left.filter(|left| !is_half(left));
+    understood
+}
+
+fn understand_all(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, here: &dyn Fn(&str) -> bool, dirs: &[PathBuf]) -> Result<Understood, Failed> {
     let one = |request: &Request| -> Result<(Vec<Action>, Timing), Failed> {
         let (reply, timing) = model.reply(lists, &grammar.for_request(&request.hints), &request.text).map_err(Failed::Model)?;
         let actions = wire::parse_as(model.wire_version(), &reply, timing.ended != 0).map_err(|why| Failed::Reply(why, reply, timing))?;
@@ -88,6 +219,7 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
             actions,
             timing,
             left: None,
+            strays: false,
         })
     };
     let parts = request.clauses();
@@ -192,6 +324,7 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
         actions,
         timing,
         left,
+        strays: false,
     })
 }
 
@@ -248,6 +381,7 @@ fn turns_off(text: &str, action: &Action) -> bool {
                 || argv.last().is_some_and(|word| ends.iter().any(|end| word.ends_with(end)))
                 || argv.last().is_some_and(|word| off.contains(&word.as_str()))
                 || argv.first().is_some_and(|word| word == "dock")
+                || argv.starts_with(&words(&["shell", "notifications"]))
                 // "I don't like this wallpaper".
                 || argv.last().is_some_and(|word| word == "next") && text.to_lowercase().contains("like")
                 || Switch::ALL.iter().any(|switch| switch.toggle() == *argv && switch.wanted(text).is_some())
@@ -362,7 +496,7 @@ pub fn doubt(text: &str, understood: &Understood) -> Option<Doubt> {
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
     } else {
-        if understood.lost || only_complains(text, &understood.actions) {
+        if understood.lost || understood.strays || only_complains(text, &understood.actions) {
             return Some(Doubt::Guess);
         }
         let copied = understood.actions.iter().all(|action| copies(text, action));
@@ -452,6 +586,16 @@ pub struct Desk<'a> {
 /// it shows a question.
 pub fn answer(text: &str) -> Value {
     json!({ "event": "question", "kind": "answer", "text": text })
+}
+
+/// Omarchy moves and drops things between releases. What is gone from its
+/// place may still be somewhere else.
+pub fn is_gone(why: &str) -> bool {
+    why.starts_with("this Omarchy")
+}
+
+pub fn gone(why: &str) -> Value {
+    json!({ "event": "handoff", "reason": why.replacen('t', "T", 1) + "." })
 }
 
 impl Desk<'_> {
@@ -571,7 +715,7 @@ impl Desk<'_> {
                 reason: request::ONE_BY_ONE.into(),
             }]
         } else {
-            understood.actions
+            notices::settled(&request, understood.actions, self.sys)
         };
         let actions = match fit::fit(&request, read, self.catalog) {
             Ok(actions) => actions,
@@ -583,9 +727,7 @@ impl Desk<'_> {
         let unsure = doubt == Some(Doubt::Guess) || is_unsure(&timing);
         let mut event = match crate::outcome(&actions, self.catalog, self.sys) {
             Err(_) if unsure => json!({ "event": "handoff", "reason": NO_IDEA }),
-            // Omarchy moves and drops things between releases. What is gone
-            // from its place may still be somewhere else.
-            Err(why) if why.starts_with("this Omarchy") => json!({ "event": "handoff", "reason": why.replacen('t', "T", 1) + "." }),
+            Err(why) if is_gone(&why) => gone(&why),
             other => other?,
         };
         let kind = event["event"].as_str().unwrap_or("").to_string();
@@ -646,6 +788,16 @@ mod tests {
             ("stop hiding the dock", vec![cmd("dock autohide off")], false),
             ("do not disturb on", vec![cmd("toggle notification silencing")], false),
             ("turn on do not disturb", vec![cmd("toggle notification silencing")], false),
+            (
+                "clear notifications and don't disturb me",
+                vec![cmd("shell notifications dismissAll"), cmd("toggle notification silencing")],
+                false,
+            ),
+            (
+                "clear notifications and don't lock the screen",
+                vec![cmd("shell notifications dismissAll"), cmd("system lock")],
+                true,
+            ),
             ("remind me in 5 minutes to not forget the oven", vec![cmd("reminder 5 not")], false),
             ("remind me in 5 minutes don't forget the oven", vec![cmd("reminder 5 oven")], false),
             ("don't change my wallpaper", vec![cmd("theme bg next")], true),
@@ -666,6 +818,97 @@ mod tests {
         ] {
             assert_eq!(negated(text, &actions), missed, "{text}");
         }
+    }
+
+    fn understood(actions: Vec<Action>, left: Option<&str>) -> Understood {
+        Understood {
+            actions,
+            timing: Timing::default(),
+            left: left.map(String::from),
+            lost: false,
+            strays: false,
+        }
+    }
+
+    #[test]
+    fn a_picture_that_is_copied_is_one_picture() {
+        let copied = || cmd("capture screenshot fullscreen copy");
+        let two = || vec![cmd("capture screenshot"), copied()];
+        let region = || vec![cmd("capture screenshot region"), copied()];
+        for (text, actions, left, comes_to) in [
+            ("screenshot and copy to clipboard", two(), None, "smart copy"),
+            ("take a screenshot and copy it", two(), None, "smart copy"),
+            ("screenshot the whole screen and copy it", two(), None, "fullscreen copy"),
+            ("take a screenshot of a region and copy to clipboard", region(), None, "region copy"),
+            ("capture a region and copy it to the clipboard", region(), None, "region copy"),
+            ("snip the screen and copy to clipboard", region(), None, "region copy"),
+            (
+                "take a screenshot, copy it",
+                vec![cmd("capture screenshot smart copy")],
+                Some("take a screenshot"),
+                "smart copy",
+            ),
+            (
+                "screenshot this window and copy it",
+                vec![cmd("capture screenshot windows copy")],
+                Some("screenshot this window"),
+                "windows copy",
+            ),
+            ("take a screenshot and save it", vec![cmd("capture screenshot")], Some("save it"), "smart save"),
+        ] {
+            let got = one_shot(text, understood(actions, left));
+            assert_eq!(got.actions, vec![cmd(&format!("capture screenshot {comes_to}"))], "{text}");
+            assert_eq!(got.left, None, "{text}");
+        }
+        // Two pictures, something else to copy, or something else left out.
+        for (text, actions, left) in [
+            ("take a screenshot and another screenshot to copy", two(), None),
+            ("screenshot", region(), None),
+            ("take a screenshot and copy the link", two(), Some("copy the link")),
+        ] {
+            let got = one_shot(text, understood(actions.clone(), left));
+            assert_eq!((got.actions, got.left.as_deref()), (actions, left), "{text}");
+        }
+        let got = one_shot("take a screenshot, copy it and order a pizza", understood(two(), Some("order a pizza")));
+        assert_eq!(got.left.as_deref(), Some("order a pizza"));
+    }
+
+    #[test]
+    fn the_parts_about_notifications_join_the_others() {
+        let (clear, lock) = (cmd("shell notifications dismissAll"), cmd("system lock"));
+        let refused = || vec![Action::Handoff { reason: "No.".into() }];
+        let join = |request: &str, read: Option<Result<Understood, Failed>>| joined(notices::sort(request).unwrap(), read);
+        let fine = |request: &str, read| {
+            let Ok(got) = join(request, read) else { panic!("{request}") };
+            (got.actions, got.left)
+        };
+        let ok = |actions: Vec<Action>| Some(Ok(understood(actions, None)));
+        let pizza = Some("order a pizza".to_string());
+
+        assert_eq!(fine("clear notifications", None), (vec![clear.clone()], None));
+        let both = "clear notifications and lock the screen";
+        assert_eq!(fine(both, ok(vec![lock.clone()])), (vec![clear.clone(), lock.clone()], None));
+        let turned = "lock the screen and clear notifications";
+        assert_eq!(fine(turned, ok(vec![lock.clone()])), (vec![lock.clone(), clear.clone()], None));
+        // What cannot be done is named, however that was found out.
+        let odd = "clear notifications and order a pizza";
+        assert_eq!(fine(odd, ok(refused())), (vec![clear.clone()], pizza.clone()));
+        assert_eq!(fine(odd, ok(Vec::new())), (vec![clear.clone()], pizza.clone()));
+        let failed = Some(Err(Failed::Refused("No.".into(), Timing::default())));
+        assert_eq!(fine(odd, failed), (vec![clear.clone()], pizza.clone()));
+        let lost = Some(Ok(understood(vec![lock.clone()], Some("order a pizza"))));
+        assert_eq!(fine("clear notifications, lock and order a pizza", lost).1, pizza);
+        // A question back stands on its own.
+        let question = vec![Action::Ask { question: "Which one?".into() }];
+        assert_eq!(fine(both, ok(question.clone())), (question, None));
+        // Without the model nothing is done.
+        assert!(matches!(join(both, Some(Err(Failed::Model("gone".into())))), Err(Failed::Model(_))));
+        // What has to wait is left out of the plan and named.
+        let later = "at login start firefox and clear notifications";
+        let start = Action::Start { program: "firefox".into() };
+        assert_eq!(fine(later, ok(vec![start.clone()])), (vec![start], Some("clear notifications".into())));
+        assert_eq!(fine(later, ok(refused())).0, refused());
+        assert!(join(later, Some(Err(Failed::Refused("No.".into(), Timing::default())))).is_err());
     }
 
     #[test]
@@ -716,6 +959,7 @@ mod tests {
             },
             left: None,
             lost: false,
+            strays: false,
         };
         assert_eq!(doubt("lock", &read(0.5, 3)), Some(Doubt::Guess));
         assert_eq!(doubt("lock", &read(0.95, 3)), None);

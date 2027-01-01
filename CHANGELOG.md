@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.1
+
+Makase can clear, dismiss and show notifications now, and it warns you when a plan is about something else than you named. The model is still the one from 0.4.0, so the update downloads nothing.
+
+- "Clear all notifications" offered to delete every reminder. Now it clears the notifications. "Get rid of this popup" dismisses the last one, and "show my notifications" or "what was that last notification" puts the last few back on screen. All three also work as a part of a list, such as "clear notifications and turn on do not disturb".
+- "Hide notifications", "mute notifications" and "turn off push notifications" still turn on do not disturb. "Show notifications" turns it off when it is on, and shows the last few when it is not.
+- Clearing takes one Enter and has no undo. Omarchy keeps what was cleared and shows the last six again, without their buttons. A notification its sender marked as transient is gone.
+- Makase cannot delete the notification history, and it cannot clear the notifications of one app only. It says so for both. "Dismiss the Slack notification" used to turn do not disturb on or off.
+- "Pin this window on top" planned to move the dock to the top, and "float this window" to change every new workspace, both without a warning. When a request names one thing and the plan changes another, the box now says it is not sure and takes a second Enter. Makase still cannot move, float or pin a single window.
+- Makase only plans to delete all reminders, reset the bar or remove a theme when the request names them.
+- "What time is it in Tokyo" and "what's 17 times 23" were both answered with the time here. Makase now says that it only answers questions about this desktop. So it does for your Wi-Fi password and for how many notifications you have.
+- "Screenshot and copy to clipboard" and "capture a region and copy it" took two screenshots. Now they take one and copy it. "Take a screenshot, copy it" no longer warns that something was left out.
+
+On x86-64 and on ARM, 2,189 test requests got the same plan and the same warning as from 0.6.0, but for "what's 17 times 23", which is one of them. On Omarchy 4.6.3 in a virtual machine a script typed the notification requests into the box with real notifications up, and they did what the plan said. No laptop has run 0.6.1 yet.
+
 ## 0.6.0
 
 The box opens faster, the plan is there sooner after the last key, and a change takes about half as long to apply or undo. A screenshot no longer has the box in it, and music no longer cuts out when you set the volume.

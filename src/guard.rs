@@ -7,7 +7,9 @@
 //! the reply here, and where they do not fit the user gets a sentence instead
 //! of a plan. A keybinding does nothing when it is made and is not checked.
 
+use crate::about;
 use crate::action::Action;
+use crate::notices;
 use crate::request::{distance, parts};
 use crate::switch::plain;
 
@@ -25,6 +27,7 @@ const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the c
 const COMPUTER: &str = "computer laptop pc machine system desktop notebook workstation box thinkpad framework macbook omarchy linux os";
 /// Words between the ones that count.
 const FILLER: &str = "a the my this that it its me us you your our to let please pls just ever whole entire thing stuff from automatically want need do of out down off right now again can could would i for so all go ahead and";
+const NOTICES: &str = "notification notifications notif notifs popup popups toast toasts alert alerts";
 const NOT: &str = "don't dont not never no without cancel abort stop avoid prevent won't can't cannot";
 
 type Words = Vec<String>;
@@ -228,6 +231,11 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
             asked(&logout, no_command())
         } else if runs(action, "hyprland window close all") {
             asked(&close_all, Action::Handoff { reason: ALL_WINDOWS.into() })
+        } else if about::harms(text, action) {
+            let named = parts.iter().any(|part| has(part, NOTICES));
+            Some(Action::Handoff {
+                reason: if named { notices::SOME } else { NO_COMMAND }.into(),
+            })
         } else if let Action::Start { program } = action {
             stopped(&parts, program).then(|| Action::Handoff { reason: AUTOSTART.into() })
         } else {

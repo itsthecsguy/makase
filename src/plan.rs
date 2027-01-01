@@ -5,6 +5,7 @@ use crate::action::{Action, BindTarget};
 use crate::bind;
 use crate::catalog::Catalog;
 use crate::menu;
+use crate::notices;
 use crate::policy::{self, Arg, Rule, Tier};
 use crate::renames::Rename;
 use crate::settings;
@@ -217,13 +218,16 @@ fn listing<'a>(cache: &'a mut Option<String>, sys: &dyn System) -> Result<&'a st
 
 /// A command that has been checked, in the words this Omarchy has for it.
 fn spelled_here(argv: &[String], catalog: &Catalog, paths: &Paths) -> Result<Vec<String>, String> {
-    if let [menu, summon, route] = argv {
-        if menu == "menu" && summon == "summon" {
+    if let [first, second, route] = argv {
+        if first == "menu" && second == "summon" {
             let here = menu::entry_here(route, paths).ok_or_else(|| {
                 let label = policy::menu_label(route).unwrap_or(route);
                 format!("this Omarchy version has no menu entry {label}")
             })?;
             return Ok(words(&["menu", "summon", here.as_str()]));
+        }
+        if first == "shell" && second == "notifications" && !notices::is_here(route, paths) {
+            return Err(format!("this Omarchy version has no `omarchy {}`", argv.join(" ")));
         }
     }
     Ok(catalog.modern(argv))
@@ -594,6 +598,29 @@ mod tests {
     fn refuses_a_command_this_omarchy_does_not_have() {
         // A rule allows `dock position`, but the fixture catalog has no dock command.
         let err = build_one(&cmd("dock position left"), &FakeSystem::default()).unwrap_err();
+        assert!(err.contains("this Omarchy version has no"), "{err}");
+    }
+
+    #[test]
+    fn a_notification_command_the_shell_lacks_is_refused_by_name() {
+        let sys = FakeSystem::default();
+        let paths = temp_paths();
+        let plugin = paths.shells[0].join("plugins/notifications");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("Service.qml"), "function dismissAll(): string {}").unwrap();
+        let clear = build_on(OMARCHY_4_5, &[cmd("shell notifications dismissAll")], &sys, &paths);
+        assert!(matches!(clear, Ok(Outcome::Plan(_))), "{clear:?}");
+        let err = build_on(OMARCHY_4_5, &[cmd("shell notifications showHistory")], &sys, &paths).unwrap_err();
+        assert_eq!(err, "this Omarchy version has no `omarchy shell notifications showHistory`");
+        // A key for it would do nothing either.
+        let bind = Action::Bind {
+            keys: "super + n".into(),
+            label: "History".into(),
+            target: BindTarget::Run(words(&["shell", "notifications", "showHistory"])),
+        };
+        assert!(build_on(OMARCHY_4_5, &[bind], &sys, &paths).is_err());
+        // An Omarchy from before `omarchy shell`.
+        let err = build_one(&cmd("shell notifications dismissAll"), &sys).unwrap_err();
         assert!(err.contains("this Omarchy version has no"), "{err}");
     }
 

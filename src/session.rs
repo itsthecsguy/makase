@@ -789,10 +789,11 @@ mod tests {
             assert!(!needs(text, Some("louder")), "{text}");
             assert!(needs(text, None) && needs(text, Some("gone")), "nothing to go on from: {text}");
         }
-        for text in ["tokyo night", "/theme tokyo", "/settings"] {
+        for text in ["tokyo night", "/theme tokyo", "/settings", "clear all notifications", "dismiss this"] {
             assert!(!needs(text, None), "{text}");
         }
         assert!(needs("move the bar", Some("louder")));
+        assert!(needs("clear notifications and turn on do not disturb", None));
     }
 
     #[test]

@@ -317,6 +317,8 @@ pub struct Paths {
     pub menus: Vec<PathBuf>,
     /// The menu entries the user added.
     pub user_menu: PathBuf,
+    /// Where the code of Omarchy's shell may be.
+    pub shells: Vec<PathBuf>,
 }
 
 impl Paths {
@@ -332,10 +334,12 @@ impl Paths {
         app_dirs.extend(shared.split(':').filter(|dir| !dir.is_empty()).map(|dir| PathBuf::from(dir).join("applications")));
         app_dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
         let omarchy = env("OMARCHY_PATH").map(PathBuf::from).unwrap_or_else(|| "/usr/share/omarchy".into());
-        let menus = [omarchy, home.join(".local/share/omarchy")].map(|root| root.join("default/omarchy/omarchy-menu.jsonc"));
+        let roots = [omarchy, home.join(".local/share/omarchy")];
+        let menus = roots.each_ref().map(|root| root.join("default/omarchy/omarchy-menu.jsonc"));
         Ok(Paths {
             app_dirs,
             menus: menus.to_vec(),
+            shells: roots.map(|root| root.join("shell")).to_vec(),
             // Omarchy looks for this one in `~/.config`, whatever XDG says.
             user_menu: home.join(".config/omarchy/extensions/omarchy-menu.jsonc"),
             state_dir: state.join("makase"),
@@ -525,6 +529,7 @@ pub mod fake {
             omarchy_state: root.join("omarchy-state"),
             app_dirs: vec![root.join("applications")],
             menus: vec![root.join("omarchy-menu.jsonc")],
+            shells: vec![root.join("shell")],
             user_menu: root.join("user-menu.jsonc"),
         };
         for dir in [&paths.home, &paths.state_dir, &paths.hypr_dir, &paths.omarchy_dir, &paths.omarchy_state] {
