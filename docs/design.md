@@ -243,7 +243,7 @@ Omarchy's shell has had `dismissAll`, `dismissOne` and `showHistory` since 4.0.6
 - "Show notifications" can be read both ways. With do not disturb on it turns that off, as 0.6.0 did. With it off it shows the last ones.
 - In a list, the parts about notifications are taken out and the model reads the rest. If it cannot do the rest, the box names that part and takes a second Enter. A bare "notifications" takes the verb right before it, so "hide the bar and notifications" is not about clearing them. "Clear and mute notifications" does both.
 - What is listed behind a key to bind or the text of a reminder belongs to it and is left alone. When a list starts with a time or an event, as in "at login start Firefox and clear notifications", the part about notifications would have to wait too. Makase cannot do that, so it names that part as left out.
-- Clearing takes one Enter and has no undo. Omarchy keeps what was dismissed and `showHistory` brings back the last six. By its source they come back without the buttons of their sender, and a notification with the `transient` hint is not kept at all. Nothing deletes the history, and a request for that is refused.
+- Clearing takes one Enter and has no undo. Omarchy keeps what was dismissed and `showHistory` brings back the last six. By its source they come back without the buttons of their sender. A notification with the `transient` hint is not kept at all. Nothing deletes the history, and a request for that is refused.
 - The command list of Omarchy does not say what its shell can do. So Makase looks for the function in the shell's own code and refuses the command by name when it is not there. When the code cannot be read, it runs the command and the shell answers. 4.0.6, 4.5.0, 4.6.0, 4.6.2 and 4.6.3 have all three.
 
 `MAKASE_FAST=off` turns this off too.
@@ -975,6 +975,14 @@ On the Xeon, with three notifications from `notify-send` on screen each time. Th
 - "Clear notifications and turn on do not disturb" did both. Undo turned do not disturb off again.
 - "Pin this window on top", "float this window", "make this window full screen", "go to the next workspace" and "open my last screenshot" came with the line that says Makase is not sure. One Enter on the first changed nothing.
 - "Screenshot and copy to clipboard" showed a plan for one screenshot. It was not applied there.
+
+The wordings were corrected after two reviews. The same requests ran again after that with the same result, on an EPYC, and these ran on another Xeon.
+
+- "Turn push notifications off" turned do not disturb on and left all three on screen.
+- "Show notifications" turned do not disturb off when it was on. When it was off, six came back.
+- "Mute and clear notifications" turned do not disturb on and took the count from 3 to 0.
+- A card sent with `notify-send --transient` and an ordinary one were cleared together. Only the ordinary one was in Omarchy's history file afterwards.
+- "Dismiss the slack notification" was refused and changed nothing.
 
 ## The sealed test
 
