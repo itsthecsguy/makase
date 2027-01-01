@@ -3,8 +3,8 @@
 //! The model writes the nearest thing it knows. `about` asks whether that is
 //! about the right thing at all. Here every thing the request names, every way
 //! it points and every number in it has to be somewhere in the plan. What is
-//! left over makes the plan a guess. Words that are not known here prove
-//! nothing and are passed over.
+//! left over makes the plan a guess. Then `asked` looks at the words that are
+//! not known here. Each has to be for the plan or for the sentence around it.
 
 use crate::action::{Action, BindTarget};
 use crate::cards::{self, Card, How, Way};
@@ -882,6 +882,8 @@ fn way_of(word: &str) -> &'static str {
         "next" => "next",
         "trigger.capture.screenrecord" => "open",
         "trigger.capture.screenrecord.stop" => "close",
+        "appearance.top-bar.indicators.battery-percentage-on" => "on",
+        "appearance.top-bar.indicators.battery-percentage-off" => "off",
         _ => "",
     }
 }

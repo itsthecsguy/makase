@@ -62,6 +62,8 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("bar reset", "", "default original built builtin restore reset"),
     ("toggle bar", "", "top hidden visible see away space toggle"),
     ("dock", "", "stick place move up side edge app icon launcher screen along hand"),
+    ("dock pin", "", "favorite favourite pinned pin add have"),
+    ("dock unpin", "", "pin unpin favorite favourite pinned out off remove take drop anymore longer"),
     (
         "dock autohide",
         "",
@@ -132,19 +134,21 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "powerprofiles",
         "power battery energy performance saver balanced",
-        "profile saving save max maximum full game longer last low plugged charger charging cable when fast speed",
+        "profile saving save max maximum full game longer last low plugged plug unplug unplugged charger charging cable wall outlet when fast speed",
     ),
     (
         "capture screenshot",
         "screenshot shot shoot snapshot picture image capture snap snip grab photo screengrab screencap",
         "region area part piece section rectangle full select selection clipboard copy save file disk only",
     ),
+    ("capture screenshot windows", "", "active current focused one single"),
     (
         "toggle idle",
         "caffeine caffeinate awake asleep sleep sleeping idle blank blanking dim dimming lock locking timeout screensaver on off",
-        "auto stay stays active automatically watch watching movie film video when",
+        "auto stay stays active automatically watch watching movie film video when tonight today",
     ),
     ("toggle notification silencing", "", "silent muted popup bother interrupt interruption meeting presenting"),
+    ("toggle notification silencing off", "", "show showing see hear through resume unblock allow"),
     ("shell notifications", "", "clear dismiss clean rid history last past old recent missed see"),
     ("toggle screensaver", "screensaver saver", ""),
     ("launch screensaver", "screensaver saver", ""),
@@ -166,7 +170,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "menu summon update",
         "update upgrade updated latest newest",
-        "new newest version system everything check package software download",
+        "new newest version system everything check install package software download",
     ),
     ("menu summon update.config", "", "update reset default restore"),
     ("menu summon update.time", "time timezone zone clock", "sync correct wrong"),
@@ -178,7 +182,11 @@ const SAYS: &[(&str, &str, &str)] = &[
         "list cheat sheet cheatsheet",
     ),
     ("menu summon appearance", "", "pick picker choose select"),
-    ("menu summon appearance.top-bar.indicators.battery", "battery percentage percent", "left show hide"),
+    (
+        "menu summon appearance.top-bar.indicators.battery",
+        "battery percentage percent",
+        "left show hide number level",
+    ),
     ("menu summon trigger.share", "share send", "phone network someone"),
     ("menu summon trigger.tests", "test speedtest", "speed fast internet network disk measure check"),
     ("menu summon trigger.capture.text", "ocr extract copy text word", "off read screen picture image grab"),
@@ -204,7 +212,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("input.touchpad.tap_to_click", "tap tapping", "click clicking"),
     ("input.touchpad.tap_and_drag", "drag dragging", "tap"),
     ("input.touchpad.drag", "drag dragging", "lock three finger"),
-    ("input.touchpad.disable_while_typing", "typing type palm", "disable ignore while when writing"),
+    ("input.touchpad.disable_while_typing", "typing type palm writing write", "disable ignore while when"),
     ("input.touchpad.clickfinger", "click", "two finger right"),
     ("input.touchpad.middle", "both emulation emulate together", "middle click button"),
     ("gesture.workspace_swipe", "swipe swiping gesture", "finger three four between"),
@@ -264,13 +272,13 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "idle.",
         "",
-        "after second sec minute min hour automatically auto inactive inactivity nothing wait timeout when away",
+        "after second sec minute min hour half quarter automatically auto inactive inactivity nothing wait timeout when away",
     ),
     ("idle.lock", "lock locking", "computer"),
     ("idle.screensaver", "screensaver saver", ""),
     ("clock.", "clock time", "format"),
     ("clock.hours", "hour 24 12 am pm military american 24hour 12hour 24h 12h", "format"),
-    ("clock.seconds", "second", ""),
+    ("clock.seconds", "second", "add"),
     ("clock.style", "date day weekday iso week", "time next"),
 ];
 
@@ -281,7 +289,11 @@ const TELLS: &[(&str, &str)] = &[
     ("audio input mute", "mute muted unmute silence silent off on stop shut kill toggle hear hears"),
     (
         "toggle notification silencing",
-        "disturb dnd silence silent quiet mute muted unmute off on no stop block hide pause disable enable dont never resume toggle popup",
+        "disturb dnd silence silent quiet mute muted unmute off on no stop block hide pause disable enable dont never resume toggle popup fewer less",
+    ),
+    (
+        "toggle notification silencing off",
+        "disturb dnd silence silent quiet mute muted unmute off stop disable enable on never resume back again allow show showing see hear let through unblock",
     ),
     (
         "capture screenshot fullscreen",
@@ -342,13 +354,14 @@ const ALSO: &[(&str, &str)] = &[
 /// What the keyboard layouts are called.
 const LANGUAGES: &[(&str, &str)] = &[
     ("us", "us american english usa"),
+    ("us-intl", "us international intl"),
     ("gb", "uk gb british english"),
     ("ie", "irish"),
     ("ca", "canadian"),
     ("au", "australian"),
     ("de", "german germany deutsch qwertz"),
     ("at", "austrian"),
-    ("ch", "swiss"),
+    ("ch", "swiss german french"),
     ("fr", "french france azerty"),
     ("be", "belgian"),
     ("nl", "dutch"),
@@ -387,16 +400,26 @@ const LANGUAGES: &[(&str, &str)] = &[
 /// A value under the name people have for it.
 const VALUES: &[(&str, &str)] = &[
     ("default editor nvim", "neovim"),
+    ("dock pin code", "vscode vs visual studio"),
+    ("dock unpin code", "vscode vs visual studio"),
     ("default editor code", "vscode vs visual studio"),
     ("default editor sublime_text", "sublime"),
     ("theme set Matte Black", "mat matt"),
     ("font set Caskaydia", "cascadia"),
     ("font set JetBrains", "jetbrains mono"),
+    ("dns Cloudflare", "1.1.1.1"),
+    ("dns Google", "8.8.8.8"),
     ("dns DHCP", "default normal router automatic provider reset back own usual"),
 ];
 
 /// Plans with a name in them that the request has to have as well.
 const NAMED: &[&str] = &["theme set", "font set", "default ", "dns ", "input.kb_layout", "general.col.", "dock pin", "dock unpin"];
+
+/// Who says one of these wants another one or other settings. That is no wish
+/// to turn the thing off: "change the screensaver".
+const CHANGES: &str = "change changed changing set setting switch switching pick choose select adjust tweak configure edit swap replace use using new another different other";
+
+const TWICE: &str = "double twice";
 
 /// Words for an amount where the request has no digit.
 const COUNTS: &str =
@@ -408,7 +431,9 @@ fn one_of(word: &str, list: &str) -> bool {
 }
 
 fn known(word: &str) -> bool {
-    [SMALL, AMOUNT, AILS].iter().any(|list| one_of(word, list)) || STATES.contains(&word)
+    // A picture such as a note says nothing.
+    let is_word = word.chars().any(char::is_alphanumeric);
+    !is_word || [SMALL, AMOUNT, AILS].iter().any(|list| one_of(word, list)) || STATES.contains(&word)
 }
 
 /// Whether the model has met the word. A build without it has no plans to check.
@@ -480,10 +505,26 @@ impl Does {
             || in_label()
     }
 
+    /// The words that ask for it where its command says no way.
+    fn tells(&self) -> Option<&'static (&'static str, &'static str)> {
+        TELLS.iter().filter(|(start, _)| self.line.starts_with(start)).max_by_key(|(start, _)| start.len())
+    }
+
+    fn doubles(&self) -> bool {
+        self.line.ends_with("up 100%")
+    }
+
+    /// Whether it turns something the other way, whichever that is.
+    fn flips(&self) -> bool {
+        let is_alone = self.line.starts_with("toggle ") && self.words.len() <= self.route;
+        let is_told = self.line.ends_with("toggle") && ["audio ", "hyprland window "].iter().any(|start| self.line.starts_with(start));
+        self.ways.is_empty() && (is_alone || is_told || self.line == "audio input mute")
+    }
+
     /// Whether a word that points some way is heard by this. What sets a number
     /// is right for "turn it up to 50".
     fn goes(&self, word: &str) -> bool {
-        let flips = self.ways.is_empty() && (self.line.contains("toggle") || self.line == "audio input mute");
+        let flips = self.ways.is_empty() && self.line.contains("toggle") || self.flips();
         let heard = |way: &str| match way {
             _ if self.ways.contains(&way) => true,
             "off" | "close" => self.less || self.ends || self.no_way || flips,
@@ -551,16 +592,25 @@ impl Said {
         // "Off" and "10" are values as well, and name nothing.
         let is_a_name = |word: &str| ways_of(word).next().is_none() && !word.starts_with(|c: char| c.is_ascii_digit());
         does.iter().any(|does| {
-            let tells = TELLS.iter().filter(|(start, _)| does.line.starts_with(start)).all(|(_, words)| says(words));
+            let tells = does.tells().is_none_or(|(_, words)| says(words));
             if does.binds {
+                // "System monitor" is an app, and its second word is no screen.
+                let is_other = |named: &&Named| named.words.contains(' ') && !named.things.iter().any(|thing| does.things.contains(thing));
+                let others: Vec<&str> = named.iter().filter(is_other).flat_map(|named| named.words.split(' ')).collect();
                 // An address is a word of its own in the request.
-                let mut pieces = self.words.iter().flat_map(|word| word.split(|c: char| !c.is_alphanumeric()));
+                let mut pieces = self
+                    .words
+                    .iter()
+                    .filter(|word| !others.contains(&word.as_str()))
+                    .flat_map(|word| word.split(|c: char| !c.is_alphanumeric()));
                 return !does.words.is_empty() && !pieces.any(|word| does.is_named_by(word) || does.has_value(word));
             }
             if does.anything {
                 // No folder and no shadow can be pinned.
                 let no_app = does.line.starts_with("dock pin") && ["folder", "file", "trash", "shadow"].iter().any(|name| does.line.ends_with(name));
-                let named = !does.line.starts_with("dock") || self.words.iter().any(|word| does.has_value(word));
+                // "Remove the bloat" says nothing of a dock.
+                let named = !does.line.starts_with("dock")
+                    || says("dock pin unpin pinned launcher favorite favourite") && self.words.iter().any(|word| does.has_value(word)) && !self.is_no_app(does);
                 return !tells || no_app || !named;
             }
             let touches = |named: &Named| named.things.iter().any(|thing| does.things.contains(thing));
@@ -575,16 +625,32 @@ impl Said {
             let counted = !counts || none || says(COUNTS) || self.words.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
             let way = match does.ways[..] {
                 // The name of a switch alone asks for it: "tap to click".
+                [] if does.flips() => !asked.is_empty() || !forbidden.is_empty() || !says(CHANGES),
                 [] | ["on" | "open"] => true,
-                [way] => asked.contains(&way) || !forbidden.is_empty() || also(way),
+                [way] => asked.contains(&way) || !forbidden.is_empty() || also(way) || does.doubles() && says(TWICE),
                 _ => true,
             };
             !thing || !way || !tells || !named_right || !counted
         })
     }
 
+    /// Whether the name of an app in the dock is a word for something else. "A
+    /// clock" is no app, and "the noise" is none that anybody knows.
+    fn is_no_app(&self, does: &Does) -> bool {
+        let at = self.words.iter().position(|word| does.has_value(word));
+        let before = at.and_then(|at| at.checked_sub(1)).map_or("", |at| self.words[at].as_str());
+        let word = at.map_or("", |at| self.words[at].as_str());
+        let is_an_app = || crate::apps::is_known(word) || crate::apps::is_plain(word) || is_in_a_name_of("app", word);
+        match before {
+            "a" | "an" | "some" => !is_in_a_name_of("app", word),
+            "the" | "this" | "that" | "these" | "those" => !is_an_app(),
+            _ => false,
+        }
+    }
+
     /// The parts that only tell why: "turn off the laptop screen, I use the big
     /// one". One with a wish in it is no remark, and neither is the only part.
+    /// "I mean the phone" and "it's the top one" tell which one is meant.
     fn remarks(&self) -> Vec<usize> {
         const TELLS_WHY: &[&str] = &[
             "i", "im", "ive", "because", "since", "so", "its", "theres", "we", "people", "nobody", "somebody", "someone", "everyone", "he", "she", "they",
@@ -593,13 +659,25 @@ impl Said {
         let mut all = self.part.clone();
         all.dedup();
         let of = |part: usize| self.words.iter().zip(&self.part).filter(move |(_, at)| **at == part).map(|(word, _)| word.as_str());
-        let tells = |part: &usize| of(*part).next().is_some_and(|word| TELLS_WHY.contains(&word)) && !of(*part).any(|word| one_of(word, WISHES));
+        let says_which = |part: usize| {
+            let start: Vec<&str> = of(part).take(2).collect();
+            of(part).any(|word| ["mean", "meant"].contains(&word)) || matches!(start[..], ["its", "the" | "my" | "that" | "only"])
+        };
+        let tells = |part: &usize| of(*part).next().is_some_and(|word| TELLS_WHY.contains(&word)) && !of(*part).any(|word| one_of(word, WISHES)) && !says_which(*part);
         let told: Vec<usize> = all.iter().copied().filter(tells).collect();
         if told.len() < all.len() {
             told
         } else {
             Vec::new()
         }
+    }
+
+    /// Whether the word there is the hour at which something should get more or less.
+    fn is_an_hour(&self, at: usize) -> bool {
+        let word = |at: usize| self.words.get(at).map_or("", String::as_str);
+        let hour = word(at).trim_end_matches(['a', 'p', 'm']).parse::<u8>().is_ok_and(|hour| (1..=12).contains(&hour));
+        let moves = || self.ways().0.iter().any(|way| ["up", "down"].contains(way));
+        hour && at > 0 && word(at - 1) == "at" && !["percent", "pixel", "pixels", "px"].contains(&word(at + 1)) && moves()
     }
 
     /// The words that are neither for these actions nor for the sentence.
@@ -631,9 +709,17 @@ impl Said {
             if one_of(word, OCCASION) && self.words[..*at].iter().rev().take(3).any(|word| word == "for") {
                 return true;
             }
+            // "Brighter at 6" has an hour in it, and "brightness at 40" has none.
+            if self.is_an_hour(*at) && does.iter().any(|does| !does.timed && !does.numbers.is_empty()) {
+                return false;
+            }
             let number = word.starts_with(|c: char| c.is_ascii_digit());
-            let also = |does: &Does| ALSO.iter().any(|(way, words)| (does.ways.contains(way) || does.no_way) && one_of(word, words));
-            *word == "*" || number || known(word) || does.iter().any(|does| does.has_use_for(word) || does.goes(word) || also(does))
+            let also = |does: &Does| {
+                let goes = |way: &&str| does.ways.contains(way) || does.no_way || *way == "off" && does.line.ends_with(" 0");
+                ALSO.iter().any(|(way, words)| goes(way) && one_of(word, words))
+            };
+            let twice = |does: &Does| does.doubles() && one_of(word, TWICE);
+            *word == "*" || number || known(word) || does.iter().any(twice) || does.iter().any(|does| does.has_use_for(word) || does.goes(word) || also(does))
         };
         self.words.iter().enumerate().filter(|word| !used(word)).map(|(_, word)| word.clone()).collect()
     }
@@ -652,46 +738,115 @@ pub(super) fn words_of(label: &str, target: &BindTarget) -> Vec<String> {
     words.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(String::from).collect()
 }
 
-/// The part of a request that is an order to this desktop and ended up in the
-/// text of a reminder: "remind me in 30 minutes to move the car and mute the
-/// sound". People have windows, lights and doors of their own, so only things
-/// that are nowhere else but on a desktop count.
+/// Words at the start of an order, with the things on a desktop it can be for.
+/// People have windows, lights and a bar of their own, so "close the bar" and
+/// "turn off the lights" are not here.
+const ORDERS: &[(&str, &str)] = &[
+    (
+        "turn switch disable enable activate deactivate toggle stop start",
+        "sound output music microphone wifi bluetooth vpn notification quiet brightness nightlight keylight screen monitor theme touchpad touchscreen animation screensaver \
+         recording gaps workspace saver",
+    ),
+    (
+        "set change make put use lower raise increase decrease reduce dim brighten",
+        "sound output music microphone brightness nightlight keylight screen theme wallpaper font gaps animation notification quiet saver",
+    ),
+    ("mute unmute silence pause resume play skip", "sound music microphone notification"),
+    ("hide show", "bar dock notification clipboard calendar emoji"),
+    ("open clear", "clipboard calendar emoji notification"),
+    ("take grab", "screenshot"),
+    ("record", "screen"),
+    ("keep", "screen sleep"),
+    ("lock", "screen computer"),
+    ("go", "workspace"),
+];
+
+/// Names of these things that are for something at home as well.
+const AT_HOME: &str = "light desktop movie video album podcast playlist headphone headset earbud airpod toast banner alert backdrop zoom check";
+
+/// When something is meant to happen, and what people add at the end.
+const ASIDE: &str =
+    "second minute min hour day week today tonight tomorrow morning noon afternoon evening night am pm a.m p.m oclock later soon asap sharp cheers mate remind reminder";
+
+/// Where one sentence or one part of a list ends and the next one starts.
+fn parts_of(request: &str) -> Vec<String> {
+    let words: Vec<String> = request
+        .split_whitespace()
+        .map(|word| word.strip_suffix(['.', '!', '?']).map_or(word.to_string(), |word| format!("{word},")))
+        .collect();
+    request::parts(&words.join(" "))
+}
+
+/// Whether this part of a request is an order to the desktop: "volume to 40".
+fn is_order(part: &Said, does: &[Does]) -> bool {
+    const POLITE: &[&str] = &["please", "can", "could", "you", "just", "also", "the", "my"];
+    let words: Vec<&str> = part.words.iter().map(String::as_str).skip_while(|word| POLITE.contains(word)).collect();
+    let [first, rest @ ..] = &words[..] else { return false };
+    let named = part.things();
+    let is_used = |word: &str| known(word) || one_of(word, PLACE) || is_listed(word) || ways_of(word).next().is_some() || word.starts_with(|c: char| c.is_ascii_digit());
+    let is_named = |word: &str| named.iter().any(|named| named.words.split(' ').any(|part| part == word));
+    let ordered = ORDERS.iter().any(|(verbs, _)| one_of(first, verbs));
+    if words.iter().any(|word| one_of(word, AT_HOME)) && !part.has("night light") || ["put up", "show up"].iter().any(|start| part.has(start)) {
+        return false;
+    }
+    // The model has the name of an app in a list of its own.
+    let opens = ["open", "launch", "start", "run", "close", "quit"].contains(first);
+    let app: Vec<&&str> = rest.iter().filter(|word| !known(word)).collect();
+    if opens && matches!(app[..], [app] if crate::apps::is_known(app)) {
+        return true;
+    }
+    if !words
+        .iter()
+        .all(|word| is_used(word) || is_named(word) || one_of(word, "saver saving") || ordered && word == first)
+    {
+        return false;
+    }
+    let (asked, forbidden) = part.ways();
+    let points = !asked.is_empty() || !forbidden.is_empty() || words.iter().any(|word| word.starts_with(|c: char| c.is_ascii_digit()));
+    // "Remind me in an hour to stretch and dim the screen" may have an action for it.
+    let is_done = |named: &Named| named.things.iter().any(|thing| does.iter().any(|does| !does.reminds && does.things.contains(thing)));
+    if named.iter().any(is_done) {
+        return false;
+    }
+    let saves = words.iter().any(|word| one_of(word, "saver saving"));
+    let is_for = |things: &str| saves && one_of("saver", things) || named.iter().flat_map(|named| &named.things).any(|thing| things.split(' ').any(|one| one == *thing));
+    // "Change the screen" is what somebody does with a screwdriver.
+    let needs_a_way = ["turn", "make", "put"].contains(first) || named.iter().all(|named| named.things.contains(&"screen") || named.things.contains(&"sleep"));
+    let has_a_way = points || ["lock", "record"].contains(first) || *first == "keep" && part.has("awake");
+    if ordered {
+        return ORDERS.iter().any(|(verbs, things)| one_of(first, verbs) && is_for(things)) && (has_a_way || !needs_a_way);
+    }
+    // "Brightness 20", "next wallpaper" and "dark mode on".
+    let leads = is_named(first) || ways_of(first).next().is_some();
+    leads && points && is_for(ORDERS[0].1) || leads && points && is_for(ORDERS[1].1)
+}
+
+/// The part of a request that the plan for a reminder leaves out or has in its
+/// text although it is an order: "remind me in 30 minutes to move the car and
+/// mute the sound".
 pub(super) fn order_in_a_text(request: &str, does: &[Does]) -> Option<String> {
-    const HERE: &[&str] = &[
-        "sound",
-        "microphone",
-        "wifi",
-        "bluetooth",
-        "vpn",
-        "notification",
-        "brightness",
-        "nightlight",
-        "bar",
-        "dock",
-        "theme",
-        "wallpaper",
-        "workspace",
-        "touchpad",
-        "animation",
-        "font",
-    ];
-    if !does.iter().any(|does| does.reminds) {
+    const REMINDS: &[&str] = &["ping", "nudge", "tell", "wake", "know"];
+    let text: Vec<&String> = does.iter().filter(|does| does.reminds).flat_map(|does| &does.words).collect();
+    if text.is_empty() {
         return None;
     }
-    let parts = request::parts(request);
-    let reminds = parts
-        .iter()
-        .position(|part| Said::new(part).things().iter().any(|named| named.things.contains(&"reminder")))?;
-    let is_order = |part: &&String| {
-        let said = Said::new(part);
-        let named = said.things();
-        let here = |named: &Named| named.things.iter().all(|thing| HERE.contains(thing) || *thing == "output");
-        // "Remind me in an hour to stretch and dim the screen" may have an action for it.
-        let is_done = |named: &Named| named.things.iter().any(|thing| does.iter().any(|does| !does.reminds && does.things.contains(thing)));
-        let goes = !said.ways().0.is_empty() || part.starts_with("set ") && part.ends_with(|c: char| c.is_ascii_digit() || c == '%');
-        goes && !named.is_empty() && named.iter().all(here) && !named.iter().all(is_done)
+    let parts = parts_of(request);
+    let said: Vec<Said> = parts.iter().map(|part| Said::new(part)).collect();
+    let asks = |said: &Said| said.things().iter().any(|named| named.things.contains(&"reminder")) || said.words.iter().any(|word| REMINDS.contains(&word.as_str()));
+    let reminds = said.iter().position(asks)?;
+    // "Remind me to pack in an hour. Bring the charger."
+    let is_lost = |part: &Said| {
+        const WHY: &[&str] = &["i", "im", "ive", "its", "it", "because", "so", "since", "we", "he", "she", "they"];
+        let told = part.words.first().is_some_and(|word| WHY.contains(&word.as_str()));
+        let mut own = part
+            .words
+            .iter()
+            .filter(|word| *word != "*" && !known(word) && !one_of(word, ASIDE) && !word.starts_with(|c: char| c.is_ascii_digit()))
+            .peekable();
+        !told && does.len() == 1 && own.peek().is_some() && !own.any(|word| text.iter().any(|one| *one == word || request::is_near(word, one)))
     };
-    parts[reminds + 1..].iter().find(is_order).cloned()
+    let at = (0..parts.len()).find(|at| *at != reminds && (is_order(&said[*at], does) || *at > reminds && is_lost(&said[*at])))?;
+    Some(parts[at].clone())
 }
 
 /// The words of the request that no action is for. The first word of it if no
@@ -701,8 +856,9 @@ pub(super) fn unasked(said: &Said, does: &[Does]) -> Vec<String> {
     if said.is_bare(does) {
         return said.words.iter().take(1).cloned().collect();
     }
-    // The name or the text of these may hold any word.
-    if does.iter().any(|does| does.anything) {
+    // The name or the text of these may hold any word. The name of an app in
+    // the dock is one or two, so the others count.
+    if does.iter().any(|does| does.anything && !does.line.starts_with("dock ")) {
         return Vec::new();
     }
     said.unused(does)
@@ -730,12 +886,21 @@ mod tests {
         }
     }
 
+    fn panel(name: &str) -> Action {
+        Action::Bind {
+            keys: "SUPER + D".into(),
+            label: "Monitor".into(),
+            target: BindTarget::Panel(name.into()),
+        }
+    }
+
     /// The words of the request nothing is for, or its first one if nothing asks for the plan.
     fn unused(request: &str, action: Action) -> Vec<String> {
         unasked(&Said::new(request), &[Does::of(&action).unwrap()])
     }
 
-    /// The plans the model of 0.7.0 was sure of, whatever the request said.
+    /// The plans the model of 0.7.0 was sure of, whatever the request said. They
+    /// are from half b of the everyday requests, which was unread before.
     #[test]
     fn the_wrong_plans_of_the_everyday_requests_are_guesses() {
         let away = || {
@@ -761,6 +926,10 @@ mod tests {
             ("make this window round", cmd("hyprland window gaps toggle")),
             ("turn it off", cmd("toggle nightlight off")),
             ("put the folder in the dock", cmd("dock pin folder")),
+            ("add a separator to the dock", cmd("dock pin separator")),
+            ("put the kettle in the dock", cmd("dock pin kettle")),
+            ("remove the bloat", cmd("dock unpin bloat")),
+            ("ctrl+alt+delete for the system monitor", panel("omarchy.monitor")),
             ("super+k opens the calendar", lock_with("SUPER + K")),
         ] {
             assert_eq!(unused(request, action).len(), 1, "{request}");
@@ -770,6 +939,9 @@ mod tests {
             ("no gaps between my windows", cmd("hyprland window gaps toggle")),
             ("turn the night light off", cmd("toggle nightlight off")),
             ("put spotify in the dock", cmd("dock pin spotify")),
+            ("put the calculator in the dock", cmd("dock pin calculator")),
+            ("take krita off the dock", cmd("dock unpin krita")),
+            ("super+d opens the display panel", panel("omarchy.monitor")),
             ("super+k locks the computer", lock_with("SUPER + K")),
         ] {
             assert_eq!(unused(request, action), [""; 0], "{request}");
@@ -786,6 +958,11 @@ mod tests {
             ("use another keyboard layout", set("input.kb_layout", "it")),
             ("save a screenshot", cmd("capture screenshot fullscreen")),
             ("change my default terminal", cmd("default terminal kitty")),
+            // A switch that is only flipped is no answer to a wish for other settings.
+            ("change the screensaver", cmd("toggle screensaver")),
+            ("set the animations", cmd("toggle animations")),
+            ("change my mic", cmd("audio input mute")),
+            ("turn on the battery percentage", cmd("menu summon appearance.top-bar.indicators.battery-percentage-off")),
         ] {
             assert_eq!(unused(request, action).len(), 1, "{request}");
         }
@@ -798,6 +975,10 @@ mod tests {
             ("save a screenshot of the whole screen", cmd("capture screenshot fullscreen")),
             ("make the screen a little brighter", cmd("brightness display +10%")),
             ("show am and pm on the clock", set("clock.hours", "12")),
+            ("toggle the animations", cmd("toggle animations")),
+            ("turn off the battery percentage", cmd("menu summon appearance.top-bar.indicators.battery-percentage-off")),
+            ("set the keyboard to us international", set("input.kb_layout", "us-intl")),
+            ("double the gaps", set("general.gaps_in", "up 100%")),
         ] {
             assert_eq!(unused(request, action), [""; 0], "{request}");
         }
@@ -811,9 +992,15 @@ mod tests {
             ("turn the keyboard light to the max", cmd("brightness keyboard up"), "max"),
             ("screenshot of the whole window", cmd("capture screenshot fullscreen"), "window"),
             ("mute the sound of the washing machine", cmd("audio output muted on"), "washing"),
+            ("put firefox first in the dock", cmd("dock pin firefox"), "first"),
+            // The hour went into the plan.
+            ("screen brighter at 6", cmd("brightness display 6%"), "6"),
+            ("volume up at 7", set("audio.volume", "up 7%"), "7"),
         ] {
             assert_eq!(unused(request, action), [word], "{request}");
         }
+        assert_eq!(unused("mute the sound, I mean the phone", cmd("audio output muted on")), ["mean", "phone"]);
+        assert_eq!(unused("bigger gaps, it's the top ones", set("general.gaps_in", "up")), ["top", "ones"]);
         for (request, action) in [
             ("could you please mute the sound on my laptop, thanks", cmd("audio output muted on")),
             ("mute my mic for the call", cmd("audio input muted on")),
@@ -821,6 +1008,13 @@ mod tests {
             // A slip is read the way the model reads it, and "last" is none.
             ("mute the souund on my latpop", cmd("audio output muted on")),
             ("turn of the nightlight", cmd("toggle nightlight off")),
+            ("brightness at 6", cmd("brightness display 6%")),
+            ("volume down at 30 percent", set("audio.volume", "30%")),
+            ("add seconds to the clock", set("clock.seconds", "on")),
+            ("lock the computer after half an hour", set("idle.lock", "30m")),
+            ("screenshot the active window", cmd("capture screenshot windows")),
+            ("install updates", cmd("menu summon update.omarchy")),
+            ("save battery when unplugged", cmd("powerprofiles set battery power-saver")),
         ] {
             assert_eq!(unused(request, action), [""; 0], "{request}");
         }
@@ -829,26 +1023,69 @@ mod tests {
     #[test]
     fn an_order_in_the_text_of_a_reminder_is_found() {
         let order = |request: &str, actions: &[Action]| order_in_a_text(request, &actions.iter().filter_map(Does::of).collect::<Vec<_>>());
+        // The model puts the whole rest into the text.
+        let in_text = |rest: &str| order(&format!("remind me in an hour to {rest}"), &[cmd(&format!("reminder 60 {rest}"))]);
+        for part in [
+            "mute the sound",
+            "set brightness to 40",
+            "volume to 40",
+            "put the volume at 40",
+            "stop the music",
+            "play music",
+            "turn on do not disturb",
+            "turn the wifi off",
+            "turn off the screen",
+            "dim the screen",
+            "lock the screen",
+            "keep the screen awake",
+            "take a screenshot",
+            "turn on battery saver",
+            "open spotify",
+            "use dark mode",
+            "next wallpaper",
+            "change the wallpaper",
+            "turn on the night light",
+            "hide the dock",
+            "make the font bigger",
+        ] {
+            assert_eq!(in_text(&format!("stretch and {part}")).as_deref(), Some(part));
+        }
+        for rest in [
+            "stretch and turn off the oven",
+            "check the wifi and the dock",
+            "eat and turn off the lights",
+            "close the windows and lock the door",
+            "book a table at the bar and go up to the dock",
+            "close the bar and open the dock",
+            "call the theme park and start the sound check",
+            "buy soap and put up the wallpaper",
+            "have a coffee and start writing",
+            "fix the wifi and turn on the router",
+            "change the battery and the screen",
+            "make toast and put the headphones on",
+            "call dad and change the bed sheets",
+            "call dr. smith and bring the papers.",
+        ] {
+            assert_eq!(in_text(rest), None, "{rest}");
+        }
+        // What the plan leaves out is not even in the text.
         let away = cmd("reminder 60 stretch");
         for (request, part) in [
-            ("remind me in an hour to stretch and mute the sound", "mute the sound"),
-            ("remind me in an hour to stretch and set brightness to 40", "set brightness to 40"),
+            ("Remind me in an hour to stretch. Mute the sound.", Some("Mute the sound")),
+            ("remind me in an hour to stretch. Bring the mat.", Some("Bring the mat")),
+            ("mute the sound and remind me in an hour to stretch", Some("mute the sound")),
+            ("remind me to stretch, at 5 p.m. please. Thanks!", None),
+            ("remind me in an hour to stretch, my back hurts", Some("my back hurts")),
+            ("remind me in an hour to stretch, I forget it all the time", None),
+            ("stretch and mute the sound", None),
         ] {
-            assert_eq!(order(request, std::slice::from_ref(&away)).as_deref(), Some(part), "{request}");
-        }
-        for request in [
-            "remind me in an hour to stretch and turn off the oven",
-            "remind me in an hour to check the wifi and the dock",
-            "mute the sound and remind me in an hour to stretch",
-            "stretch and mute the sound",
-        ] {
-            assert_eq!(order(request, std::slice::from_ref(&away)), None, "{request}");
+            assert_eq!(order(request, std::slice::from_ref(&away)).as_deref(), part, "{request}");
         }
         assert_eq!(order("remind me in an hour to stretch and mute the sound", &[away, cmd("audio output muted on")]), None);
     }
 
-    /// Hundreds of plans the model made, each read by a person. The model is not here,
-    /// so a plan that 0.7.0 already called a guess counts for nothing.
+    /// Plans the model of 0.7.0 was sure of. The lists were tuned on them, so this
+    /// shows that nothing got worse and not how good the rule is.
     #[test]
     fn wrong_plans_are_guesses_and_right_ones_stay_sure() {
         let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/everyday/tuning.tsv")).unwrap();
@@ -873,5 +1110,17 @@ mod tests {
         assert!(right > 150 && warned.len() * 20 <= right, "{warned:#?}");
         // The plan opens the menu of packages, which does no harm.
         assert!(wrong > 30 && passed.iter().all(|request| *request == "install the washing machine"), "{passed:#?}");
+    }
+
+    // OFFLINE
+    #[test]
+    #[ignore]
+    fn offline() {
+        for line in std::fs::read_to_string(std::env::var("ROWS").unwrap()).unwrap().lines() {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            let actions: Vec<Action> = serde_json::from_value(row["actions"].clone()).unwrap();
+            let request = row["q"].as_str().unwrap();
+            println!("\nROW\t{}\t{}\t{:?}", row["id"], request, left_over(request, &actions));
+        }
     }
 }
