@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Default)]
 pub struct Output {
@@ -56,6 +56,20 @@ pub trait System {
     /// Whether an app that `launch` opened is still there.
     fn is_open(&self, _app: &App) -> bool {
         false
+    }
+
+    /// One request on Hyprland's socket, and what it says. The request starts
+    /// with `j/`, `getprop `, `dispatch ` or `setcursor `, and nothing else is
+    /// sent. It is given up after 2 s. See `hypr`, which reads the answers.
+    fn hypr(&self, _request: &str) -> io::Result<String> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    /// Starts a program with its own session and no pipes, and does not wait
+    /// for it. It goes on when this process ends.
+    #[allow(dead_code)]
+    fn detach(&self, _program: &str, _args: &[String]) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 }
 
@@ -149,6 +163,43 @@ fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
     is_whole(&said).then_some(said)
 }
 
+/// The requests `System::hypr` passes on. The others can change the config or
+/// end the desktop.
+fn is_for_hyprland(request: &str) -> bool {
+    ["j/", "getprop ", "dispatch ", "setcursor "].iter().any(|start| request.starts_with(start))
+}
+
+/// Sends `request` to the socket and reads the answer to its end.
+fn say_to_hyprland(socket: &Path, request: &str, limit: Duration) -> io::Result<String> {
+    if !is_for_hyprland(request) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let end = Instant::now() + limit;
+    let mut hyprland = UnixStream::connect(socket)?;
+    hyprland.set_write_timeout(Some(limit))?;
+    hyprland.set_read_timeout(Some(limit))?;
+    hyprland.write_all(request.as_bytes())?;
+    let (mut said, mut part) = (Vec::new(), [0; 4096]);
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        // A Mac refuses this once the other end has closed. Nothing is left to
+        // wait for then.
+        let _ = hyprland.set_read_timeout(Some(left));
+        match hyprland.read(&mut part) {
+            // The title of a window can hold anything.
+            Ok(0) => return Ok(String::from_utf8_lossy(&said).into_owned()),
+            Ok(n) => said.extend_from_slice(&part[..n]),
+            Err(why) if why.kind() == io::ErrorKind::Interrupted => {}
+            // What a time that is up reads as.
+            Err(why) if why.kind() == io::ErrorKind::WouldBlock => return Err(io::ErrorKind::TimedOut.into()),
+            Err(why) => return Err(why),
+        }
+    }
+}
+
 impl System for RealSystem {
     fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
         self.start(program, args, None, false)
@@ -168,6 +219,27 @@ impl System for RealSystem {
 
     fn has_bluetooth(&self) -> bool {
         bluetooth_in(Path::new("/sys/class"))
+    }
+
+    fn hypr(&self, request: &str) -> io::Result<String> {
+        let socket = hyprland_socket().ok_or(io::ErrorKind::NotFound)?;
+        say_to_hyprland(&socket, request, Duration::from_secs(2))
+    }
+
+    fn detach(&self, program: &str, args: &[String]) -> io::Result<()> {
+        extern "C" {
+            fn setsid() -> i32;
+        }
+        let mut command = Command::new(program);
+        command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        // SAFETY: setsid is async-signal-safe and takes no arguments.
+        unsafe {
+            command.pre_exec(|| {
+                setsid();
+                Ok(())
+            });
+        }
+        command.spawn().map(|_| ())
     }
 }
 
@@ -472,6 +544,10 @@ pub mod fake {
         pub fn ran(&self, line: &str) -> bool {
             self.calls.borrow().iter().any(|c| c == line)
         }
+
+        fn has_answer(&self, line: &str) -> bool {
+            [&self.once, &self.replies].iter().any(|list| list.borrow().iter().any(|(l, _)| l == line))
+        }
     }
 
     impl System for FakeSystem {
@@ -511,6 +587,28 @@ pub mod fake {
 
         fn is_open(&self, app: &App) -> bool {
             self.open.borrow().contains(app)
+        }
+
+        /// From the same table, under `hypr <request>`. A change that no test
+        /// has an answer for is `ok`, as most are.
+        fn hypr(&self, request: &str) -> io::Result<String> {
+            assert!(is_for_hyprland(request), "Hyprland is never sent `{request}`");
+            let is_set = self.has_answer(&format!("hypr {request}"));
+            let out = self.run("hypr", &words(&[request]))?;
+            match out.ok {
+                true if !is_set && request.starts_with("dispatch ") => Ok("ok".into()),
+                true => Ok(out.stdout),
+                false => Err(io::Error::other(out.stderr)),
+            }
+        }
+
+        fn detach(&self, program: &str, args: &[String]) -> io::Result<()> {
+            if self.missing.borrow().iter().any(|name| name == program) {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+            let line = [&words(&["detached", program]), args].concat().join(" ");
+            self.calls.borrow_mut().push(line);
+            Ok(())
         }
     }
 
@@ -606,6 +704,10 @@ mod tests {
     /// Asks a Hyprland that does `answer` with each question it gets. Returns
     /// what it was asked, and what came of it.
     fn asked(args: &[&str], answer: fn(UnixStream)) -> (String, Option<String>) {
+        with_hyprland(answer, |socket| ask_hyprland(socket, &words(args)))
+    }
+
+    fn with_hyprland<T>(answer: fn(UnixStream), ask: impl FnOnce(&Path) -> T) -> (String, T) {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let socket = std::env::temp_dir().join(format!("makase-{}-{}.sock", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         let _ = std::fs::remove_file(&socket);
@@ -617,9 +719,65 @@ mod tests {
             answer(from);
             String::from_utf8_lossy(&question[..n]).into_owned()
         });
-        let said = ask_hyprland(&socket, &words(args));
+        let said = ask(&socket);
         let _ = std::fs::remove_file(&socket);
         (hyprland.join().unwrap(), said)
+    }
+
+    #[test]
+    fn a_request_to_hyprland_gets_the_whole_answer() {
+        let say = |request: &'static str, answer, ms| with_hyprland(answer, move |socket| say_to_hyprland(socket, request, Duration::from_millis(ms)));
+        let in_two = |mut to: UnixStream| {
+            to.write_all(b"{\"title\": \"\xff").unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            to.write_all(b"\"}").unwrap();
+        };
+        let (question, said) = say("j/activewindow", in_two, 20_000);
+        assert_eq!((question.as_str(), said.unwrap().as_str()), ("j/activewindow", "{\"title\": \"\u{fffd}\"}"));
+        // One that never answers, and one that never stops.
+        let silent = |_open: UnixStream| std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(say("dispatch x", silent, 100).1.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        let chatty = |mut to: UnixStream| while to.write_all(b"more").is_ok() {};
+        assert_eq!(say("dispatch x", chatty, 100).1.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        for never in ["/reload", "[[BATCH]]dispatch x", "eval x", "keyword a b", ""] {
+            let nowhere = Path::new("/nowhere/.socket.sock");
+            assert_eq!(say_to_hyprland(nowhere, never, Duration::from_secs(1)).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        }
+    }
+
+    #[test]
+    fn a_program_is_started_and_left_alone() {
+        let started = std::time::Instant::now();
+        let mark = std::env::temp_dir().join(format!("makase-detached-{}", std::process::id()));
+        let _ = std::fs::remove_file(&mark);
+        let script = format!("sleep 1; echo \"$1\" > '{}'", mark.display());
+        RealSystem.detach("sh", &words(&["-c", &script, "sh", "two words"])).unwrap();
+        assert!(started.elapsed().as_millis() < 900, "{:?}", started.elapsed());
+        let wrote = || std::fs::read_to_string(&mark).is_ok_and(|text| text == "two words\n");
+        while !wrote() && started.elapsed().as_secs() < 20 {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(wrote());
+        let _ = std::fs::remove_file(&mark);
+        assert_eq!(RealSystem.detach("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn the_fake_answers_for_hyprland_from_its_table() {
+        let sys = fake::FakeSystem::default();
+        sys.reply("hypr j/activewindow", "{}")
+            .reply("hypr dispatch a", "no such window")
+            .reply("hypr dispatch b", "");
+        sys.fail("hypr j/monitors", "gone");
+        let say = |request: &str| sys.hypr(request).map_err(|why| why.to_string());
+        assert_eq!(say("j/activewindow"), Ok("{}".into()));
+        assert_eq!(
+            (say("dispatch a"), say("dispatch b"), say("dispatch c")),
+            (Ok("no such window".into()), Ok("".into()), Ok("ok".into()))
+        );
+        assert_eq!(say("j/monitors"), Err("gone".into()));
+        sys.detach("makase", &words(&["focus-new", "firefox"])).unwrap();
+        assert!(sys.ran("hypr dispatch c") && sys.ran("detached makase focus-new firefox"));
     }
 
     #[test]

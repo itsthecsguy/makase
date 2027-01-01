@@ -46,6 +46,15 @@ jobs:
           for file in train/testset*.jsonl train/names-*.jsonl train/reminders.jsonl train/typos.jsonl; do
             ./target/debug/makase check "$file"
           done
+      - name: The words of the cards
+        id: words
+        run: |
+          ./target/debug/makase cards > /dev/null
+          # place: reader
+      - name: The data of the cards
+        id: data
+        run: |
+          # place: matches
       - name: Python and Rust agree on the prompt, the hints and the wire format
         run: |
           python3 train/prompt.py

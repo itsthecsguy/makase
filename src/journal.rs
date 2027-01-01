@@ -3,6 +3,7 @@
 //! It holds what was changed, never what the user typed, and only the user
 //! can read it.
 
+use crate::hypr::WindowId;
 use crate::settings::LineEdit;
 use crate::system::{open_private, private_dir, App, Paths};
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,32 @@ pub enum Undo {
     },
 }
 
+/// The way back from a deed. `Undo` holds `None` at the same place, so that an
+/// older Makase says it has no undo for the change, and leaves it alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Back {
+    /// The entry of `undo` at the same place holds it.
+    Same,
+    None,
+    /// There is nothing to take back, and this says so.
+    Nothing {
+        says: String,
+    },
+    /// `what` and `was` belong to the owner, see `deed::back`.
+    Deed {
+        /// `Owner::name`.
+        owner: String,
+        what: String,
+        #[serde(default)]
+        on: Option<WindowId>,
+        was: serde_json::Value,
+    },
+    /// From a newer Makase. It counts as no way back.
+    #[serde(other)]
+    Unknown,
+}
+
 /// A command that opened a window, and the app it became.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Window {
@@ -46,6 +73,9 @@ pub struct Entry {
     /// One per thing changed, in the order the changes were made. Undoing
     /// walks it backwards.
     pub undo: Vec<Undo>,
+    /// Empty, or as long as `undo`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub back: Vec<Back>,
     /// Setup bound the key that opens the box. The user did not ask for this
     /// in the box, and undoing it would lock them out, so undo steps over it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -141,6 +171,7 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
                     let times = failed.entry(id.clone()).or_default();
                     *times = if left < entry.undo.len() { 1 } else { *times + 1 };
                     entry.undo.truncate(left);
+                    entry.back.truncate(left);
                 }
             }
             Err(_) => {}
@@ -242,6 +273,7 @@ mod tests {
             undo: vec![Undo::Run {
                 argv: vec!["toggle".into(), "nightlight".into()],
             }],
+            back: Vec::new(),
             setup: false,
             window: None,
             failed: 0,
@@ -262,6 +294,19 @@ mod tests {
         assert_eq!(last_change(&paths).unwrap().id, "b");
         record_undone(&paths, "b").unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");
+    }
+
+    #[test]
+    fn the_way_back_from_a_deed_keeps_its_form() {
+        let line = r#"{"record":"applied","id":"9f2c","at":1767200000,"summary":"Make this window full screen","undo":[{"kind":"none"}],"back":[{"kind":"deed","owner":"window","what":"was","on":{"address":"0x55d0","pid":4120,"class":"firefox"},"was":{"floating":false,"full":0}}]}"#;
+        let record: Record = serde_json::from_str(line).unwrap();
+        assert_eq!(serde_json::to_string(&record).unwrap(), line);
+        assert!(matches!(record, Record::Applied(Entry { back, .. }) if matches!(&back[..], [Back::Deed { owner, .. }] if owner == "window")));
+        let back = |json: &str| serde_json::from_str::<Back>(json).unwrap();
+        assert_eq!(back(r#"{"kind":"same"}"#), Back::Same);
+        assert_eq!(back(r#"{"kind":"from_0_9","more":[1]}"#), Back::Unknown);
+        // A change without a deed is written as before.
+        assert!(!serde_json::to_string(&entry("a")).unwrap().contains("back"));
     }
 
     #[test]

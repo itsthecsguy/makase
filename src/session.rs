@@ -12,6 +12,8 @@
 //! {"op":"ask","seq":1,"text":"move the bar to the bottom"}
 //! {"op":"drop"}
 //! {"op":"go"}
+//! {"op":"pick","seq":2,"of":1,"row":0}
+//! {"op":"missed","text":"make it cozy","why":"not_taken","near":[]}
 //! {"op":"quit"}
 //! ```
 //!
@@ -29,10 +31,16 @@
 //! to ask about instead. That stops the request too. Neither `drop` nor `go`
 //! gets an event of its own.
 //!
+//! `pick` takes a row by its place among the rows of the request `of`, and is
+//! answered as an `ask` is. Rows that are gone give `skipped`. `missed` says
+//! that the user gave up on a request, and gets no event.
+//!
 //! A session only plans. `makase apply` and `makase undo` stay processes of
 //! their own, because they must outlive the box.
 
 use crate::action::Action;
+use crate::apps::Shelf;
+use crate::cards::{Basis, Here};
 use crate::catalog::Catalog;
 use crate::follow::{self, Follow};
 use crate::grammar::{Lists, StaticGrammar};
@@ -346,7 +354,10 @@ fn respond(line: &str, key: impl FnOnce(&str) -> Key, answer: &mut Answer, look:
                 Err(message) => error(seq, &message),
             })
         }
-        _ => Some(error(seq, "a line needs `op` to be `ask`, `drop`, `go` or `quit`")),
+        // No rows are kept yet, so the one that is meant is gone.
+        Some("pick") if seq.is_none() => Some(error(None, "a request needs a number in `seq`")),
+        Some("pick") => Some(skipped(seq)),
+        _ => Some(error(seq, "a line needs `op` to be `ask`, `drop`, `go`, `pick`, `missed` or `quit`")),
     }
 }
 
@@ -359,8 +370,9 @@ pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, answer:
         let event = match lines.next(idle) {
             Line::Idle | Line::End => return,
             Line::TooLong => error(None, "that request is too long"),
-            // There is no request that these are about.
-            Line::Text(line) if line.trim().is_empty() || [Some("drop"), Some("go")].iter().any(|op| says(line.as_bytes(), *op)) => continue,
+            // There is no request that these are about, and `missed` has no
+            // list to go in yet.
+            Line::Text(line) if line.trim().is_empty() || [Some("drop"), Some("go"), Some("missed")].iter().any(|op| says(line.as_bytes(), *op)) => continue,
             // Typing goes on while a request is worked out. On a slow machine
             // every version of the text would be answered in turn, and the
             // one on screen last.
@@ -413,6 +425,7 @@ struct Desk<'a> {
     mark: Option<String>,
     catalog: Catalog,
     lists: Lists,
+    apps: Shelf,
     grammar: StaticGrammar,
     model: Model,
     near: crate::answer::Near,
@@ -440,6 +453,7 @@ impl<'a> Desk<'a> {
             grammar: StaticGrammar::of(model.wire_version(), &read.lists),
             catalog: read.catalog,
             lists: read.lists,
+            apps: Shelf::read(&paths),
             model,
             near: crate::answer::Near::soon(),
             planned: Vec::new(),
@@ -501,14 +515,24 @@ impl<'a> Desk<'a> {
             self.mark = mark_for(&read.lists, mark);
             self.lists = read.lists;
         }
+        if self.apps.is_old(&self.paths) {
+            self.apps = Shelf::read(&self.paths);
+        }
         let listed = Instant::now();
         let before = last.and_then(|last| applied(&mut self.planned, last));
         match before.and_then(|actions| follow::follow(request, actions)) {
-            Some(Follow::Actions(actions)) => return crate::outcome(&actions, &self.catalog, self.sys),
+            Some(Follow::Actions(actions)) => return crate::outcome(&actions, &Basis::WHOLE, &self.catalog, self.sys),
             Some(Follow::Say(text)) => return Ok(crate::answer::answer(text)),
             None => {}
         }
-        if let Some(event) = crate::shortcut(request, &self.lists, &self.catalog, self.sys)? {
+        let here = Here {
+            lists: &self.lists,
+            catalog: &self.catalog,
+            apps: &self.apps,
+            sys: self.sys,
+            paths: &self.paths,
+        };
+        if let Some(event) = crate::shortcut(request, &here)? {
             crate::report_timing(&crate::model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
             return Ok(event);
         }
@@ -860,6 +884,19 @@ mod tests {
         assert_eq!(seqs, [None, None, Some(3), Some(4), None, None, None, Some(7), Some(8), Some(9), Some(10)]);
         assert_eq!(events[9]["message"], "type what you want changed");
         assert_eq!(events[10]["event"], "question");
+    }
+
+    #[test]
+    fn a_pick_of_rows_that_are_gone_is_skipped_and_a_miss_gets_no_event() {
+        let (events, asked) = session(Script::of(&[
+            "{\"op\":\"pick\",\"seq\":2,\"of\":1,\"row\":0}\n",
+            "{\"op\":\"missed\",\"text\":\"make it cozy\",\"why\":\"not_taken\",\"near\":[]}\n",
+            "{\"op\":\"pick\",\"of\":1,\"row\":0}\n",
+            &ask(3, "still here"),
+        ]));
+        assert_eq!(asked, ["still here"]);
+        assert_eq!(events[0], json!({ "event": "skipped", "seq": 2 }));
+        assert_eq!((events.len(), events[1]["event"].as_str(), events[2]["seq"].as_u64()), (3, Some("error"), Some(3)));
     }
 
     #[test]

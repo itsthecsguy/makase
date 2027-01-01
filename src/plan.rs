@@ -3,7 +3,10 @@
 
 use crate::action::{Action, BindTarget};
 use crate::bind;
+use crate::cards::{self, Effect, Enter};
 use crate::catalog::Catalog;
+use crate::deed::{self, Deed, Planned};
+use crate::desk;
 use crate::menu;
 use crate::notices;
 use crate::policy::{self, Arg, Rule, Tier};
@@ -41,6 +44,10 @@ pub struct Step {
     /// The desktop is that way now, so there is nothing to run.
     #[serde(skip)]
     pub already: bool,
+    /// The window it is about, such as `Firefox: Inbox`. An app or a web page
+    /// wrote some of that, so it is shown and never read.
+    #[serde(default)]
+    pub about: Option<String>,
 }
 
 impl Step {
@@ -54,6 +61,7 @@ impl Step {
             renamed: None,
             runs: Vec::new(),
             already: false,
+            about: None,
         }
     }
 }
@@ -68,6 +76,12 @@ pub struct Plan {
     pub summary: String,
     pub detail: String,
     pub replaces: Option<String>,
+    /// Which Enter it takes.
+    #[serde(default)]
+    pub enter: Enter,
+    /// What the box says once it is done, for a plan of a card.
+    #[serde(default)]
+    pub done: Option<String>,
 }
 
 impl Plan {
@@ -76,7 +90,8 @@ impl Plan {
     }
 
     /// True when this plan would show the user what `other` showed them:
-    /// the same steps with the same wording, commands and warnings.
+    /// the same steps with the same wording, commands and warnings. The title
+    /// of a window can change at any moment, so `about` does not count.
     pub fn reads_like(&self, other: &Plan) -> bool {
         let shown = |plan: &Plan| -> Vec<_> { plan.steps.iter().map(|s| (s.tier, s.summary.clone(), s.detail.clone(), s.replaces.clone())).collect() };
         shown(self) == shown(other)
@@ -258,6 +273,24 @@ fn switch_step(action: &Action, switch: Switch, on: bool, catalog: &Catalog, sys
     })
 }
 
+/// A step that Makase carries out itself. `summary` is its sentence.
+fn own_step(planned: Planned, summary: String, effect: Effect, action: Action) -> Step {
+    let tier = if effect.is_risky() { Tier::Confirm } else { Tier::Apply };
+    let about = planned.about;
+    match planned.already {
+        Some(says) => Step {
+            already: true,
+            about,
+            // The full stop comes back where these are put together.
+            ..Step::new(Tier::Apply, says.trim_end_matches('.').into(), "nothing to run".into(), action)
+        },
+        None => Step {
+            about,
+            ..Step::new(tier, summary, planned.detail, action)
+        },
+    }
+}
+
 /// Settings that one word in a request sets together, such as "gaps 12".
 const PAIRS: &[[&str; 2]] = &[["general.gaps_in", "general.gaps_out"], ["decoration.active_opacity", "decoration.inactive_opacity"]];
 
@@ -364,6 +397,32 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             let detail = format!("o.launch_on_start({})", bind::lua_string(program));
             Ok(Step::new(Tier::Confirm, summary, detail, action.clone()))
         }
+        Action::Do { card, with, on } => {
+            let deed = Deed::of(card, with, on.as_ref())?;
+            let planned = deed::plan(&deed, sys, paths)?;
+            let values: Vec<cards::Value> = with
+                .iter()
+                .zip(&planned.says)
+                .map(|(id, says)| cards::Value {
+                    id: id.clone(),
+                    says: says.clone(),
+                })
+                .collect();
+            let summary = cards::fill(deed.card.title, deed.card, &values);
+            let effect = planned.effect.map_or(deed.card.effect, |here| deed.card.effect.worse(here));
+            let action = Action::Do {
+                card: card.clone(),
+                with: with.clone(),
+                on: planned.on.clone(),
+            };
+            Ok(own_step(planned, summary, effect, action))
+        }
+        Action::Own { place, id, hash } => {
+            let (planned, label) = desk::plan(*place, id, hash, sys, paths)?;
+            // Without a word on what it costs, it may cost anything.
+            let effect = planned.effect.unwrap_or(Effect::Loses);
+            Ok(own_step(planned, label, effect, action.clone()))
+        }
     }
 }
 
@@ -407,6 +466,8 @@ pub fn build(id: &str, actions: &[Action], catalog: &Catalog, sys: &dyn System, 
         summary: lines(|s| Some(&s.summary)),
         detail: lines(|s| Some(&s.detail)),
         replaces: (!replaces.is_empty()).then_some(replaces),
+        enter: Enter::default(),
+        done: None,
         steps,
     }))
 }
@@ -907,6 +968,56 @@ mod tests {
         assert!(set("storm").contains("no picture called"));
         std::os::unix::fs::symlink(downloads.join("lake.webp"), pictures.join("storm-2.png")).unwrap();
         assert_eq!(set("storm"), format!("omarchy theme bg set {}", pictures.join("storm-2.png").display()));
+    }
+
+    fn deed(card: &str) -> Action {
+        Action::Do {
+            card: card.into(),
+            with: Vec::new(),
+            on: None,
+        }
+    }
+
+    #[test]
+    fn a_deed_is_planned_from_its_card() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("test state", "flat");
+        sys.reply("hypr j/activewindow", r#"{"address":"0x55d0","class":"foot","title":"~","pid":77}"#);
+        let p = plan_of(&[deed("test.flip")], &sys, &paths);
+        assert_eq!((p.summary.as_str(), p.detail.as_str(), p.tier), ("Flip the test switch", "test flip", Tier::Apply));
+        assert_eq!(p.steps[0].about.as_deref(), Some("foot: ~"));
+        // The window is in the plan from now on.
+        assert!(matches!(&p.steps[0].action, Action::Do { on: Some(window), .. } if window.pid == 77));
+        assert_eq!(plan_of(&[deed("test.lose")], &sys, &paths).tier, Tier::Confirm);
+        assert!(!sys.ran("test flip"), "a plan changes nothing");
+
+        // Another title is the same plan.
+        sys.reply("hypr j/activewindow", r#"{"address":"0x55d0","class":"foot","title":"vim","pid":77}"#);
+        assert!(plan_of(&p.actions(), &sys, &paths).reads_like(&p));
+
+        sys.reply("test state", "flipped");
+        let Ok(Outcome::Question(said)) = build_on(OMARCHY_4_5, &[deed("test.flip")], &sys, &paths) else {
+            panic!("there is nothing to do");
+        };
+        assert_eq!(said, "The test switch is flipped already.");
+        let p = plan_of(&[deed("test.flip"), deed("test.lose")], &sys, &paths);
+        assert_eq!((p.detail.as_str(), p.steps[0].already), ("nothing to run\ntest lose", true));
+
+        assert!(build_on(OMARCHY_4_5, &[deed("test.nothing")], &sys, &paths).is_err());
+        assert!(build_on(OMARCHY_4_5, &[deed("sound.mute")], &sys, &paths).is_err());
+        let own = Action::Own {
+            place: crate::action::OwnPlace::Key,
+            id: "SUPER + K".into(),
+            hash: "00".into(),
+        };
+        assert_eq!(build_on(OMARCHY_4_5, &[own], &sys, &paths).unwrap_err(), "not built yet");
+    }
+
+    #[test]
+    fn a_plan_of_an_older_makase_is_read() {
+        let old = r#"{"id":"ab12","steps":[{"action":{"type":"cmd","argv":["toggle","nightlight"]},"tier":"apply","summary":"s","detail":"d","replaces":null}],"tier":"apply","summary":"s","detail":"d","replaces":null}"#;
+        let plan: Plan = serde_json::from_str(old).unwrap();
+        assert_eq!((plan.enter, plan.done, &plan.steps[0].about), (Enter::Twice, None, &None));
     }
 
     #[test]

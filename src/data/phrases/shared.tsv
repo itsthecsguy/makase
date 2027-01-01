@@ -1,0 +1,14 @@
+# Lists of words for the phrases of every table. Three columns with tabs: name, list, words.
+# A phrase uses one as <name>. src/phrase.rs says how to write them.
+# This window, and no other one.
+window	list	[this|the|my|that] (current|active) [window|app|program]
+make	list	[make|set|put]
+on	list	[turn on|switch on|enable]
+off	list	[turn off|switch off|disable]
+open	list	[open|open up|launch|start|run]
+show	list	[show|show me|see|view]
+bit	list	[a bit|a little|slightly]
+screen	list	[screen|display|monitor]
+computer	list	[computer|laptop|pc|machine]
+# May be left out.
+my	list	(the|my|this)

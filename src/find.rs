@@ -9,6 +9,8 @@
 //! manual. An entry that does something as soon as it is chosen is shown in
 //! the menu around it, so opening a row never changes anything.
 
+use crate::action::Action;
+use crate::cards::Reading;
 use crate::menu::{self, Entry};
 use crate::system::Paths;
 use serde::Serialize;
@@ -122,6 +124,8 @@ pub enum Place {
     Menu,
     Key,
     Manual,
+    /// Something Makase does itself.
+    Do,
 }
 
 /// One row for the box.
@@ -136,6 +140,38 @@ pub struct Row {
     /// What `makase open` takes. A key has nothing to open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open: Option<String>,
+    /// The id of the card, for a row that is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
+    /// "your key" or "your menu" for an entry Makase does not know.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whose: Option<&'static str>,
+    /// What picking it does. The session keeps this.
+    #[serde(skip)]
+    pub actions: Vec<Action>,
+}
+
+impl Row {
+    fn new(place: Place, title: String) -> Row {
+        Row {
+            place,
+            title,
+            keys: None,
+            open: None,
+            card: None,
+            whose: None,
+            actions: Vec::new(),
+        }
+    }
+
+    /// A row that is a card, or a list of them.
+    pub fn of(reading: &Reading) -> Row {
+        Row {
+            card: reading.card.map(|card| card.id.into()),
+            actions: reading.actions.clone(),
+            ..Row::new(Place::Do, reading.title.clone())
+        }
+    }
 }
 
 struct Doc {
@@ -237,10 +273,8 @@ impl Index {
             let (last, above) = path.split_last().map_or(("", String::new()), |(last, above)| (last.as_str(), above.join(" ")));
             docs.push(Doc::new(
                 Row {
-                    place: Place::Menu,
-                    title,
-                    keys: None,
                     open: Some(format!("menu:{opens}")),
+                    ..Row::new(Place::Menu, title)
                 },
                 last,
                 &above,
@@ -251,10 +285,8 @@ impl Index {
         for (chord, does) in keys.map(key_lines).into_iter().flatten() {
             docs.push(Doc::new(
                 Row {
-                    place: Place::Key,
-                    title: does.to_string(),
                     keys: Some(chord.to_string()),
-                    open: None,
+                    ..Row::new(Place::Key, does.to_string())
                 },
                 does,
                 "",
@@ -265,10 +297,8 @@ impl Index {
         for (page, chapter, heading, words) in manual() {
             docs.push(Doc::new(
                 Row {
-                    place: Place::Manual,
-                    title: if heading.is_empty() { chapter.to_string() } else { format!("{chapter} > {heading}") },
-                    keys: None,
                     open: Some(format!("manual:{page}")),
+                    ..Row::new(Place::Manual, if heading.is_empty() { chapter.to_string() } else { format!("{chapter} > {heading}") })
                 },
                 if heading.is_empty() { chapter } else { heading },
                 if heading.is_empty() { "" } else { chapter },

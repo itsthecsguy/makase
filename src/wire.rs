@@ -135,6 +135,8 @@ fn render_one(action: &Action) -> String {
         Action::Unbind { keys } => format!("{{\"unbind\":{}}}", json!(keys)),
         Action::Set { key, to } => format!("{{\"set\":{},\"to\":{}}}", json!(key), json!(to)),
         Action::Start { program } => format!("{{\"start\":{}}}", json!(program)),
+        // No reply has these, and `parse` reads neither.
+        Action::Do { .. } | Action::Own { .. } => json!(action).to_string(),
         Action::Bind { keys, label, target } => {
             let (kind, value) = match target {
                 BindTarget::Key(chord) => return format!("{{\"bind\":{},\"key\":{}}}", json!(keys), json!(chord)),
@@ -318,6 +320,7 @@ fn parse_command_v2(text: &str) -> Option<Vec<String>> {
 fn render_one_v2(action: &Action) -> Result<String, String> {
     let listed = |list: &[&str], text: &str, what: &str| list.iter().position(|item| *item == text).ok_or(format!("not {what} Makase knows"));
     Ok(match action {
+        Action::Do { .. } | Action::Own { .. } => return Err("not something the model may say".into()),
         Action::Cmd { argv } => command_v2(argv)?,
         Action::Ask { question } => format!("Q{}", listed(QUESTIONS, question, "a question")?),
         Action::Handoff { reason } => format!("H{}", listed(REASONS, reason, "a reason")?),

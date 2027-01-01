@@ -2,6 +2,7 @@
 //! to a question, or where to find what Makase does not do.
 
 use crate::action::Action;
+use crate::cards::Basis;
 use crate::catalog::Catalog;
 use crate::find::{Index, Row};
 use crate::fit;
@@ -725,7 +726,8 @@ impl Desk<'_> {
         // "That font is not installed" is no answer to a request about
         // something else.
         let unsure = doubt == Some(Doubt::Guess) || is_unsure(&timing);
-        let mut event = match crate::outcome(&actions, self.catalog, self.sys) {
+        let basis = if doubt.is_some() { Basis::GUESS } else { Basis::LIKELY };
+        let mut event = match crate::outcome(&actions, &basis, self.catalog, self.sys) {
             Err(_) if unsure => json!({ "event": "handoff", "reason": NO_IDEA }),
             Err(why) if is_gone(&why) => gone(&why),
             other => other?,

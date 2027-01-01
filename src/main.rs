@@ -5,15 +5,30 @@
 
 mod about;
 mod action;
+// Each `dead_code` line below goes once its module has all its callers.
+#[allow(dead_code)]
+mod alike;
 mod answer;
 mod apply;
+#[allow(dead_code)]
+mod apps;
 mod bind;
 mod cache;
+#[allow(dead_code)]
+mod cards;
 mod catalog;
 mod clock;
+#[allow(dead_code)]
+mod cover;
+#[allow(dead_code)]
+mod deed;
+#[allow(dead_code)]
+mod desk;
 // Only the model is given guesses.
 #[cfg(any(feature = "llama", test))]
 mod draft;
+#[allow(dead_code)]
+mod enter;
 mod fast;
 mod files;
 mod find;
@@ -22,22 +37,38 @@ mod follow;
 mod grammar;
 mod guard;
 mod hints;
+#[allow(dead_code)]
+mod hypr;
 mod journal;
 mod lists;
+#[allow(dead_code)]
+mod look;
 mod lua;
+#[allow(dead_code)]
+mod media;
 mod menu;
+#[allow(dead_code)]
+mod misses;
 mod model;
 mod notices;
+#[allow(dead_code)]
+mod outside;
+#[allow(dead_code)]
+mod phrase;
 mod plan;
 mod policy;
 mod prompt;
+mod reader;
 mod renames;
 mod request;
 mod routes;
+#[allow(dead_code)]
+mod rows;
 mod session;
 mod settings;
 mod setup;
 mod slash;
+mod slot;
 mod state;
 mod switch;
 mod system;
@@ -46,16 +77,20 @@ mod talk;
 mod threads;
 mod turn;
 mod typing;
+#[allow(dead_code)]
+mod window;
 mod wire;
 
 use action::Action;
 use answer::{understand, Failed};
+use cards::{Basis, Enter, Here, How, Leaves, Read};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
 use hints::Hints;
 use lists::Sources;
 use model::Model;
 use plan::Outcome;
+use policy::Tier;
 use serde_json::json;
 use setup::ModelState;
 use state::{Asked, Desktop};
@@ -95,7 +130,9 @@ fn main() {
         Some(_) if undoing => undo(&sys),
         Some("ask") if asked.is_some() => ask(&asked.unwrap_or_default(), &sys),
         Some("propose") if args.len() > 1 => propose_json(&args[1], &sys),
-        Some("apply") if args.len() == 2 => apply_plan(&args[1], &sys),
+        Some("apply") if args.len() == 2 => apply_plan(&args[1], false, &sys),
+        // What the box sends when Enter came before the plan did.
+        Some("apply") if args.len() == 3 && args[2] == "--unread" => apply_plan(&args[1], true, &sys),
         Some("setup") => setup::run(&args[1..], &sys, || {
             let _ = prime(&sys);
         }),
@@ -117,6 +154,14 @@ fn main() {
         }
         Some("check") if args.len() == 2 => check(&args[1]),
         Some("accepts") if args.len() == 2 => accepts(&args[1]),
+        Some("words") if args.len() == 2 => reader::words(&args[1], &sys),
+        Some("cards") if args.len() == 1 => {
+            cards::list();
+            return;
+        }
+        // What a change that opens something leaves running for a moment.
+        Some("focus-new") => apps::focus_new(&args[1..], &sys),
+        Some("misses") => Paths::from_env().and_then(|paths| misses::run(&args[1..], &paths)).map(|said| println!("{said}")),
         Some("--version" | "-V") => {
             println!("makase {}", env!("CARGO_PKG_VERSION"));
             return;
@@ -137,19 +182,21 @@ fn main() {
     }
 }
 
+// place: session
+
 /// The event for a request that needs no model, or `None` when the model
-/// should read it. See `slash` and `fast`. A plan is built and saved as for
-/// any other request.
-fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -> Result<Option<serde_json::Value>, String> {
+/// should read it. See `slash`, `fast` and `reader`. A plan is built and saved
+/// as for any other request.
+fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, String> {
+    let &Here { lists, catalog, sys, paths, .. } = here;
     if slash::is(request) {
-        let paths = Paths::from_env()?;
         let current = || std::fs::read_to_string(paths.omarchy_state.join("current/theme.name")).ok();
-        let summary = || settings::theme_color_summary(&paths);
+        let summary = || settings::theme_color_summary(paths);
         let colors: Option<&dyn Fn() -> String> = if catalog.sets_theme_colors() { Some(&summary) } else { None };
         return match slash::reply(request, lists, &current, colors) {
             // A listing goes to the box the way a question does: words to read, and nothing to apply.
             Some(slash::Reply::Text(text)) => Ok(Some(json!({ "event": "question", "text": text }))),
-            Some(slash::Reply::Actions(actions)) => outcome(&actions, catalog, sys).map(Some),
+            Some(slash::Reply::Actions(actions)) => outcome(&actions, &Basis::WHOLE, catalog, sys).map(Some),
             None => Ok(None),
         };
     }
@@ -157,17 +204,40 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
     // one. The model was never taught them, so they are read here.
     if catalog.sets_theme_colors() {
         if let Some((key, to)) = settings::parse_theme_color_request(request, &lists.themes) {
-            return outcome(&[Action::Set { key: key.into(), to }], catalog, sys).map(Some);
+            return outcome(&[Action::Set { key: key.into(), to }], &Basis::WHOLE, catalog, sys).map(Some);
         }
     }
     if let Some(actions) = notices::whole(request) {
         let actions = notices::settled(request, actions, sys);
-        return planned(&actions, catalog, sys).map(Some);
+        return planned(&actions, &Basis::WHOLE, catalog, sys).map(Some);
     }
-    match fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {
-        Some(actions) => outcome(&actions, catalog, sys).map(Some),
-        None => Ok(None),
+    if let Some(actions) = fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {
+        return outcome(&actions, &Basis::WHOLE, catalog, sys).map(Some);
     }
+    if !fast::enabled() {
+        return Ok(None);
+    }
+    by_card(reader::read(request, here), here)
+}
+
+/// The event for what the cards made of a request.
+fn by_card(read: Read, here: &Here) -> Result<Option<serde_json::Value>, String> {
+    Ok(Some(match read {
+        Read::No => return Ok(None),
+        Read::One(reading) => match reading.card {
+            Some(card) if matches!(card.how, How::Tell(_)) => {
+                let with: Vec<String> = reading.values.iter().map(|value| value.id.clone()).collect();
+                let told = deed::tell(&deed::Deed { card, with: &with, on: None }, here.sys, here.paths)?;
+                answer::answer(&told.text)
+            }
+            _ => planned(&reading.actions, &reading.basis(), here.catalog, here.sys)?,
+        },
+        Read::Which(readings) => {
+            let rows: Vec<find::Row> = readings.iter().map(find::Row::of).collect();
+            json!({ "event": "question", "text": "Which one?", "rows": rows })
+        }
+        Read::Out(range) => answer::answer(&range),
+    }))
 }
 
 /// True for a request that `shortcut` answers. A slash command that is not
@@ -187,7 +257,14 @@ fn without_model(request: &str, sys: &dyn System, paths: &Paths, sources: &Sourc
     let Ok(lists::Read { catalog, lists, .. }) = lists::read(sys, paths, sources) else {
         return Ok(None);
     };
-    Ok(shortcut(request, &lists, &catalog, sys)?.or_else(|| told_by_desktop(request, &lists, sys, paths)))
+    let here = Here {
+        lists: &lists,
+        catalog: &catalog,
+        apps: &apps::Shelf::read(paths),
+        sys,
+        paths,
+    };
+    Ok(shortcut(request, &here)?.or_else(|| told_by_desktop(request, &lists, sys, paths)))
 }
 
 /// The answer to a question that only the desktop is needed for, in the words
@@ -292,7 +369,14 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     // A slash command needs no model, so it answers before one is asked for.
     if slash::is(request) {
         let lists::Read { catalog, lists, .. } = lists::read(sys, &paths, &Sources::from_env(&paths))?;
-        if let Some(event) = shortcut(request, &lists, &catalog, sys)? {
+        let here = Here {
+            lists: &lists,
+            catalog: &catalog,
+            apps: &apps::Shelf::empty(),
+            sys,
+            paths: &paths,
+        };
+        if let Some(event) = shortcut(request, &here)? {
             println!("{event}");
             return Ok(());
         }
@@ -319,7 +403,14 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     // Kept from an earlier request unless something on disk has changed.
     let lists::Read { catalog, lists, kept } = lists::read(sys, &paths, &Sources::from_env(&paths))?;
     let listed = Instant::now();
-    if let Some(event) = shortcut(request, &lists, &catalog, sys)? {
+    let here = Here {
+        lists: &lists,
+        catalog: &catalog,
+        apps: &apps::Shelf::read(&paths),
+        sys,
+        paths: &paths,
+    };
+    if let Some(event) = shortcut(request, &here)? {
         // The model file is never opened for this one.
         println!("{event}");
         report_timing(&model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
@@ -388,7 +479,11 @@ fn propose_json(action_json: &str, sys: &dyn System) -> Result<(), String> {
         Ok(list) => list,
         Err(_) => vec![serde_json::from_str(action_json).map_err(|e| format!("that is not a valid action: {e}"))?],
     };
-    println!("{}", outcome(&actions, &Catalog::load(sys)?, sys)?);
+    // Only Makase makes these, from a card or from a key of this desktop.
+    if actions.iter().any(Action::is_own) {
+        return Err("that is not a valid action".into());
+    }
+    println!("{}", outcome(&actions, &Basis::LIKELY, &Catalog::load(sys)?, sys)?);
     Ok(())
 }
 
@@ -463,6 +558,7 @@ fn check(file: &str) -> Result<(), String> {
                     settings::check(setting, to)?;
                 }
                 Action::Start { program } => bind::check_program(program)?,
+                Action::Do { .. } | Action::Own { .. } => return Err("not something the model may say".into()),
             }
         }
         Ok(())
@@ -596,27 +692,46 @@ fn eval(file: &str) -> Result<(), String> {
     Ok(())
 }
 
+// place: one-enter
+
+/// What the box does around a plan.
+fn leaves(plan: &plan::Plan, basis: &Basis) -> Leaves {
+    let steps = plan.steps.iter().map(|step| enter::leaves(&step.action));
+    let all: Vec<Leaves> = steps.chain(basis.card.map(|card| card.leaves)).collect();
+    [Leaves::First, Leaves::Goes].into_iter().find(|one| all.contains(one)).unwrap_or(Leaves::Stays)
+}
+
 /// The event that puts a plan on screen. `changed` marks one that takes the
 /// place of a preview the desktop has moved on from.
-fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
+fn proposal(plan: &plan::Plan, basis: &Basis, changed: bool) -> serde_json::Value {
     let steps: Vec<serde_json::Value> = plan
         .steps
         .iter()
         .map(|step| json!({ "tier": step.tier, "summary": step.summary, "detail": step.detail, "replaces": step.replaces }))
         .collect();
+    let about: Vec<&str> = plan.steps.iter().filter_map(|step| step.about.as_deref()).collect();
+    let leaves = leaves(plan, basis);
     // The top-level fields hold every step, one per line, for a text box
     // that shows the plan as a whole.
     let mut event = json!({
         "event": "proposal",
         "id": plan.id,
-        "tier": plan.tier,
+        "tier": if plan.enter == Enter::Twice { Tier::Confirm } else { plan.tier },
         "summary": plan.summary,
         "detail": plan.detail,
         "replaces": plan.replaces,
         "steps": steps,
+        "once": plan.enter == Enter::Now,
+        "leaves": leaves,
+        "card": basis.card.map(|card| card.id),
+        "about": (!about.is_empty()).then(|| about.join("\n")),
+        "picked": basis.picked,
         "changed": changed,
-        // The box closes before this plan runs, not after.
-        "hides": plan.steps.iter().any(|step| matches!(&step.action, Action::Cmd { argv } if policy::needs_the_screen(argv))),
+        // The box closes before this plan runs, not after. One from before
+        // `leaves` reads this.
+        "hides": leaves == Leaves::First,
+        // `answer` puts the reason here when it has one.
+        "unsure": false,
     });
     if changed {
         // For a box that holds newer words by now and cannot show this plan.
@@ -627,23 +742,39 @@ fn proposal(plan: &plan::Plan, changed: bool) -> serde_json::Value {
 
 /// Plans `actions` and returns the event for the box: a question, a handoff
 /// or a proposal. A proposal's plan is saved for `makase apply`.
-fn outcome(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
+fn outcome(actions: &[Action], basis: &Basis, catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
     let paths = Paths::from_env()?;
     Ok(match plan::build(&plan::new_id(), actions, catalog, sys, &paths)? {
         Outcome::Question(text) => json!({ "event": "question", "text": text }),
         Outcome::Handoff(reason) => json!({ "event": "handoff", "reason": reason }),
-        Outcome::Plan(plan) => {
+        Outcome::Plan(mut plan) => {
+            settle(&mut plan, basis);
             plan::save(&paths, &plan)?;
             // Only the plan on screen can be applied.
             plan::drop_others(&paths, &plan.id);
-            proposal(&plan, false)
+            proposal(&plan, basis, false)
         }
     })
 }
 
+/// Puts in a new plan what its request says about it: which Enter it takes, and
+/// the sentences of its card.
+fn settle(plan: &mut plan::Plan, basis: &Basis) {
+    plan.enter = match basis.picked {
+        true => enter::picked(plan, basis.card),
+        false => enter::of(plan, basis.evidence, basis.card, false),
+    };
+    plan.done = basis.done.map(String::from);
+    // A setting says more than its card does: "Volume: 65% to 40%".
+    let says_less = matches!(plan.steps.as_slice(), [step] if !matches!(step.action, Action::Set { .. }));
+    if let (Some(_), Some(title), true) = (basis.card, basis.title, says_less) {
+        plan.summary = title.into();
+    }
+}
+
 /// `outcome` for actions that need no model. What this Omarchy lacks is named.
-fn planned(actions: &[Action], catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
-    match outcome(actions, catalog, sys) {
+fn planned(actions: &[Action], basis: &Basis, catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
+    match outcome(actions, basis, catalog, sys) {
         Err(why) if answer::is_gone(&why) => Ok(answer::gone(&why)),
         other => other,
     }
@@ -696,14 +827,18 @@ fn tell(event: serde_json::Value) {
     let _ = writeln!(std::io::stdout(), "{event}");
 }
 
-fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
+/// `unread` is for an Enter that came before the plan, so nobody may have read it.
+fn apply_plan(id: &str, unread: bool, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
     let saved = plan::load(&paths, id)?;
+    if unread && saved.enter != Enter::Now {
+        return Err("that plan has to be read first".into());
+    }
     // The saved file is not trusted. Every action goes through every check
     // again. The command list is the kept one while the scripts it was read
     // from are unchanged, and Omarchy's own answer when they are not.
     let catalog = lists::read(sys, &paths, &Sources::from_env(&paths))?.catalog;
-    let plan = match plan::build(&saved.id, &saved.actions(), &catalog, sys, &paths)? {
+    let mut plan = match plan::build(&saved.id, &saved.actions(), &catalog, sys, &paths)? {
         Outcome::Plan(plan) => plan,
         // Muted by hand since the preview, for one. There is nothing left to do.
         Outcome::Question(text) => {
@@ -717,13 +852,23 @@ fn apply_plan(id: &str, sys: &dyn System) -> Result<(), String> {
     // bound, a file moved or a setting changed since the preview, the user
     // said yes to something else. They get the new preview and a new Enter.
     if !plan.reads_like(&saved) {
+        plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true);
         plan::save(&paths, &plan)?;
-        tell(proposal(&plan, true));
+        tell(proposal(&plan, &Basis::LIKELY, true));
         return Ok(());
     }
+    // What its request said about it. The steps read the same, so it still holds.
+    (plan.enter, plan.done, plan.summary) = (saved.enter, saved.done, saved.summary);
     let done = apply::apply(&plan, sys, &paths)?;
     plan::discard(&paths, id);
-    tell(json!({ "event": "applied", "summary": done.summary, "undoable": done.undoable, "note": done.note, "opened": done.opened }));
+    tell(json!({
+        "event": "applied",
+        "summary": done.summary,
+        "done": plan.done,
+        "undoable": done.undoable,
+        "note": done.note,
+        "opened": done.opened || leaves(&plan, &Basis::LIKELY) == Leaves::Goes,
+    }));
     Ok(())
 }
 
@@ -819,6 +964,64 @@ fn doctor(sys: &dyn System) -> i32 {
 mod tests {
     use super::*;
 
+    // place: session
+
+    #[test]
+    fn a_card_answers_as_its_reading_says() {
+        let kit = cards::tests::Kit::new();
+        let here = kit.here();
+        let flip = || match reader::read("flip the test switch", &here) {
+            Read::One(reading) => reading,
+            other => panic!("{other:?}"),
+        };
+        let event = by_card(Read::Which(vec![flip(), flip()]), &here).unwrap().unwrap();
+        let row = json!({ "place": "do", "title": "Flip the test switch", "card": "test.flip" });
+        assert_eq!(event, json!({ "event": "question", "text": "Which one?", "rows": [row, row] }));
+        let event = by_card(Read::Out("Give a number from 1 to 10.".into()), &here).unwrap().unwrap();
+        assert_eq!((event["event"].as_str(), event["text"].as_str()), (Some("question"), Some("Give a number from 1 to 10.")));
+        assert_eq!(by_card(Read::No, &here), Ok(None));
+        // It is that way already, so there is no plan to save.
+        kit.sys.reply("test state", "flipped");
+        let event = shortcut("flip the test switch", &here).unwrap().unwrap();
+        assert_eq!(event["text"], "The test switch is flipped already.");
+    }
+
+    // place: one-enter
+
+    #[test]
+    fn a_plan_of_a_card_has_its_sentences_and_todays_enter() {
+        let kit = cards::tests::Kit::new();
+        kit.sys.reply("hypr j/activewindow", r#"{"address":"0x55d0","class":"foot","title":"~","pid":77}"#);
+        let event = |request: &str| {
+            let Read::One(reading) = reader::read(request, &kit.here()) else { panic!("{request}") };
+            let Outcome::Plan(mut plan) = plan::build("ab12", &reading.actions, &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+                panic!("{request}")
+            };
+            settle(&mut plan, &reading.basis());
+            assert_eq!(plan.done.as_deref(), Some(reading.done.as_str()));
+            proposal(&plan, &reading.basis(), false)
+        };
+        let flip = event("flip the test switch");
+        assert_eq!(
+            (&flip["summary"], &flip["detail"], &flip["card"]),
+            (&json!("Flip the test switch"), &json!("test flip"), &json!("test.flip"))
+        );
+        assert_eq!((&flip["about"], &flip["tier"], &flip["leaves"]), (&json!("foot: ~"), &json!("apply"), &json!("stays")));
+        for no in ["once", "picked", "changed", "hides", "unsure"] {
+            assert_eq!(flip[no], false, "{no}");
+        }
+        assert_eq!(event("lose the test switch")["tier"], "confirm");
+    }
+
+    #[test]
+    fn a_proposed_deed_is_refused() {
+        let sys = system::fake::FakeSystem::default();
+        for action in [r#"{"type":"do","card":"test.flip"}"#, r#"[{"type":"own","place":"key","id":"SUPER + K","hash":"00"}]"#] {
+            assert_eq!(propose_json(action, &sys), Err("that is not a valid action".into()));
+        }
+        assert!(sys.calls.borrow().is_empty());
+    }
+
     #[test]
     fn peak_memory_is_read_from_the_kernels_count() {
         let status = "Name:\tmakase\nVmPeak:\t  400000 kB\nVmHWM:\t  153600 kB\nVmRSS:\t  100000 kB\n";
@@ -849,13 +1052,15 @@ mod tests {
         let plan = plan::Plan {
             id: "ab12".into(),
             steps: Vec::new(),
-            tier: policy::Tier::Apply,
+            tier: Tier::Apply,
             summary: "Lock the screen".into(),
             detail: String::new(),
             replaces: None,
+            enter: Enter::Read,
+            done: None,
         };
-        assert!(proposal(&plan, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
-        assert_eq!(proposal(&plan, false).get("message"), None);
+        assert!(proposal(&plan, &Basis::LIKELY, true)["message"].as_str().is_some_and(|text| text.starts_with("not done")));
+        assert_eq!(proposal(&plan, &Basis::LIKELY, false).get("message"), None);
     }
 
     #[test]
@@ -867,7 +1072,7 @@ mod tests {
         let hides = |actions: &str| {
             let actions: Vec<Action> = serde_json::from_str(actions).unwrap();
             match plan::build("ab12", &actions, &catalog, &sys, &temp_paths()).unwrap() {
-                Outcome::Plan(plan) => proposal(&plan, false)["hides"].clone(),
+                Outcome::Plan(plan) => proposal(&plan, &Basis::LIKELY, false)["hides"].clone(),
                 _ => panic!("no plan"),
             }
         };

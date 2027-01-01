@@ -2,6 +2,8 @@
 
 use crate::action::Action;
 use crate::bind::{self, Place};
+use crate::deed::{self, Deed, Done};
+use crate::desk;
 use crate::files;
 use crate::journal::{self, Entry, Undo, Window};
 use crate::lua;
@@ -192,6 +194,8 @@ struct Landed {
     undo: Vec<Undo>,
     note: Option<String>,
     opened: Option<App>,
+    /// A deed opened something. It is no app that `opened` could name.
+    shown: bool,
 }
 
 impl From<Vec<Undo>> for Landed {
@@ -408,7 +412,8 @@ fn try_write(edits: &[LineEdit], tell: Note, sys: &dyn System) -> Result<Option<
         let why = why.unwrap_or("another program saved it".into());
         return Err(format!("could not write {}: {why}{stuck}", path.display()));
     }
-    Ok(Some((files, open, Landed { undo, note, opened: None })))
+    let landed = Landed { undo, note, ..Default::default() };
+    Ok(Some((files, open, landed)))
 }
 
 /// Writes lines into the user's Hyprland files, then asks Hyprland whether it
@@ -569,7 +574,22 @@ fn run_step(step: &Step, tag: &str, tell: Note, known: &mut Vec<String>, to_end:
                 }
             }
         }
+        Action::Do { card, with, on } => {
+            let deed = Deed::of(card, with, on.as_ref())?;
+            Ok(did(deed::run(&deed, sys, paths)?))
+        }
+        Action::Own { place, id, hash } => Ok(did(desk::run(*place, id, hash, sys, paths)?)),
         Action::Ask { .. } | Action::Handoff { .. } => Err("there is nothing to apply".into()),
+    }
+}
+
+/// What came of a deed. The journal has no undo for one yet.
+fn did(done: Done) -> Landed {
+    Landed {
+        undo: vec![Undo::None],
+        note: done.note,
+        shown: done.opened,
+        ..Default::default()
     }
 }
 
@@ -728,6 +748,7 @@ fn carry_out(plan: &Plan, noted: &RefCell<Vec<Entry>>, sys: &dyn System, paths: 
             Ok(landed) => {
                 undo.extend(landed.undo);
                 note = note.or(landed.note);
+                opened |= landed.shown;
                 if let Some(app) = landed.opened {
                     opened = true;
                     let argv = plan.steps[n].runs.clone();
@@ -812,6 +833,7 @@ fn entry(id: String, summary: &str, undo: Vec<Undo>) -> Entry {
         at: journal::now(),
         summary: summary.into(),
         undo,
+        back: Vec::new(),
         setup: false,
         window: None,
         failed: 0,
@@ -974,6 +996,22 @@ mod tests {
         Action::Cmd {
             argv: s.split_whitespace().map(String::from).collect(),
         }
+    }
+
+    #[test]
+    fn a_deed_is_carried_out_and_has_no_undo_yet() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let deed = |card: &str| Action::Do {
+            card: card.into(),
+            with: Vec::new(),
+            on: None,
+        };
+        let done = apply(&plan_45("ab12", &[deed("test.flip")], &sys, &paths), &sys, &paths).unwrap();
+        assert!(sys.ran("test flip") && !done.undoable && !done.opened);
+        assert!(std::fs::read_to_string(paths.journal()).unwrap().contains(r#""undo":[{"kind":"none"}]"#));
+        sys.fail("test lose", "no");
+        let why = apply(&plan_45("ab13", &[deed("test.lose")], &sys, &paths), &sys, &paths);
+        assert_eq!(why.err().as_deref(), Some("no"));
     }
 
     #[test]
