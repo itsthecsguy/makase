@@ -3,10 +3,15 @@
 //! The cards are in `src/cards/timed.rs`, and they fill `Slot::Length` and
 //! `Slot::Clock`. A timer is a unit of systemd, because Makase is gone by then.
 //! It does not outlive a restart or a logout, and do not disturb does, see
-//! `lost`. While the computer sleeps the timer stands still.
+//! `lost`.
+//!
+//! A timer waits for a time of day and not for a number of seconds, because
+//! seconds stand still while the computer sleeps. One whose time came in its
+//! sleep goes off as it wakes up. That is right for do not disturb, and wrong
+//! for a shutdown, see `LATE`.
 
 use crate::cache;
-use crate::cards::{Owner, Slot, Value as Filled};
+use crate::cards::{Enter, Owner, Slot, Value as Filled};
 use crate::clock;
 use crate::deed::{self, Deed, Done, Planned, Told};
 use crate::hypr::WindowId;
@@ -18,8 +23,8 @@ use crate::switch::{self, Switch};
 use crate::system::{private_dir, wait, words, Paths, System};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 /// A day, in minutes. Nothing here goes on for longer.
 const DAY: u32 = 24 * 60;
@@ -49,7 +54,7 @@ pub fn length(words: &[&str]) -> Took {
 /// time, in seconds.
 ///
 /// "Me up at 7" is 7 in the morning. The phrases of `wake.at` leave those words
-/// to the slot, because only they tell that nobody gets up at 19:00.
+/// to the slot, see `waking`, because only they tell that nobody gets up at 19:00.
 pub fn clock(words: &[&str]) -> Took {
     clock_at(words, clock::now(), journal::now())
 }
@@ -57,18 +62,15 @@ pub fn clock(words: &[&str]) -> Took {
 /// The same with the time of day and the unix time it is now.
 fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
     let Some((time, second)) = now else { return Took::No };
-    let is = |at: usize, word: &str| words.get(at).is_some_and(|said| said.eq_ignore_ascii_case(word));
-    let me = usize::from(is(0, "me"));
-    let leads = me + usize::from(is(me, "up"));
-    let (wakes, words) = (leads > 0, &words[leads..]);
+    let rest = waking(words);
+    let (wakes, words) = (rest.is_some(), rest.unwrap_or(words));
     if let (true, Some((first, rest))) = (wakes, words.split_first()) {
         // "Wake me in 20 minutes" is a time as well.
         if let (true, Took::Yes(long)) = (first.eq_ignore_ascii_case("in"), length(rest)) {
             let seconds: u64 = long.id.parse().unwrap_or_default();
-            let says = shown((time + (seconds as u32 + second) / 60) % DAY);
             return Took::Yes(Filled {
                 id: (unix + seconds).to_string(),
-                says,
+                says: shown(time + (seconds as u32 + second) / 60),
             });
         }
     }
@@ -77,30 +79,48 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
     // noon and in the small hours people get up from a nap.
     let early = || wait(&[words, &["in", "the", "morning"]].concat()).filter(|wait| wakes && (5..12).contains(&((time + wait) % DAY / 60)));
     let Some(wait) = early().or_else(|| wait(words)) else { return Took::No };
-    let at = (time + wait) % DAY;
     Took::Yes(Filled {
         id: (unix - u64::from(second) + u64::from(wait) * 60).to_string(),
-        says: shown(at),
+        says: shown(time + wait),
     })
 }
 
-fn shown(time: u32) -> String {
-    format!("{:02}:{:02}", time / 60, time % 60)
+/// What stands behind "me up", "wake up" or "get me up" in a slot. `None` if it
+/// does not start with one of these. "Get 5" and "be at 5" are none.
+fn waking<'a, 'b>(words: &'b [&'a str]) -> Option<&'b [&'a str]> {
+    let is = |at: usize, all: &[&str]| words.get(at).is_some_and(|said| all.iter().any(|word| said.eq_ignore_ascii_case(word)));
+    let (wake, other) = (is(0, &["wake"]), is(0, &["get", "be", "am"]));
+    let me = usize::from(wake || other);
+    let up = me + usize::from(is(me, &["me"]));
+    let end = up + usize::from(is(up, &["up"]));
+    (end > up || end > 0 && !other).then(|| &words[end..])
+}
+
+/// "15:10" or "15:10 tomorrow", for so many minutes after the last midnight.
+fn shown(minutes: u32) -> String {
+    let time = format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60);
+    match minutes / DAY {
+        0 => time,
+        1 => format!("{time} tomorrow"),
+        _ => format!("{time} the day after tomorrow"),
+    }
 }
 
 const QUIET: &str = "makase-quiet";
 const SHUTDOWN: &str = "makase-shutdown";
 
+/// So many seconds after its time a shutdown does not happen any more. The
+/// computer slept then, and whoever woke it up is at work.
+const LATE: u64 = 60;
+
 /// When something ends or starts.
 struct When {
     /// Unix time, in seconds.
     at: u64,
-    /// From now, and never nothing, which systemd does not take.
-    seconds: u64,
     /// What the value of the card is called.
     says: String,
-    /// The same as a part of a command that can be read again a minute later.
-    wait: String,
+    /// The same for the plan, where it stays as it is until Enter.
+    shown: String,
 }
 
 /// The one value of a card, which may come from a saved plan. `Ok(None)` for a
@@ -117,41 +137,32 @@ fn when(deed: &Deed) -> Result<Option<When>, String> {
         }
         return Ok(Some(When {
             at: now + value,
-            seconds: value,
             says: spoken_minutes((value / 60) as u32),
-            wait: format!("{value}s"),
+            shown: format!("<in {}>", spoken_minutes((value / 60) as u32)),
         }));
     }
     // The last night of "tomorrow" ends on the day after it.
     if value > now + 3 * day {
         return Err(wrong());
     }
-    let says = time_of(value).ok_or("The time of day is not known.")?.0;
+    let says = shown(minutes_to(value).ok_or("The time of day is not known.")?);
     Ok((value > now).then(|| When {
         at: value,
-        seconds: value - now,
-        wait: format!("<until {says}>"),
+        shown: format!("<{says}>"),
         says,
     }))
 }
 
-/// A unix time to come as the time of day, and how many days away that is.
-fn time_of(at: u64) -> Option<(String, u32)> {
+/// How many minutes a unix time to come is from the last midnight.
+fn minutes_to(at: u64) -> Option<u32> {
     let (time, second) = clock::now()?;
     // The minute that has begun counts, so that 07:00 is not 06:59.
     let minutes = (at.saturating_sub(journal::now()) + u64::from(second)) / 60;
-    let then = time + u32::try_from(minutes).ok()?;
-    Some((shown(then % DAY), then / DAY))
+    Some(time + u32::try_from(minutes).ok()?)
 }
 
-/// "15:10", or "15:10 tomorrow".
 fn day_and_time(at: u64) -> String {
-    match time_of(at) {
-        Some((time, 0)) => time,
-        Some((time, 1)) => format!("{time} tomorrow"),
-        Some((time, _)) => format!("{time} the day after tomorrow"),
-        None => "a time that is not known".into(),
-    }
+    minutes_to(at).map_or("a time that is not known".into(), shown)
 }
 
 const PASSED: &str = "That time has passed.";
@@ -169,7 +180,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     match deed.card.id {
         "quiet.for" | "quiet.for_until" => {
             let Some(when) = when(deed)? else { return already(deed.with.to_vec(), PASSED) };
-            let (ends, was) = (day_and_time(when.at), Hush::now(sys)?);
+            let (ends, was) = (day_and_time(when.at), Hush::now(sys, paths)?);
             let about = match (was.on, was.until) {
                 (false, _) => format!("It ends at {ends}."),
                 (true, None) => format!("It is on already. Now it ends at {ends}."),
@@ -177,28 +188,35 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             };
             Ok(Planned {
                 says: vec![when.says],
-                // That the timer takes the note for `lost` away is left out here.
-                detail: format!(
-                    "omarchy-shell notifications setDnd on\n{} omarchy-shell notifications setDnd off",
-                    timer_line(QUIET, &when.wait)
-                ),
+                // What the timer does with the note for `lost` is left out here.
+                detail: format!("omarchy-shell notifications setDnd on\n{}", shown_timer(QUIET, &when.shown, QUIET_RUNS)),
                 about: Some(about),
+                // An end is new for one that was on, so that has to be read.
+                at_most: was.on.then_some(Enter::Read),
                 ..Planned::default()
             })
         }
         "power.later" | "power.later_at" => {
             let Some(when) = when(deed)? else { return already(deed.with.to_vec(), PASSED) };
-            let instead = ends_at(SHUTDOWN, sys)?.map(|at| format!(" This replaces the one at {}.", day_and_time(at)));
+            let instead = ends_at(SHUTDOWN, sys)?.map(|at| format!(" This replaces the one at {}, and undo brings that one back.", day_and_time(at)));
             Ok(Planned {
                 says: vec![when.says],
-                detail: format!("{} omarchy-system shutdown", timer_line(SHUTDOWN, &when.wait)),
-                about: Some(format!("The computer shuts down at {}. {NOT_SAVED}{}", day_and_time(when.at), instead.unwrap_or_default())),
+                detail: shown_timer(SHUTDOWN, &when.shown, SHUTDOWN_RUNS),
+                about: Some(format!(
+                    "The computer shuts down at {}. {NOT_SAVED} If it is asleep at that time, it does not shut down.{}",
+                    day_and_time(when.at),
+                    instead.unwrap_or_default()
+                )),
                 ..Planned::default()
             })
         }
-        "power.keep" => match ends_at(SHUTDOWN, sys)? {
-            None => already(Vec::new(), "No shutdown is set."),
+        // The time in "don't shut down at 11pm" may be another one than the one
+        // that was set, or may have passed. There is one shutdown at most, so
+        // that is the one meant, and the plan says when it was to be.
+        "power.keep" | "power.keep_in" | "power.keep_at" => match ends_at(SHUTDOWN, sys)? {
+            None => already(deed.with.to_vec(), "No shutdown is set."),
             Some(at) => Ok(Planned {
+                says: deed.with.to_vec(),
                 detail: format!("systemctl --user stop {SHUTDOWN}.timer"),
                 about: Some(format!("It was set for {}.", day_and_time(at))),
                 ..Planned::default()
@@ -206,13 +224,13 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
         },
         "wake.at" => {
             let Some(when) = when(deed)? else { return already(deed.with.to_vec(), PASSED) };
-            let day = if time_of(when.at).is_some_and(|(_, days)| days > 0) { "That is tomorrow. " } else { "" };
+            // "Wake at 7" is at 19:00 in the afternoon, and few mean that.
+            let odd = minutes_to(when.at).is_none_or(|minutes| !(5..17).contains(&(minutes / 60 % 24)));
             Ok(Planned {
                 detail: format!("omarchy reminder <minutes until {}> \"{WAKE}\"", when.says),
                 says: vec![when.says],
-                about: Some(format!(
-                    "{day}It is a reminder on the screen, so the computer has to be on and awake. The screensaver covers it."
-                )),
+                about: Some("It is a reminder on the screen, so the computer has to be on and awake. The screensaver covers it.".into()),
+                at_most: odd.then_some(Enter::Read),
                 ..Planned::default()
             })
         }
@@ -260,9 +278,9 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
 
 pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
     Ok(match deed.card.id {
-        "quiet.for" | "quiet.for_until" => timer_back("quiet", json!(Hush::now(sys)?)),
+        "quiet.for" | "quiet.for_until" => timer_back("quiet", json!(Hush::now(sys, paths)?)),
         "power.later" | "power.later_at" => timer_back("shutdown", json!({ "until": ends_at(SHUTDOWN, sys)? })),
-        "power.keep" => Back::Nothing {
+        "power.keep" | "power.keep_in" | "power.keep_at" => Back::Nothing {
             says: "The shutdown was called off. Ask again if you want one.".into(),
         },
         // Which reminder it is shows once it is there, and `run` gives that.
@@ -283,21 +301,22 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
 pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     match deed.card.id {
         "quiet.for" | "quiet.for_until" => {
-            let (when, was) = (when(deed)?.ok_or(PASSED)?, Hush::now(sys)?);
-            hush_for(when.seconds, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
+            let (when, was) = (when(deed)?.ok_or(PASSED)?, Hush::now(sys, paths)?);
+            hush_until(when.at, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
         }
         "power.later" | "power.later_at" => {
             let (when, was) = (when(deed)?.ok_or(PASSED)?, ends_at(SHUTDOWN, sys)?);
             stop(SHUTDOWN, sys)?;
-            shut_down_in(when.seconds, sys).map_err(|why| or_else(why, start_again(was, sys)))?;
+            shut_down_at(when.at, sys).map_err(|why| or_else(why, start_again(was, sys)))?;
         }
-        "power.keep" => stop(SHUTDOWN, sys)?,
+        "power.keep" | "power.keep_in" | "power.keep_at" => stop(SHUTDOWN, sys)?,
         "wake.at" => return wake(&when(deed)?.ok_or(PASSED)?, sys),
         "plane.on" => {
             let (was, kept) = (Radios::now(sys, paths)?, Radios::kept(paths));
             // Written first, so that airplane mode can be turned off also when
-            // this is stopped half way.
-            Radios::keep(Some(was), paths)?;
+            // this is stopped half way. What a note says already stays in it. The
+            // user may have turned Wi-Fi on by hand since then, for the plane has it.
+            Radios::keep(Some(was.and(kept.unwrap_or_default())), paths)?;
             was.turn(false, sys, paths).map_err(|why| {
                 let back = was.turn(true, sys, paths).and_then(|()| Radios::keep(kept, paths));
                 or_else(why, back)
@@ -329,10 +348,15 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
     let unknown = || "How that was before is not known.".to_string();
     match what {
         "quiet" => Hush::deserialize(was).map_err(|_| unknown())?.put_back(sys, paths),
-        "shutdown" => {
-            stop(SHUTDOWN, sys)?;
-            start_again(was["until"].as_u64(), sys)
-        }
+        // Without its timer it was called off, or a restart ended it. Then the one
+        // before it does not come back either.
+        "shutdown" => match ends_at(SHUTDOWN, sys)? {
+            None => Ok(()),
+            Some(_) => {
+                stop(SHUTDOWN, sys)?;
+                start_again(was["until"].as_u64(), sys)
+            }
+        },
         "wake" => {
             let unit = was["unit"].as_str().filter(|unit| is_reminder(unit)).ok_or("Which reminder that was is not known.")?;
             stop(unit, sys)?;
@@ -405,14 +429,14 @@ fn ends_at(unit: &str, sys: &dyn System) -> Result<Option<u64>, String> {
     Ok(timers(unit, sys)?.into_iter().find(|(name, _)| name == unit).map(|(_, at)| at))
 }
 
-/// The start of the command for a timer, as the plan shows it.
-fn timer_line(unit: &str, wait: &str) -> String {
-    format!("systemd-run --user --collect --unit={unit} --on-active={wait}")
+/// The command for a timer as the plan shows it.
+fn shown_timer(unit: &str, when: &str, runs: &[&str]) -> String {
+    format!("systemd-run --user --collect --unit={unit} --on-calendar={when} {}", runs.join(" "))
 }
 
-/// Has systemd run `runs` in so many seconds. `more` are its other options.
-fn start(unit: &str, seconds: u64, more: &[String], runs: &[&str], sys: &dyn System) -> Result<(), String> {
-    let mut args: Vec<String> = timer_line(unit, &format!("{seconds}s")).split(' ').skip(1).map(String::from).collect();
+/// Has systemd run `runs` at a unix time. `more` are its other options.
+fn start(unit: &str, at: u64, more: &[String], runs: &[&str], sys: &dyn System) -> Result<(), String> {
+    let mut args = words(&["--user", "--collect", &format!("--unit={unit}"), &format!("--on-calendar=@{at}")]);
     // It may be a minute late without this.
     args.extend(words(&["--quiet", "--timer-property=AccuracySec=1s"]));
     args.extend_from_slice(more);
@@ -437,6 +461,8 @@ fn stop(unit: &str, sys: &dyn System) -> Result<(), String> {
 
 // Do not disturb
 
+const QUIET_RUNS: &[&str] = &["omarchy-shell", "notifications", "setDnd", "off"];
+
 /// How do not disturb is, and when Makase's timer ends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Hush {
@@ -445,17 +471,16 @@ struct Hush {
 }
 
 impl Hush {
-    fn now(sys: &dyn System) -> Result<Hush, String> {
+    fn now(sys: &dyn System, paths: &Paths) -> Result<Hush, String> {
         Ok(Hush {
             on: Switch::DoNotDisturb.is_on(sys).ok_or("The desktop did not say whether do not disturb is on.")?,
-            until: ends_at(QUIET, sys)?,
+            until: ends_at(QUIET, sys)?.filter(|_| !was_turned(paths)),
         })
     }
 
     fn put_back(self, sys: &dyn System, paths: &Paths) -> Result<(), String> {
-        let now = journal::now();
         match self.until {
-            Some(at) if self.on && at > now => return hush_for(at - now, sys, paths),
+            Some(at) if self.on && at > journal::now() => return hush_until(at, sys, paths),
             _ => stop(QUIET, sys)?,
         }
         forget(paths);
@@ -476,20 +501,50 @@ fn set_hush(on: bool, sys: &dyn System) -> Result<(), String> {
     }
 }
 
-fn hush_for(seconds: u64, sys: &dyn System, paths: &Paths) -> Result<(), String> {
+fn hush_until(at: u64, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     // The note comes first. If this is stopped half way, `lost` still finds out.
     let note = Note { set: journal::now() };
     let file = note_file(paths);
     private_dir(&paths.state_dir)
         .and_then(|()| cache::write(&file, &json!(note).to_string()))
+        .and_then(|()| std::fs::File::options().write(true).open(&file)?.set_modified(SystemTime::now() + SETTLES))
         .map_err(|why| format!("Makase could not note that: {why}"))?;
     set_hush(true, sys)?;
     stop(QUIET, sys)?;
-    // The timer takes the note away. One that is left is from a timer that
-    // never went off.
-    let gone = file.to_str().filter(|path| path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)));
-    let gone = gone.map(|path| vec!["--property=Type=oneshot".into(), format!("--property=ExecStartPost=rm -f {path}")]);
-    start(QUIET, seconds, &gone.unwrap_or_default(), &["omarchy-shell", "notifications", "setDnd", "off"], sys)
+    // Without these it ends all the same, and the note stays.
+    let more = match (plain_path(&file), plain_path(&omarchys_note(paths))) {
+        (Some(note), Some(theirs)) => vec![
+            "--property=Type=oneshot".into(),
+            // See `was_turned`.
+            format!("--property=ExecCondition=test ! {theirs} -nt {note}"),
+            // The timer takes the note away. One that is left is from a timer
+            // that never went off.
+            format!("--property=ExecStartPost=rm -f {note}"),
+        ],
+        _ => Vec::new(),
+    };
+    start(QUIET, at, &more, QUIET_RUNS, sys)
+}
+
+/// A path that systemd reads as one word.
+fn plain_path(path: &Path) -> Option<&str> {
+    path.to_str().filter(|path| path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)))
+}
+
+/// Omarchy writes down a quarter of a second later that do not disturb is on.
+const SETTLES: Duration = Duration::from_secs(5);
+
+/// Where Omarchy keeps it. It writes only when it changes.
+fn omarchys_note(paths: &Paths) -> PathBuf {
+    paths.omarchy_state.join("notifications/quiet.json")
+}
+
+/// True if somebody turned do not disturb off or on since Makase set the timer.
+/// Whoever did that does not want it to end by itself any more, so the timer
+/// asks for the same before it does anything.
+fn was_turned(paths: &Paths) -> bool {
+    let changed = |file: PathBuf| std::fs::metadata(file).and_then(|file| file.modified()).ok();
+    changed(omarchys_note(paths)).zip(changed(note_file(paths))).is_some_and(|(theirs, ours)| theirs > ours)
 }
 
 /// That Makase turned do not disturb on for a while. It is there as long as the
@@ -520,21 +575,25 @@ pub fn lost(sys: &dyn System, paths: &Paths) -> Option<String> {
     if (note.set..note.set + SETTING).contains(&now) || ends_at(QUIET, sys).ok()?.is_some() {
         return None;
     }
-    let on = Switch::DoNotDisturb.is_on(sys)?;
+    let on = Switch::DoNotDisturb.is_on(sys)? && !was_turned(paths);
     forget(paths);
     on.then(|| "Do not disturb is still on. It was to end by itself, and a restart or a logout took its timer away. To end it, type: turn off do not disturb".into())
 }
 
 // Shutting down
 
-fn shut_down_in(seconds: u64, sys: &dyn System) -> Result<(), String> {
-    start(SHUTDOWN, seconds, &[], &["omarchy-system", "shutdown"], sys)
+const SHUTDOWN_RUNS: &[&str] = &["omarchy-system", "shutdown"];
+
+fn shut_down_at(at: u64, sys: &dyn System) -> Result<(), String> {
+    // systemd skips the rest when a condition ends with 1. It also skips it if
+    // there is no awk, and then the computer stays on.
+    let in_time = format!("--property=ExecCondition=awk \"BEGIN {{ exit systime() > {} }}\"", at + LATE);
+    start(SHUTDOWN, at, &[in_time], SHUTDOWN_RUNS, sys)
 }
 
 /// The shutdown that was set before, if its time is still to come.
 fn start_again(was: Option<u64>, sys: &dyn System) -> Result<(), String> {
-    let now = journal::now();
-    was.filter(|at| *at > now).map_or(Ok(()), |at| shut_down_in(at - now, sys))
+    was.filter(|at| *at > journal::now()).map_or(Ok(()), |at| shut_down_at(at, sys))
 }
 
 // Waking
@@ -555,7 +614,7 @@ fn reminders(sys: &dyn System) -> Result<Vec<String>, String> {
 /// Sets a reminder. Omarchy takes minutes, and does not say what it called it.
 fn wake(when: &When, sys: &dyn System) -> Result<Done, String> {
     let before = reminders(sys)?;
-    let minutes = ((when.seconds + 30) / 60).max(1).to_string();
+    let minutes = ((when.at.saturating_sub(journal::now()) + 30) / 60).max(1).to_string();
     done(sys.run("omarchy", &words(&["reminder", &minutes, WAKE])), "The reminder was not set")?;
     let new = reminders(sys)?.into_iter().find(|unit| !before.contains(unit)).ok_or("The reminder was not set.")?;
     Ok(Done {
@@ -604,6 +663,13 @@ impl Radios {
             None => std::fs::remove_file(&file).or_else(|why| if why.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(why) }),
         };
         kept.map_err(|why| format!("Makase could not note what was on before: {why}"))
+    }
+
+    fn and(self, other: Radios) -> Radios {
+        Radios {
+            wifi: self.wifi || other.wifi,
+            bluetooth: self.bluetooth || other.bluetooth,
+        }
     }
 
     /// Those of them that are not in `other`.
@@ -706,13 +772,14 @@ mod tests {
         // 14:46 and 5 seconds.
         let at = |text: &str| said(clock_at(&split(text), Some((14 * 60 + 46, 5)), 1_000_005));
         for (text, minutes, says) in [
-            ("7 am", 16 * 60 + 14, "07:00"),
+            ("7 am", 16 * 60 + 14, "07:00 tomorrow"),
             ("3pm", 14, "15:00"),
             ("half past 7", 4 * 60 + 44, "19:30"),
             ("20:15", 5 * 60 + 29, "20:15"),
-            ("noon", 21 * 60 + 14, "12:00"),
-            ("7 tomorrow morning", 16 * 60 + 14, "07:00"),
-            ("tomorrow at 7", 16 * 60 + 14, "07:00"),
+            ("noon", 21 * 60 + 14, "12:00 tomorrow"),
+            ("7 tomorrow morning", 16 * 60 + 14, "07:00 tomorrow"),
+            ("tomorrow at 7", 16 * 60 + 14, "07:00 tomorrow"),
+            ("1 tomorrow night", 34 * 60 + 14, "01:00 the day after tomorrow"),
         ] {
             assert_eq!(at(text), ((1_000_000 + minutes * 60).to_string(), says.into()), "{text}");
         }
@@ -725,16 +792,22 @@ mod tests {
     fn nobody_is_woken_in_the_evening_unless_they_say_so() {
         let at = |text: &str, hour: u32| said(clock_at(&split(text), Some((hour * 60, 0)), 1_000_000));
         for (text, hour, minutes, says) in [
-            ("me up at 7", 8, 23 * 60, "07:00"),
-            ("me up at 7", 14, 17 * 60, "07:00"),
-            ("me at 7", 14, 17 * 60, "07:00"),
-            ("up at half past 6", 14, 16 * 60 + 30, "06:30"),
+            ("me up at 7", 8, 23 * 60, "07:00 tomorrow"),
+            ("me up at 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("me at 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("up at half past 6", 14, 16 * 60 + 30, "06:30 tomorrow"),
+            ("wake at 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("wake up at 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("get up at 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("be up by 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("am up at 7", 14, 17 * 60, "07:00 tomorrow"),
+            ("get me up at 7", 14, 17 * 60, "07:00 tomorrow"),
             ("Me up at 7", 5, 2 * 60, "07:00"),
             ("me up at 7 pm", 14, 5 * 60, "19:00"),
             ("me up at 19:00", 14, 5 * 60, "19:00"),
             ("me up at 2", 13, 60, "14:00"),
-            ("me up at noon", 14, 22 * 60, "12:00"),
-            ("me up tomorrow at 7", 14, 17 * 60, "07:00"),
+            ("me up at noon", 14, 22 * 60, "12:00 tomorrow"),
+            ("me up tomorrow at 7", 14, 17 * 60, "07:00 tomorrow"),
             // Without those words the next one counts.
             ("7", 14, 5 * 60, "19:00"),
         ] {
@@ -743,7 +816,13 @@ mod tests {
         // At 14:00:40.
         let nap = said(clock_at(&split("me up in 20 minutes"), Some((14 * 60, 40)), 1_000_000));
         assert_eq!(nap, ("1001200".into(), "14:20".into()));
-        for text in ["me up", "me", "up", "me up at 7 photos", "in 20 minutes", "me in 20 photos", "me up in"] {
+        let late = said(clock_at(&split("me in 20 minutes"), Some((23 * 60 + 50, 0)), 1_000_000));
+        assert_eq!(late, ("1001200".into(), "00:10 tomorrow".into()));
+        for text in ["me up", "me", "up", "me up at 7 photos", "in 20 minutes", "me in 20 photos", "me up in", "get", "wake"] {
+            assert_eq!(at(text, 14).0, "no", "{text}");
+        }
+        // These are about something else.
+        for text in ["get 5", "be at 5", "be 5", "am 5", "get me 5", "get in 20 minutes"] {
             assert_eq!(at(text, 14).0, "no", "{text}");
         }
     }
@@ -811,7 +890,9 @@ mod tests {
             match (program, args.as_slice()) {
                 ("omarchy-shell", ["notifications", "isDnd"]) => ends(true, if self.quiet.get() { "on\n" } else { "off\n" }),
                 ("omarchy-shell", ["notifications", "setDnd", to]) => {
-                    self.quiet.set(*to == "on");
+                    if self.quiet.replace(*to == "on") != (*to == "on") {
+                        self.omarchy_writes(0);
+                    }
                     ends(true, "")
                 }
                 ("omarchy-shell", ["-q", "omarchy.indicators", "refresh"]) => ends(true, ""),
@@ -827,8 +908,8 @@ mod tests {
                 ("systemctl", ["--user", "stop", unit]) => ends(self.timers.borrow_mut().remove(unit.strip_suffix(".timer").unwrap()).is_some(), ""),
                 ("systemd-run", _) => {
                     let option = |name: &str| args.iter().find_map(|arg| arg.strip_prefix(name)).unwrap();
-                    let seconds: u64 = option("--on-active=").strip_suffix('s').unwrap().parse().unwrap();
-                    let new = self.timers.borrow_mut().insert(option("--unit=").into(), journal::now() + seconds).is_none();
+                    let at = option("--on-calendar=@").parse().unwrap();
+                    let new = self.timers.borrow_mut().insert(option("--unit=").into(), at).is_none();
                     // systemd takes no second unit of one name.
                     ends(new, "")
                 }
@@ -895,6 +976,20 @@ mod tests {
             back(&what, on.as_ref(), &was, self, &self.paths)
         }
 
+        /// Omarchy notes that do not disturb changed, so many seconds from now.
+        fn omarchy_writes(&self, seconds: u64) {
+            let file = omarchys_note(&self.paths);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "{}").unwrap();
+            let file = std::fs::File::options().write(true).open(file).unwrap();
+            file.set_modified(SystemTime::now() + Duration::from_secs(seconds)).unwrap();
+        }
+
+        /// The last command that set a timer.
+        fn set_by(&self) -> String {
+            self.calls.borrow().iter().rfind(|call| call.starts_with("systemd-run")).unwrap().clone()
+        }
+
         fn ran(&self, line: &str) -> bool {
             self.calls.borrow().iter().any(|call| call.starts_with(line))
         }
@@ -921,7 +1016,7 @@ mod tests {
         let planned = desk.plan("quiet.for", &["3600"]);
         assert_eq!(planned.says, ["1 hour"]);
         assert!(planned.about.unwrap().starts_with("It ends at "));
-        let detail = "omarchy-shell notifications setDnd on\nsystemd-run --user --collect --unit=makase-quiet --on-active=3600s omarchy-shell notifications setDnd off";
+        let detail = "omarchy-shell notifications setDnd on\nsystemd-run --user --collect --unit=makase-quiet --on-calendar=<in 1 hour> omarchy-shell notifications setDnd off";
         assert_eq!(planned.detail, detail);
         let way = desk.apply("quiet.for", &["3600"]).unwrap();
         assert_eq!((desk.quiet.get(), desk.left(QUIET)), (true, Some(3600)));
@@ -976,17 +1071,21 @@ mod tests {
         assert_eq!(planned.says, ["20 minutes"]);
         assert_eq!(
             planned.detail,
-            "systemd-run --user --collect --unit=makase-shutdown --on-active=1200s omarchy-system shutdown"
+            "systemd-run --user --collect --unit=makase-shutdown --on-calendar=<in 20 minutes> omarchy-system shutdown"
         );
         let about = planned.about.unwrap();
         assert!(
-            about.starts_with("The computer shuts down at ") && about.ends_with(". Work that is not saved is lost then."),
+            about.starts_with("The computer shuts down at ") && about.ends_with(". Work that is not saved is lost then. If it is asleep at that time, it does not shut down."),
             "{about}"
         );
 
         let first = desk.apply("power.later", &["1200"]).unwrap();
         assert_eq!(desk.left(SHUTDOWN), Some(1200));
-        assert!(desk.about("power.later", &["3600"]).contains(" This replaces the one at "));
+        let about = desk.about("power.later", &["3600"]);
+        assert!(
+            about.contains(" This replaces the one at ") && about.ends_with(", and undo brings that one back."),
+            "{about}"
+        );
         let second = desk.apply("power.later", &["3600"]).unwrap();
         assert_eq!(desk.left(SHUTDOWN), Some(3600));
         desk.undo(second).unwrap();
@@ -999,6 +1098,134 @@ mod tests {
         assert!(matches!(desk.apply("power.keep", &[]).unwrap(), Back::Nothing { .. }));
         assert_eq!(desk.left(SHUTDOWN), None);
         assert!(!desk.ran("omarchy-system"));
+    }
+
+    /// A shutdown that nobody wants any more has to stay away.
+    #[test]
+    fn undo_sets_no_older_shutdown_once_the_newer_one_is_gone() {
+        for restart in [false, true] {
+            let desk = desk();
+            let first = desk.apply("power.later", &["1200"]).unwrap();
+            let second = desk.apply("power.later", &["3600"]).unwrap();
+            if restart {
+                desk.timers.borrow_mut().clear();
+            } else {
+                desk.apply("power.keep", &[]).unwrap();
+            }
+            desk.undo(second).unwrap();
+            assert_eq!(desk.left(SHUTDOWN), None);
+            desk.undo(first).unwrap();
+            assert_eq!(desk.left(SHUTDOWN), None);
+        }
+    }
+
+    #[test]
+    fn a_shutdown_is_called_off_whatever_time_is_said() {
+        let desk = desk();
+        let at = (journal::now() + 1800).to_string();
+        for (card, with) in [("power.keep_in", "1200"), ("power.keep_at", at.as_str())] {
+            assert_eq!(desk.plan(card, &[with]).already.as_deref(), Some("No shutdown is set."));
+            desk.apply("power.later", &["2400"]).unwrap();
+            assert!(desk.about(card, &[with]).starts_with("It was set for "));
+            assert!(matches!(desk.apply(card, &[with]).unwrap(), Back::Nothing { .. }));
+            assert_eq!(desk.left(SHUTDOWN), None);
+        }
+    }
+
+    /// The whole commands, for the plan shows only a part of them.
+    #[test]
+    fn the_timers_run_what_they_should() {
+        let desk = desk();
+        let at = journal::now() + 1800;
+        desk.apply("power.later_at", &[&at.to_string()]).unwrap();
+        let late = at + 60;
+        assert_eq!(
+            desk.set_by(),
+            format!(
+                "systemd-run --user --collect --unit=makase-shutdown --on-calendar=@{at} --quiet --timer-property=AccuracySec=1s \
+                 --property=ExecCondition=awk \"BEGIN {{ exit systime() > {late} }}\" omarchy-system shutdown"
+            )
+        );
+        desk.apply("quiet.for_until", &[&at.to_string()]).unwrap();
+        let (note, theirs) = (note_file(&desk.paths), omarchys_note(&desk.paths));
+        let (note, theirs) = (note.display(), theirs.display());
+        assert_eq!(
+            desk.set_by(),
+            format!(
+                "systemd-run --user --collect --unit=makase-quiet --on-calendar=@{at} --quiet --timer-property=AccuracySec=1s \
+                 --property=Type=oneshot --property=ExecCondition=test ! {theirs} -nt {note} --property=ExecStartPost=rm -f {note} \
+                 omarchy-shell notifications setDnd off"
+            )
+        );
+        // A length is a time of day too.
+        desk.apply("power.later", &["1200"]).unwrap();
+        let by = desk.set_by();
+        let set: u64 = by.split("--on-calendar=@").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+        assert!((journal::now() + 1190..=journal::now() + 1200).contains(&set), "{by}");
+        assert!(by.contains(&format!("> {} ", set + 60)), "{by}");
+    }
+
+    #[test]
+    fn a_path_with_a_space_is_left_out_of_the_timer() {
+        let desk = Desk {
+            paths: Paths {
+                state_dir: temp_paths().state_dir.join("a b"),
+                ..temp_paths()
+            },
+            ..desk()
+        };
+        desk.apply("quiet.for", &["600"]).unwrap();
+        assert!(desk.set_by().ends_with("AccuracySec=1s omarchy-shell notifications setDnd off"));
+    }
+
+    /// Off and on again means that it is to stay on.
+    #[test]
+    fn a_turn_by_hand_ends_the_end_of_do_not_disturb() {
+        let desk = desk();
+        desk.apply("quiet.for", &["3600"]).unwrap();
+        assert!(desk.about("quiet.for", &["600"]).starts_with("It is on already, until "));
+        let condition = || {
+            let by = desk.set_by();
+            let test: Vec<String> = by
+                .split("ExecCondition=test ")
+                .nth(1)
+                .unwrap()
+                .split(" --")
+                .next()
+                .unwrap()
+                .split(' ')
+                .map(String::from)
+                .collect();
+            std::process::Command::new("test").args(test).status().unwrap().success()
+        };
+        assert!(condition(), "what Omarchy writes for Makase does not count");
+        desk.omarchy_writes(60);
+        assert!(!condition());
+        assert!(desk.about("quiet.for", &["600"]).starts_with("It is on already. Now it ends at "));
+        let way = desk.apply("quiet.for", &["600"]).unwrap();
+        desk.undo(way).unwrap();
+        assert_eq!((desk.quiet.get(), desk.left(QUIET)), (true, None));
+
+        desk.apply("quiet.for", &["3600"]).unwrap();
+        desk.timers.borrow_mut().clear();
+        desk.omarchy_writes(60);
+        cache::write(&note_file(&desk.paths), &json!({ "set": journal::now() - 600 }).to_string()).unwrap();
+        assert_eq!(lost(&desk, &desk.paths), None, "it was not to end any more");
+        assert!(!note_file(&desk.paths).exists());
+    }
+
+    #[test]
+    fn what_was_not_expected_has_to_be_read() {
+        let desk = desk();
+        assert_eq!(desk.plan("quiet.for", &["600"]).at_most, None);
+        desk.quiet.set(true);
+        assert_eq!(desk.plan("quiet.for", &["600"]).at_most, Some(Enter::Read));
+        let Some((time, _)) = clock::now() else { return };
+        // Until the next day at 6:30 and at 19:30.
+        for (wanted, enter) in [(6 * 60 + 30, None), (19 * 60 + 30, Some(Enter::Read))] {
+            let at = journal::now() + u64::from(DAY + wanted - time) * 60;
+            assert_eq!(desk.plan("wake.at", &[&at.to_string()]).at_most, enter);
+        }
     }
 
     #[test]
@@ -1028,7 +1255,7 @@ mod tests {
         ] {
             let planned = desk.plan(card, &[&at]);
             let says = &planned.says[0];
-            assert!(planned.detail.ends_with(&format!("--unit={unit} --on-active=<until {says}> {runs}")), "{}", planned.detail);
+            assert!(planned.detail.ends_with(&format!("--unit={unit} --on-calendar=<{says}> {runs}")), "{}", planned.detail);
             desk.apply(card, &[&at]).unwrap();
             assert_eq!(desk.left(unit), Some(1800));
         }
@@ -1108,7 +1335,7 @@ mod tests {
         }
         let desk = desk();
         let tomorrow = (journal::now() + 86_400 - 60).to_string();
-        assert!(desk.about("wake.at", &[&tomorrow]).starts_with("That is tomorrow. It is a reminder"));
+        assert!(desk.plan("wake.at", &[&tomorrow]).says[0].ends_with(" tomorrow"));
         assert!(desk.about("power.later_at", &[&tomorrow]).contains(" tomorrow. Work that is not saved"));
     }
 
@@ -1156,6 +1383,19 @@ mod tests {
         assert_eq!(desk.radios(), (true, true));
         desk.undo(way).unwrap();
         assert_eq!(desk.radios(), (true, false));
+    }
+
+    #[test]
+    fn airplane_mode_asked_for_twice_keeps_what_was_on_first() {
+        let desk = desk();
+        desk.apply("plane.on", &[]).unwrap();
+        desk.wifi.set(true);
+        let second = desk.apply("plane.on", &[]).unwrap();
+        assert_eq!(desk.plan("plane.off", &[]).detail, "nmcli radio wifi on\nomarchy bluetooth power on");
+        desk.undo(second).unwrap();
+        assert_eq!(desk.radios(), (true, false));
+        desk.apply("plane.off", &[]).unwrap();
+        assert_eq!((desk.radios(), desk.kept()), ((true, true), None));
     }
 
     #[test]
@@ -1253,7 +1493,16 @@ mod tests {
             ("shut down at 11pm", "power.later_at"),
             ("power off at midnight", "power.later_at"),
             ("shut down later", "needs power.later"),
+            ("shut down tonight", "needs power.later_at"),
+            ("turn off the computer this evening", "needs power.later_at"),
+            ("shut down tomorrow", "needs power.later_at"),
             ("don't shut down", "power.keep"),
+            ("don't shut down tonight", "power.keep"),
+            ("don't shut down in 20 minutes", "power.keep_in"),
+            ("do not turn off the computer in an hour", "power.keep_in"),
+            ("don't shut down at 11pm", "power.keep_at"),
+            ("cancel the shutdown at 11pm", "power.keep_at"),
+            ("cancel the 11pm shutdown", "power.keep_at"),
             ("cancel the shutdown", "power.keep"),
             ("abort the scheduled shutdown", "power.keep"),
             ("wake me at 7", "wake.at"),
@@ -1261,6 +1510,10 @@ mod tests {
             ("wake me up tomorrow at 7", "wake.at"),
             ("get me up at half past 6", "wake.at likely"),
             ("i need to get up at 7", "wake.at"),
+            ("i have to be up by 6:30", "wake.at"),
+            ("i want to wake at 7", "wake.at"),
+            ("make sure i am up at 7", "wake.at"),
+            ("wake at 7", "wake.at"),
             ("set a wake-up call for 7 am", "wake.at"),
             ("wake me in 20 minutes", "wake.at"),
             ("wake me up", "needs wake.at"),
@@ -1282,6 +1535,12 @@ mod tests {
             "open the trash",
             "wake the computer",
             "don't wake me at 7",
+            "i have to get 5",
+            "i want to get 3",
+            "i need to be 5",
+            "i want to be at 5",
+            "make sure i get 5",
+            "get 5",
         ] {
             let made = made(request);
             assert!(
@@ -1300,7 +1559,8 @@ mod tests {
         assert_eq!(title("do not disturb for an hour"), "Do not disturb for 1 hour");
         assert_eq!(title("shut down at 23:00"), "Shut down at 23:00");
         // Also in the afternoon.
-        assert_eq!(title("wake me up at 7"), "Wake you up at 07:00");
+        assert!(title("wake me up at 7").starts_with("Wake you up at 07:00"));
+        assert!(title("shut down tomorrow at 7").starts_with("Shut down at 07:00 tomorrow"));
     }
 
     /// The plan and the undo come through `deed`, which asks the owner.

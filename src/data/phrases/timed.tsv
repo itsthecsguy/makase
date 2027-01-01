@@ -29,6 +29,7 @@ quiet.for_until	ask	<hush> [tonight|this evening|this morning|this afternoon]
 halt	list	[shut-down|power-off|power-down|shut down <my> <computer>|power off <my> <computer>|power down <my> <computer>|turn off <my> <computer>|switch off <my> <computer>|shut <my> <computer> down|shut <my> <computer> off|turn <my> <computer> off|switch <my> <computer> off|power <my> <computer> off|power <my> <computer> down|shut everything down|shut down the system]
 halts	list	[shut it down|turn it off|switch it off|power it off|power it down|turn off|switch off|turn yourself off|turn everything off|turn off everything]
 plan-it	list	[schedule|set|plan|set up|start|make]
+call-off	list	[cancel|stop|abort|call off|undo|forget|clear|delete|remove|drop]
 halting	list	[shut-down|power-off|shut-down timer|power-off timer|timed shut-down]
 power.later	say	<halt> [in|after] {length}
 power.later	say	[in|after] {length} <halt>
@@ -49,23 +50,30 @@ power.later_at	say	at {clock} <halt>
 power.later_at	say	<plan-it> (a|the) <halting> (for|at) {clock}
 power.later_at	say	<my> <computer> should [shut-down|turn off|power-off|switch off] (at) {clock}
 power.later_at	may	<halts> (at) {clock}
+power.later_at	ask	<halt> [tonight|this evening|this afternoon|tomorrow|tomorrow morning|tomorrow evening|tomorrow night]
 power.keep	say	[don't|do not] <halt>
 power.keep	say	[don't|do not] <halt> [after all|anymore|any more|yet|tonight|today|later]
-power.keep	say	[cancel|stop|abort|call off|undo|forget|clear|delete|remove|drop] (the|that|my|this) (planned|scheduled|timed|set|pending) <halting>
+power.keep	say	<call-off> (the|that|my|this) (planned|scheduled|timed|set|pending) <halting>
 power.keep	say	call (the|that|my) (planned|scheduled|timed|pending) <halting> off
 power.keep	say	no <halting>
 power.keep	say	never mind (the|that) (planned|scheduled|timed) <halting>
+power.keep_in	say	[don't|do not] <halt> [in|after] {length}
+power.keep_in	say	<call-off> (the|that|my|this) (planned|scheduled|timed|set|pending) <halting> [in|after] {length}
+power.keep_at	say	[don't|do not] <halt> (at) {clock}
+power.keep_at	say	<call-off> (the|that|my|this) (planned|scheduled|timed|set|pending) <halting> (at|for) {clock}
+power.keep_at	say	<call-off> (the|that|my|this) {clock} <halting>
 power.keep	may	(no) [don't|do not] [turn off|switch off|turn it off|switch it off|shut it down]
 power.keep	may	stay [on|running]
 power.keep	may	[keep it|leave it|leave <my> <computer>] [on|running]
 
-# Wake me. The words "me up" are left to the slot, see `timers::clock`.
+# Wake me. Words such as "me up" and "get up" are left to the slot, see
+# `timers::waking`. It takes "get up at 7" and not "get 5".
 need-to	list	[need|have|want|got] to
 wake.at	say	wake {clock}
-wake.at	may	get {clock}
+wake.at	may	get me {clock}
 wake.at	say	[set|make|give me|i need|i want] a wake-up [call|alarm|timer|reminder] (for|at) {clock}
-wake.at	say	i <need-to> [wake|get|be] {clock}
-wake.at	say	make sure i [wake|get|am] {clock}
+wake.at	say	i <need-to> {clock}
+wake.at	say	make sure i {clock}
 wake.at	may	[set|make|create|add|start|give me|i need] [an|a|the|my] alarm (clock) (for|at) {clock}
 wake.at	may	alarm (for|at) {clock}
 wake.at	ask	wake me (up)
