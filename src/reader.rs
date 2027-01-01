@@ -444,7 +444,7 @@ fn has_an_order(words: &[String]) -> bool {
         "wont", "cant", "cannot", "doesnt", "dont", "didnt", "isnt", "not", "never", "to", "will", "can", "could", "barely", "hardly", "the", "a", "an", "my", "no", "is", "are",
         "be", "was", "too", "so", "very", "stays", "keeps",
     ];
-    // "The window over there is open" ends in one that is no order.
+    // "I have Firefox open" ends in one that is no order.
     const STATES: &[&str] = &["open", "close", "set", "start", "show", "play", "use"];
     let is_order = |at: usize| {
         let word = words[at].as_str();
@@ -467,12 +467,7 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         let told_last = at + 2 < words.len() && REMARKS.contains(&small[at].as_str()) && is_remark(&after);
         if told_first || told_last {
             // Nothing is dropped with the remark, and the rest may be a list.
-            let halves = [parts(&before), parts(&after)];
-            let remark = &halves[usize::from(!told_first)];
-            if remark.len() > 1 {
-                continue;
-            }
-            match several(phrases, &halves.concat(), here) {
+            match several(phrases, &[parts(&before), parts(&after)].concat(), here) {
                 Read::No => {}
                 read => return read,
             }
@@ -2051,6 +2046,7 @@ open.search	may	look for {text}
             ("it is late, order a pizza and lock the screen", "no"),
             ("my head hurts mute the sound, lock the screen", "Mute the sound + Lock the screen"),
             ("the sound doesn't play, restart the audio", "Restart the sound"),
+            ("i have firefox open, lock the screen", "Lock the screen"),
             // "So" starts no reason here.
             ("my fan is so loud, lock the screen", "Lock the screen"),
             ("it's so dark turn the brightness up", "Make the screen brighter"),
