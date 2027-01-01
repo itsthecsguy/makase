@@ -28,10 +28,10 @@ ask.disk	say	how [big|large] is <my> <drive>
 ask.disk	say	<tell> <my> (free) [disk space|storage space|disk usage]
 ask.disk	say	(free|available|remaining) [disk space|storage space] (left)
 ask.disk	say	am i [running out of|low on] [space|disk space|storage]
-ask.disk	say	do i have (enough) [space|disk space|storage] left
+ask.disk	say	do i have (enough) [space|disk space|storage] (left)
 ask.disk	may	how much [space|room] [is left|do i have|do i have left]
 ask.memory	say	how much <ram> is <free> (now)
-ask.memory	say	how much <ram> [do i have|do i have left|does this computer have|does my computer have|does my laptop have|does this laptop have|is there|is used|is in use]
+ask.memory	say	how much <ram> [do i have|do i have left|does this computer have|does my computer have|does my laptop have|does this laptop have|is there|is used|is in use|is being used|am i using]
 ask.memory	say	how much (free) <ram> [do i have|is there|is left]
 ask.memory	say	how many [gb|gigs|gigabytes] of <ram> do i have
 ask.memory	say	<tell> <my> <ram> usage
@@ -56,6 +56,7 @@ ask.wifi	say	<what> [my|the|this] <network> name
 ask.wifi	say	<what> the [ssid|current wi-fi]
 ask.wifi	say	how [strong|good] is <my> [wi-fi|wi-fi signal|wireless]
 ask.wifi	say	is <my> [wi-fi signal|wi-fi] [good|strong|weak]
+ask.wifi	say	[wi-fi|network] name
 ask.wifi	may	[what|which] [network|wi-fi]
 ask.wifi_password	say	<what> [my|the|this] <network> <code>
 ask.wifi_password	say	<what> the <code> [of|for|to] [my|the|this] <network>
