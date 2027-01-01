@@ -2241,7 +2241,8 @@ mod tests {
         use crate::cards::{tests::Kit, Evidence, Read};
         let kit = Kit::new();
         let read = |request: &str| match crate::reader::read(request, &kit.here()) {
-            Read::One(reading) => Some((reading.card.unwrap().id, reading.evidence)),
+            // A list of several has no card of its own.
+            Read::One(reading) => Some((reading.card?.id, reading.evidence)),
             _ => None,
         };
         for (request, card) in [
@@ -2258,7 +2259,7 @@ mod tests {
         ] {
             assert_eq!(read(request), Some((card, Evidence::Whole)), "{request}");
         }
-        // The last two may be about the screen the user is on.
+        // The last four may be about the screen the user is on.
         for request in [
             "close this",
             "full screen",
@@ -2267,6 +2268,8 @@ mod tests {
             "always on top",
             "go to the second screen",
             "move this window to the external monitor",
+            "focus on the second monitor",
+            "put this on the external display",
         ] {
             assert_eq!(read(request).map(|read| read.1), Some(Evidence::Likely), "{request}");
         }

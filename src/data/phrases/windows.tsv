@@ -99,6 +99,8 @@ window.to_screen	say	<move> <window> (over) [to|on|onto] [the|my] <other>
 window.to_screen	say	<window> [to|on] [the|my] <other>
 window.to_screen	may	<move> <it> (over) [to|on|onto] [the|my] <other>
 window.to_screen	may	<move> <window> (over) [to|on|onto] [the|my] <certain>
+window.to_screen	may	<move> <it> (over) [to|on|onto] [the|my] <certain>
+window.to_screen	may	<window> [to|on] [the|my] <certain>
 
 window.glass	say	make <window> (<bit>|more) [see-through|transparent|translucent]
 window.glass	say	[let me see|see|look] through <window>
@@ -134,3 +136,5 @@ screen.next	say	[go|switch|jump|change|take me] (over) to [the|my] <other>
 screen.next	say	focus (on) [the|my] <other>
 screen.next	may	<other>
 screen.next	may	[go|switch|jump|change|take me] (over) to [the|my] <certain>
+screen.next	may	focus (on) [the|my] <certain>
+screen.next	may	<certain>
