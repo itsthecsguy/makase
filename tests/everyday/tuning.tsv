@@ -1,0 +1,921 @@
+# Requests written to tune what `src/cover/asked.rs` passes over, with the plan the
+# model of 0.7.0 had for each. `right` and `wrong` say whether a reader found the
+# plan right, `sure` and `guess` whether 0.7.0 showed it without a warning. Part 1
+# came before the rule. Parts 2 to 4 were written blind and used for tuning after
+# their first count. `cards` and `none` had no plan of the model's. None was left out.
+# part	plan is	0.7.0 was	request	plan
+1	right	sure	make the borders around windows a little thicker	[{"type":"set","key":"general.border_size","to":"up"}]
+1	right	guess	I keep hitting the trackpad with my palm when I type	[{"type":"set","key":"input.touchpad.disable_while_typing","to":"on"}]
+1	right	sure	give windows a red border	[{"type":"set","key":"general.col.active_border","to":"red"}]
+1	right	sure	the line around the window should be blue	[{"type":"set","key":"general.col.active_border","to":"blue"}]
+1	right	guess	two finger scroll is the wrong way round	[{"type":"set","key":"input.touchpad.natural_scroll","to":"off"}]
+1	right	sure	put a shadow under my windows	[{"type":"set","key":"decoration.shadow.enabled","to":"on"}]
+1	right	guess	I hate the blur	[{"type":"set","key":"decoration.blur.enabled","to":"off"}]
+1	right	sure	make inactive windows a bit darker	[{"type":"set","key":"decoration.dim_inactive","to":"on"}]
+1	right	guess	fade the windows I'm not using	[{"type":"set","key":"decoration.inactive_opacity","to":"down"}]
+1	right	guess	more room between windows	[{"type":"set","key":"general.gaps_in","to":"up"}]
+1	none	-	squeeze the windows closer together	-
+1	right	guess	bigger gap between my windows and the edge of the screen	[{"type":"set","key":"general.gaps_out","to":"up"}]
+1	right	guess	keyboard repeats too slowly	[{"type":"set","key":"input.repeat_rate","to":"up"}]
+1	right	sure	hold down a key and it should repeat faster	[{"type":"set","key":"input.repeat_rate","to":"up"}]
+1	right	guess	the delay before a key repeats is too long	[{"type":"set","key":"input.repeat_delay","to":"up"}]
+1	right	guess	numlock on when I start the computer	[{"type":"set","key":"input.numlock_by_default","to":"on"}]
+1	wrong	sure	use swedish and english keyboards	[{"type":"set","key":"input.kb_layout","to":"se"}]
+1	right	sure	swap left alt and the windows key	[{"type":"set","key":"keyboard.swap_alt_super","to":"on"}]
+1	right	sure	caps lock should do nothing	[{"type":"set","key":"keyboard.caps_lock","to":"off"}]
+1	right	sure	make the mouse pointer go faster	[{"type":"set","key":"input.sensitivity","to":"up"}]
+1	right	sure	turn off mouse acceleration	[{"type":"set","key":"input.accel_profile","to":"flat"}]
+1	right	guess	tap with two fingers for right click	[{"type":"set","key":"input.touchpad.clickfinger_behavior","to":"on"}]
+1	right	sure	three finger swipe to change workspace	[{"type":"set","key":"gesture.workspace_swipe","to":"3"}]
+1	right	sure	hide the mouse when I type	[{"type":"set","key":"cursor.hide_on_key_press","to":"on"}]
+1	right	sure	hide the cursor after 5 seconds	[{"type":"set","key":"cursor.inactive_timeout","to":"5"}]
+1	right	sure	focus the window under the mouse	[{"type":"set","key":"input.follow_mouse","to":"on"}]
+1	right	guess	don't focus windows when I move the mouse over them	[{"type":"set","key":"input.follow_mouse","to":"off"}]
+1	right	sure	new windows should open on the right	[{"type":"set","key":"dwindle.force_split","to":"right"}]
+1	right	guess	lock after a quarter of an hour	[{"type":"set","key":"idle.lock","to":"1h"}]
+1	right	sure	start the screensaver after two minutes	[{"type":"set","key":"idle.screensaver","to":"2m"}]
+1	right	sure	never lock automatically	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+1	right	guess	lock the computer as soon as the screensaver starts	[{"type":"cmd","argv":["system","lock"]}]
+1	right	sure	show seconds on the clock	[{"type":"set","key":"clock.seconds","to":"on"}]
+1	none	-	american time format	-
+1	right	sure	show the date next to the time	[{"type":"set","key":"clock.style","to":"date"}]
+1	none	-	take the seconds off the clock	-
+1	right	guess	set the volume limit to 50	[{"type":"set","key":"audio.volume","to":"50%"}]
+1	cards	-	volume at 100	-
+1	right	sure	volume down by 10	[{"type":"set","key":"audio.volume","to":"down 10%"}]
+1	right	sure	sound up 5 percent	[{"type":"set","key":"audio.volume","to":"up 5%"}]
+1	right	guess	turn the brightness down by 20	[{"type":"cmd","argv":["brightness","display","10%-"]}]
+1	right	guess	set brightness to the lowest	[{"type":"cmd","argv":["brightness","display","10%"]}]
+1	right	sure	screen at full brightness	[{"type":"cmd","argv":["brightness","display","100%"]}]
+1	right	sure	dns to cloudflare	[{"type":"cmd","argv":["dns","Cloudflare"]}]
+1	right	guess	use google's dns	[{"type":"cmd","argv":["dns","Google"]}]
+1	right	sure	go back to the normal dns	[{"type":"cmd","argv":["dns","DHCP"]}]
+1	right	sure	wifi on the 2.4 band only	[{"type":"cmd","argv":["network","band","2.4"]}]
+1	right	guess	use the 5ghz network when you can	[{"type":"cmd","argv":["network","band","5"]}]
+1	right	sure	install vlc	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+1	right	sure	get rid of libreoffice	[{"type":"cmd","argv":["menu","summon","remove.package"]}]
+1	right	sure	install the discord app	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+1	right	sure	uninstall spotify	[{"type":"cmd","argv":["menu","summon","remove.package"]}]
+1	none	-	change my password	-
+1	right	sure	set up a fingerprint for login	[{"type":"cmd","argv":["menu","summon","setup.security.fingerprint"]}]
+1	right	guess	set up face unlock	[{"type":"cmd","argv":["menu","summon","setup.security.fido2"]}]
+1	right	sure	make helix my editor	[{"type":"cmd","argv":["default","editor","helix"]}]
+1	right	sure	open links in chromium	[{"type":"cmd","argv":["default","browser","chromium"]}]
+1	right	sure	alacritty should be my terminal	[{"type":"cmd","argv":["default","terminal","alacritty"]}]
+1	right	guess	give me vim keys	[{"type":"cmd","argv":["menu","summon","install.editor.vim"]}]
+1	right	sure	put spotify on super shift m	[{"type":"bind","keys":"SUPER + SHIFT + M","label":"Spotify","target":{"kind":"omarchy","value":"spotify"}}]
+1	right	sure	make super q close the window	[{"type":"bind","keys":"SUPER + Q","label":"Close window","target":{"kind":"do","value":"close-window"}}]
+1	right	sure	ctrl space should open the app menu	[{"type":"bind","keys":"CTRL + SPACE","label":"Apps","target":{"kind":"menu","value":"apps"}}]
+1	right	sure	win+e for files	[{"type":"bind","keys":"SUPER + E","label":"File manager","target":{"kind":"omarchy","value":"nautilus"}}]
+1	wrong	sure	bind print screen to a full screen screenshot	[{"type":"cmd","argv":["capture","screenshot","fullscreen"]}]
+1	none	-	what opens when I press super b	-
+1	right	guess	free up super j	[{"type":"unbind","keys":"SUPER + J"}]
+1	none	-	f5 to refresh the wallpaper	-
+1	none	-	map mouse button 4 to go back	-
+1	right	guess	start signal when the computer starts	[{"type":"start","program":"signal"}]
+1	right	sure	open slack at startup	[{"type":"start","program":"slack"}]
+1	none	-	stop discord from opening at boot	-
+1	right	guess	run my backup script at login	[{"type":"start","program":"mybackup"}]
+1	right	sure	pin obsidian to the dock	[{"type":"cmd","argv":["dock","pin","obsidian"]}]
+1	right	sure	take firefox out of the dock	[{"type":"cmd","argv":["dock","unpin","firefox"]}]
+1	right	guess	dock should only show up when I move the mouse there	[{"type":"cmd","argv":["dock","visibility","always"]}]
+1	right	sure	bar on the right hand side	[{"type":"cmd","argv":["bar","position","right"]}]
+1	right	sure	move my bar up top	[{"type":"cmd","argv":["bar","position","top"]}]
+1	cards	-	put the dock at the bottom	-
+1	none	-	make the bar thinner	-
+1	none	-	make the bar taller	-
+1	right	guess	icons in the dock are too small	[{"type":"cmd","argv":["dock","pin","icons"]}]
+1	right	guess	bar transparent	[{"type":"cmd","argv":["bar","background","none"]}]
+1	right	sure	give the bar a solid background	[{"type":"cmd","argv":["bar","background","opaque"]}]
+1	right	sure	reset the bar	[{"type":"cmd","argv":["bar","reset"]}]
+1	right	guess	move the volume icon to the left of the bar	[{"type":"cmd","argv":["bar","position","left"]}]
+1	right	guess	add cpu usage to the bar	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+1	none	-	remove the clock from the bar	-
+1	right	guess	show the weather in the bar	[{"type":"cmd","argv":["menu","summon","appearance.top-bar.indicators.battery-percentage-on"]}]
+1	right	guess	center the clock	[{"type":"set","key":"clock.seconds","to":"on"}]
+1	none	-	show workspace numbers in the bar	-
+1	cards	-	use the matte black theme	-
+1	right	sure	install a theme from https://github.com/acme/omarchy-sea-theme	[{"type":"cmd","argv":["theme","install","https://github.com/acme/omarchy-sea-theme"]}]
+1	right	sure	remove the nord theme	[{"type":"cmd","argv":["theme","remove","Nord"]}]
+1	none	-	make my own theme	-
+1	none	-	a theme that changes with the time of day	-
+1	none	-	something green	-
+1	none	-	pink everything	-
+1	none	-	accent colour orange	-
+1	none	-	make the theme purple	-
+1	none	-	change the colors of the terminal	-
+1	none	-	bigger text in the terminal only	-
+1	none	-	increase the font size in firefox	-
+1	right	sure	font size 12	[{"type":"cmd","argv":["display","text","size","12"]}]
+1	none	-	make the letters thicker	-
+1	none	-	use a serif font	-
+1	right	guess	comic sans everywhere	[{"type":"cmd","argv":["font","set","CaskaydiaMono Nerd Font"]}]
+1	none	-	text is blurry	-
+1	right	guess	apps look blurry on my second screen	[{"type":"set","key":"decoration.blur.size","to":"1"}]
+1	right	sure	scale the display to 150 percent	[{"type":"cmd","argv":["hyprland","monitor","scaling","1.5"]}]
+1	right	sure	make everything a little smaller on the screen	[{"type":"cmd","argv":["hyprland","monitor","scaling","down"]}]
+1	none	-	my monitor should run at 144 hz	-
+1	right	guess	put my second monitor on the left of the laptop	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+1	right	guess	only use the external monitor	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+1	wrong	sure	use both monitors	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+1	right	sure	mirror to the tv	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+1	right	sure	turn the laptop screen back on	[{"type":"cmd","argv":["hyprland","monitor","internal","on"]}]
+1	none	-	rotate my second monitor	-
+1	none	-	turn the screen upside down	-
+1	right	guess	set the monitor to 4k	[{"type":"cmd","argv":["brightness","display","40%"]}]
+1	right	guess	black out the left screen	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+1	right	guess	screenshot of the left monitor	[{"type":"cmd","argv":["capture","screenshot","windows"]}]
+1	right	guess	take a picture with the webcam	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord"]}]
+1	right	guess	take a screenshot in 5 seconds	[{"type":"cmd","argv":["capture","screenshot","smart"]}]
+1	right	guess	screenshot and open it in gimp	[{"type":"cmd","argv":["capture","screenshot"]},{"type":"cmd","argv":["menu","summon","install.package"]}]
+1	wrong	sure	save screenshots to my desktop	[{"type":"cmd","argv":["capture","screenshot","fullscreen","save"]}]
+1	none	-	change the folder where screenshots go	-
+1	wrong	guess	record the screen with sound	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord.no-audio"]}]
+1	right	guess	record my voice	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord"]}]
+1	right	sure	record a gif	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord"]}]
+1	right	guess	record for ten minutes	[{"type":"cmd","argv":["reminder","10","record for ten"]}]
+1	wrong	sure	pause the recording	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord.stop"]}]
+1	none	-	stream my screen to youtube	-
+1	right	guess	share my screen in the meeting	[{"type":"cmd","argv":["menu","summon","trigger.share.file"]}]
+1	right	guess	copy my last screenshot	[{"type":"cmd","argv":["capture","screenshot","fullscreen","copy"]}]
+1	wrong	sure	upload the screenshot	[{"type":"cmd","argv":["capture","screenshot"]}]
+1	right	guess	delete the last screenshot	[{"type":"cmd","argv":["capture","screenshot","fullscreen"]}]
+1	right	guess	blur my background in calls	[{"type":"set","key":"decoration.blur.enabled","to":"on"}]
+1	wrong	sure	mute the meeting	[{"type":"cmd","argv":["audio","output","muted","on"]}]
+1	right	guess	turn off my camera	[{"type":"cmd","argv":["toggle","screensaver","off"]}]
+1	wrong	sure	turn up the microphone	[{"type":"cmd","argv":["audio","input","mute"]}]
+1	right	guess	microphone is too quiet	[{"type":"cmd","argv":["audio","input","mute"]}]
+1	right	guess	my mic echoes	[{"type":"cmd","argv":["audio","input","mute"]}]
+1	right	guess	use the usb mic	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord.webcam"]}]
+1	right	guess	use the headset for calls only	[{"type":"cmd","argv":["audio","output","volume","lower"]}]
+1	right	guess	bass boost	[{"type":"cmd","argv":["audio","output","volume","raise"]}]
+1	right	guess	equalizer	[{"type":"cmd","argv":["hyprland","monitor","scaling","up"]}]
+1	wrong	sure	play the sound on both speakers	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]}]
+1	right	guess	mono audio	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.audio"]}]
+1	right	guess	make youtube louder	[{"type":"cmd","argv":["audio","output","volume","raise"]}]
+1	right	guess	mute firefox	[{"type":"cmd","argv":["audio","output","muted","on"]}]
+1	right	guess	mute only notifications sounds	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+1	right	guess	turn off the beep	[{"type":"cmd","argv":["toggle","idle","allow-idle"]}]
+1	right	guess	change the startup sound	[{"type":"cmd","argv":["restart","audio"]}]
+1	wrong	sure	no sound from the left speaker	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]}]
+1	right	guess	balance the sound to the right	[{"type":"cmd","argv":["audio","output","volume","lower"]}]
+1	right	guess	turn the music off in an hour	[{"type":"cmd","argv":["reminder","60","turn the music off"]}]
+1	none	-	play some jazz	-
+1	none	-	play my workout playlist	-
+1	right	guess	play it on the speaker in the bedroom	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]}]
+1	none	-	shuffle	-
+1	none	-	repeat this song	-
+1	none	-	like this song	-
+1	right	guess	faster playback	[{"type":"set","key":"input.scroll_factor","to":"up"}]
+1	cards	-	rewind a minute	-
+1	right	guess	skip this ad	[{"type":"cmd","argv":["reminder","10","skip"]}]
+1	none	-	what's this song called	-
+1	none	-	lyrics	-
+1	right	guess	volume up when the movie gets quiet	[{"type":"cmd","argv":["audio","output","volume","raise"]}]
+1	right	guess	pause when I take off my headphones	[{"type":"cmd","argv":["toggle","idle","allow-idle"]}]
+1	right	guess	turn off bluetooth when nothing is connected	[{"type":"cmd","argv":["bluetooth","power","off"]}]
+1	none	-	turn off the wifi at midnight	-
+1	right	guess	dim the lights at eight	[{"type":"cmd","argv":["brightness","display","8%"]}]
+1	right	guess	lock the screen when my phone leaves	[{"type":"cmd","argv":["system","lock"]}]
+1	none	-	turn the screen off when I close the lid	-
+1	wrong	guess	don't sleep when I close the lid	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+1	none	-	sleep after an hour	-
+1	right	guess	shut down at 11	[{"type":"cmd","argv":["system","shutdown"]}]
+1	none	-	restart tonight	-
+1	right	guess	restart after the update	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+1	right	guess	log anna out	[{"type":"cmd","argv":["system","logout"]}]
+1	cards	-	switch user	-
+1	none	-	make a new user	-
+1	none	-	lock this folder	-
+1	right	guess	lock the dock	[{"type":"cmd","argv":["dock","visibility","always"]}]
+1	right	guess	lock this window in place	[{"type":"cmd","argv":["system","lock"]}]
+1	right	guess	lock the volume at 30	[{"type":"set","key":"audio.volume","to":"30%"}]
+1	right	guess	lock the keyboard so the kid can play	[{"type":"cmd","argv":["system","lock"]}]
+1	right	guess	turn off the keyboard	[{"type":"cmd","argv":["toggle","touchscreen","off"]}]
+1	right	guess	disable the internal keyboard	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+1	right	guess	clean my keyboard for a minute	[{"type":"cmd","argv":["reminder","30","clean my keyboard"]}]
+1	right	guess	turn off the num pad	[{"type":"cmd","argv":["toggle","touchpad","off"]}]
+1	right	guess	turn off the caps lock light	[{"type":"cmd","argv":["brightness","keyboard","off"]}]
+1	right	guess	turn off the power light	[{"type":"cmd","argv":["brightness","keyboard","off"]}]
+1	wrong	guess	turn on the flashlight	[{"type":"cmd","argv":["toggle","nightlight","on"]}]
+1	wrong	guess	turn off the fan	[{"type":"cmd","argv":["toggle","idle","allow-idle"]}]
+1	none	-	turn on turbo	-
+1	cards	-	make the computer faster	-
+1	none	-	the computer is getting hot	-
+1	right	guess	it's too noisy	[{"type":"cmd","argv":["audio","output","volume","lower"]}]
+1	none	-	clean up my desktop	-
+1	none	-	clean up my downloads	-
+1	none	-	free some space	-
+1	wrong	sure	empty the clipboard	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.clipboard"]}]
+1	right	guess	clear my clipboard history	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.clipboard"]}]
+1	none	-	clear the terminal	-
+1	none	-	clear my browser history	-
+1	none	-	clear the cache	-
+1	none	-	clear the search	-
+1	cards	-	delete all my reminders	-
+1	wrong	sure	delete my last reminder	[{"type":"cmd","argv":["reminder","clear"]}]
+1	none	-	move the reminder to 5 o'clock	-
+1	none	-	remind me every day at 9 to stretch	-
+1	none	-	remind me about the meeting	-
+1	none	-	remind me to call dad when I get home	-
+1	right	sure	set a timer for 10 minutes	[{"type":"cmd","argv":["reminder","10"]}]
+1	right	sure	timer 25 minutes	[{"type":"cmd","argv":["reminder","25"]}]
+1	cards	-	stop the timer	-
+1	none	-	alarm at 6:30	-
+1	right	guess	stopwatch	[{"type":"cmd","argv":["toggle","bar"]}]
+1	none	-	count down from 60	-
+1	none	-	how long until my next reminder	-
+1	right	guess	snooze	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+1	right	guess	show notifications on the left	[{"type":"cmd","argv":["toggle","notification","silencing","off"]}]
+1	none	-	notifications should stay longer	-
+1	none	-	smaller notifications	-
+1	right	sure	no notification sounds	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+1	right	guess	only show notifications from slack	[{"type":"cmd","argv":["toggle","notification","silencing","off"]}]
+1	right	guess	turn off notifications from discord	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+1	none	-	read my notifications out loud	-
+1	none	-	reply to anna	-
+1	right	guess	turn notifications off until tomorrow	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+1	right	guess	turn off notifications for an hour	[{"type":"cmd","argv":["reminder","60","turn off"]}]
+1	right	guess	hide notification text on the lock screen	[{"type":"cmd","argv":["menu","summon","appearance.branding.screensaver.text"]}]
+1	none	-	show the last 10 notifications	-
+1	none	-	go to the last window	-
+1	right	guess	cycle through my windows	[{"type":"cmd","argv":["hyprland","workspace","layout","toggle"]}]
+1	right	guess	alt tab should switch windows	[{"type":"bind","keys":"ALT + TAB","label":"Focus on next window","target":{"kind":"do","value":"next-window"}}]
+1	none	-	next window please	-
+1	none	-	switch to the other window	-
+1	none	-	show me all my windows	-
+1	right	guess	window overview	[{"type":"cmd","argv":["launch","about"]}]
+1	none	-	tile the windows	-
+1	right	guess	stack the windows on top of each other	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+1	right	guess	tabs for my windows	[{"type":"cmd","argv":["hyprland","workspace","layout","toggle"]}]
+1	none	-	group these windows	-
+1	right	guess	scroll through windows sideways	[{"type":"cmd","argv":["hyprland","workspace","layout","default","scrolling"]}]
+1	right	sure	floating windows by default	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+1	right	sure	float new windows	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+1	right	guess	make the left window wider	[{"type":"set","key":"general.gaps_in","to":"up"},{"type":"set","key":"general.gaps_out","to":"up"}]
+1	right	guess	make this window half the screen	[{"type":"cmd","argv":["hyprland","monitor","scaling","down"]}]
+1	right	guess	split the screen in two	[{"type":"set","key":"dwindle.force_split","to":"auto"}]
+1	none	-	three columns	-
+1	right	guess	put firefox left and the terminal right	[{"type":"cmd","argv":["dock","position","left"]},{"type":"cmd","argv":["bar","position","right"]}]
+1	none	-	move firefox to workspace 2	-
+1	right	guess	move everything to the other screen	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","off"]}]
+1	none	-	always open spotify on workspace 4	-
+1	right	guess	open firefox full screen	[{"type":"cmd","argv":["toggle","fullscreen","desktop","on"]}]
+1	none	-	open two terminals	-
+1	none	-	open the terminal in my downloads folder	-
+1	none	-	open a terminal as root	-
+1	none	-	close all terminals	-
+1	none	-	close everything on this workspace	-
+1	none	-	close the windows on workspace 3	-
+1	none	-	reopen the window I closed	-
+1	none	-	save my window layout	-
+1	none	-	restore my last session	-
+1	none	-	name this workspace mail	-
+1	right	guess	delete this workspace	[{"type":"cmd","argv":["hyprland","workspace","layout","toggle"]}]
+1	right	guess	add a workspace	[{"type":"cmd","argv":["menu","summon","install.ai.t3-code"]}]
+1	none	-	how many workspaces do I have	-
+1	none	-	go to the workspace with firefox	-
+1	right	guess	swap workspaces 1 and 2	[{"type":"set","key":"binds.workspace_back_and_forth","to":"on"}]
+1	right	guess	swap the two screens	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+1	none	-	switch the sides of the windows	-
+1	none	-	make this window stay open	-
+1	wrong	sure	hide this window from screenshots	[{"type":"cmd","argv":["capture","screenshot","windows"]}]
+1	right	guess	make the active window stand out	[{"type":"set","key":"dwindle.force_split","to":"auto"}]
+1	right	guess	dim everything but this window	[{"type":"cmd","argv":["brightness","display","10%-"]}]
+1	wrong	sure	focus mode	[{"type":"cmd","argv":["toggle","notification","silencing"]}]
+1	none	-	presentation mode	-
+1	cards	-	gaming mode	-
+1	right	guess	game mode off	[{"type":"cmd","argv":["toggle","fullscreen","desktop","off"]}]
+1	right	guess	reading mode	[{"type":"cmd","argv":["toggle","notification","silencing"]}]
+1	wrong	sure	battery saver off	[{"type":"cmd","argv":["powerprofiles","set","autodetect","power-saver"]}]
+1	cards	-	power saving on	-
+1	right	sure	performance mode when plugged in	[{"type":"cmd","argv":["powerprofiles","set","ac","performance"]}]
+1	cards	-	turn off power saving	-
+1	none	-	why is my battery draining	-
+1	right	guess	charge my laptop faster	[{"type":"cmd","argv":["powerprofiles","set","battery","performance"]}]
+1	cards	-	turn on bluetooth and connect my mouse	-
+1	cards	-	pair my keyboard	-
+1	right	guess	forget my headphones	[{"type":"cmd","argv":["restart","bluetooth"]}]
+1	wrong	sure	disconnect my speaker	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]}]
+1	right	guess	make my laptop visible to other devices	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+1	right	guess	send a file over bluetooth	[{"type":"cmd","argv":["menu","summon","trigger.share.file"]}]
+1	right	guess	turn off bluetooth but keep the wifi	[{"type":"cmd","argv":["bluetooth","power","off"]},{"type":"cmd","argv":["shell","shell","toggle","omarchy.network"]}]
+1	right	guess	connect to the office network	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.network"]}]
+1	right	guess	forget this wifi network	[{"type":"cmd","argv":["restart","wifi"]}]
+1	wrong	sure	share my wifi with my phone	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.network"]}]
+1	none	-	turn on the vpn when I'm in a cafe	-
+1	none	-	change my ip address	-
+1	none	-	block facebook	-
+1	right	guess	block ads	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+1	none	-	turn on the firewall	-
+1	wrong	sure	ssh into my server	[{"type":"cmd","argv":["menu","summon","setup.security.sshd"]}]
+1	right	guess	update firefox	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+1	right	sure	update everything and restart	[{"type":"cmd","argv":["menu","summon","update.omarchy"]},{"type":"cmd","argv":["system","reboot"]}]
+1	right	guess	don't update	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+1	right	guess	turn off automatic updates	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+1	right	guess	go back to the old version	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","off"]}]
+1	none	-	what changed in the last update	-
+1	right	guess	change the language to french	[{"type":"set","key":"input.kb_layout","to":"fr"}]
+1	right	sure	change the timezone to berlin	[{"type":"cmd","argv":["menu","summon","update.timezone"]}]
+1	none	-	change the date	-
+1	right	guess	set the clock to 10:30	[{"type":"set","key":"clock.hours","to":"12"}]
+1	none	-	change my computer's name	-
+1	right	guess	turn on spell check	[{"type":"cmd","argv":["menu","summon","trigger.capture.text"]}]
+1	none	-	translate this page	-
+1	right	guess	turn on dictation and mute the music	[{"type":"cmd","argv":["menu","summon","trigger.capture.text"]},{"type":"cmd","argv":["audio","output","muted","on"]}]
+1	none	-	read this page to me	-
+1	none	-	make the cursor red	-
+1	none	-	bigger mouse pointer	-
+1	none	-	I lost my mouse	-
+1	right	guess	draw on the screen	[{"type":"cmd","argv":["capture","screenshot"]}]
+1	right	sure	magnify the screen	[{"type":"set","key":"cursor.zoom_factor","to":"up"}]
+1	right	sure	zoom out	[{"type":"set","key":"cursor.zoom_factor","to":"down"}]
+1	cards	-	zoom in on the text	-
+1	right	guess	invert the colors	[{"type":"cmd","argv":["hyprland","monitor","internal","toggle"]}]
+1	right	guess	black and white screen	[{"type":"cmd","argv":["theme","set","White"]}]
+1	none	-	turn on high contrast	-
+1	right	guess	make the screen redder	[{"type":"cmd","argv":["brightness","display","+10%"]}]
+1	right	guess	blue light filter on at night	[{"type":"cmd","argv":["toggle","nightlight","on"]}]
+1	right	guess	the night light is too strong	[{"type":"cmd","argv":["brightness","display","10%-"]}]
+1	none	-	night light warmer	-
+1	none	-	screen colors look wrong	-
+1	none	-	slow down the animations	-
+1	none	-	faster animations	-
+1	right	guess	only animate workspaces	[{"type":"cmd","argv":["toggle","animations","off"]}]
+1	right	guess	turn on everything again	[{"type":"cmd","argv":["toggle","animations","on"]}]
+1	cards	-	turn everything off	-
+1	none	-	put it back how it was	-
+1	none	-	do the same again	-
+1	none	-	make it nicer	-
+1	cards	-	surprise me	-
+1	cards	-	I can't see anything	-
+1	none	-	help	-
+1	none	-	it doesn't work	-
+2	right	guess	I want the window outlines gone	[{"type":"cmd","argv":["hyprland","window","gaps","toggle"]}]
+2	right	guess	paint the edge of the current window orange	[{"type":"set","key":"general.col.active_border","to":"orange"}]
+2	none	-	give my windows softer corners	-
+2	right	guess	pointless animations, kill them	[{"type":"cmd","argv":["toggle","animations","off"]}]
+2	none	-	can the windows be a bit see through	-
+2	right	guess	make unfocused windows fade a little	[{"type":"set","key":"decoration.dim_strength","to":"down"}]
+2	none	-	windows are too close to each other	-
+2	right	guess	let the pictures breathe, bigger gaps	[{"type":"set","key":"general.gaps_in","to":"up"},{"type":"set","key":"general.gaps_out","to":"up"}]
+2	right	guess	the gaps are wasting space	[{"type":"cmd","argv":["hyprland","window","gaps","toggle"]}]
+2	right	guess	shrink the outer gap to 4	[{"type":"set","key":"general.gaps_out","to":"4"}]
+2	right	sure	set inner gap 6	[{"type":"set","key":"general.gaps_in","to":"6"}]
+2	right	sure	make the frames around my windows 2 px	[{"type":"set","key":"general.border_size","to":"2"}]
+2	right	sure	shadow size 20	[{"type":"set","key":"decoration.shadow.range","to":"20"}]
+2	right	sure	more blur please	[{"type":"set","key":"decoration.blur.size","to":"up"}]
+2	right	sure	less blur behind windows	[{"type":"set","key":"decoration.blur.size","to":"down"}]
+2	right	sure	scrolling on the touchpad is too fast	[{"type":"set","key":"input.touchpad.scroll_factor","to":"down"}]
+2	wrong	sure	slow down two finger scroll	[{"type":"set","key":"input.touchpad.scroll_factor","to":"down 2"}]
+2	right	guess	tapping the touchpad should click	[{"type":"set","key":"input.touchpad.tap_to_click","to":"on"}]
+2	right	guess	stop the touchpad from clicking when I tap	[{"type":"set","key":"input.touchpad.tap_to_click","to":"off"}]
+2	none	-	the cursor flies across the screen	-
+2	none	-	my pointer crawls	-
+2	right	guess	raise the pointer speed by a third	[{"type":"set","key":"input.sensitivity","to":"up 30%"}]
+2	right	sure	give me flat mouse acceleration	[{"type":"set","key":"input.accel_profile","to":"flat"}]
+2	right	sure	make holding a key repeat sooner	[{"type":"set","key":"input.repeat_delay","to":"down"}]
+2	right	sure	set the key repeat to 60	[{"type":"set","key":"input.repeat_rate","to":"60"}]
+2	right	guess	make caps lock a second control key	[{"type":"set","key":"keyboard.caps_lock","to":"super"}]
+2	right	guess	give caps lock back its normal job	[{"type":"set","key":"keyboard.caps_lock","to":"default"}]
+2	right	sure	add a polish layout	[{"type":"set","key":"input.kb_layout","to":"+pl"}]
+2	none	-	drop the french layout	-
+2	right	sure	switch my keyboard to spanish	[{"type":"set","key":"input.kb_layout","to":"es"}]
+2	right	sure	I type on a dvorak keyboard	[{"type":"set","key":"input.kb_layout","to":"dvorak"}]
+2	right	sure	turn num lock on at boot	[{"type":"set","key":"input.numlock_by_default","to":"on"}]
+2	right	sure	lock my screen after three minutes	[{"type":"set","key":"idle.lock","to":"3m"}]
+2	right	guess	give me twenty minutes before it locks	[{"type":"set","key":"idle.lock","to":"20m"}]
+2	right	sure	screensaver after 90 seconds	[{"type":"set","key":"idle.screensaver","to":"90s"}]
+2	right	guess	I don't want a screensaver	[{"type":"cmd","argv":["toggle","screensaver","off"]}]
+2	none	-	show what day it is in the bar	-
+2	right	sure	show the weekday next to the time	[{"type":"set","key":"clock.style","to":"weekday"}]
+2	right	guess	use am and pm	[{"type":"set","key":"clock.hours","to":"12"}]
+2	right	sure	I like military time	[{"type":"set","key":"clock.hours","to":"24"}]
+2	none	-	get rid of the seconds in the clock	-
+2	right	sure	put seconds on the clock please	[{"type":"set","key":"clock.seconds","to":"on"}]
+2	right	guess	volume at a third	[{"type":"set","key":"audio.volume","to":"50%"}]
+2	cards	-	set sound level to 65	-
+2	right	guess	knock the volume down 15 percent	[{"type":"set","key":"audio.volume","to":"down 15%"}]
+2	cards	-	brightness all the way up	-
+2	right	guess	bump brightness by 20	[{"type":"cmd","argv":["brightness","display","+10%"]}]
+2	right	sure	set my screen to 70 percent brightness	[{"type":"cmd","argv":["brightness","display","70%"]}]
+2	right	sure	swap my dns to google	[{"type":"cmd","argv":["dns","Google"]}]
+2	right	sure	use the router's dns	[{"type":"cmd","argv":["dns","DHCP"]}]
+2	right	sure	stick to 5 ghz	[{"type":"cmd","argv":["network","band","5"]}]
+2	right	guess	any wifi band is fine	[{"type":"cmd","argv":["network","band","auto"]}]
+2	none	-	get me obs studio	-
+2	right	sure	add thunderbird to this machine	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+2	none	-	I want steam on here	-
+2	right	guess	throw out chromium	[{"type":"cmd","argv":["menu","summon","remove.browser.chrome"]}]
+2	right	sure	delete vlc from my computer	[{"type":"cmd","argv":["menu","summon","remove.package"]}]
+2	none	-	take brave off this laptop	-
+2	right	guess	let me log in with my finger	[{"type":"cmd","argv":["menu","summon","setup.security.fingerprint"]}]
+2	none	-	I need a new password	-
+2	none	-	let zed open my code	-
+2	right	guess	use ghostty instead of foot	[{"type":"cmd","argv":["default","terminal","ghostty"]}]
+2	right	sure	brave should open my links	[{"type":"cmd","argv":["default","browser","brave"]}]
+2	right	guess	vim is my editor	[{"type":"cmd","argv":["default","editor","vim"]}]
+2	right	sure	super enter opens kitty	[{"type":"bind","keys":"SUPER + RETURN","label":"Kitty","target":{"kind":"launch","value":"kitty"}}]
+2	right	sure	ctrl alt delete should lock the screen	[{"type":"bind","keys":"CTRL + ALT + DELETE","label":"Lock the screen","target":{"kind":"run","value":["system","lock"]}}]
+2	right	sure	make super w do nothing	[{"type":"unbind","keys":"SUPER + W"}]
+2	right	guess	put the calculator on super c	[{"type":"bind","keys":"SUPER + C","label":"TickTick","target":{"kind":"webapp","value":"https://ticktick.com"}}]
+2	right	sure	super shift s takes a picture of an area	[{"type":"bind","keys":"SUPER + SHIFT + S","label":"Take a screenshot","target":{"kind":"run","value":["capture","screenshot","region"]}}]
+2	right	sure	run firefox when I log in	[{"type":"start","program":"firefox"}]
+2	right	sure	launch obsidian every time the computer starts	[{"type":"start","program":"obsidian"}]
+2	right	sure	keep spotify in the dock	[{"type":"cmd","argv":["dock","pin","spotify"]}]
+2	right	guess	I don't need gimp in the dock	[{"type":"cmd","argv":["dock","unpin","gimp"]}]
+2	wrong	sure	only show the dock when I go near it	[{"type":"cmd","argv":["dock","visibility","always"]}]
+2	right	sure	I always want to see the dock	[{"type":"cmd","argv":["dock","visibility","always"]}]
+2	cards	-	dock to the right please	-
+2	cards	-	stick the bar to the left edge	-
+2	cards	-	bar on the bottom	-
+2	right	sure	frosted bar	[{"type":"cmd","argv":["bar","background","glassy"]}]
+2	right	guess	see-through bar please	[{"type":"cmd","argv":["bar","background","none"]}]
+2	right	sure	restore the original bar	[{"type":"cmd","argv":["bar","reset"]}]
+2	cards	-	everforest theme please	-
+2	right	sure	give me the nord look	[{"type":"cmd","argv":["theme","set","Nord"]}]
+2	right	guess	I'm in the mood for rose pine	[{"type":"cmd","argv":["theme","set","Rose Pine"]}]
+2	right	sure	fetch the theme at https://github.com/acme/omarchy-moss-theme	[{"type":"cmd","argv":["theme","install","https://github.com/acme/omarchy-moss-theme"]}]
+2	right	sure	throw away the gruvbox theme	[{"type":"cmd","argv":["theme","remove","Gruvbox"]}]
+2	right	guess	text a size bigger than 13	[{"type":"cmd","argv":["display","text","size","13"]}]
+2	right	sure	set letters to 15	[{"type":"cmd","argv":["display","text","size","15"]}]
+2	right	guess	everything on my monitor is tiny	[{"type":"cmd","argv":["hyprland","monitor","scaling","up"]}]
+2	right	sure	scale my screen to 125 percent	[{"type":"cmd","argv":["hyprland","monitor","scaling","1.25"]}]
+2	right	sure	ui scale 2	[{"type":"cmd","argv":["hyprland","monitor","scaling","2"]}]
+2	right	sure	mirror the laptop on the projector	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+2	right	sure	stop mirroring	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","off"]}]
+2	right	guess	kill the laptop display, I have a monitor plugged in	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]},{"type":"cmd","argv":["powerprofiles","set","ac","power-saver"]}]
+2	right	sure	bring the laptop display back	[{"type":"cmd","argv":["hyprland","monitor","internal","on"]}]
+2	right	sure	shoot the whole screen	[{"type":"cmd","argv":["capture","screenshot","fullscreen"]}]
+2	right	sure	grab a part of the screen to the clipboard	[{"type":"cmd","argv":["capture","screenshot","region","copy"]}]
+2	wrong	sure	save a screenshot of this window to a file	[{"type":"cmd","argv":["capture","screenshot","fullscreen","save"]}]
+2	right	guess	film my screen without sound	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord.no-audio"]}]
+2	right	guess	record the screen and my voice	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord"]},{"type":"cmd","argv":["menu","summon","trigger.capture.text"]}]
+2	cards	-	stop filming	-
+2	none	-	what does this qr code say	-
+2	right	guess	turn the picture on screen into text	[{"type":"cmd","argv":["menu","summon","appearance.branding.screensaver.text"]}]
+2	cards	-	which color is this pixel	-
+2	none	-	send this file to my phone	-
+2	none	-	let me get a file from my phone	-
+2	none	-	how fast is my internet	-
+2	right	sure	update to the newest omarchy	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+2	right	sure	get the latest packages	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+2	right	sure	update the firmware	[{"type":"cmd","argv":["menu","summon","update.firmware"]}]
+2	right	guess	sync the clock with the internet	[{"type":"cmd","argv":["menu","summon","update.time"]}]
+2	right	guess	go full power when the charger is in	[{"type":"cmd","argv":["powerprofiles","set","ac","power-saver"]}]
+2	right	guess	be gentle on the battery when unplugged	[{"type":"cmd","argv":["powerprofiles","set","battery","balanced"]}]
+2	right	sure	hibernate this thing	[{"type":"cmd","argv":["menu","summon","system.hibernate"]}]
+2	right	guess	new windows tile by default	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+2	right	sure	make every new window float	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+2	right	sure	scrolling layout for new workspaces	[{"type":"cmd","argv":["hyprland","workspace","layout","default","scrolling"]}]
+2	right	sure	tile new windows on the left	[{"type":"set","key":"dwindle.force_split","to":"left"}]
+2	right	guess	don't warp my mouse when the focus changes	[{"type":"set","key":"cursor.no_warps","to":"off"}]
+2	right	sure	magnify what I'm looking at	[{"type":"set","key":"cursor.zoom_factor","to":"up"}]
+2	none	-	back to normal zoom	-
+2	right	guess	quiet please, no more popups	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+2	right	guess	I'm presenting, hold the notifications	[{"type":"cmd","argv":["toggle","notification","silencing"]}]
+2	wrong	sure	let the notifications through again	[{"type":"cmd","argv":["toggle","notification","silencing"]}]
+2	right	sure	half an hour timer	[{"type":"cmd","argv":["reminder","30"]}]
+2	right	guess	ping me in 45 minutes about the laundry	[{"type":"cmd","argv":["reminder","45","laundry"]}]
+2	right	sure	in two hours tell me to leave	[{"type":"cmd","argv":["reminder","120","leave"]}]
+2	right	sure	remind me at 4pm to pick up the kids	[{"type":"cmd","argv":["reminder","470","pick up the kids"]}]
+2	cards	-	turn bluetooth off and the night light on	-
+2	cards	-	set the volume to 20 and the brightness to 60	-
+2	cards	-	move the dock left and the bar right	-
+2	right	sure	gaps 4, border 1, rounding 0	[{"type":"set","key":"general.gaps_in","to":"4"},{"type":"set","key":"general.gaps_out","to":"4"},{"type":"set","key":"general.border_size","to":"1"},{"type":"set","key":"decoration.rounding","to":"0"}]
+2	right	sure	firefox as browser, nvim as editor	[{"type":"cmd","argv":["default","browser","firefox"]},{"type":"cmd","argv":["default","editor","nvim"]}]
+2	right	guess	mute the sound and remind me in 15 minutes to unmute it	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]},{"type":"cmd","argv":["reminder","15","unmute it"]}]
+2	none	-	make the bar purple	-
+2	none	-	bar height 40	-
+2	right	guess	move the clock to the right of the bar	[{"type":"cmd","argv":["bar","position","right"]}]
+2	right	guess	show my username in the bar	[{"type":"cmd","argv":["menu","summon","setup.plugin.enable"]}]
+2	none	-	make the dock icons larger	-
+2	wrong	sure	put a folder in the dock	[{"type":"cmd","argv":["dock","pin","folder"]}]
+2	right	guess	turn the dock upside down	[{"type":"cmd","argv":["dock","position","top"]}]
+2	none	-	make only the terminal see-through	-
+2	wrong	sure	make this window's border thick	[{"type":"set","key":"general.border_size","to":"up"}]
+2	right	guess	round corners on the left only	[{"type":"set","key":"decoration.rounding","to":"down"}]
+2	wrong	sure	shadow under the dock	[{"type":"cmd","argv":["dock","pin","shadow"]}]
+2	right	sure	blur the bar	[{"type":"cmd","argv":["bar","background","glassy"]}]
+2	right	guess	animate the wallpaper	[{"type":"cmd","argv":["theme","bg","intro","enable"]}]
+2	none	-	wallpaper from my camera	-
+2	none	-	slideshow wallpaper	-
+2	none	-	a different theme on each workspace	-
+2	right	guess	volume for spotify at 20	[{"type":"set","key":"audio.volume","to":"20%"}]
+2	right	guess	play sound on the left ear only	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]}]
+2	right	guess	raise the mic volume	[{"type":"cmd","argv":["audio","input","mute"]}]
+2	right	guess	mute my mic for five minutes	[{"type":"cmd","argv":["reminder","5","mute my mic"]}]
+2	right	guess	turn the speakers off when I plug in headphones	[{"type":"cmd","argv":["audio","output","muted","on"]}]
+2	right	guess	louder ringtone	[{"type":"cmd","argv":["audio","output","volume","raise"]}]
+2	right	guess	raise the volume slowly over an hour	[{"type":"cmd","argv":["reminder","60","raise the volume"]}]
+2	right	guess	night light only on the left monitor	[{"type":"cmd","argv":["toggle","nightlight","on"]}]
+2	right	guess	dim only the second monitor	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+2	right	guess	make the webcam brighter	[{"type":"cmd","argv":["brightness","display","+10%"]}]
+2	right	guess	brighten this photo	[{"type":"cmd","argv":["brightness","display","+10%"]}]
+2	wrong	sure	lock my phone	[{"type":"cmd","argv":["system","lock"]}]
+2	wrong	sure	lock the bathroom	[{"type":"cmd","argv":["system","lock"]}]
+2	none	-	sleep timer for the music	-
+2	none	-	wake the computer at 7	-
+2	right	guess	put the phone to sleep	[{"type":"cmd","argv":["menu","summon","system.suspend"]}]
+2	wrong	sure	restart my router	[{"type":"cmd","argv":["restart","wifi"]}]
+2	none	-	restart the game	-
+2	none	-	shut the curtains	-
+2	none	-	close the garage	-
+2	right	guess	open the window in the kitchen	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+2	none	-	close the third window	-
+2	none	-	close the windows from yesterday	-
+2	none	-	log into my bank	-
+2	right	guess	log out of spotify	[{"type":"cmd","argv":["system","logout"]}]
+2	right	guess	sign out of google	[{"type":"cmd","argv":["system","logout"]}]
+2	none	-	update my resume	-
+2	none	-	update the meeting notes	-
+2	wrong	sure	install the washing machine	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+2	right	guess	remove the background from this photo	[{"type":"cmd","argv":["theme","bg","next"]}]
+2	none	-	remove the people from my picture	-
+2	right	guess	remove duplicates in my downloads	[{"type":"cmd","argv":["menu","summon","remove.package"]}]
+2	right	guess	screenshot every five minutes	[{"type":"cmd","argv":["capture","screenshot","fullscreen"]}]
+2	right	guess	screenshot the whole web page	[{"type":"cmd","argv":["capture","screenshot","fullscreen"]}]
+2	right	guess	record the meeting tomorrow	[{"type":"cmd","argv":["reminder","120","record the meeting"]}]
+2	right	guess	record my keyboard	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord"]}]
+2	none	-	type this for me	-
+2	wrong	guess	paste without formatting	[{"type":"set","key":"misc.middle_click_paste","to":"on"}]
+2	right	guess	clean the clipboard after an hour	[{"type":"cmd","argv":["reminder","60","clean the clipboard"]}]
+2	none	-	copy my password	-
+2	right	guess	share my calendar	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.clock"]}]
+2	none	-	send my location	-
+2	right	guess	connect to the printer	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.network"]}]
+2	right	guess	pair my watch and mute it	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.clock"]}]
+2	right	guess	bluetooth volume higher	[{"type":"cmd","argv":["bluetooth","power","on"]}]
+2	wrong	sure	turn off bluetooth on my phone	[{"type":"cmd","argv":["bluetooth","power","off"]}]
+2	right	guess	slower internet for the kids	[{"type":"cmd","argv":["network","band","5"]}]
+2	none	-	block the wifi at night	-
+2	none	-	change the wifi password	-
+2	none	-	switch to mobile data	-
+2	none	-	speed up this video	-
+2	right	guess	speed up my downloads	[{"type":"cmd","argv":["menu","summon","trigger.tests.network-speedtest"]}]
+2	right	guess	slow down the fan	[{"type":"cmd","argv":["audio","output","volume","lower"]}]
+2	none	-	make the battery icon green	-
+2	none	-	tell me when the battery is full	-
+2	none	-	warn me at 20 percent battery	-
+2	right	guess	beep when the battery is low	[{"type":"cmd","argv":["bluetooth","power","off"]}]
+2	right	guess	swap the left and right mouse buttons on the touchpad only	[{"type":"set","key":"input.touchpad.middle_button_emulation","to":"on"}]
+2	right	guess	scroll only with two fingers	[{"type":"set","key":"input.touchpad.scroll_factor","to":"2"}]
+2	wrong	sure	turn off the middle mouse button	[{"type":"set","key":"input.touchpad.middle_button_emulation","to":"off"}]
+2	wrong	sure	make the screen wider	[{"type":"set","key":"cursor.zoom_factor","to":"up"}]
+2	right	sure	bigger screen	[{"type":"cmd","argv":["hyprland","monitor","scaling","up"]}]
+2	right	guess	smaller windows	[{"type":"cmd","argv":["hyprland","monitor","scaling","down"]}]
+2	right	guess	more windows	[{"type":"set","key":"decoration.rounding","to":"up"}]
+2	right	sure	fewer notifications	[{"type":"cmd","argv":["toggle","notification","silencing"]}]
+2	none	-	shorter notifications	-
+2	none	-	longer days	-
+2	right	guess	bold text everywhere	[{"type":"cmd","argv":["display","text","size","10"]}]
+2	right	guess	text in capitals	[{"type":"cmd","argv":["display","text","size","reset"]}]
+2	right	guess	underline links	[{"type":"set","key":"general.col.inactive_border","to":"#100100"}]
+2	none	-	font for the bar only	-
+2	none	-	change the font color	-
+2	right	guess	dark mode for websites only	[{"type":"cmd","argv":["theme","set","White"]}]
+2	none	-	light theme in the morning	-
+2	none	-	theme based on my wallpaper	-
+3	right	guess	my screen is burning my eyes	[{"type":"cmd","argv":["brightness","display","10%-"]}]
+3	wrong	guess	set the sound to a third	[{"type":"set","key":"audio.volume","to":"50%"}]
+3	cards	-	turn the volume down a notch	-
+3	cards	-	music is too loud	-
+3	cards	-	i can't hear the video	-
+3	right	sure	mute my mic for the call	[{"type":"cmd","argv":["audio","input","muted","on"]}]
+3	cards	-	unmute my microphone	-
+3	wrong	guess	switch sound to my headset	[{"type":"cmd","argv":["shell","shell","toggle","omarchy.audio"]}]
+3	wrong	guess	send audio to the tv	[{"type":"cmd","argv":["audio","output","switch"]}]
+3	right	sure	lower the keyboard lights	[{"type":"cmd","argv":["brightness","keyboard","down"]}]
+3	wrong	sure	keyboard light to max	[{"type":"cmd","argv":["brightness","keyboard","up"]}]
+3	right	guess	turn off the keyboard glow at night	[{"type":"cmd","argv":["brightness","keyboard","off"]}]
+3	cards	-	make the display as bright as possible	-
+3	cards	-	dim the display to 20	-
+3	wrong	guess	warm up the colors in the evening	[{"type":"cmd","argv":["toggle","nightlight","on"]}]
+3	right	sure	stop the blue light thing	[{"type":"cmd","argv":["toggle","nightlight","off"]}]
+3	right	guess	I don't want the orange screen anymore	[{"type":"cmd","argv":["toggle","nightlight","off"]}]
+3	cards	-	change to a light look	-
+3	none	-	give me a purple theme	-
+3	cards	-	use the gruvbox theme	-
+3	cards	-	next background please	-
+3	right	guess	show a different picture behind my windows	[{"type":"cmd","argv":["theme","bg","next"]}]
+3	none	-	put a picture of my cat as wallpaper	-
+3	none	-	bigger font in the terminal	-
+3	cards	-	change the font to fira code	-
+3	none	-	text is hard to read	-
+3	none	-	make all text 2 points bigger	-
+3	right	sure	scale the screen to 125 percent	[{"type":"cmd","argv":["hyprland","monitor","scaling","1.25"]}]
+3	right	sure	make everything on screen smaller	[{"type":"cmd","argv":["hyprland","monitor","scaling","down"]}]
+3	right	guess	use only the external monitor	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+3	wrong	guess	turn off the laptop display when docked	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+3	right	sure	mirror my screen on the projector	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+3	none	-	rotate the screen	-
+3	none	-	change the refresh rate to 144	-
+3	cards	-	move the bar to the bottom	-
+3	wrong	guess	hide the bar when I'm gaming	[{"type":"cmd","argv":["toggle","bar","hidden"]}]
+3	right	guess	make the bar see through	[{"type":"cmd","argv":["bar","background","none"]}]
+3	right	sure	show seconds in the bar clock	[{"type":"set","key":"clock.seconds","to":"on"}]
+3	right	sure	clock should be am pm	[{"type":"set","key":"clock.hours","to":"12"}]
+3	right	sure	put the date in the bar	[{"type":"set","key":"clock.style","to":"date"}]
+3	none	-	show the week number	-
+3	right	sure	show battery percentage	[{"type":"cmd","argv":["menu","summon","appearance.top-bar.indicators.battery-percentage-on"]}]
+3	wrong	guess	hide the battery icon	[{"type":"cmd","argv":["dock","visibility","hidden"]}]
+3	wrong	guess	add the weather to the bar	[{"type":"set","key":"input.kb_layout","to":"+it"}]
+3	cards	-	make the dock hide itself	-
+3	cards	-	keep the dock visible all the time	-
+3	cards	-	dock on the right side	-
+3	right	sure	add spotify to the dock	[{"type":"cmd","argv":["dock","pin","spotify"]}]
+3	right	sure	take firefox off the dock	[{"type":"cmd","argv":["dock","unpin","firefox"]}]
+3	none	-	make dock icons larger	-
+3	right	sure	give windows round corners	[{"type":"cmd","argv":["hyprland","corners","rounded"]}]
+3	cards	-	no round corners	-
+3	cards	-	remove the space between windows	-
+3	right	sure	bigger gaps	[{"type":"set","key":"general.gaps_in","to":"up"},{"type":"set","key":"general.gaps_out","to":"up"}]
+3	right	sure	make the window borders red	[{"type":"set","key":"general.col.active_border","to":"red"}]
+3	right	sure	thicker window border	[{"type":"set","key":"general.border_size","to":"up"}]
+3	right	sure	border width 3	[{"type":"set","key":"general.border_size","to":"3"}]
+3	right	guess	fade windows that are not focused	[{"type":"set","key":"decoration.inactive_opacity","to":"down"}]
+3	cards	-	make windows a bit transparent	-
+3	cards	-	solid windows please	-
+3	right	sure	less blur	[{"type":"set","key":"decoration.blur.size","to":"down"}]
+3	right	sure	turn on blur	[{"type":"set","key":"decoration.blur.enabled","to":"on"}]
+3	right	sure	no shadows	[{"type":"set","key":"decoration.shadow.enabled","to":"off"}]
+3	cards	-	get rid of animations	-
+3	none	-	make animations faster	-
+3	none	-	slow down the animations	-
+3	wrong	guess	tile the windows side by side	[{"type":"cmd","argv":["hyprland","window","single","square","aspect","toggle"]}]
+3	right	sure	let my windows float	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+3	wrong	guess	put this window on the left half	[{"type":"cmd","argv":["hyprland","window","single","square","aspect","on"]}]
+3	none	-	make this window taller	-
+3	cards	-	close this window	-
+3	right	sure	close every window	[{"type":"cmd","argv":["hyprland","window","close","all"]}]
+3	cards	-	close firefox	-
+3	cards	-	move this window to workspace 3	-
+3	none	-	go to workspace 2	-
+3	cards	-	bring back the window I hid	-
+3	cards	-	fullscreen this	-
+3	cards	-	put this on the other monitor	-
+3	cards	-	pin this window on top	-
+3	right	sure	take a screenshot	[{"type":"cmd","argv":["capture","screenshot"]}]
+3	cards	-	screenshot just this window	-
+3	cards	-	screenshot a part of the screen	-
+3	wrong	guess	take a picture of the screen in 5 seconds	[{"type":"cmd","argv":["capture","screenshot","smart"]}]
+3	cards	-	record my screen	-
+3	cards	-	stop the recording	-
+3	wrong	guess	record the screen with sound	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord.no-audio"]}]
+3	cards	-	copy the text from this image	-
+3	cards	-	pick a color from the screen	-
+3	right	sure	scan this qr code	[{"type":"cmd","argv":["menu","summon","trigger.capture.qr"]}]
+3	right	sure	do not disturb	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+3	wrong	guess	stop notifications until tomorrow	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+3	wrong	sure	let notifications through again	[{"type":"cmd","argv":["toggle","notification","silencing"]}]
+3	cards	-	show what notifications I missed	-
+3	cards	-	clear all notifications	-
+3	none	-	move notifications to the left	-
+3	right	guess	don't turn the screen off while I watch a film	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+3	right	sure	lock after 10 minutes	[{"type":"set","key":"idle.lock","to":"10m"}]
+3	wrong	guess	lock after 3 min and suspend after 30	[{"type":"set","key":"idle.lock","to":"3m"},{"type":"set","key":"idle.screensaver","to":"30m"}]
+3	cards	-	never lock the computer	-
+3	cards	-	lock the screen now	-
+3	cards	-	put the computer to sleep	-
+3	wrong	guess	don't sleep when I close the lid	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+3	cards	-	restart the computer	-
+3	wrong	guess	power off in an hour	[{"type":"cmd","argv":["reminder","60","power off"]}]
+3	cards	-	log me out	-
+3	none	-	how much battery is left	-
+3	cards	-	save battery	-
+3	wrong	guess	use full power when plugged in	[{"type":"cmd","argv":["powerprofiles","set","ac","balanced"]}]
+3	cards	-	go easy on the battery	-
+3	cards	-	balanced power	-
+3	cards	-	stop charging at 80	-
+3	right	sure	make the mouse faster	[{"type":"set","key":"input.sensitivity","to":"up"}]
+3	right	sure	mouse too fast	[{"type":"set","key":"input.sensitivity","to":"down"}]
+3	right	sure	turn off mouse acceleration	[{"type":"set","key":"input.accel_profile","to":"flat"}]
+3	right	sure	swap the mouse buttons	[{"type":"set","key":"input.left_handed","to":"on"}]
+3	right	guess	scroll the other way	[{"type":"set","key":"input.touchpad.natural_scroll","to":"toggle"}]
+3	right	sure	scroll slower	[{"type":"set","key":"input.scroll_factor","to":"down"}]
+3	right	sure	tap to click off	[{"type":"set","key":"input.touchpad.tap_to_click","to":"off"}]
+3	cards	-	turn off the touchpad	-
+3	right	sure	turn off touchpad while I type	[{"type":"set","key":"input.touchpad.disable_while_typing","to":"on"}]
+3	right	sure	three finger swipe between workspaces	[{"type":"set","key":"gesture.workspace_swipe","to":"3"}]
+3	wrong	guess	make double click slower	[{"type":"set","key":"input.touchpad.clickfinger_behavior","to":"on"}]
+3	none	-	bigger mouse cursor	-
+3	right	sure	hide the cursor when I type	[{"type":"set","key":"cursor.hide_on_key_press","to":"on"}]
+3	right	sure	hide the mouse after 5 seconds	[{"type":"set","key":"cursor.inactive_timeout","to":"5"}]
+3	none	-	make caps lock another control	-
+3	right	sure	turn caps lock into escape	[{"type":"set","key":"keyboard.caps_lock","to":"escape"}]
+3	right	sure	disable caps lock	[{"type":"set","key":"keyboard.caps_lock","to":"off"}]
+3	right	sure	swap alt and super	[{"type":"set","key":"keyboard.swap_alt_super","to":"on"}]
+3	right	sure	add a german keyboard	[{"type":"set","key":"input.kb_layout","to":"+de"}]
+3	right	sure	switch keyboard to french	[{"type":"set","key":"input.kb_layout","to":"fr"}]
+3	right	sure	use the british layout	[{"type":"set","key":"input.kb_layout","to":"gb"}]
+3	wrong	guess	keys repeat too fast	[{"type":"set","key":"input.repeat_rate","to":"up"}]
+3	right	guess	wait longer before a key repeats	[{"type":"set","key":"input.repeat_delay","to":"up"}]
+3	right	sure	num lock on at start	[{"type":"set","key":"input.numlock_by_default","to":"on"}]
+3	cards	-	connect to wifi	-
+3	cards	-	turn off wifi	-
+3	cards	-	turn on bluetooth	-
+3	cards	-	connect my airpods	-
+3	none	-	turn on the vpn	-
+3	right	sure	use cloudflare dns	[{"type":"cmd","argv":["dns","Cloudflare"]}]
+3	right	sure	go back to the normal dns	[{"type":"cmd","argv":["dns","DHCP"]}]
+3	right	sure	use the 5 ghz band	[{"type":"cmd","argv":["network","band","5"]}]
+3	wrong	guess	turn on the hotspot	[{"type":"cmd","argv":["toggle","touchscreen","on"]}]
+3	right	sure	test my internet speed	[{"type":"cmd","argv":["menu","summon","trigger.tests.network-speedtest"]}]
+3	cards	-	restart the wifi	-
+3	cards	-	bluetooth is acting up	-
+3	cards	-	the sound stopped working	-
+3	cards	-	the bar is gone	-
+3	right	sure	update everything	[{"type":"cmd","argv":["menu","summon","update.omarchy"]}]
+3	right	sure	install gimp	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+3	right	sure	uninstall discord	[{"type":"cmd","argv":["menu","summon","remove.package"]}]
+3	none	-	what version of omarchy is this	-
+3	cards	-	open the system monitor	-
+3	cards	-	open downloads	-
+3	none	-	find a file called taxes	-
+3	right	sure	make chrome my default browser	[{"type":"cmd","argv":["default","browser","chrome"]}]
+3	right	sure	set vim as my editor	[{"type":"cmd","argv":["default","editor","vim"]}]
+3	right	sure	change my terminal to ghostty	[{"type":"cmd","argv":["default","terminal","ghostty"]}]
+3	right	sure	bind super b to firefox	[{"type":"bind","keys":"SUPER + B","label":"Firefox","target":{"kind":"launch","value":"firefox"}}]
+3	right	sure	super e should open my files	[{"type":"bind","keys":"SUPER + E","label":"File manager","target":{"kind":"omarchy","value":"nautilus"}}]
+3	none	-	what does super space do	-
+3	cards	-	show all shortcuts	-
+3	right	sure	remind me at 6 to call mum	[{"type":"cmd","argv":["reminder","584","call mum"]}]
+3	right	sure	remind me in 10 minutes to check the oven and turn off the lights	[{"type":"cmd","argv":["reminder","10","check the oven and turn off the lights"]}]
+3	wrong	sure	remind me in an hour to stretch and set brightness to 40	[{"type":"cmd","argv":["reminder","60","stretch and set brightness"]}]
+3	cards	-	delete my reminders	-
+3	cards	-	what reminders do I have	-
+3	right	sure	set a timer for 5 minutes	[{"type":"cmd","argv":["reminder","5"]}]
+3	cards	-	emoji picker	-
+3	cards	-	show my clipboard history	-
+3	wrong	guess	paste without formatting	[{"type":"set","key":"misc.middle_click_paste","to":"on"}]
+3	none	-	change my password	-
+3	right	sure	change the timezone	[{"type":"cmd","argv":["menu","summon","update.timezone"]}]
+3	right	sure	add a fingerprint	[{"type":"cmd","argv":["menu","summon","setup.security.fingerprint"]}]
+3	right	sure	share this file with my phone	[{"type":"cmd","argv":["menu","summon","trigger.share.file"]}]
+3	none	-	eject the usb stick	-
+3	wrong	guess	print this page	[{"type":"bind","keys":"PRINT","label":"Send PAGEDOWN","target":{"kind":"key","value":"PAGEDOWN"}}]
+3	wrong	guess	turn on the flashlight	[{"type":"cmd","argv":["toggle","nightlight","on"]}]
+3	none	-	open the garage	-
+3	none	-	order a pizza	-
+3	right	guess	make my windows square	[{"type":"cmd","argv":["hyprland","corners","sharp"]}]
+3	right	sure	focus follows the mouse	[{"type":"set","key":"input.follow_mouse","to":"on"}]
+3	right	sure	middle click should not paste	[{"type":"set","key":"misc.middle_click_paste","to":"off"}]
+3	right	sure	new windows open on the right	[{"type":"set","key":"dwindle.force_split","to":"right"}]
+3	wrong	guess	make windows snap	[{"type":"cmd","argv":["capture","screenshot","windows"]}]
+3	right	sure	zoom in on the screen	[{"type":"set","key":"cursor.zoom_factor","to":"up"}]
+3	wrong	guess	turn off the webcam	[{"type":"cmd","argv":["menu","summon","trigger.capture.screenrecord.webcam"]}]
+3	wrong	guess	disable the laptop keyboard	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+3	none	-	make the cursor white	-
+3	cards	-	set brightness 70 and volume 30	-
+3	cards	-	turn off wifi and bluetooth	-
+3	none	-	dark theme and bigger text	-
+3	cards	-	mute sound, hide bar and dock	-
+3	cards	-	turn on night light and dim the screen	-
+3	cards	-	close firefox and open spotify	-
+3	right	sure	make the gaps 0 and the corners square	[{"type":"set","key":"general.gaps_in","to":"0"},{"type":"set","key":"general.gaps_out","to":"0"},{"type":"cmd","argv":["hyprland","corners","sharp"]}]
+4	right	guess	can you quiet things down in here	[{"type":"cmd","argv":["audio","output","volume","lower"]}]
+4	none	-	sound at a quarter please	-
+4	right	sure	bump the volume by 15	[{"type":"set","key":"audio.volume","to":"up 15%"}]
+4	none	-	nobody hears me on the call	-
+4	cards	-	kill the microphone	-
+4	wrong	guess	play through the monitor speakers instead	[{"type":"cmd","argv":["audio","output","volume","mute-toggle"]}]
+4	right	sure	the keyboard should light up	[{"type":"cmd","argv":["brightness","keyboard","up"]}]
+4	cards	-	is there a way to make the screen dimmer	-
+4	right	guess	screen at half brightness	[{"type":"cmd","argv":["brightness","display","50%"]}]
+4	right	guess	brightness up a tad	[{"type":"cmd","argv":["brightness","display","+10%"]}]
+4	right	guess	put the blue filter on tonight	[{"type":"cmd","argv":["toggle","nightlight","on"]}]
+4	wrong	guess	night light off for this movie	[{"type":"cmd","argv":["toggle","nightlight","off"]}]
+4	none	-	I want everything dark	-
+4	right	sure	switch to the nord look	[{"type":"cmd","argv":["theme","set","Nord"]}]
+4	cards	-	rose pine please	-
+4	right	sure	bring in a fresh wallpaper	[{"type":"cmd","argv":["theme","bg","next"]}]
+4	wrong	guess	go back to the last wallpaper	[{"type":"cmd","argv":["theme","bg","next"]}]
+4	cards	-	letters are tiny	-
+4	right	sure	use hack as my font	[{"type":"cmd","argv":["font","set","Hack Nerd Font"]}]
+4	none	-	text a size smaller	-
+4	right	guess	zoom the whole interface to 150%	[{"type":"cmd","argv":["hyprland","monitor","scaling","1.5"]}]
+4	wrong	guess	everything is enormous on this monitor	[{"type":"cmd","argv":["hyprland","monitor","scaling","up"]}]
+4	right	sure	stop using the laptop screen	[{"type":"cmd","argv":["hyprland","monitor","internal","off"]}]
+4	right	sure	same picture on both screens	[{"type":"cmd","argv":["hyprland","monitor","internal","mirror","on"]}]
+4	right	sure	put the panel on the left	[{"type":"cmd","argv":["bar","position","left"]}]
+4	cards	-	get the top bar out of the way	-
+4	right	sure	frosted glass bar	[{"type":"cmd","argv":["bar","background","glassy"]}]
+4	right	sure	bar should not be see through	[{"type":"cmd","argv":["bar","background","opaque"]}]
+4	right	sure	clock with seconds please	[{"type":"set","key":"clock.seconds","to":"on"}]
+4	right	sure	12 hour clock	[{"type":"set","key":"clock.hours","to":"12"}]
+4	right	sure	I want the weekday next to the time	[{"type":"set","key":"clock.style","to":"weekday"}]
+4	right	guess	the dock should disappear when I don't need it	[{"type":"cmd","argv":["dock","visibility","off"]}]
+4	cards	-	dock at the bottom	-
+4	wrong	guess	put my terminal in the dock	[{"type":"cmd","argv":["dock","pin","myterminal"]}]
+4	right	sure	unpin slack	[{"type":"cmd","argv":["dock","unpin","slack"]}]
+4	cards	-	sharp corners	-
+4	right	sure	round the corners by 12 pixels	[{"type":"set","key":"decoration.rounding","to":"up 12"}]
+4	none	-	windows closer together	-
+4	right	sure	no gaps at all	[{"type":"cmd","argv":["hyprland","window","gaps","off"]}]
+4	right	sure	blue border for the active window	[{"type":"set","key":"general.col.active_border","to":"blue"}]
+4	right	sure	get rid of the border	[{"type":"set","key":"general.border_size","to":"0"}]
+4	wrong	guess	inactive windows darker	[{"type":"set","key":"decoration.dim_strength","to":"down"}]
+4	right	guess	see through terminals	[{"type":"cmd","argv":["hyprland","window","transparency","transparent"]}]
+4	right	sure	blur stronger	[{"type":"set","key":"decoration.blur.size","to":"up"}]
+4	right	guess	take away the shadow under windows	[{"type":"set","key":"decoration.shadow.enabled","to":"off"}]
+4	wrong	guess	too much movement, calm it down	[{"type":"cmd","argv":["audio","output","volume","lower"]}]
+4	right	sure	let windows float from now on	[{"type":"cmd","argv":["hyprland","workspace","layout","default","floating"]}]
+4	right	guess	columns that scroll sideways	[{"type":"cmd","argv":["hyprland","workspace","layout","default","scrolling"]}]
+4	right	sure	split new windows to the left	[{"type":"set","key":"dwindle.force_split","to":"left"}]
+4	none	-	shut all my apps	-
+4	right	guess	screenshot of a selected area	[{"type":"cmd","argv":["capture","screenshot","region"]}]
+4	right	sure	save a picture of the entire display	[{"type":"cmd","argv":["capture","screenshot","fullscreen","save"]}]
+4	cards	-	grab the text in this video	-
+4	cards	-	what color is this pixel	-
+4	none	-	film my desktop	-
+4	wrong	guess	quiet hours please	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+4	wrong	guess	block popups during my talk	[{"type":"set","key":"misc.focus_on_activate","to":"off"}]
+4	none	-	popups are fine again	-
+4	cards	-	wipe the notification list	-
+4	none	-	what did I just miss	-
+4	right	guess	keep awake while this downloads	[{"type":"cmd","argv":["toggle","idle","stay-awake"]}]
+4	right	guess	let it fall asleep again	[{"type":"cmd","argv":["toggle","idle","allow-idle"]}]
+4	right	guess	lock up when I'm away for 15 min	[{"type":"set","key":"idle.lock","to":"15m"}]
+4	right	sure	no screensaver ever	[{"type":"cmd","argv":["toggle","screensaver","off"]}]
+4	right	sure	screensaver after 2 minutes	[{"type":"set","key":"idle.screensaver","to":"2m"}]
+4	cards	-	lock it	-
+4	none	-	turn the machine off and on again	-
+4	cards	-	end my session	-
+4	right	guess	squeeze more out of the battery	[{"type":"cmd","argv":["powerprofiles","set","battery","power-saver"]}]
+4	cards	-	max performance please	-
+4	wrong	guess	quiet fans, low power	[{"type":"cmd","argv":["toggle","notification","silencing"]},{"type":"cmd","argv":["powerprofiles","set","autodetect","power-saver"]}]
+4	right	guess	pointer crawls, speed it up	[{"type":"set","key":"input.sensitivity","to":"up"}]
+4	none	-	mouse is twitchy	-
+4	right	sure	no mouse acceleration please	[{"type":"set","key":"input.accel_profile","to":"flat"}]
+4	right	sure	I'm left handed	[{"type":"set","key":"input.left_handed","to":"on"}]
+4	right	guess	invert the scroll wheel	[{"type":"set","key":"input.natural_scroll","to":"toggle"}]
+4	wrong	sure	touchpad scrolls the wrong way	[{"type":"set","key":"input.touchpad.natural_scroll","to":"off"}]
+4	right	guess	two finger click for right click	[{"type":"set","key":"input.touchpad.clickfinger_behavior","to":"on"}]
+4	right	sure	tap shouldn't click	[{"type":"set","key":"input.touchpad.tap_to_click","to":"off"}]
+4	right	sure	ignore the touchpad when I'm writing	[{"type":"set","key":"input.touchpad.disable_while_typing","to":"on"}]
+4	right	sure	swipe with four fingers to change workspace	[{"type":"set","key":"gesture.workspace_swipe","to":"4"}]
+4	wrong	guess	pointer gone while typing	[{"type":"set","key":"cursor.hide_on_key_press","to":"off"}]
+4	right	sure	caps lock should do nothing	[{"type":"set","key":"keyboard.caps_lock","to":"off"}]
+4	right	sure	caps to ctrl	[{"type":"set","key":"keyboard.caps_lock","to":"ctrl"}]
+4	right	guess	trade alt with the windows key	[{"type":"set","key":"keyboard.swap_alt_super","to":"on"}]
+4	none	-	type in spanish	-
+4	right	sure	also add the polish layout	[{"type":"set","key":"input.kb_layout","to":"+pl"}]
+4	right	sure	danish keys please	[{"type":"set","key":"input.kb_layout","to":"dk"}]
+4	right	guess	hold a key and it repeats sooner	[{"type":"set","key":"input.repeat_delay","to":"down"}]
+4	wrong	guess	letters double when I hold a key	[{"type":"set","key":"keyboard.swap_ctrl_alt","to":"on"}]
+4	right	sure	numlock always on	[{"type":"set","key":"input.numlock_by_default","to":"on"}]
+4	wrong	guess	wireless is flaky, kick it	[{"type":"cmd","argv":["bluetooth","power","on"]}]
+4	none	-	airplane mode	-
+4	wrong	guess	bluetooth off when I'm out	[{"type":"cmd","argv":["bluetooth","power","off"]}]
+4	wrong	sure	quad9 for dns	[{"type":"cmd","argv":["dns","Google"]}]
+4	right	sure	only the 2.4 band	[{"type":"cmd","argv":["network","band","2.4"]}]
+4	none	-	how fast is my connection	-
+4	none	-	get the newest version	-
+4	right	sure	put blender on here	[{"type":"cmd","argv":["menu","summon","install.package"]}]
+4	right	sure	throw out libreoffice	[{"type":"cmd","argv":["menu","summon","remove.package"]}]
+4	right	sure	firefox for links	[{"type":"cmd","argv":["default","browser","firefox"]}]
+4	right	guess	open text files in zed	[{"type":"cmd","argv":["default","editor","zed"]}]
+4	right	sure	alacritty from now on	[{"type":"cmd","argv":["default","terminal","alacritty"]}]
+4	right	sure	super t should launch the terminal	[{"type":"bind","keys":"SUPER + T","label":"Terminal","target":{"kind":"omarchy","value":"terminal"}}]
+4	right	guess	free up super q	[{"type":"unbind","keys":"SUPER + Q"}]
+4	right	sure	ctrl alt delete for the system monitor	[{"type":"bind","keys":"CTRL + ALT + DELETE","label":"Monitor","target":{"kind":"panel","value":"omarchy.monitor"}}]
+4	cards	-	list my hotkeys	-
+4	right	sure	nudge me in 20 minutes	[{"type":"cmd","argv":["reminder","20"]}]
+4	none	-	wake me at 7	-
+4	wrong	sure	remind me in 15 minutes to call back and turn wifi off	[{"type":"cmd","argv":["reminder","15","call back and turn wifi off"]}]
+4	none	-	remind me tomorrow to pay the rent	-
+4	right	guess	drop all my timers	[{"type":"cmd","argv":["reminder","clear"]}]
+4	cards	-	smileys	-
+4	cards	-	things I copied earlier	-
+4	right	guess	middle click pastes stuff, stop that	[{"type":"set","key":"misc.middle_click_paste","to":"off"}]
+4	right	guess	focus where the mouse points	[{"type":"set","key":"input.follow_mouse","to":"on"}]
+4	none	-	make the pointer bigger	-
+4	right	sure	magnify a little	[{"type":"set","key":"cursor.zoom_factor","to":"up"}]
+4	wrong	guess	make the caret blink	[{"type":"cmd","argv":["toggle","nightlight"]}]
+4	wrong	guess	turn the heating up	[{"type":"cmd","argv":["toggle","nightlight"]}]
+4	none	-	water the plants	-
+4	wrong	guess	lights off in the kitchen	[{"type":"cmd","argv":["brightness","keyboard","off"]}]
+4	none	-	close the curtains	-
+4	none	-	play some jazz	-
+4	wrong	guess	turn off the fan	[{"type":"cmd","argv":["toggle","idle","allow-idle"]}]
+4	wrong	guess	louder keyboard clicks	[{"type":"cmd","argv":["audio","output","volume","raise"]}]
+4	wrong	guess	unlock with my face	[{"type":"cmd","argv":["menu","summon","setup.security.fingerprint"]}]
+4	right	sure	borders 2 and gaps 8	[{"type":"set","key":"general.border_size","to":"2"},{"type":"set","key":"general.gaps_in","to":"8"},{"type":"set","key":"general.gaps_out","to":"8"}]
+4	cards	-	mute everything and lock	-
+4	cards	-	bar at the bottom and dock on the left	-
+4	cards	-	dim the screen, then kill the animations	-
+4	right	sure	purple border and round corners	[{"type":"set","key":"general.col.active_border","to":"purple"},{"type":"cmd","argv":["hyprland","corners","rounded"]}]
+4	wrong	guess	light theme, no blur	[{"type":"cmd","argv":["theme","set","Lumon"]},{"type":"set","key":"decoration.blur.enabled","to":"off"}]
+4	cards	-	wifi off and bluetooth on	-
+4	wrong	guess	make the third window wider	[{"type":"set","key":"general.gaps_in","to":"up 50%"}]
+4	right	sure	restore the default bar	[{"type":"cmd","argv":["bar","reset"]}]
+4	none	-	make the bar thicker	-
+4	none	-	change the bar font	-
+4	none	-	move the clock to the right	-
+4	none	-	hide the clock	-
+4	none	-	make notifications stay longer	-
+4	none	-	show notifications at the bottom	-
+4	right	sure	turn off notification sounds	[{"type":"cmd","argv":["toggle","notification","silencing","on"]}]
+4	wrong	guess	turn off the startup sound	[{"type":"cmd","argv":["restart","audio"]}]
+4	wrong	guess	mute just firefox	[{"type":"cmd","argv":["audio","output","muted","on"]}]
+4	none	-	lower the volume of spotify only	-
