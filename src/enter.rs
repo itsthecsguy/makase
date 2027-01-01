@@ -72,6 +72,8 @@ pub fn leaves(action: &Action) -> Leaves {
     match action {
         Action::Do { card, .. } => cards::find(card).map_or(Leaves::Stays, |card| card.leaves),
         Action::Cmd { argv } if policy::needs_the_screen(argv) => Leaves::First,
+        // A key or a menu entry may be for the window behind the box.
+        Action::Own { .. } => Leaves::First,
         _ => Leaves::Stays,
     }
 }

@@ -13,7 +13,7 @@ use crate::reader;
 use crate::slot::{self, Took};
 use crate::system::{Paths, RealSystem, System};
 use std::collections::HashSet;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 /// Below this a card is no row. Nothing has tuned it yet.
@@ -85,7 +85,18 @@ impl Rows {
     /// At most so many rows for a request, the best first, and never more than
     /// the box has room for.
     pub fn find(&mut self, request: &str, most: usize, here: &Here) -> Vec<Row> {
-        self.take_what_is_there(here);
+        self.take_what_is_there(here, true);
+        self.found(request, most, here)
+    }
+
+    /// The same with what there is by now, for a request whose plan is there
+    /// already. Until the keys and the table are read, rows are missing.
+    pub fn find_now(&mut self, request: &str, most: usize, here: &Here) -> Vec<Row> {
+        self.take_what_is_there(here, false);
+        self.found(request, most, here)
+    }
+
+    fn found(&self, request: &str, most: usize, here: &Here) -> Vec<Row> {
         let planned = match reader::read(request, here) {
             Read::One(reading) => vec![reading],
             // The box asks which of these it is.
@@ -113,14 +124,15 @@ impl Rows {
 
     /// The card the word table offers when nothing else has an answer.
     pub fn offer(&mut self, request: &str, here: &Here) -> Option<Reading> {
-        self.take_what_is_there(here);
+        self.take_what_is_there(here, true);
         let scores = self.alike.as_ref()?.scores(request);
         may_offer(request, alike::clear(&scores)?, here)
     }
 
-    fn take_what_is_there(&mut self, here: &Here) {
+    fn take_what_is_there(&mut self, here: &Here, waits: bool) {
         if let Some(coming) = self.coming.take() {
-            match coming.recv_timeout(std::mem::take(&mut self.patience)) {
+            let patience = if waits { std::mem::take(&mut self.patience) } else { Duration::ZERO };
+            match coming.recv_timeout(patience) {
                 Ok(desktop) => self.desktop = desktop,
                 // It comes later. The next request looks again and does not wait.
                 Err(mpsc::RecvTimeoutError::Timeout) => self.coming = Some(coming),
@@ -132,7 +144,11 @@ impl Rows {
             self.desktop = Some(Desktop::read(here.sys, here.paths));
         }
         if let Some(learning) = self.learning.take() {
-            self.alike = learning.recv().ok().flatten();
+            match learning.try_recv() {
+                Ok(alike) => self.alike = alike,
+                Err(TryRecvError::Empty) if !waits => self.learning = Some(learning),
+                Err(_) => self.alike = learning.recv().ok().flatten(),
+            }
         }
     }
 }
@@ -325,6 +341,22 @@ pub mod tests {
     use crate::menu::tests::MENU_4_6;
 
     impl Rows {
+        /// Rows that come to nothing until `until` ends, or for 20 s at most.
+        pub fn held(until: Receiver<()>) -> Rows {
+            let ((desktop, coming), (alike, learning)) = (mpsc::channel(), mpsc::channel());
+            std::thread::spawn(move || {
+                let _ = until.recv_timeout(Duration::from_secs(20));
+                drop((desktop, alike));
+            });
+            Rows {
+                coming: Some(coming),
+                patience: PATIENCE,
+                desktop: None,
+                learning: Some(learning),
+                alike: None,
+            }
+        }
+
         /// Rows that know these cards.
         pub fn of(cards: impl Iterator<Item = &'static Card>) -> Rows {
             Rows {

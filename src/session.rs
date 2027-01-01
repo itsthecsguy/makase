@@ -738,15 +738,19 @@ impl<'a> Desk<'a> {
     /// the model's can turn out to do only a part of what was asked.
     ///
     /// The search waits for the keys of this desktop, which Omarchy reads as the
-    /// session starts. An answer that is there already does not wait for them.
-    /// It goes out with no rows, and the next request has some.
+    /// session starts. An answer that is there already does not wait for them,
+    /// and has only the rows that are found without them.
     fn tell_rows(&mut self, asked: &Asked, takes_model: bool, tell: &mut Tell) -> bool {
-        if asked.rows == 0 || !takes_model && self.near.is_reading() {
+        if asked.rows == 0 {
             return false;
         }
         let here = self.known.here();
         let all = self.rows.get_or_insert_with(Rows::soon);
-        let mut rows = all.find(asked.text, asked.rows, &here);
+        let mut rows = if takes_model {
+            all.find(asked.text, asked.rows, &here)
+        } else {
+            all.find_now(asked.text, asked.rows, &here)
+        };
         if takes_model && matches!(state::asked(asked.text), Question::Change) {
             if let Some(offer) = all.offer(asked.text, &here) {
                 lead(&mut rows, Row::of(&offer), asked.rows);
@@ -1582,25 +1586,16 @@ mod tests {
         let kit = Kit::new();
         let mut desk = desk(&kit);
         let (let_go, held) = mpsc::channel::<()>();
-        desk.near = Near::with(std::thread::spawn(move || {
-            // Broken code can wait for it for ever, and a test has to end.
-            let _ = held.recv_timeout(Duration::from_secs(20));
-            None
-        }));
+        desk.rows = Some(Rows::held(held));
+        let started = Instant::now();
         for text in ["tokyo night", CLEAR, "/help"] {
             let (event, before) = answer(&mut desk, &asks_for(1, text, 3));
             assert!(event.is_ok() && before.is_empty(), "{text}");
-            assert!(desk.rows.is_none(), "nothing was searched for {text}");
         }
+        assert!(started.elapsed() < Duration::from_secs(10), "it waited for the keys");
+        drop(let_go);
         // One for the model has time for them.
         assert_eq!(answer(&mut desk, &asks_for(2, FOR_MODEL, 3)).1.len(), 1);
-        desk.rows = None;
-        drop(let_go);
-        while desk.near.is_reading() {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        answer(&mut desk, &asks_for(3, CLEAR, 3)).0.unwrap();
-        assert!(desk.rows.is_some(), "the keys are there, so it looks for rows");
     }
 
     #[test]

@@ -570,17 +570,8 @@ impl Near {
         }
     }
 
-    /// A reading that takes as long as a test wants.
-    #[cfg(test)]
-    pub fn with(reading: std::thread::JoinHandle<Option<String>>) -> Near {
-        Near {
-            reading: Some(reading),
-            ..Near::later()
-        }
-    }
-
     /// Whether the thread still reads the keys.
-    pub fn is_reading(&self) -> bool {
+    fn is_reading(&self) -> bool {
         self.reading.as_ref().is_some_and(|thread| !thread.is_finished())
     }
 
