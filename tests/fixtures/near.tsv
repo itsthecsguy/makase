@@ -1,0 +1,105 @@
+# 100 requests in everyday words, and the card each one is about. Two columns
+# with tabs. With more than one right card there is a | between them.
+# Written before src/data/like.tsv and never copied into it. The test
+# `the_right_card_is_near` in src/rows.rs counts how often the card is in the
+# first three rows.
+shut it up, i'm on the phone	sound.mute|mic.mute|media.pause
+i can't hear anything	sound.unmute|sound.up
+bit louder please	sound.up
+way too loud	sound.down|sound.mute
+play it through the other speakers	sound.next
+they shouldn't hear me right now	mic.mute
+why can nobody hear me in this call	mic.unmute
+everything black please	theme.dark
+i want white backgrounds	theme.light
+give me a different look, whatever	theme.any|wall.next
+i'm bored of this picture	wall.next
+i can't read this, letters are tiny	text.bigger
+writing is way too big	text.smaller
+get the strip at the top out of my way	bar.hide
+where did my clock and icons go	bar.show
+i don't want to see the app strip	dock.hide
+leave the app icons at the bottom visible	dock.show
+no space around my windows	gaps.off
+put some room between windows again	gaps.on
+softer edges on windows	corners.round
+square corners	corners.sharp
+stop all that sliding and fading	motion.off
+bring the animations back	motion.on
+let me see the wallpaper through my windows	glass.on
+i don't want to see through windows	glass.off
+the screen is too blue at night	night.on
+colors look orange, fix that	night.off
+it's so dark i can't see the screen	light.up
+the screen is blinding me	light.down
+light up my keyboard	keylight.up
+keyboard glows too much	keylight.down|keylight.off
+don't go to sleep while i watch this	awake.on
+the display may turn itself off again	awake.off
+show me the screensaver	saver.start
+i'm going to lunch, lock up	lock
+let the laptop nap	sleep
+reboot	restart
+i'm done for today, power down	shutdown
+sign me out	logout
+i need my wireless headphones	bt.on|panel.bluetooth
+kill bluetooth	bt.off
+my palm keeps moving the pointer	touchpad.off
+my trackpad is dead, wake it up	touchpad.on
+make the battery last longer	power.save
+normal performance	power.balanced
+i need all the speed for this game	power.fast
+grab a piece of the screen	shot.area
+capture the entire desktop	shot.screen
+take a picture of this window	shot.window
+film my screen	record.start
+finish the recording	record.stop
+which color is that pixel	pick.color
+grab the words out of this image	read.text
+pick another wireless network	panel.wifi
+connect my mouse without a cable	panel.bluetooth|bt.on
+where do i choose the speakers	panel.sound
+how is my battery doing	panel.power
+settings for my second monitor	panel.screen
+which day is it on friday the week after	panel.calendar
+what did i copy before	panel.clipboard
+i need a smiley	panel.emoji
+what are the shortcuts here	keys.show
+what did i ask you to remind me of	reminders.show
+forget all my reminders	reminders.clear
+my wireless connection is stuck	wifi.restart|panel.wifi|net.wifi_on
+audio is broken, kick it	sound.restart
+bluetooth is acting up	bluetooth.restart|panel.bluetooth
+hold the song	media.pause
+keep playing	media.play
+i don't like this song	media.next
+play that last one again	media.prev
+who sings this	media.what
+go offline	net.wifi_off
+get me back online	net.wifi_on|panel.wifi
+leave the company network	net.vpn_off
+black out the monitor	screen.off
+don't wear out my battery	charge.limit|power.save
+i'm travelling, fill up the battery	charge.full
+let me talk instead of type	dictation
+get rid of this window	window.close
+this program is frozen	window.kill
+use the whole display for this	window.full|window.max
+get out of full screen	window.unfull
+put this away for a moment	window.min
+where's the window i hid	window.restore
+let me drag this window freely	window.float
+put this window back in the grid	window.tile
+always show this on top of the rest	window.pin
+it doesn't need to stay in front anymore	window.unpin
+put it in the middle	window.center
+give this window more room	window.bigger
+this window takes too much space	window.smaller
+trade places with the window on the left	window.left
+send this to my other monitor	window.to_screen
+desktop to the right of this one	ws.next
+take me back to the desktop i was on	ws.last|ws.prev
+i need a clean desktop	ws.empty
+open something to type commands in	open.terminal
+surf without leaving traces	open.private
+what is eating my cpu	open.activity

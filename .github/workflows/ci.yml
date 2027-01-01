@@ -55,6 +55,8 @@ jobs:
         id: data
         run: |
           # place: matches
+          python3 tools/sorts.py --check
+          python3 tools/word-table.py --check
       - name: Python and Rust agree on the prompt, the hints and the wire format
         run: |
           python3 train/prompt.py

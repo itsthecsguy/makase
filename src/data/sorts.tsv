@@ -1,0 +1,734 @@
+# The commands behind the keys and menu entries of Omarchy, by tools/sorts.py.
+# Releases: v4.5.0 v4.6.0 v4.6.1 v4.6.2 v4.6.3. Columns: place, sort, card, label, command.
+key	loses	-	Close all windows	omarchy-hyprland-window-close-all
+key	loses	reminders.clear	Clear reminders	omarchy-reminder clear
+key	loses	window.close	Close window	hl.dsp.window.close()
+key	never	-	Copy URL from Web App	SHIFT ALT,L,
+key	never	-	Direct input for the terminal prefix	
+key	never	-	Download Video from Web App	SHIFT ALT,D,
+key	never	-	Move window	hl.dsp.window.drag()
+key	never	-	Reset zoom	
+key	never	-	Resize window	hl.dsp.window.resize()
+key	never	-	Select all	
+key	never	-	Start dictation (push-to-talk)	omarchy-dictation start
+key	never	-	Stop dictation (push-to-talk)	omarchy-dictation stop
+key	never	-	Universal copy	
+key	never	-	Universal cut	
+key	never	-	Universal paste	
+key	never	-	Zoom in	
+key	one	-	Amap	omarchy-launch-or-focus-webapp 'Amap' 'https://www.amap.com/'
+key	one	-	Bilibili	omarchy-launch-webapp 'https://www.bilibili.com/'
+key	one	-	Brightness down precise	omarchy-brightness-display 1%-
+key	one	-	Brightness maximum	omarchy-brightness-display 100%
+key	one	-	Brightness minimum	omarchy-brightness-display 1%
+key	one	-	Brightness up precise	omarchy-brightness-display +1%
+key	one	-	Calculator	omacalc
+key	one	-	Calendar	omarchy-launch-webapp 'https://app.hey.com/calendar/weeks/'
+key	one	-	ChatGPT	omarchy-launch-webapp 'https://chatgpt.com'
+key	one	-	Cycle workspace layout back	omarchy-hyprland-workspace-layout-toggle back
+key	one	-	DeepSeek	omarchy-launch-webapp 'https://chat.deepseek.com/'
+key	one	-	Dismiss all notifications	hl.dsp.global("omarchy:ipc.notifications.dismissAll")
+key	one	-	Dismiss last notification	hl.dsp.global("omarchy:ipc.notifications.dismissOne")
+key	one	-	Dismiss, invoke, or focus last notification	hl.dsp.global("omarchy:ipc.notifications.act")
+key	one	-	Docker	omarchy-launch-tui 'omarchy-launch-docker-tui'
+key	one	-	Email	omarchy-launch-webapp 'https://app.hey.com'
+key	one	-	Enable touchpad	omarchy-toggle-touchpad on
+key	one	-	Expand window down	hl.dsp.window.resize({ relative = true, x = 0, y = 100 })
+key	one	-	Expand window down a little	hl.dsp.window.resize({ relative = true, x = 0, y = 25 })
+key	one	-	Expand window down a lot	hl.dsp.window.resize({ relative = true, x = 0, y = 300 })
+key	one	-	Expand window left	hl.dsp.window.resize({ relative = true, x = -100, y = 0 })
+key	one	-	Expand window left a little	hl.dsp.window.resize({ relative = true, x = -25, y = 0 })
+key	one	-	Expand window left a lot	hl.dsp.window.resize({ relative = true, x = -300, y = 0 })
+key	one	-	File manager (cwd)	omarchy-launch-files-cwd
+key	one	-	File manager (cwd)	omarchy-launch-nautilus-cwd
+key	one	-	Focus on above window	hl.dsp.focus({ direction = "u" })
+key	one	-	Focus on below window	hl.dsp.focus({ direction = "d" })
+key	one	-	Focus on left window	hl.dsp.focus({ direction = "l" })
+key	one	-	Focus on next window	hl.dsp.window.cycle_next()
+key	one	-	Focus on previous monitor	hl.dsp.focus({ monitor = "-1" })
+key	one	-	Focus on previous window	hl.dsp.window.cycle_next({ next = false })
+key	one	-	Focus on right window	hl.dsp.focus({ direction = "r" })
+key	one	-	Full screen	hl.dsp.window.fullscreen({ mode = "fullscreen" })
+key	one	-	Full width	hl.dsp.window.fullscreen({ mode = "maximized" })
+key	one	-	Google Maps	omarchy-launch-or-focus-webapp 'Google Maps' 'https://maps.google.com/'
+key	one	-	Google Messages	omarchy-launch-or-focus-webapp 'Google Messages' 'https://messages.google.com/web/conversations'
+key	one	-	Google Photos	omarchy-launch-or-focus-webapp 'Google Photos' 'https://photos.google.com/'
+key	one	-	Grok	omarchy-launch-webapp 'https://grok.com'
+key	one	-	Herdr	omarchy-launch-terminal-herdr
+key	one	-	Keyboard backlight cycle	omarchy-brightness-keyboard cycle
+key	one	-	Make webcam overlay larger	omarchy-capture-webcam-resize larger
+key	one	-	Make webcam overlay smaller	omarchy-capture-webcam-resize smaller
+key	one	-	Monitor scaling down	omarchy-hyprland-monitor-scaling down
+key	one	-	Monitor scaling up	omarchy-hyprland-monitor-scaling up
+key	one	-	Move active window out of group	hl.dsp.window.move({ out_of_group = true })
+key	one	-	Move grouped window focus left	hl.dsp.group.prev()
+key	one	-	Move grouped window focus right	hl.dsp.group.next()
+key	one	-	Move window silently to workspace 1	o.workspaces.move_window(1, false)
+key	one	-	Move window silently to workspace 10	o.workspaces.move_window(10, false)
+key	one	-	Move window silently to workspace 2	o.workspaces.move_window(2, false)
+key	one	-	Move window silently to workspace 3	o.workspaces.move_window(3, false)
+key	one	-	Move window silently to workspace 4	o.workspaces.move_window(4, false)
+key	one	-	Move window silently to workspace 5	o.workspaces.move_window(5, false)
+key	one	-	Move window silently to workspace 6	o.workspaces.move_window(6, false)
+key	one	-	Move window silently to workspace 7	o.workspaces.move_window(7, false)
+key	one	-	Move window silently to workspace 8	o.workspaces.move_window(8, false)
+key	one	-	Move window silently to workspace 9	o.workspaces.move_window(9, false)
+key	one	-	Move window to Quake console	hl.dsp.window.move({ follow = false, workspace = "special:qconsole" })
+key	one	-	Move window to down monitor	o.workspaces.move_window_to_monitor("d")
+key	one	-	Move window to group on bottom	hl.dsp.window.move({ into_group = "d" })
+key	one	-	Move window to group on left	hl.dsp.window.move({ into_group = "l" })
+key	one	-	Move window to group on right	hl.dsp.window.move({ into_group = "r" })
+key	one	-	Move window to group on top	hl.dsp.window.move({ into_group = "u" })
+key	one	-	Move window to left monitor	o.workspaces.move_window_to_monitor("l")
+key	one	-	Move window to right monitor	o.workspaces.move_window_to_monitor("r")
+key	one	-	Move window to scratchpad	hl.dsp.window.move({ follow = false, workspace = "special:scratchpad" })
+key	one	-	Move window to up monitor	o.workspaces.move_window_to_monitor("u")
+key	one	-	Move window to workspace 1	o.workspaces.move_window(1)
+key	one	-	Move window to workspace 10	o.workspaces.move_window(10)
+key	one	-	Move window to workspace 2	o.workspaces.move_window(2)
+key	one	-	Move window to workspace 3	o.workspaces.move_window(3)
+key	one	-	Move window to workspace 4	o.workspaces.move_window(4)
+key	one	-	Move window to workspace 5	o.workspaces.move_window(5)
+key	one	-	Move window to workspace 6	o.workspaces.move_window(6)
+key	one	-	Move window to workspace 7	o.workspaces.move_window(7)
+key	one	-	Move window to workspace 8	o.workspaces.move_window(8)
+key	one	-	Move window to workspace 9	o.workspaces.move_window(9)
+key	one	-	Move workspace to down monitor	o.workspaces.move_to_monitor("d")
+key	one	-	Move workspace to left monitor	o.workspaces.move_to_monitor("l")
+key	one	-	Move workspace to right monitor	o.workspaces.move_to_monitor("r")
+key	one	-	Move workspace to up monitor	o.workspaces.move_to_monitor("u")
+key	one	-	Music TUI	omarchy-launch-or-focus-tui 'cliamp'
+key	one	-	Mute	hl.dsp.global("omarchy:audio.mute-toggle")
+key	one	-	Mute microphone	omarchy-audio-input-mute
+key	one	-	New email	omarchy-launch-webapp 'https://app.hey.com/messages/new?display=standalone&new_window=true'
+key	one	-	Next window in group	hl.dsp.group.next()
+key	one	-	Obsidian	omarchy-launch-or-focus '^obsidian$' 'uwsm-app -- obsidian'
+key	one	-	Omawrite	uwsm-app -- omawrite
+key	one	-	Passwords	omarchy-launch-1password
+key	one	-	Pause	hl.dsp.global("omarchy:ipc.media.playPause")
+key	one	-	Play	hl.dsp.global("omarchy:ipc.media.playPause")
+key	one	-	Pop window out (float & pin)	omarchy-hyprland-window-pop
+key	one	-	Previous window in group	hl.dsp.group.prev()
+key	one	-	Pseudo window	hl.dsp.window.pseudo()
+key	one	-	Qwen	omarchy-launch-webapp 'https://www.qianwen.com/'
+key	one	-	Restore window width	omarchy-hyprland-window-width restore
+key	one	-	Reveal active window on top	hl.dsp.window.alter_zorder({ mode = "bottom" })
+key	one	-	Reveal active window on top	hl.dsp.window.bring_to_top()
+key	one	-	Save window width	omarchy-hyprland-window-width save
+key	one	-	Screenrecording	omarchy-capture-screenrecording --stop-recording || omarchy-menu toggle trigger.capture.screenrecord
+key	one	-	Screenrecording with no audio	omarchy-capture-screenrecording
+key	one	-	Screenshot	omarchy-capture-screenshot
+key	one	-	Show battery remaining	omarchy-notification-battery
+key	one	-	Show time	omarchy-notification-time
+key	one	-	Shrink window left	hl.dsp.window.resize({ relative = true, x = 100, y = 0 })
+key	one	-	Shrink window left a little	hl.dsp.window.resize({ relative = true, x = 25, y = 0 })
+key	one	-	Shrink window left a lot	hl.dsp.window.resize({ relative = true, x = 300, y = 0 })
+key	one	-	Shrink window up	hl.dsp.window.resize({ relative = true, x = 0, y = -100 })
+key	one	-	Shrink window up a little	hl.dsp.window.resize({ relative = true, x = 0, y = -25 })
+key	one	-	Shrink window up a lot	hl.dsp.window.resize({ relative = true, x = 0, y = -300 })
+key	one	-	Signal	omarchy-launch-signal
+key	one	-	Switch input language	omarchy-input-method cycle
+key	one	-	Switch input language back	omarchy-input-method cycle back
+key	one	-	Switch media source	omarchy-audio-source-switch
+key	one	-	Switch to group window 1	hl.dsp.group.active({ index = 1 })
+key	one	-	Switch to group window 2	hl.dsp.group.active({ index = 2 })
+key	one	-	Switch to group window 3	hl.dsp.group.active({ index = 3 })
+key	one	-	Switch to group window 4	hl.dsp.group.active({ index = 4 })
+key	one	-	Switch to group window 5	hl.dsp.group.active({ index = 5 })
+key	one	-	Switch to workspace 1	o.workspaces.focus(1)
+key	one	-	Switch to workspace 10	o.workspaces.focus(10)
+key	one	-	Switch to workspace 2	o.workspaces.focus(2)
+key	one	-	Switch to workspace 3	o.workspaces.focus(3)
+key	one	-	Switch to workspace 4	o.workspaces.focus(4)
+key	one	-	Switch to workspace 5	o.workspaces.focus(5)
+key	one	-	Switch to workspace 6	o.workspaces.focus(6)
+key	one	-	Switch to workspace 7	o.workspaces.focus(7)
+key	one	-	Switch to workspace 8	o.workspaces.focus(8)
+key	one	-	Switch to workspace 9	o.workspaces.focus(9)
+key	one	-	Tiled full screen	omarchy-hyprland-window-tiled-fullscreen-toggle
+key	one	-	Tmux	omarchy-launch-terminal-tmux
+key	one	-	Toggle Quake console	hl.dsp.workspace.toggle_special("qconsole")
+key	one	-	Toggle full screen desktop	omarchy-toggle-fullscreen-desktop
+key	one	-	Toggle locking on idle	omarchy-toggle-idle
+key	one	-	Toggle scratchpad	hl.dsp.workspace.toggle_special("scratchpad")
+key	one	-	Toggle silencing notifications	hl.dsp.global("omarchy:ipc.notifications.toggleDnd")
+key	one	-	Toggle silencing notifications	omarchy-toggle-notification-silencing
+key	one	-	Toggle single-window square aspect	omarchy-hyprland-window-single-square-aspect-toggle
+key	one	-	Toggle top bar	omarchy-toggle-bar
+key	one	-	Toggle transparency on a window	omarchy-hyprland-window-transparency-toggle
+key	one	-	Toggle weather	omarchy-notification-weather
+key	one	-	Toggle window floating/tiling	hl.dsp.window.float({ action = "toggle" })
+key	one	-	Toggle window gaps	omarchy-hyprland-window-gaps-toggle
+key	one	-	Toggle window grouping	hl.dsp.group.toggle()
+key	one	-	Toggle window split	hl.dsp.layout("togglesplit")
+key	one	-	Transcode	omarchy-transcode
+key	one	-	Volume down precise	omarchy-audio-output-volume -1
+key	one	-	Volume up precise	omarchy-audio-output-volume +1
+key	one	-	Weibo	omarchy-launch-webapp 'https://weibo.com/'
+key	one	-	WhatsApp	omarchy-launch-or-focus-webapp 'WhatsApp' 'https://web.whatsapp.com/'
+key	one	-	X	omarchy-launch-webapp 'https://x.com/'
+key	one	-	X Post	omarchy-launch-webapp 'https://x.com/compose/post'
+key	one	-	YouTube	omarchy-launch-webapp 'https://youtube.com/'
+key	one	dictation	Toggle dictation	omarchy-dictation toggle
+key	one	keylight.down	Keyboard brightness down	omarchy-brightness-keyboard down
+key	one	keylight.up	Keyboard brightness up	omarchy-brightness-keyboard up
+key	one	light.down	Brightness down	hl.dsp.global("omarchy:brightness.lower")
+key	one	light.up	Brightness up	hl.dsp.global("omarchy:brightness.raise")
+key	one	lock	Lock system	omarchy-system-lock
+key	one	media.next	Next track	hl.dsp.global("omarchy:ipc.media.next")
+key	one	media.prev	Previous track	hl.dsp.global("omarchy:ipc.media.previous")
+key	one	open.activity	Activity	omarchy-launch-tui 'btop'
+key	one	open.browser	Browser	omarchy-launch-browser
+key	one	open.editor	Editor	omarchy-launch-editor
+key	one	open.files	File manager	omarchy-launch-files
+key	one	open.files	File manager	omarchy-launch-nautilus
+key	one	open.music	Music	omarchy-launch-spotify
+key	one	open.private	Browser (private)	omarchy-launch-browser --private
+key	one	open.terminal	Terminal	omarchy-launch-terminal
+key	one	pick.color	Color picker	pkill hyprpicker || hyprpicker -a
+key	one	read.text	Extract text (OCR) from screenshot	omarchy-capture-text
+key	one	reminders.show	Show reminders	omarchy-reminder show
+key	one	screen.next	Focus on next monitor	hl.dsp.focus({ monitor = "+1" })
+key	one	sound.down	Volume down	hl.dsp.global("omarchy:audio.lower")
+key	one	sound.next	Switch audio output	omarchy-audio-output-switch
+key	one	sound.up	Volume up	hl.dsp.global("omarchy:audio.raise")
+key	one	touchpad.on	Enable touchpad	omarchy-device-touchpad on
+key	one	window.down	Swap window down	hl.dsp.window.swap({ direction = "d" })
+key	one	window.left	Swap window to the left	hl.dsp.window.swap({ direction = "l" })
+key	one	window.min	Minimize window to the dock	omarchy-hyprland-window-minimize
+key	one	window.right	Swap window to the right	hl.dsp.window.swap({ direction = "r" })
+key	one	window.up	Swap window up	hl.dsp.window.swap({ direction = "u" })
+key	one	ws.last	Former workspace	hl.dsp.focus({ workspace = "previous_per_monitor" })
+key	one	ws.layout	Cycle workspace layout	omarchy-hyprland-workspace-layout-toggle
+key	one	ws.next	Next workspace	hl.dsp.focus({ workspace = "m+1" })
+key	one	ws.next	Scroll active workspace forward	hl.dsp.focus({ workspace = "m+1" })
+key	one	ws.prev	Previous workspace	hl.dsp.focus({ workspace = "m-1" })
+key	one	ws.prev	Scroll active workspace backward	hl.dsp.focus({ workspace = "m-1" })
+key	opens	-	Agent	omarchy-agent --pick
+key	opens	-	Agents	hl.dsp.global("omarchy:panel.omarchy.agents")
+key	opens	-	Apps	hl.dsp.global("omarchy:ipc.omarchy.dock.apps")
+key	opens	-	Apps	omarchy-shell omarchy.dock apps
+key	opens	-	Background switcher	hl.dsp.global("omarchy:menu.background")
+key	opens	-	Bar panel 1	hl.dsp.global("omarchy:panelAt.right:1")
+key	opens	-	Bar panel 1	omarchy-shell -q shell togglePanelAt right 1
+key	opens	-	Bar panel 2	hl.dsp.global("omarchy:panelAt.right:2")
+key	opens	-	Bar panel 2	omarchy-shell -q shell togglePanelAt right 2
+key	opens	-	Bar panel 3	hl.dsp.global("omarchy:panelAt.right:3")
+key	opens	-	Bar panel 3	omarchy-shell -q shell togglePanelAt right 3
+key	opens	-	Bar panel 4	hl.dsp.global("omarchy:panelAt.right:4")
+key	opens	-	Bar panel 4	omarchy-shell -q shell togglePanelAt right 4
+key	opens	-	Bar panel 5	hl.dsp.global("omarchy:panelAt.right:5")
+key	opens	-	Bar panel 5	omarchy-shell -q shell togglePanelAt right 5
+key	opens	-	Bar panel 6	hl.dsp.global("omarchy:panelAt.right:6")
+key	opens	-	Bar panel 6	omarchy-shell -q shell togglePanelAt right 6
+key	opens	-	Bar panel 7	hl.dsp.global("omarchy:panelAt.right:7")
+key	opens	-	Bar panel 7	omarchy-shell -q shell togglePanelAt right 7
+key	opens	-	Bar panel 8	hl.dsp.global("omarchy:panelAt.right:8")
+key	opens	-	Bar panel 8	omarchy-shell -q shell togglePanelAt right 8
+key	opens	-	Bar panel 9	hl.dsp.global("omarchy:panelAt.right:9")
+key	opens	-	Bar panel 9	omarchy-shell -q shell togglePanelAt right 9
+key	opens	-	Capture menu	hl.dsp.global("omarchy:menu.capture")
+key	opens	-	Control notifications with the keyboard	hl.dsp.global("omarchy:ipc.notifications.keyboard")
+key	opens	-	Control notifications with the keyboard	omarchy-shell 'notifications' 'keyboard'
+key	opens	-	Hardware menu	hl.dsp.global("omarchy:menu.hardware")
+key	opens	-	Herdr keybindings	omarchy-menu-herdr-keybindings
+key	opens	-	Omarchy menu	hl.dsp.global("omarchy:menu.root")
+key	opens	-	Open notification history	hl.dsp.global("omarchy:ipc.notifications.showHistory")
+key	opens	-	Power menu	hl.dsp.global("omarchy:menu.system")
+key	opens	-	Set reminder	hl.dsp.global("omarchy:menu.reminder-set")
+key	opens	-	Share	hl.dsp.global("omarchy:menu.share")
+key	opens	-	System menu	hl.dsp.global("omarchy:menu.system")
+key	opens	-	Theme menu	hl.dsp.global("omarchy:menu.theme")
+key	opens	-	Tmux keybindings	omarchy-menu-tmux-keybindings
+key	opens	-	Toggle menu	hl.dsp.global("omarchy:menu.toggle")
+key	opens	-	World clock	hl.dsp.global("omarchy:panel.omarchy.elsewhen")
+key	opens	keys.show	Keybindings	hl.dsp.global("omarchy:menu.learn.keybindings")
+key	opens	keys.show	Keybindings	omarchy-menu-keybindings
+key	opens	panel.bluetooth	Bluetooth	hl.dsp.global("omarchy:panel.omarchy.bluetooth")
+key	opens	panel.calendar	Calendar	hl.dsp.global("omarchy:panel.omarchy.clock")
+key	opens	panel.clipboard	Clipboard manager	hl.dsp.global("omarchy:panel.omarchy.clipboard")
+key	opens	panel.emoji	Emojis	hl.dsp.global("omarchy:panel.omarchy.emojis")
+key	opens	panel.power	Power	hl.dsp.global("omarchy:panel.omarchy.power")
+key	opens	panel.screen	Display	hl.dsp.global("omarchy:panel.omarchy.monitor")
+key	opens	panel.sound	Audio	hl.dsp.global("omarchy:panel.omarchy.audio")
+key	opens	panel.wifi	Network	hl.dsp.global("omarchy:panel.omarchy.network")
+key	second	-	Disable touchpad	omarchy-toggle-touchpad off
+key	second	-	Eject media	eject
+key	second	-	Toggle laptop display	omarchy-hyprland-monitor-internal toggle
+key	second	-	Toggle laptop display mirroring	omarchy-hyprland-monitor-internal-mirror toggle
+key	second	-	Toggle touchpad	omarchy-device-touchpad
+key	second	-	Toggle touchpad	omarchy-toggle-touchpad
+key	second	touchpad.off	Disable touchpad	omarchy-device-touchpad off
+menu	loses	-	.NET	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env dotnet'
+menu	loses	-	1Password	omarchy-launch-floating-terminal-with-presentation omarchy-remove-service-1password
+menu	loses	-	Amp	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli amp'
+menu	loses	-	Amp Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-amp
+menu	loses	-	Antigravity	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli agy'
+menu	loses	-	Antigravity Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-antigravity
+menu	loses	-	Basecamp	omarchy-launch-floating-terminal-with-presentation 'echo "Removing Basecamp CLI..."; omarchy-pkg-drop basecamp-cli'
+menu	loses	-	Battle.net	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-battlenet
+menu	loses	-	Brave	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser brave'
+menu	loses	-	Brave Origin	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser brave-origin'
+menu	loses	-	Browser	omarchy-restart-browser
+menu	loses	-	Bun	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env bun'
+menu	loses	-	ChatGPT Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-chatgpt
+menu	loses	-	Chrome	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser chrome'
+menu	loses	-	Chromium	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser chromium'
+menu	loses	-	Claude Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli claude'
+menu	loses	-	Claude Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-claude
+menu	loses	-	Clojure	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env clojure'
+menu	loses	-	Cloudflare	omarchy-launch-floating-terminal-with-presentation 'echo "Removing Cloudflare CLI..."; omarchy-pkg-drop cloudflare-cli'
+menu	loses	-	Codex	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli codex'
+menu	loses	-	Crush	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli crush'
+menu	loses	-	Cursor CLI	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli cursor-agent'
+menu	loses	-	DeepSeek Harness	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli dsh'
+menu	loses	-	Deno	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env deno'
+menu	loses	-	Devin	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli devin'
+menu	loses	-	Dock	omarchy-launch-floating-terminal-with-presentation omarchy-refresh-dock
+menu	loses	-	Dropbox	omarchy-launch-floating-terminal-with-presentation omarchy-remove-service-dropbox
+menu	loses	-	Edge	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser edge'
+menu	loses	-	Edit Text	omarchy-branding-about text
+menu	loses	-	Edit Text	omarchy-branding-screensaver text
+menu	loses	-	Elixir	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env elixir'
+menu	loses	-	Epic Games	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-epic
+menu	loses	-	Firefox	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser firefox'
+menu	loses	-	Freebuff	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli freebuff'
+menu	loses	-	Game Vibes Game	omarchy-games-vibes-remove
+menu	loses	-	Gaming Tools	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-tools
+menu	loses	-	GitHub	omarchy-launch-floating-terminal-with-presentation 'echo "Removing GitHub CLI..."; omarchy-pkg-drop github-cli'
+menu	loses	-	GitHub Copilot	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli copilot'
+menu	loses	-	Go	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env go'
+menu	loses	-	Grok Bot	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-grok-bot
+menu	loses	-	Grok Build	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli grok'
+menu	loses	-	HEY	omarchy-launch-floating-terminal-with-presentation 'echo "Removing HEY CLI..."; omarchy-pkg-drop hey-cli'
+menu	loses	-	Hermes Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-hermes
+menu	loses	-	Heroic (Epic Games)	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-heroic
+menu	loses	-	Heroic Launcher	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-heroic
+menu	loses	-	Hex	omarchy-launch-floating-terminal-with-presentation omarchy-remove-dictation-hex
+menu	loses	-	Hunk	omarchy-launch-floating-terminal-with-presentation 'echo "Removing Hunk..."; omarchy-pkg-drop hunk'
+menu	loses	-	Hyprland	omarchy-launch-floating-terminal-with-presentation omarchy-refresh-hyprland
+menu	loses	-	Hyprsunset	omarchy-launch-floating-terminal-with-presentation omarchy-refresh-hyprsunset
+menu	loses	-	Icons	omarchy-icons-remove
+menu	loses	-	Java	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env java'
+menu	loses	-	Kilo	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli kilo'
+menu	loses	-	Kimi Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli kimi'
+menu	loses	-	LM Studio	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-lm-studio
+menu	loses	-	Ladybird	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser ladybird'
+menu	loses	-	Laravel	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env laravel'
+menu	loses	-	Lutris	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-lutris
+menu	loses	-	Microsoft	omarchy-launch-floating-terminal-with-presentation omarchy-remove-service-microsoft
+menu	loses	-	Minecraft	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-minecraft
+menu	loses	-	MiniMax Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli mcode'
+menu	loses	-	Moonlight	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-moonlight
+menu	loses	-	Muse Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli muse'
+menu	loses	-	NVIDIA GeForce NOW	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-geforce-now
+menu	loses	-	Node.js	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env node'
+menu	loses	-	OCaml	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ocaml'
+menu	loses	-	Oh My Pi	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli omp'
+menu	loses	-	Ollama	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-ollama
+menu	loses	-	OpenClaw	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-openclaw
+menu	loses	-	OpenCode	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli opencode'
+menu	loses	-	OpenCode Desktop	omarchy-launch-floating-terminal-with-presentation 'echo "Removing OpenCode Desktop..."; omarchy-pkg-drop opencode-desktop'
+menu	loses	-	Ori	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli ori'
+menu	loses	-	PHP	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env php'
+menu	loses	-	Package	xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-remove
+menu	loses	-	Perplexity	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-perplexity
+menu	loses	-	Phoenix	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env phoenix'
+menu	loses	-	Plymouth	omarchy-launch-floating-terminal-with-presentation omarchy-refresh-plymouth
+menu	loses	-	Preinstalls	omarchy-launch-floating-terminal-with-presentation omarchy-remove-preinstalls
+menu	loses	-	Python	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env python'
+menu	loses	-	Qwen Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-ai-cli qwen'
+menu	loses	-	Reboot to BIOS	omarchy-system firmware
+menu	loses	-	Remove Plugin	omarchy-menu-plugin remove
+menu	loses	-	Restore Default	omarchy-branding-about reset
+menu	loses	-	Restore Default	omarchy-branding-screensaver reset
+menu	loses	-	RetroArch	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-retroarch
+menu	loses	-	Ruby on Rails	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ruby'
+menu	loses	-	Rust	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env rust'
+menu	loses	-	SSH Agent	omarchy-launch-floating-terminal-with-presentation omarchy-remove-service-ssh-agent
+menu	loses	-	Scala	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env scala'
+menu	loses	-	Set From Image	omarchy-branding-about image
+menu	loses	-	Set From Image	omarchy-branding-screensaver image
+menu	loses	-	Shell	omarchy-launch-floating-terminal-with-presentation omarchy-refresh-shell
+menu	loses	-	Steam	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-steam
+menu	loses	-	Superwhisper	omarchy-launch-floating-terminal-with-presentation omarchy-remove-dictation-superwhisper
+menu	loses	-	Symfony	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env symfony'
+menu	loses	-	T3 Code	omarchy-launch-floating-terminal-with-presentation omarchy-remove-ai-t3-code
+menu	loses	-	TUI	omarchy-tui-remove
+menu	loses	-	Tailscale	omarchy-launch-floating-terminal-with-presentation omarchy-remove-service-tailscale
+menu	loses	-	Theme	omarchy-theme-remove
+menu	loses	-	Tmux	omarchy-launch-floating-terminal-with-presentation omarchy-refresh-tmux
+menu	loses	-	Voxtype	omarchy-launch-floating-terminal-with-presentation omarchy-remove-dictation-voxtype
+menu	loses	-	Web App	omarchy-webapp-remove
+menu	loses	-	Windows	omarchy-launch-floating-terminal-with-presentation 'omarchy-windows-vm remove'
+menu	loses	-	Xbox Cloud Gaming	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-xbox-cloud
+menu	loses	-	Xbox Controllers (󰂯)	omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-xbox-controllers
+menu	loses	-	Zen	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-browser zen'
+menu	loses	-	Zig	omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env zig'
+menu	loses	logout	Logout	omarchy-system logout
+menu	loses	reminders.clear	Clear all	omarchy-reminder clear
+menu	loses	restart	Reboot	omarchy-system reboot
+menu	loses	shutdown	Shutdown	omarchy-system shutdown
+menu	never	-	China	omarchy-launch-floating-terminal-with-presentation 'omarchy-region-set cn'
+menu	never	-	Dev	omarchy-launch-floating-terminal-with-presentation 'omarchy-channel-set dev'
+menu	never	-	Direct Boot	omarchy-launch-floating-terminal-with-presentation omarchy-setup-direct-boot
+menu	never	-	Drive Encryption	omarchy-launch-floating-terminal-with-presentation omarchy-drive-password
+menu	never	-	Edge	omarchy-launch-floating-terminal-with-presentation 'omarchy-channel-set edge'
+menu	never	-	Factory Reset	omarchy-launch-floating-terminal-with-presentation omarchy-system-factory-reset
+menu	never	-	Fido2	omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fido2
+menu	never	-	Fido2	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fido2
+menu	never	-	Fingerprint	omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fingerprint
+menu	never	-	Fingerprint	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fingerprint
+menu	never	-	Fingerprint	omarchy-setup-security-fingerprint
+menu	never	-	Global	omarchy-launch-floating-terminal-with-presentation 'omarchy-region-set global'
+menu	never	-	Password	omarchy-launch-floating-terminal-with-presentation 'omarchy-drive-password --login'
+menu	never	-	Passwordless Login	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login
+menu	never	-	Passwordless Sudo	omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless
+menu	never	-	RC	omarchy-launch-floating-terminal-with-presentation 'omarchy-channel-set rc'
+menu	never	-	Reset Computer	omarchy-launch-floating-terminal-with-presentation omarchy-system-factory-reset
+menu	never	-	Restore This Snapshot	omarchy-launch-floating-terminal-with-presentation omarchy-snapshot restore
+menu	never	-	SSH Agent	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-ssh-agent
+menu	never	-	SSHD	omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-sshd
+menu	never	-	SSHD	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
+menu	never	-	Secure Boot	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-secure-boot
+menu	never	-	Stable	omarchy-launch-floating-terminal-with-presentation 'omarchy-channel-set stable'
+menu	never	-	Sudoless Docker	omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-sudoless-docker
+menu	never	-	Sudoless Docker	omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sudoless-docker
+menu	never	-	User	omarchy-launch-floating-terminal-with-presentation passwd
+menu	one	-	03 May W18 '26	omarchy-bar set omarchy.clock verticalFormat $'dd\nMMM\n\'W\'ww\n\'\'yy'
+menu	one	-	1-Window Ratio Off	omarchy-hyprland-window-single-square-aspect-toggle
+menu	one	-	1-Window Ratio On	omarchy-hyprland-window-single-square-aspect-toggle
+menu	one	-	14 30	omarchy-bar set omarchy.clock verticalFormat $'HH\nmm'
+menu	one	-	14 — 30	omarchy-bar set omarchy.clock verticalFormat $'HH\n—\nmm'
+menu	one	-	14:30	omarchy-bar set omarchy.clock format "HH:mm"
+menu	one	-	2 — 30 PM	omarchy-bar set omarchy.clock verticalFormat $'h\n—\nmm\nAP'
+menu	one	-	2026-05-03 14:30	omarchy-bar set omarchy.clock format "yyyy-MM-dd HH:mm"
+menu	one	-	2:30 PM	omarchy-bar set omarchy.clock format "h:mm AP"
+menu	one	-	3 May W18 2026	omarchy-bar set omarchy.clock format "d MMMM 'W'ww yyyy"
+menu	one	-	About	omarchy-launch-about
+menu	one	-	Allow Sleep	omarchy-toggle-idle
+menu	one	-	Animations Off	omarchy-toggle-animations
+menu	one	-	Animations On	omarchy-toggle-animations
+menu	one	-	Arch	omarchy-launch-webapp 'https://wiki.archlinux.org/title/Main_page'
+menu	one	-	Auto Dock	omarchy-dock background auto
+menu	one	-	Bash	omarchy-launch-webapp 'https://devhints.io/bash'
+menu	one	-	Bottom Bar	omarchy-bar position bottom
+menu	one	-	Bottom Dock	omarchy-dock position bottom
+menu	one	-	Clear Bar	omarchy-bar background none
+menu	one	-	Clear Dock	omarchy-dock background none
+menu	one	-	Community	omarchy-launch-discord-community
+menu	one	-	Crash Capture Off	omarchy-toggle-crash-capture
+menu	one	-	Crash Capture On	omarchy-toggle-crash-capture
+menu	one	-	Disable Dock	omarchy-dock visibility off
+menu	one	-	Floating	omarchy-hyprland-workspace-layout-default floating
+menu	one	-	Glassy Bar	omarchy-bar background glassy
+menu	one	-	Glassy Dock	omarchy-dock background glassy
+menu	one	-	Glassy Windows	omarchy-hyprland-window-transparency glassy
+menu	one	-	Hide Bar	omarchy-toggle-bar
+menu	one	-	Hide Battery %	omarchy-shell omarchy.power togglePercentage
+menu	one	-	Hide Dock	omarchy-dock visibility hidden
+menu	one	-	Hide Dock on App	omarchy-dock visibility first-app
+menu	one	-	Hyprland	omarchy-launch-config-editor "$HOME/.config/hypr/hyprland.lua"
+menu	one	-	Hyprland	omarchy-launch-editor "$HOME/.config/hypr/hyprland.lua"
+menu	one	-	Hyprland	omarchy-launch-webapp 'https://wiki.hypr.land/'
+menu	one	-	Hyprsunset	omarchy-launch-config-editor ~/.config/hypr/hyprsunset.conf && omarchy-restart-hyprsunset
+menu	one	-	Hyprsunset	omarchy-launch-editor ~/.config/hypr/hyprsunset.conf && omarchy-restart-hyprsunset
+menu	one	-	Input	omarchy-launch-config-editor "$HOME/.config/hypr/input.lua"
+menu	one	-	Input	omarchy-launch-editor "$HOME/.config/hypr/input.lua"
+menu	one	-	Keybindings	omarchy-launch-config-editor "$HOME/.config/hypr/bindings.lua"
+menu	one	-	Keybindings	omarchy-launch-editor "$HOME/.config/hypr/bindings.lua"
+menu	one	-	Left Bar	omarchy-bar position left
+menu	one	-	Left Dock	omarchy-dock position left
+menu	one	-	Monitors	omarchy-launch-config-editor "$HOME/.config/hypr/monitors.lua"
+menu	one	-	Neovim	omarchy-launch-webapp 'https://www.lazyvim.org/keymaps'
+menu	one	-	Nightlight Off	omarchy-toggle-nightlight
+menu	one	-	Nightlight On	omarchy-toggle-nightlight
+menu	one	-	Notifications On	omarchy-toggle-notification-silencing
+menu	one	-	Omarchy	omarchy-launch-manual
+menu	one	-	Omarchy	omarchy-launch-webapp 'https://omarchy.org/manual/'
+menu	one	-	Opaque Bar	omarchy-bar background opaque
+menu	one	-	QR Code	omarchy-capture-qr
+menu	one	-	Receive	uwsm-app -- localsend
+menu	one	-	Right Bar	omarchy-bar position right
+menu	one	-	Right Dock	omarchy-dock position right
+menu	one	-	Screensaver Off	omarchy-toggle-screensaver
+menu	one	-	Screensaver On	omarchy-toggle-screensaver
+menu	one	-	Screenshot	omarchy-capture-screenshot
+menu	one	-	Scrolling	omarchy-hyprland-workspace-layout-default scrolling
+menu	one	-	Show Bar	omarchy-toggle-bar
+menu	one	-	Show Battery %	omarchy-shell omarchy.power togglePercentage
+menu	one	-	Show Dock	omarchy-dock visibility always
+menu	one	-	Silence Notifications	omarchy-toggle-notification-silencing
+menu	one	-	Stay Awake	omarchy-toggle-idle
+menu	one	-	Sun 3 May 14:30	omarchy-bar set omarchy.clock format "ddd d MMM HH:mm"
+menu	one	-	Sun 3 May 2:30 PM	omarchy-bar set omarchy.clock format "ddd d MMM h:mm AP"
+menu	one	-	Sunday 14:30	omarchy-bar set omarchy.clock format "dddd HH:mm"
+menu	one	-	Sunday 14:30:05	omarchy-bar set omarchy.clock format "dddd HH:mm:ss"
+menu	one	-	Sunday 2:30 PM	omarchy-bar set omarchy.clock format "dddd h:mm AP"
+menu	one	-	Sunday 2:30:05 PM	omarchy-bar set omarchy.clock format "dddd h:mm:ss AP"
+menu	one	-	Theme Corners	omarchy-hyprland-corners theme
+menu	one	-	Tiling	omarchy-hyprland-workspace-layout-default dwindle
+menu	one	-	Top Bar	omarchy-bar position top
+menu	one	-	Top Dock	omarchy-dock position top
+menu	one	-	Transcode	omarchy-transcode
+menu	one	-	Window Gaps Off	omarchy-hyprland-window-gaps-toggle
+menu	one	-	Window Gaps On	omarchy-hyprland-window-gaps-toggle
+menu	one	-	With desktop + microphone audio	omarchy-capture-screenrecording --with-desktop-audio --with-microphone-audio
+menu	one	-	With desktop + microphone audio + webcam	omarchy-capture-screenrecording-with-webcam
+menu	one	-	With desktop audio	omarchy-capture-screenrecording --with-desktop-audio
+menu	one	-	With no audio	omarchy-capture-screenrecording
+menu	one	-	XCompose	omarchy-launch-config-editor ~/.XCompose && omarchy-restart-xcompose
+menu	one	-	XCompose	omarchy-launch-editor ~/.XCompose && omarchy-restart-xcompose
+menu	one	-	high	dell-xps-touchpad-haptics set high
+menu	one	-	low	dell-xps-touchpad-haptics set low
+menu	one	-	mid	dell-xps-touchpad-haptics set mid
+menu	one	corners.round	Rounded Corners	omarchy-hyprland-corners rounded
+menu	one	corners.sharp	Sharp Corners	omarchy-hyprland-corners sharp
+menu	one	dock.hide	Auto-hide Dock	omarchy-dock autohide on
+menu	one	dock.show	Always-on Dock	omarchy-dock autohide off
+menu	one	glass.off	Opaque Windows	omarchy-hyprland-window-transparency opaque
+menu	one	glass.on	Transparent Windows	omarchy-hyprland-window-transparency transparent
+menu	one	lock	Lock	omarchy-system-lock
+menu	one	pick.color	Color	pkill hyprpicker || hyprpicker -a
+menu	one	read.text	Text	omarchy-capture-text
+menu	one	record.stop	Stop Screenrecording	omarchy-capture-screenrecording --stop-recording
+menu	one	reminders.show	Show all	omarchy-reminder show
+menu	one	saver.start	Screensaver	omarchy-launch-screensaver force
+menu	opens	-	Apps	omarchy-shell omarchy.dock apps
+menu	opens	-	Background	background=$(omarchy-theme-bg-switcher); [[ -n $background ]] && omarchy-theme-bg-set "$background"
+menu	opens	-	Background	omarchy-shell shell summon omarchy.image-picker '{"source":"backgrounds"}'
+menu	opens	-	Clipboard	omarchy-menu-share clipboard
+menu	opens	-	Clipboard History	omarchy-shell shell summon omarchy.clipboard
+menu	opens	-	Disk Speed Test	omarchy-shell shell summon omarchy.disk-speedtest
+menu	opens	-	File	omarchy-menu-share file
+menu	opens	-	Folder	omarchy-menu-share folder
+menu	opens	-	Formats	omarchy-menu-region-formats
+menu	opens	-	Herdr	omarchy-menu-herdr-keybindings
+menu	opens	-	Icons	icons=$(omarchy-icons-switcher); [[ -n $icons ]] && omarchy-icons-set "$icons"
+menu	opens	-	Input Methods	omarchy-setup-input
+menu	opens	-	Keyboard Inputs	omarchy-setup-keyboard
+menu	opens	-	Keyboard Layouts	omarchy-setup-keyboard
+menu	opens	-	Network Speed Test	omarchy-shell shell summon omarchy.speedtest
+menu	opens	-	QR Code	omarchy-shell shell summon omarchy.wifiqr
+menu	opens	-	Set one	omarchy-reminder -i
+menu	opens	-	Theme	omarchy-shell shell summon omarchy.image-picker '{"source":"themes"}'
+menu	opens	-	Timezone	omarchy-menu-timezone
+menu	opens	-	Tmux	omarchy-menu-tmux-keybindings
+menu	opens	keys.show	Keybindings	omarchy-menu-keybindings
+menu	opens	keys.show	Keybindings	omarchy-shell shell summon omarchy.menu '{"mode":"keybindings"}'
+menu	opens	panel.emoji	Emoji	omarchy-menu-emoji
+menu	second	-	.NET	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env dotnet'
+menu	second	-	1Password	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-1password
+menu	second	-	AUR	xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-aur-install
+menu	second	-	Add Plugin	omarchy-launch-floating-terminal-with-presentation 'omarchy-plugin-add'
+menu	second	-	Alacritty	omarchy-default-terminal alacritty
+menu	second	-	Alacritty	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal alacritty'
+menu	second	-	AliDNS	omarchy-dns AliDNS
+menu	second	-	Amp	omarchy-default-agent amp
+menu	second	-	Amp	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli amp'
+menu	second	-	Amp Desktop	omarchy-install-and-launch 'Amp Desktop' amp-desktop-bin amp-desktop
+menu	second	-	Antigravity	omarchy-default-agent agy
+menu	second	-	Antigravity	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli agy'
+menu	second	-	Antigravity Desktop	omarchy-install-and-launch 'Antigravity Desktop' antigravity antigravity
+menu	second	-	Background	omarchy-theme-bg-install
+menu	second	-	Basecamp	omarchy-launch-floating-terminal-with-presentation omarchy-install-cli-basecamp
+menu	second	-	Battle.net	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-battlenet
+menu	second	-	Bitstream Vera Mono	omarchy-install-font 'Bitstream Vera Code' ttf-bitstream-vera-mono-nerd 'BitstromWera Nerd Font'
+menu	second	-	Bitwarden	omarchy-install-and-launch Bitwarden 'bitwarden bitwarden-cli' bitwarden
+menu	second	-	Brave	omarchy-default-browser brave
+menu	second	-	Brave	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser brave'
+menu	second	-	Brave Origin	omarchy-default-browser brave-origin
+menu	second	-	Brave Origin	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser brave-origin'
+menu	second	-	Bun	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env bun'
+menu	second	-	Cascadia Mono	omarchy-install-font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font'
+menu	second	-	ChatGPT Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-chatgpt
+menu	second	-	Chrome	omarchy-default-browser chrome
+menu	second	-	Chrome	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chrome'
+menu	second	-	Chromium	omarchy-default-browser chromium
+menu	second	-	Chromium	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chromium'
+menu	second	-	Chromium Account	omarchy-launch-floating-terminal-with-presentation omarchy-install-chromium-google-account
+menu	second	-	Claude	omarchy-default-agent claude
+menu	second	-	Claude Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli claude'
+menu	second	-	Claude Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-claude
+menu	second	-	Clojure	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env clojure'
+menu	second	-	Clone Plugin	omarchy-menu-plugin clone
+menu	second	-	Cloudflare	omarchy-dns Cloudflare
+menu	second	-	Cloudflare	omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated cloudflare-cli
+menu	second	-	Codex	omarchy-default-agent codex
+menu	second	-	Codex	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli codex'
+menu	second	-	Command Code	omarchy-default-agent commandcode
+menu	second	-	Copilot	omarchy-default-agent copilot
+menu	second	-	Crush	omarchy-default-agent crush
+menu	second	-	Crush	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli crush'
+menu	second	-	Cursor	omarchy-default-editor cursor
+menu	second	-	Cursor	omarchy-install-and-launch Cursor cursor-bin cursor
+menu	second	-	Cursor CLI	omarchy-default-agent cursor-agent
+menu	second	-	Cursor CLI	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli cursor-agent'
+menu	second	-	Custom	omarchy-launch-floating-terminal-with-presentation 'omarchy-dns Custom'
+menu	second	-	DHCP	omarchy-dns DHCP
+menu	second	-	DeepSeek Harness	omarchy-default-agent dsh
+menu	second	-	DeepSeek Harness	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli dsh'
+menu	second	-	Deno	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env deno'
+menu	second	-	Devin	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli devin'
+menu	second	-	Devin CLI	omarchy-default-agent devin
+menu	second	-	DingTalk	omarchy-install-and-launch DingTalk dingtalk-bin dingtalk
+menu	second	-	Disable Plugin	omarchy-menu-plugin disable
+menu	second	-	Disable Touchpad	omarchy-device-touchpad
+menu	second	-	Disable Touchpad	omarchy-toggle-touchpad
+menu	second	-	Disable Touchscreen	omarchy-device-touchscreen
+menu	second	-	Disable Touchscreen	omarchy-toggle-touchscreen
+menu	second	-	Display Mirroring Off	omarchy-hyprland-monitor-internal-mirror toggle
+menu	second	-	Display Mirroring On	omarchy-hyprland-monitor-internal-mirror toggle
+menu	second	-	Docker DB	omarchy-launch-floating-terminal-with-presentation omarchy-install-docker-dbs
+menu	second	-	Dropbox	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-dropbox
+menu	second	-	Edge	omarchy-default-browser edge
+menu	second	-	Edge	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser edge'
+menu	second	-	Elixir	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env elixir'
+menu	second	-	Emacs	omarchy-default-editor emacs
+menu	second	-	Emacs	omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-emacs
+menu	second	-	Enable Plugin	omarchy-menu-plugin enable
+menu	second	-	Enable Touchpad	omarchy-device-touchpad
+menu	second	-	Enable Touchpad	omarchy-toggle-touchpad
+menu	second	-	Enable Touchscreen	omarchy-device-touchscreen
+menu	second	-	Enable Touchscreen	omarchy-toggle-touchscreen
+menu	second	-	Epic Games	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic
+menu	second	-	Extra Icons	omarchy-launch-floating-terminal-with-presentation omarchy-icons-update
+menu	second	-	Extra Themes	omarchy-launch-floating-terminal-with-presentation omarchy-theme-update
+menu	second	-	Fira Code	omarchy-install-font 'Fira Code' ttf-firacode-nerd 'FiraCode Nerd Font'
+menu	second	-	Firefox	omarchy-default-browser firefox
+menu	second	-	Firefox	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser firefox'
+menu	second	-	Firmware	omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware
+menu	second	-	Foot	omarchy-default-terminal foot
+menu	second	-	Foot	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal foot'
+menu	second	-	Freebuff	omarchy-default-agent freebuff
+menu	second	-	Freebuff	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli freebuff'
+menu	second	-	Game Vibes	omarchy-launch-floating-terminal-with-presentation omarchy-games-vibes-install
+menu	second	-	Game Vibes Games	omarchy-launch-floating-terminal-with-presentation omarchy-games-vibes-update
+menu	second	-	Gaming Tools	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-tools
+menu	second	-	Ghostty	omarchy-default-terminal ghostty
+menu	second	-	Ghostty	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal ghostty'
+menu	second	-	Git	omarchy-launch-floating-terminal-with-presentation omarchy-setup-git
+menu	second	-	GitHub	omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated github-cli
+menu	second	-	GitHub Copilot	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli copilot'
+menu	second	-	Go	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env go'
+menu	second	-	Google	omarchy-dns Google
+menu	second	-	Grok	omarchy-default-agent grok
+menu	second	-	Grok Bot	omarchy-install-and-launch 'Grok Bot' grok-bot grok-bot
+menu	second	-	Grok Build	omarchy-default-editor cursor
+menu	second	-	Grok Build	omarchy-install-and-launch 'Grok Build' cursor-bin cursor
+menu	second	-	Grok Build	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli grok'
+menu	second	-	HEY	omarchy-launch-floating-terminal-with-presentation omarchy-install-cli-hey
+menu	second	-	Helix	omarchy-default-editor helix
+menu	second	-	Helix	omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-helix
+menu	second	-	Herdr Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-herdr
+menu	second	-	Hermes	omarchy-default-agent hermes
+menu	second	-	Hermes Desktop	omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-hermes
+menu	second	-	Heroic (Epic Games)	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-heroic
+menu	second	-	Heroic Launcher	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-heroic
+menu	second	-	Hex	omarchy-default-dictation hex
+menu	second	-	Hibernate	systemctl hibernate
+menu	second	-	Hostname	omarchy-launch-floating-terminal-with-presentation omarchy-setup-hostname
+menu	second	-	Hunk	omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated hunk
+menu	second	-	Hyprsunset	omarchy-restart-hyprsunset
+menu	second	-	Icons	omarchy-launch-floating-terminal-with-presentation omarchy-icons-install
+menu	second	-	Iosevka	omarchy-install-font Iosevka ttf-iosevka-nerd 'Iosevka Nerd Font Mono'
+menu	second	-	Java	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env java'
+menu	second	-	Kilo	omarchy-default-agent kilo
+menu	second	-	Kilo	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli kilo'
+menu	second	-	Kimi	omarchy-default-agent kimi
+menu	second	-	Kimi Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli kimi'
+menu	second	-	Kiro CLI	omarchy-default-agent kiro-cli
+menu	second	-	Kitty	omarchy-default-terminal kitty
+menu	second	-	Kitty	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal kitty'
+menu	second	-	LM Studio	omarchy-install-app 'LM Studio' lmstudio-bin
+menu	second	-	Ladybird	omarchy-default-browser ladybird
+menu	second	-	Ladybird	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser ladybird'
+menu	second	-	Laptop Display Off	omarchy-hyprland-monitor-internal toggle
+menu	second	-	Laptop Display On	omarchy-hyprland-monitor-internal toggle
+menu	second	-	Laravel	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env laravel'
+menu	second	-	Lutris	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-lutris
+menu	second	-	Maple Mono CN	omarchy-install-font 'Maple Mono CN' maplemono-nf-cn-basic 'Maple Mono NF CN'
+menu	second	-	Meslo LG Mono	omarchy-install-font 'Meslo LG Mono' ttf-meslo-nerd 'MesloLGL Nerd Font'
+menu	second	-	Microsoft	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-microsoft
+menu	second	-	Minecraft	omarchy-install-and-launch Minecraft minecraft-launcher minecraft-launcher
+menu	second	-	MiniMax Code	omarchy-default-agent mcode
+menu	second	-	MiniMax Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli mcode'
+menu	second	-	Mirror Display Off	omarchy-hyprland-monitor-internal-mirror toggle
+menu	second	-	Mirror Display On	omarchy-hyprland-monitor-internal-mirror toggle
+menu	second	-	Moonlight	omarchy-install-and-launch Moonlight moonlight-qt com.moonlight_stream.Moonlight
+menu	second	-	Muse Code	omarchy-default-agent muse
+menu	second	-	Muse Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli muse'
+menu	second	-	NVIDIA GeForce NOW	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-geforce-now
+menu	second	-	Neovim	omarchy-default-editor nvim
+menu	second	-	Node.js	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env node'
+menu	second	-	NordVPN	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-nordvpn
+menu	second	-	Notion	omarchy-install-and-launch Notion notion-desktop com.notion.app.desktop.notion
+menu	second	-	OCaml	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env ocaml'
+menu	second	-	ONCE	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-once
+menu	second	-	Oh My Pi	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli omp'
+menu	second	-	Ollama	if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; elif omarchy-hw-aarch64-apple; then ollama_pkg=ollama-vulkan; else ollama_pkg=ollama; fi; omarchy-install-app Ollama "$ollama_pkg"
+menu	second	-	Ollama	if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; else ollama_pkg=ollama; fi; omarchy-install-app Ollama "$ollama_pkg"
+menu	second	-	Omarchy	omarchy-launch-floating-terminal-with-presentation omarchy-update
+menu	second	-	OpenClaw	omarchy-default-agent openclaw
+menu	second	-	OpenClaw	omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-openclaw
+menu	second	-	OpenCode	omarchy-default-agent opencode
+menu	second	-	OpenCode	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli opencode'
+menu	second	-	OpenCode Desktop	omarchy-install-and-launch 'OpenCode Desktop' opencode-desktop ai.opencode.desktop
+menu	second	-	Ori	omarchy-default-agent ori
+menu	second	-	Ori	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli ori'
+menu	second	-	PHP	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env php'
+menu	second	-	Package	xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-install
+menu	second	-	Perplexity	omarchy-install-and-launch Perplexity perplexity perplexity
+menu	second	-	Phoenix	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env phoenix'
+menu	second	-	Pi	omarchy-default-agent pi
+menu	second	-	Plain	omarchy-default-editor plain
+menu	second	-	Preinstalls	omarchy-launch-floating-terminal-with-presentation omarchy-install-preinstalls
+menu	second	-	Python	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env python'
+menu	second	-	Qwen Code	omarchy-default-agent qwen
+menu	second	-	Qwen Code	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli qwen'
+menu	second	-	RetroArch	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-retroarch
+menu	second	-	RetroArch Game Launcher	omarchy-games-retro-install
+menu	second	-	Ruby on Rails	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env ruby'
+menu	second	-	Rust	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env rust'
+menu	second	-	Scala	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env scala'
+menu	second	-	Shell	omarchy-restart-shell
+menu	second	-	Signal	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-signal
+menu	second	-	Slack	omarchy-install-and-launch Slack slack-desktop slack
+menu	second	-	Spotify	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-spotify
+menu	second	-	Steam	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-steam
+menu	second	-	Sublime Text	omarchy-default-editor sublime_text
+menu	second	-	Sublime Text	omarchy-install-and-launch 'Sublime Text' sublime-text-4 sublime_text
+menu	second	-	Superwhisper	omarchy-default-dictation superwhisper
+menu	second	-	Switch to Hybrid GPU	omarchy-launch-floating-terminal-with-presentation omarchy-toggle-hybrid-gpu
+menu	second	-	Switch to Integrated GPU	omarchy-launch-floating-terminal-with-presentation omarchy-toggle-hybrid-gpu
+menu	second	-	Switch to dGPU	omarchy-launch-floating-terminal-with-presentation omarchy-device-gpu-hybrid
+menu	second	-	Switch to iGPU	omarchy-launch-floating-terminal-with-presentation omarchy-device-gpu-hybrid
+menu	second	-	Symfony	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env symfony'
+menu	second	-	T3 Code	omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-t3-code
+menu	second	-	TUI	omarchy-launch-floating-terminal-with-presentation omarchy-tui-install
+menu	second	-	Tailscale	omarchy-launch-floating-terminal-with-presentation omarchy-install-service-tailscale
+menu	second	-	Theme	omarchy-launch-floating-terminal-with-presentation omarchy-theme-install
+menu	second	-	Time	omarchy-launch-floating-terminal-with-presentation omarchy-update-time
+menu	second	-	Trackpad	omarchy-launch-floating-terminal-with-presentation omarchy-restart-trackpad
+menu	second	-	Unlock	unlock=$(omarchy-plymouth-switcher); if [[ $unlock == default ]]; then omarchy-launch-floating-terminal-with-presentation omarchy-plymouth-reset; elif [[ -n $unlock ]]; then omarchy-launch-floating-terminal-with-presentation "omarchy-plymouth-set-by-theme $(printf %q "$unlock")"; fi
+menu	second	-	VSCode	omarchy-default-editor code
+menu	second	-	VSCode	omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-vscode
+menu	second	-	Victor Code	omarchy-install-font 'Victor Code' ttf-victor-mono-nerd 'VictorMono Nerd Font'
+menu	second	-	Vim	omarchy-default-editor vim
+menu	second	-	Vim	omarchy-install-app Vim vim
+menu	second	-	Voxtype	omarchy-default-dictation voxtype
+menu	second	-	WeChat	omarchy-install-and-launch WeChat wechat-bin wechat
+menu	second	-	Web App	omarchy-launch-floating-terminal-with-presentation omarchy-webapp-install
+menu	second	-	Windows	omarchy-launch-floating-terminal-with-presentation 'omarchy-windows-vm install'
+menu	second	-	Xbox Cloud Gaming	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-xbox-cloud
+menu	second	-	Xbox Controllers	omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-xbox-controllers
+menu	second	-	Zed	omarchy-default-editor zed
+menu	second	-	Zed	omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-zed
+menu	second	-	Zen	omarchy-default-browser zen
+menu	second	-	Zen	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser zen'
+menu	second	-	Zig	omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env zig'
+menu	second	-	omp	omarchy-default-agent omp
+menu	second	bluetooth.restart	Bluetooth	omarchy-launch-floating-terminal-with-presentation omarchy-restart-bluetooth
+menu	second	sleep	Suspend	systemctl suspend
+menu	second	sound.restart	Audio	omarchy-launch-floating-terminal-with-presentation omarchy-restart-audio
+menu	second	wifi.restart	Wi-Fi	omarchy-launch-floating-terminal-with-presentation omarchy-restart-wifi
