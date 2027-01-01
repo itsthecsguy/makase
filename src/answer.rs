@@ -749,7 +749,13 @@ impl Desk<'_> {
     /// The plan of the card for what somebody asks how to do, with its key. It
     /// was a question, so the plan is to be read first.
     fn card_for(&mut self, what: &str) -> Result<Option<Value>, String> {
-        let Read::One(reading) = crate::read_cards(what, &self.here) else {
+        // "Maximize a window" is about any, and the plan for it about this one.
+        let this = format!("{what} ").replace(" a window ", " this window ").replace(" an app ", " this app ");
+        let read = |text: &str| match crate::read_cards(text, &self.here) {
+            Read::One(reading) => Some(reading),
+            _ => None,
+        };
+        let Some(reading) = read(what).or_else(|| read(this.trim_end())) else {
             return Ok(None);
         };
         let reading = Reading {

@@ -377,7 +377,7 @@ fn is_key(chord: &str) -> bool {
 /// A question that words of the topics turn up in by chance. "What's 17 times
 /// 23" and "what time is it in Tokyo" were both told the time here.
 fn is_beyond(text: &str) -> bool {
-    const NOW: &str = "what which is the it time times date day today todays now current currently local here exactly exact right rn of in this week month year \
+    const NOW: &str = "what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
         do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
         already really just still then so anyway my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
@@ -512,6 +512,10 @@ pub fn asked(typed: &str) -> Asked {
     let how = [
         "how do i",
         "how does one",
+        "how might one",
+        "how would one",
+        "how can one",
+        "how would you",
         "how does someone",
         "how do i go about",
         "how do people",
@@ -573,12 +577,18 @@ pub fn asked(typed: &str) -> Asked {
     // "How screenshot", and not "how much battery" or "how loud".
     if let Some(rest) = after(text, &["how"]) {
         const MEASURES: &str =
-            "much many long far big small large tall heavy deep hard little loud quiet old new bright dark fast slow strong weak high low full hot warm cold good bad soon often is are was do does did \
+            "much many long far big small large tall heavy deep hard little loud quiet old new bright dark fast slow strong weak high low full hot warm cold good bad soon often dim late is are was do does did \
             can could would should will am about come the my your wide thick transparent charged busy";
         let first = rest.split(' ').next().unwrap_or("");
         if rest.contains(' ') && !MEASURES.split_whitespace().any(|word| word == first) || ["screenshot", "lock"].contains(&rest) {
             return Asked::HowTo(after(rest, &["2"]).unwrap_or(rest).to_string());
         }
+    }
+    // Nobody wants a French keyboard with "can you understand French".
+    if after(text, &["can you", "could you", "do you"])
+        .is_some_and(|rest| ["understand", "speak", "think", "feel", "hear", "like", "know"].contains(&rest.split(' ').next().unwrap_or("")))
+    {
+        return Asked::What;
     }
     // Orders that are worded as questions.
     if after(
@@ -608,7 +618,7 @@ pub fn asked(typed: &str) -> Asked {
         "got" => ["the", "any"].contains(&second),
         "any" => matches!(topic(text), Some(Reminders | Updates | Windows | Music)),
         // "Will you" was an order already.
-        "will" => ["my", "the", "it", "this", "that", "there"].contains(&second),
+        "will" => ["i", "my", "the", "it", "this", "that", "there"].contains(&second),
         "can" => ["people", "they", "anyone", "anybody", "others", "everyone", "he", "she", "someone", "somebody"].contains(&second),
         "do" => ["i", "you", "my", "we"].contains(&second),
         "have" => second == "i",
@@ -804,7 +814,7 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
     const ACTS: &[&str] = &["swap", "expand", "shrink", "dismiss", "cycle", "clear", "resize", "close", "former", "scroll", "reveal"];
     let acts = split(does).first().cloned().unwrap_or_default();
     let is_other = ACTS.contains(&acts.as_str()) && !said.contains(&stem(&acts));
-    if extra > 1 || is_other || is_place && MAKES.contains(&first.as_str()) && !split(does).contains(&first) {
+    if extra > 1 || is_other || (is_place || extra > 0) && MAKES.contains(&first.as_str()) && !split(does).contains(&first) {
         return None;
     }
     // A media key is only worth a word when there is no other.
@@ -993,7 +1003,7 @@ const NAMED: &[(Topic, &[&str])] = &[
             "sound",
         ],
     ),
-    (Volume, &["volume", "loud", "loud sound", "loud audio", "loud speakers"]),
+    (Volume, &["volume", "loud", "loud sound", "loud audio", "sound level", "audio level", "loud speakers"]),
     (Switched(Switch::NightLight), &["night light", "nightlight", "blue light", "night mode", "night shift"]),
     (
         Switched(Switch::DoNotDisturb),
@@ -1031,7 +1041,21 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Awake, &["stay awake", "caffeine", "keep awake", "stay awake on"]),
     (Bluetooth, &["bluetooth"]),
     (Band, &["wifi band", "network band"]),
-    (Network, &["wifi", "network", "internet", "online", "ssid", "connected", "wifi signal"]),
+    (
+        Network,
+        &[
+            "wifi",
+            "network",
+            "internet",
+            "online",
+            "ssid",
+            "ethernet",
+            "ethernet plugged in",
+            "cable plugged in",
+            "connected",
+            "wifi signal",
+        ],
+    ),
     (Dns, &["dns"]),
     (
         Setting("input.kb_layout"),
@@ -1175,6 +1199,8 @@ const NAMED: &[(Topic, &[&str])] = &[
             "i recording",
             "screen recorded",
             "screen recording",
+            "recording started",
+            "recording stopped",
             "recording screen",
             "recording running",
             "recording on",
@@ -1216,6 +1242,7 @@ const NAMED: &[(Topic, &[&str])] = &[
         &[
             "what time",
             "time is it",
+            "how late",
             "what time is it",
             "what date",
             "what day",
@@ -1301,7 +1328,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
-        "high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+        "life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
          run runs unplugged more",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
@@ -1318,7 +1345,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Music, "music song track tune artist album band singer sing sings singing sang play plays playing title listening hearing spotify who made by"),
     (Workspace, "number many open virtual desktop desktops"),
     (Windows, "many open opened windows window apps app programs program workspace workspaces"),
-    (Recording, "recording recorded record screen screenrecording capture captured desktop"),
+    (Recording, "started stopped start stop recording recorded record screen screenrecording capture captured desktop"),
     (Screenshots, "where saved save saves stored store go goes kept keep put folder end located screenshot screenshots find files take taken"),
     (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there"),
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
@@ -2085,6 +2112,10 @@ mod tests {
         for (question, answer) in [
             ("battery percentage please", "The battery is at 82%, with 4h 10m left."),
             ("remaining battery", "The battery is at 82%, with 4h 10m left."),
+            ("battery life?", "The battery is at 82%, with 4h 10m left."),
+            ("what is the sound level", "The volume is 45%."),
+            ("is the ethernet plugged in", "You are on the Wi-Fi network Home, with a signal of 70%."),
+            ("how late is it", "It is 14:05 on Thursday, 24 December 2026."),
             ("time?", "It is 14:05 on Thursday, 24 December 2026."),
             ("what is today", "It is 14:05 on Thursday, 24 December 2026."),
             ("which side is the bar on", "The bar is at the top."),
@@ -2157,7 +2188,14 @@ mod tests {
 
     #[test]
     fn a_key_for_another_thing_is_not_named() {
-        for what in ["change my password", "get my bar back", "add a calendar", "turn the music off", "fix my email"] {
+        for what in [
+            "change my password",
+            "change what the clock shows",
+            "get my bar back",
+            "add a calendar",
+            "turn the music off",
+            "fix my email",
+        ] {
             assert_eq!(keys_for(what, KEYS), None, "{what}");
         }
         assert_eq!(keys_for("change the wallpaper", KEYS).unwrap(), "Background switcher: SUPER CTRL + SPACE or SUPER CTRL + W");

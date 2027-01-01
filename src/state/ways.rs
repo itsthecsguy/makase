@@ -26,7 +26,7 @@ const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: 
 }
 
 /// Words that say nothing about what it is.
-const IDLE: &str = "a an the my this that these those some any to of in on at for from with by it its is are be do does did i you me we one ones and or just \
+const IDLE: &str = "through a an the my this that these those some any to of in on at for from with by it its is are be do does did i you me we one ones and or just \
     here there again back now quickly quick fast easily actually really properly go get make use using used have new different other another currently current \
     works work happen keyboard keys key shortcut shortcuts hotkey button please thing things something stuff between around screen window windows app apps program programs \
     when want way best omarchy computer laptop machine pc system desktop your up open opens bring press hit trigger triggers";
@@ -185,7 +185,7 @@ const WAYS: &[Way] = &[
     ),
     way(
         "emoji, emojis, smiley, smileys, emoticon",
-        "type insert write add enter picker find send see search",
+        "face type insert write add enter picker find send see search",
         "",
         &["Emojis"],
     ),
@@ -398,7 +398,7 @@ const SAME: &[(&str, &str)] = &[
     ("notification notifs", "notifications"),
     ("folders", "folder"),
     ("screenshots", "screenshot"),
-    ("emojis", "emoji"),
+    ("emojis smiley smileys emoticon", "emoji"),
 ];
 
 fn same(word: &str) -> &str {
