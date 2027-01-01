@@ -296,6 +296,7 @@ mod ffi {
             drafts: *const c_char,
             state_path: *const c_char,
             max_tokens: i32,
+            settles: i32,
             out: *mut c_char,
             out_cap: usize,
             timing: *mut Timing,
@@ -420,21 +421,21 @@ impl Model {
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
         let most = if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS };
         let drafts = || if self.wire == 2 { crate::draft::likely(request, lists) } else { String::new() };
-        self.kept_or_new(lists, grammar, request, &drafts, most)
+        self.kept_or_new(lists, grammar, request, &drafts, most, true)
     }
 
     /// The model's raw reply to a request behind a few titles, see
     /// `prompt::pick`. `drafts` are replies to expect, one a line.
     pub fn choose(&self, lists: &Lists, grammar: &str, text: &str, drafts: &str) -> Result<(String, Timing), String> {
-        self.kept_or_new(lists, grammar, text, &|| drafts.to_string(), PICK_TOKENS)
+        self.kept_or_new(lists, grammar, text, &|| drafts.to_string(), PICK_TOKENS, false)
     }
 
-    fn kept_or_new(&self, lists: &Lists, grammar: &str, request: &str, drafts: &dyn Fn() -> String, most: i32) -> Result<(String, Timing), String> {
+    fn kept_or_new(&self, lists: &Lists, grammar: &str, request: &str, drafts: &dyn Fn() -> String, most: i32, settles: bool) -> Result<(String, Timing), String> {
         // `MAKASE_GUESS=off` reads the request whole and writes one token at a
         // time, which `tools/guess-check.py` compares every reply with.
         if std::env::var("MAKASE_GUESS").as_deref() == Ok("off") {
             let _turn = self.turn(lists);
-            return self.generate(lists, grammar, request, None, most);
+            return self.write(lists, grammar, request, None, most, settles);
         }
         // Other lists make another prompt, and this forgets the replies to the last one.
         self.prefix(lists);
@@ -444,7 +445,7 @@ impl Model {
             return if self.is_stale() { Err(STOPPED.into()) } else { Ok(kept) };
         }
         let _turn = self.turn(lists);
-        let (reply, timing) = self.generate(lists, grammar, request, Some(&drafts()), most)?;
+        let (reply, timing) = self.write(lists, grammar, request, Some(&drafts()), most, settles)?;
         if let Some(shown) = self.shown.borrow_mut().as_mut() {
             shown.replies.keep(request, grammar, &reply, &timing);
         }
@@ -531,6 +532,12 @@ impl Model {
     }
 
     fn generate(&self, lists: &Lists, grammar: &str, request: &str, drafts: Option<&str>, reply_tokens: i32) -> Result<(String, Timing), String> {
+        self.write(lists, grammar, request, drafts, reply_tokens, true)
+    }
+
+    /// The same. `settles` is false for a reply that is dropped anyway when two
+    /// choices were as good as each other.
+    fn write(&self, lists: &Lists, grammar: &str, request: &str, drafts: Option<&str>, reply_tokens: i32, settles: bool) -> Result<(String, Timing), String> {
         let prefix = cstring(&self.prefix(lists))?;
         let request = cstring(request)?;
         let suffix = cstring(self.style.suffix())?;
@@ -553,6 +560,7 @@ impl Model {
                 drafts.as_ref().map_or(std::ptr::null(), |text| text.as_ptr()),
                 state.as_ptr(),
                 reply_tokens,
+                i32::from(settles),
                 out.as_mut_ptr().cast(),
                 out.len(),
                 &mut timing,
@@ -663,6 +671,7 @@ mod tests {
             prompt_ms: 40.0,
             steps: 3,
             sureness: 0.7,
+            first: 0.8,
             ..Timing::default()
         };
         let mut replies = Replies::default();
@@ -673,7 +682,7 @@ mod tests {
         let (reply, timing) = replies.find("gaps 0", "").unwrap();
         assert_eq!(reply, "S general.gaps_in 0");
         // As unsure as it was, and nothing was read for it.
-        assert_eq!((timing.steps, timing.sureness), (3, 0.7));
+        assert_eq!((timing.steps, timing.sureness, timing.first), (3, 0.7, 0.8));
         assert_eq!((timing.prompt_tokens, timing.prompt_ms), (0, 0.0));
         replies.keep("border 3", "", "S general.border_size 3", &read);
         assert!(replies.find("gaps 0", "").is_some() && replies.find("border 3", "").is_some());
@@ -832,6 +841,57 @@ mod tests {
             let all = read(&paths, lists);
             std::fs::remove_dir_all(&paths.state_dir).unwrap();
             all
+        }
+
+        /// Any model file Makase has had will do, as they share their tokens.
+        #[test]
+        #[ignore = "needs the model"]
+        fn a_pick_is_asked_for_in_the_tokens_of_the_training() {
+            #[derive(serde::Deserialize)]
+            struct Row {
+                themes: Vec<String>,
+                fonts: Vec<String>,
+                request: String,
+                titles: Vec<String>,
+                grammar: String,
+                reply: String,
+                prompt_ids: Vec<i32>,
+            }
+            let model = Model::open(None).unwrap();
+            let rows: Vec<Row> = serde_json::from_str(include_str!("../tests/fixtures/pick.json")).unwrap();
+            for row in rows {
+                let lists = Lists {
+                    themes: row.themes,
+                    fonts: row.fonts,
+                };
+                let titles: Vec<&str> = row.titles.iter().map(String::as_str).collect();
+                let text = crate::prompt::pick(&row.request, &titles);
+                let prefix = cstring(&model.prefix(&lists)).unwrap();
+                let (request, suffix) = (cstring(&text).unwrap(), cstring(model.style.suffix()).unwrap());
+                let mut ids = vec![0; 512];
+                let count = unsafe { ffi::mk_prompt(model.raw, prefix.as_ptr(), request.as_ptr(), suffix.as_ptr(), ids.as_mut_ptr(), 512) };
+                ids.truncate(count as usize);
+                assert_eq!(ids, row.prompt_ids, "{}", row.request);
+
+                assert!(model.accepts(&row.grammar, &row.reply).unwrap(), "{}", row.reply);
+                for no in ["6", "0", "nothing", "1 and 2", ""] {
+                    assert!(!model.accepts(&row.grammar, no).unwrap() || (no == "1 and 2" && titles[0].contains('{')), "{no}");
+                }
+                // What was guessed changes the time and nothing else, unless the
+                // model is not sure. Then there is no pick.
+                let ask = |drafts: &str| {
+                    model.shown.borrow_mut().take();
+                    model.choose(&lists, &row.grammar, &text, drafts).unwrap()
+                };
+                let ((plain, slow), (drafted, fast)) = (ask(""), ask("1\n2\n3\n"));
+                assert!(plain == drafted || slow.first < 0.5 && fast.first < 0.5, "{plain} {drafted}");
+                for timing in [slow, fast] {
+                    assert!(
+                        timing.ended == 1 && timing.first > 0.0 && timing.first <= 1.0 && timing.sureness <= timing.first,
+                        "{timing:?}"
+                    );
+                }
+            }
         }
 
         fn file(paths: &Paths) -> PathBuf {

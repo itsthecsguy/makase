@@ -132,6 +132,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_titles_stand_as_the_model_was_trained_with_them() {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            request: String,
+            titles: Vec<String>,
+            body: String,
+        }
+        let rows: Vec<Row> = serde_json::from_str(include_str!("../tests/fixtures/pick.json")).unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let titles: Vec<&str> = row.titles.iter().map(String::as_str).collect();
+            assert_eq!(pick(&row.request, &titles), row.body);
+        }
+    }
+
+    #[test]
     fn a_prefix_that_is_too_long_loses_the_longest_fonts() {
         let lists = |themes: &[&str], fonts: &[&str]| Lists {
             themes: themes.iter().map(|name| name.to_string()).collect(),

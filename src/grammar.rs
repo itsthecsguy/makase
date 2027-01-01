@@ -532,6 +532,22 @@ pub fn build(lists: &Lists, hints: &Hints) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_pick_is_a_number_or_none_and_a_value_only_where_a_title_has_a_slot() {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            titles: Vec<String>,
+            grammar: String,
+        }
+        let rows: Vec<Row> = serde_json::from_str(include_str!("../tests/fixtures/pick.json")).unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let titles: Vec<&str> = row.titles.iter().map(String::as_str).collect();
+            assert_eq!(pick(&titles), row.grammar);
+        }
+        assert_eq!(pick(&["Lock the screen"]), "root ::= \"none\" | \"1\"\n");
+    }
+
     fn lists() -> Lists {
         Lists {
             themes: vec!["tokyo-night".into(), "nord".into()],
