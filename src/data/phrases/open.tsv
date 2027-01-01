@@ -90,7 +90,6 @@ open.shot	say	[where is|where's] <my> <last> screenshot
 open.shot	say	[open|show|show me|find] the (last) [picture|photo] i (just) took of <my> screen
 open.shot	may	[where is|where's|where did] (the|my) screenshot (go|i just took|i took)
 open.shot	say	[open|show|show me|see|view|pull up|bring up] (the|my) (last|latest|newest) [screenshot|screen grab|screencap] (i took|i made)
-open.shot	may	[where are|where do] my screenshots (go|end up|get saved)
 open.shot	say	[show|show me|open] what i just [captured|screenshotted|took a screenshot of]
 open.download	say	[open|open up|show|show me|find|view] <my> <last> [download|downloaded file]
 open.download	say	[open|show|show me|find] [what i just downloaded|the file i just downloaded|the thing i just downloaded]

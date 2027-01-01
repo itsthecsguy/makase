@@ -1260,6 +1260,8 @@ impl Said {
         }
         if let Some(word) = self
             .no_word_for(does)
+            .or_else(|| self.stays_as_it_is(does))
+            .or_else(|| self.comes_again(does))
             .or_else(|| self.was_done())
             .or_else(|| self.goes_back(does))
             .or_else(|| self.goes_dark(does))
@@ -1382,6 +1384,71 @@ impl Said {
         (on || off).then(|| "back".into())
     }
 
+    /// The mic of "unmute the speakers but keep the mic muted", when the plan
+    /// does something about it. What is kept in one part is left alone, unless
+    /// the plan does for it what that part says: "keep the dock visible".
+    fn stays_as_it_is(&self, does: &[Does]) -> Option<String> {
+        const KEEPS: &[&str] = &["toggle idle stay", "dock visibility always", "dock autohide off", "toggle bar shown"];
+        let of = |keep: &dyn Fn(usize) -> bool| {
+            let words = self.words.iter().zip(&self.part).filter(|(_, part)| keep(**part));
+            let (words, part) = words.map(|(word, part)| (word.clone(), *part)).unzip();
+            Said { words, part }
+        };
+        let mut parts = self.part.clone();
+        parts.dedup();
+        for at in parts.iter().copied() {
+            let (kept, rest) = (of(&|part| part == at), of(&|part| part != at));
+            let first = kept.words.iter().find(|word| !["and", "but", "then", "please", "just"].contains(&word.as_str()));
+            if rest.words.is_empty() || !first.is_some_and(|word| ["keep", "leave"].contains(&word.as_str())) {
+                continue;
+            }
+            let elsewhere: Vec<&str> = rest.things().into_iter().flat_map(|named| named.things).collect();
+            let (asked, _) = kept.ways();
+            let does_it = |does: &&Does| !does.numbers.is_empty() || does.ways.iter().any(|way| asked.contains(way)) || KEEPS.iter().any(|start| does.line.starts_with(start));
+            let moved = |named: &Named| {
+                let is_it = |thing: &&str| named.things.contains(thing);
+                !elsewhere.iter().any(&is_it) && does.iter().filter(|does| !does_it(does)).any(|does| does.things.iter().any(&is_it))
+            };
+            if let Some(named) = kept.things().into_iter().find(moved) {
+                return Some(named.words);
+            }
+        }
+        None
+    }
+
+    /// The "every" of "remind me every hour to drink water", and the second time
+    /// of "in 5 minutes and in 10 minutes". A reminder comes once.
+    fn comes_again(&self, does: &[Does]) -> Option<String> {
+        const UNITS: &[&str] = &[
+            "second",
+            "minute",
+            "min",
+            "hour",
+            "day",
+            "week",
+            "month",
+            "year",
+            "morning",
+            "evening",
+            "night",
+            "afternoon",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+            "weekday",
+        ];
+        let is_unit = |word: &String| UNITS.contains(&word.trim_end_matches('s'));
+        let count = does.iter().filter(|does| does.reminds).count();
+        let every = |three: &&[String]| ["every", "each"].contains(&three[0].as_str()) && (is_unit(&three[1]) || is_unit(&three[2]));
+        let second = |three: &&[String]| ["and", "or", "then"].contains(&three[0].as_str()) && three[1] == "in" && three[2].starts_with(|c: char| c.is_ascii_digit());
+        let again = self.words.windows(3).find(|three| every(three) || second(three) && count < 2);
+        again.filter(|_| count > 0).map(|three| three[0].clone())
+    }
+
     /// The "off" of "turn off the screen when I leave", when the plan is to
     /// keep the screen on.
     fn goes_dark(&self, does: &[Does]) -> Option<String> {
@@ -1404,6 +1471,12 @@ impl Said {
         ];
         let awake = does.iter().any(|does| does.words.join(" ").starts_with("toggle idle stay"));
         let (asked, forbidden) = self.ways();
+        let goes = ["go dark", "go black", "go blank"]
+            .iter()
+            .find_map(|phrase| self.find(&phrase.split(' ').collect::<Vec<_>>()));
+        if awake && goes.is_some_and(|at| !self.nots().iter().any(|not| *not < at)) {
+            return Some("dark".into());
+        }
         let dark = asked.contains(&"off") && !forbidden.contains(&"off") && self.nots().is_empty();
         (awake && dark && !self.words.iter().any(|word| STAYS_ON.contains(&word.as_str()))).then(|| "off".into())
     }
@@ -1750,6 +1823,40 @@ mod tests {
             let said = left(request, &actions);
             assert_eq!(said, wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn what_should_stay_as_it_is_and_what_comes_again_are_left_over() {
+        let odd = |request: &str, lines: &[&str]| {
+            let actions: Vec<Action> = lines.iter().flat_map(|line| cmd(line)).collect();
+            left_over(request, &actions).odd.join(" ")
+        };
+        for (request, lines, wanted) in [
+            ("unmute the speakers but keep the mic muted", &["audio input muted off"][..], "mic"),
+            ("unmute the sound but leave my mic off", &["audio input muted off"], "mic"),
+            ("mute the speakers, leave the mic on", &["audio output muted on", "audio input mute"], "mic"),
+            ("hide the bar but keep the dock", &["toggle bar hidden", "dock visibility hidden"], "dock"),
+            ("hide the bar and keep the dock visible", &["toggle bar hidden", "dock visibility always"], ""),
+            ("lower the volume and keep the screen on", &["audio output volume lower", "toggle idle stay-awake"], ""),
+            (
+                "lower the volume and keep the brightness at 50",
+                &["audio output volume lower", "brightness display 50%"],
+                "",
+            ),
+            ("keep the dock visible", &["dock visibility always"], ""),
+            ("keep the bar on the left", &["bar position left"], ""),
+            ("let the screen go dark but don't lock", &["toggle idle stay-awake"], "dark"),
+            ("remind me every hour to drink water", &["reminder 60 drink"], "every"),
+            ("remind me every 20 minutes to stand up", &["reminder 20 stand"], "every"),
+            ("remind me in 5 minutes and in 10 minutes", &["reminder 5"], "and"),
+            ("remind me in 5 minutes and in 10 minutes", &["reminder 5", "reminder 10"], ""),
+            ("remind me in 20 minutes that the meeting starts in 10 minutes", &["reminder 20 meeting"], ""),
+            ("remind me in 10 minutes about the daily standup", &["reminder 10 standup"], ""),
+            ("remind me in 10 minutes to check every window", &["reminder 10 check"], ""),
+        ] {
+            assert_eq!(odd(request, lines), wanted, "{request}: {lines:?}");
+        }
+        assert_ne!(odd("don't let the screen go dark", &["toggle idle stay-awake"]), "dark");
     }
 
     /// True if the request speaks of another thing or the other way than the card.

@@ -512,6 +512,17 @@ fn searched(request: &str) -> Option<(&'static str, String)> {
     let words = &words[start..end];
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(word))).collect();
     let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // "Open youtube and search for jazz" is one search, and not one of the web.
+    if let ["open", "youtube", "and", rest @ ..] | ["go", "to", "youtube", "and", rest @ ..] = &plain[..] {
+        let verb = FINDS
+            .iter()
+            .chain(SHOWS)
+            .filter(|verb| rest.len() > verb.len() && rest.starts_with(verb))
+            .map(|verb| verb.len())
+            .max()?;
+        let text = words[words.len() - rest.len() + verb..].join(" ");
+        return (request::parts(&text).len() == 1).then_some(("youtube", text));
+    }
     let (place, long, video) = if plain.ends_with(&["on", "youtube"]) {
         ("youtube", 2, true)
     } else {
@@ -533,6 +544,10 @@ fn searched(request: &str) -> Option<(&'static str, String)> {
 /// and so does a reason: "it's dark, so turn the brightness up".
 fn parts(request: &str) -> Vec<String> {
     const IS: &[&str] = &["is", "are", "was", "its", "im", "am", "thats", "whats", "looks", "feels", "seems", "not", "too"];
+    // This is one look, and no black screen with the theme White.
+    if request.to_lowercase().contains("black and white") {
+        return vec![request.into()];
+    }
     let mut words: Vec<String> = Vec::new();
     for word in request.split(' ') {
         let small = word.to_lowercase();
@@ -972,6 +987,7 @@ fn listed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> 
 /// True if "it" is taken for the window and the part before names another thing.
 /// "Move the dock to the right and make it bigger" is about the dock. What nobody
 /// can see has no size, and "make it full screen" behind it is the window.
+/// "Pause Spotify and close it" is about the player, and never the window in use.
 fn is_another_it(part: &str, before: &Reading, new: &Reading) -> bool {
     const UNSEEN: &[&str] = &[
         "sound",
@@ -987,10 +1003,12 @@ fn is_another_it(part: &str, before: &Reading, new: &Reading) -> bool {
         "quiet",
     ];
     const SIZES: &[&str] = &["window.bigger", "window.smaller"];
+    const GONE: &[&str] = &["window.close", "window.kill", "window.min", "window.to_ws", "window.to_screen"];
     let (Some(card), Some(new)) = (before.card, new.card) else { return false };
     let thing = card.things.first().copied().unwrap_or_default();
-    let is_other = !["window", "app", "workspace", "site", "folder", "music"].contains(&thing);
-    let fits = SIZES.contains(&new.id) || new.id.starts_with("window.") && !UNSEEN.contains(&thing);
+    let is_gone = GONE.contains(&new.id);
+    let is_other = !["window", "app", "workspace", "site", "folder"].contains(&thing) && (is_gone || thing != "music");
+    let fits = is_gone || SIZES.contains(&new.id) || new.id.starts_with("window.") && !UNSEEN.contains(&thing);
     is_other && fits && with_thing(part, thing).is_some()
 }
 
@@ -2088,6 +2106,10 @@ open.search	may	look for {text}
             ("hide the bar and close it", "no"),
             ("hide the bar and move it to the left", "Hide the bar + Move the bar to the left"),
             ("change the font to hack and make it bigger", "Use the font Hack Nerd Font + Make the text bigger"),
+            ("pause spotify and close it", "no"),
+            ("pause the music and minimize it", "no"),
+            ("turn off bluetooth and close it", "no"),
+            ("pause the music and close the window", "Pause the music + Close this window"),
             // Nobody sees the sound, so this is the window.
             ("mute the sound and make it full screen", "Mute the sound + Make this window full screen"),
             ("pause the music and make it smaller", "Pause the music + Make this window smaller"),
@@ -2130,6 +2152,11 @@ open.search	may	look for {text}
             ("show me my files on google", "no"),
             ("show me my calendar online", "no"),
             ("get me back online", "Turn Wi-Fi on"),
+            ("make the screen black and white", "no"),
+            ("open youtube and search for jazz", "Search YouTube for jazz"),
+            ("go to youtube and play some jazz please", "Search YouTube for some jazz"),
+            ("open youtube and mute the sound", "Mute the sound + Open YouTube"),
+            ("where are my screenshots", "Open the Screenshots folder"),
             ("find out if my brother is online", "Search the web for if my brother is online"),
             ("find a cheap flight online", "Search the web for a cheap flight"),
         ] {
