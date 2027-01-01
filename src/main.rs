@@ -161,6 +161,7 @@ fn shortcut(request: &str, lists: &Lists, catalog: &Catalog, sys: &dyn System) -
         }
     }
     if let Some(actions) = notices::whole(request) {
+        let actions = notices::settled(request, actions, sys);
         return planned(&actions, catalog, sys).map(Some);
     }
     match fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {

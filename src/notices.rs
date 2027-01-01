@@ -5,15 +5,15 @@
 //! reminder. So the words of the request are read here, before the model sees
 //! it, and a part of a list that is about notifications is taken out of it.
 //!
-//! Every word has to be known. "Clear the notifications from Slack" asks for
-//! something else than all of them, and goes to the model. "Hide
-//! notifications" turns on do not disturb, as the model was taught, and
-//! "hide this notification" is about the one on screen.
+//! Every word has to be known. "Hide notifications" and "turn notifications
+//! off" are do not disturb, as the model was taught, and "hide this
+//! notification" is about the one on screen. "Clear the notifications from
+//! Slack" asks for some of them, which nothing here can do.
 
 use crate::action::Action;
 use crate::request::{greeting, is_slip, parts};
-use crate::switch::plain;
-use crate::system::{words, Paths};
+use crate::switch::{plain, Switch};
+use crate::system::{words, Paths, System};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,19 +24,24 @@ pub enum Notice {
     Earlier,
     /// Nothing deletes what Omarchy keeps of them.
     Forget,
+    /// Those of one app, or any other choice of them.
+    Some,
 }
 
-use Notice::*;
+use Notice::{All, Earlier, Forget, Last};
 
 const KEPT: &str = "Makase cannot delete the notification history. It can clear the ones on screen. For that, type: clear notifications";
+pub const SOME: &str = "Makase can only clear notifications right away, all of them or the last one. For that, type: clear notifications";
+const HISTORY: &str = "showHistory";
 
 impl Notice {
     fn action(self) -> Action {
         let method = match self {
             All => "dismissAll",
             Last => "dismissOne",
-            Earlier => "showHistory",
+            Earlier => HISTORY,
             Forget => return Action::Handoff { reason: KEPT.into() },
+            Notice::Some => return Action::Handoff { reason: SOME.into() },
         };
         Action::Cmd {
             argv: words(&["shell", "notifications", method]),
@@ -94,14 +99,20 @@ const CLEAR: &[&str] = &[
 ];
 /// These turn all of them off for good, unless they point at some.
 const SOFT: &[&str] = &["hide", "kill", "end"];
-/// "Get rid of it", "throw it away", "take it down".
+/// "Get rid of it", "throw it away". With "off" these are do not disturb, and
+/// with "down" they most often say where to put them.
 const MOVES: &[&str] = &["get", "take", "throw", "put", "make", "push", "have"];
-const AWAY: &[&str] = &["rid", "away", "down", "disappear", "vanish", "gone", "off"];
+const AWAY: &[&str] = &["rid", "away", "disappear", "vanish", "gone"];
+/// Verbs for do not disturb.
+const MUTES: &[&str] = &["mute", "silence", "snooze", "pause", "disable", "turn", "switch", "off"];
 const SHOW: &[&str] = &[
     "show", "see", "view", "open", "display", "list", "check", "read", "reread", "review", "find", "look", "pull", "replay", "recall", "reopen", "reshow", "revisit", "browse",
 ];
 /// "Bring the notifications back" turns do not disturb off.
 const AGAIN: &[&str] = &["bring", "restore", "again", "back", "undismiss", "recover"];
+
+/// Looking is at what is there. "Show" with "again" is do not disturb.
+const LOOKS: &[&str] = &["see", "view", "check", "read", "look", "list", "review"];
 
 const EVERY: &[&str] = &["all", "every", "each", "everything", "both", "entire", "whole"];
 const POINTS: &[&str] = &["this", "that", "these", "those", "last", "latest", "newest", "recent", "current", "visible"];
@@ -196,7 +207,9 @@ fn said(part: &str) -> Vec<String> {
         .replace(" pop up ", " popup ")
         .replace(" pop ups ", " popups ")
         .replace(" top-right ", " top right ")
-        .replace(" right-hand ", " right ");
+        .replace(" right-hand ", " right ")
+        // What a phone calls them. Nobody pushes anything.
+        .replace(" push notification", " notification");
     text.split_whitespace().map(String::from).collect()
 }
 
@@ -206,7 +219,11 @@ pub fn read(part: &str) -> Option<Notice> {
     if said.is_empty() || exact(&said, NOT) {
         return None;
     }
-    asks(&said).or_else(|| dismisses(&said)).or_else(|| clears(&said)).or_else(|| shows(&said))
+    asks(&said)
+        .or_else(|| dismisses(&said))
+        .or_else(|| clears(&said))
+        .or_else(|| shows(&said))
+        .or_else(|| picks(&said).then_some(Notice::Some))
 }
 
 /// "What was that notification", "did I miss any alerts".
@@ -239,13 +256,19 @@ fn asks(said: &[String]) -> Option<Notice> {
         return Some(Earlier);
     }
     let named = said.iter().any(|word| names(word).is_some()) || any(said, LOOSE_ONE) && exact(said, &["corner"]);
-    // "Are notifications on" and "do I get notifications" ask how it is set.
-    let set = match said[0].as_str() {
-        "i" => !exact(said, &["miss", "missed"]),
-        "do" => !exact(said, &["have"]),
-        "are" | "is" => !exact(said, &["there", "any"]) || exact(&said[1..], &["on"]) && !exact(said, &["screen", "corner"]),
-        _ => false,
-    };
+    // "Are notifications on" and "do I get notifications" ask how it is set,
+    // and so does anything that ends in "on" or "off".
+    let last = said.iter().rev().find(|word| !["now", "right", "please", "currently"].contains(&word.as_str()));
+    let state = last.is_some_and(|word| ["on", "off", "enabled", "disabled", "muted", "silenced"].contains(&word.as_str()));
+    let set = state
+        || match said[0].as_str() {
+            "i" => !exact(said, &["miss", "missed"]),
+            "do" => !exact(said, &["have"]),
+            "are" | "is" => !exact(said, &["there", "any"]) || exact(&said[1..], &["on"]) && !exact(said, &["screen", "corner"]),
+            // "Where do new notifications go" is about the next one.
+            "where" => !exact(said, &["did", "was", "were", "went"]),
+            _ => false,
+        };
     let known = |word: &String| names(word).is_some() || [FIRST, GONE, REST, LOOSE_ONE].iter().any(|list| list.contains(&word.as_str()));
     (FIRST.contains(&said[0].as_str()) && !set && named && exact(said, GONE) && said.iter().all(known)).then_some(Earlier)
 }
@@ -264,9 +287,28 @@ fn dismisses(said: &[String]) -> Option<Notice> {
         .then_some(if many { All } else { Last })
 }
 
+/// Whether one of `list` stands in front of a notification, as in "this stupid
+/// notification". "Notifications on this screen" points at the screen.
+fn led_by(said: &[String], list: &[&str]) -> bool {
+    const BETWEEN: &[&str] = &[
+        "annoying", "stupid", "damn", "little", "new", "unread", "open", "pending", "desktop", "system", "of", "the", "my",
+    ];
+    (0..said.len()).filter(|at| names(&said[*at]).is_some()).any(|at| {
+        let mut before = said[..at]
+            .iter()
+            .rev()
+            .take_while(|word| BETWEEN.contains(&word.as_str()) || names(word).is_some() || list.contains(&word.as_str()));
+        before.any(|word| list.contains(&word.as_str()))
+    })
+}
+
 fn clears(said: &[String]) -> Option<Notice> {
     let has = |list: &[&str]| exact(said, list);
-    let moved = has(MOVES) && has(AWAY) || has(&["out"]) && has(&["way"]) && has(MOVES);
+    let runs = |first: &str, then: &[&str]| said.windows(2).any(|two| two[0] == first && then.contains(&two[1].as_str()));
+    // "Get them off my screen", and not "turn them off on my screen".
+    let off_screen = has(&["get", "take"]) && has(&["screen", "desktop"]) && runs("off", &["my", "the", "screen"]);
+    let down = has(&["take"]) && has(&["down"]) && !has(PLACES);
+    let moved = has(MOVES) && has(AWAY) && !runs("away", &["from"]) || has(&["out"]) && has(&["way"]) && has(MOVES) || off_screen || down;
     let goes = has(&["go"]) && has(&["away"]);
     let turned = has(&["turn", "switch", "shut"]) && has(&["off"]);
     let clear = any(said, CLEAR) || moved || goes;
@@ -275,14 +317,16 @@ fn clears(said: &[String]) -> Option<Notice> {
         return None;
     }
     let corner = has(&["corner"]) || has(&["top"]) && has(&["right"]);
-    let many = said.iter().any(|word| names(word) == Some(true)) || corner && has(LOOSE_MANY);
-    let one = said.iter().any(|word| names(word) == Some(false)) || corner && has(LOOSE_ONE);
+    // The bar and windows are in the top right as well.
+    let vague = !has(&["corner"]) && has(&["everything", "stuff", "things", "thing", "box", "boxes"]);
+    let many = said.iter().any(|word| names(word) == Some(true)) || corner && !vague && has(LOOSE_MANY);
+    let one = said.iter().any(|word| names(word) == Some(false)) || corner && !vague && has(LOOSE_ONE);
     if !many && !one {
         return None;
     }
     let known = |word: &String| {
         let exact = [EVERY, POINTS, PLACES, SMALL, IDLE, PLACE_KEPT].iter().any(|list| list.contains(&word.as_str()));
-        let verb = moved && (MOVES.contains(&word.as_str()) || AWAY.contains(&word.as_str()) || ["way", "my"].contains(&word.as_str()))
+        let verb = moved && (MOVES.contains(&word.as_str()) || AWAY.contains(&word.as_str()) || ["way", "my", "down"].contains(&word.as_str()))
             || goes && ["go", "away"].contains(&word.as_str())
             || turned && ["turn", "switch", "shut", "off"].contains(&word.as_str());
         let loose = corner && (LOOSE_ONE.contains(&word.as_str()) || LOOSE_MANY.contains(&word.as_str()));
@@ -291,9 +335,18 @@ fn clears(said: &[String]) -> Option<Notice> {
     if !said.iter().all(known) {
         return None;
     }
-    // "Turn off the alerts on my screen" is do not disturb.
-    let points = has(POINTS);
-    if !clear && !(points || !turned && (corner || has(&["screen"]) || !many && has(&["the", "a"]))) {
+    // "Turn off the alerts on my screen" is do not disturb, and so are "turn
+    // off those notifications" and "hide notifications on my screen".
+    let points = led_by(said, POINTS);
+    let named = said.iter().any(|word| names(word).is_some());
+    let led = |list: &[&str]| if named { led_by(said, list) } else { has(list) };
+    let held = points && (!turned || !many);
+    if !clear && !(held || !turned && (corner && led(&["the", "all"]) || !many && led(&["the", "a"]))) {
+        return None;
+    }
+    // "Get rid of notifications" is for good.
+    let whose = [EVERY, POINTS, PLACES, &["the", "my", "any"]].iter().any(|list| has(list));
+    if has(&["rid"]) && !whose && has(&["notification", "notifications", "notifs"]) {
         return None;
     }
     if has(&["history", "log", "logs"]) {
@@ -301,6 +354,66 @@ fn clears(said: &[String]) -> Option<Notice> {
     }
     // "The notification center" is all there are.
     Some(if many || has(EVERY) || has(&["these", "those"]) || has(PLACE_KEPT) { All } else { Last })
+}
+
+/// "Dismiss the Slack notification", "delete notifications from Firefox".
+fn picks(said: &[String]) -> bool {
+    let called =
+        |word: &String| ["notif", "toast", "alert"].iter().any(|start| word.starts_with(start)) || names(word).is_some() && is_slip(word, &["notification", "notifications"]);
+    let small = |word: &&String| [EVERY, POINTS, PLACES, SMALL, IDLE].iter().any(|list| list.contains(&word.as_str()));
+    let start = said.iter().position(|word| !IDLE.contains(&word.as_str())).unwrap_or(0);
+    let rid = said[start..].starts_with(&["get".to_string(), "rid".to_string()]);
+    let (Some(name), true) = (said.iter().position(called), rid || is(&said[start], CLEAR)) else {
+        return false;
+    };
+    let begin = start + 1 + usize::from(rid);
+    if name < begin {
+        return false;
+    }
+    // The ones of a reminder are the reminders, and the sound and the bar are
+    // other things.
+    let other = |word: &&String| {
+        ["remind", "timer", "alarm", "bar", "topbar", "waybar", "panel", "sound"]
+            .iter()
+            .any(|start| word.starts_with(start))
+    };
+    let of = said.get(name + 1).is_some_and(|word| ["from", "by", "of", "about"].contains(&word.as_str()));
+    let which: Vec<&String> = said[begin..name]
+        .iter()
+        .chain(&said[name + 1..])
+        .filter(|word| !small(word) && *word != "by" && *word != "about")
+        .collect();
+    let in_front = said[name + 1..].iter().all(|word| small(&word));
+    // "Clear or mute" leaves it open.
+    if exact(said, &["or"]) {
+        return false;
+    }
+    (1..=3).contains(&which.len()) && (in_front || of) && !which.iter().any(other)
+}
+
+/// "Show notifications" and no more. With do not disturb on it asks for the
+/// ones to come as much as for the ones before.
+fn is_either(part: &str) -> bool {
+    const WHOSE: &[&str] = &["my", "that", "this", "those", "these"];
+    let said = said(part);
+    let shows = any(&said, &["show", "display"]) && any(&said, &["notification", "notifications", "notifs"]);
+    read(part) == Some(Earlier) && shows && ![WHOSE, PAST, PLACE_KEPT].iter().any(|list| exact(&said, list))
+}
+
+/// `actions` with "show notifications" read by how do not disturb is now.
+pub fn settled(request: &str, mut actions: Vec<Action>, sys: &dyn System) -> Vec<Action> {
+    let quiet = |action: &Action| matches!(action, Action::Cmd { argv } if argv.join(" ").starts_with("toggle notification silencing"));
+    let history = Earlier.action();
+    let Some(at) = actions.iter().position(|action| *action == history) else {
+        return actions;
+    };
+    let either = || parts(request).iter().any(|part| is_either(part));
+    if !actions.iter().any(quiet) && either() && Switch::DoNotDisturb.is_on(sys) == Some(true) {
+        actions[at] = Action::Cmd {
+            argv: Switch::DoNotDisturb.spelled(false),
+        };
+    }
+    actions
 }
 
 fn shows(said: &[String]) -> Option<Notice> {
@@ -317,7 +430,7 @@ fn shows(said: &[String]) -> Option<Notice> {
     let known = |word: &String| {
         let small = [
             "the", "my", "me", "of", "a", "an", "one", "ones", "up", "at", "from", "recently", "i", "most", "new", "unread", "all", "any", "what", "that", "this", "those",
-            "these", "have",
+            "these", "have", "to",
         ];
         let list = [SHOW, AGAIN, PAST, PLACE_KEPT, IDLE].iter().any(|list| list.contains(&word.as_str()));
         list || small.contains(&word.as_str()) || is(word, SHOW) || names(word).is_some()
@@ -329,24 +442,52 @@ fn shows(said: &[String]) -> Option<Notice> {
     if one && !past && !kept && said.iter().any(|word| word == "open") && has(&["this", "that", "the"]) {
         return None;
     }
-    let shown = any(said, SHOW);
+    // "Let notifications show" is about the ones to come.
+    let verb = said.iter().position(|word| is(word, SHOW));
+    let shown = verb.is_some();
+    if verb > said.iter().position(|word| names(word).is_some()) {
+        return None;
+    }
     // "Show notifications again" turns do not disturb off.
-    let pointed = past || kept || one && has(&["that", "this", "the"]) || has(&["that", "those"]);
+    let pointed = past || kept || one && has(&["that", "this", "the"]) || has(&["that", "those"]) || has(LOOKS);
     let mine = said.iter().find(|word| !IDLE.contains(&word.as_str())).is_some_and(|word| word == "my");
     (if again { pointed } else { shown || past || kept || mine }).then_some(Earlier)
 }
 
+const UNITS: &[&str] = &[
+    "m", "min", "mins", "minute", "minutes", "h", "hr", "hrs", "hour", "hours", "s", "sec", "secs", "second", "seconds", "day", "days",
+];
+
+fn is_number(word: &str) -> bool {
+    const NUMBERS: &[&str] = &[
+        "a", "an", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "fifteen", "twenty", "thirty", "forty", "fifty", "half", "couple", "few",
+    ];
+    NUMBERS.contains(&word) || word.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// "In an hour", "10 minutes".
+fn is_timed(said: &[String]) -> bool {
+    let joined = |word: &str| word.starts_with(|c: char| c.is_ascii_digit()) && UNITS.contains(&word.trim_start_matches(|c: char| c.is_ascii_digit()));
+    said.iter().any(|word| joined(word)) || said.windows(2).any(|two| is_number(&two[0]) && UNITS.contains(&two[1].as_str()))
+}
+
 /// A part that holds the user's own text, or that says what a key does. What
 /// is listed behind it belongs to it.
-fn goes_on(part: &str) -> bool {
-    let said = plain(part);
-    let has = |list: &[&str]| exact(&said, list);
+fn holds_a_text(said: &[String]) -> bool {
+    let has = |list: &[&str]| exact(said, list);
+    let me = |list: &[&str]| said.windows(2).any(|two| list.contains(&two[0].as_str()) && two[1] == "me");
     let chord = said.iter().any(|word| {
         ["super", "ctrl", "alt", "shift", "win", "meta"]
             .iter()
             .any(|key| word.split(['+', '-']).next() == Some(key))
+            || word.strip_prefix('f').is_some_and(|number| number.parse::<u8>().is_ok())
     });
+    let timed = is_timed(said);
+    // "Set a timer for 10 minutes" has no text, and the list goes on behind it.
+    let small = |word: &str| ["set", "start", "a", "an", "the", "my", "for", "in", "at", "of", "reminder", "timer", "alarm"].contains(&word) || IDLE.contains(&word);
+    let told = has(&["reminder", "timer", "alarm"]) && said.iter().any(|word| !small(word) && !is_number(word) && !UNITS.contains(&word.as_str()));
     chord
+        || told
         || has(&[
             "remind",
             "bind",
@@ -359,26 +500,89 @@ fn goes_on(part: &str) -> bool {
             "shortcut",
             "hotkey",
             "press",
-            "when",
-            "whenever",
             "write",
             "type",
+            "note",
         ])
         || has(&["every"]) && has(&["hour", "minute", "day", "morning", "evening", "night", "week", "time"])
-        || has(&["reminder", "timer", "alarm"]) && part.contains(|c: char| c.is_ascii_digit())
+        || me(&["ping", "buzz", "nudge", "poke", "alert", "notify", "warn", "wake"])
+        || me(&["tell"]) && has(&["to"])
+        // "In 10 minutes eat something" is a reminder, as the model reads it.
+        || said[0] == "in" && timed
 }
 
-/// A part that is a name and no more takes the verb of the one before it, as
-/// in "clear the reminders and notifications".
-fn with_verb(part: &str, verb: Option<&str>) -> String {
-    const NAMES: &[&str] = &["the", "my", "all", "any", "reminder", "reminders", "timers", "alarms"];
-    let bare = plain(part)
-        .iter()
-        .all(|word| NAMES.contains(&word.as_str()) || ONE.contains(&word.as_str()) || MANY.contains(&word.as_str()));
-    match verb {
-        Some(verb) if bare => format!("{verb} {part}"),
-        _ => part.to_string(),
+/// A part that starts with when to do it: "at login start Slack". The rest of
+/// the list waits for that too.
+fn waits(said: &[String]) -> bool {
+    let login = || said.iter().take(4).any(|word| ["login", "startup", "boot", "start-up"].contains(&word.as_str()));
+    match said[0].as_str() {
+        "when" | "whenever" | "once" | "tonight" | "tomorrow" | "later" => true,
+        // "If you can, clear the notifications".
+        "if" => !said.iter().take(3).any(|word| ["you", "u", "possible"].contains(&word.as_str())),
+        "after" => is_timed(said) || login(),
+        "at" | "on" => login(),
+        _ => false,
     }
+}
+
+/// The parts of a list, with the words they share given to each. True for one
+/// that turns do not disturb on by words of another part, which are not in the
+/// request the way the model knows them.
+fn shared(request: &str) -> Vec<(String, bool)> {
+    const THINGS: &[&str] = &["the", "my", "all", "any", "reminder", "reminders", "timers", "alarms"];
+    let idle = |word: &str| IDLE.contains(&word);
+    let bare = |said: &[String]| {
+        said.iter()
+            .all(|word| THINGS.contains(&word.as_str()) || ONE.contains(&word.as_str()) || MANY.contains(&word.as_str()))
+    };
+    let named = |said: &[String]| said.iter().any(|word| names(word).is_some());
+    let listed = parts(request);
+    let request = request.to_lowercase();
+    let mut all: Vec<(String, bool)> = Vec::new();
+    let mut verb: Option<String> = None;
+    let mut before = false;
+    for (at, part) in listed.iter().enumerate() {
+        let said = plain(part);
+        let next = listed.get(at + 1).filter(|next| named(&plain(next)));
+        let empty = said.iter().all(|word| idle(word));
+        let only = |list: &[&[&str]]| !empty && said.iter().all(|word| idle(word) || list.iter().any(|list| is(word, list)));
+        if empty && next.is_some_and(|next| read(next).is_some()) {
+            continue;
+        }
+        // "Clear and mute the notifications" does both to them. "Clear and
+        // dismiss" says one thing twice.
+        if let Some(next) = next.filter(|_| only(&[CLEAR, SOFT])) {
+            if read(next).is_none() && only(&[CLEAR]) {
+                all.push((format!("{part} notifications"), false));
+            } else if read(next).is_none() {
+                all.push((part.clone(), false));
+            }
+            continue;
+        }
+        // "Mute, clear notifications" is two things, and the first is the sound.
+        let joined = || request.contains(&format!("{} and ", part.to_lowercase()));
+        if next.is_some_and(|next| read(next).is_some()) && only(&[MUTES]) && joined() {
+            all.push((part.clone(), true));
+            continue;
+        }
+        // "Clear the reminders and notifications". The verb is the one right
+        // before, as "hide the bar and notifications" hides them.
+        let part = match &verb {
+            Some(verb) if bare(&said) => format!("{verb} {part}"),
+            _ => part.clone(),
+        };
+        // "Clear the notifications and mute them", "and turn them off".
+        let quiet = before && exact(&said, &["them"]) && only(&[MUTES, &["them"]]) && !exact(&said, &["on"]);
+        let said = plain(&part);
+        let first = said.iter().position(|word| !idle(word)).filter(|at| {
+            let (first, rest) = (&said[*at], &said[at + 1..]);
+            is(first, &["clear", "dismiss", "close"]) || (is(first, CLEAR) || first == "show") && bare(rest)
+        });
+        verb = first.map(|at| said[at].clone());
+        before = named(&said);
+        all.push((part, quiet));
+    }
+    all
 }
 
 /// A request with its parts about notifications taken out.
@@ -387,6 +591,8 @@ pub struct Sorted {
     /// What they come to, before the rest and after it.
     pub before: Vec<Action>,
     pub after: Vec<Action>,
+    /// One that has to wait for something, which nothing here can do.
+    pub waits: Option<String>,
     /// What is left for the model.
     pub rest: Option<String>,
 }
@@ -397,38 +603,34 @@ pub fn sort(request: &str) -> Option<Sorted> {
         return None;
     }
     let request = request.splitn(greeting(request) + 1, ' ').last().unwrap_or(request);
-    let listed = parts(request);
     let mut sorted = Sorted {
         before: Vec::new(),
         after: Vec::new(),
+        waits: None,
         rest: None,
     };
     let mut rest: Vec<String> = Vec::new();
-    let mut verb: Option<String> = None;
-    let mut held = false;
-    let only_verbs = |part: &String| plain(part).iter().all(|word| is(word, CLEAR) || IDLE.contains(&word.as_str()));
-    for (at, part) in listed.iter().enumerate() {
-        // "Clear and dismiss the notifications" says it twice.
-        if only_verbs(part) && listed.get(at + 1).is_some_and(|next| read(next).is_some()) {
-            continue;
-        }
-        let part = with_verb(part, verb.as_deref());
-        let first = plain(&part).into_iter().find(|word| !IDLE.contains(&word.as_str())).unwrap_or_default();
-        if is(&first, CLEAR) || first == "show" {
-            verb = Some(first);
-        }
-        held |= goes_on(&part);
-        match read(&part).filter(|_| !held) {
-            Some(notice) => {
+    let (mut text, mut waiting) = (false, false);
+    for (part, quiet) in shared(request) {
+        let said = plain(&part);
+        text |= holds_a_text(&said);
+        waiting |= waits(&said);
+        let silent = || Action::Cmd {
+            argv: Switch::DoNotDisturb.spelled(true),
+        };
+        let action = if quiet { Some(silent()) } else { read(&part).map(Notice::action) };
+        match action.filter(|_| !text) {
+            Some(_) if waiting => sorted.waits = sorted.waits.or(Some(part)),
+            Some(action) => {
                 let side = if rest.is_empty() { &mut sorted.before } else { &mut sorted.after };
-                if !side.contains(&notice.action()) {
-                    side.push(notice.action());
+                if !side.contains(&action) {
+                    side.push(action);
                 }
             }
             None => rest.push(part),
         }
     }
-    if sorted.before.is_empty() && sorted.after.is_empty() {
+    if sorted.before.is_empty() && sorted.after.is_empty() && sorted.waits.is_none() {
         return None;
     }
     // What was asked for cannot be done, and the rest does not hide that.
@@ -437,6 +639,7 @@ pub fn sort(request: &str) -> Option<Sorted> {
         return Some(Sorted {
             before: vec![why],
             after: Vec::new(),
+            waits: None,
             rest: None,
         });
     }
@@ -450,7 +653,15 @@ pub fn sort(request: &str) -> Option<Sorted> {
 
 /// The actions for a request that is about notifications and nothing else.
 pub fn whole(request: &str) -> Option<Vec<Action>> {
-    let Sorted { before, after, rest: None } = sort(request)? else { return None };
+    let Sorted {
+        before,
+        after,
+        waits: None,
+        rest: None,
+    } = sort(request)?
+    else {
+        return None;
+    };
     Some([before, after].concat())
 }
 
@@ -520,6 +731,11 @@ mod tests {
         "clear the unread notifications",
         "close every popup",
         "hey clear the notifications",
+        "clear push notifications",
+        "take the notifications down",
+        "get the notifications off my screen",
+        "make the notifications in the corner disappear",
+        "get rid of popups",
     ];
     const DISMISSED: &[&str] = &[
         "get rid of this popup",
@@ -616,6 +832,10 @@ mod tests {
         "last notification",
         "recent notifications",
         "pull up my notifications",
+        "i want to see my notifications",
+        "let me see my notifications",
+        "let me see my notifications again",
+        "show notifications",
         "show dismissed notifications",
     ];
     /// Do not disturb, one app's, a key's, or about something else.
@@ -650,9 +870,6 @@ mod tests {
         "do i get notifications",
         "is do not disturb on",
         "why am i not getting notifications",
-        "clear the notifications from slack",
-        "dismiss the slack notification",
-        "delete all but the last notification",
         "archive my notifications",
         "open that notification",
         "reply to that notification",
@@ -708,6 +925,64 @@ mod tests {
         "put the clock in the top right",
         "notifications",
         "notification",
+        // Off is do not disturb, and down is where they go.
+        "push notifications off",
+        "turn off push notifications",
+        "turn push notifications off",
+        "switch off push notifications",
+        "take the notifications off",
+        "get notifications off",
+        "have notifications off",
+        "i want to have notifications off",
+        "make notifications off",
+        "make notifications go off",
+        "put notifications off",
+        "turn off notifications on this screen",
+        "turn off those notifications",
+        "hide notifications on my screen",
+        "hide the notifications on my screen",
+        "hide notifications in the corner",
+        "put notifications away from the top right",
+        "get rid of notifications",
+        "get rid of notification popups",
+        "put the notifications down in the corner",
+        "put all notifications down on the right",
+        "take notifications down to the corner",
+        "remove everything in the top right",
+        "close everything in the top right",
+        "remove the thing in the top right",
+        // How it is set, and not what came in.
+        "do i have notifications on",
+        "do i have my notifications on",
+        "have i got notifications on",
+        "did i get notifications on",
+        "what notifications do i have on",
+        "have notifications on",
+        "where do new notifications go",
+        "let notifications show",
+        "let notifications open",
+        "i want notifications to show",
+        // The text of a reminder.
+        "set a reminder in an hour to call mom and clear my notifications",
+        "set a reminder in ten minutes to buy milk and check my notifications",
+        "ping me in 10 minutes to stretch and clear my notifications",
+        "alert me in an hour to take a break and clear my notifications",
+        "buzz me in 20 minutes to leave and check my alerts",
+        "in 10 minutes tell me to eat and check my notifications",
+        "remind me in an hour to eat and clear my notifications",
+        "note to self in 30 minutes buy milk and check notifications",
+        "make f9 lock the screen and clear notifications",
+        // The verb is the one right before.
+        "show the dock, hide the bar and notifications",
+        "show the clock, turn off the night light and notifications",
+        "delete my reminders, mute the mic and notifications",
+        "remove the gaps, mute the music and notifications",
+        "remove the gaps and notifications",
+        "remove the notification sound",
+        "remove notifications from the bar",
+        "clear the reminder notifications",
+        "close the calendar popup",
+        "clear or mute notifications",
     ];
 
     fn asks_for(notice: Notice, requests: &[&str]) {
@@ -758,6 +1033,9 @@ mod tests {
     #[test]
     fn a_part_of_a_list_is_taken_out_of_it() {
         let (all, last, earlier) = (All.action(), Last.action(), Earlier.action());
+        let silent = Action::Cmd {
+            argv: Switch::DoNotDisturb.spelled(true),
+        };
         for (request, before, after, rest) in [
             ("clear notifications and turn on do not disturb", vec![&all], vec![], Some("turn on do not disturb")),
             ("turn on do not disturb and clear notifications", vec![], vec![&all], Some("turn on do not disturb")),
@@ -768,12 +1046,100 @@ mod tests {
             ("show my notifications and turn the volume up", vec![&earlier], vec![], Some("turn the volume up")),
             ("clear and dismiss the notifications", vec![&all], vec![], None),
             ("clear the popups and the notifications", vec![&all], vec![], None),
+            ("clear the clipboard and notifications", vec![], vec![&all], Some("clear the clipboard")),
+            // Two verbs for the same notifications.
+            ("clear and mute notifications", vec![&all], vec![], Some("mute notifications")),
+            ("clear and turn off notifications", vec![&all], vec![], Some("turn off notifications")),
+            ("mute and clear notifications", vec![&silent, &all], vec![], None),
+            ("turn off and clear notifications", vec![&silent, &all], vec![], None),
+            ("clear notifications and mute them", vec![&all, &silent], vec![], None),
+            ("clear notifications and turn them off", vec![&all, &silent], vec![], None),
+            ("mute, clear notifications", vec![], vec![&all], Some("mute")),
+            ("close all windows and notifications", vec![], vec![&all], Some("close all windows")),
+            // A timer with no text of its own.
+            (
+                "set a timer for 10 minutes and clear my notifications",
+                vec![],
+                vec![&all],
+                Some("set a timer for 10 minutes"),
+            ),
+            ("clear notifications and mute", vec![&all], vec![], Some("mute")),
+            // "At login" behind the first part is about that part.
+            ("start slack at login and clear notifications", vec![], vec![&all], Some("start slack at login")),
+            ("lock after 10 minutes and clear notifications", vec![], vec![&all], Some("lock after 10 minutes")),
+            ("clear notifications and don't disturb me", vec![&all], vec![], Some("don't disturb me")),
         ] {
             let sorted = sort(request).unwrap_or_else(|| panic!("{request}"));
             assert_eq!(sorted.before.iter().collect::<Vec<_>>(), before, "{request}");
             assert_eq!(sorted.after.iter().collect::<Vec<_>>(), after, "{request}");
             assert_eq!(sorted.rest.as_deref(), rest, "{request}");
+            assert_eq!(sorted.waits, None, "{request}");
         }
+    }
+
+    #[test]
+    fn what_has_to_wait_is_not_done_now() {
+        for (request, rest) in [
+            ("at login start firefox and clear notifications", "at login start firefox"),
+            ("after 10 minutes lock the screen and clear notifications", "after 10 minutes lock the screen"),
+            ("when i log in open slack and clear notifications", "when i log in open slack"),
+            ("tonight turn on night light and clear notifications", "tonight turn on night light"),
+        ] {
+            let sorted = sort(request).unwrap_or_else(|| panic!("{request}"));
+            assert!(sorted.before.is_empty() && sorted.after.is_empty(), "{request}");
+            assert_eq!(sorted.waits.as_deref(), Some("clear notifications"), "{request}");
+            assert_eq!(sorted.rest.as_deref(), Some(rest), "{request}");
+            assert_eq!(whole(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn some_of_them_are_refused() {
+        asks_for(
+            Notice::Some,
+            &[
+                "clear the notifications from slack",
+                "clear notifications from slack",
+                "dismiss the slack notification",
+                "clear all slack notifications",
+                "remove discord notifications",
+                "delete notifications from firefox",
+                "get rid of the slack notifications",
+                "delete old notifications",
+                "delete all but the last notification",
+                "clear the slack notifications and lock the screen",
+            ],
+        );
+    }
+
+    #[test]
+    fn show_notifications_goes_by_do_not_disturb() {
+        use crate::system::fake::FakeSystem;
+        let now = |state: &str| {
+            let sys = FakeSystem::default();
+            sys.reply("omarchy-shell notifications isDnd", state);
+            sys
+        };
+        let silent = Action::Cmd {
+            argv: Switch::DoNotDisturb.spelled(false),
+        };
+        let read = |request: &str, state: &str| settled(request, whole(request).unwrap(), &now(state));
+        for request in ["show notifications", "show me notifications", "display notifications", "i want to show notifications"] {
+            assert_eq!(read(request, "on"), vec![silent.clone()], "{request}");
+            assert_eq!(read(request, "off"), vec![Earlier.action()], "{request}");
+        }
+        for request in [
+            "show my notifications",
+            "show the last notifications",
+            "see notifications",
+            "open notifications",
+            "what did i miss",
+        ] {
+            assert_eq!(read(request, "on"), vec![Earlier.action()], "{request}");
+        }
+        // A list that says both is done as it says.
+        let both = vec![silent, Earlier.action()];
+        assert_eq!(settled("turn off do not disturb and show notifications", both.clone(), &now("on")), both);
     }
 
     #[test]

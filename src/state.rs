@@ -109,8 +109,9 @@ fn is_key(chord: &str) -> bool {
 /// A question that words of the topics turn up in by chance. "What's 17 times
 /// 23" and "what time is it in Tokyo" were both told the time here.
 fn is_beyond(text: &str) -> bool {
-    const NOW: &str = "what which is the it time times date day today now current currently local here exactly right rn of in this week month year \
-        do does you i have got please pls and on computer moment at tell me to know";
+    const NOW: &str = "what which is the it time times date day today todays now current currently local here exactly exact right rn of in this week month year \
+        do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
+        already really just still then so anyway my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
     const AROUND: &str = "what is how much calculate compute work out the sum product by percent equals equal to = please pls tell me";
     let said: Vec<&str> = text.split(' ').collect();
@@ -133,7 +134,8 @@ fn is_beyond(text: &str) -> bool {
         let asks = said[..at]
             .iter()
             .all(|word| is_in("what is the current time it tell me show now right local do you know", word));
-        let here = "the my a an this that 12 24 12-hour 24-hour hour hours bar clock format minutes seconds here";
+        let here = "the my a an this that 12 24 12-hour 24-hour hour hours bar clock format minutes seconds here \
+            am pm am/pm a.m p.m 12h 24h 12hr 24hr military standard digital panel topbar";
         if asks && said[..at].contains(&"time") && !said[at + 1..].iter().any(|word| is_in(here, word)) {
             return true;
         }
@@ -141,7 +143,11 @@ fn is_beyond(text: &str) -> bool {
     let asks = ["what", "which", "how", "who", "when", "do", "is"].contains(&said[0]);
     let known: Vec<&str> = NOW.split_whitespace().collect();
     asks && match topic(text) {
-        Some(Now) => !said.iter().all(|word| known.contains(word) || is_slip(word, &known)),
+        // "What's today's date" is about today.
+        Some(Now) => !said
+            .iter()
+            .map(|word| word.trim_end_matches("'s"))
+            .all(|word| known.contains(&word) || is_slip(word, &known)),
         // Whether they are silenced is no answer to how many there are.
         Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
         Some(Network) => has("password") || has("passphrase"),
@@ -575,7 +581,7 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Scaling, &["scaling", "scale", "display scale", "monitor scale"]),
     (Resolution, &["resolution", "refresh rate", "monitor resolution", "hz", "screen resolution"]),
     (Reminders, &["reminder", "reminders", "reminders set"]),
-    (ClockStyle, &["clock format", "24 hour clock", "12 hour clock", "clock"]),
+    (ClockStyle, &["clock format", "time format", "24 hour clock", "12 hour clock", "clock"]),
     (Now, &["what time", "time is it", "what time is it", "what date", "what day", "date today"]),
     (Touchscreen, &["touchscreen", "touch screen"]),
     (Touchpad, &["touchpad", "trackpad", "touchpad on", "touchpad off", "touchpad disabled"]),
@@ -1191,6 +1197,16 @@ mod tests {
             "waht time is it",
             "what tiem is it",
             "do you have the time",
+            "what's today's date",
+            "what is todays date",
+            "whats todays date",
+            "what time is it, makase",
+            "what's the exact time",
+            "what's the time again",
+            "what time is it actually",
+            "what time is it on my laptop",
+            "what time is it on my computer",
+            "what time format do i use",
             "what time is it right now please",
             "are notifications on",
             "why am i not getting notifications",
@@ -1202,6 +1218,12 @@ mod tests {
         for request in [
             "show the time in the bar",
             "show the time in 24 hour format",
+            "show time in am/pm",
+            "show the time in am pm",
+            "show the time in 12h",
+            "time in am/pm",
+            "show time in 24h",
+            "show the time in military time",
             "volume 50",
             "gaps 5 and 10",
             "set gaps to 5 over 10",

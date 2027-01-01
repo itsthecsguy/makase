@@ -14,7 +14,7 @@
 use crate::action::{Action, BindTarget};
 use crate::find::{split, stem};
 use crate::policy;
-use crate::request::{is_reminder, parts};
+use crate::request::{distance, is_reminder, parts};
 use crate::switch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,8 @@ pub enum Thing {
     Reminders,
     /// This window and no other.
     OneWindow,
+    /// The one in front, which a few settings treat differently.
+    ActiveWindow,
     Windows,
     Workspaces,
     Layout,
@@ -105,9 +107,6 @@ const NAMES: &[(Thing, &[&str])] = &[
             "this window",
             "that window",
             "current window",
-            "active window",
-            "focused window",
-            "focussed window",
             "this app",
             "one window",
             "window on top",
@@ -119,6 +118,7 @@ const NAMES: &[(Thing, &[&str])] = &[
             "fullscreen it",
         ],
     ),
+    (ActiveWindow, &["active window", "focused window", "focussed window"]),
     (Windows, &["window", "windows"]),
     (Workspaces, &["workspace", "workspaces"]),
     (Layout, &["layout", "tiling", "tiled", "dwindle", "scrolling layout", "floating", "float"]),
@@ -188,7 +188,7 @@ const NAMES: &[(Thing, &[&str])] = &[
 ];
 
 /// A request that names one of these means it, whatever else it says.
-const THEMSELVES: &[Thing] = &[Notifications, OneWindow, OldScreenshot];
+const THEMSELVES: &[Thing] = &[Notifications, OneWindow, ActiveWindow, OldScreenshot];
 
 /// What each command touches, by its first words. The longest that fits counts.
 const COMMANDS: &[(&str, &[Thing])] = &[
@@ -237,7 +237,8 @@ const COMMANDS: &[(&str, &[Thing])] = &[
     ("restart wifi", &[Network]),
     ("restart bluetooth", &[Bluetooth]),
     ("restart audio", &[Sound]),
-    ("restart shell", &[Bar]),
+    // The shell draws all of these.
+    ("restart shell", &[Bar, Dock, Notifications, Wallpaper, Clock, Clipboard, Emoji]),
     ("shell shell toggle omarchy.clipboard", &[Clipboard]),
     ("shell shell toggle omarchy.emojis", &[Emoji]),
     ("shell shell toggle omarchy.audio", &[Sound, Microphone]),
@@ -260,16 +261,16 @@ const SETTINGS: &[(&str, &[Thing])] = &[
     // The Windows key and Caps Lock are keys.
     ("keyboard.", &[Keyboard, Layout, Windows, Lock]),
     ("general.gaps", &[Gaps, Windows, Screen]),
-    ("general.border", &[Borders, Windows]),
+    ("general.border", &[Borders, Windows, ActiveWindow]),
     ("general.col.active", &[Borders, Windows, OneWindow]),
-    ("general.col.inactive", &[Borders, Windows]),
+    ("general.col.inactive", &[Borders, Windows, ActiveWindow]),
     ("general.resize", &[Borders, Windows]),
     ("general.snap", &[Windows]),
     ("general.allow_tearing", &[Screen]),
     ("decoration.rounding", &[Corners, Windows]),
     ("decoration.active_opacity", &[Opacity, Windows, OneWindow]),
-    ("decoration.inactive_opacity", &[Opacity, Windows]),
-    ("decoration.dim", &[Windows, Brightness]),
+    ("decoration.inactive_opacity", &[Opacity, Windows, ActiveWindow]),
+    ("decoration.dim", &[Windows, Brightness, ActiveWindow]),
     ("decoration.blur", &[Blur, Windows]),
     ("decoration.shadow", &[Shadows, Windows]),
     ("scrolling.", &[Layout, Windows, Screen]),
@@ -302,6 +303,7 @@ const ENTRIES: &[(&str, &[Thing])] = &[
 /// the borders of every window.
 const AFTER_THE_WINDOW: &[&str] = &[
     "to",
+    "in",
     "on",
     "up",
     "down",
@@ -325,6 +327,36 @@ const AFTER_THE_WINDOW: &[&str] = &[
     "please",
 ];
 
+/// How windows look. The settings for it are for every window, and "round the
+/// corners of the window" asks for them.
+const LOOKS: &[&str] = &[
+    "round",
+    "rounded",
+    "rounder",
+    "rounding",
+    "corners",
+    "gap",
+    "gaps",
+    "spacing",
+    "space",
+    "padding",
+    "margin",
+    "border",
+    "borders",
+    "outline",
+    "blur",
+    "blurry",
+    "blurred",
+    "shadow",
+    "shadows",
+    "transparent",
+    "transparency",
+    "translucent",
+    "see-through",
+    "opaque",
+    "opacity",
+];
+
 /// A request in the words it is compared by, one space around each.
 fn read(text: &str) -> String {
     let words: Vec<String> = switch::plain(text).into_iter().filter(|word| !word.is_empty()).collect();
@@ -334,7 +366,8 @@ fn read(text: &str) -> String {
 fn names(said: &str, thing: Thing) -> bool {
     if thing == OneWindow {
         let mut after = said.split(" the window ").skip(1).map(|rest| rest.split(' ').next().unwrap_or_default());
-        if after.any(|word| word.is_empty() || AFTER_THE_WINDOW.contains(&word)) {
+        let looks = said.split(' ').any(|word| LOOKS.contains(&word));
+        if !looks && after.any(|word| word.is_empty() || AFTER_THE_WINDOW.contains(&word)) {
             return true;
         }
     }
@@ -378,7 +411,9 @@ fn about(action: &Action) -> About {
             let names_one = ["theme install", "theme remove", "dock pin", "dock unpin"];
             let line = argv.join(" ");
             // "Pin this window" has no app to pin.
-            let points = argv.last().is_some_and(|name| ["this", "that", "it", "window"].contains(&name.as_str()));
+            let points = argv
+                .last()
+                .is_some_and(|name| ["this", "that", "it", "window", "active", "focused", "current"].contains(&name.as_str()));
             if !points && names_one.iter().any(|start| line.starts_with(start)) {
                 return About::Anything;
             }
@@ -414,13 +449,19 @@ fn first_stray(text: &str, actions: &[Action]) -> Option<Thing> {
         return None;
     }
     let said = read(text);
-    let named: Vec<Thing> = NAMES.iter().map(|(thing, _)| *thing).filter(|thing| names(&said, *thing)).collect();
+    let split_up: Vec<String> = parts(text).iter().map(|part| read(part)).collect();
+    let is_named = |thing: &Thing| match thing {
+        OneWindow => split_up.iter().any(|part| names(part, OneWindow)),
+        thing => names(&said, *thing),
+    };
+    let named: Vec<Thing> = NAMES.iter().map(|(thing, _)| *thing).filter(is_named).collect();
     let stems: Vec<String> = split(text).iter().map(|word| stem(word)).collect();
     let all: Vec<About> = actions.iter().map(about).collect();
     let has = |one: &About, thing: Thing| match one {
         About::Anything => true,
-        About::Things(things) => things.contains(&thing),
-        About::Entry(_, more) if more.contains(&thing) => true,
+        // What is for one window is for the active one too.
+        About::Things(things) | About::Entry(_, things) if things.contains(&thing) || thing == ActiveWindow && things.contains(&OneWindow) => true,
+        About::Things(_) => false,
         About::Entry(label, _) => NAMES.iter().any(|(other, list)| *other == thing && list.iter().any(|name| label.contains(&stem(name)))),
     };
     let left = |thing: &Thing| !all.iter().any(|one| has(one, *thing));
@@ -436,6 +477,26 @@ fn first_stray(text: &str, actions: &[Action]) -> Option<Thing> {
     })
 }
 
+/// Whether a part has the name of a theme in it, in one word, with a dash or
+/// with a typing slip. The first word of a longer name is enough, because the
+/// plan shows the whole name.
+fn says_theme(part: &str, theme: &str) -> bool {
+    let joined = |text: &str| text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let near = |said: &str, name: &str| {
+        let slips = match name.len() {
+            ..5 => 0,
+            5..10 => 1,
+            _ => 2,
+        };
+        said == name || slips > 0 && distance(said, name) <= slips
+    };
+    let words: Vec<&str> = part.split([' ', '-', '_']).filter(|word| !word.is_empty()).collect();
+    let name = joined(theme);
+    let first = joined(theme.split(' ').next().unwrap_or_default());
+    let whole = (1..=words.len().min(4)).any(|long| words.windows(long).any(|some| near(&joined(&some.concat()), &name)));
+    whole || first.len() >= 5 && words.iter().any(|word| near(&joined(word), &first))
+}
+
 /// True when `action` destroys something that `text` does not name. That is
 /// refused and not only shown as a guess.
 pub fn harms(text: &str, action: &Action) -> bool {
@@ -449,10 +510,15 @@ pub fn harms(text: &str, action: &Action) -> bool {
     const CLEARS: &[&str] = &[
         "clear", "delete", "remove", "cancel", "drop", "wipe", "dismiss", "close", "erase", "rid", "gone", "stop", "forget", "kill",
     ];
-    let name = argv.get(2).map(|name| name.to_lowercase());
+    let theme = (thing == Themes).then(|| argv[2..].join(" "));
     let names_it = |part: &String| {
         let said = read(part);
-        names(&said, thing) || name.as_ref().is_some_and(|name| said.contains(&format!(" {name} ")))
+        let other = |word: &str| match thing {
+            Bar => word == "panel",
+            Reminders => word.starts_with("remind") || word.len() >= 6 && ["reminder", "reminders", "reminding"].iter().any(|right| distance(word, right) == 1),
+            _ => false,
+        };
+        names(&said, thing) || said.split(' ').any(other) || theme.as_ref().is_some_and(|theme| says_theme(part, theme))
     };
     let parts = parts(&text.to_lowercase());
     if thing != Reminders {
@@ -476,19 +542,16 @@ mod tests {
     use super::*;
     use crate::grammar::Lists;
 
-    fn lists() -> Lists {
-        Lists {
-            themes: ["Nord", "Tokyo Night", "Catppuccin", "Gruvbox", "Solarized"].map(String::from).to_vec(),
-            fonts: vec!["JetBrainsMono Nerd Font".into(), "Hack Nerd Font".into()],
-        }
-    }
-
     /// A command, or `=key value` for a setting.
     fn action(line: &str) -> Action {
         match line.strip_prefix('=').and_then(|setting| setting.split_once(' ')) {
             Some((key, to)) => Action::Set { key: key.into(), to: to.into() },
             None => Action::Cmd {
-                argv: line.split(' ').map(String::from).collect(),
+                // The name of a theme is one argument.
+                argv: match line.strip_prefix("theme remove ") {
+                    Some(name) => ["theme", "remove", name].map(String::from).to_vec(),
+                    None => line.split(' ').map(String::from).collect(),
+                },
             },
         }
     }
@@ -513,6 +576,7 @@ mod tests {
             ("float it", "hyprland workspace layout default floating"),
             ("full screen this", "toggle fullscreen desktop on"),
             ("pin this window", "dock pin this"),
+            ("pin the active window", "dock pin active"),
             ("make this window full screen", "toggle fullscreen desktop on"),
             ("make this window see-through", "hyprland window transparency transparent"),
             ("close this window", "hyprland window close all"),
@@ -562,6 +626,11 @@ mod tests {
             ("turn off the lights on the keyboard", "toggle nightlight"),
             ("remove the shadow", "toggle bar"),
             ("battery percentage in the bar", "toggle nightlight"),
+            ("close the active window", "hyprland window close all"),
+            ("make the focused window bigger", "display text size up"),
+            ("float the window and hide the bar", "toggle bar"),
+            ("put the window in the corner", "hyprland corners rounded"),
+            ("make the border of this window thicker", "=general.border_size up"),
         ];
         let missed: Vec<_> = plans.iter().filter(|(text, line)| !strays(text, &[action(line)])).collect();
         assert!(missed.is_empty(), "{missed:#?}");
@@ -641,6 +710,18 @@ mod tests {
             ("make it cozy", "theme set Gruvbox"),
             ("pin firefox to the dock", "dock pin firefox"),
             ("full screen", "toggle fullscreen desktop on"),
+            ("notifications are broken, restart the shell", "restart shell"),
+            ("restart the shell because the notifications are stuck", "restart shell"),
+            ("the dock is stuck, restart the shell", "restart shell"),
+            ("make the active window border thicker", "=general.border_size up"),
+            ("make inactive windows darker than the active window", "=decoration.dim_strength up"),
+            ("screenshot the active window", "capture screenshot windows"),
+            ("round the corners of the window", "hyprland corners rounded"),
+            ("bigger gap around the window", "=general.gaps_in up"),
+            ("add a border around the window", "=general.border_size up"),
+            ("blur behind the window", "=decoration.blur.enabled on"),
+            ("remove the shadow under the window", "=decoration.shadow.enabled off"),
+            ("make the window transparent", "hyprland window transparency transparent"),
             ("open the emoji picker", "shell shell toggle omarchy.emojis"),
         ];
         let taken: Vec<_> = plans
@@ -660,6 +741,8 @@ mod tests {
             ("start over", "bar reset"),
             ("reset the dock", "bar reset"),
             ("remove the wallpaper", "theme remove Nord"),
+            ("remove the word", "theme remove Nord"),
+            ("delete the last reminder", "theme remove Last Horizon"),
         ] {
             assert!(harms(text, &action(line)), "{text}");
         }
@@ -671,6 +754,19 @@ mod tests {
             ("no more reminders", "reminder clear"),
             ("reset the bar", "bar reset"),
             ("remove nord", "theme remove Nord"),
+            ("remove tokyo-night", "theme remove Tokyo Night"),
+            ("delete tokyonight", "theme remove Tokyo Night"),
+            ("remove tokio night", "theme remove Tokyo Night"),
+            ("remove catpuccin", "theme remove Catppuccin"),
+            ("delete catppuccin-latte", "theme remove Catppuccin Latte"),
+            ("remove catppuccin", "theme remove Catppuccin Latte"),
+            ("uninstall rosepine", "theme remove Rose Pine"),
+            ("remove matte-black", "theme remove Matte Black"),
+            ("stop reminding me", "reminder clear"),
+            ("clear my remiders", "reminder clear"),
+            ("clear remindrs", "reminder clear"),
+            ("restore the default panel", "bar reset"),
+            ("put the panel back to default", "bar reset"),
             ("delete that theme", "theme remove Nord"),
             ("clear all notifications", "reminder show"),
         ] {
@@ -696,27 +792,39 @@ mod tests {
         assert!(!strays("float this window", &[question]));
     }
 
-    /// `ROWS=<file> cargo test rows_of_a_file -- --ignored --nocapture`, with a
-    /// label, a request and the right reply on each line.
+    /// The right reply to each request of the test files is about what the
+    /// request names, and no part of one is taken for a request about
+    /// notifications. Reminders with a text are not held against their words.
     #[test]
-    #[ignore = "needs a file"]
-    fn rows_of_a_file() {
-        let mut seen = 0;
-        for line in std::fs::read_to_string(std::env::var("ROWS").unwrap()).unwrap().lines() {
-            let row: Vec<&str> = line.split('\t').collect();
-            let Ok(actions) = crate::wire::parse(&row[2].replace(" ;; ", "\n")) else { continue };
-            seen += 1;
-            let text = crate::request::Request::read(row[1], &lists(), &|_| false).text;
-            if let Some(thing) = first_stray(&text, &actions) {
-                println!("STRAY {thing:?}\t{}\t{}", row[1], row[2]);
+    fn the_right_replies_of_the_test_files_are_left_alone() {
+        let (mut rows, mut wrong) = (0, Vec::new());
+        for file in std::fs::read_dir("train").unwrap().map(|entry| entry.unwrap().path()) {
+            if file.extension().is_none_or(|ending| ending != "jsonl") {
+                continue;
             }
-            if let Some(reply) = crate::guard::check(&text, &actions).filter(|reply| vec![reply.clone()] != actions) {
-                println!("GUARD {reply:?}\t{}\t{}", row[1], row[2]);
-            }
-            if let Some(found) = crate::notices::sort(row[1]) {
-                println!("NOTICE {found:?}\t{}\t{}", row[1], row[2]);
+            for line in std::fs::read_to_string(&file).unwrap().lines().filter(|line| !line.trim().is_empty()) {
+                let row: serde_json::Value = serde_json::from_str(line).unwrap();
+                let names = |key: &str| serde_json::from_value(row[key].clone()).unwrap_or_default();
+                let lists = Lists {
+                    themes: names("themes"),
+                    fonts: names("fonts"),
+                };
+                let typed = row["request"].as_str().unwrap();
+                let actions = crate::wire::parse(row["answer"].as_str().unwrap()).unwrap();
+                let text = crate::request::Request::read(typed, &lists, &|_| false).text;
+                rows += 1;
+                if let Some(thing) = first_stray(&text, &actions) {
+                    wrong.push(format!("{typed}: no action is about {thing:?}"));
+                }
+                if actions.iter().any(|action| harms(&text, action)) {
+                    wrong.push(format!("{typed}: refused"));
+                }
+                if let Some(found) = crate::notices::sort(typed) {
+                    wrong.push(format!("{typed}: {found:?}"));
+                }
             }
         }
-        println!("{seen} rows");
+        assert!(rows > 2000, "{rows} rows");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

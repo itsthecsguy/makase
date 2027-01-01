@@ -77,75 +77,129 @@ fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
 /// which programs this machine has, and `dirs` where it has them.
 pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, here: &dyn Fn(&str) -> bool, dirs: &[PathBuf]) -> Result<Understood, Failed> {
     let read = |text: &str| -> Result<Understood, Failed> {
-        let mut understood = understand_all(text, model, lists, grammar, here, dirs)?;
-        understood.actions = one_shot(text, understood.actions);
+        let understood = one_shot(text, understand_all(text, model, lists, grammar, here, dirs)?);
         let strays = about::strays(&Request::read(text, lists, here).text, &understood.actions);
         Ok(Understood { strays, ..understood })
     };
-    let Some(Sorted { before, after, rest }) = notices::sort(typed) else {
-        return read(typed);
-    };
-    let Some(rest) = rest else {
-        return Ok(Understood {
-            actions: [before, after].concat(),
+    match notices::sort(typed) {
+        None => read(typed),
+        Some(sorted) => {
+            let rest = sorted.rest.as_deref().map(read);
+            joined(sorted, rest)
+        }
+    }
+}
+
+/// The parts about notifications, put together with what the model made of the
+/// others.
+fn joined(sorted: Sorted, read: Option<Result<Understood, Failed>>) -> Result<Understood, Failed> {
+    let Sorted { before, after, waits, rest } = sorted;
+    let nothing = before.is_empty() && after.is_empty();
+    let mut understood = match read {
+        Some(Ok(understood)) => understood,
+        Some(Err(why)) if nothing || matches!(why, Failed::Model(_)) => return Err(why),
+        None => Understood {
+            actions: Vec::new(),
             timing: Timing::default(),
             left: None,
             lost: false,
             strays: false,
-        });
-    };
-    let mut understood = match read(&rest) {
-        Ok(understood) => understood,
-        Err(why @ Failed::Model(_)) => return Err(why),
-        Err(Failed::Reply(_, _, timing) | Failed::Refused(_, timing)) => Understood {
+        },
+        Some(Err(Failed::Reply(_, _, timing) | Failed::Refused(_, timing))) => Understood {
             actions: Vec::new(),
             timing,
             left: None,
             lost: false,
             strays: false,
         },
+        Some(Err(Failed::Model(why))) => return Err(Failed::Model(why)),
     };
     // A question back is passed on, and its answer makes the rest. What was
     // refused or not understood is named beside what can be done.
     let refused = |action: &Action| matches!(action, Action::Handoff { .. });
-    if understood.actions.is_empty() || understood.actions.iter().any(refused) {
+    if !nothing && (understood.actions.is_empty() || understood.actions.iter().any(refused)) {
         understood.actions = [before, after].concat();
-        understood.left = Some(rest);
+        understood.left = rest;
     } else if !says_nothing(&understood.actions) {
         understood.actions = [before, understood.actions, after].concat();
     }
+    understood.left = understood.left.or(waits);
     Ok(understood)
 }
 
-/// "Screenshot and copy to clipboard" is one picture. The model reads its
-/// second half as another one.
-fn one_shot(text: &str, mut actions: Vec<Action>) -> Vec<Action> {
-    let shoots = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["capture", "screenshot"])));
-    let taken: Vec<usize> = (0..actions.len()).filter(|at| shoots(&actions[*at])).collect();
-    let said = plain(text);
-    let named = said
-        .iter()
-        .filter(|word| ["screenshot", "screenshots", "screengrab", "capture", "shot", "picture"].contains(&word.as_str()))
-        .count();
-    let [first, second] = taken.as_slice() else { return actions };
-    let (Action::Cmd { argv: bare }, Action::Cmd { argv: kept }) = (&actions[*first], &actions[*second]) else {
-        return actions;
-    };
-    let ([_, _], [_, _, area, how]) = (bare.as_slice(), kept.as_slice()) else {
-        return actions;
-    };
-    if named != 1 {
-        return actions;
+/// How a part keeps a picture that was named before it: "copy it to the
+/// clipboard", "save it". Every word has to be known.
+fn keeps(part: &str) -> Option<&'static str> {
+    const SMALL: &[&str] = &[
+        "it",
+        "that",
+        "this",
+        "the",
+        "my",
+        "to",
+        "on",
+        "in",
+        "into",
+        "and",
+        "then",
+        "put",
+        "send",
+        "a",
+        "as",
+        "please",
+        "also",
+        "image",
+        "picture",
+        "screenshot",
+    ];
+    let said = plain(part);
+    let has = |list: &[&str]| said.iter().any(|word| list.contains(&word.as_str()));
+    const COPY: &[&str] = &["copy", "clipboard"];
+    const SAVE: &[&str] = &["save", "file", "disk"];
+    let known = said.iter().all(|word| [SMALL, COPY, SAVE].iter().any(|list| list.contains(&word.as_str())));
+    match (known, has(COPY), has(SAVE)) {
+        (true, true, false) => Some("copy"),
+        (true, false, true) => Some("save"),
+        _ => None,
     }
-    let all = said
+}
+
+/// "Screenshot and copy to clipboard" is one picture. The model reads its
+/// second half as another one, or the first half as left out.
+fn one_shot(text: &str, mut understood: Understood) -> Understood {
+    const SHOTS: &[&str] = &["screenshot", "screenshots", "screengrab", "screencap", "capture", "snip", "snap", "grab", "shot", "picture"];
+    let parts = request::parts(text);
+    let names_one = |part: &String| plain(part).iter().any(|word| SHOTS.contains(&word.as_str()));
+    let taken: Vec<&String> = parts.iter().filter(|part| names_one(part) && keeps(part).is_none()).collect();
+    let kept = parts.windows(2).find_map(|two| keeps(&two[1]).filter(|_| names_one(&two[0]) && keeps(&two[0]).is_none()));
+    let ([_], Some(how)) = (taken.as_slice(), kept) else { return understood };
+    let shoots = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["capture", "screenshot"])));
+    let shots: Vec<usize> = (0..understood.actions.len()).filter(|at| shoots(&understood.actions[*at])).collect();
+    if shots.is_empty() || shots.len() > 2 {
+        return understood;
+    }
+    let area = |at: usize| match &understood.actions[at] {
+        Action::Cmd { argv } => argv.get(2).cloned(),
+        _ => None,
+    };
+    let said = plain(text);
+    let says_where = said
         .iter()
         .any(|word| ["whole", "full", "fullscreen", "entire", "screen", "region", "area", "part", "window"].contains(&word.as_str()));
-    let area = if all { area.as_str() } else { "smart" };
-    actions[*first] = Action::Cmd {
-        argv: words(&["capture", "screenshot", area, how.as_str()]),
+    // The area of the second picture is a guess of the model's, unless the
+    // request names one.
+    let first = area(shots[0]);
+    let area = first.or_else(|| shots.get(1).filter(|_| says_where).and_then(|at| area(*at)));
+    understood.actions[shots[0]] = Action::Cmd {
+        argv: words(&["capture", "screenshot", area.as_deref().unwrap_or("smart"), how]),
     };
-    actions.remove(*second);
-    actions
+    if let Some(second) = shots.get(1) {
+        understood.actions.remove(*second);
+    }
+    // Both halves are in the plan now.
+    let is_half = |left: &String| keeps(left).is_some() || names_one(left);
+    understood.left = understood.left.filter(|left| !is_half(left));
+    understood
 }
 
 fn understand_all(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, here: &dyn Fn(&str) -> bool, dirs: &[PathBuf]) -> Result<Understood, Failed> {
@@ -327,6 +381,7 @@ fn turns_off(text: &str, action: &Action) -> bool {
                 || argv.last().is_some_and(|word| ends.iter().any(|end| word.ends_with(end)))
                 || argv.last().is_some_and(|word| off.contains(&word.as_str()))
                 || argv.first().is_some_and(|word| word == "dock")
+                || argv.starts_with(&words(&["shell", "notifications"]))
                 // "I don't like this wallpaper".
                 || argv.last().is_some_and(|word| word == "next") && text.to_lowercase().contains("like")
                 || Switch::ALL.iter().any(|switch| switch.toggle() == *argv && switch.wanted(text).is_some())
@@ -660,7 +715,7 @@ impl Desk<'_> {
                 reason: request::ONE_BY_ONE.into(),
             }]
         } else {
-            understood.actions
+            notices::settled(&request, understood.actions, self.sys)
         };
         let actions = match fit::fit(&request, read, self.catalog) {
             Ok(actions) => actions,
@@ -733,6 +788,16 @@ mod tests {
             ("stop hiding the dock", vec![cmd("dock autohide off")], false),
             ("do not disturb on", vec![cmd("toggle notification silencing")], false),
             ("turn on do not disturb", vec![cmd("toggle notification silencing")], false),
+            (
+                "clear notifications and don't disturb me",
+                vec![cmd("shell notifications dismissAll"), cmd("toggle notification silencing")],
+                false,
+            ),
+            (
+                "clear notifications and don't lock the screen",
+                vec![cmd("shell notifications dismissAll"), cmd("system lock")],
+                true,
+            ),
             ("remind me in 5 minutes to not forget the oven", vec![cmd("reminder 5 not")], false),
             ("remind me in 5 minutes don't forget the oven", vec![cmd("reminder 5 oven")], false),
             ("don't change my wallpaper", vec![cmd("theme bg next")], true),
@@ -755,19 +820,95 @@ mod tests {
         }
     }
 
+    fn understood(actions: Vec<Action>, left: Option<&str>) -> Understood {
+        Understood {
+            actions,
+            timing: Timing::default(),
+            left: left.map(String::from),
+            lost: false,
+            strays: false,
+        }
+    }
+
     #[test]
     fn a_picture_that_is_copied_is_one_picture() {
-        let two = || vec![cmd("capture screenshot"), cmd("capture screenshot fullscreen copy")];
-        for (text, comes_to) in [
-            ("screenshot and copy to clipboard", vec![cmd("capture screenshot smart copy")]),
-            ("take a screenshot and copy it", vec![cmd("capture screenshot smart copy")]),
-            ("screenshot the whole screen and copy it", vec![cmd("capture screenshot fullscreen copy")]),
-            ("take a screenshot and another screenshot to copy", two()),
+        let copied = || cmd("capture screenshot fullscreen copy");
+        let two = || vec![cmd("capture screenshot"), copied()];
+        let region = || vec![cmd("capture screenshot region"), copied()];
+        for (text, actions, left, comes_to) in [
+            ("screenshot and copy to clipboard", two(), None, "smart copy"),
+            ("take a screenshot and copy it", two(), None, "smart copy"),
+            ("screenshot the whole screen and copy it", two(), None, "fullscreen copy"),
+            ("take a screenshot of a region and copy to clipboard", region(), None, "region copy"),
+            ("capture a region and copy it to the clipboard", region(), None, "region copy"),
+            ("snip the screen and copy to clipboard", region(), None, "region copy"),
+            (
+                "take a screenshot, copy it",
+                vec![cmd("capture screenshot smart copy")],
+                Some("take a screenshot"),
+                "smart copy",
+            ),
+            (
+                "screenshot this window and copy it",
+                vec![cmd("capture screenshot windows copy")],
+                Some("screenshot this window"),
+                "windows copy",
+            ),
+            ("take a screenshot and save it", vec![cmd("capture screenshot")], Some("save it"), "smart save"),
         ] {
-            assert_eq!(one_shot(text, two()), comes_to, "{text}");
+            let got = one_shot(text, understood(actions, left));
+            assert_eq!(got.actions, vec![cmd(&format!("capture screenshot {comes_to}"))], "{text}");
+            assert_eq!(got.left, None, "{text}");
         }
-        let other = vec![cmd("capture screenshot region"), cmd("capture screenshot fullscreen copy")];
-        assert_eq!(one_shot("screenshot", other.clone()), other);
+        // Two pictures, something else to copy, or something else left out.
+        for (text, actions, left) in [
+            ("take a screenshot and another screenshot to copy", two(), None),
+            ("screenshot", region(), None),
+            ("take a screenshot and copy the link", two(), Some("copy the link")),
+        ] {
+            let got = one_shot(text, understood(actions.clone(), left));
+            assert_eq!((got.actions, got.left.as_deref()), (actions, left), "{text}");
+        }
+        let got = one_shot("take a screenshot, copy it and order a pizza", understood(two(), Some("order a pizza")));
+        assert_eq!(got.left.as_deref(), Some("order a pizza"));
+    }
+
+    #[test]
+    fn the_parts_about_notifications_join_the_others() {
+        let (clear, lock) = (cmd("shell notifications dismissAll"), cmd("system lock"));
+        let refused = || vec![Action::Handoff { reason: "No.".into() }];
+        let join = |request: &str, read: Option<Result<Understood, Failed>>| joined(notices::sort(request).unwrap(), read);
+        let fine = |request: &str, read| {
+            let Ok(got) = join(request, read) else { panic!("{request}") };
+            (got.actions, got.left)
+        };
+        let ok = |actions: Vec<Action>| Some(Ok(understood(actions, None)));
+        let pizza = Some("order a pizza".to_string());
+
+        assert_eq!(fine("clear notifications", None), (vec![clear.clone()], None));
+        let both = "clear notifications and lock the screen";
+        assert_eq!(fine(both, ok(vec![lock.clone()])), (vec![clear.clone(), lock.clone()], None));
+        let turned = "lock the screen and clear notifications";
+        assert_eq!(fine(turned, ok(vec![lock.clone()])), (vec![lock.clone(), clear.clone()], None));
+        // What cannot be done is named, however that was found out.
+        let odd = "clear notifications and order a pizza";
+        assert_eq!(fine(odd, ok(refused())), (vec![clear.clone()], pizza.clone()));
+        assert_eq!(fine(odd, ok(Vec::new())), (vec![clear.clone()], pizza.clone()));
+        let failed = Some(Err(Failed::Refused("No.".into(), Timing::default())));
+        assert_eq!(fine(odd, failed), (vec![clear.clone()], pizza.clone()));
+        let lost = Some(Ok(understood(vec![lock.clone()], Some("order a pizza"))));
+        assert_eq!(fine("clear notifications, lock and order a pizza", lost).1, pizza);
+        // A question back stands on its own.
+        let question = vec![Action::Ask { question: "Which one?".into() }];
+        assert_eq!(fine(both, ok(question.clone())), (question, None));
+        // Without the model nothing is done.
+        assert!(matches!(join(both, Some(Err(Failed::Model("gone".into())))), Err(Failed::Model(_))));
+        // What has to wait is left out of the plan and named.
+        let later = "at login start firefox and clear notifications";
+        let start = Action::Start { program: "firefox".into() };
+        assert_eq!(fine(later, ok(vec![start.clone()])), (vec![start], Some("clear notifications".into())));
+        assert_eq!(fine(later, ok(refused())).0, refused());
+        assert!(join(later, Some(Err(Failed::Refused("No.".into(), Timing::default())))).is_err());
     }
 
     #[test]

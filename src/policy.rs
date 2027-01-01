@@ -396,7 +396,9 @@ static LATER: &[Rule] = &[
         Revert::ProbeSelf,
         "Show the dock: {}"
     ),
-    // Omarchy keeps what was dismissed, and the last one here shows it.
+    // These cannot be undone. Omarchy keeps what was dismissed and the third
+    // one shows the last six, but without their buttons, and a card its sender
+    // marked as transient is not kept.
     rule!(&["shell", "notifications", "dismissAll"], &[], 0, Apply, Revert::None, "Clear every notification"),
     rule!(&["shell", "notifications", "dismissOne"], &[], 0, Apply, Revert::None, "Dismiss the last notification"),
     rule!(&["shell", "notifications", "showHistory"], &[], 0, Apply, Revert::None, "Show the last notifications again"),

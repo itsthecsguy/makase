@@ -9,13 +9,13 @@
 
 use crate::about;
 use crate::action::Action;
+use crate::notices;
 use crate::request::{distance, parts};
 use crate::switch::plain;
 
 const NO_COMMAND: &str = "Makase has no command for that.";
 const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close every window at once, but not only some of them. For that, type: close all windows";
-const SOME_NOTICES: &str = "Makase can clear every notification or the last one, but not only some of them. For that, type: clear notifications";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
@@ -232,9 +232,9 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
         } else if runs(action, "hyprland window close all") {
             asked(&close_all, Action::Handoff { reason: ALL_WINDOWS.into() })
         } else if about::harms(text, action) {
-            let notices = parts.iter().any(|part| has(part, NOTICES));
+            let named = parts.iter().any(|part| has(part, NOTICES));
             Some(Action::Handoff {
-                reason: if notices { SOME_NOTICES } else { NO_COMMAND }.into(),
+                reason: if named { notices::SOME } else { NO_COMMAND }.into(),
             })
         } else if let Action::Start { program } = action {
             stopped(&parts, program).then(|| Action::Handoff { reason: AUTOSTART.into() })
