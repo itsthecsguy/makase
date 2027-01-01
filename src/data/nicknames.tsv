@@ -1,0 +1,126 @@
+# What people call an app, for a name that is not in its desktop file. Three columns with
+# tabs: name, file id, and the name to show when it is not installed. A name may have
+# several lines. The first app that is there counts.
+1 password	1password.desktop	1Password
+onepassword	1password.desktop	1Password
+amp	amp-desktop.desktop	Amp Desktop
+antigravity	antigravity.desktop	Antigravity
+alacritty	Alacritty.desktop	Alacritty
+audacity	audacity.desktop	Audacity
+bitwarden	bitwarden.desktop	Bitwarden
+battle.net	battlenet.desktop	Battle.net
+blender	blender.desktop	Blender
+bottles	com.usebottles.bottles.desktop	Bottles
+brave	brave-browser.desktop	Brave
+brave	brave-origin.desktop	Brave Origin
+calculator	omacalc.desktop	Calculator
+calculator	org.gnome.Calculator.desktop	Calculator
+calc	omacalc.desktop	Calculator
+calc	org.gnome.Calculator.desktop	Calculator
+calibre	calibre-gui.desktop	calibre
+chatgpt desktop	chatgpt-desktop.desktop	ChatGPT Desktop
+cheese	org.gnome.Cheese.desktop	Cheese
+chrome	google-chrome.desktop	Google Chrome
+chrome	chromium.desktop	Chromium
+chromium	chromium.desktop	Chromium
+claude desktop	claude-desktop.desktop	Claude Desktop
+claude desktop	com.anthropic.Claude.desktop	Claude Desktop
+cursor	cursor.desktop	Cursor
+darktable	org.darktable.darktable.desktop	darktable
+dingtalk	dingtalk.desktop	DingTalk
+discord	discord.desktop	Discord
+discord	Discord.desktop	Discord
+dropbox app	dropbox.desktop	Dropbox
+edge	microsoft-edge.desktop	Microsoft Edge
+emacs	emacs.desktop	Emacs
+epic	epic-games-launcher.desktop	Epic Games
+epic games	epic-games-launcher.desktop	Epic Games
+evince	org.gnome.Evince.desktop	Evince
+excel	libreoffice-calc.desktop	LibreOffice Calc
+ff	firefox.desktop	Firefox
+file roller	org.gnome.FileRoller.desktop	File Roller
+firefox	firefox.desktop	Firefox
+firefox	org.mozilla.firefox.desktop	Firefox
+foot	foot.desktop	Foot
+geforce now	com.nvidia.geforcenow.desktop	NVIDIA GeForce NOW
+ghostty	com.mitchellh.ghostty.desktop	Ghostty
+gimp	gimp.desktop	GIMP
+gimp	org.gimp.GIMP.desktop	GIMP
+google chrome	google-chrome.desktop	Google Chrome
+handbrake	fr.handbrake.ghb.desktop	HandBrake
+helix	Helix.desktop	Helix
+helix	helix.desktop	Helix
+heroic	heroic.desktop	Heroic Launcher
+heroic launcher	com.heroicgameslauncher.hgl.desktop	Heroic Launcher
+hermes	hermes-desktop.desktop	Hermes Desktop
+inkscape	org.inkscape.Inkscape.desktop	Inkscape
+intellij	jetbrains-idea.desktop	IntelliJ IDEA
+intellij	jetbrains-idea-ce.desktop	IntelliJ IDEA
+kate	org.kde.kate.desktop	Kate
+kdenlive	org.kde.kdenlive.desktop	Kdenlive
+keepass	org.keepassxc.KeePassXC.desktop	KeePassXC
+keepassxc	org.keepassxc.KeePassXC.desktop	KeePassXC
+kitty	kitty.desktop	Kitty
+krita	org.kde.krita.desktop	Krita
+ladybird	org.ladybird.Ladybird.desktop	Ladybird
+libre office	libreoffice-startcenter.desktop	LibreOffice
+libreoffice	libreoffice-startcenter.desktop	LibreOffice
+libreoffice	libreoffice-writer.desktop	LibreOffice Writer
+libreoffice calc	libreoffice-calc.desktop	LibreOffice Calc
+libreoffice impress	libreoffice-impress.desktop	LibreOffice Impress
+libreoffice writer	libreoffice-writer.desktop	LibreOffice Writer
+librewolf	librewolf.desktop	LibreWolf
+lm studio	lm-studio.desktop	LM Studio
+lm studio	lmstudio.desktop	LM Studio
+localsend	localsend.desktop	LocalSend
+lutris	net.lutris.Lutris.desktop	Lutris
+microsoft edge	microsoft-edge.desktop	Microsoft Edge
+minecraft	minecraft-launcher.desktop	Minecraft
+moonlight	com.moonlight_stream.Moonlight.desktop	Moonlight
+mpv	mpv.desktop	mpv
+neovim	nvim.desktop	Neovim
+nordvpn	nordvpn.desktop	NordVPN
+nvim	nvim.desktop	Neovim
+obs	com.obsproject.Studio.desktop	OBS Studio
+obs studio	com.obsproject.Studio.desktop	OBS Studio
+obsidian	obsidian.desktop	Obsidian
+openclaw	openclaw.desktop	OpenClaw
+pdf viewer	org.gnome.Evince.desktop	Evince
+pinta	com.github.PintaProject.Pinta.desktop	Pinta
+powerpoint	libreoffice-impress.desktop	LibreOffice Impress
+retroarch	com.libretro.RetroArch.desktop	RetroArch
+retroarch	retroarch.desktop	RetroArch
+signal	signal.desktop	Signal
+signal	signal-desktop.desktop	Signal
+slack	slack.desktop	Slack
+spotify	spotify.desktop	Spotify
+spotify	Spotify.desktop	Spotify
+steam	steam.desktop	Steam
+sublime	sublime_text.desktop	Sublime Text
+sublime text	sublime_text.desktop	Sublime Text
+t3 code	t3-code.desktop	T3 Code
+telegram	org.telegram.desktop.desktop	Telegram
+telegram	telegramdesktop.desktop	Telegram
+thunderbird	thunderbird.desktop	Thunderbird
+thunderbird	org.mozilla.Thunderbird.desktop	Thunderbird
+torrent	transmission-gtk.desktop	Transmission
+transmission	transmission-gtk.desktop	Transmission
+typora	typora.desktop	Typora
+vivaldi	vivaldi-stable.desktop	Vivaldi
+vlc	vlc.desktop	VLC
+vs code	code.desktop	VSCode
+vs code	visual-studio-code.desktop	VSCode
+vs code	code-oss.desktop	Code - OSS
+visual studio code	code.desktop	VSCode
+vscode	code.desktop	VSCode
+vscode	visual-studio-code.desktop	VSCode
+vscode	code-oss.desktop	Code - OSS
+vscodium	codium.desktop	VSCodium
+wechat	wechat.desktop	WeChat
+word	libreoffice-writer.desktop	LibreOffice Writer
+xournal	com.github.xournalpp.xournalpp.desktop	Xournal++
+zed	dev.zed.Zed.desktop	Zed
+zen	zen.desktop	Zen
+zen browser	zen.desktop	Zen
+zoom	Zoom.desktop	Zoom
+zoom	us.zoom.Zoom.desktop	Zoom

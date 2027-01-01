@@ -1,14 +1,29 @@
 //! The apps, sites and folders of this desktop, and how to open them.
+//!
+//! Apps come from their desktop files, as in Omarchy's own list of apps.
+//! Nothing here goes to a shell. A name, an address or a file is always one
+//! argument of a program.
+//!
+//! A window that opens while the box is there does not get the keyboard, as the
+//! box holds it. So whatever opens or shows a window also starts
+//! `makase focus-new`, which waits for the box to be gone.
 
-use crate::cards::{self, Here, Reading};
+use crate::bind;
+use crate::cards::{self, Enter, Evidence, Here, Reading};
 use crate::deed::{Deed, Done, Planned, Told};
-use crate::find::Row;
-use crate::hypr::WindowId;
+use crate::find::{Place, Row};
+use crate::hints::{close_edge, open_edge};
+use crate::hypr::{self, Window, WindowId};
 use crate::journal::Back;
-use crate::system::{Paths, System};
-use serde_json::Value;
-
-const NOT_YET: &str = "not built yet";
+use crate::menu;
+use crate::system::{env, words, Paths, System};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime};
 
 /// An app with a desktop file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,10 +40,20 @@ pub struct App {
     pub own: bool,
 }
 
+/// Places in the list of apps, by a name as `squash` writes it.
+type Names = HashMap<String, Vec<usize>>;
+
 /// The apps of this desktop, as they were when they were read.
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
     apps: Vec<App>,
+    by_name: Names,
+    by_file: Names,
+    /// The name without words such as Browser, see `core`.
+    by_core: Names,
+    /// Every folder that was read and the list of hidden names, with the time
+    /// each was changed.
+    seen: Vec<(PathBuf, Option<SystemTime>)>,
 }
 
 impl Shelf {
@@ -39,84 +64,2292 @@ impl Shelf {
     /// A shelf for a test.
     #[cfg(test)]
     pub fn of(apps: Vec<App>) -> Shelf {
-        Shelf { apps }
+        Shelf::with(apps, Vec::new())
     }
 
-    pub fn read(_paths: &Paths) -> Shelf {
-        Shelf::empty()
+    fn with(apps: Vec<App>, seen: Vec<(PathBuf, Option<SystemTime>)>) -> Shelf {
+        let names = |of: &dyn Fn(&App) -> Vec<String>| {
+            let mut names = Names::new();
+            for (at, app) in apps.iter().enumerate() {
+                for name in of(app).into_iter().filter(|name| !name.is_empty()).collect::<HashSet<_>>() {
+                    names.entry(name).or_default().push(at);
+                }
+            }
+            names
+        };
+        Shelf {
+            by_name: names(&|app| vec![squash(&app.name)]),
+            by_file: names(&|app| file_names(&app.id).map(squash).to_vec()),
+            by_core: names(&|app| core(&app.name).into_iter().collect()),
+            apps,
+            seen,
+        }
+    }
+
+    pub fn read(paths: &Paths) -> Shelf {
+        let hides = hides_file(paths);
+        let (entries, folders) = entries(paths);
+        // The times come first, so a change while it is read is seen later.
+        let seen = folders.into_iter().chain([(hides.clone(), changed(&hides))]).collect();
+        let text = std::fs::read_to_string(&hides).unwrap_or_default();
+        let hidden: HashSet<&str> = text.lines().map(|line| stem(line.trim())).collect();
+        let apps = entries.into_iter().filter(|entry| !entry.hidden && !hidden.contains(stem(&entry.app.id)));
+        Shelf::with(apps.map(|entry| entry.app).collect(), seen)
     }
 
     /// True if a folder of desktop files changed since.
     pub fn is_old(&self, _paths: &Paths) -> bool {
-        false
+        self.seen.iter().any(|(path, then)| changed(path) != *then)
     }
 
     pub fn all(&self) -> &[App] {
         &self.apps
     }
 
-    /// The apps a name can mean. Empty for none.
+    fn get(&self, id: &str) -> Option<&App> {
+        self.apps.iter().find(|app| app.id == id)
+    }
+
+    /// The apps a name can mean. Empty for none. The name on the app comes
+    /// first, then the name of its file, then what people call it, and last its
+    /// name without words such as Browser.
     pub fn named(&self, words: &[&str]) -> Vec<&App> {
-        let name = words.join(" ").to_lowercase();
-        self.apps.iter().filter(|app| app.name.to_lowercase() == name).collect()
+        let keys = keys(words);
+        let among = |names: &Names| -> Vec<&App> {
+            let found = keys.iter().find_map(|key| names.get(key));
+            found.into_iter().flatten().map(|at| &self.apps[*at]).collect()
+        };
+        let called = || {
+            let known = keys.iter().filter_map(|key| known().called.get(key)).flatten();
+            known.filter_map(|(id, _)| self.get(id)).take(1).collect()
+        };
+        let mut found = among(&self.by_name);
+        if found.is_empty() {
+            found = among(&self.by_file);
+        }
+        if found.is_empty() {
+            found = called();
+        }
+        if found.is_empty() {
+            found = among(&self.by_core);
+        }
+        found
     }
 
     /// The name of an app that is not installed, such as `Spotify`. It fills a
-    /// slot as an app does, and `plan` answers that it is not installed.
-    pub fn missing(&self, _words: &[&str]) -> Option<cards::Value> {
-        None
+    /// slot as an app does, and `plan` answers that it is not installed. A name
+    /// that is also a site is left to the site.
+    pub fn missing(&self, words: &[&str]) -> Option<cards::Value> {
+        if site(words).is_some() || !self.named(words).is_empty() {
+            return None;
+        }
+        let (id, says) = keys(words).iter().find_map(|key| known().any.get(key))?;
+        Some(value(id, says))
     }
 
     /// True for an app whose name is a plain word, such as Files. That word
     /// alone does not ask for the app.
-    pub fn needs_a_verb(&self, _id: &str) -> bool {
-        false
+    pub fn needs_a_verb(&self, id: &str) -> bool {
+        let name = self.get(id).map_or_else(|| name_of(id), |app| app.name.clone());
+        is_plain(&squash(&name))
     }
+}
+
+fn value(id: &str, says: &str) -> cards::Value {
+    cards::Value { id: id.into(), says: says.into() }
+}
+
+fn changed(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+}
+
+/// The names Omarchy's own list of apps leaves out. The file is beside its menu.
+fn hides_file(paths: &Paths) -> PathBuf {
+    let all: Vec<PathBuf> = paths.menus.iter().map(|menu| menu.with_file_name("launcher.hides")).collect();
+    all.iter().find(|path| path.is_file()).or(all.first()).cloned().unwrap_or_default()
+}
+
+fn stem(id: &str) -> &str {
+    id.strip_suffix(".desktop").unwrap_or(id)
+}
+
+/// `org.gnome.Nautilus` and `Nautilus`.
+fn file_names(id: &str) -> [&str; 2] {
+    let stem = stem(id);
+    [stem, stem.rsplit('.').next().unwrap_or(stem)]
+}
+
+/// A name as it is compared: its letters and digits, in small letters. `VS
+/// Code` and `vscode` are the same.
+fn squash(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Words around a name that are no part of it.
+const AROUND: &[&str] = &["the", "my", "app", "application", "program"];
+/// Words in a name that people leave out, at its end and at its start.
+const BEHIND: &[&str] = &["desktop", "launcher", "browser", "web", "client", "games", "studio", "media", "player"];
+const IN_FRONT: &[&str] = &["mozilla", "google", "gnome", "kde", "microsoft", "libreoffice"];
+
+/// What a name in a request may be: as it was typed, and without the words
+/// around it.
+fn keys(words: &[&str]) -> Vec<String> {
+    let bare: Vec<&str> = words.iter().copied().filter(|word| !AROUND.contains(&word.to_lowercase().as_str())).collect();
+    let mut keys = vec![squash(&words.concat()), squash(&bare.concat())];
+    keys.extend(core(&bare.join(" ")));
+    keys.retain(|key| !key.is_empty());
+    keys
+}
+
+/// `zen` for Zen Browser and `chrome` for Google Chrome. `None` when nothing
+/// falls away, or nothing but a plain word is left.
+fn core(name: &str) -> Option<String> {
+    let lower = name.to_lowercase();
+    let all: Vec<&str> = lower.split_whitespace().collect();
+    let end = all.iter().rposition(|word| !BEHIND.contains(word))? + 1;
+    let left = &all[..end];
+    if left.len() > 1 && IN_FRONT.contains(&left[0]) {
+        return Some(squash(&left[1..].concat())).filter(|core| !core.is_empty());
+    }
+    let core = squash(&left.concat());
+    (end < all.len() && !core.is_empty() && !is_plain(&core)).then_some(core)
+}
+
+/// Names of apps that are words of their own. `music` alone asks for no app.
+const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail \
+    maps messages music notes passwords photos pictures plain screenshot settings signal software sound tasks terminal text videos weather web windows word zoom";
+
+fn is_plain(name: &str) -> bool {
+    name.chars().count() < 2 || PLAIN.split(' ').any(|plain| plain == name)
+}
+
+/// The app's file and the name to show for it.
+type Nickname = (&'static str, &'static str);
+
+/// What `nicknames.tsv` knows.
+struct Known {
+    called: HashMap<String, Vec<Nickname>>,
+    /// Also by the name to show and by the name of the file.
+    any: HashMap<String, Nickname>,
+}
+
+fn nicknames() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    include_str!("data/nicknames.tsv").lines().filter(|line| !line.starts_with('#')).filter_map(|line| {
+        let mut fields = line.split('\t');
+        Some((fields.next()?, fields.next()?, fields.next()?))
+    })
+}
+
+fn known() -> &'static Known {
+    static KNOWN: OnceLock<Known> = OnceLock::new();
+    KNOWN.get_or_init(|| {
+        let (mut called, mut any) = (HashMap::<String, Vec<Nickname>>::new(), HashMap::new());
+        for (name, id, says) in nicknames() {
+            called.entry(squash(name)).or_default().push((id, says));
+            any.entry(squash(name)).or_insert((id, says));
+        }
+        for (_, id, says) in nicknames() {
+            for name in file_names(id).into_iter().chain([says]) {
+                any.entry(squash(name)).or_insert((id, says));
+            }
+        }
+        Known { called, any }
+    })
+}
+
+/// What to call an app that is not here.
+fn name_of(id: &str) -> String {
+    nicknames()
+        .find(|(_, known, _)| *known == id)
+        .map_or_else(|| shown(stem(id)), |(.., says)| says.to_string())
+}
+
+/// A desktop file, as far as Makase needs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    app: App,
+    /// The words of its command, without the places for files.
+    words: Vec<String>,
+    terminal: bool,
+    /// It asks to be left out of lists of apps.
+    hidden: bool,
+}
+
+/// How deep folders of desktop files are read. Wine puts its own in folders.
+const DEEP: usize = 5;
+
+/// Every desktop file that counts, and the folders they are in with the time
+/// each was changed. Of two with one name the first counts, also when it is
+/// only there to hide the other.
+fn entries(paths: &Paths) -> (Vec<Entry>, Vec<(PathBuf, Option<SystemTime>)>) {
+    let (mut all, mut folders, mut names) = (Vec::new(), Vec::new(), HashSet::new());
+    for (at, root) in paths.app_dirs.iter().enumerate() {
+        let mut files = Vec::new();
+        files_in(root, "", DEEP, &mut files, &mut folders);
+        files.sort();
+        for (id, file) in files {
+            if names.insert(id.clone()) {
+                all.extend(std::fs::read(&file).ok().and_then(|text| entry(&id, &String::from_utf8_lossy(&text), at == 0)));
+            }
+        }
+    }
+    (all, folders)
+}
+
+/// The desktop files of a folder. One in a folder below has the name of that
+/// folder in front, as `wine-Programs-Notepad.desktop`.
+fn files_in(folder: &Path, before: &str, deep: usize, files: &mut Vec<(String, PathBuf)>, folders: &mut Vec<(PathBuf, Option<SystemTime>)>) {
+    folders.push((folder.to_path_buf(), changed(folder)));
+    for found in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let Ok(name) = found.file_name().into_string() else { continue };
+        if name.ends_with(".desktop") {
+            files.push((format!("{before}{name}"), found.path()));
+        } else if deep > 0 && found.file_type().is_ok_and(|kind| kind.is_dir()) {
+            files_in(&found.path(), &format!("{before}{name}-"), deep - 1, files, folders);
+        }
+    }
+}
+
+/// Whether this may be the name of a desktop file. It may come from a saved plan.
+fn is_id(id: &str) -> bool {
+    id.ends_with(".desktop") && !stem(id).is_empty() && !id.contains('/') && !id.starts_with(['-', '.']) && !id.contains(char::is_control)
+}
+
+/// Finds one desktop file again.
+fn find(id: &str, paths: &Paths) -> Option<Entry> {
+    if !is_id(id) {
+        return None;
+    }
+    let read = |(at, dir): (usize, &PathBuf)| std::fs::read(dir.join(id)).ok().map(|text| entry(id, &String::from_utf8_lossy(&text), at == 0));
+    match paths.app_dirs.iter().enumerate().find_map(read) {
+        Some(found) => found,
+        None if id.contains('-') => entries(paths).0.into_iter().find(|entry| entry.app.id == id),
+        None => None,
+    }
+}
+
+/// Reads a desktop file. `None` for one that is no app.
+fn entry(id: &str, text: &str, own: bool) -> Option<Entry> {
+    let (mut name, mut exec, mut class) = (None, None, None);
+    let (mut terminal, mut hidden, mut is_app, mut inside) = (false, false, true, false);
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            if inside {
+                break;
+            }
+            inside = line == "[Desktop Entry]";
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=').filter(|_| inside) else { continue };
+        let value = value.trim_start();
+        match key.trim_end() {
+            "Name" => name = Some(shown(&unescaped(value))).filter(|name| !name.trim().is_empty()),
+            "Exec" => exec = Some(unescaped(value)).filter(|exec| !exec.is_empty()),
+            "StartupWMClass" => class = Some(unescaped(value)).filter(|class| !class.is_empty()),
+            "Type" => is_app = value == "Application",
+            "Terminal" => terminal = value == "true",
+            "NoDisplay" | "Hidden" => hidden |= value == "true",
+            "OnlyShowIn" => hidden |= !value.is_empty() && !names_this_desktop(value),
+            "NotShowIn" => hidden |= names_this_desktop(value),
+            _ => {}
+        }
+    }
+    let (name, exec) = (name?, exec?);
+    let words = command(&exec);
+    is_app.then(|| Entry {
+        app: App {
+            id: id.into(),
+            name,
+            web: web(&words),
+            exec,
+            class,
+            own,
+        },
+        words,
+        terminal,
+        hidden,
+    })
+}
+
+fn names_this_desktop(list: &str) -> bool {
+    let names = env("XDG_CURRENT_DESKTOP").and_then(|names| names.into_string().ok()).unwrap_or_else(|| "Hyprland".into());
+    list.split(';').any(|one| !one.is_empty() && names.split(':').any(|name| name == one))
+}
+
+/// A value of a desktop file, without its backslashes.
+fn unescaped(value: &str) -> String {
+    let mut out = String::new();
+    let mut letters = value.chars();
+    while let Some(c) = letters.next() {
+        match if c == '\\' { letters.next() } else { None } {
+            None => out.push(c),
+            Some('s' | 'n' | 't' | 'r') => out.push(' '),
+            Some('\\') => out.push('\\'),
+            Some(other) => out.extend(['\\', other]),
+        }
+    }
+    out
+}
+
+/// The words of an `Exec` line. `%U` and its like stand for files, and none are
+/// given here.
+fn command(exec: &str) -> Vec<String> {
+    let (mut all, mut word, mut is_word, mut quoted) = (Vec::new(), String::new(), false, false);
+    let mut letters = exec.chars();
+    while let Some(c) = letters.next() {
+        match c {
+            '"' => (is_word, quoted) = (true, !quoted),
+            '\\' if quoted => word.extend(letters.next()),
+            '%' => word.extend(letters.next().filter(|next| *next == '%')),
+            c if c.is_whitespace() && !quoted => {
+                if is_word || !word.is_empty() {
+                    all.push(std::mem::take(&mut word));
+                }
+                is_word = false;
+            }
+            c => word.push(c),
+        }
+    }
+    if is_word || !word.is_empty() {
+        all.push(word);
+    }
+    all
+}
+
+/// The file name of a program.
+fn program(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or(word)
+}
+
+/// The address a web app opens.
+fn web(words: &[String]) -> Option<String> {
+    let is_link = |word: &str| word.starts_with("https://") || word.starts_with("http://");
+    if let Some(link) = words.iter().find_map(|word| word.strip_prefix("--app=")).filter(|link| is_link(link)) {
+        return Some(link.into());
+    }
+    let launches = words.iter().take(3).any(|word| program(word).contains("webapp"));
+    words.iter().find(|word| launches && is_link(word)).cloned()
+}
+
+/// The host of an address, without `www.`.
+fn host(link: &str) -> &str {
+    let rest = link.split_once("://").map_or(link, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    host.strip_prefix("www.").unwrap_or(host)
+}
+
+/// The start of the class of a web app's window. Each browser has its own.
+const WEB_APPS: &[&str] = &["chrome-", "chromium-", "brave-", "msedge-", "vivaldi-", "opera-", "helium-"];
+
+/// Whether a window has the class an app is known by.
+fn same_class(wanted: &str, class: &str) -> bool {
+    // `chrome-youtube.com__-Default` is the browser, the address and the profile.
+    let site = |class: &str| {
+        let (site, _) = WEB_APPS.iter().find_map(|start| class.strip_prefix(start))?.rsplit_once('-')?;
+        site.contains('_').then(|| site.to_string())
+    };
+    let (wanted, class) = (wanted.to_lowercase(), class.to_lowercase());
+    wanted == class || site(&wanted).is_some_and(|wanted| site(&class) == Some(wanted))
+}
+
+fn has_class(classes: &[String], window: &Window) -> bool {
+    classes.iter().any(|class| same_class(class, &window.id.class))
+}
+
+/// The classes of the terminals Omarchy offers, and of a few more.
+const TERMINALS: &[&str] = &[
+    "foot",
+    "footclient",
+    "kitty",
+    "com.mitchellh.ghostty",
+    "alacritty",
+    "org.wezfurlong.wezterm",
+    "org.omarchy.terminal",
+];
+const BROWSERS: &[&str] = &[
+    "firefox",
+    "chromium",
+    "google-chrome",
+    "brave-browser",
+    "zen",
+    "librewolf",
+    "microsoft-edge",
+    "vivaldi-stable",
+    "helium",
+    "org.ladybird.ladybird",
+];
+/// Omarchy opens the web app when the program is not installed.
+const MUSIC: &[&str] = &["spotify", "chrome-open.spotify.com__-Default"];
+
+/// Programs that start another one. Their name says nothing about the window.
+const STARTERS: &[&str] = &[
+    "env",
+    "flatpak",
+    "gtk-launch",
+    "uwsm-app",
+    "uwsm",
+    "systemd-run",
+    "setsid",
+    "python",
+    "python3",
+    "java",
+    "wine",
+    "steam",
+];
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "dash", "ksh"];
+
+impl Entry {
+    fn starts(&self, name: &str) -> bool {
+        self.words.first().is_some_and(|word| program(word) == name)
+    }
+
+    /// The line that starts the app. A program for the terminal goes through
+    /// Omarchy's launcher for those, which gives its window a class of its own.
+    /// `uwsm-app` does not take the name of every file, such as one with a space.
+    fn line(&self) -> Vec<String> {
+        let id = self.app.id.as_str();
+        if self.terminal && !self.words.is_empty() {
+            return [words(&["omarchy-launch-tui"]), self.words.clone()].concat();
+        }
+        if id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)) {
+            return words(&["uwsm-app", "--", id]);
+        }
+        words(&["uwsm-app", "--", "gtk-launch", "--", id])
+    }
+
+    fn runs_a_shell(&self) -> bool {
+        self.words.iter().any(|word| SHELLS.contains(&program(word)))
+    }
+
+    /// The classes its windows may have.
+    fn classes(&self, sys: &dyn System, paths: &Paths) -> Vec<String> {
+        if self.starts("omarchy-launch-browser") {
+            return browser(sys, paths);
+        }
+        if self.starts("omarchy-launch-terminal") {
+            return words(TERMINALS);
+        }
+        let mut classes = self.own_classes();
+        let mut seen = HashSet::new();
+        classes.retain(|class| seen.insert(class.to_lowercase()));
+        classes
+    }
+
+    /// The same for an app that starts nothing of Omarchy's.
+    fn own_classes(&self) -> Vec<String> {
+        let mut classes: Vec<String> = self.app.class.iter().cloned().collect();
+        if let Some(link) = &self.app.web {
+            let path = link.split_once("://").and_then(|(_, rest)| rest.split_once('/')).map_or("", |(_, path)| path);
+            classes.push(format!("chrome-{}__{}-Default", host(link), path.replace('/', "_")));
+            return classes;
+        }
+        let first = self.words.first().map(|word| program(word));
+        if self.terminal {
+            classes.extend(first.map(|first| format!("org.omarchy.{first}")));
+            return classes;
+        }
+        classes.extend(file_names(&self.app.id).map(String::from));
+        let says = |name: &&str| !name.starts_with("omarchy") && !STARTERS.contains(name) && !SHELLS.contains(name);
+        classes.extend(first.filter(says).map(|name| name.strip_suffix("-stable").unwrap_or(name).to_string()));
+        classes
+    }
+}
+
+/// The classes of the browser that opens an address.
+fn browser(sys: &dyn System, paths: &Paths) -> Vec<String> {
+    let said = sys.ask("omarchy-cmd-default-browser", &[]).ok().filter(|out| out.ok);
+    let entry = said.and_then(|out| find(out.stdout.trim(), paths));
+    // One that leads back to the default browser would go round for ever.
+    let entry = entry.filter(|entry| !entry.starts("omarchy-launch-browser"));
+    entry.map_or_else(|| words(BROWSERS), |entry| entry.classes(sys, paths))
+}
+
+/// Text for the user to read, from a file or a request: cut, and without
+/// letters that nobody sees.
+fn shown(text: &str) -> String {
+    let seen = |c: &char| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    text.chars().filter(seen).take(80).collect()
+}
+
+/// Other names for the sites in `bind::WEBAPP_ALIASES`.
+const SITES: &[(&str, &str)] = &[
+    ("calendar", "googlecalendar"),
+    ("disneyplus", "disney"),
+    ("docs", "googledocs"),
+    ("drive", "googledrive"),
+    ("fb", "facebook"),
+    ("gcal", "googlecalendar"),
+    ("gdocs", "googledocs"),
+    ("gdrive", "googledrive"),
+    ("gmaps", "googlemaps"),
+    ("googlemail", "gmail"),
+    ("gpt", "chatgpt"),
+    ("hn", "hackernews"),
+    ("insta", "instagram"),
+    ("keep", "googlekeep"),
+    ("maps", "googlemaps"),
+    ("meet", "googlemeet"),
+    ("photos", "googlephotos"),
+    ("prime", "primevideo"),
+    ("sheets", "googlesheets"),
+    ("slides", "googleslides"),
+    ("translate", "googletranslate"),
+    ("twitter", "x"),
+    ("wiki", "wikipedia"),
+    ("yt", "youtube"),
+    ("ytmusic", "youtubemusic"),
+];
+
+/// The name and the address of a site Makase knows.
+fn site(words: &[&str]) -> Option<(&'static str, &'static str)> {
+    static KNOWN: OnceLock<HashMap<String, (&str, &str)>> = OnceLock::new();
+    let known = KNOWN.get_or_init(|| {
+        let listed = bind::WEBAPP_ALIASES
+            .iter()
+            .flat_map(|(slug, label, link)| [(slug.to_string(), (*label, *link)), (squash(label), (*label, *link))]);
+        let others = SITES.iter().filter_map(|(name, slug)| Some((name.to_string(), bind::webapp(slug)?)));
+        listed.chain(others).collect()
+    });
+    known.get(&squash(&words.concat())).copied()
+}
+
+/// The site a name stands for, such as `youtube`. It is the user's own web app
+/// when there is one.
+pub fn site_named(words: &[&str], shelf: &Shelf) -> Option<cards::Value> {
+    let (label, link) = site(words)?;
+    let app = shelf.apps.iter().find(|app| app.web.as_deref().is_some_and(|web| host(web) == host(link)));
+    Some(app.map_or_else(|| value(link, label), |app| value(&app.id, &app.name)))
+}
+
+/// Endings of files. `notes.txt` is no address.
+const FILES: &str = "7z bmp cfg conf css csv desktop doc docx flac gif gz htm html ini iso jpeg jpg js json jsonc log lua md mkv mov mp3 mp4 odp ods odt ogg pdf png ppt pptx \
+    py qml svg tar toml txt wav webp xls xlsx xml xz yaml yml zip";
+
+/// An address that was typed out.
+pub fn address(word: &str) -> Option<cards::Value> {
+    let link = link(close_edge(open_edge(word)))?;
+    Some(value(&link, &link_shown(&link)))
+}
+
+fn link_shown(link: &str) -> String {
+    shown(link.strip_prefix("https://").unwrap_or(link))
+}
+
+/// The address as the browser gets it, in plain letters. A name in other
+/// letters becomes the one it really has, such as `xn--pple-43d.com`.
+fn link(word: &str) -> Option<String> {
+    let (scheme, rest) = match word.split_once("://") {
+        Some((scheme, rest)) => (Some(["https", "http"].into_iter().find(|known| scheme.eq_ignore_ascii_case(known))?), rest),
+        None => (None, word),
+    };
+    let (host, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port.parse::<u16>().ok().filter(|port| *port > 0)?)),
+        None => (host, None),
+    };
+    let labels = name.split('.').map(label).collect::<Option<Vec<String>>>()?;
+    if scheme.is_none() {
+        let last = labels.last().filter(|_| labels.len() > 1)?;
+        let is_ending = last.starts_with("xn--") || last.len() > 1 && last.bytes().all(|byte| byte.is_ascii_lowercase());
+        if !is_ending || tail.is_empty() && FILES.split(' ').any(|ending| ending == last) {
+            return None;
+        }
+    }
+    let port = port.map_or(String::new(), |port| format!(":{port}"));
+    let after = format!("://{}{port}{}", labels.join("."), encoded(tail, |byte| byte.is_ascii_graphic()));
+    bind::check_url(&format!("https{after}")).ok()?;
+    Some(format!("{}{after}", scheme.unwrap_or("https")))
+}
+
+/// One part of a host name, in the letters that are sent.
+fn label(part: &str) -> Option<String> {
+    let lower = part.to_lowercase();
+    // A browser reads an accent that is a sign of its own, and a wide letter,
+    // as another name than the one that would be worked out here.
+    let fits = |c: char| c == '-' || c.is_alphanumeric() && !matches!(c, '\u{300}'..='\u{36f}' | '\u{ff00}'..='\u{ffef}');
+    if lower.is_empty() || lower.starts_with('-') || !lower.chars().all(fits) {
+        return None;
+    }
+    let label = if lower.is_ascii() { lower } else { format!("xn--{}", punycode(&lower)?) };
+    (label.len() <= 63).then_some(label)
+}
+
+/// A name in plain letters, by RFC 3492: the plain letters it has, and then
+/// where each of the others goes.
+fn punycode(text: &str) -> Option<String> {
+    let letters: Vec<u32> = text.chars().map(u32::from).collect();
+    let mut out: String = text.chars().filter(char::is_ascii).collect();
+    let plain = out.len() as u32;
+    if plain > 0 {
+        out.push('-');
+    }
+    let (mut at, mut delta, mut bias, mut done) = (128u32, 0u32, 72u32, plain);
+    while (done as usize) < letters.len() {
+        let next = letters.iter().copied().filter(|letter| *letter >= at).min()?;
+        delta = delta.checked_add((next - at).checked_mul(done + 1)?)?;
+        at = next;
+        for letter in &letters {
+            if *letter < at {
+                delta = delta.checked_add(1)?;
+            }
+            if *letter != at {
+                continue;
+            }
+            let (mut left, mut k) = (delta, 36);
+            loop {
+                let limit = k.max(bias + 1).saturating_sub(bias).min(26);
+                if left < limit {
+                    break;
+                }
+                out.push(digit(limit + (left - limit) % (36 - limit)));
+                left = (left - limit) / (36 - limit);
+                k += 36;
+            }
+            out.push(digit(left));
+            // How long the next number is likely to be.
+            delta = if done == plain { delta / 700 } else { delta / 2 };
+            done += 1;
+            delta += delta / done;
+            let mut steps = 0;
+            while delta > 455 {
+                delta /= 35;
+                steps += 36;
+            }
+            bias = steps + 36 * delta / (delta + 38);
+            delta = 0;
+        }
+        delta += 1;
+        at += 1;
+    }
+    Some(out)
+}
+
+/// `a` to `z`, then `0` to `9`.
+fn digit(n: u32) -> char {
+    let n = n as u8;
+    char::from(if n < 26 { b'a' + n } else { b'0' + (n - 26) })
+}
+
+/// Every byte that `keeps` does not hold for becomes `%20` or the like.
+fn encoded(text: &str, keeps: fn(u8) -> bool) -> String {
+    text.bytes()
+        .map(|byte| if keeps(byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") })
+        .collect()
+}
+
+/// The longest search, in letters.
+const SEARCH: usize = 300;
+
+/// The address of a search. The words are one value in it, whatever they hold.
+fn search(start: &str, text: &str) -> String {
+    format!("{start}{}", encoded(text, |byte| byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte)))
+}
+
+/// A folder of the user's: the words for it, its name, and what `xdg-user-dir`
+/// calls it.
+const FOLDERS: &[(&[&str], &str, &str)] = &[
+    (&["downloads", "download"], "Downloads", "DOWNLOAD"),
+    (&["documents", "document"], "Documents", "DOCUMENTS"),
+    (&["pictures", "picture"], "Pictures", "PICTURES"),
+    (&["videos", "video"], "Videos", "VIDEOS"),
+    (&["music"], "Music", "MUSIC"),
+    (&["desktop"], "Desktop", "DESKTOP"),
+    (&["home"], "Home", ""),
+    (&["screenshots", "screenshot"], "Screenshots", ""),
+];
+
+/// A folder of the user's, such as `downloads`.
+pub fn folder_named(words: &[&str]) -> Option<cards::Value> {
+    let [word] = words else { return None };
+    let word = word.to_lowercase();
+    let (names, says, _) = FOLDERS.iter().find(|(names, ..)| names.contains(&word.as_str()))?;
+    Some(value(names[0], says))
+}
+
+/// Where a folder is, or `None` when it is not there.
+fn folder(id: &str, sys: &dyn System, paths: &Paths) -> Option<PathBuf> {
+    let (_, name, xdg) = FOLDERS.iter().find(|(names, ..)| names[0] == id)?;
+    let path = match *name {
+        "Home" => paths.home.clone(),
+        "Screenshots" => screenshots(&env, sys, paths),
+        _ => {
+            let said = sys.ask("xdg-user-dir", &words(&[xdg])).ok().filter(|out| out.ok);
+            let said = said.map(|out| PathBuf::from(out.stdout.trim_end_matches('\n')));
+            // It gives the home folder for one that is not set.
+            said.filter(|path| path.is_absolute() && *path != paths.home).unwrap_or_else(|| paths.home.join(name))
+        }
+    };
+    path.is_dir().then_some(path)
+}
+
+/// Where Omarchy saves screenshots.
+fn screenshots(env: &dyn Fn(&str) -> Option<OsString>, sys: &dyn System, paths: &Paths) -> PathBuf {
+    let set = ["OMASNAP_SCREENSHOT_DIR", "OMARCHY_SCREENSHOT_DIR"].iter().find_map(|name| env(name));
+    let pictures = || folder("pictures", sys, paths).unwrap_or_else(|| paths.home.join("Pictures"));
+    set.map_or_else(|| pictures().join("Screenshots"), PathBuf::from)
+}
+
+/// The newest file of a folder whose name, in small letters, `counts`.
+fn newest(folder: &Path, counts: fn(&str) -> bool) -> Option<PathBuf> {
+    let files = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter(|file| counts(&file.file_name().to_string_lossy().to_lowercase()));
+    let dated = files.filter_map(|file| {
+        let meta = std::fs::metadata(file.path()).ok().filter(|meta| meta.is_file())?;
+        Some((meta.modified().ok()?, file.path()))
+    });
+    dated.max().map(|(_, path)| path)
+}
+
+fn is_picture(name: &str) -> bool {
+    !name.starts_with('.') && [".png", ".jpg", ".jpeg", ".webp"].iter().any(|ending| name.ends_with(ending))
+}
+
+/// One the browser is still writing does not count.
+fn is_download(name: &str) -> bool {
+    !name.starts_with('.') && ![".crdownload", ".part", ".tmp", ".download"].iter().any(|ending| name.ends_with(ending))
+}
+
+/// A path as the user may read it.
+fn short(path: &Path, paths: &Paths) -> String {
+    let path = path
+        .strip_prefix(&paths.home)
+        .map_or_else(|_| path.display().to_string(), |rest| format!("~/{}", rest.display()));
+    shown(path.strip_suffix('/').unwrap_or(&path))
+}
+
+/// Whether this Omarchy has a command. Where its commands are not found, it is
+/// taken to have them all.
+fn has_command(name: &str, paths: &Paths) -> bool {
+    let bins: Vec<PathBuf> = paths
+        .menus
+        .iter()
+        .filter_map(|menu| Some(menu.ancestors().nth(3)?.join("bin")))
+        .filter(|bin| bin.is_dir())
+        .collect();
+    bins.is_empty() || bins.iter().any(|bin| bin.join(name).exists())
+}
+
+/// The window that is about to come.
+enum New {
+    Any,
+    App(Entry),
+    /// A window of the browser. An address may open in one that is there.
+    Browser {
+        tab: bool,
+    },
+    /// The music app, or its window when it is open.
+    Music,
+}
+
+enum Job {
+    /// There is nothing to run, and this says why.
+    Nothing(String),
+    Start {
+        line: Vec<String>,
+        /// The line as the user reads it, when that is another one.
+        reads: Option<String>,
+        new: New,
+    },
+    Go(Window),
+    Close(Vec<Window>),
+}
+
+/// What a deed comes to on this desktop.
+struct Work {
+    /// What the value of the slot is called.
+    says: Option<String>,
+    about: Option<String>,
+    at_most: Option<Enter>,
+    job: Job,
+}
+
+impl Work {
+    fn new(job: Job) -> Work {
+        Work {
+            says: None,
+            about: None,
+            at_most: None,
+            job,
+        }
+    }
+
+    fn nothing(why: impl Into<String>) -> Work {
+        Work::new(Job::Nothing(why.into()))
+    }
+
+    fn start(line: &[&str], new: New) -> Work {
+        let (line, reads) = (words(line), None);
+        Work::new(Job::Start { line, reads, new })
+    }
+
+    fn open(link: &str) -> Work {
+        Work::start(&["omarchy-launch-browser", link], New::Browser { tab: true })
+    }
+
+    /// A file or a folder. What shows it becomes an app of its own, so it stays
+    /// when Omarchy's shell ends.
+    fn show(path: &Path, paths: &Paths) -> Work {
+        let line = words(&["uwsm-app", "--", "xdg-open", &path.to_string_lossy()]);
+        let reads = Some(format!("xdg-open {}", short(path, paths)));
+        Work::new(Job::Start { line, reads, new: New::Any })
+    }
+
+    fn says(self, name: impl Into<String>) -> Work {
+        let says = Some(name.into());
+        Work { says, ..self }
+    }
+}
+
+const GONE: &str = "That window is gone.";
+
+/// Works a deed out without changing anything. `plan` shows it and `run` does
+/// it. What is in `with` may come from a saved plan, so it is checked here.
+fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
+    let with = deed.with.first().map_or("", String::as_str);
+    Ok(match deed.card.id {
+        "open.terminal" => Work::start(&["omarchy-launch-terminal"], New::Any),
+        "open.browser" => Work::start(&["omarchy-launch-browser"], New::Browser { tab: false }),
+        // Omarchy 4.5 has only the second.
+        "open.files" if has_command("omarchy-launch-files", paths) => Work::start(&["omarchy-launch-files"], New::Any),
+        "open.files" => Work::start(&["omarchy-launch-nautilus"], New::Any),
+        "open.editor" => Work::start(&["omarchy-launch-editor"], New::Any),
+        "open.music" => Work::start(&["omarchy-launch-spotify"], New::Music),
+        "open.private" => Work::start(&["omarchy-launch-browser", "--private"], New::Browser { tab: false }),
+        "open.activity" => Work::start(&["omarchy-launch-tui", "btop"], New::Any),
+        "open.app" => open_app(with, paths),
+        "open.site" if is_id(with) => open_app(with, paths),
+        "open.site" => {
+            let known = bind::WEBAPP_ALIASES.iter().find(|(.., link)| *link == with);
+            let (_, label, link) = known.ok_or("that is not a site Makase knows")?;
+            Work::open(link).says(*label)
+        }
+        "open.address" => {
+            let link = link(with).filter(|link| link == with).ok_or("that is not an address Makase can open")?;
+            // Its letters may look like others. The user reads the name it has.
+            let odd = host(&link).split('.').any(|label| label.starts_with("xn--"));
+            Work {
+                at_most: odd.then_some(Enter::Twice),
+                ..Work::open(&link).says(link_shown(&link))
+            }
+        }
+        "open.search" => look_up("https://www.google.com/search?q=", with),
+        "open.videos" => look_up("https://www.youtube.com/results?search_query=", with),
+        "open.folder" => {
+            let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
+            let work = match folder(with, sys, paths) {
+                Some(path) => Work::show(&path, paths),
+                None => Work::nothing(format!("There is no {name} folder here.")),
+            };
+            work.says(*name)
+        }
+        "open.shot" => match newest(&screenshots(&env, sys, paths), is_picture) {
+            Some(file) => Work::show(&file, paths),
+            None => Work::nothing("There is no screenshot yet."),
+        },
+        // The file could do anything when it is opened. That is for the user.
+        "open.download" => match folder("downloads", sys, paths).and_then(|folder| Some((newest(&folder, is_download)?, folder))) {
+            Some((file, folder)) => Work {
+                about: Some(shown(&file.file_name().unwrap_or_default().to_string_lossy())),
+                ..Work::show(&folder, paths)
+            },
+            None => Work::nothing("There is no download yet."),
+        },
+        "focus.app" | "close.app" => windows_of(deed, with, sys, paths)?,
+        other => return Err(format!("`{other}` is not something that opens")),
+    })
+}
+
+fn look_up(start: &str, text: &str) -> Work {
+    let work = match text.chars().count() {
+        1..=SEARCH => Work::open(&search(start, text)),
+        _ => Work::nothing(format!("A search can have up to {SEARCH} letters.")),
+    };
+    work.says(shown(text))
+}
+
+/// The app with this file, or the answer that it is not installed.
+fn app(id: &str, paths: &Paths) -> Result<Entry, Box<Work>> {
+    find(id, paths).filter(|entry| !entry.hidden).ok_or_else(|| {
+        let name = name_of(id);
+        Box::new(Work::nothing(format!("{name} is not installed.")).says(name))
+    })
+}
+
+fn open_app(id: &str, paths: &Paths) -> Work {
+    let entry = match app(id, paths) {
+        Ok(entry) => entry,
+        Err(answer) => return *answer,
+    };
+    // Any program of the user's can write to that folder.
+    let careful = entry.app.own && entry.runs_a_shell();
+    let name = entry.app.name.clone();
+    let job = Job::Start {
+        line: entry.line(),
+        reads: careful.then(|| entry.app.exec.chars().filter(|c| !c.is_control()).collect()),
+        new: New::App(entry),
+    };
+    Work {
+        at_most: careful.then_some(Enter::Read),
+        ..Work::new(job).says(name)
+    }
+}
+
+/// For going to an app and for closing it.
+fn windows_of(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
+    let entry = match app(id, paths) {
+        Ok(entry) => entry,
+        Err(answer) => return Ok(*answer),
+    };
+    let (name, classes) = (entry.app.name.clone(), entry.classes(sys, paths));
+    let mut windows = hypr::windows(sys)?;
+    windows.retain(|window| has_class(&classes, window));
+    let job = if let Some(chosen) = deed.on {
+        // The user read a plan about this one.
+        Job::Go(windows.into_iter().find(|window| window.id == *chosen).ok_or(GONE)?)
+    } else if windows.is_empty() {
+        Job::Nothing(format!("{name} is not open."))
+    } else if deed.card.id == "close.app" {
+        Job::Close(windows)
+    } else if hypr::active(sys)?.is_some_and(|active| has_class(&classes, &active)) {
+        Job::Nothing(format!("{name} is the app you are in."))
+    } else {
+        Job::Go(windows.swap_remove(0))
+    };
+    let about = match &job {
+        Job::Go(window) => Some(window.shown()),
+        Job::Close(windows) => Some(match windows.as_slice() {
+            [one] => one.shown(),
+            more => format!("{} windows", more.len()),
+        }),
+        _ => None,
+    };
+    Ok(Work {
+        about,
+        ..Work::new(job).says(name)
+    })
+}
+
+/// A line of Lua about one window. `more` comes from here and never from a plan.
+fn lua(what: &str, more: &str, window: &WindowId) -> Result<String, String> {
+    Ok(format!("hl.dsp.{what}({{{more}window=\"{}\"}})", hypr::at(window)?))
+}
+
+pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
+    let work = work(deed, sys, paths)?;
+    let mut planned = Planned {
+        says: deed.with.iter().map(|id| work.says.clone().unwrap_or_else(|| shown(id))).collect(),
+        about: work.about,
+        at_most: work.at_most,
+        ..Planned::default()
+    };
+    match work.job {
+        Job::Nothing(why) => planned.already = Some(why),
+        Job::Start { line, reads, .. } => planned.detail = reads.unwrap_or_else(|| line.join(" ")),
+        Job::Go(window) => {
+            planned.detail = lua("focus", "", &window.id)?;
+            planned.on = Some(window.id);
+        }
+        // All of them, so that the plan reads otherwise when there are others.
+        Job::Close(windows) => {
+            let lines: Result<Vec<String>, String> = windows.iter().map(|window| lua("window.close", "", &window.id)).collect();
+            planned.detail = lines?.join("\n");
+        }
+    }
+    Ok(planned)
+}
+
+/// What opened, for the words of undo. The journal does not get what somebody
+/// searched for, nor an address, from here.
+fn opening(deed: &Deed, says: &str) -> String {
+    match deed.card.id {
+        "open.search" | "open.videos" => "Opening a search".into(),
+        "open.address" => "Opening an address".into(),
+        "open.activity" => "Opening the list of what is running".into(),
+        _ => {
+            let values: Vec<cards::Value> = deed.with.iter().map(|id| value(id, says)).collect();
+            cards::fill(deed.card.title, deed.card, &values).replacen("Open", "Opening", 1)
+        }
+    }
+}
+
+/// `what` of the way back from going to another window.
+const FOCUS: &str = "focus";
+
+pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
+    let work = work(deed, sys, paths)?;
+    Ok(match work.job {
+        Job::Nothing(_) | Job::Close(_) => Back::None,
+        Job::Start { .. } => Back::Nothing {
+            says: format!("{} cannot be undone. Close it with SUPER + W.", opening(deed, &work.says.unwrap_or_default())),
+        },
+        Job::Go(window) => Back::Deed {
+            owner: cards::Owner::Apps.name().into(),
+            what: FOCUS.into(),
+            on: hypr::active(sys)?.map(|window| window.id),
+            was: json!({ "workspace": hypr::workspace(sys)?, "minimized": is_minimized(&window).then_some(window.id) }),
+        },
+    })
+}
+
+pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
+    let work = work(deed, sys, paths)?;
+    match work.job {
+        Job::Nothing(why) => return Err(why),
+        Job::Start { line, new, .. } => start(&line, &new, sys, paths)?,
+        Job::Go(window) => go(&window, sys)?,
+        Job::Close(windows) => return close(&windows, &work.says.unwrap_or_default(), sys).map(|()| Done::default()),
+    }
+    Ok(Done { opened: true, ..Done::default() })
+}
+
+fn start(line: &[String], new: &New, sys: &dyn System, paths: &Paths) -> Result<(), String> {
+    let (program, args) = line.split_first().ok_or("there is nothing to start")?;
+    // The windows are listed before there is a new one. An app opens all the
+    // same when Hyprland does not say, or when nobody can wait for it.
+    if let Ok(windows) = hypr::windows(sys) {
+        let _ = give_keyboard(&awaited(new, &windows, sys, paths), sys);
+    }
+    let failed = |why: &str| match why.trim().lines().next() {
+        Some(why) => Err(format!("`{program}` did not start: {}", shown(why))),
+        None => Err(format!("`{program}` did not start")),
+    };
+    match sys.launch(program, args) {
+        Ok(out) if out.ok => Ok(()),
+        Ok(out) => failed(&out.stderr),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Err(format!("`{program}` is not on this computer")),
+        Err(why) => failed(&why.to_string()),
+    }
+}
+
+/// What `focus-new` waits for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Awaited {
+    /// Empty for any window.
+    classes: Vec<String>,
+    /// The addresses of windows that are not new.
+    before: Vec<String>,
+    /// The window to take when no new one comes. Some apps only ever have one.
+    instead: Option<String>,
+}
+
+fn awaited(new: &New, windows: &[Window], sys: &dyn System, paths: &Paths) -> Awaited {
+    let (classes, is_kept) = match new {
+        New::Any => (Vec::new(), false),
+        New::App(entry) => (entry.classes(sys, paths), false),
+        New::Browser { tab } => (browser(sys, paths), *tab),
+        New::Music => (words(MUSIC), true),
+    };
+    // The one used last comes first. A browser opens an address in that one.
+    let open = windows.iter().find(|window| has_class(&classes, window));
+    match open {
+        Some(window) if is_kept => showing(window, windows),
+        _ => Awaited {
+            before: windows.iter().map(|window| window.id.address.clone()).collect(),
+            // Somebody who wants a private window must not type in another one.
+            instead: open.filter(|_| matches!(new, New::App(_))).map(|window| window.id.address.clone()),
+            classes,
+        },
+    }
+}
+
+/// For a window that is there. It counts as new, and the others do not.
+fn showing(window: &Window, windows: &[Window]) -> Awaited {
+    let others = windows.iter().map(|other| other.id.address.clone()).filter(|address| *address != window.id.address);
+    Awaited {
+        classes: vec![window.id.class.clone()],
+        before: others.collect(),
+        instead: None,
+    }
+}
+
+fn give_keyboard(awaited: &Awaited, sys: &dyn System) -> Result<(), String> {
+    let classes: Vec<String> = awaited
+        .classes
+        .iter()
+        .filter(|class| !class.contains(',') && !class.contains(char::is_control))
+        .cloned()
+        .collect();
+    let mut args = words(&["focus-new", &classes.join(","), &awaited.before.join(",")]);
+    args.extend(awaited.instead.clone());
+    sys.detach(&this_program(), &args).map_err(|why| format!("could not start `makase focus-new`: {why}"))
+}
+
+fn this_program() -> String {
+    let path = if cfg!(test) { None } else { std::env::current_exe().ok() };
+    path.and_then(|path| path.into_os_string().into_string().ok()).unwrap_or_else(|| "makase".into())
+}
+
+/// How long `focus-new` waits for what.
+struct Pace {
+    look: Duration,
+    /// A window is the real one when it has kept the keyboard for this long.
+    settled: Duration,
+    /// A new window of another class is taken after this. Not every desktop file
+    /// says which class its windows have.
+    strange: Duration,
+    /// No new window comes any more.
+    instead: Duration,
+    end: Duration,
+}
+
+const PACE: Pace = Pace {
+    look: Duration::from_millis(20),
+    settled: Duration::from_millis(300),
+    strange: Duration::from_millis(500),
+    instead: Duration::from_secs(2),
+    end: Duration::from_secs(10),
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// The window has the keyboard.
+    There,
+    /// The user went to another window, and stays there.
+    Moved,
+    Late,
+}
+
+/// `makase focus-new <class> <addresses there before, with commas>`. Gives the
+/// keyboard to a window that is about to open, once the box is gone. The class
+/// may be several with commas, or empty for any. A third word is the address of
+/// the window to take when no new one comes.
+pub fn focus_new(args: &[String], sys: &dyn System) -> Result<(), String> {
+    let [classes, before, instead @ ..] = args else {
+        return Err("`focus-new` takes a class and the addresses of the windows that are there".into());
+    };
+    let list = |text: &str| text.split(',').filter(|part| !part.is_empty()).map(String::from).collect();
+    let awaited = Awaited {
+        classes: list(classes),
+        before: list(before),
+        instead: instead.first().cloned(),
+    };
+    follow(&awaited, &PACE, sys).map(|_| ())
+}
+
+fn follow(awaited: &Awaited, pace: &Pace, sys: &dyn System) -> Result<Ended, String> {
+    let begin = Instant::now();
+    // Where the user was, and the window that had the keyboard a moment ago.
+    let mut start = hypr::active(sys)?.map(|window| window.id.address);
+    let mut last = start.clone();
+    // The new windows, and when each was first there.
+    let mut new: Vec<(String, Instant)> = Vec::new();
+    // The one with the keyboard, and since when.
+    let mut there: Option<(String, Instant)> = None;
+    let is_ours = |window: &Window| awaited.classes.is_empty() || has_class(&awaited.classes, window);
+    while begin.elapsed() < pace.end {
+        // In this order, a window that closed in between is not in the list.
+        let active = hypr::active(sys)?;
+        let windows = hypr::windows(sys)?;
+        let get = |address: &str| windows.iter().find(|window| window.id.address == address);
+        // A splash goes again.
+        new.retain(|(address, _)| get(address).is_some());
+        for window in &windows {
+            let address = &window.id.address;
+            if !awaited.before.contains(address) && !new.iter().any(|(known, _)| known == address) {
+                new.push((address.clone(), Instant::now()));
+            }
+        }
+        let old = awaited.instead.as_deref().filter(|_| new.is_empty() && begin.elapsed() >= pace.instead).and_then(get);
+        let first = |is: &dyn Fn(&Window, &Instant) -> bool| new.iter().find_map(|(address, since)| get(address).filter(|window| is(window, since)));
+        let pick = first(&|window, _| is_ours(window) && !window.title.is_empty())
+            .or_else(|| first(&|window, _| is_ours(window)))
+            .or_else(|| first(&|window, since| !window.title.is_empty() && since.elapsed() >= pace.strange))
+            .or(old);
+
+        let now = active.as_ref().map(|window| window.id.address.as_str());
+        let is_new = now.is_some_and(|now| new.iter().any(|(address, _)| address == now));
+        // When a window closes, Hyprland picks the next one. Only who leaves one
+        // that is still there has moved.
+        let has_left = now != last.as_deref() && last.as_deref().is_none_or(|last| get(last).is_some());
+        let is_back = now.is_some() && (now == start.as_deref() || now == old.map(|old| old.id.address.as_str()));
+        if has_left && !is_new && !is_back {
+            return Ok(Ended::Moved);
+        }
+        if !has_left && !is_new {
+            start = now.map(String::from);
+        }
+        last = now.map(String::from);
+        // Another new window with the keyboard is one the user opened, unless
+        // ours is there as well.
+        let is_it = active.as_ref().is_some_and(|window| match pick {
+            Some(pick) => pick.id.address == window.id.address,
+            None => is_new,
+        });
+        let has_title = active.as_ref().is_some_and(|window| !window.title.is_empty());
+        match (now.filter(|_| is_it && has_title), &there) {
+            (Some(now), Some((address, since))) if address == now => {
+                if since.elapsed() >= pace.settled {
+                    return Ok(Ended::There);
+                }
+            }
+            (Some(now), _) => there = Some((now.into(), Instant::now())),
+            (None, _) => there = None,
+        }
+        if let Some(pick) = pick.filter(|_| !is_it) {
+            // While the box has the keyboard this is `ok` and does nothing.
+            let _ = hypr::tell(&lua("focus", "", &pick.id)?, sys);
+        }
+        std::thread::sleep(pace.look);
+    }
+    Ok(Ended::Late)
+}
+
+/// Where Omarchy puts a minimized window, and the mark that says where it was.
+const MINIMIZED: &str = "special:minimized";
+const CAME_FROM: &str = "omarchy-minimized-from-";
+
+fn is_minimized(window: &Window) -> bool {
+    window.workspace_name == MINIMIZED
+}
+
+fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
+    if is_minimized(window) {
+        // Going to it where it is would lay the hidden workspace over the screen.
+        let from = window
+            .tags
+            .iter()
+            .rev()
+            .find_map(|tag| tag.trim_end_matches('*').strip_prefix(CAME_FROM)?.parse::<i64>().ok());
+        let to = from.map_or_else(|| hypr::workspace(sys), Ok)?;
+        move_to(&window.id, &to.to_string(), true, sys)?;
+    }
+    give_keyboard(&showing(window, &hypr::windows(sys)?), sys)
+}
+
+/// Moves a window to a workspace and sees that it got there.
+fn move_to(window: &WindowId, workspace: &str, follow: bool, sys: &dyn System) -> Result<(), String> {
+    hypr::tell(&lua("window.move", &format!("workspace=\"{workspace}\",follow={follow},"), window)?, sys)?;
+    let is_there = |now: &Option<Window>| now.as_ref().is_some_and(|now| now.workspace_name == workspace || now.workspace.to_string() == workspace);
+    match hypr::wait(|| hypr::again(window, sys), is_there)? {
+        true => Ok(()),
+        false => Err("The window did not move.".into()),
+    }
+}
+
+/// Asks each window to close and waits up to 2 s for them to go.
+fn close(windows: &[Window], name: &str, sys: &dyn System) -> Result<(), String> {
+    for window in windows {
+        hypr::tell(&lua("window.close", "", &window.id)?, sys)?;
+    }
+    let left = || Ok(hypr::windows(sys)?.iter().filter(|now| windows.iter().any(|window| window.id == now.id)).count());
+    for _ in 0..4 {
+        if hypr::wait(left, |left| *left == 0)? {
+            return Ok(());
+        }
+    }
+    Err(format!("{name} is still open. It may be asking you something."))
+}
+
+pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
+    if what != FOCUS {
+        return Err("that is not something Makase can take back".into());
+    }
+    let workspace = was["workspace"].as_i64().ok_or("the journal does not say where you were")?;
+    if let Ok(window) = serde_json::from_value::<WindowId>(was["minimized"].clone()) {
+        if hypr::again(&window, sys)?.is_some() {
+            move_to(&window, MINIMIZED, false, sys)?;
+        }
+    }
+    // This works with the box open. Going to a window does not.
+    if hypr::workspace(sys)? != workspace {
+        hypr::tell(&format!("hl.dsp.focus({{workspace=\"{workspace}\"}})"), sys)?;
+        if !hypr::wait(|| hypr::workspace(sys), |now| *now == workspace)? {
+            return Err("The workspace did not change.".into());
+        }
+    }
+    let Some(window) = on else { return Ok(()) };
+    let window = hypr::again(window, sys)?.ok_or(GONE)?;
+    give_keyboard(&showing(&window, &hypr::windows(sys)?), sys)
+}
+
+pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
+    Err(format!("`{}` is no question", deed.card.id))
 }
 
 /// Rows for a card that came to an answer and no plan: to open the app that is
 /// not open, or the menu that installs it.
-pub fn instead(_reading: &Reading, _here: &Here) -> Vec<Row> {
-    Vec::new()
+pub fn instead(reading: &Reading, here: &Here) -> Vec<Row> {
+    let (Some(card), [app]) = (reading.card, reading.values.as_slice()) else {
+        return Vec::new();
+    };
+    match (card.id, here.apps.get(&app.id)) {
+        ("focus.app", Some(_)) => {
+            let open = cards::find("open.app").map(|open| cards::act(open, vec![app.clone()], Evidence::Likely, here));
+            open.and_then(Result::ok).iter().map(Row::of).collect()
+        }
+        ("focus.app" | "open.app", None) => installs(app, here.paths).into_iter().collect(),
+        _ => Vec::new(),
+    }
 }
 
-/// The site a name stands for, such as `youtube`.
-pub fn site_named(_words: &[&str], _shelf: &Shelf) -> Option<cards::Value> {
-    None
+/// The place in the menu that installs an app. The row opens the menu around
+/// it, so nothing is installed by that.
+fn installs(app: &cards::Value, paths: &Paths) -> Option<Row> {
+    let mut names = vec![squash(&app.says), squash(stem(&app.id))];
+    names.extend(nicknames().filter(|(_, id, _)| *id == app.id).map(|(name, ..)| squash(name)));
+    let menu = menu::entries(paths);
+    let get = |id: &str| menu.iter().find(|(other, _)| other == id).map(|(_, entry)| entry);
+    let (id, _) = menu.iter().find(|(id, entry)| {
+        let last = id.rsplit('.').next().unwrap_or(id);
+        // What is for the command line has the name of the app too.
+        entry.runs && id.starts_with("install.") && !id.contains(".cli.") && [squash(&entry.label), squash(last)].iter().any(|name| names.contains(name))
+    })?;
+    let (around, _) = id.rsplit_once('.')?;
+    get(around).filter(|entry| !entry.runs)?;
+    let parts: Vec<&str> = id.split('.').collect();
+    let labels: Option<Vec<&str>> = (1..=parts.len()).map(|n| get(&parts[..n].join(".")).map(|entry| entry.label.as_str())).collect();
+    Some(Row {
+        open: Some(format!("menu:{around}")),
+        ..Row::new(Place::Menu, labels?.join(" > "))
+    })
 }
 
-/// An address that was typed out.
-pub fn address(_word: &str) -> Option<cards::Value> {
-    None
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::tests::Kit;
+    use crate::cards::Read;
+    use crate::menu::tests::{MENU_4_5, MENU_4_6};
+    use crate::phrase;
+    use crate::reader;
+    use crate::system::fake::{temp_paths, FakeSystem};
+    use crate::system::Output;
+    use std::cell::{Cell, RefCell};
+    use std::collections::BTreeSet;
 
-/// A folder of the user's, such as `downloads`.
-pub fn folder_named(_words: &[&str]) -> Option<cards::Value> {
-    None
-}
+    fn write(paths: &Paths, dir: usize, id: &str, lines: &str) {
+        let file = paths.app_dirs[dir].join(id);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, format!("[Desktop Entry]\nType=Application\n{lines}\n")).unwrap();
+    }
 
-/// `makase focus-new <class> <addresses there before, with commas>`. Gives the
-/// keyboard to a window that is about to open, once the box is gone.
-pub fn focus_new(_args: &[String], _sys: &dyn System) -> Result<(), String> {
-    Err(NOT_YET.into())
-}
+    /// A desktop with these files. The ones of the user are in the first folder.
+    fn with_apps(own: &[(&str, &str)], shared: &[(&str, &str)]) -> Kit {
+        let mut kit = Kit::new();
+        kit.paths.app_dirs.push(kit.paths.home.join("shared"));
+        for (dir, files) in [own, shared].into_iter().enumerate() {
+            for (id, lines) in files {
+                write(&kit.paths, dir, id, lines);
+            }
+        }
+        kit.apps = Shelf::read(&kit.paths);
+        kit
+    }
 
-pub fn plan(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Planned, String> {
-    Err(NOT_YET.into())
-}
+    const FIREFOX: (&str, &str) = ("firefox.desktop", "Name=Firefox\nExec=/usr/lib/firefox/firefox %u\nStartupWMClass=firefox");
+    const FILES: (&str, &str) = ("org.gnome.Nautilus.desktop", "Name=Files\nExec=nautilus --new-window %U");
+    const YOUTUBE: (&str, &str) = ("YouTube.desktop", "Name=YouTube\nExec=omarchy-launch-webapp https://youtube.com/");
 
-pub fn way_back(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Back, String> {
-    Err(NOT_YET.into())
-}
+    fn ids(apps: &[&App]) -> Vec<String> {
+        apps.iter().map(|app| app.id.clone()).collect()
+    }
 
-pub fn run(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
-    Err(NOT_YET.into())
-}
+    impl Kit {
+        fn plan(&self, card: &str, with: &[&str]) -> Result<Planned, String> {
+            let with = words(with);
+            plan(&Deed::of(card, &with, None)?, &self.sys, &self.paths)
+        }
 
-pub fn back(_what: &str, _on: Option<&WindowId>, _was: &Value, _sys: &dyn System, _paths: &Paths) -> Result<(), String> {
-    Err(NOT_YET.into())
-}
+        fn run(&self, card: &str, with: &[&str]) -> Result<Done, String> {
+            let with = words(with);
+            run(&Deed::of(card, &with, None)?, &self.sys, &self.paths)
+        }
 
-pub fn tell(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
-    Err(NOT_YET.into())
+        fn way_back(&self, card: &str, with: &[&str]) -> Back {
+            let with = words(with);
+            way_back(&Deed::of(card, &with, None).unwrap(), &self.sys, &self.paths).unwrap()
+        }
+
+        /// The card and the values a request comes to.
+        fn read(&self, request: &str) -> (String, Vec<String>) {
+            match reader::read(request, &self.here()) {
+                Read::One(reading) => (reading.card.unwrap().id.into(), reading.values.into_iter().map(|value| value.id).collect()),
+                other => (format!("{other:?}"), Vec::new()),
+            }
+        }
+
+        /// What Hyprland says about its windows. The first is the active one.
+        fn windows(&self, all: &[&str]) {
+            self.sys.reply("hypr j/clients", &format!("[{}]", all.join(",")));
+            self.sys.reply("hypr j/activewindow", all.first().unwrap_or(&"{}"));
+            self.sys.reply("hypr j/activeworkspace", r#"{"id":1,"name":"1"}"#);
+        }
+    }
+
+    fn on(workspace: &str, address: &str, class: &str, title: &str) -> String {
+        let id = if workspace.starts_with("special") { "-97" } else { workspace };
+        format!(r#"{{"address":"{address}","pid":7,"class":"{class}","title":"{title}","workspace":{{"id":{id},"name":"{workspace}"}},"tags":["{CAME_FROM}2*"]}}"#)
+    }
+
+    fn a_window(address: &str, class: &str, title: &str) -> String {
+        on("1", address, class, title)
+    }
+
+    #[test]
+    fn a_desktop_file_is_read() {
+        let text = "# a note\n[Desktop Entry]\nName=My \\sApp\nName[de]=Meine\nExec=\"/opt/my app/run\" --x \"a \\\\\"b\" 100%% %U\nType=Application\nTerminal=true\n\
+            [Desktop Action new]\nName=Other\nExec=other\n";
+        let entry = entry("my.desktop", text, true).unwrap();
+        assert_eq!((entry.app.name.as_str(), entry.terminal, entry.hidden, entry.app.own), ("My  App", true, false, true));
+        assert_eq!(entry.words, ["/opt/my app/run", "--x", "a \"b", "100%"]);
+        for bad in [
+            "Name=A\nExec=a\n",
+            "[Desktop Entry]\nName=A\n",
+            "[Desktop Entry]\nExec=a\n",
+            "[Desktop Entry]\nName=A\nExec=a\nType=Link\n",
+        ] {
+            assert_eq!(super::entry("a.desktop", bad, false), None, "{bad}");
+        }
+        // What a file says about itself may be anything.
+        let odd = super::entry("a.desktop", &format!("[Desktop Entry]\nName=A\u{202e}{}\nExec=a\n", "b".repeat(200)), false).unwrap();
+        assert_eq!(odd.app.name.chars().count(), 80);
+        assert!(!odd.app.name.contains('\u{202e}'));
+    }
+
+    #[test]
+    fn a_web_app_is_known_by_its_address() {
+        for (exec, link) in [
+            ("omarchy-launch-webapp https://youtube.com/", Some("https://youtube.com/")),
+            ("omarchy-launch-or-focus-webapp HEY https://app.hey.com", Some("https://app.hey.com")),
+            ("chromium --app=https://x.com/ --class=x", Some("https://x.com/")),
+            ("firefox https://example.com", None),
+            ("omarchy-launch-webapp", None),
+        ] {
+            assert_eq!(web(&command(exec)).as_deref(), link, "{exec}");
+        }
+    }
+
+    #[test]
+    fn a_hidden_app_is_not_there() {
+        let plain = "Name=Plain\nExec=plain";
+        let kit = with_apps(
+            &[("gone.desktop", "Name=Gone\nExec=gone\nHidden=true"), FIREFOX],
+            &[
+                ("gone.desktop", "Name=Gone\nExec=gone"),
+                ("quiet.desktop", "Name=Quiet\nExec=quiet\nNoDisplay=true"),
+                ("other.desktop", "Name=Other\nExec=other\nOnlyShowIn=KDE;"),
+                ("listed.desktop", "Name=Listed\nExec=listed"),
+                ("bare.desktop", "Name=Bare\nExec=bare"),
+                ("plain.desktop", plain),
+            ],
+        );
+        assert!(!kit.apps.named(&["listed"]).is_empty());
+        std::fs::write(hides_file(&kit.paths), "listed.desktop\nbare\n").unwrap();
+        let shelf = Shelf::read(&kit.paths);
+        assert_eq!(
+            shelf.all().iter().map(|app| app.name.as_str()).collect::<BTreeSet<_>>(),
+            BTreeSet::from(["Firefox", "Plain"])
+        );
+        for name in ["gone", "quiet", "other", "listed", "bare"] {
+            assert!(shelf.named(&[name]).is_empty(), "{name}");
+        }
+        // A saved plan does not get round it either.
+        let planned = kit.plan("open.app", &["gone.desktop"]).unwrap();
+        assert_eq!(planned.already.as_deref(), Some("gone is not installed."));
+    }
+
+    #[test]
+    fn the_file_of_the_user_counts_first() {
+        let kit = with_apps(
+            &[("firefox.desktop", "Name=My Fox\nExec=firefox")],
+            &[FIREFOX, ("wine/Programs/Note Pad.desktop", "Name=Note Pad\nExec=wine x")],
+        );
+        let all: Vec<(&str, &str, bool)> = kit.apps.all().iter().map(|app| (app.id.as_str(), app.name.as_str(), app.own)).collect();
+        assert_eq!(all, [("firefox.desktop", "My Fox", true), ("wine-Programs-Note Pad.desktop", "Note Pad", false)]);
+        // `uwsm-app` takes no name with a space.
+        let planned = kit.plan("open.app", &["wine-Programs-Note Pad.desktop"]).unwrap();
+        assert_eq!(planned.detail, "uwsm-app -- gtk-launch -- wine-Programs-Note Pad.desktop");
+    }
+
+    #[test]
+    fn a_change_to_the_files_is_seen() {
+        let kit = with_apps(&[FIREFOX], &[("deep/one.desktop", "Name=One\nExec=one")]);
+        assert!(!kit.apps.is_old(&kit.paths));
+        // The time of a folder can be too coarse to see a quick change.
+        std::thread::sleep(Duration::from_millis(20));
+        write(&kit.paths, 1, "deep/two.desktop", "Name=Two\nExec=two");
+        assert!(kit.apps.is_old(&kit.paths));
+        let again = Shelf::read(&kit.paths);
+        assert!(!again.is_old(&kit.paths));
+        assert_eq!(again.all().len(), 3);
+        std::fs::write(hides_file(&kit.paths), "firefox\n").unwrap();
+        assert!(again.is_old(&kit.paths));
+        assert!(!Shelf::empty().is_old(&kit.paths));
+    }
+
+    #[test]
+    fn an_app_goes_by_several_names() {
+        let kit = with_apps(
+            &[],
+            &[
+                FIREFOX,
+                FILES,
+                ("code.desktop", "Name=Visual Studio Code\nExec=code"),
+                ("zen.desktop", "Name=Zen Browser\nExec=zen-browser"),
+                ("google-chrome.desktop", "Name=Google Chrome\nExec=google-chrome-stable"),
+            ],
+        );
+        for (name, id) in [
+            ("Firefox", "firefox.desktop"),
+            ("the firefox app", "firefox.desktop"),
+            ("nautilus", "org.gnome.Nautilus.desktop"),
+            ("vs code", "code.desktop"),
+            ("vscode", "code.desktop"),
+            ("zen", "zen.desktop"),
+            ("chrome", "google-chrome.desktop"),
+        ] {
+            let words: Vec<&str> = name.split(' ').collect();
+            assert_eq!(ids(&kit.apps.named(&words)), [id], "{name}");
+        }
+        for name in ["fire", "browser", "google", "the app", "app", ""] {
+            assert!(kit.apps.named(&[name]).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn two_apps_with_one_name_are_asked_about() {
+        let kit = with_apps(&[], &[("a.desktop", "Name=Notes\nExec=a"), ("b.desktop", "Name=Notes\nExec=b"), FIREFOX]);
+        assert_eq!(ids(&kit.apps.named(&["notes"])), ["a.desktop", "b.desktop"]);
+        // One of them is never taken by itself. Whoever reads the request shows both.
+        let read = reader::read("open notes", &kit.here());
+        assert!(!matches!(read, Read::One(_)), "{read:?}");
+    }
+
+    #[test]
+    fn a_plain_word_needs_a_verb() {
+        let kit = with_apps(&[], &[FIREFOX, FILES]);
+        assert!(kit.apps.needs_a_verb("org.gnome.Nautilus.desktop"));
+        assert!(!kit.apps.needs_a_verb("firefox.desktop"));
+        assert_eq!(kit.read("firefox"), ("open.app".into(), words(&["firefox.desktop"])));
+        assert_eq!(kit.read("open files"), ("open.files".into(), vec![]));
+        assert_eq!(kit.read("start the files app").0, "open.files");
+        assert_eq!(reader::read("files", &kit.here()), Read::No);
+        // So does one that is not installed.
+        assert!(Shelf::empty().needs_a_verb("signal-desktop.desktop"));
+        assert!(!Shelf::empty().needs_a_verb("spotify.desktop"));
+    }
+
+    #[test]
+    fn the_table_of_nicknames_holds_together() {
+        let mut seen = HashSet::new();
+        for line in include_str!("data/nicknames.tsv").lines().filter(|line| !line.starts_with('#')) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [name, id, says] = fields[..] else { panic!("{line}") };
+            assert!(is_id(id) && !says.is_empty() && name == name.to_lowercase() && !squash(name).is_empty(), "{line}");
+            assert!(seen.insert((name, id)), "twice: {line}");
+        }
+        for (name, slug) in SITES {
+            assert!(bind::webapp(slug).is_some() && *name == squash(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_app_that_is_not_installed_is_known_by_name() {
+        let kit = Kit::new();
+        assert_eq!(kit.apps.missing(&["spotify"]).unwrap().says, "Spotify");
+        assert_eq!(kit.apps.missing(&["the", "firefox", "app"]).unwrap().says, "Firefox");
+        assert_eq!(kit.apps.missing(&["bananas"]), None);
+        // That is a site, which needs no app.
+        assert_eq!(kit.apps.missing(&["youtube"]), None);
+        let planned = kit.plan("open.app", &["spotify.desktop"]).unwrap();
+        assert_eq!((planned.already.as_deref(), planned.says), (Some("Spotify is not installed."), words(&["Spotify"])));
+        assert_eq!(kit.run("open.app", &["spotify.desktop"]), Err("Spotify is not installed.".into()));
+        assert_eq!(kit.way_back("open.app", &["spotify.desktop"]), Back::None);
+        assert!(kit.sys.calls.borrow().is_empty());
+        let there = with_apps(&[], &[("spotify.desktop", "Name=Spotify\nExec=spotify")]);
+        assert_eq!(there.apps.missing(&["spotify"]), None);
+    }
+
+    /// The reading of a card about an app, as it comes to an answer.
+    fn about(card: &str, id: &str, says: &str, kit: &Kit) -> Reading {
+        cards::act(cards::find(card).unwrap(), vec![value(id, says)], Evidence::Whole, &kit.here()).unwrap()
+    }
+
+    #[test]
+    fn the_menu_that_installs_an_app_is_a_row() {
+        let mut kit = with_apps(&[], &[]);
+        let spotify = about("open.app", "spotify.desktop", "Spotify", &kit);
+        assert_eq!(instead(&spotify, &kit.here()), []);
+        std::fs::write(&kit.paths.menus[0], MENU_4_5).unwrap();
+        let rows = instead(&spotify, &kit.here());
+        let [row] = rows.as_slice() else { panic!("{rows:?}") };
+        assert_eq!((row.title.as_str(), row.open.as_deref()), ("Install > Service > Spotify", Some("menu:install.service")));
+        assert!(row.actions.is_empty());
+        // 4.6 has no such entry, as the app is a web app there.
+        std::fs::write(&kit.paths.menus[0], MENU_4_6).unwrap();
+        assert_eq!(instead(&spotify, &kit.here()), []);
+        let firefox = about("focus.app", "firefox.desktop", "Firefox", &kit);
+        assert_eq!(instead(&firefox, &kit.here())[0].open.as_deref(), Some("menu:install.browser"));
+        // It is there and not open, so the row opens it.
+        write(&kit.paths, 1, FIREFOX.0, FIREFOX.1);
+        kit.apps = Shelf::read(&kit.paths);
+        let rows = instead(&firefox, &kit.here());
+        assert_eq!((rows[0].title.as_str(), rows[0].card.as_deref(), rows.len()), ("Open Firefox", Some("open.app"), 1));
+        assert_eq!(instead(&about("close.app", "firefox.desktop", "Firefox", &kit), &kit.here()), []);
+    }
+
+    #[test]
+    fn an_app_opens_and_gets_the_keyboard() {
+        let kit = with_apps(&[], &[FIREFOX]);
+        kit.windows(&[&a_window("0xa", "foot", "~"), &a_window("0xb", "firefox", "Inbox")]);
+        let planned = kit.plan("open.app", &["firefox.desktop"]).unwrap();
+        assert_eq!(
+            (planned.says, planned.detail.as_str(), planned.at_most),
+            (words(&["Firefox"]), "uwsm-app -- firefox.desktop", None)
+        );
+        assert!(kit.sys.calls.borrow().is_empty(), "a plan only reads");
+        let says = "Opening Firefox cannot be undone. Close it with SUPER + W.".to_string();
+        assert_eq!(kit.way_back("open.app", &["firefox.desktop"]), Back::Nothing { says });
+        let done = kit.run("open.app", &["firefox.desktop"]).unwrap();
+        assert_eq!(done, Done { opened: true, ..Done::default() });
+        assert_eq!(
+            *kit.sys.calls.borrow(),
+            ["hypr j/clients", "detached makase focus-new firefox 0xa,0xb 0xb", "uwsm-app -- firefox.desktop"]
+        );
+        assert_eq!(*kit.sys.launched.borrow(), ["uwsm-app -- firefox.desktop"]);
+    }
+
+    #[test]
+    fn an_app_that_does_not_start_is_told() {
+        let kit = with_apps(&[], &[FIREFOX]);
+        kit.sys.fail("uwsm-app -- firefox.desktop", "no such unit\nmore");
+        assert_eq!(kit.run("open.app", &["firefox.desktop"]), Err("`uwsm-app` did not start: no such unit".into()));
+        kit.sys.missing("uwsm-app");
+        assert_eq!(kit.run("open.app", &["firefox.desktop"]), Err("`uwsm-app` is not on this computer".into()));
+        // It opens without Hyprland's list of windows, and nobody waits for it.
+        let kit = with_apps(&[], &[FIREFOX]);
+        kit.sys.fail("hypr j/clients", "");
+        assert!(kit.run("open.app", &["firefox.desktop"]).unwrap().opened);
+        assert_eq!(*kit.sys.calls.borrow(), ["hypr j/clients", "uwsm-app -- firefox.desktop"]);
+    }
+
+    #[test]
+    fn a_file_of_the_user_that_runs_a_shell_is_read_first() {
+        let shell = "Name=Backup\nExec=bash -c \"rm -rf ~/old; echo done\"";
+        let kit = with_apps(
+            &[("backup.desktop", shell), ("btop.desktop", "Name=Btop\nExec=btop\nTerminal=true")],
+            &[("theirs.desktop", shell)],
+        );
+        let planned = kit.plan("open.app", &["backup.desktop"]).unwrap();
+        assert_eq!((planned.at_most, planned.detail.as_str()), (Some(Enter::Read), "bash -c \"rm -rf ~/old; echo done\""));
+        assert_eq!(kit.plan("open.app", &["theirs.desktop"]).unwrap().at_most, None);
+        let btop = kit.plan("open.app", &["btop.desktop"]).unwrap();
+        assert_eq!((btop.at_most, btop.detail.as_str()), (None, "omarchy-launch-tui btop"));
+    }
+
+    #[test]
+    fn a_saved_plan_cannot_name_anything_else() {
+        let kit = with_apps(&[], &[FIREFOX]);
+        for (card, with) in [
+            ("open.app", "../../etc/passwd.desktop"),
+            ("open.app", "--help.desktop"),
+            ("open.site", "https://evil.example"),
+            ("open.address", "file:///etc/passwd"),
+            ("open.address", "https://user@example.com"),
+            ("open.address", "example.com"),
+            ("open.folder", "/etc"),
+            ("open.folder", ".."),
+        ] {
+            let planned = kit.plan(card, &[with]);
+            assert!(planned.as_ref().map_or(true, |planned| planned.already.is_some()), "{card} {with}: {planned:?}");
+            assert!(kit.run(card, &[with]).is_err(), "{card} {with}");
+        }
+        assert!(kit.sys.launched.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_site_is_the_web_app_when_there_is_one() {
+        let kit = Kit::new();
+        assert_eq!(site_named(&["youtube"], &kit.apps), Some(value("https://youtube.com", "YouTube")));
+        assert_eq!(site_named(&["yt"], &kit.apps), site_named(&["youtube"], &kit.apps));
+        assert_eq!(
+            site_named(&["hacker", "news"], &kit.apps).map(|site| site.says),
+            site_named(&["hn"], &kit.apps).map(|site| site.says)
+        );
+        assert_eq!(site_named(&["nowhere"], &kit.apps), None);
+        let planned = kit.plan("open.site", &["https://youtube.com"]).unwrap();
+        assert_eq!((planned.says, planned.detail.as_str()), (words(&["YouTube"]), "omarchy-launch-browser https://youtube.com"));
+
+        let kit = with_apps(&[YOUTUBE], &[]);
+        assert_eq!(site_named(&["youtube"], &kit.apps), Some(value("YouTube.desktop", "YouTube")));
+        assert_eq!(kit.plan("open.site", &["YouTube.desktop"]).unwrap().detail, "uwsm-app -- YouTube.desktop");
+        kit.windows(&[]);
+        kit.run("open.site", &["YouTube.desktop"]).unwrap();
+        assert!(kit.sys.ran("detached makase focus-new chrome-youtube.com__-Default "));
+    }
+
+    #[test]
+    fn an_address_is_https_unless_it_says_otherwise() {
+        for (typed, link) in [
+            ("example.com", "https://example.com"),
+            ("(Example.COM).", "https://example.com"),
+            ("https://example.com/a?b=c#d", "https://example.com/a?b=c#d"),
+            ("http://example.com", "http://example.com"),
+            ("HTTP://localhost:3000", "http://localhost:3000"),
+            ("example.com:8080/x", "https://example.com:8080/x"),
+            ("example.com/käse", "https://example.com/k%C3%A4se"),
+            ("example.com/notes.md", "https://example.com/notes.md"),
+        ] {
+            let value = address(typed).unwrap_or_else(|| panic!("{typed}"));
+            assert_eq!(value.id, link, "{typed}");
+            // A saved one is checked by making it again.
+            assert_eq!(super::link(link).as_deref(), Some(link));
+        }
+        for bad in [
+            "notes.txt",
+            "localhost",
+            "3.14",
+            "v1.2",
+            "e.g",
+            "a..com",
+            "-a.com",
+            "ftp://example.com",
+            "file:///etc/passwd",
+            "javascript://example.com",
+            "user@example.com",
+            "https://google.com@evil.com",
+            "example.com:0",
+            "example.com:99999",
+            "example.com:x",
+            "example.com/'a",
+            "example.com/`a`",
+            "",
+        ] {
+            assert_eq!(address(bad), None, "{bad}");
+        }
+        assert_eq!(address(&format!("example.com/{}", "a".repeat(200))), None);
+    }
+
+    #[test]
+    fn a_lookalike_address_shows_its_real_name() {
+        // The first letter is a Cyrillic one.
+        let odd = address("аpple.com").unwrap();
+        assert_eq!((odd.id.as_str(), odd.says.as_str()), ("https://xn--pple-43d.com", "xn--pple-43d.com"));
+        let kit = Kit::new();
+        let planned = kit.plan("open.address", &[&odd.id]).unwrap();
+        assert_eq!((planned.at_most, planned.says), (Some(Enter::Twice), words(&["xn--pple-43d.com"])));
+        assert_eq!(kit.plan("open.address", &["https://apple.com"]).unwrap().at_most, None);
+        assert_eq!(address("bücher.de").unwrap().id, "https://xn--bcher-kva.de");
+        assert_eq!(address("例え.テスト").unwrap().id, "https://xn--r8jz45g.xn--zckzah");
+        // An accent on its own, a letter nobody sees, and a dot that is none.
+        for bad in ["cafe\u{301}.com", "app\u{200b}le.com", "apple。com", "ａpple.com", "apple.com\u{2215}x.evil.com"] {
+            assert_eq!(address(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_search_is_encoded() {
+        let kit = Kit::new();
+        let planned = kit.plan("open.search", &["c++ & rust? ä \"x\" #1 $(id)"]).unwrap();
+        assert_eq!(
+            planned.detail,
+            "omarchy-launch-browser https://www.google.com/search?q=c%2B%2B%20%26%20rust%3F%20%C3%A4%20%22x%22%20%231%20%24%28id%29"
+        );
+        assert_eq!(planned.says, ["c++ & rust? ä \"x\" #1 $(id)"]);
+        assert_eq!(
+            kit.plan("open.videos", &["a&b"]).unwrap().detail,
+            "omarchy-launch-browser https://www.youtube.com/results?search_query=a%26b"
+        );
+        assert_eq!(kit.plan("open.search", &[&"ä".repeat(300)]).unwrap().already, None);
+        let long = "ä".repeat(301);
+        assert_eq!(kit.plan("open.search", &[&long]).unwrap().already.as_deref(), Some("A search can have up to 300 letters."));
+        assert!(kit.run("open.search", &[&long]).is_err());
+        // The journal gets no word of it from here.
+        let Back::Nothing { says } = kit.way_back("open.search", &["secret plan"]) else {
+            panic!()
+        };
+        assert_eq!(says, "Opening a search cannot be undone. Close it with SUPER + W.");
+        let Back::Nothing { says } = kit.way_back("open.address", &["https://example.com"]) else {
+            panic!()
+        };
+        assert!(says.starts_with("Opening an address cannot"), "{says}");
+    }
+
+    #[test]
+    fn a_folder_opens_where_it_is() {
+        let kit = Kit::new();
+        assert_eq!(folder_named(&["Downloads"]), Some(value("downloads", "Downloads")));
+        assert_eq!(folder_named(&["download"]), folder_named(&["downloads"]));
+        assert_eq!(folder_named(&["etc"]), None);
+        assert_eq!(folder_named(&["my", "downloads"]), None);
+        let planned = |id| kit.plan("open.folder", &[id]).unwrap();
+        assert_eq!(planned("downloads").already.as_deref(), Some("There is no Downloads folder here."));
+        assert!(kit.run("open.folder", &["downloads"]).is_err());
+        // `xdg-user-dir` gives the home folder for one that is not set.
+        let home = kit.paths.home.display().to_string();
+        kit.sys.reply("xdg-user-dir DOWNLOAD", &format!("{home}\n"));
+        std::fs::create_dir_all(kit.paths.home.join("Downloads")).unwrap();
+        assert_eq!(
+            (planned("downloads").detail.as_str(), planned("downloads").says),
+            ("xdg-open ~/Downloads", words(&["Downloads"]))
+        );
+        std::fs::create_dir_all(kit.paths.home.join("Mein Zeug")).unwrap();
+        kit.sys.reply("xdg-user-dir DOWNLOAD", &format!("{home}/Mein Zeug\n"));
+        kit.windows(&[]);
+        assert!(kit.run("open.folder", &["downloads"]).unwrap().opened);
+        assert_eq!(*kit.sys.launched.borrow(), [format!("uwsm-app -- xdg-open {home}/Mein Zeug")]);
+        assert!(kit.sys.ran("detached makase focus-new  "));
+        assert_eq!(planned("home").detail, "xdg-open ~");
+    }
+
+    #[test]
+    fn screenshots_are_where_omarchy_puts_them() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let set = |names: &'static [&str]| move |name: &str| names.contains(&name).then(|| OsString::from(format!("/{name}")));
+        let both = screenshots(&set(&["OMASNAP_SCREENSHOT_DIR", "OMARCHY_SCREENSHOT_DIR"]), &sys, &paths);
+        assert_eq!(both, Path::new("/OMASNAP_SCREENSHOT_DIR"));
+        assert_eq!(screenshots(&set(&["OMARCHY_SCREENSHOT_DIR"]), &sys, &paths), Path::new("/OMARCHY_SCREENSHOT_DIR"));
+        assert_eq!(screenshots(&|_| None, &sys, &paths), paths.home.join("Pictures/Screenshots"));
+    }
+
+    fn made(folder: &Path, name: &str, second: u64) {
+        std::fs::create_dir_all(folder).unwrap();
+        let file = std::fs::File::create(folder.join(name)).unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000 + second)).unwrap();
+    }
+
+    #[test]
+    fn the_last_screenshot_opens() {
+        let kit = Kit::new();
+        assert_eq!(kit.plan("open.shot", &[]).unwrap().already.as_deref(), Some("There is no screenshot yet."));
+        let folder = kit.paths.home.join("Pictures/Screenshots");
+        for (name, second) in [("old.png", 1), ("new one.png", 3), ("notes.txt", 9), (".hidden.png", 9), ("mid.jpg", 2)] {
+            made(&folder, name, second);
+        }
+        assert_eq!(kit.plan("open.shot", &[]).unwrap().detail, "xdg-open ~/Pictures/Screenshots/new one.png");
+        assert!(kit.run("open.shot", &[]).unwrap().opened);
+        assert_eq!(*kit.sys.launched.borrow(), [format!("uwsm-app -- xdg-open {}", folder.join("new one.png").display())]);
+    }
+
+    #[test]
+    fn the_last_download_is_not_opened() {
+        let kit = Kit::new();
+        assert_eq!(kit.plan("open.download", &[]).unwrap().already.as_deref(), Some("There is no download yet."));
+        let folder = kit.paths.home.join("Downloads");
+        for (name, second) in [("setup.sh", 5), ("old.pdf", 1), ("big.iso.part", 9), ("x.crdownload", 9), (".hidden", 9)] {
+            made(&folder, name, second);
+        }
+        let planned = kit.plan("open.download", &[]).unwrap();
+        assert_eq!((planned.about.as_deref(), planned.detail.as_str()), (Some("setup.sh"), "xdg-open ~/Downloads"));
+        kit.run("open.download", &[]).unwrap();
+        // The folder opens, and the file is not even named to a program.
+        assert_eq!(*kit.sys.launched.borrow(), [format!("uwsm-app -- xdg-open {}", folder.display())]);
+        assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("setup.sh")));
+    }
+
+    #[test]
+    fn the_programs_of_omarchy_open() {
+        let kit = Kit::new();
+        kit.windows(&[&a_window("0xa", "foot", "~"), &a_window("0xb", "spotify", "Song"), &a_window("0xc", "firefox", "Inbox")]);
+        for (card, line, waits) in [
+            ("open.terminal", "omarchy-launch-terminal", " 0xa,0xb,0xc"),
+            ("open.editor", "omarchy-launch-editor", " 0xa,0xb,0xc"),
+            ("open.files", "omarchy-launch-files", " 0xa,0xb,0xc"),
+            ("open.activity", "omarchy-launch-tui btop", " 0xa,0xb,0xc"),
+            // It goes to the window that is there.
+            ("open.music", "omarchy-launch-spotify", "spotify 0xa,0xc"),
+        ] {
+            assert_eq!(kit.plan(card, &[]).unwrap().detail, line, "{card}");
+            kit.sys.calls.borrow_mut().clear();
+            assert!(kit.run(card, &[]).unwrap().opened);
+            assert_eq!(
+                *kit.sys.calls.borrow(),
+                ["hypr j/clients".to_string(), format!("detached makase focus-new {waits}"), line.into()],
+                "{card}"
+            );
+        }
+        // A new window of the browser, and never one that is there.
+        kit.run("open.private", &[]).unwrap();
+        assert!(kit.sys.ran("omarchy-launch-browser --private"));
+        assert!(kit.sys.ran(&format!("detached makase focus-new {} 0xa,0xb,0xc", BROWSERS.join(","))));
+        // An address may open in the one that is there.
+        kit.run("open.address", &["https://example.com"]).unwrap();
+        assert!(kit.sys.ran("detached makase focus-new firefox 0xa,0xb"));
+    }
+
+    #[test]
+    fn omarchy_4_5_has_another_name_for_its_files() {
+        let mut kit = Kit::new();
+        let share = kit.paths.home.join("share/omarchy");
+        kit.paths.menus = vec![share.join("default/omarchy/omarchy-menu.jsonc")];
+        std::fs::create_dir_all(share.join("bin")).unwrap();
+        assert_eq!(kit.plan("open.files", &[]).unwrap().detail, "omarchy-launch-nautilus");
+        std::fs::write(share.join("bin/omarchy-launch-files"), "").unwrap();
+        assert_eq!(kit.plan("open.files", &[]).unwrap().detail, "omarchy-launch-files");
+    }
+
+    #[test]
+    fn a_window_belongs_to_its_app() {
+        for (wanted, class, same) in [
+            ("firefox", "Firefox", true),
+            ("firefox", "firefox-esr", false),
+            ("chrome-youtube.com__-Default", "brave-youtube.com__-Profile 1", true),
+            ("chrome-youtube.com__-Default", "chrome-music.youtube.com__-Default", false),
+            ("chrome-youtube.com__-Default", "google-chrome", false),
+            ("chromium", "chrome-youtube.com__-Default", false),
+        ] {
+            assert_eq!(same_class(wanted, class), same, "{wanted} {class}");
+        }
+        let kit = with_apps(
+            &[],
+            &[
+                FIREFOX,
+                ("browser.desktop", "Name=Browser\nExec=omarchy-launch-browser"),
+                ("term.desktop", "Name=Terminal\nExec=omarchy-launch-terminal"),
+                ("btop.desktop", "Name=Btop\nExec=btop\nTerminal=true"),
+                ("chat.desktop", "Name=Chat\nExec=chromium --app=https://chat.example.com/a/b"),
+                ("org.x.Viewer.desktop", "Name=Viewer\nExec=env A=1 viewer"),
+            ],
+        );
+        let classes = |id: &str| find(id, &kit.paths).unwrap().classes(&kit.sys, &kit.paths);
+        assert_eq!(classes("browser.desktop"), BROWSERS);
+        kit.sys.reply("omarchy-cmd-default-browser", "firefox.desktop\n");
+        assert_eq!(classes("browser.desktop"), ["firefox"]);
+        assert_eq!(classes("term.desktop"), TERMINALS);
+        assert_eq!(classes("btop.desktop"), ["org.omarchy.btop"]);
+        assert_eq!(classes("chat.desktop"), ["chrome-chat.example.com__a_b-Default"]);
+        assert_eq!(classes("org.x.Viewer.desktop"), ["org.x.Viewer", "Viewer"]);
+    }
+
+    #[test]
+    fn going_to_an_app_shows_its_window() {
+        let kit = with_apps(&[], &[FIREFOX]);
+        let (foot, fox, old) = (a_window("0xa", "foot", "~"), on("3", "0xb", "firefox", "Inbox"), a_window("0xc", "firefox", "News"));
+        kit.windows(&[&foot, &fox, &old]);
+        let planned = kit.plan("focus.app", &["firefox.desktop"]).unwrap();
+        assert_eq!(
+            (planned.about.as_deref(), planned.detail.as_str()),
+            (Some("firefox: Inbox"), "hl.dsp.focus({window=\"address:0xb\"})")
+        );
+        let fox_id = planned.on.unwrap();
+        let Back::Deed {
+            owner,
+            what,
+            on: Some(before),
+            was,
+        } = kit.way_back("focus.app", &["firefox.desktop"])
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (owner.as_str(), what.as_str(), before.address.as_str(), &was),
+            ("apps", "focus", "0xa", &json!({"workspace":1,"minimized":null}))
+        );
+        assert!(kit.run("focus.app", &["firefox.desktop"]).unwrap().opened);
+        assert!(kit.sys.ran("detached makase focus-new firefox 0xa,0xc"));
+
+        // The plan is about one window, and never turns into one about another.
+        let with = words(&["firefox.desktop"]);
+        let deed = Deed {
+            on: Some(&fox_id),
+            ..Deed::of("focus.app", &with, None).unwrap()
+        };
+        assert_eq!(plan(&deed, &kit.sys, &kit.paths).unwrap().about.as_deref(), Some("firefox: Inbox"));
+        for left in [vec![foot.as_str(), &old], vec![&foot, &fox.replace("\"pid\":7", "\"pid\":8")]] {
+            kit.windows(&left);
+            assert_eq!(run(&deed, &kit.sys, &kit.paths), Err(GONE.into()));
+        }
+
+        // And back again.
+        kit.windows(&[&fox, &foot, &old]);
+        assert_eq!(
+            kit.plan("focus.app", &["firefox.desktop"]).unwrap().already.as_deref(),
+            Some("Firefox is the app you are in.")
+        );
+        back(&what, Some(&before), &was, &kit.sys, &kit.paths).unwrap();
+        assert!(kit.sys.ran("detached makase focus-new foot 0xb,0xc"));
+        kit.windows(&[&fox]);
+        assert_eq!(back(&what, Some(&before), &was, &kit.sys, &kit.paths), Err(GONE.into()));
+        assert!(back("other", None, &was, &kit.sys, &kit.paths).is_err());
+        assert!(back(&what, None, &json!({}), &kit.sys, &kit.paths).is_err());
+    }
+
+    #[test]
+    fn going_back_returns_to_the_workspace() {
+        let kit = Kit::new();
+        kit.windows(&[]);
+        kit.sys.reply("hypr j/activeworkspace", r#"{"id":1}"#).once("hypr j/activeworkspace", r#"{"id":4}"#);
+        back(FOCUS, None, &json!({"workspace":1,"minimized":null}), &kit.sys, &kit.paths).unwrap();
+        assert!(kit.sys.ran("hypr dispatch hl.dsp.focus({workspace=\"1\"})"));
+        // `ok`, and nothing happened.
+        kit.sys.reply("hypr j/activeworkspace", r#"{"id":4}"#);
+        let said = back(FOCUS, None, &json!({"workspace":1,"minimized":null}), &kit.sys, &kit.paths);
+        assert_eq!(said, Err("The workspace did not change.".into()));
+    }
+
+    #[test]
+    fn a_minimized_window_comes_back_and_goes_again() {
+        let kit = with_apps(&[], &[FIREFOX]);
+        let (foot, away, there) = (a_window("0xa", "foot", "~"), on(MINIMIZED, "0xb", "firefox", "Inbox"), on("2", "0xb", "firefox", "Inbox"));
+        kit.windows(&[&foot, &away]);
+        let Back::Deed { was, .. } = kit.way_back("focus.app", &["firefox.desktop"]) else {
+            panic!()
+        };
+        assert_eq!(was["minimized"]["address"], "0xb");
+        // It says `ok` and stays where it is.
+        assert_eq!(kit.run("focus.app", &["firefox.desktop"]), Err("The window did not move.".into()));
+        kit.sys
+            .once("hypr j/clients", &format!("[{foot},{away}]"))
+            .reply("hypr j/clients", &format!("[{foot},{there}]"));
+        kit.run("focus.app", &["firefox.desktop"]).unwrap();
+        assert!(kit.sys.ran("hypr dispatch hl.dsp.window.move({workspace=\"2\",follow=true,window=\"address:0xb\"})"));
+        assert!(kit.sys.ran("detached makase focus-new firefox 0xa"));
+
+        kit.sys
+            .once("hypr j/clients", &format!("[{foot},{there}]"))
+            .reply("hypr j/clients", &format!("[{foot},{away}]"));
+        back(FOCUS, None, &was, &kit.sys, &kit.paths).unwrap();
+        assert!(kit
+            .sys
+            .ran("hypr dispatch hl.dsp.window.move({workspace=\"special:minimized\",follow=false,window=\"address:0xb\"})"));
+    }
+
+    #[test]
+    fn an_app_closes_with_all_its_windows() {
+        let kit = with_apps(&[], &[FIREFOX]);
+        let (foot, one, two) = (a_window("0xa", "foot", "~"), a_window("0xb", "firefox", "Inbox"), a_window("0xc", "firefox", "News"));
+        kit.windows(&[&foot]);
+        assert_eq!(kit.plan("close.app", &["firefox.desktop"]).unwrap().already.as_deref(), Some("Firefox is not open."));
+        assert_eq!(kit.run("close.app", &["firefox.desktop"]), Err("Firefox is not open.".into()));
+        kit.windows(&[&foot, &one]);
+        assert_eq!(kit.plan("close.app", &["firefox.desktop"]).unwrap().about.as_deref(), Some("firefox: Inbox"));
+        kit.windows(&[&foot, &one, &two]);
+        let planned = kit.plan("close.app", &["firefox.desktop"]).unwrap();
+        assert_eq!(planned.about.as_deref(), Some("2 windows"));
+        assert_eq!(planned.detail.lines().count(), 2);
+        assert_eq!(kit.way_back("close.app", &["firefox.desktop"]), Back::None);
+        // `ok`, and one of them asks whether to save.
+        kit.sys
+            .once("hypr j/clients", &format!("[{foot},{one},{two}]"))
+            .reply("hypr j/clients", &format!("[{foot},{two}]"));
+        let said = kit.run("close.app", &["firefox.desktop"]);
+        assert_eq!(said, Err("Firefox is still open. It may be asking you something.".into()));
+        kit.sys
+            .once("hypr j/clients", &format!("[{foot},{one},{two}]"))
+            .reply("hypr j/clients", &format!("[{foot}]"));
+        assert_eq!(kit.run("close.app", &["firefox.desktop"]), Ok(Done::default()));
+        for address in ["0xb", "0xc"] {
+            assert!(kit.sys.ran(&format!("hypr dispatch hl.dsp.window.close({{window=\"address:{address}\"}})")));
+        }
+        assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("close") && call.contains("0xa")));
+    }
+
+    #[test]
+    fn requests_come_to_the_right_card() {
+        let kit = with_apps(&[], &[FIREFOX, FILES, YOUTUBE]);
+        for (request, card, with) in [
+            ("open firefox", "open.app", "firefox.desktop"),
+            ("open the terminal", "open.terminal", ""),
+            ("open a private window", "open.private", ""),
+            ("go to firefox", "focus.app", "firefox.desktop"),
+            ("close firefox", "close.app", "firefox.desktop"),
+            ("open youtube", "open.app", "YouTube.desktop"),
+            ("go to github", "open.site", "https://github.com"),
+            ("open my downloads folder", "open.folder", "downloads"),
+            ("open the last screenshot", "open.shot", ""),
+            ("open the last download", "open.download", ""),
+            ("open example.com", "open.address", "https://example.com"),
+            ("search the web for cheap flights", "open.search", "cheap flights"),
+            ("google cheap flights", "open.search", "cheap flights"),
+            ("search youtube for lofi beats", "open.videos", "lofi beats"),
+            ("open spotify", "open.app", "spotify.desktop"),
+        ] {
+            let with: Vec<String> = [with].into_iter().filter(|with| !with.is_empty()).map(String::from).collect();
+            assert_eq!(kit.read(request), (card.to_string(), with), "{request}");
+        }
+        assert!(phrase::all().iter().any(|phrase| phrase.card.id == "close.app"));
+    }
+
+    /// A window as its address, class and title.
+    type Shown = (&'static str, &'static str, &'static str);
+
+    /// A desktop that changes each time the window in use is read.
+    struct Stage {
+        rounds: Cell<u32>,
+        /// The windows in a round.
+        show: Box<dyn Fn(u32) -> Vec<Shown>>,
+        active: RefCell<String>,
+        /// What the user goes to in a round. Empty for an empty workspace.
+        goes: Option<(u32, &'static str)>,
+        /// Until this round the box has the keyboard, and going to a window is
+        /// `ok` and does nothing.
+        boxed: u32,
+        told: RefCell<Vec<(u32, String)>>,
+    }
+
+    impl Stage {
+        fn new(boxed: u32, show: impl Fn(u32) -> Vec<Shown> + 'static) -> Stage {
+            Stage {
+                rounds: Cell::new(0),
+                show: Box::new(show),
+                active: RefCell::new("0xa".into()),
+                goes: None,
+                boxed,
+                told: RefCell::default(),
+            }
+        }
+
+        fn follow(&self, classes: &[&str], instead: Option<&str>) -> Ended {
+            let awaited = Awaited {
+                classes: words(classes),
+                before: words(&["0xa", "0xb"]),
+                instead: instead.map(String::from),
+            };
+            follow(&awaited, &QUICK, self).unwrap()
+        }
+
+        fn has(&self, address: &str) -> bool {
+            *self.active.borrow() == address
+        }
+    }
+
+    impl System for Stage {
+        fn run(&self, _: &str, _: &[String]) -> io::Result<Output> {
+            unreachable!("it only talks to Hyprland")
+        }
+
+        fn hypr(&self, request: &str) -> io::Result<String> {
+            let written = |(address, class, title): &Shown| a_window(address, class, title);
+            if request == "j/activewindow" {
+                self.rounds.set(self.rounds.get() + 1);
+                if let Some((_, to)) = self.goes.filter(|(round, _)| *round == self.rounds.get()) {
+                    *self.active.borrow_mut() = to.into();
+                }
+                let all = (self.show)(self.rounds.get());
+                return Ok(all.iter().find(|(address, ..)| self.has(address)).map_or("{}".into(), written));
+            }
+            let round = self.rounds.get();
+            if request == "j/clients" {
+                return Ok(format!("[{}]", (self.show)(round).iter().map(written).collect::<Vec<_>>().join(",")));
+            }
+            let address = request
+                .strip_prefix("dispatch hl.dsp.focus({window=\"address:")
+                .and_then(|rest| rest.strip_suffix("\"})"))
+                .unwrap();
+            self.told.borrow_mut().push((round, address.into()));
+            if round >= self.boxed {
+                *self.active.borrow_mut() = address.into();
+            }
+            Ok("ok".into())
+        }
+    }
+
+    const QUICK: Pace = Pace {
+        look: Duration::from_millis(1),
+        settled: Duration::from_millis(8),
+        strange: Duration::from_millis(30),
+        instead: Duration::from_millis(60),
+        end: Duration::from_millis(1500),
+    };
+    const OLD: [Shown; 2] = [("0xa", "foot", "~"), ("0xb", "firefox", "Inbox")];
+
+    fn old_and(more: &[Shown]) -> Vec<Shown> {
+        [&OLD, more].concat()
+    }
+
+    #[test]
+    fn a_new_window_gets_the_keyboard_once_the_box_is_gone() {
+        let stage = Stage::new(12, |round| old_and(if round < 4 { &[] } else { &[("0xc", "firefox", "New Tab")] }));
+        assert_eq!(stage.follow(&["firefox"], None), Ended::There);
+        assert!(stage.has("0xc"));
+        let told = stage.told.borrow();
+        assert!(told.iter().all(|(_, address)| address == "0xc") && told.first().unwrap().0 == 4, "{told:?}");
+        // Once it has the keyboard it is left alone.
+        assert_eq!(told.last().unwrap().0, 12);
+    }
+
+    #[test]
+    fn a_splash_is_not_the_window() {
+        let stage = Stage::new(0, |round| {
+            old_and(match round {
+                0..=2 => &[],
+                3..=20 => &[("0xc", "soffice", "")],
+                21..=25 => &[],
+                _ => &[("0xd", "soffice", "Untitled 1")],
+            })
+        });
+        assert_eq!(stage.follow(&["soffice"], None), Ended::There);
+        assert!(stage.has("0xd"));
+    }
+
+    #[test]
+    fn a_window_of_another_class_is_taken_later() {
+        let stage = Stage::new(0, |round| old_and(if round < 2 { &[] } else { &[("0xc", "strange", "Hello")] }));
+        assert_eq!(stage.follow(&["app"], None), Ended::There);
+        assert!(stage.has("0xc"));
+        assert!(stage.told.borrow()[0].0 > 4);
+        // The one with the class comes first when both are there.
+        let stage = Stage::new(0, |_| old_and(&[("0xc", "strange", "Hello"), ("0xd", "app", "Real")]));
+        assert_eq!(stage.follow(&["app"], None), Ended::There);
+        assert!(stage.has("0xd"));
+    }
+
+    #[test]
+    fn the_window_there_is_taken_when_no_new_one_comes() {
+        let stage = Stage::new(0, |_| OLD.to_vec());
+        assert_eq!(stage.follow(&["firefox"], Some("0xb")), Ended::There);
+        assert!(stage.has("0xb"));
+        let stage = Stage::new(0, |_| OLD.to_vec());
+        assert_eq!(stage.follow(&["firefox"], None), Ended::Late);
+        assert!(stage.told.borrow().is_empty());
+    }
+
+    #[test]
+    fn focus_stops_when_the_user_moved() {
+        // To another window, and to an empty workspace, before the new one came.
+        for to in ["0xb", ""] {
+            let stage = Stage {
+                goes: Some((5, to)),
+                ..Stage::new(0, |round| old_and(if round < 9 { &[] } else { &[("0xc", "app", "New")] }))
+            };
+            assert_eq!(stage.follow(&["app"], None), Ended::Moved, "{to}");
+            assert!(stage.has(to) && stage.told.borrow().is_empty());
+        }
+        // Also while the box still held the keyboard.
+        let stage = Stage {
+            goes: Some((8, "0xb")),
+            ..Stage::new(99, |_| old_and(&[("0xc", "app", "New")]))
+        };
+        assert_eq!(stage.follow(&["app"], None), Ended::Moved);
+        assert!(stage.told.borrow().iter().all(|(round, _)| *round < 8));
+        // A window that closed is no such move.
+        let stage = Stage::new(0, |round| if round < 3 { OLD.to_vec() } else { vec![OLD[1], ("0xc", "app", "New")] });
+        assert_eq!(stage.follow(&["app"], None), Ended::There);
+        assert!(stage.has("0xc"));
+    }
+
+    #[test]
+    fn focus_new_reads_its_words() {
+        let kit = Kit::new();
+        assert!(focus_new(&words(&["firefox"]), &kit.sys).is_err());
+        // Hyprland is not there, so there is nothing to wait for.
+        assert!(focus_new(&words(&["firefox", ""]), &kit.sys).is_err());
+        // An address goes into a line of Lua only when it is one.
+        kit.windows(&[&a_window("0xa", "foot", "~"), &a_window("0xa'})", "firefox", "Odd")]);
+        assert!(focus_new(&words(&["firefox", "0xa"]), &kit.sys).is_err());
+        assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("dispatch")));
+    }
+
+    /// The budget is 10 ms. Only a quiet computer with Linux can tell.
+    #[test]
+    #[ignore = "measures time"]
+    fn three_hundred_files_are_read_in_time() {
+        let paths = temp_paths();
+        let filler = "GenericName=Something\nComment=Words about it\nKeywords=a;b;c;\n".repeat(20);
+        for n in 0..300 {
+            write(&paths, 0, &format!("app{n}.desktop"), &format!("Name=App {n}\nExec=app{n} %U\n{filler}"));
+        }
+        let mut times: Vec<Duration> = (0..50)
+            .map(|_| {
+                let begin = Instant::now();
+                assert_eq!(Shelf::read(&paths).all().len(), 300);
+                begin.elapsed()
+            })
+            .collect();
+        times.sort();
+        println!("300 files: middle {:?}, slowest {:?} of {}", times[25], times[49], times.len());
+        assert!(times[25] < Duration::from_millis(10));
+    }
 }
