@@ -302,7 +302,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
     match deed.card.id {
         "quiet.for" | "quiet.for_until" => {
             let (when, was) = (when(deed)?.ok_or(PASSED)?, Hush::now(sys, paths)?);
-            hush_until(when.at, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
+            hush_until(when.at, was.on, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
         }
         "power.later" | "power.later_at" => {
             let (when, was) = (when(deed)?.ok_or(PASSED)?, ends_at(SHUTDOWN, sys)?);
@@ -480,7 +480,10 @@ impl Hush {
 
     fn put_back(self, sys: &dyn System, paths: &Paths) -> Result<(), String> {
         match self.until {
-            Some(at) if self.on && at > journal::now() => return hush_until(at, sys, paths),
+            Some(at) if self.on && at > journal::now() => {
+                let is_on = Switch::DoNotDisturb.is_on(sys) == Some(true);
+                return hush_until(at, is_on, sys, paths);
+            }
             _ => stop(QUIET, sys)?,
         }
         forget(paths);
@@ -501,15 +504,27 @@ fn set_hush(on: bool, sys: &dyn System) -> Result<(), String> {
     }
 }
 
-fn hush_until(at: u64, sys: &dyn System, paths: &Paths) -> Result<(), String> {
+fn hush_until(at: u64, is_on: bool, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     // The note comes first. If this is stopped half way, `lost` still finds out.
     let note = Note { set: journal::now() };
     let file = note_file(paths);
     private_dir(&paths.state_dir)
         .and_then(|()| cache::write(&file, &json!(note).to_string()))
-        .and_then(|()| std::fs::File::options().write(true).open(&file)?.set_modified(SystemTime::now() + SETTLES))
         .map_err(|why| format!("Makase could not note that: {why}"))?;
+    let theirs = || changed(&omarchys_note(paths));
+    let before = theirs();
     set_hush(true, sys)?;
+    // Omarchy writes that down a quarter of a second later. If the computer went
+    // to sleep in between, it would look as if the user had turned it. Without
+    // that file there is nothing to wait for.
+    if !is_on && before.is_some() {
+        wait(Duration::from_secs(1), || Ok(theirs() != before))?;
+    }
+    let newer = std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .and_then(|note| note.set_modified(SystemTime::now() + SETTLES));
+    newer.map_err(|why| format!("Makase could not note that: {why}"))?;
     stop(QUIET, sys)?;
     // Without these it ends all the same, and the note stays.
     let more = match (plain_path(&file), plain_path(&omarchys_note(paths))) {
@@ -531,7 +546,8 @@ fn plain_path(path: &Path) -> Option<&str> {
     path.to_str().filter(|path| path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)))
 }
 
-/// Omarchy writes down a quarter of a second later that do not disturb is on.
+/// Omarchy may have been too busy to write in time, so the next seconds count as
+/// before.
 const SETTLES: Duration = Duration::from_secs(5);
 
 /// Where Omarchy keeps it. It writes only when it changes.
@@ -539,12 +555,15 @@ fn omarchys_note(paths: &Paths) -> PathBuf {
     paths.omarchy_state.join("notifications/quiet.json")
 }
 
+fn changed(file: &Path) -> Option<SystemTime> {
+    std::fs::metadata(file).and_then(|file| file.modified()).ok()
+}
+
 /// True if somebody turned do not disturb off or on since Makase set the timer.
 /// Whoever did that does not want it to end by itself any more, so the timer
 /// asks for the same before it does anything.
 fn was_turned(paths: &Paths) -> bool {
-    let changed = |file: PathBuf| std::fs::metadata(file).and_then(|file| file.modified()).ok();
-    changed(omarchys_note(paths)).zip(changed(note_file(paths))).is_some_and(|(theirs, ours)| theirs > ours)
+    changed(&omarchys_note(paths)).zip(changed(&note_file(paths))).is_some_and(|(theirs, ours)| theirs > ours)
 }
 
 /// That Makase turned do not disturb on for a while. It is there as long as the
@@ -852,6 +871,8 @@ mod tests {
         bluetooth: Cell<bool>,
         has_bluetooth: bool,
         trash: Cell<usize>,
+        /// Omarchy takes its time to note that do not disturb changed.
+        writes_late: bool,
         /// A command with this in it says `ok` and does nothing.
         stuck: Cell<&'static str>,
         calls: RefCell<Vec<String>>,
@@ -866,6 +887,7 @@ mod tests {
             bluetooth: Cell::new(true),
             has_bluetooth: true,
             trash: Cell::new(3),
+            writes_late: false,
             stuck: Cell::new("nothing"),
             calls: RefCell::default(),
             paths: temp_paths(),
@@ -980,6 +1002,13 @@ mod tests {
         fn omarchy_writes(&self, seconds: u64) {
             let file = omarchys_note(&self.paths);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            if self.writes_late && file.exists() {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    std::fs::write(file, "{}").unwrap();
+                });
+                return;
+            }
             std::fs::write(&file, "{}").unwrap();
             let file = std::fs::File::options().write(true).open(file).unwrap();
             file.set_modified(SystemTime::now() + Duration::from_secs(seconds)).unwrap();
@@ -1176,6 +1205,18 @@ mod tests {
         };
         desk.apply("quiet.for", &["600"]).unwrap();
         assert!(desk.set_by().ends_with("AccuracySec=1s omarchy-shell notifications setDnd off"));
+    }
+
+    /// A sleep between the two would make the late one look like a turn by hand.
+    #[test]
+    fn the_note_waits_for_what_omarchy_writes_late() {
+        let desk = Desk { writes_late: true, ..desk() };
+        desk.omarchy_writes(0);
+        let file = omarchys_note(&desk.paths);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        desk.apply("quiet.for", &["600"]).unwrap();
+        assert!(changed(&file) > Some(SystemTime::UNIX_EPOCH), "it was written before the timer was set");
+        assert!(!was_turned(&desk.paths));
     }
 
     /// Off and on again means that it is to stay on.
