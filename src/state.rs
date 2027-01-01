@@ -173,7 +173,7 @@ fn without_end(text: &str) -> &str {
 /// can't hear me". Only a part that tells something is left out, never one that
 /// could be an order.
 fn without_remark(said: &[String], starts: &[usize]) -> Option<String> {
-    const TELLS: &str = "i i'm im i've ive i'll my the it it's its this that that's they they're we he she everyone everybody nobody someone somebody people sorry just there";
+    const TELLS: &str = "no i i'm im i've ive i'll my the it it's its this that that's they they're we he she everyone everybody nobody someone somebody people sorry just there";
     const FIRM: &[&[&str]] = &[
         &["how", "do", "i"],
         &["how", "do", "you"],
@@ -937,7 +937,7 @@ const NAMED: &[(Topic, &[&str])] = &[
     (BarBackground, &["bar background", "bar transparent", "bar glassy", "bar opaque"]),
     (Background, &["wallpaper", "background", "picture desktop", "image desktop", "photo desktop"]),
     (Switched(Switch::Bar), &["bar hidden", "bar shown", "bar visible", "bar showing", "bar on", "bar off"]),
-    (BarPosition, &["bar"]),
+    (BarPosition, &["bar", "which side bar", "what side bar", "which edge bar", "where bar on"]),
     (
         DockVisibility,
         &[
@@ -994,7 +994,7 @@ const NAMED: &[(Topic, &[&str])] = &[
         ],
     ),
     (Volume, &["volume", "loud", "loud sound", "loud audio", "loud speakers"]),
-    (Switched(Switch::NightLight), &["night light", "nightlight", "blue light"]),
+    (Switched(Switch::NightLight), &["night light", "nightlight", "blue light", "night mode", "night shift"]),
     (
         Switched(Switch::DoNotDisturb),
         &[
@@ -1033,7 +1033,10 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Band, &["wifi band", "network band"]),
     (Network, &["wifi", "network", "internet", "online", "ssid", "connected", "wifi signal"]),
     (Dns, &["dns"]),
-    (Setting("input.kb_layout"), &["keyboard layout", "keyboard language", "layout keyboard use"]),
+    (
+        Setting("input.kb_layout"),
+        &["keyboard layout", "keyboard language", "layout keyboard use", "keyboard set", "keyboard english"],
+    ),
     (Setting("keyboard.caps_lock"), &["caps lock", "capslock", "caps"]),
     (Setting("input.repeat_rate"), &["key repeat", "repeat rate"]),
     (Setting("input.repeat_delay"), &["repeat delay"]),
@@ -1076,6 +1079,8 @@ const NAMED: &[(Topic, &[&str])] = &[
             "battery",
             "charging",
             "charge",
+            "power level",
+            "battery level",
             "battery left",
             "plugged in",
             "laptop last",
@@ -1217,6 +1222,10 @@ const NAMED: &[(Topic, &[&str])] = &[
             "date today",
             "what year",
             "what month",
+            "which month",
+            "which year",
+            "which day",
+            "is today",
             "the time",
             "the date",
         ],
@@ -1234,15 +1243,22 @@ pub fn topic(question: &str) -> Option<Topic> {
         let said: Vec<&str> = text.split(' ').collect();
         matches!(said[..], ["is" | "are", .., _, "open" | "running"]).then_some(Windows)
     };
+    // On its own it is a question, and in "what is my screen time" it is not.
+    if ["time", "date"].contains(&text.as_str()) {
+        return Some(Now);
+    }
     topic_by(&text).or_else(asks_for_one).or_else(|| {
         let names = || NAMED.iter().flat_map(|(_, entries)| entries.iter()).flat_map(|entry| entry.split(' '));
-        let right = |word: &str| names().find(|name| is_no_word(word) && is_near(word, name)).unwrap_or(word).to_string();
+        // "Time" is no slip for "timer".
+        let is_fine = |word: &str| word == "time" || ANY.split_whitespace().any(|known| known == word);
+        let right = |word: &str| names().find(|name| !is_fine(word) && is_no_word(word) && is_near(word, name)).unwrap_or(word).to_string();
         topic_by(&text.split(' ').map(right).collect::<Vec<_>>().join(" "))
     })
 }
 
 /// Words that any question may have, and that ask for nothing more.
-const ANY: &str = "what which how is are was were am do does did has have had can could should would will be being been \
+const ANY: &str =
+    "thing stuff anything something many two three even myself rocking what which how is are was were am do does did has have had can could should would will be being been \
     the a an my your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
     now right currently current moment today still already really actually exactly just even ever anyway here again so \
     set setting settings using use used uses active activated enabled disabled running turned switched \
@@ -1312,15 +1328,16 @@ const TELLS: &[(Topic, &str)] = &[
     (Switched(Switch::Bar), "screen top visible hidden shown taskbar"),
     (
         Switched(Switch::Microphone),
-        "muted unmuted live open hear hot mute listening recording people they anyone anybody others everyone everybody someone somebody he she",
+        "muted unmuted live open hear hot mute listening recording able people they anyone anybody others everyone everybody someone somebody he she",
     ),
     (Switched(Switch::Speakers), "muted unmuted speakers speaker audio volume mute silent hear anything"),
-    (Switched(Switch::NightLight), "filter warm screen light"),
+    (Switched(Switch::NightLight), "mode shift filter warm screen light"),
     (Switched(Switch::DoNotDisturb), "silenced muted silent quiet paused mode blocked"),
     (Switched(Switch::Screensaver), "saver"),
     (Switched(Switch::Gaps), "window windows"),
     (Switched(Switch::Suspend), "menu system"),
-    (Setting("keyboard.caps_lock"), "remapped mapped key"),
+    (Setting("keyboard.caps_lock"), "remapped mapped key escape esc ctrl control"),
+    (Setting("input.kb_layout"), "layout language english american british german french spanish us uk qwerty qwertz azerty"),
     (Setting("input.repeat_rate"), "high low fast slow speed"),
     (Setting("input.repeat_delay"), "long short before"),
     (Setting("input.sensitivity"), "high low fast slow speed sensitive"),
@@ -2068,6 +2085,14 @@ mod tests {
         for (question, answer) in [
             ("battery percentage please", "The battery is at 82%, with 4h 10m left."),
             ("remaining battery", "The battery is at 82%, with 4h 10m left."),
+            ("time?", "It is 14:05 on Thursday, 24 December 2026."),
+            ("what is today", "It is 14:05 on Thursday, 24 December 2026."),
+            ("which side is the bar on", "The bar is at the top."),
+            ("how many hours of battery do i have", "The battery is at 82%, with 4h 10m left."),
+            ("is my keyboard set to english", "Keyboard layout: us."),
+            ("full screen shortcut?", "Full screen: SUPER + F"),
+            ("whats the button for screenshots", "Screenshot: PRINT or SUPER CTRL ALT + C"),
+            ("what's the proper way to copy text", "Universal copy: SUPER + C"),
             ("mic status", "The microphone is muted."),
             ("volume level", "The volume is 45%."),
             ("name of the current theme", "The theme is Tokyo Night."),

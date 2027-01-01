@@ -108,6 +108,12 @@ const WAYS: &[Way] = &[
         &["Minimize window to the dock"],
     ),
     way(
+        "close all window, close all app, close all",
+        "application active focused close once",
+        "",
+        &["Close all windows"],
+    ),
+    way(
         "close window, close windows, close app, close apps, close program, quit app, quit program, exit app, exit program, quit application, close \
          application, closes window, close something, close this, closes app, closes apps, closes windows, close tab",
         "application active focused exit quit",
@@ -225,7 +231,7 @@ const WAYS: &[Way] = &[
     ),
     way(
         "command line, terminal, console, shell, command prompt",
-        "start launch launches emulator line find",
+        "start launch launches emulator line find second two command",
         "",
         &["Terminal"],
     ),
@@ -309,6 +315,60 @@ const WAYS: &[Way] = &[
         "last change changes did made what take",
         "Type undo. That takes back the last change Makase made",
         &[],
+    ),
+    way(
+        "unminimize, unminimise, bring back minimize, restore minimize, get back minimize, minimized window, minimised window, restore window, bring back window, see minimize",
+        "restore bring minimized minimised hidden unminimize unminimise see find show reopen",
+        "Type: bring back the minimized window",
+        &[],
+    ),
+    way(
+        "drag window, move window around, move window mouse, move window freely, drag window around",
+        "move drag mouse freely",
+        "",
+        &["Move window"],
+    ),
+    way(
+        "settings, preferences, control panel, system settings, settings menu",
+        "find where see change menu control panel preferences settings into show",
+        "Settings are in the Omarchy menu, under Setup",
+        &["Omarchy menu"],
+    ),
+    way(
+        "search web, search internet, search online, google something, google, look up something, search google, web search, search something",
+        "search web internet online google look up box",
+        "Type what to look for, such as: search for pasta recipes",
+        &[],
+    ),
+    way(
+        "change volume, adjust volume, control volume, turn volume, volume up, volume down, raise volume, lower volume, increase volume, decrease volume, volume keys, change sound, turn sound up, turn sound down",
+        "change adjust control turn raise lower increase decrease up down higher louder quieter sound volume set",
+        "The volume keys do that. Or type how loud, such as: volume 40",
+        &[],
+    ),
+    way(
+        "change brightness, adjust brightness, control brightness, turn brightness, brightness up, brightness down, raise brightness, lower brightness, increase brightness, decrease brightness, brightness keys",
+        "change adjust control turn raise lower increase decrease up down higher set level",
+        "The brightness keys do that. Or type how bright, such as: brightness 40",
+        &[],
+    ),
+    way(
+        "remove notification, dismiss notification, close notification, rid notification, clear notification, dismiss popup, remove popup, close popup",
+        "rid notifications clear dismiss popup popups old last single all",
+        "",
+        &["Dismiss last notification", "Dismiss all notifications"],
+    ),
+    way(
+        "do math, do maths, do sums, calculate, calculator, add numbers, math, maths",
+        "numbers sums math maths calculate calculations something find",
+        "",
+        &["Calculator"],
+    ),
+    way(
+        "set timer, set alarm, start timer, set reminder, make reminder, create reminder, add reminder, new reminder, timer, get reminder",
+        "set start make create add reminder alarm timer for minutes",
+        "Type it, such as: remind me in 10 minutes to stretch. The key for it",
+        &["Set reminder"],
     ),
 ];
 
@@ -425,6 +485,10 @@ mod tests {
             ("turn off the computer", "Shut down is in the system menu: SUPER + ESCAPE"),
             ("uninstall a program", "Remove is in the Omarchy menu: SUPER + SPACE"),
             ("undo that", "Type undo. That takes back the last change Makase made."),
+            ("close everything", "Close all windows: CTRL ALT + DELETE"),
+            ("set a timer", "Type it, such as: remind me in 10 minutes to stretch. The key for it: SUPER CTRL + R"),
+            ("search the web from here", "Type what to look for, such as: search for pasta recipes."),
+            ("change the volume", "The volume keys do that. Or type how loud, such as: volume 40."),
             ("restart", "Restart is in the system menu: SUPER + ESCAPE"),
             ("open the start menu", "Omarchy menu: SUPER + SPACE"),
             ("open an app", "Apps: SUPER ALT + SPACE"),
@@ -448,7 +512,6 @@ mod tests {
             "shut down in an hour",
             "turn off the wifi",
             "change the theme of firefox",
-            "close all windows",
             "add a keybinding to the list of firefox",
             "install firefox",
             "undo the last commit",
