@@ -274,7 +274,18 @@ esac
     # place: screen-values
     #
     # place: timed-and-power
-    #
+    "systemd-run": "",
+    "systemctl": """
+case "$*" in
+  *list-timers*makase-*) way '[]' '[{"next":4102444800000000,"left":null,"last":0,"passed":0,"unit":"makase-shutdown.timer","activates":"makase-shutdown.service"}]' ;;
+  *list-timers*) echo '[]' ;;
+esac
+""",
+    "gio": """
+case "$*" in
+  "trash --list") printf 'trash:///draft.txt\\t/home/me/draft.txt\\ntrash:///old.png\\t/home/me/old.png\\n' ;;
+esac
+""",
     # place: questions
 }
 
