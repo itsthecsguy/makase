@@ -426,7 +426,8 @@ panel.wifi	say	<net> <pane>
 panel.wifi	say	<see> <my> [wifi networks|networks|available networks]
 panel.wifi	say	[connect|connect me] to [wifi|the wifi|a wifi network|a network|the internet]
 panel.wifi	say	[choose|pick|change|switch|join] [wifi|the wifi|a wifi network|wifi network|wifi networks|a network|networks]
-panel.wifi	may	<see> <my> <net>
+# Not the internet. Who opens that wants the browser.
+panel.wifi	may	<see> <my> [wifi|network]
 panel.bluetooth	say	<see> <my> <blue> <pane>
 panel.bluetooth	say	<blue> <pane>
 panel.bluetooth	say	<see> <my> <blue> devices

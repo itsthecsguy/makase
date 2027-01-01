@@ -122,6 +122,11 @@ fn back_as(what: &str, on: Option<WindowId>, was: Value) -> Back {
     }
 }
 
+/// What `back` can take back.
+pub fn knows(what: &str) -> bool {
+    matches!(what, "at" | "was" | "swap")
+}
+
 pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
     const UNREADABLE: &str = "the journal does not say how it was";
     match (what, on) {

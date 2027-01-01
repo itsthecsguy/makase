@@ -1,2 +1,77 @@
 # The phrases of src/cards/open.rs. Three columns with tabs: card, say or may, phrase.
 # src/phrase.rs says how to write one. The lists in shared.tsv are there as well.
+# A card with words of its own stands before one with a slot for the same words.
+a	list	(a|an|the|my|another|a new|the new|another new|new|up a|up the|up my)
+at	list	[open|open up|launch|start|start up|fire up|run|give me|get me|i need|show me]
+last	list	[last|latest|newest|most recent]
+window	list	(window|app|application|program)
+term	list	[terminal|terminal emulator|console|command line|command prompt|shell window]
+web	list	[browser|web browser|internet browser]
+private	list	[private|incognito]
+to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me to|take me back to|bring me to]
+open.terminal	say	<at> <a> <term> <window>
+open.terminal	say	open <a> shell
+open.terminal	may	[terminal|new terminal|console|command line]
+open.browser	say	<at> <a> <web> <window>
+open.browser	say	open the [internet|web]
+open.browser	may	[browser|web browser|new browser window]
+open.files	say	<at> <a> [file manager|file browser|file explorer|files app] <window>
+open.files	say	open <my> files
+open.files	say	[show|show me|browse|look at|look through] my files
+open.files	may	[file manager|file browser|file explorer]
+open.files	may	<open> <my> [finder|explorer|nautilus]
+open.editor	say	<at> <a> [editor|text editor|code editor] <window>
+open.editor	say	open <my> default editor
+open.editor	may	[editor|text editor|code editor]
+open.music	say	<at> <a> [music app|music player]
+open.music	say	open <my> music
+open.music	may	[music app|music player]
+open.private	say	<at> <a> <private> [window|tab|browser|browser window|browsing window|browser tab|browsing session]
+open.private	say	<at> <a> browser in [private|incognito] mode
+open.private	say	open <a> browser window in [private|incognito] mode
+open.private	may	[open|start|go|use] [private browsing|incognito|incognito mode|private mode]
+open.private	may	<private> [window|tab|mode|browsing]
+open.activity	say	<at> <a> [task manager|activity monitor|system monitor|process list|resource monitor]
+open.activity	say	[show|show me|see|list] (me|all) (the) running [programs|apps|processes]
+open.activity	say	[show me what is|show me what's|show what is|show what's] running
+open.activity	may	[what is|what's|whats] running (right now|on this computer|on my computer)
+open.activity	may	[what is|what's|whats] [using|eating|hogging|taking up] (all) <my> [cpu|memory|ram|processor]
+open.activity	may	[task manager|activity monitor|system monitor]
+open.shot	say	[open|open up|show|show me|view|look at] <my> <last> [screenshot|screen shot|screen capture]
+open.shot	say	[open|show|show me|view] the screenshot i just [took|made]
+open.shot	say	[open|show|show me|view] the <last> screenshot i [took|made]
+open.shot	may	<my> <last> screenshot
+open.download	say	[open|open up|show|show me|find|view] <my> <last> [download|downloaded file]
+open.download	say	[open|show|show me|find] [what i just downloaded|the file i just downloaded|the thing i just downloaded]
+open.download	may	[where is|where's|wheres] <my> <last> download
+open.download	may	[where did my download go|where are my downloads]
+close.app	say	[close|quit|exit|shut down|shut] <my> {app} <window>
+close.app	say	[close|quit|shut] [all|every|all my|all the|all of the] {app} [window|windows]
+focus.app	say	<to> <my> {app} <window>
+focus.app	say	[focus|focus on|bring up|bring back] <my> {app} <window>
+focus.app	say	bring <my> {app} [to the front|forward|up]
+focus.app	may	[where is|where's|wheres|find] <my> {app} <window>
+open.app	say	<open> <my> {app}
+open.app	say	<at> <a> {app} <window>
+open.app	may	{app}
+open.folder	say	[open|open up|show|show me|view|browse|look in] <my> {folder} (folder|directory)
+open.folder	say	<to> <my> {folder} (folder|directory)
+open.folder	may	<my> {folder} [folder|directory]
+open.address	say	[open|open up|visit|load|browse to|go on|pull up|show me|take me to|go to] {address}
+open.address	say	open the [site|website|page|web page] {address}
+open.address	may	{address}
+open.site	say	[open|open up|visit|load|launch|start|browse to|go on|go to|pull up|take me to|show me] <my> {site} (site|website|page)
+open.site	say	open the [site|website] {site}
+# Google Maps and its like. Not with {app}, as "google slack" is a search.
+open.site	may	google {site}
+open.site	may	{site} [site|website]
+open.videos	say	[search|look on] youtube for {text}
+open.videos	say	[find|search for|look for|show me|play] [a youtube video|youtube videos|a video on youtube|videos on youtube] [about|of|on|for] {text}
+open.videos	may	[find|look for|show me] [a video|videos] [about|of|on] {text}
+open.search	say	search [the web|the internet|online|google|on google|the net] for {text}
+open.search	say	[look up|find|look] [online|on the web|on the internet|on google] for {text}
+open.search	say	[look up|find|look] [online|on the web|on the internet|on google] {text}
+open.search	say	google search for {text}
+open.search	say	google search {text}
+open.search	may	google {text}
+open.search	may	[search for|search up|look up|web search for|web search] {text}

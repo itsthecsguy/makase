@@ -1,7 +1,7 @@
 //! Reads a request with the cards, without the model.
 
 use crate::action::Action;
-use crate::apps::Shelf;
+use crate::apps::{self, Shelf};
 use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
 use crate::grammar::Lists;
@@ -80,7 +80,7 @@ fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
                         Fits::Out(why) => {
                             out.get_or_insert(why);
                         }
-                        Fits::Yes(fit) if is_a_plain_word(phrase, &fit, here) => {}
+                        Fits::Yes(fit) if is_a_plain_word(phrase, &fit, way.words, here) => {}
                         Fits::Yes(fit) => add(&mut found, Found::new(phrase, fit, way.words.len(), asks)),
                     }
                 }
@@ -165,7 +165,8 @@ impl Found {
         Found {
             card,
             evidence: if whole { Evidence::Whole } else { Evidence::Likely },
-            rank: rank(card, words - fit.literal),
+            // "Google Chrome" is one name, and no search for chrome.
+            rank: rank(card, if is_a_name(card, &fit) { 1 } else { words - fit.literal }),
             fit,
         }
     }
@@ -368,10 +369,16 @@ fn place(action: &Action) -> Option<&[String]> {
     }
 }
 
-/// True if the request is only the name of an app, and that is a plain word.
-fn is_a_plain_word(phrase: &Phrase, fit: &Fit, here: &Here) -> bool {
-    let apps = phrase.card.slots.iter().zip(&fit.values).filter(|((_, slot), _)| *slot == Slot::App);
-    fit.literal == 0 && apps.into_iter().any(|(_, app)| here.apps.needs_a_verb(&app.id))
+/// True if the request is only the name of an app, and that is a plain word. It
+/// can be one for an app with a longer name, such as `photos` for Google Photos.
+fn is_a_plain_word(phrase: &Phrase, fit: &Fit, words: &[&str], here: &Here) -> bool {
+    let is_plain = matches!(words, [word] if apps::is_plain(&phrase::plain(word)));
+    is_a_name(phrase.card, fit) && fit.values.iter().any(|app| is_plain || here.apps.needs_a_verb(&app.id))
+}
+
+/// True if there is nothing in the request but the name of an app.
+fn is_a_name(card: &cards::Card, fit: &Fit) -> bool {
+    fit.literal == 0 && matches!(card.slots, [(_, Slot::App)])
 }
 
 /// `makase words <file>`: what `read` makes of each line of the file. It needs
@@ -609,6 +616,8 @@ open.search	may	look for {text}
             app("org.files.desktop", "Files"),
             app("nord.desktop", "Nord"),
             app("cat.desktop", "Cat Videos"),
+            app("google-chrome.desktop", "Google Chrome"),
+            app("photos.google.com.desktop", "Google Photos"),
         ]);
         kit
     }
@@ -739,6 +748,20 @@ open.search	may	look for {text}
         };
         let ids: Vec<&str> = readings.iter().filter_map(|reading| Some(reading.card?.id)).collect();
         assert_eq!(ids, ["sound.mute", "bar.hide", "lock"], "each card once");
+    }
+
+    #[test]
+    fn a_name_alone_opens_an_app_unless_it_is_a_plain_word() {
+        all_are(&[
+            ("firefox", "open.app=firefox.desktop Likely"),
+            ("google chrome", "open.app=google-chrome.desktop Likely"),
+            ("google firefox", "open.search=firefox Whole"),
+            ("files", "no"),
+            // This is the app that is called Google Photos.
+            ("photos", "no"),
+            ("open photos", "open.app=photos.google.com.desktop Whole"),
+            ("google photos", "open.app=photos.google.com.desktop Likely"),
+        ]);
     }
 
     #[test]

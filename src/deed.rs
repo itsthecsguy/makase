@@ -119,6 +119,12 @@ pub fn back(owner: Owner, what: &str, on: Option<&WindowId>, was: &serde_json::V
     pass_on!(owner, back(what, on, was, sys, paths))
 }
 
+/// Whether the owner can take back what it calls `what`. One from a newer
+/// Makase may have a name that is not known here.
+pub fn knows(owner: Owner, what: &str) -> bool {
+    pass_on!(owner, knows(what))
+}
+
 pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
     pass_on!(owner_of(deed)?, tell(deed, sys, paths))
 }
@@ -216,6 +222,10 @@ switch\tlist\t[the|my|this] test switch
     pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
         test(&[verb(deed)], sys)?;
         Ok(Done::default())
+    }
+
+    pub fn knows(what: &str) -> bool {
+        what == "flip"
     }
 
     pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {

@@ -4,6 +4,7 @@
 //! can read it.
 
 use crate::cards::Owner;
+use crate::deed;
 use crate::hypr::WindowId;
 use crate::settings::LineEdit;
 use crate::system::{open_private, private_dir, App, Paths};
@@ -84,7 +85,7 @@ impl Way {
     pub fn goes_back(&self) -> bool {
         match &self.back {
             Back::Same => self.undo != Undo::None,
-            Back::Deed { owner, .. } => Owner::named(owner).is_some(),
+            Back::Deed { owner, what, .. } => Owner::named(owner).is_some_and(|owner| deed::knows(owner, what)),
             Back::None | Back::Nothing { .. } | Back::Unknown => false,
         }
     }
@@ -480,10 +481,10 @@ mod tests {
     #[test]
     fn an_unknown_way_back_is_none() {
         let paths = temp_paths();
-        let line = r#"{"record":"applied","id":"n","at":1,"summary":"From 0.9","undo":[{"kind":"none"},{"kind":"none"},{"kind":"none"},{"kind":"none"}],"back":[{"kind":"deed","owner":"robot","what":"arm","was":1},{"kind":"from_0_9","more":[1]},{"kind":"none"},{"kind":"deed","owner":"test","what":"flip","was":1}]}"#;
+        let line = r#"{"record":"applied","id":"n","at":1,"summary":"From 0.9","undo":[{"kind":"none"},{"kind":"none"},{"kind":"none"},{"kind":"none"},{"kind":"none"}],"back":[{"kind":"deed","owner":"robot","what":"arm","was":1},{"kind":"from_0_9","more":[1]},{"kind":"none"},{"kind":"deed","owner":"test","what":"flip","was":1},{"kind":"deed","owner":"test","what":"fly","was":1}]}"#;
         std::fs::write(paths.journal(), format!("{line}\n")).unwrap();
         let ways = last_change(&paths).unwrap().ways();
-        assert_eq!(ways.iter().map(Way::goes_back).collect::<Vec<_>>(), [false, false, false, true]);
+        assert_eq!(ways.iter().map(Way::goes_back).collect::<Vec<_>>(), [false, false, false, true, false]);
         assert!(ways.iter().all(|way| way.says().is_none()));
         // Without the second list, the first one counts.
         let night = Undo::Run { argv: vec!["x".into()] };

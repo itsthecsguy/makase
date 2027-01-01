@@ -116,6 +116,11 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
     Ok(Done::default())
 }
 
+/// What `back` can take back.
+pub fn knows(what: &str) -> bool {
+    matches!(what, "wifi" | "vpn" | "charge")
+}
+
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
     match what {
         "wifi" => set_radio(was["on"].as_bool().ok_or("Whether Wi-Fi was on is not known.")?, sys),

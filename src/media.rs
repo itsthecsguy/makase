@@ -159,6 +159,11 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
     }
 }
 
+/// What `back` can take back.
+pub fn knows(what: &str) -> bool {
+    matches!(what, "play" | "pause" | "position")
+}
+
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
     match what {
         "play" | "pause" => {

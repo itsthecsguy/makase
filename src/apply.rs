@@ -2,7 +2,7 @@
 
 use crate::action::{Action, OwnPlace};
 use crate::bind::{self, Place};
-use crate::cards::{Effect, Owner};
+use crate::cards::{self, Effect, Owner, Slot};
 use crate::deed::{self, Deed, Done};
 use crate::desk;
 use crate::enter;
@@ -756,8 +756,9 @@ fn reverse(steps: &[Way], sys: &dyn System, paths: &Paths) -> Result<(), String>
         return settings::volume_to(level, sys).iter().try_for_each(|argv| omarchy(sys, argv).map(|_| ()));
     }
     if let Back::Deed { owner, what, on, was } = &steps[0].back {
-        // One from a newer Makase has no owner here, and so no way back.
-        return Owner::named(owner).map_or(Ok(()), |owner| deed::back(owner, what, on.as_ref(), was, sys, paths));
+        // One from a newer Makase may not be known here, and so has no way back.
+        let owner = Owner::named(owner).filter(|owner| deed::knows(*owner, what));
+        return owner.map_or(Ok(()), |owner| deed::back(owner, what, on.as_ref(), was, sys, paths));
     }
     match &steps[0].undo {
         Undo::None => Ok(()),
@@ -868,6 +869,30 @@ pub fn apply_unread(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Opti
     with_notes(plan, ready.into_iter().next(), sys, paths).map(Some)
 }
 
+/// What the journal says a plan did. What somebody searched for, and an address
+/// they typed, are not kept.
+fn kept_summary(plan: &Plan) -> String {
+    let private = |step: &Step| {
+        let Action::Do { card, .. } = &step.action else { return None };
+        let card = cards::find(card)?;
+        let says = card.slots.iter().find_map(|(_, slot)| match slot {
+            Slot::Text => Some("something"),
+            Slot::Address => Some("an address"),
+            _ => None,
+        })?;
+        let value = cards::Value {
+            id: String::new(),
+            says: says.into(),
+        };
+        Some(cards::fill(card.title, card, &[value]))
+    };
+    if !plan.steps.iter().any(|step| private(step).is_some()) {
+        return plan.summary.clone();
+    }
+    let all = plan.steps.iter().map(|step| private(step).unwrap_or_else(|| step.summary.clone()));
+    all.collect::<Vec<_>>().join("\n")
+}
+
 /// What marks the lines of a step in the user's files.
 fn tag(plan: &Plan, n: usize) -> String {
     format!("{}.{n}", plan.id)
@@ -897,7 +922,7 @@ fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>,
     let mut n = 0;
     while n < plan.steps.len() {
         let tell = |lines: &[Way]| {
-            let note = Entry::new(plan::new_id(), &plan.summary, [&ways, lines].concat());
+            let note = Entry::new(plan::new_id(), &kept_summary(plan), [&ways, lines].concat());
             journal::record_applied(paths, note.clone(), &noted.replace(vec![note]))
         };
         let looked_at = first.take();
@@ -948,7 +973,7 @@ fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>,
     let note = note.or_else(|| plan.steps.iter().find_map(|step| not_in_effect(&step.action, &config.look, sys, paths)));
     let entry = Entry {
         window,
-        ..Entry::new(plan.id.clone(), &plan.summary, ways)
+        ..Entry::new(plan.id.clone(), &kept_summary(plan), ways)
     };
     Ok(Applied {
         summary: plan.summary.clone(),
@@ -1336,6 +1361,36 @@ mod tests {
         note_change("u4", vec![Undo::None.into(), nothing(opened), nothing("The song went on.")], &paths);
         let said = undo(&sys, &paths).unwrap_err();
         assert_eq!(said, format!("{opened} The song went on. One part of it has no automatic undo"));
+    }
+
+    #[test]
+    fn a_search_and_an_address_are_not_kept() {
+        let (sys, paths) = with_switch();
+        sys.reply("hypr j/clients", "[]");
+        let opens = |card: &str, with: &str| Action::Do {
+            card: card.into(),
+            with: words(&[with]),
+            on: None,
+        };
+        let asked = [
+            ("k1", vec![opens("open.search", "a rash on my arm")], "Search the web for something"),
+            ("k2", vec![opens("open.address", "https://example.org/private")], "Open an address"),
+            (
+                "k3",
+                vec![cmd("theme set nord"), opens("open.videos", "a rash on my arm")],
+                "Set the theme to nord\nSearch YouTube for something",
+            ),
+        ];
+        for (id, actions, kept) in asked {
+            let plan = plan_45(id, &actions, &sys, &paths);
+            let done = apply(&plan, &sys, &paths).unwrap();
+            // The user reads it in full.
+            assert_eq!(done.summary, plan.summary);
+            assert!(done.opened && !done.undoable);
+            assert_eq!(journal::last_change(&paths).unwrap().summary, kept);
+        }
+        let journal = read(paths.journal());
+        assert!(!journal.contains("rash") && !journal.contains("example.org"), "{journal}");
     }
 
     #[test]
