@@ -1327,6 +1327,7 @@ mod tests {
             ("how bright is the screen", "The screen is at 60% brightness."),
             ("what brightness am i on", "The screen is at 60% brightness."),
             ("is my mic muted?", "The microphone is muted."),
+            ("can they hear me right now?", "The microphone is muted."),
             (
                 "when does the screen lock",
                 "The screen locks after 5 minutes, and the screensaver starts after 2 minutes 30 seconds.",

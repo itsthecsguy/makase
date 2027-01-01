@@ -100,6 +100,15 @@ const BEFORE: &[&str] = &[
     "maybe",
     "actually",
     "so",
+    "oops",
+    "whoops",
+    "omg",
+    "jesus",
+    "damn",
+    "gosh",
+    "you may",
+    "you can",
+    "feel free to",
     "well",
     "alright",
     "alrighty",
@@ -645,7 +654,7 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         "somebody's",
         "people",
     ];
-    const WHO: &[&str] = &["i", "he", "she", "we", "they", "it", "everyone", "everybody", "my", "the", "too", "so"];
+    const WHO: &[&str] = &["i", "he", "she", "we", "they", "it", "everyone", "everybody", "my", "the", "that", "this", "too", "so"];
     // What an order ends with that no "I" goes on to describe.
     const ENDS: &[&str] = &[
         "on",
@@ -694,8 +703,8 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         let is = at + 2 < words.len() && IS.contains(&words[at + 1].to_lowercase().as_str());
         let told_last = at + 1 < words.len() && (REMARKS.contains(&small) || is) && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
-        let is_done = ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
-        let told_last = told_last || is_done && WHO.contains(&small) && (is_aside(&after) || says_what_for(&after));
+        let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
+        let told_last = told_last || is_done && WHO.contains(&small) && (is_remark(&after) || is_aside(&after) || says_what_for(&after));
         // "I want to write open Obsidian". Only an opening is for that, see `several`.
         let told_aim = at > 2 && ["open", "start", "launch"].contains(&small) && says_what_for(&before);
         // "Don't close it just minimize it".
@@ -1117,6 +1126,11 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     // what is said before tells what it is about.
     let says_it = |order: &String| !points(order) && one(phrases, order, here) != Read::No;
     let fits = |remark: &&String, card: Option<&cards::Card>| match card {
+        // "This song" is what one hears, so it is about the sound as well.
+        Some(card) if ["sound.", "media."].iter().any(|of| card.id.starts_with(of)) => {
+            let heard = |word: &&str| !["song", "track", "music", "video", "movie", "podcast", "sound"].contains(&phrase::plain(word).as_str());
+            !cover::names_another(&remark.split(' ').filter(heard).collect::<Vec<_>>().join(" "), card)
+        }
         Some(card) => !cover::names_another(remark, card),
         None => cover::names_nothing(remark),
     };
@@ -1131,7 +1145,7 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     // "turn the volume up, I want to hear the lyrics".
     let opens = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(is_an_opening));
     let is_clear = |order: &String| matches!(held(phrases, order, here, Kind::Say), Read::One(reading) if reading.evidence == Evidence::Whole);
-    let is_why = orders.iter().all(is_clear) && parts.last().is_some_and(|last| aimed.contains(&last)) && aimed.len() == 1;
+    let is_why = orders.iter().all(is_clear) && matches!(&aimed[..], [why] if parts.last() == Some(*why) && !why.contains(|c: char| c.is_ascii_digit()));
     if !aimed.is_empty() && !opens(&read) && !is_why {
         return Read::No;
     }
@@ -1426,15 +1440,18 @@ fn is_aside(part: &str) -> bool {
         "sleeping", "asleep", "talking", "over", "here", "died", "fell",
     ];
     let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
-    let is_more = |word: &String| MORE_THAN_A_REMARK.contains(&word.as_str()) || word.contains(|c: char| c.is_ascii_digit());
-    if words.len() < 2 || words.iter().any(is_more) || has_an_order(&words) || !cover::names_nothing(part) {
+    let is_more = |word: &String| MORE_THAN_A_REMARK.contains(&word.as_str());
+    if words.len() < 2 || part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(is_more) || has_an_order(&words) || !cover::names_nothing(part) {
         return false;
     }
     let first = words[0].as_str();
     // "My kid hates this one". In "the lights too" nothing happens.
     let does = |at: usize| words.len() > at + 1 && words[at].len() > 3 && words[at].ends_with(['s', 'd']);
     let happens = words.iter().skip(1).take(3).any(|word| HAPPENS.contains(&word.as_str()));
+    // "My neighbour complains" ends with it.
+    let complains = ["my", "our", "his", "her"].contains(&first) && words.len() == 3 && words[2].len() > 4 && words[2].ends_with(['s', 'd']);
     WHO.contains(&first)
+        || complains
         || WHOSE.contains(&first) && (happens || does(2) || does(3))
         || HAPPENS.contains(&words[1].as_str()) && !ORDERS.contains(&first) && !MORE.contains(&first)
         || ["too", "so", "very"].contains(&first) && words.len() < 4
@@ -2701,7 +2718,7 @@ open.search	may	look for {text}
             ("music", "no"),
             ("music please", "Play the music"),
             ("don't hide this window", "no"),
-            ("play this song again", "no"),
+            ("play this song again", "Start from the beginning"),
             ("what was that song", "What is playing"),
             ("everything is too bright", "Make the screen darker"),
             ("everything is too dark", "Make the screen brighter"),
