@@ -19,6 +19,32 @@ pub enum Follow {
 
 const BACK: &str = "To reverse the last change, type undo.";
 
+/// The answer to "put it back how it was", which names nothing for the model.
+/// It needs no plan before it, as the change may be from another day.
+pub fn back(text: &str) -> Option<&'static str> {
+    let line = bare(text).join(" ");
+    let rest = ["put", "change", "set", "turn", "bring"]
+        .iter()
+        .find_map(|verb| line.strip_prefix(&format!("{verb} ")))
+        .unwrap_or(&line);
+    let rest = ["it ", "that ", "this ", "everything ", "things "]
+        .iter()
+        .find_map(|what| rest.strip_prefix(what))
+        .unwrap_or(rest);
+    let was = [
+        "back how it was",
+        "back to how it was",
+        "back the way it was",
+        "back to the way it was",
+        "back as it was",
+        "how it was",
+        "how it was before",
+        "back how it was before",
+        "back to how it was before",
+    ];
+    (was.contains(&rest) || line == "change it back").then_some(BACK)
+}
+
 /// Words in front of what is meant, and behind it.
 const LEADS: &[&str] = &["no", "ok", "okay", "but", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes"];
 const TAILS: &[&str] = &["please", "instead", "then", "now", "rather"];
@@ -122,6 +148,15 @@ fn numbered(action: &Action, said: &str) -> Option<Action> {
         Action::Set { .. } if said.ends_with('%') => with(action, said),
         _ => with(action, digits).or_else(|| with(action, &percent)),
     }
+}
+
+/// Whether these turn something on or off. "It" can be the mute or what was
+/// muted, so the user reads which one is meant before Enter counts.
+pub fn turns(actions: &[Action]) -> bool {
+    actions.iter().any(|action| {
+        let is_switch = matches!(action, Action::Cmd { argv } if switch::of(argv).is_some());
+        is_switch || value(action).and_then(turned).is_some()
+    })
 }
 
 /// What `text` asks for when `last` is what was just changed.
@@ -241,6 +276,32 @@ mod tests {
             for last in ["brightness display +10%", "audio output volume raise", "theme bg next"] {
                 assert_eq!(follow(text, &[cmd(last)]), Some(Follow::Say(BACK)), "{text}");
             }
+        }
+    }
+
+    #[test]
+    fn what_goes_on_or_off_is_to_be_read() {
+        for line in ["audio input muted off", "toggle nightlight on", "bluetooth power on", "toggle bar hidden"] {
+            assert!(turns(&[cmd(line)]), "{line}");
+        }
+        assert!(turns(&[set("decoration.blur.enabled", "on")]));
+        for line in ["brightness display +10%", "bar position left", "theme bg next"] {
+            assert!(!turns(&[cmd(line)]), "{line}");
+        }
+    }
+
+    #[test]
+    fn how_it_was_needs_no_plan() {
+        for text in [
+            "put it back how it was",
+            "Put everything back to how it was.",
+            "back the way it was",
+            "change it back please",
+        ] {
+            assert_eq!(back(text), Some(BACK), "{text}");
+        }
+        for text in ["put it back", "bring back the bar", "how was it", "make it how i like it"] {
+            assert_eq!(back(text), None, "{text}");
         }
     }
 

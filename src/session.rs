@@ -718,7 +718,10 @@ impl<'a> Desk<'a> {
         let here = self.known.here();
         let before = last.and_then(|last| applied(&mut self.planned, last));
         let on = match before.and_then(|actions| follow::follow(request, actions)) {
-            Some(Follow::Actions(actions)) => Some(crate::outcome(&actions, &Basis::WHOLE, here.catalog, here.sys)?),
+            Some(Follow::Actions(actions)) => {
+                let basis = if follow::turns(&actions) { Basis::LIKELY } else { Basis::WHOLE };
+                Some(crate::outcome(&actions, &basis, here.catalog, here.sys)?)
+            }
             Some(Follow::Say(text)) => Some(crate::answer::answer(text)),
             None => None,
         };

@@ -64,9 +64,45 @@ fn dock(text: &str, hides: bool) -> &'static str {
     }
 }
 
+const WHILE_TYPING: &str = "input.touchpad.disable_while_typing";
+
+/// Whether the touchpad should rest while the user types. The setting turns it
+/// off, so "touchpad off while typing" turns the setting on, and "don't turn
+/// it off" does not. `None` when no word says so.
+fn touchpad_stops(text: &str) -> Option<bool> {
+    const OFF: &[&str] = &[
+        "off",
+        "disable",
+        "disabled",
+        "disables",
+        "disabling",
+        "ignore",
+        "ignored",
+        "block",
+        "blocked",
+        "stop",
+        "deactivate",
+        "lock",
+        "locked",
+        "pause",
+    ];
+    const NEVER: &[&str] = &["don't", "dont", "not", "never", "no"];
+    let said = plain(text);
+    // "Stop disabling it" has two.
+    let counts = said.iter().filter(|word| OFF.contains(&word.as_str()) || NEVER.contains(&word.as_str())).count();
+    (counts > 0).then_some(counts % 2 == 1)
+}
+
 /// `actions` for this desktop. An error is a sentence for the user.
 pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Action>, String> {
     let fitted = |action: Action| -> Result<Action, String> {
+        if let Action::Set { key, .. } = &action {
+            let way = || touchpad_stops(text).map(|stops| if stops { "on" } else { "off" });
+            return Ok(match way().filter(|_| key == WHILE_TYPING) {
+                Some(to) => Action::Set { key: key.clone(), to: to.into() },
+                None => action,
+            });
+        }
         let Action::Cmd { argv } = &action else { return Ok(action) };
         let switch = Switch::ALL.iter().find(|switch| switch.toggle() == *argv);
         if let Some(argv) = switch.and_then(|switch| switch.wanted(text).map(|on| switch.spelled(on))) {
@@ -112,6 +148,27 @@ mod tests {
             _ => include_str!("../tests/fixtures/commands-4.6.0.json"),
         })
         .unwrap()
+    }
+
+    #[test]
+    fn the_touchpad_rests_while_typing_if_the_words_say_so() {
+        for (text, to) in [
+            ("touchpad off while typing", "on"),
+            ("turn the touchpad off while typing", "on"),
+            ("touchpad off when i type", "on"),
+            ("ignore the touchpad while i type", "on"),
+            ("don't turn the touchpad off while typing", "off"),
+            ("stop disabling the touchpad while typing", "off"),
+        ] {
+            for model in ["on", "off"] {
+                let set = |to: &str| Action::Set {
+                    key: WHILE_TYPING.into(),
+                    to: to.into(),
+                };
+                assert_eq!(fit(text, vec![set(model)], &omarchy("4.6")).unwrap(), [set(to)], "{text}");
+            }
+        }
+        assert_eq!(touchpad_stops("let me use the touchpad while typing"), None);
     }
 
     #[test]

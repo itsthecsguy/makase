@@ -8,6 +8,7 @@ window	list	(window|app|application|program)
 term	list	[terminal|terminal emulator|console|command line|command prompt|shell window]
 web	list	[browser|web browser|internet browser]
 private	list	[private|incognito]
+in browser	list	[<web>|my <web>|the <web>|a <web>|a new tab|a new browser tab|a browser tab|a browser window]
 to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me to|take me back to|bring me to]
 open.terminal	say	<at> <a> <term> <window>
 open.terminal	say	open <a> shell
@@ -104,10 +105,12 @@ open.folder	may	[the|my] {folder}
 open.address	say	[open|open up|visit|load|browse to|go on|pull up|show me|take me to|go to] {address}
 open.address	say	open the [site|website|page|web page] {address}
 open.address	may	{address}
+open.address	say	[open|open up|visit|load|pull up|show me|bring up|go to] {address} in <in browser>
 open.address	say	[go on|bring up|get me|get me to|i want to go to|i want to visit|i want to see] {address}
 open.address	say	go to the [site|website|page] {address}
 open.site	say	[open|open up|visit|load|launch|start|browse to|go on|go to|pull up|take me to|show me] <my> {site} (site|website|page)
 open.site	say	open the [site|website] {site}
+open.site	say	[open|open up|visit|load|launch|pull up|show me|bring up|go to] <my> {site} (site|website|page) in <in browser>
 # Google Maps and its like. Not with {app}, as "google slack" is a search.
 open.site	may	google {site}
 open.site	may	{site} [site|website]

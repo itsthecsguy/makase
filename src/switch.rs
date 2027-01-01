@@ -237,7 +237,9 @@ impl Switch {
                 return Some(!colder);
             }
         }
-        if self == DoNotDisturb && wants_quiet(part) {
+        // The name alone asks for it. Who wants to hear again says "off".
+        let is_name = |word: &String| ["do", "not", "don't", "dont", "disturb", "dnd", "mode", "please", "now", "me", "quiet"].contains(&word.as_str());
+        if self == DoNotDisturb && (wants_quiet(part) || has(part, QUIET) && part.iter().all(is_name)) {
             return Some(true);
         }
         if has(part, &["toggle", "flip", "is", "are", "why", "keeps"]) {
@@ -536,6 +538,10 @@ mod tests {
             (
                 DoNotDisturb,
                 &[
+                    // The name alone asks for it.
+                    "do not disturb",
+                    "dnd",
+                    "dnd please",
                     "turn on do not disturb",
                     "do not disturb on",
                     "dnd on",
@@ -618,9 +624,7 @@ mod tests {
                     "turn it off when i'm not working",
                 ],
                 &[
-                    "do not disturb",
                     "toggle do not disturb",
-                    "dnd",
                     "do not disturb while i work",
                     // No telling what "it" is, and the bar is something else.
                     "when notifications are not needed turn it off",

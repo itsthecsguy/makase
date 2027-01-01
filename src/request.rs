@@ -46,7 +46,7 @@ impl Request {
     /// `here` says that this machine has it.
     pub fn read(typed: &str, lists: &Lists, here: &dyn Fn(&str) -> bool) -> Request {
         let typed = typed.splitn(greeting(typed) + 1, ' ').last().unwrap_or(typed);
-        let text = repair(&one_case(typed), lists, here);
+        let text = repair(&spelled_out(&one_case(typed)), lists, here);
         Request {
             typed: typed.split(' ').map(String::from).collect(),
             hints: Hints::from_request(&text),
@@ -778,6 +778,23 @@ fn one_case(text: &str) -> String {
     }
     let lower: Vec<String> = text.split(' ').map(|word| if is_path(word) { word.to_string() } else { word.to_lowercase() }).collect();
     lower.join(" ")
+}
+
+/// The short forms of a chat as the words they stand for. The model was taught
+/// those, and it makes a theme or a key of `pls`.
+fn spelled_out(text: &str) -> String {
+    const SHORT: &[(&str, &str)] = &[("pls", "please"), ("plz", "please"), ("thx", "thanks"), ("tnx", "thanks")];
+    let words: Vec<&str> = text.split(' ').collect();
+    let long = words.iter().enumerate().map(|(at, word)| {
+        let bare = close_edge(open_edge(word));
+        let asks = at > 0 && ["can", "could", "will", "would", "thank"].contains(&words[at - 1]);
+        match SHORT.iter().find(|(short, _)| *short == bare) {
+            Some((short, long)) => word.replacen(short, long, 1),
+            None if bare == "u" && asks => word.replacen('u', "you", 1),
+            None => word.to_string(),
+        }
+    });
+    long.collect::<Vec<_>>().join(" ")
 }
 
 /// Words the training requests use, and whether each is common enough to be

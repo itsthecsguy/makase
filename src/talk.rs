@@ -46,9 +46,28 @@ pub const REASONS: &[&str] = &[
     "That font is not installed.",
 ];
 
+/// The reason as the user gets to read it. The model was taught two of them
+/// before Makase could open things and move windows.
+pub fn told(reason: &str) -> &str {
+    match reason {
+        "Makase does not open apps or files." => "Makase opens apps, sites and folders by their names, and it found none in that.",
+        "Makase only changes desktop settings." => "Makase changes the desktop, opens things and moves windows. It has nothing for that.",
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_reason_denies_what_makase_can_do() {
+        for reason in REASONS {
+            let told = told(reason);
+            assert!(!told.contains("not open apps") && !told.contains("only changes"), "{told}");
+        }
+        assert_eq!(told("That font is not installed."), "That font is not installed.");
+    }
 
     #[test]
     fn every_line_is_plain_json_text() {

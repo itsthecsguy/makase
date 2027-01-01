@@ -99,6 +99,9 @@ pub const THINGS: &[(&str, &[&str])] = &[
             "blue light",
             "redshift",
             "warmer",
+            "less blue",
+            "too blue",
+            "bluish",
             "sunset filter",
             "light",
         ],
@@ -675,6 +678,8 @@ struct Does {
     no_way: bool,
     /// It is a reminder, and "don't forget" is what it says.
     reminds: bool,
+    /// It makes something happen with a key.
+    binds: bool,
     /// It changes how every window looks or is placed.
     all_windows: bool,
     /// It sets how long the computer may be left alone.
@@ -696,6 +701,7 @@ impl Does {
             },
             // The user wrote what it is called, and when it happens is the key.
             Action::Bind { target, .. } => Does {
+                binds: true,
                 less: matches!(target, BindTarget::Run(argv) if Does::command(argv).less),
                 ..Does::everything()
             },
@@ -755,6 +761,7 @@ impl Does {
             ends: ["clear", "dismissAll", "dismissOne"].contains(&last) || line.starts_with("restart") || line == "system reboot",
             no_way: has_no_way(&line),
             reminds,
+            binds: false,
             all_windows: [
                 "hyprland workspace layout default",
                 "hyprland window gaps",
@@ -782,6 +789,7 @@ impl Does {
             ends: false,
             no_way: has_no_way(key),
             reminds: false,
+            binds: false,
             all_windows: ["general.", "decoration.", "dwindle.", "scrolling."].iter().any(|start| key.starts_with(start)),
             idles: key.starts_with("idle."),
             numbers: numbers_in(to),
@@ -886,6 +894,55 @@ fn is_new_order(before: &str, word: &str, next: &str) -> bool {
     ["it", "them"].contains(&next) && ORDERS.contains(&word) && !LEADS.contains(&before) && !NOT.contains(&plain(before).as_str())
 }
 
+/// Whether a word is a key, or says that a request is about one.
+fn is_a_key_word(word: &str) -> bool {
+    const KEYS: &[&str] = &[
+        "key",
+        "shortcut",
+        "keybind",
+        "keybinding",
+        "hotkey",
+        "bind",
+        "binding",
+        "rebind",
+        "assign",
+        "map",
+        "remap",
+        "press",
+        "pressing",
+        "hit",
+        "hitting",
+        "tap",
+        "combo",
+        "button",
+        "super",
+        "ctrl",
+        "control",
+        "alt",
+        "shift",
+        "win",
+        "cmd",
+        "meta",
+        "mod",
+        "print",
+        "escape",
+        "esc",
+        "tab",
+        "space",
+        "enter",
+        "return",
+        "backspace",
+        "delete",
+        "home",
+        "end",
+        "insert",
+        "pageup",
+        "pagedown",
+    ];
+    let is_f = word.strip_prefix('f').is_some_and(|number| number.parse::<u8>().is_ok());
+    is_f || KEYS.contains(&word) || word.strip_suffix('s').is_some_and(|one| KEYS.contains(&one)) || request::is_slip(word, KEYS)
+}
+
 /// Whether "one" between these words is a number. "The next one" counts nothing.
 fn is_a_number(before: &str, next: &str) -> bool {
     const UNITS: &[&str] = &["percent", "pixel", "px", "point", "minute", "second", "hour"];
@@ -926,12 +983,27 @@ impl Said {
                 part += 1;
             }
         }
-        // "Take it off mute" and "turn off mute" ask for the sound.
-        while let Some(at) = said.find(&["off", "mute"]) {
+        // "Take it off mute", "turn mute off" and "undo the mute" ask for the sound.
+        const BEFORE: &[&str] = &["off", "disable", "undo", "revert", "cancel", "remove", "lift", "end", "stop"];
+        let ends_mute = |words: &[String]| match words {
+            [end, mute] => BEFORE.contains(&end.as_str()) && mute == "mute" || mute == "off" && end == "mute",
+            _ => false,
+        };
+        said = said.without_the_of_mute();
+        while let Some(at) = said.words.windows(2).position(ends_mute) {
             said.words.splice(at..at + 2, ["unmute".to_string()]);
             said.part.remove(at);
         }
         said.without(NOTHING)
+    }
+
+    /// "Undo the mute" as "undo mute".
+    fn without_the_of_mute(mut self) -> Said {
+        while let Some(at) = self.find(&["the", "mute"]) {
+            self.words.remove(at);
+            self.part.remove(at);
+        }
+        self
     }
 
     /// Without the words of these phrases. A mark stays in their place, so that
@@ -1155,8 +1227,18 @@ impl Said {
                 .iter()
                 .any(|word| REMINDS.iter().any(|start| word.starts_with(start) || request::is_near(word, start)))
         };
+        // "Close Firefox in 10 minutes" only looks like one.
         if does.iter().any(|does| does.reminds) && !reminds() {
-            return self.things().into_iter().map(|named| named.words).collect();
+            let named: Vec<String> = self.things().into_iter().map(|named| named.words).collect();
+            return if named.is_empty() { self.words.iter().take(1).cloned().collect() } else { named };
+        }
+        if let Some(word) = self
+            .no_word_for(does)
+            .or_else(|| self.was_done())
+            .or_else(|| self.goes_back(does))
+            .or_else(|| self.goes_dark(does))
+        {
+            return vec![word];
         }
         let pins = |does: &Does| does.words.starts_with(&["dock".into(), "pin".into()]);
         // An app is put into the dock. A window goes elsewhere, and so does an icon in the bar.
@@ -1189,6 +1271,117 @@ impl Said {
         self.words.iter().filter(odd).cloned().collect()
     }
 
+    /// The first word, when a plan changes something that a request cannot mean
+    /// without a word for it. The model falls back to these when it is lost:
+    /// "scrolling goes the wrong way" is not about how windows are laid out.
+    fn no_word_for(&self, does: &[Does]) -> Option<String> {
+        const NEEDED: &[(&str, &[&str])] = &[
+            (
+                "hyprland workspace layout",
+                &[
+                    "workspace",
+                    "layout",
+                    "window",
+                    "desktop",
+                    "tile",
+                    "tiled",
+                    "tiling",
+                    "dwindle",
+                    "float",
+                    "floating",
+                    "default",
+                ],
+            ),
+            (
+                "toggle fullscreen desktop",
+                &["desktop", "zen", "focus", "distraction", "distractions", "everything", "bar", "clutter", "only"],
+            ),
+            // "Close Spotify on my phone" and "suspend again".
+            (
+                "dock pin",
+                &["dock", "pin", "pinned", "add", "keep", "put", "favorite", "favourite", "stick", "have", "launcher"],
+            ),
+            ("dock unpin", &["dock", "pin", "unpin", "pinned", "remove", "take", "favorite", "favourite", "launcher"]),
+            (
+                "toggle suspend",
+                &[
+                    "menu", "option", "button", "entry", "item", "show", "hide", "allow", "enable", "disable", "on", "off", "toggle", "remove", "add",
+                ],
+            ),
+        ];
+        let says = |names: &[&str]| {
+            self.words
+                .iter()
+                .any(|word| names.contains(&word.as_str()) || word.strip_suffix('s').is_some_and(|one| names.contains(&one)) || request::is_slip(word, names))
+        };
+        let bare = |(line, names): &(&str, &[&str])| {
+            let starts = |does: &Does| does.words.join(" ").starts_with(line);
+            does.iter().any(starts) && !says(names)
+        };
+        let keys = || does.iter().any(|does| does.binds) && !self.words.iter().any(|word| word.contains('+') || is_a_key_word(word));
+        (NEEDED.iter().any(bare) || keys()).then(|| self.words.first().cloned()).flatten()
+    }
+
+    /// The "muted" of "I muted the sound", which tells what happened. Who says
+    /// that may want it back.
+    fn was_done(&self) -> Option<String> {
+        const DONE: &[&str] = &[
+            "muted",
+            "unmuted",
+            "turned",
+            "switched",
+            "closed",
+            "hid",
+            "moved",
+            "changed",
+            "disabled",
+            "enabled",
+            "lowered",
+            "raised",
+            "removed",
+            "locked",
+            "minimized",
+        ];
+        let told = |pair: &&[String]| ["i", "ive"].contains(&pair[0].as_str()) && DONE.contains(&pair[1].as_str());
+        self.words.windows(2).find(told).map(|pair| pair[1].clone())
+    }
+
+    /// The "back" of "mute it, then turn it back on", when the plan only does
+    /// the first half.
+    fn goes_back(&self, does: &[Does]) -> Option<String> {
+        let goes = |way: &str| does.iter().any(|does| does.ways.contains(&way));
+        let is_later = |phrase: &str| self.find(&phrase.split(' ').collect::<Vec<_>>()).is_some_and(|at| self.part[at] > 0);
+        let on = ["back on", "unmute"].iter().any(|phrase| is_later(phrase)) && !goes("on");
+        let off = is_later("back off") && !goes("off");
+        (on || off).then(|| "back".into())
+    }
+
+    /// The "off" of "turn off the screen when I leave", when the plan is to
+    /// keep the screen on.
+    fn goes_dark(&self, does: &[Does]) -> Option<String> {
+        const STAYS_ON: &[&str] = &[
+            "sleep",
+            "sleeping",
+            "idle",
+            "awake",
+            "lock",
+            "locking",
+            "timeout",
+            "dim",
+            "dimming",
+            "screensaver",
+            "saver",
+            "automatically",
+            "auto",
+            "suspend",
+            "from",
+        ];
+        let awake = does.iter().any(|does| does.words.join(" ").starts_with("toggle idle stay"));
+        let (asked, forbidden) = self.ways();
+        let dark = asked.contains(&"off") && !forbidden.contains(&"off") && self.nots().is_empty();
+        (awake && dark && !self.words.iter().any(|word| STAYS_ON.contains(&word.as_str()))).then(|| "off".into())
+    }
+
     /// The word for another screen than the one of the laptop, when the plan is
     /// for the one of the laptop.
     fn other_screen(&self, does: &[Does]) -> Option<String> {
@@ -1202,10 +1395,11 @@ impl Said {
 
     /// The "this" of "make this a floating window", when the plan is for all.
     fn one_window(&self, does: &[Does]) -> Option<String> {
-        const WINDOW: &[&str] = &["window", "app", "program"];
-        let this = self.words.iter().position(|word| word == "this")?;
-        let near = self.words[this..].iter().take(4).any(|word| WINDOW.contains(&word.as_str()));
-        (near && does.iter().all(|does| does.all_windows)).then(|| "this".into())
+        const WINDOW: &[&str] = &["window", "app", "program", "one"];
+        let this = self.words.iter().position(|word| ["this", "that", "it"].contains(&word.as_str()))?;
+        let floats = ["float", "floating", "tile", "tiled"].contains(&self.words.get(this + 1).map_or("", String::as_str));
+        let near = self.words[this] != "it" && self.words[this..].iter().take(4).any(|word| WINDOW.contains(&word.as_str())) || floats;
+        (near && does.iter().all(|does| does.all_windows)).then(|| self.words[this].clone())
     }
 
     /// The "in" of "lock the screen in 5 minutes". An idle time starts again
@@ -1348,6 +1542,52 @@ mod tests {
         assert_eq!(left_over("take it off mute", &cmd("audio output muted on")).ways, ["on"]);
         assert!(left_over("take it off mute", &cmd("audio output muted off")).is_empty());
         assert!(left_over("change the keyboard language to spanish", &set("input.kb_layout", "es")).is_empty());
+    }
+
+    #[test]
+    fn a_plan_that_no_word_asks_for_is_odd() {
+        let odd = |request: &str, line: &str| !left_over(request, &cmd(line)).odd.is_empty();
+        for (request, line) in [
+            ("scrolling goes the wrong way", "hyprland workspace layout default scrolling"),
+            ("make this one float", "hyprland workspace layout default floating"),
+            ("make it full screen", "toggle fullscreen desktop on"),
+            ("close spotify on my phone", "dock pin spotify"),
+            ("suspend again", "toggle suspend"),
+            ("close firefox in 10 minutes", "reminder 10 close firefox"),
+            ("i muted the sound", "audio output muted on"),
+            ("turn off the screen when i leave", "toggle idle stay-awake"),
+            ("mute the sound then turn it back on", "audio output volume mute-toggle"),
+            ("mute the microphone then turn it back on", "audio input mute"),
+        ] {
+            assert!(odd(request, line), "{request}: {line}");
+        }
+        for (request, line) in [
+            ("make new workspaces scroll", "hyprland workspace layout default scrolling"),
+            ("full screen desktop", "toggle fullscreen desktop on"),
+            ("put firefox in the dock", "dock pin firefox"),
+            ("hide suspend from the menu", "toggle suspend"),
+            ("remind me to close firefox in 10 minutes", "reminder 10 close firefox"),
+            ("keep the screen on", "toggle idle stay-awake"),
+            ("turn off auto lock when i watch a movie", "toggle idle stay-awake"),
+            ("mute the sound", "audio output muted on"),
+        ] {
+            assert!(!odd(request, line), "{request}: {line}");
+        }
+        let bind = |keys: &str| {
+            vec![Action::Bind {
+                keys: keys.into(),
+                label: "Lock".into(),
+                target: BindTarget::Run(vec!["system".into(), "lock".into()]),
+            }]
+        };
+        assert!(!left_over("previous track", &bind("SUPER + previous")).odd.is_empty());
+        for request in ["super+l locks the screen", "lock the screen with f9", "the print key should lock"] {
+            assert!(left_over(request, &bind("F9")).odd.is_empty(), "{request}");
+        }
+        assert_eq!(left_over("make the screen less blue", &cmd("brightness display 10%-")).things, ["nightlight"]);
+        for request in ["mute off", "turn mute off", "undo the mute", "disable mute"] {
+            assert_eq!(left_over(request, &cmd("audio output muted on")).ways, ["on"], "{request}");
+        }
     }
 
     #[test]

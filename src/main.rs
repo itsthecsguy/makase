@@ -210,6 +210,9 @@ fn by_words(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
             return outcome(&[Action::Set { key: key.into(), to }], &Basis::WHOLE, catalog, sys).map(Some);
         }
     }
+    if let Some(text) = follow::back(request) {
+        return Ok(Some(answer::answer(text)));
+    }
     if let Some(actions) = notices::whole(request) {
         let actions = notices::settled(request, actions, sys);
         return planned(&actions, &Basis::WHOLE, catalog, sys).map(Some);
@@ -274,6 +277,7 @@ fn is_shortcut(request: &str, here: &Here) -> bool {
     let &Here { lists, catalog, .. } = here;
     slash::is(request)
         || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
+        || follow::back(request).is_some()
         || notices::whole(request).is_some()
         || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
         || read_cards(request, here) != Read::No
@@ -818,7 +822,7 @@ fn outcome(actions: &[Action], basis: &Basis, catalog: &Catalog, sys: &dyn Syste
     let paths = Paths::from_env()?;
     Ok(match plan::build(&plan::new_id(), actions, catalog, sys, &paths)? {
         Outcome::Question(text) => json!({ "event": "question", "text": text }),
-        Outcome::Handoff(reason) => json!({ "event": "handoff", "reason": reason }),
+        Outcome::Handoff(reason) => json!({ "event": "handoff", "reason": talk::told(&reason) }),
         Outcome::Plan(mut plan) => {
             settle(&mut plan, basis);
             plan::save(&paths, &plan)?;

@@ -6,11 +6,11 @@ hung	list	[frozen|stuck|hung|hanging|unresponsive|not responding|not reacting|no
 thing	list	[window|app|program|application|thing|one]
 seen	list	[see-through|transparent|translucent]
 window	list	(this|the|my|that) (current|active|focused) [window|app|program|application]
-it	list	[this|it|that]
+it	list	[this|it|that|this one|that one]
 full	list	[full-screen|full screen mode|fullscreen mode]
 move	list	[move|send|put|throw|take|shift|bring]
 workspace	list	[workspace|desktop|virtual desktop]
-go	list	[go|switch|jump|change|move|take me|bring me]
+go	list	[go|switch|jump|change|take me|bring me]
 other	list	[other|next] [screen|display|monitor]
 # One certain screen. It is the other one, unless this is it already.
 certain	list	[second|external] [screen|display|monitor]
@@ -24,7 +24,7 @@ window.close	say	[close|quit|exit|shut] down <window>
 window.close	may	get rid of <window>
 window.close	may	i'm [done|finished] with <window>
 window.close	may	i don't need <window> (anymore)
-window.close	may	close this (thing|one)
+window.close	may	close this thing
 window.close	may	[close|quit]
 window.kill	say	[kill|force quit|force close|force kill|force stop] <window>
 window.kill	say	[kill|end|stop|quit|close] [this|the|that|my] [frozen|stuck|hung|unresponsive|crashed|hanging] [window|app|program]
@@ -42,7 +42,7 @@ window.kill	may	[end|terminate] [it|this|that] (by force)
 window.kill	may	[it|this|that|this thing] [won't|will not|doesn't] [close|quit|respond|react]
 window.kill	may	[it's|it is|this is|this thing is|this one is] <hung>
 window.kill	may	[this|it|this thing] [froze|hangs|stopped responding|isn't responding]
-window.kill	may	kill [this thing|this one]
+window.kill	may	kill this thing
 window.kill	may	force (quit|close|stop) (<it>)
 window.kill	may	force [quit|close|stop]
 
@@ -80,6 +80,7 @@ window.unfull	say	[stop|don't make] <window> (being) <full>
 window.unfull	may	[make|turn] <it> [normal|normal size|the normal size] (again)
 window.unfull	may	[make|turn] <window> [normal|normal size|the normal size] (again)
 window.unfull	may	back to (the) normal size
+window.unfull	may	[don't|do not] [make|let|put] [<window>|<it>] (go|be|into|in) <full>
 window.unfull	say	[unmaximize|unmaximise] <window>
 window.unfull	may	[unmaximize|unmaximise] (<it>)
 window.max	say	[maximize|maximise] <window>
@@ -156,6 +157,8 @@ window.pin	say	<window> always <on top>
 window.pin	may	[keep|pin|put] <it> (always) <on top>
 window.pin	may	always <on top>
 window.pin	may	put <window> <on top>
+window.pin	say	[let|have] <window> float <on top>
+window.pin	may	[let|have] <it> float <on top>
 window.pin	say	[keep|hold|leave] <window> (always) [visible|in view|where i can see it]
 window.pin	say	<window> should (always) [stay|be] <on top>
 window.pin	say	[i want|have] <window> (always) <on top>
@@ -192,6 +195,7 @@ window.center	may	[center|centre|in the middle]
 # Not wider or narrower. Which way a tile can go depends on its neighbours.
 window.bigger	say	make <window> (<bit>|much|a lot) [bigger|larger]
 window.bigger	say	[grow|enlarge|expand] <window> (<bit>)
+window.bigger	may	make [this one|that one] (<bit>|much|a lot) [bigger|larger]
 window.bigger	may	[bigger|larger] window
 window.bigger	say	make <window> (<bit>|even) [bigger|larger]
 window.bigger	say	give <window> (<bit>|some) more [room|space]
@@ -203,6 +207,7 @@ window.bigger	say	scale up <window>
 window.bigger	say	<make> <window> take (up) more [space|room]
 window.smaller	say	make <window> (<bit>|much|a lot) smaller
 window.smaller	say	shrink <window> (<bit>)
+window.smaller	may	make [this one|that one] (<bit>|much|a lot) smaller
 window.smaller	may	smaller window
 window.smaller	say	make <window> (<bit>|even) smaller
 window.smaller	may	<window> is <far> too [big|large|huge]
@@ -278,6 +283,9 @@ window.solid	say	make <window> more [solid|opaque]
 ws.go	say	<go> (over) to <workspace> (number) {n}
 ws.go	say	[show|show me|open] <workspace> (number) {n}
 ws.go	may	<workspace> (number) {n}
+# The window may be what should move.
+ws.go	may	move (over) to <workspace> (number) {n}
+ws.go	may	move (over) to the {n} <workspace>
 ws.go	say	<go> (over) to the {n} <workspace>
 ws.go	say	[show|show me|open] the {n} <workspace>
 ws.go	say	<go> <workspace> (number) {n}
@@ -286,6 +294,7 @@ ws.go	may	the {n} <workspace>
 ws.next	say	<go> (over) to the next <workspace>
 ws.next	say	[show|show me] the next <workspace>
 ws.next	may	next <workspace>
+ws.next	may	move (over) to the next <workspace>
 ws.next	may	one <workspace> [further|forward|to the right]
 ws.next	may	<go> one <workspace> [further|forward|to the right]
 ws.next	say	<go> (over) to the <workspace> [to|on] the right
@@ -294,6 +303,7 @@ ws.next	may	[the workspace to the right|one over to the right]
 ws.prev	say	<go> (back|over) to the previous <workspace>
 ws.prev	say	[show|show me] the previous <workspace>
 ws.prev	may	previous <workspace>
+ws.prev	may	move (back|over) to the previous <workspace>
 ws.prev	may	one <workspace> [back|to the left]
 ws.prev	may	<go> one <workspace> [back|to the left]
 ws.prev	say	<go> (over) to the <workspace> [to|on] the left
@@ -304,6 +314,7 @@ ws.last	say	<go> back to the last <workspace>
 ws.last	say	<go> (back) to the <workspace> [i was on|i was on before|i came from|from before]
 ws.last	say	<go> (back) to my last <workspace>
 ws.last	may	last <workspace>
+ws.last	may	move back to the last <workspace>
 ws.last	may	<go> to the last <workspace>
 ws.last	say	<go> back to the (other) <workspace> i (just) [came from|was on|left]
 ws.last	may	<go> back to where i was (before)
@@ -313,11 +324,12 @@ ws.last	may	back to where i (just) was
 ws.empty	say	<go> to [an|the next|the first|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	[open|show|show me|give me|find] [an|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	may	[empty|free|new] <workspace>
+ws.empty	may	move to [an|the next|the first|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	[i need|i want|create|make|start] [an|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	<go> to an unused <workspace>
 ws.empty	may	<go> somewhere [empty|with no windows|without windows]
 ws.empty	may	(find me|i need) (an|a) [empty|free|clean|blank] [desktop|workspace]
-ws.empty	may	[show|show me|see] [the|my] desktop
+ws.empty	may	[show|show me|see] (the|my) desktop
 ws.layout	say	[switch|change|cycle|toggle] (the|this|my) (current) workspace layout
 ws.layout	say	[switch|change|cycle|toggle] the layout (of|on) this workspace
 ws.layout	say	[switch|change] this workspace to [the next|another|a different] layout

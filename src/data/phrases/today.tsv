@@ -42,6 +42,9 @@ sound.unmute	may	i want <my> [sound|audio] (back)
 sound.unmute	say	[get|bring] <my> [sound|audio|volume] back
 sound.unmute	say	take [<my> sound|<my> audio|<my> speakers] off mute
 sound.unmute	may	take [it|this|that] off mute
+sound.unmute	may	[<off>|undo|revert|cancel|remove|lift|end|stop] (the|my|this|that) mute
+sound.unmute	may	[turn|switch] (the) mute off
+sound.unmute	may	(the) mute off
 loudness	list	[volume|sound|audio]
 sound.up	say	turn up <my> <loudness> (<step>)
 sound.up	say	turn <my> <loudness> up (<step>)
@@ -133,11 +136,6 @@ sound.next	may	<my> [sound|audio|music] [comes|is coming|plays|is playing] [out 
 sound.next	may	<my> [sound|audio|music] is on the wrong [speaker|speakers|output|device]
 sound.next	may	[wrong|not this] [speaker|speakers|output]
 sound.next	may	other [speaker|speakers|output]
-sound.next	may	[use|switch to|change to] <my> [headphones|headset|speakers|earbuds]
-sound.next	may	play <my> [sound|audio|music] [through|on|from|over|out of] <my> [headphones|headset|speakers|earbuds]
-sound.next	may	i want to hear [this|it|<my> music|<my> <clip>] [on|through|over] <my> [headphones|headset|speakers|earbuds]
-sound.next	may	[use|switch to|change to] the hdmi [sound|audio|output]
-sound.next	may	<my> <clip> [on|through|over] <my> [headphones|headset|speakers|earbuds]
 
 # Microphone
 mic	list	[microphone|mic]
@@ -160,7 +158,8 @@ mic.unmute	say	[turn|switch] <my> <mic> (back) on
 mic.unmute	say	<mic> on
 mic.unmute	say	unmute me
 mic.unmute	say	unmute myself
-mic.unmute	may	[they|people|nobody|no one] [can't|cannot|can] hear me
+mic.unmute	may	[they|people|others] [can't|cannot] hear me
+mic.unmute	may	[nobody|no one] can hear me
 mic.unmute	may	let [them|people] hear me
 
 # Themes and backgrounds
@@ -495,6 +494,7 @@ night.on	say	<night> on
 night.on	may	[warm up|warm] <my> <screen>
 night.on	may	<make> <my> <screen> (<step>) warmer
 night.on	may	less blue light
+night.on	may	<make> <my> [<screen>|colors|colours] (look) less [blue|bluish|cold]
 night.on	say	[use|i want|put on] <my> <night>
 night.on	say	[turn|switch] back on <my> <night>
 night.on	may	[too much|i want less|reduce the|less] blue light
@@ -892,6 +892,12 @@ panel.sound	say	[choose|pick] [a|an|my|the] [sound|audio] [output|device|input]
 panel.sound	say	[choose|pick|select] (a|an|my|the|another|which) [speaker|speakers|sound output|audio output|sound device|audio device|microphone]
 panel.sound	say	change <my> [sound|audio] <pane>
 panel.sound	say	[where are|where do i find|where can i find|where can i change] <my> [sound|audio|volume] settings
+# The next output may not be the one that is named here, and the panel has them all.
+panel.sound	may	[use|switch to|change to] <my> [headphones|headset|speakers|earbuds]
+panel.sound	may	play <my> [sound|audio|music] [through|on|from|over|out of] <my> [headphones|headset|speakers|earbuds]
+panel.sound	may	i want to hear [this|it|<my> music|<my> <clip>] [on|through|over] <my> [headphones|headset|speakers|earbuds]
+panel.sound	may	[use|switch to|change to] the hdmi [sound|audio|output]
+panel.sound	may	<my> <clip> [on|through|over] <my> [headphones|headset|speakers|earbuds]
 panel.power	say	<see> <my> [power|battery] [settings|panel|options|controls]
 panel.power	say	[power|battery] [settings|panel|options|controls]
 panel.power	say	<see> <my> power [profiles|modes]

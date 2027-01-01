@@ -19,22 +19,62 @@ use serde_json::{json, Value};
 /// "other" and "not" change a request, so they are not here.
 const BEFORE: &[&str] = &[
     "please",
+    "pls",
+    "plz",
     "can you",
+    "can u",
     "could you",
+    "could u",
     "would you",
+    "would u",
+    "will you",
+    "will u",
     "i want to",
+    "i wanna",
+    "i want you to",
     "id like to",
+    "id like you to",
+    "i would like to",
+    "id love to",
     "i need to",
+    "i need you to",
+    "help me",
+    "help me to",
     "lets",
+    "go ahead and",
     "hey",
+    "hi",
+    "hello",
+    "yo",
     "ok",
+    "okay",
     "just",
+    "quickly",
+    "kindly",
     "now",
 ];
-const BEHIND: &[&str] = &["please", "thanks", "thank you", "for me", "now", "right now"];
+const BEHIND: &[&str] = &[
+    "please",
+    "pls",
+    "plz",
+    "thanks",
+    "thx",
+    "thank you",
+    "thank u",
+    "for me",
+    "now",
+    "right now",
+    "right away",
+    "asap",
+    "quickly",
+    "will you",
+    "would you",
+    "will u",
+    "would u",
+];
 /// The ones of them that are courtesy behind a search too. "Apocalypse now" is
 /// a film.
-const BEHIND_TEXT: &[&str] = &["please", "thanks", "thank you"];
+const BEHIND_TEXT: &[&str] = &["please", "pls", "plz", "thanks", "thx", "thank you", "thank u"];
 
 /// What the cards make of a request. Anything but a whole fit is `No`.
 ///
@@ -272,7 +312,10 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     if let Some(reading) = listed(phrases, parts, here) {
         return Read::One(reading);
     }
-    let (remarks, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_remark(part));
+    // "I want to write something down, open Obsidian" says what for.
+    let aims = |part: &str| says_what_for(part) && cover::names_nothing(part) && one(phrases, part, here) == Read::No;
+    let aimed: Vec<&String> = parts.iter().filter(|part| aims(part)).collect();
+    let (remarks, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_remark(part) || aimed.contains(part));
     if remarks.is_empty() || orders.is_empty() {
         return Read::No;
     }
@@ -300,6 +343,11 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         }),
         _ => Read::No,
     };
+    // Only an app or a page is opened for something.
+    let opens = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(is_an_opening));
+    if !aimed.is_empty() && !opens(&read) {
+        return Read::No;
+    }
     match (&remarks[..], &orders[..]) {
         ([remark], [order]) if read == Read::No => pointed(phrases, remark, order, here).map_or(Read::No, Read::One),
         _ => read,
@@ -343,6 +391,23 @@ fn repeated(phrases: &[Phrase], remark: &str, order: &str, here: &Here) -> Optio
         evidence: Evidence::Likely,
         ..reading
     })
+}
+
+/// True for a part that says what the user is about to do.
+fn says_what_for(part: &str) -> bool {
+    const STARTS: &[&str] = &[
+        "i want to ",
+        "i wanna ",
+        "i need to ",
+        "i have to ",
+        "i would like to ",
+        "id like to ",
+        "im going to ",
+        "im about to ",
+        "lets ",
+    ];
+    let line = part.split(' ').map(phrase::plain).collect::<Vec<_>>().join(" ");
+    STARTS.iter().any(|start| line.starts_with(start))
 }
 
 /// True for a part that says how things are and asks for nothing: "I have a
@@ -1120,6 +1185,12 @@ open.search	may	look for {text}
                 "I\u{2019}d like to {}",
                 "let's just {}",
                 "I need to {} now please.",
+                "pls {}",
+                "{} plz",
+                "can u {} asap",
+                "i wanna {}, thx",
+                "yo, {}",
+                "help me {}",
             ] {
                 let request = polite.replace("{}", request);
                 assert_eq!(short(&request), wanted, "{request}");
@@ -1179,6 +1250,8 @@ open.search	may	look for {text}
             ("the song is over, when it is mute the sound", "no"),
             // "Louder" alone could be for anything.
             ("the battery is old, louder", "no"),
+            // Nobody locks a screen to write something down.
+            ("i want to write something down, lock the screen", "no"),
             // Nothing is asked for.
             ("it is late, the room is dark", "no"),
         ]);

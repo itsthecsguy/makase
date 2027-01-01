@@ -166,6 +166,11 @@ fn is_about_here(words: &[&str]) -> bool {
         "apps",
         "windows",
     ];
+    // "Search for my files" has the whole rest in the slot.
+    let words = match words {
+        [first, rest @ ..] if ["for", "in", "on", "inside", "through"].contains(&first.to_lowercase().as_str()) => rest,
+        _ => words,
+    };
     let [whose, what, ..] = words else { return false };
     ["my", "this", "the"].contains(&whose.to_lowercase().as_str())
         && OWN.contains(&what.to_lowercase().as_str())

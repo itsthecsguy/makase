@@ -15,7 +15,7 @@ use crate::switch::plain;
 
 const NO_COMMAND: &str = "Makase has no command for that.";
 const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
-const ALL_WINDOWS: &str = "Makase can close every window at once, but not only some of them. For that, type: close all windows";
+const ALL_WINDOWS: &str = "Makase can close this window, an app by its name or every window, but not some of them. For every window, type: close all windows";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
@@ -112,14 +112,19 @@ fn logout(part: &Words) -> Option<usize> {
     one.or(two.or(session).map(|(at, _)| at))
 }
 
+/// Where a part has a word for closing.
+fn closing(part: &Words) -> Option<usize> {
+    const CLOSE: &str = "close closes closing kill quit exit shut clear end terminate nuke dismiss";
+    part.iter().position(|word| one_of(word, CLOSE))
+}
+
 /// Where a part asks to close every window. "Close all windows but this one"
 /// and "close all firefox windows" do not.
 fn close_all(part: &Words) -> Option<usize> {
-    const CLOSE: &str = "close closes closing kill quit exit shut clear end terminate nuke dismiss";
     const NOT_ALL: &str = "except but other others workspace current focused active besides apart monitor screen minimized hidden";
     const BETWEEN: &str = "open opened running of the my these those them single this at once now please down up out";
     const WINDOWS: &str = "window windows app apps application applications program programs things thing stuff";
-    let at = part.iter().position(|word| one_of(word, CLOSE))?;
+    let at = closing(part)?;
     if has(part, NOT_ALL) {
         return None;
     }
@@ -230,7 +235,9 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
         } else if runs(action, "system logout") {
             asked(&logout, no_command())
         } else if runs(action, "hyprland window close all") {
-            asked(&close_all, Action::Handoff { reason: ALL_WINDOWS.into() })
+            let forbidden = parts.iter().any(|part| closing(part).is_some_and(|at| negated(part, at)));
+            let reason = if forbidden { SAID_NOT_TO } else { ALL_WINDOWS };
+            asked(&close_all, Action::Handoff { reason: reason.into() })
         } else if about::harms(text, action) {
             let named = parts.iter().any(|part| has(part, NOTICES));
             Some(Action::Handoff {
@@ -448,6 +455,7 @@ mod tests {
                 "quit",
             ],
         );
+        all(&action, SAID_NOT_TO, &["don't close this window", "please do not close the window"]);
         all(&action, SAID_NOT_TO, &["don't close all windows", "never close everything"]);
     }
 
