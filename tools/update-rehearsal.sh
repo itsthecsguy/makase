@@ -265,7 +265,8 @@ check "requests are answered" answers
 echo "A file that is no model Makase shipped"
 head -c "$(stat -c %s "$model_c")" /dev/zero > "$model"
 check "is not loaded: a request asks for the model" wants_model
-check "so does a session, which then leaves" bash -c "printf '' | '$makase' session | grep -q '\"event\":\"setup\"'"
+check "so does a session, which then leaves" bash -c "(echo '{\"op\":\"ask\",\"seq\":1,\"text\":\"have the bar sit along the bottom edge\"}'; sleep 5) | '$makase' session | grep -q '\"event\":\"setup\"'"
+check "a session still answers what a card reads" bash -c "echo '{\"op\":\"ask\",\"seq\":1,\"text\":\"bar at the bottom\"}' | '$makase' session | grep -q '\"event\":\"proposal\"'"
 check "the text box fetches it" "$makase" setup --model-only --json
 check "the model on disk is the right one" is_model "$model_c"
 

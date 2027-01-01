@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BOX="${MAKASE_BOX:-loopy-5090}"
-tmp="$(mktemp -t makase-src).tgz"
+tmp="$(mktemp "${TMPDIR:-/tmp}/makase-src.XXXXXX")"
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$tmp" --exclude target --exclude .git --exclude vendor --exclude dist --exclude media --exclude '*.gguf' .
 instabox push "$BOX" "$tmp" /data/workspace/makase-src.tgz >/dev/null
 rm -f "$tmp"
