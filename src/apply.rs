@@ -353,12 +353,15 @@ struct Landed {
     shown: bool,
 }
 
+impl From<Vec<Way>> for Landed {
+    fn from(ways: Vec<Way>) -> Self {
+        Landed { ways, ..Default::default() }
+    }
+}
+
 impl From<Vec<Undo>> for Landed {
     fn from(undo: Vec<Undo>) -> Self {
-        Landed {
-            ways: undo.into_iter().map(Way::from).collect(),
-            ..Default::default()
-        }
+        undo.into_iter().map(Way::from).collect::<Vec<_>>().into()
     }
 }
 
@@ -883,7 +886,10 @@ fn reverse(steps: &[Way], sys: &dyn System, paths: &Paths) -> Result<(), String>
     }
     match &steps[0].undo {
         Undo::None => Ok(()),
-        Undo::Run { argv } => make(sys, argv, is_made(argv, sys, paths)),
+        Undo::Run { argv } => {
+            outside::let_it_count(argv);
+            make(sys, argv, is_made(argv, sys, paths))
+        }
         Undo::Line(_) => {
             let edit = |step: &Way| if let Undo::Line(edit) = &step.undo { Some(edit.clone()) } else { None };
             put_lines(&steps.iter().rev().filter_map(edit).collect::<Vec<_>>(), sys)
@@ -1013,8 +1019,8 @@ fn kept_summary(plan: &Plan) -> String {
     all.collect::<Vec<_>>().join("\n")
 }
 
-/// A part of the desktop that has nothing to do with the others. Its commands
-/// touch no file and ask no program that those of another part do.
+/// A part of the desktop that has nothing to do with the others. A command that
+/// is about one part touches no file and asks no program of another one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Part {
     Sound,
@@ -1024,23 +1030,26 @@ enum Part {
     Shell,
 }
 
-fn part_of(step: &Step) -> Option<Part> {
+/// The parts a step is about. `None` when that is not known.
+fn parts_of(step: &Step) -> Option<&'static [Part]> {
     let switch = switch_of(&step.action).map(|(switch, _)| switch);
     match (&step.action, switch) {
-        (_, Some(Switch::Speakers | Switch::Microphone)) => Some(Part::Sound),
-        (_, Some(Switch::NightLight)) => Some(Part::Light),
-        (_, Some(Switch::Gaps | Switch::Square)) => Some(Part::Hyprland),
-        (_, Some(Switch::Bar)) => Some(Part::Shell),
+        (_, Some(Switch::Speakers | Switch::Microphone)) => Some(&[Part::Sound]),
+        (_, Some(Switch::NightLight)) => Some(&[Part::Light]),
+        (_, Some(Switch::Gaps | Switch::Square)) => Some(&[Part::Hyprland]),
+        (_, Some(Switch::Bar)) => Some(&[Part::Shell]),
         // The others decide whether the notices of the rest are seen.
         (_, Some(_)) => None,
         (Action::Set { key, .. }, _) => match settings::find(key)?.store {
-            Store::Volume => Some(Part::Sound),
-            Store::Hypr { .. } => Some(Part::Hyprland),
+            Store::Volume => Some(&[Part::Sound]),
+            Store::Hypr { .. } => Some(&[Part::Hyprland]),
             _ => None,
         },
         (Action::Cmd { .. }, _) => match [step.runs.first()?.as_str(), step.runs.get(1)?.as_str()] {
-            ["bar" | "dock", "position" | "visibility"] => Some(Part::Shell),
-            ["hyprland", "corners"] => Some(Part::Hyprland),
+            ["bar" | "dock", "position"] => Some(&[Part::Shell]),
+            // The blur behind the dock is a file that Hyprland reads.
+            ["dock", "visibility"] => Some(&[Part::Shell, Part::Hyprland]),
+            ["hyprland", "corners"] => Some(&[Part::Hyprland]),
             _ => None,
         },
         _ => None,
@@ -1049,14 +1058,17 @@ fn part_of(step: &Step) -> Option<Part> {
 
 /// Whether the steps of a plan can run side by side.
 fn are_apart(steps: &[Step]) -> bool {
-    let parts: Vec<Option<Part>> = steps.iter().map(part_of).collect();
-    let once = |part: &Option<Part>| part.is_some() && parts.iter().filter(|other| *other == part).count() == 1;
-    parts.len() > 1 && parts.iter().all(once)
+    let Some(parts) = steps.iter().map(parts_of).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    let parts = parts.concat();
+    steps.len() > 1 && parts.iter().enumerate().all(|(n, part)| !parts[..n].contains(part))
 }
 
 /// Carries out steps that are apart, all at the same time. Gives what they
-/// changed, in the order of the plan. When one fails, the others are taken back.
-fn all_at_once<'a>(plan: &'a Plan, ready: Vec<Ready<'a>>, noted: &RefCell<Vec<Entry>>, config: &mut Config, sys: &'a dyn System, paths: &Paths) -> Result<Vec<Way>, String> {
+/// changed, in the order of the plan, and the first thing to tell the user. When
+/// one fails, the others are taken back.
+fn all_at_once<'a>(plan: &'a Plan, ready: Vec<Ready<'a>>, noted: &RefCell<Vec<Entry>>, config: &mut Config, sys: &'a dyn System, paths: &Paths) -> Result<Landed, String> {
     // The commands start, and the rest is done while they go on.
     let (mut begun, mut waits, mut others) = (Vec::new(), Vec::new(), Vec::new());
     for (n, (step, ready)) in plan.steps.iter().zip(ready).enumerate() {
@@ -1076,24 +1088,27 @@ fn all_at_once<'a>(plan: &'a Plan, ready: Vec<Ready<'a>>, noted: &RefCell<Vec<En
     let tell = |lines: &[Way]| note_lines(plan, &[&begun, lines].concat(), noted, paths);
     let mut all = Vec::new();
     for (n, ready) in others {
-        all.push((n, run_step(&plan.steps[n], ready, &tell, config, true, sys, paths).map(|landed| landed.ways)));
+        all.push((n, run_step(&plan.steps[n], ready, &tell, config, true, sys, paths)));
     }
     for ((n, job, mut is_so), way) in waits.into_iter().zip(&begun) {
         let out = job.and_then(|job| job.end(&mut is_so));
-        all.push((n, went(&plan.steps[n].runs, out).map(|_| vec![way.clone()])));
+        all.push((n, went(&plan.steps[n].runs, out).map(|_| vec![way.clone()].into())));
     }
     all.sort_by_key(|(n, _)| *n);
-    let (mut ways, mut failed) = (Vec::new(), None);
+    let (mut done, mut failed) = (Landed::default(), None);
     for (_, landed) in all {
         match landed {
-            Ok(landed) => ways.extend(landed),
+            Ok(landed) => {
+                done.ways.extend(landed.ways);
+                done.note = done.note.or(landed.note);
+            }
             Err(why) => failed = failed.or(Some(why)),
         }
     }
     match failed {
-        None => Ok(ways),
-        Some(why) if ways.is_empty() => Err(why),
-        Some(why) => Err(taken_back(&why, &ways, sys, paths)),
+        None => Ok(done),
+        Some(why) if done.ways.is_empty() => Err(why),
+        Some(why) => Err(taken_back(&why, &done.ways, sys, paths)),
     }
 }
 
@@ -1149,7 +1164,8 @@ fn carry_out<'a>(plan: &'a Plan, mut ready: Vec<Ready<'a>>, noted: &RefCell<Vec<
                 .collect::<Result<_, _>>()?;
         }
         config.asks = plan.steps.iter().filter_map(|step| wanted(&step.action)).map(|wanted| wanted.option).collect();
-        ways = all_at_once(plan, std::mem::take(&mut ready), noted, &mut config, sys, paths)?;
+        let landed = all_at_once(plan, std::mem::take(&mut ready), noted, &mut config, sys, paths)?;
+        (ways, note) = (landed.ways, landed.note);
         n = plan.steps.len();
     }
     // What was read for a later step may not hold once the first one ran.
@@ -2169,6 +2185,18 @@ mod tests {
         undo(&sys, &paths).unwrap();
         assert_eq!(read(look.clone()), "-- mine\n");
 
+        // The same beside a step that is made at the same time.
+        sys.reply("omarchy bar position", "top\n");
+        for both in [
+            [set("decoration.rounding", "8"), cmd("bar position bottom")],
+            [cmd("bar position bottom"), set("decoration.rounding", "8")],
+        ] {
+            let plan = plan_45("d7", &both, &sys, &paths);
+            assert!(are_apart(&plan.steps));
+            assert!(apply(&plan, &sys, &paths).unwrap().note.unwrap().contains("misc.old_thing"));
+            undo(&sys, &paths).unwrap();
+        }
+
         // A new one next to it still takes the change out.
         sys.once(RELOAD, &format!("ok\n\n\n{old}looknfeel.lua:2: bad value\n"));
         let why = apply(&plan_45("d5", &[set("decoration.rounding", "9")], &sys, &paths), &sys, &paths).err().unwrap();
@@ -2312,12 +2340,38 @@ mod tests {
         fn has(&self, mark: &str) -> bool {
             self.paths.home.join(mark).exists()
         }
+
+        /// What Omarchy's command does, which ends well when it does nothing.
+        fn flip_mute(&self) {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+            let last = std::fs::read_to_string(outside::last_mute()).map_or(0, |last| last.trim().parse().unwrap());
+            if now - last < 250 {
+                return;
+            }
+            std::fs::write(outside::last_mute(), format!("{now}\n")).unwrap();
+            let muted = self.paths.home.join("muted");
+            match muted.exists() {
+                true => std::fs::remove_file(muted).unwrap(),
+                false => std::fs::write(muted, "").unwrap(),
+            }
+        }
     }
 
     impl System for Scripts {
         fn run(&self, program: &str, args: &[String]) -> std::io::Result<Output> {
             // So that a test sees what was through by then.
             assert!(!self.has("going"), "{args:?} runs beside a command that goes on");
+            if args.iter().any(|arg| arg == "get-sink-mute") {
+                let stdout = if self.has("muted") { "Mute: yes\n" } else { "Mute: no\n" };
+                return Ok(Output {
+                    ok: true,
+                    stdout: stdout.into(),
+                    ..Default::default()
+                });
+            }
+            if *args == Switch::Speakers.toggle() {
+                self.flip_mute();
+            }
             self.fake.run(program, args)
         }
 
@@ -2438,19 +2492,58 @@ mod tests {
         assert!(journal::last_change(&desk.paths).is_none());
     }
 
+    /// Omarchy does not mute or unmute twice in a quarter of a second. This runs in
+    /// a process of its own, because the time of the last one is in a folder that
+    /// the environment names.
+    #[test]
+    fn a_mute_beside_a_step_that_fails_is_taken_back() {
+        const INSIDE: &str = "MAKASE_TEST_MUTES";
+        if std::env::var_os(INSIDE).is_none() {
+            let mut this = std::process::Command::new(std::env::current_exe().unwrap());
+            this.args(["--exact", "apply::tests::a_mute_beside_a_step_that_fails_is_taken_back"]);
+            let out = this.env(INSIDE, "1").env("XDG_RUNTIME_DIR", temp_paths().home).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+            return;
+        }
+        let desk = Scripts::new(&[("bar position bottom", "echo disk full; exit 1")]);
+        desk.fake.reply("omarchy audio output sink", "alsa_output.pci\n");
+        desk.fake.reply("env LC_ALL=C pactl get-sink-mute alsa_output.pci", "Mute: no\n");
+        let (bar, mute) = (cmd("bar position bottom"), cmd("audio output muted on"));
+        for both in [[bar.clone(), mute.clone()], [mute, bar]] {
+            let _ = std::fs::remove_file(outside::last_mute());
+            let plan = plan_45("w8", &both, &desk.fake, &desk.paths);
+            let why = apply(&plan, &desk, &desk.paths).err().unwrap();
+            assert_eq!(why, "`omarchy bar position bottom` failed: disk full. The earlier steps were undone");
+            assert!(!desk.has("muted"));
+        }
+
+        // So does a flip that went whichever way it was not.
+        let _ = std::fs::remove_file(outside::last_mute());
+        desk.flip_mute();
+        assert!(desk.has("muted"));
+        reverse(&[Undo::Run { argv: Switch::Speakers.toggle() }.into()], &desk, &desk.paths).unwrap();
+        assert!(!desk.has("muted"));
+    }
+
     #[test]
     fn only_steps_about_different_parts_are_apart() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         sys.reply("omarchy toggle enabled bar-off", "").fail("omarchy toggle enabled bar-off", "");
         sys.reply("omarchy toggle nightlight --status", "{\"enabled\": false}");
-        let are = |actions: &[Action]| are_apart(&plan_45("w6", actions, &sys, &paths).steps);
+        let are = |actions: &[Action]| are_apart(&plan_46("w6", actions, &sys, &paths).steps);
         let (bar, corners, gaps) = (cmd("bar position bottom"), cmd("hyprland corners rounded"), set("general.gaps_in", "12"));
         let (night, volume) = (cmd("toggle nightlight on"), set("audio.volume", "30%"));
         assert!(are(&[bar.clone(), corners.clone()]) && are(&[gaps.clone(), bar.clone(), night.clone(), volume.clone()]));
+        let dock = cmd("dock visibility always");
+        assert!(are(&[dock.clone(), night.clone(), volume.clone()]));
         // One alone, two that Hyprland reads its config for, two about the same
         // file, and one that nothing is known of.
         for together in [
             vec![bar.clone()],
+            vec![dock.clone()],
+            vec![dock.clone(), gaps.clone()],
+            vec![corners.clone(), night.clone(), dock.clone()],
+            vec![dock, bar.clone()],
             vec![corners, gaps],
             vec![bar.clone(), cmd("toggle bar hidden")],
             vec![bar.clone(), cmd("theme set nord")],

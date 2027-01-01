@@ -13,6 +13,11 @@ fi
 METADATA_SCAN_LIMIT=80
 declare -A BINARY_TO_KEY
 
+# This file holds the parts of bin/omarchy in Omarchy 4.6.3 that find a script.
+# Copyright (c) David Heinemeier Hansson, under the license in NOTICE. This note
+# is down here because Makase knows that script by the text above and by its
+# functions.
+
 # Not part of Omarchy. The first line tells a test that this ran, and the rest
 # stands in for the lists and the help.
 [[ -z ${MAKASE_TEST_RAN:-} ]] || touch "$MAKASE_TEST_RAN"
