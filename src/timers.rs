@@ -1269,7 +1269,7 @@ mod tests {
             ("wake me at 7", "wake.at"),
             ("wake me up at 6:30", "wake.at"),
             ("wake me up tomorrow at 7", "wake.at"),
-            ("get me up at half past 6", "wake.at"),
+            ("get me up at half past 6", "wake.at likely"),
             ("i need to get up at 7", "wake.at"),
             ("set a wake-up call for 7 am", "wake.at"),
             ("wake me in 20 minutes", "wake.at"),

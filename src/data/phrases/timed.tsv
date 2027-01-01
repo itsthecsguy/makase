@@ -62,7 +62,7 @@ power.keep	may	[keep it|leave it|leave <my> <computer>] [on|running]
 # Wake me. The words "me up" are left to the slot, see `timers::clock`.
 need-to	list	[need|have|want|got] to
 wake.at	say	wake {clock}
-wake.at	say	get {clock}
+wake.at	may	get {clock}
 wake.at	say	[set|make|give me|i need|i want] a wake-up [call|alarm|timer|reminder] (for|at) {clock}
 wake.at	say	i <need-to> [wake|get|be] {clock}
 wake.at	say	make sure i [wake|get|am] {clock}
