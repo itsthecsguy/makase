@@ -14,11 +14,19 @@ open.terminal	say	<at> <a> <term> <window>
 open.terminal	say	open <a> shell
 open.terminal	may	[terminal|new terminal|console|command line]
 open.terminal	say	[i want|bring up|pull up|pop up] <a> <term> <window>
+open.terminal	say	<open> (me) <a> (new) <term> (window|app|tab|session|here)
+open.terminal	may	[i need|let me|i want] (to) [type|run|enter] (a|some) [command|commands]
+open.terminal	may	[term|cmd|shell|bash|new terminal window]
+open.terminal	may	[i need|need|i want|want] <a> terminal
 open.browser	say	<at> <a> <web> <window>
 open.browser	say	open the [internet|web]
 open.browser	may	[browser|web browser|new browser window]
 open.browser	say	[i want|bring up|pull up] <a> <web> <window>
 open.browser	may	[go online|i want to browse the web|browse the web|surf the web|get me on the internet|go on the internet]
+open.browser	may	<open> (the|my) [internet|web|net]
+open.browser	may	[go to|get on|get onto|bring up] (the) [internet|web|net]
+open.browser	may	[i want to|let me] [surf|browse|go on the web|use the internet|look something up|search for something|check something online]
+open.browser	say	<at> <a> (new) (empty) [browser tab|tab|browser window|web page]
 open.files	say	<at> <a> [file manager|file browser|file explorer|files app] <window>
 open.files	say	open <my> files
 open.files	say	[show|show me|browse|look at|look through] my files
@@ -26,15 +34,21 @@ open.files	may	[file manager|file browser|file explorer]
 open.files	may	<open> <my> [finder|explorer|nautilus]
 open.files	say	[i want|bring up|pull up] <a> [file manager|file browser|file explorer]
 open.files	say	[where are|i want to see|let me see|go to] my files
+open.files	say	<at> (the|my|all my) files (app|window)
+open.files	say	[open|show me|look at|go through|browse] (the|my|all my) [files and folders|folders|stuff on my computer]
+open.files	may	[i'm looking for|where did i put|where did i save|i can't find] [a file|my files|my file|my stuff]
 open.editor	say	<at> <a> [editor|text editor|code editor] <window>
 open.editor	say	open <my> default editor
 open.editor	may	[editor|text editor|code editor]
 open.editor	say	[i want|bring up|pull up] <a> [editor|text editor|code editor]
 open.editor	may	i want to [edit|write] (some|a) text
+open.editor	may	[i want to|let me] [write|edit] (some|a|a new) [code|text|text file|file|config file]
+open.editor	may	[notepad|open notepad|text pad]
 open.music	say	<at> <a> [music app|music player]
 open.music	say	open <my> music
 open.music	may	[music app|music player]
 open.music	say	[i want|bring up|pull up] <a> [music app|music player]
+open.music	say	[open|open up|launch|start up|fire up] (the|my|some) music (app|player|program)
 open.private	say	<at> <a> <private> [window|tab|browser|browser window|browsing window|browser tab|browsing session]
 open.private	say	<at> <a> browser in [private|incognito] mode
 open.private	say	open <a> browser window in [private|incognito] mode
@@ -43,6 +57,11 @@ open.private	may	<private> [window|tab|mode|browsing]
 open.private	may	new <private> [window|tab]
 open.private	say	[i want|bring up|pull up] <a> <private> [window|tab|browser window]
 open.private	may	[browse privately|i want to browse privately|private browsing|incognito]
+open.private	say	[browse|surf|search] (the web|the internet|online) [privately|in private|in secret|incognito|anonymously]
+open.private	may	[browse|surf|search|go online] (the web|the internet) without [history|leaving a trace|leaving traces|saving history|being tracked|anyone knowing|a trace]
+open.private	may	[private|secret|incognito] [browser|browsing] (window|tab|session|mode)
+open.private	say	<at> <a> [secret|incognito|private] [window|tab|browser|one]
+open.private	may	[i want to|let me] go [incognito|private]
 open.activity	say	<at> <a> [task manager|activity monitor|system monitor|process list|resource monitor]
 open.activity	say	[show|show me|see|list] (me|all) (the) running [programs|apps|processes]
 open.activity	say	[show me what is|show me what's|show what is|show what's] running
@@ -58,6 +77,13 @@ open.activity	may	[what is|what's|whats] [using|eating|hogging|taking up] (so mu
 open.activity	may	[what is|what's] slowing (down) <my> <computer> (down)
 open.activity	may	[what is|what's] making <my> <computer> slow
 open.activity	may	[which|what] [apps|programs|app|program] [are|is] using the most [memory|cpu|battery|ram|power]
+open.activity	may	(show|show me|see|check) (the|my) [cpu|memory|ram|processor|system|resource] [usage|load|use]
+open.activity	may	[why is|why's] <my> [<computer>|fan|fans] (so|this|running so) [slow|laggy|hot|loud|noisy]
+open.activity	may	<my> [<computer>|system] (is|keeps) [freezing|lagging|getting hot|overheating|slowing down]
+open.activity	say	[open|show] (the) [processes|running apps|running programs]
+open.activity	may	[what|which] [app|program|process] is [eating|using|hogging|draining|slowing down] (all|so much|up) (of) (my|the) [battery|memory|ram|cpu|<computer>|power]
+open.activity	may	[btop|htop|top]
+open.activity	say	<open> [btop|htop]
 open.shot	say	[open|open up|show|show me|view|look at] <my> <last> [screenshot|screen shot|screen capture]
 open.shot	say	[open|show|show me|view] the screenshot i just [took|made]
 open.shot	say	[open|show|show me|view] the <last> screenshot i [took|made]
@@ -65,6 +91,8 @@ open.shot	may	<my> <last> screenshot
 open.shot	say	[where is|where's] <my> <last> screenshot
 open.shot	say	[open|show|show me|find] the (last) [picture|photo] i (just) took of <my> screen
 open.shot	may	[where is|where's|where did] (the|my) screenshot (go|i just took|i took)
+open.shot	say	[open|show|show me|see|view|pull up|bring up] (the|my) (last|latest|newest) [screenshot|screen grab|screencap] (i took|i made)
+open.shot	say	[show|show me|open] what i just [captured|screenshotted|took a screenshot of]
 open.download	say	[open|open up|show|show me|find|view] <my> <last> [download|downloaded file]
 open.download	say	[open|show|show me|find] [what i just downloaded|the file i just downloaded|the thing i just downloaded]
 open.download	say	[open|show|show me|find] the <last> [thing|file] i downloaded
@@ -72,6 +100,9 @@ open.download	may	[where is|where's|wheres] <my> <last> download
 open.download	may	[where did my download go|where did my downloads go]
 open.download	say	[open|show|show me|find] the file i (just) downloaded
 open.download	may	[where is|where's] the [file|thing] i (just) downloaded
+open.download	say	[open|show|show me|find|see|where is] (the|my) [last|latest|newest] [download|downloaded file|thing i downloaded|file i got]
+open.download	may	[where|where'd] (did) (my|the|that) [download|file i downloaded|thing i downloaded] (go|end up)
+open.download	say	[open|show me|find] (what|whatever) i (just|last) downloaded
 close.app	say	[close|quit|exit|shut down|shut] <my> {app} <window>
 close.app	say	[close|quit|shut] [all|every|all my|all the|all of the] {app} [window|windows]
 close.app	say	[close|quit|exit|shut] down <my> {app}
@@ -79,13 +110,25 @@ close.app	say	get out of {app}
 close.app	may	[stop|kill|end|force quit|force close] <my> {app} <window>
 close.app	may	i'm [done|finished] with <my> {app}
 close.app	may	i don't need <my> {app} <window> (anymore)
+close.app	say	[close|quit|exit|end|stop] (out of|down|the|my) {app} (app|window|windows|completely)
+close.app	may	[get rid of|shut] {app}
+close.app	may	{app} [is|has] [frozen|stuck|hanging|crashed|not responding|not working|hung|broken|locked up]
+close.app	may	{app} [won't close|won't respond|isn't responding|stopped responding|froze|hangs|crashed|stopped working]
+close.app	may	i'm not using {app} (anymore|right now)
+close.app	may	i no longer [need|want|use] {app}
 focus.app	say	<to> <my> {app} <window>
 focus.app	say	[focus|focus on|bring up|bring back] <my> {app} <window>
 focus.app	say	bring <my> {app} [to the front|forward|up]
-focus.app	may	[where is|where's|wheres|find] <my> {app} <window>
-focus.app	say	let me [see|look at] <my> {app} <window>
+focus.app	may	[where is|where's|wheres|find] {app} <window>
+focus.app	say	let me [see|look at] <my> {app} [window|app]
 focus.app	say	[i want|put] <my> {app} [in front|on top|up front]
 focus.app	say	<to> the <window> (of|with) {app}
+focus.app	say	[go|switch|jump|flip|change|take me|bring me|get me] (back|over) to (the|my) {app} (window|app)
+focus.app	say	focus {app}
+focus.app	say	[make|put] {app} (the) [active|active window|focused|up front|in front]
+focus.app	say	[i want|i need] to [go|get|switch] (back) to {app}
+focus.app	say	(get|go) back to {app}
+focus.app	may	[i need to|i want to] get back to {app}
 open.app	say	<open> <my> {app}
 open.app	say	<at> <a> {app} <window>
 open.app	may	{app}
@@ -95,6 +138,12 @@ open.app	say	get <my> {app} [open|running|going|up]
 open.app	may	[i want to|let me|let's] [use|open] <my> {app}
 open.app	may	[i want|i'd like|can i have|put on|use] <my> {app}
 open.app	may	[go on|go into] {app}
+open.app	may	[bring|call] up <a> {app} <window>
+open.app	say	[get|give] me (the|a|my) {app} (app|window)
+open.app	say	start (up|running) {app}
+open.app	may	[i want to|i need to|let me] [work|write|draw|edit|play|check|look] (in|on|with|at) (the|my) {app}
+open.app	may	i [want to|need to|wanna|feel like] [play|use|open|start|playing|using] {app}
+open.app	say	[open|launch|start] (the|a|my) (new|second|another) {app} (window|one)
 open.folder	say	[open|open up|show|show me|view|browse|look in] <my> {folder} (folder|directory)
 open.folder	say	<to> <my> {folder} (folder|directory)
 open.folder	may	<my> {folder} [folder|directory]
@@ -102,6 +151,11 @@ open.folder	say	[find|bring up|pull up|go into|look at|look into] <my> {folder} 
 open.folder	say	[where is|where's|where are] <my> {folder} (folder|directory)
 open.folder	say	[i want to see|let me see] <my> {folder} (folder|directory)
 open.folder	may	[the|my] {folder}
+open.folder	say	[open|show|show me|go to|see|view] (the|my) [folder|directory] (with|of|for|where) (my|the|i keep my|all my) {folder} (are|in it)
+open.folder	say	[open|show|show me|go to] (the|my) {folder} (folder|directory) (in the file manager|in files)
+open.folder	say	[show me|let me see|i want to look at|look through|browse|go through] (all) (of) (the|my) {folder}
+open.folder	say	[show|open|see] (me) everything (i|in) (my|the) {folder} (folder)
+open.folder	may	{folder}
 open.address	say	[open|open up|visit|load|browse to|go on|pull up|show me|take me to|go to] {address}
 open.address	say	open the [site|website|page|web page] {address}
 open.address	may	{address}
@@ -114,10 +168,14 @@ open.site	say	[open|open up|visit|load|launch|pull up|show me|bring up|go to] <m
 # Google Maps and its like. Not with {app}, as "google slack" is a search.
 open.site	may	google {site}
 open.site	may	{site} [site|website]
+open.site	may	{site}
 open.site	say	[go on|get me on|get on|bring up|bring me to|i want to go to|i want to see|i want to visit|i want|i need|check|give me|get me|let me see] <my> {site} (site|website|page)
 open.site	say	go to the [site|website] {site}
 open.site	may	[look at|i want to use|use|let's see|let me check] <my> {site}
 open.site	say	i want to [watch|use|read|check] {site}
+open.site	may	[open|open up|check|read|see|show|show me|bring up|pull up|get|go to|look at|start|launch] (the|my) {site}
+open.site	may	[do i have|any|check for] (new) {site}
+open.site	say	[go|get|take me|bring me] [on|to|onto|over to] (the) {site} [website|site|page|homepage]
 open.videos	say	[search|look on] youtube for {text}
 open.videos	say	[find|search for|look for|show me|play] [a youtube video|youtube videos|a video on youtube|videos on youtube] [about|of|on|for] {text}
 open.videos	may	[find|look for|show me] [a video|videos] [about|of|on] {text}
@@ -126,6 +184,8 @@ open.videos	say	[find|search for|look up|look for] [something|videos|a video] on
 open.videos	say	youtube search (for) {text}
 open.videos	may	[watch|i want to watch|i want to see|play me|play] [a video|videos|some videos] [about|of|on] {text}
 open.videos	may	youtube {text}
+open.videos	say	[find|search|look up|look for|play|show me|watch] (a|some) [youtube video|youtube videos] (about|of|on|for) {text}
+open.videos	may	[play|put on|i want to watch|watch] (a|some) [video|videos|clip|clips] (about|of|on|with) {text}
 open.search	say	search [the web|the internet|online|google|on google|the net] for {text}
 open.search	say	[look up|find|look] [online|on the web|on the internet|on google] for {text}
 open.search	say	[look up|find|look] [online|on the web|on the internet|on google] {text}
@@ -139,3 +199,6 @@ open.search	say	[find|find me|look for] (some) [information|info] [about|on] {te
 open.search	say	ask google [about|for|what|how|who|when|where|why] {text}
 open.search	may	[search|look up online|look up on google|web search] {text}
 open.search	may	[find out|find out about|read up on|tell me about|find me some|find me a good|find me the best|find me good|i want to know about|i want to read about] {text}
+open.search	may	[look for|search for|find] [info|information|something|stuff] [about|on] {text}
+open.search	say	do a (quick) (web|google) search (for|on|about) {text}
+open.search	may	[can you|please] google {text}

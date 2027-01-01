@@ -210,8 +210,7 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         "window.tile" if flat && !window.floating => "This window is tiled already.",
         "window.pin" if flat && window.pinned => "This window stays on top already.",
         "window.unpin" if !window.pinned => "This window is not kept on top.",
-        "window.center" if !window.floating => "This window is tiled. Only a floating window can be centered.",
-        "window.center" if flat && is_centered(window, sys)? => "This window is in the center already.",
+        "window.center" if flat && window.floating && is_centered(window, sys)? => "This window is in the center already.",
         "window.bigger" | "window.smaller" if !window.floating && beside(window, sys)?.is_empty() => "This is the only tiled window here, so it has all the room.",
         "window.left" | "window.right" | "window.up" | "window.down" if window.floating => "This window floats. Only tiled windows can be swapped.",
         "window.left" | "window.right" | "window.up" | "window.down" if beside(window, sys)?.is_empty() => "There is no other window here to swap with.",
@@ -325,8 +324,13 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
             turns
         }
         "window.unpin" => vec![pin(id, false)?],
-        // Where the center is depends on the screen, so `change` looks itself.
-        "window.center" => vec![turn("center", "", id, |_| true)?],
+        // A tiled window has its place from the layout, so it floats first. Where
+        // the center is depends on the screen, so `change` looks itself.
+        "window.center" => {
+            let mut turns = on_if(!window.floating, float(id, true)?);
+            turns.push(turn("center", "", id, |_| true)?);
+            turns
+        }
         "window.bigger" | "window.smaller" => vec![step(deed, window, sys)?],
         "window.restore" => {
             let to = match window.came_from() {
@@ -371,6 +375,9 @@ fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
     }
     if card == "window.close" && closes_with_super_w(sys) {
         lines.push("SUPER + W does the same.".into());
+    }
+    if card == "window.center" && !window.floating {
+        lines.push("It floats from then on, as the layout has a place for every tile.".into());
     }
     if card == "window.kill" {
         let count = hypr::windows(sys)?.iter().filter(|other| other.id.pid == window.id.pid).count();
@@ -432,7 +439,7 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
         "window.min" => minimize(id, sys),
         "window.bigger" | "window.smaller" => resize(deed, id, sys),
         "window.center" => {
-            hypr::tell(&turns(deed, window, sys, paths)?[0].lua, sys)?;
+            turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys))?;
             let centered = hypr::wait(|| is_centered(&again(id, sys)?, sys), |centered| *centered)?;
             centered.then_some(()).ok_or(UNCHANGED.into())
         }
@@ -1850,6 +1857,17 @@ mod tests {
         desk.sent.borrow_mut().clear();
         apply("window.center", &[], &desk).unwrap();
         assert_eq!(already("window.center", &[], &desk), "This window is in the center already.");
+    }
+
+    #[test]
+    fn a_tile_floats_to_get_to_the_center() {
+        let desk = Desk::new();
+        let sent = there_and_back("window.center", &[], &desk, |win| {
+            assert!(win.floating);
+            assert!((win.at[0] + win.size[0] / 2.0 - 640.0).abs() <= CLOSE_BY as f64, "{:?}", win.at);
+        });
+        assert!(sent.starts_with(r#"hl.dsp.window.float({action="enable","#) && sent.contains("window.center("), "{sent}");
+        assert!(planned("window.center", &[], &desk).detail.ends_with("for every tile."));
     }
 
     #[test]

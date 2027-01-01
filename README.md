@@ -31,7 +31,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-Makase reads most everyday requests by itself, from about 15,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
+Makase reads most everyday requests by itself, from about 23,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
 Nothing you type is sent to Makase or anyone else, with one exception you ask for yourself. "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" does it at YouTube. The plan shows the address first.
 
@@ -153,7 +153,7 @@ cargo test          # no model needed
 Version 0.7.0. Early, and tested as far as one person can test it.
 
 - **0.7.0 has not run on a laptop yet**, and no computer with a graphics chip has shown the window that came with 0.6.0. A build of 0.7.0 from before its last fixes ran on Omarchy 4.6.3 and 4.5.0 in virtual machines, where a script opened the box with its key, typed into it, applied changes and undid them. [The design notes](docs/design.md#070-in-virtual-machines) list what it did there.
-- Of 600 everyday requests written for 0.7.0, it gets 530 right, and for 8 it shows a wrong plan without a warning. None of those runs on the first Enter. Half of the 600 were looked at while the phrases were written, and 279 of those 300 are right. Of the other half it is 251.
+- Of 600 everyday requests written for 0.7.0, it gets 559 right, and for 1 it shows a wrong plan without a warning. That one does not run on the first Enter. All 600 were looked at while 0.7.0 was made, so expect less for your own words. Before anybody had read the second half, 251 of its 300 were right and 8 were wrong without a warning.
 - Install, the model download, plans, apply, undo and remove ran on a laptop with older releases, on Omarchy 4.5.0 and 4.6.1. 0.5.1 has a tag and never went out as an update, so an installed 0.5.0 goes straight to a later release.
 - No person has typed into the box of 0.5 or a later release on a computer of their own yet.
 
@@ -162,7 +162,7 @@ Version 0.7.0. Early, and tested as far as one person can test it.
 - On 150 requests from Omarchy's public discussions, sealed until the work was done, 0.5.0 showed a wrong plan and no sign of doubt for 12, where 0.4.4 did for 103. Most of them ask for things Makase cannot do.
 - Makase gets all 840 requests built on app names the model never saw in training right. Across the five hand-written tests it misses 3 to 5 of 752, depending on the processor. [The model card](https://huggingface.co/thecsguy/makase-v2-GGUF) has every score and the known misses.
 - In a virtual machine on an Intel server, the whole box of 0.6.0 was on screen 91 ms after the key and took letters after 56 ms.
-- In another on an AMD server, the plan of 0.7.0 for an everyday change was there 10 to 14 ms after the last key. A request that needs the model took about 145 ms at a key every 180 ms, and 180 ms at a key every 80 ms. Enter to done took 134 to 178 ms. These are medians of 12 requests each. No release since 0.5.1 has been timed on a laptop.
+- In another on an AMD server, the plan of 0.7.0 for an everyday change was there 10 to 14 ms after the last key. A request that needs the model took about 145 ms at a key every 180 ms, and 180 ms at a key every 80 ms. Enter to done took 134 to 178 ms, before Makase learned to say "done" without waiting for Omarchy's notice. These are medians of 12 requests each. No release since 0.5.1 has been timed on a laptop.
 - An empty window stays open so that the box can open fast. It takes about 55 MB of memory on a 1280 by 800 screen. `touch ~/.local/state/makase/no-kept-window` and `omarchy restart shell` turn it off.
 - The model's most common miss is binding a key to something it has never heard of. A site it does not know comes back as an app. A program it does not know is taken for a window app unless you say terminal, and Makase reads the program's desktop entry on your machine to settle that. With no entry the guess stands, and the plan shows it before anything changes.
 

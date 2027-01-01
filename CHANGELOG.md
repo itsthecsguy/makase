@@ -6,19 +6,23 @@ Makase can now open your apps, sites and folders, control single windows and wor
 
 New things to ask for:
 
-- **Windows.** "Make this window full screen", "keep it on top", "let this window float", "move this window to workspace 3", "minimize this window", "make this window bigger". It is always the window you were in when you opened the box, and the box shows its title. Undo puts the window back. "Close this window" takes two Enters, because no undo brings back what was in it.
+- **Windows.** "Make this window full screen", "keep it on top", "let this window float", "move this window to workspace 3", "minimize this window", "make this window bigger", "center this window". A tiled window floats to get to the center. It is always the window you were in when you opened the box, and the box shows its title. Undo puts the window back. "Close this window" takes two Enters, because no undo brings back what was in it.
 - **Workspaces and screens.** "Go to workspace 3", "next workspace", "go to the other screen".
 - **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits.
 - **Searches.** "Search for red shoes" opens Google in your browser, and "search youtube for lofi" opens YouTube. So these words leave your computer, and the plan shows the address first.
 - **Music.** "Pause the music", "next song", "skip ahead 30 seconds", "what song is this".
-- **And more.** Wi-Fi on and off, disconnecting a VPN, turning the screen off, a charge limit for the battery where the computer has one, dictation, "use a dark theme", "make the text bigger", and the panels for Wi-Fi, Bluetooth, sound, power and the calendar.
+- **And more.** A see-through or solid bar, Wi-Fi on and off, disconnecting a VPN, turning the screen off, a charge limit for the battery where the computer has one, dictation, "use a dark theme", "make the text bigger", and the panels for Wi-Fi, Bluetooth, sound, power and the calendar.
 
 How the box works now:
 
 - **Rows while you type.** Under the plan are up to three other things you may have meant: something Makase can do, one of your own keys, a menu or a page of the manual. Press Down and Enter to pick one, or click it.
 - **One Enter for a clear request.** When your words leave no doubt and undo can reverse the change, or nothing is lost by it, the first Enter does it, also when you press it before the plan is there. Everything that cuts a connection, ends something or cannot be taken back still takes two.
-- **Fewer requests need the model.** Makase reads most everyday wordings by itself now, short forms such as "pls" and "asap" included. Those plans are there a few milliseconds after the last key, and they work while the model is still downloading.
-- **More warnings.** The box tells you when the plan leaves out something you said, such as another screen or a time, and when none of your words asks for what the plan does.
+- **Fewer requests need the model.** Makase reads most everyday wordings by itself now, short forms such as "pls" and "asap" included. Chat spelling works in lists too, as in "vol up n brightness down". Those plans are there a few milliseconds after the last key, and they work while the model is still downloading.
+- **More warnings.** The box tells you when the plan leaves out something you said, such as another screen or a time, and when none of your words asks for what the plan does. It also asks for a second Enter when a reminder has an order in it, as in "remind me in 10 minutes to stretch and dim the screen", or should come back every hour. Makase reminds you once.
+- **Reasons are only reasons.** "Mute the sound, my head hurts" only mutes. It works without the comma too, as in "the phone is ringing mute the music".
+- **"It" is what you named.** "Put the bar on the left and make it transparent" is about the bar, and "Spotify is annoying, close it" closes Spotify.
+- **Honest answers.** When you ask for more than Makase can look up, such as how old the battery is, it says so and tells you what it knows. For the Wi-Fi password it shows the command that prints it.
+- **Done sooner.** For the sound, the bar, the dock, the gaps and the corners, Makase says "done" once it sees the change, and no longer waits for the notice Omarchy shows after it. In a list, changes to different parts of the desktop run at the same time.
 - **A second tap on Enter does no harm.** A box that opens an app, a menu or a screenshot keeps the keyboard for 300 ms. Before, the second tap could paste from the clipboard history into the window below.
 - **A list of what did not work, if you want one.** `/misses on` keeps the requests that came to nothing in a file on your computer, at most 200 of them for 30 days. It is off until you turn it on, and it is never sent anywhere. `/misses` shows it and `/misses clear` deletes it.
 
@@ -26,12 +30,13 @@ Fixed:
 
 - Undo of a mute, the night light and other switches looks at how the switch is set now. If you set it back by hand, undo no longer flips it again.
 - If a change could not be made and you type undo, Makase says that there is nothing of it to undo. Before, it took back the change before that one.
+- Undo of "make everything smaller" puts the display back to the size it had. Before, it made everything bigger when the display was at its smallest already.
 - A box that comes back by itself after a change that failed takes no Enter that was meant for another window. Every plan in it has to be on screen first.
 
 What to know before you update:
 
-- Of 600 everyday requests written for this release, 530 got the right plan or the right answer. 8 got a wrong plan without a warning. None of those runs on the first Enter, so there is time to read it. When the plan is not what you meant, Esc leaves everything as it is.
-- In a virtual machine the plan for an everyday change was there 10 ms after the last key, where 0.6.0 took 30, and 14 ms when the keys came fast, where 0.6.0 took 173. Those are medians of 12 requests. What happens after Enter takes about as long as before, because most of it is spent in Omarchy's own commands.
+- Of 600 everyday requests written for this release, 559 got the right plan or the right answer. 1 got a wrong plan without a warning, and it does not run on the first Enter. All 600 were looked at while the release was made, so your own words will do a little worse. When the plan is not what you meant, Esc leaves everything as it is.
+- In a virtual machine the plan for an everyday change was there 10 ms after the last key, where 0.6.0 took 30, and 14 ms when the keys came fast, where 0.6.0 took 173. Those are medians of 12 requests. How much sooner a change is done after Enter has not been timed with the box.
 - Screenshots, menus and panels start 0.3 seconds later than in 0.6.1. That is the time in which a second tap on Enter does nothing.
 - "Turn it on" and "turn it off" right after a change need their plan on screen for 0.4 seconds now.
 - On Omarchy 4.5 your own keys are shown in the rows and cannot be run from there.

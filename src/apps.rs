@@ -922,7 +922,7 @@ fn search(start: &str, text: &str) -> String {
 const FOLDERS: &[(&[&str], &str, &str)] = &[
     (&["downloads", "download"], "Downloads", "DOWNLOAD"),
     (&["documents", "document"], "Documents", "DOCUMENTS"),
-    (&["pictures", "picture", "photos", "photo", "pics", "images"], "Pictures", "PICTURES"),
+    (&["pictures", "picture", "photos", "photo", "pics", "images", "photographs"], "Pictures", "PICTURES"),
     (&["videos", "video"], "Videos", "VIDEOS"),
     (&["music"], "Music", "MUSIC"),
     (&["desktop"], "Desktop", "DESKTOP"),

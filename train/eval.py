@@ -61,6 +61,13 @@ def loosely_equal(got, want):
     return True
 
 
+def right(reply, row):
+    """A line of `makase eval` does what its label asks for."""
+    # A card can know more than an old label. tools/words-check.py looks at what it says then.
+    better = reply.get("by") == "cards" and row["request"] in RIGHT
+    return better or loosely_equal(reply["reply"], row["answer"])
+
+
 def main():
     path = sys.argv[1]
     binary = sys.argv[2] if len(sys.argv) > 2 else "makase"
@@ -77,9 +84,7 @@ def main():
         kind = kind_of(row["answer"])
         total[kind] += 1
         exact[kind] += reply["reply"] == row["answer"]
-        # tools/words-check.py looks at what the card says for these.
-        better = reply.get("by") == "cards" and row["request"] in RIGHT
-        ok = better or loosely_equal(reply["reply"], row["answer"])
+        ok = right(reply, row)
         loose[kind] += ok
         if not ok:
             misses.append((row["request"], row["answer"], reply["reply"]))

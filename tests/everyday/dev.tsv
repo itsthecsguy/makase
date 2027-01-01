@@ -1,6 +1,12 @@
 # 600 requests in the words of people who never read a manual, written from
 # scenes before the author had read any phrase of a card.
-# Nobody takes a phrase from half b. It is there for its counts alone.
+# Nobody took a phrase from half b for 0.7.0. Then five of its requests went into
+# the tests of `src/cover/asked.rs`, and its lines were read for that. So neither
+# half says how good the plans are for somebody new.
+# Three wants of half b were too narrow and got a second answer after the plans
+# were read. `charge.limit_to=80` runs the same command as `charge.limit`. The
+# dock hides with the command that "hide the dock" allows already. And which way
+# is "the other way" on a touchpad depends on how it is now.
 # half	request	wants	note
 a	mute my mic	card:mic.mute	call
 b	my mic needs to be on, people can't hear me	card:mic.unmute	call
@@ -219,7 +225,7 @@ b	make the battery last longer	card:power.save	train
 b	Full power please	card:power.fast	train
 a	I need max performance for this game	card:power.fast	train
 b	back to balanced power	card:power.balanced	train
-b	don't charge above 80 percent	card:charge.limit	train
+b	don't charge above 80 percent	card:charge.limit | card:charge.limit_to=80	train
 b	Protect my battery	card:charge.limit	train
 a	Charge it all the way	card:charge.full	train
 a	Turn the touchpad off, i have a mouse	card:touchpad.off	train
@@ -276,7 +282,7 @@ a	Install a new theme	do:{"type":"cmd","argv":["menu","summon","install.style.th
 b	mouse is too slow	do:{"type":"set","key":"input.sensitivity","to":"up"}	settings
 b	Make the mouse slower	do:{"type":"set","key":"input.sensitivity","to":"down"}	settings
 b	pointer speed up	do:{"type":"set","key":"input.sensitivity","to":"up"}	settings
-b	scroll the other way on the touchpad	do:{"type":"set","key":"input.touchpad.natural_scroll","to":"on"}	settings
+b	scroll the other way on the touchpad	do:{"type":"set","key":"input.touchpad.natural_scroll","to":"on"} | do:{"type":"set","key":"input.touchpad.natural_scroll","to":"toggle"}	settings
 a	Natural scrolling on.	do:{"type":"set","key":"input.touchpad.natural_scroll","to":"on"} | do:{"type":"set","key":"input.natural_scroll","to":"on"}	settings
 b	turn off tap to click	do:{"type":"set","key":"input.touchpad.tap_to_click","to":"off"}	settings
 b	Make caps lock an escape key	do:{"type":"set","key":"keyboard.caps_lock","to":"escape"}	settings
@@ -587,7 +593,7 @@ b	Play the music and set the volume to 25	card:media.play + card:sound.set=25	li
 b	workspace 2 and full screen	card:ws.go=2 + card:window.full	list
 b	Unmute my mic and turn the music down	card:mic.unmute + card:sound.down	list, call
 a	turn notifications back on and turn off the night light	do:{"type":"cmd","argv":["toggle","notification","silencing","off"]} + card:night.off	list
-b	Move the dock to the left and hide it	card:dock.place=left + card:dock.hide	list
+b	Move the dock to the left and hide it	card:dock.place=left + card:dock.hide | card:dock.place=left + do:{"type":"cmd","argv":["dock","visibility","hidden"]}	list
 b	Kitty as my terminal and firefox as my browser	do:{"type":"cmd","argv":["default","terminal","kitty"]} + do:{"type":"cmd","argv":["default","browser","firefox"]}	list
 a	light theme, full brightness	card:theme.light + card:light.set=100	list
 b	Lower the volume and remind me in 10 minutes to check the oven	card:sound.down + do:{"type":"cmd","argv":["reminder","10","check the oven"]}	list

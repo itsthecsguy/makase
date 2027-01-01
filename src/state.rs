@@ -34,6 +34,8 @@ pub enum Asked {
     /// what Makase can do.
     What,
     Makase,
+    /// The password of a Wi-Fi network.
+    Password,
 }
 
 /// The request in small letters, one space between words, and no more of
@@ -63,13 +65,64 @@ fn plain(text: &str) -> String {
         match forms.iter().find(|(short, _)| *short == bare) {
             Some((_, long)) => out.extend(long.split(' ').map(String::from)),
             None if bare.is_empty() => {}
-            None => out.push(bare.to_string()),
+            None => out.push(crate::reader::in_full(bare).to_string()),
         }
     }
     while out.len() > 1 && ["hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "and", "please", "makase", "omarchy", "wait"].contains(&out[0].as_str()) {
         out.remove(0);
     }
-    out.join(" ")
+    let text = out.join(" ");
+    without_manners(&text).unwrap_or(text)
+}
+
+/// The question in "could you tell me which theme this is" and in "please check
+/// whether the mic is muted". `None` if there is none behind such words.
+/// "Tell me when the battery is full" is a wish for later.
+fn without_manners(text: &str) -> Option<String> {
+    const LEADS: &[&str] = &[
+        "please",
+        "kindly",
+        "could you",
+        "can you",
+        "would you",
+        "will you",
+        "tell me",
+        "check",
+        "check for me",
+        "see",
+        "find out",
+        "may i ask",
+        "might i ask",
+        "can i ask",
+        "could i ask",
+        "i would like to know",
+        "i should like to know",
+        "i'd like to know",
+        "i want to know",
+        "do you know",
+        "do you happen to know",
+        "i wonder",
+        "i was wondering",
+    ];
+    const IS: &[&str] = &["is", "are", "am", "was", "has", "does", "did"];
+    let mut rest = text;
+    while let Some(left) = after(rest, LEADS) {
+        rest = left;
+    }
+    if rest.len() == text.len() {
+        return None;
+    }
+    let words: Vec<&str> = rest.split(' ').collect();
+    match words[..] {
+        ["what" | "which" | "who" | "whose" | "where" | "how" | "why", _, ..] | ["when", "does" | "is" | "do" | "will" | "did", _, ..] => Some(rest.into()),
+        ["whether" | "if", _, ..] => {
+            let at = words.iter().position(|word| IS.contains(word))?;
+            Some([&[words[at]], &words[1..at], &words[at + 1..]].concat().join(" "))
+        }
+        // "Do you know the time"
+        ["the" | "my", _, ..] if ["know", "ask"].iter().any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) => Some(format!("what is {rest}")),
+        _ => None,
+    }
 }
 
 fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
@@ -150,14 +203,26 @@ fn is_beyond(text: &str) -> bool {
             .all(|word| known.contains(&word) || is_slip(word, &known)),
         // Whether they are silenced is no answer to how many there are.
         Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
-        Some(Network) => has("password") || has("passphrase"),
         _ => false,
     }
+}
+
+/// "What's the wifi password", "wifi pw?" and "I forgot the network password".
+/// Who wants to change it, or to join with it, asks for something else.
+fn is_about_a_password(text: &str) -> bool {
+    const PASSWORDS: &[&str] = &["password", "passwords", "passphrase", "passcode", "passwd", "password?", "pw", "pwd", "pass", "psk"];
+    const NETWORKS: &[&str] = &["wifi", "wi-fi", "wireless", "network", "internet", "router", "ssid"];
+    const OTHERWISE: &[&str] = &["change", "set", "reset", "join", "connect", "enter", "type", "remind", "bind", "new", "remove", "delete"];
+    let has = |list: &[&str]| text.split(' ').any(|word| list.contains(&word));
+    has(PASSWORDS) && has(NETWORKS) && !has(OTHERWISE)
 }
 
 pub fn asked(typed: &str) -> Asked {
     let text = plain(typed);
     let text = text.as_str();
+    if is_about_a_password(text) {
+        return Asked::Password;
+    }
     if is_beyond(text) {
         return Asked::What;
     }
@@ -203,6 +268,13 @@ pub fn asked(typed: &str) -> Asked {
         "where can i",
     ];
     if let Some(rest) = after(text, &how).filter(|rest| !rest.is_empty()) {
+        // "How do I lock the screen with the keyboard" asks for the keys.
+        let with = ["with", "from", "using", "on"]
+            .iter()
+            .flat_map(|with| ["the", "my", "a"].map(|the| format!(" {with} {the} keyboard")));
+        if let Some(what) = with.chain([" with a key".into(), " with keys".into()]).find_map(|with| rest.strip_suffix(with.as_str())) {
+            return Asked::KeysFor(what.into());
+        }
         return Asked::HowTo(rest.to_string());
     }
     // Orders that are worded as questions.
@@ -498,7 +570,10 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Gaps, &["gaps", "window gaps"]),
     (Switched(Switch::Square), &["square window", "square aspect"]),
     (Animations, &["animations"]),
-    (Switched(Switch::Microphone), &["mic", "microphone", "mic muted", "microphone muted", "mic on", "mic off"]),
+    (
+        Switched(Switch::Microphone),
+        &["mic", "microphone", "mic muted", "microphone muted", "mic on", "mic off", "i muted"],
+    ),
     (
         Switched(Switch::Speakers),
         &[
@@ -514,7 +589,7 @@ const NAMED: &[(Topic, &[&str])] = &[
             "sound",
         ],
     ),
-    (Volume, &["volume", "loud"]),
+    (Volume, &["volume", "loud", "loud sound", "loud audio", "loud speakers"]),
     (Switched(Switch::NightLight), &["night light", "nightlight", "blue light"]),
     (
         Switched(Switch::DoNotDisturb),
@@ -596,6 +671,126 @@ pub fn topic(question: &str) -> Option<Topic> {
         let right = |word: &str| names().find(|name| is_no_word(word) && is_near(word, name)).unwrap_or(word).to_string();
         topic_by(&text.split(' ').map(right).collect::<Vec<_>>().join(" "))
     })
+}
+
+/// Words that any question may have, and that ask for nothing more.
+const ANY: &str = "what which how is are was were am do does did has have had can could should would will be being been \
+    the a an my your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
+    now right currently current moment today still already really actually exactly just even ever anyway here again so \
+    set setting settings using use used uses active activated enabled disabled running turned switched \
+    computer laptop pc machine desktop system omarchy makase \
+    please pls thanks thank tell show know see check say says find out let want need \
+    got get getting much value kind sort type name named called status state look looks like \
+    rn atm u ur r im ive pls plz no not n't off up down left any some all yes ok hey btw whether if about currently";
+
+/// Words for what the sentence about each tells, next to the words in `NAMED`.
+/// A question with another word wants to know more: how old the battery is, or
+/// when the night light starts.
+const TELLS: &[(Topic, &str)] = &[
+    (Theme, "scheme applied picked chosen"),
+    (Themes, "many installed available there list choose pick from names"),
+    (Fonts, "many installed available there list choose pick from names"),
+    (Font, "text terminal family"),
+    (TextSize, "high size text font big large small letters pt point points px pixels"),
+    (Background, "wallpaper picture image desktop behind"),
+    (BarPosition, "where side edge top bottom right position screen taskbar panel located hidden visible shown"),
+    (BarBackground, "transparent opaque solid see-through glassy background"),
+    (DockPosition, "where side edge top bottom right position screen located"),
+    (DockVisibility, "when hide hides hidden show shows visible autohide auto-hide always"),
+    (Corners, "big round rounded sharp square radius windows window"),
+    (Transparency, "see-through transparent opaque solid glassy windows window"),
+    (Layout, "tiling tiled floating workspaces windows window new default"),
+    (Gaps, "many big high window windows between edge screen size space wide large pixels px"),
+    (Animations, "window windows"),
+    (Volume, "high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
+    (Bluetooth, "blue-tooth on"),
+    (Network, "high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception"),
+    (Band, "ghz 5ghz 2.4ghz 2.4 5 6 wi-fi"),
+    (Dns, "server servers provider"),
+    (Awake, "sleep computer screen keep kept staying"),
+    (
+        IdleTimes,
+        "when long until till before after screen display lock locks locking sleep sleeps itself automatically auto turn turns go goes dark minutes minute seconds time timeout \
+         soon start starts kick kicks idle screensaver fast quickly take takes",
+    ),
+    (Brightness, "high low level screen display monitor bright brightness percent percentage dim dark"),
+    (Power, "saver saving performance balanced eco profile mode plan full power"),
+    (
+        Battery,
+        "high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+         run runs unplugged more",
+    ),
+    (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
+    (Version, "installed release number"),
+    (Browser, "default main web"),
+    (Terminal, "default main emulator"),
+    (Editor, "default main text code"),
+    (Scaling, "big high level screen display monitor percent percentage factor zoom"),
+    (Resolution, "high screen display monitor monitors screens displays refresh rate hz hertz pixels wide native fps"),
+    (Reminders, "many set pending coming upcoming when"),
+    (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
+    (Now, "time date day week month year clock hour todays today's"),
+    (Touchpad, "track-pad touch-pad working"),
+    (Touchscreen, "screen working"),
+    (Switched(Switch::Bar), "screen top visible hidden shown taskbar"),
+    (Switched(Switch::Microphone), "muted unmuted live open hear hot mute listening recording"),
+    (Switched(Switch::Speakers), "muted unmuted speakers speaker audio volume mute silent"),
+    (Switched(Switch::NightLight), "filter warm screen light"),
+    (Switched(Switch::DoNotDisturb), "silenced muted silent quiet paused mode blocked"),
+    (Switched(Switch::Screensaver), "saver"),
+    (Switched(Switch::Gaps), "window windows"),
+    (Switched(Switch::Suspend), "menu system"),
+    (Setting("keyboard.caps_lock"), "remapped mapped key"),
+    (Setting("input.repeat_rate"), "high low fast slow speed"),
+    (Setting("input.repeat_delay"), "long short before"),
+    (Setting("input.sensitivity"), "high low fast slow speed sensitive"),
+    (Setting("input.touchpad.natural_scroll"), "way"),
+    (Setting("general.border_size"), "big thick thin wide windows window border borders"),
+    (Setting("general.col.active_border"), "windows window border borders active focused"),
+    (Setting("decoration.blur.enabled"), "blurred blurry windows window behind"),
+    (Setting("decoration.dim_inactive"), "dimmed inactive unfocused other"),
+    (Setting("cursor.zoom_factor"), "big level zoomed screen magnified far"),
+];
+
+/// The words of a question that the sentence about its topic is no answer to.
+fn beside(text: &str, topic: Topic) -> Vec<&str> {
+    let named = NAMED.iter().filter(|(other, _)| *other == topic).flat_map(|(_, entries)| entries.iter().copied());
+    let setting = match topic {
+        Setting(key) => settings::find(key).map_or("", |setting| setting.name),
+        _ => "",
+    };
+    let tells = TELLS.iter().filter(|(other, _)| *other == topic).map(|(_, words)| *words);
+    let known: Vec<&str> = named.chain(tells).chain([ANY, setting]).flat_map(str::split_whitespace).collect();
+    let stems: Vec<String> = known.iter().map(|word| stem(&word.to_lowercase())).collect();
+    // A switch is on or off. "What does the bar show" asks for more.
+    let asks_more = |word: &str| matches!(topic, Switched(_)) && ["what", "which"].contains(&word) && !["state", "status"].iter().any(|word| text.contains(word));
+    // These two are for all windows.
+    let is_one = matches!(topic, Layout | Transparency) && ["this window", "this app", "the current window"].iter().any(|one| text.contains(one));
+    let is_known = |word: &str| {
+        let is_listed = known.contains(&word) || stems.contains(&stem(word)) || is_slip(word, &known);
+        let is_number = word.chars().all(|c| c.is_ascii_digit() || "%.:x".contains(c));
+        !asks_more(word) && (is_listed || is_number) && !(is_one && word == "this")
+    };
+    text.split(' ').filter(|word| !is_known(word)).collect()
+}
+
+/// What the desktop told, and that it is not all that was asked for when the
+/// question has words the sentence says nothing about.
+pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
+    let text = plain(question);
+    let mut more = beside(&text, topic);
+    // What is off has no connection, so that is told too.
+    if told.ends_with(" is off.") {
+        more.retain(|word| !["connected", "paired", "connection"].contains(word));
+    }
+    if more.is_empty() {
+        told.into()
+    } else if crate::cover::names_nothing(&more.join(" ")) {
+        format!("Makase cannot tell all of that. {told}")
+    } else {
+        // "Is my headset connected" is about no network.
+        "Makase cannot tell that.".into()
+    }
 }
 
 fn topic_by(text: &str) -> Option<Topic> {
@@ -970,6 +1165,8 @@ impl Desktop<'_> {
     }
 }
 
+pub const PASSWORD: &str = "Makase shows no passwords. In a terminal, this prints the one for the Wi-Fi you are on: nmcli device wifi show-password";
+
 pub const ABOUT: &str = "Type a change in plain words, such as \"bar at the bottom\", \"night light on\" or \"bind super+y to youtube\". \
     You can also ask how something is set, or which key does something. /settings lists what Makase can change.";
 
@@ -1069,10 +1266,11 @@ mod tests {
         };
         match asked(question) {
             Asked::Change => panic!("{question}: taken for a change"),
-            Asked::State => desk.tells(topic(question)?),
+            Asked::State => topic(question).and_then(|topic| Some(as_far_as(question, topic, &desk.tells(topic)?))),
             Asked::Key(chord) => Some(key_does(&chord, KEYS)),
             Asked::KeysFor(what) | Asked::HowTo(what) => keys_for(&what, KEYS),
             Asked::Makase => Some(ABOUT.into()),
+            Asked::Password => Some(PASSWORD.into()),
             Asked::What => None,
         }
     }
@@ -1156,6 +1354,20 @@ mod tests {
             ("current gaps", "Gaps are 5 between windows and 10 at the screen edge."),
             ("bluetooth on?", "Bluetooth is on."),
             ("what can you do", ABOUT),
+            // Around the question is only how it is asked.
+            ("May I ask which theme I am using?", "The theme is Tokyo Night."),
+            ("could you please check whether the microphone is muted", "The microphone is muted."),
+            ("whats my batt at", "The battery is at 82%, with 4h 10m left."),
+            ("how do i take a screenshot with the keyboard", "Screenshot: PRINT or SUPER CTRL ALT + C"),
+            // The password is not for the screen, so the network is no answer.
+            ("whats the wifi pw here", PASSWORD),
+            ("what's my wifi password", PASSWORD),
+            // What is told is less than what was asked for, or nothing of it.
+            (
+                "how fast is my internet",
+                "Makase cannot tell all of that. You are on the Wi-Fi network Home, with a signal of 70%.",
+            ),
+            ("how old is the battery", "Makase cannot tell all of that. The battery is at 82%, with 4h 10m left."),
         ] {
             let got = reply(question);
             if got.as_deref() != Some(answer) {
@@ -1188,7 +1400,6 @@ mod tests {
             "20 percent of 80",
             "how many notifications do i have",
             "who are the notifications from",
-            "what's my wifi password",
         ] {
             // A word on its own is left to the model.
             let wanted = if question == "17*23" { Asked::Change } else { Asked::What };

@@ -72,8 +72,8 @@ mod window;
 mod wire;
 
 use action::Action;
-use answer::{understand, By, Failed};
-use cards::{Basis, Enter, Here, How, Leaves, Owner, Read};
+use answer::{understand, By, Doubt, Failed};
+use cards::{Basis, Enter, Evidence, Here, How, Leaves, Owner, Read, Way};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
 use hints::Hints;
@@ -327,7 +327,11 @@ fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths
         Asked::Key(chord) => state::key_does(&chord, &keys()?),
         Asked::KeysFor(what) | Asked::HowTo(what) => state::keys_for(&what, &keys()?)?,
         // A longer one and a "why" get another answer from the desk.
-        Asked::State if request.split_whitespace().count() <= 10 && !state::asks_why(request) => Desktop { sys, paths, lists }.tells(state::topic(request)?)?,
+        Asked::State if request.split_whitespace().count() <= 10 && !state::asks_why(request) => {
+            let topic = state::topic(request)?;
+            state::as_far_as(request, topic, &Desktop { sys, paths, lists }.tells(topic)?)
+        }
+        Asked::Password => state::PASSWORD.to_string(),
         _ => return None,
     };
     Some(answer::answer(&text))
@@ -836,6 +840,14 @@ fn proposal(plan: &plan::Plan, basis: &Basis, changed: bool) -> serde_json::Valu
     event
 }
 
+/// True for a step such as "Discord is not installed". A list with one is half of
+/// what was asked for. What is that way already is done, and so is closing what
+/// is not open.
+fn cannot_be_done(step: &plan::Step) -> bool {
+    let ends = || matches!(&step.action, Action::Do { card, .. } if cards::find(card).is_some_and(|card| matches!(card.way, Way::Off | Way::Close)));
+    step.already && !step.summary.ends_with("already") && !ends()
+}
+
 /// Plans `actions` and returns the event for the box: a question, a handoff
 /// or a proposal. A proposal's plan is saved for `makase apply`.
 fn outcome(actions: &[Action], basis: &Basis, catalog: &Catalog, sys: &dyn System) -> Result<serde_json::Value, String> {
@@ -844,11 +856,24 @@ fn outcome(actions: &[Action], basis: &Basis, catalog: &Catalog, sys: &dyn Syste
         Outcome::Question(text) => json!({ "event": "question", "text": text }),
         Outcome::Handoff(reason) => json!({ "event": "handoff", "reason": talk::told(&reason) }),
         Outcome::Plan(mut plan) => {
-            settle(&mut plan, basis);
+            let half = plan.steps.iter().any(cannot_be_done);
+            let basis = if half {
+                Basis {
+                    evidence: Evidence::Guess,
+                    ..*basis
+                }
+            } else {
+                *basis
+            };
+            settle(&mut plan, &basis);
             plan::save(&paths, &plan)?;
             // Only the plan on screen can be applied.
             plan::drop_others(&paths, &plan.id);
-            proposal(&plan, basis, false)
+            let mut event = proposal(&plan, &basis, false);
+            if half {
+                Doubt::Guess.write(&mut event);
+            }
+            event
         }
     })
 }
@@ -1211,6 +1236,30 @@ mod tests {
         assert_eq!((&likely["once"], &likely["tier"]), (&json!(false), &json!("apply")));
         let (_, lose) = plan_of("lose the test switch", &kit);
         assert_eq!((&lose["once"], &lose["tier"]), (&json!(false), &json!("confirm")));
+    }
+
+    #[test]
+    fn a_list_with_a_step_that_cannot_be_done_is_half_of_it() {
+        let kit = kit();
+        let (plan, _) = plan_of("flip the test switch", &kit);
+        let step = |already, summary: &str, card: &str| plan::Step {
+            already,
+            summary: summary.into(),
+            action: Action::Do {
+                card: card.into(),
+                with: Vec::new(),
+                on: None,
+            },
+            ..plan.steps[0].clone()
+        };
+        assert!(cannot_be_done(&step(true, "Discord is not installed", "open.app")));
+        for fine in [
+            step(false, "Open Steam", "open.app"),
+            step(true, "The sound is muted already", "sound.mute"),
+            step(true, "Discord is not open", "close.app"),
+        ] {
+            assert!(!cannot_be_done(&fine), "{}", fine.summary);
+        }
     }
 
     #[test]

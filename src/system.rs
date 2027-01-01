@@ -2,7 +2,7 @@
 //! fake and nothing is ever handed to a shell.
 
 use serde::{Deserialize, Serialize};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Default)]
@@ -65,10 +66,130 @@ pub trait System {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    /// Starts `program` and does not wait for it. `Job::end` does.
+    fn begin(&self, program: &str, args: &[String]) -> io::Result<Job> {
+        self.run(program, args).map(Job::Ended)
+    }
+
+    /// Where Hyprland tells what happens, from now on. `None` when it does not.
+    fn news(&self) -> Option<News> {
+        None
+    }
+
+    /// The color temperature the night light says it has. `None` when it does
+    /// not run, or has not for long: it still sets another one by itself then.
+    fn warmth(&self) -> Option<u32> {
+        None
+    }
+
     /// Starts a program with its own session and no pipes, and does not wait
     /// for it. It goes on when this process ends.
     fn detach(&self, _program: &str, _args: &[String]) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// A command that was started.
+pub enum Job {
+    Ended(Output),
+    Runs { child: Child, said: File, warned: File },
+}
+
+/// The commands that go on after what they were for is done. They show a notice
+/// then, or tidy up.
+static LEFT: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+
+/// How long something may take to be so once its command has ended.
+const SETTLES: Duration = Duration::from_millis(300);
+
+impl Job {
+    /// Waits until `is_so`, or until the command has ended if that is sooner. It
+    /// is told whether that one has. When it is not so after the end either, the
+    /// command has failed.
+    ///
+    /// What is left of the command goes on, and this process does not end before
+    /// it. So the next change only starts when all of this one is through.
+    pub fn end(self, is_so: &mut dyn FnMut(bool) -> bool) -> io::Result<Output> {
+        let (mut child, said, warned) = match self {
+            Job::Ended(out) => return Ok(out),
+            Job::Runs { child, said, warned } => (child, said, warned),
+        };
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if is_so(false) {
+                leave(child);
+                return Ok(Output { ok: true, ..Default::default() });
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let text = |file: &File| whole(file).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let mut out = Output {
+            ok: status.success(),
+            stdout: text(&said)?,
+            stderr: text(&warned)?,
+            opened: None,
+        };
+        if out.ok && !wait(SETTLES, || Ok(is_so(true))).unwrap_or(false) {
+            out.ok = false;
+            out.stderr = "it ended and nothing changed".into();
+        }
+        Ok(out)
+    }
+}
+
+/// Lets a command go on, and has this process wait for it at its end.
+fn leave(child: Child) {
+    extern "C" {
+        fn atexit(call: extern "C" fn()) -> i32;
+    }
+    extern "C" fn at_the_end() {
+        finish_left();
+    }
+    static ONCE: Once = Once::new();
+    // SAFETY: a plain call. `at_the_end` takes nothing and does not panic.
+    ONCE.call_once(|| unsafe {
+        atexit(at_the_end);
+    });
+    LEFT.lock().unwrap_or_else(PoisonError::into_inner).push(child);
+}
+
+/// Waits for what `Job::end` left. The next step may be about the same thing.
+pub fn finish_left() {
+    // `leave` must not wait here, so its own lock is free while this waits.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let left = std::mem::take(&mut *LEFT.lock().unwrap_or_else(PoisonError::into_inner));
+    for mut child in left {
+        let _ = child.wait();
+    }
+}
+
+/// What happens in Hyprland.
+pub struct News {
+    socket: UnixStream,
+    line: Vec<u8>,
+}
+
+impl News {
+    pub fn open(socket: &Path) -> Option<News> {
+        let socket = UnixStream::connect(socket).ok()?;
+        socket.set_nonblocking(true).ok()?;
+        Some(News { socket, line: Vec::new() })
+    }
+
+    /// Whether Hyprland has read its config since the last look.
+    pub fn has_reloaded(&mut self) -> bool {
+        let (mut part, mut has) = ([0; 4096], false);
+        while let Ok(n @ 1..) = self.socket.read(&mut part) {
+            self.line.extend_from_slice(&part[..n]);
+            while let Some(at) = self.line.iter().position(|&b| b == b'\n') {
+                has |= self.line.starts_with(b"configreloaded>>");
+                self.line.drain(..=at);
+            }
+        }
+        has
     }
 }
 
@@ -90,8 +211,7 @@ impl RealSystem {
             }
         }
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-        let mut command = Command::new(program);
-        command.args(args);
+        let mut command = command_for(program, args);
         let (Ok(said), Ok(warned)) = (scratch_file(), scratch_file()) else {
             // With no room for a file, the output comes over a pipe, and the
             // command has no limit.
@@ -123,6 +243,34 @@ impl RealSystem {
             opened,
         })
     }
+}
+
+/// How long a night light has to run until it no longer sets a temperature by
+/// itself. Omarchy takes 3 s for that.
+const BOOTED: Duration = Duration::from_secs(5);
+
+/// What `hyprctl hyprsunset temperature` prints, from the same socket. `None` for
+/// one that is not as old as `age`.
+fn warmth_at(socket: &Path, age: Duration) -> Option<u32> {
+    if socket.metadata().ok()?.modified().ok()?.elapsed().ok()? < age {
+        return None;
+    }
+    let mut light = UnixStream::connect(socket).ok()?;
+    light.set_read_timeout(Some(Duration::from_millis(200))).ok()?;
+    light.write_all(b"temperature").ok()?;
+    let mut said = [0; 64];
+    let n = light.read(&mut said).ok()?;
+    let said = std::str::from_utf8(&said[..n]).ok()?;
+    said.split(|c: char| !c.is_ascii_digit()).find(|part| !part.is_empty())?.parse().ok()
+}
+
+/// Starts the script behind a command of Omarchy when it is sure which one that is.
+fn command_for(program: &str, args: &[String]) -> Command {
+    let script = if program == "omarchy" { script_here(args) } else { None };
+    let (program, args) = script.as_ref().map_or((OsStr::new(program), args), |(script, n)| (script.as_os_str(), &args[*n..]));
+    let mut command = Command::new(program);
+    command.args(args);
+    command
 }
 
 /// Its socket was asked once and never answered. A change asks up to four
@@ -205,6 +353,91 @@ fn flag_file(args: &[String], bin: &Path, home: &Path) -> Option<bool> {
     Some(home.join(file).is_file())
 }
 
+/// The parts of the script `omarchy` that find the script behind a command and
+/// start it. All the rest of it is about lists and help.
+const FINDS: [&str; 7] = [
+    "command_file_usable",
+    "resolve_binary_path",
+    "resolve_direct_route",
+    "group_has_child_commands",
+    "remaining_has_help_flag",
+    "dispatch_fast_or_help",
+    "main",
+];
+/// `sum_of` those parts in Omarchy 4.5.0, and in 4.6.0 to 4.6.3.
+const KNOWN: [u64; 2] = [0xae84_add5_7146_45b8, 0x747c_c825_0622_1f9d];
+
+/// A number for how `omarchy` finds its scripts. Another text has another one.
+fn sum_of(omarchy: &str) -> Option<u64> {
+    let mut parts = vec![&omarchy[..omarchy.find("METADATA_SCAN_LIMIT")?]];
+    for name in FINDS {
+        // A release that has no such part has another number anyway.
+        let Some(at) = omarchy.find(&format!("\n{name}() {{\n")) else {
+            parts.push("-");
+            continue;
+        };
+        let part = &omarchy[at + 1..];
+        parts.push(&part[..part.find("\n}\n")? + 3]);
+    }
+    // FNV-1a. It only has to tell one text from another.
+    let bytes = parts.iter().flat_map(|part| part.bytes());
+    Some(bytes.fold(0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)))
+}
+
+/// The script that `omarchy <args>` ends in, and how many of the words name it.
+/// `omarchy` is a script too, and takes 8 to 20 ms to find this one. `bin` is the
+/// folder it is in, and `system` the other one it looks in.
+///
+/// `None` when it would do anything else than start that script with the words
+/// that are left, and when it is not a text that Makase knows.
+fn script_of(args: &[String], bin: &Path, system: &Path) -> Option<(PathBuf, usize)> {
+    let first = args.first()?;
+    if first.starts_with('-') || ["logout", "reboot", "shutdown", "commands"].contains(&first.as_str()) || args.iter().any(|word| word == "-h" || word == "--help") {
+        return None;
+    }
+    if !KNOWN.contains(&sum_of(&std::fs::read_to_string(bin.join("omarchy")).ok()?)?) {
+        return None;
+    }
+    let runs = |file: &Path| file.metadata().is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0);
+    let named = |n: usize| format!("omarchy-{}", args[..n].join("-"));
+    let n = (1..=args.len()).rev().find(|n| runs(&bin.join(named(*n))) || runs(&system.join(named(*n))))?;
+    let script = bin.join(named(n));
+    if !runs(&script) {
+        return None;
+    }
+    match &args[n..] {
+        // It may show help in place of a command that needs more words.
+        [] => {
+            let text = std::fs::read_to_string(&script).ok()?;
+            let says = |what: &str| text.lines().find_map(|line| line.strip_prefix("# omarchy:")?.strip_prefix(what));
+            let needs_none = says("args=").is_none_or(|args| args.starts_with('[') && args.find(']') == Some(args.len() - 1));
+            (needs_none && says("subcommand=").is_none()).then_some((script, n))
+        }
+        // The same when there are commands below this word.
+        [word] if !word.starts_with('-') => {
+            let below = format!("{}-{word}-", named(n));
+            let has_some = |dir: &Path| {
+                dir.read_dir()
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|file| file.file_name().to_string_lossy().starts_with(&below))
+            };
+            (!has_some(bin) && !has_some(system)).then_some((script, n))
+        }
+        _ => Some((script, n)),
+    }
+}
+
+/// `script_of` on this computer.
+fn script_here(args: &[String]) -> Option<(PathBuf, usize)> {
+    // Who sets one of these tells `omarchy` to look elsewhere.
+    if ["OMARCHY_SYSTEM_BIN_DIR", "OMARCHY_PACKAGED_BIN_DIR"].iter().any(|name| std::env::var_os(name).is_some()) {
+        return None;
+    }
+    script_of(args, &folder_of("omarchy")?, Path::new("/usr/bin"))
+}
+
 /// The folder that `program` is started from.
 pub fn folder_of(program: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
@@ -279,6 +512,24 @@ impl System for RealSystem {
     fn hypr(&self, request: &str) -> io::Result<String> {
         let socket = hyprland_socket().ok_or(io::ErrorKind::NotFound)?;
         say_to_hyprland(&socket, request, Duration::from_secs(2))
+    }
+
+    fn begin(&self, program: &str, args: &[String]) -> io::Result<Job> {
+        let (Ok(said), Ok(warned)) = (scratch_file(), scratch_file()) else {
+            return self.run(program, args).map(Job::Ended);
+        };
+        let mut command = command_for(program, args);
+        command.stdin(Stdio::null()).stdout(said.try_clone()?).stderr(warned.try_clone()?);
+        let child = command.spawn()?;
+        Ok(Job::Runs { child, said, warned })
+    }
+
+    fn news(&self) -> Option<News> {
+        News::open(&hyprland_socket()?.with_file_name(".socket2.sock"))
+    }
+
+    fn warmth(&self) -> Option<u32> {
+        warmth_at(&hyprland_socket()?.with_file_name(".hyprsunset.sock"), BOOTED)
     }
 
     fn detach(&self, program: &str, args: &[String]) -> io::Result<()> {
@@ -465,7 +716,7 @@ pub fn is_hidden(c: char) -> bool {
 }
 
 /// Looks every 10 ms until it is so. False if it never was.
-pub fn wait(long: Duration, is_so: impl Fn() -> Result<bool, String>) -> Result<bool, String> {
+pub fn wait(long: Duration, mut is_so: impl FnMut() -> Result<bool, String>) -> Result<bool, String> {
     let end = Instant::now() + long;
     loop {
         if is_so()? {
@@ -960,6 +1211,220 @@ mod tests {
         std::fs::remove_file(&script).unwrap();
         assert_eq!(asks(&["toggle", "enabled", "bar-off"]), None);
         assert_eq!(asks(&["hyprland", "toggle", "enabled", "window-no-gaps"]), Some(true));
+    }
+
+    /// Runs the parts of Omarchy 4.6.3 that find a script beside `script_of`.
+    /// They need a newer bash than a Mac has.
+    #[test]
+    fn a_script_of_omarchy_is_found_as_omarchy_finds_it() {
+        let home = fake::temp_paths().home;
+        let (bin, system) = (home.join("bin"), home.join("system"));
+        let add = |dir: &Path, name: &str, text: &str, mode: u32| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), text).unwrap();
+            std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let omarchy = include_str!("../tests/fixtures/omarchy-4.6.3.sh");
+        add(&bin, "omarchy", omarchy, 0o755);
+        for (name, args) in [
+            ("omarchy-bar", ""),
+            ("omarchy-toggle", "<flag-name> [toggle|on|off]"),
+            ("omarchy-toggle-bar", "[toggle|on|off]"),
+            ("omarchy-hyprland-corners", "[theme|sharp|rounded]"),
+            ("omarchy-theme-set", "<theme-name>"),
+            ("omarchy-theme-set-t3code", ""),
+            ("omarchy-two", "[a] <b>"),
+        ] {
+            let args = if args.is_empty() { String::new() } else { format!("# omarchy:args={args}\n") };
+            add(&bin, name, &format!("#!/bin/bash\n\n# omarchy:summary=A test\n{args}\necho \"$0|$*\"\n"), 0o755);
+        }
+        add(&bin, "omarchy-bar-position", "echo never\n", 0o644);
+        add(&system, "omarchy-dock", "#!/bin/bash\necho \"$0|$*\"\n", 0o755);
+        let found = |args: &[&str]| {
+            let args = words(args);
+            script_of(&args, &bin, &system).map(|(script, n)| format!("{}|{}\n", script.display(), args[n..].join(" ")))
+        };
+        let sure = [
+            &["bar", "position", "bottom"][..],
+            &["bar", "position"],
+            &["toggle", "bar"],
+            &["toggle", "bar", "off"],
+            &["toggle", "screensaver-off"],
+            &["hyprland", "corners"],
+            &["hyprland", "corners", "rounded"],
+            &["theme", "set", "Tokyo Night"],
+        ];
+        for args in sure {
+            assert!(found(args).is_some(), "{args:?}");
+        }
+        // Help, another folder, no such command, and words with a way of their own.
+        let other = [
+            &["theme", "set"][..],
+            &["toggle", "bar", "--help"],
+            &["bar", "-h"],
+            &["dock", "position"],
+            &["nothing", "here"],
+            &["commands", "--all"],
+            &["reboot"],
+            &["two"],
+            &["--help"],
+            &[],
+        ];
+        for args in other {
+            assert_eq!(found(args), None, "{args:?}");
+        }
+        // A word with commands below it may be for one of those.
+        assert!(found(&["theme", "set"]).is_none() && found(&["theme", "set", "t3code"]).is_some());
+        add(&bin, "omarchy-bar-position-left", "#!/bin/bash\n", 0o755);
+        assert_eq!(found(&["bar", "position"]), None);
+        assert!(found(&["bar", "position", "left"]).is_some_and(|said| said.ends_with("omarchy-bar-position-left|\n")));
+        std::fs::remove_file(bin.join("omarchy-bar-position-left")).unwrap();
+
+        #[cfg(target_os = "linux")]
+        for args in sure {
+            let out = Command::new("bash")
+                .arg(bin.join("omarchy"))
+                .args(args)
+                .env("OMARCHY_SYSTEM_BIN_DIR", &system)
+                .output()
+                .unwrap();
+            assert_eq!(Some(String::from_utf8_lossy(&out.stdout).into_owned()), found(args), "{args:?}");
+        }
+
+        // An Omarchy that finds its scripts in another way is left to do it.
+        for (from, to) in [
+            ("exec \"$binary_path\" \"${remaining[@]}\"", "exec sudo \"$binary_path\" \"${remaining[@]}\""),
+            ("set -o pipefail", "export OMARCHY_X=1"),
+            ("  *)\n    dispatch_fast_or_help \"$@\"", "  *)\n    dispatch_fast_or_help new \"$@\""),
+        ] {
+            assert!(omarchy.contains(from), "{from}");
+            add(&bin, "omarchy", &omarchy.replace(from, to), 0o755);
+            assert_eq!(found(&["toggle", "bar"]), None, "{to}");
+        }
+        // What is only about help may change.
+        add(&bin, "omarchy", &omarchy.replace("echo \"help\"", "echo \"more help\""), 0o755);
+        assert!(found(&["toggle", "bar"]).is_some());
+        std::fs::remove_file(bin.join("omarchy")).unwrap();
+        assert_eq!(found(&["toggle", "bar"]), None);
+    }
+
+    /// Each way to start a command, in a process of its own, because it is about
+    /// where that finds `omarchy`.
+    #[test]
+    fn omarchy_is_not_started_to_find_its_script() {
+        const RAN: &str = "MAKASE_TEST_RAN";
+        let args = words(&["toggle", "bar", "off"]);
+        if let Some(ran) = std::env::var_os(RAN) {
+            let begun = RealSystem.begin("omarchy", &args).unwrap().end(&mut |over| over);
+            for out in [
+                RealSystem.run("omarchy", &args),
+                RealSystem.launch("omarchy", &args),
+                RealSystem.ask("omarchy", &args),
+                begun,
+            ] {
+                assert!(out.unwrap().stdout.ends_with("/omarchy-toggle-bar|off\n"));
+            }
+            assert!(!Path::new(&ran).exists());
+            return;
+        }
+        let home = fake::temp_paths().home;
+        for (name, text) in [
+            ("omarchy", include_str!("../tests/fixtures/omarchy-4.6.3.sh")),
+            ("omarchy-toggle-bar", "#!/bin/bash\necho \"$0|$*\"\n"),
+        ] {
+            std::fs::write(home.join(name), text).unwrap();
+            std::fs::set_permissions(home.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut this = Command::new(std::env::current_exe().unwrap());
+        this.args(["--exact", "system::tests::omarchy_is_not_started_to_find_its_script"])
+            .env(RAN, home.join("ran"));
+        this.env("PATH", format!("{}:/usr/bin:/bin", home.display()));
+        let out = this.output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    }
+
+    #[test]
+    fn a_change_is_made_before_its_command_has_ended() {
+        let dir = fake::temp_paths().home;
+        let (made, through) = (dir.join("made"), dir.join("through"));
+        let begin = |script: &str| {
+            RealSystem
+                .begin("sh", &words(&["-c", script, "sh", &made.to_string_lossy(), &through.to_string_lossy()]))
+                .unwrap()
+        };
+        let out = begin("touch \"$1\"; sleep 2; touch \"$2\"").end(&mut |_| made.exists()).unwrap();
+        assert!(out.ok && !through.exists());
+        // The next step waits for the rest.
+        finish_left();
+        assert!(through.exists());
+
+        // One that fails before that has failed, and says why.
+        let out = begin("echo no >&2; exit 3").end(&mut |_| false).unwrap();
+        assert_eq!((out.ok, out.stderr.as_str()), (false, "no\n"));
+        // It ended well and still nothing changed.
+        let out = begin("exit 0").end(&mut |_| false).unwrap();
+        assert_eq!((out.ok, out.stderr.is_empty()), (false, false));
+        // A moment after the end is soon enough, and who knows no better goes by the end.
+        let mut looks = 0;
+        let mut later = |over: bool| {
+            looks += i32::from(over);
+            looks > 3
+        };
+        assert!(begin("echo said").end(&mut later).unwrap().ok);
+        let out = begin("echo said").end(&mut |over| over).unwrap();
+        assert_eq!((out.ok, out.stdout.as_str()), (true, "said\n"));
+        assert!(RealSystem.begin("makase-has-no-such-program", &[]).is_err());
+    }
+
+    /// Who waits for `makase apply` starts the next change after it.
+    #[test]
+    fn a_process_ends_after_the_commands_it_left() {
+        const MARK: &str = "MAKASE_TEST_LEAVES";
+        let start = |mark: &Path| RealSystem.begin("sh", &words(&["-c", "sleep 1; touch \"$1\"", "sh", &mark.to_string_lossy()])).unwrap();
+        // The process below.
+        if let Some(mark) = std::env::var_os(MARK) {
+            start(Path::new(&mark)).end(&mut |_| true).unwrap();
+            std::process::exit(if Path::new(&mark).exists() { 1 } else { 0 });
+        }
+        let mark = fake::temp_paths().home.join("through");
+        let mut this = Command::new(std::env::current_exe().unwrap());
+        this.args(["--exact", "system::tests::a_process_ends_after_the_commands_it_left"]).env(MARK, &mark);
+        assert!(this.output().unwrap().status.success(), "the command was waited for before the end");
+        assert!(mark.exists());
+    }
+
+    #[test]
+    fn a_reload_of_hyprland_is_news() {
+        let socket = fake::temp_paths().home.join("s");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let mut news = News::open(&socket).unwrap();
+        let (mut hyprland, _) = listener.accept().unwrap();
+        let mut after = |said: &str| {
+            hyprland.write_all(said.as_bytes()).unwrap();
+            news.has_reloaded()
+        };
+        assert_eq!(
+            [
+                "",
+                "openlayer>>x\nwindowtitle>>configreloaded>>\nconfigre",
+                "loaded>>\nclose",
+                "layer>>x\n",
+                "configreloaded>>\nworkspace>>2\n"
+            ]
+            .map(&mut after),
+            [false, false, true, false, true]
+        );
+        drop(hyprland);
+        assert!(!news.has_reloaded());
+        assert!(News::open(Path::new("/nowhere/.socket2.sock")).is_none());
+    }
+
+    #[test]
+    fn a_night_light_that_just_started_does_not_count() {
+        let light = |mut to: UnixStream| to.write_all(b"4000\n").unwrap();
+        let (question, warmths) = with_hyprland(light, |socket| [BOOTED, Duration::ZERO].map(|age| warmth_at(socket, age)));
+        assert_eq!((question.as_str(), warmths), ("temperature", [None, Some(4000)]));
+        assert_eq!(warmth_at(Path::new("/nowhere/.hyprsunset.sock"), Duration::ZERO), None);
     }
 
     #[test]

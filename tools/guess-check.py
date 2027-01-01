@@ -28,7 +28,7 @@ spec = importlib.util.spec_from_file_location("model_check", root / "tools/model
 model_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(model_check)
 sys.path.insert(0, str(root / "train"))
-from eval import loosely_equal  # noqa: E402
+from eval import right  # noqa: E402
 
 
 def rows(name):
@@ -84,7 +84,7 @@ def main():
             limits.update(model_check.QUICK)
         for name, (files, limit) in limits.items():
             size = sum(len(rows(file)) for file in files)
-            misses = [(case, b) for case, b in zip(cases[:size], ahead) if not loosely_equal(b["reply"], case["answer"])]
+            misses = [(case, b) for case, b in zip(cases[:size], ahead) if not right(b, case)]
             for case, b in misses:
                 print(f"  MISS {case['request']!r}\n     want {case['answer']}\n     got  {b['reply']}")
             failed |= len(misses) > limit
