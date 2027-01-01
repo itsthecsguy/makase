@@ -145,6 +145,31 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
     at + if late { 2 * DAY } else { DAY } - now.0
 }
 
+/// Minutes from `now` until the time that these words are from end to end, such
+/// as "7 am", "half past 7" or "tomorrow at 7".
+pub fn wait_for(words: &[&str], now: (u32, u32)) -> Option<u32> {
+    let read: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let (day, start) = day_in(&read, 0).unwrap_or_default();
+    let start = start + usize::from(["at", "by", "@"].contains(&read.get(start)?.as_str()));
+    let rest: Vec<&str> = read[start..].iter().map(String::as_str).collect();
+    let (before, after, start) = match rest[..] {
+        ["half", "past", ..] => (0, 30, start + 2),
+        ["quarter", "past", ..] => (0, 15, start + 2),
+        ["quarter", "to", ..] => (15, 0, start + 2),
+        _ => (0, 0, start),
+    };
+    let said = clock(&read, start, day)?;
+    let of_an_hour = before + after > 0;
+    (said.end == read.len() && !(of_an_hour && said.minute > 0)).then(|| {
+        let said = Clock {
+            before,
+            minute: said.minute + after,
+            ..said
+        };
+        wait(&said, said.day, now)
+    })
+}
+
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {

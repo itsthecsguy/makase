@@ -11,7 +11,9 @@ use crate::lists::{self, Sources};
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
+use crate::sums;
 use crate::system::{Paths, System};
+use crate::talkback;
 use serde_json::{json, Value};
 
 /// What people say before a request and after it, and mean nothing by. In the
@@ -91,7 +93,10 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     match one(phrases, &request, here) {
         Read::No => match on_youtube(&request) {
             Some(search) => one(phrases, &search, here),
-            None => several(phrases, &parts(&request), here),
+            None => match several(phrases, &parts(&request), here) {
+                Read::No => talkback::needs(phrases, &request, here),
+                read => read,
+            },
         },
         read => read,
     }
@@ -140,7 +145,7 @@ fn one(phrases: &[Phrase], request: &str, here: &Here) -> Read {
 
 /// The same with only the `say` phrases, or with both kinds for `May`.
 fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
-    let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
+    let words = words_of(request);
     // "Dark mode?" may ask how it is. "Can you go dark?" does not.
     let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');
     let asks = asks && !words.windows(2).any(|pair| pair[1].eq_ignore_ascii_case("you"));
@@ -152,7 +157,7 @@ fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
         let mut likely: Option<Vec<Found>> = None;
         for (way, said) in ways.iter().zip(&said) {
             let mut found: Vec<Found> = Vec::new();
-            let takes = |phrase: &&Phrase| (kind == Kind::May || phrase.kind == Kind::Say) && !(way.cuts && phrase.takes_text());
+            let takes = |phrase: &&Phrase| phrase.kind <= kind && !(way.cuts && phrase.takes_text());
             for phrase in phrases.iter().filter(takes) {
                 for fits in phrase::every(phrase, said, mend) {
                     match fits {
@@ -181,16 +186,23 @@ fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
     Read::No
 }
 
+/// The words of a request without the punctuation around them.
+pub fn words_of(request: &str) -> Vec<&str> {
+    let is_sum = sums::has_brackets(request);
+    let words = request.split(' ').map(|word| if is_sum { word } else { close_edge(open_edge(word)) });
+    words.filter(|word| !word.is_empty()).collect()
+}
+
 /// A request with some of its courtesy taken off.
-struct Bare<'a, 'b> {
-    words: &'b [&'a str],
+pub struct Bare<'a, 'b> {
+    pub words: &'b [&'a str],
     /// Words are gone that could be the end of a text to search for.
     cuts: bool,
 }
 
 /// The words without the courtesy around them, then with less of it taken
 /// off, for a request such as "search for thank you".
-fn bare<'a, 'b>(words: &'b [&'a str]) -> Vec<Bare<'a, 'b>> {
+pub fn bare<'a, 'b>(words: &'b [&'a str]) -> Vec<Bare<'a, 'b>> {
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
     let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
     // How many words are courtesy at one end. Something has to be left.
@@ -261,6 +273,7 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         Slot::Text => 4,
         // The ones no other slot is taken for stand beside the themes.
         Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
+        Slot::Length | Slot::Clock | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::City | Slot::Sum => 3,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
 }
@@ -733,6 +746,10 @@ fn told(text: &str, read: &Read) -> Value {
         Read::Out(why) => Some(why),
         _ => None,
     };
+    let needs = match read {
+        Read::Needs(open) => Some(open.card.id),
+        _ => None,
+    };
     json!({
         "text": text,
         "card": one.and_then(|reading| reading.card).map(|card| card.id),
@@ -741,6 +758,7 @@ fn told(text: &str, read: &Read) -> Value {
         "actions": one.map(|reading| &reading.actions),
         "which": which,
         "out": out,
+        "needs": needs,
     })
 }
 
@@ -956,6 +974,7 @@ open.search	may	look for {text}
         match made(request) {
             Read::No => "no".into(),
             Read::Out(why) => why,
+            Read::Needs(open) => open.question().into(),
             Read::Which(readings) => readings.iter().map(one).collect::<Vec<_>>().join(" or "),
             Read::One(reading) => format!("{} {:?}", one(&reading), reading.evidence),
         }
@@ -1351,11 +1370,12 @@ open.search	may	look for {text}
         let line = |text: &str| told(text, &read(text, &kit.here()));
         assert_eq!(
             line("flip the test switch"),
-            json!({ "text": "flip the test switch", "card": "test.flip", "evidence": "whole", "values": [], "actions": [{ "type": "do", "card": "test.flip", "with": [], "on": null }], "which": [], "out": null })
+            json!({ "text": "flip the test switch", "card": "test.flip", "evidence": "whole", "values": [], "actions": [{ "type": "do", "card": "test.flip", "with": [], "on": null }], "which": [], "out": null, "needs": null })
         );
         assert_eq!(
             line("nothing of this"),
-            json!({ "text": "nothing of this", "card": null, "evidence": null, "values": null, "actions": null, "which": [], "out": null })
+            json!({ "text": "nothing of this", "card": null, "evidence": null, "values": null, "actions": null, "which": [], "out": null, "needs": null })
         );
+        assert_eq!(line("turn the test switch")["needs"], "test.turn");
     }
 }

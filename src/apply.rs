@@ -29,6 +29,8 @@ pub struct Applied {
     /// The change goes on in a window that opened, such as a terminal that
     /// installs an app.
     pub opened: bool,
+    /// See `deed::Done`.
+    pub keep: Option<u32>,
 }
 
 fn omarchy(sys: &dyn System, argv: &[String]) -> Result<String, String> {
@@ -276,6 +278,7 @@ struct Landed {
     opened: Option<App>,
     /// A deed opened something. It is no app that `opened` could name.
     shown: bool,
+    keep: Option<u32>,
 }
 
 impl From<Vec<Undo>> for Landed {
@@ -730,6 +733,7 @@ fn did(done: Done, back: Back) -> Landed {
         ways: vec![done.back.unwrap_or(back).into()],
         note: done.note,
         shown: done.opened,
+        keep: done.keep,
         ..Default::default()
     }
 }
@@ -935,7 +939,7 @@ fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>,
     let mut ways: Vec<Way> = Vec::new();
     let mut note = None;
     let mut config = Config::default();
-    let (mut opened, mut window) = (false, None);
+    let (mut opened, mut window, mut keep) = (false, None, None);
     let mut n = 0;
     while n < plan.steps.len() {
         let tell = |lines: &[Way]| {
@@ -970,6 +974,7 @@ fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>,
                 ways.extend(landed.ways);
                 note = note.or(landed.note);
                 opened |= landed.shown;
+                keep = keep.or(landed.keep);
                 if let Some(app) = landed.opened {
                     opened = true;
                     let argv = plan.steps[n].runs.clone();
@@ -997,6 +1002,7 @@ fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>,
         undoable: record(entry, &[], sys, paths)?,
         note,
         opened,
+        keep,
     })
 }
 

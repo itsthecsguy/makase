@@ -1,0 +1,193 @@
+# More of like.tsv, for the cards that came with 0.8.0.
+screen.size	make the resolution 1920 by 1080
+screen.size	the screen should be full hd
+screen.size	use the 4k mode of my monitor
+screen.size	lower the resolution
+screen.size	everything is blurry, use the native resolution
+screen.size	set the display to 2560x1440
+screen.size	run the projector at 1280 by 720
+screen.size	change how many pixels the screen shows
+screen.rate	make the screen run at 144 hertz
+screen.rate	smoother picture, 120 hz
+screen.rate	my gaming monitor only runs at 60
+screen.rate	raise the refresh rate
+screen.rate	use the fastest rate of this display
+screen.rate	set the monitor to 75 hz
+screen.rate	the screen flickers, go to 60 hertz
+screen.rate	refresh at 165
+screen.turn	the screen is upside down
+screen.turn	turn the display sideways
+screen.turn	portrait mode for the monitor
+screen.turn	rotate the picture by 90 degrees
+screen.turn	i stood my monitor on its side
+screen.turn	flip the screen around
+screen.turn	back to landscape
+screen.turn	the image is on its head
+cursor.bigger	i keep losing the mouse pointer
+cursor.bigger	larger cursor
+cursor.bigger	where is the mouse, make it bigger
+cursor.bigger	the arrow is tiny
+cursor.bigger	enlarge the pointer
+cursor.bigger	i can't find my cursor
+cursor.bigger	a pointer i can see
+cursor.bigger	increase the mouse arrow
+cursor.smaller	the mouse pointer is huge
+cursor.smaller	smaller cursor
+cursor.smaller	shrink the arrow
+cursor.smaller	the cursor covers the text
+cursor.smaller	reduce the pointer
+cursor.smaller	a daintier mouse arrow
+cursor.smaller	pointer is too big
+cursor.smaller	decrease the cursor size
+cursor.set	cursor size 32
+cursor.set	make the pointer 48
+cursor.set	i want the mouse arrow at 24
+cursor.set	set the pointer to 36 pixels
+cursor.set	cursor at size 40
+cursor.set	pointer size twenty
+cursor.set	the arrow should be 64
+cursor.set	mouse cursor exactly 28
+sound.output	play it on the hdmi tv
+sound.output	use the usb headset for sound
+sound.output	sound to the living room speaker
+sound.output	switch the audio to my earbuds
+sound.output	i want it from the built-in speakers
+sound.output	send the audio to the dock
+sound.output	music on the sound bar
+sound.output	put the output on the monitor speakers
+quiet.for	no notifications for an hour
+quiet.for	leave me alone for 30 minutes
+quiet.for	i have a meeting, be quiet for 45 minutes
+quiet.for	don't bother me until the hour is over
+quiet.for	silence popups for two hours
+quiet.for	focus time, 25 minutes
+quiet.for	hold messages for a while
+quiet.for	no pings for ten minutes
+power.later	turn off in 20 minutes
+power.later	shut down after the film, in two hours
+power.later	i fall asleep with music, off in an hour
+power.later	power down in 45 minutes
+power.later	sleep timer for the computer
+power.later	switch the laptop off in half an hour
+power.later	halt in ten minutes
+power.later	end the day in 90 minutes
+power.keep	don't shut down after all
+power.keep	cancel the shutdown
+power.keep	stay on, i'm still here
+power.keep	forget the timer, keep running
+power.keep	stop the countdown
+power.keep	i changed my mind, leave it on
+power.keep	abort the power off
+power.keep	no turning off tonight
+wake.at	wake up at 7
+wake.at	start by itself tomorrow at six
+wake.at	be on when i get up at 6:30
+wake.at	turn on at 8 in the morning
+wake.at	the laptop should wake at noon
+wake.at	get out of sleep at 5
+wake.at	come back on at quarter past seven
+wake.at	alarm for the computer at 9
+plane.on	i'm on a plane
+plane.on	all radios off
+plane.on	flight mode
+plane.on	the cabin crew wants wireless off
+plane.on	no wifi and no bluetooth
+plane.on	boarding now
+plane.on	cut every wireless connection
+plane.on	airplane mode
+plane.off	we landed
+plane.off	radios back on
+plane.off	end flight mode
+plane.off	the flight is over, connect again
+plane.off	wifi and bluetooth back
+plane.off	leave airplane mode
+plane.off	i'm off the plane
+plane.off	allow wireless again
+trash.empty	delete what's in the bin for good
+trash.empty	clear out the trash
+trash.empty	the recycle bin is full
+trash.empty	throw the trash away
+trash.empty	free up space from deleted files
+trash.empty	take out the garbage
+trash.empty	get rid of deleted files forever
+trash.empty	clean the bin
+ask.weather	do i need an umbrella
+ask.weather	is it going to rain
+ask.weather	how warm is it outside
+ask.weather	what's it like out there
+ask.weather	will it snow
+ask.weather	forecast for today
+ask.weather	should i take a jacket
+ask.weather	is the sun coming out
+ask.disk	is my drive full
+ask.disk	how much space is left
+ask.disk	can i fit a 50 gb game
+ask.disk	am i running out of storage
+ask.disk	free space
+ask.disk	how big is my disk
+ask.disk	room left on the computer
+ask.disk	storage left
+ask.memory	how much ram is used
+ask.memory	is the memory full
+ask.memory	how many gigs of ram do i have
+ask.memory	do i have enough memory
+ask.memory	free ram
+ask.memory	memory usage right now
+ask.memory	what's left of my ram
+ask.memory	am i low on memory
+ask.graphics	which graphics card is in here
+ask.graphics	do i have nvidia
+ask.graphics	what gpu is this
+ask.graphics	the name of my video card
+ask.graphics	is there a real graphics chip
+ask.graphics	can this play games, what card is it
+ask.graphics	amd or nvidia
+ask.graphics	graphics hardware
+ask.address	what's my ip
+ask.address	my address on the network
+ask.address	local ip please
+ask.address	how do i reach this computer from my phone
+ask.address	the ip of this laptop
+ask.address	network address
+ask.address	which ip did i get
+ask.address	i need my ip for a server
+ask.wifi	which network am i on
+ask.wifi	am i connected to the internet
+ask.wifi	name of this wifi
+ask.wifi	is the signal good
+ask.wifi	what wifi is this
+ask.wifi	am i online
+ask.wifi	how strong is the wireless
+ask.wifi	what am i connected to
+ask.wifi_password	my friend needs the wifi code
+ask.wifi_password	what's the password of this network
+ask.wifi_password	show the wireless key
+ask.wifi_password	i forgot the wifi password
+ask.wifi_password	the code for the internet
+ask.wifi_password	share the wifi login
+ask.wifi_password	how do guests get on the wifi
+ask.wifi_password	passphrase of the network
+ask.city	what time is it in tokyo
+ask.city	is it night in new york
+ask.city	my sister lives in sydney, how late is it there
+ask.city	current time in london
+ask.city	can i call berlin now
+ask.city	the hour in los angeles
+ask.city	time difference with dubai
+ask.city	clock in paris
+ask.notification	what did that popup say
+ask.notification	i missed a message
+ask.notification	show the last notification again
+ask.notification	something flashed up, what was it
+ask.notification	which notification was that
+ask.notification	read me the last alert
+ask.notification	the message that just disappeared
+ask.notification	previous popup
+ask.sum	what's 15 percent of 80
+ask.sum	12 times 7
+ask.sum	add 340 and 89
+ask.sum	how much is 99 divided by 3
+ask.sum	square root of 144
+ask.sum	split 75 by 4
+ask.sum	2 to the power of 10
+ask.sum	what does 19 plus 23 make

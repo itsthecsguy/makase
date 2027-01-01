@@ -2,7 +2,7 @@
 //! to a question, or where to find what Makase does not do.
 
 use crate::action::Action;
-use crate::cards::{Basis, Evidence, Here, Read, Reading};
+use crate::cards::{self, Basis, Card, Evidence, Here, Read, Reading};
 use crate::cover::{self, Left};
 use crate::find::{Index, Row};
 use crate::fit;
@@ -16,7 +16,7 @@ use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock};
+use crate::{about, bind, clock, facts, pick};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -542,6 +542,10 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
 /// manual. Reading the keys takes Omarchy a while, so a session starts on it
 /// as the box opens.
 pub struct Near {
+    /// The cards a request is most like. Empty for a model without the form of `pick`.
+    pub cards: Vec<&'static Card>,
+    /// The request is still typed, so a private answer has to wait.
+    pub typing: bool,
     reading: Option<std::thread::JoinHandle<Option<String>>>,
     keys: OnceCell<Option<String>>,
     index: OnceCell<Index>,
@@ -557,6 +561,8 @@ impl Near {
     pub fn later() -> Near {
         Near {
             reading: None,
+            cards: Vec::new(),
+            typing: false,
             keys: OnceCell::new(),
             index: OnceCell::new(),
         }
@@ -597,6 +603,8 @@ impl Near {
             if let Some(keys) = read_keys(sys) {
                 *self = Near {
                     keys: OnceCell::from(Some(keys)),
+                    cards: std::mem::take(&mut self.cards),
+                    typing: self.typing,
                     ..Near::later()
                 };
             }
@@ -623,6 +631,8 @@ pub enum By {
     /// The desktop, for a question about it.
     Desktop,
     Model,
+    /// The model, which picked one of the cards it was given.
+    Pick,
 }
 
 /// What it takes to answer one request.
@@ -737,7 +747,7 @@ impl Desk<'_> {
             ..reading
         };
         let read = Read::One(reading.clone());
-        let Some(mut event) = crate::by_card(read.clone(), &self.here)? else {
+        let Some(mut event) = self.by_card(&read)? else {
             return Ok(None);
         };
         if event.get("rows").is_some() {
@@ -750,6 +760,13 @@ impl Desk<'_> {
             }
         }
         Ok(Some(event))
+    }
+
+    fn by_card(&self, read: &Read) -> Result<Option<Value>, String> {
+        match facts::on_enter(read).filter(|_| self.near.typing) {
+            None => crate::by_card(read.clone(), &self.here),
+            waits => Ok(waits),
+        }
     }
 
     fn understand(&self, text: &str) -> Result<Understood, Failed> {
@@ -793,13 +810,42 @@ impl Desk<'_> {
 
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
         let request = in_minutes(asked);
-        match self.understand(&request) {
+        let understood = self.understand(&request);
+        if let Some((event, timing)) = self.picked(asked, &understood)? {
+            return Ok((event, timing, By::Pick));
+        }
+        match understood {
             Ok(understood) => {
                 let timing = understood.timing;
                 Ok((self.planned(&request, understood)?, timing, By::Model))
             }
             Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
         }
+    }
+
+    /// The plan of the card that the model picks, for a request it has no sure
+    /// reply to.
+    fn picked(&mut self, request: &str, understood: &Result<Understood, Failed>) -> Result<Option<(Value, Timing)>, String> {
+        let mut timing = match understood {
+            _ if !pick::can(self.model) => return Ok(None),
+            Ok(understood) if is_unsure(&understood.timing) || says_nothing(&understood.actions) => understood.timing,
+            Err(Failed::Reply(_, _, timing) | Failed::Refused(_, timing)) => *timing,
+            Ok(_) | Err(Failed::Model(_)) => return Ok(None),
+        };
+        let Some(picked) = pick::pick(request, &self.near.cards, self.model, &self.here)? else {
+            return Ok(None);
+        };
+        timing.add(&picked.timing);
+        // Such as that the text is as big as it gets.
+        let Ok(reading) = cards::act(picked.card, picked.values, Evidence::Guess, &self.here) else {
+            return Ok(None);
+        };
+        let read = Read::One(reading);
+        let event = self.by_card(&read)?;
+        if event.as_ref().is_some_and(|event| event.get("rows").is_some()) {
+            self.rows = crate::rows_for(&read, &self.here);
+        }
+        Ok(event.map(|event| (event, timing)))
     }
 
     /// The event for what the model understood.
@@ -1149,6 +1195,29 @@ mod tests {
             assert_eq!(event.get("left").and_then(Value::as_str), left, "{text}");
             assert!(unsure == false || event["once"] == false, "{text}");
         }
+    }
+
+    /// "How do I see ..." finds the card too, and answers while it is typed.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn a_private_answer_waits_when_it_is_asked_for_in_a_question() {
+        let kit = crate::cards::tests::Kit::new();
+        kit.sys.reply("test state", "sesame");
+        kit.sys.reply("omarchy menu keybindings --print", "SUPER + F → Full screen\n");
+        let ask = |typing: bool| {
+            let mut desk = Desk {
+                model: &Model,
+                grammar: &StaticGrammar::of(1, &kit.lists),
+                here: kit.here(),
+                near: &mut Near { typing, ..Near::later() },
+                has_rows: true,
+                rows: Vec::new(),
+            };
+            desk.answer("how do i see the test word").unwrap().0
+        };
+        assert_eq!(ask(true)["on_enter"], "Reading the test word");
+        assert!(!kit.sys.ran("test state"));
+        assert_eq!((&ask(false)["text"], &ask(false)["secret"]), (&json!("sesame"), &json!(true)));
     }
 
     /// `MAKASE_MODEL=<file> cargo test --release --features llama -- --ignored a_part_of_a_list`

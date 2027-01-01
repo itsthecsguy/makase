@@ -45,6 +45,11 @@
 //! the user gave up on a request, and gets no event. While the list of those is
 //! on, each event that ends a request has `"misses":true`.
 //!
+//! A few answers wait for Enter, because they are private or take long. A
+//! request that is still typed gets `on_enter` in place of one, with the words
+//! to show meanwhile, and the box asks again without `typing`. A private answer
+//! has `"secret":true`, and the box keeps it nowhere.
+//!
 //! A session only plans. `makase apply` and `makase undo` stay processes of
 //! their own, because they must outlive the box.
 
@@ -53,15 +58,18 @@ use crate::answer::{By, Near};
 use crate::apps::Shelf;
 use crate::cards::{self, Basis, Evidence, Here, Read};
 use crate::catalog::Catalog;
+use crate::facts;
 use crate::find::{self, Row};
 use crate::follow::{self, Follow};
 use crate::grammar::{Lists, StaticGrammar};
 use crate::lists::{self, Sources};
 use crate::misses::{self, Why};
 use crate::model::{self, Model, Timing};
+use crate::pick;
 use crate::rows::Rows;
 use crate::setup::{self, ModelState};
 use crate::system::{Paths, System};
+use crate::talkback::{self, Open};
 use crate::typing::{self, Key, Pace};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -681,6 +689,9 @@ struct Desk<'a> {
     /// Made with the first request for some. A session has it from the start.
     rows: Option<Rows>,
     shown: Option<Shown>,
+    /// What Makase asked last, and the next request may answer.
+    // place: follow-and-lists sets it, for one request and 60 s.
+    open: Option<Open>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
     /// How many milliseconds the model took for the last reply.
@@ -708,13 +719,15 @@ impl<'a> Desk<'a> {
             near: Near::later(),
             rows: None,
             shown: None,
+            open: None,
             planned: Vec::new(),
             reading: 0.0,
         }
     }
 
-    /// What there is for a request without the model.
-    fn without_model(&mut self, request: &str, last: Option<&str>) -> Result<Option<Quick>, String> {
+    /// What there is for a request without the model. `typing` is true while it
+    /// is still typed.
+    fn without_model(&mut self, request: &str, last: Option<&str>, typing: bool) -> Result<Option<Quick>, String> {
         let here = self.known.here();
         let before = last.and_then(|last| applied(&mut self.planned, last));
         let on = match before.and_then(|actions| follow::follow(request, actions)) {
@@ -728,10 +741,19 @@ impl<'a> Desk<'a> {
         if let Some(event) = on {
             return Ok(Some((event, By::Follow, Vec::new())));
         }
-        if let Some(event) = crate::by_words(request, &here)? {
-            return Ok(Some((event, By::Words, Vec::new())));
+        if let Some((event, rows)) = talkback::answers(request, &here) {
+            return Ok(Some((event, By::Follow, rows)));
         }
-        let read = crate::read_cards(request, &here);
+        let read = match talkback::goes_on(request, self.open.as_ref(), &here) {
+            Some(read) => read,
+            None => match crate::by_words(request, &here)? {
+                Some(event) => return Ok(Some((event, By::Words, Vec::new()))),
+                None => crate::read_cards(request, &here),
+            },
+        };
+        if let Some(event) = facts::on_enter(&read).filter(|_| typing) {
+            return Ok(Some((event, By::Cards, Vec::new())));
+        }
         Ok(from_card(&read, false, &here)?.map(|(event, rows)| (event, By::Cards, rows)))
     }
 
@@ -835,6 +857,11 @@ impl<'a> Desk<'a> {
         };
         ready.suit(here.lists);
         let loaded = Instant::now();
+        self.near.typing = asked.typing.is_some();
+        self.near.cards = match pick::can(&ready.model) {
+            true => self.rows.get_or_insert_with(Rows::soon).nearest(request, &here),
+            false => Vec::new(),
+        };
         let mut desk = crate::answer::Desk {
             model: &ready.model,
             grammar: &ready.grammar,
@@ -899,7 +926,7 @@ impl Answers for Desk<'_> {
         self.shown = None;
         let kept = self.known.refresh()?;
         let listed = Instant::now();
-        let quick = self.without_model(asked.text, asked.after);
+        let quick = self.without_model(asked.text, asked.after, asked.typing.is_some());
         self.finish(asked, quick, [started, listed], kept, look, tell)
     }
 
@@ -960,6 +987,8 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     }
     setup::check_for_updates_in_background(&paths);
     let mut desk = Desk::open(sys, paths)?;
+    // place: follow-and-lists asks `timers::lost` in a thread. Its sentence goes
+    // out as `also` with the first event that ends a request.
     let stdout = std::io::stdout();
     serve(&mut Stdin, &mut stdout.lock(), idle, &mut desk);
     Ok(())
@@ -1589,6 +1618,22 @@ mod tests {
         drop(let_go);
         // One for the model has time for them.
         assert_eq!(answer(&mut desk, &asks_for(2, FOR_MODEL, 3)).1.len(), 1);
+    }
+
+    #[test]
+    fn a_private_answer_waits_for_enter() {
+        let kit = Kit::new();
+        kit.sys.reply("test state", "sesame");
+        let mut desk = desk(&kit);
+        let mut asked = asks_for(1, "what is the test word", 0);
+        asked.typing = Some(Pace::new().key(Instant::now(), asked.text.len()));
+        let (before, _) = answer(&mut desk, &asked);
+        let wanted = json!({ "event": "question", "kind": "answer", "text": "Press Enter to see the test word.", "on_enter": "Reading the test word" });
+        assert_eq!(before.unwrap(), wanted);
+        assert!(!kit.sys.ran("test state"));
+        asked.typing = None;
+        let (after, _) = answer(&mut desk, &asked);
+        assert_eq!(after.unwrap(), json!({ "event": "question", "kind": "answer", "text": "sesame", "secret": true }));
     }
 
     #[test]

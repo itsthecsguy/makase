@@ -1,15 +1,17 @@
 //! Which cards a request is like, by the words they share.
 //!
 //! Each card is known by its title, its phrases and the everyday lines of
-//! `src/data/like.tsv`. A word that few cards have says more than one that many
-//! have. What this finds is shown as a row and never decides anything.
+//! `src/data/like.tsv` and `like-0.8.tsv`. A word that few cards have says more
+//! than one that many have. What this finds is shown as a row and never decides
+//! anything.
 
 use crate::cards::{self, Card, Slot, Way};
 use crate::find::{split, told};
 use crate::phrase;
+use crate::pick;
 use std::collections::{HashMap, HashSet};
 
-const LIKE: &str = include_str!("data/like.tsv");
+const LIKE: &[&str] = &[include_str!("data/like.tsv"), include_str!("data/like-0.8.tsv")];
 
 /// What a word weighs that no card has.
 const NEW_WORD: f32 = 2.0;
@@ -50,7 +52,7 @@ impl Alike {
 
     pub fn of(cards: impl Iterator<Item = &'static Card>) -> Alike {
         let mut like: HashMap<&str, Vec<&str>> = HashMap::new();
-        for (card, line) in LIKE.lines().filter_map(|line| line.split_once('\t')) {
+        for (card, line) in LIKE.iter().flat_map(|file| file.lines()).filter_map(|line| line.split_once('\t')) {
             like.entry(card).or_default().push(line);
         }
         let mut words: HashMap<String, usize> = HashMap::new();
@@ -95,6 +97,11 @@ impl Alike {
         };
         let cards = cards.into_iter().map(known).collect();
         Alike { cards, words, weights }
+    }
+
+    /// The first few of `scores`, for the model to pick from.
+    pub fn nearest(&self, request: &str) -> Vec<&'static Card> {
+        self.scores(request).into_iter().map(|(_, card)| card).take(pick::LISTED).collect()
     }
 
     /// The cards without an open slot that share a word, the best first. A score
@@ -224,7 +231,12 @@ pub mod tests {
     /// Each card has everyday lines, and none of them is for nobody.
     #[test]
     fn every_card_has_everyday_lines() {
-        let lines: Vec<(&str, &str)> = LIKE.lines().filter(|line| !line.starts_with('#')).map(|line| line.split_once('\t').unwrap()).collect();
+        let lines: Vec<(&str, &str)> = LIKE
+            .iter()
+            .flat_map(|file| file.lines())
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| line.split_once('\t').unwrap())
+            .collect();
         // That one is charge.limit with a number, and the lines lead there.
         for card in deck().into_iter().filter(|card| card.id != "charge.limit_to") {
             let own = lines.iter().filter(|(id, _)| *id == card.id).count();

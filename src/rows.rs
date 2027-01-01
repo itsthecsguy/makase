@@ -95,12 +95,18 @@ impl Rows {
         self.found(request, most, here)
     }
 
+    /// The cards a request is most like, for `pick`.
+    pub fn nearest(&mut self, request: &str, here: &Here) -> Vec<&'static Card> {
+        self.take_what_is_there(here, true);
+        self.alike.as_ref().map(|alike| alike.nearest(request)).unwrap_or_default()
+    }
+
     fn found(&self, request: &str, most: usize, here: &Here) -> Vec<Row> {
         let planned = match reader::read(request, here) {
             Read::One(reading) => vec![reading],
             // The box asks which of these it is.
             Read::Which(readings) => readings,
-            Read::No | Read::Out(_) => Vec::new(),
+            Read::No | Read::Out(_) | Read::Needs(_) => Vec::new(),
         };
         let mut list = List::new(&planned);
         let scores = self.alike.as_ref().map(|alike| alike.scores(request)).unwrap_or_default();

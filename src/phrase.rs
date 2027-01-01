@@ -1,7 +1,7 @@
 //! The phrases that lead to a card, and how a request is held against one.
 //!
 //! A line of `src/data/phrases/<table>.tsv` has three columns with tabs: the
-//! card, `say` or `may`, and the phrase.
+//! card, `say`, `may` or `ask`, and the phrase.
 //!
 //! - `[a|b]` is one of these and `(a|b)` is one of these or nothing. They do
 //!   not nest in what one line writes. Each way may be several words.
@@ -23,23 +23,29 @@ use crate::cards::{self, Card, Here, Slot, Value};
 use crate::fast;
 use crate::request;
 use crate::slot::{self, Took};
+use crate::{facts, screen, timers};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     /// It names the thing it is about and is an order on its own.
     Say,
     /// It could mean something else.
     May,
+    /// It names the card and leaves one slot of it empty, such as "rotate the
+    /// screen". The box asks for that one, see `talkback`.
+    Ask,
 }
 
 #[derive(Debug)]
 pub struct Phrase {
     pub card: &'static Card,
     pub kind: Kind,
+    /// The place of the slot that an `ask` phrase leaves empty.
+    pub empty: Option<usize>,
     parts: Vec<Part>,
 }
 
@@ -166,7 +172,8 @@ fn phrase(line: &str, lists: &[(&str, &str)], find: Find) -> Result<Phrase, Stri
     let kind = match kind {
         "say" => Kind::Say,
         "may" => Kind::May,
-        _ => return Err("the second column is say or may".into()),
+        "ask" => Kind::Ask,
+        _ => return Err("the second column is say, may or ask".into()),
     };
     compile(card, kind, text, lists)
 }
@@ -174,8 +181,13 @@ fn phrase(line: &str, lists: &[(&str, &str)], find: Find) -> Result<Phrase, Stri
 fn compile(card: &'static Card, kind: Kind, text: &str, lists: &[(&str, &str)]) -> Result<Phrase, String> {
     let parts = Reader { card, lists }.parts(text, 0)?;
     let text_at = card.slots.iter().position(|(_, slot)| *slot == Slot::Text);
+    let mut empty = None;
     for (at, (name, slot)) in card.slots.iter().enumerate() {
         let (least, most) = times(&parts, at);
+        if kind == Kind::Ask && (empty, most) == (None, 0) {
+            empty = Some(at);
+            continue;
+        }
         if (least, most) != (1, 1) {
             return Err(format!("{{{name}}} has to be there once, whichever way it is said"));
         }
@@ -183,10 +195,13 @@ fn compile(card: &'static Card, kind: Kind, text: &str, lists: &[(&str, &str)]) 
             return Err(format!("{{{name}}} takes all that follows, so it stands at the end"));
         }
     }
+    if kind == Kind::Ask && empty.is_none() {
+        return Err("an ask phrase leaves one slot empty".into());
+    }
     if least_words(&parts) == 0 {
         return Err("it would fit a request without a word".into());
     }
-    Ok(Phrase { card, kind, parts })
+    Ok(Phrase { card, kind, empty, parts })
 }
 
 /// The fewest and the most times a slot is filled.
@@ -318,9 +333,10 @@ type Runs = HashMap<(usize, usize), Rc<Filled>>;
 
 enum Filled {
     No,
-    /// More than one for two apps with one name.
+    /// More than one when several fit alike, such as two apps with one name.
     Yes(Vec<Value>),
     Out,
+    Says(String),
 }
 
 /// The longest name of anything, in words. Free text has no such limit.
@@ -348,7 +364,9 @@ impl<'a> Said<'a> {
             let words = &self.words[start..end];
             Rc::new(match slot::take(slot, words, self.here) {
                 Took::Yes(value) => Filled::Yes(vec![value]),
+                Took::Which(values) => Filled::Yes(values),
                 Took::Out => Filled::Out,
+                Took::Says(why) => Filled::Says(why),
                 Took::No if slot == Slot::App => match slot::apps(words, self.here) {
                     some if some.is_empty() => Filled::No,
                     several => Filled::Yes(several),
@@ -484,7 +502,7 @@ impl Held<'_> {
     fn slot(&mut self, slot: usize, parts: &[Part], then: Option<&Then>, at: usize) -> bool {
         let kind = self.card.slots[slot].1;
         let all = self.said.words.len();
-        let last = if kind == Slot::Text { all } else { all.min(at + LONGEST_NAME) };
+        let last = if matches!(kind, Slot::Text | Slot::Sum) { all } else { all.min(at + LONGEST_NAME) };
         (at + 1..=last).rev().any(|end| {
             let filled = self.said.fill(kind, at, end);
             match &*filled {
@@ -497,8 +515,12 @@ impl Held<'_> {
                     self.mended &= fits || before;
                     fits
                 }
-                Filled::Out => {
-                    let before = self.out.replace(slot::range(kind, self.card.things));
+                Filled::Out | Filled::Says(_) => {
+                    let why = match &*filled {
+                        Filled::Says(why) => why.clone(),
+                        _ => slot::range(kind, self.card.things),
+                    };
+                    let before = self.out.replace(why);
                     let fits = self.rest(parts, then, end);
                     self.out = before;
                     fits
@@ -531,10 +553,17 @@ type Slots = [(&'static str, Slot)];
 
 /// What a slot can be, or nothing for an open one.
 fn choices(slot: Slot) -> Vec<String> {
+    let some = |list: &[&str]| list.iter().map(|one| one.to_string()).collect();
     match slot {
-        Slot::Side => slot::SIDES.iter().map(|side| side.to_string()).collect(),
+        Slot::Side => some(slot::SIDES),
+        Slot::Length => some(timers::LENGTHS),
+        Slot::Clock => some(timers::CLOCKS),
+        Slot::Turn => some(screen::TURNS),
+        Slot::City => some(facts::SAMPLES),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string(), max.to_string()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
+        // What fits depends on the desktop, or anything does.
+        Slot::Size | Slot::Rate | Slot::Output | Slot::Sum => Vec::new(),
     }
 }
 
@@ -699,6 +728,13 @@ mod tests {
             assert_eq!(fill(NUMBER, "go to [the first one {n=1}|workspace {n}]", request), Some(vec![wanted.into()]), "{request}");
         }
 
+        // A slot may have a sentence of its own for what does not fit.
+        const LENGTH: &[(&str, Slot)] = &[("length", Slot::Length)];
+        assert_eq!(fill(LENGTH, "wait {length} (please)", "wait an hour and a half"), Some(vec!["5400".into()]));
+        let wait = made(LENGTH, "wait {length}").unwrap();
+        assert_eq!(held(&wait, "wait 30 hours"), Some(Fits::Out("That can be from 1 minute to 24 hours.".into())));
+        assert_eq!(held(&wait, "wait for me"), None);
+
         const THEME: &[(&str, Slot)] = &[("theme", Slot::Theme)];
         assert_eq!(fill(THEME, "use {theme} theme", "use tokyo night theme"), Some(vec!["Tokyo Night".into()]));
         const TEXT: &[(&str, Slot)] = &[("text", Slot::Text)];
@@ -732,7 +768,10 @@ mod tests {
         let line = |line: &str| read(line, &cards::find).pop().unwrap().unwrap_err();
         assert!(line("test.flip\tflip it").contains("three columns"));
         assert!(line("test.gone\tsay\tflip it").contains("no such card"));
-        assert!(line("test.flip\tsays\tflip it").contains("say or may"));
+        assert!(line("test.flip\tsays\tflip it").contains("say, may or ask"));
+        assert!(line("test.flip\task\tflip it").contains("one slot empty"));
+        assert!(line("test.turn\task\tturn it to the {side}").contains("one slot empty"));
+        assert!(line("test.turn\task\tturn it (to the {side})").contains("there once"));
     }
 
     #[test]

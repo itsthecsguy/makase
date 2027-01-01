@@ -2,13 +2,19 @@
 
 use crate::apps;
 use crate::cards::{Here, Slot, Value};
-use crate::fast;
+use crate::{facts, fast, screen, sums, timers};
 
 pub enum Took {
     No,
     Yes(Value),
     /// A value of the right kind and out of range, see `range`.
     Out,
+    /// The same with the sentence for it: "This screen can do 60 and 75 Hz."
+    Says(String),
+    /// Several that fit alike. The box asks which one.
+    // The merger takes this out once `screen::output` gives some.
+    #[allow(dead_code)]
+    Which(Vec<Value>),
 }
 
 pub const SIDES: &[&str] = &["left", "right", "top", "bottom"];
@@ -133,6 +139,14 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             _ => Took::No,
         },
         Slot::Folder => yes(apps::folder_named(words)),
+        Slot::Length => timers::length(words),
+        Slot::Clock => timers::clock(words),
+        Slot::Size => screen::size(words, here.sys),
+        Slot::Rate => screen::rate(words, here.sys),
+        Slot::Turn => screen::turn(words),
+        Slot::Output => screen::output(words, here.sys),
+        Slot::City => facts::city(words),
+        Slot::Sum => sums::sum(words),
     }
 }
 
@@ -230,6 +244,8 @@ mod tests {
             Took::No => "no".into(),
             Took::Yes(value) => value.id,
             Took::Out => range(slot, &[]),
+            Took::Says(why) => why,
+            Took::Which(values) => format!("{} of them", values.len()),
         }
     }
 

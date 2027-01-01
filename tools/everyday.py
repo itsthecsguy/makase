@@ -270,6 +270,12 @@ esac
     "notify-send": "",
     "uwsm-app": "",
     "xdg-open": "",
+    # Programs that the cards of 0.8.0 ask, a place for each piece.
+    # place: screen-values
+    #
+    # place: timed-and-power
+    #
+    # place: questions
 }
 
 

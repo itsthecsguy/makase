@@ -1236,6 +1236,16 @@ impl Reader<'_> {
     }
 }
 
+/// The minutes of a text that is one length of time and nothing else, such as
+/// "an hour and a half".
+pub fn length_of(text: &str) -> Option<f64> {
+    let tokens = tokens(text);
+    let mut reader = Reader { tokens: &tokens, at: 0 };
+    let minutes = reader.length()?;
+    // Thirds of a minute do not add up in binary.
+    (reader.at == tokens.len()).then_some((minutes * 1000.0).round() / 1000.0)
+}
+
 /// Every length of time in the request that says one thing only, and the
 /// numbers that are no part of one. A time before something else is left
 /// out, and so is one that repeats.

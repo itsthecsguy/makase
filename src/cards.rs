@@ -12,12 +12,16 @@ use crate::grammar::Lists;
 use crate::look;
 use crate::switch::Switch;
 use crate::system::{Paths, System};
+use crate::talkback::Open;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 mod open;
 mod outside;
+mod questions;
+mod timed;
 mod today;
+mod values;
 mod windows;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -61,6 +65,9 @@ pub enum Owner {
     Media,
     Apps,
     Outside,
+    Screen,
+    Timer,
+    Fact,
     #[cfg(test)]
     Test,
 }
@@ -73,6 +80,9 @@ impl Owner {
             Owner::Media => "media",
             Owner::Apps => "apps",
             Owner::Outside => "outside",
+            Owner::Screen => "screen",
+            Owner::Timer => "timer",
+            Owner::Fact => "fact",
             #[cfg(test)]
             Owner::Test => "test",
         }
@@ -84,6 +94,9 @@ impl Owner {
             Owner::Media,
             Owner::Apps,
             Owner::Outside,
+            Owner::Screen,
+            Owner::Timer,
+            Owner::Fact,
             #[cfg(test)]
             Owner::Test,
         ];
@@ -182,6 +195,8 @@ pub enum Way {
 
 /// What a request has to fill in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// The merger takes this out once every slot has a card.
+#[allow(dead_code)]
 pub enum Slot {
     App,
     Site,
@@ -200,6 +215,21 @@ pub enum Slot {
     },
     /// `left`, `right`, `top` or `bottom`.
     Side,
+    /// How long something goes on, or how long until it starts.
+    Length,
+    /// A time of day.
+    Clock,
+    /// The size of the picture on the screen, such as `1920x1080`.
+    Size,
+    /// How often the screen draws it, in Hz.
+    Rate,
+    /// Which way up the picture is.
+    Turn,
+    /// Where the sound comes out.
+    Output,
+    City,
+    /// Numbers to work out. The only other slot that is not held to a few words.
+    Sum,
 }
 
 /// A filled slot.
@@ -246,6 +276,8 @@ pub enum Read {
     Which(Vec<Reading>),
     /// A value out of range, with the range in words.
     Out(String),
+    /// It leaves a slot of the card empty, and the box asks for it.
+    Needs(Open),
 }
 
 /// What a plan rests on.
@@ -291,6 +323,9 @@ pub static TABLES: &[&[Card]] = &[
     outside::CARDS,
     windows::CARDS,
     open::CARDS,
+    values::CARDS,
+    timed::CARDS,
+    questions::CARDS,
     #[cfg(test)]
     crate::deed::test::CARDS,
 ];
@@ -301,6 +336,9 @@ pub static PHRASES: &[&str] = &[
     include_str!("data/phrases/outside.tsv"),
     include_str!("data/phrases/windows.tsv"),
     include_str!("data/phrases/open.tsv"),
+    include_str!("data/phrases/values.tsv"),
+    include_str!("data/phrases/timed.tsv"),
+    include_str!("data/phrases/questions.tsv"),
     #[cfg(test)]
     crate::deed::test::PHRASES,
 ];
@@ -539,7 +577,16 @@ pub mod tests {
 
     #[test]
     fn every_owner_is_found_by_its_name() {
-        for owner in [Owner::Window, Owner::Media, Owner::Apps, Owner::Outside, Owner::Test] {
+        for owner in [
+            Owner::Window,
+            Owner::Media,
+            Owner::Apps,
+            Owner::Outside,
+            Owner::Screen,
+            Owner::Timer,
+            Owner::Fact,
+            Owner::Test,
+        ] {
             assert_eq!(Owner::named(owner.name()), Some(owner));
         }
         assert_eq!(Owner::named("shell"), None);

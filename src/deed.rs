@@ -1,7 +1,7 @@
 //! What Makase does itself, where Omarchy has no command for it.
 //!
-//! A deed is a card with `How::Do`. Four modules carry them out, and this one
-//! only passes the calls on by the card's owner. Each module has the same five
+//! A deed is a card with `How::Do`. Seven modules carry them out, and this one
+//! only passes the calls on by the card's owner. Each module has the same six
 //! functions. `plan` and `tell` only read how things are, and a session calls
 //! nothing else. `way_back` reads what `back` will need, right before `run`
 //! makes the change.
@@ -10,7 +10,7 @@ use crate::cards::{self, Card, Effect, Enter, How, Owner};
 use crate::hypr::WindowId;
 use crate::journal::Back;
 use crate::system::{Paths, System};
-use crate::{apps, media, outside, window};
+use crate::{apps, facts, media, outside, screen, timers, window};
 
 /// How a deed reads before it runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,6 +40,8 @@ pub struct Done {
     pub opened: bool,
     /// Known only after it ran. Replaces the one from `way_back`.
     pub back: Option<Back>,
+    /// It goes back by itself after so many seconds, unless `makase keep` runs.
+    pub keep: Option<u32>,
 }
 
 /// The answer to a question.
@@ -87,6 +89,9 @@ macro_rules! pass_on {
             Owner::Media => media::$name($($given),*),
             Owner::Apps => apps::$name($($given),*),
             Owner::Outside => outside::$name($($given),*),
+            Owner::Screen => screen::$name($($given),*),
+            Owner::Timer => timers::$name($($given),*),
+            Owner::Fact => facts::$name($($given),*),
             #[cfg(test)]
             Owner::Test => test::$name($($given),*),
         }
@@ -133,13 +138,13 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
 /// named `test`, which only a `FakeSystem` has.
 ///
 /// `test state` says how things are. When it says `flipped`, `test.flip` is done
-/// already. `test flip`, `test stick` and `test lose` are the changes, and
+/// already. `test flip`, `test stick`, `test lose` and `test turn` are the changes, and
 /// `test back <state>` takes a flip back. A reply to `hypr j/activewindow` makes
 /// the deed one about that window.
 #[cfg(test)]
 pub mod test {
     use super::*;
-    use crate::cards::{Leaves, Way};
+    use crate::cards::{Leaves, Slot, Way};
     use crate::hypr;
     use crate::system::words;
     use serde_json::{json, Value};
@@ -164,6 +169,16 @@ pub mod test {
         // `way_back` finds none for this one.
         card("test.stuck", "Stick the test switch", "The test switch is stuck.", Effect::Back),
         card("test.lose", "Lose the test switch", "The test switch is lost.", Effect::Loses),
+        // It goes back by itself when nobody keeps it.
+        Card {
+            slots: &[("side", Slot::Side)],
+            ..card("test.turn", "Turn the test switch to the {side}", "Turned the test switch.", Effect::Free)
+        },
+        // Its answer is a secret.
+        Card {
+            how: How::Tell(Owner::Test),
+            ..card("test.secret", "What the test word is", "", Effect::Free)
+        },
     ];
 
     pub const PHRASES: &str = "\
@@ -174,6 +189,11 @@ test.stuck\tsay\tstick <switch>
 test.stuck\tsay\tjam <switch>
 test.lose\tsay\tlose <switch>
 test.lose\tsay\tmisplace <switch>
+test.turn\tsay\tturn <switch> to the {side}
+test.turn\tsay\tspin <switch> to the {side}
+test.turn\task\tturn <switch>
+test.secret\tsay\twhat is the test word
+test.secret\tsay\t[tell me|see] the test word
 switch\tlist\t[the|my|this] test switch
 ";
 
@@ -189,6 +209,7 @@ switch\tlist\t[the|my|this] test switch
         match deed.card.id {
             "test.flip" => "flip",
             "test.stuck" => "stick",
+            "test.turn" => "turn",
             _ => "lose",
         }
     }
@@ -221,7 +242,10 @@ switch\tlist\t[the|my|this] test switch
 
     pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
         test(&[verb(deed)], sys)?;
-        Ok(Done::default())
+        Ok(Done {
+            keep: (deed.card.id == "test.turn").then_some(15),
+            ..Done::default()
+        })
     }
 
     pub fn knows(what: &str) -> bool {
@@ -235,10 +259,10 @@ switch\tlist\t[the|my|this] test switch
         }
     }
 
-    pub fn tell(_deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
+    pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
         Ok(Told {
             text: test(&["state"], sys)?,
-            secret: false,
+            secret: deed.card.id == "test.secret",
         })
     }
 

@@ -58,6 +58,14 @@ FILLED = {
     "font": "hack nerd font",
     "text": "red shoes",
     "side": "left",
+    "length": "10 minutes",
+    "clock": "7 am",
+    "size": "1920x1080",
+    "rate": "60",
+    "turn": "left",
+    "output": "headphones",
+    "city": "tokyo",
+    "sum": "15% of 80",
 }
 NUMBER = "5"
 MORE = ["again", "twice", "when the song ends", "at 7", "every hour", "in the kitchen", "except this one", "or not"]
@@ -126,12 +134,14 @@ def read(binary, env, work, requests):
 
 
 def answers(line):
-    return bool(line["card"] or line["actions"] or line["which"] or line["out"])
+    return bool(line["card"] or line["actions"] or line["which"] or line["out"] or line["needs"])
 
 
 def short(line):
     if line["which"]:
         return "asks: " + " or ".join(line["which"])
+    if line["needs"]:
+        return f"asks what is missing for {line['needs']}"
     values = ",".join(value["id"] for value in line["values"] or [])
     return line["out"] or f"{line['card'] or 'a list'} {values} {line['evidence']} {json.dumps(line['actions'])}"
 

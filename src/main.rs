@@ -21,6 +21,7 @@ mod desk;
 #[cfg(any(feature = "llama", test))]
 mod draft;
 mod enter;
+mod facts;
 mod fast;
 mod files;
 mod find;
@@ -41,6 +42,7 @@ mod model;
 mod notices;
 mod outside;
 mod phrase;
+mod pick;
 mod plan;
 mod policy;
 mod prompt;
@@ -49,17 +51,21 @@ mod renames;
 mod request;
 mod routes;
 mod rows;
+mod screen;
 mod session;
 mod settings;
 mod setup;
 mod slash;
 mod slot;
 mod state;
+mod sums;
 mod switch;
 mod system;
 mod talk;
+mod talkback;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
+mod timers;
 mod turn;
 mod typing;
 mod window;
@@ -109,7 +115,7 @@ fn main() {
         _ => None,
     };
     let undoing = command == Some("undo") && args.len() == 1 || asked.as_deref().is_some_and(is_undo_request);
-    if undoing || command == Some("apply") {
+    if undoing || matches!(command, Some("apply" | "keep")) {
         finish_what_started();
     }
     let result = match command {
@@ -119,6 +125,8 @@ fn main() {
         Some("apply") if args.len() == 2 => apply_plan(&args[1], false, &sys),
         // What the box sends when Enter came before the plan did.
         Some("apply") if args.len() == 3 && args[2] == "--unread" => apply_plan(&args[1], true, &sys),
+        // What the box sends when a change that goes back by itself may stay.
+        Some("keep") if args.len() == 2 => keep(&args[1], &sys),
         Some("setup") => setup::run(&args[1..], &sys, || {
             let _ = prime(&sys);
         }),
@@ -132,6 +140,7 @@ fn main() {
         Some("warm") if args.len() == 1 => warm(&sys),
         // Nor are these. They are for training and measuring the model.
         Some("eval") if args.len() == 2 => eval(&args[1]),
+        Some("pick") if args.len() == 2 => pick::run(&args[1]),
         // A row the box shows under something Makase does not do.
         Some("open") if args.len() == 2 => open(&args[1], &sys),
         Some("policy") => {
@@ -242,7 +251,11 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             Some(card) if matches!(card.how, How::Tell(_)) => {
                 let with: Vec<String> = reading.values.iter().map(|value| value.id.clone()).collect();
                 let told = deed::tell(&deed::Deed { card, with: &with, on: None }, here.sys, here.paths)?;
-                answer::answer(&told.text)
+                let mut event = answer::answer(&told.text);
+                if told.secret {
+                    event["secret"] = true.into();
+                }
+                event
             }
             _ => {
                 let basis = Basis { picked, ..reading.basis() };
@@ -257,6 +270,7 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             event
         }
         Read::Out(range) => answer::answer(range),
+        Read::Needs(open) => json!({ "event": "question", "text": open.question() }),
     }))
 }
 
@@ -458,11 +472,15 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     }
     let model = Model::open(Some(&paths))?;
     let loaded = Instant::now();
+    let mut near = answer::Near::later();
+    if pick::can(&model) {
+        near.cards = alike::Alike::load().nearest(request);
+    }
     let (event, timing, by) = answer::Desk {
         model: &model,
         grammar: &StaticGrammar::of(model.wire_version(), &lists),
         here,
-        near: &mut answer::Near::later(),
+        near: &mut near,
         has_rows: false,
         rows: Vec::new(),
     }
@@ -768,6 +786,7 @@ fn card_reply(read: &Read) -> Option<String> {
         Read::One(reading) => wire::render(&reading.actions),
         Read::Which(readings) => json!({ "which": readings.iter().map(told).collect::<Vec<_>>() }).to_string(),
         Read::Out(why) => json!({ "out": why }).to_string(),
+        Read::Needs(open) => json!({ "needs": open.card.id }).to_string(),
     })
 }
 
@@ -962,14 +981,24 @@ fn applied(id: &str, unread: bool, sys: &dyn System, paths: &Paths, sources: &So
         return Ok(event);
     };
     plan::discard(paths, id);
-    Ok(json!({
+    let mut event = json!({
         "event": "applied",
         "summary": done.summary,
         "done": plan.done,
         "undoable": done.undoable,
         "note": done.note,
         "opened": done.opened || leaves(&plan, &Basis::LIKELY) == Leaves::Goes,
-    }))
+    });
+    if let Some(seconds) = done.keep {
+        event["keep"] = seconds.into();
+    }
+    Ok(event)
+}
+
+/// Lets a change stay that would go back by itself. `id` is that of its plan.
+fn keep(id: &str, sys: &dyn System) -> Result<(), String> {
+    tell(answer::answer(&screen::keep(id, sys, &Paths::from_env()?)?));
+    Ok(())
 }
 
 fn undo(sys: &dyn System) -> Result<(), String> {
@@ -1082,6 +1111,22 @@ mod tests {
         kit.sys.reply("test state", "flipped");
         let event = shortcut("flip the test switch", &here).unwrap().unwrap();
         assert_eq!(event["text"], "The test switch is flipped already.");
+    }
+
+    #[test]
+    fn a_question_about_the_empty_slot_and_a_secret_say_so() {
+        let kit = cards::tests::Kit::new();
+        let event = |request: &str| shortcut(request, &kit.here()).unwrap().unwrap();
+        assert!(is_shortcut("turn the test switch", &kit.here()));
+        assert_eq!(event("turn the test switch"), json!({ "event": "question", "text": "Which side?" }));
+        assert!(wire::parse(&card_reply(&read_cards("turn the test switch", &kit.here())).unwrap()).is_err());
+        // Only the event holds it, and no plan is saved.
+        kit.sys.reply("test state", "sesame");
+        assert_eq!(
+            event("what is the test word"),
+            json!({ "event": "question", "kind": "answer", "text": "sesame", "secret": true })
+        );
+        assert!(!kit.paths.pending("x").parent().unwrap().exists() && !kit.paths.journal().exists());
     }
 
     #[test]
@@ -1217,6 +1262,9 @@ mod tests {
         });
         assert_eq!(event, wanted);
         assert!(run(true, &kit).unwrap_err().contains("expired"));
+        // One that goes back by itself says when.
+        plan_of("turn the test switch to the left", &kit);
+        assert_eq!(run(false, &kit).unwrap()["keep"], 15);
 
         // Somebody wrote `now` into the file of a plan that takes two presses.
         let (mut plan, _) = plan_of("lose the test switch", &kit);
