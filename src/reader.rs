@@ -234,15 +234,22 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let request = request.split_whitespace().collect::<Vec<_>>().join(" ");
     let called: Vec<&str> = request.split(' ').skip(request::greeting(&request)).collect();
     let request = called.join(" ");
-    if let Some(search) = searched(&request) {
-        match one(phrases, &search, here) {
-            Read::No => {}
-            read => return read,
+    let read = one(phrases, &request, here);
+    // "Play some jazz on youtube" fits a phrase too, with "on youtube" in the text.
+    let is_open = match &read {
+        Read::No => true,
+        Read::One(reading) => reading.card.is_some_and(has_text),
+        _ => false,
+    };
+    if let Some((place, text)) = searched(&request).filter(|_| is_open) {
+        match one(phrases, &format!("search {place} for {text}"), here) {
+            // "My files" is no text for a search, and "the web for my files" is none either.
+            Read::One(reading) if reading.values.iter().any(|value| value.id == text) => return Read::One(reading),
+            _ => {}
         }
     }
-    match one(phrases, &request, here) {
-        Read::No => {}
-        read => return read,
+    if read != Read::No {
+        return read;
     }
     match several(phrases, &parts(&request), here) {
         Read::No => others(phrases, &request, here),
@@ -389,6 +396,11 @@ fn wished(words: &[&str]) -> Vec<String> {
     if thing.is_empty() || how.is_empty() || thing.contains(&"not") || how.contains(&"not") {
         return out;
     }
+    // "Give me a minute" asks for no move by a minute.
+    const TIMES: &[&str] = &["second", "seconds", "sec", "secs", "minute", "minutes", "min", "mins", "moment", "hour", "hours"];
+    if how.iter().any(|word| TIMES.contains(word)) {
+        return out;
+    }
     let (thing, how) = (thing.join(" "), how.join(" "));
     match how.as_str() {
         "on" | "off" => out.extend([format!("turn {thing} {how}"), format!("turn {how} {thing}")]),
@@ -451,8 +463,9 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
 }
 
 /// "Play some jazz on youtube" with the site in front, and the same for a search
-/// of the web. What to search for can only be the end of a phrase.
-fn searched(request: &str) -> Option<String> {
+/// of the web: where to look and what for. What to search for can only be the end
+/// of a phrase.
+fn searched(request: &str) -> Option<(&'static str, String)> {
     const SHOWS: &[&[&str]] = &[&["play"], &["play", "me"], &["watch"], &["i", "want", "to", "watch"], &["put", "on"]];
     const FINDS: &[&[&str]] = &[
         &["find"],
@@ -475,6 +488,10 @@ fn searched(request: &str) -> Option<String> {
         &["on", "the", "net"],
         &["with", "google"],
     ];
+    // In "who is online" it says how somebody is, and "find out" is one verb.
+    const STATES: &[&str] = &[
+        "is", "are", "was", "were", "be", "been", "am", "im", "go", "goes", "get", "gets", "come", "comes", "stay", "back", "not", "still",
+    ];
     let words: Vec<&str> = request.split(' ').collect();
     let said: Vec<&str> = words.iter().map(|word| close_edge(open_edge(word))).collect();
     let (start, end) = without_courtesy(&said, BEHIND);
@@ -489,9 +506,13 @@ fn searched(request: &str) -> Option<String> {
     let text = &plain[..plain.len() - long];
     let verbs = FINDS.iter().chain(SHOWS.iter().filter(|_| video));
     let verb = verbs.filter(|verb| text.len() > verb.len() && text.starts_with(verb)).map(|verb| verb.len()).max()?;
+    let is_state = plain.ends_with(&["online"]) && text.last().is_some_and(|word| STATES.contains(word));
+    if is_state || text[verb] == "out" {
+        return None;
+    }
     let text = words[verb..text.len()].join(" ");
     // A list is more than one search.
-    (request::parts(&text).len() == 1).then(|| format!("search {place} for {text}"))
+    (request::parts(&text).len() == 1).then_some((place, text))
 }
 
 /// The parts of a request that may be a list. A new sentence starts one too,
@@ -813,6 +834,17 @@ fn says_what_for(part: &str) -> bool {
     STARTS.iter().any(|start| line.starts_with(start))
 }
 
+/// True for a part of a list that is only why the user asks for the rest. "My head
+/// hurts" alone asks for the night light. In "mute the sound, my head hurts" it
+/// does not. "I'm done with Spotify, open Steam" names what to close.
+fn is_reason(part: &Part) -> bool {
+    const PEACE: &[&str] = &["focus", "concentrate", "quiet", "silence", "peace"];
+    const WANTS: &[&str] = &["i need ", "i want ", "i have to ", "id like ", "i would like ", "time to "];
+    let line = part.said.iter().map(|word| phrase::plain(word)).collect::<Vec<_>>().join(" ");
+    let wants_peace = || WANTS.iter().any(|start| line.starts_with(start)) && line.split(' ').any(|word| PEACE.contains(&word));
+    part.kind == Kind::May && part.reading.values.is_empty() && (is_remark(&line) || wants_peace())
+}
+
 /// True for a part that says how things are and asks for nothing: "I have a
 /// mouse", "it's too dark". A wish, a time or a condition is more than that.
 fn is_remark(part: &str) -> bool {
@@ -838,6 +870,8 @@ fn is_remark(part: &str) -> bool {
         "i have",
         "i cant",
         "i cannot",
+        "i can barely",
+        "i can hardly",
         "i dont have",
         "i hate",
         "i think",
@@ -892,6 +926,9 @@ fn listed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> 
             .last()
             .and_then(|before| there(part, &before.reading).or_else(|| of_it(phrases, part, before, here)));
         let (reading, said) = part_of(phrases, there.as_ref().unwrap_or(part), &before, here)?;
+        if there.is_none() && readings.last().is_some_and(|before| is_another_it(part, &before.reading, &reading)) {
+            return None;
+        }
         let kind = match reading.evidence {
             Evidence::Whole => Kind::Say,
             // A slip makes a `say` phrase no less of an order.
@@ -901,7 +938,43 @@ fn listed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> 
         before.clone_from(&said);
         readings.push(Part { reading, kind, said });
     }
-    joined(readings)
+    // In "music and wifi off" nobody asks for the folder.
+    let is_bare_folder = |part: &Part| part.kind == Kind::May && part.reading.card.is_some_and(|card| card.id == "open.folder");
+    let opens = |part: &Part| part.reading.card.is_some_and(is_an_opening);
+    if readings.iter().any(is_bare_folder) && !readings.iter().all(opens) {
+        return None;
+    }
+    let all = joined(readings.clone())?;
+    let (reasons, orders): (Vec<Part>, Vec<Part>) = readings.into_iter().partition(is_reason);
+    if reasons.is_empty() || orders.is_empty() {
+        return Some(all);
+    }
+    joined(orders)
+}
+
+/// True if "it" is taken for the window and the part before names another thing.
+/// "Move the dock to the right and make it bigger" is about the dock. What nobody
+/// can see has no size, and "make it full screen" behind it is the window.
+fn is_another_it(part: &str, before: &Reading, new: &Reading) -> bool {
+    const UNSEEN: &[&str] = &[
+        "sound",
+        "microphone",
+        "wifi",
+        "bluetooth",
+        "vpn",
+        "power",
+        "battery",
+        "nightlight",
+        "brightness",
+        "sleep",
+        "quiet",
+    ];
+    const SIZES: &[&str] = &["window.bigger", "window.smaller"];
+    let (Some(card), Some(new)) = (before.card, new.card) else { return false };
+    let thing = card.things.first().copied().unwrap_or_default();
+    let is_other = !["window", "app", "workspace", "site", "folder", "music"].contains(&thing);
+    let fits = SIZES.contains(&new.id) || new.id.starts_with("window.") && !UNSEEN.contains(&thing);
+    is_other && fits && with_thing(part, thing).is_some()
 }
 
 /// "Wifi and bluetooth off" turns both off. The parts with the last word in full,
@@ -954,7 +1027,9 @@ fn of_it(phrases: &[Phrase], part: &str, before: &Part, here: &Here) -> Option<S
         return None;
     }
     let full = with_thing(part, &format!("the {}", cover::only_thing(&before.said.join(" "))?))?;
-    let about = |reading: &Reading| reading.card.is_some_and(|card| card.things.contains(thing));
+    // A font that should be bigger is the text.
+    let thing = if *thing == "font" { &["font", "text"][..] } else { std::slice::from_ref(thing) };
+    let about = |reading: &Reading| reading.card.is_some_and(|card| card.things.iter().any(|other| thing.contains(other)));
     matches!(held(phrases, &full, here, Kind::Say), Read::One(reading) if about(&reading)).then_some(full)
 }
 
@@ -1016,6 +1091,7 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
 }
 
 /// What one part of a list came to.
+#[derive(Clone)]
 struct Part {
     reading: Reading,
     kind: Kind,
@@ -1168,7 +1244,9 @@ fn quarrel(one: &Reading, other: &Reading) -> bool {
 fn is_about_one(one: &Reading, other: &Reading) -> bool {
     let (Some(card), Some(new)) = (one.card, other.card) else { return false };
     let thing = card.things.first();
-    card.id != new.id && thing == new.things.first() && thing != Some(&"window")
+    // "I'm done with Spotify, open Steam" is about two apps.
+    let two_apps = card.id == "close.app" && new.id == "open.app" && one.values != other.values;
+    card.id != new.id && thing == new.things.first() && thing != Some(&"window") && !two_apps
 }
 
 /// What a command or a setting changes, without what it is changed to.
@@ -1185,6 +1263,10 @@ fn place(action: &Action) -> Option<&[String]> {
 /// True if the request is only the name of an app, and that is a plain word. It
 /// can be one for an app with a longer name, such as `photos` for Google Photos.
 fn is_a_plain_word(phrase: &Phrase, fit: &Fit, words: &[&str], here: &Here) -> bool {
+    // "Music" alone is rather something to hear than a folder.
+    if phrase.card.id == "open.folder" && fit.literal == 0 && fit.values.iter().any(|folder| folder.id == "music") {
+        return true;
+    }
     let is_plain = matches!(words, [word] if apps::is_plain(&phrase::plain(word)));
     is_a_name(phrase.card, fit) && fit.values.iter().any(|app| is_plain || here.apps.needs_a_verb(&app.id))
 }
@@ -1733,8 +1815,13 @@ open.search	may	look for {text}
             ("find on the web", None),
             ("play jazz on youtube and lock the screen", None),
             ("play jazz and lock the screen on youtube", None),
+            // These say how somebody is, and "find out" is one verb.
+            ("show me who is online", None),
+            ("find out if my brother is online", None),
+            ("find out what's on tv online", None),
         ] {
-            assert_eq!(searched(request).as_deref(), search, "{request}");
+            let found = searched(request).map(|(place, text)| format!("search {place} for {text}"));
+            assert_eq!(found.as_deref(), search, "{request}");
         }
     }
 
@@ -1911,6 +1998,115 @@ open.search	may	look for {text}
         assert_eq!(list.title, "Move the dock to the left\nKeep the dock in view");
         // That could be any window.
         assert_eq!(with_thing("hide it and it", "the bar"), None);
+    }
+
+    /// The cards as they ship: what a request does, in the order it runs.
+    fn shipped(request: &str) -> String {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy display text size", "text size: 14 px\n");
+        match read(request, &kit.here()) {
+            Read::One(reading) => reading.title.replace('\n', " + "),
+            Read::No => "no".into(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_reason_is_no_second_order() {
+        for (request, wanted) in [
+            ("mute the sound, my head hurts", "Mute the sound"),
+            ("i need to focus, lock the screen", "Lock the screen"),
+            ("close this window, i'm done focusing", "Close this window"),
+            ("i'm low on battery, turn down the brightness", "Make the screen darker"),
+            ("the windows are too close together, hide the bar", "Hide the bar"),
+            // The same without a mark between them.
+            ("turn off the screen my eyes hurt", "Turn the screen off"),
+            ("pause the music i can't hear anything", "Pause the music"),
+            ("the wifi is slow turn off bluetooth", "Turn Bluetooth off"),
+            // "It" is still what the reason is about.
+            ("my computer is slow restart it", "Restart the computer"),
+            ("the wifi isn't working, restart it", "Restart Wi-Fi"),
+            // Alone or beside another complaint it is a wish.
+            ("my head hurts", "Turn the night light on"),
+            ("my eyes hurt and it's too loud", "Turn the night light on + Turn the volume down"),
+            // Two orders are two orders.
+            ("save power, turn down the brightness", "Save power + Make the screen darker"),
+        ] {
+            assert_eq!(shipped(request), wanted, "{request}");
+        }
+        let kit = Kit::new();
+        let dir = &kit.paths.app_dirs[0];
+        std::fs::create_dir_all(dir).unwrap();
+        for name in ["Spotify", "Steam"] {
+            std::fs::write(
+                dir.join(format!("{name}.desktop")),
+                format!("[Desktop Entry]\nType=Application\nName={name}\nExec={name}\n"),
+            )
+            .unwrap();
+        }
+        let apps = Shelf::read(&kit.paths);
+        let here = Here { apps: &apps, ..kit.here() };
+        let Read::One(both) = read("i'm done with spotify, open steam", &here) else { panic!() };
+        assert_eq!(both.title, "Close Spotify\nOpen Steam", "the first names what to close");
+    }
+
+    #[test]
+    fn it_is_no_window_behind_another_thing() {
+        for (request, wanted) in [
+            ("move the dock to the right and make it bigger", "no"),
+            ("hide the dock and make it smaller", "no"),
+            ("move the bar to the left and shrink it", "no"),
+            ("change the wallpaper and make it bigger", "no"),
+            ("turn up the volume and make it bigger", "no"),
+            ("hide the bar and close it", "no"),
+            ("hide the bar and move it to the left", "Hide the bar + Move the bar to the left"),
+            ("change the font to hack and make it bigger", "Use the font Hack Nerd Font + Make the text bigger"),
+            // Nobody sees the sound, so this is the window.
+            ("mute the sound and make it full screen", "Mute the sound + Make this window full screen"),
+            ("pause the music and make it smaller", "Pause the music + Make this window smaller"),
+            (
+                "move this window to the left and make it bigger",
+                "Swap this window with the one on the left + Make this window bigger",
+            ),
+        ] {
+            assert_eq!(shipped(request), wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn what_looks_like_an_order_and_is_none() {
+        for (request, wanted) in [
+            // A wish for time.
+            ("give me a minute", "no"),
+            ("i need a minute", "no"),
+            ("can i have 30 seconds", "no"),
+            // A folder is opened when it is the whole request, or beside another.
+            ("music and wifi off", "Pause the music + Turn Wi-Fi off"),
+            ("downloads and wifi off", "no"),
+            ("downloads", "Open the Downloads folder"),
+            ("downloads and documents", "Open the Downloads folder + Open the Documents folder"),
+            ("music", "no"),
+            ("music please", "Play the music"),
+            ("don't hide this window", "no"),
+            ("play this song again", "no"),
+            ("what was that song", "What is playing"),
+            ("everything is too bright", "Make the screen darker"),
+            ("everything is too dark", "Make the screen brighter"),
+            // One step is not a lot.
+            ("turn the volume up a lot", "no"),
+            ("make the text a lot bigger", "no"),
+            ("find stuff on my desktop", "no"),
+            ("find something about my computer", "no"),
+            // No search for "the web for my files".
+            ("search my files online", "Search the web for my files online"),
+            ("show me my files on google", "no"),
+            ("show me my calendar online", "no"),
+            ("get me back online", "Turn Wi-Fi on"),
+            ("find out if my brother is online", "Search the web for if my brother is online"),
+            ("find a cheap flight online", "Search the web for a cheap flight"),
+        ] {
+            assert_eq!(shipped(request), wanted, "{request}");
+        }
     }
 
     #[test]

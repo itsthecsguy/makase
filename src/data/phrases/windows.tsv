@@ -225,7 +225,7 @@ window.pin	say	[make|let|have|keep] <window> (always|stay) (stay) <on top>
 window.pin	say	[leave|keep|have] <window> <on top> (at all times|all the time|no matter what)
 window.pin	say	<window> should never [get covered|be covered|be hidden]
 window.pin	say	<window> should always [stay visible|be visible]
-window.pin	say	[never|don't] [cover|hide] <window>
+window.pin	may	never [cover|hide] <window>
 window.pin	say	[pin|stick] <window> (to the top|up|up there|so it stays|so it stays visible|so i can see it|everywhere)
 window.pin	say	[keep|have] <window> [above|over|in front of] [everything|the others|the other windows|all windows|other windows|all the others]
 window.pin	may	(window) on top

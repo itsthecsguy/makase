@@ -81,9 +81,14 @@ pub fn range(slot: Slot, things: &[&str]) -> String {
 }
 
 /// The apps one name stands for when there are several, each with its file, as
-/// that is all that tells them apart. Empty for one app or none.
+/// that is all that tells them apart. "My email" stands for every mail app.
+/// Empty for one app or none.
 pub fn apps(words: &[&str], here: &Here) -> Vec<Value> {
     let found = here.apps.named(words);
+    if found.is_empty() {
+        let kind = of_kind(&words.join(" "), here).map_or_else(Vec::new, |(_, there)| there);
+        return if kind.len() < 2 { Vec::new() } else { kind.into_iter().map(named).collect() };
+    }
     if found.len() < 2 {
         return Vec::new();
     }
@@ -136,39 +141,51 @@ const MAIL_APPS: &[&str] = &[
     "org.gnome.Evolution.desktop",
     "proton-mail.desktop",
 ];
-/// Where mail is read in a browser. HEY comes with Omarchy, so it counts last.
+/// Where mail is read in a browser. HEY comes with Omarchy, and Omarchy's own key
+/// for mail opens it. So it counts last, and still before a site without an app.
 const MAIL_SITES: &[&str] = &["gmail", "protonmail", "outlook", "fastmail", "yahoomail", "hey"];
 
-/// The app that is meant by its kind. Of several it is the one the user set.
-/// `None` when that cannot be told.
-fn kind_named(text: &str, here: &Here) -> Option<Value> {
+fn named(app: &apps::App) -> Value {
+    Value {
+        id: app.id.clone(),
+        says: app.name.clone(),
+    }
+}
+
+/// The first name of the kind that is meant, and the apps of it that are there.
+fn of_kind<'a>(text: &str, here: &Here<'a>) -> Option<(&'static str, Vec<&'a apps::App>)> {
     let text = text.to_lowercase();
     let (names, files) = KINDS.iter().find(|(names, _)| names.contains(&text.as_str()))?;
-    let there: Vec<&apps::App> = here.apps.all().iter().filter(|app| files.contains(&app.id.as_str())).collect();
+    Some((names[0], here.apps.all().iter().filter(|app| files.contains(&app.id.as_str())).collect()))
+}
+
+/// The app that is meant by its kind. Of several it is the one the user set.
+/// `None` when that cannot be told, and then `apps` has them all.
+fn kind_named(text: &str, here: &Here) -> Option<Value> {
+    let (kind, there) = of_kind(text, here)?;
     let app = match there[..] {
         [] => return None,
         [only] => only,
         _ => {
-            let set = set_for(names[0], here)?;
+            let set = set_for(kind, here)?;
             there.into_iter().find(|app| app.id == set)?
         }
     };
-    Some(Value {
-        id: app.id.clone(),
-        says: app.name.clone(),
-    })
+    Some(named(app))
 }
 
-/// The browser or the terminal the user set, from the files that `xdg-settings`
-/// and `xdg-terminal-exec` read.
+/// The browser, the mail app or the terminal the user set, from the files that
+/// `xdg-settings` and `xdg-terminal-exec` read.
 fn set_for(kind: &str, here: &Here) -> Option<String> {
     let read = |file: &str| std::fs::read_to_string(here.paths.omarchy_dir.with_file_name(file)).unwrap_or_default();
+    let opens = |what: &str| {
+        let text = read("mimeapps.list");
+        let line = text.lines().find_map(|line| line.strip_prefix(what))?;
+        line.split(';').next().map(|id| id.trim().into())
+    };
     match kind {
-        "browser" => {
-            let text = read("mimeapps.list");
-            let line = text.lines().find_map(|line| line.strip_prefix("x-scheme-handler/https="))?;
-            line.split(';').next().map(|id| id.trim().into())
-        }
+        "browser" => opens("x-scheme-handler/https="),
+        "email" => opens("x-scheme-handler/mailto="),
         "terminal" => {
             let text = read("xdg-terminals.list");
             text.lines().map(str::trim).find(|line| line.ends_with(".desktop")).map(String::from)
@@ -179,7 +196,8 @@ fn set_for(kind: &str, here: &Here) -> Option<String> {
 
 /// The site where the user reads mail. A web app that is there tells which one.
 fn mail_named(text: &str, here: &Here) -> Option<Value> {
-    if !MAIL.contains(&text.to_lowercase().as_str()) || kind_named(text, here).is_some() {
+    let has_app = || of_kind(text, here).is_some_and(|(_, there)| !there.is_empty());
+    if !MAIL.contains(&text.to_lowercase().as_str()) || has_app() {
         return None;
     }
     let all = || MAIL_SITES.iter().filter_map(|name| apps::site_named(&[name], here.apps));
@@ -263,6 +281,7 @@ fn is_about_here(words: &[&str]) -> bool {
         "folders",
         "drive",
         "disk",
+        "desktop",
         "documents",
         "downloads",
         "pictures",
@@ -282,7 +301,7 @@ fn is_about_here(words: &[&str]) -> bool {
     ];
     // "Search for my files" has the whole rest in the slot.
     let words = match words {
-        [first, rest @ ..] if ["for", "in", "on", "inside", "through"].contains(&first.to_lowercase().as_str()) => rest,
+        [first, rest @ ..] if ["for", "in", "on", "inside", "through", "about"].contains(&first.to_lowercase().as_str()) => rest,
         _ => words,
     };
     let [whose, what, ..] = words else { return false };
@@ -458,5 +477,16 @@ mod tests {
         assert_eq!(mail(&kit).as_deref(), Some("Fastmail"));
         kit.apps = apps::Shelf::of(vec![app("thunderbird.desktop", None)]);
         assert_eq!(mail(&kit), None, "the app counts more");
+        // Omarchy has HEY, and its key for mail opens it.
+        kit.apps = apps::Shelf::of(vec![app("HEY.desktop", Some("https://app.hey.com"))]);
+        assert_eq!(mail(&kit).as_deref(), Some("HEY"));
+        // Of two apps the user says which, unless one is set.
+        kit.apps = apps::Shelf::of(vec![app("thunderbird.desktop", None), app("org.gnome.Geary.desktop", None)]);
+        assert_eq!(mail(&kit), None);
+        assert!(matches!(take(Slot::App, &["email"], &kit.here()), Took::No));
+        assert_eq!(apps(&["email"], &kit.here()).len(), 2);
+        let set = kit.paths.omarchy_dir.with_file_name("mimeapps.list");
+        std::fs::write(set, "[Default Applications]\nx-scheme-handler/mailto=org.gnome.Geary.desktop\n").unwrap();
+        assert!(matches!(take(Slot::App, &["email"], &kit.here()), Took::Yes(app) if app.id == "org.gnome.Geary.desktop"));
     }
 }

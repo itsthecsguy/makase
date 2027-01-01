@@ -196,6 +196,6 @@ open.search	say	[find|find me|look for] (some) [information|info] [about|on] {te
 open.search	say	ask google [about|for|what|how|who|when|where|why] {text}
 open.search	may	[search|look up online|look up on google|web search] {text}
 open.search	may	[find out|find out about|read up on|tell me about|find me some|find me a good|find me the best|find me good|i want to know about|i want to read about] {text}
-open.search	may	[look for|search for|find] [info|information|something|stuff] (about|on) {text}
+open.search	may	[look for|search for|find] [info|information|something|stuff] [about|on] {text}
 open.search	say	do a (quick) (web|google) search (for|on|about) {text}
 open.search	may	[can you|please] google {text}

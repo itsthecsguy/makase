@@ -14,6 +14,7 @@ media.pause	say	[turn|switch] <my> <playing> off
 media.pause	say	[halt|hold|kill|end|shut off|cut] <my> [music|song|video|movie|podcast|playback]
 media.pause	say	pause [what|whatever] is playing
 media.pause	say	no more music
+media.pause	say	music off
 media.pause	may	[pause|stop] [it|this|that]
 media.pause	say	shut <my> <playing> off
 media.pause	say	shut <my> <playing> down
@@ -91,10 +92,8 @@ media.prev	may	[the one before|previous one|last one|go back one]
 media.prev	may	(play) [the|that|my] last [song|track] (again)
 media.prev	may	last [song|track] (again)
 media.prev	say	[play|put on|go to|go back to|back to|skip back to] (the|my) [previous|last|earlier] [song|track|tune|video|episode]
-media.prev	say	[play|repeat|replay] (the|this|that) [song|track|tune] again
 media.prev	say	[go|skip|jump] back (to) (a|one|the last|the previous) [song|track|tune]
 media.prev	say	[song|track] back
-media.prev	may	what was that [song|track] (again|before)
 secs	list	[seconds|second|secs|sec]
 media.ahead	say	[skip|jump|go|seek|fast-forward|move] (ahead|forward|forwards) {n} <secs>
 media.ahead	say	[skip|jump|go|seek|move] {n} <secs> [ahead|forward|forwards]
@@ -130,6 +129,7 @@ media.what	say	[which|what] <song> is playing
 media.what	say	[name this|what is the current] <song>
 media.what	say	who [sings|is singing] this
 media.what	may	what am i listening to
+media.what	may	what was that [song|track] (again)
 media.what	say	who is [this|this song by|singing|the singer|playing]
 media.what	say	who's [this by|singing|the singer|this song by]
 media.what	say	[what's|what is] the [name|title] of [the|that] <song>

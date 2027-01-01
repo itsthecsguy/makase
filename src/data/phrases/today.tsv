@@ -229,7 +229,7 @@ theme.dark	say	[use|switch to|change to] [a darker|darker] [theme|look|colors|co
 theme.dark	may	[use|change to|switch to] [night|dark] colors
 theme.dark	may	[dark|night] [look|colors|colours|design]
 theme.dark	may	[too bright|too light] [use|switch to] dark mode
-theme.dark	may	everything is too [white|bright]
+theme.dark	may	everything is too white
 theme.dark	say	<make> <my> [screen|desktop|computer|theme] (go) [dark mode|into dark mode]
 theme.dark	say	put <my> <computer> in dark mode
 theme.dark	say	[use|switch to|go to|change to|go back to|switch back to] [dark|night] [mode|theme]
@@ -260,7 +260,6 @@ theme.light	say	[switch|change] to a [bright|brighter] theme
 theme.light	say	[use|i want|give me] a [bright|brighter] theme
 theme.light	say	[use|switch to|change to] [a lighter|lighter|brighter] [theme|look|colors|colours]
 theme.light	may	[light|day] [look|colors|colours|design]
-theme.light	may	everything is too dark
 theme.light	say	put <my> <computer> in light mode
 theme.light	say	[use|switch to|go to|change to|go back to|switch back to] [light|day] [mode|theme]
 theme.light	may	something [brighter|lighter]
@@ -705,6 +704,7 @@ light.up	say	[more|extra] [brightness|light] (on|for) <my> <screen>
 light.up	say	<my> <screen> [should|needs to|must] be [brighter|lighter]
 light.up	may	[can't|cannot|can barely|can hardly] see [<my> <screen>|anything|a thing|what's on it]
 light.up	may	it's <far> too dark [in here|on here|to see|to read]
+light.up	may	everything is <far> too dark
 light.up	may	[brighter brighter|lighten up|more bright]
 light.up	say	<make> <my> <screen> (<step>) lighter
 light.up	say	[raise|increase|brighten] <my> [screen light|display light|backlight|screen backlight]
@@ -733,6 +733,7 @@ light.down	may	<my> <screen> is (too) blinding
 light.down	say	<my> <screen> [should|needs to|must] be [darker|dimmer]
 light.down	may	<my> <screen> is (way|a bit|so|very|really) bright
 light.down	may	[it's|this is] (so|really|very) bright
+light.down	may	everything is <far> too bright
 light.down	may	[dim|lower|turn down] the lights
 light.down	say	take <my> [brightness|screen brightness] down (<step>)
 light.down	may	<my> <screen> [blinds|is burning|burns|is killing] (me|my eyes)
