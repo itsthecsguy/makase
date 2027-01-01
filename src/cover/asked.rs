@@ -771,7 +771,8 @@ const ORDERS: &[(&str, &str)] = &[
     ("go", "workspace"),
 ];
 
-/// Names of these things that are for something at home as well.
+/// Names of these things that are for something at home as well, and the word
+/// that makes a sound check of a sound.
 const AT_HOME: &str = "light desktop movie video album podcast playlist headphone headset earbud airpod toast banner alert backdrop zoom check";
 
 /// When something is meant to happen, and what people add at the end.
@@ -939,6 +940,7 @@ mod tests {
             ("add a separator to the dock", cmd("dock pin separator")),
             ("put the kettle in the dock", cmd("dock pin kettle")),
             ("remove the bloat", cmd("dock unpin bloat")),
+            ("remove discord", cmd("dock unpin discord")),
             ("ctrl+alt+delete for the system monitor", panel("omarchy.monitor")),
             ("super+k opens the calendar", lock_with("SUPER + K")),
         ] {
@@ -1081,6 +1083,7 @@ mod tests {
             "have a coffee and start writing",
             "fix the wifi and turn on the router",
             "change the battery and the screen",
+            "paint the wall and change the screen",
             "make toast and put the headphones on",
             "call dad and change the bed sheets",
             "call dr. smith and bring the papers.",
