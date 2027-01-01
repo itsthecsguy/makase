@@ -2152,7 +2152,6 @@ open.search	may	look for {text}
             ("show me my files on google", "no"),
             ("show me my calendar online", "no"),
             ("get me back online", "Turn Wi-Fi on"),
-            ("make the screen black and white", "no"),
             ("open youtube and search for jazz", "Search YouTube for jazz"),
             ("go to youtube and play some jazz please", "Search YouTube for some jazz"),
             ("open youtube and mute the sound", "Mute the sound + Open YouTube"),
@@ -2162,6 +2161,16 @@ open.search	may	look for {text}
         ] {
             assert_eq!(shipped(request), wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn black_and_white_is_one_look() {
+        let mut kit = Kit::new();
+        kit.lists.themes.push("White".into());
+        for request in ["make the screen black and white", "turn my screen black and white"] {
+            assert!(matches!(read(request, &kit.here()), Read::No), "{request}");
+        }
+        assert!(matches!(read("make the screen black and mute the sound", &kit.here()), Read::One(_)));
     }
 
     #[test]
