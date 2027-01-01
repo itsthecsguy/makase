@@ -51,6 +51,7 @@ jobs:
         run: |
           ./target/debug/makase cards > /dev/null
           # place: reader
+          python3 tools/words-check.py ./target/debug/makase
       - name: The data of the cards
         id: data
         run: |
