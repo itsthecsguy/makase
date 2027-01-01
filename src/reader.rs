@@ -2732,7 +2732,7 @@ open.search	may	look for {text}
             // These ask for something else, or for more.
             ("don't bother me for 20 minutes", "quiet.for Likely"),
             ("turn notifications off for spotify", "no"),
-            ("make the mouse bigger", "no"),
+            ("make the mouse bigger", "cursor.bigger Whole"),
             ("scroll down", "no"),
             ("take a screenshot every hour", "no"),
             ("send a file to bob by email", "no"),

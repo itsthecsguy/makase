@@ -253,6 +253,7 @@ case "$*" in
   get-sink-mute*) way 'Mute: no' 'Mute: yes' ;;
   get-sink-volume*) echo 'Volume: front-left: 26214 /  40% / -23.88 dB' ;;
   get-default-sink) echo alsa_output.speaker ;;
+  "-f json list sinks") cat "$work/sinks" ;;
 esac
 """,
     "nmcli": """
@@ -287,7 +288,13 @@ esac
     "uwsm-app": "",
     "xdg-open": "",
     # Programs that the cards of 0.8.0 ask, a place for each piece.
-    # place: screen-values
+    "gsettings": """
+case "$*" in
+  *cursor-size) echo 24 ;;
+  *cursor-theme) echo "'default'" ;;
+esac
+""",
+    "omarchy-audio-output-set-default": "",
     #
     # place: timed-and-power
     "systemd-run": "",
@@ -313,6 +320,14 @@ echo 'Mem:     33360936960  9663676416  2147483648   536870912 21549776896 23622
     "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
     "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
 }
+
+
+# What the sound can come out of.
+SINKS = [
+    {"index": 50, "name": "alsa_output.speaker", "description": "Built-in Speakers", "ports": [], "properties": {"device.form_factor": "internal"}},
+    {"index": 51, "name": "alsa_output.hdmi", "description": "HDMI TV", "ports": [], "properties": {}},
+    {"index": 52, "name": "bluez_output.one", "description": "Sony WH-1000XM4", "ports": [], "properties": {"device.form_factor": "headphone", "device.bus": "bluetooth"}},
+]
 
 
 def monitors():
@@ -416,6 +431,7 @@ def desktop(work, themes=None, fonts=None):
     (work / "themes").write_text("".join(f"{name}\n" for name in themes))
     (work / "fonts").write_text("".join(f"{name}\n" for name in fonts))
     (work / "monitors").write_text(json.dumps(monitors()))
+    (work / "sinks").write_text(json.dumps(SINKS))
     head = f'#!/usr/bin/env bash\nroot="{root}" work="{work}"\nis_b() {{ [ "$(cat "$work/state")" = b ]; }}\nway() {{ if is_b; then echo "$2"; else echo "$1"; fi; }}\n'
     for name, lines in PROGRAMS.items():
         (fake / name).write_text(head + lines)

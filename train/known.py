@@ -27,6 +27,7 @@ DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways tha
 STEP = "the label asks for a size, and the card takes one step"
 OPEN = "the label is from before Makase could open things"
 FACT = "the label is from before Makase could answer it"
+SCREEN = "the label is from before Makase could set the screen"
 MANY = "the model was taught a limit of three, and a list may have eight now"
 for card, why, requests in [
     ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide"]),
@@ -42,6 +43,10 @@ for card, why, requests in [
     ("open.browser", OPEN, ["launch the browser", "launch the brlowser"]),
     ("ask.disk", FACT, ["show disk usage", "how much disk space is free", "how much disk spce is free", "show disk usafge"]),
     ("ask.sum", FACT, ["what's 17 times 23"]),
+    ("screen.size", SCREEN, ["set resolution to 2560x1440", "set the screen resolution to 1920x1080", "set the resolution to 4k"]),
+    ("screen.size", SCREEN, ["set the screen reslution to 1920x1080", "set the resoltion to 4k", "set resllution to 2560x1440"]),
+    ("screen.rate", SCREEN, ["set refresh rate to 120hz", "set refredh rate to 120hz"]),
+    (None, SCREEN, ["rotate the screen", "rotate my monitor"]),
     (None, MANY, ["mute, lock, hide the bar and turn on the night light", "louder, dimmer, lock, and hide the bar", "louder, dimker, lock, and hide the bar"]),
 ]:
     RIGHT.update({request: (card, why) for request in requests})

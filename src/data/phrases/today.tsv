@@ -1211,16 +1211,6 @@ panel.sound	say	[choose|pick] [a|an|my|the] [sound|audio] [output|device|input]
 panel.sound	say	[choose|pick|select] (a|an|my|the|another|which) [speaker|speakers|sound output|audio output|sound device|audio device|microphone]
 panel.sound	say	change <my> [sound|audio] <pane>
 panel.sound	say	[where are|where do i find|where can i find|where can i change] <my> [sound|audio|volume] settings
-# The next output may not be the one that is named here, and the panel has them all.
-panel.sound	may	[use|switch to|change to] <my> [headphones|headset|speakers|earbuds]
-panel.sound	may	play <my> [sound|audio|music] [through|on|from|over|out of] <my> [headphones|headset|speakers|earbuds]
-panel.sound	may	i want to hear [this|it|<my> music|<my> <clip>] [on|through|over] <my> [headphones|headset|speakers|earbuds]
-panel.sound	may	[use|switch to|change to] the hdmi [sound|audio|output]
-panel.sound	may	<my> <clip> [on|through|over] <my> [headphones|headset|speakers|earbuds]
-panel.sound	may	[play|send|put|route|move|switch|change|play] (<my>) [sound|audio|music] [to|through|on|from|over|out of|via|onto] (the|my) [headphones|headset|earphones|earbuds|airpods|speakers|laptop speakers|built-in speakers|monitor|monitor speakers|tv|hdmi|bluetooth speaker]
-panel.sound	may	[i want|i'd like] (the|my) [sound|audio|music] (to|through|on|from|over|out of|to come out of|to come from|to play through|to play on) (the|my) [headphones|headset|earphones|earbuds|airpods|speakers|laptop speakers|built-in speakers|monitor|tv|hdmi|bluetooth speaker]
-panel.sound	may	[use|switch to|change to|put it on] (the|my) [earphones|airpods|laptop speakers|built-in speakers|monitor speakers|tv speakers|bluetooth speaker] (for sound|for audio|for music|instead)
-panel.sound	may	[use|switch to|change to] (the|my) [headphones|headset|speakers] [for sound|for audio|for music|instead]
 panel.sound	may	[use|switch to|change to] [another|a different|the other] [microphone|mic] (instead)
 panel.sound	say	[show|open] (the|my) [speakers|sound devices|audio devices|sound outputs|audio outputs]
 panel.power	say	<see> <my> [power|battery] [settings|panel|options|controls]

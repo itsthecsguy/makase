@@ -632,6 +632,174 @@ class BoxTest(unittest.TestCase):
         self.box.enter()
         self.assertEqual(self.see("headline"), "Which theme?")
 
+    TURNED = {"event": "applied", "id": "ab12", "summary": "Turn the screen to the left", "done": "The screen is turned to the left.", "undoable": True, "keep": 15}
+
+    def turned(self, seen=READ):
+        """A change that goes back by itself was made, and the box asks about it."""
+        self.previewed("confirm")
+        self.box.enter()
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12"])
+        self.box.finish(self.TURNED)
+        self.assertEqual(self.see("headline"), "The screen is turned to the left.\nKeep this?")
+        self.assertEqual(self.see("hint"), "Enter to keep it, Esc to go back now. It goes back by itself in 14 s.")
+        QTest.qWait(seen)
+
+    def test_enter_keeps_a_change_that_goes_back_by_itself(self):
+        self.turned()
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12", "keep ab12"])
+        self.box.finish({"event": "question", "kind": "answer", "text": "The screen stays this way."})
+        self.assertEqual((self.see("headline"), self.see("missed"), self.see("opened")), ("The screen stays this way.", "", True))
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertEqual(len(self.box.ran), 2, "it is kept once")
+
+    def test_escape_puts_it_back_and_the_next_one_closes_the_box(self):
+        self.turned()
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12", "undo"], True))
+        self.box.finish({"event": "undone", "summary": "Turn the screen to the left"})
+        self.assertEqual(self.see("headline"), "Reversed: Turn the screen to the left")
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual((len(self.box.ran), self.see("opened")), (2, False))
+
+    def test_an_enter_before_the_question_could_be_read_keeps_nothing(self):
+        for _ in range(20):
+            self.setUp()
+            self.turned(seen=0)
+            asked = self.see("movedAt")
+            # Long after the one that applied it.
+            self.box.set("enterAt", 5000)
+            self.box.enter()
+            if time.time() * 1000 - asked < 390:
+                break
+        self.assertEqual((self.box.ran, self.see("keepId")), (["apply ab12"], "ab12"))
+        QTest.qWait(READ)
+        self.box.hold_enter(repeats=5)
+        self.assertEqual(self.box.ran[1:], ["keep ab12"])
+
+    def test_nobody_is_asked_after_the_time_is_up(self):
+        self.turned(seen=0)
+        self.box.root.setProperty("keepUntil", time.time() * 1000 + 2500)
+        self.waits_for("hint", "Enter to keep it, Esc to go back now. It goes back by itself in 2 s.")
+        self.box.set("keepUntil", 1)
+        self.waits_for("headline", "Nobody kept it, so it goes back to how it was.")
+        QTest.qWait(READ)
+        self.box.enter()
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12"], False))
+
+    def test_other_words_and_a_closed_box_end_the_question(self):
+        self.turned()
+        self.box.type("m")
+        self.assertEqual((self.see("keepId"), self.see("headline")), ("", ""))
+        self.setUp()
+        self.turned()
+        QTest.mouseClick(self.box.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(5, 5))
+        self.assertEqual((self.see("opened"), self.see("keepId")), (False, ""))
+        self.box.call("open", "")
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_a_change_from_before_the_box_was_opened_again_asks_nothing(self):
+        self.reopened()
+        self.box.finish(self.TURNED)
+        self.assertEqual((self.see("keepId"), self.see("headline")), ("", "The screen is turned to the left. Type undo to reverse it."))
+
+    SLOW = {"event": "question", "kind": "answer", "text": "Press Enter to ask for the weather.", "on_enter": "Asking for the weather"}
+
+    def test_an_answer_that_takes_long_waits_for_enter(self):
+        self.box.previews("is it cold")
+        self.reply(self.SLOW)
+        self.assertEqual((self.see("phase"), self.see("headline"), len(self.box.asked)), ("note", "Press Enter to ask for the weather.", 1))
+        self.box.enter()
+        self.assertEqual([line.get("typing") for line in self.box.asked], [True, None])
+        self.assertEqual((self.box.asked[-1]["text"], self.see("headline")), ("is it cold", "Asking for the weather"))
+        # Past the time after which any other request says that it works.
+        QTest.qWait(READ)
+        self.assertEqual(self.see("headline"), "Asking for the weather")
+        self.reply({"event": "question", "kind": "answer", "text": "4 degrees."})
+        self.assertEqual((self.see("phase"), self.see("headline"), self.see("waits")), ("note", "4 degrees.", ""))
+        self.assertEqual(self.box.ran, [])
+
+    def test_an_enter_before_it_asks_counts_for_such_an_answer(self):
+        self.box.previews("is it cold")
+        self.box.enter()
+        self.reply(self.SLOW)
+        self.assertEqual((len(self.box.asked), self.see("headline")), (2, "Asking for the weather"))
+        # One that says the same again is shown, and not asked for without an end.
+        self.reply(self.SLOW)
+        self.assertEqual((len(self.box.asked), self.see("headline")), (2, "Press Enter to ask for the weather."))
+
+    def test_other_words_end_the_wait_for_enter(self):
+        self.box.previews("is it cold")
+        self.reply(self.SLOW)
+        self.box.type("er")
+        self.assertEqual(self.see("waits"), "")
+        self.box.asks("is it colder")
+
+    def secret(self):
+        self.box.previews("wifi password")
+        self.reply({"event": "question", "kind": "answer", "text": "sesame", "secret": True, "found": self.ROWS})
+        self.assertEqual(self.see("headline"), "sesame")
+
+    def holds_no(self, word):
+        kind = self.box.root.metaObject()
+        names = [kind.property(at).name() for at in range(kind.propertyOffset(), kind.propertyCount())]
+        self.assertIn("previewLine", names)
+        for name in names:
+            self.assertNotIn(word, json.dumps(self.see(name), default=str), name)
+        self.assertFalse([text for text in self.box.texts() if word in str(text.property("text"))])
+
+    def test_a_secret_goes_with_the_next_key(self):
+        for key, text in ((0, "x"), (0, " "), (Qt.Key.Key_Left, ""), (Qt.Key.Key_Return, "\r"), (Qt.Key.Key_Down, "")):
+            with self.subTest(key=key, text=text):
+                self.setUp()
+                self.secret()
+                self.box.key(key, text)
+                self.holds_no("sesame")
+                self.assertEqual((self.box.ran, self.see("opened")), ([], True))
+
+    def test_a_secret_goes_when_the_box_closes(self):
+        self.secret()
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertFalse(self.see("opened"))
+        self.holds_no("sesame")
+        self.setUp()
+        self.secret()
+        # A click beside the box.
+        QTest.mouseClick(self.box.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(5, 5))
+        self.assertFalse(self.see("opened"))
+        self.holds_no("sesame")
+
+    def test_a_secret_from_a_process_goes_too(self):
+        self.box.session.setProperty("running", False)
+        self.box.session.exited.emit(1, 0)
+        QTest.qWait(30)
+        self.box.type("wifi password")
+        self.box.enter()
+        self.box.finish({"event": "question", "kind": "answer", "text": "sesame", "secret": True})
+        self.assertEqual(self.see("headline"), "sesame")
+        # The Enter that asked is still down.
+        self.box.key(Qt.Key.Key_Return, "\r", repeat=True)
+        self.assertEqual(self.see("headline"), "sesame")
+        self.box.type("s")
+        self.holds_no("sesame")
+
+    def test_one_more_sentence_stays_until_the_box_closes(self):
+        self.box.previews("lock it")
+        self.box.answer(also="A timer was lost.")
+        self.box.type(" now")
+        QTest.qWait(30)
+        self.assertEqual(self.see("also"), "A timer was lost.")
+        self.assertTrue([text for text in self.box.texts() if text.property("text") == "A timer was lost." and text.isVisible()])
+        self.box.key(Qt.Key.Key_Escape)
+        self.box.call("open", "")
+        self.assertEqual(self.see("also"), "")
+
     def refused(self):
         self.box.previews("turn wifi off")
         self.reply({"event": "handoff", "reason": "No command for that.", "found": self.ROWS})

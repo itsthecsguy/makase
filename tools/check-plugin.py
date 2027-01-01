@@ -156,7 +156,7 @@ COMMAND_LINES = [
     "function run(args,",
     'root.plain = args[0] === "misses"',
     'root.applies = args[0] === "apply"',
-    'root.changing = args[0] === "apply" || args[0] === "undo" || root.plain',
+    'root.changing = args[0] === "apply" || args[0] === "undo" || args[0] === "keep" || root.plain',
     'if (args[0] === "apply") root.lastApplied = args[1]',
     'if (args[0] === "undo" &&',
     "proc.command = [root.binary].concat(args)",
@@ -165,6 +165,10 @@ COMMAND_LINES = [
     'root.run(["ask"],',
     'root.run(["undo"],',
     'root.run(unread ? ["apply", root.planId, "--unread"] : ["apply", root.planId],',
+    # The id of the plan that was applied last, which the binary made.
+    'root.run(["keep", root.keepId],',
+    'root.keepId = ""',
+    "root.keepId = root.lastApplied",
     # Three fixed words, whatever was typed around them.
     'root.run(["misses", "on"],',
     'root.run(["misses", "off"],',
@@ -189,7 +193,7 @@ COMMAND_LINES = [
 # Unless the listed text ends inside a statement, a name or a closing brace must
 # follow, so that no `.concat(text)` can.
 allowed = "(?:" + "|".join(map(re.escape, COMMAND_LINES)) + r")(?:(?<=[,{&|])|(?=\s*[\w}]))"
-guarded = r"\b(?:run|command|exec|execDetached|openUrlExternally|root\.binary|args|arguments|queued|openRow)\b|\bplanId\s*\+?=(?!=)|\bproc\s*\["
+guarded = r"\b(?:run|command|exec|execDetached|openUrlExternally|root\.binary|args|arguments|queued|openRow)\b|\b(?:planId|keepId)\s*\+?=(?!=)|\bproc\s*\["
 quoted = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
 for file in sorted(plugin.glob("ui/*.qml")):
     code = re.sub(r"^\s*//[^\n\u2028\u2029]*", "", file.read_text(), flags=re.M)
@@ -231,8 +235,19 @@ submit = function("submit")
 session_answer = function("handleSession")
 if len(re.findall(r'"apply", root\.planId(?!, "--unread")', qml)) != 1 or 'root.run(unread ? ["apply"' not in function("applyPlan"):
     problems.append("Makase.qml: `apply` must start in one place, in applyPlan()")
-if not count('root.run(["undo"]', submit):
-    problems.append("Makase.qml: `undo` must start in one place, from Enter in submit()")
+# The other undo is for a change that nobody kept yet, and Escape asks for it.
+put_back = function("putBack")
+if qml.count('root.run(["undo"]') != 2 or 'root.run(["undo"]' not in submit or 'root.run(["undo"]' not in put_back:
+    problems.append("Makase.qml: `undo` must start from Enter in submit() and from Escape in putBack(), and nowhere else")
+if qml.count("putBack()") != 2 or 'Keys.onEscapePressed: root.keepId !== "" ? root.putBack() : root.dismiss()' not in qml:
+    problems.append("Makase.qml: Escape puts back only a change that waits to be kept")
+if not count('root.run(["keep"', submit) or "if (now - root.movedAt >= 400) root.run([\"keep\", root.keepId]" not in submit:
+    problems.append("Makase.qml: `keep` must start in one place, from an Enter in submit() that came after the question could be read")
+if 'root.keepId = ""' not in function("reset") or 'root.keepId = ""' not in function("close") or qml.count("root.keepId = root.lastApplied") != 1:
+    problems.append("Makase.qml: a change is kept only while the box asks about it")
+# A secret is on screen and nowhere else.
+if qml.count("root.secret = true") or "root.secret = false" not in function("reset") or "if (root.secret) root.reset()" not in function("close"):
+    problems.append("Makase.qml: a secret answer must go with the next key and when the box closes")
 for word in ("on", "off", "clear"):
     if not count(f'root.run(["misses", "{word}"]', submit):
         problems.append(f"Makase.qml: `misses {word}` must start in one place, from Enter in submit()")
