@@ -118,7 +118,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     ),
     ("toggle nightlight", "", "night warm blue filter eye evening"),
     ("brightness display", "", "percent full max maximum min minimum half lowest highest level dark bright"),
-    ("brightness keyboard", "", "percent full max maximum min minimum backlit glow glowing lit"),
+    ("brightness keyboard", "", "percent full max maximum min minimum backlit glow glowing lit dark"),
     (
         "audio output",
         "",
@@ -209,17 +209,17 @@ const SAYS: &[(&str, &str, &str)] = &[
         "natural reverse reversed inverted invert direction two finger",
     ),
     ("input.touchpad.scroll_factor", "scroll scrolling", "speed"),
-    ("input.touchpad.tap_to_click", "tap tapping", "click clicking"),
+    ("input.touchpad.tap_to_click", "tap tapping", "click clicking count"),
     ("input.touchpad.tap_and_drag", "drag dragging", "tap"),
     ("input.touchpad.drag", "drag dragging", "lock three finger"),
     ("input.touchpad.disable_while_typing", "typing type palm writing write", "disable ignore while when"),
     ("input.touchpad.clickfinger", "click", "two finger right"),
     ("input.touchpad.middle", "both emulation emulate together", "middle click button"),
-    ("gesture.workspace_swipe", "swipe swiping gesture", "finger three four between"),
+    ("gesture.workspace_swipe", "swipe swiping gesture finger", "three four between"),
     ("input.repeat_rate", "repeat repeating", "rate speed hold holding held down press"),
     ("input.repeat_delay", "repeat delay", "before wait hold holding held down start begin ms milliseconds"),
     ("input.numlock", "num numlock", "lock boot startup default computer"),
-    ("input.kb_layout", "layout keyboard", "language add remove second extra type typing"),
+    ("input.kb_layout", "layout keyboard", "language add remove second extra another type typing"),
     (
         "keyboard.caps_lock",
         "caps capslock",
@@ -231,7 +231,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "general.gaps",
         "gap space spacing padding margin room between around",
-        "between size pixel px around edge together inner outer inside outside",
+        "between size pixel px around edge together inner outer inside outside half",
     ),
     (
         "general.border_size",
@@ -277,9 +277,9 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("idle.lock", "lock locking", "computer"),
     ("idle.screensaver", "screensaver saver", ""),
     ("clock.", "clock time", "format"),
-    ("clock.hours", "hour 24 12 am pm military american 24hour 12hour 24h 12h", "format"),
+    ("clock.hours", "hour 24 12 am pm am/pm military american 24hour 12hour 24h 12h", "format"),
     ("clock.seconds", "second", "add"),
-    ("clock.style", "date day weekday iso week", "time next"),
+    ("clock.style", "date day weekday iso week", "time next top"),
 ];
 
 /// Plans that go one way although their command does not say so, with the words
