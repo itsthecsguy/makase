@@ -1287,7 +1287,9 @@ awake.on	say	keep <my> [<screen>|<computer>] [awake|on|alive] (<toosoon>|i'm rea
 awake.on	say	[don't|do not|never] [blank|sleep|suspend] <my> [<screen>|<computer>] (automatically|by itself|on its own|<toosoon>)
 awake.on	say	no [screen timeout|auto sleep|automatic sleep|screen blanking|auto suspend]
 awake.on	say	<off> (the|my) [screen timeout|auto sleep|automatic sleep|screen blanking|auto suspend|idle timeout]
-awake.off	say	let <my> [<screen>|<computer>] [sleep|go to sleep]
+awake.off	say	let <my> <screen> [sleep|go to sleep]
+awake.off	may	let <my> <computer> [sleep|go to sleep]
+sleep	say	let <my> <computer> (go to) sleep now
 awake.off	say	stop keeping <my> [<screen>|<computer>] [awake|on]
 awake.off	say	<off> [caffeine|caffeine mode|stay awake|stay awake mode]
 awake.off	say	allow <my> [<screen>|<computer>] to [sleep|go to sleep]

@@ -14,6 +14,7 @@ use crate::plan::MOST;
 use crate::request;
 use crate::slot;
 use crate::system::{Paths, System};
+use crate::wish;
 use serde_json::{json, Value};
 
 /// What people say before a request and after it, and mean nothing by. In the
@@ -390,7 +391,33 @@ fn others(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     if let Some(reading) = wished(&words).iter().find_map(|text| order(text, Kind::Say)) {
         return Read::One(reading);
     }
-    run_on(phrases, written_out(request).as_deref().unwrap_or(request), here)
+    match look(request, here) {
+        Read::No => run_on(phrases, written_out(request).as_deref().unwrap_or(request), here),
+        read => read,
+    }
+}
+
+/// A wish about the look that fits no phrase, by its words. See `wish.rs`.
+fn look(request: &str, here: &Here) -> Read {
+    let request = written_out(request).unwrap_or_else(|| request.into());
+    let words: Vec<String> = request
+        .split(' ')
+        .map(|word| phrase::plain(close_edge(open_edge(word))))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let Some(said) = wish::read(&words.iter().map(String::as_str).collect::<Vec<_>>()) else {
+        return Read::No;
+    };
+    let (id, value) = said.split_once('=').unwrap_or((said, ""));
+    let values = Some(value).filter(|value| !value.is_empty()).into_iter().map(|value| cards::Value {
+        id: value.into(),
+        says: value.into(),
+    });
+    match cards::find(id).map(|card| cards::act(card, values.collect(), Evidence::Likely, here)) {
+        Some(Ok(reading)) => Read::One(reading),
+        Some(Err(why)) => Read::Out(why),
+        None => Read::No,
+    }
 }
 
 fn has_text(card: &cards::Card) -> bool {
@@ -1580,6 +1607,10 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
             }
         }
     }
+    let alone = alone.or_else(|| match look(part, here) {
+        Read::One(reading) => Some(reading),
+        _ => None,
+    });
     alone.map(|reading| (reading, words))
 }
 
