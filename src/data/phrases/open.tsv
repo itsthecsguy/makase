@@ -17,6 +17,7 @@ open.terminal	say	[i want|bring up|pull up|pop up] <a> <term> <window>
 open.terminal	say	<open> (me) <a> (new) <term> (window|app|tab|session|here)
 open.terminal	may	[i need|let me|i want] (to) [type|run|enter] (a|some) [command|commands]
 open.terminal	may	[term|cmd|shell|bash|new terminal window]
+open.terminal	may	[i need|need|i want|want] <a> terminal
 open.browser	say	<at> <a> <web> <window>
 open.browser	say	open the [internet|web]
 open.browser	may	[browser|web browser|new browser window]
@@ -124,6 +125,8 @@ focus.app	say	[go|switch|jump|flip|change|take me|bring me|get me] (back|over) t
 focus.app	say	focus {app}
 focus.app	say	[make|put] {app} (the) [active|active window|focused|up front|in front]
 focus.app	say	[i want|i need] to [go|get|switch] (back) to {app}
+focus.app	say	(get|go) back to {app}
+focus.app	may	[i need to|i want to] get back to {app}
 open.app	say	<open> <my> {app}
 open.app	say	<at> <a> {app} <window>
 open.app	may	{app}
@@ -150,6 +153,7 @@ open.folder	say	[open|show|show me|go to|see|view] (the|my) [folder|directory] (
 open.folder	say	[open|show|show me|go to] (the|my) {folder} (folder|directory) (in the file manager|in files)
 open.folder	say	[show me|let me see|i want to look at|look through|browse|go through] (all) (of) (the|my) {folder}
 open.folder	say	[show|open|see] (me) everything (i|in) (my|the) {folder} (folder)
+open.folder	may	{folder}
 open.address	say	[open|open up|visit|load|browse to|go on|pull up|show me|take me to|go to] {address}
 open.address	say	open the [site|website|page|web page] {address}
 open.address	may	{address}

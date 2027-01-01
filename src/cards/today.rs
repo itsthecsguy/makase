@@ -188,7 +188,10 @@ mod tests {
         sys.reply("omarchy-shell notifications isDnd", word(on));
         sys.reply("hyprctl getoption input:sensitivity -j", r#"{"option": "input:sensitivity", "float": 0.2, "set": true}"#);
         for device in ["input", "input:touchpad"] {
-            sys.reply(&format!("hyprctl getoption {device}:natural_scroll -j"), r#"{"option": "natural_scroll", "bool": false, "set": true}"#);
+            sys.reply(
+                &format!("hyprctl getoption {device}:natural_scroll -j"),
+                r#"{"option": "natural_scroll", "bool": false, "set": true}"#,
+            );
         }
         sys.reply("omarchy toggle nightlight --status", &format!(r#"{{"enabled":{on}}}"#));
         for flag in ["toggle enabled bar-off", "hyprland toggle enabled window-no-gaps"] {

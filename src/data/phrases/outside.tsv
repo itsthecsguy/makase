@@ -44,13 +44,14 @@ media.play	may	[continue|go on|carry on|keep going]
 media.play	may	play it
 media.play	may	[hit|press] play
 media.play	may	start playing
-media.play	say	[unpause|resume|continue|restart] <my> [<playing>|spotify|tunes]
+media.play	say	[unpause|resume|continue] <my> [<playing>|spotify|tunes]
 media.play	say	[turn|put|switch] the music (back) on
 media.play	may	[music|tunes] [on|please]
 media.play	say	[play|put on] (me) (some) [music|tunes|jams]
 media.play	say	[play|resume|continue] [where i left off|what was playing|what i was listening to|what i was playing]
 media.play	say	[bring|get|i want] the music back (on)
 media.play	say	let the music play
+media.play	may	play spotify
 media.next	say	next <song>
 media.next	say	[play|skip to|go to|jump to] the next <song>
 media.next	say	play next <song>
@@ -221,6 +222,7 @@ charge.limit	say	[stop|don't] [overcharging|charging fully|charge fully|charge a
 charge.limit	say	<my> battery [should|must] [not|never] [charge|be charged] [fully|all the way|to the top]
 charge.limit	may	[save|protect|spare|baby] my battery [from wear|for the long run|long term]
 charge.limit	may	i'm always plugged in
+charge.limit	say	[don't|do not|never] [fill|charge] <my> [battery|<computer>] (up) [all the way|to the top|completely|fully]
 charge.limit_to	say	[limit|cap] <my> <battery> [to|at] {n}
 charge.limit_to	say	[stop|end] charging at {n}
 charge.limit_to	say	[stop|end] charging <my> battery at {n}

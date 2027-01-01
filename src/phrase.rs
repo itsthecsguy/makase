@@ -41,12 +41,20 @@ pub struct Phrase {
     pub card: &'static Card,
     pub kind: Kind,
     parts: Vec<Part>,
+    /// The words it can start with. `None` if a slot can come first.
+    starts: Option<Vec<Word>>,
 }
 
 impl Phrase {
     /// True if all that follows its last word goes into a slot.
     pub fn takes_text(&self) -> bool {
         self.card.slots.iter().any(|(_, slot)| *slot == Slot::Text)
+    }
+
+    /// A quick look at the first word, as most phrases are about something else.
+    fn can_start(&self, said: &Said, mend: usize) -> bool {
+        let Some(starts) = &self.starts else { return true };
+        mend > 0 && said.odd.first() == Some(&true) || starts.iter().any(|word| word.takes(&said.plain[..said.plain.len().min(2)]).is_some())
     }
 }
 
@@ -134,11 +142,11 @@ impl Word {
         }
     }
 
-    /// Whether `typed` is this word with a slip in it. Only a word that nobody
-    /// uses counts as one.
+    /// Whether `typed` is this word with a slip in it. It has to be a word that
+    /// nobody uses, see `Said::odd`.
     fn is_meant_by(&self, typed: &str) -> bool {
         let is_kept = KEEP.contains(&self.plain.as_str()) && !(SWAPS.contains(&self.plain.as_str()) && is_swapped(typed, &self.plain));
-        !KEEP.contains(&typed) && !is_kept && request::is_near(typed, &self.plain) && request::is_no_word(typed)
+        !KEEP.contains(&typed) && !is_kept && request::is_near(typed, &self.plain)
     }
 }
 
@@ -205,7 +213,35 @@ fn compile(card: &'static Card, kind: Kind, text: &str, lists: &[(&str, &str)]) 
     if least_words(&parts) == 0 {
         return Err("it would fit a request without a word".into());
     }
-    Ok(Phrase { card, kind, parts })
+    let mut starts = Some(Vec::new());
+    first_words(&parts, &mut starts);
+    Ok(Phrase { card, kind, parts, starts })
+}
+
+/// Adds the words these parts can start with, and says whether they can all be
+/// left out. `into` is `None` once a slot can come first.
+fn first_words(parts: &[Part], into: &mut Option<Vec<Word>>) -> bool {
+    for part in parts {
+        let is_over = match part {
+            Part::Word(word) => {
+                if let Some(into) = into.as_mut().filter(|into| !into.iter().any(|other| other.text == word.text)) {
+                    into.push(word.clone());
+                }
+                true
+            }
+            Part::Slot(_) => {
+                *into = None;
+                true
+            }
+            Part::Filled(..) => false,
+            // Each way is looked at, whatever the ones before it said.
+            Part::Ways(ways) => ways.iter().filter(|way| first_words(way, into)).count() == 0,
+        };
+        if is_over {
+            return false;
+        }
+    }
+    true
 }
 
 /// The fewest and the most times a slot is filled.
@@ -331,6 +367,8 @@ impl Reader<'_> {
 pub struct Said<'a> {
     words: &'a [&'a str],
     plain: Vec<String>,
+    /// Which words nobody uses. Only those can have a slip in them.
+    odd: Vec<bool>,
     here: &'a Here<'a>,
     /// What a run of words fills a slot with. Many phrases ask the same.
     filled: RefCell<Vec<(Slot, Runs)>>,
@@ -353,9 +391,11 @@ impl<'a> Said<'a> {
     /// The words come without the punctuation around them. A slot gets its
     /// words as they are here, capitals included.
     pub fn new(words: &'a [&'a str], here: &'a Here<'a>) -> Said<'a> {
+        let plain: Vec<String> = words.iter().map(|word| plain(word)).collect();
         Said {
             words,
-            plain: words.iter().map(|word| plain(word)).collect(),
+            odd: plain.iter().map(|word| request::is_no_word(word)).collect(),
+            plain,
             here,
             filled: RefCell::default(),
         }
@@ -384,7 +424,7 @@ impl<'a> Said<'a> {
 
     /// How many words could be put right. Without one there is no need to look.
     pub fn slips(&self) -> usize {
-        (0..self.plain.len()).filter(|at| self.is_of_for_off(*at) || request::is_no_word(&self.plain[*at])).count()
+        (0..self.plain.len()).filter(|at| self.odd[*at] || self.is_of_for_off(*at)).count()
     }
 
     /// True for the "of" in "turn of the wifi" and in "turn the wifi of".
@@ -404,12 +444,16 @@ impl<'a> Said<'a> {
 /// What a request makes of a phrase. Empty if it does not fit, and more than
 /// one for two apps with one name. `mend` is how many words may have a slip.
 pub fn every(phrase: &Phrase, said: &Said, mend: impl Into<usize>) -> Vec<Fits> {
+    let mend = mend.into();
+    if !phrase.can_start(said, mend) {
+        return Vec::new();
+    }
     let mut held = Held {
         card: phrase.card,
         said,
         values: vec![None; phrase.card.slots.len()],
         literal: 0,
-        mend: mend.into(),
+        mend,
         mended: 0,
         slipped: false,
         out: None,
@@ -507,7 +551,7 @@ impl Held<'_> {
             return false;
         }
         let is_off = || word.plain == "off" && self.said.is_of_for_off(at);
-        if !(word.is_meant_by(&self.said.plain[at]) && !self.said.is_a_name(at) || is_off()) {
+        if !(self.said.odd[at] && word.is_meant_by(&self.said.plain[at]) && !self.said.is_a_name(at) || is_off()) {
             return false;
         }
         self.mended += 1;
@@ -787,5 +831,52 @@ mod tests {
         different.sort();
         different.dedup();
         assert_eq!((some.len(), different.len()), (7, 7));
+    }
+
+    #[test]
+    fn up_to_two_words_are_put_right() {
+        let kit = Kit::new();
+        let fits = |text: &str, request: &str, mend: usize| {
+            let words: Vec<&str> = request.split(' ').collect();
+            matches!(
+                every(&made(&[], text).unwrap(), &Said::new(&words, &kit.here()), mend)[..],
+                [Fits::Yes(Fit { repaired: true, .. })]
+            )
+        };
+        let full = "make <window> full-screen";
+        assert!(fits(full, "mkae this windw full screen", 2) && !fits(full, "mkae this windw full screen", 1));
+        assert!(!fits(full, "mkae thsi windw full screen", 2));
+        // "Of" is "off" behind such a verb, and nowhere else.
+        for (text, request, wanted) in [
+            ("turn off <my> sound", "turn of the sound", true),
+            ("turn <my> sound off", "turn the sound of", true),
+            ("sound off", "sound of", false),
+            ("take off <my> bar", "take of the bar", false),
+            ("go to the left", "go to the letf", true),
+            ("go to the left", "go to the leftt", false),
+            ("turn <my> sound up", "turn the sound pu", false),
+        ] {
+            assert_eq!(fits(text, request, 2), wanted, "{text}: {request}");
+        }
+    }
+
+    /// `Phrase::can_start` only saves time. Without it every phrase fits as before.
+    #[test]
+    fn a_phrase_knows_what_it_starts_with() {
+        let starts = |slots, text| {
+            let words = made(slots, text).unwrap().starts?;
+            Some(words.iter().map(|word| word.text.clone()).collect::<Vec<_>>().join(" "))
+        };
+        assert_eq!(starts(&[], "(please) [turn|switch] <my> sound off").as_deref(), Some("please turn switch"));
+        assert_eq!(starts(NUMBER, "(go to) {n}"), None);
+        assert_eq!(starts(NUMBER, "[all {n=10}|workspace {n}]").as_deref(), Some("all workspace"));
+        assert!(fit("full-screen please", "full screen please") && fit("(the) wi-fi", "wi fi"));
+    }
+
+    #[test]
+    fn a_side_can_be_filled_in() {
+        const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
+        assert_eq!(fill(SIDE, "move it [up {side=top}|to the {side}]", "move it up"), Some(vec!["top".into()]));
+        assert!(made(SIDE, "move it up {side=above}").unwrap_err().contains("does not take above"));
     }
 }

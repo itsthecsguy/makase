@@ -190,8 +190,8 @@ fn mail_named(text: &str, here: &Here) -> Option<Value> {
 /// The one of `names` that was typed with a slip in it, such as `dowloads`.
 fn slipped<'a>(word: &str, names: &[&'a str]) -> Option<&'a str> {
     let word = word.to_lowercase();
-    let mut near = names.iter().filter(|name| request::is_no_word(&word) && request::is_near(&word, name));
-    near.next().filter(|_| near.next().is_none()).copied()
+    let mut near = names.iter().filter(|name| request::is_near(&word, name));
+    near.next().filter(|_| near.next().is_none() && request::is_no_word(&word)).copied()
 }
 
 const FOLDERS: &[&str] = &["downloads", "documents", "pictures", "photos", "videos", "screenshots", "desktop"];
@@ -216,7 +216,11 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             let side = SIDES.iter().find(|side| text.eq_ignore_ascii_case(side)).copied();
             yes(name(side.or_else(|| slipped(&text, SIDES)).map(String::from)))
         }
-        Slot::Text => yes(name((!text.is_empty() && !is_about_here(words)).then_some(text))),
+        Slot::Text => {
+            // "YouTube please" opens it.
+            let asks = matches!(words, [word] if ["please", "pls", "plz", "for"].contains(&word.to_lowercase().as_str()));
+            yes(name((!text.is_empty() && !asks && !is_about_here(words)).then_some(text)))
+        }
         Slot::Theme => yes(name(fast::theme_named(&text, here.lists))),
         Slot::Font => yes(name(fast::font_named(&text, here.lists).or_else(|| short_font(&text, &here.lists.fonts)))),
         // Two apps with one name are for the reader to ask about, see `apps`.
@@ -395,5 +399,63 @@ mod tests {
         assert_eq!(took(Slot::Text, &["Cats", "in", "hats"]), "Cats in hats");
         assert_eq!(took(Slot::Text, &["my", "computer", "for", "invoices"]), "no");
         assert_eq!(took(Slot::Text, &["my", "computer", "is", "slow"]), "my computer is slow");
+    }
+
+    #[test]
+    fn a_folder_and_a_side_may_have_a_slip() {
+        let here = Kit::new();
+        let here = here.here();
+        for (slot, word, right) in [
+            (Slot::Folder, "dowloads", "downloads"),
+            (Slot::Folder, "Picturs", "pictures"),
+            (Slot::Side, "rigth", "right"),
+        ] {
+            assert_eq!(took(slot, &[word]), right);
+            let Took::Yes(value) = take(slot, &[word], &here) else { panic!() };
+            assert!(is_put_right(slot, &[word], &value, &here), "{word}");
+            let Took::Yes(value) = take(slot, &[right], &here) else { panic!() };
+            assert!(!is_put_right(slot, &[right], &value, &here), "{right}");
+        }
+        assert_eq!((took(Slot::Side, &["lift"]), took(Slot::Folder, &["down"])), ("no".into(), "no".into()));
+    }
+
+    fn app(id: &str, web: Option<&str>) -> apps::App {
+        apps::App {
+            id: id.into(),
+            name: id.trim_end_matches(".desktop").into(),
+            exec: String::new(),
+            class: None,
+            web: web.map(String::from),
+            own: false,
+        }
+    }
+
+    #[test]
+    fn an_app_goes_by_its_kind() {
+        let mut kit = Kit::new();
+        let browser = |kit: &Kit| match take(Slot::App, &["browser"], &kit.here()) {
+            Took::Yes(value) => value.id,
+            _ => "no".into(),
+        };
+        assert_eq!(browser(&kit), "no");
+        kit.apps = apps::Shelf::of(vec![app("firefox.desktop", None), app("foot.desktop", None)]);
+        assert_eq!(browser(&kit), "firefox.desktop");
+        // Of two it is the one the user set.
+        kit.apps = apps::Shelf::of(vec![app("firefox.desktop", None), app("chromium.desktop", None)]);
+        assert_eq!(browser(&kit), "no");
+        let set = kit.paths.omarchy_dir.with_file_name("mimeapps.list");
+        std::fs::write(set, "[Default Applications]\nx-scheme-handler/https=chromium.desktop;\n").unwrap();
+        assert_eq!(browser(&kit), "chromium.desktop");
+    }
+
+    #[test]
+    fn mail_is_a_web_app_that_is_there_or_gmail() {
+        let mut kit = Kit::new();
+        let mail = |kit: &Kit| mail_named("email", &kit.here()).map(|site| site.says);
+        assert_eq!(mail(&kit).as_deref(), Some("Gmail"));
+        kit.apps = apps::Shelf::of(vec![app("Fastmail.desktop", Some("https://app.fastmail.com"))]);
+        assert_eq!(mail(&kit).as_deref(), Some("Fastmail"));
+        kit.apps = apps::Shelf::of(vec![app("thunderbird.desktop", None)]);
+        assert_eq!(mail(&kit), None, "the app counts more");
     }
 }

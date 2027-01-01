@@ -1273,7 +1273,7 @@ ask.sum	what does 19 plus 23 make
 shot.any	screenshot please
 shot.any	take a picture of what i see
 shot.any	i need a screenshot
-shot.any	print screen
+shot.any	screen to picture
 shot.any	make a snapshot
 shot.any	capture what is on here
 shot.any	screen grab
@@ -1293,7 +1293,7 @@ quiet.off	i want alerts again
 quiet.off	you can disturb me now
 quiet.off	i am done working, notifications back
 quiet.off	why do i get no notifications
-quiet.off	i missed a message
+quiet.off	nobody's messages show up
 quiet.off	show popups again
 quiet.off	stop holding my notifications
 quiet.off	end quiet mode

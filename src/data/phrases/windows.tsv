@@ -226,6 +226,7 @@ window.pin	say	<window> should always [stay visible|be visible]
 window.pin	say	[never|don't] [cover|hide] <window>
 window.pin	say	[pin|stick] <window> (to the top|up|up there|so it stays|so it stays visible|so i can see it|everywhere)
 window.pin	say	[keep|have] <window> [above|over|in front of] [everything|the others|the other windows|all windows|other windows|all the others]
+window.pin	may	(window) on top
 window.unpin	say	[unpin|unstick] <window>
 window.unpin	say	[stop keeping|stop pinning|don't keep|do not keep] <window> (always) <on top>
 window.unpin	say	<window> should not (always) [stay|be] (always) <on top>
@@ -297,6 +298,8 @@ window.left	may	swap <it> with the [one|window] (on the|to the) left
 window.left	say	<move> <window> (over|one) [left|to the left|to the left side|one to the left|to the left half|on the left side]
 window.left	say	[swap|switch|trade] <window> (with) the (window|one) (on|to) (the|my) left
 window.left	may	<move> <it> (over) [left|to the left|on the left]
+window.left	may	<window> [to the left|on the left] (side|half)
+window.left	may	<move> [<window>|<it>] [on|to|in|into] the left half (of <my> screen)
 window.right	say	[move|swap|shift|push|put] <window> (over) (to the|on the) right
 window.right	say	swap <window> with the [one|window] (on the|to the) right
 window.right	say	swap with the [window|one] (on the|to the) right
@@ -306,6 +309,8 @@ window.right	may	swap <it> with the [one|window] (on the|to the) right
 window.right	say	<move> <window> (over|one) [right|to the right|to the right side|one to the right|to the right half|on the right side]
 window.right	say	[swap|switch|trade] <window> (with) the (window|one) (on|to) (the|my) right
 window.right	may	<move> <it> (over) [right|to the right|on the right]
+window.right	may	<window> [to the right|on the right] (side|half)
+window.right	may	<move> [<window>|<it>] [on|to|in|into] the right half (of <my> screen)
 window.up	say	[move|swap|shift|push] <window> [up|upwards]
 window.up	say	swap <window> with the [one|window] [above|on top|above it]
 window.up	say	[move|put|place|push] <window> [higher|above the other one|above the other window]
@@ -397,6 +402,8 @@ ws.go	say	<go> back to <workspace> (number) {n}
 ws.go	say	<go> (over) to (number) {n} (workspace|desktop)
 ws.go	may	[over to] <workspace> (number|no|nr) {n} (please)
 ws.go	may	<go> (me) to the {n} one
+ws.go	say	to [workspace|desktop] {n}
+ws.go	may	space {n}
 ws.next	say	<go> (over) to the next <workspace>
 ws.next	say	[show|show me] the next <workspace>
 ws.next	may	next <workspace>
