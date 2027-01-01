@@ -356,7 +356,7 @@ pub enum Doubt {
 }
 
 impl Doubt {
-    fn write(&self, event: &mut Value) {
+    pub fn write(&self, event: &mut Value) {
         event["unsure"] = match self {
             Doubt::Guess => "guess",
             Doubt::Not => "not",
@@ -679,6 +679,7 @@ impl Desk<'_> {
         match question {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
+            Asked::Password => Ok((answer(state::PASSWORD), Timing::default())),
             // A key may have been bound a moment ago, so this one is not kept.
             Asked::Key(chord) => match read_keys(self.here.sys) {
                 Some(keys) => Ok((answer(&state::key_does(&chord, &keys)), Timing::default())),
@@ -782,7 +783,7 @@ impl Desk<'_> {
         };
         let event = match topic.map(|topic| (topic, desktop.tells(topic))) {
             Some((_, Some(told))) if state::asks_why(request) => answer(&format!("Makase cannot tell why. {told}")),
-            Some((_, Some(told))) => answer(&told),
+            Some((topic, Some(told))) => answer(&state::as_far_as(request, topic, &told)),
             Some((topic, None)) => {
                 let text = format!("Makase could not read {}.", Desktop::called(topic));
                 self.found(request, answer(&text))
@@ -793,7 +794,7 @@ impl Desk<'_> {
     }
 
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
-        let request = in_minutes(asked);
+        let request = in_minutes(&crate::reader::written_out(asked).unwrap_or_else(|| asked.into()));
         match self.understand(&request) {
             Ok(understood) => {
                 let timing = understood.timing;

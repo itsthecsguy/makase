@@ -19,6 +19,7 @@ sound.mute	say	[sound|audio|speakers] [muted|mute]
 sound.mute	say	[mute|silence] all <sound>
 sound.mute	may	[shut up|be silent|shush|hush|go silent|silent|mute everything|mute all]
 sound.mute	may	make it silent
+sound.mute	may	[mute|silence] <my> [music|song|video|movie|film]
 sound.mute	may	turn the noise off
 sound.mute	say	[silence|quiet] <my> <computer>
 sound.mute	say	stop all [sounds|sound|noise|noises]
@@ -54,6 +55,7 @@ sound.unmute	may	[turn|switch] (the) mute off
 sound.unmute	may	(the) mute off
 sound.unmute	say	(i want) <my> [sound|audio] back (on)
 sound.unmute	may	stop muting (<my> sound|<my> audio|it|everything)
+voice	list	[it|this|that|him|her|them|anything|the video|the music|the song|the film|the movie|the announcer|the speaker|the presenter|the call|the podcast|the other side]
 loudness	list	[volume|sound|audio]
 sound.up	say	turn up <my> <loudness> (<step>)
 sound.up	say	turn <my> <loudness> up (<step>)
@@ -95,6 +97,7 @@ sound.up	may	<my> [speakers|laptop|computer] [is|are] <far> too [quiet|low|soft]
 sound.up	say	[more|extra] [volume|sound]
 sound.up	may	[volume|sound] is <far> too [low|quiet]
 sound.up	may	not loud enough
+sound.up	may	i can [hardly|barely] hear (<voice>)
 sound.down	say	turn down <my> <loudness> (<step>)
 sound.down	say	turn <my> <loudness> down (<step>)
 sound.down	say	[lower|reduce|decrease] <my> [volume|sound volume|sound] (<step>)
@@ -238,6 +241,7 @@ theme.dark	say	theme dark
 theme.dark	may	[dark|dark one|darker theme|something dark|something darker]
 theme.dark	say	[do|have|get] (a|the) dark [mode|theme]
 theme.dark	say	[go|switch|change] back to [dark|dark mode|a dark theme|the dark theme]
+theme.dark	say	[gimme|get me|i need|let me have] [a dark theme|dark mode|the dark theme|the dark mode]
 theme.light	say	[light|day] mode
 theme.light	say	(a) [light|bright] theme
 theme.light	say	<use> (a|the) light [mode|theme|look]
@@ -267,6 +271,7 @@ theme.light	say	theme light
 theme.light	may	[light one|lighter theme|something light|something lighter]
 theme.light	say	[do|have|get] (a|the) light [mode|theme]
 theme.light	say	[go|switch|change] back to [light|light mode|a light theme|the light theme]
+theme.light	say	[gimme|get me|i need|let me have] [a light theme|light mode|the light theme|the light mode]
 theme.any	say	(a) random theme
 theme.any	say	[use|set|pick|choose|try|apply|give me|switch to|change to] a random theme
 theme.any	say	pick a theme for me
@@ -347,6 +352,10 @@ text.bigger	may	<my> [text|font|letters|words] [is|are] (really|very) hard to re
 text.bigger	say	[blow up|scale up|grow] <my> [text|letters|font]
 text.bigger	say	<make> [the things i read|what i read] [bigger|larger]
 text.bigger	may	i need glasses (for this)
+text.bigger	say	<make> the [letters|writing|words|print|lettering|characters] (on <my> <screen>) (<bit>) [bigger|larger]
+text.bigger	say	<make> <my> <letters> (on <my> <screen>) (<bit>) [bigger|larger]
+text.bigger	say	[bigger|larger] [letters|writing|print] (please)
+text.bigger	may	i can't read [it|this|anything|the text|the letters] from [here|the back|over here|this far|the back row]
 text.smaller	say	<make> <my> <letters> (<bit>) smaller
 text.smaller	say	smaller [text|font|fonts|letters]
 text.smaller	say	[decrease|reduce|lower|shrink] <my> <letters>
@@ -367,6 +376,8 @@ text.smaller	say	smaller <letters>
 text.smaller	say	smaller [font size|text size]
 text.smaller	say	<letters> [should|needs to|must|has to] be smaller
 text.smaller	say	[scale down|shrink] <my> [text|letters|font]
+text.smaller	say	<make> the [letters|writing|words|print|lettering|characters] (on <my> <screen>) (<bit>) smaller
+text.smaller	say	<make> <my> <letters> (on <my> <screen>) (<bit>) smaller
 font.set	say	[set|change|switch] <my> font to {font}
 font.set	say	[use|set|try|switch to|change to|apply] (the) {font} font
 font.set	say	[use|set|try|switch to|change to|apply] the font {font}
@@ -493,6 +504,45 @@ dock.show	say	get <my> dock back
 dock.show	say	<my> dock [should|needs to] [be visible|stay|be there|be there all the time|always be there|stay visible]
 dock.show	say	always keep <my> dock [visible|open|in view]
 dock.show	may	what happened to <my> dock
+
+bar.clear	say	<make> <my> <bar> (<bit>) <clear>
+bar.clear	say	(<make> it a) <clear> <bar>
+bar.clear	say	<bar> <clear>
+bar.clear	say	[i want|give me|i'd like|use] a <clear> <bar>
+bar.clear	say	<my> <bar> [should|needs to] be <clear>
+bar.clear	say	[remove|take away|get rid of|hide|drop] the background [of|from|behind] <my> <bar>
+bar.clear	say	<off> the background [of|behind] <my> <bar>
+bar.clear	say	no background [behind|for|on|in] <my> <bar>
+bar.clear	say	<bar> without (a) background
+bar.clear	say	[let me see|i want to see] through <my> <bar>
+bar.clear	say	[let me see|i want to see|show] <my> [wallpaper|background] [through|behind] <my> <bar>
+bar.clear	say	turn <my> <bar> <clear>
+bar.clear	say	[remove|take away|get rid of|hide|drop] <my> [bar background|bar's background|bars background]
+bar.clear	say	i [want|need] no background [on|behind|for] <my> <bar>
+bar.clear	say	i don't [want|need|like] [a|the] background [on|behind|for|of] <my> <bar>
+bar.clear	say	turn <my> bar transparency on
+bar.clear	say	<on> <my> bar transparency
+bar.clear	say	bar transparency on
+bar.clear	may	<make> <my> <bar> clear
+bar.clear	may	(a) clear <bar>
+bar.clear	may	[give me|i want] a clear <bar>
+bar.solid	say	<make> <my> <bar> [solid|opaque] (again)
+bar.solid	say	[solid|opaque] <bar>
+bar.solid	say	<bar> [solid|opaque]
+bar.solid	say	[i want|give me|use] a [solid|opaque] <bar>
+bar.solid	say	give <my> <bar> [a background|a solid background|its background back|the background back]
+bar.solid	say	[put|set] (a|the) [solid background|background] (back) [on|behind] <my> <bar>
+bar.solid	say	<make> <my> <bar> [not transparent|not see-through|less transparent|less see-through]
+bar.solid	say	<my> <bar> [should be solid|should be opaque|shouldn't be transparent|shouldn't be see-through]
+bar.solid	say	stop <my> <bar> [being|from being] <clear>
+bar.solid	say	<my> <bar> should not be <clear>
+bar.solid	say	i don't [want|need|like] [<my>|a] <clear> <bar> (anymore)
+bar.solid	say	i don't want <my> <bar> (to be) <clear> (anymore)
+bar.solid	say	i don't [want|need] to see through <my> <bar> (anymore)
+bar.solid	say	[remove|get rid of] <my> [bar transparency|transparency of the bar|transparency from the bar]
+bar.solid	say	<off> <my> bar transparency
+bar.solid	say	turn <my> bar transparency off
+bar.solid	say	bar transparency off
 
 # Windows as a whole
 gaps	list	[gaps|window gaps|gaps between windows|gaps between the windows|gaps between my windows|space between windows|space between the windows|space between my windows|spacing between windows|spaces between windows|window spacing]
@@ -656,6 +706,10 @@ night.on	may	my [head|eyes] [hurts|hurt|hurt from the screen|hurt from this scre
 night.on	may	[evening|bedtime|warm] [mode|colors|colours]
 night.on	may	(the|this) blue light is [killing|hurting|bad for] (me|my eyes)
 night.on	may	[cut|cut down|lower|filter|block|remove|turn down] (the|some) blue light
+night.on	may	<my> <screen> less blue
+night.on	may	less blue (light) (on <my> <screen>)
+night.on	may	<make> <my> <screen> less blue
+night.on	may	<my> <screen> is <far> too blue
 night.off	say	<off> <my> <night>
 night.off	say	[turn|switch] <my> <night> off
 night.off	say	[stop|end] <my> <night>
@@ -708,6 +762,8 @@ light.up	may	everything is <far> too dark
 light.up	may	[brighter brighter|lighten up|more bright]
 light.up	say	<make> <my> <screen> (<step>) lighter
 light.up	say	[raise|increase|brighten] <my> [screen light|display light|backlight|screen backlight]
+light.up	say	turn <my> <screen> up (<bit>)
+light.up	say	(a) brighter <screen>
 light.down	say	<make> <my> <screen> (<step>) [darker|dimmer|less bright]
 light.down	say	turn down <my> [brightness|screen brightness|display brightness] (<step>)
 light.down	say	turn <my> [brightness|screen brightness|display brightness] down (<step>)
@@ -739,6 +795,8 @@ light.down	say	take <my> [brightness|screen brightness] down (<step>)
 light.down	may	<my> <screen> [blinds|is burning|burns|is killing] (me|my eyes)
 light.down	may	[it's|it is] <far> too bright in here
 light.down	say	[lower|reduce|decrease|dim] <my> [screen light|display light|backlight|screen backlight]
+light.down	say	turn <my> <screen> down (<bit>)
+light.down	say	(a) [darker|dimmer] <screen>
 light.set	say	[set|turn|put|change] <my> [brightness|screen brightness|display brightness] to {n}
 light.set	say	[turn|bring] <my> [brightness|screen brightness] [up|down] to {n}
 light.set	say	turn [up|down] <my> [brightness|screen brightness] to {n}
@@ -832,6 +890,8 @@ awake.on	say	[make|let|have] <my> [<screen>|<computer>] stay [on|awake]
 awake.on	may	stop (the) [dimming|sleeping|falling asleep|going dark]
 awake.on	may	[don't|do not|never] [sleep|dim|go dark|fall asleep|go to sleep] (on me)
 awake.on	say	[caffeine|caffeine mode|stay awake mode] on
+awake.on	say	[make sure|ensure] <my> [<computer>|<screen>] [doesn't|does not|never] (go to) sleep
+awake.on	say	[don't|do not] let <my> [<computer>|<screen>] go [dark|black|off|to sleep]
 awake.off	say	let <my> [<screen>|<computer>] [sleep|go to sleep]
 awake.off	say	stop keeping <my> [<screen>|<computer>] [awake|on]
 awake.off	say	<off> [caffeine|caffeine mode|stay awake|stay awake mode]
@@ -971,6 +1031,7 @@ power.save	may	[i'm|i am] (running) [low|out of] (on) [battery|power|charge]
 power.save	say	[use|go into|enter|start] [battery|power] [saver|saving|save] (mode)
 power.save	say	[battery|power] save (mode)
 power.save	may	<my> [fan|fans] [is|are] (too|so|really) loud
+power.save	may	<make> <my> battery [last|go] as [long|far] as [possible|it can]
 power.balanced	say	[use|switch to|change to|go to|<on>] (the) balanced <mode>
 power.balanced	say	balanced <mode>
 power.balanced	say	use balanced power
@@ -1187,6 +1248,7 @@ panel.calendar	may	open calendar
 panel.calendar	may	show (me) a calendar
 panel.calendar	say	[what does|how does] (my|the|this) month look (like)
 panel.calendar	say	<see> (me) (the|my|a) calendar
+panel.calendar	say	[show|show me|open] <my> calendar for this month
 panel.clipboard	say	<see> <my> [clipboard|clipboard history|clipboard manager|copy history]
 panel.clipboard	say	clipboard history
 panel.clipboard	say	what did i copy
@@ -1203,6 +1265,7 @@ panel.clipboard	say	[show|show me|see|open|give me] (the|all) [things|stuff|text
 panel.clipboard	may	[what|what was it] (did) i [copy|copied] (before|earlier|last|a minute ago|a while ago)
 panel.clipboard	may	[get|bring] back [something|what|the thing|the text] i copied (before|earlier)
 panel.clipboard	may	paste (an) older [copy|thing i copied]
+panel.clipboard	say	[show|show me|see] what i (have) copied (recently|before|earlier|today|last)
 panel.emoji	say	[insert|add|type|pick|choose|find|search for] an emoji
 panel.emoji	say	<see> <my> [emoji picker|emojis|emoji panel|emoji menu|emoji list]
 panel.emoji	say	<on> <my> emoji picker
@@ -1246,6 +1309,8 @@ reminders.show	may	what did i ask you to remind me (of|about)
 reminders.show	say	[what|which] [reminders|timers|alarms] [do i have|are set|are running|are on|have i set|are there]
 reminders.show	may	<show> (my|the|all|all my) [timers|alarms|timer|alarm]
 reminders.show	say	what am i being reminded (of|about)
+reminders.show	say	[what|which] (timers|reminders|alarms) [do i have|have i set|have i got|are set|are there|are coming up] (for) [today|tonight|tomorrow|this week]
+reminders.show	say	what have i [asked|told] you to remind me (of|about)
 reminders.clear	say	[clear|delete|remove|cancel|get rid of] all (the|my|of my) reminders
 reminders.clear	say	[clear|delete|remove|cancel] every reminder
 reminders.clear	say	[clear|delete|remove|cancel] (the|my) reminders
@@ -1257,7 +1322,7 @@ reminders.clear	may	[don't|do not|stop] [remind me|reminding me] (anymore|of any
 
 # When something hangs
 again	list	[restart|reset|reload]
-gadget	list	[phone|headphones|headset|earphones|earbuds|ear-buds|buds|airpods|mouse|keyboard|speaker|speakers|controller|gamepad|pen|printer|device]
+gadget	list	[phone|hearing aid|hearing aids|headphones|headset|earphones|earbuds|ear-buds|buds|airpods|mouse|keyboard|speaker|speakers|controller|gamepad|pen|printer|device]
 wifi.restart	say	<again> <my> [wifi|network|internet]
 wifi.restart	say	[turn|switch] <my> wifi off and (back) on
 wifi.restart	may	[fix|repair] <my> [wifi|network|internet]
@@ -1295,6 +1360,9 @@ shot.any	say	<take> (a|another|one) <shot>
 shot.any	say	[take|grab] a [snapshot|screen snap|snip]
 shot.any	may	[<shot>|screen-shot this|snapshot|take a picture|capture this]
 shot.any	may	[take|snap] a [picture|photo] of this
+quiet.on	say	<on> do not disturb (mode)
+quiet.on	say	do not disturb (mode) on
+quiet.on	may	do not disturb (mode)
 quiet.on	say	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging] me (with notifications)
 quiet.on	may	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging] me for [a while|a bit|some time]
 quiet.on	say	[silence|mute|pause|block|stop|disable|quiet|snooze|hold] (all|the|my|all my|all the) [notifications|alerts|popups|pop-up notifications]
@@ -1306,6 +1374,9 @@ quiet.on	say	[quiet|focus|silent] mode (on)
 quiet.on	may	[leave me alone|leave me be|let me focus|let me concentrate|let me work in peace] (for a while|for a bit|for now)
 quiet.on	may	[i need|i want|time] to [focus|concentrate] (for a while|for a bit)
 quiet.on	may	(the|these|my) [notifications|alerts|popups] are [annoying|distracting|annoying me|distracting me|driving me crazy|too much]
+quiet.on	may	i [do not|don't] [wish|want] to be [disturbed|bothered|interrupted|distracted]
+quiet.off	say	<off> do not disturb (mode)
+quiet.off	say	do not disturb (mode) off
 quiet.off	say	[turn|switch] (the|my) [notifications|alerts] (back) on
 quiet.off	say	<on> (the|my) [notifications|alerts]
 quiet.off	say	<on> (the|my) [notifications|alerts] again

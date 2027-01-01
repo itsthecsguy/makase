@@ -91,6 +91,8 @@ pub const CARDS: &[Card] = &[
     card("bar.hide", "Hide the bar", "Hid the bar.", How::Switch(Switch::Bar, false), Way::Off, &["bar"]),
     card("bar.show", "Show the bar", "The bar is back.", How::Switch(Switch::Bar, true), Way::On, &["bar"]),
     with(SIDE, card("bar.place", "Move the bar to the {side}", "The bar is at the {side}.", How::Cmd("bar position {}"), Way::Set, &["bar"])),
+    card("bar.clear", "Make the bar see-through", "The bar is see-through.", How::Cmd("bar background none"), Way::Set, &["bar"]),
+    card("bar.solid", "Give the bar a solid background", "The bar is solid.", How::Cmd("bar background opaque"), Way::Set, &["bar"]),
     with(SIDE, card("dock.place", "Move the dock to the {side}", "The dock is at the {side}.", How::Cmd("dock position {}"), Way::Set, &["dock"])),
     card("dock.hide", "Hide the dock until you need it", "The dock hides until you need it.", How::Look(Pick::DockHidden), Way::Off, &["dock"]),
     card("dock.show", "Keep the dock in view", "The dock stays in view.", How::Look(Pick::DockShown), Way::On, &["dock"]),

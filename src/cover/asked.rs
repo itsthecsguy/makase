@@ -780,7 +780,7 @@ const ASIDE: &str =
     "second minute min hour day week today tonight tomorrow morning noon afternoon evening night am pm a.m p.m oclock later soon asap sharp cheers mate remind reminder";
 
 /// Where one sentence or one part of a list ends and the next one starts.
-fn parts_of(request: &str) -> Vec<String> {
+pub(super) fn parts_of(request: &str) -> Vec<String> {
     let words: Vec<String> = request
         .split_whitespace()
         .map(|word| word.strip_suffix(['.', '!', '?']).map_or(word.to_string(), |word| format!("{word},")))

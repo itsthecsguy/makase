@@ -27,6 +27,7 @@ media.pause	may	[make] the music stop
 media.pause	may	[music|song|video] off
 media.pause	may	[stop|pause] [singing|the singing|this song|the noise from the music]
 media.pause	say	[pause|stop] my [tunes|jam|jams|songs]
+media.pause	say	[cease|halt|end] <my> <playing>
 media.play	say	[play|resume|continue|unpause] <my> <playing>
 media.play	say	play [some|my] music
 media.play	say	start the music
@@ -53,6 +54,10 @@ media.play	say	[play|resume|continue] [where i left off|what was playing|what i 
 media.play	say	[bring|get|i want] the music back (on)
 media.play	say	let the music play
 media.play	may	play spotify
+media.play	say	let the [music|song|video|film|movie|podcast] [carry on|go on|continue|keep playing|run] (where it stopped|where it left off|where it was)
+media.play	say	[resume|continue|carry on with|go on with] the [music|song|video|film|movie|podcast] where it [stopped|left off|was]
+media.play	may	carry on with the [music|song|video|film|movie|podcast]
+media.play	may	[hear|listen to] (some|my|the) [music|tunes|songs]
 media.next	say	next <song>
 media.next	say	[play|skip to|go to|jump to] the next <song>
 media.next	say	play next <song>
@@ -76,6 +81,10 @@ media.next	may	[go] [forward a|one] <song> (forward|ahead)
 media.next	say	[skip|jump] [ahead|forward] [a|one] <song>
 media.next	say	skip (to) [the next|this] [episode|video|one|part|chapter|podcast]
 media.next	may	[play] [next up|what's next|the next]
+media.next	may	skip this [trash|garbage|rubbish|crap|thing|noise]
+media.next	may	this <song> is [trash|garbage|rubbish|crap]
+media.next	say	[proceed|move on|advance] to the next <song>
+media.next	may	play the next one
 media.prev	say	[previous|last] <song>
 media.prev	say	[play|go to|go back to|skip to|skip back to] the [previous|last] <song>
 media.prev	say	go back [a|one] <song>
@@ -94,6 +103,7 @@ media.prev	may	last [song|track] (again)
 media.prev	say	[play|put on|go to|go back to|back to|skip back to] (the|my) [previous|last|earlier] [song|track|tune|video|episode]
 media.prev	say	[go|skip|jump] back (to) (a|one|the last|the previous) [song|track|tune]
 media.prev	say	[song|track] back
+media.prev	say	[return|go back] to the previous <song>
 secs	list	[seconds|second|secs|sec]
 media.ahead	say	[skip|jump|go|seek|fast-forward|move] (ahead|forward|forwards) {n} <secs>
 media.ahead	say	[skip|jump|go|seek|move] {n} <secs> [ahead|forward|forwards]
@@ -121,6 +131,10 @@ media.back	may	what did [he|she|they] (just) say {n=10}
 media.back	say	[skip|jump|go|seek|move|rewind] [back|backward|backwards] by {n} <secs>
 media.back	say	rewind (the) [song|video|movie|podcast|track] (by) {n} <secs>
 media.back	may	[i missed that|what did they say|say that again] [go back|rewind] (a bit|a little) {n=10}
+media.back	say	[play|start] [it|this|that|the <song>|the <playing>] (again|over) from the [beginning|start|top] {n=600}
+media.back	say	[restart|replay] [the <song>|this <song>|the video|the movie|the film|the episode] {n=600}
+media.back	say	[back|go back|skip back|jump back|rewind] to the [beginning|start] (of the song|of the video|of the movie|of the film|of the episode|of the podcast) {n=600}
+media.back	may	[start|play] [it|this|that] over (again) {n=600}
 media.what	say	what <song> is (this|playing|that|on)
 media.what	say	[what's|what is] the [name|title] of this <song>
 media.what	say	[what's|what is|whats] this <song> (called)
@@ -143,6 +157,8 @@ media.what	may	[what's|whats] this [called|song called|track called]
 media.what	say	[show|tell|give] me (the) [song|track|name of the song|song name|song title|title of this song|name of this song]
 media.what	say	who [is the artist|is this by|sings this song|made this song|plays this]
 media.what	say	what [is playing|am i listening to] right now
+media.what	say	[what|which] <song> this is
+media.what	say	what this <song> is (called)
 
 # Wi-Fi and VPN
 net.wifi_off	say	<off> <my> wifi
@@ -160,6 +176,8 @@ net.wifi_off	say	[cut|drop|kill|disconnect] <my> [<wf>|<wf> connection]
 net.wifi_off	say	disconnect (me) from (the|my) [<wf>|network|internet]
 net.wifi_off	say	[get|take|kick] me off [the|my|this] [<wf>|network|internet]
 net.wifi_off	say	[i don't want|i don't need] <wf>
+net.wifi_off	say	disconnect <my> [wireless|wifi|wireless network|wifi network|wifi connection|wireless connection]
+net.wifi_off	say	<off> <my> wireless [network|connection]
 net.wifi_on	say	<on> <my> wifi
 net.wifi_on	say	[turn|switch] <my> wifi (back) on
 net.wifi_on	say	turn back on <my> wifi
@@ -178,6 +196,7 @@ net.wifi_on	may	i want to [be|go|get] (back) online
 net.wifi_on	say	[i need|i want] (my|the) <wf> (back) (on)
 net.wifi_on	say	[get|put|bring] (the|my) <wf> back (on|up)
 net.wifi_on	say	<wf> back on
+net.wifi_on	say	<on> <my> wireless [network|connection]
 net.vpn_off	say	[disconnect|disconnect from|leave|stop|close] <my> vpn
 net.vpn_off	say	<off> <my> vpn
 net.vpn_off	say	[turn|switch] <my> vpn off
@@ -237,6 +256,8 @@ charge.limit_to	say	<my> battery [stop|stops|should stop] (charging) at {n}
 charge.limit_to	say	[max|maximum] [charge|battery charge|battery] (to|at|of) {n}
 charge.limit_to	say	[charge|fill] (<my> battery|<my> <computer>|it) (only|just|no further than|no more than) (up) to {n}
 charge.limit_to	say	don't let <my> battery [go|charge|get] [over|above|past|beyond] {n}
+charge.limit_to	say	[stop|keep|prevent] <my> [battery|<computer>] from charging [beyond|past|above|over|further than|more than|higher than] {n}
+charge.limit_to	say	[stop|keep|prevent] <my> [battery|<computer>] [going|charging] [beyond|past|above|over] {n}
 charge.full	say	[charge|fill] <my> battery [fully|completely|to the top|all the way]
 charge.full	say	fully charge <my> [battery|<computer>]
 charge.full	say	<off> <my> [charge limit|charging limit|battery limit|battery charge limit]

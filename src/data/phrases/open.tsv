@@ -82,6 +82,8 @@ open.activity	may	[why is|why's] <my> [<computer>|fan|fans] (so|this|running so)
 open.activity	may	<my> [<computer>|system] (is|keeps) [freezing|lagging|getting hot|overheating|slowing down]
 open.activity	say	[open|show] (the) [processes|running apps|running programs]
 open.activity	may	[what|which] [app|program|process] is [eating|using|hogging|draining|slowing down] (all|so much|up) (of) (my|the) [battery|memory|ram|cpu|<computer>|power]
+open.activity	may	[btop|htop|top]
+open.activity	say	<open> [btop|htop]
 open.shot	say	[open|open up|show|show me|view|look at] <my> <last> [screenshot|screen shot|screen capture]
 open.shot	say	[open|show|show me|view] the screenshot i just [took|made]
 open.shot	say	[open|show|show me|view] the <last> screenshot i [took|made]
@@ -113,6 +115,7 @@ close.app	may	[get rid of|shut] {app}
 close.app	may	{app} [is|has] [frozen|stuck|hanging|crashed|not responding|not working|hung|broken|locked up]
 close.app	may	{app} [won't close|won't respond|isn't responding|stopped responding|froze|hangs|crashed|stopped working]
 close.app	may	i'm not using {app} (anymore|right now)
+close.app	may	i no longer [need|want|use] {app}
 focus.app	say	<to> <my> {app} <window>
 focus.app	say	[focus|focus on|bring up|bring back] <my> {app} <window>
 focus.app	say	bring <my> {app} [to the front|forward|up]
@@ -165,6 +168,7 @@ open.site	say	[open|open up|visit|load|launch|pull up|show me|bring up|go to] <m
 # Google Maps and its like. Not with {app}, as "google slack" is a search.
 open.site	may	google {site}
 open.site	may	{site} [site|website]
+open.site	may	{site}
 open.site	say	[go on|get me on|get on|bring up|bring me to|i want to go to|i want to see|i want to visit|i want|i need|check|give me|get me|let me see] <my> {site} (site|website|page)
 open.site	say	go to the [site|website] {site}
 open.site	may	[look at|i want to use|use|let's see|let me check] <my> {site}

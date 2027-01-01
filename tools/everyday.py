@@ -95,6 +95,8 @@ FIXED = {
     "wall.next": "theme bg next",
     "bar.hide": "toggle bar hidden",
     "bar.show": "toggle bar shown",
+    "bar.clear": "bar background none",
+    "bar.solid": "bar background opaque",
     "dock.hide": "dock autohide on",
     "dock.show": "dock autohide off",
     "gaps.off": "hyprland window gaps off",

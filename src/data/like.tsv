@@ -157,6 +157,22 @@ bar.place	the menu bar belongs at the top
 bar.place	taskbar at the bottom
 bar.place	panel on the other edge, right
 bar.place	stick the bar to the left edge
+bar.clear	let the wallpaper shine through the bar
+bar.clear	take the color behind the clock away
+bar.clear	the top bar without its background
+bar.clear	a clear menu bar
+bar.clear	bar should blend in with the wallpaper
+bar.clear	see-through taskbar
+bar.clear	no color behind the bar
+bar.clear	make the panel transparent
+bar.solid	i cannot read the clock on the bar
+bar.solid	fill the bar in
+bar.solid	a solid menu bar
+bar.solid	the bar needs a background
+bar.solid	taskbar should not be see-through
+bar.solid	put a color behind the bar
+bar.solid	the top bar is hard to read
+bar.solid	stop the wallpaper showing through the bar
 dock.place	dock on the left like ubuntu
 dock.place	put the app strip on the right
 dock.place	i want the dock below

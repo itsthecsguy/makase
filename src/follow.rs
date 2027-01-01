@@ -22,6 +22,11 @@ const BACK: &str = "To reverse the last change, type undo.";
 /// The answer to "put it back how it was", which names nothing for the model.
 /// It needs no plan before it, as the change may be from another day.
 pub fn back(text: &str) -> Option<&'static str> {
+    // "That was not what I wanted. Put it back as it was."
+    let text = match text.trim_end_matches(['.', '!', '?']).rsplit_once(['.', '!', '?', ',']) {
+        Some((before, last)) if is_a_regret(before) => last,
+        _ => text,
+    };
     let line = bare(text).join(" ");
     let rest = ["put", "change", "set", "turn", "bring"]
         .iter()
@@ -37,12 +42,39 @@ pub fn back(text: &str) -> Option<&'static str> {
         "back the way it was",
         "back to the way it was",
         "back as it was",
+        "back as it was before",
+        "back to what it was",
+        "back to what it was before",
         "how it was",
         "how it was before",
         "back how it was before",
         "back to how it was before",
     ];
     (was.contains(&rest) || line == "change it back").then_some(BACK)
+}
+
+/// True for words that only say the last change was not wanted.
+fn is_a_regret(text: &str) -> bool {
+    const SAYS: &[&str] = &[
+        "not what i",
+        "not it",
+        "wrong",
+        "dont like",
+        "don't like",
+        "do not like",
+        "oops",
+        "whoops",
+        "oh no",
+        "oh dear",
+        "worse",
+        "mistake",
+        "hate it",
+        "hate that",
+        "awful",
+        "ugly",
+    ];
+    let line = text.to_lowercase().replace('\u{2019}', "'");
+    line.split_whitespace().count() <= 12 && SAYS.iter().any(|says| line.contains(says))
 }
 
 /// Words in front of what is meant, and behind it.
@@ -300,7 +332,16 @@ mod tests {
         ] {
             assert_eq!(back(text), Some(BACK), "{text}");
         }
-        for text in ["put it back", "bring back the bar", "how was it", "make it how i like it"] {
+        for text in ["That was not what I wanted. Put it back as it was.", "oops, put it back how it was"] {
+            assert_eq!(back(text), Some(BACK), "{text}");
+        }
+        for text in [
+            "hide the bar, then put it back how it was",
+            "put it back",
+            "bring back the bar",
+            "how was it",
+            "make it how i like it",
+        ] {
             assert_eq!(back(text), None, "{text}");
         }
     }

@@ -14,7 +14,7 @@ pub enum Took {
 
 pub const SIDES: &[&str] = &["left", "right", "top", "bottom"];
 
-/// The digits of a number from one to ten that is written as a word.
+/// The digits of a number that is written as one word.
 pub fn number_word(word: &str) -> Option<&'static str> {
     const WORDS: &[(&str, &str)] = &[
         ("one", "1"),
@@ -27,6 +27,17 @@ pub fn number_word(word: &str) -> Option<&'static str> {
         ("eight", "8"),
         ("nine", "9"),
         ("ten", "10"),
+        ("eleven", "11"),
+        ("twelve", "12"),
+        ("fifteen", "15"),
+        ("twenty", "20"),
+        ("thirty", "30"),
+        ("forty", "40"),
+        ("fifty", "50"),
+        ("sixty", "60"),
+        ("seventy", "70"),
+        ("eighty", "80"),
+        ("ninety", "90"),
     ];
     WORDS.iter().find(|(name, _)| *name == word).map(|(_, digits)| *digits)
 }
@@ -404,6 +415,8 @@ mod tests {
             (&["full"], "100"),
             (&["the", "max"], "100"),
             (&["fifty", "percent"], "50"),
+            (&["eighty", "percent"], "80"),
+            (&["twelve"], "12"),
             (&["%"], "no"),
         ] {
             assert_eq!(took(volume, words), wanted, "{words:?}");

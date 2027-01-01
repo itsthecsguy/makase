@@ -644,9 +644,80 @@ pub fn left_over(request: &str, actions: &[Action]) -> Left {
         not: said.forbids(&does),
         when: !does.iter().any(|does| does.timed) && said.waits(&numbers),
         order: asked::order_in_a_text(request, &does),
-        odd: Some(said.odd_but(&does)).filter(|odd| !odd.is_empty()).unwrap_or_else(|| asked::unasked(&said, &does)),
+        odd: Some(said.odd_but(&does))
+            .filter(|odd| !odd.is_empty())
+            .or_else(|| another_it(request, &does).map(|part| vec![part]))
+            .unwrap_or_else(|| asked::unasked(&said, &does)),
         numbers,
     }
+}
+
+/// The same for a list that the cards read.
+pub fn takes_it_for_another(request: &str, actions: &[Action]) -> bool {
+    let does: Vec<Does> = actions.iter().filter_map(Does::of).collect();
+    another_it(request, &does).is_some()
+}
+
+/// The part of a list that says "it" for the thing named before, when no action
+/// does that part for this thing, or an action is for no part at all. "Put the
+/// bar on the left and make it transparent" is not about the windows.
+fn another_it(request: &str, does: &[Does]) -> Option<String> {
+    // Only a window does these, and only what is heard can be mute.
+    const WINDOW: &[&str] = &[
+        "full",
+        "fullscreen",
+        "full-screen",
+        "maximize",
+        "maximise",
+        "minimize",
+        "minimise",
+        "float",
+        "floating",
+        "tile",
+        "center",
+        "centre",
+    ];
+    const HEARD: &[&str] = &["sound", "music", "microphone", "notification"];
+    // The words of a step that names no setting: "slow them down a bit".
+    const STEP: &[&str] = &[
+        "slow", "speed", "turn", "bring", "take", "make", "raise", "lower", "reduce", "increase", "decrease", "up", "down", "faster", "slower", "bigger", "smaller", "higher", "a",
+        "bit", "little", "much", "way", "please",
+    ];
+    let mut thing: Option<Named> = None;
+    let mut points = false;
+    // Each part, with the thing in the place of "it". A song has two names here.
+    let mut all: Vec<Vec<Said>> = Vec::new();
+    for part in asked::parts_of(request) {
+        let words: Vec<String> = part.split(' ').map(str::to_lowercase).collect();
+        let is_it = |word: &String| ["it", "them"].contains(&word.as_str());
+        let has = |list: &[&str]| words.iter().any(|word| list.contains(&word.as_str()));
+        let said = Said::new(&part);
+        // The computer is what is locked, whatever was named before.
+        if thing.is_some() && words[0] == "lock" {
+            continue;
+        }
+        let Some(named) = thing.as_ref().filter(|_| words.iter().filter(|word| is_it(word)).count() == 1) else {
+            thing = said.only_named().or(thing.filter(|_| said.things().is_empty()));
+            all.push(vec![said]);
+            continue;
+        };
+        let is = |things: &[&str]| named.things.iter().any(|thing| things.contains(thing));
+        let names = [Some(named.words.as_str()), is(&["music"]).then_some("sound")];
+        let with = |name: &str| Said::new(&words.iter().map(|word| if is_it(word) { name } else { word }).collect::<Vec<_>>().join(" "));
+        let ways: Vec<Said> = names.into_iter().flatten().map(with).collect();
+        // In "keys repeat too fast, slow them down" the first part says which setting.
+        let is_step = words.iter().all(|word| is_it(word) || STEP.contains(&word.as_str()));
+        let goes_on = |said: &Said, does: &Does| is_step && said.fits(does) && all.iter().flatten().any(|before| before.is_all_for(does));
+        let fits = |said: &Said, does: &Does| said.is_all_for(does) || goes_on(said, does);
+        let is_done = ways.iter().any(|said| does.iter().any(|does| fits(said, does)) && !said.wants_a_step(&all, does));
+        if !is_done || has(WINDOW) && !is(&["window", "app"]) || has(&["mute", "silence"]) && !is(HEARD) {
+            return Some(part);
+        }
+        points = true;
+        all.push(ways);
+    }
+    let is_for_none = |does: &Does| !all.iter().flatten().any(|said| said.is_all_for(does));
+    (points && does.len() > 1 && does.iter().any(is_for_none)).then(|| "it".into())
 }
 
 /// True if these words name a thing, and none of it is what the card is about.
@@ -665,6 +736,18 @@ pub fn only_thing(words: &str) -> Option<String> {
     let thing = named.pop()?;
     named.is_empty().then_some(thing.words)
 }
+
+/// The words for what this card is about, if they are here once. In "make the bar
+/// see-through" it is the bar.
+pub fn thing_of(words: &str, card: &Card) -> Option<String> {
+    let about = |named: &Named| card.things.first().is_some_and(|thing| named.things.contains(thing));
+    let mut named: Vec<Named> = Said::new(words).things().into_iter().filter(about).collect();
+    let thing = named.pop()?;
+    named.is_empty().then_some(thing.words)
+}
+
+/// How a window looks, or the bar.
+const CLEAR: &[&str] = &["transparent", "transparency", "opacity", "seethrough", "see through", "translucent"];
 
 /// What one action does, as far as a request can name it.
 #[derive(Debug, Default)]
@@ -776,7 +859,12 @@ impl Does {
             things,
             words: argv.iter().flat_map(|word| word.split(' ')).map(plain).collect(),
             route: policy::find(argv).map_or(0, |rule| rule.prefix.len()),
-            ways: if has_no_way(&line) || way.is_empty() { Vec::new() } else { vec![way] },
+            ways: match way {
+                // Without its background the bar is see-through.
+                _ if line == "bar background none" => vec!["off", "on"],
+                _ if has_no_way(&line) || way.is_empty() => Vec::new(),
+                way => vec![way],
+            },
             less: LESS.contains(&last) || way == "off" || way == "down" || line == "toggle notification silencing on" || line.starts_with("restart"),
             numbers: argv.iter().flat_map(|word| numbers_in(word)).collect(),
             ends: ["clear", "dismissAll", "dismissOne"].contains(&last) || line.starts_with("restart") || line == "system reboot",
@@ -983,6 +1071,44 @@ struct Said {
 }
 
 impl Said {
+    /// True if all of it is about what this action does.
+    fn is_all_for(&self, does: &Does) -> bool {
+        self.fits(does) && (does.anything || asked::unasked(self, std::slice::from_ref(does)).is_empty())
+    }
+
+    /// True if this action is for the things that are named here, and goes the way
+    /// that is asked for.
+    fn fits(&self, does: &Does) -> bool {
+        let one = std::slice::from_ref(does);
+        does.anything || self.things_but(one).is_empty() && self.ways_but(one).is_empty()
+    }
+
+    /// The one thing that is named, without a verb that is the name of one too:
+    /// "mute the mic".
+    fn only_named(&self) -> Option<Named> {
+        let mut named = self.things();
+        if named.len() > 1 {
+            named.retain(|named| self.words.first() != Some(&named.words));
+        }
+        let first = named.first()?;
+        let is_same = |other: &Named| other.things.iter().any(|thing| first.things.contains(thing));
+        named.iter().all(is_same).then(|| named.remove(0))
+    }
+
+    /// True for "make it warmer" behind "turn the night light on", when the plan
+    /// only turns it on.
+    fn wants_a_step(&self, before: &[Vec<Said>], does: &[Does]) -> bool {
+        const STEPS: &[&str] = &[
+            "warmer", "cooler", "colder", "stronger", "weaker", "brighter", "darker", "bigger", "larger", "smaller", "louder", "quieter", "faster", "slower", "softer", "thicker",
+            "thinner",
+        ];
+        let Some(does) = does.first().filter(|first| does.iter().all(|does| does.line == first.line)) else {
+            return false;
+        };
+        let turns = before.iter().flatten().any(|said| said.is_all_for(does) && !said.ways().0.is_empty());
+        turns && does.numbers.is_empty() && matches!(does.ways[..], [] | ["on"] | ["off"]) && self.words.iter().any(|word| STEPS.contains(&word.as_str()))
+    }
+
     fn new(request: &str) -> Said {
         let typed: Vec<&str> = request.split_whitespace().collect();
         let bare: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
@@ -1089,6 +1215,10 @@ impl Said {
                 });
             }
             at += long.max(1);
+        }
+        // "Make the bar transparent" is about no window.
+        if all.iter().any(|named| named.things.contains(&"bar")) {
+            all.retain(|named| !CLEAR.contains(&named.words.as_str()));
         }
         all
     }
@@ -1304,6 +1434,34 @@ impl Said {
     /// "scrolling goes the wrong way" is not about how windows are laid out.
     fn no_word_for(&self, does: &[Does]) -> Option<String> {
         const NEEDED: &[(&str, &[&str])] = &[
+            // A browser that is not there is not to be the default one.
+            (
+                "default browser",
+                &[
+                    "browser", "default", "web", "link", "use", "set", "switch", "change", "make", "with", "prefer", "internet", "page", "site", "main",
+                ],
+            ),
+            // "Float and pin" is for the window in use.
+            (
+                "hyprland workspace layout default",
+                &[
+                    "workspace",
+                    "layout",
+                    "windows",
+                    "desktop",
+                    "tiled",
+                    "tiling",
+                    "dwindle",
+                    "floating",
+                    "default",
+                    "new",
+                    "every",
+                    "everything",
+                    "all",
+                    "always",
+                    "scrolling",
+                ],
+            ),
             (
                 "hyprland workspace layout",
                 &[
@@ -1857,6 +2015,27 @@ mod tests {
             assert_eq!(odd(request, lines), wanted, "{request}: {lines:?}");
         }
         assert_ne!(odd("don't let the screen go dark", &["toggle idle stay-awake"]), "dark");
+    }
+
+    #[test]
+    fn it_in_a_list_is_the_thing_that_was_named() {
+        let odd = |request: &str, lines: &[&str]| {
+            let actions: Vec<Action> = lines.iter().flat_map(|line| cmd(line)).collect();
+            left_over(request, &actions).odd.join(" ")
+        };
+        for (request, lines, wanted) in [
+            ("move the bar to the left and make it transparent", &["bar position left", "bar background none"][..], ""),
+            (
+                "move the bar to the left and make it transparent",
+                &["bar position left", "window transparency toggle"],
+                "make it transparent",
+            ),
+            ("mute the microphone and then hide it", &["audio input muted on"], "hide it"),
+            ("turn on the night light and make it warmer", &["toggle nightlight on"], "make it warmer"),
+            ("turn on the night light and then lock it", &["toggle nightlight on", "system lock"], ""),
+        ] {
+            assert_eq!(odd(request, lines), wanted, "{request}: {lines:?}");
+        }
     }
 
     /// True if the request speaks of another thing or the other way than the card.
