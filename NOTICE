@@ -25,14 +25,3 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-# place: matches
-The table of words in src/data/words.bin comes from potion-base-8M, a
-model by MinishLab on Hugging Face under the MIT license. It was distilled
-from bge-base-en-v1.5 by BAAI, which has the MIT license too. Makase has
-fewer words and fewer numbers for each of them. tools/word-table.py says
-how the table is made.
-
-Copyright (c) 2024 Thomas van Dongen
-
-The conditions are those of the MIT license above.

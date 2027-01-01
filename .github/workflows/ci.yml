@@ -50,14 +50,11 @@ jobs:
         id: words
         run: |
           ./target/debug/makase cards > /dev/null
-          # place: reader
           python3 tools/words-check.py ./target/debug/makase
       - name: The data of the cards
         id: data
         run: |
-          # place: matches
           python3 tools/sorts.py --check
-          python3 tools/word-table.py --check
       - name: Python and Rust agree on the prompt, the hints and the wire format
         run: |
           python3 train/prompt.py

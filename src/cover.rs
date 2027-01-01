@@ -641,13 +641,6 @@ pub fn left_over(request: &str, actions: &[Action]) -> Left {
     }
 }
 
-/// True if the request speaks of another thing or the other way than the card.
-pub fn against(request: &str, card: &Card) -> bool {
-    let said = Said::new(request);
-    let does = [Does::card(card)];
-    !said.things_but(&does).is_empty() || !said.ways_but(&does).is_empty()
-}
-
 /// True if these words name a thing, and none of it is what the card is about.
 pub fn names_another(words: &str, card: &Card) -> bool {
     !Said::new(words).things_but(&[Does::card(card)]).is_empty()
@@ -1145,7 +1138,7 @@ impl Said {
         if does.iter().any(|does| does.anything) {
             return Vec::new();
         }
-        if let Some(other) = self.other_screen(does).or_else(|| self.from_now(does)) {
+        if let Some(other) = self.other_screen(does).or_else(|| self.counts_down(does)) {
             return vec![other];
         }
         // "Wi-Fi only on 5ghz" has its number in the plan.
@@ -1178,7 +1171,7 @@ impl Said {
 
     /// The "in" of "lock the screen in 5 minutes". An idle time starts again
     /// with every key, and this one does not.
-    fn from_now(&self, does: &[Does]) -> Option<String> {
+    fn counts_down(&self, does: &[Does]) -> Option<String> {
         const UNITS: &[&str] = &["second", "minute", "min", "hour"];
         let counts = |three: &&[String]| three[0] == "in" && three[1].starts_with(|c: char| c.is_ascii_digit()) && UNITS.contains(&three[2].trim_end_matches('s'));
         self.words
@@ -1446,6 +1439,12 @@ mod tests {
             let said = left(request, &actions);
             assert_eq!(said, wanted, "{request}");
         }
+    }
+
+    /// True if the request speaks of another thing or the other way than the card.
+    fn against(request: &str, card: &Card) -> bool {
+        let does = [Does::card(card)];
+        names_another(request, card) || !Said::new(request).ways_but(&does).is_empty()
     }
 
     #[test]

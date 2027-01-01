@@ -1,6 +1,6 @@
 # Everyday ways to ask for a card. Two columns with tabs: card, request.
-# They feed the word table in src/alike.rs, which only offers a card and never
-# decides. So a line may be vague, and none of them gives a reading. A line for
+# src/alike.rs finds the rows under a plan with their words, and a row never
+# decides anything. So a line may be vague, and none of them gives a reading. A line for
 # a card that is not there is passed over.
 sound.mute	silence the speakers
 sound.mute	quiet, someone is calling

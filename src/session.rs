@@ -61,7 +61,6 @@ use crate::misses::{self, Why};
 use crate::model::{self, Model, Timing};
 use crate::rows::Rows;
 use crate::setup::{self, ModelState};
-use crate::state::{self, Asked as Question};
 use crate::system::{Paths, System};
 use crate::typing::{self, Key, Pace};
 use serde::Deserialize;
@@ -734,8 +733,6 @@ impl<'a> Desk<'a> {
     }
 
     /// Sends the rows for a request, if the box wants some and there are any.
-    /// The card that the word table would offer leads them, because a plan of
-    /// the model's can turn out to do only a part of what was asked.
     ///
     /// The search waits for the keys of this desktop, which Omarchy reads as the
     /// session starts. An answer that is there already does not wait for them,
@@ -746,16 +743,11 @@ impl<'a> Desk<'a> {
         }
         let here = self.known.here();
         let all = self.rows.get_or_insert_with(Rows::soon);
-        let mut rows = if takes_model {
+        let rows = if takes_model {
             all.find(asked.text, asked.rows, &here)
         } else {
             all.find_now(asked.text, asked.rows, &here)
         };
-        if takes_model && matches!(state::asked(asked.text), Question::Change) {
-            if let Some(offer) = all.offer(asked.text, &here) {
-                lead(&mut rows, Row::of(&offer), asked.rows);
-            }
-        }
         if rows.is_empty() {
             return false;
         }
@@ -840,7 +832,6 @@ impl<'a> Desk<'a> {
             grammar: &ready.grammar,
             here,
             near: &mut self.near,
-            rows: &mut self.rows,
             has_rows,
         };
         let (event, timing, by) = ready.model.unless(newer, || desk.answer(request))?;
@@ -884,13 +875,6 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<(Value, Ve
         let has_rows = event.get("rows").is_some();
         (event, if has_rows { crate::rows_for(read, here) } else { Vec::new() })
     }))
-}
-
-/// Puts a row in front, and takes out another one for the same card.
-fn lead(rows: &mut Vec<Row>, first: Row, most: usize) {
-    rows.retain(|row| row.card != first.card);
-    rows.insert(0, first);
-    rows.truncate(most);
 }
 
 impl Answers for Desk<'_> {
@@ -1416,8 +1400,6 @@ mod tests {
     /// second is about something the manual has a page for, so it has rows.
     const CLEAR: &str = "flip the test switch";
     const FOR_MODEL: &str = "change the resolution of my monitor";
-    /// Requests the word table may have a card for.
-    const OFFERED: &[&str] = &["make things less bright", "stop the noise"];
 
     fn desk(kit: &Kit) -> Desk<'_> {
         kit.sys.reply("omarchy commands --all --json", include_str!("../tests/fixtures/commands-4.6.0.json"));
@@ -1614,20 +1596,6 @@ mod tests {
         assert_eq!((&picked["card"], &picked["picked"]), (&json!("test.flip"), &json!(true)));
     }
 
-    /// This tests something once the word table is there.
-    #[test]
-    fn the_card_the_table_offers_is_the_first_row() {
-        let kit = Kit::new();
-        let mut desk = desk(&kit);
-        for text in OFFERED {
-            let offer = Rows::soon().offer(text, &desk.known.here());
-            let (_, before) = answer(&mut desk, &asks_for(1, text, 3));
-            if let Some(card) = offer.and_then(|offer| offer.card) {
-                assert_eq!(before[0]["rows"][0]["card"], card.id, "{text}");
-            }
-        }
-    }
-
     /// The rows of a request are in `matches` or in its answer, and not in both.
     #[cfg(not(feature = "llama"))]
     #[test]
@@ -1657,7 +1625,6 @@ mod tests {
                 grammar: &StaticGrammar::of(1, &kit.lists),
                 here: kit.here(),
                 near: &mut Near::later(),
-                rows: &mut None,
                 has_rows,
             };
             let (event, _, by) = desk.answer("what is the best resolution for a monitor").unwrap();
@@ -1724,19 +1691,6 @@ mod tests {
         assert_eq!(overtaken(&ask(1, "one"), pick), [skipped(1), skipped(2)]);
         // One without a number is no pick, and stops nothing.
         assert_eq!(overtaken(&ask(1, "one"), "{\"op\":\"pick\",\"of\":1,\"row\":0}\n")[0]["event"], "question");
-    }
-
-    #[test]
-    fn a_row_leads_once() {
-        let row = |card: &str| Row {
-            card: Some(card.into()),
-            ..Row::new(find::Place::Do, card.into())
-        };
-        let mut rows = vec![row("a"), row("b"), row("c")];
-        lead(&mut rows, row("b"), 3);
-        assert_eq!(rows, [row("b"), row("a"), row("c")]);
-        lead(&mut rows, row("d"), 3);
-        assert_eq!(rows, [row("d"), row("b"), row("a")]);
     }
 
     #[test]

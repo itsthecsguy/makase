@@ -458,7 +458,6 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
         grammar: &StaticGrammar::of(model.wire_version(), &lists),
         here,
         near: &mut answer::Near::later(),
-        rows: &mut None,
         has_rows: false,
     }
     .answer(request)?;

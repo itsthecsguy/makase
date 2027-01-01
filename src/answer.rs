@@ -12,7 +12,6 @@ use crate::notices::{self, Sorted};
 use crate::plan::{changes, is_half};
 use crate::policy::Tier;
 use crate::request::{self, Request};
-use crate::rows::Rows;
 use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
@@ -624,8 +623,6 @@ pub enum By {
     /// The desktop, for a question about it.
     Desktop,
     Model,
-    /// The word table.
-    Table,
 }
 
 /// What it takes to answer one request.
@@ -634,8 +631,6 @@ pub struct Desk<'a> {
     pub grammar: &'a StaticGrammar,
     pub here: Here<'a>,
     pub near: &'a mut Near,
-    /// Made when it is first needed. A session has it from the start.
-    pub rows: &'a mut Option<Rows>,
     /// The box has the rows of this request already.
     pub has_rows: bool,
 }
@@ -790,36 +785,21 @@ impl Desk<'_> {
         Ok((event, timing))
     }
 
-    /// The card that the word table offers, as a plan the user has to look at
-    /// twice. Only a plan counts. That something is so already is no answer to
-    /// a request nobody understood.
-    fn offer(&mut self, request: &str) -> Option<Value> {
-        let reading = self.rows.get_or_insert_with(Rows::soon).offer(request, &self.here)?;
-        offered(&reading, &self.here)
-    }
-
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
         let request = in_minutes(asked);
-        let (event, timing, gave_up) = match self.understand(&request) {
+        match self.understand(&request) {
             Ok(understood) => {
                 let timing = understood.timing;
-                let (event, gave_up) = self.planned(&request, understood)?;
-                (Ok(event), timing, gave_up)
+                Ok((self.planned(&request, understood)?, timing, By::Model))
             }
-            Err(Failed::Model(why)) => return Err(why),
-            Err(Failed::Reply(why, _, timing) | Failed::Refused(why, timing)) => (Err(why), timing, true),
-        };
-        let (event, by) = or_offer(event, gave_up, || self.offer(asked))?;
-        let event = if by == By::Table { self.found(&request, event) } else { event };
-        Ok((event, timing, by))
+            Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
+        }
     }
 
-    /// The event for what the model understood. The second is true when it has
-    /// no plan to give, because it asked, refused or was not sure.
-    fn planned(&mut self, request: &str, understood: Understood) -> Result<(Value, bool), String> {
+    /// The event for what the model understood.
+    fn planned(&mut self, request: &str, understood: Understood) -> Result<Value, String> {
         let Here { catalog, sys, .. } = self.here;
         let (own_doubt, doubt) = doubts(request, &understood);
-        let silent = says_nothing(&understood.actions);
         // The model was taught a limit of three, and this one is higher.
         let read = if request::is_too_many(&understood.actions) {
             vec![Action::Handoff {
@@ -830,7 +810,7 @@ impl Desk<'_> {
         };
         let actions = match fit::fit(request, read, catalog) {
             Ok(actions) => actions,
-            Err(why) => return Ok((json!({ "event": "handoff", "reason": why }), true)),
+            Err(why) => return Ok(json!({ "event": "handoff", "reason": why })),
         };
         // How sure the model was counts for its questions and refusals too.
         // "That font is not installed" is no answer to a request about
@@ -859,37 +839,13 @@ impl Desk<'_> {
                 }
             }
         }
-        let gave_up = silent || kind == "handoff";
         let event = if kind == "handoff" || blank || doubt == Some(Doubt::Guess) {
             self.found(request, event)
         } else {
             event
         };
-        Ok((event, gave_up))
+        Ok(event)
     }
-}
-
-/// The offer of the word table when the model gave up. A plan of the model's
-/// stays, whatever the table would say to it.
-fn or_offer(event: Result<Value, String>, gave_up: bool, offer: impl FnOnce() -> Option<Value>) -> Result<(Value, By), String> {
-    match gave_up.then(offer).flatten() {
-        Some(offer) => Ok((offer, By::Table)),
-        None => event.map(|event| (event, By::Model)),
-    }
-}
-
-/// The plan for a card of the word table, or `None` when it comes to none.
-fn offered(reading: &Reading, here: &Here) -> Option<Value> {
-    let basis = Basis {
-        evidence: Evidence::Guess,
-        ..reading.basis()
-    };
-    let mut event = crate::outcome(&reading.actions, &basis, here.catalog, here.sys).ok()?;
-    if event["event"] != "proposal" {
-        return None;
-    }
-    Doubt::Guess.write(&mut event);
-    Some(event)
 }
 
 #[cfg(test)]
@@ -1170,7 +1126,6 @@ mod tests {
             grammar: &StaticGrammar::of(1, &kit.lists),
             here: kit.here(),
             near: &mut Near::later(),
-            rows: &mut None,
             has_rows: true,
         };
         for (text, left) in [
@@ -1182,51 +1137,17 @@ mod tests {
             ("make the screen dimmer when the battery is low", None),
         ] {
             let read = || understood(vec![cmd("brightness display 10%-")], left);
-            let (event, gave_up) = desk.planned(text, read()).unwrap();
+            let event = desk.planned(text, read()).unwrap();
             let mut wanted = json!({ "unsure": false, "tier": "apply" });
             if let Some(doubt) = doubt(text, &read()) {
                 doubt.write(&mut wanted);
             }
-            assert_eq!((event["event"].as_str(), gave_up), (Some("proposal"), false), "{text}");
+            assert_eq!(event["event"], "proposal", "{text}");
             for field in ["unsure", "tier", "left"] {
                 assert_eq!(event.get(field), wanted.get(field), "{text}: {field}");
             }
             assert!(event["unsure"] == false || event["once"] == false, "{text}");
         }
-    }
-
-    #[test]
-    fn the_word_table_is_asked_only_when_the_model_gave_up() {
-        let plan = |name: &str| json!({ "event": "proposal", "summary": name });
-        let never = || panic!("the model has a plan");
-        assert_eq!(or_offer(Ok(plan("model")), false, never), Ok((plan("model"), By::Model)));
-        for event in [Ok(json!({ "event": "question" })), Err("the model refused".to_string())] {
-            assert_eq!(or_offer(event.clone(), true, || Some(plan("table"))), Ok((plan("table"), By::Table)));
-            assert_eq!(or_offer(event.clone(), true, || None), event.map(|event| (event, By::Model)));
-        }
-    }
-
-    #[test]
-    fn an_offer_is_a_guess_and_only_ever_a_plan() {
-        use crate::cards::{tests::Kit, Read};
-        let kit = Kit::new();
-        let Read::One(reading) = crate::reader::read("flip the test switch", &kit.here()) else {
-            panic!()
-        };
-        let event = offered(&reading, &kit.here()).unwrap();
-        assert_eq!((&event["card"], &event["summary"]), (&json!("test.flip"), &json!("Flip the test switch")));
-        assert_eq!((&event["unsure"], &event["tier"], &event["once"]), (&json!("guess"), &json!("confirm"), &json!(false)));
-        // `makase apply` goes by the saved plan. Another test can throw it away
-        // before it is read here, and then the next one is looked at.
-        let saved = (0..100).find_map(|_| {
-            let event = offered(&reading, &kit.here())?;
-            crate::plan::load(&Paths::from_env().ok()?, event["id"].as_str()?).ok()
-        });
-        assert_ne!(saved.unwrap().enter, crate::cards::Enter::Now);
-        kit.sys.reply("test state", "flipped");
-        assert_eq!(offered(&reading, &kit.here()), None, "it is so already");
-        kit.sys.fail("test state", "no");
-        assert_eq!(offered(&reading, &kit.here()), None);
     }
 
     /// `MAKASE_MODEL=<file> cargo test --release --features llama -- --ignored a_part_of_a_list`
