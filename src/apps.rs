@@ -937,6 +937,7 @@ fn has_command(name: &str, paths: &Paths) -> bool {
     let bins: Vec<PathBuf> = paths
         .menus
         .iter()
+        .filter(|menu| menu.parent().is_some_and(|folder| folder.ends_with("default/omarchy")))
         .filter_map(|menu| Some(menu.ancestors().nth(3)?.join("bin")))
         .filter(|bin| bin.is_dir())
         .collect();
