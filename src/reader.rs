@@ -1937,6 +1937,27 @@ open.search	may	look for {text}
         }
     }
 
+    #[test]
+    fn a_dark_theme_stays_in_a_list() {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy theme list", "Nord\nTokyo Night\n");
+        kit.sys.reply("omarchy theme current", "Tokyo Night\n");
+        for name in ["nord", "tokyo-night"] {
+            let theme = kit.paths.omarchy_dir.join("themes").join(name);
+            std::fs::create_dir_all(&theme).unwrap();
+            std::fs::write(theme.join("colors.toml"), "mode = \"dark\"\n").unwrap();
+        }
+        std::fs::create_dir_all(kit.paths.omarchy_state.join("current")).unwrap();
+        std::fs::write(kit.paths.omarchy_state.join("current/theme.name"), "tokyo-night\n").unwrap();
+        let Read::One(list) = read("dark mode and hide the bar", &kit.here()) else { panic!() };
+        let theme = Action::Cmd {
+            argv: ["theme", "set", "Tokyo Night"].map(String::from).to_vec(),
+        };
+        assert_eq!((list.actions.len(), &list.actions[0]), (2, &theme));
+        // Alone it is answered.
+        assert_eq!(read("dark mode", &kit.here()), Read::Out("Tokyo Night is a dark theme already.".into()));
+    }
+
     /// The phrases as they ship. What could mean something else is never a whole fit.
     #[test]
     fn what_people_say_finds_its_card() {

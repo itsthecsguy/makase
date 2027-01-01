@@ -398,6 +398,7 @@ mod tests {
         assert_eq!((took(Slot::Font, &["mono"]), took(Slot::Font, &["font"])), ("no".into(), "no".into()));
         assert_eq!(took(Slot::Text, &["Cats", "in", "hats"]), "Cats in hats");
         assert_eq!(took(Slot::Text, &["my", "computer", "for", "invoices"]), "no");
+        assert_eq!((took(Slot::Text, &["please"]), took(Slot::Text, &["thank", "you"])), ("no".into(), "thank you".into()));
         assert_eq!(took(Slot::Text, &["my", "computer", "is", "slow"]), "my computer is slow");
     }
 
