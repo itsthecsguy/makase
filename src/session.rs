@@ -255,12 +255,14 @@ impl<'a> Lines<'a> {
 
 impl Lines<'_> {
     /// What has come in behind the line just read. Waits up to `wait` for a
-    /// line. When there are several requests the last one counts.
+    /// line. When there are several requests the last one counts. A `missed` is
+    /// about an earlier request, so the wait goes on behind it.
     fn behind(&mut self, wait: Duration) -> Behind {
         let end = Instant::now() + wait;
         while !self.ended && self.held.len() <= MAX_LINE {
-            let line = self.held.contains(&b'\n');
-            let left = if line { Duration::ZERO } else { end.saturating_duration_since(Instant::now()) };
+            let mut lines = self.held.split_inclusive(|&b| b == b'\n').filter(|line| line.ends_with(b"\n"));
+            let counts = lines.any(|line| !says(line, Some("missed")));
+            let left = if counts { Duration::ZERO } else { end.saturating_duration_since(Instant::now()) };
             if !self.read(left) {
                 break;
             }
@@ -662,6 +664,10 @@ impl<'a> Known<'a> {
     }
 }
 
+/// The event for a request that takes no model, what answered it, and the rows
+/// that are in it.
+type Quick = (Value, By, Vec<Row>);
+
 /// The rows the box got last, with what each of them does.
 struct Shown {
     seq: u64,
@@ -708,9 +714,8 @@ impl<'a> Desk<'a> {
         }
     }
 
-    /// The event for a request that takes no model, what answered it, and the
-    /// rows that are in it.
-    fn without_model(&mut self, request: &str, last: Option<&str>) -> Result<Option<(Value, By, Vec<Row>)>, String> {
+    /// What there is for a request without the model.
+    fn without_model(&mut self, request: &str, last: Option<&str>) -> Result<Option<Quick>, String> {
         let here = self.known.here();
         let before = last.and_then(|last| applied(&mut self.planned, last));
         let on = match before.and_then(|actions| follow::follow(request, actions)) {
@@ -731,8 +736,12 @@ impl<'a> Desk<'a> {
     /// Sends the rows for a request, if the box wants some and there are any.
     /// The card that the word table would offer leads them, because a plan of
     /// the model's can turn out to do only a part of what was asked.
+    ///
+    /// The search waits for the keys of this desktop, which Omarchy reads as the
+    /// session starts. An answer that is there already does not wait for them.
+    /// It goes out with no rows, and the next request has some.
     fn tell_rows(&mut self, asked: &Asked, takes_model: bool, tell: &mut Tell) -> bool {
-        if asked.rows == 0 {
+        if asked.rows == 0 || !takes_model && self.near.is_reading() {
             return false;
         }
         let here = self.known.here();
@@ -838,6 +847,29 @@ impl<'a> Desk<'a> {
         crate::report_timing(by, &timing, kept, [at[0], at[1], loaded, Instant::now()]);
         Ok(event)
     }
+
+    /// Ends a request, with what there is for it without the model or with the
+    /// model. `at` is as in `with_model`.
+    fn finish(&mut self, asked: &Asked, quick: Result<Option<Quick>, String>, at: [Instant; 2], kept: bool, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
+        let has_rows = self.tell_rows(asked, matches!(quick, Ok(None)), tell);
+        let event = match quick? {
+            Some((event, by, rows)) => {
+                crate::report_timing(by, &Timing::default(), kept, [at[0], at[1], at[1], Instant::now()]);
+                if !rows.is_empty() {
+                    self.shown = Some(Shown { seq: asked.seq, rows });
+                }
+                event
+            }
+            None => {
+                if asked.typing.as_ref().is_some_and(|key| self.is_typed_on(asked.text, asked.after, key, look)) {
+                    return Err(model::STOPPED.into());
+                }
+                self.with_model(asked.text, has_rows, at, kept, &mut || look(Duration::ZERO).is_newer())?
+            }
+        };
+        self.keep(&event);
+        Ok(event)
+    }
 }
 
 /// The event for what the cards made of a request, with the rows in it as they
@@ -865,24 +897,7 @@ impl Answers for Desk<'_> {
         let kept = self.known.refresh()?;
         let listed = Instant::now();
         let quick = self.without_model(asked.text, asked.after);
-        let has_rows = self.tell_rows(asked, matches!(quick, Ok(None)), tell);
-        let event = match quick? {
-            Some((event, by, rows)) => {
-                crate::report_timing(by, &Timing::default(), kept, [started, listed, listed, Instant::now()]);
-                if !rows.is_empty() {
-                    self.shown = Some(Shown { seq: asked.seq, rows });
-                }
-                event
-            }
-            None => {
-                if asked.typing.as_ref().is_some_and(|key| self.is_typed_on(asked.text, asked.after, key, look)) {
-                    return Err(model::STOPPED.into());
-                }
-                self.with_model(asked.text, has_rows, [started, listed], kept, &mut || look(Duration::ZERO).is_newer())?
-            }
-        };
-        self.keep(&event);
-        Ok(event)
+        self.finish(asked, quick, [started, listed], kept, look, tell)
     }
 
     fn pick(&mut self, seq: u64, of: u64, row: usize) -> Result<Option<Value>, String> {
@@ -1146,6 +1161,11 @@ mod tests {
         // The newest words count, and Enter was for the ones before it.
         let more = [typed(2, "move the ba"), typed(3, "move the  bar "), go.into()].concat();
         assert_eq!(heard(&[&typed(1, "move the b"), &more])[0], "move the b: move the bar");
+        // That an earlier request was given up on does not end the wait.
+        let missed = "{\"op\":\"missed\",\"text\":\"make it cozy\",\"why\":\"not_taken\"}\n";
+        for (later, hears) in [(go, "move the b: enter"), (more.as_str(), "move the b: move the bar")] {
+            assert_eq!(heard(&[&typed(1, "move the b"), missed, missed, later])[0], hears);
+        }
     }
 
     #[test]
@@ -1392,6 +1412,8 @@ mod tests {
     /// second is about something the manual has a page for, so it has rows.
     const CLEAR: &str = "flip the test switch";
     const FOR_MODEL: &str = "change the resolution of my monitor";
+    /// Requests the word table may have a card for.
+    const OFFERED: &[&str] = &["make things less bright", "stop the noise"];
 
     fn desk(kit: &Kit) -> Desk<'_> {
         kit.sys.reply("omarchy commands --all --json", include_str!("../tests/fixtures/commands-4.6.0.json"));
@@ -1552,6 +1574,80 @@ mod tests {
         for (text, rows, some) in [(FOR_MODEL, 0, false), (FOR_MODEL, 3, true), (CLEAR, 0, false), ("xyzzy", 3, false)] {
             let (_, before) = answer(&mut desk, &asks_for(1, text, rows));
             assert_eq!((before.len(), desk.shown.is_some()), (usize::from(some), some), "{text} {rows}");
+        }
+    }
+
+    #[test]
+    fn an_answer_that_is_there_does_not_wait_for_the_keys() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let (let_go, held) = mpsc::channel::<()>();
+        desk.near = Near::with(std::thread::spawn(move || {
+            // Broken code can wait for it for ever, and a test has to end.
+            let _ = held.recv_timeout(Duration::from_secs(20));
+            None
+        }));
+        for text in ["tokyo night", CLEAR, "/help"] {
+            let (event, before) = answer(&mut desk, &asks_for(1, text, 3));
+            assert!(event.is_ok() && before.is_empty(), "{text}");
+            assert!(desk.rows.is_none(), "nothing was searched for {text}");
+        }
+        // One for the model has time for them.
+        assert_eq!(answer(&mut desk, &asks_for(2, FOR_MODEL, 3)).1.len(), 1);
+        desk.rows = None;
+        drop(let_go);
+        while desk.near.is_reading() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        answer(&mut desk, &asks_for(3, CLEAR, 3)).0.unwrap();
+        assert!(desk.rows.is_some(), "the keys are there, so it looks for rows");
+    }
+
+    #[test]
+    fn the_rows_of_a_question_can_be_picked() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let card = cards::find("test.flip").unwrap();
+        let reading = || cards::act(card, Vec::new(), Evidence::Whole, &kit.here()).unwrap();
+        let (event, rows) = from_card(&Read::Which(vec![reading(), reading()]), false, &kit.here()).unwrap().unwrap();
+        assert_eq!((&event["event"], event["rows"].as_array().map(Vec::len)), (&json!("question"), Some(2)));
+        let now = Instant::now();
+        let quick = Ok(Some((event, By::Cards, rows)));
+        desk.finish(&asks_for(7, "flip", 0), quick, [now, now], true, &mut |_| Behind::Nothing, &mut |_| ())
+            .unwrap();
+        let picked = desk.pick(8, 7, 1).unwrap().unwrap();
+        assert_eq!((&picked["card"], &picked["picked"]), (&json!("test.flip"), &json!(true)));
+    }
+
+    /// This tests something once the word table is there.
+    #[test]
+    fn the_card_the_table_offers_is_the_first_row() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        for text in OFFERED {
+            let offer = Rows::soon().offer(text, &desk.known.here());
+            let (_, before) = answer(&mut desk, &asks_for(1, text, 3));
+            if let Some(card) = offer.and_then(|offer| offer.card) {
+                assert_eq!(before[0]["rows"][0]["card"], card.id, "{text}");
+            }
+        }
+    }
+
+    /// The rows of a request are in `matches` or in its answer, and not in both.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn an_answer_behind_its_rows_has_none() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        desk.mind = Mind::Ready(Box::new(Ready {
+            model: Model,
+            grammar: StaticGrammar::of(1, &kit.lists),
+            lists: kit.lists.clone(),
+            stamp: model::stamp(),
+        }));
+        for (rows, in_answer) in [(0, true), (3, false)] {
+            let (event, before) = answer(&mut desk, &asks_for(1, "what is the best resolution for a monitor", rows));
+            assert_eq!((before.is_empty(), event.unwrap().get("found").is_some()), (in_answer, in_answer), "{rows}");
         }
     }
 
@@ -1744,6 +1840,13 @@ mod tests {
         desk.known.looked = Instant::now() - LOOK_AGAIN;
         assert_eq!(desk.known.refresh(), Ok(false), "without a mark there is no telling");
         assert_eq!((asked(), desk.known.lists.themes[1].as_str()), (2, "Rose Pine"));
+        // So are the apps, once there is another one.
+        let apps = &kit.paths.app_dirs[0];
+        std::fs::create_dir_all(apps).unwrap();
+        std::fs::write(apps.join("org.example.Painter.desktop"), "[Desktop Entry]\nType=Application\nName=Painter\nExec=painter\n").unwrap();
+        desk.known.looked = Instant::now() - LOOK_AGAIN;
+        desk.known.refresh().unwrap();
+        assert_eq!(desk.known.apps.all(), Shelf::read(&kit.paths).all());
         // It looks again at once when the look did not work.
         desk.known.looked = Instant::now() - LOOK_AGAIN;
         kit.sys.fail("omarchy commands --all --json", "");

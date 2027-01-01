@@ -495,7 +495,14 @@ fn only_complains(text: &str, actions: &[Action]) -> bool {
 /// Why the user should look twice at a plan of the model's. The words of the
 /// request are held against it last.
 pub fn doubt(text: &str, understood: &Understood) -> Option<Doubt> {
-    doubt_of_model(text, understood).or_else(|| over(text, understood))
+    doubts(text, understood).1
+}
+
+/// What the model gives to doubt, and the doubt that counts for its plan.
+fn doubts(text: &str, understood: &Understood) -> (Option<Doubt>, Option<Doubt>) {
+    let own = doubt_of_model(text, understood);
+    let all = own.clone().or_else(|| over(text, understood));
+    (own, all)
 }
 
 /// What the plan leaves over of the request, as a doubt.
@@ -563,6 +570,20 @@ impl Near {
         }
     }
 
+    /// A reading that takes as long as a test wants.
+    #[cfg(test)]
+    pub fn with(reading: std::thread::JoinHandle<Option<String>>) -> Near {
+        Near {
+            reading: Some(reading),
+            ..Near::later()
+        }
+    }
+
+    /// Whether the thread still reads the keys.
+    pub fn is_reading(&self) -> bool {
+        self.reading.as_ref().is_some_and(|thread| !thread.is_finished())
+    }
+
     /// The keys, if they are here by now. A plan does not wait for them.
     fn at_hand(&mut self) -> Option<&str> {
         if self.reading.as_ref().is_some_and(std::thread::JoinHandle::is_finished) {
@@ -582,7 +603,7 @@ impl Near {
     /// The keys as they are now. One may have been bound since the box opened.
     fn fresh_keys(&mut self, sys: &dyn System) -> Option<&str> {
         // The first reading is still under way, so it is new.
-        if self.reading.as_ref().is_none_or(std::thread::JoinHandle::is_finished) {
+        if !self.is_reading() {
             if let Some(keys) = read_keys(sys) {
                 *self = Near {
                     keys: OnceCell::from(Some(keys)),
@@ -781,8 +802,7 @@ impl Desk<'_> {
     /// no plan to give, because it asked, refused or was not sure.
     fn planned(&mut self, request: &str, understood: Understood) -> Result<(Value, bool), String> {
         let Here { catalog, sys, .. } = self.here;
-        let own_doubt = doubt_of_model(request, &understood);
-        let doubt = own_doubt.clone().or_else(|| over(request, &understood));
+        let (own_doubt, doubt) = doubts(request, &understood);
         let silent = says_nothing(&understood.actions);
         // The model was taught a limit of three, and this one is higher.
         let read = if request::is_too_many(&understood.actions) {
@@ -1124,6 +1144,41 @@ mod tests {
         assert_eq!(doubt(text, &understood), left);
     }
 
+    /// The same for the plan that goes to the box.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn a_plan_goes_out_with_every_doubt_about_it() {
+        let kit = crate::cards::tests::Kit::new();
+        let mut desk = Desk {
+            model: &Model,
+            grammar: &StaticGrammar::of(1, &kit.lists),
+            here: kit.here(),
+            near: &mut Near::later(),
+            rows: &mut None,
+            has_rows: true,
+        };
+        for (text, left) in [
+            ("dim the screen", None),
+            ("dim the screen and order a pizza", Some("order a pizza")),
+            ("don't dim the screen", None),
+            // Only `cover` sees what is wrong with these.
+            ("dim the screen with the music paused", None),
+            ("make the screen dimmer when the battery is low", None),
+        ] {
+            let read = || understood(vec![cmd("brightness display 10%-")], left);
+            let (event, gave_up) = desk.planned(text, read()).unwrap();
+            let mut wanted = json!({ "unsure": false, "tier": "apply" });
+            if let Some(doubt) = doubt(text, &read()) {
+                doubt.write(&mut wanted);
+            }
+            assert_eq!((event["event"].as_str(), gave_up), (Some("proposal"), false), "{text}");
+            for field in ["unsure", "tier", "left"] {
+                assert_eq!(event.get(field), wanted.get(field), "{text}: {field}");
+            }
+            assert!(event["unsure"] == false || event["once"] == false, "{text}");
+        }
+    }
+
     #[test]
     fn the_word_table_is_asked_only_when_the_model_gave_up() {
         let plan = |name: &str| json!({ "event": "proposal", "summary": name });
@@ -1145,6 +1200,13 @@ mod tests {
         let event = offered(&reading, &kit.here()).unwrap();
         assert_eq!((&event["card"], &event["summary"]), (&json!("test.flip"), &json!("Flip the test switch")));
         assert_eq!((&event["unsure"], &event["tier"], &event["once"]), (&json!("guess"), &json!("confirm"), &json!(false)));
+        // `makase apply` goes by the saved plan. Another test can throw it away
+        // before it is read here, and then the next one is looked at.
+        let saved = (0..100).find_map(|_| {
+            let event = offered(&reading, &kit.here())?;
+            crate::plan::load(&Paths::from_env().ok()?, event["id"].as_str()?).ok()
+        });
+        assert_ne!(saved.unwrap().enter, crate::cards::Enter::Now);
         kit.sys.reply("test state", "flipped");
         assert_eq!(offered(&reading, &kit.here()), None, "it is so already");
         kit.sys.fail("test state", "no");
