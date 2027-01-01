@@ -146,10 +146,15 @@ impl Entry {
         }
     }
 
-    /// Both lists in one, in the order the changes were made.
+    /// Both lists in one, in the order the changes were made. Where `back` has
+    /// something of its own, `undo` does not count, whatever a newer Makase put there.
     pub fn ways(&self) -> Vec<Way> {
         let backs = self.back.iter().cloned().chain(std::iter::repeat(Back::Same));
-        self.undo.iter().cloned().zip(backs).map(|(undo, back)| Way { undo, back }).collect()
+        let way = |(undo, back): (&Undo, Back)| match back {
+            Back::Same => undo.clone().into(),
+            back => back.into(),
+        };
+        self.undo.iter().zip(backs).map(way).collect()
     }
 }
 

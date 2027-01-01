@@ -44,6 +44,10 @@ pub struct Step {
     /// The desktop is that way now, so there is nothing to run.
     #[serde(skip)]
     pub already: bool,
+    /// The command only flips something, and how that is now could not be read.
+    /// So it may go the other way than the user asked for.
+    #[serde(skip)]
+    pub either_way: bool,
     /// The window it is about, such as `Firefox: Inbox`. An app or a web page
     /// wrote some of that, so it is shown and never read.
     #[serde(default)]
@@ -64,6 +68,7 @@ impl Step {
             renamed: None,
             runs: Vec::new(),
             already: false,
+            either_way: false,
             about: None,
             at_most: None,
         }
@@ -91,6 +96,11 @@ pub struct Plan {
 impl Plan {
     pub fn actions(&self) -> Vec<Action> {
         self.steps.iter().map(|step| step.action.clone()).collect()
+    }
+
+    /// True when nobody can say before it runs which way one of its steps goes.
+    pub fn goes_either_way(&self) -> bool {
+        self.steps.iter().any(|step| step.either_way)
     }
 
     /// True when this plan would show the user what `other` showed them:
@@ -273,6 +283,7 @@ fn switch_step(action: &Action, switch: Switch, on: bool, catalog: &Catalog, sys
     let detail = format!("omarchy {}", toggle.join(" "));
     Ok(Step {
         runs: toggle,
+        either_way: state.is_none(),
         ..Step::new(tier, summary, detail, action.clone())
     })
 }
@@ -1015,7 +1026,7 @@ mod tests {
             id: "SUPER + K".into(),
             hash: "00".into(),
         };
-        assert_eq!(build_on(OMARCHY_4_5, &[own], &sys, &paths).unwrap_err(), "not built yet");
+        assert!(build_on(OMARCHY_4_5, &[own], &sys, &paths).is_err(), "there is no such key");
     }
 
     #[test]

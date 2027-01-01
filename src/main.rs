@@ -774,6 +774,12 @@ fn settle(plan: &mut plan::Plan, basis: &Basis) {
         true => enter::picked(plan, basis.card),
         false => enter::of(plan, basis.evidence, basis.card, false),
     };
+    // The card promises one way. A switch that could not be read may go the other
+    // one, and then the sentence of the step says so.
+    if plan.goes_either_way() {
+        plan.done = None;
+        return;
+    }
     plan.done = basis.done.map(String::from);
     // A setting says more than its card does: "Volume: 65% to 40%".
     let says_less = matches!(plan.steps.as_slice(), [step] if !matches!(step.action, Action::Set { .. }));
@@ -871,7 +877,7 @@ fn applied(id: &str, unread: bool, sys: &dyn System, paths: &Paths, sources: &So
     if !is_same {
         // What asked for two presses before still does.
         plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true).min(saved.enter);
-        plan.done = saved.done;
+        plan.done = saved.done.filter(|_| !plan.goes_either_way());
         plan::save(paths, &plan)?;
         return Ok(proposal(&plan, &Basis::LIKELY, true));
     }
@@ -1159,7 +1165,9 @@ mod tests {
             volume("0.50");
             plan.enter
         };
-        for (basis, was, now) in [(Basis::WHOLE, Enter::Now, Enter::Read), (Basis::GUESS, Enter::Twice, Enter::Twice)] {
+        let said = Some("The volume is 40% now.");
+        let (whole, guess) = (Basis { done: said, ..Basis::WHOLE }, Basis { done: said, ..Basis::GUESS });
+        for (basis, was, now) in [(whole, Enter::Now, Enter::Read), (guess, Enter::Twice, Enter::Twice)] {
             assert_eq!(save(&basis), was);
             let event = run(was == Enter::Now, &kit).unwrap();
             assert_eq!((&event["event"], &event["changed"], &event["once"]), (&json!("proposal"), &json!(true), &json!(false)));
@@ -1169,7 +1177,67 @@ mod tests {
             assert_eq!(plan::load(&kit.paths, "ab12").unwrap().enter, now);
             assert_eq!(run(true, &kit), Err("that plan has to be read first".into()));
         }
-        assert_eq!(run(false, &kit).unwrap()["event"], "applied");
+        // What its card says of it in the end is still true.
+        let done = run(false, &kit).unwrap();
+        assert_eq!((done["event"].as_str(), done["done"].as_str()), (Some("applied"), said));
+    }
+
+    #[test]
+    fn a_switch_nobody_could_read_promises_nothing() {
+        let kit = kit();
+        let card: &'static cards::Card = Box::leak(Box::new(cards::Card {
+            id: "mic.mute",
+            how: cards::How::Switch(switch::Switch::Microphone, true),
+            ..**cards::find("test.flip").as_ref().unwrap()
+        }));
+        let basis = Basis {
+            card: Some(card),
+            title: Some("Mute the microphone"),
+            done: Some("Muted the microphone."),
+            ..Basis::WHOLE
+        };
+        let mute = Action::Cmd {
+            argv: words(&["audio", "input", "muted", "on"]),
+        };
+        let save = |actions: &[Action]| {
+            let Outcome::Plan(mut plan) = plan::build("ab12", actions, &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+                panic!("no plan")
+            };
+            settle(&mut plan, &basis);
+            plan::save(&kit.paths, &plan).unwrap();
+            (plan.done.clone(), proposal(&plan, &basis, false))
+        };
+        let microphone = |said: &str| {
+            kit.sys.reply("wpctl get-volume @DEFAULT_AUDIO_SOURCE@", said);
+        };
+        let flips = || kit.sys.calls.borrow().iter().filter(|call| *call == "omarchy audio input mute").count();
+        let warning = "Mute or unmute the microphone. Makase could not read which it is now";
+
+        microphone("");
+        let (done, event) = save(std::slice::from_ref(&mute));
+        assert_eq!((done, &event["summary"]), (None, &json!(warning)));
+        assert_eq!((&event["once"], &event["tier"], &event["card"]), (&json!(false), &json!("confirm"), &json!("mic.mute")));
+        assert!(run(true, &kit).is_err());
+        let event = run(false, &kit).unwrap();
+        assert_eq!((&event["event"], &event["summary"], &event["done"]), (&json!("applied"), &json!(warning), &json!(null)));
+        assert_eq!(flips(), 1);
+
+        // It could be read for the preview, and not when Enter came.
+        microphone("Volume: 0.40\n");
+        let (done, event) = save(std::slice::from_ref(&mute));
+        assert_eq!((done.as_deref(), &event["summary"]), (basis.done, &json!("Mute the microphone")));
+        microphone("");
+        let event = run(true, &kit).unwrap();
+        assert_eq!((&event["changed"], &event["summary"], &event["tier"]), (&json!(true), &json!(warning), &json!("confirm")));
+        assert_eq!(flips(), 1);
+        assert_eq!(run(false, &kit).unwrap()["done"], json!(null));
+        assert_eq!(flips(), 2);
+
+        // One such step is enough in a list.
+        let nord = Action::Cmd {
+            argv: words(&["theme", "set", "nord"]),
+        };
+        assert_eq!(save(&[nord, mute]).0, None);
     }
 
     #[test]

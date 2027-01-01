@@ -1355,6 +1355,31 @@ mod tests {
     }
 
     #[test]
+    fn undo_runs_nothing_for_a_way_back_it_does_not_know() {
+        let (sys, paths) = with_switch();
+        let run = |line: &str| Undo::Run {
+            argv: line.split(' ').map(String::from).collect(),
+        };
+        // A newer Makase may have put something in both lists.
+        let both = |line: &str, back: Back| Way { undo: run(line), back };
+        let ways = vec![
+            run("toggle nightlight").into(),
+            both("theme set nord", Back::Unknown),
+            both("bar position top", Back::None),
+            both("dock position left", nothing("The dock stays.").back),
+        ];
+        note_change("k1", ways, &paths);
+        let said = undo(&sys, &paths).unwrap();
+        assert_eq!(said, "Change k1. The dock stays. One part of it has no automatic undo");
+        assert_eq!(*sys.calls.borrow(), ["omarchy toggle nightlight"]);
+        // Nor does it take half of an exact volume for a whole one.
+        sys.calls.borrow_mut().clear();
+        note_change("k2", vec![both("audio output volume +40", Back::Unknown), run("audio output volume -100").into()], &paths);
+        undo(&sys, &paths).unwrap();
+        assert_eq!(*sys.calls.borrow(), ["omarchy audio output volume -100"]);
+    }
+
+    #[test]
     fn a_deed_that_does_not_go_back_is_tried_again_from_there() {
         let (sys, paths) = with_switch();
         sys.fail("test back flat", "stuck");
@@ -1496,6 +1521,11 @@ mod tests {
         let plain = asks("o1", &[set("general.border_size", "3")]);
         assert_eq!(asks("o2", &[set("general.border_size", "3"), cmd("theme set nord")]), plain + 1);
         assert_eq!(asks("o3", &[cmd("theme set nord"), set("general.border_size", "3")]), plain);
+        // The reload of the last setting tells of the ones before it as well.
+        let three = [set("general.border_size", "3"), cmd("theme set nord"), set("decoration.rounding", "8")];
+        apply(&plan_45("o4", &three, &sys, &paths), &sys, &paths).unwrap();
+        let joint = format!("{RELOAD} ; j/getoption general:border_size ; j/getoption decoration:rounding");
+        assert_eq!(times(&sys, &joint), 1);
     }
 
     #[test]
