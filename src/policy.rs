@@ -387,7 +387,7 @@ pub static RULES: &[Rule] = &[
 /// Commands Makase turns a reply or the words of a request into. The model was
 /// never taught them, so they are no part of the grammar, the reply form or
 /// the training export.
-static LATER: &[Rule] = &[
+pub static LATER: &[Rule] = &[
     rule!(
         &["dock", "visibility"],
         &[Arg::OneOf(&["always", "first-app", "hidden", "off"])],

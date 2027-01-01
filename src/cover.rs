@@ -61,6 +61,9 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ("password", &[]),
     ("time", &[]),
     ("song", &[]),
+    ("calendar", &[]),
+    ("color", &[]),
+    ("screensaver", &[]),
 ];
 
 /// What a request says and a plan does not do.

@@ -1,12 +1,12 @@
 //! Reads a request with the cards, without the model.
 
 use crate::apps::Shelf;
-use crate::cards::{self, Evidence, Here, Read};
+use crate::cards::{self, Evidence, Here, Read, Slot};
 use crate::catalog::Catalog;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
-use crate::phrase::{self, Fits, Kind};
+use crate::phrase::{self, Fit, Fits, Kind, Phrase};
 use crate::system::{Paths, System};
 use serde_json::{json, Value};
 
@@ -23,14 +23,23 @@ pub fn read(request: &str, here: &Here) -> Read {
             }
             Fits::Yes(fit) => fit,
         };
-        let evidence = if phrase.kind == Kind::Say && !fit.repaired { Evidence::Whole } else { Evidence::Likely };
-        // A card that cannot be done on this desktop is left to the steps after
-        // this one.
-        if let Ok(reading) = cards::act(phrase.card, fit.values, evidence, here) {
-            return Read::One(reading);
+        if is_a_plain_word(phrase, &fit, here) {
+            continue;
         }
+        let evidence = if phrase.kind == Kind::Say && !fit.repaired { Evidence::Whole } else { Evidence::Likely };
+        return match cards::act(phrase.card, fit.values, evidence, here) {
+            Ok(reading) => Read::One(reading),
+            // Such as that the text is as big as it gets.
+            Err(why) => Read::Out(why),
+        };
     }
     out.map_or(Read::No, Read::Out)
+}
+
+/// True if the request is only the name of an app, and that is a plain word.
+fn is_a_plain_word(phrase: &Phrase, fit: &Fit, here: &Here) -> bool {
+    let apps = phrase.card.slots.iter().zip(&fit.values).filter(|((_, slot), _)| *slot == Slot::App);
+    fit.literal == 0 && apps.into_iter().any(|(_, app)| here.apps.needs_a_verb(&app.id))
 }
 
 /// `makase words <file>`: what `read` makes of each line of the file. It needs
@@ -75,6 +84,7 @@ fn told(text: &str, read: &Read) -> Value {
         "card": one.and_then(|reading| reading.card).map(|card| card.id),
         "evidence": one.map(|reading| reading.evidence),
         "values": one.map(|reading| &reading.values),
+        "actions": one.map(|reading| &reading.actions),
         "which": which,
         "out": out,
     })
@@ -114,11 +124,11 @@ mod tests {
         let line = |text: &str| told(text, &read(text, &kit.here()));
         assert_eq!(
             line("flip the test switch"),
-            json!({ "text": "flip the test switch", "card": "test.flip", "evidence": "whole", "values": [], "which": [], "out": null })
+            json!({ "text": "flip the test switch", "card": "test.flip", "evidence": "whole", "values": [], "actions": [{ "type": "do", "card": "test.flip", "with": [], "on": null }], "which": [], "out": null })
         );
         assert_eq!(
             line("nothing of this"),
-            json!({ "text": "nothing of this", "card": null, "evidence": null, "values": null, "which": [], "out": null })
+            json!({ "text": "nothing of this", "card": null, "evidence": null, "values": null, "actions": null, "which": [], "out": null })
         );
     }
 }

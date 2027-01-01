@@ -1,7 +1,8 @@
 //! The apps, sites and folders of this desktop, and how to open them.
 
-use crate::cards;
+use crate::cards::{self, Here, Reading};
 use crate::deed::{Deed, Done, Planned, Told};
+use crate::find::Row;
 use crate::hypr::WindowId;
 use crate::journal::Back;
 use crate::system::{Paths, System};
@@ -59,6 +60,24 @@ impl Shelf {
         let name = words.join(" ").to_lowercase();
         self.apps.iter().filter(|app| app.name.to_lowercase() == name).collect()
     }
+
+    /// The name of an app that is not installed, such as `Spotify`. It fills a
+    /// slot as an app does, and `plan` answers that it is not installed.
+    pub fn missing(&self, _words: &[&str]) -> Option<cards::Value> {
+        None
+    }
+
+    /// True for an app whose name is a plain word, such as Files. That word
+    /// alone does not ask for the app.
+    pub fn needs_a_verb(&self, _id: &str) -> bool {
+        false
+    }
+}
+
+/// Rows for a card that came to an answer and no plan: to open the app that is
+/// not open, or the menu that installs it.
+pub fn instead(_reading: &Reading, _here: &Here) -> Vec<Row> {
+    Vec::new()
 }
 
 /// The site a name stands for, such as `youtube`.

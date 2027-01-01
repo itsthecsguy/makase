@@ -56,6 +56,20 @@ pub struct Monitor {
     pub modes: Vec<String>,
 }
 
+/// The longest title that is shown, in letters.
+const TITLE: usize = 80;
+
+impl Window {
+    /// The window as a plan shows it, such as `firefox: Inbox`. The title may
+    /// hold anything, so it is cut, and letters that nobody sees are left out.
+    pub fn shown(&self) -> String {
+        // The second list turns the direction of the text around, or hides in it.
+        let seen = |c: &char| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+        let clean = |text: &str| text.chars().filter(seen).take(TITLE).collect::<String>();
+        format!("{}: {}", clean(&self.id.class), clean(&self.title))
+    }
+}
+
 fn read(request: &str, sys: &dyn System) -> Result<Value, String> {
     let said = sys.hypr(request).map_err(|why| format!("Hyprland did not answer: {why}"))?;
     serde_json::from_str(&said).map_err(|_| format!("Hyprland did not answer `{request}` as expected"))
@@ -202,6 +216,10 @@ mod tests {
         assert_eq!((window.id.class.as_str(), window.id.pid, window.title.as_str()), ("firefox", 4120, "Inbox"));
         assert_eq!((window.workspace, window.full, window.at, window.size), (2, 1, [12, 38], [621, 750]));
         assert_eq!(window.tags, ["omarchy-titlebar*"]);
+        assert_eq!(window.shown(), "firefox: Inbox");
+        let title = format!("a\n\u{202e}b\u{1b}{}", "c".repeat(100));
+        let odd = Window { title, ..window };
+        assert_eq!(odd.shown(), format!("firefox: ab{}", "c".repeat(78)));
         // An empty workspace.
         sys.reply("hypr j/activewindow", "{}");
         assert_eq!(active(&sys), Ok(None));

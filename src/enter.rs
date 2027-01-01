@@ -30,10 +30,11 @@ pub fn leaves(action: &Action) -> Leaves {
 
 /// `changed` is true for a plan that takes the place of one the user has read.
 pub fn of(plan: &Plan, _evidence: Evidence, _card: Option<&Card>, _changed: bool) -> Enter {
-    match plan.tier {
+    let enter = match plan.tier {
         Tier::Apply => Enter::Read,
         Tier::Confirm => Enter::Twice,
-    }
+    };
+    plan.steps.iter().filter_map(|step| step.at_most).fold(enter, Enter::min)
 }
 
 /// For a row the user picked.
@@ -44,6 +45,7 @@ pub fn picked(plan: &Plan, card: Option<&Card>) -> Enter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_deed_has_the_effect_of_its_card() {
@@ -55,5 +57,16 @@ mod tests {
             };
             assert_eq!((effect(&action), leaves(&action)), (card.effect, card.leaves), "{}", card.id);
         }
+    }
+
+    #[test]
+    fn a_step_can_ask_for_more_than_its_tier() {
+        let enter = |at_most: [Option<Enter>; 2]| {
+            let steps = at_most.map(|at_most| json!({ "action": { "type": "cmd", "argv": [] }, "tier": "apply", "summary": "", "detail": "", "at_most": at_most }));
+            let plan = json!({ "id": "ab", "steps": steps, "tier": "apply", "summary": "", "detail": "", "replaces": null });
+            of(&serde_json::from_value(plan).unwrap(), Evidence::Whole, None, false)
+        };
+        assert_eq!(enter([None, Some(Enter::Now)]), Enter::Read);
+        assert_eq!(enter([None, Some(Enter::Twice)]), Enter::Twice);
     }
 }

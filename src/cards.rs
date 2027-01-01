@@ -170,6 +170,8 @@ pub enum Way {
     Off,
     Up,
     Down,
+    Left,
+    Right,
     Open,
     Close,
     Next,

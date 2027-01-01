@@ -142,11 +142,10 @@ fn hyprland_socket() -> Option<PathBuf> {
 /// started then. It may work where this does not, and it says what is wrong.
 fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let (question, is_whole): (String, fn(&str) -> bool) = match args[..] {
-        ["getoption", option, "-j"] => (format!("j/getoption {option}"), |said| said.trim_end().ends_with('}')),
-        // The errors end in a line break, and so does an empty list of them.
-        ["configerrors"] => ("/configerrors".into(), |said| said.ends_with('\n')),
-        ["--batch", all] => (format!("[[BATCH]]{all}"), |said| said.split_once("\n\n\n").is_some_and(|(_, last)| last.ends_with('\n'))),
+    let question = match args[..] {
+        ["getoption", option, "-j"] => format!("j/getoption {option}"),
+        ["configerrors"] => "/configerrors".into(),
+        ["--batch", all] => format!("[[BATCH]]{all}"),
         _ => return None,
     };
     let mut hyprland = UnixStream::connect(socket).ok()?;
@@ -160,7 +159,21 @@ fn ask_hyprland(socket: &Path, args: &[String]) -> Option<String> {
         }
         return None;
     }
-    is_whole(&said).then_some(said)
+    is_whole(&question, &said).then_some(said)
+}
+
+/// Whether nothing is cut off from the answer to `question`. A batch has one for
+/// each of its requests, with two empty lines between them.
+fn is_whole(question: &str, said: &str) -> bool {
+    let asked: Vec<&str> = question.strip_prefix("[[BATCH]]").map_or(vec![question], |all| all.split(';').collect());
+    let (Some(last), Some(said)) = (asked.last(), said.splitn(asked.len(), "\n\n\n").nth(asked.len() - 1)) else {
+        return false;
+    };
+    match last.trim().starts_with("j/") {
+        true => said.trim_end().ends_with('}'),
+        // The errors end in a line break, and so does an empty list of them.
+        false => said.ends_with('\n'),
+    }
 }
 
 /// The requests `System::hypr` passes on. The others can change the config or
@@ -545,6 +558,20 @@ pub mod fake {
             self.calls.borrow().iter().any(|c| c == line)
         }
 
+        /// A reload that is also asked for settings. A test that says nothing
+        /// about the joint answer gets it put together from those to `RELOAD`
+        /// and to `hyprctl getoption <name> -j`. It counts as a `RELOAD`.
+        fn reload_and(&self, more: &str) -> io::Result<Output> {
+            let mut out = self.run("hyprctl", &words(&["--batch", "reload ; configerrors"]))?;
+            let replies = self.replies.borrow();
+            for request in more.split(" ; ") {
+                let line = format!("hyprctl getoption {} -j", request.trim_start_matches("j/getoption "));
+                let said = replies.iter().rev().find(|(l, _)| *l == line).map_or("", |(_, out)| out.stdout.as_str());
+                out.stdout += &format!("\n\n\n{said}");
+            }
+            Ok(out)
+        }
+
         fn has_answer(&self, line: &str) -> bool {
             [&self.once, &self.replies].iter().any(|list| list.borrow().iter().any(|(l, _)| l == line))
         }
@@ -564,6 +591,9 @@ pub mod fake {
             let next = self.once.borrow().iter().position(|(l, _)| *l == line);
             if let Some(at) = next {
                 return Ok(self.once.borrow_mut().remove(at).1);
+            }
+            if let Some(more) = line.strip_prefix(RELOAD).and_then(|more| more.strip_prefix(" ; ")).filter(|_| !self.has_answer(&line)) {
+                return self.reload_and(more);
             }
             let replies = self.replies.borrow();
             // Later replies win, so a test can override an earlier default.
@@ -788,6 +818,28 @@ mod tests {
         let (question, said) = asked(&reload, |mut to| to.write_all(b"ok\n\n\na.lua:4: no\n").unwrap());
         assert_eq!((question.as_str(), said.as_deref()), ("[[BATCH]]reload ; configerrors", Some("ok\n\n\na.lua:4: no\n")));
         assert_eq!(asked(&["configerrors"], |mut to| to.write_all(b"\n").unwrap()).1.as_deref(), Some("\n"));
+    }
+
+    #[test]
+    fn a_reload_can_be_asked_for_settings_too() {
+        let all = ["--batch", "reload ; configerrors ; j/getoption a ; j/getoption b"];
+        let (question, said) = asked(&all, |mut to| to.write_all(b"ok\n\n\n\n\n\n\n{\"int\": 1}\n\n\n\n{\"int\": 2}\n").unwrap());
+        assert_eq!(question, format!("[[BATCH]]{}", all[1]));
+        assert_eq!(said.as_deref(), Some("ok\n\n\n\n\n\n\n{\"int\": 1}\n\n\n\n{\"int\": 2}\n"));
+        let cut: [fn(UnixStream); 3] = [
+            |mut to| to.write_all(b"ok\n\n\na.lua:4: no\n").unwrap(),
+            |mut to| to.write_all(b"ok\n\n\n\n\n\n\n{\"int\": 1}\n").unwrap(),
+            |mut to| to.write_all(b"ok\n\n\n\n\n\n\n{\"int\": 1}\n\n\n\n{\"int\":").unwrap(),
+        ];
+        for answer in cut {
+            assert_eq!(asked(&all, answer).1, None);
+        }
+
+        let sys = fake::FakeSystem::default();
+        sys.once(fake::RELOAD, "ok\n\n\na.lua:4: no\n").reply("hyprctl getoption a -j", "{\"int\": 1}");
+        let said = sys.run("hyprctl", &words(&["--batch", "reload ; configerrors ; j/getoption a"])).unwrap();
+        assert_eq!(said.stdout, "ok\n\n\na.lua:4: no\n\n\n\n{\"int\": 1}");
+        assert!(sys.ran(fake::RELOAD) && !sys.ran("hyprctl getoption a -j"));
     }
 
     #[test]

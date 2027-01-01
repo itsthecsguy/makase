@@ -446,7 +446,7 @@ const DEFAULT_OPTIONS: &str = "omarchy:shift_caps_compose";
 /// These are kept out of `SETTINGS` so the model, its grammar and the
 /// training rows never see them. The planner refuses them on an Omarchy
 /// without the command.
-static THEME_COLORS: &[Setting] = &[
+pub static THEME_COLORS: &[Setting] = &[
     setting!("theme.color.accent", "Theme accent color", Kind::Color, Store::ThemeColor("accent")),
     setting!("theme.color.background", "Theme background color", Kind::Color, Store::ThemeColor("background")),
     setting!("theme.color.foreground", "Theme text color", Kind::Color, Store::ThemeColor("foreground")),

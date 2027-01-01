@@ -6,7 +6,7 @@
 //! nothing else. `way_back` reads what `back` will need, right before `run`
 //! makes the change.
 
-use crate::cards::{self, Card, Effect, How, Owner};
+use crate::cards::{self, Card, Effect, Enter, How, Owner};
 use crate::hypr::WindowId;
 use crate::journal::Back;
 use crate::system::{Paths, System};
@@ -22,10 +22,14 @@ pub struct Planned {
     /// The window it is about, such as `Firefox: Inbox`.
     pub about: Option<String>,
     pub on: Option<WindowId>,
-    /// It is that way now. The sentence to answer with.
+    /// There is nothing to run, and this sentence says why: it is that way now,
+    /// or what it is about is not there. It is an answer. An `Err` is for what
+    /// went wrong.
     pub already: Option<String>,
     /// Here it is worse than the card says. Never milder.
     pub effect: Option<Effect>,
+    /// The Enter it gets at best here. The one of the card counts too.
+    pub at_most: Option<Enter>,
 }
 
 /// What came of it.
@@ -129,7 +133,7 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
 #[cfg(test)]
 pub mod test {
     use super::*;
-    use crate::cards::{Enter, Leaves, Way};
+    use crate::cards::{Leaves, Way};
     use crate::hypr;
     use crate::system::words;
     use serde_json::{json, Value};
@@ -189,10 +193,11 @@ switch\tlist\t[the|my|this] test switch
         Ok(Planned {
             says: deed.with.to_vec(),
             detail: format!("test {}", verb(deed)),
-            about: window.as_ref().map(|window| format!("{}: {}", window.id.class, window.title)),
+            about: window.as_ref().map(hypr::Window::shown),
             on: window.map(|window| window.id),
             already: flipped.then(|| "The test switch is flipped already.".into()),
             effect: None,
+            at_most: None,
         })
     }
 

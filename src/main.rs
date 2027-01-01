@@ -83,7 +83,7 @@ mod wire;
 
 use action::Action;
 use answer::{understand, Failed};
-use cards::{Basis, Enter, Here, How, Leaves, Read};
+use cards::{Basis, Enter, Here, How, Leaves, Owner, Read};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
 use hints::Hints;
@@ -230,7 +230,17 @@ fn by_card(read: Read, here: &Here) -> Result<Option<serde_json::Value>, String>
                 let told = deed::tell(&deed::Deed { card, with: &with, on: None }, here.sys, here.paths)?;
                 answer::answer(&told.text)
             }
-            _ => planned(&reading.actions, &reading.basis(), here.catalog, here.sys)?,
+            _ => {
+                let mut event = planned(&reading.actions, &reading.basis(), here.catalog, here.sys)?;
+                let rows = match reading.card.map(|card| card.how) {
+                    Some(How::Do(Owner::Apps)) if event["event"] == "question" => apps::instead(&reading, here),
+                    _ => Vec::new(),
+                };
+                if !rows.is_empty() {
+                    event["rows"] = json!(rows);
+                }
+                event
+            }
         },
         Read::Which(readings) => {
             let rows: Vec<find::Row> = readings.iter().map(find::Row::of).collect();

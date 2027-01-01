@@ -48,6 +48,9 @@ pub struct Step {
     /// wrote some of that, so it is shown and never read.
     #[serde(default)]
     pub about: Option<String>,
+    /// The Enter it gets at best, when there is a reason here to hold it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_most: Option<Enter>,
 }
 
 impl Step {
@@ -62,6 +65,7 @@ impl Step {
             runs: Vec::new(),
             already: false,
             about: None,
+            at_most: None,
         }
     }
 }
@@ -276,7 +280,7 @@ fn switch_step(action: &Action, switch: Switch, on: bool, catalog: &Catalog, sys
 /// A step that Makase carries out itself. `summary` is its sentence.
 fn own_step(planned: Planned, summary: String, effect: Effect, action: Action) -> Step {
     let tier = if effect.is_risky() { Tier::Confirm } else { Tier::Apply };
-    let about = planned.about;
+    let (about, at_most) = (planned.about, planned.at_most);
     match planned.already {
         Some(says) => Step {
             already: true,
@@ -286,6 +290,7 @@ fn own_step(planned: Planned, summary: String, effect: Effect, action: Action) -
         },
         None => Step {
             about,
+            at_most,
             ..Step::new(tier, summary, planned.detail, action)
         },
     }

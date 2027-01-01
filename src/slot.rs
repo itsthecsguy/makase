@@ -55,6 +55,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
                 id: app.id.clone(),
                 says: app.name.clone(),
             }),
+            [] => yes(here.apps.missing(words)),
             _ => Took::No,
         },
         Slot::Site => yes(apps::site_named(words, here.apps)),

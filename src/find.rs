@@ -10,7 +10,7 @@
 //! the menu around it, so opening a row never changes anything.
 
 use crate::action::Action;
-use crate::cards::Reading;
+use crate::cards::{Reading, Value};
 use crate::menu::{self, Entry};
 use crate::system::Paths;
 use serde::Serialize;
@@ -149,10 +149,13 @@ pub struct Row {
     /// What picking it does. The session keeps this.
     #[serde(skip)]
     pub actions: Vec<Action>,
+    /// The values of the card. With them `cards::act` gives the reading again.
+    #[serde(skip)]
+    pub values: Vec<Value>,
 }
 
 impl Row {
-    fn new(place: Place, title: String) -> Row {
+    pub fn new(place: Place, title: String) -> Row {
         Row {
             place,
             title,
@@ -161,6 +164,7 @@ impl Row {
             card: None,
             whose: None,
             actions: Vec::new(),
+            values: Vec::new(),
         }
     }
 
@@ -169,6 +173,7 @@ impl Row {
         Row {
             card: reading.card.map(|card| card.id.into()),
             actions: reading.actions.clone(),
+            values: reading.values.clone(),
             ..Row::new(Place::Do, reading.title.clone())
         }
     }

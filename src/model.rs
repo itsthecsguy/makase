@@ -314,6 +314,12 @@ pub struct Model {
     read: std::cell::RefCell<String>,
 }
 
+// SAFETY: a session loads the model on a thread of its own and then takes it
+// over. Nothing the shim or llama.cpp keeps behind `raw` belongs to the thread
+// that made it. It is not `Sync`, so two threads never use it at once.
+#[cfg(feature = "llama")]
+unsafe impl Send for Model {}
+
 /// The last lists and the prefix made from them. Leaving names out of a long
 /// list takes a dozen passes over it, and in a session it stays the same from
 /// one key press to the next. The replies are to these lists, so new lists
@@ -600,6 +606,12 @@ impl Model {
 mod tests {
     use super::*;
     use crate::system::fake::temp_paths;
+
+    #[test]
+    fn a_model_can_be_loaded_on_another_thread() {
+        fn can_be_sent<T: Send>() {}
+        can_be_sent::<Model>();
+    }
 
     #[test]
     fn an_empty_model_variable_counts_as_not_set() {
