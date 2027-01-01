@@ -119,7 +119,9 @@ fn is_a_regret(text: &str) -> bool {
 }
 
 /// Words in front of what is meant, and behind it.
-const LEADS: &[&str] = &["no", "ok", "okay", "but", "oops", "whoops", "oh", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes"];
+const LEADS: &[&str] = &[
+    "no", "ok", "okay", "but", "oops", "whoops", "oh", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes",
+];
 const TAILS: &[&str] = &["please", "instead", "then", "now", "rather"];
 
 fn bare(text: &str) -> Vec<String> {

@@ -1371,6 +1371,7 @@ quiet.on	say	[silence|mute|pause|block|stop|disable|quiet|snooze|hold] (all|the|
 quiet.on	may	[no|no more] (new) [notifications|alerts|popups|interruptions|distractions|disturbances]
 quiet.on	say	[turn|switch] (the|my|all) [notifications|alerts] off
 quiet.on	say	notifications off
+quiet.on	say	<off> (all|the|my|all my|all the) [notifications|alerts|popups]
 quiet.on	say	i [don't|do not] want (any|any more|to see|to see any|to get) [notifications|alerts|popups]
 quiet.on	say	[quiet|focus|silent] mode (on)
 quiet.on	may	[leave me alone|leave me be|let me focus|let me concentrate|let me work in peace] (for a while|for a bit|for now)
