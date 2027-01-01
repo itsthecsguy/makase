@@ -27,9 +27,6 @@ use std::path::PathBuf;
 /// requests that Makase cannot carry out.
 const SURE: f64 = 0.9;
 
-/// Questions about one setting are shorter than this many words.
-const LONGEST: usize = 10;
-
 /// The reply when the model is not sure of the one it has.
 const NO_IDEA: &str = "Makase is not sure what you meant, so nothing was planned.";
 
@@ -686,8 +683,8 @@ impl Desk<'_> {
                 None => Err("could not read the current keybindings".into()),
             },
             Asked::KeysFor(what) => {
-                if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
-                    return Ok((answer(&keys), Timing::default()));
+                if let Some(line) = self.keys_by_name(&what)? {
+                    return Ok((answer(&line), Timing::default()));
                 }
                 let (known, timing) = self.known(&what)?;
                 let keys = self.near.keys(self.here.sys).unwrap_or("");
@@ -701,8 +698,8 @@ impl Desk<'_> {
                 Ok((event, timing))
             }
             Asked::HowTo(what) => {
-                if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
-                    return Ok((answer(&keys), Timing::default()));
+                if let Some(line) = self.keys_by_name(&what)? {
+                    return Ok((answer(&line), Timing::default()));
                 }
                 let (event, timing) = match self.card_for(&what)? {
                     Some(event) => (event, Timing::default()),
@@ -712,11 +709,15 @@ impl Desk<'_> {
                 // to name, the key is the answer.
                 Ok(match (event["summary"].as_str(), event["shortcut"].as_str()) {
                     (Some(does), Some(keys)) => (answer(&format!("{does}: {keys}")), timing),
+                    // A guess at a change says nothing about how it is done.
+                    _ if event["unsure"] == "guess" || event["text"] == request::WHAT || event["reason"] == NO_IDEA => {
+                        (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
+                    }
                     _ => (event, timing),
                 })
             }
             // One fact about the desktop is no answer to a whole story.
-            Asked::State if request.split_whitespace().count() > LONGEST => {
+            Asked::State if state::is_long(request) => {
                 let event = self.found(request, answer("Makase only answers short questions about how this desktop is set."));
                 Ok((event, Timing::default()))
             }
@@ -726,6 +727,23 @@ impl Desk<'_> {
             }
             Asked::State => self.state(request),
         }
+    }
+
+    /// The key for something, as it is bound now. A card knows more ways to say a
+    /// thing than the names of the keys do, so it goes before those.
+    fn keys_by_name(&mut self, what: &str) -> Result<Option<String>, String> {
+        if let Some(line) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::known_keys(what, keys)) {
+            return Ok(Some(line));
+        }
+        let keys = self.near.keys(self.here.sys).unwrap_or("");
+        if let Read::One(Reading { actions, title, .. }) = crate::read_cards(&state::order_of(what), &self.here) {
+            if let [action] = &actions[..] {
+                if let Some((_, keys)) = state::shortcut(action, keys) {
+                    return Ok(Some(format!("{title}: {keys}")));
+                }
+            }
+        }
+        Ok(state::keys_for(what, keys))
     }
 
     /// The plan of the card for what somebody asks how to do, with its key. It

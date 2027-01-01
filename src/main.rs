@@ -311,9 +311,12 @@ fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths
     let text = match state::asked(request) {
         Asked::Makase => state::ABOUT.to_string(),
         Asked::Key(chord) => state::key_does(&chord, &keys()?),
-        Asked::KeysFor(what) | Asked::HowTo(what) => state::keys_for(&what, &keys()?)?,
+        Asked::KeysFor(what) | Asked::HowTo(what) => {
+            let keys = keys()?;
+            state::known_keys(&what, &keys).or_else(|| state::keys_for(&what, &keys))?
+        }
         // A longer one and a "why" get another answer from the desk.
-        Asked::State if request.split_whitespace().count() <= 10 && !state::asks_why(request) => {
+        Asked::State if !state::is_long(request) && !state::asks_why(request) => {
             let topic = state::topic(request)?;
             state::as_far_as(request, topic, &Desktop { sys, paths, lists }.tells(topic)?)
         }

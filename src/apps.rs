@@ -939,7 +939,7 @@ pub fn folder_named(words: &[&str]) -> Option<cards::Value> {
 }
 
 /// Where a folder is, or `None` when it is not there.
-fn folder(id: &str, sys: &dyn System, paths: &Paths) -> Option<PathBuf> {
+pub fn folder(id: &str, sys: &dyn System, paths: &Paths) -> Option<PathBuf> {
     let (_, name, xdg) = FOLDERS.iter().find(|(names, ..)| names[0] == id)?;
     let path = match *name {
         "Home" => paths.home.clone(),
@@ -984,7 +984,7 @@ fn is_download(name: &str) -> bool {
 }
 
 /// A path as the user may read it.
-fn short(path: &Path, paths: &Paths) -> String {
+pub fn short(path: &Path, paths: &Paths) -> String {
     let path = path
         .strip_prefix(&paths.home)
         .map_or_else(|_| path.display().to_string(), |rest| format!("~/{}", rest.display()));
