@@ -633,6 +633,8 @@ pub struct Desk<'a> {
     pub near: &'a mut Near,
     /// The box has the rows of this request already.
     pub has_rows: bool,
+    /// The rows in the event, with what they do, which the event does not say.
+    pub rows: Vec<Row>,
 }
 
 /// Words to read, and nothing to apply. A box from before answers shows it as
@@ -734,9 +736,13 @@ impl Desk<'_> {
             evidence: reading.evidence.min(Evidence::Likely),
             ..reading
         };
-        let Some(mut event) = crate::by_card(Read::One(reading.clone()), &self.here)? else {
+        let read = Read::One(reading.clone());
+        let Some(mut event) = crate::by_card(read.clone(), &self.here)? else {
             return Ok(None);
         };
+        if event.get("rows").is_some() {
+            self.rows = crate::rows_for(&read, &self.here);
+        }
         let keys = self.near.keys(self.here.sys).unwrap_or("");
         if let ("proposal", [action]) = (event["event"].as_str().unwrap_or(""), &reading.actions[..]) {
             if let Some((_, keys)) = state::shortcut(action, keys) {
@@ -1111,9 +1117,9 @@ mod tests {
             strays: false,
         };
         let understood = read(0.95, 3);
-        let left = doubt_of_left(&cover::left_over(text, &understood.actions));
         assert_eq!(doubt_of_model(text, &understood), None, "the model itself was sure");
-        assert_eq!(doubt(text, &understood), left);
+        assert_eq!(doubt(text, &understood), Some(Doubt::Guess), "nothing is done about the sound");
+        assert_eq!(doubt("lock the screen", &understood), None);
     }
 
     /// The same for the plan that goes to the box.
@@ -1127,26 +1133,21 @@ mod tests {
             here: kit.here(),
             near: &mut Near::later(),
             has_rows: true,
+            rows: Vec::new(),
         };
-        for (text, left) in [
-            ("dim the screen", None),
-            ("dim the screen and order a pizza", Some("order a pizza")),
-            ("don't dim the screen", None),
+        for (text, left, unsure) in [
+            ("dim the screen", None, json!(false)),
+            ("dim the screen and order a pizza", Some("order a pizza"), json!("left")),
+            ("don't dim the screen", None, json!("not")),
             // Only `cover` sees what is wrong with these.
-            ("dim the screen with the music paused", None),
-            ("make the screen dimmer when the battery is low", None),
+            ("dim the screen with the music paused", None, json!("guess")),
+            ("make the screen dimmer when the battery is low", None, json!("guess")),
         ] {
-            let read = || understood(vec![cmd("brightness display 10%-")], left);
-            let event = desk.planned(text, read()).unwrap();
-            let mut wanted = json!({ "unsure": false, "tier": "apply" });
-            if let Some(doubt) = doubt(text, &read()) {
-                doubt.write(&mut wanted);
-            }
-            assert_eq!(event["event"], "proposal", "{text}");
-            for field in ["unsure", "tier", "left"] {
-                assert_eq!(event.get(field), wanted.get(field), "{text}: {field}");
-            }
-            assert!(event["unsure"] == false || event["once"] == false, "{text}");
+            let event = desk.planned(text, understood(vec![cmd("brightness display 10%-")], left)).unwrap();
+            let tier = if unsure == false { "apply" } else { "confirm" };
+            assert_eq!((&event["event"], &event["unsure"], &event["tier"]), (&json!("proposal"), &unsure, &json!(tier)), "{text}");
+            assert_eq!(event.get("left").and_then(Value::as_str), left, "{text}");
+            assert!(unsure == false || event["once"] == false, "{text}");
         }
     }
 

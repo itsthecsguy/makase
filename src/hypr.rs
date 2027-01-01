@@ -4,10 +4,10 @@
 //! for a window that is gone. So whoever makes a change reads how things are
 //! after it, and `wait` is for that.
 
-use crate::system::System;
+use crate::system::{self, is_hidden, System};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// A window, told from one that got the same address after it closed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,25 +47,42 @@ pub struct Monitor {
     pub workspace: i64,
     /// False while the screen is dark.
     pub on: bool,
+    pub at: [i64; 2],
     pub size: [i64; 2],
-    pub rate: f64,
     pub scale: f64,
     /// Quarter turns, and 4 more for a mirrored picture.
     pub turn: u8,
-    /// `1920x1080@60.00Hz`.
-    pub modes: Vec<String>,
+    /// What the bar and its like take on the left, top, right and bottom.
+    pub reserved: [i64; 4],
 }
 
 /// The longest title that is shown, in letters.
 const TITLE: usize = 80;
 
+/// What is said of a window that closed. It does not come back.
+pub const GONE: &str = "That window is gone.";
+
+/// The workspace where Omarchy keeps minimized windows, and the tag that says
+/// where each one came from.
+pub const MINIMIZED: &str = "special:minimized";
+const CAME_FROM: &str = "omarchy-minimized-from-";
+
 impl Window {
+    pub fn is_minimized(&self) -> bool {
+        self.workspace_name == MINIMIZED
+    }
+
+    /// The workspace a minimized window was on, as Omarchy noted it. The last
+    /// note is the newest one. A hidden workspace is no place to go back to.
+    pub fn came_from(&self) -> Option<i64> {
+        let number = |tag: &String| tag.trim_end_matches('*').strip_prefix(CAME_FROM)?.parse().ok();
+        self.tags.iter().rev().find_map(number).filter(|workspace| *workspace > 0)
+    }
+
     /// The window as a plan shows it, such as `firefox: Inbox`. The title may
     /// hold anything, so it is cut, and letters that nobody sees are left out.
     pub fn shown(&self) -> String {
-        // The second list turns the direction of the text around, or hides in it.
-        let seen = |c: &char| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
-        let clean = |text: &str| text.chars().filter(seen).take(TITLE).collect::<String>();
+        let clean = |text: &str| text.chars().filter(|c| !is_hidden(*c)).take(TITLE).collect::<String>();
         format!("{}: {}", clean(&self.id.class), clean(&self.title))
     }
 }
@@ -136,11 +153,11 @@ pub fn monitors(sys: &dyn System) -> Result<Vec<Monitor>, String> {
         focused: from["focused"] == true,
         workspace: small(&from["activeWorkspace"]["id"]),
         on: from["dpmsStatus"] != false && from["disabled"] != true,
+        at: [small(&from["x"]), small(&from["y"])],
         size: [small(&from["width"]), small(&from["height"])],
-        rate: from["refreshRate"].as_f64().unwrap_or_default(),
         scale: from["scale"].as_f64().unwrap_or(1.0),
         turn: small(&from["transform"]),
-        modes: texts(&from["availableModes"]),
+        reserved: [0, 1, 2, 3].map(|edge| small(&from["reserved"][edge])),
     };
     Ok(all.iter().map(monitor).collect())
 }
@@ -167,22 +184,12 @@ pub fn tell(lua: &str, sys: &dyn System) -> Result<(), String> {
     }
 }
 
-/// How often and how long `wait` looks.
-const LOOK: Duration = Duration::from_millis(10);
+/// How long `wait` looks.
 const LONG: Duration = Duration::from_millis(500);
 
 /// Reads until `done` holds. False if it never does.
 pub fn wait<T>(read: impl Fn() -> Result<T, String>, done: impl Fn(&T) -> bool) -> Result<bool, String> {
-    let end = Instant::now() + LONG;
-    loop {
-        if done(&read()?) {
-            return Ok(true);
-        }
-        if Instant::now() >= end {
-            return Ok(false);
-        }
-        std::thread::sleep(LOOK);
-    }
+    system::wait(LONG, || Ok(done(&read()?)))
 }
 
 /// How a line of Lua names a window: `address:0x55d0c1a2b3c0`. The address may
@@ -220,6 +227,15 @@ mod tests {
         let title = format!("a\n\u{202e}b\u{1b}{}", "c".repeat(100));
         let odd = Window { title, ..window };
         assert_eq!(odd.shown(), format!("firefox: ab{}", "c".repeat(78)));
+        let from = |tags: &[&str]| {
+            Window {
+                tags: tags.iter().map(|tag| tag.to_string()).collect(),
+                ..odd.clone()
+            }
+            .came_from()
+        };
+        assert_eq!(from(&["omarchy-minimized-from-2", "floating", "omarchy-minimized-from-3*"]), Some(3), "the newest counts");
+        assert_eq!((from(&["omarchy-minimized-from--98"]), from(&["omarchy-titlebar*"])), (None, None));
         // An empty workspace.
         sys.reply("hypr j/activewindow", "{}");
         assert_eq!(active(&sys), Ok(None));
@@ -252,15 +268,15 @@ mod tests {
         let sys = FakeSystem::default();
         sys.reply(
             "hypr j/monitors",
-            r#"[{"id":0,"name":"eDP-1","width":1920,"height":1080,"refreshRate":60.02,"activeWorkspace":{"id":3,"name":"3"},"scale":1.25,
-                "transform":1,"focused":true,"dpmsStatus":false,"disabled":false,"availableModes":["1920x1080@60.02Hz"]}]"#,
+            r#"[{"id":0,"name":"eDP-1","x":1280,"y":0,"width":1920,"height":1080,"reserved":[0,26,0,8],"activeWorkspace":{"id":3,"name":"3"},"scale":1.25,
+                "transform":1,"focused":true,"dpmsStatus":false,"disabled":false}]"#,
         );
         sys.reply("hypr j/activeworkspace", r#"{"id":3,"name":"3"}"#);
         let all = monitors(&sys).unwrap();
         let [screen] = all.as_slice() else { panic!("{all:?}") };
         assert_eq!((screen.name.as_str(), screen.focused, screen.workspace, screen.on), ("eDP-1", true, 3, false));
-        assert_eq!((screen.size, screen.rate, screen.scale, screen.turn), ([1920, 1080], 60.02, 1.25, 1));
-        assert_eq!(screen.modes, ["1920x1080@60.02Hz"]);
+        assert_eq!((screen.at, screen.size, screen.scale, screen.turn), ([1280, 0], [1920, 1080], 1.25, 1));
+        assert_eq!(screen.reserved, [0, 26, 0, 8]);
         assert_eq!(workspace(&sys), Ok(3));
     }
 

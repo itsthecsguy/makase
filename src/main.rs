@@ -464,6 +464,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
         here,
         near: &mut answer::Near::later(),
         has_rows: false,
+        rows: Vec::new(),
     }
     .answer(request)?;
     println!("{event}");

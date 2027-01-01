@@ -5,7 +5,7 @@
 //! have, Omarchy opens nothing and still reports that all went well, so a
 //! plan is held to the menu files the desktop itself reads.
 
-use crate::system::Paths;
+use crate::system::{is_hidden, Paths};
 use std::collections::HashSet;
 
 /// Entries Omarchy 4.6 moved, old id first. The new one runs the same
@@ -108,11 +108,6 @@ fn entry(fields: &Fields, yours: Vec<String>) -> Option<Entry> {
 
 /// The longest label that is shown, in letters.
 const LABEL: usize = 80;
-
-/// True for a letter that nobody sees, or that turns the text around it.
-pub fn is_hidden(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-}
 
 /// A label as a row shows it. `None` for one with nothing to see in it, and for
 /// one with a tab or a line break, which would read as more than one.

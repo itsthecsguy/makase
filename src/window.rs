@@ -10,7 +10,7 @@
 
 use crate::apps;
 use crate::deed::{Deed, Done, Planned, Told};
-use crate::hypr::{self, Monitor, Window, WindowId};
+use crate::hypr::{self, Monitor, Window, WindowId, GONE, MINIMIZED};
 use crate::journal::Back;
 use crate::system::{Paths, System};
 use serde::{Deserialize, Serialize};
@@ -18,13 +18,8 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 const NO_WINDOW: &str = "There is no window to change.";
-const GONE: &str = "That window is gone.";
 const NO_PLACE: &str = "the journal does not say where the window was";
 const UNCHANGED: &str = "Hyprland said yes, and the window did not change.";
-/// The workspace where Omarchy keeps minimized windows, and the tag that says
-/// where each one came from.
-const MINIMIZED: &str = "special:minimized";
-const CAME_FROM: &str = "omarchy-minimized-from-";
 /// Workspaces on each screen. The second screen starts at 11.
 const PER_SCREEN: i64 = 10;
 /// How much bigger or smaller a window gets, as with Omarchy's keys.
@@ -334,7 +329,7 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
         "window.center" => vec![turn("center", "", id, |_| true)?],
         "window.bigger" | "window.smaller" => vec![step(deed, window, sys)?],
         "window.restore" => {
-            let to = match came_from(window) {
+            let to = match window.came_from() {
                 Some(workspace) => workspace,
                 None => hypr::workspace(sys)?,
             };
@@ -541,12 +536,6 @@ fn minimize(id: &WindowId, sys: &dyn System) -> Result<(), String> {
     }
 }
 
-/// The workspace a minimized window was on, as Omarchy noted it.
-fn came_from(window: &Window) -> Option<i64> {
-    let number = |tag: &String| tag.strip_prefix(CAME_FROM)?.trim_end_matches('*').parse().ok();
-    window.tags.iter().find_map(number).filter(|workspace| *workspace > 0)
-}
-
 /// The screen after the one the window is on.
 fn next_screen(window: &Window, sys: &dyn System) -> Result<Monitor, String> {
     let mut screens = hypr::monitors(sys)?;
@@ -574,19 +563,15 @@ fn near(one: [i64; 2], other: [i64; 2]) -> bool {
 
 /// Whether the window is in the middle of what the bar leaves of its screen.
 fn is_centered(window: &Window, sys: &dyn System) -> Result<bool, String> {
-    let screens = ask("j/monitors", sys)?;
-    let screen = screens.as_array().into_iter().flatten().find(|screen| screen["id"] == window.monitor);
+    let screen = hypr::monitors(sys)?.into_iter().find(|screen| screen.id == window.monitor);
     let screen = screen.ok_or("Hyprland did not say where the screen of that window is")?;
-    let get = |value: &Value| value.as_f64().unwrap_or_default();
-    let mut room = ["width", "height"].map(|side| get(&screen[side]) / screen["scale"].as_f64().unwrap_or(1.0));
-    if screen["transform"].as_i64().unwrap_or_default() % 2 == 1 {
+    let mut room = screen.size.map(|side| side as f64 / screen.scale);
+    if screen.turn % 2 == 1 {
         room.reverse();
     }
-    let from = [get(&screen["x"]), get(&screen["y"])];
     Ok((0..2).all(|axis| {
-        // Left, top, right and bottom.
-        let taken = [axis, axis + 2].map(|edge| get(&screen["reserved"][edge]));
-        let middle = from[axis] + (room[axis] + taken[0] - taken[1]) / 2.0;
+        let taken = screen.reserved[axis] - screen.reserved[axis + 2];
+        let middle = screen.at[axis] as f64 + (room[axis] + taken as f64) / 2.0;
         (window.at[axis] as f64 + window.size[axis] as f64 / 2.0 - middle).abs() <= CLOSE_BY as f64
     }))
 }
@@ -1700,7 +1685,7 @@ mod tests {
             self.sent.borrow_mut().push(format!("{program} {}", args[0]));
             if self.dock.get() && !self.win(&args[0]).pinned {
                 self.edit(&args[0], |win| {
-                    win.tags = vec![format!("{CAME_FROM}{}", win.workspace)];
+                    win.tags = vec![format!("omarchy-minimized-from-{}", win.workspace)];
                     win.workspace = MINIMIZED.into();
                 });
                 self.left.set(args[0] == "0xa" || self.left.get());

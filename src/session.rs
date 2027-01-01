@@ -655,7 +655,7 @@ impl<'a> Known<'a> {
             self.mark = mark_for(&read.lists, mark);
             self.lists = read.lists;
         }
-        if self.apps.is_old(&self.paths) {
+        if self.apps.is_old() {
             self.apps = Shelf::read(&self.paths);
         }
         self.looked = Instant::now();
@@ -798,13 +798,14 @@ impl<'a> Desk<'a> {
 
     /// The event for a request that takes the model. `at` is when it started and
     /// when the lists were in hand, for the times that are printed.
-    fn with_model(&mut self, request: &str, has_rows: bool, at: [Instant; 2], kept: bool, newer: &mut dyn FnMut() -> bool) -> Result<Value, String> {
+    fn with_model(&mut self, asked: &Asked, has_rows: bool, at: [Instant; 2], kept: bool, newer: &mut dyn FnMut() -> bool) -> Result<(Value, Vec<Row>), String> {
+        let request = asked.text;
         let here = self.known.here();
         if !self.mind.is_settled(Duration::ZERO) {
             // Most questions about the desktop are answered without it.
             if let Some(event) = crate::told_by_desktop(request, here.lists, here.sys, here.paths) {
                 crate::report_timing(By::Desktop, &Timing::default(), kept, [at[0], at[1], at[1], Instant::now()]);
-                return Ok(event);
+                return Ok((event, Vec::new()));
             }
             while !self.mind.is_settled(LOOK) {
                 if newer() {
@@ -821,7 +822,11 @@ impl<'a> Desk<'a> {
             // not loaded. `makase ask` starts the download, and a session
             // does not.
             if matches!(setup::model_state(), ModelState::Missing) {
-                return Ok(model_missing());
+                // While somebody types, the cards still answer without it.
+                return match asked.typing {
+                    Some(_) => Err("the model is not there yet".into()),
+                    None => Ok((model_missing(), Vec::new())),
+                };
             }
             self.mind = Mind::Ready(Box::new(Ready::open(here.paths, here.lists)?));
         }
@@ -836,14 +841,16 @@ impl<'a> Desk<'a> {
             here,
             near: &mut self.near,
             has_rows,
+            rows: Vec::new(),
         };
         let (event, timing, by) = ready.model.unless(newer, || desk.answer(request))?;
+        let rows = desk.rows;
         // A reply that was kept took no time.
         if timing.output_tokens > 0 {
             self.reading = timing.prompt_ms + timing.decode_ms;
         }
         crate::report_timing(by, &timing, kept, [at[0], at[1], loaded, Instant::now()]);
-        Ok(event)
+        Ok((event, rows))
     }
 
     /// Ends a request, with what there is for it without the model or with the
@@ -862,7 +869,12 @@ impl<'a> Desk<'a> {
                 if asked.typing.as_ref().is_some_and(|key| self.is_typed_on(asked.text, asked.after, key, look)) {
                     return Err(model::STOPPED.into());
                 }
-                self.with_model(asked.text, has_rows, at, kept, &mut || look(Duration::ZERO).is_newer())?
+                let (event, rows) = self.with_model(asked, has_rows, at, kept, &mut || look(Duration::ZERO).is_newer())?;
+                // The box shows these in place of the ones it had, so a pick is for them.
+                if event.get("rows").is_some() {
+                    self.shown = Some(Shown { seq: asked.seq, rows });
+                }
+                event
             }
         };
         self.keep(&event);
@@ -941,14 +953,10 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     };
     let paths = Paths::from_env()?;
     match setup::model_state() {
-        ModelState::Missing => {
-            // The box answers this as it answers the same event from `ask`:
-            // it downloads the model, and until then it asks without a session.
-            println!("{}", model_missing());
-            return Ok(());
-        }
+        // Most of what people ask for needs no model. The first request that
+        // does, once Enter is pressed, ends the session, and the box downloads it.
+        ModelState::Missing | ModelState::Current => {}
         ModelState::Earlier => setup::fetch_in_background(),
-        ModelState::Current => {}
     }
     setup::check_for_updates_in_background(&paths);
     let mut desk = Desk::open(sys, paths)?;
@@ -1617,6 +1625,32 @@ mod tests {
         }
     }
 
+    /// "How do I" can come to a question with rows of its own, behind other rows.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn a_pick_is_for_the_rows_that_came_last() {
+        let mut kit = Kit::new();
+        let file = kit.paths.app_dirs[0].join("firefox.desktop");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n").unwrap();
+        kit.apps = Shelf::read(&kit.paths);
+        kit.sys.reply("hypr j/clients", "[]").reply("hypr j/activewindow", "{}");
+        let mut desk = desk(&kit);
+        desk.mind = Mind::Ready(Box::new(Ready {
+            model: Model,
+            grammar: StaticGrammar::of(1, &kit.lists),
+            lists: kit.lists.clone(),
+            stamp: model::stamp(),
+        }));
+        let (event, before) = answer(&mut desk, &asks_for(3, "how do i go to firefox", 3));
+        let event = event.unwrap();
+        assert_eq!((&event["event"], &event["rows"][0]["title"]), (&json!("question"), &json!("Open Firefox")));
+        assert_eq!(before[0]["event"], "matches");
+        let shown = desk.shown.as_ref().unwrap();
+        assert_eq!((shown.seq, json!(shown.rows)), (3, event["rows"].clone()));
+        assert_eq!(shown.rows[0].card.as_deref(), Some("open.app"));
+    }
+
     /// The model is not asked for these words.
     #[cfg(not(feature = "llama"))]
     #[test]
@@ -1629,6 +1663,7 @@ mod tests {
                 here: kit.here(),
                 near: &mut Near::later(),
                 has_rows,
+                rows: Vec::new(),
             };
             let (event, _, by) = desk.answer("what is the best resolution for a monitor").unwrap();
             assert_eq!((&event["event"], by), (&json!("question"), By::Desktop));

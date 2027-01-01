@@ -7,8 +7,10 @@ use crate::deed::{self, Deed, Done};
 use crate::desk;
 use crate::enter;
 use crate::files;
+use crate::hypr;
 use crate::journal::{self, Back, Entry, Undo, Way, Window};
 use crate::lua;
+use crate::outside;
 use crate::plan::{self, Plan, Step};
 use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
@@ -631,12 +633,20 @@ impl Ready<'_> {
     }
 }
 
+/// The switch that an action turns, and which way.
+fn switch_of(action: &Action) -> Option<(Switch, bool)> {
+    match action {
+        Action::Cmd { argv } => switch::of(argv),
+        _ => None,
+    }
+}
+
 /// Checks a step again and works out its way back. It changes nothing.
 fn get_ready<'a>(step: &'a Step, tag: &str, sys: &dyn System, paths: &Paths) -> Result<Ready<'a>, String> {
     let line = |path: PathBuf| Ready::Edit(Edit::Lines(vec![new_line(path, &step.detail, tag)]));
     Ok(match &step.action {
         _ if step.already => Ready::Already,
-        Action::Cmd { argv } if switch::of(argv).is_some() => Ready::Flip,
+        action if switch_of(action).is_some() => Ready::Flip,
         Action::Cmd { argv } => {
             let rule = policy::find(argv).ok_or("that command is no longer allowed")?;
             policy::check(rule, argv)?;
@@ -669,7 +679,14 @@ fn run_step(step: &Step, ready: Ready, tell: Note, config: &mut Config, to_end: 
         Ready::Already => Ok(Landed::default()),
         Ready::Flip => {
             omarchy(sys, &step.runs)?;
-            Ok(vec![Undo::Run { argv: step.runs.clone() }].into())
+            let way = Way::from(Undo::Run { argv: step.runs.clone() });
+            // An older Makase reads the first half, which flips it whatever it is.
+            let to = switch_of(&step.action).filter(|_| !step.either_way);
+            let back = to.map_or(way.back, |(switch, on)| outside::switch_back(on, &step.runs, switch));
+            Ok(Landed {
+                ways: vec![Way { back, ..way }],
+                ..Default::default()
+            })
         }
         Ready::Cmd(undo) => {
             let opened = start(sys, &step.runs, to_end)?.opened;
@@ -1143,6 +1160,12 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             let said = what_stays(&ways).into_iter().fold(entry.summary, |said, more| and_then(&said, more));
             return Ok(past(said));
         };
+        if why == hypr::GONE {
+            // It never comes back, so what was done to it is settled.
+            let left = left - 1;
+            journal::record_tried(paths, &entry.id, left, passed)?;
+            return Err(past(why));
+        }
         if entry.failed >= UNDO_TRIES && !got_further {
             first_error.get_or_insert(why);
             stuck.push(entry);
@@ -1258,6 +1281,55 @@ mod tests {
         let why = apply(&plan_45("ab15", &[deed("test.lose")], &sys, &paths), &sys, &paths);
         assert_eq!(why.err().as_deref(), Some("no"));
         assert_eq!(undo(&sys, &paths).unwrap(), "Set the theme to nord");
+    }
+
+    #[test]
+    fn a_switch_that_is_back_already_is_not_flipped() {
+        let (sys, paths) = with_switch();
+        let light = |on: &str| sys.reply("omarchy toggle nightlight --status", &format!("{{\"enabled\": {on}}}"));
+        for (now, flips) in [("false", 1), ("true", 2)] {
+            light("false");
+            let before = times(&sys, "omarchy toggle nightlight");
+            apply(&plan_45("s1", &[cmd("toggle nightlight on")], &sys, &paths), &sys, &paths).unwrap();
+            // A release before this one reads the first list, and flips it.
+            let journal = read(paths.journal());
+            assert!(
+                journal.contains(r#""undo":[{"kind":"run","argv":["toggle","nightlight"]}],"back":[{"kind":"deed","owner":"outside","what":"switch""#),
+                "{journal}"
+            );
+            // A key of Omarchy's turned it, or it is as Makase left it.
+            light(now);
+            undo(&sys, &paths).unwrap();
+            assert_eq!(times(&sys, "omarchy toggle nightlight") - before, flips, "{now}");
+        }
+    }
+
+    #[test]
+    fn undo_goes_past_a_window_that_closed() {
+        let (sys, paths) = with_switch();
+        let of_window = |address: &str| -> Way {
+            Back::Deed {
+                owner: Owner::Window.name().into(),
+                what: "was".into(),
+                on: serde_json::from_value(serde_json::json!({ "address": address, "pid": 1, "class": "foot" })).unwrap(),
+                was: serde_json::json!({ "full": 0 }),
+            }
+            .into()
+        };
+        sys.reply("hypr j/clients", "[]");
+        let theme = || {
+            Way::from(Undo::Run {
+                argv: words(&["theme", "set", "Old"]),
+            })
+        };
+        note_change("w1", vec![theme()], &paths);
+        note_change("w2", vec![theme(), of_window("0x1")], &paths);
+        note_change("w3", vec![of_window("0x2")], &paths);
+        // It is said once for each, and nothing else of the change is lost.
+        assert_eq!(undo(&sys, &paths).unwrap_err(), hypr::GONE);
+        assert_eq!(undo(&sys, &paths).unwrap_err(), hypr::GONE);
+        assert_eq!(undo(&sys, &paths).unwrap(), "Change w2");
+        assert_eq!(undo(&sys, &paths).unwrap(), "Change w1");
     }
 
     #[test]
@@ -1706,6 +1778,7 @@ mod tests {
         sys.reply("wpctl get-volume @DEFAULT_AUDIO_SOURCE@", "Volume: 0.40\n");
         assert!(apply(&plan_46("m1", &[cmd("audio input muted on")], &sys, &paths), &sys, &paths).unwrap().undoable);
         assert_eq!(flips(), 1);
+        sys.reply("wpctl get-volume @DEFAULT_AUDIO_SOURCE@", "Volume: 0.40 [MUTED]\n");
         undo(&sys, &paths).unwrap();
         assert_eq!(flips(), 2);
 

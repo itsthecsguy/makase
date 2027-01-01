@@ -9,9 +9,9 @@ use crate::cards::Owner;
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::WindowId;
 use crate::journal::Back;
-use crate::system::{words, Paths, System};
+use crate::system::{is_hidden, wait, words, Paths, System};
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const NOTHING: &str = "Nothing is playing.";
 const SECOND: i64 = 1_000_000;
@@ -304,22 +304,7 @@ const LONGEST: usize = 80;
 /// A web page or a file may have written this. It is cut, and letters that
 /// nobody sees or that turn the text around are left out.
 pub fn clean(text: &str) -> String {
-    let seen = |c: &char| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
-    text.trim().chars().filter(seen).take(LONGEST).collect()
-}
-
-/// Looks every 10 ms until it is so. False if it never was.
-pub fn wait(long: Duration, is_so: impl Fn() -> Result<bool, String>) -> Result<bool, String> {
-    let end = Instant::now() + long;
-    loop {
-        if is_so()? {
-            return Ok(true);
-        }
-        if Instant::now() >= end {
-            return Ok(false);
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    text.trim().chars().filter(|c| !is_hidden(*c)).take(LONGEST).collect()
 }
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";

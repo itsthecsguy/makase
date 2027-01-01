@@ -67,7 +67,6 @@ pub trait System {
 
     /// Starts a program with its own session and no pipes, and does not wait
     /// for it. It goes on when this process ends.
-    #[allow(dead_code)]
     fn detach(&self, _program: &str, _args: &[String]) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -459,7 +458,33 @@ pub struct Paths {
     pub shells: Vec<PathBuf>,
 }
 
+/// True for a letter that nobody sees, or that turns the text around it. What a
+/// window, a song or a menu calls itself is shown without them.
+pub fn is_hidden(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
+/// Looks every 10 ms until it is so. False if it never was.
+pub fn wait(long: Duration, is_so: impl Fn() -> Result<bool, String>) -> Result<bool, String> {
+    let end = Instant::now() + long;
+    loop {
+        if is_so()? {
+            return Ok(true);
+        }
+        if Instant::now() >= end {
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 impl Paths {
+    /// Where the commands of Omarchy are, beside each menu file it ships.
+    pub fn bins(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        let shipped = self.menus.iter().filter(|menu| menu.parent().is_some_and(|folder| folder.ends_with("default/omarchy")));
+        shipped.filter_map(|menu| Some(menu.ancestors().nth(3)?.join("bin")))
+    }
+
     pub fn from_env() -> Result<Self, String> {
         let home = env("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
         let state = env("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/state"));

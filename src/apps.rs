@@ -13,11 +13,11 @@ use crate::cards::{self, Enter, Evidence, Here, Reading};
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::find::{Place, Row};
 use crate::hints::{close_edge, open_edge};
-use crate::hypr::{self, Window, WindowId};
+use crate::hypr::{self, Window, WindowId, GONE, MINIMIZED};
 use crate::journal::Back;
 use crate::menu;
 use crate::request;
-use crate::system::{env, words, Paths, System};
+use crate::system::{env, is_hidden, words, Paths, System};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -99,7 +99,7 @@ impl Shelf {
     }
 
     /// True if a folder of desktop files changed since.
-    pub fn is_old(&self, _paths: &Paths) -> bool {
+    pub fn is_old(&self) -> bool {
         self.seen.iter().any(|(path, then)| changed(path) != *then)
     }
 
@@ -695,7 +695,7 @@ fn browser(sys: &dyn System, paths: &Paths) -> Vec<String> {
 
 /// False for a letter that nobody sees, or that turns the text around.
 fn is_seen(c: &char) -> bool {
-    !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    !is_hidden(*c)
 }
 
 /// Text for the user to read, from a file or a request: cut, and without
@@ -994,13 +994,7 @@ fn short(path: &Path, paths: &Paths) -> String {
 /// Whether this Omarchy has a command. Where its commands are not found, it is
 /// taken to have them all.
 fn has_command(name: &str, paths: &Paths) -> bool {
-    let bins: Vec<PathBuf> = paths
-        .menus
-        .iter()
-        .filter(|menu| menu.parent().is_some_and(|folder| folder.ends_with("default/omarchy")))
-        .filter_map(|menu| Some(menu.ancestors().nth(3)?.join("bin")))
-        .filter(|bin| bin.is_dir())
-        .collect();
+    let bins: Vec<PathBuf> = paths.bins().filter(|bin| bin.is_dir()).collect();
     bins.is_empty() || bins.iter().any(|bin| bin.join(name).exists())
 }
 
@@ -1074,8 +1068,6 @@ impl Work {
         Work { says, ..self }
     }
 }
-
-const GONE: &str = "That window is gone.";
 
 /// Works a deed out without changing anything. `plan` shows it and `run` does
 /// it. What is in `with` may come from a saved plan, so it is checked here.
@@ -1188,6 +1180,24 @@ fn of_this_app(entry: &Entry, windows: Vec<Window>, line: impl Fn(u32) -> Vec<St
     (!ours.is_empty() || !is_unclear).then_some(ours)
 }
 
+/// What is about to close, so that nobody loses a window they forgot about.
+fn several(windows: &[Window]) -> String {
+    const MOST: usize = 4;
+    let place = |window: &Window| {
+        if window.is_minimized() {
+            "minimized".to_string()
+        } else {
+            format!("workspace {}", window.workspace_name)
+        }
+    };
+    let mut lines = vec![format!("{} windows:", windows.len())];
+    lines.extend(windows.iter().take(MOST).map(|window| format!("{} ({})", window.shown(), place(window))));
+    if windows.len() > MOST {
+        lines.push(format!("and {} more", windows.len() - MOST));
+    }
+    lines.join("\n")
+}
+
 /// For going to an app and for closing it.
 fn windows_of(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
     let entry = match app(id, paths) {
@@ -1216,7 +1226,7 @@ fn windows_of(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<
         Job::Go(window) => Some(window.shown()),
         Job::Close(windows) => Some(match windows.as_slice() {
             [one] => one.shown(),
-            more => format!("{} windows", more.len()),
+            more => several(more),
         }),
         _ => None,
     };
@@ -1283,7 +1293,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
             owner: cards::Owner::Apps.name().into(),
             what: FOCUS.into(),
             on: hypr::active(sys)?.map(|window| window.id),
-            was: json!({ "workspace": hypr::workspace(sys)?, "minimized": is_minimized(&window).then_some(window.id) }),
+            was: json!({ "workspace": hypr::workspace(sys)?, "minimized": window.is_minimized().then_some(window.id) }),
         },
     })
 }
@@ -1490,23 +1500,10 @@ fn follow(awaited: &Awaited, time: &dyn Fn() -> Duration, rest: &dyn Fn(), sys: 
     Ok(Ended::Late)
 }
 
-/// Where Omarchy puts a minimized window, and the mark that says where it was.
-const MINIMIZED: &str = "special:minimized";
-const CAME_FROM: &str = "omarchy-minimized-from-";
-
-fn is_minimized(window: &Window) -> bool {
-    window.workspace_name == MINIMIZED
-}
-
 fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
-    if is_minimized(window) {
+    if window.is_minimized() {
         // Going to it where it is would lay the hidden workspace over the screen.
-        let from = window
-            .tags
-            .iter()
-            .rev()
-            .find_map(|tag| tag.trim_end_matches('*').strip_prefix(CAME_FROM)?.parse::<i64>().ok());
-        let to = from.map_or_else(|| hypr::workspace(sys), Ok)?;
+        let to = window.came_from().map_or_else(|| hypr::workspace(sys), Ok)?;
         move_to(&window.id, &to.to_string(), true, sys)?;
     }
     give_keyboard_to(window, sys)
@@ -1686,7 +1683,7 @@ mod tests {
 
     fn on(workspace: &str, address: &str, class: &str, title: &str) -> String {
         let id = if workspace.starts_with("special") { "-97" } else { workspace };
-        format!(r#"{{"address":"{address}","pid":7,"class":"{class}","title":"{title}","workspace":{{"id":{id},"name":"{workspace}"}},"tags":["{CAME_FROM}2*"]}}"#)
+        format!(r#"{{"address":"{address}","pid":7,"class":"{class}","title":"{title}","workspace":{{"id":{id},"name":"{workspace}"}},"tags":["omarchy-minimized-from-2*"]}}"#)
     }
 
     fn a_window(address: &str, class: &str, title: &str) -> String {
@@ -1776,17 +1773,17 @@ mod tests {
     #[test]
     fn a_change_to_the_files_is_seen() {
         let kit = with_apps(&[FIREFOX], &[("deep/one.desktop", "Name=One\nExec=one")]);
-        assert!(!kit.apps.is_old(&kit.paths));
+        assert!(!kit.apps.is_old());
         // The time of a folder can be too coarse to see a quick change.
         std::thread::sleep(Duration::from_millis(20));
         write(&kit.paths, 1, "deep/two.desktop", "Name=Two\nExec=two");
-        assert!(kit.apps.is_old(&kit.paths));
+        assert!(kit.apps.is_old());
         let again = Shelf::read(&kit.paths);
-        assert!(!again.is_old(&kit.paths));
+        assert!(!again.is_old());
         assert_eq!(again.all().len(), 3);
         std::fs::write(hides_file(&kit.paths), "firefox\n").unwrap();
-        assert!(again.is_old(&kit.paths));
-        assert!(!Shelf::empty().is_old(&kit.paths));
+        assert!(again.is_old());
+        assert!(!Shelf::empty().is_old());
     }
 
     #[test]
@@ -2483,7 +2480,7 @@ mod tests {
         assert_eq!(kit.plan("close.app", &["firefox.desktop"]).unwrap().about.as_deref(), Some("firefox: Inbox"));
         kit.windows(&[&foot, &one, &two]);
         let planned = kit.plan("close.app", &["firefox.desktop"]).unwrap();
-        assert_eq!(planned.about.as_deref(), Some("2 windows"));
+        assert_eq!(planned.about.as_deref(), Some("2 windows:\nfirefox: Inbox (workspace 1)\nfirefox: News (workspace 1)"));
         assert_eq!(planned.detail.lines().count(), 2);
         assert_eq!(kit.way_back("close.app", &["firefox.desktop"]), Back::None);
         // `ok`, and one of them asks whether to save.

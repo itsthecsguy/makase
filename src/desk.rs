@@ -8,7 +8,7 @@ use crate::deed::{Done, Planned};
 use crate::find;
 use crate::hypr;
 use crate::menu;
-use crate::system::{words, Paths, System};
+use crate::system::{is_hidden, words, Paths, System};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::OnceLock;
@@ -139,7 +139,7 @@ pub fn key_records(listing: &str) -> impl Iterator<Item = Key<'_>> {
         };
         let chord = chord.trim();
         let label = menu::shown(label)?;
-        (!chord.is_empty() && !chord.contains(menu::is_hidden) && !command.contains(BOX)).then_some(Key { chord, label, kind, command })
+        (!chord.is_empty() && !chord.contains(is_hidden) && !command.contains(BOX)).then_some(Key { chord, label, kind, command })
     })
 }
 
@@ -147,8 +147,7 @@ pub fn key_records(listing: &str) -> impl Iterator<Item = Key<'_>> {
 pub fn keys(sys: &dyn System, paths: &Paths) -> Option<String> {
     // Omarchy 4.5 does not know `--records`. It would open its list of keys and
     // wait for a choice. So its program is read first.
-    let program = |menu: &std::path::PathBuf| Some(menu.ancestors().nth(3)?.join("bin/omarchy-menu-keybindings"));
-    let text = paths.menus.iter().filter_map(program).find_map(|path| std::fs::read_to_string(path).ok());
+    let text = paths.bins().find_map(|bin| std::fs::read_to_string(bin.join("omarchy-menu-keybindings")).ok());
     let how = if text.is_some_and(|text| text.contains("\"--records\"")) {
         "--records"
     } else {
@@ -252,10 +251,7 @@ fn again(place: OwnPlace, id: &str, hash: &str, sys: &dyn System, paths: &Paths)
 
 /// A command with the letters nobody would see written out.
 fn seen(command: &str) -> String {
-    command
-        .chars()
-        .map(|c| if menu::is_hidden(c) { c.escape_default().to_string() } else { c.to_string() })
-        .collect()
+    command.chars().map(|c| if is_hidden(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
 }
 
 /// How an entry reads before it runs, and its label. `Planned::effect` is

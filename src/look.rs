@@ -29,8 +29,8 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::Dark => set_theme(theme(Mode::Dark, here)?),
         Pick::Light => set_theme(theme(Mode::Light, here)?),
         Pick::AnyTheme => set_theme(any_theme(here)?),
-        Pick::TextBigger => text_size(1, here.sys)?,
-        Pick::TextSmaller => text_size(-1, here.sys)?,
+        Pick::TextBigger => text_size(1, here)?,
+        Pick::TextSmaller => text_size(-1, here)?,
         Pick::DockShown => dock(true, here),
         Pick::DockHidden => dock(false, here),
     };
@@ -182,13 +182,38 @@ fn any_theme<'a>(here: &Here<'a>) -> Result<&'a str, String> {
     Ok(others[(number % others.len() as u64) as usize])
 }
 
-fn text_size(step: i64, sys: &dyn System) -> Result<Vec<String>, String> {
-    let now = size_now(sys).ok_or("Makase could not read how big the text is.")?;
+fn text_size(step: i64, here: &Here) -> Result<Vec<String>, String> {
+    let now = size_kept(here.paths).or_else(|| size_now(here.sys)).ok_or("Makase could not read how big the text is.")?;
     let size = now + step;
     if !SIZES.contains(&size) {
         return Err(format!("The text is as {} as it gets.", if step > 0 { "big" } else { "small" }));
     }
     Ok(words(&["display", "text", "size", &size.to_string()]))
+}
+
+/// The size from the file that `omarchy display text size` keeps it in. The
+/// command itself takes 100 ms, as it asks the terminal and GTK for theirs too.
+/// An Omarchy whose command has other words for it may keep it elsewhere.
+fn size_kept(paths: &Paths) -> Option<i64> {
+    const USUAL: i64 = 12;
+    let command = paths.bins().find_map(|bin| std::fs::read_to_string(bin.join("omarchy-display-text-size")).ok())?;
+    if !["shell.toml", "[font]", "base-size", "12 (default)"].iter().all(|word| command.contains(word)) {
+        return None;
+    }
+    let text = match std::fs::read_to_string(paths.omarchy_dir.join("shell.toml")) {
+        Ok(text) => text,
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Some(USUAL),
+        Err(_) => return None,
+    };
+    let mut is_font = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            is_font = line.split_whitespace().next() == Some("[font]");
+        } else if let Some((_, value)) = line.split_once('=').filter(|(name, _)| is_font && name.trim() == "base-size") {
+            return value.split('#').next()?.trim().parse().ok();
+        }
+    }
+    Some(USUAL)
 }
 
 /// From a first line such as `text size: 12 (default) px`.
@@ -401,6 +426,37 @@ mod tests {
             kit.sys.reply("omarchy display text size", said);
             assert_eq!((picked(Pick::TextBigger, &kit).as_str(), picked(Pick::TextSmaller, &kit).as_str()), (bigger, smaller));
         }
+    }
+
+    #[test]
+    fn the_size_comes_from_the_file_where_the_command_keeps_it() {
+        let mut kit = Kit::new();
+        let share = kit.paths.menus[0].with_file_name("share");
+        kit.paths.menus = vec![share.join("default/omarchy/omarchy-menu.jsonc")];
+        kit.sys.reply("omarchy display text size", "text size: 18 px\n");
+        // The command is not there to read, so it is asked.
+        assert_eq!(picked(Pick::TextBigger, &kit), "display text size 19");
+        let bin = kit.paths.bins().next().unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&kit.paths.omarchy_dir).unwrap();
+        let command = bin.join("omarchy-display-text-size");
+        std::fs::write(&command, "~/.config/omarchy/shell.toml [font] base-size size=\"${cur:-12 (default)}\"").unwrap();
+        let calls = kit.sys.calls.borrow().len();
+        assert_eq!(picked(Pick::TextBigger, &kit), "display text size 13");
+        for (text, size) in [
+            ("[font]\nbase-size = 16\n", "17"),
+            ("[bar]\nbase-size = 9\n\n[font] # mine\n  base-size=14 # px\n", "15"),
+            ("[font]\nfamily = \"x\"\n", "13"),
+        ] {
+            std::fs::write(kit.paths.omarchy_dir.join("shell.toml"), text).unwrap();
+            assert_eq!(picked(Pick::TextBigger, &kit), format!("display text size {size}"), "{text}");
+        }
+        assert_eq!(kit.sys.calls.borrow().len(), calls, "nothing was asked");
+        // What cannot be read, and a command that keeps it elsewhere.
+        std::fs::write(kit.paths.omarchy_dir.join("shell.toml"), "[font]\nbase-size = big\n").unwrap();
+        assert_eq!(picked(Pick::TextBigger, &kit), "display text size 19");
+        std::fs::write(&command, "hyprctl").unwrap();
+        assert_eq!(picked(Pick::TextBigger, &kit), "display text size 19");
     }
 
     #[test]

@@ -5,8 +5,9 @@ use crate::cards::{Effect, Owner};
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::{self, WindowId};
 use crate::journal::Back;
-use crate::media::{clean, wait};
-use crate::system::{words, Paths, System};
+use crate::media::clean;
+use crate::switch::{self, Switch};
+use crate::system::{wait, words, Paths, System};
 use serde_json::{json, Value};
 use std::io::ErrorKind;
 use std::time::Duration;
@@ -117,8 +118,17 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
 }
 
 /// What `back` can take back.
+/// A switch of `switch.rs`. Its command flips it whichever way it is.
+const SWITCH: &str = "switch";
+
+/// The way back for a switch that was turned to `to`. A key may turn it back
+/// before undo comes, and then there is nothing to do. `runs` flips it.
+pub fn switch_back(to: bool, runs: &[String], switch: Switch) -> Back {
+    deed_back(SWITCH, json!({ "was": switch.spelled(!to), "runs": runs }))
+}
+
 pub fn knows(what: &str) -> bool {
-    matches!(what, "wifi" | "vpn" | "charge")
+    matches!(what, "wifi" | "vpn" | "charge" | SWITCH)
 }
 
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -136,6 +146,15 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _
             Some(limit @ ("on" | "off" | "once")) => set_limit(limit, sys),
             _ => Err("How charging was limited is not known.".into()),
         },
+        SWITCH => {
+            let line = |name: &str| serde_json::from_value::<Vec<String>>(was[name].clone()).map_err(|_| "How that was set before is not known.");
+            let (switch, on) = switch::of(&line("was")?).ok_or("How that was set before is not known.")?;
+            if switch.is_on(sys) == Some(on) {
+                return Ok(());
+            }
+            let out = sys.run("omarchy", &line("runs")?).map_err(|why| format!("could not start omarchy: {why}"))?;
+            out.ok.then_some(()).ok_or_else(|| format!("omarchy did not turn that back: {}", clean(&out.stderr)))
+        }
         _ => Err("that is not something that can be taken back".into()),
     }
 }
