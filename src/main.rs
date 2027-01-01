@@ -840,46 +840,63 @@ fn tell(event: serde_json::Value) {
 /// `unread` is for an Enter that came before the plan, so nobody may have read it.
 fn apply_plan(id: &str, unread: bool, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
-    let saved = plan::load(&paths, id)?;
+    tell(applied(id, unread, sys, &paths, &Sources::from_env(&paths))?);
+    Ok(())
+}
+
+/// Carries out a saved plan and returns the event for the box. When the user has
+/// to look first, nothing runs and the event is the plan again.
+fn applied(id: &str, unread: bool, sys: &dyn System, paths: &Paths, sources: &Sources) -> Result<serde_json::Value, String> {
+    let saved = plan::load(paths, id)?;
     if unread && saved.enter != Enter::Now {
         return Err("that plan has to be read first".into());
     }
     // The saved file is not trusted. Every action goes through every check
     // again. The command list is the kept one while the scripts it was read
     // from are unchanged, and Omarchy's own answer when they are not.
-    let catalog = lists::read(sys, &paths, &Sources::from_env(&paths))?.catalog;
-    let mut plan = match plan::build(&saved.id, &saved.actions(), &catalog, sys, &paths)? {
+    let catalog = lists::read(sys, paths, sources)?.catalog;
+    let mut plan = match plan::build(&saved.id, &saved.actions(), &catalog, sys, paths)? {
         Outcome::Plan(plan) => plan,
         // Muted by hand since the preview, for one. There is nothing left to do.
         Outcome::Question(text) => {
-            plan::discard(&paths, id);
-            tell(json!({ "event": "question", "text": text }));
-            return Ok(());
+            plan::discard(paths, id);
+            return Ok(json!({ "event": "question", "text": text }));
         }
         Outcome::Handoff(_) => return Err("there is nothing to apply".into()),
     };
     // The plan is built again against the desktop as it is now. If a key got
     // bound, a file moved or a setting changed since the preview, the user
     // said yes to something else. They get the new preview and a new Enter.
-    if !plan.reads_like(&saved) {
-        plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true);
-        plan::save(&paths, &plan)?;
-        tell(proposal(&plan, &Basis::LIKELY, true));
-        return Ok(());
+    let is_same = plan.reads_like(&saved) && (!unread || enter::picked(&plan, None) == Enter::Now);
+    if !is_same {
+        // What asked for two presses before still does.
+        plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true).min(saved.enter);
+        plan.done = saved.done;
+        plan::save(paths, &plan)?;
+        return Ok(proposal(&plan, &Basis::LIKELY, true));
     }
     // What its request said about it. The steps read the same, so it still holds.
     (plan.enter, plan.done, plan.summary) = (saved.enter, saved.done, saved.summary);
-    let done = apply::apply(&plan, sys, &paths)?;
-    plan::discard(&paths, id);
-    tell(json!({
+    let done = match unread {
+        false => Some(apply::apply(&plan, sys, paths)?),
+        true => apply::apply_unread(&plan, sys, paths)?,
+    };
+    let Some(done) = done else {
+        plan.enter = Enter::Twice;
+        plan::save(paths, &plan)?;
+        let mut event = proposal(&plan, &Basis::WHOLE, false);
+        event["message"] = "Undo cannot reverse this. Press Enter to do it anyway.".into();
+        return Ok(event);
+    };
+    plan::discard(paths, id);
+    Ok(json!({
         "event": "applied",
         "summary": done.summary,
         "done": plan.done,
         "undoable": done.undoable,
         "note": done.note,
         "opened": done.opened || leaves(&plan, &Basis::LIKELY) == Leaves::Goes,
-    }));
-    Ok(())
+    }))
 }
 
 fn undo(sys: &dyn System) -> Result<(), String> {
@@ -998,29 +1015,161 @@ mod tests {
 
     // place: one-enter
 
-    #[test]
-    fn a_plan_of_a_card_has_its_sentences_and_todays_enter() {
-        let kit = cards::tests::Kit::new();
-        kit.sys.reply("hypr j/activewindow", r#"{"address":"0x55d0","class":"foot","title":"~","pid":77}"#);
-        let event = |request: &str| {
-            let Read::One(reading) = reader::read(request, &kit.here()) else { panic!("{request}") };
-            let Outcome::Plan(mut plan) = plan::build("ab12", &reading.actions, &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
-                panic!("{request}")
-            };
-            settle(&mut plan, &reading.basis());
-            assert_eq!(plan.done.as_deref(), Some(reading.done.as_str()));
-            proposal(&plan, &reading.basis(), false)
+    /// The plan of a request with a card, as `outcome` makes and saves it.
+    fn plan_of(request: &str, kit: &cards::tests::Kit) -> (plan::Plan, serde_json::Value) {
+        let Read::One(reading) = reader::read(request, &kit.here()) else { panic!("{request}") };
+        let Outcome::Plan(mut plan) = plan::build("ab12", &reading.actions, &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+            panic!("{request}")
         };
-        let flip = event("flip the test switch");
+        settle(&mut plan, &reading.basis());
+        plan::save(&kit.paths, &plan).unwrap();
+        assert_eq!(plan.done.as_deref(), Some(reading.done.as_str()));
+        let event = proposal(&plan, &reading.basis(), false);
+        (plan, event)
+    }
+
+    /// A desktop that `applied` can read its commands from.
+    fn kit() -> cards::tests::Kit {
+        let kit = cards::tests::Kit::new();
+        kit.sys.reply("omarchy commands --all --json", include_str!("../tests/fixtures/commands-4.6.0.json"));
+        kit.sys.reply("test state", "flat");
+        kit
+    }
+
+    fn run(unread: bool, kit: &cards::tests::Kit) -> Result<serde_json::Value, String> {
+        applied("ab12", unread, &kit.sys, &kit.paths, &Sources::default())
+    }
+
+    #[test]
+    fn a_plan_of_a_card_has_its_sentences_and_its_enter() {
+        let kit = kit();
+        kit.sys.reply("hypr j/activewindow", r#"{"address":"0x55d0","class":"foot","title":"~","pid":77}"#);
+        let (_, flip) = plan_of("flip the test switch", &kit);
         assert_eq!(
             (&flip["summary"], &flip["detail"], &flip["card"]),
             (&json!("Flip the test switch"), &json!("test flip"), &json!("test.flip"))
         );
         assert_eq!((&flip["about"], &flip["tier"], &flip["leaves"]), (&json!("foot: ~"), &json!("apply"), &json!("stays")));
-        for no in ["once", "picked", "changed", "hides", "unsure"] {
+        for no in ["picked", "changed", "hides", "unsure"] {
             assert_eq!(flip[no], false, "{no}");
         }
-        assert_eq!(event("lose the test switch")["tier"], "confirm");
+        // It fits from end to end, and then only the sense of it.
+        assert_eq!(flip["once"], true);
+        let (_, likely) = plan_of("flip it for the test", &kit);
+        assert_eq!((&likely["once"], &likely["tier"]), (&json!(false), &json!("apply")));
+        let (_, lose) = plan_of("lose the test switch", &kit);
+        assert_eq!((&lose["once"], &lose["tier"]), (&json!(false), &json!("confirm")));
+    }
+
+    #[test]
+    fn two_presses_show_even_when_the_steps_are_mild() {
+        let kit = kit();
+        let wifi = [Action::Cmd {
+            argv: words(&["restart", "wifi"]),
+        }];
+        let Outcome::Plan(mut plan) = plan::build("ab12", &wifi, &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+            panic!("no plan")
+        };
+        for basis in [Basis::WHOLE, Basis { picked: true, ..Basis::WHOLE }] {
+            settle(&mut plan, &basis);
+            let event = proposal(&plan, &basis, false);
+            assert_eq!((&event["once"], &event["tier"]), (&json!(false), &json!("confirm")));
+            assert_eq!((plan.tier, &event["steps"][0]["tier"]), (Tier::Apply, &json!("apply")));
+        }
+    }
+
+    #[test]
+    fn what_opens_something_closes_the_box() {
+        let kit = kit();
+        let (plan, _) = plan_of("flip the test switch", &kit);
+        let flip = *cards::find("test.flip").as_ref().unwrap();
+        for leaves in [Leaves::Stays, Leaves::Goes, Leaves::First] {
+            let card: &'static cards::Card = Box::leak(Box::new(cards::Card { leaves, ..*flip }));
+            let event = proposal(&plan, &Basis { card: Some(card), ..Basis::WHOLE }, false);
+            assert_eq!((&event["leaves"], &event["hides"]), (&json!(leaves), &json!(leaves == Leaves::First)));
+        }
+    }
+
+    #[test]
+    fn unread_needs_a_plan_for_now() {
+        let kit = kit();
+        for request in ["flip it for the test", "lose the test switch"] {
+            let (plan, _) = plan_of(request, &kit);
+            assert_ne!(plan.enter, Enter::Now, "{request}");
+            let calls = kit.sys.calls.borrow().len();
+            assert_eq!(run(true, &kit), Err("that plan has to be read first".into()), "{request}");
+            assert_eq!(kit.sys.calls.borrow().len(), calls, "nothing ran, and nothing was asked");
+            // The plan is still there for the Enter that comes after it.
+            assert_eq!(run(false, &kit).unwrap()["event"], "applied", "{request}");
+        }
+        plan_of("flip the test switch", &kit);
+        let event = run(true, &kit).unwrap();
+        let wanted = json!({
+            "event": "applied", "summary": "Flip the test switch", "done": "Flipped the test switch.",
+            "undoable": true, "note": null, "opened": false,
+        });
+        assert_eq!(event, wanted);
+        assert!(run(true, &kit).unwrap_err().contains("expired"));
+
+        // Somebody wrote `now` into the file of a plan that takes two presses.
+        let (mut plan, _) = plan_of("lose the test switch", &kit);
+        plan.enter = Enter::Now;
+        plan::save(&kit.paths, &plan).unwrap();
+        let before = kit.sys.calls.borrow().iter().filter(|call| *call == "test lose").count();
+        let event = run(true, &kit).unwrap();
+        assert_eq!((&event["event"], &event["once"], &event["tier"]), (&json!("proposal"), &json!(false), &json!("confirm")));
+        assert_eq!(kit.sys.calls.borrow().iter().filter(|call| *call == "test lose").count(), before);
+    }
+
+    #[test]
+    fn a_plan_without_a_way_back_comes_back() {
+        let kit = kit();
+        let (_, event) = plan_of("stick the test switch", &kit);
+        assert_eq!((&event["once"], &event["tier"]), (&json!(true), &json!("apply")));
+        let again = run(true, &kit).unwrap();
+        assert!(!kit.sys.ran("test stick"));
+        assert_eq!((&again["event"], &again["id"], &again["changed"]), (&json!("proposal"), &json!("ab12"), &json!(false)));
+        assert_eq!((&again["once"], &again["tier"]), (&json!(false), &json!("confirm")));
+        assert_eq!(again["message"], "Undo cannot reverse this. Press Enter to do it anyway.");
+        assert_eq!((&again["summary"], &again["detail"]), (&event["summary"], &event["detail"]));
+        // An Enter that did not see this does nothing. One that did runs it.
+        assert!(run(true, &kit).is_err());
+        let done = run(false, &kit).unwrap();
+        assert!(kit.sys.ran("test stick"));
+        assert_eq!((&done["done"], &done["undoable"]), (&json!("The test switch is stuck."), &json!(false)));
+    }
+
+    #[test]
+    fn a_changed_plan_is_read_again() {
+        let kit = kit();
+        let volume = |level: &str| {
+            kit.sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", &format!("Volume: {level}\n"));
+        };
+        let save = |basis: &Basis| {
+            volume("0.65");
+            let set = [Action::Set {
+                key: "audio.volume".into(),
+                to: "40%".into(),
+            }];
+            let Outcome::Plan(mut plan) = plan::build("ab12", &set, &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+                panic!("no plan")
+            };
+            settle(&mut plan, basis);
+            plan::save(&kit.paths, &plan).unwrap();
+            volume("0.50");
+            plan.enter
+        };
+        for (basis, was, now) in [(Basis::WHOLE, Enter::Now, Enter::Read), (Basis::GUESS, Enter::Twice, Enter::Twice)] {
+            assert_eq!(save(&basis), was);
+            let event = run(was == Enter::Now, &kit).unwrap();
+            assert_eq!((&event["event"], &event["changed"], &event["once"]), (&json!("proposal"), &json!(true), &json!(false)));
+            assert_eq!(event["tier"], if now == Enter::Twice { "confirm" } else { "apply" });
+            assert!(event["summary"].as_str().unwrap().contains("50% to 40%"), "{event}");
+            assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("volume +") || call.contains("volume -")));
+            assert_eq!(plan::load(&kit.paths, "ab12").unwrap().enter, now);
+            assert_eq!(run(true, &kit), Err("that plan has to be read first".into()));
+        }
+        assert_eq!(run(false, &kit).unwrap()["event"], "applied");
     }
 
     #[test]

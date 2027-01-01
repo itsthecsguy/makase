@@ -3,6 +3,7 @@
 //! It holds what was changed, never what the user typed, and only the user
 //! can read it.
 
+use crate::cards::Owner;
 use crate::hypr::WindowId;
 use crate::settings::LineEdit;
 use crate::system::{open_private, private_dir, App, Paths};
@@ -58,6 +59,45 @@ pub enum Back {
     Unknown,
 }
 
+/// One thing that was changed, as `undo` and `back` of an entry have it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Way {
+    pub undo: Undo,
+    pub back: Back,
+}
+
+impl From<Undo> for Way {
+    fn from(undo: Undo) -> Self {
+        Way { undo, back: Back::Same }
+    }
+}
+
+/// What a deed leaves in the journal.
+impl From<Back> for Way {
+    fn from(back: Back) -> Self {
+        Way { undo: Undo::None, back }
+    }
+}
+
+impl Way {
+    /// Whether undo can reverse it. What a newer Makase wrote, it cannot.
+    pub fn goes_back(&self) -> bool {
+        match &self.back {
+            Back::Same => self.undo != Undo::None,
+            Back::Deed { owner, .. } => Owner::named(owner).is_some(),
+            Back::None | Back::Nothing { .. } | Back::Unknown => false,
+        }
+    }
+
+    /// Why there is nothing to take back.
+    pub fn says(&self) -> Option<&str> {
+        match &self.back {
+            Back::Nothing { says } => Some(says),
+            _ => None,
+        }
+    }
+}
+
 /// A command that opened a window, and the app it became.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Window {
@@ -87,6 +127,30 @@ pub struct Entry {
     /// since the last change made after it.
     #[serde(skip)]
     pub failed: usize,
+}
+
+impl Entry {
+    /// A change made now. `back` stays empty when `undo` says it all, so that a
+    /// change without a deed is written as it always was.
+    pub fn new(id: String, summary: &str, ways: Vec<Way>) -> Entry {
+        let (undo, back): (Vec<Undo>, Vec<Back>) = ways.into_iter().map(|way| (way.undo, way.back)).unzip();
+        Entry {
+            id,
+            at: now(),
+            summary: summary.into(),
+            undo,
+            back: if back.iter().all(|back| *back == Back::Same) { Vec::new() } else { back },
+            setup: false,
+            window: None,
+            failed: 0,
+        }
+    }
+
+    /// Both lists in one, in the order the changes were made.
+    pub fn ways(&self) -> Vec<Way> {
+        let backs = self.back.iter().cloned().chain(std::iter::repeat(Back::Same));
+        self.undo.iter().cloned().zip(backs).map(|(undo, back)| Way { undo, back }).collect()
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -307,6 +371,119 @@ mod tests {
         assert_eq!(back(r#"{"kind":"from_0_9","more":[1]}"#), Back::Unknown);
         // A change without a deed is written as before.
         assert!(!serde_json::to_string(&entry("a")).unwrap().contains("back"));
+    }
+
+    /// The types of a journal as 0.6.1 has them.
+    mod in_0_6 {
+        use super::*;
+
+        #[derive(Debug, PartialEq, Deserialize)]
+        #[serde(tag = "kind", rename_all = "snake_case")]
+        pub enum Undo {
+            None,
+            Run {
+                argv: Vec<String>,
+            },
+            Line(LineEdit),
+            Json {
+                path: PathBuf,
+                keys: Vec<String>,
+                value: Option<serde_json::Value>,
+                #[serde(default)]
+                null: bool,
+            },
+        }
+
+        #[derive(Debug, Deserialize)]
+        pub struct Entry {
+            pub id: String,
+            pub at: u64,
+            pub summary: String,
+            pub undo: Vec<Undo>,
+            #[serde(default)]
+            pub setup: bool,
+            #[serde(default)]
+            pub window: Option<Window>,
+        }
+
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "record", rename_all = "snake_case")]
+        pub enum Record {
+            Applied(Entry),
+            Undone {
+                #[allow(dead_code)]
+                id: String,
+            },
+            PartUndone {
+                id: String,
+                left: usize,
+            },
+        }
+    }
+
+    fn a_deed() -> Back {
+        Back::Deed {
+            owner: "test".into(),
+            what: "flip".into(),
+            on: None,
+            was: serde_json::json!({ "state": "flat" }),
+        }
+    }
+
+    #[test]
+    fn a_journal_of_0_7_reads_in_0_6() {
+        let paths = temp_paths();
+        let night = Undo::Run {
+            argv: vec!["toggle".into(), "nightlight".into()],
+        };
+        let says = Back::Nothing { says: "Opened.".into() };
+        record_applied(&paths, Entry::new("a".into(), "Night light", vec![night.clone().into()]), &[]).unwrap();
+        record_applied(&paths, Entry::new("b".into(), "Three things", vec![night.into(), a_deed().into(), says.into()]), &[]).unwrap();
+        record_tried(&paths, "b", 2, &[]).unwrap();
+        record_undone(&paths, "a").unwrap();
+        let text = std::fs::read_to_string(paths.journal()).unwrap();
+        let read: Vec<in_0_6::Record> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let [in_0_6::Record::Applied(one), in_0_6::Record::Applied(three), in_0_6::Record::PartUndone { id, left: 2 }, in_0_6::Record::Undone { .. }] = &read[..] else {
+            panic!("{text}")
+        };
+        // Each thing is at its place, and a deed has no undo that 0.6 knows of.
+        let run = in_0_6::Undo::Run {
+            argv: vec!["toggle".into(), "nightlight".into()],
+        };
+        assert_eq!(
+            (&one.undo[..], &three.undo[..]),
+            (
+                &[run][..],
+                &[
+                    in_0_6::Undo::Run {
+                        argv: vec!["toggle".into(), "nightlight".into()]
+                    },
+                    in_0_6::Undo::None,
+                    in_0_6::Undo::None
+                ][..]
+            )
+        );
+        assert_eq!(
+            (id, &three.id, three.setup, three.window.is_none(), three.at > 0),
+            (&"b".to_string(), &"b".to_string(), false, true, true)
+        );
+        assert_eq!(three.summary, "Three things");
+        // What an undo took out is out of both lists.
+        assert_eq!(last_change(&paths).unwrap().back, [Back::Same, a_deed()]);
+    }
+
+    #[test]
+    fn an_unknown_way_back_is_none() {
+        let paths = temp_paths();
+        let line = r#"{"record":"applied","id":"n","at":1,"summary":"From 0.9","undo":[{"kind":"none"},{"kind":"none"},{"kind":"none"},{"kind":"none"}],"back":[{"kind":"deed","owner":"robot","what":"arm","was":1},{"kind":"from_0_9","more":[1]},{"kind":"none"},{"kind":"deed","owner":"test","what":"flip","was":1}]}"#;
+        std::fs::write(paths.journal(), format!("{line}\n")).unwrap();
+        let ways = last_change(&paths).unwrap().ways();
+        assert_eq!(ways.iter().map(Way::goes_back).collect::<Vec<_>>(), [false, false, false, true]);
+        assert!(ways.iter().all(|way| way.says().is_none()));
+        // Without the second list, the first one counts.
+        let night = Undo::Run { argv: vec!["x".into()] };
+        assert!(Way::from(night).goes_back() && !Way::from(Undo::None).goes_back());
+        assert_eq!(entry("a").ways(), [Way::from(entry("a").undo[0].clone())]);
     }
 
     #[test]
