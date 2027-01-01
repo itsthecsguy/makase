@@ -31,6 +31,7 @@ open.private	say	<at> <a> browser in [private|incognito] mode
 open.private	say	open <a> browser window in [private|incognito] mode
 open.private	may	[open|start|go|use] [private browsing|incognito|incognito mode|private mode]
 open.private	may	<private> [window|tab|mode|browsing]
+open.private	may	new <private> [window|tab]
 open.activity	say	<at> <a> [task manager|activity monitor|system monitor|process list|resource monitor]
 open.activity	say	[show|show me|see|list] (me|all) (the) running [programs|apps|processes]
 open.activity	say	[show me what is|show me what's|show what is|show what's] running
@@ -43,6 +44,7 @@ open.shot	say	[open|show|show me|view] the <last> screenshot i [took|made]
 open.shot	may	<my> <last> screenshot
 open.download	say	[open|open up|show|show me|find|view] <my> <last> [download|downloaded file]
 open.download	say	[open|show|show me|find] [what i just downloaded|the file i just downloaded|the thing i just downloaded]
+open.download	say	[open|show|show me|find] the <last> [thing|file] i downloaded
 open.download	may	[where is|where's|wheres] <my> <last> download
 open.download	may	[where did my download go|where are my downloads]
 close.app	say	[close|quit|exit|shut down|shut] <my> {app} <window>

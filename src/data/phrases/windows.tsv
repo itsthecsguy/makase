@@ -32,8 +32,10 @@ window.full	may	go <full>
 window.unfull	say	[exit|leave|stop|end|quit|close|get out of|go out of|come out of] (the) <full>
 window.unfull	say	[turn|switch] off <full>
 window.unfull	say	take <window> out of <full>
+window.unfull	say	[get|take|bring] me out of <full>
 window.unfull	say	make <window> not <full>
 window.unfull	may	no <full>
+window.unfull	may	not <full>
 window.unfull	may	<full> off
 window.max	say	[maximize|maximise] <window>
 window.max	say	[make|let|have] <window> fill the [screen|display|monitor]
@@ -45,6 +47,7 @@ window.min	say	[put|send|move] <window> [in|into|to|down to] the dock
 window.min	may	[minimize|minimise] (<it>)
 window.restore	say	[bring back|restore|show|get back|reopen|unhide|unminimize|unminimise] (<my>) [minimized|minimised|hidden] [window|app]
 window.restore	say	bring (<my>) [minimized|minimised|hidden] [window|app] back
+window.restore	say	get (<my>) [minimized|minimised|hidden] [window|app] back
 window.restore	say	[bring back|get back|restore] the [window|app] i (just) [minimized|minimised|hid]
 window.restore	may	[unminimize|unminimise] (<it>)
 window.restore	may	[unminimize|unminimise|restore|bring back] <window>
@@ -116,10 +119,12 @@ ws.next	say	<go> (over) to the next <workspace>
 ws.next	say	[show|show me] the next <workspace>
 ws.next	may	next <workspace>
 ws.next	may	one <workspace> [further|forward|to the right]
+ws.next	may	<go> one <workspace> [further|forward|to the right]
 ws.prev	say	<go> (back|over) to the previous <workspace>
 ws.prev	say	[show|show me] the previous <workspace>
 ws.prev	may	previous <workspace>
 ws.prev	may	one <workspace> [back|to the left]
+ws.prev	may	<go> one <workspace> [back|to the left]
 ws.last	say	<go> back to the last <workspace>
 ws.last	say	<go> (back) to the <workspace> [i was on|i was on before|i came from|from before]
 ws.last	say	<go> (back) to my last <workspace>
