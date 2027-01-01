@@ -7,7 +7,9 @@ full	list	[full-screen|full screen mode|fullscreen mode]
 move	list	[move|send|put|throw|take|shift|bring]
 workspace	list	[workspace|desktop|virtual desktop]
 go	list	[go|switch|jump|change|move|take me|bring me]
-other	list	[other|next|second|external] [screen|display|monitor]
+other	list	[other|next] [screen|display|monitor]
+# One certain screen. It is the other one, unless this is it already.
+certain	list	[second|external] [screen|display|monitor]
 on top	list	[on top|in front|above the others|above everything|on top of everything|on top of the others|on top of other windows|in front of everything]
 
 window.close	say	[close|quit|exit|shut] <window>
@@ -73,12 +75,13 @@ window.unpin	may	[unpin|unstick] (<it>)
 window.center	say	[center|centre] <window>
 window.center	say	[move|put|place] <window> [in|into|to] the [center|centre|middle] (of the screen)
 window.center	may	[center|centre] <it>
-window.bigger	say	make <window> (<bit>|much|a lot) [bigger|larger|wider]
-window.bigger	say	[grow|enlarge|widen|expand] <window> (<bit>)
-window.bigger	may	[bigger|larger|wider] window
-window.smaller	say	make <window> (<bit>|much|a lot) [smaller|narrower]
+# Not wider or narrower. Which way a tile can go depends on its neighbours.
+window.bigger	say	make <window> (<bit>|much|a lot) [bigger|larger]
+window.bigger	say	[grow|enlarge|expand] <window> (<bit>)
+window.bigger	may	[bigger|larger] window
+window.smaller	say	make <window> (<bit>|much|a lot) smaller
 window.smaller	say	shrink <window> (<bit>)
-window.smaller	may	[smaller|narrower] window
+window.smaller	may	smaller window
 window.left	say	[move|swap|shift|push|put] <window> (over) (to the|on the) left
 window.left	say	swap <window> with the [one|window] (on the|to the) left
 window.left	say	swap with the [window|one] (on the|to the) left
@@ -95,6 +98,7 @@ window.to_ws	say	<window> [to|on] <workspace> (number) {n}
 window.to_screen	say	<move> <window> (over) [to|on|onto] [the|my] <other>
 window.to_screen	say	<window> [to|on] [the|my] <other>
 window.to_screen	may	<move> <it> (over) [to|on|onto] [the|my] <other>
+window.to_screen	may	<move> <window> (over) [to|on|onto] [the|my] <certain>
 
 window.glass	say	make <window> (<bit>|more) [see-through|transparent|translucent]
 window.glass	say	[let me see|see|look] through <window>
@@ -129,3 +133,4 @@ ws.layout	may	[next|another] workspace layout
 screen.next	say	[go|switch|jump|change|take me] (over) to [the|my] <other>
 screen.next	say	focus (on) [the|my] <other>
 screen.next	may	<other>
+screen.next	may	[go|switch|jump|change|take me] (over) to [the|my] <certain>

@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 const NO_WINDOW: &str = "There is no window to change.";
 const GONE: &str = "That window is gone.";
+const NO_PLACE: &str = "the journal does not say where the window was";
 const UNCHANGED: &str = "Hyprland said yes, and the window did not change.";
 /// The workspace where Omarchy keeps minimized windows, and the tag that says
 /// where each one came from.
@@ -31,13 +32,13 @@ const GLASS: f64 = 0.75;
 /// Two places or sizes this close are the same one, in pixels.
 const CLOSE_BY: i64 = 2;
 
-pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, String> {
+pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
     let planned = Planned {
         says: deed.with.to_vec(),
         ..Default::default()
     };
     if goes_somewhere(deed) {
-        return Ok(match route(deed, &spot(sys)?, sys)? {
+        return Ok(match route(deed, &spot(sys)?, sys, paths)? {
             Route::Stay(why) => Planned { already: Some(why), ..planned },
             Route::Go { lua, .. } => Planned { detail: lua, ..planned },
         });
@@ -46,8 +47,8 @@ pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, St
         Ok(window) => window,
         Err(why) => return Ok(Planned { already: Some(why), ..planned }),
     };
-    let already = nothing_to_do(deed, &window, sys)?;
-    let detail = if already.is_some() { String::new() } else { detail(deed, &window, sys)? };
+    let already = nothing_to_do(deed, &window, sys, paths)?;
+    let detail = if already.is_some() { String::new() } else { detail(deed, &window, sys, paths)? };
     Ok(Planned {
         detail,
         about: Some(window.shown()),
@@ -68,12 +69,12 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
     Ok(was.map_or(Back::None, |was| back_of(deed, &window, &was)))
 }
 
-pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
+pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     if goes_somewhere(deed) {
-        return go(deed, sys);
+        return go(deed, sys, paths);
     }
     let window = find(deed, sys)??;
-    if let Some(why) = nothing_to_do(deed, &window, sys)? {
+    if let Some(why) = nothing_to_do(deed, &window, sys, paths)? {
         return Ok(Done {
             note: Some(why),
             ..Default::default()
@@ -88,7 +89,7 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
                 (way.at, way.size) = (seen.at, seen.size);
             }
         }
-        change(deed, &window, sys)
+        change(deed, &window, sys, paths)
     });
     let swapped = direction(deed.card.id).is_some();
     match changed {
@@ -125,7 +126,13 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
     const UNREADABLE: &str = "the journal does not say how it was";
     match (what, on) {
         ("at", _) => go_back(&serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?, sys),
-        ("was" | "swap", Some(id)) => put_back(id, &serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?, what == "swap", sys),
+        ("was" | "swap", Some(id)) => {
+            let was: Was = serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?;
+            if was == Was::default() {
+                return Err(UNREADABLE.into());
+            }
+            put_back(id, &was, what == "swap", sys)
+        }
         _ => Err("this Makase does not know how to take that back".into()),
     }
 }
@@ -152,13 +159,24 @@ fn number(deed: &Deed) -> Result<i64, String> {
     number.ok_or(format!("Workspaces go from 1 to {PER_SCREEN}."))
 }
 
-/// The number a workspace has on its own screen. 0 for a hidden one.
-fn slot(workspace: i64) -> i64 {
-    if workspace > 0 {
-        (workspace - 1) % PER_SCREEN + 1
-    } else {
-        0
-    }
+/// The workspace before the first one of the screen in use, so its third one is
+/// this and 3. Omarchy notes which screen has which ten. A workspace from an
+/// unplugged screen may be shown here too, and it is not one of them.
+fn block(here: &Spot, paths: &Paths) -> i64 {
+    let noted = std::fs::read_to_string(paths.omarchy_state.join("monitors/workspaces")).unwrap_or_default();
+    let of_this = |line: &str| {
+        let mut parts = line.split('\t');
+        let block = parts.next()?.parse::<i64>().ok().filter(|block| (0..1000).contains(block))?;
+        (parts.next()? == here.screen).then_some(block)
+    };
+    let block = noted.lines().find_map(of_this);
+    // Without the note the workspace it shows is taken for one of its own.
+    block.unwrap_or((here.workspace.max(1) - 1) / PER_SCREEN) * PER_SCREEN
+}
+
+/// The workspace that the number of a deed means on the screen in use.
+fn meant(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<i64, String> {
+    Ok(block(&spot(sys)?, paths) + number(deed)?)
 }
 
 /// True for a name that can stand in a line of Lua as it is.
@@ -175,7 +193,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<Value, String> {
 // One window.
 
 /// Says why there is nothing to run, if there is not.
-fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Option<String>, String> {
+fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
     let flat = window.full == 0;
     let hidden = window.workspace <= 0;
     let why = match deed.card.id {
@@ -195,7 +213,7 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Optio
         "window.bigger" | "window.smaller" if !window.floating && beside(window, sys)?.is_empty() => "This is the only tiled window here, so it has all the room.",
         "window.left" | "window.right" | "window.up" | "window.down" if window.floating => "This window floats. Only tiled windows can be swapped.",
         "window.left" | "window.right" | "window.up" | "window.down" if beside(window, sys)?.is_empty() => "There is no other window here to swap with.",
-        "window.to_ws" if slot(window.workspace) == number(deed)? => return Ok(Some(format!("This window is on workspace {} already.", number(deed)?))),
+        "window.to_ws" if window.workspace == meant(deed, sys, paths)? => return Ok(Some(format!("This window is on workspace {} already.", number(deed)?))),
         "window.to_screen" if hypr::monitors(sys)?.len() < 2 => "There is only one screen.",
         "window.glass" if opacity(&window.id, sys)?.iter().all(|now| *now < GLASS + 0.005) => "This window is see-through already.",
         "window.solid" if opacity(&window.id, sys)?.iter().all(|now| *now > 0.995) => "Hyprland draws this window solid already. What is see-through in it comes from the app.",
@@ -264,7 +282,8 @@ fn direction(card: &str) -> Option<&'static str> {
 }
 
 /// What has to go out of the way first. A full screen window cannot be pinned,
-/// swapped or resized, and a pinned one is on every workspace.
+/// swapped or resized. A pinned one is on every workspace, and Hyprland says
+/// `ok` and does not make it full screen.
 fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
     let mut turns = Vec::new();
     let stays_full = matches!(
@@ -274,7 +293,7 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
     if window.full > 0 && !stays_full {
         turns.push(leave_full(window)?);
     }
-    if window.pinned && matches!(card, "window.min" | "window.to_ws" | "window.to_screen") {
+    if window.pinned && matches!(card, "window.full" | "window.max" | "window.min" | "window.to_ws" | "window.to_screen") {
         turns.push(pin(&window.id, false)?);
     }
     Ok(turns)
@@ -282,7 +301,7 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
 
 /// The lines for a card after those of `first`. `min` is a command of Omarchy,
 /// and is not here.
-fn turns(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Vec<Turn>, String> {
+fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Vec<Turn>, String> {
     let id = &window.id;
     let card = deed.card.id;
     if let Some(side) = direction(card) {
@@ -315,9 +334,9 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Vec<Turn>, St
             vec![turn("move", &format!("workspace=\"{to}\",follow=true,"), id, move |now| now.workspace == to)?]
         }
         "window.to_ws" => {
-            let n = number(deed)?;
+            let (n, to) = (number(deed)?, meant(deed, sys, paths)?);
             let workspace = format!("workspace=tostring(o.workspaces.workspace_id(hl.get_active_monitor(),{n})),follow=false,");
-            vec![turn("move", &workspace, id, move |now| slot(now.workspace) == n)?]
+            vec![turn("move", &workspace, id, move |now| now.workspace == to)?]
         }
         "window.to_screen" => {
             let to = next_screen(window, sys)?;
@@ -338,7 +357,7 @@ fn on_if(needed: bool, turn: Turn) -> Vec<Turn> {
 }
 
 /// The lines as the user may read them before they run.
-fn detail(deed: &Deed, window: &Window, sys: &dyn System) -> Result<String, String> {
+fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let card = deed.card.id;
     let mut lines: Vec<String> = first(card, window)?.into_iter().map(|turn| turn.lua).collect();
     if card == "window.min" {
@@ -346,7 +365,7 @@ fn detail(deed: &Deed, window: &Window, sys: &dyn System) -> Result<String, Stri
         hypr::at(&window.id)?;
         lines.push(format!("{MINIMIZE} {}", window.id.address));
     } else {
-        lines.extend(turns(deed, window, sys)?.into_iter().map(|turn| turn.lua));
+        lines.extend(turns(deed, window, sys, paths)?.into_iter().map(|turn| turn.lua));
     }
     if card == "window.close" && closes_with_super_w(sys) {
         lines.push("SUPER + W does the same.".into());
@@ -388,7 +407,7 @@ fn clear_the_way(deed: &Deed, window: &Window, sys: &dyn System) -> Result<(), S
 }
 
 /// Makes the change. Tells the window that this one changed places with.
-fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Option<Other>, String> {
+fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<Other>, String> {
     let id = &window.id;
     if let Some(side) = direction(deed.card.id) {
         return swap(&toward(side), id, sys).map_err(|why| {
@@ -401,7 +420,7 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Option<Other
     }
     match deed.card.id {
         "window.close" | "window.kill" => {
-            hypr::tell(&turns(deed, window, sys)?[0].lua, sys)?;
+            hypr::tell(&turns(deed, window, sys, paths)?[0].lua, sys)?;
             is_gone(id, sys)?.then_some(()).ok_or(if deed.card.id == "window.kill" {
                 "The program did not end.".into()
             } else {
@@ -411,7 +430,7 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Option<Other
         "window.min" => minimize(id, sys),
         "window.bigger" | "window.smaller" => resize(deed, id, sys),
         "window.center" => {
-            hypr::tell(&turns(deed, window, sys)?[0].lua, sys)?;
+            hypr::tell(&turns(deed, window, sys, paths)?[0].lua, sys)?;
             let centered = hypr::wait(|| is_centered(&again(id, sys)?, sys), |centered| *centered)?;
             centered.then_some(()).ok_or(UNCHANGED.into())
         }
@@ -420,13 +439,18 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Option<Other
             set_opacity(id, [to; 2], sys)
         }
         "window.to_ws" => {
-            let turn = turns(deed, window, sys)?.remove(0);
+            let turn = turns(deed, window, sys, paths)?.remove(0);
             // A Hyprland without Omarchy's workspaces counts them through.
-            let plain = lua("move", &format!("workspace=\"{}\",follow=false,", number(deed)?), id)?;
-            hypr::tell(&turn.lua, sys).or_else(|_| hypr::tell(&plain, sys))?;
-            settle(&turn.done, id, sys)
+            let n = number(deed)?;
+            match hypr::tell(&turn.lua, sys) {
+                Ok(()) => settle(&turn.done, id, sys),
+                Err(_) => {
+                    let plain = format!("workspace=\"{n}\",follow=false,");
+                    make(&self::turn("move", &plain, id, move |now| now.workspace == n)?, id, sys)
+                }
+            }
         }
-        _ => turns(deed, window, sys)?.iter().try_for_each(|turn| make(turn, id, sys)),
+        _ => turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys)),
     }?;
     Ok(None)
 }
@@ -437,26 +461,33 @@ fn toward(side: &str) -> String {
 
 /// The tiled windows, by workspace and from left to right. A layout that scrolls
 /// moves them all, and keeps this order.
-fn tiles(sys: &dyn System) -> Result<Vec<WindowId>, String> {
+fn tiles(sys: &dyn System) -> Result<Vec<Window>, String> {
     let mut tiles = hypr::windows(sys)?;
     tiles.retain(|window| !window.floating);
     tiles.sort_by_key(|window| (window.workspace, window.at));
-    Ok(tiles.into_iter().map(|window| window.id).collect())
+    Ok(tiles)
+}
+
+fn place_in(tiles: &[Window], id: &WindowId) -> Option<usize> {
+    tiles.iter().position(|tile| tile.id == *id)
 }
 
 /// Lets two tiled windows change places. Tells the other one.
 fn swap(with: &str, id: &WindowId, sys: &dyn System) -> Result<Option<Other>, String> {
     let before = tiles(sys)?;
     hypr::tell(&lua("swap", with, id)?, sys)?;
-    if !hypr::wait(|| tiles(sys), |now| *now != before)? {
+    let changed = |now: &Vec<Window>| !now.iter().map(|tile| &tile.id).eq(before.iter().map(|tile| &tile.id));
+    if !hypr::wait(|| tiles(sys), changed)? {
         return Err(UNCHANGED.into());
     }
     let after = tiles(sys)?;
-    let place = |id: &WindowId| before.iter().position(|tile| tile == id);
-    let other = place(id).and_then(|place| after.get(place)).filter(|other| *other != id);
-    Ok(other.map(|other| Other {
+    let Some(place) = place_in(&before, id) else { return Ok(None) };
+    let other = after.get(place).filter(|other| other.id != *id);
+    let other = other.and_then(|other| Some((place_in(&before, &other.id)?, &other.id)));
+    Ok(other.map(|(its, other)| Other {
         id: other.clone(),
-        came_after: place(other) > place(id),
+        came_after: its > place,
+        workspace: Space::of(&before[its]).filter(|space| !space.has(&before[place])),
     }))
 }
 
@@ -731,6 +762,10 @@ struct Other {
     id: WindowId,
     /// Whether it came after this one, in the order of `tiles`.
     came_after: bool,
+    /// Where it was, if that is another workspace. The window on that side may
+    /// be on the next screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace: Option<Space>,
 }
 
 /// `None` if there is no way back.
@@ -747,8 +782,13 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
         ..full.clone()
     };
     let was = match card {
-        "window.full" | "window.unfull" | "window.max" => full,
-        "window.float" => Was {
+        "window.full" | "window.unfull" | "window.max" => Was {
+            // Only if the pin has to come off for it.
+            pinned: window.pinned.then_some(true),
+            ..full
+        },
+        // A size and a place mean nothing without it.
+        "window.float" | "window.center" | "window.bigger" | "window.smaller" => Was {
             floating: Some(window.floating),
             ..placed
         },
@@ -768,13 +808,13 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             pinned: Some(window.pinned),
             ..full
         },
-        "window.center" | "window.bigger" | "window.smaller" => placed,
         "window.left" | "window.right" | "window.up" | "window.down" | "window.min" | "window.to_ws" | "window.to_screen" => {
             let Some(workspace) = Space::of(window) else { return Ok(None) };
+            let moved = direction(card).is_none();
             Was {
                 // Omarchy may float or tile a window that gets to another workspace.
-                floating: direction(card).is_none().then_some(window.floating),
-                pinned: Some(window.pinned),
+                floating: moved.then_some(window.floating),
+                pinned: moved.then_some(window.pinned),
                 workspace: Some(workspace),
                 ..placed
             }
@@ -796,13 +836,30 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
 /// Puts a window back: full screen off, float, size, place, pin, workspace,
 /// full screen on.
 fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result<(), String> {
+    if swapped {
+        swap_back(id, was, sys)?;
+    } else {
+        move_back(id, was, sys)?;
+    }
+    if let Some(full) = was.full.filter(|full| *full > 0) {
+        if again(id, sys)?.full != full {
+            make(&fill(id, full)?, id, sys)?;
+        }
+    }
+    if let Some(to) = was.opacity {
+        set_opacity(id, to, sys)?;
+    }
+    was.view.as_ref().map_or(Ok(()), |view| go_back(view, sys))
+}
+
+fn move_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     let window = again(id, sys)?;
     let make = |turn: Result<Turn, String>| make(&turn?, id, sys);
     let moves = was.floating.is_some() || was.pinned.is_some() || was.at.is_some() || was.workspace.is_some();
     if window.full > 0 && (moves || was.full.is_some_and(|full| full != window.full)) {
         make(leave_full(&window))?;
     }
-    let space = was.workspace.as_ref().filter(|space| !swapped && !space.has(&window));
+    let space = was.workspace.as_ref().filter(|space| !space.has(&window));
     let float_back = |now: &Window| match was.floating.filter(|floating| *floating != now.floating) {
         Some(floating) => make(float(id, floating)),
         None => Ok(()),
@@ -819,9 +876,7 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
             make(pin(id, pinned))?;
         }
     }
-    if swapped {
-        swap_back(id, was, sys)?;
-    } else if let Some(space) = space {
+    if let Some(space) = space {
         // The pin may have brought it there.
         if !space.has(&again(id, sys)?) {
             let to = space.clone();
@@ -834,18 +889,7 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
         // Another screen has other places.
         place(id, was, sys)?;
     }
-    if !swapped {
-        tile_back(id, was, sys)?;
-    }
-    if let Some(full) = was.full.filter(|full| *full > 0) {
-        if again(id, sys)?.full != full {
-            make(fill(id, full))?;
-        }
-    }
-    if let Some(to) = was.opacity {
-        set_opacity(id, to, sys)?;
-    }
-    was.view.as_ref().map_or(Ok(()), |view| go_back(view, sys))
+    tile_back(id, was, sys)
 }
 
 /// Gives a floating window its old size and place.
@@ -905,27 +949,41 @@ fn tile_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     Ok(())
 }
 
-/// Changes back with the window that took the place, on whichever screen.
+/// Changes back with the window that took the place, on whichever screen. If
+/// the user moved one of the two since, it touches nothing.
 fn swap_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
     const MOVED: &str = "The windows here have moved since.";
+    let (Some(home), window) = (&was.workspace, again(id, sys)?) else {
+        return Err(NO_PLACE.into());
+    };
+    if window.floating {
+        return Err(MOVED.into());
+    }
+    let is_home = |now: &Window| home.has(now) && now.full == 0 && was.at.is_some_and(|at| near(at, now.at));
     if let Some(other) = &was.other {
-        let tiles = tiles(sys)?;
-        let place = |id: &WindowId| tiles.iter().position(|tile| tile == id);
-        if let (Some(this), Some(that)) = (place(id), place(&other.id)) {
-            // The user may have changed them back already.
-            return if (that > this) == other.came_after { Ok(()) } else { swap_with(&other.id, id, sys) };
+        let its = other.workspace.as_ref().unwrap_or(home);
+        let is_there = |tile: &Window| home.has(tile) && its.has(&window) || its.has(tile) && home.has(&window);
+        if !tiles(sys)?.iter().any(|tile| tile.id == other.id && tile.full == 0 && is_there(tile)) {
+            // There is nothing to change with. It may have got its place anyway.
+            return if is_home(&window) { Ok(()) } else { Err(MOVED.into()) };
         }
     }
-    let (Some(at), Some(space)) = (was.at, &was.workspace) else {
-        return Err("the journal does not say where the window was".into());
-    };
+    if window.full > 0 {
+        make(&leave_full(&window)?, id, sys)?;
+    }
+    if let Some(other) = &was.other {
+        let tiles = tiles(sys)?;
+        // The user may have changed them back already.
+        let is_back = (place_in(&tiles, &other.id) > place_in(&tiles, id)) == other.came_after;
+        return if is_back { Ok(()) } else { swap_with(&other.id, id, sys) };
+    }
+    // Before the swap has run its place is all that is known of it.
+    let at = was.at.ok_or(NO_PLACE)?;
     let window = again(id, sys)?;
-    if space.has(&window) && near(at, window.at) {
+    if is_home(&window) {
         return Ok(());
     }
-    // Without the other window there is nothing to change with, and before the
-    // swap has run its place is all that is known of it.
-    let taken_by = if was.other.is_some() { None } else { tiled_at(at, id, |other| space.has(other), sys)? };
+    let taken_by = tiled_at(at, id, |other| home.has(other) && home.has(&window), sys)?;
     swap_with(&taken_by.ok_or(MOVED)?.id, id, sys)
 }
 
@@ -958,30 +1016,35 @@ enum Route {
     Stay(String),
     Go {
         lua: String,
-        /// For a Hyprland without Omarchy's workspaces.
-        plain: Option<String>,
-        /// The number of the workspace, where it is known before.
-        to: Option<i64>,
+        /// Where it leads, if that is known before.
+        to: Option<Target>,
     },
+}
+
+struct Target {
+    workspace: i64,
+    /// Its number on this screen. A Hyprland without Omarchy's workspaces
+    /// counts them through, and there this is the workspace.
+    number: i64,
 }
 
 fn focus(what: &str, to: &str) -> String {
     format!("hl.dsp.focus({{{what}=\"{to}\"}})")
 }
 
-/// The way to a workspace of this screen, by its number.
-fn to_number(n: i64) -> Route {
-    Route::Go {
-        lua: format!("o.workspaces.focus({n})"),
-        plain: Some(focus("workspace", &n.to_string())),
-        to: Some(n),
-    }
-}
-
-fn route(deed: &Deed, here: &Spot, sys: &dyn System) -> Result<Route, String> {
+fn route(deed: &Deed, here: &Spot, sys: &dyn System, paths: &Paths) -> Result<Route, String> {
     let stay = |why: &str| Ok(Route::Stay(why.into()));
-    let to = |lua: String| Ok(Route::Go { lua, plain: None, to: None });
-    let now = slot(here.workspace);
+    let to = |lua: String| Ok(Route::Go { lua, to: None });
+    let block = block(here, paths);
+    let to_number = |number: i64| Route::Go {
+        lua: format!("o.workspaces.focus({number})"),
+        to: Some(Target {
+            workspace: block + number,
+            number,
+        }),
+    };
+    // 0 for one that is not of this screen or has no number.
+    let now = Some(here.workspace - block).filter(|n| (1..=PER_SCREEN).contains(n)).unwrap_or(0);
     match deed.card.id {
         "ws.go" => match number(deed)? {
             n if n == now => Ok(Route::Stay(format!("You are on workspace {n} already."))),
@@ -1004,11 +1067,10 @@ fn route(deed: &Deed, here: &Spot, sys: &dyn System) -> Result<Route, String> {
         "ws.empty" => {
             // Hyprland looks for one from 1 on, and those are of the first screen.
             let used: Vec<i64> = hypr::windows(sys)?.iter().map(|window| window.workspace).collect();
-            let first = here.workspace.max(0) - now;
             if !used.contains(&here.workspace) {
                 return stay("This workspace is empty.");
             }
-            match (1..=PER_SCREEN).find(|n| !used.contains(&(first + n))) {
+            match (1..=PER_SCREEN).find(|n| !used.contains(&(block + n))) {
                 Some(n) => Ok(to_number(n)),
                 None => stay("Every workspace has a window on it."),
             }
@@ -1027,10 +1089,10 @@ fn has_others(here: &Spot, sys: &dyn System) -> Result<bool, String> {
     Ok(all.iter().any(is_other))
 }
 
-fn go(deed: &Deed, sys: &dyn System) -> Result<Done, String> {
+fn go(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     let here = spot(sys)?;
-    let (lua, plain, to) = match route(deed, &here, sys)? {
-        Route::Go { lua, plain, to } => (lua, plain, to),
+    let (lua, to) = match route(deed, &here, sys, paths)? {
+        Route::Go { lua, to } => (lua, to),
         Route::Stay(why) => {
             return Ok(Done {
                 note: Some(why),
@@ -1038,8 +1100,15 @@ fn go(deed: &Deed, sys: &dyn System) -> Result<Done, String> {
             })
         }
     };
-    hypr::tell(&lua, sys).or_else(|why| plain.map_or(Err(why), |plain| hypr::tell(&plain, sys)))?;
-    let is_there = |now: &Spot| to.map_or(*now != here, |n| slot(now.workspace) == n);
+    let to = match (hypr::tell(&lua, sys), to) {
+        (Ok(()), to) => to.map(|to| to.workspace),
+        (Err(why), None) => return Err(why),
+        (Err(_), Some(to)) => {
+            hypr::tell(&focus("workspace", &to.number.to_string()), sys)?;
+            Some(to.number)
+        }
+    };
+    let is_there = |now: &Spot| to.map_or(*now != here, |to| now.workspace == to);
     if hypr::wait(|| spot(sys), is_there)? {
         Ok(Done::default())
     } else if deed.card.id == "ws.last" {
@@ -1122,6 +1191,7 @@ mod tests {
         refuses: Cell<&'static str>,
         keys: RefCell<String>,
         sent: RefCell<Vec<String>>,
+        paths: Paths,
     }
 
     const SCREENS: [&str; 2] = ["eDP-1", "DP-2"];
@@ -1144,6 +1214,7 @@ mod tests {
                 refuses: Cell::new("nothing is refused"),
                 keys: RefCell::new(SUPER_W.into()),
                 sent: RefCell::default(),
+                paths: temp_paths(),
             };
             desk.open("0xa", "firefox", "1").open("0xb", "foot", "1");
             desk
@@ -1200,7 +1271,7 @@ mod tests {
                         (2, _) => 1.0 - self.split.get(),
                         _ => 1.0 / count as f64,
                     };
-                    (win.at, win.size) = ([x, 26.0], [1280.0 * share, 774.0]);
+                    (win.at, win.size) = ([1280.0 * win.screen as f64 + x, 26.0], [1280.0 * share, 774.0]);
                     x += 1280.0 * share;
                 }
                 let scrolled = tiled.iter().find(|win| self.scrolls.get() && win.address == "0xa").map(|win| win.at[0] - 17.0);
@@ -1208,14 +1279,23 @@ mod tests {
             }
         }
 
+        /// The second screen has the second ten, while there is one.
+        fn screen_of(&self, workspace: i64) -> usize {
+            usize::from(workspace > 10).min(self.shows.borrow().len() - 1)
+        }
+
         fn show(&self, workspace: i64) {
-            let screen = usize::from(workspace > 10);
+            let screen = self.screen_of(workspace);
             self.screen.set(screen);
             let mut shows = self.shows.borrow_mut();
             if shows[screen] != workspace {
                 self.before.set(shows[screen]);
                 shows[screen] = workspace;
             }
+        }
+
+        fn is_seen(&self, win: &Win) -> bool {
+            self.shows.borrow().iter().any(|shown| shown.to_string() == win.workspace)
         }
 
         fn view(&self) -> i64 {
@@ -1266,7 +1346,7 @@ mod tests {
                 "j/workspaces" => {
                     let mut ids: Vec<i64> = self.wins.borrow().iter().filter_map(|win| win.workspace.parse().ok()).collect();
                     ids.extend(self.shows.borrow().iter());
-                    let space = |id: i64| json!({ "id": id, "monitor": SCREENS[usize::from(id > 10)] });
+                    let space = |id: i64| json!({ "id": id, "monitor": SCREENS[self.screen_of(id)] });
                     json!(ids.into_iter().map(space).collect::<Vec<_>>()).to_string()
                 }
                 _ => {
@@ -1330,6 +1410,8 @@ mod tests {
                     "fullscreen" => {
                         let mode = if Desk::field(rest, "mode") == Some("maximized") { 1 } else { 2 };
                         match Desk::field(rest, "action") {
+                            // `binds:allow_pin_fullscreen` is off.
+                            Some("set") if win.pinned => {}
                             Some("set") => win.full = mode,
                             Some("unset") if win.full == mode => win.full = 0,
                             _ => {}
@@ -1390,7 +1472,7 @@ mod tests {
                             _ => panic!("{line}"),
                         };
                         if !(win.pinned && to.starts_with("special:")) {
-                            let screen = to.parse().map_or(win.screen, |id: i64| usize::from(id > 10));
+                            let screen = to.parse().map_or(win.screen, |id| self.screen_of(id));
                             win.at[0] += 1280.0 * (screen as f64 - win.screen as f64);
                             (win.workspace, win.screen) = (to.clone(), screen);
                             if rest.contains("follow=true") {
@@ -1408,14 +1490,22 @@ mod tests {
                     }
                     "swap" if win.full > 0 => "warning: =[C]:-1: Can't swap fullscreen window".into(),
                     "swap" => {
+                        // The next screen goes on where this one ends.
+                        let mut tiles: Vec<usize> = (0..wins.len()).filter(|n| !wins[*n].floating && self.is_seen(&wins[*n])).collect();
+                        tiles.sort_by_key(|n| wins[*n].screen);
+                        let here = tiles.iter().position(|tile| *tile == n);
                         let other = match (Desk::field(rest, "direction"), Desk::field(rest, "target")) {
                             (_, Some(target)) => wins.iter().position(|win| format!("address:{}", win.address) == target),
-                            (Some("l" | "u"), _) => n.checked_sub(1),
-                            (Some("r" | "d"), _) => Some(n + 1).filter(|next| *next < wins.len()),
+                            (Some("l" | "u"), _) => here.and_then(|here| here.checked_sub(1)).map(|before| tiles[before]),
+                            (Some("r" | "d"), _) => here.and_then(|here| tiles.get(here + 1).copied()),
                             _ => None,
                         };
                         match other {
                             Some(other) => {
+                                let space = |win: &Win| (win.workspace.clone(), win.screen);
+                                let (this, that) = (space(&wins[n]), space(&wins[other]));
+                                (wins[n].workspace, wins[n].screen) = that;
+                                (wins[other].workspace, wins[other].screen) = this;
                                 wins.swap(n, other);
                                 ok()
                             }
@@ -1445,7 +1535,7 @@ mod tests {
                 (Some(step @ ("m+1" | "m-1")), _) => {
                     let mut ids: Vec<i64> = self.wins.borrow().iter().filter_map(|win| win.workspace.parse().ok()).collect();
                     ids.push(self.view());
-                    ids.retain(|id| usize::from(*id > 10) == self.screen.get());
+                    ids.retain(|id| self.screen_of(*id) == self.screen.get());
                     ids.sort_unstable();
                     ids.dedup();
                     let here = ids.iter().position(|id| *id == self.view()).unwrap();
@@ -1490,7 +1580,7 @@ mod tests {
     }
 
     fn planned(card: &str, with: &[&str], desk: &Desk) -> Planned {
-        plan(&Deed::of(card, &words(with), None).unwrap(), desk, &temp_paths()).unwrap()
+        plan(&Deed::of(card, &words(with), None).unwrap(), desk, &desk.paths).unwrap()
     }
 
     /// Why there is nothing to run.
@@ -1502,13 +1592,13 @@ mod tests {
 
     /// Plans, takes note of the way back and runs, as `apply` does.
     fn apply(card: &str, with: &[&str], desk: &Desk) -> Result<Back, String> {
-        let (with, paths) = (words(with), temp_paths());
-        let planned = plan(&Deed::of(card, &with, None).unwrap(), desk, &paths).unwrap();
+        let (with, paths) = (words(with), &desk.paths);
+        let planned = plan(&Deed::of(card, &with, None).unwrap(), desk, paths).unwrap();
         assert_eq!(planned.already, None, "{card}");
         assert!(desk.sent.borrow().is_empty(), "a plan changes nothing");
         let deed = Deed::of(card, &with, planned.on.as_ref()).unwrap();
-        let way = way_back(&deed, desk, &paths).unwrap();
-        Ok(run(&deed, desk, &paths)?.back.unwrap_or(way))
+        let way = way_back(&deed, desk, paths).unwrap();
+        Ok(run(&deed, desk, paths)?.back.unwrap_or(way))
     }
 
     fn undo(way: &Back, desk: &Desk) -> Result<(), String> {
@@ -1516,7 +1606,7 @@ mod tests {
         let way: Back = serde_json::from_str(&json!(way).to_string()).unwrap();
         let Back::Deed { owner, what, on, was } = way else { panic!("{way:?}") };
         assert_eq!(owner, "window");
-        back(&what, on.as_ref(), &was, desk, &temp_paths())
+        back(&what, on.as_ref(), &was, desk, &desk.paths)
     }
 
     /// Runs a card on window `0xa`, looks at it, and undoes it. Everything has
@@ -1639,6 +1729,33 @@ mod tests {
         there_and_back("window.unpin", &[], &desk, |win| assert!(win.floating && !win.pinned));
         there_and_back("window.to_ws", &["4"], &desk, |win| assert!(!win.pinned && win.workspace == "4"));
         there_and_back("window.min", &[], &desk, |win| assert_eq!(win.workspace, MINIMIZED));
+        // Hyprland says `ok` to full screen for a pinned window, and that is all.
+        for (card, full) in [("window.full", 2), ("window.max", 1)] {
+            let sent = there_and_back(card, &[], &desk, |win| assert!(!win.pinned && win.full == full));
+            assert!(sent.starts_with(r#"hl.dsp.window.pin({action="disable","#), "{sent}");
+        }
+        let detail = planned("window.full", &[], &desk).detail;
+        assert!(detail.starts_with(r#"hl.dsp.window.pin({action="disable","#), "{detail}");
+    }
+
+    #[test]
+    fn a_size_goes_back_with_how_the_window_stood() {
+        for card in ["window.bigger", "window.smaller", "window.center"] {
+            let desk = Desk::new();
+            floating(&desk);
+            let before = desk.win("0xa");
+            let way = apply(card, &[], &desk).unwrap();
+            // The user tiled it since. A tile does not get the size of a floating window.
+            desk.edit("0xa", |win| win.floating = false);
+            undo(&way, &desk).unwrap();
+            assert_eq!(desk.win("0xa"), before, "{card}");
+        }
+        let desk = Desk::new();
+        let before = desk.win("0xa");
+        let way = apply("window.bigger", &[], &desk).unwrap();
+        desk.edit("0xa", |win| (win.floating, win.at, win.size) = (true, [40.0, 60.0], [500.0, 300.0]));
+        undo(&way, &desk).unwrap();
+        assert_eq!((desk.win("0xa").floating, desk.win("0xa").size), (false, before.size));
     }
 
     #[test]
@@ -1694,6 +1811,68 @@ mod tests {
         assert_eq!(already("window.right", &[], &desk), "There is no other window here to swap with.");
         floating(&desk);
         assert_eq!(already("window.up", &[], &desk), "This window floats. Only tiled windows can be swapped.");
+    }
+
+    #[test]
+    fn a_swap_stays_when_one_of_the_two_moved_since() {
+        const MOVED: &str = "The windows here have moved since.";
+        for card in ["window.left", "window.right"] {
+            for who in ["0xa", "0xb"] {
+                let changes: [fn(&mut Win); 2] = [|win| win.workspace = "4".into(), |win| win.floating = true];
+                for change in changes {
+                    let desk = Desk::new();
+                    if card == "window.left" {
+                        desk.wins.borrow_mut().reverse();
+                        desk.tile();
+                    }
+                    let way = apply(card, &[], &desk).unwrap();
+                    desk.edit(who, change);
+                    desk.sent.borrow_mut().clear();
+                    let before = desk.wins.borrow().clone();
+                    let done = undo(&way, &desk);
+                    // Alone on its workspace, a window on the left has its place again.
+                    let is_home = who == "0xb" && card == "window.right";
+                    assert_eq!(done, if is_home { Ok(()) } else { Err(MOVED.into()) }, "{card} {who}");
+                    assert_eq!((desk.sent(), desk.wins.borrow().clone()), (String::new(), before), "{card} {who}");
+                }
+            }
+        }
+    }
+
+    /// The change ran, and Makase stopped before it took note of the other window.
+    #[test]
+    fn a_swap_goes_back_by_its_place_alone() {
+        let desk = Desk::new();
+        let before = desk.wins.borrow().clone();
+        let on = desk.id();
+        let way = way_back(&Deed::of("window.right", &[], Some(&on)).unwrap(), &desk, &desk.paths).unwrap();
+        apply("window.right", &[], &desk).unwrap();
+        undo(&way, &desk).unwrap();
+        assert_eq!(*desk.wins.borrow(), before);
+        desk.sent.borrow_mut().clear();
+        apply("window.right", &[], &desk).unwrap();
+        desk.edit("0xa", |win| win.workspace = "4".into()).open("0xc", "gimp", "4");
+        desk.sent.borrow_mut().clear();
+        desk.wins.borrow_mut().rotate_right(1);
+        desk.tile();
+        assert_eq!(undo(&way, &desk).unwrap_err(), "The windows here have moved since.");
+        assert_eq!(desk.sent(), "");
+    }
+
+    #[test]
+    fn a_swap_with_the_next_screen_goes_back() {
+        let desk = Desk::new();
+        desk.open("0xc", "gimp", "11").edit("0xc", |win| win.screen = 1);
+        // On the right of its own screen, and the next one begins there.
+        desk.wins.borrow_mut().swap(0, 1);
+        desk.tile();
+        let sent = there_and_back("window.right", &[], &desk, |win| assert_eq!((win.workspace.as_str(), win.screen), ("11", 1)));
+        assert_eq!(sent, r#"hl.dsp.window.swap({direction="r",window="address:0xa"})"#);
+        // The other one went on from there.
+        let way = apply("window.right", &[], &desk).unwrap();
+        desk.edit("0xc", |win| win.workspace = "4".into());
+        assert_eq!(undo(&way, &desk).unwrap_err(), "The windows here have moved since.");
+        assert_eq!(desk.win("0xa").workspace, "11");
     }
 
     #[test]
@@ -1859,6 +2038,25 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_from_an_unplugged_screen_is_another_workspace() {
+        let desk = Desk::new();
+        let note = desk.paths.omarchy_state.join("monitors");
+        std::fs::create_dir_all(&note).unwrap();
+        std::fs::write(note.join("workspaces"), "0\teDP-1\tBOE 0x0A1B\n1\t\tDell U2720Q 7XK\n").unwrap();
+        desk.shows.replace(vec![13]);
+        desk.edit("0xa", |win| win.workspace = "13".into());
+        there_and_back("ws.go", &["3"], &desk, |_| assert_eq!(desk.view(), 3));
+        there_and_back("window.to_ws", &["3"], &desk, |win| assert_eq!(win.workspace, "3"));
+        // `0xb` is on the first one.
+        there_and_back("ws.empty", &[], &desk, |_| assert_eq!(desk.view(), 2));
+
+        // A screen alone can have the second ten, such as one on a closed laptop.
+        std::fs::write(note.join("workspaces"), "0\t\tBOE 0x0A1B\n1\teDP-1\tDell U2720Q 7XK\n").unwrap();
+        assert_eq!(already("ws.go", &["3"], &desk), "You are on workspace 3 already.");
+        assert_eq!(already("window.to_ws", &["3"], &desk), "This window is on workspace 3 already.");
+    }
+
+    #[test]
     fn an_empty_workspace_is_one_of_this_screen() {
         let desk = Desk::new();
         desk.open("0xc", "gimp", "2");
@@ -2014,6 +2212,12 @@ mod tests {
         assert!(back("was", json!({ "opacity": [7.0, 1.0] })).is_err());
         assert!(back("was", json!({ "at": "left" })).is_err());
         assert!(back("fly", json!({})).is_err() && back("at", json!({})).is_err());
+        // Nothing to go by is no success.
+        for what in ["was", "swap"] {
+            for was in [json!({}), json!({ "shade": 2 })] {
+                assert_eq!(back(what, was).unwrap_err(), "the journal does not say how it was");
+            }
+        }
         assert_eq!(desk.sent(), "");
         // A screen with an odd name, or one that is gone, is passed over.
         back("at", json!({ "workspace": 3, "screen": "x\"})" })).unwrap();
@@ -2054,7 +2258,16 @@ mod tests {
         ] {
             assert_eq!(read(request), Some((card, Evidence::Whole)), "{request}");
         }
-        for request in ["close this", "full screen", "workspace 7", "maximize", "always on top"] {
+        // The last two may be about the screen the user is on.
+        for request in [
+            "close this",
+            "full screen",
+            "workspace 7",
+            "maximize",
+            "always on top",
+            "go to the second screen",
+            "move this window to the external monitor",
+        ] {
             assert_eq!(read(request).map(|read| read.1), Some(Evidence::Likely), "{request}");
         }
         for request in [
@@ -2068,6 +2281,10 @@ mod tests {
             "move this window to workspace 3 and close it",
         ] {
             assert_eq!(read(request), None, "{request}");
+        }
+        // Bigger may be higher, and then it is not what was asked.
+        for request in ["make this window wider", "widen this window", "make this window narrower", "wider window"] {
+            assert!(read(request).is_none_or(|(_, evidence)| evidence == Evidence::Guess), "{request}");
         }
     }
 }
