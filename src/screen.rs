@@ -326,7 +326,8 @@ pub fn rate(words: &[&str], sys: &dyn System) -> Took {
 /// One of `TURNS`, in the words people use. The id is 0, 90, 180 or 270.
 pub fn turn(words: &[&str]) -> Took {
     let text = words.join(" ").to_lowercase().replace('-', " ");
-    let text = text.strip_prefix("to the ").or(text.strip_prefix("the ")).unwrap_or(&text);
+    let text = text.strip_prefix("90 degrees ").unwrap_or(&text);
+    let text = ["to the ", "the "].iter().find_map(|article| text.strip_prefix(article)).unwrap_or(text);
     let turned = |id: &str| {
         TURNED.iter().find(|(turn, _)| *turn == id).map(|(id, says)| Value {
             id: (*id).into(),
@@ -334,19 +335,11 @@ pub fn turn(words: &[&str]) -> Took {
         })
     };
     let id = match text {
-        "left"
-        | "on its left side"
-        | "counterclockwise"
-        | "counter clockwise"
-        | "anticlockwise"
-        | "anti clockwise"
-        | "90 degrees left"
-        | "90 degrees to the left"
-        | "90 degrees counterclockwise"
-        | "90 degrees anticlockwise"
-        | "270"
-        | "270 degrees" => LEFT,
-        "right" | "on its right side" | "clockwise" | "90 degrees right" | "90 degrees to the right" | "90 degrees clockwise" | "90" | "90 degrees" => RIGHT,
+        "left" | "on its left side" | "counterclockwise" | "counter clockwise" | "anticlockwise" | "anti clockwise" => LEFT,
+        "right" | "on its right side" | "clockwise" => RIGHT,
+        // A number alone is the one of Omarchy's command.
+        "90" | "90 degrees" => LEFT,
+        "270" | "270 degrees" => RIGHT,
         "upside down" | "on its head" | "180" | "180 degrees" | "around" | "half way around" => "180",
         "normal" | "normal way" | "landscape" | "upright" | "straight" | "horizontal" | "right side up" | "right way up" | "0" | "0 degrees" => "0",
         // It stands up either way.
@@ -356,10 +349,12 @@ pub fn turn(words: &[&str]) -> Took {
     turned(id).map_or(Took::No, Took::Yes)
 }
 
-/// Where the top of the picture goes when Omarchy turns it by so many degrees.
-const LEFT: &str = "270";
-const RIGHT: &str = "90";
-const TURNED: &[(&str, &str)] = &[("0", "upright"), (RIGHT, "to the right"), ("180", "upside down"), (LEFT, "to the left")];
+/// Omarchy's 90 puts the top of the picture on the left side of the screen. That is
+/// right for a screen that somebody turned clockwise.
+const LEFT: &str = "90";
+const RIGHT: &str = "270";
+/// By quarter turns, as Hyprland counts them.
+const TURNED: &[(&str, &str)] = &[("0", "upright"), (LEFT, "to the left"), ("180", "upside down"), (RIGHT, "to the right")];
 
 /// "headphones". The id is the name of a sink. Two that fit are `Took::Which`.
 ///
@@ -633,7 +628,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             Ok(Planned {
                 says: deed.with.to_vec(),
                 detail: cursor_line(to),
-                about: Some(format!("The cursor is at {now} and goes to {to}.")).filter(|_| to != now),
+                about: (to != now).then(|| format!("The cursor is at {now} and goes to {to}.")),
                 already: (to == now).then(|| format!("The cursor is at {now} already.")),
                 ..Planned::default()
             })
@@ -752,7 +747,8 @@ fn given<const N: usize>(names: [&str; N], sys: &dyn System) -> [Option<String>;
     let each = names.map(|name| format!("tostring(os.getenv(\"{name}\"))")).join(" .. \"|\" .. ");
     let said = sys.run("hyprctl", &words(&["eval", &format!("error(\"{GIVEN}\" .. {each} .. \"|\")")]));
     let said = said.map(|out| out.stdout + &out.stderr).unwrap_or_default();
-    let mut all = said.split_once(GIVEN).map(|(_, all)| all.split('|')).into_iter().flatten();
+    // The start of the line of Lua is in the error too.
+    let mut all = said.rsplit_once(GIVEN).map(|(_, all)| all.split('|')).into_iter().flatten();
     names.map(|_| all.next().filter(|value| !value.is_empty() && *value != "nil").map(String::from))
 }
 
@@ -1272,7 +1268,7 @@ mod tests {
                 let names = read.split("os.getenv(\"").skip(1).map(|rest| rest.split('"').next().unwrap());
                 let given = self.given.borrow();
                 let values: String = names.map(|name| format!("{}|", given.get(name).map_or("nil", String::as_str))).collect();
-                return format!("error: {GIVEN}{values}");
+                return format!("error: [string \"return error(\"{GIVEN}\" .. tostring(os.g...\"]:1: {GIVEN}{values}");
             }
             for table in line.split("hl.monitor(").skip(1) {
                 self.set(field(table, "output"), field(table, "mode"), field(table, "transform").parse().ok());
@@ -1554,7 +1550,8 @@ mod tests {
             ("nothing", RESOLUTION, "The screen did not change: it broke"),
         ] {
             let (desk, paths) = (desk(), paths());
-            (desk.stuck.set(stuck), desk.broken.set(broken));
+            desk.stuck.set(stuck);
+            desk.broken.set(broken);
             assert_eq!(does("screen.size", "1920x1080", "a", &desk, &paths).unwrap_err(), says);
             assert!(desk.timer.borrow().is_none() && journal::changes(&paths).is_empty());
             assert_eq!((desk.shows().as_str(), read(saved(&paths)).as_str()), (AS_IT_WAS, OTHER));
@@ -1576,7 +1573,7 @@ mod tests {
         assert_eq!(so("screen.size", "2560x1440").as_deref(), Some("The screen is 2560x1440 already."));
         assert_eq!(so("screen.rate", "144.00").as_deref(), Some("The screen runs at 144 Hz already."));
         assert_eq!(so("screen.turn", "0").as_deref(), Some("The screen is turned upright already."));
-        assert_eq!(planned("screen.turn", "270", &desk, &paths).unwrap().says, ["to the left"]);
+        assert_eq!(planned("screen.turn", "270", &desk, &paths).unwrap().says, ["to the right"]);
         // A saved plan may name anything.
         for (card, with) in [("screen.size", "1x1"), ("screen.size", "x"), ("screen.rate", "60\" })"), ("screen.turn", "45")] {
             assert!(planned(card, with, &desk, &paths).is_err() && does(card, with, "a", &desk, &paths).is_err(), "{with}");
@@ -1709,13 +1706,14 @@ mod tests {
     #[test]
     fn a_turn_comes_in_words() {
         for (words, is) in [
-            ("left", "=270"),
-            ("to the right", "=90"),
+            ("left", "=90"),
+            ("to the right", "=270"),
+            ("90 degrees clockwise", "=270"),
             ("90 degrees", "=90"),
             ("upside-down", "=180"),
             ("normal", "=0"),
             ("landscape", "=0"),
-            ("portrait", "=270 or 90"),
+            ("portrait", "=90 or 270"),
             ("off", "no"),
             ("on", "no"),
         ] {
@@ -1856,7 +1854,7 @@ mod tests {
             ("set my monitor to 144hz", "screen.rate 144.00"),
             ("set the refresh rate to 75", "This screen can do 60 and 144 Hz."),
             ("rotate the screen", "screen.turn?"),
-            ("rotate the screen to the left", "screen.turn 270"),
+            ("rotate the screen to the left", "screen.turn 90"),
             ("turn my monitor upside down", "screen.turn 180"),
             ("turn the display sideways", "Turn the screen to the left / Turn the screen to the right"),
             ("turn the screen off", "screen.off"),

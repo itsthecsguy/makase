@@ -4,7 +4,7 @@
 # The size of the picture
 res	list	[resolution|screen resolution|display resolution|monitor resolution]
 screen.size	say	[set|change|switch|put|turn] <my> <res> (to) {size}
-screen.size	say	[raise|increase|lower|reduce|drop|bump] <my> <res> (up|down) to {size}
+screen.size	may	[raise|increase|lower|reduce|drop|bump] <my> <res> (up|down) to {size}
 screen.size	say	<make> <my> <res> {size}
 screen.size	say	<my> <res> (to|at) {size}
 screen.size	say	[use|switch to|change to|go to|run at] {size} [resolution|mode]
@@ -21,8 +21,10 @@ screen.size	ask	[higher|lower|another|different] <res>
 # How often it draws the picture
 hz	list	[hz|hertz]
 often	list	[refresh rate|refresh-rate|screen refresh rate|refresh]
-screen.rate	say	[set|change|switch|put|turn|raise|increase|lower|reduce|drop|bump] <my> <often> (up|down) (to) {rate} (<hz>)
-screen.rate	say	[set|change|raise|lower] the refresh rate of <my> <screen> to {rate} (<hz>)
+screen.rate	say	[set|change|switch|put] <my> <often> (to) {rate} (<hz>)
+screen.rate	may	[set|put|turn|raise|increase|lower|reduce|drop|bump] <my> <often> (up|down) (to) {rate} (<hz>)
+screen.rate	say	[set|change] the refresh rate of <my> <screen> to {rate} (<hz>)
+screen.rate	may	[raise|increase|lower|reduce] the refresh rate of <my> <screen> to {rate} (<hz>)
 screen.rate	say	<make> <my> <often> {rate} (<hz>)
 screen.rate	say	<my> <often> (to|at|of) {rate} (<hz>)
 screen.rate	say	[use|switch to|set|go to] {rate} <often>
@@ -89,9 +91,10 @@ sound.output	say	play [it|this|everything|all sound] [on|through|from|over|out o
 sound.output	say	[send|move|switch|change|route|put|set|output] <my> <noise> <to> <my> {output}
 sound.output	say	[set|switch|change|move] <my> [sound|audio] [output|device] to <my> {output}
 sound.output	say	[use|select] <my> {output} [for|as] (the|my) [sound|audio|music|sound output|audio output|output]
-sound.output	say	<my> [sound|audio] (output) <to> <my> {output}
-sound.output	say	[use|switch to|change to|select] {output}
+sound.output	say	<my> [sound|audio] output <to> <my> {output}
+sound.output	may	<my> [sound|audio] <to> <my> {output}
+sound.output	may	[use|switch to|change to|select] {output}
 sound.output	say	[switch|change|move] (over|back) to {output}
 sound.output	may	[i want|let me|i'd like] (to) (hear|have) [it|this|the sound|my music|the music|music|sound] [on|through|from|over] <my> {output}
-sound.output	may	music [on|through|over] <my> {output}
+sound.output	may	(the|my) music [on|through|over] <my> {output}
 sound.output	may	[play on|listen on] <my> {output}
