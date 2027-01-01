@@ -72,7 +72,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "dock visibility",
         "",
-        "auto automatically hide hides hidden hiding shown visible see stay mouse when unless until point hover view",
+        "auto itself automatically hide hides hidden hiding shown visible see stay mouse when unless until point hover view",
     ),
     ("shell shell toggle", "", "panel setting pick choose select see list menu connect pair device manage"),
     ("shell shell toggle omarchy.clipboard", "", "history copied copy paste pasted last"),
@@ -91,7 +91,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "hyprland workspace layout",
         "layout tile tiled tiling dwindle scroll scrolling float floating",
-        "default new open by every next other another different",
+        "default new open by every everything next other another different",
     ),
     ("hyprland window single square aspect", "square aspect ratio", "single one alone shape only own"),
     ("hyprland window close all", "all every everything", "close closing quit kill shut open app program"),
@@ -134,7 +134,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "powerprofiles",
         "power battery energy performance saver balanced",
-        "profile saving save max maximum full game longer last low plugged plug unplug unplugged charger charging cable wall outlet when fast speed",
+        "profile saving save max maximum full game longer last low plugged plug unplug unplugged charger charging cable wall outlet when everywhere always fast speed",
     ),
     (
         "capture screenshot",
@@ -157,7 +157,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("reminder clear", "", "cancel every timer remove clear delete rid drop erase wipe"),
     ("default browser", "browser link", "default open web page site swap"),
     ("default terminal", "terminal console", "default swap"),
-    ("default editor", "editor edit", "default code text open file swap"),
+    ("default editor", "editor edit editing", "default code text open file swap"),
     ("system", "", "session everything up"),
     ("system lock", "lock", "locked away desk leaving"),
     ("system reboot", "restart restarting reboot rebooting cycle", ""),
@@ -230,7 +230,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("keyboard.layout_switch", "layout", "between key shortcut"),
     (
         "general.gaps",
-        "gap space spacing padding margin room",
+        "gap space spacing padding margin room between around",
         "between size pixel px around edge together inner outer inside outside",
     ),
     (
@@ -242,7 +242,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("general.col.inactive", "border outline line frame", "color colour around edge inactive unfocused other"),
     ("general.resize", "resize resizing", "drag dragging border edge mouse"),
     ("general.snap", "snap snapping", "edge magnet magnetic floating"),
-    ("general.allow_tearing", "tearing tear", "allow"),
+    ("general.allow_tearing", "tearing tear", "allow game gaming play"),
     ("decoration.rounding", "round rounded rounding rounder corner", "radius pixel px size"),
     (
         "decoration.active_opacity",
@@ -272,7 +272,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "idle.",
         "",
-        "after second sec minute min hour half quarter automatically auto inactive inactivity nothing wait timeout when away",
+        "after before second sec minute min hour half quarter automatically auto inactive inactivity nothing wait timeout when away",
     ),
     ("idle.lock", "lock locking", "computer"),
     ("idle.screensaver", "screensaver saver", ""),
@@ -304,6 +304,11 @@ const TELLS: &[(&str, &str)] = &[
     ("hyprland workspace layout default floating", "float floating"),
     ("hyprland workspace layout default scrolling", "scroll scrolling column"),
     ("hyprland workspace layout default dwindle", "dwindle tile tiled tiling split normal default standard"),
+    // What the model writes, and `modern` makes the line below of it.
+    (
+        "dock autohide off",
+        "always all visible stay keep permanent permanently constantly never dont show showing off no not stop disable without",
+    ),
     ("dock visibility always", "always all visible stay keep permanent permanently constantly never dont"),
     (
         "powerprofiles set autodetect power-saver",
@@ -331,7 +336,7 @@ const TELLS: &[(&str, &str)] = &[
     ("keyboard.caps_lock backspace", "backspace delete"),
     ("keyboard.caps_lock off", "off nothing disable no kill never dont stop remove useless"),
     ("keyboard.caps_lock default", "default normal back again reset undo regular usual dont"),
-    ("dock pin", "pin pinned add put keep stick have want need get favorite favourite"),
+    ("dock pin", "dock pin pinned favorite favourite"),
     ("menu summon install", "install installed add get download set need want put grab"),
     ("menu summon remove", "remove uninstall delete rid take drop purge wipe off throw toss ditch"),
 ];
@@ -517,7 +522,7 @@ impl Does {
     /// Whether it turns something the other way, whichever that is.
     fn flips(&self) -> bool {
         let is_alone = self.line.starts_with("toggle ") && self.words.len() <= self.route;
-        let is_told = self.line.ends_with("toggle") && ["audio ", "hyprland window "].iter().any(|start| self.line.starts_with(start));
+        let is_told = self.line.ends_with("toggle") && ["audio ", "hyprland window ", "decoration."].iter().any(|start| self.line.starts_with(start));
         self.ways.is_empty() && (is_alone || is_told || self.line == "audio input mute")
     }
 
@@ -622,7 +627,11 @@ impl Said {
             let none = does.line.ends_with(" 0") && (asked.contains(&"off") || also("off"));
             // A step such as `+10%` and a clock with 24 hours are no amounts.
             let counts = !does.numbers.is_empty() && !does.line.ends_with("+10%") && !does.line.ends_with("10%-") && !does.line.starts_with("clock.");
-            let counted = !counts || none || says(COUNTS) || self.words.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
+            let counted = !counts
+                || none
+                || says(COUNTS)
+                || ["an hour", "a minute", "a quarter"].iter().any(|one| self.has(one))
+                || self.words.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
             let way = match does.ways[..] {
                 // The name of a switch alone asks for it: "tap to click".
                 [] if does.flips() => !asked.is_empty() || !forbidden.is_empty() || !says(CHANGES),
@@ -698,7 +707,8 @@ impl Said {
                 return false;
             }
             // One step up is not "to the max".
-            if one_of(word, MOST)
+            let is_most = one_of(word, MOST) || *word == "way" && *at > 1 && self.words[at - 2..*at] == ["all", "the"];
+            if is_most
                 && does
                     .iter()
                     .any(|does| [" up", " down", "=up", "=down", "+10%", " 10%-"].iter().any(|step| does.line.ends_with(step)))
@@ -962,6 +972,8 @@ mod tests {
             ("change the screensaver", cmd("toggle screensaver")),
             ("set the animations", cmd("toggle animations")),
             ("change my mic", cmd("audio input mute")),
+            ("dock only when I need it", cmd("dock autohide off")),
+            ("change the blur", set("decoration.blur.enabled", "toggle")),
             ("turn on the battery percentage", cmd("menu summon appearance.top-bar.indicators.battery-percentage-off")),
         ] {
             assert_eq!(unused(request, action).len(), 1, "{request}");
@@ -979,6 +991,9 @@ mod tests {
             ("turn off the battery percentage", cmd("menu summon appearance.top-bar.indicators.battery-percentage-off")),
             ("set the keyboard to us international", set("input.kb_layout", "us-intl")),
             ("double the gaps", set("general.gaps_in", "up 100%")),
+            ("always show the dock", cmd("dock autohide off")),
+            ("get rid of the border", set("general.border_size", "0")),
+            ("screensaver after an hour", set("idle.screensaver", "1h")),
         ] {
             assert_eq!(unused(request, action), [""; 0], "{request}");
         }
@@ -996,6 +1011,7 @@ mod tests {
             // The hour went into the plan.
             ("screen brighter at 6", cmd("brightness display 6%"), "6"),
             ("volume up at 7", set("audio.volume", "up 7%"), "7"),
+            ("turn the keyboard light all the way up", cmd("brightness keyboard up"), "way"),
         ] {
             assert_eq!(unused(request, action), [word], "{request}");
         }
@@ -1011,6 +1027,9 @@ mod tests {
             ("brightness at 6", cmd("brightness display 6%")),
             ("volume down at 30 percent", set("audio.volume", "30%")),
             ("add seconds to the clock", set("clock.seconds", "on")),
+            ("put 10 pixels between my windows", set("general.gaps_in", "10")),
+            ("dock that hides itself", cmd("dock visibility hidden")),
+            ("firefox in the dock please", cmd("dock pin firefox")),
             ("lock the computer after half an hour", set("idle.lock", "30m")),
             ("screenshot the active window", cmd("capture screenshot windows")),
             ("install updates", cmd("menu summon update.omarchy")),
@@ -1110,17 +1129,5 @@ mod tests {
         assert!(right > 150 && warned.len() * 20 <= right, "{warned:#?}");
         // The plan opens the menu of packages, which does no harm.
         assert!(wrong > 30 && passed.iter().all(|request| *request == "install the washing machine"), "{passed:#?}");
-    }
-
-    // OFFLINE
-    #[test]
-    #[ignore]
-    fn offline() {
-        for line in std::fs::read_to_string(std::env::var("ROWS").unwrap()).unwrap().lines() {
-            let row: serde_json::Value = serde_json::from_str(line).unwrap();
-            let actions: Vec<Action> = serde_json::from_value(row["actions"].clone()).unwrap();
-            let request = row["q"].as_str().unwrap();
-            println!("\nROW\t{}\t{}\t{:?}", row["id"], request, left_over(request, &actions));
-        }
     }
 }
