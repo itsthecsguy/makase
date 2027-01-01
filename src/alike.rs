@@ -2,13 +2,14 @@
 //!
 //! Each card is known by its title, its phrases and the everyday lines of
 //! `src/data/like.tsv` and `like-0.8.tsv`. A word that few cards have says more
-//! than one that many have. What this finds is shown as a row and never decides
-//! anything.
+//! than one that many have. What this finds is shown as a row, or `pick` puts it
+//! in front of the model. It never decides anything by itself.
 
 use crate::cards::{self, Card, Slot, Way};
 use crate::find::{split, told};
 use crate::phrase;
 use crate::pick;
+use crate::request;
 use std::collections::{HashMap, HashSet};
 
 const LIKE: &[&str] = &[include_str!("data/like.tsv"), include_str!("data/like-0.8.tsv")];
@@ -115,15 +116,25 @@ impl Alike {
         all.map(|(score, known)| (score, known.card)).collect()
     }
 
+    /// The place of a word of the cards, or of the one this is a slip of.
+    fn place_of(&self, word: &str) -> Option<usize> {
+        let meant = || {
+            let near = self.words.iter().filter(|(right, _)| request::is_near(word, right));
+            // The one that says most, and always the same of two.
+            near.max_by(|(a, x), (b, y)| self.weights[**x].total_cmp(&self.weights[**y]).then(b.cmp(a)))
+        };
+        self.words.get(word).copied().or_else(|| request::is_no_word(word).then(meant).flatten().map(|(_, at)| *at))
+    }
+
     fn all_scores(&self, request: &str) -> Vec<(f32, &Known)> {
         let (said, ways) = (about(request), ways_of(request));
         let has_number = split(request).iter().any(|word| word.starts_with(|c: char| c.is_ascii_digit()));
         let (mut of_request, mut in_request) = (0.0, vec![0.0; self.weights.len()]);
         for word in &said {
             // A word no card has says that the request is about something else.
-            let weight = self.words.get(word).map_or(NEW_WORD, |word| {
-                in_request[*word] += self.weights[*word];
-                self.weights[*word]
+            let weight = self.place_of(word).map_or(NEW_WORD, |word| {
+                in_request[word] += self.weights[word];
+                self.weights[word]
             });
             of_request += weight;
         }
@@ -278,6 +289,27 @@ pub mod tests {
         }
         assert!(alike.scores("").is_empty());
         assert!(!alike.scores("open firefox").iter().any(|(_, card)| card.id == "open.app"), "an app is for the reader");
+        // `pick` checks that the app is there, so it may see that card.
+        assert!(alike.nearest("open firefox").iter().any(|card| card.id == "open.app"));
+        assert!(alike.nearest("turn the screen of this window to the left").len() <= crate::pick::NEAR);
+    }
+
+    #[test]
+    fn a_slip_still_finds_its_card() {
+        let alike = alike();
+        for (request, id) in [
+            ("windwo to the left", "window.left"),
+            ("blutooth off", "bt.off"),
+            ("bigger txet", "text.bigger"),
+            ("scrensaver", "saver.start"),
+        ] {
+            let scores = alike.scores(request);
+            assert!(scores.iter().take(5).any(|(_, card)| card.id == id), "{request}");
+        }
+        // Real words stay what they are, and no word is near these.
+        for right in ["form", "stark", "zzyzx"] {
+            assert_eq!(alike.place_of(right), alike.words.get(right).copied(), "{right}");
+        }
     }
 
     #[test]

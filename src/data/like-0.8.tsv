@@ -1,4 +1,4 @@
-# More of like.tsv, for the cards that came with 0.8.0.
+# More of like.tsv, most of it for the cards that came with 0.8.0.
 screen.size	make the resolution 1920 by 1080
 screen.size	the screen should be full hd
 screen.size	use the 4k mode of my monitor
@@ -191,3 +191,5 @@ ask.sum	square root of 144
 ask.sum	split 75 by 4
 ask.sum	2 to the power of 10
 ask.sum	what does 19 plus 23 make
+window.max	maximize without losing the bar
+window.max	full size, and the bar stays in view
