@@ -176,6 +176,43 @@ fn is_whole(question: &str, said: &str) -> bool {
     }
 }
 
+/// Omarchy's two questions about a flag, each with the script behind it and all
+/// that the script does. They are the same in 4.5.0 and 4.6.2, and both only
+/// look for a file.
+const FLAGS: [(&[&str], &str, &str); 2] = [
+    (&["toggle", "enabled"], "omarchy-toggle-enabled", r#"[[ -f "$HOME/.local/state/omarchy/toggles/$1" ]]"#),
+    (
+        &["hyprland", "toggle", "enabled"],
+        "omarchy-hyprland-toggle-enabled",
+        r#"[[ -f "$HOME/.local/state/omarchy/toggles/hypr/$1.lua" ]]"#,
+    ),
+];
+
+/// What `omarchy <args>` says about a flag, without starting it, which takes
+/// far longer than a look at the file. `bin` is where `omarchy` is.
+///
+/// `None` for any other command. Also when the script there is not the known
+/// one, because another Omarchy may keep its flags elsewhere.
+fn flag_file(args: &[String], bin: &Path, home: &Path) -> Option<bool> {
+    let (name, asks) = args.split_last()?;
+    let (_, script, does) = FLAGS.iter().find(|(asked, ..)| asks == *asked)?;
+    let is_plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let text = std::fs::read_to_string(bin.join(script)).ok().filter(|_| is_plain)?;
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'));
+    if lines.next() != Some(*does) || lines.next().is_some() {
+        return None;
+    }
+    let file = does.split('"').nth(1)?.strip_prefix("$HOME/")?.replace("$1", name);
+    Some(home.join(file).is_file())
+}
+
+/// The folder that `program` is started from.
+pub fn folder_of(program: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let found = std::env::split_paths(&path).find(|dir| dir.join(program).is_file());
+    found
+}
+
 /// The requests `System::hypr` passes on. The others can change the config or
 /// end the desktop.
 fn is_for_hyprland(request: &str) -> bool {
@@ -219,6 +256,12 @@ impl System for RealSystem {
     }
 
     fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        if program == "omarchy" && args.iter().any(|word| word == "enabled") {
+            let home = env("HOME").map(PathBuf::from);
+            if let Some(ok) = folder_of(program).zip(home).and_then(|(bin, home)| flag_file(args, &bin, &home)) {
+                return Ok(Output { ok, ..Default::default() });
+            }
+        }
         self.start(program, args, Some(PATIENCE), false)
     }
 
@@ -253,6 +296,16 @@ impl System for RealSystem {
             });
         }
         command.spawn().map(|_| ())
+    }
+}
+
+/// A computer with no desktop, for scoring the model. What it is asked never
+/// depends on where that runs.
+pub struct NoDesktop;
+
+impl System for NoDesktop {
+    fn run(&self, _program: &str, _args: &[String]) -> io::Result<Output> {
+        Err(io::ErrorKind::NotFound.into())
     }
 }
 
@@ -433,6 +486,22 @@ impl Paths {
             omarchy_state: state.join("omarchy"),
             home,
         })
+    }
+
+    /// Where there is nothing. It goes with `NoDesktop`.
+    pub fn nowhere() -> Self {
+        let none = PathBuf::from("/nonexistent");
+        Paths {
+            home: none.clone(),
+            state_dir: none.clone(),
+            hypr_dir: none.clone(),
+            omarchy_dir: none.clone(),
+            omarchy_state: none.clone(),
+            app_dirs: Vec::new(),
+            menus: Vec::new(),
+            user_menu: none,
+            shells: Vec::new(),
+        }
     }
 
     pub fn shell_json(&self) -> PathBuf {
@@ -808,6 +877,64 @@ mod tests {
         assert_eq!(say("j/monitors"), Err("gone".into()));
         sys.detach("makase", &words(&["focus-new", "firefox"])).unwrap();
         assert!(sys.ran("hypr dispatch c") && sys.ran("detached makase focus-new firefox"));
+    }
+
+    /// Runs the two scripts as Omarchy 4.5.0 and 4.6.2 ship them beside the
+    /// look at the file. `cmp` finds no difference between those releases.
+    #[test]
+    fn a_flag_file_says_what_omarchy_says() {
+        let paths = fake::temp_paths();
+        let (bin, toggles) = (paths.home.join("bin"), paths.home.join(".local/state/omarchy/toggles"));
+        for dir in [&bin, &toggles.join("hypr"), &toggles.join("a-folder"), &toggles.join("hypr/a-folder.lua")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        for (_, script, does) in FLAGS {
+            std::fs::write(
+                bin.join(script),
+                format!("#!/bin/bash\n\n# omarchy:summary=Check a flag\n# omarchy:args=<flag-name>\n\n{does}\n"),
+            )
+            .unwrap();
+        }
+        for file in ["bar-off", "hypr/window-no-gaps.lua", "hypr/plain"] {
+            std::fs::write(toggles.join(file), "").unwrap();
+        }
+        std::os::unix::fs::symlink(toggles.join("bar-off"), toggles.join("a-link")).unwrap();
+        std::os::unix::fs::symlink("/nonexistent", toggles.join("a-dead-link")).unwrap();
+        let mut said = Vec::new();
+        for name in ["bar-off", "window-no-gaps", "suspend-off", "a-folder", "a-link", "a-dead-link", "plain"] {
+            for (asks, script, _) in FLAGS {
+                let omarchy = Command::new("bash").arg(bin.join(script)).arg(name).env("HOME", &paths.home).output().unwrap();
+                let args = [asks, &[name]].concat();
+                assert_eq!(flag_file(&words(&args), &bin, &paths.home), Some(omarchy.status.success()), "{args:?}");
+                said.push(omarchy.status.success());
+            }
+        }
+        assert!(said.contains(&true) && said.contains(&false));
+
+        let asks = |args: &[&str]| flag_file(&words(args), &bin, &paths.home);
+        for other in [
+            &["toggle", "enabled"][..],
+            &["toggle", "bar", "off"],
+            &["toggle", "enabled", "../toggles/bar-off"],
+            &["toggle", "enabled", ""],
+            &[],
+        ] {
+            assert_eq!(asks(other), None, "{other:?}");
+        }
+        // An Omarchy that looks somewhere else is asked, and so is one without
+        // the script.
+        let script = bin.join(FLAGS[0].1);
+        for text in [
+            "[[ -f \"$XDG_STATE_HOME/omarchy/toggles/$1\" ]]\n".to_string(),
+            format!("{}\nexit 1\n", FLAGS[0].2),
+            String::new(),
+        ] {
+            std::fs::write(&script, text).unwrap();
+            assert_eq!(asks(&["toggle", "enabled", "bar-off"]), None);
+        }
+        std::fs::remove_file(&script).unwrap();
+        assert_eq!(asks(&["toggle", "enabled", "bar-off"]), None);
+        assert_eq!(asks(&["hyprland", "toggle", "enabled", "window-no-gaps"]), Some(true));
     }
 
     #[test]
