@@ -7,6 +7,7 @@
 //! the reply here, and where they do not fit the user gets a sentence instead
 //! of a plan. A keybinding does nothing when it is made and is not checked.
 
+use crate::about;
 use crate::action::Action;
 use crate::request::{distance, parts};
 use crate::switch::plain;
@@ -14,6 +15,7 @@ use crate::switch::plain;
 const NO_COMMAND: &str = "Makase has no command for that.";
 const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close every window at once, but not only some of them. For that, type: close all windows";
+const SOME_NOTICES: &str = "Makase can clear every notification or the last one, but not only some of them. For that, type: clear notifications";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
@@ -25,6 +27,7 @@ const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the c
 const COMPUTER: &str = "computer laptop pc machine system desktop notebook workstation box thinkpad framework macbook omarchy linux os";
 /// Words between the ones that count.
 const FILLER: &str = "a the my this that it its me us you your our to let please pls just ever whole entire thing stuff from automatically want need do of out down off right now again can could would i for so all go ahead and";
+const NOTICES: &str = "notification notifications notif notifs popup popups toast toasts alert alerts";
 const NOT: &str = "don't dont not never no without cancel abort stop avoid prevent won't can't cannot";
 
 type Words = Vec<String>;
@@ -228,6 +231,11 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
             asked(&logout, no_command())
         } else if runs(action, "hyprland window close all") {
             asked(&close_all, Action::Handoff { reason: ALL_WINDOWS.into() })
+        } else if about::harms(text, action) {
+            let notices = parts.iter().any(|part| has(part, NOTICES));
+            Some(Action::Handoff {
+                reason: if notices { SOME_NOTICES } else { NO_COMMAND }.into(),
+            })
         } else if let Action::Start { program } = action {
             stopped(&parts, program).then(|| Action::Handoff { reason: AUTOSTART.into() })
         } else {

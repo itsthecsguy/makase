@@ -12,6 +12,7 @@ use crate::action::Action;
 use crate::bind;
 use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
+use crate::request::is_slip;
 use crate::settings;
 use crate::switch::{flag, Switch};
 use crate::system::{words, Paths, System};
@@ -29,7 +30,8 @@ pub enum Asked {
     KeysFor(String),
     /// What a key does.
     Key(String),
-    /// What a thing is, or what Makase can do.
+    /// What a thing is, or anything else this desktop has no answer to, and
+    /// what Makase can do.
     What,
     Makase,
 }
@@ -104,9 +106,55 @@ fn is_key(chord: &str) -> bool {
     chord.rsplit(" + ").next().is_some_and(bind::is_key)
 }
 
+/// A question that words of the topics turn up in by chance. "What's 17 times
+/// 23" and "what time is it in Tokyo" were both told the time here.
+fn is_beyond(text: &str) -> bool {
+    const NOW: &str = "what which is the it time times date day today now current currently local here exactly right rn of in this week month year \
+        do does you i have got please pls and on computer moment at tell me to know";
+    const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
+    const AROUND: &str = "what is how much calculate compute work out the sum product by percent equals equal to = please pls tell me";
+    let said: Vec<&str> = text.split(' ').collect();
+    let has = |word: &str| said.contains(&word);
+    let is_in = |list: &str, word: &str| list.split_whitespace().any(|known| known == word);
+    let is_number = |word: &str| word.starts_with(|c: char| c.is_ascii_digit()) && word.trim_end_matches('%').parse::<f64>().is_ok();
+    let numbers = said.iter().filter(|word| is_number(word)).count();
+    let joined = |word: &str| {
+        let sides: Vec<&str> = word.split(['*', '/', '+', '-', 'x']).collect();
+        sides.len() > 1 && sides.iter().all(|side| is_number(side))
+    };
+    let operators = said.iter().any(|word| OPERATORS.contains(word)) && numbers > 1;
+    if (operators || said.len() > 1 && said.iter().any(|word| joined(word)))
+        && said.iter().all(|word| is_number(word) || joined(word) || OPERATORS.contains(word) || is_in(AROUND, word))
+    {
+        return true;
+    }
+    // "Time in Tokyo", and not "show the time in the bar".
+    if let Some(at) = said.iter().position(|word| *word == "in").filter(|at| at + 1 < said.len()) {
+        let asks = said[..at]
+            .iter()
+            .all(|word| is_in("what is the current time it tell me show now right local do you know", word));
+        let here = "the my a an this that 12 24 12-hour 24-hour hour hours bar clock format minutes seconds here";
+        if asks && said[..at].contains(&"time") && !said[at + 1..].iter().any(|word| is_in(here, word)) {
+            return true;
+        }
+    }
+    let asks = ["what", "which", "how", "who", "when", "do", "is"].contains(&said[0]);
+    let known: Vec<&str> = NOW.split_whitespace().collect();
+    asks && match topic(text) {
+        Some(Now) => !said.iter().all(|word| known.contains(word) || is_slip(word, &known)),
+        // Whether they are silenced is no answer to how many there are.
+        Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
+        Some(Network) => has("password") || has("passphrase"),
+        _ => false,
+    }
+}
+
 pub fn asked(typed: &str) -> Asked {
     let text = plain(typed);
     let text = text.as_str();
+    if is_beyond(text) {
+        return Asked::What;
+    }
     const KEYS: &str = "key keys shortcut shortcuts hotkey hotkeys keybinding keybindings keybind binding combo chord";
     let is_key = |word: &str| KEYS.split(' ').any(|key| key == word);
     if [
@@ -329,6 +377,9 @@ pub fn shortcut(action: &Action, listing: &str) -> Option<(String, String)> {
         ("hyprland monitor scaling down", "Monitor scaling down"),
         ("hyprland monitor internal toggle", "Toggle laptop display"),
         ("toggle notification silencing", "Toggle silencing notifications"),
+        ("shell notifications dismissAll", "Dismiss all notifications"),
+        ("shell notifications dismissOne", "Dismiss last notification"),
+        ("shell notifications showHistory", "Open notification history"),
         ("reminder show", "Show reminders"),
         ("reminder clear", "Clear reminders"),
         ("menu summon root", "Omarchy menu"),
@@ -1098,6 +1149,68 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn a_question_about_something_else_gets_no_answer_from_here() {
+        for question in [
+            "what time is it in tokyo",
+            "What time is it in New York?",
+            "what's the time in london",
+            "time in tokyo",
+            "tell me the time in paris",
+            "what time does the sun set",
+            "what time is the match",
+            "what day is christmas",
+            "what time is it tokyo",
+            "what's 17 times 23",
+            "what is 17 x 23?",
+            "17 times 23",
+            "17*23",
+            "what's 17*23",
+            "how much is 5 plus 3",
+            "calculate 12 / 4",
+            "what is 20% of 50",
+            "20 percent of 80",
+            "how many notifications do i have",
+            "who are the notifications from",
+            "what's my wifi password",
+        ] {
+            // A word on its own is left to the model.
+            let wanted = if question == "17*23" { Asked::Change } else { Asked::What };
+            assert_eq!(asked(question), wanted, "{question}");
+        }
+        for question in [
+            "what time is it",
+            "what time is it now",
+            "what's the time",
+            "what's the date",
+            "what's the date today",
+            "what day is it today",
+            "what day of the week is it",
+            "waht time is it",
+            "what tiem is it",
+            "do you have the time",
+            "what time is it right now please",
+            "are notifications on",
+            "why am i not getting notifications",
+            "what wifi am i on",
+            "what time does the screen lock",
+        ] {
+            assert_ne!(asked(question), Asked::What, "{question}");
+        }
+        for request in [
+            "show the time in the bar",
+            "show the time in 24 hour format",
+            "volume 50",
+            "gaps 5 and 10",
+            "set gaps to 5 over 10",
+            "bar at the top",
+            "remind me in 5 minutes",
+            "nord",
+        ] {
+            assert_eq!(asked(request), Asked::Change, "{request}");
+        }
     }
 
     #[test]

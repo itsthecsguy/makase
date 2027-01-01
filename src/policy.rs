@@ -384,16 +384,23 @@ pub static RULES: &[Rule] = &[
     rule!(&["restart", "shell"], &[], 0, Apply, Revert::None, "Restart the desktop shell"),
 ];
 
-/// Commands Makase turns a reply into. The model was never taught them, so
-/// they are no part of the grammar, the reply form or the training export.
-static LATER: &[Rule] = &[rule!(
-    &["dock", "visibility"],
-    &[Arg::OneOf(&["always", "first-app", "hidden", "off"])],
-    1,
-    Apply,
-    Revert::ProbeSelf,
-    "Show the dock: {}"
-)];
+/// Commands Makase turns a reply or the words of a request into. The model was
+/// never taught them, so they are no part of the grammar, the reply form or
+/// the training export.
+static LATER: &[Rule] = &[
+    rule!(
+        &["dock", "visibility"],
+        &[Arg::OneOf(&["always", "first-app", "hidden", "off"])],
+        1,
+        Apply,
+        Revert::ProbeSelf,
+        "Show the dock: {}"
+    ),
+    // Omarchy keeps what was dismissed, and the last one here shows it.
+    rule!(&["shell", "notifications", "dismissAll"], &[], 0, Apply, Revert::None, "Clear every notification"),
+    rule!(&["shell", "notifications", "dismissOne"], &[], 0, Apply, Revert::None, "Dismiss the last notification"),
+    rule!(&["shell", "notifications", "showHistory"], &[], 0, Apply, Revert::None, "Show the last notifications again"),
+];
 
 /// The whole table as JSON. The training scripts build their examples from
 /// this, so they cannot drift from what the binary accepts.
@@ -496,7 +503,12 @@ pub fn needs_the_screen(argv: &[String]) -> bool {
     find(argv).is_some_and(|rule| {
         matches!(
             rule.prefix,
-            ["shell", "shell", "toggle"] | ["menu", "summon"] | ["launch", "about" | "screensaver"] | ["capture", "screenshot"] | ["system", "lock"]
+            ["shell", "shell", "toggle"]
+                | ["shell", "notifications", "showHistory"]
+                | ["menu", "summon"]
+                | ["launch", "about" | "screensaver"]
+                | ["capture", "screenshot"]
+                | ["system", "lock"]
         )
     })
 }
@@ -645,6 +657,9 @@ mod tests {
             ("launch about", true),
             ("launch screensaver", true),
             ("system lock", true),
+            ("shell notifications showHistory", true),
+            ("shell notifications dismissAll", false),
+            ("shell notifications dismissOne", false),
             ("system reboot", false),
             ("toggle screensaver", false),
             ("restart shell", false),
@@ -698,6 +713,9 @@ mod tests {
             "dock pin firefox",
             "menu summon install.editor.zed",
             "shell shell toggle omarchy.network",
+            "shell notifications dismissAll",
+            "shell notifications dismissOne",
+            "shell notifications showHistory",
             "hyprland monitor scaling 1.5",
             "hyprland monitor internal mirror on",
             "dns Cloudflare",
@@ -724,6 +742,8 @@ mod tests {
             "bar use local.neon",
             "menu toggle",
             "shell bar reload",
+            "shell notifications",
+            "shell notifications toggleDnd",
             "toggle hybrid gpu",
             "sudo passwordless",
             "install browser firefox",

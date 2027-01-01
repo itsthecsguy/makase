@@ -891,8 +891,31 @@ fn repaired(word: &str, may_be_a_name: bool, lists: &Lists) -> Option<&'static s
     only(found)
 }
 
+/// Whether `word` is a typing slip of one in `list`, for words the training
+/// requests do not use. Two neighbours are swapped, or a letter is missing, one
+/// too many or wrong. Long words may have two of those.
+pub fn is_slip(word: &str, list: &[&str]) -> bool {
+    let plain = word.len() >= 4 && word.bytes().all(|b| b.is_ascii_lowercase());
+    if !plain || known_words().contains_key(word) || is_real(word) {
+        return false;
+    }
+    let swapped = |right: &str| {
+        word.len() == right.len()
+            && (0..word.len() - 1).any(|at| {
+                let mut letters = word.as_bytes().to_vec();
+                letters.swap(at, at + 1);
+                letters == right.as_bytes()
+            })
+    };
+    let near = |right: &str| {
+        let slips = distance(word, right);
+        right.as_bytes()[0] == word.as_bytes()[0] && (right.len() >= 5 && slips == 1 || right.len() >= 10 && slips == 2)
+    };
+    list.iter().any(|right| swapped(right) || near(right))
+}
+
 /// How many words at the start of a request only call Makase: `hey makase,`.
-fn greeting(typed: &str) -> usize {
+pub fn greeting(typed: &str) -> usize {
     const HELLO: &[&str] = &["hey", "hi", "hello", "ok", "okay", "yo"];
     let words: Vec<&str> = typed.split(' ').collect();
     let is = |at: usize, wanted: &[&str]| words.get(at).is_some_and(|word| wanted.contains(&close_edge(word).to_lowercase().as_str()));
