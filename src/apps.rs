@@ -1181,26 +1181,16 @@ fn this_program() -> String {
     path.and_then(|path| path.into_os_string().into_string().ok()).unwrap_or_else(|| "makase".into())
 }
 
-/// How long `focus-new` waits for what.
-struct Pace {
-    look: Duration,
-    /// A window is the real one when it has kept the keyboard for this long.
-    settled: Duration,
-    /// A new window of another class is taken after this. Not every desktop file
-    /// says which class its windows have.
-    strange: Duration,
-    /// No new window comes any more.
-    instead: Duration,
-    end: Duration,
-}
-
-const PACE: Pace = Pace {
-    look: Duration::from_millis(20),
-    settled: Duration::from_millis(300),
-    strange: Duration::from_millis(500),
-    instead: Duration::from_secs(2),
-    end: Duration::from_secs(10),
-};
+/// How often `focus-new` looks.
+const LOOK: Duration = Duration::from_millis(20);
+/// A window is the real one when it has kept the keyboard for this long.
+const SETTLED: Duration = Duration::from_millis(300);
+/// A new window of another class is taken after this. Not every desktop file
+/// says which class its windows have.
+const STRANGE: Duration = Duration::from_millis(500);
+/// No new window comes any more.
+const INSTEAD: Duration = Duration::from_secs(2);
+const END: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ended {
@@ -1225,20 +1215,22 @@ pub fn focus_new(args: &[String], sys: &dyn System) -> Result<(), String> {
         before: list(before),
         instead: instead.first().cloned(),
     };
-    follow(&awaited, &PACE, sys).map(|_| ())
+    let begin = Instant::now();
+    follow(&awaited, &|| begin.elapsed(), &|| std::thread::sleep(LOOK), sys).map(|_| ())
 }
 
-fn follow(awaited: &Awaited, pace: &Pace, sys: &dyn System) -> Result<Ended, String> {
-    let begin = Instant::now();
+/// `time` is how long it has been at it, and `rest` waits for the next look.
+fn follow(awaited: &Awaited, time: &dyn Fn() -> Duration, rest: &dyn Fn(), sys: &dyn System) -> Result<Ended, String> {
     // Where the user was, and the window that had the keyboard a moment ago.
     let mut start = hypr::active(sys)?.map(|window| window.id.address);
     let mut last = start.clone();
     // The new windows, and when each was first there.
-    let mut new: Vec<(String, Instant)> = Vec::new();
+    let mut new: Vec<(String, Duration)> = Vec::new();
     // The one with the keyboard, and since when.
-    let mut there: Option<(String, Instant)> = None;
+    let mut there: Option<(String, Duration)> = None;
     let is_ours = |window: &Window| awaited.classes.is_empty() || has_class(&awaited.classes, window);
-    while begin.elapsed() < pace.end {
+    while time() < END {
+        let at = time();
         // In this order, a window that closed in between is not in the list.
         let active = hypr::active(sys)?;
         let windows = hypr::windows(sys)?;
@@ -1248,14 +1240,14 @@ fn follow(awaited: &Awaited, pace: &Pace, sys: &dyn System) -> Result<Ended, Str
         for window in &windows {
             let address = &window.id.address;
             if !awaited.before.contains(address) && !new.iter().any(|(known, _)| known == address) {
-                new.push((address.clone(), Instant::now()));
+                new.push((address.clone(), at));
             }
         }
-        let old = awaited.instead.as_deref().filter(|_| new.is_empty() && begin.elapsed() >= pace.instead).and_then(get);
-        let first = |is: &dyn Fn(&Window, &Instant) -> bool| new.iter().find_map(|(address, since)| get(address).filter(|window| is(window, since)));
+        let old = awaited.instead.as_deref().filter(|_| new.is_empty() && at >= INSTEAD).and_then(get);
+        let first = |is: &dyn Fn(&Window, Duration) -> bool| new.iter().find_map(|(address, since)| get(address).filter(|window| is(window, *since)));
         let pick = first(&|window, _| is_ours(window) && !window.title.is_empty())
             .or_else(|| first(&|window, _| is_ours(window)))
-            .or_else(|| first(&|window, since| !window.title.is_empty() && since.elapsed() >= pace.strange))
+            .or_else(|| first(&|window, since| !window.title.is_empty() && at - since >= STRANGE))
             .or(old);
 
         let now = active.as_ref().map(|window| window.id.address.as_str());
@@ -1280,18 +1272,18 @@ fn follow(awaited: &Awaited, pace: &Pace, sys: &dyn System) -> Result<Ended, Str
         let has_title = active.as_ref().is_some_and(|window| !window.title.is_empty());
         match (now.filter(|_| is_it && has_title), &there) {
             (Some(now), Some((address, since))) if address == now => {
-                if since.elapsed() >= pace.settled {
+                if at - *since >= SETTLED {
                     return Ok(Ended::There);
                 }
             }
-            (Some(now), _) => there = Some((now.into(), Instant::now())),
+            (Some(now), _) => there = Some((now.into(), at)),
             (None, _) => there = None,
         }
         if let Some(pick) = pick.filter(|_| !is_it) {
             // While the box has the keyboard this is `ok` and does nothing.
             let _ = hypr::tell(&lua("focus", "", &pick.id)?, sys);
         }
-        std::thread::sleep(pace.look);
+        rest();
     }
     Ok(Ended::Late)
 }
@@ -2197,7 +2189,8 @@ mod tests {
                 before: words(&["0xa", "0xb"]),
                 instead: instead.map(String::from),
             };
-            follow(&awaited, &QUICK, self).unwrap()
+            let time = || LOOK * self.rounds.get();
+            follow(&awaited, &time, &|| (), self).unwrap()
         }
 
         fn has(&self, address: &str) -> bool {
@@ -2236,13 +2229,6 @@ mod tests {
         }
     }
 
-    const QUICK: Pace = Pace {
-        look: Duration::from_millis(1),
-        settled: Duration::from_millis(8),
-        strange: Duration::from_millis(30),
-        instead: Duration::from_millis(60),
-        end: Duration::from_millis(1500),
-    };
     const OLD: [Shown; 2] = [("0xa", "foot", "~"), ("0xb", "firefox", "Inbox")];
 
     fn old_and(more: &[Shown]) -> Vec<Shown> {
@@ -2262,16 +2248,20 @@ mod tests {
 
     #[test]
     fn a_splash_is_not_the_window() {
-        let stage = Stage::new(0, |round| {
-            old_and(match round {
-                0..=2 => &[],
-                3..=20 => &[("0xc", "soffice", "")],
-                21..=25 => &[],
-                _ => &[("0xd", "soffice", "Untitled 1")],
-            })
-        });
-        assert_eq!(stage.follow(&["soffice"], None), Ended::There);
-        assert!(stage.has("0xd"));
+        // Without a title for as long as it likes, or with one for a moment.
+        for (title, gone) in [("", 90), ("Loading", 12)] {
+            let stage = Stage::new(0, move |round| {
+                let splash = [("0xc", "soffice", title)];
+                old_and(match round {
+                    0..=2 => &[],
+                    _ if round < gone => &splash,
+                    _ if round < gone + 5 => &[],
+                    _ => &[("0xd", "soffice", "Untitled 1")],
+                })
+            });
+            assert_eq!(stage.follow(&["soffice"], None), Ended::There, "{title}");
+            assert!(stage.has("0xd"), "{title}");
+        }
     }
 
     #[test]
@@ -2279,21 +2269,26 @@ mod tests {
         let stage = Stage::new(0, |round| old_and(if round < 2 { &[] } else { &[("0xc", "strange", "Hello")] }));
         assert_eq!(stage.follow(&["app"], None), Ended::There);
         assert!(stage.has("0xc"));
-        assert!(stage.told.borrow()[0].0 > 4);
+        assert_eq!(*stage.told.borrow(), [(27, "0xc".to_string())]);
         // The one with the class comes first when both are there.
         let stage = Stage::new(0, |_| old_and(&[("0xc", "strange", "Hello"), ("0xd", "app", "Real")]));
         assert_eq!(stage.follow(&["app"], None), Ended::There);
-        assert!(stage.has("0xd"));
+        assert_eq!(*stage.told.borrow(), [(2, "0xd".to_string())]);
     }
 
     #[test]
     fn the_window_there_is_taken_when_no_new_one_comes() {
         let stage = Stage::new(0, |_| OLD.to_vec());
         assert_eq!(stage.follow(&["firefox"], Some("0xb")), Ended::There);
-        assert!(stage.has("0xb"));
+        assert_eq!(*stage.told.borrow(), [(101, "0xb".to_string())]);
+        // A slow app still gets its new window.
+        let stage = Stage::new(0, |round| old_and(if round < 150 { &[] } else { &[("0xc", "firefox", "New Tab")] }));
+        assert_eq!(stage.follow(&["app"], None), Ended::There);
+        assert!(stage.has("0xc"));
         let stage = Stage::new(0, |_| OLD.to_vec());
         assert_eq!(stage.follow(&["firefox"], None), Ended::Late);
         assert!(stage.told.borrow().is_empty());
+        assert_eq!(stage.rounds.get(), 500);
     }
 
     #[test]
