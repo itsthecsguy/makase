@@ -535,8 +535,9 @@ impl Model {
         self.write(lists, grammar, request, drafts, reply_tokens, true)
     }
 
-    /// The same. `settles` is false for a reply that is dropped anyway when two
-    /// choices were as good as each other.
+    /// The same. `settles` is false for a reply that is not written a second time
+    /// when two choices were as good as each other. Which one it has may then
+    /// depend on what was guessed, so it is for a reply that is only a guess.
     fn write(&self, lists: &Lists, grammar: &str, request: &str, drafts: Option<&str>, reply_tokens: i32, settles: bool) -> Result<(String, Timing), String> {
         let prefix = cstring(&self.prefix(lists))?;
         let request = cstring(request)?;

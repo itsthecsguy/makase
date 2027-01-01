@@ -739,8 +739,9 @@ int32_t mk_prompt(const mk_model *m, const char *prefix, const char *request, co
 // calls skip it. With `max_tokens` 0 and no request, only the prefix is read.
 // `drafts` holds guesses at the reply, see `mk_drafts`. Without it the request
 // is read whole and the reply is written one token at a time. `settles` at 0 is
-// for a reply that counts only if the model is sure of it. Two choices that are
-// as good as each other make it unsure, so it is not written a second time.
+// for a reply that is only a guess. It is not written a second time when two
+// choices were as good as each other, and which one it has may then depend on
+// the drafts.
 // Returns the reply length, -1 with a message in `err`, or -2 when the request
 // was stopped. A stopped one leaves the fixed part and as much of the request
 // as was read, which is what the next one finds after any other. One that was
