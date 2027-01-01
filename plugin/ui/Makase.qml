@@ -52,23 +52,47 @@ Item {
   // send back a changed plan, and it knows neither.
   property string words: ""
   property string doubted: ""
-  // Where to find something Makase does not do: menus, keys and pages of the
-  // manual. `held` waits for Enter while the text is still being typed.
+  // The window the plan is about. An app or a web page wrote that title.
+  property string about: ""
+  // The rows under the plan: cards, and menus, keys and pages of the manual.
+  // `held` waits for Enter while the text is still being typed.
   property var found: []
   property var held: []
   property int chosen: -1
+  // The request a session found the rows for, and it takes a pick by their place
+  // in `found`. 0 for rows that can only open something.
+  property int rowsOf: 0
+  // True if the rows came beside a plan, and not as the answers to a question.
+  property bool beside: false
+  // When the rows came, and when something above them last moved them.
+  property double rowsAt: 0
+  property double movedAt: 0
+  // The rows are for older words. They are gray until the new ones are there.
+  property bool rowsOld: false
+  // The row the session was asked for, until its answer is in.
+  property var picking: null
+  readonly property int rowsShown: found.filter(function(row) { return !root.isPlan(row) }).length
   // The plan applied last, while the box stays open. "A bit more" goes on
   // from it.
   property string lastApplied: ""
   property string hint: ""
   property bool failed: false
   property bool risky: false
-  // The plan puts something of its own on the screen, such as a menu, or takes
-  // a picture of it. The box closes before such a plan runs.
-  property bool hides: false
+  // The first Enter applies the plan, however short it has been on screen.
+  property bool once: false
+  // The first of the two presses a risky plan takes has come.
+  property bool pressed: false
+  // The card the plan was made from, if it was one.
+  property string planCard: ""
+  // What the box does around the plan. `first`: it closes, and then the plan
+  // runs, because that puts up a menu or takes a picture of the screen. `goes`:
+  // the plan opens something, and the box closes a moment later. Or `stays`.
+  property string leaves: "stays"
   // True while the box is closed for that. It comes back if the plan fails.
   property bool hidden: false
   property bool gotEvent: false
+  // The process that runs says plain sentences and not events.
+  property bool plain: false
 
   // The words asked about last. A plan on screen is for these, and Enter
   // applies it only while they are the words in the box.
@@ -105,6 +129,23 @@ Item {
   // When the plan on screen appeared, and when Enter last went down, in milliseconds.
   property double planShownAt: 0
   property double enterAt: 0
+  // The words Enter was pressed on before their plan was there, and when. That
+  // counts for a second, and only for a plan that takes one Enter.
+  property string early: ""
+  property double earlyAt: 0
+
+  // The list of failed requests is on. The session says so with each answer, and
+  // without that the box tells it nothing.
+  property bool misses: false
+  // The answer on screen is that Makase cannot do it.
+  property bool refused: false
+  // A plan nobody took, until it is clear whether the next words mean the same.
+  property var leftOut: null
+  // The change made last: its words, its card and when. An undo soon after says
+  // that it was not what was meant.
+  property var made: null
+  // The session still has to read what it was told as the box closed.
+  property bool telling: false
 
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
@@ -123,14 +164,51 @@ Item {
     root.headline = ""
     root.detail = ""
     root.replaces = ""
+    root.about = ""
     root.doubt = ""
-    root.found = []
     root.held = []
-    root.chosen = -1
     root.hint = ""
     root.failed = false
     root.risky = false
+    root.once = false
+    root.pressed = false
+    root.planCard = ""
+    root.refused = false
     root.queued = null
+  }
+
+  function dropRows() {
+    root.found = []
+    root.chosen = -1
+    root.rowsOf = 0
+    root.rowsOld = false
+  }
+
+  // The words changed. The rows stay where they are, so that nothing flickers,
+  // and cannot be picked.
+  function ageRows() {
+    root.chosen = -1
+    root.rowsOld = true
+  }
+
+  // `of` is the request the session knows them by. The same rows again are no
+  // new ones: a question brings them with Enter after they were already there.
+  function showRows(rows, of, beside) {
+    const now = rows.slice(0, of > 0 ? 3 : 5)
+    if (root.rowsOld || root.rowsOf !== of || JSON.stringify(root.found) !== JSON.stringify(now)) {
+      root.chosen = -1
+      root.found = now
+      root.rowsAt = Date.now()
+    }
+    root.rowsOf = of
+    root.rowsOld = false
+    root.beside = beside
+  }
+
+  // The plan on screen is not offered a second time. The row keeps its place in
+  // `found`, because the session counts it.
+  function isPlan(row) {
+    return root.phase === "proposal" && root.planCard !== "" && row.card === root.planCard
   }
 
   function forgetPreview() {
@@ -142,6 +220,12 @@ Item {
 
   function isUndo(text) {
     return /^\/?(undo|revert)(\s+(that|it|change|last(\s+change)?|the\s+last\s+change))?[.!?]*$/i.test(text)
+  }
+
+  // `/misses on`, `off` and `clear` change something, so they run as a command.
+  function missesWord(text) {
+    const said = text.match(/^\/misses\s+(on|off|clear)$/i)
+    return said ? said[1].toLowerCase() : ""
   }
 
   function open(payloadJson) {
@@ -157,6 +241,10 @@ Item {
     root.cancelWait()
     root.forgetPreview()
     root.reset()
+    root.dropRows()
+    goes.stop()
+    root.leftOut = null
+    root.misses = false
     root.lastApplied = ""
     input.text = ""
     if (!root.opened && root.keeper) root.keeper.take(content)
@@ -178,6 +266,13 @@ Item {
     root.cancelWait()
     root.sessionSay = ""
     idleTimer.stop()
+    if (root.telling) {
+      // It was just told something, and would be gone before it has read that.
+      sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
+      sessionProc.write(JSON.stringify({ op: "quit" }) + "\n")
+      lastWords.restart()
+      return
+    }
     // A session only plans, so stopping it mid-request loses nothing.
     sessionProc.running = false
   }
@@ -188,6 +283,8 @@ Item {
     root.requestSeq += 1
     root.waitingSession = false
     root.previewing = false
+    root.picking = null
+    root.early = ""
     busyTimer.stop()
   }
 
@@ -195,15 +292,22 @@ Item {
   // `preview` marks one sent while the text is still being typed.
   function askSession(text, preview) {
     root.reset()
-    root.requestSeq += 1
-    root.waitingSession = true
-    root.previewing = preview === true
+    root.ageRows()
     // The binary reads 400 characters of a request. The cut here keeps the
     // line under the 16 KB a session reads, whatever was pasted.
-    const ask = { op: "ask", seq: root.requestSeq, text: String(text).replace(/[\r\n]+/g, " ").slice(0, 2000) }
-    if (root.previewing) ask.typing = true
+    const ask = { op: "ask", seq: root.requestSeq + 1, text: String(text).replace(/[\r\n]+/g, " ").slice(0, 2000), rows: 3 }
+    if (preview === true) ask.typing = true
     if (root.lastApplied !== "") ask.after = root.lastApplied
-    const line = JSON.stringify(ask) + "\n"
+    root.send(ask, preview === true)
+  }
+
+  // `message` has the number of the request it is, one more than the last.
+  function send(message, preview) {
+    root.requestSeq = message.seq
+    root.waitingSession = true
+    root.previewing = preview
+    root.picking = null
+    const line = JSON.stringify(message) + "\n"
     // Most answers are back before "Thinking" could be read. It shows only
     // for one that takes longer, and never for a preview nobody asked for.
     if (!root.previewing) busyTimer.restart()
@@ -239,14 +343,27 @@ Item {
       // Not an answer to a request. The session says the model is missing or
       // that it failed. `makase ask` handles both, download included.
       root.sessionFailed = true
+      root.dropRows()
       if (root.waitingSession && !root.previewing) root.askWithoutSession()
       else if (root.waitingSession) root.cancelWait()
       return
     }
-    // A request the typing had moved past. A newer one is on its way.
-    if (event.event === "skipped") return
     if (!root.waitingSession || event.seq !== root.requestSeq) return
+    if (event.event === "skipped") {
+      // For a pick it means that the row is gone. Else the typing had moved past
+      // the request, and a newer one is on its way.
+      if (root.picking) root.notPicked()
+      return
+    }
+    if (event.event === "matches") {
+      // They come before the answer, and that is still to come.
+      if (Array.isArray(event.rows) && root.asked === input.text.trim()) root.showRows(event.rows, event.seq, true)
+      return
+    }
+    const early = root.takeEarly()
     root.waitingSession = false
+    root.picking = null
+    root.misses = event.misses === true
     busyTimer.stop()
     if (root.previewing) {
       root.previewing = false
@@ -258,30 +375,57 @@ Item {
         return
       }
       if (event.event === "proposal") {
-        root.handle(line)
-        root.held = root.found
-        root.found = []
+        root.handle(line, true)
       } else if (event.event === "question" && event.kind === "answer" && !event.found) {
         // An answer changes nothing, so it need not wait for Enter.
         root.handle(line)
+      } else if (event.event === "question" && root.missesWord(root.asked) !== "") {
+        // Nor does this, and it says what Enter would do.
+        root.handle(line)
+        root.hint = strings.t("hint.apply")
       } else if (event.event === "question" || event.event === "handoff") {
         root.previewLine = line
+        // A pick is among the rows that came last, so those are the ones to show.
+        if (Array.isArray(event.rows)) root.showRows(event.rows, event.seq, false)
+        else if (root.rowsOld) root.dropRows()
       } else {
+        if (root.rowsOld) root.dropRows()
         // An error is shown when Enter asks again, and not before.
         root.previewForText = ""
       }
       return
     }
     root.handle(line)
+    if (early && root.once) root.applyPlan(true)
+  }
+
+  // True if Enter was pressed for the words in the box less than a second ago,
+  // while their plan was on its way. It counts once, for whatever came.
+  function takeEarly() {
+    const fits = root.early !== "" && root.early === root.asked && root.early === input.text.trim() && Date.now() - root.earlyAt < 1000
+    root.early = ""
+    return fits
+  }
+
+  // The only place where a plan starts to run. `unread` says that the user may
+  // not have seen it. The binary then makes sure that undo can reverse it, and
+  // sends it back if not.
+  function applyPlan(unread) {
+    root.lastApplied = root.planId
+    root.made = { card: root.planCard, at: 0 }
+    root.run(unread ? ["apply", root.planId, "--unread"] : ["apply", root.planId], strings.t("applying"), "", root.doubt)
   }
 
   function close() {
     // Stops a download this box started. It picks up where it left off next time.
     // A change that is being applied or undone runs to the end instead.
     if (!root.changing) proc.running = false
+    goes.stop()
+    root.opened = false
+    root.setAside()
+    root.judge("")
     root.forgetPreview()
     root.stopSession()
-    root.opened = false
     if (root.kept) root.keeper.box = null
   }
 
@@ -292,11 +436,14 @@ Item {
     root.close()
     // The shell unloads this file on hide, which would kill a change that is
     // still running. The window is hidden now and the shell hears once it ends.
-    if (root.changing) {
-      root.leaving = true
-      return
-    }
-    root.leave()
+    root.leaving = true
+    root.leaveOnceDone()
+  }
+
+  function leaveOnceDone() {
+    if (!root.leaving || root.changing || root.telling) return
+    root.leaving = false
+    if (!root.opened) root.leave()
   }
 
   function leave() {
@@ -305,7 +452,10 @@ Item {
   }
 
   function run(args, busyText, say, doubt) {
+    root.judge(root.asked)
     root.reset()
+    root.dropRows()
+    goes.stop()
     root.phase = "busy"
     if (proc.running) {
       // Escape still calls this one off, so it does not say "Applying" yet.
@@ -325,7 +475,8 @@ Item {
     root.gotEvent = false
     root.needsModel = false
     root.modelReady = false
-    root.changing = args[0] === "apply" || args[0] === "undo"
+    root.plain = args[0] === "misses"
+    root.changing = args[0] === "apply" || args[0] === "undo" || root.plain
     if (root.changing) {
       root.late = ""
       // Tried again, how that ends is what counts.
@@ -338,12 +489,13 @@ Item {
     proc.command = [root.binary].concat(args)
     proc.running = true
     // The command takes longer to start than the box to close.
-    root.hidden = args[0] === "apply" && root.hides
+    root.hidden = args[0] === "apply" && root.leaves === "first"
     if (root.hidden) {
       // The kept window goes empty by itself.
       if (!root.kept) blank.restart()
       root.dismiss()
     }
+    if (args[0] === "apply" && root.leaves === "goes") goes.restart()
   }
 
   // In an empty box a plan is shown under its own words. They are selected, so
@@ -357,6 +509,7 @@ Item {
     root.late = ""
     root.missed = ""
     root.reset()
+    root.dropRows()
     input.text = root.asked = plan && empty ? root.words : ""
     input.selectAll()
     if (plan && !empty) root.note(missed, true)
@@ -364,20 +517,87 @@ Item {
   }
 
   function note(text, isError) {
+    goes.stop()
     root.phase = "note"
+    root.movedAt = Date.now()
     root.headline = text
     root.detail = ""
     root.replaces = ""
+    root.about = ""
     root.failed = isError
-    root.hint = strings.t(root.found.some(function(row) { return !!row.open }) ? "hint.found" : "hint.close")
+    root.hint = strings.t(root.rowsOf === 0 && root.found.some(root.canPick) ? "hint.found" : "hint.close")
   }
 
-  // Moves through the rows that open something. A key has nothing to open.
+  // What stands at the end of a row. `whose` marks a key or a menu entry that
+  // the user made, and Makase knows nothing about what it does.
+  function whereIs(row) {
+    if (row.place === "do") return ""
+    const place = row.keys ? String(row.keys) : row.whose ? "" : strings.t(row.place === "manual" ? "found.manual" : "found.menu")
+    return [String(row.whose || ""), place].filter(function(part) { return part !== "" }).join(", ")
+  }
+
+  // A key has nothing to open. If it can be picked, a session has to say how.
+  function canPick(row) {
+    return !root.isPlan(row) && (!!row.open || root.rowsOf > 0)
+  }
+
+  // Moves through the rows that can be picked.
   function choose(step) {
+    if (root.rowsOld) return true
     let at = root.chosen
-    do { at += step } while (at >= 0 && at < root.found.length && !root.found[at].open)
+    do { at += step } while (at >= 0 && at < root.found.length && !root.canPick(root.found[at]))
     if (at >= -1 && at < root.found.length) root.chosen = at
+    // An Enter from before was about the plan, and now it is about the row.
+    if (root.chosen >= 0) root.early = ""
     return root.found.length > 0
+  }
+
+  // By Enter or by mouse. A row that was not there a moment ago is not what the
+  // user means, and under the mouse neither is one that just moved there.
+  function pick(at, byMouse) {
+    const row = root.found[at]
+    const text = input.text.trim()
+    const now = Date.now()
+    if (!row || root.rowsOld || root.picking || root.asked !== text || !root.canPick(row)) return
+    if (now - root.rowsAt < 400 || byMouse && now - root.movedAt < 400) return
+    // An answer to a question is no sign that something went wrong.
+    if (root.beside) {
+      const others = root.near().filter(function(card) { return card !== row.card })
+      root.tellMissed(text, "other_row", row.card ? [String(row.card)].concat(others) : others)
+    }
+    root.refused = false
+    if (row.open) {
+      root.forgetPreview()
+      root.cancelWait()
+      root.openRow(root.found[at])
+    } else if (sessionProc.running) {
+      root.forgetPreview()
+      root.send({ op: "pick", seq: root.requestSeq + 1, of: root.rowsOf, row: at }, false)
+      root.picking = row
+      root.chosen = -1
+      root.early = text
+      root.earlyAt = now
+    } else {
+      root.askAnew()
+    }
+  }
+
+  // The session has nothing to run for that row.
+  function notPicked() {
+    const row = root.picking
+    root.cancelWait()
+    if (row.keys && !row.card) root.note(strings.t("found.press").arg(String(row.keys)), false)
+    else root.askAnew()
+  }
+
+  // The rows are gone, with the session they came from. The next ones come as
+  // they do while typing.
+  function askAnew() {
+    root.forgetPreview()
+    root.reset()
+    root.dropRows()
+    root.startSession()
+    previewTimer.restart()
   }
 
   function openRow(row) {
@@ -385,16 +605,33 @@ Item {
   }
 
   function submit() {
-    if (root.chosen >= 0 && root.chosen < root.found.length) {
-      root.openRow(root.found[root.chosen])
-      return
-    }
     const text = input.text.trim()
     const now = Date.now()
     const sinceEnter = now - root.enterAt
     root.enterAt = now
-    if (root.phase === "busy" || root.phase === "setup") return
+    if (root.chosen >= 0 && root.chosen < root.found.length) {
+      root.pick(root.chosen, false)
+      return
+    }
+    // A second tap right behind the first is the same Enter.
+    if (sinceEnter < 400) return
+    const word = root.missesWord(text)
+    if (word !== "" && root.phase !== "busy" && root.phase !== "setup") {
+      root.cancelWait()
+      root.forgetPreview()
+      root.asked = text
+      // What counts from here on is what the session says with its next answer.
+      root.misses = false
+      if (word === "on") root.run(["misses", "on"], strings.t("thinking"))
+      else if (word === "off") root.run(["misses", "off"], strings.t("thinking"))
+      else root.run(["misses", "clear"], strings.t("thinking"))
+      return
+    }
     if (root.waitingSession) {
+      if (root.asked === text && !root.picking) {
+        root.early = text
+        root.earlyAt = now
+      }
       // Enter on a preview still on its way makes it the request itself.
       if (root.previewing && root.previewForText === text) {
         root.previewing = false
@@ -406,6 +643,7 @@ Item {
       }
       return
     }
+    if (root.phase === "busy" || root.phase === "setup") return
     previewTimer.stop()
     // A plan for other words than the box holds now is never applied, however
     // it came. It is dropped, and Enter asks about the words that are there.
@@ -414,16 +652,17 @@ Item {
       root.reset()
     }
     if (root.phase === "proposal" && root.planId) {
-      // No plan is applied before it has been on screen long enough to read.
-      // A change to how the desktop behaves takes an Enter of its own too,
-      // and two quick taps count as one.
-      const first = root.previewForText !== ""
+      // A clear plan that undo can reverse needs no look. Any other has to be
+      // on screen long enough to read. A change to how the desktop behaves takes
+      // two presses, and one from before the plan was there is not among them.
       const unread = now - root.planShownAt < 400
-      root.previewForText = ""
-      if (first && root.held.length > 0) root.found = root.held
-      if (unread || root.risky && (first || sinceEnter < 400)) return
-      root.lastApplied = root.planId
-      root.run(["apply", root.planId], strings.t("applying"), "", root.doubt)
+      const first = root.risky && !root.pressed
+      root.pressed = true
+      if (root.held.length > 0) root.showRows(root.held, 0, true)
+      root.held = []
+      if (first) root.hint = strings.t("hint.again")
+      if (first || unread && !root.once) return
+      root.applyPlan(unread)
     } else if (root.isUndo(text)) {
       root.forgetPreview()
       root.asked = text
@@ -438,33 +677,87 @@ Item {
       }
       root.forgetPreview()
       root.asked = text
-      if (root.sessionFailed) root.run(["ask"], strings.t("thinking"), text)
-      else root.askSession(text)
+      root.judge(text)
+      if (root.sessionFailed) {
+        root.run(["ask"], strings.t("thinking"), text)
+        return
+      }
+      root.askSession(text)
+      root.early = text
+      root.earlyAt = now
     }
+  }
+
+  // The cards that came near the words in the box.
+  function near() {
+    const cards = [root.planCard].concat(root.rowsOld ? [] : root.found.map(function(row) { return String(row.card || "") }))
+    return cards.filter(function(card, at) { return card !== "" && cards.indexOf(card) === at })
+  }
+
+  // The words on screen are about to go. A refusal is told at once. Of a plan
+  // that was there to read, nobody knows yet whether the next words mean the same.
+  function setAside() {
+    if (root.refused) {
+      root.tellMissed(root.asked, "refused", root.near())
+    } else if (root.phase === "proposal" && Date.now() - root.planShownAt >= 400) {
+      root.judge(root.asked)
+      root.leftOut = { text: root.asked, why: root.doubt !== "" ? "unsure" : "not_taken", near: root.near() }
+    }
+    root.refused = false
+  }
+
+  // The user went on to `text`. With half of the words in it that is the same
+  // wish again, and the plan before it is no miss of its own.
+  function judge(text) {
+    const before = root.leftOut
+    root.leftOut = null
+    if (!before) return
+    const now = text.toLowerCase().split(/\s+/)
+    const words = before.text.toLowerCase().split(/\s+/)
+    const kept = words.filter(function(word) { return now.indexOf(word) >= 0 }).length
+    if (kept * 2 < words.length) root.tellMissed(before.text, before.why, before.near)
+  }
+
+  function tellMissed(text, why, near) {
+    if (!root.misses || !sessionProc.running) return
+    sessionProc.write(JSON.stringify({ op: "missed", text: text.slice(0, 2000), why: why, near: near }) + "\n")
+    // The box is on its way out, and the session goes with it.
+    root.telling = !root.opened
   }
 
   function megabytes(bytes) {
     return Math.floor(Number(bytes || 0) / 1000000)
   }
 
-  function handle(line) {
+  // `preview` is true for a plan nobody asked for with Enter yet.
+  function handle(line, preview) {
     const event = root.parse(line)
     if (!event) return
     root.gotEvent = true
-    root.found = Array.isArray(event.found) ? event.found.slice(0, 5) : []
-    root.chosen = -1
+    const isNew = Array.isArray(event.found) && event.found.length > 0
+    if (Array.isArray(event.rows)) root.showRows(event.rows, event.seq || 0, false)
+    else if (isNew && !preview) root.showRows(event.found, 0, true)
+    else if (root.rowsOld) root.dropRows()
+    root.held = isNew && preview ? event.found : []
+    // Only a session gives its answers a number. `apply` failed at something else.
+    root.refused = (event.event === "handoff" || event.event === "error") && event.seq !== undefined
 
     if (event.event === "proposal") {
+      goes.stop()
       root.phase = "proposal"
-      root.planShownAt = Date.now()
+      root.planShownAt = root.movedAt = Date.now()
       root.planId = String(event.id || "")
       root.headline = String(event.summary || "")
       root.detail = String(event.detail || "")
+      root.about = String(event.about || "")
       root.replaces = event.replaces ? strings.t("replaces").arg(String(event.replaces)) : ""
       // The binary marks changes people rely on, such as shutting down or
       // turning Bluetooth off. The box says so before the second Enter.
       root.risky = event.tier === "confirm"
-      root.hides = event.hides === true
+      root.pressed = false
+      // A binary from before `leaves` says only whether the box is in the way.
+      root.leaves = String(event.leaves || (event.hides === true ? "first" : "stays"))
+      root.planCard = String(event.card || "")
       // `changed` marks a plan that takes the place of the one Enter was
       // pressed on, because the desktop moved on in between.
       root.doubt = event.unsure === "guess" ? strings.t("doubt.guess")
@@ -472,18 +765,28 @@ Item {
         : event.unsure === "left" ? strings.t("doubt.left").arg(String(event.left || ""))
         : event.changed ? root.doubted : ""
       if (root.doubt !== "") root.risky = true
+      root.once = event.once === true && !root.risky && !event.changed
+      if (root.chosen >= 0 && root.isPlan(root.found[root.chosen])) root.chosen = -1
       root.hint = (event.changed ? strings.t("hint.changed") + " " : "")
         + strings.t(root.doubt !== "" ? "hint.doubt" : root.risky ? "hint.confirm" : "hint.apply")
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
+      // It was sent back without a change, and this says what to know first.
+      if (event.message && !event.changed) root.hint = String(event.message)
     } else if (event.event === "applied") {
+      if (root.made) root.made = { text: root.words, card: root.made.card, at: Date.now() }
+      // The box keeps the keyboard a little longer, for a second tap on Enter.
+      if (goes.running && !event.note) return
       input.text = ""
       // It goes on in a window that opened, and that needs the keyboard. A box
       // that was opened again since then stays.
       if (event.opened && root.ours && !event.note) return root.dismiss()
-      root.note(strings.t(event.undoable ? "applied" : "applied.noUndo") + (event.note ? " " + String(event.note) : ""), false)
+      root.note(root.doneLine(event), false)
     } else if (event.event === "undone") {
       input.text = ""
       root.lastApplied = ""
+      const made = root.made
+      root.made = null
+      if (made && Date.now() - made.at < 60000) root.tellMissed(made.text, "undone", made.card !== "" ? [made.card] : [])
       root.note(strings.t("undone").arg(String(event.summary || "")), false)
     } else if (event.event === "question") {
       root.note(String(event.text || ""), false)
@@ -514,6 +817,15 @@ Item {
     } else if (event.event === "error") {
       root.note(String(event.message || ""), true)
     }
+  }
+
+  // What was done, whether it can be reversed, and what else there is to know.
+  // Several changes come one to a line.
+  function doneLine(event) {
+    const done = String(event.done || "") || strings.t("applied").arg(String(event.summary || "").replace(/\.?\n/g, ", ").replace(/\.$/, ""))
+    const undo = event.undoable ? strings.t("applied.undo") : event.done ? "" : strings.t("applied.noUndo")
+    const rest = [undo, String(event.note || "")].filter(function(part) { return part !== "" }).join(" ")
+    return rest === "" ? done : done + (done.indexOf("\n") >= 0 ? "\n" : " ") + rest
   }
 
   // The plan the box was closed for did not go through. The box opens again with
@@ -562,10 +874,14 @@ Item {
       root.say = ""
     }
     stdout: SplitParser {
-      onRead: function(line) {
+      onRead: function(said) {
+        // `makase misses` talks to people, in plain words.
+        const line = root.plain && !root.parse(said) ? JSON.stringify({ event: "question", text: said }) : said
         const event = root.parse(line)
         if (root.hidden && event && event.event !== "applied") root.comeBack()
         if (root.ours) root.handle(line)
+        // The Enter that sent it here was the first one.
+        if (root.ours && root.changing) root.pressed = true
         if (root.changing && event) root.late = line
       }
     }
@@ -578,12 +894,11 @@ Item {
         root.late = root.ours ? "" : root.late || JSON.stringify({ event: "error", message: strings.t("error.noAnswer") })
         const event = root.parse(root.late)
         if (event) root.missed = event.event === "applied" || event.event === "undone" ? ""
-          : root.words + ": " + String(event.message || event.text || strings.t("error.noAnswer"))
+          : root.words + ": " + String(event.event === "proposal" && !event.changed ? strings.t("unread") : event.message || event.text || strings.t("error.noAnswer"))
       }
       root.changing = false
       if (root.leaving) {
-        root.leaving = false
-        if (!root.opened) root.leave()
+        root.leaveOnceDone()
         return
       }
       Qt.callLater(root.afterExit)
@@ -606,12 +921,23 @@ Item {
       onRead: function(line) { root.handleSession(line) }
     }
     onExited: function(exitCode, exitStatus) {
-      // It leaves with 0 when told to and when left idle. Anything else is
-      // a binary without `session` or one that could not start.
-      if (exitCode !== 0) root.sessionFailed = true
+      if (root.telling) {
+        root.telling = false
+        lastWords.stop()
+        root.leaveOnceDone()
+        // The box was opened again meanwhile, and this one was not for it.
+        if (root.opened) Qt.callLater(root.startSession)
+      } else if (exitCode !== 0) {
+        // It leaves with 0 when told to and when left idle. Anything else is
+        // a binary without `session` or one that could not start.
+        root.sessionFailed = true
+      }
       if (!root.waitingSession || !root.opened) return
       // A preview that got no answer is dropped. A request is asked again.
-      if (root.previewing) root.cancelWait()
+      if (root.previewing) {
+        root.cancelWait()
+        root.dropRows()
+      }
       // At once, so that no key can change the words in between.
       else root.askWithoutSession()
     }
@@ -623,6 +949,9 @@ Item {
     interval: 100
     onTriggered: {
       if (!root.waitingSession) return
+      // A pick leaves the plan on screen until here.
+      root.reset()
+      root.movedAt = Date.now()
       root.phase = "busy"
       root.headline = strings.t("thinking")
     }
@@ -636,9 +965,11 @@ Item {
     interval: 0
     onTriggered: {
       const text = input.text.trim()
-      if (!root.opened || root.sessionFailed || !sessionProc.running) return
       if (root.waitingSession || root.phase !== "input") return
-      if (text.length < 3 || root.isUndo(text)) return
+      if (!root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text)) {
+        root.dropRows()
+        return
+      }
       root.previewForText = text
       root.asked = text
       root.askSession(text, true)
@@ -653,6 +984,27 @@ Item {
     onTriggered: {
       if (sessionProc.running && !root.waitingSession) sessionProc.write(JSON.stringify({ op: "quit" }) + "\n")
     }
+  }
+
+  // A plan that opens something has started, and the new window gets the keyboard
+  // once the box is gone. Until then the box takes the keys, because many people
+  // tap Enter twice, and the second one would land in that window.
+  Timer {
+    id: goes
+    interval: 300
+    onTriggered: {
+      // Like a box that closed first, it comes back if the change fails.
+      root.hidden = root.changing
+      root.dismiss()
+    }
+  }
+
+  // A session that was told something as the box closed leaves by itself. This
+  // is for one that does not.
+  Timer {
+    id: lastWords
+    interval: 500
+    onTriggered: sessionProc.running = false
   }
 
   // Hyprland fades out a closed window with what it showed last, and a screenshot
@@ -720,6 +1072,8 @@ Item {
             const text = input.text.trim()
             // A space changes nothing about a plan that is there.
             if (text !== "" && root.previewForText === text && !root.waitingSession) return
+            root.enterAt = 0
+            root.setAside()
             if (root.waitingSession) {
               root.cancelWait()
               // The next request stops the model. This does it when there is none.
@@ -727,6 +1081,7 @@ Item {
             }
             root.forgetPreview()
             root.reset()
+            root.ageRows()
             // The one from before may have left while nothing was typed.
             root.startSession()
             previewTimer.restart()
@@ -794,6 +1149,19 @@ Item {
           }
         }
 
+        // The title of a window comes from an app or a web page.
+        Text {
+          visible: root.about !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: root.about
+          color: root.foreground
+          opacity: 0.7
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          wrapMode: Text.Wrap
+        }
+
         Text {
           visible: root.detail !== ""
           width: parent.width
@@ -817,19 +1185,27 @@ Item {
           wrapMode: Text.Wrap
         }
 
+        // Rows beside a plan have room for three, however many there are, so that
+        // nothing below them moves while the user types.
         Column {
-          visible: root.found.length > 0
+          id: rows
+          readonly property real rowHeight: rowsLabel.implicitHeight + Style.space(8)
+          visible: root.rowsShown > 0
           width: parent.width
+          height: root.rowsOf > 0 && root.beside ? rowsLabel.implicitHeight + 3 * (rowHeight + spacing) : implicitHeight
           spacing: Style.space(2)
+          opacity: root.rowsOld ? 0.4 : 1
 
           Text {
+            id: rowsLabel
             width: parent.width
             textFormat: Text.PlainText
-            text: strings.t("found")
+            text: strings.t(root.rowsOf > 0 ? "found.pick" : "found")
             color: root.foreground
             opacity: 0.7
             font.family: Style.font.family
             font.pixelSize: Style.font.body
+            elide: Text.ElideRight
           }
 
           Repeater {
@@ -839,8 +1215,9 @@ Item {
               id: row
               required property var modelData
               required property int index
+              visible: !root.isPlan(row.modelData)
               width: parent.width
-              height: rowText.implicitHeight + Style.space(8)
+              height: rows.rowHeight
               radius: Style.cornerRadius
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, root.chosen === row.index ? 0.15 : 0)
 
@@ -856,6 +1233,7 @@ Item {
                 color: root.foreground
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
+                maximumLineCount: 1
                 elide: Text.ElideRight
               }
 
@@ -865,8 +1243,7 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: Style.space(8)
                 textFormat: Text.PlainText
-                text: row.modelData.keys ? String(row.modelData.keys)
-                  : strings.t(row.modelData.place === "manual" ? "found.manual" : "found.menu")
+                text: root.whereIs(row.modelData)
                 color: root.foreground
                 opacity: 0.6
                 font.family: Style.font.family
@@ -875,8 +1252,8 @@ Item {
 
               MouseArea {
                 anchors.fill: parent
-                enabled: !!row.modelData.open
-                onClicked: root.openRow(row.modelData)
+                enabled: root.canPick(row.modelData)
+                onClicked: root.pick(row.index, true)
               }
             }
           }
