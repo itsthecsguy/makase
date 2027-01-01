@@ -75,6 +75,7 @@ const BEFORE: &[&str] = &[
     "right then",
     "um",
     "uh",
+    "ugh",
     "oh",
     "yeah",
     "yes",

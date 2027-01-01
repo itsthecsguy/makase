@@ -8,7 +8,7 @@ seen	list	[see-through|transparent|translucent]
 window	list	(this|the|my|that) (current|active|focused) [window|app|program|application]
 it	list	[this|it|that|this one|that one]
 full	list	[full-screen|full screen mode|fullscreen mode]
-move	list	[move|send|put|throw|take|shift|bring]
+move	list	[move|send|put|throw|take|shift|bring|drop|toss]
 workspace	list	[workspace|desktop|virtual desktop]
 go	list	[go|switch|jump|change|take me|bring me]
 other	list	[other|next] [screen|display|monitor]
@@ -198,6 +198,8 @@ window.tile	say	[stop|end|no more] [floating|hovering] (for) [this window|the wi
 window.tile	say	[put|snap|lock|fit|dock] <window> (back) [in|into|to|with|in with|next to] the [grid|tiles|tiling|layout|others|other windows|other ones]
 window.tile	say	[switch|change|set] <window> (back) to [tiled|tiling]
 window.tile	may	[line|lines] <window> up with the (others|other windows|rest)
+window.tile	may	[stop|keep] <it> [floating|from floating|from hovering]
+window.tile	say	[stop|keep] <window> from [floating|hovering]
 window.pin	say	[pin|keep|stick|hold] <window> (always) <on top>
 window.pin	say	[pin|stick] <window>
 window.pin	say	[make|let|have] <window> (always) [stay|be] (always) <on top>
@@ -361,9 +363,9 @@ window.glass	may	make <it> (<bit>|more) [see-through|transparent|translucent]
 window.glass	say	<window> should be <seen>
 window.glass	say	[i want to|let me] [see|look] through <window>
 window.glass	say	<on> transparency [for|on] <window>
-window.glass	may	let me see what's [behind|under|underneath] <window>
+window.glass	may	[let me see|i want to see|can i see] what's [behind|under|underneath] <window>
 window.glass	may	show me what's [behind|under|underneath] <window>
-window.glass	say	[i want|let me|can i] (to) see (what's behind|behind|through|under) <window>
+window.glass	say	[i want|let me|can i] (to) see through <window>
 window.glass	say	make <window> (<bit>|more) [glassy|like glass|less solid|less opaque]
 window.glass	say	[put|set] <window> to transparent
 window.solid	say	make <window> [solid|opaque|not see-through|not transparent]

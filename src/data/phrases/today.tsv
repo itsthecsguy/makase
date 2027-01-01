@@ -129,6 +129,7 @@ sound.down	may	(it) hurts my ears
 sound.down	may	you're too loud
 sound.down	may	not that loud
 sound.down	may	tone it down
+sound.down	may	<my> [sound|volume|music|video|audio|song|speakers] [is|are] (so|really|very) loud
 sound.set	say	[set|turn|put|change] <my> [volume|sound|sound volume] to {n}
 sound.set	say	[turn|bring] <my> [volume|sound] [up|down] to {n}
 sound.set	say	turn [up|down] <my> [volume|sound] to {n}
@@ -236,6 +237,7 @@ theme.dark	may	something [darker|dark]
 theme.dark	say	theme dark
 theme.dark	may	[dark|dark one|darker theme|something dark|something darker]
 theme.dark	say	[do|have|get] (a|the) dark [mode|theme]
+theme.dark	say	[go|switch|change] back to [dark|dark mode|a dark theme|the dark theme]
 theme.light	say	[light|day] mode
 theme.light	say	(a) [light|bright] theme
 theme.light	say	<use> (a|the) light [mode|theme|look]
@@ -265,6 +267,7 @@ theme.light	may	something [brighter|lighter]
 theme.light	say	theme light
 theme.light	may	[light one|lighter theme|something light|something lighter]
 theme.light	say	[do|have|get] (a|the) light [mode|theme]
+theme.light	say	[go|switch|change] back to [light|light mode|a light theme|the light theme]
 theme.any	say	(a) random theme
 theme.any	say	[use|set|pick|choose|try|apply|give me|switch to|change to] a random theme
 theme.any	say	pick a theme for me
@@ -496,7 +499,7 @@ dock.show	may	what happened to <my> dock
 gaps	list	[gaps|window gaps|gaps between windows|gaps between the windows|gaps between my windows|space between windows|space between the windows|space between my windows|spacing between windows|spaces between windows|window spacing]
 gaps.off	say	<off> <my> <gaps>
 gaps.off	say	[turn|switch] <my> [gaps|window gaps] off
-gaps.off	say	[remove|get rid of|hide|drop] <my> <gaps>
+gaps.off	say	[remove|get rid of|hide|drop|take away|take out] <my> <gaps>
 gaps.off	say	no <gaps>
 gaps.off	say	gaps off
 gaps.off	say	[close|close up|kill|lose] <my> <gaps>
@@ -1286,6 +1289,7 @@ bluetooth.restart	may	[fix|repair] <my> <blue>
 bluetooth.restart	may	<my> <blue> [isn't working|is not working|doesn't work|does not work|is broken]
 bluetooth.restart	may	<my> <blue> [stopped working|won't connect|is stuck|is dead|keeps disconnecting|keeps dropping|is acting up|isn't connecting|can't find anything]
 bluetooth.restart	may	<my> <blue> [won't work|won't turn on|won't stay connected|keeps cutting out|isn't finding anything|doesn't find anything|won't find my headphones|is acting weird]
+bluetooth.restart	may	<my> <blue> [won't|doesn't|can't] connect to my <gadget>
 shot.any	say	<take> (a|another|one) <shot>
 shot.any	say	[take|grab] a [snapshot|screen snap|snip]
 shot.any	may	[<shot>|screen-shot this|snapshot|take a picture|capture this]
