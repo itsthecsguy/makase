@@ -12,6 +12,7 @@ use crate::action::Action;
 use crate::bind;
 use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
+use crate::media::clean;
 use crate::request::{is_near, is_no_word, is_slip};
 use crate::settings;
 use crate::switch::{flag, Switch};
@@ -155,6 +156,20 @@ fn is_beyond(text: &str) -> bool {
     }
 }
 
+/// "Weather on mars" and "will it rain tomorrow" ask, with no word that opens a
+/// question. The card takes the weather of here and now, and nothing has an
+/// answer to the others. "Weather in the bar" may be an order.
+fn is_weather(text: &str) -> bool {
+    const SHOWN: &[&str] = &[
+        "bar", "topbar", "panel", "dock", "desktop", "widget", "module", "icon", "app", "website", "site", "page", "menu",
+    ];
+    let said: Vec<&str> = text.split(' ').collect();
+    matches!(said[..], ["weather" | "forecast", ..] | ["will", "it", "rain" | "snow", ..])
+        && !said.iter().any(|word| SHOWN.contains(word))
+        && !text.ends_with(" on")
+        && !text.ends_with(" off")
+}
+
 pub fn asked(typed: &str) -> Asked {
     let text = plain(typed);
     let text = text.as_str();
@@ -254,6 +269,9 @@ pub fn asked(typed: &str) -> Asked {
         ],
     );
     if told.is_some_and(|rest| topic(rest).is_some()) {
+        return Asked::State;
+    }
+    if !opens && is_weather(text) {
         return Asked::State;
     }
     // "Nord?" and "bar at the bottom?" are orders said softly. "Bluetooth
@@ -799,7 +817,9 @@ impl Desktop<'_> {
             Network => {
                 let line = self.run("omarchy", "network status")?;
                 let mut fields = line.lines().next()?.split('\t');
-                match (fields.next()?, fields.next().unwrap_or("")) {
+                // Somebody else gave the network its name.
+                let (kind, name) = (fields.next()?, clean(fields.next().unwrap_or("")));
+                match (kind, name.as_str()) {
                     ("wifi", name) if !name.is_empty() => match fields.next().filter(|signal| !signal.is_empty()) {
                         Some(signal) => format!("You are on the Wi-Fi network {name}, with a signal of {}%.", signal.trim_end_matches('%')),
                         None => format!("You are on the Wi-Fi network {name}."),
@@ -1075,6 +1095,29 @@ mod tests {
             Asked::Makase => Some(ABOUT.into()),
             Asked::What => None,
         }
+    }
+
+    #[test]
+    fn the_weather_of_another_place_is_a_question() {
+        for question in ["weather on mars", "Weather in Paris", "forecast for tomorrow", "will it rain tomorrow"] {
+            assert_eq!((asked(question), topic(&plain(question))), (Asked::State, None), "{question}");
+        }
+        for order in ["weather in the bar", "weather widget", "put the weather in the bar", "weather off"] {
+            assert_eq!(asked(order), Asked::Change, "{order}");
+        }
+    }
+
+    /// Somebody else gave the network its name, so it may have letters in it that nobody sees.
+    #[test]
+    fn a_network_is_named_without_hidden_letters() {
+        let (sys, paths, lists) = desktop();
+        sys.reply("omarchy network status", "wifi\tCa\u{202e}f\u{200b}e\t70\t5180\n");
+        let desk = Desktop {
+            sys: &sys,
+            paths: &paths,
+            lists: &lists,
+        };
+        assert_eq!(desk.tells(Topic::Network).unwrap(), "You are on the Wi-Fi network Cafe, with a signal of 70%.");
     }
 
     #[test]
