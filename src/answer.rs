@@ -518,6 +518,7 @@ fn doubt_of_left(left: &Left) -> Option<Doubt> {
     match left {
         left if left.is_empty() => None,
         Left { not: true, .. } => Some(Doubt::Not),
+        Left { order: Some(part), .. } => Some(Doubt::Left(part.clone())),
         _ => Some(Doubt::Guess),
     }
 }
@@ -1093,6 +1094,11 @@ mod tests {
             ..Left::default()
         };
         assert_eq!(left(not), Some(Doubt::Not));
+        let order = Left {
+            order: Some("mute the sound".into()),
+            ..Left::default()
+        };
+        assert_eq!(left(order), Some(Doubt::Left("mute the sound".into())));
         // Two presses of Enter, whatever the plan said before.
         for doubt in [Doubt::Guess, Doubt::Not] {
             let mut event = json!({ "event": "proposal", "tier": "apply", "once": true, "unsure": false });

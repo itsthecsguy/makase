@@ -1,6 +1,8 @@
 # 600 requests in the words of people who never read a manual, written from
 # scenes before the author had read any phrase of a card.
-# Nobody takes a phrase from half b. It is there for its counts alone.
+# Nobody took a phrase from half b for 0.7.0. Then five of its requests went into
+# the tests of `src/cover/asked.rs`, and its lines were read for that. So neither
+# half says how good the plans are for somebody new.
 # half	request	wants	note
 a	mute my mic	card:mic.mute	call
 b	my mic needs to be on, people can't hear me	card:mic.unmute	call

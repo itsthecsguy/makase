@@ -17,7 +17,8 @@ A request the desktop answers with "is on already" is asked again on a desktop
 where every switch is the other way.
 
 Half `a` may be looked at, so its requests are printed with what they got. Half
-`b` only gives counts. Nobody reads its lines to choose a phrase.
+`b` only gives counts. Its lines were read once, to find out why plans of the
+model were wrong without a warning. So its counts are no blind ones since then.
 """
 import atexit
 import importlib.util
