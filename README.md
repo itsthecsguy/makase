@@ -28,7 +28,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-A 64 MB model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings, and Makase shows a plan before it changes anything.
+A 64 MB model runs on your CPU, inside the `makase` binary. Your requests never leave the machine. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings. Makase adds three commands for notifications by itself, and shows a plan before it changes anything.
 
 "Makase" is Japanese for "leave it to me". Omarchy takes its name from omakase, the same word with an honorific.
 
@@ -67,7 +67,7 @@ One request can hold up to eight changes, such as "tokyo night, gaps 12 and bar 
 
 You can also ask. "Is Bluetooth on" and "what theme is this" are answered from your desktop as it is now, and "how do I take a screenshot" with the key.
 
-A small model writes the nearest thing it knows, also when that is not what you meant. When it is not sure, the box says so above the plan and takes a second Enter. If the request is outside what Makase does, it says so, changes nothing, and lists where to look: a key, a menu or a page of the Omarchy manual. Down and Enter open one.
+A small model writes the nearest thing it knows, also when that is not what you meant. When it is not sure, or when the plan changes something else than you named, the box says so above the plan and takes a second Enter. If the request is outside what Makase does, it says so, changes nothing, and lists where to look: a key, a menu or a page of the Omarchy manual. Down and Enter open one.
 
 It also works from a terminal.
 
@@ -84,6 +84,7 @@ makase undo
 - Pointer speed, scrolling, the touchpad, key repeat, keyboard layouts and Caps Lock.
 - Volume, brightness, night light, Bluetooth, Wi-Fi and power profiles.
 - Keybindings that open an app, a web app or a menu, press another key, or run a window action. It can also remove one.
+- Notifications: clear them all, dismiss the last one or show the last few again, and do not disturb.
 - Apps that start at login, reminders, default apps, screenshots, and lock, restart and shut down.
 - Anything in the Omarchy menu, such as installing a listed app or updating the system. Makase opens the entry and Omarchy's own flow takes over.
 
@@ -123,9 +124,9 @@ cargo test          # no model needed
 
 ## Status
 
-Version 0.6.0. Early, and tested as far as one person can test it.
+Version 0.6.1. Early, and tested as far as one person can test it.
 
-- **0.6.0 has not run on a laptop yet**, and no computer with a graphics chip has shown its new window. It ran on Omarchy 4.6.3 in a virtual machine, where a script opened the box with its key, typed into it, applied changes and undid them. [The design notes](docs/design.md#060-on-omarchy-463-in-a-virtual-machine) list what it did there.
+- **0.6.1 has not run on a laptop yet**, and no computer with a graphics chip has shown the window that came with 0.6.0. 0.6.0 ran on Omarchy 4.6.3 in a virtual machine, where a script opened the box with its key, typed into it, applied changes and undid them. [The design notes](docs/design.md#060-on-omarchy-463-in-a-virtual-machine) list what it did there. The notification requests of 0.6.1 ran in the same kind of machine.
 - 0.5.1 has a tag and never went out as an update, so an installed 0.5.0 goes straight to 0.6.0. A test build of 0.5.1 ran on a laptop with Omarchy 4.6.1, where a script typed into the box.
 - Install, the model download, plans, apply, undo and remove ran on that laptop with older releases, on Omarchy 4.5.0. So did every update from 0.2.1 to 0.3.2. The updates from 0.3.2 to 0.4.3 and from there to 0.4.4 ran there on 4.6.1.
 - No person has typed into a 0.5 or 0.6 box on a computer of their own yet.

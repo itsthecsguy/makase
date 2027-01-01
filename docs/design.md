@@ -31,13 +31,15 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 0.6.0 ran on Omarchy 4.6.3 in a virtual machine, where a script typed into the box. No laptop and no computer with a graphics chip has run it. See [what it did there](#060-on-omarchy-463-in-a-virtual-machine).
 
+0.6.1 adds the notification requests and a check on what a plan is about. A script typed them into the box in the same kind of virtual machine. See [what ran there](#061-in-the-same-machine).
+
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
 0.4.2 is a first try at Omarchy A, the port to Apple tablets and phones. It has run against a stand-in for the port and on no device. See [Omarchy A](#omarchy-a).
 
 | Part | State |
 |---|---|
-| Allowlist, argument checks, risk tiers | Done. 62 command rules, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
+| Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
 | Undo journal | Done, unit tested |
@@ -232,6 +234,19 @@ The rules lean towards leaving a request to the model, because a miss costs a fe
 
 The action goes through the same planner and policy as a reply from the model. `MAKASE_FAST=off` sends every request to the model, which is how the model is scored by itself.
 
+### Notifications
+
+Omarchy's shell has had `dismissAll`, `dismissOne` and `showHistory` since 4.0.6 at the latest. The model was never taught them, and asked to clear the notifications it offered to clear the reminders. So `src/notices.rs` reads the words of the request before the model sees them, and the three commands are in `policy::LATER`, outside the grammar, the reply form and the training export.
+
+- Every word of the request has to be known. "Clear the notifications from Slack" asks for something else than all of them, so it goes to the model. Typing slips in the words that count are forgiven.
+- "Hide", "mute", "stop" and "turn off notifications" stay do not disturb, as the model was taught. "Hide this notification" points at one and dismisses it. "Show notifications again" turns do not disturb off, and "show that notification again" shows the last ones.
+- In a list, the parts about notifications are taken out and the model reads the rest. If it cannot do the rest, the box names that part and takes a second Enter.
+- A key to bind and the text of a reminder are left alone.
+- Omarchy keeps what was dismissed, so clearing loses nothing and takes one Enter. There is no undo for it. Nothing deletes the history, and a request for that is refused.
+- The command list of Omarchy does not say what its shell can do. So Makase looks for the function in the shell's own code and refuses the command by name when it is not there. When the code cannot be read, it runs the command and the shell answers. 4.0.6, 4.5.0, 4.6.0, 4.6.2 and 4.6.3 have all three.
+
+`MAKASE_FAST=off` turns this off too.
+
 ### What the binary reads itself
 
 The model was trained on requests in lower case with few typing slips, and it copies numbers better than it adds them up. `src/request.rs` does a few things around it, and checks the reply for a few things the model gets wrong with confidence.
@@ -247,7 +262,7 @@ The model was trained on requests in lower case with few typing slips, and it co
 
 0.4.4 added checks on what the reply does, because the model always writes the nearest thing it knows.
 
-- A shutdown, a restart, a logout and closing every window need words for them in the request, and no "do not" in front. `src/guard.rs` has the words. It refuses a program at login when the request says to stop one, anything but a bar or clock setting, or the menu entry for the battery percentage, for "take X off the bar", and any change for "save this look as". "Turn it off" and "turn it on" are a question whatever the reply was. A keybinding is not checked, because making one does nothing yet.
+- A shutdown, a restart, a logout and closing every window need words for them in the request, and no "do not" in front. `src/guard.rs` has the words. Since 0.6.1 clearing every reminder, resetting the bar and removing a theme need the name of the thing as well. It refuses a program at login when the request says to stop one, anything but a bar or clock setting, or the menu entry for the battery percentage, for "take X off the bar", and any change for "save this look as". "Turn it off" and "turn it on" are a question whatever the reply was. A keybinding is not checked, because making one does nothing yet.
 - `src/fit.rs` reads which way a mute goes from the request's words. The plan keeps that wish, `audio input muted on`, and not the switch Omarchy has. The planner asks `wpctl` or `pactl` how it is now and runs the switch only when it is the other way. `apply` plans again, so a microphone muted by hand between the plan and Enter stays muted. When neither program answers, the plan says it may go either way and takes a second Enter.
 - The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
 - A request with three parts, one of them a pair such as the inner and outer gaps, needs four settings, and a reply holds three. 0.4.4 read the whole and then each part. Since 0.6.0 the parts come first, as described above. The whole is still read when one part is not clear. Then everything in the reply to the whole has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
@@ -261,20 +276,30 @@ On 752 hand-written requests typed in capitals 0.4.2 missed 151 and this misses 
 
 ### When it is not sure
 
-The model always writes the nearest thing the grammar allows, so a request Makase has no command for becomes a plan for something else. On 150 real requests 0.4.4 did that 103 times. The shim now works out how likely the model held each token it wrote, out of every token there is and not only those the grammar allowed. A model that wanted to write something else shows up as doubt that way. The least likely token of the reply says how sure it was. `src/answer.rs` marks a plan in four cases.
+The model always writes the nearest thing the grammar allows, so a request Makase has no command for becomes a plan for something else. On 150 real requests 0.4.4 did that 103 times. The shim now works out how likely the model held each token it wrote, out of every token there is and not only those the grammar allowed. A model that wanted to write something else shows up as doubt that way. The least likely token of the reply says how sure it was. `src/answer.rs` marks a plan in five cases.
 
 - That number is under 0.9, and the plan does not simply repeat words of the request.
 - The request says not to do what the plan does. "Don't lock the screen" planned the lock.
 - The request only says what is wrong, such as "my wifi keeps dropping", and the plan is no remedy for it.
 - A part of a longer request has no plan.
+- The plan is about something else than the request names. See below.
 
 The box writes the doubt above the plan, and such a plan takes a second Enter whatever its tier is. The saved plan keeps its own tier. A question or a refusal under 0.9 says it is not sure, too, because "that font is not installed" is no answer to a request about spelling.
 
 The 0.9 was picked on 407 real requests, a set kept for that. There it warned about 77 of 241 plans, left about 8 wrong ones without a warning, and put a needless one on 22 of 166 right plans. On the hand-written sets 8 of 613 right plans get one. The sealed test below is the one to go by.
 
+The model can be sure of a plan for the wrong thing. "Pin this window on top" moved the dock with a sureness over 0.9. Since 0.6.1 `src/about.rs` has a table of 54 things with their names, such as the dock, the borders or the last screenshot, and one of which things each command, setting and menu entry touches. A plan is a guess in two cases.
+
+- One action touches nothing the request names, and the request names something no action touches.
+- The request names notifications, one window or an old screenshot, and no action is for it. The model has little or nothing for these three and picks a neighbour.
+
+A request that names nothing in the table, such as "make it cozy", is left to the other checks. So are keybindings, reminders with a text, programs at login, and things that are installed, removed or pinned by name. The check put no mark on the right plans of the 2,189 test requests and of 22,540 training phrases. The first drafts did, so the table was tuned on them, together with 1,800 requests kept for validation. How often it marks a right plan on requests it was not tuned on has not been measured.
+
 ### Questions
 
 `src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting.
+
+Words of a topic also turn up by chance. "What's 17 times 23" and "what time is it in Tokyo" were told the time here until 0.6.1. Now the time is only the answer when every word of the question fits it. A sum, another place, the Wi-Fi password and the number of notifications get the sentence that Makase only answers questions about how the desktop is set.
 
 "How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. Without a key it shows the plan.
 
@@ -440,7 +465,7 @@ What this needs from the port, as of 2026-12-11: the released Omarchy A routes `
 
 ## What it can change
 
-Through `omarchy` commands: themes and fonts from the lists your machine reports, installing a theme from a repository address and removing one. A background by file or name, or the next one. Bar position and background. Dock position, auto-hide and pinned apps. Window corners, transparency, gaps on or off and the default layout. Display scaling, by step or exact. The laptop's own screen on, off or mirrored. Text size. Night light, screen and keyboard brightness, volume, microphone mute, audio output, Bluetooth, touchpad, touchscreen. Power profiles. Wi-Fi band and DNS. Stay-awake and do not disturb. Reminders. Screenshots. Default browser, terminal and editor. Lock, log out, restart and shut down. Restarting Wi-Fi, Bluetooth, audio or the shell.
+Through `omarchy` commands: themes and fonts from the lists your machine reports, installing a theme from a repository address and removing one. A background by file or name, or the next one. Bar position and background. Dock position, auto-hide and pinned apps. Window corners, transparency, gaps on or off and the default layout. Display scaling, by step or exact. The laptop's own screen on, off or mirrored. Text size. Night light, screen and keyboard brightness, volume, microphone mute, audio output, Bluetooth, touchpad, touchscreen. Power profiles. Wi-Fi band and DNS. Stay-awake and do not disturb. Clearing the notifications, dismissing the last one and showing the last few again. Reminders. Screenshots. Default browser, terminal and editor. Lock, log out, restart and shut down. Restarting Wi-Fi, Bluetooth, audio or the shell.
 
 Through settings, each with an exact value, a relative change or a reset: pointer speed and acceleration, scrolling, touchpad taps and gestures, key repeat rate and delay, keyboard layouts, Caps Lock and modifier swaps, the compose key, gap sizes, border size and colors, corner radius, opacity, dimming, blur, shadows, snapping, tearing, variable refresh rate, cursor hiding, zoom, idle lock and screensaver times, the bar clock's format and the volume as a percentage.
 
@@ -741,6 +766,8 @@ src/hints.rs     the words, web addresses and file names a reply may copy from t
 src/prompt.rs    the prompt, in the exact form the model was trained on
 src/wire.rs      the model's reply formats, JSON and compact
 src/guard.rs     words a request needs for a shutdown and other changes with a cost
+src/about.rs     whether a plan is about what the request names
+src/notices.rs   requests about notifications, which the model does not know
 src/answer.rs    one request from the words to the event, and when a plan is a guess
 src/state.rs     questions, and how the desktop is now
 src/find.rs      the search for where to look
@@ -938,6 +965,16 @@ With the box closed, both used 40 ms of processor time in 8 seconds.
 
 What is slower than in 0.5.1 is a list of three with something in it Makase cannot do. "Inner gap 4, scale 1.5, order a pizza" went from 266 to 335 ms at a key every 80 ms, and from 188 to 240 ms sent at once, on the EPYC and without the desktop.
 
+### 0.6.1 in the same machine
+
+On the Xeon, with three notifications from `notify-send` on screen each time. The count is what Omarchy's shell said.
+
+- "Clear all notifications" and "dismiss notifications" took it from 3 to 0. "Get rid of this popup" took it to 2, and the newest was the one that went.
+- "Show my notifications" and "what was that last notification" closed the box and brought back six.
+- "Clear notifications and turn on do not disturb" did both. Undo turned do not disturb off again.
+- "Pin this window on top", "float this window", "make this window full screen", "go to the next workspace" and "open my last screenshot" came with the line that says Makase is not sure. One Enter on the first changed nothing.
+- "Screenshot and copy to clipboard" showed a plan for one screenshot. It was not applied there.
+
 ## The sealed test
 
 150 requests, 100 from Omarchy's discussions and 50 from its issues, drawn at random by another AI model and set aside before the work on 0.5.0. Both versions answered them against a stand-in desktop that repeats what the virtual machine said. A model of another maker judged each request with each plan, in random order, without the version and without the warning.
@@ -957,6 +994,8 @@ What is slower than in 0.5.1 is a list of three with something in it Makase cann
 
 The set has been read now, so the next change to what Makase plans needs a new one. 0.6.0 had no such test, because it was not meant to change any plan. 2,188 finished test requests, 586 that go on from a change and 1,321 half typed ones got the same answer as from 0.5.1, on x86-64 and on ARM.
 
+0.6.1 changes plans, and its author has seen no result of a new sealed test. 2,189 finished test requests got the same event as from 0.6.0 on both processor types, except "what's 17 times 23". On 178 everyday requests that were read while it was built, asked of a stand-in desktop, 14 got a wrong plan or answer without a warning from 0.6.0 and none did from 0.6.1. That set says what was fixed and not how 0.6.1 does on new ones.
+
 ## Not checked yet
 
 `makase undo` right after Makase was installed is tested against a fake only.
@@ -972,9 +1011,10 @@ The set has been read now, so the next change to what Makase plans needs a new o
 9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1, 4.6.2 and 4.6.3 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
 11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at variable refresh, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
-12. 0.6.0 on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0.
+12. 0.6.0 or 0.6.1 on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0.
 13. 0.6.0 on Omarchy 4.5 and with two monitors. The kept window and the volume had tests of their own there, before everything was put together.
-14. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
+14. The notification requests on Omarchy 4.5, and on a shell that lacks the commands. The source of 4.5.0 has them, and the refusal is tested with a made-up shell.
+15. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
 
 ## Not built yet
 
