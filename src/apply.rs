@@ -16,7 +16,7 @@ use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
-use crate::system::{words, App, Output, Paths, System};
+use crate::system::{finish_left, words, App, Output, Paths, System};
 use std::cell::RefCell;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -43,16 +43,91 @@ fn start(sys: &dyn System, argv: &[String], to_end: bool) -> Result<Output, Stri
         let _ = sys.run("rfkill", &words(&["unblock", "bluetooth"]));
         return Err("found no Bluetooth adapter".into());
     }
-    let out = match to_end {
-        true => sys.run("omarchy", argv),
-        false => sys.launch("omarchy", argv),
-    };
+    went(
+        argv,
+        match to_end {
+            true => sys.run("omarchy", argv),
+            false => sys.launch("omarchy", argv),
+        },
+    )
+}
+
+/// What came of `omarchy <argv>`, or why that failed.
+fn went(argv: &[String], out: std::io::Result<Output>) -> Result<Output, String> {
     let out = out.map_err(|e| format!("could not run omarchy: {e}"))?;
     if out.ok {
         Ok(out)
     } else {
         let why = if out.stderr.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() };
         Err(format!("`omarchy {}` failed: {why}", argv.join(" ")))
+    }
+}
+
+/// Tells `Job::end` whether the change is through. See there.
+type IsSo<'a> = Box<dyn FnMut(bool) -> bool + 'a>;
+
+/// How to see that `omarchy <argv>` has made its change, when it goes on after
+/// that with a notice or a redraw. The box is part of the desktop that draws
+/// those, so it would show late that the change is made. `None` for a command
+/// that is only through when it ends.
+///
+/// This looks at what the command leaves behind and never at how far it is. A
+/// command that leaves it elsewhere is waited for to its end.
+fn is_made<'a>(argv: &[String], sys: &'a dyn System, paths: &Paths) -> Option<IsSo<'a>> {
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    match argv[..] {
+        // The shell reads this file when it changes. With the dock off it also
+        // brings back windows, and that can fail.
+        [part @ ("bar" | "dock"), what @ ("position" | "visibility"), value] if value != "off" => {
+            let (file, at, value) = (paths.shell_json(), format!("/{part}/{what}"), value.to_string());
+            let mut before = std::fs::read(&file).ok()?;
+            Some(Box::new(move |over| {
+                let now = std::fs::read(&file).ok().filter(|now| *now != before);
+                let is_set = now.is_some_and(|now| {
+                    let json = serde_json::from_slice::<serde_json::Value>(&now).ok();
+                    before = now;
+                    json.is_some_and(|json| json.pointer(&at).and_then(serde_json::Value::as_str) == Some(&value))
+                });
+                over || is_set
+            }))
+        }
+        // One file for each, and then Hyprland reads its config again.
+        ["hyprland", "corners", to] => {
+            let (to, toggles) = (to.to_string(), paths.omarchy_state.join("toggles/hypr"));
+            let mut news = sys.news()?;
+            let is_set = move || {
+                ["sharp", "rounded"]
+                    .iter()
+                    .all(|corners| toggles.join(format!("corners-{corners}.lua")).is_file() == (*corners == to))
+            };
+            Some(Box::new(move |over| over || news.has_reloaded() && is_set()))
+        }
+        _ => None,
+    }
+}
+
+/// How to see that the sound is on and at `level`.
+fn is_at(level: i64, sys: &dyn System) -> IsSo<'_> {
+    let read = |program: &str, args: &[&str]| sys.ask(program, &words(args)).ok().filter(|out| out.ok).map(|out| out.stdout);
+    let sink = std::cell::OnceCell::new();
+    Box::new(move |over| {
+        // The same output for as long as this takes.
+        let sink = sink.get_or_init(|| read("omarchy", &["audio", "output", "sink"]).unwrap_or_default().trim().to_string());
+        let ask = |what: &str| read("env", &["LC_ALL=C", "pactl", what, sink]).unwrap_or_default();
+        let is_set = || {
+            let levels = ask("get-sink-volume");
+            let levels = levels.lines().next().unwrap_or_default().split_whitespace();
+            levels.filter_map(|word| word.strip_suffix('%')?.parse::<i64>().ok()).max() == Some(level)
+        };
+        over || sink.starts_with(|c: char| c.is_ascii_alphanumeric()) && is_set() && ask("get-sink-mute").trim() == "Mute: no"
+    })
+}
+
+/// Runs a command of Omarchy until its change is made.
+fn make(sys: &dyn System, argv: &[String], is_so: Option<IsSo>) -> Result<(), String> {
+    match is_so {
+        Some(mut is_so) => went(argv, sys.begin("omarchy", argv).and_then(|job| job.end(&mut is_so))).map(|_| ()),
+        None => omarchy(sys, argv).map(|_| ()),
     }
 }
 
@@ -673,23 +748,25 @@ fn get_ready<'a>(step: &'a Step, tag: &str, sys: &dyn System, paths: &Paths) -> 
 
 /// Carries out one step. The ways back come in the order the changes were made.
 fn run_step(step: &Step, ready: Ready, tell: Note, config: &mut Config, to_end: bool, sys: &dyn System, paths: &Paths) -> Result<Landed, String> {
+    // What the step before this one left may be about the same thing.
+    finish_left();
     // A command can change what Hyprland said before it.
     config.look.clear();
     match ready {
         Ready::Already => Ok(Landed::default()),
         Ready::Flip => {
-            omarchy(sys, &step.runs)?;
-            let way = Way::from(Undo::Run { argv: step.runs.clone() });
-            // An older Makase reads the first half, which flips it whatever it is.
-            let to = switch_of(&step.action).filter(|_| !step.either_way);
-            let back = to.map_or(way.back, |(switch, on)| outside::switch_back(on, &step.runs, switch));
+            make(sys, &step.runs, is_flipped(step, sys))?;
             Ok(Landed {
-                ways: vec![Way { back, ..way }],
+                ways: vec![flip_back(step)],
                 ..Default::default()
             })
         }
         Ready::Cmd(undo) => {
-            let opened = start(sys, &step.runs, to_end)?.opened;
+            let is_so = is_made(&step.runs, sys, paths);
+            let opened = match to_end || is_so.is_some() {
+                true => make(sys, &step.runs, is_so).map(|()| None)?,
+                false => start(sys, &step.runs, false)?.opened,
+            };
             Ok(Landed {
                 ways: vec![undo.into()],
                 opened,
@@ -704,7 +781,8 @@ fn run_step(step: &Step, ready: Ready, tell: Note, config: &mut Config, to_end: 
         }
         Ready::Edit(Edit::Run { run, undo }) => {
             for (n, argv) in run.iter().enumerate() {
-                let Err(why) = omarchy(sys, argv) else { continue };
+                let is_so = exact_volume(&step.action).filter(|_| n + 1 == run.len()).map(|level| is_at(level, sys));
+                let Err(why) = make(sys, argv, is_so) else { continue };
                 // An exact volume goes to 0 and then up. When only the
                 // first half works, the old level is put back.
                 return Err(match n {
@@ -722,6 +800,27 @@ fn run_step(step: &Step, ready: Ready, tell: Note, config: &mut Config, to_end: 
         Ready::Deed(deed, back) => Ok(did(deed::run(&deed, sys, paths)?, back)),
         Ready::Own { place, id, hash } => Ok(did(desk::run(place, id, hash, sys, paths)?, Back::None)),
     }
+}
+
+/// The level a step sets the volume to, if it names one.
+fn exact_volume(action: &Action) -> Option<i64> {
+    let Action::Set { key, to } = action else { return None };
+    to.strip_suffix('%')?.parse().ok().filter(|_| key == "audio.volume")
+}
+
+/// How to see that a switch is as `step` wants it. `None` for one that goes the
+/// other way, whichever that is.
+fn is_flipped<'a>(step: &Step, sys: &'a dyn System) -> Option<IsSo<'a>> {
+    let (switch, on) = switch_of(&step.action).filter(|_| !step.either_way)?;
+    Some(outside::is_turned(switch, on, sys))
+}
+
+fn flip_back(step: &Step) -> Way {
+    let way = Way::from(Undo::Run { argv: step.runs.clone() });
+    // An older Makase reads the first half, which flips it whatever it is.
+    let to = switch_of(&step.action).filter(|_| !step.either_way);
+    let back = to.map_or(way.back, |(switch, on)| outside::switch_back(on, &step.runs, switch));
+    Way { back, ..way }
 }
 
 /// What came of a deed. `back` is the way back that was found before it ran.
@@ -758,6 +857,7 @@ fn roll_back(ways: &[Way], sys: &dyn System, paths: &Paths) -> RolledBack {
     let mut result = Ok(());
     let is_line = |way: &Way| matches!(way.undo, Undo::Line(_));
     for steps in ways.chunk_by(|one, next| is_line(one) && is_line(next) || volume_back(one, next).is_some()).rev() {
+        finish_left();
         result = reverse(steps, sys, paths);
         if result.is_err() {
             break;
@@ -770,7 +870,11 @@ fn roll_back(ways: &[Way], sys: &dyn System, paths: &Paths) -> RolledBack {
 /// Reverses one change, some that are all of lines, or an exact volume.
 fn reverse(steps: &[Way], sys: &dyn System, paths: &Paths) -> Result<(), String> {
     if let Some(level) = steps.get(1).and_then(|first| volume_back(&steps[0], first)) {
-        return settings::volume_to(level, sys).iter().try_for_each(|argv| omarchy(sys, argv).map(|_| ()));
+        let run = settings::volume_to(level, sys);
+        return run
+            .iter()
+            .enumerate()
+            .try_for_each(|(n, argv)| make(sys, argv, (n + 1 == run.len()).then(|| is_at(level, sys))));
     }
     if let Back::Deed { owner, what, on, was } = &steps[0].back {
         // One from a newer Makase may not be known here, and so has no way back.
@@ -779,7 +883,7 @@ fn reverse(steps: &[Way], sys: &dyn System, paths: &Paths) -> Result<(), String>
     }
     match &steps[0].undo {
         Undo::None => Ok(()),
-        Undo::Run { argv } => omarchy(sys, argv).map(|_| ()),
+        Undo::Run { argv } => make(sys, argv, is_made(argv, sys, paths)),
         Undo::Line(_) => {
             let edit = |step: &Way| if let Undo::Line(edit) = &step.undo { Some(edit.clone()) } else { None };
             put_lines(&steps.iter().rev().filter_map(edit).collect::<Vec<_>>(), sys)
@@ -868,7 +972,7 @@ fn lines_in_a_row(steps: &[Step], config: &mut Config, sys: &dyn System, paths: 
 }
 
 pub fn apply(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
-    with_notes(plan, None, sys, paths)
+    with_notes(plan, Vec::new(), sys, paths)
 }
 
 /// For an Enter that came before the plan. Gives `None` and changes nothing when
@@ -882,8 +986,7 @@ pub fn apply_unread(plan: &Plan, sys: &dyn System, paths: &Paths) -> Result<Opti
         }
         ready.push(one);
     }
-    // What was read for a later step may not hold once the first one ran.
-    with_notes(plan, ready.into_iter().next(), sys, paths).map(Some)
+    with_notes(plan, ready, sys, paths).map(Some)
 }
 
 /// What the journal says a plan did. What somebody searched for, and an address
@@ -910,14 +1013,113 @@ fn kept_summary(plan: &Plan) -> String {
     all.collect::<Vec<_>>().join("\n")
 }
 
+/// A part of the desktop that has nothing to do with the others. Its commands
+/// touch no file and ask no program that those of another part do.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Part {
+    Sound,
+    Light,
+    Hyprland,
+    /// The bar and the dock, which share a file.
+    Shell,
+}
+
+fn part_of(step: &Step) -> Option<Part> {
+    let switch = switch_of(&step.action).map(|(switch, _)| switch);
+    match (&step.action, switch) {
+        (_, Some(Switch::Speakers | Switch::Microphone)) => Some(Part::Sound),
+        (_, Some(Switch::NightLight)) => Some(Part::Light),
+        (_, Some(Switch::Gaps | Switch::Square)) => Some(Part::Hyprland),
+        (_, Some(Switch::Bar)) => Some(Part::Shell),
+        // The others decide whether the notices of the rest are seen.
+        (_, Some(_)) => None,
+        (Action::Set { key, .. }, _) => match settings::find(key)?.store {
+            Store::Volume => Some(Part::Sound),
+            Store::Hypr { .. } => Some(Part::Hyprland),
+            _ => None,
+        },
+        (Action::Cmd { .. }, _) => match [step.runs.first()?.as_str(), step.runs.get(1)?.as_str()] {
+            ["bar" | "dock", "position" | "visibility"] => Some(Part::Shell),
+            ["hyprland", "corners"] => Some(Part::Hyprland),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the steps of a plan can run side by side.
+fn are_apart(steps: &[Step]) -> bool {
+    let parts: Vec<Option<Part>> = steps.iter().map(part_of).collect();
+    let once = |part: &Option<Part>| part.is_some() && parts.iter().filter(|other| *other == part).count() == 1;
+    parts.len() > 1 && parts.iter().all(once)
+}
+
+/// Carries out steps that are apart, all at the same time. Gives what they
+/// changed, in the order of the plan. When one fails, the others are taken back.
+fn all_at_once<'a>(plan: &'a Plan, ready: Vec<Ready<'a>>, noted: &RefCell<Vec<Entry>>, config: &mut Config, sys: &'a dyn System, paths: &Paths) -> Result<Vec<Way>, String> {
+    // The commands start, and the rest is done while they go on.
+    let (mut begun, mut waits, mut others) = (Vec::new(), Vec::new(), Vec::new());
+    for (n, (step, ready)) in plan.steps.iter().zip(ready).enumerate() {
+        // It looks at how things are before the command starts.
+        let (way, is_so) = match ready {
+            Ready::Flip => (flip_back(step), is_flipped(step, sys)),
+            Ready::Cmd(undo) => (undo.into(), is_made(&step.runs, sys, paths)),
+            other => {
+                others.push((n, other));
+                continue;
+            }
+        };
+        begun.push(way);
+        waits.push((n, sys.begin("omarchy", &step.runs), is_so.unwrap_or_else(|| Box::new(|over| over))));
+    }
+    // In the journal too, should this process be killed on the way.
+    let tell = |lines: &[Way]| note_lines(plan, &[&begun, lines].concat(), noted, paths);
+    let mut all = Vec::new();
+    for (n, ready) in others {
+        all.push((n, run_step(&plan.steps[n], ready, &tell, config, true, sys, paths).map(|landed| landed.ways)));
+    }
+    for ((n, job, mut is_so), way) in waits.into_iter().zip(&begun) {
+        let out = job.and_then(|job| job.end(&mut is_so));
+        all.push((n, went(&plan.steps[n].runs, out).map(|_| vec![way.clone()])));
+    }
+    all.sort_by_key(|(n, _)| *n);
+    let (mut ways, mut failed) = (Vec::new(), None);
+    for (_, landed) in all {
+        match landed {
+            Ok(landed) => ways.extend(landed),
+            Err(why) => failed = failed.or(Some(why)),
+        }
+    }
+    match failed {
+        None => Ok(ways),
+        Some(why) if ways.is_empty() => Err(why),
+        Some(why) => Err(taken_back(&why, &ways, sys, paths)),
+    }
+}
+
+/// Takes back the steps that went through when another one failed.
+fn taken_back(why: &str, ways: &[Way], sys: &dyn System, paths: &Paths) -> String {
+    match roll_back(ways, sys, paths).result {
+        Ok(()) if ways.iter().all(Way::goes_back) => format!("{why}. The earlier steps were undone"),
+        _ => format!("{why}. Some earlier steps could not be undone"),
+    }
+}
+
+/// Puts lines in the journal that are about to go in a file, with `ways` of the
+/// whole plan so far.
+fn note_lines(plan: &Plan, ways: &[Way], noted: &RefCell<Vec<Entry>>, paths: &Paths) -> Result<(), String> {
+    let note = Entry::new(plan::new_id(), &kept_summary(plan), ways.to_vec());
+    journal::record_applied(paths, note.clone(), &noted.replace(vec![note]))
+}
+
 /// What marks the lines of a step in the user's files.
 fn tag(plan: &Plan, n: usize) -> String {
     format!("{}.{n}", plan.id)
 }
 
-fn with_notes(plan: &Plan, first: Option<Ready>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+fn with_notes<'a>(plan: &'a Plan, ready: Vec<Ready<'a>>, sys: &'a dyn System, paths: &Paths) -> Result<Applied, String> {
     let noted = RefCell::new(Vec::new());
-    let done = carry_out(plan, first, &noted, sys, paths);
+    let done = carry_out(plan, ready, &noted, sys, paths);
     // The change has its own entry by now, or it is out of the files again.
     for note in noted.take() {
         let _ = journal::record_undone(paths, &note.id);
@@ -930,18 +1132,30 @@ fn with_notes(plan: &Plan, first: Option<Ready>, sys: &dyn System, paths: &Paths
 /// goes in a file, and that entry is in `noted` until the change is through.
 /// Undoing one that never got into the file changes nothing.
 ///
-/// `first` is the first step, when somebody has looked at it already.
-fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>, sys: &dyn System, paths: &Paths) -> Result<Applied, String> {
+/// `ready` are the steps, when somebody has looked at them already.
+fn carry_out<'a>(plan: &'a Plan, mut ready: Vec<Ready<'a>>, noted: &RefCell<Vec<Entry>>, sys: &'a dyn System, paths: &Paths) -> Result<Applied, String> {
     let mut ways: Vec<Way> = Vec::new();
     let mut note = None;
     let mut config = Config::default();
     let (mut opened, mut window) = (false, None);
     let mut n = 0;
+    if are_apart(&plan.steps) {
+        if ready.is_empty() {
+            ready = plan
+                .steps
+                .iter()
+                .enumerate()
+                .map(|(n, step)| get_ready(step, &tag(plan, n), sys, paths))
+                .collect::<Result<_, _>>()?;
+        }
+        config.asks = plan.steps.iter().filter_map(|step| wanted(&step.action)).map(|wanted| wanted.option).collect();
+        ways = all_at_once(plan, std::mem::take(&mut ready), noted, &mut config, sys, paths)?;
+        n = plan.steps.len();
+    }
+    // What was read for a later step may not hold once the first one ran.
+    let mut first = ready.into_iter().next();
     while n < plan.steps.len() {
-        let tell = |lines: &[Way]| {
-            let note = Entry::new(plan::new_id(), &kept_summary(plan), [&ways, lines].concat());
-            journal::record_applied(paths, note.clone(), &noted.replace(vec![note]))
-        };
+        let tell = |lines: &[Way]| note_lines(plan, &[&ways, lines].concat(), noted, paths);
         let looked_at = first.take();
         let row = lines_in_a_row(&plan.steps[n..], &mut config, sys, paths);
         let steps = row.as_ref().map_or(1, Vec::len);
@@ -980,10 +1194,7 @@ fn carry_out(plan: &Plan, mut first: Option<Ready>, noted: &RefCell<Vec<Entry>>,
             // A plan lands whole or not at all.
             Err(why) if n == 0 => return Err(why),
             Err(why) => {
-                return Err(match roll_back(&ways, sys, paths).result {
-                    Ok(()) if ways.iter().all(Way::goes_back) => format!("{why}. The earlier steps were undone"),
-                    _ => format!("{why}. Some earlier steps could not be undone"),
-                });
+                return Err(taken_back(&why, &ways, sys, paths));
             }
         }
     }
@@ -1194,7 +1405,7 @@ mod tests {
     use crate::catalog::{tests::FIXTURE, Catalog};
     use crate::plan::{build, Outcome};
     use crate::system::fake::{temp_paths, FakeSystem, RELOAD};
-    use crate::system::Paths;
+    use crate::system::{Job, Paths, RealSystem};
 
     fn plan_on(json: &str, id: &str, actions: &[Action], sys: &FakeSystem, paths: &Paths) -> Plan {
         let catalog = Catalog::from_json(json).unwrap();
@@ -2078,6 +2289,156 @@ mod tests {
         assert!(sys.ran(&format!("omarchy theme bg set {}", pictures.join("new.png").display())));
         undo(&sys, &paths).unwrap();
         assert!(sys.ran(&format!("omarchy theme bg set {}", pictures.join("old.png").canonicalize().unwrap().display())));
+    }
+
+    /// A desktop whose commands that change something are scripts of a shell. The
+    /// words of the command name them, and `$1` is a folder for their marks.
+    struct Scripts {
+        fake: FakeSystem,
+        paths: Paths,
+        scripts: Vec<(&'static str, String)>,
+    }
+
+    impl Scripts {
+        fn new(scripts: &[(&'static str, &str)]) -> Self {
+            let (fake, paths) = (FakeSystem::default(), temp_paths());
+            std::fs::write(paths.shell_json(), "{\"bar\": {\"position\": \"top\"}}").unwrap();
+            fake.reply("omarchy bar position", "top\n").reply("omarchy hyprland corners", "theme\n");
+            fake.reply("omarchy toggle nightlight --status", "{\"enabled\": false}");
+            let scripts = scripts.iter().map(|(line, script)| (*line, script.to_string())).collect();
+            Scripts { fake, paths, scripts }
+        }
+
+        fn has(&self, mark: &str) -> bool {
+            self.paths.home.join(mark).exists()
+        }
+    }
+
+    impl System for Scripts {
+        fn run(&self, program: &str, args: &[String]) -> std::io::Result<Output> {
+            // So that a test sees what was through by then.
+            assert!(!self.has("going"), "{args:?} runs beside a command that goes on");
+            self.fake.run(program, args)
+        }
+
+        fn begin(&self, program: &str, args: &[String]) -> std::io::Result<Job> {
+            let Some((_, script)) = self.scripts.iter().find(|(line, _)| *line == args.join(" ")) else {
+                return self.run(program, args).map(Job::Ended);
+            };
+            self.fake.run(program, args)?;
+            let (home, json) = (self.paths.home.display().to_string(), self.paths.shell_json().display().to_string());
+            RealSystem.begin("sh", &words(&["-c", script, "sh", &home, &json]))
+        }
+    }
+
+    const MOVES_THE_BAR: &str = "echo '{\"bar\": {\"position\": \"bottom\"}}' > \"$2.new\" && mv \"$2.new\" \"$2\"";
+
+    #[test]
+    fn a_bar_that_moved_is_done_before_the_rest_of_its_command() {
+        let desk = Scripts::new(&[("bar position bottom", &format!("sleep 0.2; touch \"$1/going\"; {MOVES_THE_BAR}; sleep 1; rm \"$1/going\""))]);
+        let plan = plan_45("w1", &[cmd("bar position bottom")], &desk.fake, &desk.paths);
+        assert!(apply(&plan, &desk, &desk.paths).unwrap().undoable);
+        assert!(read(desk.paths.shell_json()).contains("bottom"), "it was done too early");
+        assert!(desk.has("going"), "it was waited for to its end");
+        // Undo is about the same file, so it waits.
+        assert_eq!(undo(&desk, &desk.paths).unwrap(), "Move the bar to the bottom");
+        assert_eq!(last_call(&desk.fake), "omarchy bar position top");
+        assert!(!desk.has("going"));
+    }
+
+    #[test]
+    fn a_command_that_leaves_it_elsewhere_is_waited_for() {
+        // Another file, or another value, as another program may write one.
+        for says in ["touch \"$1/elsewhere\"", "echo '{\"bar\": {\"position\": \"left\"}}' > \"$2\""] {
+            let desk = Scripts::new(&[("bar position bottom", &format!("{says}; sleep 0.3; touch \"$1/end\""))]);
+            let plan = plan_45("w2", &[cmd("bar position bottom")], &desk.fake, &desk.paths);
+            apply(&plan, &desk, &desk.paths).unwrap();
+            assert!(desk.has("end"), "{says}");
+        }
+        let desk = Scripts::new(&[("bar position bottom", "echo no jq >&2; exit 1")]);
+        let plan = plan_45("w3", &[cmd("bar position bottom")], &desk.fake, &desk.paths);
+        assert_eq!(apply(&plan, &desk, &desk.paths).err().unwrap(), "`omarchy bar position bottom` failed: no jq");
+    }
+
+    #[test]
+    fn parts_that_have_nothing_to_do_with_each_other_change_at_once() {
+        // Each waits for the other, and gives up after a while.
+        let meets = |own: &str, other: &str| format!("touch \"$1/{own}\"; n=0; while [ ! -e \"$1/{other}\" ]; do n=$((n+1)); [ $n -lt 400 ] || exit 1; sleep 0.05; done");
+        let desk = Scripts::new(&[
+            ("bar position bottom", &format!("{}; {MOVES_THE_BAR}", meets("a", "b"))),
+            ("toggle nightlight", &meets("b", "a")),
+        ]);
+        let both = [cmd("bar position bottom"), cmd("toggle nightlight on")];
+        desk.fake.once("omarchy toggle nightlight --status", "{\"enabled\": false}");
+        let plan = plan_45("w4", &both, &desk.fake, &desk.paths);
+        desk.fake.reply("omarchy toggle nightlight --status", "{\"enabled\": true}");
+        let done = apply(&plan, &desk, &desk.paths).unwrap();
+        assert!(done.undoable);
+        // Undo goes through them in the order of the plan, from its end.
+        desk.fake.calls.borrow_mut().clear();
+        let status = "omarchy toggle nightlight --status";
+        desk.fake.once(status, "{\"enabled\": true}").reply(status, "{\"enabled\": false}");
+        undo(&desk, &desk.paths).unwrap();
+        let calls = desk.fake.calls.borrow();
+        let ran: Vec<&String> = calls.iter().filter(|call| !call.ends_with("--status")).collect();
+        assert_eq!(ran, ["omarchy toggle nightlight", "omarchy bar position top"]);
+    }
+
+    #[test]
+    fn when_one_of_several_at_once_fails_the_others_are_taken_back() {
+        let desk = Scripts::new(&[
+            ("bar position bottom", &format!("touch \"$1/going\"; {MOVES_THE_BAR}; sleep 1; rm \"$1/going\"")),
+            ("hyprland corners rounded", "sleep 0.5; echo disk full; exit 1"),
+        ]);
+        let both = [cmd("bar position bottom"), cmd("hyprland corners rounded")];
+        let plan = plan_45("w5", &both, &desk.fake, &desk.paths);
+        desk.fake.calls.borrow_mut().clear();
+        let why = apply(&plan, &desk, &desk.paths).err().unwrap();
+        assert_eq!(why, "`omarchy hyprland corners rounded` failed: disk full. The earlier steps were undone");
+        let calls = desk.fake.calls.borrow();
+        let tail = &calls[calls.len() - 3..];
+        assert_eq!(tail, ["omarchy bar position bottom", "omarchy hyprland corners rounded", "omarchy bar position top"]);
+        assert!(journal::last_change(&desk.paths).is_none());
+    }
+
+    #[test]
+    fn only_steps_about_different_parts_are_apart() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("omarchy toggle enabled bar-off", "").fail("omarchy toggle enabled bar-off", "");
+        sys.reply("omarchy toggle nightlight --status", "{\"enabled\": false}");
+        let are = |actions: &[Action]| are_apart(&plan_45("w6", actions, &sys, &paths).steps);
+        let (bar, corners, gaps) = (cmd("bar position bottom"), cmd("hyprland corners rounded"), set("general.gaps_in", "12"));
+        let (night, volume) = (cmd("toggle nightlight on"), set("audio.volume", "30%"));
+        assert!(are(&[bar.clone(), corners.clone()]) && are(&[gaps.clone(), bar.clone(), night.clone(), volume.clone()]));
+        // One alone, two that Hyprland reads its config for, two about the same
+        // file, and one that nothing is known of.
+        for together in [
+            vec![bar.clone()],
+            vec![corners, gaps],
+            vec![bar.clone(), cmd("toggle bar hidden")],
+            vec![bar.clone(), cmd("theme set nord")],
+            vec![bar, night, set("idle.lock", "10m")],
+        ] {
+            assert!(!are(&together), "{together:?}");
+        }
+    }
+
+    #[test]
+    fn an_exact_volume_is_done_once_the_sound_is_there() {
+        let sys = FakeSystem::default();
+        sys.reply("omarchy audio output sink", "alsa_output.pci\n");
+        let levels = |left: u32, right: u32| format!("Volume: front-left: 9 / {left}% / -9 dB,   front-right: 9 / {right}% / -9 dB\n        balance 0.00\n");
+        let (level, muted) = ("env LC_ALL=C pactl get-sink-volume alsa_output.pci", "env LC_ALL=C pactl get-sink-mute alsa_output.pci");
+        sys.reply(level, &levels(20, 30)).reply(muted, "Mute: yes\n");
+        let mut is_so = is_at(30, &sys);
+        assert!(!is_so(false), "it is still muted");
+        sys.reply(muted, "Mute: no\n");
+        assert!(is_so(false));
+        sys.reply(level, &levels(20, 29));
+        assert!(!is_so(false));
+        // At the end of the command that says how it went.
+        assert!(is_so(true));
+        assert_eq!(times(&sys, "omarchy audio output sink"), 1);
     }
 
     #[test]

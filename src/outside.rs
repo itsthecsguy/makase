@@ -7,9 +7,10 @@ use crate::hypr::{self, WindowId};
 use crate::journal::Back;
 use crate::media::clean;
 use crate::switch::{self, Switch};
-use crate::system::{wait, words, Paths, System};
+use crate::system::{self, wait, words, Paths, System};
 use serde_json::{json, Value};
 use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// How long the network manager and the battery get to do what they were told.
@@ -126,6 +127,44 @@ pub fn switch_back(to: bool, runs: &[String], switch: Switch) -> Back {
     deed_back(SWITCH, json!({ "was": switch.spelled(!to), "runs": runs }))
 }
 
+/// Tells `Job::end` whether the command that flips `switch` has turned it to `on`.
+/// It is made before that command starts.
+///
+/// The commands go on with a notice, and for these switches there is a quick way
+/// to see that the change is through before that. The others are looked at once
+/// their command has ended, if that is quick too.
+pub fn is_turned<'a>(switch: Switch, on: bool, sys: &'a dyn System) -> Box<dyn FnMut(bool) -> bool + 'a> {
+    // One that cannot be read goes by how its command ended.
+    let now = move |over: bool| switch.is_on(sys).map_or(over, |is| is == on);
+    match switch {
+        Switch::Speakers => {
+            // Omarchy writes this file right before it mutes, and not when it does
+            // nothing because the key was pressed a moment ago.
+            let file = system::env("XDG_RUNTIME_DIR")
+                .map_or("/tmp".into(), PathBuf::from)
+                .join("omarchy-audio-output-volume-mute-toggle.last");
+            let read = move || std::fs::read(&file).ok();
+            let (before, mut begun) = (read(), false);
+            Box::new(move |over| {
+                begun |= over || read() != before;
+                begun && now(over)
+            })
+        }
+        Switch::NightLight => {
+            let runs = sys.warmth().is_some();
+            Box::new(move |over| match sys.warmth().filter(|_| runs && !over) {
+                // Omarchy's own line between on and off.
+                Some(warmth) => (warmth < 6000) == on,
+                None => over && now(over),
+            })
+        }
+        Switch::Microphone | Switch::Screensaver | Switch::Suspend | Switch::Bar => Box::new(now),
+        // Hyprland has to read the flag first, which the command waits for.
+        Switch::Gaps | Switch::Square => Box::new(move |over| over && now(over)),
+        Switch::DoNotDisturb => Box::new(|over| over),
+    }
+}
+
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
     matches!(what, "wifi" | "vpn" | "charge" | SWITCH)
@@ -152,7 +191,12 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _
             if switch.is_on(sys) == Some(on) {
                 return Ok(());
             }
-            let out = sys.run("omarchy", &line("runs")?).map_err(|why| format!("could not start omarchy: {why}"))?;
+            let runs = line("runs")?;
+            let mut is_so = is_turned(switch, on, sys);
+            let out = sys
+                .begin("omarchy", &runs)
+                .and_then(|job| job.end(&mut is_so))
+                .map_err(|why| format!("could not start omarchy: {why}"))?;
             out.ok.then_some(()).ok_or_else(|| format!("omarchy did not turn that back: {}", clean(&out.stderr)))
         }
         _ => Err("that is not something that can be taken back".into()),
@@ -523,6 +567,57 @@ mod tests {
 
     fn with(card: &str) -> Vec<String> {
         words(if card == "charge.limit_to" { &["60"] } else { &[] })
+    }
+
+    #[test]
+    fn a_switch_is_turned_when_the_desktop_says_so() {
+        use crate::system::fake::FakeSystem;
+        let sys = FakeSystem::default();
+        let (bar, gaps) = ("omarchy toggle enabled bar-off", "omarchy hyprland toggle enabled window-no-gaps");
+        sys.fail(bar, "").fail(gaps, "");
+        let turned = |switch, over| is_turned(switch, false, &sys)(over);
+        assert!(!turned(Switch::Bar, false) && !turned(Switch::Bar, true), "nothing happened");
+        sys.reply(bar, "").reply(gaps, "");
+        assert!(turned(Switch::Bar, false));
+        // Hyprland has not read that yet.
+        assert!(!turned(Switch::Gaps, false) && turned(Switch::Gaps, true));
+        // The shell is asked with a command that takes as long as the change.
+        let asked = sys.calls.borrow().len();
+        assert!(!turned(Switch::DoNotDisturb, false) && turned(Switch::DoNotDisturb, true));
+        // No command of Omarchy has started to mute anything.
+        assert!(!is_turned(Switch::Speakers, true, &sys)(false));
+        assert_eq!(sys.calls.borrow().len(), asked);
+        // At its end the sound says how it is. What says nothing goes by the end.
+        sys.reply("omarchy audio output sink", "alsa_output.pci");
+        let muted = "env LC_ALL=C pactl get-sink-mute alsa_output.pci";
+        for (says, is_so) in [("Mute: no", false), ("Mute: yes", true), ("", true)] {
+            sys.reply(muted, says);
+            assert_eq!(is_turned(Switch::Speakers, true, &sys)(true), is_so, "{says}");
+        }
+    }
+
+    /// The light says on its socket how warm it is, and Omarchy's command is not
+    /// asked. One that still starts is waited for.
+    #[test]
+    fn a_night_light_is_asked_how_warm_it_is() {
+        struct Light(Cell<Option<u32>>);
+        impl System for Light {
+            fn run(&self, _: &str, _: &[String]) -> std::io::Result<Output> {
+                Err(ErrorKind::NotFound.into())
+            }
+            fn warmth(&self) -> Option<u32> {
+                self.0.get()
+            }
+        }
+        let light = Light(Cell::new(Some(6500)));
+        let (mut on, mut off) = (is_turned(Switch::NightLight, true, &light), is_turned(Switch::NightLight, false, &light));
+        assert!(!on(false) && off(false));
+        light.0.set(Some(4000));
+        assert!(on(false) && !off(false));
+        light.0.set(None);
+        let mut young = is_turned(Switch::NightLight, true, &light);
+        light.0.set(Some(4000));
+        assert!(!young(false) && young(true));
     }
 
     #[test]
