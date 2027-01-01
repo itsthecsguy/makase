@@ -1260,12 +1260,14 @@ Item {
         }
 
         Text {
-          visible: root.hint !== ""
+          // With a row chosen, Enter is about that and no more about the plan.
+          readonly property bool warns: root.risky && root.chosen < 0
+          visible: text !== ""
           width: parent.width
           textFormat: Text.PlainText
-          text: root.hint
-          color: root.risky ? root.caution : root.foreground
-          opacity: root.risky ? 1 : 0.5
+          text: root.chosen < 0 ? root.hint : strings.t("hint.pick")
+          color: warns ? root.caution : root.foreground
+          opacity: warns ? 1 : 0.5
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap

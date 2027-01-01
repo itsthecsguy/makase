@@ -20,6 +20,7 @@
   "hint.key": "Its key is %1.",
   "hint.changed": "Your desktop changed since that preview, so this is what would happen now.",
   "hint.close": "Esc to close",
+  "hint.pick": "Enter to pick this one, Esc to cancel.",
   "hint.found": "Down and Enter to open one, Esc to close",
   "applied": "Done. %1.",
   "applied.undo": "Type undo to reverse it.",
