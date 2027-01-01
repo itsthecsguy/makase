@@ -1075,6 +1075,17 @@ class BoxTest(unittest.TestCase):
         self.box.finish({**self.PLAN, **self.CLEAR})
         self.assertEqual((self.see("phase"), self.box.ran), ("proposal", ["ask"]))
 
+    def test_an_early_enter_does_not_come_back_with_its_words(self):
+        self.early()
+        before = len(self.box.asked)
+        self.box.type("x")
+        self.box.key(Qt.Key.Key_Backspace)
+        self.box.asks("lock it", before)
+        # As if all of that took no time.
+        self.box.set("earlyAt", 50)
+        self.box.answer(**self.CLEAR)
+        self.assertEqual((self.see("phase"), self.box.ran), ("proposal", []))
+
     def test_an_early_enter_is_for_the_words_it_was_pressed_on(self):
         self.early()
         # Not by a key, so nothing has dropped it yet.
@@ -1287,6 +1298,31 @@ class BoxTest(unittest.TestCase):
                     QTest.qWait(READ)
                     self.box.enter()
                 self.assertEqual(self.box.ran, ["apply cd34"])
+
+    def test_an_enter_on_the_plan_is_not_the_first_of_two_for_a_picked_row(self):
+        self.matched(self.PLAY)
+        self.box.answer("confirm", card="media.pause")
+        QTest.qWait(READ)
+        self.box.enter()
+        self.assertTrue(self.see("pressed"))
+        self.box.key(Qt.Key.Key_Down)
+        self.box.enter()
+        seq = self.picks()[0]["seq"]
+        # At once, before the box says that it is thinking.
+        self.box.call("handleSession", json.dumps({**self.PLAN, "seq": seq, "id": "cd34", "tier": "confirm"}))
+        self.assertEqual((self.see("planId"), self.see("pressed")), ("cd34", False))
+        for _ in range(2):
+            self.assertEqual(self.box.ran, [])
+            QTest.qWait(READ)
+            self.box.enter()
+        self.assertEqual(self.box.ran, ["apply cd34"])
+
+    def test_a_box_opened_again_has_no_rows_from_before(self):
+        self.matched(self.PLAY)
+        self.box.key(Qt.Key.Key_Escape)
+        self.assertFalse(self.see("opened"))
+        self.box.call("open", "")
+        self.assertEqual((self.see("opened"), self.see("found"), self.titles()), (True, [], []))
 
     def test_a_key_drops_a_pick(self):
         self.matched(self.PLAY)
