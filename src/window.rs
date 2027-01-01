@@ -759,6 +759,10 @@ struct Was {
     /// The workspace the user was on, for a deed that goes to another one.
     #[serde(skip_serializing_if = "Option::is_none")]
     view: Option<Spot>,
+    /// It had the keyboard, and the deed takes it out of view. Another window
+    /// gets the keyboard then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    front: bool,
 }
 
 /// The other window of a swap.
@@ -821,6 +825,7 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
                 floating: moved.then_some(window.floating),
                 pinned: moved.then_some(window.pinned),
                 workspace: Some(workspace),
+                front: moved && is_active(&window.id, sys)?,
                 ..placed
             }
         }
@@ -839,7 +844,7 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
 }
 
 /// Puts a window back: full screen off, float, size, place, pin, workspace,
-/// full screen on.
+/// full screen on, keyboard.
 fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result<(), String> {
     if swapped {
         swap_back(id, was, sys)?;
@@ -854,7 +859,24 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
     if let Some(to) = was.opacity {
         set_opacity(id, to, sys)?;
     }
+    if was.front {
+        bring_to_front(id, sys)?;
+    }
     was.view.as_ref().map_or(Ok(()), |view| go_back(view, sys))
+}
+
+fn is_active(id: &WindowId, sys: &dyn System) -> Result<bool, String> {
+    Ok(hypr::active(sys)?.is_some_and(|window| window.id == *id))
+}
+
+/// Gives the keyboard back to a window on the workspace the user is on. It takes
+/// nobody to another one.
+fn bring_to_front(id: &WindowId, sys: &dyn System) -> Result<(), String> {
+    if again(id, sys)?.workspace == spot(sys)?.workspace && !is_active(id, sys)? {
+        hypr::tell(&focus("window", &hypr::at(id)?), sys)?;
+        hypr::wait(|| is_active(id, sys), |is_it| *is_it)?;
+    }
+    Ok(())
 }
 
 fn move_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
@@ -1194,6 +1216,8 @@ mod tests {
         deaf: Cell<bool>,
         /// Refuses lines that hold this.
         refuses: Cell<&'static str>,
+        /// `0xa` went out of view, and the keyboard went to another window.
+        left: Cell<bool>,
         keys: RefCell<String>,
         sent: RefCell<Vec<String>>,
         paths: Paths,
@@ -1217,6 +1241,7 @@ mod tests {
                 scrolls: Cell::new(false),
                 deaf: Cell::new(false),
                 refuses: Cell::new("nothing is refused"),
+                left: Cell::new(false),
                 keys: RefCell::new(SUPER_W.into()),
                 sent: RefCell::default(),
                 paths: temp_paths(),
@@ -1292,6 +1317,7 @@ mod tests {
         fn show(&self, workspace: i64) {
             let screen = self.screen_of(workspace);
             self.screen.set(screen);
+            self.left.set(false);
             let mut shows = self.shows.borrow_mut();
             if shows[screen] != workspace {
                 self.before.set(shows[screen]);
@@ -1307,12 +1333,14 @@ mod tests {
             self.shows.borrow()[self.screen.get()]
         }
 
-        /// `0xa` is the window in use where it is in view, and else the first.
+        /// `0xa` is the window in use where it is in view and did not leave, and
+        /// else the first.
         fn clients(&self, only_active: bool) -> String {
             let view = self.view().to_string();
             let wins = self.wins.borrow();
             let in_view = || wins.iter().filter(|win| win.workspace == view);
-            let active = in_view().find(|win| win.address == "0xa").or(in_view().next()).map(|win| win.address.as_str());
+            let is_it = |win: &&Win| (win.address == "0xa") != self.left.get();
+            let active = in_view().find(is_it).or(in_view().next()).map(|win| win.address.as_str());
             let mut all = wins.iter().map(|win| {
                 let id = win.workspace.parse::<i64>().unwrap_or(-98);
                 let left = 1280.0 * win.screen as f64;
@@ -1482,6 +1510,7 @@ mod tests {
                             (win.workspace, win.screen) = (to.clone(), screen);
                             if rest.contains("follow=true") {
                                 self.show(to.parse().unwrap());
+                                self.left.set(false);
                             }
                             if to == self.floats.get() && !win.floating {
                                 (win.floating, win.floated, win.at, win.size) = (true, true, [230.0, 128.0], [820.0, 544.0]);
@@ -1489,6 +1518,9 @@ mod tests {
                                 (win.floating, win.floated) = (false, false);
                             }
                             let win = wins.remove(n);
+                            if win.address == "0xa" && to != self.view().to_string() {
+                                self.left.set(true);
+                            }
                             wins.push(win);
                         }
                         ok()
@@ -1530,6 +1562,10 @@ mod tests {
         }
 
         fn focus(&self, rest: &str) -> String {
+            if let Some(window) = Desk::field(rest, "window") {
+                self.left.set(window != "address:0xa");
+                return "ok".into();
+            }
             let screens = self.shows.borrow().len();
             match (Desk::field(rest, "workspace"), Desk::field(rest, "monitor")) {
                 (Some("previous_per_monitor"), _) => {
@@ -1569,6 +1605,7 @@ mod tests {
                     win.tags = vec![format!("{CAME_FROM}{}", win.workspace)];
                     win.workspace = MINIMIZED.into();
                 });
+                self.left.set(args[0] == "0xa" || self.left.get());
             }
             Ok(Output { ok: true, ..Default::default() })
         }
@@ -1939,6 +1976,34 @@ mod tests {
         desk.shows.borrow_mut().pop();
         assert_eq!(already("window.to_screen", &[], &desk), "There is only one screen.");
         assert_eq!(already("screen.next", &[], &desk), "There is only one screen.");
+    }
+
+    #[test]
+    fn a_window_that_left_gets_the_keyboard_back() {
+        let in_use = |desk: &Desk| hypr::active(desk).unwrap().map(|window| window.id.address);
+        for (card, with) in [("window.to_ws", &["3"][..]), ("window.to_screen", &[]), ("window.min", &[])] {
+            let desk = Desk::new();
+            let way = apply(card, with, &desk).unwrap();
+            assert_eq!(in_use(&desk).as_deref(), Some("0xb"), "{card}");
+            undo(&way, &desk).unwrap();
+            assert_eq!(in_use(&desk).as_deref(), Some("0xa"), "{card}");
+
+            // The user is elsewhere by now, and stays there.
+            let desk = Desk::new();
+            let way = apply(card, with, &desk).unwrap();
+            desk.show(5);
+            undo(&way, &desk).unwrap();
+            assert_eq!((desk.view(), desk.sent().contains("focus")), (5, false), "{card}");
+        }
+        // A plan for a window that was not in use, such as a saved one.
+        let desk = Desk::new();
+        desk.left.set(true);
+        let on = desk.id();
+        let deed = Deed::of("window.min", &[], Some(&on)).unwrap();
+        let way = way_back(&deed, &desk, &desk.paths).unwrap();
+        run(&deed, &desk, &desk.paths).unwrap();
+        undo(&way, &desk).unwrap();
+        assert_eq!(in_use(&desk).as_deref(), Some("0xb"));
     }
 
     #[test]
