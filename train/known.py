@@ -26,6 +26,7 @@ RIGHT = {
 DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"
 STEP = "the label asks for a size, and the card takes one step"
 OPEN = "the label is from before Makase could open things"
+FACT = "the label is from before Makase could answer it"
 MANY = "the model was taught a limit of three, and a list may have eight now"
 for card, why, requests in [
     ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide"]),
@@ -39,6 +40,8 @@ for card, why, requests in [
     ("open.address", OPEN, ["go to github.com", "go to githyb.com"]),
     ("open.terminal", OPEN, ["open the terminal", "open the terminl"]),
     ("open.browser", OPEN, ["launch the browser", "launch the brlowser"]),
+    ("ask.disk", FACT, ["show disk usage", "how much disk space is free", "how much disk spce is free", "show disk usafge"]),
+    ("ask.sum", FACT, ["what's 17 times 23"]),
     (None, MANY, ["mute, lock, hide the bar and turn on the night light", "louder, dimmer, lock, and hide the bar", "louder, dimker, lock, and hide the bar"]),
 ]:
     RIGHT.update({request: (card, why) for request in requests})

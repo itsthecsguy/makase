@@ -1,1 +1,224 @@
-# Cities that are no time zone. Two columns with tabs: name, zone. src/facts.rs reads them.
+# Cities that are no time zone, and countries with one time. Two columns with tabs: name, zone.
+# src/facts.rs reads them beside the cities of the zones on the disk. A name that is here twice,
+# or here and there, is one the box asks about.
+Aarhus	Europe/Copenhagen
+Abu Dhabi	Asia/Dubai
+Abuja	Africa/Lagos
+Alaska	America/Anchorage
+Albuquerque	America/Denver
+Alexandria	Africa/Cairo
+Ankara	Europe/Istanbul
+Antwerp	Europe/Brussels
+Argentina	America/Argentina/Buenos_Aires
+Arizona	America/Phoenix
+Atlanta	America/New_York
+Austin	America/Chicago
+Austria	Europe/Vienna
+Bali	Asia/Makassar
+Baltimore	America/New_York
+Bangalore	Asia/Kolkata
+Bangladesh	Asia/Dhaka
+Barcelona	Europe/Madrid
+Basel	Europe/Zurich
+Beijing	Asia/Shanghai
+Belfast	Europe/London
+Belgium	Europe/Brussels
+Bengaluru	Asia/Kolkata
+Bergen	Europe/Oslo
+Bern	Europe/Zurich
+Birmingham	America/Chicago
+Birmingham	Europe/London
+Bombay	Asia/Kolkata
+Bordeaux	Europe/Paris
+Boston	America/New_York
+Brasilia	America/Sao_Paulo
+Britain	Europe/London
+Brno	Europe/Prague
+Bulgaria	Europe/Sofia
+Busan	Asia/Seoul
+Calcutta	Asia/Kolkata
+Calgary	America/Edmonton
+California	America/Los_Angeles
+Canary Islands	Atlantic/Canary
+Canberra	Australia/Sydney
+Cape Town	Africa/Johannesburg
+Cardiff	Europe/London
+Cebu	Asia/Manila
+Charlotte	America/New_York
+Chengdu	Asia/Shanghai
+Chennai	Asia/Kolkata
+Chiang Mai	Asia/Bangkok
+China	Asia/Shanghai
+Christchurch	Pacific/Auckland
+Christmas Island	Indian/Christmas
+Cleveland	America/New_York
+Cologne	Europe/Berlin
+Colombia	America/Bogota
+Colorado	America/Denver
+Cordoba	Europe/Madrid
+Cork	Europe/Dublin
+Croatia	Europe/Zagreb
+Cuba	America/Havana
+Dallas	America/Chicago
+DC	America/New_York
+Delhi	Asia/Kolkata
+Denmark	Europe/Copenhagen
+Denpasar	Asia/Makassar
+Doha	Asia/Qatar
+Dresden	Europe/Berlin
+Durban	Africa/Johannesburg
+Dusseldorf	Europe/Berlin
+Easter Island	Pacific/Easter
+Edinburgh	Europe/London
+Egypt	Africa/Cairo
+England	Europe/London
+Ethiopia	Africa/Addis_Ababa
+Finland	Europe/Helsinki
+Florence	Europe/Rome
+France	Europe/Paris
+Frankfurt	Europe/Berlin
+Fukuoka	Asia/Tokyo
+Gdansk	Europe/Warsaw
+Geneva	Europe/Zurich
+Germany	Europe/Berlin
+Ghana	Africa/Accra
+Glasgow	Europe/London
+GMT	Etc/GMT
+Gold Coast	Australia/Brisbane
+Gothenburg	Europe/Stockholm
+Graz	Europe/Vienna
+Greece	Europe/Athens
+Guadalajara	America/Mexico_City
+Guangzhou	Asia/Shanghai
+Hamburg	Europe/Berlin
+Hanoi	Asia/Ho_Chi_Minh
+Hawaii	Pacific/Honolulu
+Holland	Europe/Amsterdam
+Houston	America/Chicago
+Hungary	Europe/Budapest
+Hyderabad	Asia/Kolkata
+Iceland	Atlantic/Reykjavik
+India	Asia/Kolkata
+Iran	Asia/Tehran
+Ireland	Europe/Dublin
+Islamabad	Asia/Karachi
+Israel	Asia/Jerusalem
+Italy	Europe/Rome
+Japan	Asia/Tokyo
+Kansas City	America/Chicago
+Kenya	Africa/Nairobi
+Kiev	Europe/Kyiv
+Korea	Asia/Seoul
+Krakow	Europe/Warsaw
+Kyoto	Asia/Tokyo
+Köln	Europe/Berlin
+Lahore	Asia/Karachi
+Las Vegas	America/Los_Angeles
+LA	America/Los_Angeles
+Leipzig	Europe/Berlin
+Liverpool	Europe/London
+Lyon	Europe/Paris
+Malaysia	Asia/Kuala_Lumpur
+Malmo	Europe/Stockholm
+Manchester	Europe/London
+Marrakesh	Africa/Casablanca
+Marseille	Europe/Paris
+Mecca	Asia/Riyadh
+Medellin	America/Bogota
+Memphis	America/Chicago
+Miami	America/New_York
+Midway Island	Pacific/Midway
+Milan	Europe/Rome
+Milwaukee	America/Chicago
+Minneapolis	America/Chicago
+Montreal	America/Toronto
+Morocco	Africa/Casablanca
+Mumbai	Asia/Kolkata
+Munich	Europe/Berlin
+München	Europe/Berlin
+Nagoya	Asia/Tokyo
+Naples	Europe/Rome
+Nashville	America/Chicago
+Nepal	Asia/Kathmandu
+Netherlands	Europe/Amsterdam
+New Delhi	Asia/Kolkata
+New Orleans	America/Chicago
+New York City	America/New_York
+New Zealand	Pacific/Auckland
+Nice	Europe/Paris
+Nigeria	Africa/Lagos
+Norway	Europe/Oslo
+NYC	America/New_York
+Odessa	Europe/Kyiv
+Orlando	America/New_York
+Osaka	Asia/Tokyo
+Ottawa	America/Toronto
+Oxford	Europe/London
+Pakistan	Asia/Karachi
+Peru	America/Lima
+Philadelphia	America/New_York
+Philippines	Asia/Manila
+Phuket	Asia/Bangkok
+Pittsburgh	America/New_York
+Poland	Europe/Warsaw
+Portland	America/Los_Angeles
+Porto	Europe/Lisbon
+Pretoria	Africa/Johannesburg
+Pune	Asia/Kolkata
+Quebec	America/Toronto
+Quito	America/Guayaquil
+Resolute Bay	America/Resolute
+Rio de Janeiro	America/Sao_Paulo
+Rio	America/Sao_Paulo
+Romania	Europe/Bucharest
+Rotterdam	Europe/Amsterdam
+Sacramento	America/Los_Angeles
+Saigon	Asia/Ho_Chi_Minh
+Saint Petersburg	Europe/Moscow
+Salt Lake City	America/Denver
+Salzburg	Europe/Vienna
+San Antonio	America/Chicago
+San Diego	America/Los_Angeles
+San Francisco	America/Los_Angeles
+San Jose	America/Costa_Rica
+San Jose	America/Los_Angeles
+San Juan	America/Puerto_Rico
+Sapporo	Asia/Tokyo
+Saudi Arabia	Asia/Riyadh
+Scotland	Europe/London
+Seattle	America/Los_Angeles
+Serbia	Europe/Belgrade
+Seville	Europe/Madrid
+SF	America/Los_Angeles
+Shenzhen	Asia/Shanghai
+South Africa	Africa/Johannesburg
+South Korea	Asia/Seoul
+Sri Lanka	Asia/Colombo
+St Louis	America/Chicago
+Stuttgart	Europe/Berlin
+Sweden	Europe/Stockholm
+Switzerland	Europe/Zurich
+Taiwan	Asia/Taipei
+Tel Aviv	Asia/Jerusalem
+Thailand	Asia/Bangkok
+The Hague	Europe/Amsterdam
+Toulouse	Europe/Paris
+Tucson	America/Phoenix
+Turin	Europe/Rome
+Turkey	Europe/Istanbul
+Ukraine	Europe/Kyiv
+UK	Europe/London
+Uruguay	America/Montevideo
+UTC	Etc/UTC
+Utrecht	Europe/Amsterdam
+Valencia	Europe/Madrid
+Venezuela	America/Caracas
+Venice	Europe/Rome
+Vietnam	Asia/Ho_Chi_Minh
+Wake Island	Pacific/Wake
+Wales	Europe/London
+Washington DC	America/New_York
+Washington	America/New_York
+Wellington	Pacific/Auckland
+Wuhan	Asia/Shanghai
+Yokohama	Asia/Tokyo

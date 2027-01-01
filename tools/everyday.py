@@ -177,7 +177,20 @@ TOPICS = {
 
 # And what the answer of a card has in it that asks something. No plan names such
 # a card.
-TOLD = {"media.what": ["blue in green"]}
+TOLD = {
+    "media.what": ["blue in green"],
+    "ask.weather": ["wttr.in"],
+    "ask.disk": ["gb on the disk"],
+    "ask.memory": ["of memory is free"],
+    "ask.graphics": ["graphics chip"],
+    "ask.address": ["on its network"],
+    "ask.wifi": ["wi-fi network"],
+    "ask.wifi_password": ["the password of"],
+    "ask.city": ["in the time zone"],
+    "ask.sum": [" is "],
+    # This desktop kept none.
+    "ask.notification": ["kept no notification"],
+}
 
 OMARCHY = r"""
 case "$*" in
@@ -246,7 +259,7 @@ esac
 case "$*" in
   "radio wifi") way enabled disabled ;;
   *"connection show --active") way '8a1c3a52-0000-4000-8000-000000000001:vpn:work' '' ;;
-  *"device wifi"*) echo 'yes:Home' ;;
+  *"device wifi"*) echo '*:70:wlan0:Home' ;;
   *" device") printf 'wifi\nethernet\n' ;;
 esac
 """,
@@ -279,6 +292,15 @@ esac
     # place: timed-and-power
     #
     # place: questions
+    "omarchy-weather-status": "echo 'Bergen  ·  Temp 7°C  ·  Wind ↘9km/h'\n",
+    "omarchy-network-password": "echo 'correct horse'\n",
+    "df": "printf '       Avail         Size Use%%\\n212000000000 500000000000  58%%\\n'\n",
+    "free": """
+echo '               total        used        free      shared  buff/cache   available'
+echo 'Mem:     33360936960  9663676416  2147483648   536870912 21549776896 23622320128'
+""",
+    "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
+    "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
 }
 
 

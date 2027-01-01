@@ -77,7 +77,9 @@ open.activity	may	[what is|what's|whats] [using|eating|hogging|taking up] (so mu
 open.activity	may	[what is|what's] slowing (down) <my> <computer> (down)
 open.activity	may	[what is|what's] making <my> <computer> slow
 open.activity	may	[which|what] [apps|programs|app|program] [are|is] using the most [memory|cpu|battery|ram|power]
-open.activity	may	(show|show me|see|check) (the|my) [cpu|memory|ram|processor|system|resource] [usage|load|use]
+# How much memory is in use is the answer of `ask.memory`.
+open.activity	may	(show|show me|see|check) (the|my) [cpu|processor|system|resource] [usage|load|use]
+open.activity	may	(show|show me|see|check) (the|my) [memory|ram] [load|use]
 open.activity	may	[why is|why's] <my> [<computer>|fan|fans] (so|this|running so) [slow|laggy|hot|loud|noisy]
 open.activity	may	<my> [<computer>|system] (is|keeps) [freezing|lagging|getting hot|overheating|slowing down]
 open.activity	say	[open|show] (the) [processes|running apps|running programs]
