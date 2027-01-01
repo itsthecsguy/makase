@@ -548,7 +548,9 @@ mod tests {
             assert_eq!(rows(request), None, "{request}");
         }
         // Muted is the first thing to look at.
-        kit.sys.reply("omarchy audio output sink", "speaker").reply("pactl get-sink-mute speaker", "Mute: yes");
+        kit.sys
+            .reply("omarchy audio output sink", "speaker")
+            .reply("env LC_ALL=C pactl get-sink-mute speaker", "Mute: yes");
         assert_eq!(answers("no sound", &kit.here()).unwrap().1[1].card.as_deref(), Some("sound.unmute"));
     }
 }
