@@ -10,7 +10,7 @@ sound.mute	say	<off> <my> [sound|audio|speakers]
 sound.mute	say	[turn|switch] <my> [sound|audio|speakers] off
 sound.mute	say	[sound|audio|speakers] off
 sound.mute	may	[mute|mute it|mute everything|silence]
-sound.mute	may	[no|kill the|cut the] sound
+sound.mute	may	[kill the|cut the] sound
 sound.unmute	say	unmute <my> <sound>
 sound.unmute	say	unmute <my> volume
 sound.unmute	say	<on> <my> [sound|audio|speakers]
@@ -319,7 +319,7 @@ awake.off	say	allow <my> [<screen>|<computer>] to sleep again
 awake.off	say	let <my> [<screen>|<computer>] sleep again
 awake.off	may	let it [sleep|sleep again]
 saver.start	say	[start|launch|run|show|show me|open|activate|play] <my> screen-saver
-saver.start	say	screen-saver now
+saver.start	say	put on <my> screen-saver
 saver.start	may	screen-saver
 lock	say	lock <my> [<screen>|<computer>]
 lock	say	lock my session
