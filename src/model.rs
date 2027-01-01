@@ -28,6 +28,10 @@ const CONTEXT_TOKENS: i32 = 512;
 const REPLY_TOKENS: i32 = 160;
 #[cfg(feature = "llama")]
 const REPLY_TOKENS_V2: i32 = 96;
+/// The same for a pick: a number and a value of `grammar::LONGEST_VALUE` letters,
+/// each of which may be a token of its own.
+#[cfg(feature = "llama")]
+const PICK_TOKENS: i32 = 64;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
@@ -48,6 +52,8 @@ pub struct Timing {
     /// How likely the model held the token it was least sure of, from 0 to 1.
     /// 0 with `steps` at 0 only says that no model was asked.
     pub sureness: f64,
+    /// The same for the first token alone, which is the number of a pick.
+    pub first: f64,
 }
 
 impl Timing {
@@ -147,6 +153,7 @@ impl Replies {
                 threads: timing.threads,
                 steps: timing.steps,
                 sureness: timing.sureness,
+                first: timing.first,
                 ..Timing::default()
             },
         });
@@ -275,6 +282,8 @@ mod ffi {
         pub fn mk_is_saved(model: *mut Raw, prefix: *const c_char, state_path: *const c_char) -> i32;
         pub fn mk_fits(model: *mut Raw, prefix: *const c_char) -> i32;
         #[cfg(test)]
+        pub fn mk_prompt(model: *const Raw, prefix: *const c_char, request: *const c_char, suffix: *const c_char, out: *mut i32, cap: i32) -> i32;
+        #[cfg(test)]
         pub fn mk_step_limit(model: *mut Raw, count: i32, pos: i32) -> i64;
         pub fn mk_accepts(model: *mut Raw, grammar: *const c_char, text: *const c_char) -> i32;
         #[allow(clippy::too_many_arguments)]
@@ -309,6 +318,8 @@ pub struct Model {
     /// 1 for every model through 0.3.2, whose files do not say.
     wire: u32,
     prompt: u32,
+    /// It was trained to pick one of a few titles. No file through 0.7.0 was.
+    picks: bool,
     shown: std::cell::RefCell<Option<Shown>>,
     /// The prefix this process has read.
     read: std::cell::RefCell<String>,
@@ -356,8 +367,8 @@ impl Model {
             unsafe { ffi::mk_free(raw) };
             return Err(format!("this is not a model Makase can talk to: {}", path.display()));
         };
-        let meta = |key: &str| cstring(key).map_or(1, |key| unsafe { ffi::mk_meta_u32(raw, key.as_ptr(), 1) }) as u32;
-        let (wire, prompt) = (meta("makase.wire_version"), meta("makase.prompt_version"));
+        let meta = |key: &str, or: i32| cstring(key).map_or(or, |key| unsafe { ffi::mk_meta_u32(raw, key.as_ptr(), or) }) as u32;
+        let (wire, prompt) = (meta("makase.wire_version", 1), meta("makase.prompt_version", 1));
         if !crate::wire::VERSIONS.contains(&wire) || !crate::prompt::VERSIONS.contains(&prompt) {
             unsafe { ffi::mk_free(raw) };
             return Err(format!("this model was made for a newer Makase. Update Makase to use it: {}", path.display()));
@@ -369,6 +380,7 @@ impl Model {
             style,
             wire,
             prompt,
+            picks: meta("makase.pick", 0) == 1,
             shown,
             read: Default::default(),
         })
@@ -399,9 +411,25 @@ impl Model {
         }
     }
 
+    /// Whether its file says that it knows the form of `choose`.
+    pub fn picks(&self) -> bool {
+        self.picks
+    }
+
     /// The model's raw reply to one request, and how long it took.
     pub fn reply(&self, lists: &Lists, grammar: &str, request: &str) -> Result<(String, Timing), String> {
         let most = if self.wire == 2 { REPLY_TOKENS_V2 } else { REPLY_TOKENS };
+        let drafts = || if self.wire == 2 { crate::draft::likely(request, lists) } else { String::new() };
+        self.kept_or_new(lists, grammar, request, &drafts, most)
+    }
+
+    /// The model's raw reply to a request behind a few titles, see
+    /// `prompt::pick`. `drafts` are replies to expect, one a line.
+    pub fn choose(&self, lists: &Lists, grammar: &str, text: &str, drafts: &str) -> Result<(String, Timing), String> {
+        self.kept_or_new(lists, grammar, text, &|| drafts.to_string(), PICK_TOKENS)
+    }
+
+    fn kept_or_new(&self, lists: &Lists, grammar: &str, request: &str, drafts: &dyn Fn() -> String, most: i32) -> Result<(String, Timing), String> {
         // `MAKASE_GUESS=off` reads the request whole and writes one token at a
         // time, which `tools/guess-check.py` compares every reply with.
         if std::env::var("MAKASE_GUESS").as_deref() == Ok("off") {
@@ -415,9 +443,8 @@ impl Model {
             // The words can be out of date here, as they can after the model ran.
             return if self.is_stale() { Err(STOPPED.into()) } else { Ok(kept) };
         }
-        let drafts = if self.wire == 2 { crate::draft::likely(request, lists) } else { String::new() };
         let _turn = self.turn(lists);
-        let (reply, timing) = self.generate(lists, grammar, request, Some(&drafts), most)?;
+        let (reply, timing) = self.generate(lists, grammar, request, Some(&drafts()), most)?;
         if let Some(shown) = self.shown.borrow_mut().as_mut() {
             shown.replies.keep(request, grammar, &reply, &timing);
         }
@@ -574,6 +601,14 @@ impl Model {
     }
 
     pub fn reply(&self, _lists: &Lists, _grammar: &str, _request: &str) -> Result<(String, Timing), String> {
+        Err("this build of makase has no model in it".into())
+    }
+
+    pub fn picks(&self) -> bool {
+        false
+    }
+
+    pub fn choose(&self, _lists: &Lists, _grammar: &str, _text: &str, _drafts: &str) -> Result<(String, Timing), String> {
         Err("this build of makase has no model in it".into())
     }
 

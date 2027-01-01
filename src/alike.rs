@@ -33,6 +33,8 @@ struct Line {
 /// A card and what it is known by.
 struct Known {
     card: &'static Card,
+    /// It has a slot that can hold anything. Only `pick` is shown such a card.
+    is_open: bool,
     lines: Vec<Line>,
 }
 
@@ -78,7 +80,7 @@ impl Alike {
             lines.retain(|line| !line.is_empty());
             (card, lines)
         };
-        let cards: Vec<_> = cards.filter(|card| !card.slots.iter().any(|(_, slot)| is_open(*slot))).map(know).collect();
+        let cards: Vec<_> = cards.map(know).collect();
         let mut has = vec![0.0; words.len()];
         for (_, lines) in &cards {
             for word in lines.iter().flatten().collect::<HashSet<_>>() {
@@ -93,20 +95,27 @@ impl Alike {
         };
         let known = |(card, lines): (_, HashSet<Vec<usize>>)| Known {
             card,
+            is_open: card.slots.iter().any(|(_, slot)| is_open(*slot)),
             lines: lines.into_iter().map(weigh).collect(),
         };
         let cards = cards.into_iter().map(known).collect();
         Alike { cards, words, weights }
     }
 
-    /// The first few of `scores`, for the model to pick from.
+    /// The cards that come nearest, those with an open slot too. `pick` shows
+    /// the model the first ones that the request can fill.
     pub fn nearest(&self, request: &str) -> Vec<&'static Card> {
-        self.scores(request).into_iter().map(|(_, card)| card).take(pick::LISTED).collect()
+        self.all_scores(request).into_iter().map(|(_, known)| known.card).take(pick::NEAR).collect()
     }
 
     /// The cards without an open slot that share a word, the best first. A score
     /// is how much of the request and of the closest line of the card is in both.
     pub fn scores(&self, request: &str) -> Vec<(f32, &'static Card)> {
+        let all = self.all_scores(request).into_iter().filter(|(_, known)| !known.is_open);
+        all.map(|(score, known)| (score, known.card)).collect()
+    }
+
+    fn all_scores(&self, request: &str) -> Vec<(f32, &Known)> {
         let (said, ways) = (about(request), ways_of(request));
         let has_number = split(request).iter().any(|word| word.starts_with(|c: char| c.is_ascii_digit()));
         let (mut of_request, mut in_request) = (0.0, vec![0.0; self.weights.len()]);
@@ -133,7 +142,7 @@ impl Alike {
                 0.0
             }
         };
-        let mut all: Vec<(f32, &'static Card)> = self.cards.iter().map(|known| (score(known), known.card)).filter(|(score, _)| *score > 0.0).collect();
+        let mut all: Vec<(f32, &Known)> = self.cards.iter().map(|known| (score(known), known)).filter(|(score, _)| *score > 0.0).collect();
         all.sort_by(|a, b| b.0.total_cmp(&a.0));
         all
     }

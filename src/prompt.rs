@@ -118,6 +118,15 @@ pub fn request(text: &str) -> String {
     flat.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_REQUEST).collect()
 }
 
+/// What stands in the place of the request when the model picks one of a few
+/// titles, see `pick`. The fixed part before it is the same, so it is still in
+/// memory. All of it goes through the tokenizer as the user's own text.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+pub fn pick(text: &str, titles: &[&str]) -> String {
+    let lines: String = titles.iter().enumerate().map(|(at, title)| format!("{} {title}\n", at + 1)).collect();
+    format!("Pick.\n{lines}> {}", request(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

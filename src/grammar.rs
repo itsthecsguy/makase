@@ -269,6 +269,20 @@ fn values() -> String {
     g
 }
 
+/// The longest value a pick may have, in letters.
+const LONGEST_VALUE: usize = 60;
+
+/// What the model may reply to these titles: the number of one, or `none`. A
+/// title with a slot takes a value as well.
+pub fn pick(titles: &[&str]) -> String {
+    let way = |(at, title): (usize, &&str)| match title.contains('{') {
+        true => format!("\"{} \" [^\\n]{{1,{LONGEST_VALUE}}}", at + 1),
+        false => format!("\"{}\"", at + 1),
+    };
+    let ways: Vec<String> = std::iter::once("\"none\"".into()).chain(titles.iter().enumerate().map(way)).collect();
+    format!("root ::= {}\n", ways.join(" | "))
+}
+
 /// The part of the grammar that depends only on this machine. A session
 /// builds it once and adds the few rules that come from each request.
 pub struct StaticGrammar {
