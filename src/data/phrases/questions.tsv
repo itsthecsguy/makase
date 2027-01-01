@@ -1,2 +1,86 @@
 # The phrases of src/cards/questions.rs. Three columns with tabs: card, say, may or ask, phrase.
 # src/phrase.rs says how to write one. The lists in shared.tsv are there as well.
+what	list	[what's|what is]
+tell	list	(tell me|show me|show|check|give me)
+free	list	[free|left|available]
+space	list	[disk space|storage|storage space|drive space|space on my disk|space on the disk|space on my drive|space on this computer|space on my computer|space on my laptop]
+drive	list	[disk|drive|hard drive|ssd|storage]
+ram	list	[memory|ram]
+gpu	list	[gpu|graphics card|video card|graphics chip|graphics]
+network	list	[wi-fi|network|wi-fi network|wireless network]
+code	list	[password|passphrase|key]
+popup	list	[notification|popup|pop-up|alert]
+ask.weather	say	<what> the weather (like|now|today|outside|like now|like today|like outside|like right now)
+ask.weather	say	how is the weather (now|today|outside)
+ask.weather	say	how's the weather (now|today|outside)
+ask.weather	say	<tell> the weather (now|today|outside)
+ask.weather	say	[weather|current weather|weather now|weather today|weather outside]
+ask.weather	say	<what> the (current) temperature outside (now|today)
+ask.weather	say	how [warm|cold|hot] is it [outside|out|out there|outside today|outside now]
+ask.weather	say	is it [warm|cold|hot|windy] [outside|out|out there|today]
+ask.weather	may	<what> it like [outside|out|out there]
+ask.disk	say	how much <space> [is left|is free|do i have|do i have left|is available|is there]
+ask.disk	say	how much [free space|free disk space|free storage|disk space|storage] [is left|is there|do i have|have i got]
+ask.disk	say	how much [space|room] is [left|free] on <my> <drive>
+ask.disk	say	how full is <my> <drive>
+ask.disk	say	is <my> <drive> full
+ask.disk	say	how [big|large] is <my> <drive>
+ask.disk	say	<tell> <my> (free) [disk space|storage space|disk usage]
+ask.disk	say	(free|available|remaining) [disk space|storage space] (left)
+ask.disk	say	am i [running out of|low on] [space|disk space|storage]
+ask.disk	say	do i have (enough) [space|disk space|storage] left
+ask.disk	may	how much [space|room] [is left|do i have|do i have left]
+ask.memory	say	how much <ram> is <free> (now)
+ask.memory	say	how much <ram> [do i have|do i have left|does this computer have|does my computer have|does my laptop have|does this laptop have|is there|is used|is in use]
+ask.memory	say	how much (free) <ram> [do i have|is there|is left]
+ask.memory	say	how many [gb|gigs|gigabytes] of <ram> do i have
+ask.memory	say	<tell> <my> <ram> usage
+ask.memory	say	[memory|ram] usage
+ask.memory	say	is <my> <ram> full
+ask.memory	say	am i [running out of|low on] <ram>
+ask.memory	say	free <ram>
+ask.graphics	say	[what|which] <gpu> [do i have|is this|is in this computer|is in here|does this computer have|does my computer have|does my laptop have|does this laptop have|have i got|is in this laptop]
+ask.graphics	say	<what> my <gpu>
+ask.graphics	say	<tell> my <gpu>
+ask.graphics	say	<what> the name of my <gpu>
+ask.address	say	<what> [my|the|this computer's|my computer's|this laptop's|my laptop's] (local) [ip|ip address|ip adress]
+ask.address	say	[what|which] [ip|ip address] do i have
+ask.address	say	<what> the [ip|ip address] of [this|my] <computer>
+ask.address	say	<tell> [my|the] (local) [ip|ip address]
+ask.address	say	[my ip|my ip address|local ip|ip address]
+ask.address	say	<what> [my|the] address on the network
+ask.wifi	say	[what|which] <network> [am i on|am i using|is this|am i connected to]
+ask.wifi	say	<what> [my|the|this] <network> (called)
+ask.wifi	say	<what> the name of [my|the|this] <network>
+ask.wifi	say	<what> [my|the|this] <network> name
+ask.wifi	say	<what> the [ssid|current wi-fi]
+ask.wifi	say	how [strong|good] is <my> [wi-fi|wi-fi signal|wireless]
+ask.wifi	say	is <my> [wi-fi signal|wi-fi] [good|strong|weak]
+ask.wifi	may	[what|which] [network|wi-fi]
+ask.wifi_password	say	<what> [my|the|this] <network> <code>
+ask.wifi_password	say	<what> the <code> [of|for|to] [my|the|this] <network>
+ask.wifi_password	say	<tell> [my|the|this] <network> <code>
+ask.wifi_password	say	<tell> the <code> [of|for|to] [my|the|this] <network>
+ask.wifi_password	say	[i forgot|i need] [my|the] <network> <code>
+ask.wifi_password	say	[wi-fi|network] password
+ask.city	say	what time is it (now|right now) in {city}
+ask.city	say	<what> the (current|local) time (now|right now) in {city}
+ask.city	say	<tell> [the time|the current time|what time it is] in {city}
+ask.city	say	(current|local) time in {city}
+ask.city	say	what day is it in {city}
+ask.city	say	how late is it in {city}
+ask.city	may	{city} time
+ask.city	ask	what time is it in another [city|country|time zone]
+ask.city	ask	<what> the time in another [city|country|time zone]
+ask.notification	say	what did [the|that|my] (last) <popup> say
+ask.notification	say	<what> [the|my] last <popup>
+ask.notification	say	what was [the last|that|my last] <popup> (about)
+ask.notification	say	read (me) [the|my] last <popup>
+ask.notification	say	what did it say in [the last|that] <popup>
+ask.notification	say	[what|which] <popup> did i [miss|just miss|just get]
+ask.notification	may	what (just) popped up
+ask.sum	say	{sum}
+ask.sum	say	[what's|what is|whats|calculate|compute|work out|solve] {sum}
+ask.sum	say	how much is {sum}
+ask.sum	say	what does {sum} [make|equal|come to|give]
+ask.sum	say	{sum} equals (what)
