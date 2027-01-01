@@ -1270,3 +1270,114 @@ ask.sum	square root of 144
 ask.sum	split 75 by 4
 ask.sum	2 to the power of 10
 ask.sum	what does 19 plus 23 make
+shot.any	screenshot please
+shot.any	take a picture of what i see
+shot.any	i need a screenshot
+shot.any	print screen
+shot.any	make a snapshot
+shot.any	capture what is on here
+shot.any	screen grab
+shot.any	take a quick screenshot
+shot.any	snap this
+quiet.on	don't bother me for a while
+quiet.on	no interruptions please
+quiet.on	stop the popups
+quiet.on	i need to concentrate
+quiet.on	silence the alerts
+quiet.on	leave me alone
+quiet.on	i don't want to see messages pop up
+quiet.on	hold my notifications
+quiet.on	stop these messages
+quiet.off	let the notifications come back
+quiet.off	i want alerts again
+quiet.off	you can disturb me now
+quiet.off	i am done working, notifications back
+quiet.off	why do i get no notifications
+quiet.off	i missed a message
+quiet.off	show popups again
+quiet.off	stop holding my notifications
+quiet.off	end quiet mode
+pointer.faster	the mouse is slow
+pointer.faster	my pointer crawls
+pointer.faster	quicker mouse
+pointer.faster	mouse sensitivity up
+pointer.faster	i have to move the mouse too far
+pointer.faster	speed the mouse up
+pointer.faster	the cursor takes forever
+pointer.faster	make the pointer fly
+pointer.faster	more mouse speed
+pointer.slower	the mouse is too fast
+pointer.slower	my pointer jumps around
+pointer.slower	slower mouse
+pointer.slower	mouse sensitivity down
+pointer.slower	i keep overshooting with the mouse
+pointer.slower	calm the mouse down
+pointer.slower	the cursor flies away
+pointer.slower	less mouse speed
+pointer.slower	make the pointer easier to aim
+scroll.touchpad	scrolling goes the wrong way
+scroll.touchpad	two fingers scroll backwards
+scroll.touchpad	the touchpad scrolls upside down
+scroll.touchpad	scroll like on a mac
+scroll.touchpad	natural scrolling
+scroll.touchpad	flip the scroll direction
+scroll.touchpad	pages move the wrong way when i swipe
+scroll.touchpad	invert scrolling
+scroll.touchpad	turn the scrolling around
+scroll.mouse	the mouse wheel goes the wrong way
+scroll.mouse	flip the scroll wheel
+scroll.mouse	my wheel is backwards
+scroll.mouse	invert the mouse wheel
+scroll.mouse	mouse scroll direction
+scroll.mouse	the wheel scrolls up when i want down
+scroll.mouse	natural scrolling on the mouse
+scroll.mouse	turn the wheel direction around
+scale.up	everything is too small
+scale.up	i need bigger everything
+scale.up	the whole screen is tiny
+scale.up	scale the display up
+scale.up	make it all larger
+scale.up	buttons and text are too small
+scale.up	zoom the desktop in
+scale.up	i can't see anything on this screen
+scale.up	larger interface
+scale.down	everything is too big
+scale.down	i want more to fit on the screen
+scale.down	the whole screen looks huge
+scale.down	scale the display down
+scale.down	make it all smaller
+scale.down	buttons and text are too large
+scale.down	zoom the desktop out
+scale.down	smaller interface
+theme.pick	which themes are there
+theme.pick	let me choose a theme
+theme.pick	show me all themes
+theme.pick	browse the looks
+theme.pick	i want to see the themes first
+theme.pick	theme menu
+theme.pick	what colors can i pick
+theme.pick	a list of themes
+wall.pick	which wallpapers are there
+wall.pick	let me choose a background
+wall.pick	show me all wallpapers
+wall.pick	browse the backgrounds
+wall.pick	i want to see the wallpapers first
+wall.pick	wallpaper menu
+wall.pick	pick a picture for the desktop
+wall.pick	a list of backgrounds
+font.pick	which fonts are there
+font.pick	let me choose a font
+font.pick	show me all fonts
+font.pick	browse the fonts
+font.pick	i want to see the fonts first
+font.pick	font menu
+font.pick	what letters can i pick
+font.pick	a list of fonts
+share.file	send this file to my phone
+share.file	share a photo
+share.file	get a file onto my phone
+share.file	airdrop
+share.file	send a document to another computer
+share.file	share with someone nearby
+share.file	beam a video over
+share.file	move my pictures to the tablet

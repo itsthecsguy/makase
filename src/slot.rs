@@ -3,6 +3,7 @@
 use crate::apps;
 use crate::cards::{Here, Slot, Value};
 use crate::fast;
+use crate::request;
 
 pub enum Took {
     No,
@@ -93,6 +94,108 @@ pub fn apps(words: &[&str], here: &Here) -> Vec<Value> {
     found.into_iter().map(value).collect()
 }
 
+/// A kind of app, for "switch to the browser": the words for it, and the files of
+/// the apps that are one.
+const KINDS: &[(&[&str], &[&str])] = &[
+    (&["browser", "web browser", "internet browser"], BROWSERS),
+    (&["terminal", "console"], TERMINALS),
+    (
+        &["file manager", "file browser", "file explorer"],
+        &["org.gnome.Nautilus.desktop", "org.kde.dolphin.desktop", "thunar.desktop", "nemo.desktop"],
+    ),
+    (&["music app", "music player"], &["spotify.desktop", "Spotify.desktop"]),
+    (MAIL, MAIL_APPS),
+];
+const BROWSERS: &[&str] = &[
+    "chromium.desktop",
+    "google-chrome.desktop",
+    "firefox.desktop",
+    "org.mozilla.firefox.desktop",
+    "brave-browser.desktop",
+    "brave-origin.desktop",
+    "zen.desktop",
+    "librewolf.desktop",
+    "microsoft-edge.desktop",
+    "vivaldi-stable.desktop",
+    "helium.desktop",
+    "org.ladybird.Ladybird.desktop",
+];
+const TERMINALS: &[&str] = &[
+    "Alacritty.desktop",
+    "foot.desktop",
+    "com.mitchellh.ghostty.desktop",
+    "kitty.desktop",
+    "org.wezfurlong.wezterm.desktop",
+];
+const MAIL: &[&str] = &["email", "emails", "mail", "mails", "e-mail", "e-mails", "inbox", "mailbox", "email app", "mail app"];
+const MAIL_APPS: &[&str] = &[
+    "thunderbird.desktop",
+    "org.mozilla.Thunderbird.desktop",
+    "betterbird.desktop",
+    "org.gnome.Geary.desktop",
+    "org.gnome.Evolution.desktop",
+    "proton-mail.desktop",
+];
+/// Where mail is read in a browser. HEY comes with Omarchy, so it counts last.
+const MAIL_SITES: &[&str] = &["gmail", "protonmail", "outlook", "fastmail", "yahoomail", "hey"];
+
+/// The app that is meant by its kind. Of several it is the one the user set.
+/// `None` when that cannot be told.
+fn kind_named(text: &str, here: &Here) -> Option<Value> {
+    let text = text.to_lowercase();
+    let (names, files) = KINDS.iter().find(|(names, _)| names.contains(&text.as_str()))?;
+    let there: Vec<&apps::App> = here.apps.all().iter().filter(|app| files.contains(&app.id.as_str())).collect();
+    let app = match there[..] {
+        [] => return None,
+        [only] => only,
+        _ => {
+            let set = set_for(names[0], here)?;
+            there.into_iter().find(|app| app.id == set)?
+        }
+    };
+    Some(Value {
+        id: app.id.clone(),
+        says: app.name.clone(),
+    })
+}
+
+/// The browser or the terminal the user set, from the files that `xdg-settings`
+/// and `xdg-terminal-exec` read.
+fn set_for(kind: &str, here: &Here) -> Option<String> {
+    let read = |file: &str| std::fs::read_to_string(here.paths.omarchy_dir.with_file_name(file)).unwrap_or_default();
+    match kind {
+        "browser" => {
+            let text = read("mimeapps.list");
+            let line = text.lines().find_map(|line| line.strip_prefix("x-scheme-handler/https="))?;
+            line.split(';').next().map(|id| id.trim().into())
+        }
+        "terminal" => {
+            let text = read("xdg-terminals.list");
+            text.lines().map(str::trim).find(|line| line.ends_with(".desktop")).map(String::from)
+        }
+        _ => None,
+    }
+}
+
+/// The site where the user reads mail. A web app that is there tells which one.
+fn mail_named(text: &str, here: &Here) -> Option<Value> {
+    if !MAIL.contains(&text.to_lowercase().as_str()) || kind_named(text, here).is_some() {
+        return None;
+    }
+    let all = || MAIL_SITES.iter().filter_map(|name| apps::site_named(&[name], here.apps));
+    // The one of an app is the name of its file, and any other an address.
+    all().find(|site| site.id.ends_with(".desktop")).or_else(|| all().next())
+}
+
+/// The one of `names` that was typed with a slip in it, such as `dowloads`.
+fn slipped<'a>(word: &str, names: &[&'a str]) -> Option<&'a str> {
+    let word = word.to_lowercase();
+    let mut near = names.iter().filter(|name| request::is_no_word(&word) && request::is_near(&word, name));
+    near.next().filter(|_| near.next().is_none()).copied()
+}
+
+const FOLDERS: &[&str] = &["downloads", "documents", "pictures", "photos", "videos", "screenshots", "desktop"];
+
 /// What these words fill a slot with, all of them together.
 pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
     let yes = |value: Option<Value>| value.map_or(Took::No, Took::Yes);
@@ -109,7 +212,10 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             [word, "%" | "percent"] => number(share(word).unwrap_or(word), slot),
             _ => Took::No,
         },
-        Slot::Side => yes(name(SIDES.iter().find(|side| text.eq_ignore_ascii_case(side)).map(|side| side.to_string()))),
+        Slot::Side => {
+            let side = SIDES.iter().find(|side| text.eq_ignore_ascii_case(side)).copied();
+            yes(name(side.or_else(|| slipped(&text, SIDES)).map(String::from)))
+        }
         Slot::Text => yes(name((!text.is_empty() && !is_about_here(words)).then_some(text))),
         Slot::Theme => yes(name(fast::theme_named(&text, here.lists))),
         Slot::Font => yes(name(fast::font_named(&text, here.lists).or_else(|| short_font(&text, &here.lists.fonts)))),
@@ -120,19 +226,23 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
                 says: app.name.clone(),
             }),
             [] => yes(here.apps.missing(words).or_else(|| {
-                here.apps.slipped(words).map(|app| Value {
+                let slipped = here.apps.slipped(words).map(|app| Value {
                     id: app.id.clone(),
                     says: app.name.clone(),
-                })
+                });
+                slipped.or_else(|| kind_named(&text, here))
             })),
             _ => Took::No,
         },
-        Slot::Site => yes(apps::site_named(words, here.apps).or_else(|| apps::site_meant(words, here.apps))),
+        Slot::Site => {
+            let site = apps::site_named(words, here.apps).or_else(|| apps::site_meant(words, here.apps));
+            yes(site.or_else(|| mail_named(&text, here)))
+        }
         Slot::Address => match words {
             [word] => yes(apps::address(word)),
             _ => Took::No,
         },
-        Slot::Folder => yes(apps::folder_named(words)),
+        Slot::Folder => yes(apps::folder_named(words).or_else(|| apps::folder_named(&[slipped(&text, FOLDERS)?]))),
     }
 }
 
@@ -196,7 +306,10 @@ pub fn is_put_right(slot: Slot, words: &[&str], value: &Value, here: &Here) -> b
     match slot {
         Slot::Theme => text.strip_suffix(" theme").unwrap_or(&text) != value.id.to_lowercase(),
         Slot::App => here.apps.named(words).is_empty() && here.apps.missing(words).is_none(),
+        // Nobody said where the mail is.
         Slot::Site => apps::site_named(words, here.apps).is_none(),
+        Slot::Folder => apps::folder_named(words).is_none(),
+        Slot::Side => !SIDES.contains(&text.as_str()),
         _ => false,
     }
 }

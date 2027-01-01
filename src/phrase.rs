@@ -15,8 +15,8 @@
 //! `full screen` and `fullscreen`, and so do the three ways to write wifi. The
 //! numbers from one to ten may be words, and `what's` may be `whats`.
 //!
-//! One word of a request may have a letter missing, one too many or a wrong
-//! one. Such a fit is marked, and the reader asks for it only when nothing
+//! Up to `SLIPS` words of a request may have a letter missing, one too many or a
+//! wrong one. Such a fit is marked, and the reader asks for it only when nothing
 //! fits as it was typed.
 
 use crate::cards::{self, Card, Here, Slot, Value};
@@ -106,6 +106,14 @@ pub fn plain(word: &str) -> String {
 /// Words that are never put right and never what a slip is put right to. One
 /// letter here turns a request around.
 const KEEP: &[&str] = &["on", "off", "up", "down", "left", "right"];
+/// The ones of them that are long enough to know with two letters swapped.
+/// "Rigth" is no other word.
+const SWAPS: &[&str] = &["down", "left", "right"];
+/// "Turn of" is "turn off", as nothing else comes after these.
+const BEFORE_OFF: &[&str] = &["turn", "switch", "shut", "power"];
+
+/// How many words of one request may be put right. With three it is a guess.
+pub const SLIPS: usize = 2;
 
 impl Word {
     fn new(text: &str) -> Word {
@@ -129,8 +137,19 @@ impl Word {
     /// Whether `typed` is this word with a slip in it. Only a word that nobody
     /// uses counts as one.
     fn is_meant_by(&self, typed: &str) -> bool {
-        !KEEP.contains(&typed) && !KEEP.contains(&self.plain.as_str()) && request::is_near(typed, &self.plain) && request::is_no_word(typed)
+        let is_kept = KEEP.contains(&self.plain.as_str()) && !(SWAPS.contains(&self.plain.as_str()) && is_swapped(typed, &self.plain));
+        !KEEP.contains(&typed) && !is_kept && request::is_near(typed, &self.plain) && request::is_no_word(typed)
     }
+}
+
+/// Whether these are the same letters with two neighbours the other way round.
+fn is_swapped(one: &str, other: &str) -> bool {
+    let sorted = |word: &str| {
+        let mut letters: Vec<char> = word.chars().collect();
+        letters.sort_unstable();
+        letters
+    };
+    one != other && sorted(one) == sorted(other) && request::is_near(one, other)
 }
 
 /// The phrases of all tables, read once. A line that cannot be read is left
@@ -269,8 +288,12 @@ impl Reader<'_> {
         at.ok_or(format!("the card has no slot {{{name}}}"))
     }
 
-    /// A number for a slot, if the slot takes it.
+    /// A number or a side for a slot, if the slot takes it.
     fn value(&self, name: &str, value: &str) -> Result<&'static str, String> {
+        if self.card.slots[self.slot(name)?].1 == Slot::Side {
+            let side = slot::SIDES.iter().find(|side| **side == value);
+            return side.copied().ok_or(format!("{{{name}}} does not take {value}"));
+        }
         let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
             return Err(format!("{{{name}}} takes no number"));
         };
@@ -359,6 +382,17 @@ impl<'a> Said<'a> {
         Rc::clone(found)
     }
 
+    /// How many words could be put right. Without one there is no need to look.
+    pub fn slips(&self) -> usize {
+        (0..self.plain.len()).filter(|at| self.is_of_for_off(*at) || request::is_no_word(&self.plain[*at])).count()
+    }
+
+    /// True for the "of" in "turn of the wifi" and in "turn the wifi of".
+    fn is_of_for_off(&self, at: usize) -> bool {
+        let is_verb = |at: usize| BEFORE_OFF.contains(&self.plain[at].as_str());
+        self.plain[at] == "of" && at > 0 && (is_verb(at - 1) || at + 1 == self.plain.len() && is_verb(0))
+    }
+
     /// True for a word that names something on this desktop. It is no slip.
     fn is_a_name(&self, at: usize) -> bool {
         let word = self.words[at];
@@ -368,22 +402,23 @@ impl<'a> Said<'a> {
 }
 
 /// What a request makes of a phrase. Empty if it does not fit, and more than
-/// one for two apps with one name. With `mend` one word may have a slip in it.
-pub fn every(phrase: &Phrase, said: &Said, mend: bool) -> Vec<Fits> {
+/// one for two apps with one name. `mend` is how many words may have a slip.
+pub fn every(phrase: &Phrase, said: &Said, mend: impl Into<usize>) -> Vec<Fits> {
     let mut held = Held {
         card: phrase.card,
         said,
         values: vec![None; phrase.card.slots.len()],
         literal: 0,
-        mend,
-        mended: false,
+        mend: mend.into(),
+        mended: 0,
+        slipped: false,
         out: None,
         late: None,
     };
     if !held.rest(&phrase.parts, None, 0) {
         return held.late.map(Fits::Out).into_iter().collect();
     }
-    let (repaired, literal) = (held.mended, held.literal);
+    let (repaired, literal) = (held.mended > 0 || held.slipped, held.literal);
     let mut all: Vec<Vec<Value>> = vec![Vec::new()];
     for value in held.values.into_iter().flatten() {
         if let Filled::Yes(ones) = &*value {
@@ -403,9 +438,11 @@ struct Held<'a> {
     said: &'a Said<'a>,
     values: Vec<Option<Rc<Filled>>>,
     literal: usize,
-    /// One word may still be put right.
-    mend: bool,
-    mended: bool,
+    /// How many words may be put right, and how many are.
+    mend: usize,
+    mended: usize,
+    /// A name in a slot was put right.
+    slipped: bool,
     /// A value out of range on the way tried now.
     out: Option<String>,
     /// The same on a way that fits to the end.
@@ -466,16 +503,19 @@ impl Held<'_> {
             self.literal -= taken;
             return false;
         }
-        let typed = self.said.plain.get(at);
-        if !self.mend || self.mended || !typed.is_some_and(|typed| word.is_meant_by(typed)) || self.said.is_a_name(at) {
+        if self.mended >= self.mend || at >= self.said.plain.len() {
             return false;
         }
-        self.mended = true;
+        let is_off = || word.plain == "off" && self.said.is_of_for_off(at);
+        if !(word.is_meant_by(&self.said.plain[at]) && !self.said.is_a_name(at) || is_off()) {
+            return false;
+        }
+        self.mended += 1;
         self.literal += 1;
         if self.rest(parts, then, at + 1) {
             return true;
         }
-        self.mended = false;
+        self.mended -= 1;
         self.literal -= 1;
         false
     }
@@ -491,10 +531,10 @@ impl Held<'_> {
                 Filled::No => false,
                 Filled::Yes(ones) => {
                     self.values[slot] = Some(Rc::clone(&filled));
-                    let before = self.mended;
-                    self.mended |= slot::is_put_right(kind, &self.said.words[at..end], &ones[0], self.said.here);
+                    let before = self.slipped;
+                    self.slipped |= slot::is_put_right(kind, &self.said.words[at..end], &ones[0], self.said.here);
                     let fits = self.rest(parts, then, end);
-                    self.mended &= fits || before;
+                    self.slipped &= fits || before;
                     fits
                 }
                 Filled::Out => {
