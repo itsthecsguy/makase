@@ -46,6 +46,7 @@ def load(name, path):
 bench = load("bench", "tools/bench.py")
 sys.path.insert(0, str(root / "train"))
 from eval import same  # noqa: E402
+from known import SWITCHES  # noqa: E402
 
 APPS = {
     "firefox": "Firefox",
@@ -64,22 +65,6 @@ APPS = {
 # Class, title, workspace and workspace name. The first is the one in use.
 WINDOWS = [("firefox", "Inbox", 2, "2"), ("obsidian", "Notes", 2, "2"), ("spotify", "Blue in Green", 3, "3"), ("signal", "Signal", 4, "4")]
 LIGHT = ["Catppuccin Latte", "Flexoki Light", "Rose Pine", "White"]
-
-# A switch by the words the model writes, the words that say which way, and
-# what each of the two desktops would be turned to. Desktop `a` is quiet about
-# nothing: the sound, the bar and the gaps are there. On `b` it is all the
-# other way.
-SWITCHES = [
-    ("audio output volume mute-toggle", "audio output muted", "on", "off"),
-    ("audio input mute", "audio input muted", "on", "off"),
-    ("toggle nightlight", "toggle nightlight", "on", "off"),
-    ("toggle notification silencing", "toggle notification silencing", "on", "off"),
-    ("toggle screensaver", "toggle screensaver", "off", "on"),
-    ("toggle suspend", "toggle suspend", "off", "on"),
-    ("toggle bar", "toggle bar", "hidden", "shown"),
-    ("hyprland window gaps toggle", "hyprland window gaps", "off", "on"),
-    ("hyprland window single square aspect toggle", "hyprland window single square aspect", "on", "off"),
-]
 
 # What the cards with one value do, and the looks, as `makase cards` cannot
 # print it. `*` is any words and `{}` is the value.

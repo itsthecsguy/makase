@@ -34,38 +34,13 @@ root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / "train"))
 import wire  # noqa: E402
 from eval import same  # noqa: E402
+from known import RIGHT, toggled  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("everyday", root / "tools/everyday.py")
 everyday = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(everyday)
 
 LABELED = ["testset*.jsonl", "names-*.jsonl", "reminders.jsonl", "typos.jsonl"]
-
-# A request, the card that is right, and why the label is not. Say what the card
-# does that the label could not, such as opening an app. One that no longer
-# differs from its label has to go, unless this binary does not have the card.
-RIGHT = {
-    "turn off wifi": ("net.wifi_off", "the label is from before Makase could turn Wi-Fi off"),
-    "dark mode": ("theme.dark", "the card picks a theme, or says that this one is dark already"),
-}
-DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"
-STEP = "the label asks for a size, and the card takes one step"
-OPEN = "the label is from before Makase could open things"
-for card, why, requests in [
-    ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide"]),
-    ("dock.show", DOCK, ["stop hiding the dock", "keep the dock visible all the time", "stop hidng the dock"]),
-    ("text.bigger", STEP, ["bigger text", "text bigger", "make text bigger", "biggger text", "text buigger", "make text bifger"]),
-    ("text.smaller", STEP, ["smaller text", "smalleer text"]),
-    ("open.app", OPEN, ["open firefox", "launch spotify", "start discord", "open spotify", "open slack"]),
-    ("open.site", OPEN, ["open youtube"]),
-    ("open.address", OPEN, ["go to github.com", "go to githyb.com"]),
-    ("open.terminal", OPEN, ["open the terminal", "open the terminl"]),
-    ("open.browser", OPEN, ["launch the browser", "launch the brlowser"]),
-]:
-    RIGHT.update({request: (card, why) for request in requests})
-
-# What a card says for a switch, and what the label has for it.
-TOGGLES = {f"{base} {way}": toggle.split(" ") for toggle, base, *ways in everyday.SWITCHES for way in ways}
 
 # How many ways of one phrase are tried.
 SPELLED = 20
@@ -120,13 +95,6 @@ OTHER = [
 ]
 # Of these, the ones that mean the same when a number says where it ends.
 STEPS = [("up", "down"), ("increase", "decrease"), ("raise", "lower")]
-
-
-def toggled(action):
-    """The command as the labels have it."""
-    if action["type"] == "cmd":
-        return dict(action, argv=TOGGLES.get(" ".join(action["argv"]), action["argv"]))
-    return action
 
 
 def agree(actions, label):
