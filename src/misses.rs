@@ -3,8 +3,9 @@
 //!
 //! Its switch is the empty file `misses.on` in the state folder, and only
 //! `makase misses on` makes that. The list is `misses.jsonl` beside it, which
-//! only the user can read. What could be private is never written down. That is
-//! told by single words, so it leaves out more than it has to.
+//! only the user can read. What could be private is not written down. That is
+//! told by single words, so it leaves out more than it has to, and it cannot
+//! know every way to say something private.
 
 use crate::request::distance;
 use crate::system::{open_private, private_dir, Paths};
@@ -211,50 +212,207 @@ fn days_of(day: &str) -> Option<i64> {
 /// The cards whose requests name what the user looks for, or where.
 const SEARCHES: &[&str] = &["open.search", "open.videos", "open.address"];
 
-/// Words of a secret, and words that begin a search.
-const SECRET: &[&str] = &["password", "passphrase", "token", "secret"];
-const SEARCH: &[&str] = &["search", "searches", "searching", "google", "youtube"];
+/// Words of a secret. They count inside another word too.
+const SECRET: &[&str] = &["password", "passphrase", "passcode", "passwd", "pincode", "token", "secret", "credential"];
+const SECRETS: &[&[&str]] = &[&["key", "is"], &["keys", "are"], &["pass", "word"], &["pass", "phrase"], &["pass", "code"]];
+
+/// Words of a search.
+const SEARCH: &[&str] = &[
+    "search",
+    "searches",
+    "searching",
+    "find",
+    "lookup",
+    "online",
+    "google",
+    "youtube",
+    "duckduckgo",
+    "ddg",
+    "bing",
+    "kagi",
+    "wikipedia",
+];
+const SEARCHED: &[&[&str]] = &[&["on", "the", "web"], &["on", "the", "internet"], &["on", "the", "net"]];
+
+/// Words of a reminder, and words that make one in front of "me".
+const REMINDS: &[&str] = &["remind", "reminder", "alarm", "timer", "forget", "remember"];
+const TO_ME: &[&str] = &["ping", "buzz", "beep", "nudge", "poke", "alert", "notify", "warn", "wake", "text", "message"];
+const TELLS: &[&[&str]] = &[&["tell", "me", "to"], &["tell", "me", "that"], &["tell", "me", "when"], &["let", "me", "know"]];
 
 /// What a request about reminders can hold without a text of the user's.
 const REMINDER: &[&str] = &[
-    "remind", "reminder", "me", "a", "an", "the", "my", "all", "any", "every", "in", "at", "for", "set", "add", "make", "show", "list", "clear", "delete", "remove", "cancel",
-    "stop", "please", "can", "you", "i", "have", "do", "what", "are", "minute", "min", "hour", "half", "one", "two", "three", "five", "ten", "am", "pm", "tomorrow", "and", "of",
-    "to",
+    "remind", "reminder", "alarm", "timer", "wake", "me", "a", "an", "the", "my", "all", "any", "every", "in", "at", "for", "set", "start", "add", "make", "show", "list", "clear",
+    "delete", "remove", "cancel", "stop", "please", "can", "you", "i", "have", "do", "what", "are", "minute", "min", "hour", "half", "one", "two", "three", "five", "ten", "am",
+    "pm", "tomorrow", "and", "of", "to", "get", "rid",
 ];
+
+/// A request with a time in it may be a reminder without any word that says so.
+/// It is none if all of its words are about the computer.
+const COMPUTER: &[&str] = &[
+    "after",
+    "until",
+    "when",
+    "if",
+    "it",
+    "this",
+    "is",
+    "not",
+    "don",
+    "t",
+    "turn",
+    "switch",
+    "put",
+    "go",
+    "on",
+    "off",
+    "up",
+    "down",
+    "shut",
+    "shutdown",
+    "restart",
+    "reboot",
+    "sleep",
+    "suspend",
+    "lock",
+    "log",
+    "out",
+    "dim",
+    "pause",
+    "play",
+    "mute",
+    "unmute",
+    "screen",
+    "display",
+    "monitor",
+    "computer",
+    "laptop",
+    "pc",
+    "desktop",
+    "window",
+    "workspace",
+    "sound",
+    "volume",
+    "music",
+    "wifi",
+    "bluetooth",
+    "night",
+    "light",
+    "dark",
+    "mode",
+    "theme",
+    "brightness",
+    "battery",
+    "notification",
+    "disturb",
+    "idle",
+    "screensaver",
+    "auto",
+    "timeout",
+    "inactive",
+    "inactivity",
+    "clock",
+    "use",
+    "with",
+    "s",
+    "weather",
+    "percent",
+    "second",
+    "sec",
+];
+
+const UNITS: &[&str] = &["m", "min", "minute", "h", "hr", "hour", "s", "sec", "second", "day", "week", "am", "pm", "oclock"];
+const NUMBERS: &[&str] = &[
+    "a", "an", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "fifteen", "twenty", "thirty", "forty", "fifty", "sixty", "half", "couple", "few",
+];
+const DAYS_TO_COME: &[&str] = &["tomorrow", "tonight", "noon", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+/// The same word, or more than one of it.
+fn is(word: &str, wanted: &str) -> bool {
+    word == wanted || wanted.len() > 1 && word.strip_suffix('s') == Some(wanted)
+}
+
+/// The same word, or one with a slip in it. A shorter one would be near to too
+/// many others, as "timer" is to "time".
+fn is_near(word: &str, wanted: &str) -> bool {
+    is(word, wanted) || wanted.len() > 5 && distance(word, wanted) <= 1
+}
+
+fn is_digits(word: &str) -> bool {
+    word.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// "In 10 minutes", "at 7", "20min", "on friday".
+fn has_time(words: &[&str]) -> bool {
+    let unit = |word: &str| UNITS.iter().any(|unit| is_near(word, unit));
+    let number = |word: &str| is_digits(word) || NUMBERS.contains(&word);
+    let joined = |word: &str| {
+        let letters = word.trim_start_matches(|c: char| c.is_ascii_digit());
+        letters.len() < word.len() && unit(letters)
+    };
+    words.iter().any(|word| joined(word) || DAYS_TO_COME.iter().any(|day| is_near(word, day)))
+        // "A second window" is no time.
+        || words.windows(2).any(|two| number(two[0]) && unit(two[1]) && two != ["a", "second"])
+        // Nor is "at 50%".
+        || (1..words.len()).any(|at| {
+            let clock = ["in", "at", "by"].contains(&words[at - 1]) && number(words[at]) && !["a", "an", "one"].contains(&words[at]);
+            clock && words.get(at + 1) != Some(&"percent")
+        })
+}
 
 /// True for a request that may hold what is nobody's business: the text of a
 /// reminder, a search, an address, something in quotes or a secret. A request
 /// that failed often has a slip in it, so one letter may be off.
 fn is_private(text: &str, near: &[String]) -> bool {
-    let text = text.to_lowercase();
+    let text = text.to_lowercase().replace('%', " percent ");
     // An apostrophe stands inside a word or behind it, and a quote before one.
     let opens = |mark: char| text.split_whitespace().any(|word| word.trim_start_matches(['(', '[']).starts_with(mark));
     let quoted = text.contains(['"', '`', '\u{201c}', '\u{201d}', '\u{201e}', '\u{2018}', '\u{ab}', '\u{bb}']) || opens('\'');
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
-    let is = |word: &str, wanted: &str| word == wanted || word.strip_suffix('s') == Some(wanted) || wanted.len() > 4 && distance(word, wanted) <= 1;
-    let any = |wanted: &[&str]| words.iter().any(|word| wanted.iter().any(|wanted| is(word, wanted)));
-    let run = |said: &[&str]| words.windows(said.len()).any(|run| run == said);
-    let searches = any(SEARCH) || run(&["look", "up"]) || run(&["look", "for"]) || near.iter().any(|card| SEARCHES.contains(&card.as_str()));
-    let secret = SECRET.iter().any(|secret| text.contains(secret)) || any(SECRET) || any(&["pin"]) || run(&["key", "is"]);
-    let reminds = any(&["remind", "reminder", "alarm", "timer"]) || run(&["let", "me", "forget"]);
-    let has_text = || {
-        words
-            .iter()
-            .any(|word| !word.bytes().all(|b| b.is_ascii_digit()) && !REMINDER.iter().any(|known| is(word, known)))
+    let any = |wanted: &[&str]| words.iter().any(|word| wanted.iter().any(|wanted| is_near(word, wanted)));
+    let run = |said: &[&[&str]]| said.iter().any(|said| words.windows(said.len()).any(|run| run == *said));
+    // "Look up knee pain", "look knee pain up".
+    let looks = words.iter().position(|word| is(word, "look"));
+    let looks = looks.is_some_and(|at| words[at..].iter().any(|word| ["up", "for", "into"].contains(word)));
+    let searches = looks || any(SEARCH) || run(SEARCHED) || near.iter().any(|card| SEARCHES.contains(&card.as_str()));
+
+    let closed: String = text.split_whitespace().collect();
+    let shows_key = ["key:", "key=", "keys:"].iter().any(|key| closed.contains(key));
+    let secret = shows_key || SECRET.iter().any(|secret| text.contains(secret)) || any(SECRET) || any(&["pin"]) || run(SECRETS);
+
+    // A time has at most four digits. More of them are a number to call.
+    let has_text = |known: &[&[&str]]| {
+        let is_known = |word: &str| known.iter().any(|list| list.iter().any(|known| is(word, known)));
+        words.iter().any(|word| if is_digits(word) { word.len() > 4 } else { !is_known(word) })
     };
-    quoted || searches || secret || reminds && has_text() || text.split_whitespace().any(is_address)
+    let to_me = words.windows(2).any(|two| two[1] == "me" && TO_ME.iter().any(|verb| is_near(two[0], verb)));
+    let reminds = (any(REMINDS) || to_me || run(TELLS)) && has_text(&[REMINDER]);
+    let timed = has_time(&words) && has_text(&[REMINDER, COMPUTER, UNITS, NUMBERS, DAYS_TO_COME]);
+    quoted || searches || secret || reminds || timed || text.split_whitespace().any(is_address)
 }
 
-/// `youtube.com/watch`, `me@example.org`, `10.0.0.1`. A file name counts too.
+/// `youtube.com/watch`, `me@example.org`, `10.0.0.1`, `localhost:3000`. The name
+/// of a file and the way to one count too.
 fn is_address(word: &str) -> bool {
-    if word.contains("://") || word.contains('@') || word.starts_with("www.") {
+    let word = word.trim_matches(['(', ')', '[', ']', ',', ';', '!', '?']);
+    if ["://", "@", "localhost", "::"].iter().any(|part| word.contains(part)) || word.starts_with("www.") {
         return true;
     }
-    let host = word.split(['/', ':', '?', '#']).next().unwrap_or_default().trim_end_matches(['.', ',', '!', ')', ';']);
-    let parts: Vec<&str> = host.split('.').collect();
-    let end = parts.last().copied().unwrap_or_default();
-    let all_numbers = parts.len() == 4 && parts.iter().all(|part| part.parse::<u8>().is_ok());
-    parts.len() > 1 && parts.iter().all(|part| !part.is_empty()) && (all_numbers || end.chars().count() > 1 && end.chars().all(char::is_alphabetic))
+    // `/misses` is a command of Makase, and `/home/sam` is a folder.
+    if ["~/", "./", "../"].iter().any(|start| word.starts_with(start)) || word.starts_with('/') && word.matches('/').count() > 1 {
+        return true;
+    }
+    let has_letter = |part: &str| part.contains(char::is_alphabetic);
+    // `nas:8080`, and not `gaps:12`.
+    let has_port = |host: &str, port: &str| has_letter(host) && port.len() > 3 && is_digits(port);
+    word.split(['/', '?', '#']).any(|part| {
+        let (host, port) = part.split_once(':').unwrap_or((part, ""));
+        let parts: Vec<&str> = host.trim_end_matches('.').split('.').collect();
+        let end = parts.last().copied().unwrap_or_default();
+        let all_numbers = parts.len() == 4 && parts.iter().all(|part| part.parse::<u8>().is_ok());
+        // `notes.txt` and `film.mp4`, and neither `2.5` nor `2.5x`.
+        let named = end.chars().count() > 1 && (end.chars().all(char::is_alphabetic) || has_letter(end) && has_letter(parts[0]));
+        has_port(host, port) || parts.len() > 1 && parts.iter().all(|part| !part.is_empty()) && (all_numbers || named)
+    })
 }
 
 #[cfg(test)]
@@ -395,10 +553,44 @@ mod tests {
             "secrets",
             "my pin is 1234",
             "PIN 1234",
+            "pass word hunter2",
+            "the key: abc123",
+            "my api key = abc123",
+            // Reminders in the words that Makase takes for one.
+            "nudge me in an hour to call the lawyer",
+            "ping me in 5 min about the clinic",
+            "wake me at 7 for the court hearing",
+            "notfy me about the clinic",
+            "tell me to take my insulin",
+            "let me know when the test results are due",
+            "in 10 minutes tell me to take my insulin",
+            "in 10 minutes take my insulin",
+            "in 5 check the oven",
+            "call the lawyer in half an hour",
+            "insulin at 7",
+            "insulin 20min",
+            "court hearing tomorrow",
+            "pay the lawyer on friday",
+            "don't forget the milk",
+            "remember to call mom",
+            "remind me in 10 minutes 0612345678",
+            "remind me in 10 minutes cancer",
+            "remind me in 10 minutes to turn off the oven",
+            // Searches and places.
+            "find knee pain online",
+            "duckduckgo knee pain",
+            "look knee pain up",
+            "knee pain on the web",
+            "open localhost:3000/admin",
+            "open nas:8080",
+            "open ~/Documents/divorce.pdf",
+            "open Documents/divorce.pdf",
+            "play divorce.mp4",
+            "open /home/sam/letters",
         ] {
             assert!(is_private(request, &[]), "{request}");
         }
-        assert!(is_private("find knee pain", &words(&["open.search"])));
+        assert!(is_private("knee pain", &words(&["open.search"])) && !is_private("knee pain", &[]));
         for request in [
             "make it cozy",
             "remind me in 10 minutes",
@@ -415,13 +607,37 @@ mod tests {
             "turn everything off.",
             "make it dark...",
             "24/7 mode",
+            "remind me at 7:30",
+            "wake me at 7",
+            "set a timer for 10 minutes",
+            "shut down in 20 minutes",
+            "turn the screen off after 10 minutes",
+            "pause the music at 10 pm",
+            "open a second window",
+            "tell me the battery",
+            "look nicer",
+            "zoom in",
+            "make it 2.5x bigger",
+            "gaps:12",
+            "turn wifi/bluetooth off",
+            "/theme nord",
+            "move this to workspace 3",
+            "set the volume to 50",
+            "lower the volume by 10%",
+            "screen at 50 percent",
+            "use a 24 hour clock",
+            "auto lock after 5 minutes",
+            "make firefox my default browser",
+            "change the auto lock time",
+            "repeat delay 250ms",
+            "make everything bigger",
         ] {
             assert!(!is_private(request, &[]), "{request}");
         }
         let paths = temp_paths();
         ask("on", &paths);
         note("my password is hunter2", Why::Refused, &[], &paths);
-        note("find knee pain", Why::OtherRow, &words(&["night.on", "open.search"]), &paths);
+        note("knee pain", Why::OtherRow, &words(&["night.on", "open.search"]), &paths);
         note("  ", Why::Refused, &[], &paths);
         assert!(!list(&paths).exists());
     }

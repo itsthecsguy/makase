@@ -143,6 +143,7 @@ class CheckPlugin(unittest.TestCase):
             ("if (first || unread && !root.once) return", "if (first) return", "before it could be read"),
             ("const first = root.risky && !root.pressed", "const first = false", "two presses"),
             ("    if (sinceEnter < 400) return\n", "", "count as one Enter"),
+            (" && event && !event.changed) root.pressed", ") root.pressed", "a plan that changed"),
             # Rows.
             ("onClicked: root.pick(row.index, true)", "onClicked: root.openRow(row.modelData)", "through pick()"),
             ("now - root.rowsAt < 400 || ", "", "that just came"),

@@ -241,6 +241,8 @@ if qml.count("applyPlan(") != 3 or not count("root.applyPlan(unread)", submit) o
     problems.append("Makase.qml: applyPlan() must be called from Enter in submit() and for an early Enter in handleSession(), and from nowhere else")
 if "\n    root.handle(line)\n    if (early && root.once) root.applyPlan(true)" not in session_answer or "const early = root.takeEarly()\n    root.waitingSession = false" not in session_answer:
     problems.append("Makase.qml: an early Enter applies only the answer that came next, and only a plan that takes one Enter")
+if "if (root.ours && root.changing && event && !event.changed) root.pressed = true" not in qml or qml.count("root.pressed = true") != 2:
+    problems.append("Makase.qml: the Enter before a plan that changed must not count as the first of two")
 early = function("takeEarly")
 for needed, why in [
     ('const fits = root.early !== "" && root.early === root.asked && root.early === input.text.trim() && ', "an early Enter counts only for the words it was pressed on"),

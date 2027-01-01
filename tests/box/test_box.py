@@ -903,13 +903,16 @@ class BoxTest(unittest.TestCase):
         self.box.previews("lock it")
         self.box.answer("confirm", unsure="left", left="dim it")
         said = self.see("doubt")
-        self.box.enter()
-        # And a second time, should the desktop change once more.
+        # And a second time, should the desktop change once more. Each of them is
+        # a new plan in doubt, and takes two.
         for _ in range(2):
+            self.box.enter()
             QTest.qWait(READ)
             self.box.enter()
             self.box.finish(self.CHANGED)
             self.assertEqual((self.see("doubt"), self.see("risky")), (said, True))
+            QTest.qWait(READ)
+        self.box.enter()
         QTest.qWait(READ)
         self.box.enter()
         self.box.finish(self.DONE)
@@ -1159,6 +1162,27 @@ class BoxTest(unittest.TestCase):
         self.box.finish(back)
         self.assertEqual(self.see("missed"), "lock it: not done yet, because undo cannot reverse it. Ask again")
 
+    def test_a_plan_for_two_that_changed_takes_two_more(self):
+        """The Enter before it was for another plan, or for none yet."""
+        switch = {**self.CHANGED, "id": "cd34", "tier": "confirm", "once": False}
+        for early in (True, False):
+            with self.subTest(early=early):
+                self.setUp()
+                if early:
+                    self.early()
+                    self.box.answer(**self.CLEAR)
+                else:
+                    self.previewed("apply")
+                    self.box.enter()
+                ran = self.box.ran
+                self.assertEqual(len(ran), 1)
+                self.box.finish(switch)
+                for _ in range(2):
+                    self.assertEqual((self.see("phase"), self.box.ran), ("proposal", ran))
+                    QTest.qWait(READ)
+                    self.box.enter()
+                self.assertEqual(self.box.ran, [*ran, "apply cd34"])
+
     def test_the_line_after_a_change_says_what_was_done(self):
         for event, line in (
             ({"done": "Paused the music."}, "Paused the music. Type undo to reverse it."),
@@ -1337,12 +1361,40 @@ class BoxTest(unittest.TestCase):
         self.matched(self.PAUSE, self.PLAY)
         self.box.key(Qt.Key.Key_Down)
         self.assertEqual(self.titles(), ["Pause the music", "Play the music"])
-        self.box.answer(card="media.pause")
-        # The one that was chosen is the plan now, so Enter is about the plan.
-        self.assertEqual((self.titles(), self.see("chosen")), (["Play the music"], -1))
+        self.box.answer(card="media.pause", summary="Pause the music")
+        # The one that was chosen is the plan now, so Enter is about the plan. Its
+        # words are on screen once, as the plan.
+        self.assertEqual((self.titles(), self.see("rowsShown"), self.see("chosen")), (["Pause the music", "Play the music"], 1, -1))
         self.box.key(Qt.Key.Key_Down)
         self.box.enter()
         self.assertEqual(self.picks()[0]["row"], 1)
+
+    def test_the_rows_for_other_apps_stay_beside_the_plan_for_one(self):
+        nightly, zed = ({"place": "do", "title": title, "card": "open.app"} for title in ("Open Firefox Nightly", "Open Zed"))
+        plan = {**self.GOES, "summary": "Open Firefox"}
+        self.matched(nightly, zed)
+        self.box.answer(**plan)
+        self.assertEqual((self.titles(), self.see("rowsShown")), (["Open Firefox Nightly", "Open Zed"], 2))
+        # One that was chosen before the plan came is still what Enter is about.
+        self.setUp()
+        self.matched(nightly, self.PLAY)
+        self.box.key(Qt.Key.Key_Down)
+        self.box.answer(**plan)
+        self.assertEqual(self.see("chosen"), 0)
+        self.box.enter()
+        self.assertEqual((self.box.ran, [pick["row"] for pick in self.picks()]), ([], [0]))
+
+    def test_a_picked_row_is_left_out_beside_its_plan(self):
+        """The plan for a setting has other words than its row."""
+        self.picked(tier="confirm", card="text.size", summary="Scale: 1 to 2")
+        self.assertEqual(self.titles(), ["Play the music", "Mute", "Setup > Audio"])
+        self.setUp()
+        self.matched({**self.PLAY, "title": "Make everything bigger", "card": "text.size"}, self.PAUSE)
+        self.box.key(Qt.Key.Key_Down)
+        self.box.enter()
+        seq = self.picks()[0]["seq"]
+        self.box.call("handleSession", json.dumps({**self.PLAN, "seq": seq, "card": "text.size", "summary": "Scale: 1 to 2", "tier": "confirm"}))
+        self.assertEqual((self.see("phase"), self.titles(), self.see("picking")), ("proposal", ["Pause the music"], None))
 
     def test_a_choice_outlasts_the_plan_that_comes_after_it(self):
         self.matched(self.PLAY)
@@ -1497,12 +1549,17 @@ class BoxTest(unittest.TestCase):
                     how()
                     QTest.qWait(READ)
                     self.assertEqual((self.see("opened"), self.see("headline"), self.typed()), (True, says, "firefox"))
-        # Something to read about it keeps the box too.
-        self.setUp()
-        self.goes()
-        self.box.finish({**self.OPENED, "note": "An old error is in the way."})
-        QTest.qWait(READ)
-        self.assertEqual((self.see("opened"), self.see("headline")), (True, "Opening Firefox. An old error is in the way."))
+        # Something to read about it keeps the box too, or brings it back.
+        for closed in (False, True):
+            with self.subTest("note", closed=closed):
+                self.setUp()
+                timer = self.goes()
+                if closed:
+                    timer.triggered.emit()
+                    self.assertFalse(self.see("opened"))
+                self.box.finish({**self.OPENED, "note": "An old error is in the way."})
+                QTest.qWait(READ)
+                self.assertEqual((self.see("opened"), self.see("headline"), self.typed()), (True, "Opening Firefox. An old error is in the way.", ""))
 
     def leaves_silently(self):
         self.box.leaves()
@@ -1585,6 +1642,21 @@ class BoxTest(unittest.TestCase):
         self.erase(4)
         self.box.key(Qt.Key.Key_Escape)
         self.assertEqual(self.missed(), told)
+
+    def test_a_word_that_was_not_written_out_is_not_told(self):
+        for first, more, missed in (("mut", "e", []), ("mute the so", "und", []), ("mut", " x", []), ("mute", "", [("mute", "not_taken", ["lock"])])):
+            with self.subTest(first + more):
+                self.setUp()
+                self.box.previews(first)
+                self.box.answer(card="lock", misses=True)
+                self.box.set("planShownAt", 500)
+                if more:
+                    self.box.type(more)
+                else:
+                    self.erase(1)
+                    self.box.type("sic up")
+                self.box.enter()
+                self.assertEqual(self.missed(), missed)
 
     def test_a_plan_that_was_taken_is_not_told(self):
         self.left_plan()
@@ -1694,6 +1766,17 @@ class BoxTest(unittest.TestCase):
         self.box.session.exited.emit(15, 1)
         QTest.qWait(30)
         self.assertEqual((shell.property("hidden"), self.box.session.property("running"), self.see("sessionFailed")), (0, True, False))
+        # What was typed until then went to the one that left, and is asked again.
+        self.left_plan()
+        self.box.key(Qt.Key.Key_Escape)
+        self.box.call("open", "")
+        self.box.previews("gaps 12")
+        before = len(self.box.asked)
+        self.box.session.setProperty("running", False)
+        self.box.session.exited.emit(0, 0)
+        self.box.asks("gaps 12", before)
+        self.box.answer(summary="Gaps 12")
+        self.assertEqual((self.see("phase"), self.see("headline"), self.box.ran), ("proposal", "Gaps 12", []))
 
     def test_the_list_is_turned_on_by_enter_and_by_nothing_else(self):
         says = {"event": "question", "text": "Keeps a list."}

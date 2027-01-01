@@ -84,6 +84,8 @@ Item {
   property bool pressed: false
   // The card the plan was made from, if it was one.
   property string planCard: ""
+  // What a row for the same thing is called. Every app has the same card.
+  property string planTitle: ""
   // What the box does around the plan. `first`: it closes, and then the plan
   // runs, because that puts up a menu or takes a picture of the screen. `goes`:
   // the plan opens something, and the box closes a moment later. Or `stays`.
@@ -208,7 +210,7 @@ Item {
   // The plan on screen is not offered a second time. The row keeps its place in
   // `found`, because the session counts it.
   function isPlan(row) {
-    return root.phase === "proposal" && root.planCard !== "" && row.card === root.planCard
+    return root.phase === "proposal" && root.planCard !== "" && row.card === root.planCard && row.title === root.planTitle
   }
 
   function forgetPreview() {
@@ -362,7 +364,6 @@ Item {
     }
     const early = root.takeEarly()
     root.waitingSession = false
-    root.picking = null
     root.misses = event.misses === true
     busyTimer.stop()
     if (root.previewing) {
@@ -397,6 +398,7 @@ Item {
     }
     root.handle(line)
     if (early && root.once) root.applyPlan(true)
+    root.picking = null
   }
 
   // True if Enter was pressed for the words in the box less than a second ago,
@@ -707,14 +709,17 @@ Item {
   }
 
   // The user went on to `text`. With half of the words in it that is the same
-  // wish again, and the plan before it is no miss of its own.
+  // wish again, and the plan before it is no miss of its own. The last word may
+  // not have been written out.
   function judge(text) {
     const before = root.leftOut
     root.leftOut = null
     if (!before) return
     const now = text.toLowerCase().split(/\s+/)
     const words = before.text.toLowerCase().split(/\s+/)
-    const kept = words.filter(function(word) { return now.indexOf(word) >= 0 }).length
+    const kept = words.filter(function(word, at) {
+      return now.some(function(other) { return at === words.length - 1 ? other.startsWith(word) : other === word })
+    }).length
     if (kept * 2 < words.length) root.tellMissed(before.text, before.why, before.near)
   }
 
@@ -758,6 +763,8 @@ Item {
       // A binary from before `leaves` says only whether the box is in the way.
       root.leaves = String(event.leaves || (event.hides === true ? "first" : "stays"))
       root.planCard = String(event.card || "")
+      // The plan for a setting says more than its row: "Volume: 65% to 40%".
+      root.planTitle = root.picking ? String(root.picking.title || "") : root.headline
       // `changed` marks a plan that takes the place of the one Enter was
       // pressed on, because the desktop moved on in between.
       root.doubt = event.unsure === "guess" ? strings.t("doubt.guess")
@@ -878,10 +885,12 @@ Item {
         // `makase misses` talks to people, in plain words.
         const line = root.plain && !root.parse(said) ? JSON.stringify({ event: "question", text: said }) : said
         const event = root.parse(line)
-        if (root.hidden && event && event.event !== "applied") root.comeBack()
+        // A box that closed while something opened also has to show a note.
+        if (root.hidden && event && (event.event !== "applied" || event.note && root.leaves === "goes")) root.comeBack()
         if (root.ours) root.handle(line)
-        // The Enter that sent it here was the first one.
-        if (root.ours && root.changing) root.pressed = true
+        // The Enter that sent it here was the first one, but not for a plan that
+        // is another one by now.
+        if (root.ours && root.changing && event && !event.changed) root.pressed = true
         if (root.changing && event) root.late = line
       }
     }
@@ -925,8 +934,12 @@ Item {
         root.telling = false
         lastWords.stop()
         root.leaveOnceDone()
-        // The box was opened again meanwhile, and this one was not for it.
-        if (root.opened) Qt.callLater(root.startSession)
+        // The box was opened again meanwhile, and this one was not for it. What
+        // it was asked since then, the next one is asked again.
+        if (root.opened) Qt.callLater(function() {
+          root.startSession()
+          previewTimer.restart()
+        })
       } else if (exitCode !== 0) {
         // It leaves with 0 when told to and when left idle. Anything else is
         // a binary without `session` or one that could not start.
