@@ -14,6 +14,7 @@ mod cache;
 mod cards;
 mod catalog;
 mod clock;
+mod courtesy;
 mod cover;
 mod deed;
 mod desk;
