@@ -780,7 +780,7 @@ fn settle(plan: &mut plan::Plan, basis: &Basis) {
         plan.done = None;
         return;
     }
-    plan.done = basis.done.map(String::from);
+    plan.done = basis.done.filter(|_| plan.does_all_it_says()).map(String::from);
     // A setting says more than its card does: "Volume: 65% to 40%".
     let says_less = matches!(plan.steps.as_slice(), [step] if !matches!(step.action, Action::Set { .. }));
     if let (Some(_), Some(title), true) = (basis.card, basis.title, says_less) {
@@ -877,7 +877,7 @@ fn applied(id: &str, unread: bool, sys: &dyn System, paths: &Paths, sources: &So
     if !is_same {
         // What asked for two presses before still does.
         plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true).min(saved.enter);
-        plan.done = saved.done.filter(|_| !plan.goes_either_way());
+        plan.done = saved.done.filter(|_| plan.does_all_it_says());
         plan::save(paths, &plan)?;
         return Ok(proposal(&plan, &Basis::LIKELY, true));
     }
@@ -1246,7 +1246,14 @@ mod tests {
         let nord = Action::Cmd {
             argv: words(&["theme", "set", "nord"]),
         };
-        assert_eq!(save(&[nord, mute]).0, None);
+        let both = [nord, mute];
+        assert_eq!(save(&both).0, None);
+        // Nor does Makase say that it muted what was mute before.
+        microphone("Volume: 0.40 [MUTED]\n");
+        assert_eq!(save(&both).0, None);
+        assert_eq!(run(false, &kit).unwrap()["done"], json!(null));
+        microphone("Volume: 0.40\n");
+        assert_eq!(save(&both).0.as_deref(), basis.done);
     }
 
     #[test]

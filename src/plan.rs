@@ -103,6 +103,12 @@ impl Plan {
         self.steps.iter().any(|step| step.either_way)
     }
 
+    /// True when every step does what the words of its card say was done. In a
+    /// list, one step may find the desktop that way already, or nothing there.
+    pub fn does_all_it_says(&self) -> bool {
+        !self.steps.iter().any(|step| step.either_way || step.already)
+    }
+
     /// True when this plan would show the user what `other` showed them:
     /// the same steps with the same wording, commands and warnings. The title
     /// of a window can change at any moment, so `about` does not count.
