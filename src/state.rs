@@ -83,6 +83,10 @@ fn plain(text: &str) -> String {
             ("i've", "i have"),
             ("there's", "there is"),
             ("wi-fi", "wifi"),
+            ("colour", "color"),
+            ("colours", "colors"),
+            ("bat", "battery"),
+            ("%", "percent"),
         ];
         match forms.iter().find(|(short, _)| *short == bare) {
             Some((_, long)) => out.extend(long.split(' ').map(String::from)),
@@ -125,6 +129,14 @@ fn without_end(text: &str) -> &str {
         "right now",
         "rn",
         "by any chance",
+        "mate",
+        "buddy",
+        "bro",
+        "dude",
+        "man",
+        "anyway",
+        "exactly",
+        "though",
         "i forgot",
         "i forget",
         "i keep forgetting",
@@ -202,36 +214,23 @@ fn without_remark(said: &[String], starts: &[usize]) -> Option<String> {
     };
     let question = said[at..].join(" ");
     // "My bar disappeared, how do I get it back" is about the bar.
-    let verb = |word: &&String| {
-        [
-            "is",
-            "are",
-            "was",
-            "has",
-            "went",
-            "disappeared",
-            "keeps",
-            "got",
-            "looks",
-            "vanished",
-            "won't",
-            "doesn't",
-            "seems",
-            "just",
-        ]
-        .contains(&word.as_str())
-    };
-    match said {
-        [first, rest @ ..] if question.starts_with("how ") && ["my", "the", "this"].contains(&first.as_str()) => {
-            let long = rest.iter().position(|word| verb(&word)).filter(|long| (1..=3).contains(long));
-            let it = |word: &str| {
-                if ["it", "them"].contains(&word) {
-                    long.map(|long| said[..=long].join(" "))
-                } else {
-                    None
-                }
-            };
-            Some(question.split(' ').map(|word| it(word).unwrap_or_else(|| word.into())).collect::<Vec<_>>().join(" "))
+    let verbs = "is are was has went disappeared keeps got looks vanished won't wont doesn't doesnt seems just";
+    let is_in = |list: &str, word: &str| list.split(' ').any(|one| one == word);
+    let before: Vec<&str> = said[..at].iter().map(String::as_str).collect();
+    let from = before.iter().position(|word| ["my", "the", "this"].contains(word));
+    let thing = from.and_then(|from| {
+        // "I can't find the taskbar" names it at the end.
+        let long = match from {
+            0 => before.iter().position(|word| is_in(verbs, word))?,
+            _ if is_in("find see lost hid lose", before[from - 1]) => before.len() - from,
+            _ => return None,
+        };
+        (2..=4).contains(&long).then(|| before[from..from + long].join(" "))
+    });
+    match thing {
+        Some(thing) if question.starts_with("how ") => {
+            let it = |word: &str| if ["it", "them"].contains(&word) { thing.clone() } else { word.into() };
+            Some(question.split(' ').map(it).collect::<Vec<_>>().join(" "))
         }
         _ => Some(question),
     }
@@ -298,6 +297,16 @@ fn without_manners(text: &str) -> Option<String> {
         "explain",
         "remind me",
         "me",
+        "how do i know",
+        "how can i know",
+        "how do i tell",
+        "how can i tell",
+        "how do i check",
+        "how can i check",
+        "how do i see",
+        "how can i see",
+        "how do i find out",
+        "how can i find out",
         "i wonder",
         "i was wondering",
     ];
@@ -314,7 +323,12 @@ fn without_manners(text: &str) -> Option<String> {
     if text.contains("remind me") && words[0] != "how" {
         return None;
     }
+    // "How do I see what is running" is about the way there.
+    if text.starts_with("how ") && !matches!(words[..], ["if" | "whether" | "which" | "how", ..] | ["what", _, "i" | "my" | "this", ..]) {
+        return None;
+    }
     match words[..] {
+        ["if" | "whether", "its" | "it's", _, ..] => Some(format!("is it {}", words[2..].join(" "))),
         ["what" | "which" | "who" | "whose" | "where" | "how" | "why", _, ..] | ["when", "does" | "is" | "do" | "will" | "did", _, ..] => Some(rest.into()),
         ["whether" | "if", _, ..] => {
             let at = words.iter().position(|word| IS.contains(word))?;
@@ -484,7 +498,11 @@ pub fn asked(typed: &str) -> Asked {
                 "box",
                 "app",
                 "thing",
-                "exactly",
+                "for",
+                "thing for",
+                "app for",
+                "box for",
+                "thing do",
             ]
             .contains(&rest)
         })
@@ -510,6 +528,7 @@ pub fn asked(typed: &str) -> Asked {
         "what is the quickest way to",
         "what is the fastest way to",
         "what is a way to",
+        "what is the trick to",
         "how do you",
         "how can i",
         "how could i",
@@ -530,7 +549,14 @@ pub fn asked(typed: &str) -> Asked {
         "where do i",
         "where can i",
     ];
-    if let Some(rest) = after(text, &how).filter(|rest| !rest.is_empty()) {
+    // "What is the proper way to shut down"
+    let long = after(text, &["what is"])
+        .and_then(|rest| rest.split_once(" way to "))
+        .filter(|(before, _)| before.split(' ').count() <= 3);
+    if let Some(rest) = after(text, &how).filter(|rest| !rest.is_empty()).or(long.map(|(_, rest)| rest)) {
+        // Why somebody wants it changes nothing. A condition would.
+        let whys = [" before i ", " because ", " so that ", " so nobody ", " so no one ", " since i "];
+        let rest = whys.iter().find_map(|why| rest.split_once(why)).map_or(rest, |(rest, _)| rest);
         // "How do I lock the screen with the keyboard" asks for the keys.
         let with = ["with", "from", "using", "on"]
             .iter()
@@ -547,7 +573,7 @@ pub fn asked(typed: &str) -> Asked {
     // "How screenshot", and not "how much battery" or "how loud".
     if let Some(rest) = after(text, &["how"]) {
         const MEASURES: &str =
-            "much many long far big small large loud quiet old new bright dark fast slow strong weak high low full hot warm cold good bad soon often is are was do does did \
+            "much many long far big small large tall heavy deep hard little loud quiet old new bright dark fast slow strong weak high low full hot warm cold good bad soon often is are was do does did \
             can could would should will am about come the my your wide thick transparent charged busy";
         let first = rest.split(' ').next().unwrap_or("");
         if rest.contains(' ') && !MEASURES.split_whitespace().any(|word| word == first) || ["screenshot", "lock"].contains(&rest) {
@@ -579,6 +605,8 @@ pub fn asked(typed: &str) -> Asked {
     let opens = match first {
         "is" | "are" | "does" | "did" | "what" | "which" | "why" | "who" | "whose" | "was" | "were" | "has" | "isn't" | "aren't" | "should" => true,
         "am" => second == "i",
+        "got" => ["the", "any"].contains(&second),
+        "any" => matches!(topic(text), Some(Reminders | Updates | Windows | Music)),
         // "Will you" was an order already.
         "will" => ["my", "the", "it", "this", "that", "there"].contains(&second),
         "can" => ["people", "they", "anyone", "anybody", "others", "everyone", "he", "she", "someone", "somebody"].contains(&second),
@@ -608,6 +636,9 @@ pub fn asked(typed: &str) -> Asked {
     if told.is_some_and(|rest| topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
         return Asked::State;
     }
+    if let Some(what) = key_named(text).filter(|_| !opens) {
+        return Asked::KeysFor(what.into());
+    }
     // "Nord?" and "bar at the bottom?" are orders said softly. "Bluetooth
     // on?" has nothing in it to change to.
     if !opens {
@@ -615,7 +646,8 @@ pub fn asked(typed: &str) -> Asked {
         let known = asks && topic(text).is_some() && text.split(' ').all(bare);
         return if known { Asked::State } else { Asked::Change };
     }
-    let has_key = text.split(' ').any(is_key);
+    let has_key = text.split(' ').any(is_key) || ["which button", "what button", "what is the button"].iter().any(|lead| text.starts_with(lead));
+    let is_key = |word: &str| is_key(word) || word == "button";
     if let Some(chord) = chord(text) {
         return Asked::Key(chord);
     }
@@ -644,6 +676,34 @@ pub fn asked(typed: &str) -> Asked {
         return Asked::What;
     }
     Asked::State
+}
+
+/// What "shortcut for the browser" and "lock screen shortcut" want the key for.
+fn key_named(text: &str) -> Option<&str> {
+    const MAKES: &[&str] = &[
+        "add", "make", "create", "new", "remove", "delete", "change", "set", "bind", "unbind", "assign", "use", "show", "open", "edit", "disable", "my", "custom", "keyboard",
+        "super", "turn", "list", "all",
+    ];
+    const FRONT: &[&str] = &[
+        "shortcut for",
+        "shortcut to",
+        "hotkey for",
+        "hotkey to",
+        "key for",
+        "key to",
+        "keys for",
+        "keys to",
+        "keybind for",
+        "keybinding for",
+        "button for",
+        "button to",
+        "keyboard shortcut for",
+        "keyboard shortcut to",
+    ];
+    const BEHIND: &[&str] = &[" keyboard shortcut", " shortcut", " shortcuts", " hotkey", " keybinding", " keybind"];
+    let is_free = |what: &&str| !what.is_empty() && !MAKES.contains(&what.split(' ').next().unwrap_or("")) && what.split(' ').count() <= 5;
+    let front = after(text, FRONT).filter(|what| !what.is_empty());
+    front.or_else(|| BEHIND.iter().find_map(|end| text.strip_suffix(end)).filter(is_free))
 }
 
 /// "Battery percentage", "mic status" and "name of the theme" ask as well. Every
@@ -740,7 +800,11 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
     ];
     let first = split(what).first().cloned().unwrap_or_default();
     let is_place = told(does).len() == 1 && !["menu", "switcher"].iter().any(|word| does.to_lowercase().contains(word)) || does.starts_with("Bar panel");
-    if extra > 1 || is_place && MAKES.contains(&first.as_str()) && !split(does).contains(&first) {
+    // What swaps or shrinks a window is no answer to who did not ask for that.
+    const ACTS: &[&str] = &["swap", "expand", "shrink", "dismiss", "cycle", "clear", "resize", "close", "former", "scroll", "reveal"];
+    let acts = split(does).first().cloned().unwrap_or_default();
+    let is_other = ACTS.contains(&acts.as_str()) && !said.contains(&stem(&acts));
+    if extra > 1 || is_other || is_place && MAKES.contains(&first.as_str()) && !split(does).contains(&first) {
         return None;
     }
     // A media key is only worth a word when there is no other.
@@ -868,10 +932,10 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Themes, &["themes", "what themes", "which themes", "themes installed", "theme installed"]),
     (Fonts, &["fonts", "fonts installed", "which fonts", "what fonts"]),
     (TextSize, &["text size", "font size", "text big", "font big", "text large"]),
-    (Theme, &["theme", "color scheme", "colorscheme"]),
+    (Theme, &["theme", "color theme", "color scheme", "colorscheme"]),
     (Font, &["font", "typeface"]),
     (BarBackground, &["bar background", "bar transparent", "bar glassy", "bar opaque"]),
-    (Background, &["wallpaper", "background"]),
+    (Background, &["wallpaper", "background", "picture desktop", "image desktop", "photo desktop"]),
     (Switched(Switch::Bar), &["bar hidden", "bar shown", "bar visible", "bar showing", "bar on", "bar off"]),
     (BarPosition, &["bar"]),
     (
@@ -956,6 +1020,10 @@ const NAMED: &[(Topic, &[&str])] = &[
             "when screensaver",
             "how long screensaver",
             "screen turn off",
+            "screen dark",
+            "screen black",
+            "screen blank",
+            "screen sleep",
             "when screen off",
         ],
     ),
@@ -986,10 +1054,39 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Setting("general.allow_tearing"), &["tearing"]),
     (Setting("cursor.zoom_factor"), &["screen zoom", "zoom"]),
     (Brightness, &["brightness", "screen bright", "bright"]),
-    (Power, &["power profile", "power mode", "performance mode", "power saver", "performance", "power saving"]),
+    (
+        Power,
+        &[
+            "power profile",
+            "power mode",
+            "performance mode",
+            "power saver",
+            "performance",
+            "power saving",
+            "power plan",
+            "battery saver",
+            "battery saving",
+            "eco mode",
+        ],
+    ),
     (BatteryLimit, &["charge limit", "battery limit", "charging limit"]),
-    (Battery, &["battery", "charging", "charge", "battery left", "plugged in"]),
-    (Version, &["omarchy version", "version omarchy", "version"]),
+    (
+        Battery,
+        &[
+            "battery",
+            "charging",
+            "charge",
+            "battery left",
+            "plugged in",
+            "laptop last",
+            "computer last",
+            "laptop die",
+            "juice left",
+            "power left",
+            "unplugged",
+        ],
+    ),
+    (Version, &["omarchy version", "version omarchy", "version", "what omarchy", "which omarchy"]),
     (Browser, &["default browser", "browser default", "browser"]),
     (Terminal, &["default terminal", "terminal"]),
     (Editor, &["default editor", "editor"]),
@@ -1036,7 +1133,20 @@ const NAMED: &[(Topic, &[&str])] = &[
             "which album",
         ],
     ),
-    (Workspace, &["workspace", "workspaces", "workspace number", "workspace on", "workspace i"]),
+    (
+        Workspace,
+        &[
+            "workspace",
+            "workspaces",
+            "what desktop",
+            "which desktop",
+            "desktop on",
+            "virtual desktop",
+            "workspace number",
+            "workspace on",
+            "workspace i",
+        ],
+    ),
     (
         Windows,
         &[
@@ -1087,6 +1197,8 @@ const NAMED: &[(Topic, &[&str])] = &[
             "up to date",
             "updates available",
             "newest version",
+            "newer version",
+            "newer omarchy",
             "latest version",
             "new version",
             "omarchy outdated",
@@ -1094,7 +1206,21 @@ const NAMED: &[(Topic, &[&str])] = &[
         ],
     ),
     (ClockStyle, &["clock format", "time format", "24 hour clock", "12 hour clock", "clock"]),
-    (Now, &["what time", "time is it", "what time is it", "what date", "what day", "date today"]),
+    (
+        Now,
+        &[
+            "what time",
+            "time is it",
+            "what time is it",
+            "what date",
+            "what day",
+            "date today",
+            "what year",
+            "what month",
+            "the time",
+            "the date",
+        ],
+    ),
     (Touchscreen, &["touchscreen", "touch screen"]),
     (Touchpad, &["touchpad", "trackpad", "touchpad on", "touchpad off", "touchpad disabled"]),
     (Switched(Switch::Suspend), &["suspend menu", "suspend"]),
@@ -1129,12 +1255,12 @@ const ANY: &str = "what which how is are was were am do does did has have had ca
 /// A question with another word wants to know more: how old the battery is, or
 /// when the night light starts.
 const TELLS: &[(Topic, &str)] = &[
-    (Theme, "scheme applied picked chosen"),
+    (Theme, "scheme color applied picked chosen"),
     (Themes, "many installed available there list choose pick from names"),
     (Fonts, "many installed available there list choose pick from names"),
     (Font, "text terminal family"),
     (TextSize, "high size text font big large small letters pt point points px pixels"),
-    (Background, "wallpaper picture image desktop behind"),
+    (Background, "photo wallpaper picture image desktop behind"),
     (BarPosition, "where side edge top bottom right position screen taskbar panel located hidden visible shown"),
     (BarBackground, "transparent opaque solid see-through glassy background"),
     (DockPosition, "where side edge top bottom right position screen located"),
@@ -1152,11 +1278,11 @@ const TELLS: &[(Topic, &str)] = &[
     (Awake, "sleep computer screen keep kept staying"),
     (
         IdleTimes,
-        "when long until till before after screen display lock locks locking sleep sleeps itself automatically auto turn turns go goes dark minutes minute seconds time timeout \
+        "when long until till before after screen display lock locks locking sleep sleeps black blank blanks itself automatically auto turn turns go goes dark minutes minute seconds time timeout \
          soon start starts kick kicks idle screensaver fast quickly take takes",
     ),
     (Brightness, "high low level screen display monitor bright brightness percent percentage dim dark"),
-    (Power, "saver saving performance balanced eco profile mode plan full power"),
+    (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
         "high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
@@ -1174,7 +1300,7 @@ const TELLS: &[(Topic, &str)] = &[
     ),
     (Reminders, "many set pending coming upcoming active"),
     (Music, "music song track tune artist album band singer sing sings singing sang play plays playing title listening hearing spotify who made by"),
-    (Workspace, "number many open"),
+    (Workspace, "number many open virtual desktop desktops"),
     (Windows, "many open opened windows window apps app programs program workspace workspaces"),
     (Recording, "recording recorded record screen screenrecording capture captured desktop"),
     (Screenshots, "where saved save saves stored store go goes kept keep put folder end located screenshot screenshots find files take taken"),

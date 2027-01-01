@@ -8,8 +8,9 @@
 use crate::find::key_lines;
 
 struct Way {
-    /// The words for it. All of one entry have to be there.
-    needs: &'static [&'static str],
+    /// The words for it, with a comma between entries. All words of one entry have
+    /// to be there.
+    needs: &'static str,
     /// The other words it may be said with. Any other word, and it is about
     /// something else.
     with: &'static str,
@@ -20,7 +21,7 @@ struct Way {
     keys: &'static [&'static str],
 }
 
-const fn way(needs: &'static [&'static str], with: &'static str, says: &'static str, keys: &'static [&'static str]) -> Way {
+const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: &'static [&'static str]) -> Way {
     Way { needs, with, says, keys }
 }
 
@@ -32,247 +33,334 @@ const IDLE: &str = "a an the my this that these those some any to of in on at fo
 
 /// The first that fits counts.
 const WAYS: &[Way] = &[
-    way(&["copy paste"], "text words selected selection", "", &["Universal copy", "Universal paste"]),
-    way(&["copy"], "text words selected selection copies", "", &["Universal copy"]),
-    way(&["copies"], "text words selected selection", "", &["Universal copy"]),
-    way(&["paste", "pastes"], "text words copied", "", &["Universal paste"]),
-    way(&["cut", "cuts"], "text words selected selection", "", &["Universal cut"]),
-    way(&["select all", "select everything", "selects all", "selects everything"], "text", "", &["Select all"]),
+    way("copy paste", "text words selected selection", "", &["Universal copy", "Universal paste"]),
+    way("copy", "text words selected selection copies", "", &["Universal copy"]),
+    way("copies", "text words selected selection", "", &["Universal copy"]),
+    way("paste, pastes", "text words copied", "", &["Universal paste"]),
+    way("cut, cuts", "text words selected selection", "", &["Universal cut"]),
+    way("select all, select everything, selects all, selects everything", "text", "", &["Select all"]),
     way(
-        &["copy text screen", "copy text image", "copy text picture", "copy text photo", "grab text", "ocr", "extract text", "read text"],
+        "copy text screen, copy text image, copy text picture, copy text photo, grab text, ocr, extract text, read text",
         "copy image picture photo screenshot video",
         "",
         &["Extract text (OCR) from screenshot"],
     ),
     way(
-        &["leave full screen", "exit full screen", "out full screen", "leave fullscreen", "exit fullscreen", "out fullscreen", "quit full screen", "stop full screen", "end full screen"],
+        "leave full screen, exit full screen, out full screen, quit full screen, stop full screen, end full screen",
         "mode full fullscreen video game",
         "The same key goes in and out",
         &["Full screen"],
     ),
     way(
-        &["full screen", "fullscreen", "fill screen", "whole screen", "entire screen", "fills screen"],
+        "full screen, fullscreen, fill screen, whole screen, entire screen, fills screen",
         "fullscreen mode video enter turn put take cover game view toggle toggles switch makes goes",
         "",
         &["Full screen"],
     ),
     way(
-        &["alt tab", "alt-tab", "switch windows", "switch window", "switch apps", "switch app", "switch programs", "switch program", "change windows", "cycle windows", "next window", "other window", 
-          "switches windows", "switches apps", "toggle windows", "toggle apps", "cycle apps", "cycles windows", "flip windows"],
+        "alt tab, another window, different window, between window, between app, another app, switch windows, switch window, switch apps, switch app, switch \
+         programs, switch program, change windows, cycle windows, next window, other window, switches windows, switches apps, toggle windows, toggle apps, \
+         cycle apps, cycles windows, flip windows",
         "focus cursor",
         "",
         &["Focus on next window", "Focus on previous window"],
     ),
     way(
-        &["split screen", "side by side", "next each other", "side-by-side", "windows same time", "tile windows", "snap windows", "snap window", "split window", "half screen", "two windows once", "splitscreen", "split windows"],
+        "split screen, side by side, next each other, windows same time, tile windows, snap windows, snap window, split window, half screen, two windows once, \
+         splitscreen, split windows",
         "two 2 three put tile half halves each sides split view see show left right fit arrange have set place next time once same",
         "Windows on one workspace share the screen by themselves. To turn the way they are split",
         &["Toggle window split"],
     ),
     way(
-        &["swap windows", "swap window", "swap places", "swap sides", "rearrange windows", "swap two", "switch places", "reorder windows", "swaps windows"],
+        "swap windows, swap window, swap places, swap sides, rearrange windows, swap two, switch places, reorder windows, swaps windows",
         "two 2 places sides positions",
         "",
         &["Swap window to the left", "Swap window to the right"],
     ),
     way(
-        &["window other screen", "window other monitor", "window other display", "window second screen", "window second monitor", "window external monitor", "window another monitor", "window another screen",
-          "window next monitor", "window between monitors", "windows between monitors", "window different monitor", "windows other monitor", "windows between screens", "window to monitor", "app other monitor", "app other screen"],
+        "window other screen, window other monitor, window other display, window second screen, window second monitor, window external monitor, window another \
+         monitor, window another screen, window next monitor, window between monitors, windows between monitors, window different monitor, windows other \
+         monitor, windows between screens, window to monitor, app other monitor, app other screen",
         "move moves send throw put drag shift push second external monitor monitors screens display displays next over onto",
         "",
         &["Move window to left monitor", "Move window to right monitor"],
     ),
     way(
-        &["window workspace", "window desktop", "app workspace", "window virtual desktop", "windows workspaces", "window workspaces", "app desktop"],
+        "window workspace, window desktop, app workspace, window virtual desktop, windows workspaces, window workspaces, app desktop",
         "move moves send throw put drag shift push virtual workspace workspaces desktops onto over next",
         "",
         &["Move window to workspace 1"],
     ),
     way(
-        &["switch workspaces", "switch workspace", "change workspace", "change workspaces", "next workspace", "switch desktops", "switch desktop", "change desktops", "virtual desktops", "other workspace", "another workspace",
-          "different workspace", "between workspaces", "between desktops", "multiple desktops", "switches workspaces", "another desktop", "switches workspace"],
+        "switch workspaces, switch workspace, change workspace, change workspaces, next workspace, switch desktops, switch desktop, change desktops, virtual \
+         desktops, other workspace, another workspace, different workspace, between workspaces, between desktops, multiple desktops, switches workspaces, \
+         another desktop, switches workspace",
         "switch change move jump virtual desktop desktops workspace workspaces multiple next",
         "",
         &["Switch to workspace 1", "Next workspace"],
     ),
-    way(&["scratchpad"], "toggle see show use send hide opens", "", &["Toggle scratchpad", "Move window to scratchpad"]),
-    way(&["minimize", "minimise", "minimizes", "minimises", "hide window", "hides window", "hide app"], "away dock hide hides taskbar", "", &["Minimize window to the dock"]),
+    way("scratchpad", "toggle see show use send hide opens", "", &["Toggle scratchpad", "Move window to scratchpad"]),
     way(
-        &["close window", "close windows", "close app", "close apps", "close program", "quit app", "quit program", "exit app", "exit program", "quit application", "close application", "closes window", "close something", "close this",
-          "closes app", "closes apps", "closes windows", "close tab"],
+        "minimize, minimise, minimizes, minimises, hide window, hides window, hide app",
+        "away dock hide hides taskbar",
+        "",
+        &["Minimize window to the dock"],
+    ),
+    way(
+        "close window, close windows, close app, close apps, close program, quit app, quit program, exit app, exit program, quit application, close \
+         application, closes window, close something, close this, closes app, closes apps, closes windows, close tab",
         "application active focused exit quit",
         "",
         &["Close window"],
     ),
     way(
-        &["float window", "floating window", "window float", "windows float", "float windows", "window floating", "pop window", "floats window", "floating windows", "untile window", "stop tiling"],
+        "float window, floating window, window float, windows float, float windows, window floating, pop window, floats window, floating windows, untile \
+         window, stop tiling",
         "float floating free mode toggle toggles turn let tiled tiling out freely",
         "",
         &["Toggle window floating/tiling"],
     ),
     way(
-        &["restart computer", "restart laptop", "restart pc", "restart machine", "restart system", "restart", "reboot", "restarts", "reboots"],
+        "restart computer, restart laptop, restart pc, restart machine, restart system, restart, reboot, restarts, reboots",
         "safely whole",
         "Restart is in the system menu",
         &["System menu"],
     ),
     way(
-        &["shut down", "shutdown", "power off", "turn off computer", "turn off laptop", "turn off pc", "turn off machine", "turn computer off", "turn laptop off", "switch off computer", "switch off laptop", "turn pc off",
-          "switch computer off", "switch laptop off", "power down", "turn off system", "shuts down", "turns off computer", "switch off pc"],
+        "shut down, shutdown, power off, turn thing off, turn off computer, turn off laptop, turn off pc, turn off machine, turn computer off, turn laptop off, \
+         switch off computer, switch off laptop, turn pc off, switch computer off, switch laptop off, power down, turn off system, shuts down, turns off \
+         computer, switch off pc",
         "safely down off",
         "Shut down is in the system menu",
         &["System menu"],
     ),
     way(
-        &["log out", "logout", "sign out", "log off", "logoff", "sign off", "switch user", "switch users", "logs out"],
+        "log out, logout, sign out, log off, logoff, sign off, switch user, switch users, logs out",
         "user account session change",
         "Log out is in the system menu",
         &["System menu"],
     ),
-    way(&["power menu", "system menu"], "see show find", "", &["System menu"]),
+    way("power menu, system menu", "see show find", "", &["System menu"]),
+    way("start menu, main menu, omarchy menu, menu", "see show find start main where", "", &["Omarchy menu"]),
     way(
-        &["start menu", "main menu", "omarchy menu", "menu"],
-        "see show find start main where",
-        "",
-        &["Omarchy menu"],
-    ),
-    way(
-        &["app launcher", "launcher", "all apps", "open app", "open apps", "open program", "open programs", "launch app", "launch apps", "launch program", "start app", "start program", "run program", "run app", "app list", "list apps",
-          "find apps", "see apps", "installed apps", "open application", "launch application", "app menu", "apps menu", "find app", "applications", "start apps", "launches apps", "start programs"],
+        "app launcher, launcher, all apps, open app, open apps, open program, open programs, launch app, launch apps, launch program, start app, start program, \
+         run program, run app, app list, list apps, find apps, see apps, installed apps, open application, launch application, app menu, apps menu, find app, \
+         applications, start apps, launches apps, start programs",
         "launch start run find see list search installed application applications menu show where launcher",
         "",
         &["Apps"],
     ),
     way(
-        &["keyboard shortcuts", "key shortcuts", "shortcuts", "hotkeys", "keybindings", "keybinds", "cheat sheet", "cheatsheet", "key bindings", "list keys"],
-        "see show find look list learn view know what where bindings keybindings hotkeys sheet all every",
+        "keyboard shortcuts, key shortcuts, shortcuts, hotkeys, keybindings, keybinds, cheat sheet, cheatsheet, key bindings, list keys",
+        "see show find look list learn view know what where bindings keybindings hotkeys sheet all every full",
         "",
         &["Keybindings"],
     ),
     way(
-        &["record screen", "screen recording", "record video", "screen record", "record desktop", "screencast", "screenrecord", "records screen", "screen recorder", "capture video"],
+        "record screen, screen recording, record video, screen record, record desktop, screencast, screenrecord, records screen, screen recorder, capture video",
         "record recording video take start stop capture part area whole gif starts stops",
         "",
         &["Screenrecording"],
     ),
     way(
-        &["screenshot", "screenshots", "screen shot", "print screen", "capture screen", "screen capture", "screengrab", "screen grab", "picture screen", "photo screen", "snapshot screen", "printscreen", "snip", "screencap",
-          "snipping", "screen shots"],
-        "take takes taking capture captures grab part area region piece section window whole entire full single only screenshot shot picture photo snip tool selection crop selected specific",
+        "screenshot, screenshots, screen shot, print screen, capture screen, screen capture, screengrab, screen grab, picture screen, photo screen, snapshot \
+         screen, printscreen, snip, screencap, snipping, screen shots",
+        "take takes taking capture captures grab part area region piece section window whole entire full single only screenshot shot picture photo snip tool \
+         selection crop selected specific",
         "",
         &["Screenshot"],
     ),
-    way(&["color picker", "colour picker", "pick color", "pick colour", "color pixel", "colour pixel", "hex color", "hex colour", "color code", "get color", "get colour"], "pick code hex pixel color colour find", "", &["Color picker"]),
     way(
-        &["emoji", "emojis", "smiley", "smileys", "emoticon"],
+        "color picker, colour picker, pick color, pick colour, color pixel, colour pixel, hex color, hex colour, color code, get color, get colour",
+        "pick code hex pixel color colour find",
+        "",
+        &["Color picker"],
+    ),
+    way(
+        "emoji, emojis, smiley, smileys, emoticon",
         "type insert write add enter picker find send see search",
         "",
         &["Emojis"],
     ),
     way(
-        &["clipboard", "copied before", "copied earlier", "things copied", "paste history"],
+        "clipboard, copied before, copied earlier, things copied, paste history",
         "history manager see show find view copied before earlier old older last access paste previous",
         "",
         &["Clipboard manager"],
     ),
     way(
-        &["switch keyboard language", "switch keyboard layout", "change keyboard language", "change keyboard layout", "switch input language", "change input language", "type another language", "type different language", "switch languages",
-          "switch language", "switch layouts", "other keyboard layout", "another keyboard language", "switch keyboard", "switch keyboards"],
+        "switch keyboard language, switch keyboard layout, change keyboard language, change keyboard layout, switch input language, change input language, type \
+         another language, type different language, switch languages, switch language, switch layouts, other keyboard layout, another keyboard language, switch \
+         keyboard, switch keyboards",
         "change type switch keyboard language languages layout layouts input typing",
         "",
         &["Switch input language"],
     ),
-    way(&["zoom", "magnify", "magnifier", "zoom in", "zoom out", "zooms in", "zooms"], "reset out part", "", &["Zoom in", "Reset zoom"]),
     way(
-        &["dictate", "dictation", "voice typing", "type voice", "speech text", "talk type", "type talking", "type speaking", "voice input"],
+        "zoom, magnify, magnifier, zoom in, zoom out, zooms in, zooms",
+        "reset out part",
+        "",
+        &["Zoom in", "Reset zoom"],
+    ),
+    way(
+        "dictate, dictation, voice typing, type voice, speech text, talk type, type talking, type speaking, voice input",
         "start toggle voice turn speech typing text instead",
         "",
         &["Toggle dictation", "Start dictation (push-to-talk)"],
     ),
     way(
-        &["task manager", "activity monitor", "what is running", "processes", "kill process", "running programs", "running apps", "cpu usage", "using memory", "using cpu", "resource usage"],
+        "task manager, activity monitor, what is running, processes, kill process, running programs, running apps, cpu usage, using memory, using cpu, resource \
+         usage",
         "see show find view kill end what running usage memory cpu check manager process monitor much",
         "",
         &["Activity"],
     ),
     way(
-        &["my files", "see files", "file explorer", "file manager", "find file", "find files", "browse files", "file browser", "files", "look files", "explorer", "find folder", "see folders", "find documents"],
+        "my files, see files, file explorer, file manager, find file, find files, browse files, file browser, files, look files, explorer, find folder, see \
+         folders, find documents",
         "see find browse look search file files folder folders document documents explorer where show view manager",
         "",
         &["File manager"],
     ),
-    way(&["command line", "terminal", "console", "shell", "command prompt"], "start launch launches emulator line find", "", &["Terminal"]),
     way(
-        &["change theme", "switch theme", "change themes", "switch themes", "pick theme", "choose theme", "set theme", "select theme", "change colors", "change colours", "change color scheme", "theme picker", "theme menu", "changes theme"],
+        "command line, terminal, console, shell, command prompt",
+        "start launch launches emulator line find",
+        "",
+        &["Terminal"],
+    ),
+    way(
+        "change theme, switch theme, change themes, switch themes, pick theme, choose theme, set theme, select theme, change colors, change colours, change \
+         color scheme, theme picker, theme menu, changes theme",
         "colors colours scheme color theme pick choose select look",
         "",
         &["Theme menu"],
     ),
     way(
-        &["change wallpaper", "change background", "switch wallpaper", "set wallpaper", "set background", "pick wallpaper", "choose wallpaper", "choose background", "change desktop picture", "different wallpaper", "new wallpaper",
-          "switch background", "changes wallpaper", "changes background", "next wallpaper", "change wallpapers", "change backgrounds", "wallpaper picker", "change desktop background", "change picture background"],
+        "change wallpaper, change background, switch wallpaper, set wallpaper, set background, pick wallpaper, choose wallpaper, choose background, change \
+         desktop picture, different wallpaper, new wallpaper, switch background, changes wallpaper, changes background, next wallpaper, change wallpapers, \
+         change backgrounds, wallpaper picker, change desktop background, change picture background",
         "change switch set pick choose picture wallpaper background image select behind",
         "",
         &["Background switcher"],
     ),
     way(
-        &["notification history", "old notifications", "missed notifications", "past notifications", "notifications missed", "see notifications", "previous notifications", "earlier notifications", "last notifications"],
+        "notification history, old notifications, missed notifications, past notifications, notifications missed, see notifications, previous notifications, \
+         earlier notifications, last notifications",
         "see show find view notifications history check look list where old missed last",
         "",
         &["Open notification history"],
     ),
     way(
-        &["mirror screen", "mirror display", "duplicate screen", "mirror laptop", "same both screens", "mirror screens", "clone screen", "mirror monitor"],
+        "mirror screen, mirror display, duplicate screen, mirror laptop, same both screens, mirror screens, clone screen, mirror monitor",
         "external monitor display displays projector tv second screens both same show picture onto duplicate",
         "",
         &["Toggle laptop display mirroring"],
     ),
-    way(&["resize window", "resize windows", "change size window", "change window size", "resizes window"], "size change mouse active", "", &["Resize window"]),
     way(
-        &["install app", "install apps", "install program", "install programs", "install software", "install package", "install something", "download app", "download apps", "get apps", "install application", "install applications", "app store"],
+        "resize window, resize windows, change size window, change window size, resizes window",
+        "size change mouse active",
+        "",
+        &["Resize window"],
+    ),
+    way(
+        "install app, install apps, install program, install programs, install software, install package, install something, download app, download apps, get \
+         apps, install application, install applications, app store",
         "install download add package software application applications where store",
         "Install is in the Omarchy menu",
         &["Omarchy menu"],
     ),
     way(
-        &["uninstall app", "uninstall apps", "uninstall program", "uninstall something", "uninstall package", "remove app", "remove apps", "remove program", "delete app", "delete apps", "delete program", "uninstall application", "uninstall software",
-          "uninstall programs", "remove software", "remove package"],
+        "uninstall app, uninstall apps, uninstall program, uninstall something, uninstall package, remove app, remove apps, remove program, delete app, delete \
+         apps, delete program, uninstall application, uninstall software, uninstall programs, remove software, remove package",
         "uninstall remove delete package software application applications",
         "Remove is in the Omarchy menu",
         &["Omarchy menu"],
     ),
     way(
-        &["dark mode", "dark theme", "light mode", "light theme", "dark look", "light look"],
+        "dark mode, dark theme, light mode, light theme, dark look, light look",
         "turn on enable switch change activate enter off disable set theme mode",
         "Dark and light themes are in the theme menu",
         &["Theme menu"],
     ),
     way(
-        &["add keybinding", "add shortcut", "add hotkey", "create shortcut", "create keybinding", "make shortcut", "set shortcut", "bind key", "add keybind", "set hotkey", "custom shortcut", "new keybinding", "new shortcut", "custom keybinding",
-          "assign key", "make hotkey", "create hotkey", "assign shortcut", "own shortcut", "own shortcuts", "custom shortcuts", "set keybinding"],
+        "add keybinding, add shortcut, add hotkey, create shortcut, create keybinding, make shortcut, set shortcut, bind key, add keybind, set hotkey, custom \
+         shortcut, new keybinding, new shortcut, custom keybinding, assign key, make hotkey, create hotkey, assign shortcut, own shortcut, own shortcuts, \
+         custom shortcuts, set keybinding",
         "add create set bind assign custom own",
         "Type the keys and what they open, such as: super+f9 opens youtube",
         &[],
     ),
     way(
-        &["undo", "undo change", "take back", "revert", "revert change", "undo last"],
+        "wifi, connect internet, get online, connect network, on internet, join network, go online, change network, switch network",
+        "connect join get on network networks internet online new add find see choose pick wireless change switch list available different another",
+        "",
+        &["Network"],
+    ),
+    way(
+        "stop notifications, turn off notifications, silence notifications, mute notifications, disable notifications, hide notifications, block notifications, \
+         pause notifications, do not disturb, turn notifications off",
+        "popping popups up off turn for while showing appearing coming mode not disturb enable",
+        "",
+        &["Toggle silencing notifications"],
+    ),
+    way(
+        "undo, undo change, take back, revert, revert change, undo last",
         "last change changes did made what take",
         "Type undo. That takes back the last change Makase made",
         &[],
     ),
 ];
 
+/// Words that are one and the same here. The table is read through it too.
+const SAME: &[(&str, &str)] = &[
+    ("application applications apps program programs software package packages", "app"),
+    ("exit exits quit quits closes end ends", "close"),
+    ("start starts launch launches run runs opens", "open"),
+    ("windows", "window"),
+    ("workspaces", "workspace"),
+    ("desktops", "desktop"),
+    ("screens", "screen"),
+    ("monitors display displays", "monitor"),
+    ("wallpapers background backgrounds", "wallpaper"),
+    ("themes", "theme"),
+    ("shortcuts hotkey hotkeys keybinding keybindings keybind keybinds", "shortcut"),
+    ("switches", "switch"),
+    ("changes", "change"),
+    ("uninstall uninstalls delete deletes removes", "remove"),
+    ("download", "install"),
+    ("takes", "take"),
+    ("colour", "color"),
+    ("colours", "colors"),
+    ("minimise minimizes minimises", "minimize"),
+    ("everything", "all"),
+    ("stuff", "something"),
+    ("notification notifs", "notifications"),
+    ("folders", "folder"),
+    ("screenshots", "screenshot"),
+    ("emojis", "emoji"),
+];
+
+fn same(word: &str) -> &str {
+    SAME.iter().find(|(words, _)| words.split(' ').any(|one| one == word)).map_or(word, |(_, one)| one)
+}
+
 /// True if all words of an entry are there.
 fn has_all(said: &[String], entry: &str) -> bool {
-    entry.split(' ').all(|word| said.iter().any(|one| one == word))
+    entry.split(' ').all(|word| said.iter().any(|one| one == same(word)))
 }
 
 fn find(what: &str) -> Option<&'static Way> {
-    let said: Vec<String> = what.split([' ', '/', ',']).filter(|word| !word.is_empty()).map(String::from).collect();
-    let in_list = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let what = what.replace("fullscreen", "full screen").replace("shutdown", "shut down").replace("logout", "log out");
+    let said: Vec<String> = what
+        .split([' ', '/', ',', '-'])
+        .filter(|word| !word.is_empty())
+        .map(|word| same(word).to_string())
+        .collect();
+    let in_list = |list: &str, word: &str| list.split_whitespace().any(|one| same(one) == word);
     let fits = |way: &&Way| {
-        let named = |word: &str| way.needs.iter().any(|entry| has_all(&said, entry) && in_list(entry, word));
-        way.needs.iter().any(|entry| has_all(&said, entry)) && said.iter().all(|word| in_list(IDLE, word) || in_list(way.with, word) || named(word))
+        let named = |word: &str| way.needs.split(", ").any(|entry| has_all(&said, entry) && in_list(entry, word));
+        way.needs.split(", ").any(|entry| has_all(&said, entry)) && said.iter().all(|word| in_list(IDLE, word) || in_list(way.with, word) || named(word))
     };
     WAYS.iter().find(fits)
 }
@@ -368,7 +456,7 @@ mod tests {
             "turn off the screen",
             "delete files",
             "open firefox",
-            "turn off notifications",
+            "turn off notifications of slack",
             "put the computer to sleep",
         ] {
             assert_eq!(known(what, KEYS), None, "{what}");
