@@ -53,8 +53,6 @@ focus.app	say	bring <my> {app} [to the front|forward|up]
 focus.app	may	[where is|where's|wheres|find] <my> {app} <window>
 open.app	say	<open> <my> {app}
 open.app	say	<at> <a> {app} <window>
-# Apart from a search, people put google in front of its own apps.
-open.app	may	google {app}
 open.app	may	{app}
 open.folder	say	[open|open up|show|show me|view|browse|look in] <my> {folder} (folder|directory)
 open.folder	say	<to> <my> {folder} (folder|directory)
@@ -64,14 +62,16 @@ open.address	say	open the [site|website|page|web page] {address}
 open.address	may	{address}
 open.site	say	[open|open up|visit|load|launch|start|browse to|go on|go to|pull up|take me to|show me] <my> {site} (site|website|page)
 open.site	say	open the [site|website] {site}
+# Google Maps and its like. Not with {app}, as "google slack" is a search.
 open.site	may	google {site}
 open.site	may	{site} [site|website]
 open.videos	say	[search|look on] youtube for {text}
 open.videos	say	[find|search for|look for|show me|play] [a youtube video|youtube videos|a video on youtube|videos on youtube] [about|of|on|for] {text}
 open.videos	may	[find|look for|show me] [a video|videos] [about|of|on] {text}
 open.search	say	search [the web|the internet|online|google|on google|the net] for {text}
+open.search	say	[look up|find|look] [online|on the web|on the internet|on google] for {text}
 open.search	say	[look up|find|look] [online|on the web|on the internet|on google] {text}
 open.search	say	google search for {text}
 open.search	say	google search {text}
 open.search	may	google {text}
-open.search	may	[search for|search up|look up|web search] {text}
+open.search	may	[search for|search up|look up|web search for|web search] {text}

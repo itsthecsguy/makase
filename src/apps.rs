@@ -80,7 +80,7 @@ impl Shelf {
         Shelf {
             by_name: names(&|app| vec![squash(&app.name)]),
             by_file: names(&|app| file_names(&app.id).map(squash).to_vec()),
-            by_core: names(&|app| core(&app.name).into_iter().collect()),
+            by_core: names(&|app| core(&app.name, IN_FRONT).into_iter().collect()),
             apps,
             seen,
         }
@@ -148,7 +148,8 @@ impl Shelf {
     }
 
     /// True for an app whose name is a plain word, such as Files. That word
-    /// alone does not ask for the app.
+    /// alone does not ask for the app. This knows the app and not the word that
+    /// was typed, so it is false for Google Photos, which `photos` also finds.
     pub fn needs_a_verb(&self, id: &str) -> bool {
         let name = self.get(id).map_or_else(|| name_of(id), |app| app.name.clone());
         is_plain(&squash(&name))
@@ -173,10 +174,13 @@ fn stem(id: &str) -> &str {
     id.strip_suffix(".desktop").unwrap_or(id)
 }
 
-/// `org.gnome.Nautilus` and `Nautilus`.
+/// `org.gnome.Nautilus` and `Nautilus`. The end of `org.telegram.desktop` says
+/// nothing about the app, so that one has only the first.
 fn file_names(id: &str) -> [&str; 2] {
     let stem = stem(id);
-    [stem, stem.rsplit('.').next().unwrap_or(stem)]
+    let last = stem.rsplit('.').next().unwrap_or(stem);
+    let says_nothing = AROUND.iter().chain(BEHIND).any(|word| last.eq_ignore_ascii_case(word));
+    [stem, if says_nothing { stem } else { last }]
 }
 
 /// A name as it is compared: its letters and digits, in small letters. `VS
@@ -189,26 +193,27 @@ fn squash(name: &str) -> String {
 const AROUND: &[&str] = &["the", "my", "app", "application", "program"];
 /// Words in a name that people leave out, at its end and at its start.
 const BEHIND: &[&str] = &["desktop", "launcher", "browser", "web", "client", "games", "studio", "media", "player"];
-const IN_FRONT: &[&str] = &["mozilla", "google", "gnome", "kde", "microsoft", "libreoffice"];
+const IN_FRONT: &[&str] = &["google", "mozilla", "gnome", "kde", "microsoft", "libreoffice"];
 
 /// What a name in a request may be: as it was typed, and without the words
 /// around it.
 fn keys(words: &[&str]) -> Vec<String> {
     let bare: Vec<&str> = words.iter().copied().filter(|word| !AROUND.contains(&word.to_lowercase().as_str())).collect();
     let mut keys = vec![squash(&words.concat()), squash(&bare.concat())];
-    keys.extend(core(&bare.join(" ")));
+    // In a request, google in front is no maker. "google slack" is a search.
+    keys.extend(core(&bare.join(" "), &IN_FRONT[1..]));
     keys.retain(|key| !key.is_empty());
     keys
 }
 
 /// `zen` for Zen Browser and `chrome` for Google Chrome. `None` when nothing
-/// falls away, or nothing but a plain word is left.
-fn core(name: &str) -> Option<String> {
+/// falls away. Without the maker a plain word may be left, such as `photos`.
+fn core(name: &str, makers: &[&str]) -> Option<String> {
     let lower = name.to_lowercase();
     let all: Vec<&str> = lower.split_whitespace().collect();
     let end = all.iter().rposition(|word| !BEHIND.contains(word))? + 1;
     let left = &all[..end];
-    if left.len() > 1 && IN_FRONT.contains(&left[0]) {
+    if left.len() > 1 && makers.contains(&left[0]) {
         return Some(squash(&left[1..].concat())).filter(|core| !core.is_empty());
     }
     let core = squash(&left.concat());
@@ -219,7 +224,8 @@ fn core(name: &str) -> Option<String> {
 const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail \
     maps messages music notes passwords photos pictures plain screenshot settings signal software sound tasks terminal text videos weather web windows word zoom";
 
-fn is_plain(name: &str) -> bool {
+/// Takes a name as `squash` writes it.
+pub fn is_plain(name: &str) -> bool {
     name.chars().count() < 2 || PLAIN.split(' ').any(|plain| plain == name)
 }
 
@@ -421,9 +427,12 @@ fn program(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
 }
 
+fn is_link(word: &str) -> bool {
+    word.starts_with("https://") || word.starts_with("http://")
+}
+
 /// The address a web app opens.
 fn web(words: &[String]) -> Option<String> {
-    let is_link = |word: &str| word.starts_with("https://") || word.starts_with("http://");
     if let Some(link) = words.iter().find_map(|word| word.strip_prefix("--app=")).filter(|link| is_link(link)) {
         return Some(link.into());
     }
@@ -431,11 +440,19 @@ fn web(words: &[String]) -> Option<String> {
     words.iter().find(|word| launches && is_link(word)).cloned()
 }
 
-/// The host of an address, without `www.`.
-fn host(link: &str) -> &str {
+/// The host of an address, and all that follows it.
+fn halves(link: &str) -> (&str, &str) {
     let rest = link.split_once("://").map_or(link, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    host.strip_prefix("www.").unwrap_or(host)
+    rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()))
+}
+
+/// The class Chrome gives the window of a web app, as
+/// `omarchy-webapp-window-class` works it out. `www.` stays in it.
+fn web_class(link: &str) -> String {
+    let (host, tail) = halves(link);
+    let host = host.rsplit('@').next().and_then(|host| host.split(':').next()).unwrap_or(host);
+    let path = tail.split(['?', '#']).next().filter(|path| !path.is_empty()).unwrap_or("/");
+    format!("chrome-{host}_{}-Default", path.replace('/', "_"))
 }
 
 /// The start of the class of a web app's window. Each browser has its own.
@@ -491,12 +508,33 @@ const STARTERS: &[&str] = &[
     "systemd-run",
     "setsid",
     "python",
-    "python3",
     "java",
     "wine",
     "steam",
+    "electron",
+    "xdg-terminal-exec",
 ];
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "dash", "ksh"];
+
+/// The classes `omarchy-tui-install` gives to all it makes. Many apps may have
+/// the same one, and then only the command in the terminal tells them apart.
+const SHARED: &[&str] = &["TUI.float", "TUI.tile"];
+
+fn is_shared(window: &Window) -> bool {
+    SHARED.contains(&window.id.class.as_str())
+}
+
+/// The command line of a process, or nothing when nobody can read it.
+fn command_line(pid: u32) -> Vec<String> {
+    let text = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    String::from_utf8_lossy(&text).split('\0').filter(|word| !word.is_empty()).map(String::from).collect()
+}
+
+/// The words of a command without its quotes, which the terminal never gets.
+fn bare(line: &[String]) -> Vec<String> {
+    let line = line.join(" ");
+    line.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(String::from).collect()
+}
 
 impl Entry {
     fn starts(&self, name: &str) -> bool {
@@ -517,8 +555,36 @@ impl Entry {
         words(&["uwsm-app", "--", "gtk-launch", "--", id])
     }
 
+    /// Also one inside a word, as in `-e "bash -c 'rm x'"`.
     fn runs_a_shell(&self) -> bool {
-        self.words.iter().any(|word| SHELLS.contains(&program(word)))
+        let ends = |c: char| c.is_whitespace() || "'\"`;&|()=".contains(c);
+        self.words.iter().flat_map(|word| word.split(ends)).any(|word| SHELLS.contains(&program(word)))
+    }
+
+    /// The class its line asks for, as in `xdg-terminal-exec --app-id=TUI.tile`.
+    fn given_class(&self) -> Option<&str> {
+        ["--app-id", "--class"].iter().find_map(|name| {
+            let at = self.words.iter().position(|word| word.starts_with(name))?;
+            match self.words[at][name.len()..].strip_prefix('=') {
+                Some(class) => Some(class),
+                None => self.words.get(at + 1).filter(|_| self.words[at] == *name).map(String::as_str),
+            }
+        })
+    }
+
+    /// What its line runs in a terminal. Empty for a line that says nothing of it.
+    fn in_terminal(&self) -> &[String] {
+        let at = self.words.iter().position(|word| word == "-e").filter(|_| self.starts("xdg-terminal-exec"));
+        at.map_or(&[], |at| &self.words[at + 1..])
+    }
+
+    /// Whether a window with a class of `SHARED` is of this app. `None` when its
+    /// process does not say, as when one terminal has all the windows.
+    fn has_shared(&self, window: &Window, line: &[String]) -> Option<bool> {
+        let (wanted, line) = (bare(self.in_terminal()), bare(line));
+        let class = bare(std::slice::from_ref(&window.id.class));
+        let says = line.windows(class.len()).any(|words| words == class);
+        (says && !wanted.is_empty()).then(|| line.ends_with(&wanted))
     }
 
     /// The classes its windows may have.
@@ -539,18 +605,45 @@ impl Entry {
     fn own_classes(&self) -> Vec<String> {
         let mut classes: Vec<String> = self.app.class.iter().cloned().collect();
         if let Some(link) = &self.app.web {
-            let path = link.split_once("://").and_then(|(_, rest)| rest.split_once('/')).map_or("", |(_, path)| path);
-            classes.push(format!("chrome-{}__{}-Default", host(link), path.replace('/', "_")));
+            classes.push(web_class(link));
             return classes;
         }
-        let first = self.words.first().map(|word| program(word));
         if self.terminal {
-            classes.extend(first.map(|first| format!("org.omarchy.{first}")));
+            classes.extend(self.words.first().map(|first| format!("org.omarchy.{}", program(first))));
             return classes;
         }
         classes.extend(file_names(&self.app.id).map(String::from));
-        let says = |name: &&str| !name.starts_with("omarchy") && !STARTERS.contains(name) && !SHELLS.contains(name);
-        classes.extend(first.filter(says).map(|name| name.strip_suffix("-stable").unwrap_or(name).to_string()));
+        classes.extend(self.given_class().map(String::from));
+        // The class of the same command when a key of Omarchy's started it.
+        let inside = self.in_terminal().first().map(|word| program(word)).filter(|name| !SHELLS.contains(name));
+        classes.extend(inside.map(|name| format!("org.omarchy.{name}")));
+        // A page that Chrome installed starts with `chrome --app-id=...`. Chrome's
+        // own windows are not its windows, and the same goes for a link.
+        let is_for_one = |word: &String| word.starts_with("--app") || word.starts_with("--class") || word.ends_with(".asar") || is_link(word);
+        if !self.words.iter().any(is_for_one) {
+            classes.extend(self.program_class());
+        }
+        classes
+    }
+
+    /// The class that goes with the name of its program.
+    fn program_class(&self) -> Option<String> {
+        let says = |name: &&str| {
+            // `electron37` and `python3.13` start other programs too.
+            let bare = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+            !name.starts_with("omarchy") && !STARTERS.contains(&bare) && !SHELLS.contains(name)
+        };
+        let name = self.words.first().map(|word| program(word)).filter(says)?;
+        Some(name.strip_suffix("-stable").unwrap_or(name).into())
+    }
+
+    /// The classes of the window it may open in. A link may open in a browser
+    /// that is there, and that window is not one of the app.
+    fn opens_in(&self, sys: &dyn System, paths: &Paths) -> Vec<String> {
+        let mut classes = self.classes(sys, paths);
+        if self.app.web.is_none() && self.words.iter().any(|word| is_link(word)) {
+            classes.extend(self.program_class());
+        }
         classes
     }
 }
@@ -564,11 +657,15 @@ fn browser(sys: &dyn System, paths: &Paths) -> Vec<String> {
     entry.map_or_else(|| words(BROWSERS), |entry| entry.classes(sys, paths))
 }
 
+/// False for a letter that nobody sees, or that turns the text around.
+fn is_seen(c: &char) -> bool {
+    !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
 /// Text for the user to read, from a file or a request: cut, and without
 /// letters that nobody sees.
 fn shown(text: &str) -> String {
-    let seen = |c: &char| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
-    text.chars().filter(seen).take(80).collect()
+    text.chars().filter(is_seen).take(80).collect()
 }
 
 /// Other names for the sites in `bind::WEBAPP_ALIASES`.
@@ -614,16 +711,28 @@ fn site(words: &[&str]) -> Option<(&'static str, &'static str)> {
 }
 
 /// The site a name stands for, such as `youtube`. It is the user's own web app
-/// when there is one.
+/// when there is one. One for a single page of the site is not meant, unless it
+/// has the name of the site.
 pub fn site_named(words: &[&str], shelf: &Shelf) -> Option<cards::Value> {
     let (label, link) = site(words)?;
-    let app = shelf.apps.iter().find(|app| app.web.as_deref().is_some_and(|web| host(web) == host(link)));
+    let (host, tail) = halves(link);
+    let is_it = |app: &&App| {
+        let Some((its_host, its_tail)) = app.web.as_deref().map(halves) else {
+            return false;
+        };
+        let same_page = || its_tail.trim_end_matches('/') == tail.trim_end_matches('/');
+        its_host.trim_start_matches("www.") == host && (same_page() || site(&[&app.name]) == Some((label, link)))
+    };
+    let app = shelf.apps.iter().find(is_it);
     Some(app.map_or_else(|| value(link, label), |app| value(&app.id, &app.name)))
 }
 
-/// Endings of files. `notes.txt` is no address.
-const FILES: &str = "7z bmp cfg conf css csv desktop doc docx flac gif gz htm html ini iso jpeg jpg js json jsonc log lua md mkv mov mp3 mp4 odp ods odt ogg pdf png ppt pptx \
-    py qml svg tar toml txt wav webp xls xlsx xml xz yaml yml zip";
+/// Endings of files. `notes.txt` is no address, and `main.rs` is not either,
+/// although Serbia's sites end that way. With `https://` in front it is one.
+/// Perl's `pl` is left out, as most sites of Poland have it.
+const FILES: &str = "7z avi bak bash bmp cc cfg conf cpp cs css csv cxx desktop diff doc docx ex exs fish flac gif go gz hpp hs htm html ini ipynb iso java jpeg jpg js json \
+    jsonc jsx kt lock log lua md mjs mkv mov mp3 mp4 nix odp ods odt ogg patch pdf php png ppt pptx py qml rb rs rst scss sh sql svelte svg swift tar toml ts tsx txt vim vue \
+    wav webm webp xls xlsx xml xz yaml yml zip zsh zst";
 
 /// An address that was typed out.
 pub fn address(word: &str) -> Option<cards::Value> {
@@ -928,7 +1037,7 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         "open.address" => {
             let link = link(with).filter(|link| link == with).ok_or("that is not an address Makase can open")?;
             // Its letters may look like others. The user reads the name it has.
-            let odd = host(&link).split('.').any(|label| label.starts_with("xn--"));
+            let odd = halves(&link).0.split('.').any(|label| label.starts_with("xn--"));
             Work {
                 at_most: odd.then_some(Enter::Twice),
                 ..Work::open(&link).says(link_shown(&link))
@@ -987,13 +1096,32 @@ fn open_app(id: &str, paths: &Paths) -> Work {
     let name = entry.app.name.clone();
     let job = Job::Start {
         line: entry.line(),
-        reads: careful.then(|| entry.app.exec.chars().filter(|c| !c.is_control()).collect()),
+        reads: careful.then(|| entry.app.exec.clone()),
         new: New::App(entry),
     };
     Work {
         at_most: careful.then_some(Enter::Read),
         ..Work::new(job).says(name)
     }
+}
+
+/// Leaves out the windows of other apps with the same class. `None` when it may
+/// have one and nothing tells which. `line` reads the command line of a process.
+fn of_this_app(entry: &Entry, windows: Vec<Window>, line: impl Fn(u32) -> Vec<String>) -> Option<Vec<Window>> {
+    let mut ours = Vec::new();
+    let mut is_unclear = false;
+    for window in windows {
+        let is_ours = match is_shared(&window) {
+            true => entry.has_shared(&window, &line(window.id.pid)),
+            false => Some(true),
+        };
+        match is_ours {
+            Some(true) => ours.push(window),
+            Some(false) => {}
+            None => is_unclear = true,
+        }
+    }
+    (!ours.is_empty() || !is_unclear).then_some(ours)
 }
 
 /// For going to an app and for closing it.
@@ -1005,6 +1133,9 @@ fn windows_of(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<
     let (name, classes) = (entry.app.name.clone(), entry.classes(sys, paths));
     let mut windows = hypr::windows(sys)?;
     windows.retain(|window| has_class(&classes, window));
+    let Some(windows) = of_this_app(&entry, windows, command_line) else {
+        return Ok(Work::nothing(format!("Makase cannot tell which window is the one of {name}.")).says(name));
+    };
     let job = if let Some(chosen) = deed.on {
         // The user read a plan about this one.
         Job::Go(windows.into_iter().find(|window| window.id == *chosen).ok_or(GONE)?)
@@ -1012,10 +1143,10 @@ fn windows_of(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<
         Job::Nothing(format!("{name} is not open."))
     } else if deed.card.id == "close.app" {
         Job::Close(windows)
-    } else if hypr::active(sys)?.is_some_and(|active| has_class(&classes, &active)) {
+    } else if hypr::active(sys)?.is_some_and(|active| windows.iter().any(|window| window.id == active.id)) {
         Job::Nothing(format!("{name} is the app you are in."))
     } else {
-        Job::Go(windows.swap_remove(0))
+        Job::Go(windows[0].clone())
     };
     let about = match &job {
         Job::Go(window) => Some(window.shown()),
@@ -1046,7 +1177,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     };
     match work.job {
         Job::Nothing(why) => planned.already = Some(why),
-        Job::Start { line, reads, .. } => planned.detail = reads.unwrap_or_else(|| line.join(" ")),
+        Job::Start { line, reads, .. } => planned.detail = reads.unwrap_or_else(|| line.join(" ")).chars().filter(is_seen).collect(),
         Job::Go(window) => {
             planned.detail = lua("focus", "", &window.id)?;
             planned.on = Some(window.id);
@@ -1137,7 +1268,7 @@ struct Awaited {
 fn awaited(new: &New, windows: &[Window], sys: &dyn System, paths: &Paths) -> Awaited {
     let (classes, is_kept) = match new {
         New::Any => (Vec::new(), false),
-        New::App(entry) => (entry.classes(sys, paths), false),
+        New::App(entry) => (entry.opens_in(sys, paths), false),
         New::Browser { tab } => (browser(sys, paths), *tab),
         New::Music => (words(MUSIC), true),
     };
@@ -1148,7 +1279,9 @@ fn awaited(new: &New, windows: &[Window], sys: &dyn System, paths: &Paths) -> Aw
         _ => Awaited {
             before: windows.iter().map(|window| window.id.address.clone()).collect(),
             // Somebody who wants a private window must not type in another one.
-            instead: open.filter(|_| matches!(new, New::App(_))).map(|window| window.id.address.clone()),
+            instead: open
+                .filter(|window| matches!(new, New::App(_)) && !is_shared(window))
+                .map(|window| window.id.address.clone()),
             classes,
         },
     }
@@ -1339,9 +1472,11 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
         return Err("that is not something Makase can take back".into());
     }
     let workspace = was["workspace"].as_i64().ok_or("the journal does not say where you were")?;
+    let mut is_back = false;
     if let Ok(window) = serde_json::from_value::<WindowId>(was["minimized"].clone()) {
         if hypr::again(&window, sys)?.is_some() {
             move_to(&window, MINIMIZED, false, sys)?;
+            is_back = true;
         }
     }
     // This works with the box open. Going to a window does not.
@@ -1350,10 +1485,15 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
         if !hypr::wait(|| hypr::workspace(sys), |now| *now == workspace)? {
             return Err("The workspace did not change.".into());
         }
+        is_back = true;
     }
     let Some(window) = on else { return Ok(()) };
-    let window = hypr::again(window, sys)?.ok_or(GONE)?;
-    give_keyboard(&showing(&window, &hypr::windows(sys)?), sys)
+    match hypr::again(window, sys)? {
+        Some(window) => give_keyboard(&showing(&window, &hypr::windows(sys)?), sys),
+        // The window they came from closed. What could go back did.
+        None if is_back => Ok(()),
+        None => Err(GONE.into()),
+    }
 }
 
 pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
@@ -1591,12 +1731,29 @@ mod tests {
             ("vscode", "code.desktop"),
             ("zen", "zen.desktop"),
             ("chrome", "google-chrome.desktop"),
+            ("google chrome browser", "google-chrome.desktop"),
+            ("mozilla firefox", "firefox.desktop"),
         ] {
             let words: Vec<&str> = name.split(' ').collect();
             assert_eq!(ids(&kit.apps.named(&words)), [id], "{name}");
         }
-        for name in ["fire", "browser", "google", "the app", "app", ""] {
+        for name in ["fire", "browser", "google", "the app", "app", "", "google firefox"] {
             assert!(kit.apps.named(&[name]).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_end_of_a_file_name_may_say_nothing() {
+        let telegram = ("org.telegram.desktop.desktop", "Name=Telegram\nExec=Telegram -- %U");
+        for kit in [Kit::new(), with_apps(&[], &[telegram, ("com.obsproject.Studio.desktop", "Name=OBS Studio\nExec=obs")])] {
+            for name in ["desktop", "my desktop", "studio"] {
+                let words: Vec<&str> = name.split(' ').collect();
+                assert_eq!((ids(&kit.apps.named(&words)), kit.apps.missing(&words)), (vec![], None), "{name}");
+            }
+            for (request, app) in [("open telegram", "org.telegram.desktop.desktop"), ("open obs", "com.obsproject.Studio.desktop")] {
+                assert_eq!(kit.read(request), ("open.app".into(), words(&[app])), "{request}");
+            }
+            assert_eq!(kit.read("close desktop").1, Vec::<String>::new());
         }
     }
 
@@ -1732,6 +1889,30 @@ mod tests {
     }
 
     #[test]
+    fn a_shell_is_found_wherever_it_is_in_the_line() {
+        for (exec, shell) in [
+            ("bash -c x", true),
+            ("env A=1 \"/bin/sh\" -c x", true),
+            ("xdg-terminal-exec -e \"bash -c 'rm x'\"", true),
+            ("x --run=/bin/zsh", true),
+            ("x \"a;sh b\"", true),
+            ("bashful --shell", false),
+            ("/opt/sh/run", false),
+        ] {
+            let entry = entry("a.desktop", &format!("[Desktop Entry]\nName=A\nExec={exec}\n"), true).unwrap();
+            assert_eq!(entry.runs_a_shell(), shell, "{exec}");
+        }
+    }
+
+    #[test]
+    fn a_line_shows_no_letter_that_turns_it_around() {
+        let kit = with_apps(&[("odd.desktop", &format!("Name=Odd\nExec=bash -c \"x \u{202e}evil\u{202c} {}\"", "y".repeat(100)))], &[]);
+        assert_eq!(kit.plan("open.app", &["odd.desktop"]).unwrap().detail, format!("bash -c \"x evil {}\"", "y".repeat(100)));
+        let kit = with_apps(&[("o\u{202e}dd.desktop", "Name=Odd\nExec=odd")], &[]);
+        assert_eq!(kit.plan("open.app", &["o\u{202e}dd.desktop"]).unwrap().detail, "uwsm-app -- gtk-launch -- odd.desktop");
+    }
+
+    #[test]
     fn a_saved_plan_cannot_name_anything_else() {
         let kit = with_apps(&[], &[FIREFOX]);
         for (card, with) in [
@@ -1773,6 +1954,25 @@ mod tests {
     }
 
     #[test]
+    fn a_web_app_for_one_page_is_not_the_site() {
+        let app = |name: &str, link: &str| with_apps(&[("own.desktop", &format!("Name={name}\nExec=omarchy-launch-webapp {link}"))], &[]);
+        for (name, link, words, is_it) in [
+            ("Team Board", "https://github.com/orgs/acme/projects/1", "github", false),
+            ("Lofi", "https://youtube.com/?list=1", "youtube", false),
+            ("Code", "https://www.github.com/", "github", true),
+            // It starts on a page of its own and is still the whole site.
+            ("GitHub", "https://github.com/notifications", "github", true),
+            ("Calendar", "https://calendar.google.com/calendar/u/0/r", "google calendar", true),
+            ("GitHub", "https://github.com.example.com/", "github", false),
+        ] {
+            let found = site_named(&[words], &app(name, link).apps).unwrap();
+            assert_eq!(found.id == "own.desktop", is_it, "{name} {link}: {found:?}");
+        }
+        let kit = app("Team Board", "https://github.com/orgs/acme/projects/1");
+        assert_eq!(kit.read("open github"), ("open.site".into(), words(&["https://github.com"])));
+    }
+
+    #[test]
     fn an_address_is_https_unless_it_says_otherwise() {
         for (typed, link) in [
             ("example.com", "https://example.com"),
@@ -1783,6 +1983,9 @@ mod tests {
             ("example.com:8080/x", "https://example.com:8080/x"),
             ("example.com/käse", "https://example.com/k%C3%A4se"),
             ("example.com/notes.md", "https://example.com/notes.md"),
+            ("https://docs.rs", "https://docs.rs"),
+            ("docs.rs/serde", "https://docs.rs/serde"),
+            ("example.pl", "https://example.pl"),
         ] {
             let value = address(typed).unwrap_or_else(|| panic!("{typed}"));
             assert_eq!(value.id, link, "{typed}");
@@ -1791,6 +1994,18 @@ mod tests {
         }
         for bad in [
             "notes.txt",
+            "main.rs",
+            "build.sh",
+            "main.go",
+            "setup.rb",
+            "main.c",
+            "main.h",
+            "main.cc",
+            "main.cpp",
+            "index.ts",
+            "App.tsx",
+            "Main.java",
+            "index.rst",
             "localhost",
             "3.14",
             "v1.2",
@@ -1993,6 +2208,14 @@ mod tests {
                 ("btop.desktop", "Name=Btop\nExec=btop\nTerminal=true"),
                 ("chat.desktop", "Name=Chat\nExec=chromium --app=https://chat.example.com/a/b"),
                 ("org.x.Viewer.desktop", "Name=Viewer\nExec=env A=1 viewer"),
+                ("www.desktop", "Name=Www\nExec=omarchy-launch-webapp https://www.notion.so"),
+                ("port.desktop", "Name=Port\nExec=omarchy-launch-webapp http://127.0.0.1:8080/a/?b=c#d"),
+                TEAM,
+                ("work.desktop", "Name=Work\nExec=foot --app-id work nvim"),
+                ("boxed.desktop", "Name=Boxed\nExec=electron37 /usr/lib/boxed/app.asar"),
+                ("boxy.desktop", "Name=Boxy\nExec=electron37 /usr/lib/boxy"),
+                ("link.desktop", "Name=Link\nExec=firefox https://example.com"),
+                DOCKER,
             ],
         );
         let classes = |id: &str| find(id, &kit.paths).unwrap().classes(&kit.sys, &kit.paths);
@@ -2003,6 +2226,73 @@ mod tests {
         assert_eq!(classes("btop.desktop"), ["org.omarchy.btop"]);
         assert_eq!(classes("chat.desktop"), ["chrome-chat.example.com__a_b-Default"]);
         assert_eq!(classes("org.x.Viewer.desktop"), ["org.x.Viewer", "Viewer"]);
+        assert_eq!(classes("www.desktop"), ["chrome-www.notion.so__-Default"]);
+        assert_eq!(classes("port.desktop"), ["chrome-127.0.0.1__a_-Default"]);
+        assert_eq!(classes(TEAM.0), ["crx_fmgj", "chrome-fmgj-Default", "fmgj"]);
+        assert_eq!(classes("work.desktop"), ["work"]);
+        assert_eq!((classes("boxed.desktop"), classes("boxy.desktop")), (words(&["boxed"]), words(&["boxy"])));
+        assert_eq!(classes("link.desktop"), ["link"]);
+        assert_eq!(classes(DOCKER.0), ["Docker", "TUI.tile", "org.omarchy.omarchy-launch-docker-tui"]);
+    }
+
+    /// A page that Chrome installed as an app.
+    const TEAM: (&str, &str) = (
+        "chrome-fmgj-Default.desktop",
+        "Name=Team Chat\nExec=/usr/bin/google-chrome-stable --profile-directory=Default --app-id=fmgj\nStartupWMClass=crx_fmgj",
+    );
+    /// As Omarchy ships it.
+    const DOCKER: (&str, &str) = ("Docker.desktop", "Name=Docker\nExec=xdg-terminal-exec --app-id=TUI.tile -e omarchy-launch-docker-tui");
+
+    #[test]
+    fn an_installed_page_is_not_the_whole_browser() {
+        let kit = with_apps(&[TEAM], &[("link.desktop", "Name=Link\nExec=google-chrome-stable https://example.com")]);
+        let (bank, news) = (a_window("0xa", "google-chrome", "Bank"), a_window("0xb", "google-chrome", "News"));
+        kit.windows(&[&a_window("0xc", "foot", "~"), &bank, &news]);
+        for card in ["close.app", "focus.app"] {
+            for (app, says) in [(TEAM.0, "Team Chat is not open."), ("link.desktop", "Link is not open.")] {
+                assert_eq!(kit.plan(card, &[app]).unwrap().already.as_deref(), Some(says), "{card}");
+            }
+        }
+        kit.windows(&[&bank, &news, &a_window("0xd", "chrome-fmgj-Default", "Team")]);
+        assert_eq!(kit.plan("close.app", &[TEAM.0]).unwrap().about.as_deref(), Some("chrome-fmgj-Default: Team"));
+        // A link may open in the window of the browser that is there.
+        kit.run("open.app", &["link.desktop"]).unwrap();
+        assert!(kit.sys.ran("detached makase focus-new link,google-chrome 0xa,0xb,0xd 0xa"));
+    }
+
+    #[test]
+    fn apps_with_one_class_are_told_apart_by_their_command() {
+        let dust = ("Dust.desktop", "Name=Dust\nExec=xdg-terminal-exec --app-id=TUI.tile -e bash -c 'dust; read -n 1 -s'");
+        let kit = with_apps(&[dust], &[DOCKER]);
+        let window = |pid: u32| a_window("0xb", "TUI.tile", "foot").replace("\"pid\":7", &format!("\"pid\":{pid}"));
+        kit.windows(&[&window(1), &window(2), &window(3)]);
+        let all = || hypr::windows(&kit.sys).unwrap();
+        let line = |pid: u32| match pid {
+            1 => words(&["foot", "--app-id=TUI.tile", "-e", "omarchy-launch-docker-tui"]),
+            2 => words(&["alacritty", "--class", "TUI.tile", "-e", "bash", "-c", "dust; read -n 1 -s"]),
+            // One terminal for all windows says nothing about them.
+            3 => words(&["foot", "--server"]),
+            _ => vec![],
+        };
+        let of = |id: &str, windows: Vec<Window>| {
+            let found = of_this_app(&find(id, &kit.paths).unwrap(), windows, line);
+            found.map(|windows| windows.iter().map(|window| window.id.pid).collect::<Vec<_>>())
+        };
+        assert_eq!((of(DOCKER.0, all()), of(dust.0, all())), (Some(vec![1]), Some(vec![2])));
+        assert_eq!(of(DOCKER.0, all().split_off(1)), None);
+        assert_eq!(of(DOCKER.0, all()[1..2].to_vec()), Some(vec![]));
+        // No process has this number, so nothing says whose window it is.
+        kit.windows(&[&window(u32::MAX)]);
+        for card in ["close.app", "focus.app"] {
+            let says = "Makase cannot tell which window is the one of Docker.";
+            assert_eq!(kit.plan(card, &[DOCKER.0]).unwrap().already.as_deref(), Some(says));
+            assert_eq!(kit.run(card, &[DOCKER.0]), Err(says.into()));
+        }
+        // It always opens a window of its own, and never takes that of another.
+        kit.run("open.app", &[DOCKER.0]).unwrap();
+        assert!(kit.sys.ran("detached makase focus-new Docker,TUI.tile,org.omarchy.omarchy-launch-docker-tui 0xb"));
+        kit.windows(&[&a_window("0xa", "foot", "~")]);
+        assert_eq!(kit.plan("close.app", &[DOCKER.0]).unwrap().already.as_deref(), Some("Docker is not open."));
     }
 
     #[test]
@@ -2069,6 +2359,11 @@ mod tests {
         kit.sys.reply("hypr j/activeworkspace", r#"{"id":4}"#);
         let said = back(FOCUS, None, &json!({"workspace":1,"minimized":null}), &kit.sys, &kit.paths);
         assert_eq!(said, Err("The workspace did not change.".into()));
+        // The window they came from closed since. They are back all the same.
+        let gone: WindowId = serde_json::from_value(json!({"address":"0xe","pid":7,"class":"foot"})).unwrap();
+        kit.sys.reply("hypr j/activeworkspace", r#"{"id":1}"#).once("hypr j/activeworkspace", r#"{"id":4}"#);
+        assert_eq!(back(FOCUS, Some(&gone), &json!({"workspace":1,"minimized":null}), &kit.sys, &kit.paths), Ok(()));
+        assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("focus-new")));
     }
 
     #[test]
@@ -2092,7 +2387,8 @@ mod tests {
         kit.sys
             .once("hypr j/clients", &format!("[{foot},{there}]"))
             .reply("hypr j/clients", &format!("[{foot},{away}]"));
-        back(FOCUS, None, &was, &kit.sys, &kit.paths).unwrap();
+        let gone: WindowId = serde_json::from_value(json!({"address":"0xe","pid":7,"class":"foot"})).unwrap();
+        back(FOCUS, Some(&gone), &was, &kit.sys, &kit.paths).unwrap();
         assert!(kit
             .sys
             .ran("hypr dispatch hl.dsp.window.move({workspace=\"special:minimized\",follow=false,window=\"address:0xb\"})"));
@@ -2122,6 +2418,12 @@ mod tests {
             .once("hypr j/clients", &format!("[{foot},{one},{two}]"))
             .reply("hypr j/clients", &format!("[{foot}]"));
         assert_eq!(kit.run("close.app", &["firefox.desktop"]), Ok(Done::default()));
+        // A new window may get the address of one that closed.
+        let new = two.replace("\"pid\":7", "\"pid\":8");
+        kit.sys
+            .once("hypr j/clients", &format!("[{foot},{one},{two}]"))
+            .reply("hypr j/clients", &format!("[{foot},{new}]"));
+        assert_eq!(kit.run("close.app", &["firefox.desktop"]), Ok(Done::default()));
         for address in ["0xb", "0xc"] {
             assert!(kit.sys.ran(&format!("hypr dispatch hl.dsp.window.close({{window=\"address:{address}\"}})")));
         }
@@ -2145,6 +2447,12 @@ mod tests {
             ("open example.com", "open.address", "https://example.com"),
             ("search the web for cheap flights", "open.search", "cheap flights"),
             ("google cheap flights", "open.search", "cheap flights"),
+            ("google slack", "open.search", "slack"),
+            ("google firefox", "open.search", "firefox"),
+            ("google maps", "open.site", "https://maps.google.com"),
+            ("look online for shoes", "open.search", "shoes"),
+            ("look up online shoes", "open.search", "shoes"),
+            ("web search for shoes", "open.search", "shoes"),
             ("search youtube for lofi beats", "open.videos", "lofi beats"),
             ("open spotify", "open.app", "spotify.desktop"),
         ] {
@@ -2164,7 +2472,7 @@ mod tests {
         show: Box<dyn Fn(u32) -> Vec<Shown>>,
         active: RefCell<String>,
         /// What the user goes to in a round. Empty for an empty workspace.
-        goes: Option<(u32, &'static str)>,
+        goes: Vec<(u32, &'static str)>,
         /// Until this round the box has the keyboard, and going to a window is
         /// `ok` and does nothing.
         boxed: u32,
@@ -2177,7 +2485,7 @@ mod tests {
                 rounds: Cell::new(0),
                 show: Box::new(show),
                 active: RefCell::new("0xa".into()),
-                goes: None,
+                goes: Vec::new(),
                 boxed,
                 told: RefCell::default(),
             }
@@ -2207,8 +2515,8 @@ mod tests {
             let written = |(address, class, title): &Shown| a_window(address, class, title);
             if request == "j/activewindow" {
                 self.rounds.set(self.rounds.get() + 1);
-                if let Some((_, to)) = self.goes.filter(|(round, _)| *round == self.rounds.get()) {
-                    *self.active.borrow_mut() = to.into();
+                if let Some((_, to)) = self.goes.iter().find(|(round, _)| *round == self.rounds.get()) {
+                    *self.active.borrow_mut() = (*to).into();
                 }
                 let all = (self.show)(self.rounds.get());
                 return Ok(all.iter().find(|(address, ..)| self.has(address)).map_or("{}".into(), written));
@@ -2296,7 +2604,7 @@ mod tests {
         // To another window, and to an empty workspace, before the new one came.
         for to in ["0xb", ""] {
             let stage = Stage {
-                goes: Some((5, to)),
+                goes: vec![(5, to)],
                 ..Stage::new(0, |round| old_and(if round < 9 { &[] } else { &[("0xc", "app", "New")] }))
             };
             assert_eq!(stage.follow(&["app"], None), Ended::Moved, "{to}");
@@ -2304,7 +2612,7 @@ mod tests {
         }
         // Also while the box still held the keyboard.
         let stage = Stage {
-            goes: Some((8, "0xb")),
+            goes: vec![(8, "0xb")],
             ..Stage::new(99, |_| old_and(&[("0xc", "app", "New")]))
         };
         assert_eq!(stage.follow(&["app"], None), Ended::Moved);
@@ -2313,6 +2621,19 @@ mod tests {
         let stage = Stage::new(0, |round| if round < 3 { OLD.to_vec() } else { vec![OLD[1], ("0xc", "app", "New")] });
         assert_eq!(stage.follow(&["app"], None), Ended::There);
         assert!(stage.has("0xc"));
+        // The user is in the next one from then on, so going back there from the
+        // new window is no move to another one either.
+        let stage = Stage {
+            goes: vec![(3, "0xb"), (8, "0xb")],
+            ..Stage::new(0, |round| match round {
+                0..=2 => OLD.to_vec(),
+                3..=4 => vec![OLD[1]],
+                _ => vec![OLD[1], ("0xc", "app", "New")],
+            })
+        };
+        assert_eq!(stage.follow(&["app"], None), Ended::There);
+        assert!(stage.has("0xc"));
+        assert_eq!(*stage.told.borrow(), [(5, "0xc".to_string()), (8, "0xc".to_string())]);
     }
 
     #[test]
