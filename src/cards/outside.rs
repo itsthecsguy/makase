@@ -17,6 +17,7 @@ pub const CARDS: &[Card] = &[
     Card { at_most: Enter::Now, ..free("media.prev", "Song before this one", "Went back a song.", MEDIA, Way::Back, &["music", "song"]) },
     with(SECONDS, card("media.ahead", "Skip ahead {n} seconds", "Skipped ahead {n} seconds.", MEDIA, Way::Next, &["music", "song"])),
     with(SECONDS, card("media.back", "Go back {n} seconds", "Went back {n} seconds.", MEDIA, Way::Back, &["music", "song"])),
+    card("media.start", "Start from the beginning", "Started from the beginning.", MEDIA, Way::Back, &["music", "song"]),
     Card { at_most: Enter::Now, ..free("media.what", "What is playing", "", How::Tell(Owner::Media), Way::Show, &["music", "song"]) },
     cuts("net.wifi_off", "Turn Wi-Fi off", "Wi-Fi is off.", OUTSIDE, Way::Off, &["wifi"]),
     card("net.wifi_on", "Turn Wi-Fi on", "Wi-Fi is on.", OUTSIDE, Way::On, &["wifi"]),

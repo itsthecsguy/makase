@@ -72,7 +72,21 @@ fn plain(text: &str) -> String {
         out.remove(0);
     }
     let text = out.join(" ");
-    without_manners(&text).unwrap_or(text)
+    let text = without_manners(&text).unwrap_or(text);
+    if is_about_being_heard(&text) {
+        return "is my microphone muted".into();
+    }
+    text
+}
+
+/// "Can they hear me" asks how the microphone is. "They can't hear me" wants it on.
+fn is_about_being_heard(text: &str) -> bool {
+    const WHO: &[&str] = &["they", "people", "anyone", "anybody", "everyone", "everybody", "others", "he", "she", "someone", "somebody"];
+    let words: Vec<&str> = text
+        .split(' ')
+        .filter(|word| !["now", "right", "the", "still", "currently", "even", "actually"].contains(word))
+        .collect();
+    matches!(words[..], ["can" | "do" | "does" | "could" | "will", who, "hear", "me"] if WHO.contains(&who))
 }
 
 /// The question in "could you tell me which theme this is" and in "please check

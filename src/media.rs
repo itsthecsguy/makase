@@ -17,6 +17,8 @@ const NOTHING: &str = "Nothing is playing.";
 const SECOND: i64 = 1_000_000;
 /// The longest jump, in seconds.
 const MOST: i64 = 600;
+/// Further back than any film is long, for a player that does not say where it is.
+const DAY: i64 = 24 * 60 * 60;
 
 /// How long a player gets to do what it was told.
 const SOON: Duration = Duration::from_millis(200);
@@ -71,6 +73,8 @@ enum Task {
     Skip { next: bool },
     /// This far on, or back if below 0.
     Seek { seconds: i64 },
+    /// Back to where this one starts.
+    Restart,
 }
 
 fn task(deed: &Deed) -> Result<Task, String> {
@@ -85,6 +89,7 @@ fn task(deed: &Deed) -> Result<Task, String> {
         "media.prev" => Task::Skip { next: false },
         "media.ahead" => Task::Seek { seconds: seconds()? },
         "media.back" => Task::Seek { seconds: -seconds()? },
+        "media.start" => Task::Restart,
         id => return Err(format!("`{id}` is nothing for the music player")),
     })
 }
@@ -95,7 +100,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, St
         says: deed.with.to_vec(),
         detail: match task {
             Task::Play(_) | Task::Skip { .. } => format!("omarchy-shell media {}", verb(task)),
-            Task::Seek { .. } => String::new(),
+            Task::Seek { .. } | Task::Restart => String::new(),
         },
         ..Planned::default()
     };
@@ -111,9 +116,9 @@ pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, St
         Task::Skip { next: true } if !now.has_next => Some(format!("{} has no next song.", now.named())),
         Task::Skip { next: false } if !now.has_previous => Some(format!("{} has no song before this one.", now.named())),
         Task::Play(_) | Task::Skip { .. } => None,
-        Task::Seek { seconds } => match player(&now, sys)?.filter(|name| of_player(name, "CanSeek", sys) != Some(json!(false))) {
+        Task::Seek { .. } | Task::Restart => match player(&now, sys)?.filter(|name| of_player(name, "CanSeek", sys) != Some(json!(false))) {
             Some(name) => {
-                planned.detail = format!("busctl {}", seek_words(&name, seconds * SECOND).join(" "));
+                planned.detail = format!("busctl {}", seek_words(&name, by(task, &name, sys)).join(" "));
                 None
             }
             None => Some(format!("{} cannot jump within a song.", now.named())),
@@ -128,7 +133,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
         Task::Skip { next } => Back::Nothing {
             says: format!("Undo does not go back to a song. Ask for the {} song.", if next { "previous" } else { "next" }),
         },
-        Task::Seek { .. } => {
+        Task::Seek { .. } | Task::Restart => {
             let name = status(sys)?.map(|now| player(&now, sys)).transpose()?.flatten();
             let at = name.and_then(|name| Some(json!({ "position": position(&name, sys)?, "song": song(&name, sys), "player": name })));
             at.map_or(Back::None, |at| deed_back("position", at))
@@ -151,9 +156,9 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
                 ..Done::default()
             })
         }
-        Task::Seek { seconds } => {
+        Task::Seek { .. } | Task::Restart => {
             let name = player(&before, sys)?.ok_or(NOTHING)?;
-            seek(&name, seconds * SECOND, sys)?;
+            seek(&name, by(task, &name, sys), sys)?;
             Ok(Done::default())
         }
     }
@@ -266,7 +271,17 @@ fn verb(task: Task) -> &'static str {
         Task::Play(false) => "pause",
         Task::Skip { next: true } => "next",
         Task::Skip { next: false } => "previous",
-        Task::Seek { .. } => "seek",
+        Task::Seek { .. } | Task::Restart => "seek",
+    }
+}
+
+/// How far to jump, in millionths of a second. A film may have run for longer
+/// than the longest jump, so the way to its start is as far as it is.
+fn by(task: Task, name: &str, sys: &dyn System) -> i64 {
+    match task {
+        Task::Seek { seconds } => seconds * SECOND,
+        Task::Restart => -position(name, sys).filter(|at| *at > 0).unwrap_or(DAY * SECOND),
+        Task::Play(_) | Task::Skip { .. } => 0,
     }
 }
 
@@ -603,6 +618,7 @@ mod tests {
             ("media.prev", &[]),
             ("media.ahead", &ten),
             ("media.back", &ten),
+            ("media.start", &[]),
         ] {
             assert_eq!(desk.already(card, with), NOTHING);
             assert_eq!(run(&Deed::of(card, with, None).unwrap(), &desk, &temp_paths()).unwrap_err(), NOTHING);
@@ -688,6 +704,24 @@ mod tests {
             let deed = Deed::of("media.ahead", &with, None).unwrap();
             assert!(plan(&deed, &desk, &temp_paths()).is_err() && run(&deed, &desk, &temp_paths()).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_film_of_two_hours_starts_again_and_goes_back() {
+        let desk = Desk::with(&[player("mpv", true)]);
+        let late = 7000 * SECOND;
+        desk.players.borrow_mut()[0].at = late;
+        let planned = desk.plan("media.start", &[]);
+        assert!(planned.detail.ends_with("Seek x -7000000000"), "{}", planned.detail);
+        let (_, way) = desk.apply("media.start", &[]).unwrap();
+        assert_eq!(desk.players.borrow()[0].at, 0);
+        desk.undo(way).unwrap();
+        assert_eq!(desk.players.borrow()[0].at, late);
+        // It is at the start already, and that is no error.
+        desk.players.borrow_mut()[0].at = 0;
+        desk.apply("media.start", &[]).unwrap();
+        desk.players.borrow_mut()[0].can_seek = false;
+        assert_eq!(desk.already("media.start", &[]), "MPV cannot jump within a song.");
     }
 
     #[test]
