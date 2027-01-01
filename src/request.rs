@@ -914,8 +914,8 @@ pub fn is_slip(word: &str, list: &[&str]) -> bool {
 /// them as they are. Nobody means a word of its own by one of them.
 const MISSPELT: &str = "actvate aditional backgroud backround backrounds bakcground bakground bakgrounds batery bettery betwen biger brighness brigthness calculater calender canel chage \
     chagne chane changs chaging chenge chnage chnge clipbord clour compter consol defualt delet delets desktip desktob diable disbale disble editer enalbe enble fastr foder froward \
-    fullscren gogle hte increse keybaord keyboarrd keybord lanch lauch launchs launnch layour layput leaunch machin memry panle pervious playes proces profle quiter remider remindr \
-    remiders remindrs remov remve remvoe runing sapce scren scree searchs shorcuts shortcurs shotcuts shortuts slighty smalles spead speakrs spoify swich swith swtch swtich sytem teh \
+    fullscren gogle hte increse keybaord keyboarrd keybord lanch lauch launchs launnch layour layput leaunch lok machin memry mut nxt ope opn panle pervious playes proces profle quiter remider remindr \
+    remiders remindrs remov remve remvoe runing sapce scren scree searchs shorcuts shortcurs shotcuts shortuts shw slighty smalles spead speakrs spoify swich swith swtch swtich sytem teh \
     temrinal theem theeme themme togle untill volum volumn volums whats widht widnow";
 
 /// Whether this is in no list of words, or only as a wrong spelling.
@@ -925,7 +925,8 @@ pub fn is_no_word(word: &str) -> bool {
 }
 
 /// Whether one slip makes `word` of `right`. In a short word only two swapped
-/// letters are one, as a letter more or less makes another word of it.
+/// letters are one, as a letter more or less makes another word of it. The ones
+/// that make no word are in the list above.
 pub fn is_near(word: &str, right: &str) -> bool {
     let swapped = word.len() == right.len()
         && (1..word.len()).any(|at| {
@@ -934,7 +935,9 @@ pub fn is_near(word: &str, right: &str) -> bool {
             letters == right.as_bytes()
         });
     let slips = || distance(word, right);
-    swapped && word != right || right.as_bytes().first() == word.as_bytes().first() && (right.len() >= 5 && slips() == 1 || right.len() >= 10 && slips() == 2)
+    let listed = || right.len() == 4 && MISSPELT.split_whitespace().any(|wrong| wrong == word);
+    let starts_alike = right.as_bytes().first() == word.as_bytes().first();
+    swapped && word != right || starts_alike && ((right.len() >= 5 || listed()) && slips() == 1 || right.len() >= 10 && slips() == 2)
 }
 
 /// How many words at the start of a request only call Makase: `hey makase,`.

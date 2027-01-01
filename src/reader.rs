@@ -49,9 +49,27 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let called: Vec<&str> = request.split(' ').skip(request::greeting(&request)).collect();
     let request = called.join(" ");
     match one(phrases, &request, here) {
-        Read::No => several(phrases, &parts(&request), here),
+        Read::No => match on_youtube(&request) {
+            Some(search) => one(phrases, &search, here),
+            None => several(phrases, &parts(&request), here),
+        },
         read => read,
     }
+}
+
+/// "Play some jazz on youtube" with the site in front. What to search for can
+/// only be the end of a phrase.
+fn on_youtube(request: &str) -> Option<String> {
+    const VERBS: &[&[&str]] = &[&["play"], &["watch"], &["find"], &["show", "me"], &["look", "up"], &["search", "for"], &["put", "on"]];
+    let words: Vec<&str> = request.split(' ').collect();
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(word))).collect();
+    let (text, end) = plain.split_at_checked(plain.len().checked_sub(2)?)?;
+    let verb = VERBS
+        .iter()
+        .find(|verb| text.len() > verb.len() && text.iter().zip(**verb).all(|(word, verb)| word == verb))?;
+    let text = words[verb.len()..text.len()].join(" ");
+    // A list is more than one search.
+    (end == ["on", "youtube"] && request::parts(&text).len() == 1).then(|| format!("search youtube for {text}"))
 }
 
 /// The parts of a request that may be a list. A new sentence starts one too,
@@ -275,12 +293,35 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         Some(card) => !cover::names_another(remark, card),
         None => cover::names_nothing(remark),
     };
-    match read {
+    let read = match read {
         Read::One(reading) if orders.iter().all(says_it) || remarks.iter().all(|remark| fits(remark, reading.card)) => Read::One(Reading {
             evidence: Evidence::Likely,
             ..reading
         }),
         _ => Read::No,
+    };
+    match (&remarks[..], &orders[..]) {
+        ([remark], [order]) if read == Read::No => pointed(phrases, remark, order, here).map_or(Read::No, Read::One),
+        _ => read,
+    }
+}
+
+/// "The mic is off, turn it on" says what "it" is. The order is read with that
+/// in its place, if the first part names one thing and no more.
+fn pointed(phrases: &[Phrase], remark: &str, order: &str, here: &Here) -> Option<Reading> {
+    let thing = format!("the {}", cover::only_thing(remark)?);
+    let words: Vec<&str> = order.split(' ').collect();
+    let is_it = |word: &&&str| ["it", "them", "that"].contains(&word.to_lowercase().as_str());
+    if words.iter().filter(is_it).count() != 1 {
+        return None;
+    }
+    let full: Vec<&str> = words.iter().map(|word| if is_it(&word) { thing.as_str() } else { *word }).collect();
+    match held(phrases, &full.join(" "), here, Kind::Say) {
+        Read::One(reading) => Some(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }),
+        _ => None,
     }
 }
 
@@ -331,6 +372,15 @@ fn is_remark(part: &str) -> bool {
         "i cannot",
         "i dont have",
         "i hate",
+        "i think",
+        "im going",
+        "someone",
+        "someones",
+        "somebody",
+        "somebodys",
+        "people",
+        "they can",
+        "they cant",
         "goodnight",
         "good night",
         "good morning",
@@ -434,6 +484,12 @@ struct Part {
 fn joined(all: Vec<Part>) -> Option<Reading> {
     let mut kept: Vec<Part> = Vec::new();
     for new in all {
+        // "I don't need Spotify anymore, close it" closes one thing.
+        let is = |part: &Part, ids: &[&str]| part.reading.card.is_some_and(|card| ids.contains(&card.id));
+        let it = new.said.last().is_some_and(|word| ["it", "that"].contains(&word.to_lowercase().as_str()));
+        if it && is(&new, &["window.close", "window.kill"]) && kept.iter().any(|before| is(before, &["close.app"])) {
+            continue;
+        }
         let orders = |before: &Part| (before.kind, new.kind) == (Kind::Say, Kind::Say);
         let clash = |before: &Part| quarrel(&before.reading, &new.reading) || !orders(before) && is_about_one(&before.reading, &new.reading);
         if kept.iter().any(clash) {
@@ -477,7 +533,7 @@ fn in_turn(readings: Vec<Reading>) -> Option<Vec<Reading>> {
     let turns = |reading: &Reading| {
         reading
             .card
-            .is_some_and(|card| card.leaves == Leaves::Goes || ["focus.app", "window.close", "window.kill"].contains(&card.id))
+            .is_some_and(|card| card.leaves == Leaves::Goes || ["focus.app", "close.app", "window.close", "window.kill"].contains(&card.id))
     };
     let stays = |reading: &Reading| reading.card.is_some_and(|card| card.leaves == Leaves::Stays);
     let moves = |reading: &Reading| reading.card.is_some_and(|card| card.leaves == Leaves::Goes && !is_an_opening(card));
@@ -493,8 +549,7 @@ fn in_turn(readings: Vec<Reading>) -> Option<Vec<Reading>> {
         }
     }
     let (mut all, rest): (Vec<Reading>, Vec<Reading>) = readings.into_iter().partition(stays);
-    let goes = |reading: &Reading| turns(reading) || reading.card.is_some_and(|card| card.id == "close.app");
-    let (away, last): (Vec<Reading>, Vec<Reading>) = rest.into_iter().partition(goes);
+    let (away, last): (Vec<Reading>, Vec<Reading>) = rest.into_iter().partition(turns);
     // Of a lock and a panel only one can have the screen.
     if last.len() > 1 {
         return None;
@@ -1091,6 +1146,21 @@ open.search	may	look for {text}
     }
 
     #[test]
+    fn a_site_may_come_last() {
+        for (request, search) in [
+            ("play some jazz on youtube", Some("search youtube for some jazz")),
+            ("Watch Cat Videos on YouTube!", Some("search youtube for Cat Videos")),
+            ("show me \u{130}stanbul on youtube", Some("search youtube for \u{130}stanbul")),
+            ("play on youtube", None),
+            ("youtube", None),
+            ("play jazz on youtube and lock the screen", None),
+            ("play jazz and lock the screen on youtube", None),
+        ] {
+            assert_eq!(on_youtube(request).as_deref(), search, "{request}");
+        }
+    }
+
+    #[test]
     fn what_is_only_told_is_passed_over() {
         all_are(&[
             ("turn off bluetooth, i have a cable", "bt.off Likely"),
@@ -1098,6 +1168,10 @@ open.search	may	look for {text}
             ("lock the screen because i am leaving", "lock Likely"),
             ("the room is dark so turn on night light", "night.on Likely"),
             ("good night, lock", "lock Likely"),
+            // What "it" is stands in the first part.
+            ("i think the bar is ugly, hide it", "bar.hide Likely"),
+            ("the mic is open, mute it", "mic.mute Likely"),
+            ("the bar is over the dock, hide it", "no"),
             // A wish, a time or a condition is no remark.
             ("turn off bluetooth, i want to sleep", "no"),
             ("lock the screen, i am leaving at 7", "no"),

@@ -20,6 +20,13 @@ sound.mute	say	[mute|silence] all <sound>
 sound.mute	may	[shut up|be silent|shush|hush|go silent|silent|mute everything|mute all]
 sound.mute	may	make it silent
 sound.mute	may	turn the noise off
+sound.mute	say	[silence|quiet] <my> <computer>
+sound.mute	say	stop all [sounds|sound|noise|noises]
+sound.mute	may	make it [quiet|silent] in here
+sound.mute	say	[kill|cut] <my> [volume|sound|audio|noise]
+sound.mute	may	no more [sound|noise|audio|sounds|noises]
+sound.mute	say	[volume|sound] (to|at) zero
+sound.mute	may	[no sound|no audio|no noise] for now
 sound.unmute	say	unmute <my> <sound>
 sound.unmute	say	unmute <my> volume
 sound.unmute	say	<on> <my> [sound|audio|speakers]
@@ -31,6 +38,10 @@ sound.unmute	may	[bring|give me] back the sound
 sound.unmute	say	turn <my> volume (back) on
 sound.unmute	say	[bring|turn] <my> [sound|audio] back (on)
 sound.unmute	may	(i want|give me) <my> sound back (on)
+sound.unmute	may	i want <my> [sound|audio] (back)
+sound.unmute	say	[get|bring] <my> [sound|audio|volume] back
+sound.unmute	say	take [<my> sound|<my> audio|<my> speakers] off mute
+sound.unmute	may	take [it|this|that] off mute
 loudness	list	[volume|sound|audio]
 sound.up	say	turn up <my> <loudness> (<step>)
 sound.up	say	turn <my> <loudness> up (<step>)
@@ -59,6 +70,12 @@ sound.up	may	[it's|it is|this is|that's] not loud enough
 sound.up	may	i can't hear [this|that|<my> <clip>|them|him|her] (well)
 sound.up	may	i can [barely|hardly] hear [it|this|that|anything|<my> <clip>|them|him|her]
 sound.up	may	turn [this|that] up (<step>)
+sound.up	say	<make> <my> <clip> louder
+sound.up	may	i need it louder
+sound.up	say	[increase|raise|boost] <my> [sound level|volume level]
+sound.up	say	[volume|sound] higher
+sound.up	may	pump it up
+sound.up	may	(i) can't hear it
 sound.down	say	turn down <my> <loudness> (<step>)
 sound.down	say	turn <my> <loudness> down (<step>)
 sound.down	say	[lower|reduce|decrease] <my> [volume|sound volume|sound] (<step>)
@@ -81,6 +98,10 @@ sound.down	may	<my> [sound|volume|music|video|audio|song|speakers] [is|are] <far
 sound.down	may	[too loud|not so loud|less loud|keep it down]
 sound.down	may	my ears hurt
 sound.down	may	turn [this|that] down (<step>)
+sound.down	say	<make> <my> <clip> [softer|quieter|less loud]
+sound.down	say	[decrease|lower|reduce] <my> [sound level|volume level]
+sound.down	say	[volume|sound] lower
+sound.down	may	[it's|it is|this is|that's] so loud
 sound.set	say	[set|turn|put|change] <my> [volume|sound|sound volume] to {n}
 sound.set	say	[turn|bring] <my> [volume|sound] [up|down] to {n}
 sound.set	say	turn [up|down] <my> [volume|sound] to {n}
@@ -99,6 +120,7 @@ sound.set	say	<make> <my> [volume|sound|music] as loud as [possible|it gets|it c
 sound.set	may	as loud as [possible|it gets|it goes] {n=100}
 sound.set	may	<make> it as loud as [possible|it gets|it can be] {n=100}
 sound.set	may	turn <my> [music|song|speakers] [up|down] to {n}
+sound.set	say	[set|turn|put] <my> [sound level|volume level] to {n}
 sound.next	say	[use|switch to|change to|go to] [the next|the other|another] [sound|audio] [output|device]
 sound.next	say	next [sound|audio] [output|device]
 sound.next	say	[switch|change|cycle] <my> [sound|audio] [output|outputs|device]
@@ -113,6 +135,9 @@ sound.next	may	[wrong|not this] [speaker|speakers|output]
 sound.next	may	other [speaker|speakers|output]
 sound.next	may	[use|switch to|change to] <my> [headphones|headset|speakers|earbuds]
 sound.next	may	play <my> [sound|audio|music] [through|on|from|over|out of] <my> [headphones|headset|speakers|earbuds]
+sound.next	may	i want to hear [this|it|<my> music|<my> <clip>] [on|through|over] <my> [headphones|headset|speakers|earbuds]
+sound.next	may	[use|switch to|change to] the hdmi [sound|audio|output]
+sound.next	may	<my> <clip> [on|through|over] <my> [headphones|headset|speakers|earbuds]
 
 # Microphone
 mic	list	[microphone|mic]
@@ -128,6 +153,7 @@ mic.mute	say	[mute|silence] my [microphone|mic] (on|in) (the|this) [call|meeting
 mic.mute	may	mute me (on|in|for) (the|this) [call|meeting]
 mic.mute	may	(i) don't (want|let) [them|anyone|anybody|people] (to) hear me
 mic.mute	may	nobody should hear me
+mic.mute	say	stop <my> [mic|microphone]
 mic.unmute	say	unmute <my> <mic>
 mic.unmute	say	<on> <my> <mic>
 mic.unmute	say	[turn|switch] <my> <mic> (back) on
@@ -156,6 +182,9 @@ theme.dark	say	<make> [it|everything] dark mode
 theme.dark	say	[use|i want] dark [colors|colours]
 theme.dark	may	[switch|change|turn] [it|everything] [to dark|dark]
 theme.dark	may	[switch to|go to|use|back to] dark
+theme.dark	may	[i want|give me|use|i'd like] a [dark|darker] [look|style|design|desktop]
+theme.dark	say	[use|switch to|change to] [a darker|darker] [theme|look|colors|colours]
+theme.dark	may	[use|change to|switch to] [night|dark] colors
 theme.light	say	[light|day] mode
 theme.light	say	(a) [light|bright] theme
 theme.light	say	<use> (a|the) light [mode|theme|look]
@@ -173,6 +202,10 @@ theme.light	say	<make> [it|everything] light mode
 theme.light	say	[use|i want] light [colors|colours]
 theme.light	may	[switch|change|turn] [it|everything] [to light|light]
 theme.light	may	[switch to|go to|use|back to] light
+theme.light	may	[i want|give me|use|i'd like] a [light|lighter|bright|brighter] [look|style|design|desktop]
+theme.light	say	[switch|change] to a [bright|brighter] theme
+theme.light	say	[use|i want|give me] a [bright|brighter] theme
+theme.light	say	[use|switch to|change to] [a lighter|lighter|brighter] [theme|look|colors|colours]
 theme.any	say	(a) random theme
 theme.any	say	[use|set|pick|choose|try|apply|give me|switch to|change to] a random theme
 theme.any	say	pick a theme for me
@@ -184,6 +217,8 @@ theme.any	may	[next|another|a different|a new|some other] theme
 theme.any	may	[try|show me|give me|i want|switch to] [another|a different|a new|some other] theme
 theme.any	may	i'm [bored|tired|sick] of this theme
 theme.any	may	i don't like this theme
+theme.any	say	[pick|choose|select] [another|a different|a random] theme for me
+theme.any	say	[pick|choose|select] me [another|a different|any|a random] theme
 theme.set	say	[set|change|switch] <my> theme to {theme}
 theme.set	say	[use|apply|set|try|switch to|change to|go to|activate] (the) {theme} theme
 theme.set	say	[use|apply|set|try|switch to|change to|go to|activate] the theme {theme}
@@ -227,6 +262,15 @@ text.bigger	may	<my> [text|font|letters|writing|words] [is|are] <far> too [small
 text.bigger	may	<my> [text|font|letters] [should|needs to|must] be [bigger|larger]
 text.bigger	may	i can [barely|hardly] read [this|the text|it|anything]
 text.bigger	may	i can't read [it|anything|the letters|the writing|what it says]
+text.bigger	may	[it's|it is|this is|that's] <far> too small to read
+text.bigger	may	i can't read [this|it|anything|a thing|<my> text]
+text.bigger	may	[this|it|everything] is (too) hard to read
+text.bigger	may	<make> [it|this|everything|things|<my> text] easier to read
+text.bigger	may	[larger|bigger] [font|text|letters]
+text.bigger	may	<make> [the text|the letters|the words|text] (on <my> <screen>) easier to read
+text.bigger	may	[use|give me|set] a [bigger|larger] font
+text.bigger	may	zoom (in on) <my> [text|font|letters]
+text.bigger	may	<my> [text|font|letters] [is|are] <far> [tiny|small]
 text.smaller	say	<make> <my> <letters> (<bit>) smaller
 text.smaller	say	smaller [text|font|fonts|letters]
 text.smaller	say	[decrease|reduce|lower|shrink] <my> <letters>
@@ -240,6 +284,9 @@ text.smaller	say	[text size|font size] down
 text.smaller	say	[i want|i need|give me] smaller [text|letters|font|fonts]
 text.smaller	may	<my> [text|font|letters|writing|words] [is|are] <far> too [big|large|huge]
 text.smaller	may	<my> [text|font|letters] [should|needs to|must] be smaller
+text.smaller	may	[use|give me|set] a smaller font
+text.smaller	may	(a) smaller font (please)
+text.smaller	may	<my> [text|font|letters] [is|are] <far> [huge|enormous|gigantic]
 font.set	say	[set|change|switch] <my> font to {font}
 font.set	say	[use|set|try|switch to|change to|apply] (the) {font} font
 font.set	say	[use|set|try|switch to|change to|apply] the font {font}
@@ -260,6 +307,9 @@ bar.hide	say	<make> <my> <bar> [disappear|go away|invisible]
 bar.hide	say	i don't [want|need|want to see|need to see] <my> <bar> (anymore)
 bar.hide	say	<bar> [hidden|away]
 bar.hide	may	[lose|kill] the <bar>
+bar.hide	may	get the <bar> out of (the|my) way
+bar.hide	may	<my> <bar> [should go|can go|go away] (away)
+bar.hide	may	can <my> <bar> go away
 bar.show	say	[show|show me|unhide|bring back] <my> <bar>
 bar.show	say	bring <my> <bar> back
 bar.show	say	[show|bring back] <my> <bar> again
@@ -276,6 +326,9 @@ bar.show	say	i want [to see my|to see the] <bar> again
 bar.show	may	<my> <bar> [is gone|is missing|disappeared|has disappeared|vanished|went away]
 bar.show	may	[where did|where has] <my> <bar> [go|gone]
 bar.show	may	i [lost|can't see|can't find] <my> <bar>
+bar.show	may	i can't [see|find] the <bar> (anymore|any more)
+bar.show	may	[where is|where's] the <bar>
+bar.show	may	the <bar> [is gone|disappeared|vanished|is missing]
 place	list	[to|on|at]
 bar.place	say	[move|put|place|set|dock|shift|stick] <my> <bar> <place> (the) {side} (side|edge)
 bar.place	say	[move|put|place|set|dock|shift|stick] <my> <bar> <place> the {side} (side|edge) of the screen
@@ -311,6 +364,9 @@ dock.hide	may	[lose|kill|close] the dock
 dock.hide	may	dock off
 dock.hide	may	no dock
 dock.hide	say	i don't want to see <my> dock all the time
+dock.hide	say	<my> dock should only [show|show up|appear|be there|be visible] when i need it
+dock.hide	say	only show <my> dock when i need it
+dock.hide	may	<my> dock is always in the way
 dock.show	say	[show|unhide|pin|bring back] <my> dock
 dock.show	say	[keep|leave] <my> dock [in view|visible|open|on screen|on the screen|shown]
 dock.show	say	<make> <my> dock stay (visible|in view|open)
@@ -344,12 +400,18 @@ gaps.off	say	[close|close up|kill|lose] <my> <gaps>
 gaps.off	say	[i don't want|i don't want any|without|without any] <gaps>
 gaps.off	say	no more <gaps>
 gaps.off	say	windows without (any) gaps
+gaps.off	say	<make> <my> windows touch (each other)
+gaps.off	may	<make> <my> windows [edge to edge|stick together]
 gaps.on	say	<on> <my> <gaps>
 gaps.on	say	[turn|switch] <my> [gaps|window gaps] (back) on
 gaps.on	say	[show|add|bring back] <my> <gaps>
 gaps.on	say	gaps on
 gaps.on	say	(i want) <my> <gaps> back
 gaps.on	say	[i want|give me|put in|put back] (some) <gaps>
+gaps.on	say	[give me|i want] <gaps> again
+gaps.on	say	[give me|i want] <gaps> back
+gaps.on	may	put some space between <my> windows
+gaps.on	may	[separate|spread] <my> windows
 corners	list	[corners|window corners|windows corners|corners of windows|corners of the windows]
 corners.round	say	[round|rounded|curved] <corners>
 corners.round	say	round <my> <corners>
@@ -387,6 +449,13 @@ motion.off	say	[stop|end] all (the) animations
 motion.off	say	[<off>|stop] all (the) animations
 motion.off	say	disable [all|window] animations
 motion.off	may	[less|no] motion
+motion.off	may	everything moves too much
+motion.off	may	(there is|there's) too much [movement|motion|animation]
+motion.off	may	less [movement|motion|animation]
+motion.off	say	<make> <my> windows [open|pop up|appear] [instantly|at once|right away|without animation|without animations]
+motion.off	may	no [motion|movement|effects]
+motion.off	may	<my> [animations|animation|motion|movement] [make|makes|is making|are making] me [dizzy|sick|nauseous]
+motion.off	may	too many animations
 motion.on	say	<on> <my> <motion>
 motion.on	say	[turn|switch] <my> <motion> (back) on
 motion.on	say	bring back <my> animations
@@ -434,6 +503,10 @@ night.on	may	<make> <my> [colors|colours] (<step>) warmer
 night.on	may	[warmer|warm] [<screen>|colors|colours|light]
 night.on	may	<make> it (<step>) warmer
 night.on	may	[my eyes hurt|my eyes are tired|go easy on my eyes|protect my eyes]
+night.on	may	<make> <my> <screen> easier on [my|the] eyes
+night.on	may	warm up <my> <screen> (colors)
+night.on	may	warm up <my> screen colors
+night.on	may	(use) [warm|warmer|softer] (screen) colors
 night.off	say	<off> <my> <night>
 night.off	say	[turn|switch] <my> <night> off
 night.off	say	[stop|end] <my> <night>
@@ -446,6 +519,8 @@ night.off	may	[it's|it is|this is] <far> too [orange|yellow|warm|red]
 night.off	may	<make> <my> [colors|colours] (<step>) [cooler|normal] (again)
 night.off	may	<make> <my> <screen> less [orange|yellow|warm|red]
 night.off	may	why is <my> <screen> (so) [orange|yellow|red|warm]
+night.off	may	<off> the [yellow|orange|red|warm] [tint|light|colors|colours|filter|glow|tone]
+night.off	may	get rid of the [yellow|orange|red|warm] [tint|light|colors|colours|filter|glow|tone]
 light.up	say	<make> <my> <screen> (<step>) brighter
 light.up	say	turn up <my> [brightness|screen brightness|display brightness] (<step>)
 light.up	say	turn <my> [brightness|screen brightness|display brightness] up (<step>)
@@ -469,6 +544,8 @@ light.up	may	<my> <screen> [is not|isn't] bright enough
 light.up	may	[too dark|not bright enough|more light]
 light.up	may	i [can't|cannot|can barely|can hardly] see [anything|a thing|the screen|my screen|what's on the screen]
 light.up	may	turn up <my> <screen>
+light.up	say	[crank|boost|pump] <my> [brightness|screen brightness] (up)
+light.up	may	i can't see anything [on|in] <my> <screen>
 light.down	say	<make> <my> <screen> (<step>) [darker|dimmer|less bright]
 light.down	say	turn down <my> [brightness|screen brightness|display brightness] (<step>)
 light.down	say	turn <my> [brightness|screen brightness|display brightness] down (<step>)
@@ -522,6 +599,8 @@ keylight.up	say	<keylight> up
 keylight.up	say	brighter <keylight>
 keylight.up	may	[light up|illuminate] <my> [keyboard|keys]
 keylight.up	may	i [can't|cannot] see [the keys|my keys|the keyboard|my keyboard]
+keylight.up	say	<on> <my> [keyboard light|keyboard lights|keyboard backlight|key lights]
+keylight.up	say	[keyboard light|keyboard lights|keyboard backlight] on
 keylight.down	say	turn down <my> <keylight> (<step>)
 keylight.down	say	turn <my> <keylight> down (<step>)
 keylight.down	say	[lower|reduce|decrease] <my> [keyboard brightness|keyboard backlight|keyboard light] (<step>)
@@ -534,6 +613,8 @@ keylight.off	say	[turn|switch] <my> [keyboard light|keyboard lights|keyboard bac
 keylight.off	say	[keyboard light|keyboard lights|keyboard backlight] off
 keylight.off	say	[kill|stop] <my> [keyboard light|keyboard lights|keyboard backlight|key lights]
 keylight.off	say	no <keylight>
+keylight.off	say	stop <my> [keyboard|keys] from [glowing|lighting up|shining]
+keylight.off	may	<my> [keyboard|keys] should not [glow|light up|shine]
 
 # Sleep, lock and power
 awake.on	say	keep <my> [<screen>|<computer>] [awake|on]
@@ -567,6 +648,8 @@ awake.off	say	<my> [<screen>|<computer>] [may|can] [sleep|go to sleep|turn off] 
 awake.off	say	[don't|do not] keep <my> [<screen>|<computer>] [awake|on] (anymore)
 awake.off	may	[it|you] [can|may] [sleep|go to sleep] (again|now)
 awake.off	may	no more caffeine
+awake.off	say	let <my> [<screen>|<computer>] fall asleep
+awake.off	say	let <my> [<screen>|<computer>] fall asleep again
 saver.start	say	[start|launch|run|show|show me|open|activate|play] <my> screen-saver
 saver.start	say	put on <my> screen-saver
 saver.start	may	screen-saver
@@ -602,6 +685,7 @@ restart	may	[do|i need] a (full) reboot
 restart	may	[restart|reboot] this thing
 restart	may	[restart|reboot] everything
 restart	may	turn it off and (back) on again
+restart	may	i [need|want|have] to [restart|reboot]
 shutdown	say	[shut-down|power-off|power-down|turn off|switch off] <my> <computer>
 shutdown	say	[turn|shut|power|switch] <my> <computer> [off|down]
 shutdown	say	[shut-down|power-off] the system
@@ -613,6 +697,7 @@ shutdown	may	turn off everything
 shutdown	may	[shut it down|power it off|power it down]
 shutdown	may	turn yourself off
 shutdown	may	i'm done for [today|the day|the night]
+shutdown	may	i [need|want|have] to shut down
 logout	say	[log-out|sign-out] of <my> [<computer>|session|desktop|account]
 logout	say	[log|sign] me out
 logout	say	[log|sign] me out of <my> [session|<computer>|account]
@@ -628,6 +713,7 @@ bt.on	say	<on> <my> <blue>
 bt.on	say	[turn|switch] <my> <blue> (back) on
 bt.on	say	<blue> on
 bt.on	say	<on> <blue> again
+bt.on	may	i need bluetooth (on)
 bt.off	say	<off> <my> <blue>
 bt.off	say	[turn|switch] <my> <blue> off
 bt.off	say	<blue> off
@@ -645,6 +731,7 @@ touchpad.off	say	<pad> off
 touchpad.off	say	[ignore|stop|kill] <my> <pad>
 touchpad.off	say	i don't [want|need] <my> <pad>
 touchpad.off	may	<my> <pad> is in the way
+touchpad.off	say	stop <my> [touchpad|trackpad] from working
 
 # Power profiles
 mode	list	[mode|profile|power mode|power profile]
@@ -688,6 +775,8 @@ power.fast	may	<my> <computer> is <far> too slow
 power.fast	may	(a) [game|gaming] mode
 power.fast	say	<make> <my> <computer> [run|go] faster
 power.fast	say	<make> <my> <computer> (<bit>|much) [faster|quicker]
+power.fast	may	[use|give me|give it] full power
+power.fast	may	[max|maximum|full] power
 
 # Pictures of the screen
 shot	list	[screen-shot|screen capture|screen grab]
@@ -750,6 +839,8 @@ pick.color	say	[get|copy|give me|tell me] the [hex|hex code|color code|colour co
 pick.color	may	[what|which] <color> is [this|that|it|this here|that there]
 pick.color	may	[what's|what is] [this|that] <color>
 pick.color	may	[eye-dropper|color code|colour code|pipette]
+pick.color	may	what color is [this|that|it] (on <my> <screen>)
+pick.color	may	which color is [this|that|it] (on <my> <screen>)
 read.text	say	[copy|grab|get|extract|read|capture|pull] (the) text [from|on] <my> <screen>
 read.text	say	[copy|grab|get|extract] text from [an image|a picture|the image|the picture]
 read.text	say	select text on <my> <screen>
@@ -758,6 +849,7 @@ read.text	say	[copy|grab|get|extract|read|pull|capture] (the) [text|words|writin
 read.text	say	[copy|grab|get|extract] (the) [words|writing] [from|on] <my> <screen>
 read.text	say	turn [this|that|a|an|the] [image|picture|photo|screenshot] into text
 read.text	may	i can't select [this|that|the] text
+read.text	may	[copy|grab|get|take] (the) text off <my> <screen>
 
 # Panels
 pane	list	[settings|panel|menu|controls|options]
@@ -775,6 +867,8 @@ panel.wifi	say	[connect|connect me] to (a|another|a new|a different|my|the) [<wf
 panel.wifi	say	[choose|pick|change|switch|join] (a|another|a new|a different|my|the) [<wf>|<wf> network|<wf> networks|network|networks]
 panel.wifi	say	(list|show me) [what|which] [<wf>|<wf> networks|networks] are there
 panel.wifi	say	[switch|change|move] to (a|another|a new|a different) [<wf>|<wf> network|network]
+panel.wifi	may	[wifi|networks|network]
+panel.wifi	say	[where are|where do i find|where can i find|where can i change] <my> <net> settings
 panel.bluetooth	say	<see> <my> <blue> <pane>
 panel.bluetooth	say	<blue> <pane>
 panel.bluetooth	say	<see> <my> <blue> devices
@@ -787,21 +881,28 @@ panel.bluetooth	say	[pair|connect|hook up|add] [my|a|the|new|my new|a new|anothe
 panel.bluetooth	say	[pair|connect] (to) (my|the|a) <blue> [phone|headphones|headset|earphones|earbuds|airpods|mouse|keyboard|speaker|controller|gamepad|device]
 panel.bluetooth	say	[find|look for|search for|add|scan for] (a|new|a new) <blue> [device|devices]
 panel.bluetooth	say	connect to my [phone|headphones|headset|earphones|earbuds|airpods|mouse|keyboard|speaker|controller|gamepad]
+panel.bluetooth	may	bluetooth
+panel.bluetooth	say	[connect|pair] <my> [keyboard|mouse|controller|speaker|phone] (over|via|with|by) bluetooth
+panel.bluetooth	may	<my> [headphones|headset|earphones|earbuds|airpods|mouse|keyboard|speaker|controller] [won't|don't|doesn't|can't] [connect|pair]
+panel.bluetooth	say	[where are|where do i find|where can i find|where can i change] <my> <blue> settings
 panel.sound	say	<see> <my> [sound|audio|volume] <pane>
 panel.sound	say	[sound|audio|volume] <pane>
 panel.sound	say	<see> <my> [mixer|volume mixer|audio mixer]
 panel.sound	say	[choose|pick] [a|an|my|the] [sound|audio] [output|device|input]
 panel.sound	say	[choose|pick|select] (a|an|my|the|another|which) [speaker|speakers|sound output|audio output|sound device|audio device|microphone]
 panel.sound	say	change <my> [sound|audio] <pane>
+panel.sound	say	[where are|where do i find|where can i find|where can i change] <my> [sound|audio|volume] settings
 panel.power	say	<see> <my> [power|battery] [settings|panel|options|controls]
 panel.power	say	[power|battery] [settings|panel|options|controls]
 panel.power	say	<see> <my> power [profiles|modes]
+panel.power	say	[where are|where do i find|where can i find|where can i change] <my> [power|battery] settings
 panel.screen	say	<see> <my> [<screen>|screens|monitors|displays] <pane>
 panel.screen	say	[<screen>|screens|monitors|displays] <pane>
 panel.screen	say	[arrange|configure] <my> [monitors|screens|displays]
 panel.screen	say	[change|adjust] <my> [<screen>|screens|monitors|displays] <pane>
 panel.screen	say	[set up|set-up] <my> [monitors|screens|displays|second monitor|second screen|external monitor|external screen]
 panel.screen	say	[<screen>|screens|monitors|displays] setup
+panel.screen	say	[where are|where do i find|where can i find|where can i change] <my> [<screen>|screens|monitors|displays] settings
 panel.calendar	say	<show> <my> calendar
 panel.calendar	say	<see> <my> calendar [panel|popup]
 panel.calendar	say	[open|open up] the calendar panel
@@ -810,6 +911,7 @@ panel.calendar	may	calendar
 panel.calendar	say	<show> [the|this] [month|calendar month]
 panel.calendar	may	[this month|month view|calendar view|the month]
 panel.calendar	may	open calendar
+panel.calendar	may	show (me) a calendar
 panel.clipboard	say	<see> <my> [clipboard|clipboard history|clipboard manager|copy history]
 panel.clipboard	say	clipboard history
 panel.clipboard	say	what did i copy
@@ -843,6 +945,7 @@ keys.show	say	[what|which] [shortcuts|keyboard shortcuts|hotkeys|keys] [are ther
 keys.show	say	[show|show me] what [keys|shortcuts] (to|i can) [press|use]
 keys.show	say	i [forgot|don't know|can't remember] (the|my) [shortcuts|keyboard shortcuts|hotkeys|keys]
 keys.show	say	help (me) with (the|my) [shortcuts|keyboard shortcuts|hotkeys]
+keys.show	say	teach me <my> [shortcuts|keyboard shortcuts|hotkeys]
 
 # Reminders
 reminders.show	say	<show> <my> reminders
@@ -872,6 +975,7 @@ wifi.restart	say	[reconnect|reconnect to] <my> [wifi|wireless|internet|network]
 wifi.restart	may	<my> [wifi|wireless|internet|network|connection] [stopped working|is down|is stuck|is dead|keeps dropping|keeps disconnecting|is acting up|dropped|isn't connecting|won't connect|is broken|isn't working|is not working|doesn't work|does not work]
 wifi.restart	may	(there's|i have|there is) no [internet|wifi|connection|internet connection]
 wifi.restart	may	the internet is [gone|down]
+wifi.restart	may	[websites|web pages|webpages|pages|sites] [won't|don't|do not|are not|aren't] [load|open|loading|opening]
 sound.restart	say	<again> <my> [sound|audio|sound system|audio system|sound server]
 sound.restart	say	[turn|switch] <my> [sound|audio] off and (back) on
 sound.restart	may	[fix|repair] <my> [sound|audio]
@@ -880,6 +984,7 @@ sound.restart	may	(there's|there is|i have|i've got) no [sound|audio] (at all|an
 sound.restart	may	<my> [sound|audio] [stopped working|stopped|is stuck|is gone|is dead|is crackling|crackles|is stuttering|stutters|is acting up|cut out|is glitchy|is distorted]
 sound.restart	may	<my> [speakers|headphones] [don't work|aren't working|are not working|stopped working|are broken]
 sound.restart	may	i don't [hear|get] [anything|any sound] (at all|anymore)
+sound.restart	may	i can't hear [any sound|any audio|a sound] (at all)
 bluetooth.restart	say	<again> <my> <blue>
 bluetooth.restart	say	[turn|switch] <my> <blue> off and (back) on
 bluetooth.restart	may	[fix|repair] <my> <blue>

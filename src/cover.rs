@@ -199,7 +199,7 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ),
     // The layout of the keys is no language of the menus.
     ("language", &["language"]),
-    ("dictation", &["dictation", "dictate", "voice typing", "speech to text"]),
+    ("dictation", &["dictation", "dictate", "voice typing", "voice", "speech to text"]),
     ("trash", &["trash", "recycle bin", "trash can"]),
     ("weather", &["weather", "forecast"]),
     ("disk", &["disk", "disk space", "storage"]),
@@ -577,7 +577,7 @@ const LESS: &[&str] = &[
 const TIMED: &[&str] = &[
     // It hides "until I need it".
     "dock autohide",
-    "dock visibility",
+    "dock visibility hidden",
     "dock.hide",
     "toggle idle",
     "powerprofiles",
@@ -651,6 +651,13 @@ pub fn names_nothing(words: &str) -> bool {
     Said::new(words).things().is_empty()
 }
 
+/// The words for the one thing that is named here. `None` for more than one.
+pub fn only_thing(words: &str) -> Option<String> {
+    let mut named = Said::new(words).things();
+    let thing = named.pop()?;
+    named.is_empty().then_some(thing.words)
+}
+
 /// What one action does, as far as a request can name it.
 #[derive(Debug, Default)]
 struct Does {
@@ -668,6 +675,8 @@ struct Does {
     no_way: bool,
     /// It is a reminder, and "don't forget" is what it says.
     reminds: bool,
+    /// It changes how every window looks or is placed.
+    all_windows: bool,
     /// It sets how long the computer may be left alone.
     idles: bool,
     numbers: Vec<f64>,
@@ -746,6 +755,14 @@ impl Does {
             ends: ["clear", "dismissAll", "dismissOne"].contains(&last) || line.starts_with("restart") || line == "system reboot",
             no_way: has_no_way(&line),
             reminds,
+            all_windows: [
+                "hyprland workspace layout default",
+                "hyprland window gaps",
+                "hyprland window transparency",
+                "hyprland corners",
+            ]
+            .iter()
+            .any(|start| line.starts_with(start)),
             idles: false,
             timed: reminds || TIMED.iter().any(|start| line.starts_with(start)),
         }
@@ -765,6 +782,7 @@ impl Does {
             ends: false,
             no_way: has_no_way(key),
             reminds: false,
+            all_windows: ["general.", "decoration.", "dwindle.", "scrolling."].iter().any(|start| key.starts_with(start)),
             idles: key.starts_with("idle."),
             numbers: numbers_in(to),
             timed: TIMED.iter().any(|start| key.starts_with(start)),
@@ -907,6 +925,11 @@ impl Said {
             if raw.ends_with([',', ';', '.', ':', '!', '?']) {
                 part += 1;
             }
+        }
+        // "Take it off mute" and "turn off mute" ask for the sound.
+        while let Some(at) = said.find(&["off", "mute"]) {
+            said.words.splice(at..at + 2, ["unmute".to_string()]);
+            said.part.remove(at);
         }
         said.without(NOTHING)
     }
@@ -1127,18 +1150,24 @@ impl Said {
             "remember",
             "countdown",
         ];
-        let reminds = || self.words.iter().any(|word| REMINDS.iter().any(|start| word.starts_with(start)));
+        let reminds = || {
+            self.words
+                .iter()
+                .any(|word| REMINDS.iter().any(|start| word.starts_with(start) || request::is_near(word, start)))
+        };
         if does.iter().any(|does| does.reminds) && !reminds() {
             return self.things().into_iter().map(|named| named.words).collect();
         }
         let pins = |does: &Does| does.words.starts_with(&["dock".into(), "pin".into()]);
-        if let Some(window) = self.words.iter().find(|word| *word == "window" && does.iter().any(pins)) {
-            return vec![window.clone()];
+        // An app is put into the dock. A window goes elsewhere, and so does an icon in the bar.
+        let elsewhere = |word: &&String| ["window", "bar", "workspace"].contains(&word.as_str());
+        if let Some(place) = self.words.iter().find(elsewhere).filter(|_| does.iter().any(pins)) {
+            return vec![place.clone()];
         }
         if does.iter().any(|does| does.anything) {
             return Vec::new();
         }
-        if let Some(other) = self.other_screen(does).or_else(|| self.counts_down(does)) {
+        if let Some(other) = self.other_screen(does).or_else(|| self.counts_down(does)).or_else(|| self.one_window(does)) {
             return vec![other];
         }
         // "Wi-Fi only on 5ghz" has its number in the plan.
@@ -1153,7 +1182,9 @@ impl Said {
                 || THINGS.iter().any(|(_, names)| listed(names, word))
         };
         // "Make Spotify quieter" is not about all of the sound.
-        let of_one = |word: &str| crate::apps::is_known(word) && !does.iter().any(|does| does.words[..].starts_with(&["default".into()]) || does.words.contains(&word.into()));
+        let of_one = |word: &str| {
+            crate::apps::is_known(word) && !here(word) && !does.iter().any(|does| does.words[..].starts_with(&["default".into()]) || does.words.contains(&word.into()))
+        };
         let odd = |word: &&String| only(word) || of_one(word) || !request::is_heard(word) && !here(word) && !does.iter().any(|does| does.words.contains(word));
         self.words.iter().filter(odd).cloned().collect()
     }
@@ -1167,6 +1198,14 @@ impl Said {
         let plan = does.iter().any(|does| does.words.iter().any(|word| word == "internal"));
         let pair = |pair: &&[String]| OTHER.contains(&pair[0].as_str()) && ["screen", "display", "monitor"].contains(&pair[1].trim_end_matches('s'));
         self.words.windows(2).find(pair).filter(|_| plan && !own).map(|pair| pair[0].clone())
+    }
+
+    /// The "this" of "make this a floating window", when the plan is for all.
+    fn one_window(&self, does: &[Does]) -> Option<String> {
+        const WINDOW: &[&str] = &["window", "app", "program"];
+        let this = self.words.iter().position(|word| word == "this")?;
+        let near = self.words[this..].iter().take(4).any(|word| WINDOW.contains(&word.as_str()));
+        (near && does.iter().all(|does| does.all_windows)).then(|| "this".into())
     }
 
     /// The "in" of "lock the screen in 5 minutes". An idle time starts again
@@ -1299,9 +1338,15 @@ mod tests {
         assert_eq!(odd("lock the screen in 5 minutes", set("idle.lock", "5m")), ["in"]);
         assert_eq!(odd("lock the screen after 5 minutes", set("idle.lock", "5m")), [""; 0]);
         assert_eq!(odd("put this window next to firefox", cmd("dock pin firefox")), ["window"]);
+        assert_eq!(odd("add a battery icon to the bar", cmd("dock pin battery")), ["bar"]);
+        assert_eq!(left_over("record my voice", &cmd("menu summon trigger.capture.screenrecord")).things, ["dictation"]);
         assert_eq!(odd("put firefox in the dock", cmd("dock pin firefox")), [""; 0]);
+        assert_eq!(odd("make this a floating window", cmd("hyprland workspace layout default floating")), ["this"]);
+        assert_eq!(odd("make windows float on this workspace", cmd("hyprland workspace layout default floating")), [""; 0]);
         assert_eq!(odd("make spotify quieter", cmd("audio output volume lower")), ["spotify"]);
         assert_eq!(left_over("change the language to spanish", &set("input.kb_layout", "es")).things, ["language"]);
+        assert_eq!(left_over("take it off mute", &cmd("audio output muted on")).ways, ["on"]);
+        assert!(left_over("take it off mute", &cmd("audio output muted off")).is_empty());
         assert!(left_over("change the keyboard language to spanish", &set("input.kb_layout", "es")).is_empty());
     }
 

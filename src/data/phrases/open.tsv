@@ -29,6 +29,7 @@ open.editor	say	<at> <a> [editor|text editor|code editor] <window>
 open.editor	say	open <my> default editor
 open.editor	may	[editor|text editor|code editor]
 open.editor	say	[i want|bring up|pull up] <a> [editor|text editor|code editor]
+open.editor	may	i want to [edit|write] (some|a) text
 open.music	say	<at> <a> [music app|music player]
 open.music	say	open <my> music
 open.music	may	[music app|music player]
@@ -53,6 +54,9 @@ open.activity	may	(why is|what makes|what's making) <my> <computer> (so) slow
 open.activity	may	what's slowing (down) <my> <computer> (down)
 open.activity	may	what (is|makes) <my> fan (so) loud
 open.activity	may	[what is|what's|whats] [using|eating|hogging|taking up] (so much|so much of|all of) <my> [cpu|memory|ram|processor]
+open.activity	may	[what is|what's] slowing (down) <my> <computer> (down)
+open.activity	may	[what is|what's] making <my> <computer> slow
+open.activity	may	[which|what] [apps|programs|app|program] [are|is] using the most [memory|cpu|battery|ram|power]
 open.shot	say	[open|open up|show|show me|view|look at] <my> <last> [screenshot|screen shot|screen capture]
 open.shot	say	[open|show|show me|view] the screenshot i just [took|made]
 open.shot	say	[open|show|show me|view] the <last> screenshot i [took|made]
@@ -110,6 +114,7 @@ open.site	may	{site} [site|website]
 open.site	say	[go on|get me on|get on|bring up|bring me to|i want to go to|i want to see|i want to visit|i want|i need|check|give me|get me|let me see] <my> {site} (site|website|page)
 open.site	say	go to the [site|website] {site}
 open.site	may	[look at|i want to use|use|let's see|let me check] <my> {site}
+open.site	say	i want to [watch|use|read|check] {site}
 open.videos	say	[search|look on] youtube for {text}
 open.videos	say	[find|search for|look for|show me|play] [a youtube video|youtube videos|a video on youtube|videos on youtube] [about|of|on|for] {text}
 open.videos	may	[find|look for|show me] [a video|videos] [about|of|on] {text}

@@ -15,6 +15,9 @@ media.pause	say	[halt|hold|kill|end|shut off|cut] <my> [music|song|video|movie|p
 media.pause	say	pause [what|whatever] is playing
 media.pause	say	no more music
 media.pause	may	[pause|stop] [it|this|that]
+media.pause	say	shut <my> <playing> off
+media.pause	say	shut <my> <playing> down
+media.pause	say	[pause|stop] <my> <playing> for a [second|minute|moment|bit]
 media.play	say	[play|resume|continue|unpause] <my> <playing>
 media.play	say	play [some|my] music
 media.play	say	start the music
@@ -31,6 +34,8 @@ media.play	say	[start|continue|resume] (the|my) [video|movie|film|podcast|song|p
 media.play	may	[i want|let's hear|let me hear|give me|i want to hear|i want to listen to|i'd like] (some) [music|tunes|songs]
 media.play	may	[continue|go on|carry on|keep going]
 media.play	may	play it
+media.play	may	[hit|press] play
+media.play	may	start playing
 media.next	say	next <song>
 media.next	say	[play|skip to|go to|jump to] the next <song>
 media.next	say	play next <song>
@@ -60,12 +65,15 @@ media.prev	may	[play|go back to|back to] the [one|last one|previous one] (before
 media.prev	may	play [it|that] again
 media.prev	may	play [it|that] again the one before
 media.prev	may	[the one before|previous one|last one|go back one]
+media.prev	may	(play) [the|that|my] last [song|track] (again)
+media.prev	may	last [song|track] (again)
 secs	list	[seconds|second|secs|sec]
 media.ahead	say	[skip|jump|go|seek|fast-forward|move] (ahead|forward|forwards) {n} <secs>
 media.ahead	say	[skip|jump|go|seek|move] {n} <secs> [ahead|forward|forwards]
 media.ahead	say	[forward|ahead] {n} <secs>
 media.ahead	say	[skip|jump|go|seek|fast-forward|move] (ahead|forward|forwards) [half a minute {n=30}|a minute {n=60}|one minute {n=60}|two minutes {n=120}|a few seconds {n=10}]
-media.ahead	may	[skip|jump|go|seek|fast-forward|move|scrub] [ahead|forward|forwards] (<bit>) {n=10}
+media.ahead	may	[skip|jump|seek|fast-forward|scrub] [ahead|forward|forwards] (<bit>) {n=10}
+media.ahead	may	[go|move] [ahead|forward|forwards] <bit> {n=10}
 media.ahead	may	fast-forward (<bit>|it|this) {n=10}
 media.ahead	may	skip <bit> (ahead|forward) {n=10}
 media.ahead	may	skip the [intro|ad|advert|ads|credits] {n=30}
@@ -105,6 +113,7 @@ net.wifi_off	say	<off> <my> wireless
 net.wifi_off	say	[turn|switch] <my> wireless off
 net.wifi_off	say	[kill|stop] <my> <wf>
 net.wifi_off	say	(go|take me) offline
+net.wifi_off	may	i want to [be|go|get] offline
 net.wifi_on	say	<on> <my> wifi
 net.wifi_on	say	[turn|switch] <my> wifi (back) on
 net.wifi_on	say	turn back on <my> wifi
@@ -117,6 +126,9 @@ net.wifi_on	say	<on> <my> <wf> again
 net.wifi_on	say	(i want) <my> <wf> back (on)
 net.wifi_on	may	[get|put|bring] me (back) online
 net.wifi_on	may	(go|i want to go) back online
+net.wifi_on	may	connect me to the internet again
+net.wifi_on	may	get me (back) online
+net.wifi_on	may	i want to [be|go|get] (back) online
 net.vpn_off	say	[disconnect|disconnect from|leave|stop|close] <my> vpn
 net.vpn_off	say	<off> <my> vpn
 net.vpn_off	say	[turn|switch] <my> vpn off
@@ -135,6 +147,7 @@ screen.off	may	[black|kill] the <screen>
 screen.off	say	[shut off|power off] <my> <screen>
 screen.off	say	[make|turn] <my> <screen> [black|go black|go dark]
 screen.off	may	[<screen> black|black screen|lights off]
+screen.off	say	black out <my> <screen>
 
 # Battery
 battery	list	[battery|battery charge|battery charging|charging|charge]
@@ -166,6 +179,7 @@ charge.full	say	no [charge limit|charging limit|battery limit]
 charge.full	say	[i want|i need|give me] a full battery
 charge.full	may	charge [it|this|everything] [all the way|fully|completely|to the top|to full]
 charge.full	may	[charge all the way|fully charge|charge fully|full charge]
+charge.full	may	charge [all the way|fully|completely] this time
 
 # Dictation
 dictation	say	[start|begin] [dictation|dictating]

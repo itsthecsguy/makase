@@ -110,7 +110,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             _ => Took::No,
         },
         Slot::Side => yes(name(SIDES.iter().find(|side| text.eq_ignore_ascii_case(side)).map(|side| side.to_string()))),
-        Slot::Text => yes(name((!text.is_empty()).then_some(text))),
+        Slot::Text => yes(name((!text.is_empty() && !is_about_here(words)).then_some(text))),
         Slot::Theme => yes(name(fast::theme_named(&text, here.lists))),
         Slot::Font => yes(name(fast::font_named(&text, here.lists).or_else(|| short_font(&text, &here.lists.fonts)))),
         // Two apps with one name are for the reader to ask about, see `apps`.
@@ -134,6 +134,42 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         },
         Slot::Folder => yes(apps::folder_named(words)),
     }
+}
+
+/// True for "my computer for invoices", which is no search of the web.
+fn is_about_here(words: &[&str]) -> bool {
+    const OWN: &[&str] = &[
+        "computer",
+        "laptop",
+        "pc",
+        "machine",
+        "files",
+        "file",
+        "folder",
+        "folders",
+        "drive",
+        "disk",
+        "documents",
+        "downloads",
+        "pictures",
+        "photos",
+        "email",
+        "emails",
+        "mail",
+        "inbox",
+        "notes",
+        "calendar",
+        "clipboard",
+        "history",
+        "settings",
+        "menu",
+        "apps",
+        "windows",
+    ];
+    let [whose, what, ..] = words else { return false };
+    ["my", "this", "the"].contains(&whose.to_lowercase().as_str())
+        && OWN.contains(&what.to_lowercase().as_str())
+        && words.get(2).is_none_or(|next| ["for", "to", "and"].contains(next))
 }
 
 /// The one font people call this. `Fira Code` is `FiraCode Nerd Font`.
@@ -239,5 +275,7 @@ mod tests {
         assert_eq!(took(Slot::Font, &["jetbrains", "mono"]), "JetBrainsMono Nerd Font");
         assert_eq!((took(Slot::Font, &["mono"]), took(Slot::Font, &["font"])), ("no".into(), "no".into()));
         assert_eq!(took(Slot::Text, &["Cats", "in", "hats"]), "Cats in hats");
+        assert_eq!(took(Slot::Text, &["my", "computer", "for", "invoices"]), "no");
+        assert_eq!(took(Slot::Text, &["my", "computer", "is", "slow"]), "my computer is slow");
     }
 }
