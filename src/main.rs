@@ -82,7 +82,7 @@ mod window;
 mod wire;
 
 use action::Action;
-use answer::{understand, Failed};
+use answer::{understand, By, Failed};
 use cards::{Basis, Enter, Here, How, Leaves, Owner, Read};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
@@ -96,7 +96,7 @@ use setup::ModelState;
 use state::{Asked, Desktop};
 use std::io::IsTerminal;
 use std::time::Instant;
-use system::{words, Paths, RealSystem, System};
+use system::{words, NoDesktop, Paths, RealSystem, System};
 
 const USAGE: &str = "\
 makase ask <request>          Plan a change from plain English. With no request,
@@ -188,6 +188,24 @@ fn main() {
 /// should read it. See `slash`, `fast` and `reader`. A plan is built and saved
 /// as for any other request.
 fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, String> {
+    match by_words(request, here)? {
+        None => by_card(read_cards(request, here), here),
+        event => Ok(event),
+    }
+}
+
+/// What the cards make of a request. Nothing with `MAKASE_FAST=off`, and
+/// nothing of a slash command.
+fn read_cards(request: &str, here: &Here) -> Read {
+    if fast::enabled() && !slash::is(request) {
+        reader::read(request, here)
+    } else {
+        Read::No
+    }
+}
+
+/// The event for a slash command, a theme color, a notification or a name.
+fn by_words(request: &str, here: &Here) -> Result<Option<serde_json::Value>, String> {
     let &Here { lists, catalog, sys, paths, .. } = here;
     if slash::is(request) {
         let current = || std::fs::read_to_string(paths.omarchy_state.join("current/theme.name")).ok();
@@ -214,14 +232,22 @@ fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
     if let Some(actions) = fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)) {
         return outcome(&actions, &Basis::WHOLE, catalog, sys).map(Some);
     }
-    if !fast::enabled() {
-        return Ok(None);
-    }
-    by_card(reader::read(request, here), here)
+    Ok(None)
 }
 
 /// The event for what the cards made of a request.
 fn by_card(read: Read, here: &Here) -> Result<Option<serde_json::Value>, String> {
+    from_card(&read, false, here)
+}
+
+/// The same. `picked` is true for a row that the user took.
+fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json::Value>, String> {
+    let rows = |event: &mut serde_json::Value| {
+        let rows = rows_for(read, here);
+        if event["event"] == "question" && !rows.is_empty() {
+            event["rows"] = json!(rows);
+        }
+    };
     Ok(Some(match read {
         Read::No => return Ok(None),
         Read::One(reading) => match reading.card {
@@ -231,32 +257,41 @@ fn by_card(read: Read, here: &Here) -> Result<Option<serde_json::Value>, String>
                 answer::answer(&told.text)
             }
             _ => {
-                let mut event = planned(&reading.actions, &reading.basis(), here.catalog, here.sys)?;
-                let rows = match reading.card.map(|card| card.how) {
-                    Some(How::Do(Owner::Apps)) if event["event"] == "question" => apps::instead(&reading, here),
-                    _ => Vec::new(),
-                };
-                if !rows.is_empty() {
-                    event["rows"] = json!(rows);
-                }
+                let basis = Basis { picked, ..reading.basis() };
+                let mut event = planned(&reading.actions, &basis, here.catalog, here.sys)?;
+                rows(&mut event);
                 event
             }
         },
-        Read::Which(readings) => {
-            let rows: Vec<find::Row> = readings.iter().map(find::Row::of).collect();
-            json!({ "event": "question", "text": "Which one?", "rows": rows })
+        Read::Which(_) => {
+            let mut event = json!({ "event": "question", "text": "Which one?" });
+            rows(&mut event);
+            event
         }
-        Read::Out(range) => answer::answer(&range),
+        Read::Out(range) => answer::answer(range),
     }))
+}
+
+/// The rows under a question of the cards: the ones to choose from, or what
+/// there is in place of an app that is not open or not there. The event has
+/// them without what they do, which a session has to keep.
+fn rows_for(read: &Read, here: &Here) -> Vec<find::Row> {
+    match read {
+        Read::Which(readings) => readings.iter().map(find::Row::of).collect(),
+        Read::One(reading) if matches!(reading.card.map(|card| card.how), Some(How::Do(Owner::Apps))) => apps::instead(reading, here),
+        _ => Vec::new(),
+    }
 }
 
 /// True for a request that `shortcut` answers. A slash command that is not
 /// known counts too, as nobody can tell yet what it will be.
-fn is_shortcut(request: &str, lists: &Lists, catalog: &Catalog) -> bool {
+fn is_shortcut(request: &str, here: &Here) -> bool {
+    let &Here { lists, catalog, .. } = here;
     slash::is(request)
         || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
         || notices::whole(request).is_some()
         || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
+        || read_cards(request, here) != Read::No
 }
 
 /// The event for a request that does not have to wait for the model to be
@@ -306,12 +341,14 @@ fn open(what: &str, sys: &dyn System) -> Result<(), String> {
     Ok(())
 }
 
-/// What `MAKASE_TIMING` prints for one request. `at` is when the request
-/// started, when the lists were in hand, when the model was, and the end.
-fn report_timing(timing: &model::Timing, kept: bool, at: [Instant; 4]) {
+/// What `MAKASE_TIMING` prints for one request, and what answered it. `at` is
+/// when the request started, when the lists were in hand, when the model was,
+/// and the end.
+fn report_timing(by: By, timing: &model::Timing, kept: bool, at: [Instant; 4]) {
     if std::env::var_os("MAKASE_TIMING").is_none() {
         return;
     }
+    eprintln!("answered by: {}", json!(by).as_str().unwrap_or_default());
     let ms = |from: Instant, to: Instant| to.duration_since(from).as_secs_f64() * 1000.0;
     eprintln!(
         "prompt {} tokens ({} cached) in {:.0} ms, reply {} tokens in {:.0} ms",
@@ -420,25 +457,29 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
         sys,
         paths: &paths,
     };
-    if let Some(event) = shortcut(request, &here)? {
-        // The model file is never opened for this one.
+    // The model file is never opened for these two.
+    let quick = match by_words(request, &here)? {
+        Some(event) => Some((event, By::Words)),
+        None => by_card(read_cards(request, &here), &here)?.map(|event| (event, By::Cards)),
+    };
+    if let Some((event, by)) = quick {
         println!("{event}");
-        report_timing(&model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
+        report_timing(by, &model::Timing::default(), kept, [started, listed, listed, Instant::now()]);
         return Ok(());
     }
     let model = Model::open(Some(&paths))?;
     let loaded = Instant::now();
-    let (event, timing) = answer::Desk {
+    let (event, timing, by) = answer::Desk {
         model: &model,
-        lists: &lists,
         grammar: &StaticGrammar::of(model.wire_version(), &lists),
-        catalog: &catalog,
-        sys,
+        here,
         near: &mut answer::Near::later(),
+        rows: &mut None,
+        has_rows: false,
     }
     .answer(request)?;
     println!("{event}");
-    report_timing(&timing, kept, [started, listed, loaded, Instant::now()]);
+    report_timing(by, &timing, kept, [started, listed, loaded, Instant::now()]);
     Ok(())
 }
 
@@ -642,8 +683,9 @@ fn accepts(file: &str) -> Result<(), String> {
 }
 
 /// Runs the model over a file of `{"request", "themes", "fonts"}` lines and
-/// prints its raw reply for each. Every rule is on offer, whatever this
-/// machine has installed, so scores do not depend on where the test runs.
+/// prints its raw reply for each, with what answered. Every rule is on offer,
+/// whatever this machine has installed, and no desktop is asked anything, so
+/// scores do not depend on where the test runs.
 fn eval(file: &str) -> Result<(), String> {
     #[derive(serde::Deserialize)]
     struct Case {
@@ -655,6 +697,7 @@ fn eval(file: &str) -> Result<(), String> {
     }
     let text = std::fs::read_to_string(file).map_err(|e| format!("could not read {file}: {e}"))?;
     let model = Model::open(None)?;
+    let (catalog, apps, paths) = (every_command()?, apps::Shelf::empty(), Paths::nowhere());
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let case: Case = serde_json::from_str(line).map_err(|e| format!("bad line in {file}: {e}"))?;
         let lists = prompt::clean(&Lists {
@@ -667,8 +710,24 @@ fn eval(file: &str) -> Result<(), String> {
         // writes, the score is taken on the JSON form, which the test files
         // are written in. No program counts as installed here.
         let mut unsure = false;
-        let (reply, timing) = match notices::whole(&typed).or_else(|| fast::for_machine(&typed, &lists, &|_| true)) {
-            Some(actions) => (wire::render(&actions), model::Timing::default()),
+        let here = Here {
+            lists: &lists,
+            catalog: &catalog,
+            apps: &apps,
+            sys: &NoDesktop,
+            paths: &paths,
+        };
+        let words = notices::whole(&typed).or_else(|| fast::for_machine(&typed, &lists, &|_| true));
+        let quick = match words {
+            Some(actions) => Some((wire::render(&actions), By::Words)),
+            None => card_reply(&read_cards(&typed, &here)).map(|reply| (reply, By::Cards)),
+        };
+        let mut by = By::Model;
+        let (reply, timing) = match quick {
+            Some((reply, quick)) => {
+                by = quick;
+                (reply, model::Timing::default())
+            }
             None => {
                 let grammar = StaticGrammar::of(model.wire_version(), &lists);
                 match understand(&typed, &model, &lists, &grammar, &|_| false, &[]) {
@@ -696,10 +755,31 @@ fn eval(file: &str) -> Result<(), String> {
                 "sureness": timing.sureness,
                 "unsure": unsure,
                 "kernel": model.kernel(),
+                "by": by,
             })
         );
     }
     Ok(())
+}
+
+/// An Omarchy that has each command of the policy.
+fn every_command() -> Result<Catalog, String> {
+    let route = |rule: &policy::Rule| json!({ "route": format!("omarchy {}", policy::route(rule).join(" ")) });
+    let commands: Vec<serde_json::Value> = policy::RULES.iter().map(route).collect();
+    Catalog::from_json(&json!({ "commands": commands }).to_string())
+}
+
+/// What `eval` prints for a request that the cards answer. Only a plan is in
+/// the form of a reply, so that nothing else can pass for one.
+fn card_reply(read: &Read) -> Option<String> {
+    let told = |reading: &cards::Reading| reading.card.map(|card| card.id);
+    Some(match read {
+        Read::No => return None,
+        Read::One(reading) if reading.actions.is_empty() => json!({ "card": told(reading) }).to_string(),
+        Read::One(reading) => wire::render(&reading.actions),
+        Read::Which(readings) => json!({ "which": readings.iter().map(told).collect::<Vec<_>>() }).to_string(),
+        Read::Out(why) => json!({ "out": why }).to_string(),
+    })
 }
 
 // place: one-enter
@@ -994,6 +1074,44 @@ mod tests {
         kit.sys.reply("test state", "flipped");
         let event = shortcut("flip the test switch", &here).unwrap().unwrap();
         assert_eq!(event["text"], "The test switch is flipped already.");
+    }
+
+    #[test]
+    fn a_slash_command_is_never_read_as_a_card() {
+        let kit = cards::tests::Kit::new();
+        assert!(is_shortcut("flip the test switch", &kit.here()));
+        assert_eq!(read_cards("/flip the test switch", &kit.here()), Read::No);
+        let event = shortcut("/flip the test switch", &kit.here()).unwrap().unwrap();
+        assert!(event["text"].as_str().unwrap().starts_with("There is no /flip command."), "{event}");
+    }
+
+    #[test]
+    fn a_reply_of_the_cards_passes_for_a_plan_only_when_it_is_one() {
+        let kit = cards::tests::Kit::new();
+        let read = |text: &str| reader::read(text, &kit.here());
+        let Read::One(flip) = read("flip the test switch") else { panic!() };
+        assert_eq!(card_reply(&Read::No), None);
+        let reply = card_reply(&Read::One(flip.clone())).unwrap();
+        assert_eq!(serde_json::from_str::<Vec<Action>>(&format!("[{reply}]")).unwrap(), flip.actions);
+        for other in [Read::Which(vec![flip.clone(), flip]), Read::Out("Give a number from 1 to 10.".into())] {
+            assert!(wire::parse(&card_reply(&other).unwrap()).is_err(), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn the_desktop_of_eval_has_every_command_and_says_nothing() {
+        let catalog = every_command().unwrap();
+        for rule in policy::RULES {
+            assert!(catalog.supports(policy::route(rule)), "{:?}", rule.prefix);
+        }
+        assert!(NoDesktop.run("omarchy", &[]).is_err() && NoDesktop.ask("omarchy", &[]).is_err() && NoDesktop.hypr("j/monitors").is_err());
+    }
+
+    #[test]
+    fn a_picked_card_says_so() {
+        let kit = cards::tests::Kit::new();
+        let event = |picked| from_card(&reader::read("flip the test switch", &kit.here()), picked, &kit.here()).unwrap().unwrap();
+        assert_eq!((&event(true)["picked"], &event(false)["picked"]), (&json!(true), &json!(false)));
     }
 
     // place: one-enter

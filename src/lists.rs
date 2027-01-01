@@ -35,7 +35,7 @@ pub struct Sources {
 
 impl Sources {
     pub fn from_env(paths: &Paths) -> Self {
-        let bin = std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).find(|dir| dir.join("omarchy").is_file()));
+        let bin = crate::system::folder_of("omarchy");
         // `omarchy theme list` reads the user's themes and the ones under
         // OMARCHY_PATH. The other places are where that has pointed so far.
         let mut themes = vec![paths.omarchy_dir.join("themes")];

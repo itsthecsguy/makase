@@ -2,8 +2,8 @@
 //! to a question, or where to find what Makase does not do.
 
 use crate::action::Action;
-use crate::cards::Basis;
-use crate::catalog::Catalog;
+use crate::cards::{Basis, Evidence, Here, Reading};
+use crate::cover::{self, Left};
 use crate::find::{Index, Row};
 use crate::fit;
 use crate::grammar::{Lists, StaticGrammar};
@@ -12,11 +12,13 @@ use crate::notices::{self, Sorted};
 use crate::plan::{changes, is_half};
 use crate::policy::Tier;
 use crate::request::{self, Request};
+use crate::rows::Rows;
 use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
 use crate::{about, bind, clock};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
 use std::path::PathBuf;
@@ -368,6 +370,7 @@ impl Doubt {
         // The box asks for a second Enter. One from before this version does
         // too, as it goes by the tier.
         event["tier"] = json!(Tier::Confirm);
+        event["once"] = false.into();
     }
 }
 
@@ -489,7 +492,31 @@ fn only_complains(text: &str, actions: &[Action]) -> bool {
     !actions.iter().all(cures)
 }
 
+/// Why the user should look twice at a plan of the model's. The words of the
+/// request are held against it last.
 pub fn doubt(text: &str, understood: &Understood) -> Option<Doubt> {
+    doubt_of_model(text, understood).or_else(|| over(text, understood))
+}
+
+/// What the plan leaves over of the request, as a doubt.
+fn over(text: &str, understood: &Understood) -> Option<Doubt> {
+    match says_nothing(&understood.actions) {
+        true => None,
+        false => doubt_of_left(&cover::left_over(text, &understood.actions)),
+    }
+}
+
+/// A word for a thing or a way is the name `cover` has for it and not what the
+/// user typed, so none of them is shown.
+fn doubt_of_left(left: &Left) -> Option<Doubt> {
+    match left {
+        left if left.is_empty() => None,
+        Left { not: true, .. } => Some(Doubt::Not),
+        _ => Some(Doubt::Guess),
+    }
+}
+
+fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     if says_nothing(&understood.actions) {
         None
     } else if negated(text, &understood.actions) {
@@ -573,14 +600,32 @@ impl Near {
     }
 }
 
+/// What answered a request. `MAKASE_TIMING` and `makase eval` name it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    /// It goes on from the plan applied last.
+    Follow,
+    /// A slash command, a color, a notification or a name.
+    Words,
+    Cards,
+    /// The desktop, for a question about it.
+    Desktop,
+    Model,
+    /// The word table.
+    Table,
+}
+
 /// What it takes to answer one request.
 pub struct Desk<'a> {
     pub model: &'a Model,
-    pub lists: &'a Lists,
     pub grammar: &'a StaticGrammar,
-    pub catalog: &'a Catalog,
-    pub sys: &'a dyn System,
+    pub here: Here<'a>,
     pub near: &'a mut Near,
+    /// Made when it is first needed. A session has it from the start.
+    pub rows: &'a mut Option<Rows>,
+    /// The box has the rows of this request already.
+    pub has_rows: bool,
 }
 
 /// Words to read, and nothing to apply. A box from before answers shows it as
@@ -600,8 +645,11 @@ pub fn gone(why: &str) -> Value {
 }
 
 impl Desk<'_> {
-    fn found(&mut self, text: &str, paths: &Paths, mut event: Value) -> Value {
-        let rows = self.near.search(text, self.sys, paths);
+    fn found(&mut self, text: &str, mut event: Value) -> Value {
+        if self.has_rows {
+            return event;
+        }
+        let rows = self.near.search(text, self.here.sys, self.here.paths);
         if !rows.is_empty() {
             event["found"] = json!(rows);
         }
@@ -610,36 +658,42 @@ impl Desk<'_> {
 
     /// One request through the model and the planner. Returns the event that
     /// goes to the box. A plan is saved on the way, as the one on screen.
-    pub fn answer(&mut self, request: &str) -> Result<(Value, Timing), String> {
-        let paths = Paths::from_env()?;
+    pub fn answer(&mut self, request: &str) -> Result<(Value, Timing, By), String> {
         match state::asked(request) {
-            Asked::Change => self.change(request, &paths),
+            Asked::Change => self.change(request),
+            question => self.question(request, question).map(|(event, timing)| (event, timing, By::Desktop)),
+        }
+    }
+
+    fn question(&mut self, request: &str, question: Asked) -> Result<(Value, Timing), String> {
+        match question {
+            Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
             // A key may have been bound a moment ago, so this one is not kept.
-            Asked::Key(chord) => match read_keys(self.sys) {
+            Asked::Key(chord) => match read_keys(self.here.sys) {
                 Some(keys) => Ok((answer(&state::key_does(&chord, &keys)), Timing::default())),
                 None => Err("could not read the current keybindings".into()),
             },
             Asked::KeysFor(what) => {
-                if let Some(keys) = self.near.fresh_keys(self.sys).and_then(|keys| state::keys_for(&what, keys)) {
+                if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
                     return Ok((answer(&keys), Timing::default()));
                 }
-                let (known, timing) = self.known(&what, &paths)?;
-                let keys = self.near.keys(self.sys).unwrap_or("");
+                let (known, timing) = self.known(&what)?;
+                let keys = self.near.keys(self.here.sys).unwrap_or("");
                 let line = known
                     .iter()
                     .find_map(|action| state::shortcut(action, keys).map(|(does, chord)| format!("{does}: {chord}")));
                 let event = match line {
                     Some(line) => answer(&line),
-                    None => self.found(&what, &paths, answer("No key for that was found.")),
+                    None => self.found(&what, answer("No key for that was found.")),
                 };
                 Ok((event, timing))
             }
             Asked::HowTo(what) => {
-                if let Some(keys) = self.near.fresh_keys(self.sys).and_then(|keys| state::keys_for(&what, keys)) {
+                if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
                     return Ok((answer(&keys), Timing::default()));
                 }
-                let (event, timing) = self.change(&what, &paths)?;
+                let (event, timing, _) = self.change(&what)?;
                 // Enter on a question should not lock the screen. With a key
                 // to name, the key is the answer.
                 Ok(match (event["summary"].as_str(), event["shortcut"].as_str()) {
@@ -649,85 +703,105 @@ impl Desk<'_> {
             }
             // One fact about the desktop is no answer to a whole story.
             Asked::State if request.split_whitespace().count() > LONGEST => {
-                let event = self.found(request, &paths, answer("Makase only answers short questions about how this desktop is set."));
+                let event = self.found(request, answer("Makase only answers short questions about how this desktop is set."));
                 Ok((event, Timing::default()))
             }
             Asked::What => {
-                let event = self.found(request, &paths, answer("Makase only answers questions about how this desktop is set."));
+                let event = self.found(request, answer("Makase only answers questions about how this desktop is set."));
                 Ok((event, Timing::default()))
             }
-            Asked::State => self.state(request, &paths),
+            Asked::State => self.state(request),
         }
     }
 
+    fn understand(&self, text: &str) -> Result<Understood, Failed> {
+        let dirs = &self.here.paths.app_dirs;
+        understand(text, self.model, self.here.lists, self.grammar, &|name| bind::is_here(name, dirs), dirs)
+    }
+
     /// The model's actions for a question, when it is sure of them.
-    fn known(&self, text: &str, paths: &Paths) -> Result<(Vec<Action>, Timing), String> {
-        match understand(text, self.model, self.lists, self.grammar, &|name| bind::is_here(name, &paths.app_dirs), &paths.app_dirs) {
+    fn known(&self, text: &str) -> Result<(Vec<Action>, Timing), String> {
+        match self.understand(text) {
             Ok(understood) if !is_unsure(&understood.timing) => Ok((understood.actions, understood.timing)),
             Ok(Understood { timing, .. }) | Err(Failed::Reply(_, _, timing) | Failed::Refused(_, timing)) => Ok((Vec::new(), timing)),
             Err(Failed::Model(why)) => Err(why),
         }
     }
 
-    fn state(&mut self, request: &str, paths: &Paths) -> Result<(Value, Timing), String> {
+    fn state(&mut self, request: &str) -> Result<(Value, Timing), String> {
         let (topic, timing) = match state::topic(request) {
             Some(topic) => (Some(topic), Timing::default()),
             None => {
-                let (known, timing) = self.known(request, paths)?;
+                let (known, timing) = self.known(request)?;
                 (known.iter().find_map(state::topic_of), timing)
             }
         };
         let desktop = Desktop {
-            sys: self.sys,
-            paths,
-            lists: self.lists,
+            sys: self.here.sys,
+            paths: self.here.paths,
+            lists: self.here.lists,
         };
         let event = match topic.map(|topic| (topic, desktop.tells(topic))) {
             Some((_, Some(told))) if state::asks_why(request) => answer(&format!("Makase cannot tell why. {told}")),
             Some((_, Some(told))) => answer(&told),
             Some((topic, None)) => {
                 let text = format!("Makase could not read {}.", Desktop::called(topic));
-                self.found(request, paths, answer(&text))
+                self.found(request, answer(&text))
             }
-            None => self.found(request, paths, answer("Makase cannot answer that.")),
+            None => self.found(request, answer("Makase cannot answer that.")),
         };
         Ok((event, timing))
     }
 
-    fn change(&mut self, request: &str, paths: &Paths) -> Result<(Value, Timing), String> {
-        let request = in_minutes(request);
-        let understood = understand(
-            &request,
-            self.model,
-            self.lists,
-            self.grammar,
-            &|name| bind::is_here(name, &paths.app_dirs),
-            &paths.app_dirs,
-        );
-        let understood = match understood {
-            Ok(understood) => understood,
-            Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => return Err(why),
+    /// The card that the word table offers, as a plan the user has to look at
+    /// twice. Only a plan counts. That something is so already is no answer to
+    /// a request nobody understood.
+    fn offer(&mut self, request: &str) -> Option<Value> {
+        let reading = self.rows.get_or_insert_with(Rows::soon).offer(request, &self.here)?;
+        offered(&reading, &self.here)
+    }
+
+    fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
+        let request = in_minutes(asked);
+        let (event, timing, gave_up) = match self.understand(&request) {
+            Ok(understood) => {
+                let timing = understood.timing;
+                let (event, gave_up) = self.planned(&request, understood)?;
+                (Ok(event), timing, gave_up)
+            }
+            Err(Failed::Model(why)) => return Err(why),
+            Err(Failed::Reply(why, _, timing) | Failed::Refused(why, timing)) => (Err(why), timing, true),
         };
-        let doubt = doubt(&request, &understood);
-        let timing = understood.timing;
+        let (event, by) = or_offer(event, gave_up, || self.offer(asked))?;
+        let event = if by == By::Table { self.found(&request, event) } else { event };
+        Ok((event, timing, by))
+    }
+
+    /// The event for what the model understood. The second is true when it has
+    /// no plan to give, because it asked, refused or was not sure.
+    fn planned(&mut self, request: &str, understood: Understood) -> Result<(Value, bool), String> {
+        let Here { catalog, sys, .. } = self.here;
+        let own_doubt = doubt_of_model(request, &understood);
+        let doubt = own_doubt.clone().or_else(|| over(request, &understood));
+        let silent = says_nothing(&understood.actions);
         // The model was taught a limit of three, and this one is higher.
         let read = if request::is_too_many(&understood.actions) {
             vec![Action::Handoff {
                 reason: request::ONE_BY_ONE.into(),
             }]
         } else {
-            notices::settled(&request, understood.actions, self.sys)
+            notices::settled(request, understood.actions, sys)
         };
-        let actions = match fit::fit(&request, read, self.catalog) {
+        let actions = match fit::fit(request, read, catalog) {
             Ok(actions) => actions,
-            Err(why) => return Ok((json!({ "event": "handoff", "reason": why }), timing)),
+            Err(why) => return Ok((json!({ "event": "handoff", "reason": why }), true)),
         };
         // How sure the model was counts for its questions and refusals too.
         // "That font is not installed" is no answer to a request about
         // something else.
-        let unsure = doubt == Some(Doubt::Guess) || is_unsure(&timing);
+        let unsure = own_doubt == Some(Doubt::Guess) || is_unsure(&understood.timing);
         let basis = if doubt.is_some() { Basis::GUESS } else { Basis::LIKELY };
-        let mut event = match crate::outcome(&actions, &basis, self.catalog, self.sys) {
+        let mut event = match crate::outcome(&actions, &basis, catalog, sys) {
             Err(_) if unsure => json!({ "event": "handoff", "reason": NO_IDEA }),
             Err(why) if is_gone(&why) => gone(&why),
             other => other?,
@@ -749,13 +823,37 @@ impl Desk<'_> {
                 }
             }
         }
+        let gave_up = silent || kind == "handoff";
         let event = if kind == "handoff" || blank || doubt == Some(Doubt::Guess) {
-            self.found(&request, paths, event)
+            self.found(request, event)
         } else {
             event
         };
-        Ok((event, timing))
+        Ok((event, gave_up))
     }
+}
+
+/// The offer of the word table when the model gave up. A plan of the model's
+/// stays, whatever the table would say to it.
+fn or_offer(event: Result<Value, String>, gave_up: bool, offer: impl FnOnce() -> Option<Value>) -> Result<(Value, By), String> {
+    match gave_up.then(offer).flatten() {
+        Some(offer) => Ok((offer, By::Table)),
+        None => event.map(|event| (event, By::Model)),
+    }
+}
+
+/// The plan for a card of the word table, or `None` when it comes to none.
+fn offered(reading: &Reading, here: &Here) -> Option<Value> {
+    let basis = Basis {
+        evidence: Evidence::Guess,
+        ..reading.basis()
+    };
+    let mut event = crate::outcome(&reading.actions, &basis, here.catalog, here.sys).ok()?;
+    if event["event"] != "proposal" {
+        return None;
+    }
+    Doubt::Guess.write(&mut event);
+    Some(event)
 }
 
 #[cfg(test)]
@@ -951,7 +1049,7 @@ mod tests {
     fn a_doubt_asks_for_a_second_enter() {
         let mut event = json!({ "event": "proposal", "tier": "apply" });
         Doubt::Left("dim it".into()).write(&mut event);
-        assert_eq!(event, json!({ "event": "proposal", "tier": "confirm", "unsure": "left", "left": "dim it" }));
+        assert_eq!(event, json!({ "event": "proposal", "tier": "confirm", "unsure": "left", "left": "dim it", "once": false }));
         let read = |sureness: f64, steps: i32| Understood {
             actions: vec![cmd("system lock")],
             timing: Timing {
@@ -967,6 +1065,90 @@ mod tests {
         assert_eq!(doubt("lock", &read(0.95, 3)), None);
         // No model was asked.
         assert_eq!(doubt("lock", &read(0.0, 0)), None);
+    }
+
+    #[test]
+    fn a_plan_with_a_word_left_over_is_unsure() {
+        let some = |word: &str| vec![word.to_string()];
+        let left = |left: Left| doubt_of_left(&left);
+        assert_eq!(left(Left::default()), None);
+        for part in [
+            Left {
+                things: some("sound"),
+                ..Left::default()
+            },
+            Left {
+                ways: some("off"),
+                ..Left::default()
+            },
+            Left {
+                numbers: some("7"),
+                ..Left::default()
+            },
+            Left { when: true, ..Left::default() },
+        ] {
+            assert_eq!(left(part), Some(Doubt::Guess));
+        }
+        let not = Left {
+            not: true,
+            things: some("sound"),
+            ..Left::default()
+        };
+        assert_eq!(left(not), Some(Doubt::Not));
+        // Two presses of Enter, whatever the plan said before.
+        for doubt in [Doubt::Guess, Doubt::Not] {
+            let mut event = json!({ "event": "proposal", "tier": "apply", "once": true, "unsure": false });
+            doubt.write(&mut event);
+            assert_eq!((&event["tier"], &event["once"]), (&json!("confirm"), &json!(false)));
+            assert!(event["unsure"].is_string());
+        }
+    }
+
+    #[test]
+    fn every_plan_of_the_model_is_held_against_the_words() {
+        let text = "lock the screen with the sound off";
+        let read = |sureness: f64, steps: i32| Understood {
+            actions: vec![cmd("system lock")],
+            timing: Timing {
+                sureness,
+                steps,
+                ..Timing::default()
+            },
+            left: None,
+            lost: false,
+            strays: false,
+        };
+        let understood = read(0.95, 3);
+        let left = doubt_of_left(&cover::left_over(text, &understood.actions));
+        assert_eq!(doubt_of_model(text, &understood), None, "the model itself was sure");
+        assert_eq!(doubt(text, &understood), left);
+    }
+
+    #[test]
+    fn the_word_table_is_asked_only_when_the_model_gave_up() {
+        let plan = |name: &str| json!({ "event": "proposal", "summary": name });
+        let never = || panic!("the model has a plan");
+        assert_eq!(or_offer(Ok(plan("model")), false, never), Ok((plan("model"), By::Model)));
+        for event in [Ok(json!({ "event": "question" })), Err("the model refused".to_string())] {
+            assert_eq!(or_offer(event.clone(), true, || Some(plan("table"))), Ok((plan("table"), By::Table)));
+            assert_eq!(or_offer(event.clone(), true, || None), event.map(|event| (event, By::Model)));
+        }
+    }
+
+    #[test]
+    fn an_offer_is_a_guess_and_only_ever_a_plan() {
+        use crate::cards::{tests::Kit, Read};
+        let kit = Kit::new();
+        let Read::One(reading) = crate::reader::read("flip the test switch", &kit.here()) else {
+            panic!()
+        };
+        let event = offered(&reading, &kit.here()).unwrap();
+        assert_eq!((&event["card"], &event["summary"]), (&json!("test.flip"), &json!("Flip the test switch")));
+        assert_eq!((&event["unsure"], &event["tier"], &event["once"]), (&json!("guess"), &json!("confirm"), &json!(false)));
+        kit.sys.reply("test state", "flipped");
+        assert_eq!(offered(&reading, &kit.here()), None, "it is so already");
+        kit.sys.fail("test state", "no");
+        assert_eq!(offered(&reading, &kit.here()), None);
     }
 
     /// `MAKASE_MODEL=<file> cargo test --release --features llama -- --ignored a_part_of_a_list`
