@@ -1838,6 +1838,30 @@ mod tests {
         }
     }
 
+    /// src/about.rs has a table of its own, with coarser things. Where both know
+    /// a command or a setting, a name from there has to mean the same here.
+    #[test]
+    fn both_tables_say_the_same_of_a_command() {
+        let agree = |what: &str, action: Action, here: &[&str]| {
+            let Some(names) = crate::about::names_of(&action) else { return false };
+            let same = |name: &&str| Said::new(name).things().iter().any(|found| found.things.iter().any(|thing| here.contains(thing)));
+            assert!(here.is_empty() || names.iter().any(same), "{what}: {names:?} and {here:?}");
+            true
+        };
+        let commands = policy::RULES.iter().filter(|rule| {
+            let argv: Vec<String> = rule.prefix.iter().map(|word| word.to_string()).collect();
+            agree(&argv.join(" "), Action::Cmd { argv: argv.clone() }, longest(COMMANDS, &argv.join(" ")))
+        });
+        let settings = crate::settings::SETTINGS.iter().filter(|setting| {
+            let action = Action::Set {
+                key: setting.key.into(),
+                to: "1".into(),
+            };
+            agree(setting.key, action, longest(SETTINGS, setting.key))
+        });
+        assert!(commands.count() > 30 && settings.count() > 40);
+    }
+
     const BY_HAND: &[&str] = &[
         include_str!("../train/testset.jsonl"),
         include_str!("../train/testset2.jsonl"),

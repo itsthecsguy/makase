@@ -92,6 +92,13 @@ Item {
   property string leaves: "stays"
   // True while the box is closed for that. It comes back if the plan fails.
   property bool hidden: false
+  // It did come back, by itself. Whoever types then may mean another window, so
+  // until it is opened again every plan has to be seen before it is applied.
+  property bool cameBack: false
+  // The change asked for last in this box was not made.
+  property bool notMade: false
+  // The process that runs is for such a change, and not for an undo.
+  property bool applies: false
   property bool gotEvent: false
   // The process that runs says plain sentences and not events.
   property bool plain: false
@@ -238,6 +245,8 @@ Item {
     }
     root.leaving = false
     root.hidden = false
+    root.cameBack = false
+    root.notMade = false
     // An answer still on its way was for the box as it was before.
     root.ours = false
     root.cancelWait()
@@ -412,10 +421,20 @@ Item {
   // The only place where a plan starts to run. `unread` says that the user may
   // not have seen it. The binary then makes sure that undo can reverse it, and
   // sends it back if not.
-  function applyPlan(unread) {
+  function applyPlan(unread, held) {
+    // Many people tap Enter twice. The second one must not pick something in the
+    // menu that comes up, or land in the window below. A plan that takes two has
+    // had its second one.
+    if (!held && root.leaves === "first" && !root.risky && !proc.running) {
+      root.chosen = -1
+      root.phase = "busy"
+      hold.unread = unread
+      hold.restart()
+      return
+    }
     root.lastApplied = root.planId
     root.made = { card: root.planCard, at: 0 }
-    root.run(unread ? ["apply", root.planId, "--unread"] : ["apply", root.planId], strings.t("applying"), "", root.doubt)
+    root.run(unread ? ["apply", root.planId, "--unread"] : ["apply", root.planId], strings.t("applying"), "", root.doubt, held)
   }
 
   function close() {
@@ -423,6 +442,7 @@ Item {
     // A change that is being applied or undone runs to the end instead.
     if (!root.changing) proc.running = false
     goes.stop()
+    hold.stop()
     root.opened = false
     root.setAside()
     root.judge("")
@@ -453,7 +473,7 @@ Item {
       root.shell.hide((root.manifest && root.manifest.id) || root.pluginId)
   }
 
-  function run(args, busyText, say, doubt) {
+  function run(args, busyText, say, doubt, held) {
     root.judge(root.asked)
     root.reset()
     root.dropRows()
@@ -472,12 +492,20 @@ Item {
       root.showLate()
       return
     }
+    // The same in the box where that was said. Typed once more, it is meant.
+    if (args[0] === "undo" && root.notMade) {
+      root.notMade = false
+      input.text = ""
+      root.note(strings.t("undo.notMade"), false)
+      return
+    }
     root.headline = busyText
     root.ours = true
     root.gotEvent = false
     root.needsModel = false
     root.modelReady = false
     root.plain = args[0] === "misses"
+    root.applies = args[0] === "apply"
     root.changing = args[0] === "apply" || args[0] === "undo" || root.plain
     if (root.changing) {
       root.late = ""
@@ -493,8 +521,8 @@ Item {
     // The command takes longer to start than the box to close.
     root.hidden = args[0] === "apply" && root.leaves === "first"
     if (root.hidden) {
-      // The kept window goes empty by itself.
-      if (!root.kept) blank.restart()
+      // The kept window goes empty by itself, and after `hold` both are.
+      if (!root.kept && !held) blank.restart()
       root.dismiss()
     }
     if (args[0] === "apply" && root.leaves === "goes") goes.restart()
@@ -560,7 +588,7 @@ Item {
     const row = root.found[at]
     const text = input.text.trim()
     const now = Date.now()
-    if (!row || root.rowsOld || root.picking || root.asked !== text || !root.canPick(row)) return
+    if (!row || hold.running || root.rowsOld || root.picking || root.asked !== text || !root.canPick(row)) return
     if (now - root.rowsAt < 400 || byMouse && now - root.movedAt < 400) return
     // An answer to a question is no sign that something went wrong.
     if (root.beside) {
@@ -771,11 +799,11 @@ Item {
         : event.unsure === "not" ? strings.t("doubt.not")
         : event.unsure === "left" ? strings.t("doubt.left").arg(String(event.left || ""))
         : event.changed ? root.doubted : ""
-      if (root.doubt !== "") root.risky = true
-      root.once = event.once === true && !root.risky && !event.changed
+      if (root.doubt !== "" || root.cameBack && event.changed) root.risky = true
+      root.once = event.once === true && !root.risky && !event.changed && !root.cameBack
       if (root.chosen >= 0 && root.isPlan(root.found[root.chosen])) root.chosen = -1
       root.hint = (event.changed ? strings.t("hint.changed") + " " : "")
-        + strings.t(root.doubt !== "" ? "hint.doubt" : root.risky ? "hint.confirm" : "hint.apply")
+        + strings.t(root.doubt !== "" ? "hint.doubt" : event.tier === "confirm" ? "hint.confirm" : "hint.apply")
         + (event.shortcut ? " " + strings.t("hint.key").arg(String(event.shortcut)) : "")
       // It was sent back without a change, and this says what to know first.
       if (event.message && !event.changed) root.hint = String(event.message)
@@ -840,6 +868,7 @@ Item {
   function comeBack() {
     root.open("")
     root.ours = true
+    root.cameBack = true
     input.text = root.asked = root.words
     input.selectAll()
   }
@@ -891,6 +920,7 @@ Item {
         // The Enter that sent it here was the first one, but not for a plan that
         // is another one by now.
         if (root.ours && root.changing && event && !event.changed) root.pressed = true
+        if (root.ours && event && root.applies) root.notMade = event.event !== "applied"
         if (root.changing && event) root.late = line
       }
     }
@@ -1012,6 +1042,15 @@ Item {
     }
   }
 
+  // The box is empty already and the plan starts when it goes. Until then it
+  // takes the keys, and Escape still calls the plan off.
+  Timer {
+    id: hold
+    property bool unread: false
+    interval: 300
+    onTriggered: root.applyPlan(hold.unread, true)
+  }
+
   // A session that was told something as the box closed leaves by itself. This
   // is for one that does not.
   Timer {
@@ -1036,19 +1075,19 @@ Item {
     anchors.fill: parent
 
     Rectangle {
-      opacity: root.opened ? 1 : 0
+      opacity: root.opened && !hold.running ? 1 : 0
       anchors.fill: parent
       color: Commons.Color.menu.scrim
     }
 
     MouseArea {
       anchors.fill: parent
-      onClicked: root.dismiss()
+      onClicked: if (!hold.running) root.dismiss()
     }
 
     BorderSurface {
       id: card
-      opacity: root.opened ? 1 : 0
+      opacity: root.opened && !hold.running ? 1 : 0
       width: root.cardWidth
       height: column.implicitHeight + card.contentTopInset + card.contentBottomInset
       radius: Style.cornerRadius

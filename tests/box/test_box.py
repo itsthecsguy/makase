@@ -19,7 +19,7 @@ from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
-from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl  # noqa: E402
+from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QPoint, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent, QQmlExpression  # noqa: E402
 from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
@@ -434,13 +434,45 @@ class BoxTest(unittest.TestCase):
         self.box.finish(self.IN_A_WINDOW)
         self.assertTrue(self.see("opened"))
 
-    def hidden(self):
+    def held(self):
         """Enter on a plan that needs the screen, such as a screenshot. A binary
         from before `leaves` says so with `hides`."""
         self.box.previews("take a picture")
         self.box.answer(hides=True)
         QTest.qWait(READ)
         self.assertTrue(self.see("opened"))
+        self.box.enter()
+        self.assertEqual((self.box.ran, self.see("opened"), self.looks()), ([], True, (True, 0, 0)))
+
+    def hidden(self):
+        self.held()
+        self.waits_for("opened", False)
+        self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_a_second_tap_goes_nowhere_while_the_box_is_empty(self):
+        self.held()
+        self.box.enter()
+        self.box.type("x")
+        QTest.mouseClick(self.box.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(5, 5))
+        self.assertEqual((self.box.ran, self.see("opened"), self.typed()), ([], True, "take a picture"))
+        self.waits_for("opened", False)
+        self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_escape_calls_off_a_plan_while_the_box_is_empty(self):
+        self.held()
+        self.box.key(Qt.Key.Key_Escape)
+        QTest.qWait(400)
+        self.assertEqual((self.box.ran, self.see("opened")), ([], False))
+        self.box.call("open", "")
+        self.assertEqual((self.looks(), self.see("phase"), self.see("missed")), ((True, 1, 1), "input", ""))
+
+    def test_a_plan_that_takes_two_closes_the_box_at_the_second(self):
+        self.box.previews("take a picture")
+        self.box.answer("confirm", leaves="first")
+        QTest.qWait(READ)
+        self.box.enter()
+        QTest.qWait(READ)
+        self.assertEqual(self.box.ran, [])
         self.box.enter()
         self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12"], False))
 
@@ -462,8 +494,6 @@ class BoxTest(unittest.TestCase):
     def test_the_window_goes_empty_before_it_goes_away(self):
         self.assertEqual(self.looks(), (True, 1, 1))
         self.hidden()
-        self.assertEqual(self.looks(), (True, 0, 0))
-        QTest.qWait(200)
         self.assertEqual(self.looks(), (False, 0, 0))
         self.box.finish(self.FAILED)
         self.assertEqual(self.looks(), (True, 1, 1))
@@ -497,11 +527,50 @@ class BoxTest(unittest.TestCase):
         self.hidden()
         self.box.finish({**self.CHANGED, "id": "cd34", "hides": True})
         self.assertEqual((self.see("opened"), self.see("phase"), self.typed()), (True, "proposal", "take a picture"))
+        # Nobody asked for the box, so an Enter may have been for another window.
+        QTest.qWait(READ)
         self.box.enter()
-        self.assertEqual(self.box.ran, ["apply ab12"])
+        self.assertEqual((self.box.ran, self.see("hint")), (["apply ab12"], "Enter once more to go ahead, Esc to cancel."))
         QTest.qWait(READ)
         self.box.enter()
         self.assertEqual((self.box.ran, self.see("opened")), (["apply ab12", "apply cd34"], False))
+
+    def test_a_box_that_came_back_shows_each_plan_first(self):
+        for again in (False, True):
+            with self.subTest(again=again):
+                self.setUp()
+                self.hidden()
+                self.box.finish(self.FAILED)
+                if again:
+                    self.box.key(Qt.Key.Key_Escape)
+                    self.box.call("open", "")
+                self.box.type("mute")
+                self.box.enter()
+                self.box.asks("mute")
+                self.box.answer(id="cd34", once=True)
+                # Opened by hand it is a box like any other.
+                self.assertEqual(self.box.ran[1:], ["apply cd34 --unread"] if again else [])
+                if not again:
+                    QTest.qWait(READ)
+                    self.box.enter()
+                    self.assertEqual(self.box.ran[1:], ["apply cd34"])
+
+    def test_undo_after_a_change_that_was_not_made_says_so_first(self):
+        says = "The last change was not made, so there is nothing to undo. To reverse the one before it, type undo again."
+        for event in (self.FAILED, self.CHANGED):
+            with self.subTest(event["event"]):
+                self.setUp()
+                self.previewed("apply")
+                self.box.enter()
+                self.box.finish(event)
+                for again in (False, True):
+                    self.field.setProperty("text", "")
+                    self.box.type("undo")
+                    QTest.qWait(READ)
+                    self.box.enter()
+                    self.assertEqual(self.box.ran[1:], ["undo"] if again else [])
+                    if not again:
+                        self.assertEqual((self.see("headline"), self.typed()), (says, ""))
 
     def test_a_box_opened_again_meanwhile_keeps_its_words(self):
         self.hidden()
@@ -1571,6 +1640,7 @@ class BoxTest(unittest.TestCase):
 
     def test_a_pick_can_close_the_box_first(self):
         self.picked(once=True, leaves="first", hides=True)
+        self.waits_for("opened", False)
         self.assertEqual((self.box.ran, self.see("opened")), (["apply cd34 --unread"], False))
 
     # The list of failed requests.
@@ -1959,7 +2029,7 @@ class KeptWindowTest(unittest.TestCase):
         self.assertEqual(words(), "a locka")
         self.assertEqual(self.kept.property("remaps"), 1)
 
-    def test_the_kept_window_goes_empty_at_once_for_a_plan_that_needs_the_screen(self):
+    def test_the_kept_window_goes_empty_for_a_plan_that_needs_the_screen(self):
         shown = []
         self.own.shownChanged.connect(lambda: shown.append(self.own.property("shown")))
         for how in (lambda: self.box.finish(BoxTest.DONE), lambda: self.box.finish(BoxTest.FAILED), self.box.leaves):
@@ -1969,6 +2039,10 @@ class KeptWindowTest(unittest.TestCase):
             self.box.answer(hides=True)
             QTest.qWait(READ)
             self.box.enter()
+            # A second tap still lands in here.
+            self.at_the_back(False)
+            self.assertTrue(self.box.root.property("opened"))
+            QTest.qWait(READ)
             self.assertFalse(self.box.root.property("opened"))
             self.at_the_back(True)
             how()

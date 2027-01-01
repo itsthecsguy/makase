@@ -381,6 +381,22 @@ fn touches(argv: &[String]) -> &'static [Thing] {
     fits.max_by_key(|(start, _)| start.len()).map_or(&[], |(_, things)| things)
 }
 
+/// The names of the things that a command or a setting touches, for a test that
+/// holds this table against the one of src/cover.rs.
+#[cfg(test)]
+pub fn names_of(action: &Action) -> Option<Vec<&'static str>> {
+    let About::Things(things) = about(action) else {
+        return None;
+    };
+    Some(
+        NAMES
+            .iter()
+            .filter(|(thing, _)| things.contains(thing))
+            .flat_map(|(_, names)| names.iter().copied())
+            .collect(),
+    )
+}
+
 /// What is known of one action.
 enum About {
     /// It is for whatever the request says: a key, a text, an app.

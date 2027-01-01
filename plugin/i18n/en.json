@@ -27,6 +27,7 @@
   "applied.noUndo": "This one has no automatic undo.",
   "unread": "not done yet, because undo cannot reverse it. Ask again",
   "undone": "Reversed: %1",
+  "undo.notMade": "The last change was not made, so there is nothing to undo. To reverse the one before it, type undo again.",
   "handoff": "Makase cannot do that one.",
   "setup.starting": "Getting the model ready",
   "setup.downloading": "Downloading the model, %1 of %2 MB",

@@ -93,6 +93,10 @@ pub fn run(args: &[String], paths: &Paths) -> Result<String, String> {
         Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(why),
         _ => Ok(()),
     };
+    // A line that is too old goes now, and not only with the next one.
+    if is_too_old(paths) {
+        write(&kept(paths, today()), paths).map_err(|why| failed("shorten", why))?;
+    }
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["on"] => {
             let made = private_dir(&paths.state_dir).and_then(|()| open_private(&switch(paths), true));
@@ -157,6 +161,12 @@ fn kept(paths: &Paths, today: i64) -> Vec<Miss> {
     let text = std::fs::read_to_string(list(paths)).unwrap_or_default();
     let all = text.lines().filter_map(|line| serde_json::from_str::<Miss>(line).ok());
     all.filter(|miss| days_of(&miss.day).is_some_and(|day| today - day <= DAYS)).collect()
+}
+
+/// Whether the file holds a line that `kept` leaves out.
+fn is_too_old(paths: &Paths) -> bool {
+    let text = std::fs::read_to_string(list(paths)).unwrap_or_default();
+    text.lines().filter(|line| !line.is_empty()).count() > kept(paths, today()).len()
 }
 
 /// Puts the last `MOST` in place of the list, whole or not at all.
@@ -508,6 +518,7 @@ mod tests {
         };
         std::fs::write(list(&paths), [&miss("too old", 31), "no line of ours\n", &miss("old", 30)].concat()).unwrap();
         assert!(!ask("show", &paths).contains("too old"));
+        assert_eq!(texts(&paths), ["old"], "the file still has it");
         for n in 0..MOST - 1 {
             note(&format!("request {n}"), Why::Refused, &[], &paths);
         }

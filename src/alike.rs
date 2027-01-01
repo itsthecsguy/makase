@@ -207,64 +207,10 @@ pub fn opposed(request: &str, label: &str) -> bool {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::cards::{Effect, Enter, How, Leaves, Owner};
 
-    /// The planned cards of 0.7.0. One that is built by now is the real one.
-    /// The others stand in for it, with their title and no phrases, so that
-    /// these tests can run while the tables are empty.
+    /// Every card there is, without those that only tests have.
     pub fn deck() -> Vec<&'static Card> {
-        static DECK: std::sync::OnceLock<Vec<&'static Card>> = std::sync::OnceLock::new();
-        let stand_in = |line: &'static str| -> &'static Card {
-            let [id, title, effect, way, things] = line.split('\t').collect::<Vec<_>>()[..] else {
-                panic!("{line}")
-            };
-            if let Some(card) = cards::find(id) {
-                return card;
-            }
-            let slots: &[(&str, Slot)] = match title.split_once('{').and_then(|(_, rest)| rest.split_once('}')) {
-                None => &[],
-                Some(("n", _)) if title.contains('%') => &[("n", Slot::Percent { min: 0, max: 100 })],
-                Some(("n", _)) if id.starts_with("media") => &[("n", Slot::Number { min: 1, max: 600 })],
-                Some(("n", _)) => &[("n", Slot::Number { min: 1, max: 10 })],
-                Some(("side", _)) => &[("side", Slot::Side)],
-                Some((name, _)) => &*Box::leak(Box::new([(name, if name == "app" { Slot::App } else { Slot::Text })])),
-            };
-            let effect = match effect {
-                "back" => Effect::Back,
-                "free" => Effect::Free,
-                "cuts" => Effect::Cuts,
-                "loses" => Effect::Loses,
-                _ => panic!("{line}"),
-            };
-            let named = [
-                ("on", Way::On),
-                ("off", Way::Off),
-                ("up", Way::Up),
-                ("down", Way::Down),
-                ("left", Way::Left),
-                ("right", Way::Right),
-                ("open", Way::Open),
-                ("close", Way::Close),
-                ("next", Way::Next),
-                ("back", Way::Back),
-                ("set", Way::Set),
-                ("show", Way::Show),
-            ];
-            Box::leak(Box::new(Card {
-                id,
-                title,
-                done: title,
-                how: How::Do(Owner::Test),
-                effect,
-                at_most: Enter::Now,
-                leaves: Leaves::Stays,
-                way: named.iter().find(|(name, _)| *name == way).unwrap().1,
-                things: Box::leak(things.split(' ').collect::<Vec<_>>().into_boxed_slice()),
-                slots,
-            }))
-        };
-        let lines = || include_str!("../tests/fixtures/cards.tsv").lines().filter(|line| !line.starts_with('#'));
-        DECK.get_or_init(|| lines().map(stand_in).collect()).clone()
+        cards::all().filter(|card| !card.id.starts_with("test.")).collect()
     }
 
     pub fn card(id: &str) -> &'static Card {
@@ -275,16 +221,16 @@ pub mod tests {
         Alike::of(deck().iter().copied())
     }
 
-    /// Each card of the plan has everyday lines, and none of them is for
-    /// nobody.
+    /// Each card has everyday lines, and none of them is for nobody.
     #[test]
     fn every_card_has_everyday_lines() {
         let lines: Vec<(&str, &str)> = LIKE.lines().filter(|line| !line.starts_with('#')).map(|line| line.split_once('\t').unwrap()).collect();
-        for card in deck() {
+        // That one is charge.limit with a number, and the lines lead there.
+        for card in deck().into_iter().filter(|card| card.id != "charge.limit_to") {
             let own = lines.iter().filter(|(id, _)| *id == card.id).count();
             assert!(own >= 8, "{} has {own}", card.id);
         }
-        // Those of step 3 are there already.
+        // The cards of these are not built yet. Their lines do no harm.
         const LATER: &[&str] = &["screen.", "cursor.", "sound.output", "quiet.", "power.", "wake.", "plane.", "trash.", "ask."];
         for (id, line) in &lines {
             assert!(deck().iter().any(|card| card.id == *id) || LATER.iter().any(|start| id.starts_with(start)), "{id}");

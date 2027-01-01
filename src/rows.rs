@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
-/// Below this a card is no row. Nothing has tuned it yet.
+/// Below this a card is no row. It was picked by hand.
 pub const LOWEST_ROW: f32 = 0.45;
 /// Below this the last card gives its place to the best key, menu entry or page,
 /// if the search has one. What is left at the end may be near by chance alone.
@@ -345,8 +345,8 @@ pub mod tests {
         }
     }
 
-    /// Every planned card. These tests run with and without the tables of the
-    /// other pieces, so a request that is to stay a row is one no phrase reads.
+    /// The cards these tests were written for. A request that is to stay a row is
+    /// one that no phrase reads.
     fn rows() -> Rows {
         Rows::of(alike::tests::deck().iter().copied())
     }

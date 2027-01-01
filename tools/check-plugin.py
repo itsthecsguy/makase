@@ -155,6 +155,7 @@ for needed, why in [
 COMMAND_LINES = [
     "function run(args,",
     'root.plain = args[0] === "misses"',
+    'root.applies = args[0] === "apply"',
     'root.changing = args[0] === "apply" || args[0] === "undo" || root.plain',
     'if (args[0] === "apply") root.lastApplied = args[1]',
     'if (args[0] === "undo" &&',
@@ -236,8 +237,16 @@ for word in ("on", "off", "clear"):
     if not count(f'root.run(["misses", "{word}"]', submit):
         problems.append(f"Makase.qml: `misses {word}` must start in one place, from Enter in submit()")
 # A plan starts to run from an Enter it has been read for, or from one that was
-# pressed just before it came. There is no third way.
-if qml.count("applyPlan(") != 3 or not count("root.applyPlan(unread)", submit) or not count("root.applyPlan(true)", session_answer):
+# pressed just before it came. There is no third way. One that puts up a menu
+# waits for `hold`, and only applyPlan() itself starts that timer.
+held = re.search(r"Timer \{\s*id: hold\n(.*?)\n  \}\n", qml, re.S)
+if not held or "onTriggered: root.applyPlan(hold.unread, true)" not in held.group(1) or "running:" in held.group(1):
+    problems.append("Makase.qml: the hold timer must end in applyPlan(), and start from there alone")
+if len(re.findall(r"\bhold\.(?:re)?start\(", qml)) != 1 or not count("hold.restart()", function("applyPlan")) or "hold.running = " in qml:
+    problems.append("Makase.qml: only applyPlan() may start the hold timer")
+if not count("hold.stop()", function("close")):
+    problems.append("Makase.qml: closing the box must call off a plan that is held")
+if qml.count("applyPlan(") != 4 or not count("root.applyPlan(unread)", submit) or not count("root.applyPlan(true)", session_answer):
     problems.append("Makase.qml: applyPlan() must be called from Enter in submit() and for an early Enter in handleSession(), and from nowhere else")
 if "\n    root.handle(line)\n    if (early && root.once) root.applyPlan(true)" not in session_answer or "const early = root.takeEarly()\n    root.waitingSession = false" not in session_answer:
     problems.append("Makase.qml: an early Enter applies only the answer that came next, and only a plan that takes one Enter")
