@@ -892,6 +892,11 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             }
             Read::One(reading)
         }
+        // "YouTube on the big screen" looks for nothing.
+        "open.videos" if reading.values.first().is_some_and(|text| is_a_place(&text.id)) => match one(phrases, "open youtube", here) {
+            Read::One(open) => Read::One(guessed(open)),
+            _ => Read::No,
+        },
         // "I want to have WhatsApp on here" says nothing of its size.
         "app.max" if !words.iter().any(|word| SIZES.contains(word)) => match reading.values.first().map(|app| one(phrases, &format!("open {}", app.says), here)) {
             Some(Read::One(open)) => Read::One(guessed(open)),
@@ -899,6 +904,29 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         },
         _ => Read::One(reading),
     }
+}
+
+/// "On the big screen" and "in a new window" say where, and name no video.
+fn is_a_place(text: &str) -> bool {
+    const PLACES: &[&str] = &[
+        "screen",
+        "monitor",
+        "display",
+        "tv",
+        "window",
+        "workspace",
+        "desktop",
+        "left",
+        "right",
+        "side",
+        "here",
+        "tab",
+        "browser",
+        "background",
+    ];
+    let words: Vec<String> = text.split_whitespace().map(|word| phrase::plain(close_edge(word))).collect();
+    let leads = words.first().is_some_and(|first| ["on", "in", "to", "at"].contains(&first.as_str()));
+    leads && words.len() < 6 && words.last().is_some_and(|last| PLACES.contains(&last.as_str()))
 }
 
 /// "The white noise is annoying": the name of the theme is only what kind of noise.
@@ -8226,5 +8254,8 @@ open.search	may	look for {text}
         for request in ["find photos of cats", "find out how whales sleep", "play the music"] {
             assert!(matches!(read(request, &kit.here()), Read::One(_)), "{request}");
         }
+        assert_eq!(card("youtube on the big screen"), "Open YouTube Guess");
+        assert_eq!(card("youtube cats on a skateboard"), "Search YouTube for cats on a skateboard Likely");
+        assert_eq!(card("the white noise is annoying"), "no");
     }
 }
