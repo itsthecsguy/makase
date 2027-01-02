@@ -39,6 +39,19 @@ fn names_a_place(what: &str) -> bool {
 /// The reply when the model is not sure of the one it has.
 const NO_IDEA: &str = "Makase is not sure what you meant, so nothing was planned.";
 
+/// What the model says of much that is for neither files nor a terminal: "mark
+/// all my mail as read". It gets the sentence below.
+const RUNS: &str = "Makase does not run commands or touch files.";
+const NOTHING: &str = "Makase changes the desktop, opens things and moves windows. It has nothing for that.";
+
+fn names_a_file(text: &str) -> bool {
+    const FILES: &[&str] = &[
+        "file", "folder", "director", "download", "document", "picture", "photo", "disk", "drive", "trash", "bin", "zip", "pdf", "usb", "command", "terminal", "script", "git",
+        "run", "code", "ssh", "sudo", "server", "delete", "copy", "save", "rename",
+    ];
+    plain(text).iter().any(|word| FILES.iter().any(|file| word.starts_with(file)))
+}
+
 /// Why a request has no actions.
 pub enum Failed {
     /// The model could not run.
@@ -47,6 +60,21 @@ pub enum Failed {
     Reply(String, String, Timing),
     /// What the request asks for is refused, and this says why.
     Refused(String, Timing),
+}
+
+/// "Just this bit of the screen" is for an area that the user draws. The model
+/// takes the word screen for all of it.
+fn only_a_part(text: &str, actions: &mut [Action]) {
+    const PARTS: &[&str] = &["bit", "part", "piece", "corner", "section", "area", "portion", "region"];
+    let said = plain(text);
+    let names_part = (1..said.len()).any(|at| PARTS.contains(&said[at].as_str()) && !(said[at] == "bit" && said[at - 1] == "a"));
+    for action in actions.iter_mut().filter(|_| names_part) {
+        if let Action::Cmd { argv } = action {
+            if argv.starts_with(&words(&["capture", "screenshot", "fullscreen"])) {
+                argv[2] = "region".into();
+            }
+        }
+    }
 }
 
 /// What the model made of a request.
@@ -85,7 +113,8 @@ fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
 /// which programs this machine has, and `dirs` where it has them.
 pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGrammar, here: &dyn Fn(&str) -> bool, dirs: &[PathBuf]) -> Result<Understood, Failed> {
     let read = |text: &str| -> Result<Understood, Failed> {
-        let understood = one_shot(text, understand_all(text, model, lists, grammar, here, dirs)?);
+        let mut understood = one_shot(text, understand_all(text, model, lists, grammar, here, dirs)?);
+        only_a_part(text, &mut understood.actions);
         let strays = about::strays(&Request::read(text, lists, here).text, &understood.actions);
         Ok(Understood { strays, ..understood })
     };
@@ -550,11 +579,53 @@ const FALLBACKS: &[(&str, &[&str], bool)] = &[
 
 /// Whether this is such a plan and no word of the request asks for it.
 fn falls_back(text: &str, action: &Action, in_doubt: bool) -> bool {
-    let Action::Cmd { argv } = action else { return false };
     let text = text.to_lowercase();
+    let argv = match action {
+        Action::Cmd { argv } => argv,
+        Action::Set { key, .. } => return in_doubt && is_for_another_wish(&text, std::slice::from_ref(key)),
+        _ => return false,
+    };
     let says = |asks: &[&str]| asks.iter().any(|ask| text.contains(ask)) || plain(&text).iter().any(|word| request::is_slip(word, &["record", "recording", "remove", "uninstall"]));
     let does = |name: &str| argv.last().is_some_and(|last| last.starts_with(name));
-    FALLBACKS.iter().any(|(name, asks, needs_doubt)| does(name) && (in_doubt || !needs_doubt) && !says(asks))
+    FALLBACKS.iter().any(|(name, asks, needs_doubt)| does(name) && (in_doubt || !needs_doubt) && !says(asks)) || in_doubt && is_for_another_wish(&text, argv)
+}
+
+/// Guesses that were wrong whenever the request had none of these words. A plan
+/// in doubt needs more than the name in it: "put Steam on 5" installs nothing,
+/// and "put Discord on the other workspace" is not about the dock.
+const NEEDS: &[(&str, &[&str])] = &[
+    (
+        "menu summon install.",
+        &["install", "get ", "download", "set up", "setup", "add", "need", "want", "have ", "instal"],
+    ),
+    ("menu summon update.", &["updat", "upgrad", "latest", "newest", "version", "refresh", "password"]),
+    (
+        "toggle nightlight on",
+        &["night", "warm", "eye", "blue", "orange", "yellow", "amber", "red", "sleep", "evening", "late"],
+    ),
+    ("misc.focus_on_activate", &["app", "window", "steal", "activ", "jump"]),
+    ("dock pin ", &["dock", "pin", "favo", "launcher"]),
+    ("dock unpin ", &["dock", "pin", "favo", "launcher"]),
+    (
+        "restart audio",
+        &[
+            "restart", "reset", "reload", "reboot", "fix", "work", "broke", "stuck", "crack", "stutter", "glitch", "dead", "gone", "no sound", "hear", "on again",
+        ],
+    ),
+];
+
+fn is_for_another_wish(text: &str, argv: &[String]) -> bool {
+    let line = argv.join(" ");
+    let lacks = NEEDS.iter().any(|(start, asks)| line.starts_with(start) && !asks.iter().any(|ask| text.contains(ask)));
+    // "Pin this video so it stays in view".
+    let pins_nothing = ["dock pin this", "dock pin it", "dock pin that"].contains(&line.as_str());
+    // "Delete all his games" came out as the entry for the Xbox controllers.
+    let names_entry = |entry: &str| {
+        let together: String = text.split_whitespace().collect();
+        entry.split(['.', '-']).any(|name| name.len() < 3 || together.contains(name.trim_end_matches('s')))
+    };
+    let entry = line.strip_prefix("menu summon remove.").and_then(|route| route.split_once('.')).map(|(_, entry)| entry);
+    lacks || pins_nothing || entry.is_some_and(|entry| !names_entry(entry))
 }
 
 /// Why there is no plan, for a request that asks for something Makase cannot do
@@ -609,11 +680,12 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
         return (!is_named).then_some(why);
     }
-    // A question back is no answer to "please don't restart now".
-    let asks_back = actions.iter().any(|action| matches!(action, Action::Ask { .. }));
+    // A question back is no answer to "please don't restart now", and neither is
+    // "not sure what you meant".
+    let gives_nothing = says_nothing(actions);
     // "I don't like this wallpaper" and "I don't need the bar" do ask for something.
     let complains = ["i don't ", "i dont ", "i do not "].iter().any(|start| text.to_lowercase().contains(start));
-    if asks_back && !complains && cover::only_forbids(text) {
+    if gives_nothing && !complains && cover::only_forbids(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
     if says_nothing(actions) {
@@ -1035,11 +1107,18 @@ impl Desk<'_> {
         let mut event = match crate::outcome(&actions, &basis, catalog, sys) {
             Err(_) if unsure => json!({ "event": "handoff", "reason": NO_IDEA }),
             Err(why) if is_gone(&why) => gone(&why),
-            other => other?,
+            // "Zip these photos and send them to Paul" looked for a picture called Paul.
+            Err(why) => match cover::cannot(request, false) {
+                Some(why) => json!({ "event": "handoff", "reason": why }),
+                None => return Err(why),
+            },
+            Ok(event) => event,
         };
         let kind = event["event"].as_str().unwrap_or("").to_string();
         if unsure && kind == "handoff" {
             event["reason"] = NO_IDEA.into();
+        } else if kind == "handoff" && event["reason"] == RUNS && !names_a_file(request) {
+            event["reason"] = NOTHING.into();
         } else if unsure && kind == "question" && event["text"] != request::WHAT {
             event["text"] = format!("Not sure what you meant. {}", event["text"].as_str().unwrap_or("")).into();
         }
@@ -1160,6 +1239,14 @@ mod tests {
             ("turn up the contrast of this photo and save it", "capture screenshot fullscreen save", 0.8),
             ("turn off ads", "menu summon remove.package", 0.99),
             ("use the webcam mic", "menu summon trigger.capture.screenrecord.webcam", 0.99),
+            ("put steam on 5 and take me there", "menu summon install.gaming.steam", 0.8),
+            ("put the old theme back", "menu summon update.themes", 0.8),
+            ("delete all his games", "menu summon remove.gaming.xbox-controllers", 0.8),
+            ("put discord on the other workspace", "dock pin discord", 0.8),
+            ("pin this little video so it stays in view", "dock pin this", 0.8),
+            ("play the audio again from where we stopped", "restart audio", 0.8),
+            ("i cant see a thing with the sun coming in", "toggle nightlight on", 0.8),
+            ("bring the window with the council minutes to the front", "reminder 30 council", 0.8),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),
             ("let people reach me again", "reminder 100 reach", 0.3),
             ("give vlc its own volume", "menu summon install.package", 0.99),
@@ -1175,6 +1262,31 @@ mod tests {
     }
 
     #[test]
+    fn a_part_of_the_screen_is_no_whole_screen() {
+        for (text, area) in [
+            ("take a picture of just this bit of the screen", "region"),
+            ("screenshot this corner of the screen", "region"),
+            ("take a screenshot of the whole screen", "fullscreen"),
+            ("wait a bit, then take a screenshot of the screen", "fullscreen"),
+        ] {
+            let mut actions = vec![cmd("capture screenshot fullscreen")];
+            only_a_part(text, &mut actions);
+            assert_eq!(actions, vec![cmd(&format!("capture screenshot {area}"))], "{text}");
+        }
+    }
+
+    #[test]
+    fn a_request_that_only_forbids_says_so() {
+        let lost = Understood {
+            actions: vec![Action::Handoff { reason: RUNS.into() }],
+            ..guessed("system lock", 0.4)
+        };
+        assert_eq!(refused("please do not close the browser", &lost).as_deref(), Some(guard::SAID_NOT_TO));
+        assert_eq!(refused("close the curtain in the game", &lost), None);
+        assert!(names_a_file("run git push") && !names_a_file("mark it as read"));
+    }
+
+    #[test]
     fn a_right_plan_in_doubt_stays() {
         for (text, line, sureness) in [
             // Nothing is left over, so the doubt is the model's alone.
@@ -1182,6 +1294,9 @@ mod tests {
             // A word more than the plan has a use for.
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
             ("get me docker", "menu summon install.package", 0.7),
+            ("my friend said i should update it", "menu summon update.omarchy", 0.8),
+            ("my eyes hurt, warm the screen up", "toggle nightlight on", 0.8),
+            ("the sound is stuck, restart it", "restart audio", 0.8),
             ("poke me in 15", "reminder 15 poke", 0.7),
             ("note to self, buy bread, 20 min", "reminder 20 bread", 0.7),
             ("shout at me in 10 min", "reminder 10 shout", 0.7),

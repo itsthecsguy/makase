@@ -43,6 +43,13 @@ pub const INSIDE: &str = "Makase cannot work inside another app or on a page. It
 const RECORDS: &str = "Makase records the screen. It cannot record sound alone.";
 const RESTARTS: &str = "Makase cannot restart one app. It can close it, and then open it again.";
 const FILES: &str = "Makase opens files and folders, but it cannot change, move or print them.";
+const PRINTS: &str = "Makase cannot print or scan.";
+const DRIVES: &str = "Makase cannot eject, format or wipe a drive.";
+const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
+const SOUNDS: &str = "Makase cannot change which sounds the computer makes.";
+const ICONS: &str = "Makase cannot put anything on the desktop itself. It can pin an app to the dock.";
+const LID: &str = "Makase cannot change what happens when the lid closes.";
+const COUNTS_BACK: &str = "Makase cannot count back from a time. Say when the reminder should come, for example: remind me at 15:10";
 
 /// Words in front of an order.
 const POLITE: &str =
@@ -78,7 +85,7 @@ const ENDS_A_NAME: &str = "in on at for from while when because since so until a
 const LOOKS: &str = "gap border corner rounding animation blur shadow transparency opacity transparent opaque wallpaper background theme colour color nightlight light";
 
 /// Words that start an order.
-const ORDERS: &str = "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put dim shut restart move change go launch bring take tell remind notify ping power suspend beep";
+const ORDERS: &str = "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put dim shut restart move change go launch bring take tell remind notify ping power suspend beep warn";
 
 /// Words that ask for a reminder.
 const REMINDS: &str = "remind reminder timer alarm wake nudge countdown poke beep shout yell buzz";
@@ -162,7 +169,7 @@ impl Words<'_> {
 
     /// "When I plug in my headphones turn the volume to 30", with no comma.
     fn order_behind(&self, at: usize) -> bool {
-        (at + 2..self.all.len()).any(|at| is_one(self.at(at), ORDERS) && !is_one(self.before(at), "i to you we they it and or"))
+        (at + 2..self.all.len()).any(|at| is_one(self.at(at), ORDERS) && !is_one(self.before(at), "i to you we they it and or dont not never"))
     }
 
     /// Whether the part that starts there tells something and orders nothing.
@@ -251,7 +258,11 @@ impl Words<'_> {
             "once" => !is_mild && !is_one(next, "again more") && (is_one(next, SUBJECTS) || self.all.len() > at + 2 && !is_one(before, "at just only all for")),
             "whenever" => !is_one(next, "you possible convenient") && !next.is_empty(),
             "if" => {
-                let asks = is_one(before, "see check know tell wonder as even ask what");
+                let asks = is_one(before, "see check know tell wonder wondering as even ask asking unsure what")
+                    // "Ask in the chat if they can hear me".
+                    || (0..at).any(|at| is_one(self.at(at), "ask asking wondering"))
+                    // "Tell me if the doctor has written" asks for it now.
+                    || before == "me" && (at + 1..self.all.len()).any(|other| self.part[other] == self.part[at] && is_one(self.at(other), "has have ok okay muted online connected working charging"));
                 is_mine()
                     // "If I'm still in a call at 5". "If I'm not mistaken" is no condition.
                     || next == "im" && !asks && !is_one(self.at(at.saturating_sub(2)), "tell ask show") && !is_one(after, "right honest correct allowed not being")
@@ -293,7 +304,14 @@ impl Words<'_> {
 
     /// A time of day or a length of time to wait, where nobody asks for a reminder.
     fn is_for_later(&self) -> bool {
+        // "When am I there" asks for a sum.
+        if (0..self.all.len()).any(|at| self.at(at) == "when" && is_one(self.at(at + 1), "am do does will")) {
+            return false;
+        }
+        // "Do not disturb until the meeting is over at 3" starts now.
+        let is_end = |at: usize| (0..at).any(|other| self.part[other] == self.part[at] && is_one(self.at(other), "until till"));
         let later = |at: usize| match self.at(at) {
+            _ if is_end(at) => false,
             "from" if self.at(at + 1) == "now" => (at.saturating_sub(3)..at).any(|at| is_one(self.at(at), "minute min hour hr second sec")),
             "at" if is_one(self.at(at + 1), "half quarter") => is_one(self.at(at + 2), "past to"),
             "at" if self.before(at) == "tonight" => is_count(self.at(at + 1)),
@@ -309,7 +327,10 @@ impl Words<'_> {
             "in" => {
                 // "Show the time in 12 hour format" is about the clock itself.
                 let far = (at + 2..at + 5).find(|&at| is_one(self.at(at), "minute min hour hr second sec day") && !is_one(self.at(at + 1), "format clock style time notation"));
-                is_count(self.at(at + 1)) && far.is_some_and(|far| (at + 2..far).all(|at| is_count(self.at(at)) || is_one(self.at(at), "of and hour minute")))
+                // "Lock it, back in a sec" says when somebody comes back.
+                self.before(at) != "back"
+                    && is_count(self.at(at + 1))
+                    && far.is_some_and(|far| (at + 2..far).all(|at| is_count(self.at(at)) || is_one(self.at(at), "of and hour minute")))
             }
             _ => false,
         };
@@ -317,6 +338,8 @@ impl Words<'_> {
         let is_order = |at: usize| {
             self.starts().iter().any(|(start, end)| {
                 let told = is_one(self.at(*start), "the my this that it its there he she they we im ive") || self.all[..*start].last().is_some_and(|word| word == "i");
+                // "On a call in two minutes, mute the speakers".
+                let told = told || is_one(self.at(*start), "on in") && self.at(start + 1) == "a" && !(*start..*end).any(|at| is_one(self.at(at), ORDERS) && self.at(at) != "on");
                 (*start..*end).contains(&at) && !told
             })
         };
@@ -395,7 +418,8 @@ impl Words<'_> {
     fn verbs<'b>(&'b self, list: &'b str) -> impl Iterator<Item = usize> + 'b {
         self.starts()
             .into_iter()
-            .map(|(start, _)| start)
+            // "Only mute Discord".
+            .map(|(start, _)| start + usize::from(self.at(start) == "only"))
             .filter(move |at| self.before(*at) != "i" && list.split_whitespace().any(|one| one == self.at(*at)))
     }
 
@@ -420,7 +444,7 @@ impl Words<'_> {
                 near(*at, list) || (back..*at).any(|from| is_one(self.at(from), list) && (from + 1..*at).any(|at| is_one(self.at(at), "of for from in on")))
             })
         };
-        if of_app(notes) && self.has("mute silence stop hide disable block off turn no") {
+        if of_app(notes) && self.has("mute silence stop hide disable block off turn no never dont") {
             return Some(ONE_SENDER);
         }
         // "Turn the volume down for the other players" and "turn down the man in the call".
@@ -439,7 +463,8 @@ impl Words<'_> {
         };
         let apart = || {
             let volume = self.has("volume vol sound audio louder quieter");
-            volume && apps.iter().any(|at| is_one(self.before(*at), "the for of in") && self.has("volume vol"))
+            let in_part = |at: usize| (0..self.all.len()).any(|other| self.part[other] == self.part[at] && is_one(self.at(other), "volume vol"));
+            volume && apps.iter().any(|at| is_one(self.before(*at), "the for of in") && in_part(*at))
         };
         // "Edge is too loud, turn just that down."
         let only_that = (1..self.all.len()).any(|at| is_one(self.at(at), "that this") && is_one(self.before(at), "only just"));
@@ -453,7 +478,9 @@ impl Words<'_> {
         });
         // "Transparent windows, but only the terminal".
         let only_app = || (0..self.all.len()).any(|at| is_one(self.at(at), "only just") && (at + 1..at + 3).any(|at| self.is_app(at) || is_one(self.at(at), "terminal browser")));
-        (alone || self.has(LOOKS) && only_app()).then_some(ONE_APP)
+        // "Make the letters in this window only bigger".
+        let here_only = || self.has("only just") && (1..self.all.len()).any(|at| self.at(at) == "window" && self.before(at) == "this") && self.has("text font letters writing");
+        (alone || self.has(LOOKS) && only_app() || here_only()).then_some(ONE_APP)
     }
 
     /// The gaps of one screen or the wallpaper of one workspace.
@@ -463,6 +490,11 @@ impl Words<'_> {
         // One big monitor may be the only screen there is.
         const SIZES: &str = "big small";
         let only = self.has("only just");
+        // "Turn the brightness of the second monitor down".
+        let is_other = |at: usize| is_one(self.at(at), SCREENS) && is_one(self.before(at), "other second external third secondary");
+        if self.has("brightness brighter darker dim dimmer") && (1..self.all.len()).any(is_other) {
+            return Some(ONE_SCREEN);
+        }
         let looks = self.has(LOOKS) || only && self.has("text font letters bar dock");
         if !looks {
             return None;
@@ -515,7 +547,9 @@ impl Words<'_> {
         if ends("disable", "keyboard") || ends("turn switch", "keyboard") && self.has("off") && !self.has("light backlight lights glow") {
             return Some(KEYBOARD);
         }
-        near("left right", "ear earbud speaker channel").then_some(ONE_SIDE)
+        // "The left speaker crackles" says what is wrong.
+        let wants_it = self.has("only just no off on in from") || self.verbs(ORDERS).next().is_some();
+        (wants_it && near("left right", "ear earbud speaker channel")).then_some(ONE_SIDE)
     }
 
     /// Work on what a picture or a document shows, and not on its window.
@@ -581,7 +615,7 @@ impl Words<'_> {
     }
 
     fn device(&self) -> Option<String> {
-        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake");
+        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake update");
         let mut found = verbs.filter_map(|verb| {
             self.object(verb)
                 .find(|at| is_one(self.at(*at), DEVICES) && !is_one(self.at(at + 1), "mode app setting layout show series"))
@@ -625,6 +659,79 @@ impl Words<'_> {
         (in_room && self.has("light lamp") || all_lights()).then(|| "lights".into())
     }
 
+    /// What sounds like something to wait for or to leave out, and is for a
+    /// program, a person or the lid.
+    fn is_set_elsewhere(&self) -> Option<&'static str> {
+        const PEOPLE: &str = "kid child children son daughter brother sister friend anyone anybody them him her people";
+        let first = |list: &str| self.verbs(list).next();
+        let all = || 0..self.all.len();
+        let any_app = || all().any(|at| self.is_app(at));
+        if first("stop dont never prevent keep").is_some() && any_app() && (self.has("startup login boot autostart") || all().any(|at| self.starts_up(at))) {
+            return Some(AUTOSTART);
+        }
+        let lets = |verb: usize| self.at(verb + 1) == "let" && (verb + 2..verb + 5).any(|at| is_one(self.at(at), PEOPLE));
+        if first("dont never").is_some_and(lets) && self.has("use watch play open see visit") {
+            return Some(BLOCKS);
+        }
+        if self.has("lid") && self.has("sleep suspend awake") {
+            return Some(LID);
+        }
+        let its_sound = |verb: usize| self.object(verb).any(|at| is_one(self.at(at), "sound chime jingle"));
+        let of_an_event = self.has("startup login boot message notification alert ping") && !self.has("off on output");
+        (first("change pick choose replace").is_some_and(its_sound) && of_an_event).then_some(SOUNDS)
+    }
+
+    /// "Put a shortcut to my bank on the desktop".
+    fn is_on_the_desktop(&self) -> bool {
+        let end = self.all.len();
+        let makes = self
+            .verbs("put add create make place")
+            .any(|verb| self.object(verb).any(|at| is_one(self.at(at), "shortcut icon link")));
+        makes && end > 3 && self.at(end - 1) == "desktop" && is_one(self.at(end - 2), "the my") && is_one(self.at(end - 3), "on to")
+    }
+
+    /// Work in a program that has words of its own: a tab, a mail, a meeting, a
+    /// sheet or a playlist.
+    fn is_within(&self) -> bool {
+        const DESK: &str = "window workspace screen monitor left right dock bar app desktop notification folder file";
+        let first = |list: &str| self.verbs(list).next();
+        let names = |verb: usize, list: &str| self.object(verb).any(|at| is_one(self.at(at), list));
+        let does = |verbs: &str, things: &str| first(verbs).is_some_and(|verb| names(verb, things));
+        let is_tab = |at: usize| is_one(self.at(at), "tab") && is_one(self.before(at), "this the that all last next first second third browser other old every");
+        if self.has("mute unmute") || self.has(DESK) {
+            return false;
+        }
+        let in_a = |things: &str| (2..self.all.len()).any(|at| is_one(self.at(at), things) && is_one(self.before(at), "the my this") && is_one(self.at(at - 2), "in into"));
+        (1..self.all.len()).any(is_tab) && !self.has("key press super ctrl alt")
+            || first("delete remove clear clean empty mark archive throw").is_some() && self.has("mail email inbox")
+            || does(
+                "move cancel postpone reschedule accept decline push shift delete",
+                "meeting appointment event lesson class invite invitation",
+            )
+            || first("move push shift").is_some_and(|verb| self.object(verb).any(|at| is_clock(self.at(at), self.at(at + 1))))
+            || does(
+                "delete rename remove add insert",
+                "paragraph sentence word line row column sheet slide cell track take comment headline",
+            )
+            || first("take remove delete add put save").is_some() && (self.has("contacts") || self.all.windows(2).any(|two| two[0] == "address" && two[1] == "book"))
+            || does("check correct fix", "spelling grammar typo mistake")
+            || does("delete clear erase wipe remove forget", "history") && self.has("search browser browsing google chrome firefox youtube")
+            || first("copy").is_some() && self.has("paste") && !self.has("image picture photo screenshot")
+            || first("sum underline italicize tally").is_some()
+            || first("add").is_some_and(|verb| self.at(verb + 1) == "up")
+            || first("add make create save").is_some() && self.has("playlist")
+            || does("put", "song track") && self.has("playlist")
+            || does("set change update", "status")
+            || first("make turn set cut boost lower raise fade pan solo").is_some() && in_a("mix session timeline")
+            || first("put insert add").is_some() && in_a("report essay letter document paper sheet spreadsheet")
+    }
+
+    /// The password of a site, and not the one of this computer.
+    fn changes_a_password(&self) -> bool {
+        let changes = self.has("change reset update") && self.has("password") && !self.has("wifi network");
+        changes && (self.has("bank school website site email mail") || (0..self.all.len()).any(|at| crate::apps::is_known(self.at(at)) && self.at(at) != "password"))
+    }
+
     /// Work in another program, an account or a file.
     fn is_elsewhere(&self) -> Option<&'static str> {
         const PLACES: &str = "window workspace monitor screen display sound audio output music desktop notification bar dock left right over other next back";
@@ -633,7 +740,7 @@ impl Words<'_> {
         let bare = |verb: usize| self.object(verb).is_empty();
         let any = |list: &str, verb: usize| (verb..self.all.len()).any(|at| self.part[at] == self.part[verb] && is_one(self.at(at), list));
         let end = self.all.len();
-        if let Some(verb) = first("log sign") {
+        if let Some(verb) = first("log sign").filter(|_| !self.has("finger fingerprint face")) {
             let to = (verb + 1..end).find(|at| is_one(self.at(*at), "in out into"));
             let what = to.map(|to| {
                 (to + 1..end)
@@ -666,7 +773,12 @@ impl Words<'_> {
         // "Email on the left and calendar on the right" is about windows.
         let is_placed = |verb: usize| is_one(self.at(verb + 1), "on at in") && self.at(verb + 2) == "the" && any(PLACES, verb);
         // "Call up the calculator" opens it.
-        let calls_up = |verb: &usize| !(self.at(*verb) == "call" && self.at(verb + 1) == "up");
+        // and "call it reflection" gives a name.
+        let calls_up = |verb: &usize| !(self.at(*verb) == "call" && is_one(self.at(verb + 1), "up it this that"));
+        let asks = first("ask").is_some_and(|verb| verb + 2 < end && !is_one(self.at(verb + 1), "me us makase before for first"));
+        if asks || first("reply respond").is_some_and(|verb| self.at(verb + 1) == "to") {
+            return Some(SENDS);
+        }
         if let Some(verb) = first("text email message ring call phone reply tweet invite facetime dm answer").filter(calls_up) {
             // "Text bigger" and "text size 12" are about the letters.
             let is_text = is_placed(verb)
@@ -710,7 +822,8 @@ impl Words<'_> {
         if first("write type press").is_some_and(|verb| !bare(verb)) && !dictates || first("translate summarize summarise proofread draw comment indent refactor debug").is_some() {
             return Some(INSIDE);
         }
-        if first("delete cancel close change switch create remove add pay").is_some_and(|verb| names(verb, "account subscription bill")) {
+        let accounts = first("delete cancel close change switch create remove add pay").is_some_and(|verb| names(verb, "account subscription"));
+        if accounts || first("pay").is_some_and(|verb| !bare(verb)) {
             return Some(ACCOUNTS);
         }
         if first("buy order book purchase").is_some_and(|verb| !bare(verb) && !(self.at(verb) == "order" && names(verb, PLACES))) {
@@ -726,6 +839,14 @@ impl Words<'_> {
         if first("block unblock").is_some_and(|verb| !bare(verb) && !names(verb, "notification notif popup alert sound touchpad everything all screen laptop computer pc session"))
         {
             return Some(BLOCKS);
+        }
+        // "Play something calm by Nils Frahm" and "play the third song again".
+        let picks = |verb: usize| {
+            let count = self.object(verb).len();
+            names(verb, "something") && count > 1 && !names(verb, "else now again") || names(verb, "song track") && names(verb, "second third fourth fifth sixth tenth")
+        };
+        if self.verbs("play").any(picks) && !self.has("youtube yt") {
+            return Some(PLAYS);
         }
         let plays = |verb: usize| {
             !self.object(verb).any(|at| {
@@ -751,8 +872,13 @@ impl Words<'_> {
             let object: Vec<&str> = self.object(verb).map(|at| self.at(at)).collect();
             any("desktop downloads documents pictures folder usb drive", verb) && any("from", verb) && !object.is_empty() && paper(verb) && names_nothing(&object.join(" "))
         });
-        let wipes = first("wipe empty erase").is_some_and(|verb| names(verb, "usb stick drive disk"));
-        if resizes || from_a_file || clears || wipes {
+        if first("wipe empty erase eject format unmount").is_some_and(|verb| names(verb, "usb stick drive disk")) {
+            return Some(DRIVES);
+        }
+        if first("print scan").is_some_and(paper) {
+            return Some(PRINTS);
+        }
+        if resizes || from_a_file || clears {
             return Some(FILES);
         }
         // "Add milk to my shopping list". The dock and the keys are no such list.
@@ -782,10 +908,11 @@ impl Words<'_> {
         const IN_APPS: &str = "mark unsubscribe join leave accept decline skip bookmark reopen scroll read fill close find highlight archive star";
         let scrolls = |verb: usize| self.at(verb) != "scroll" || is_one(self.at(verb + 1), "down up to back");
         let parts = |verb: usize| {
-            self.object(verb).any(|at| {
+            // "Leave the messages on".
+            !(self.at(verb) == "leave" && self.has("on")) && self.object(verb).any(|at| {
                 is_one(
                     self.at(at),
-                    "tab page article email newsletter message channel lobby comment form request ad meeting call chat paragraph document map button box",
+                    "mail inbox cookie invite invitation tab page article email newsletter message channel lobby comment form request ad meeting call chat paragraph document map button box",
                 )
             })
         };
@@ -832,6 +959,14 @@ impl Words<'_> {
         };
         let names = |list: &str| (1..self.all.len()).any(|at| is_one(self.at(at), list) && side_of(at));
         let whole = self.has("only laptop internal built use");
+        // "Close the one behind this" and "close the window on workspace 4".
+        let is_hidden = |at: usize| {
+            is_one(self.at(at), "window one")
+                && (self.at(at + 1) == "behind" || self.at(at + 1) == "on" && self.at(at + 2) == "workspace" && self.at(at + 3).starts_with(|c: char| c.is_ascii_digit()))
+        };
+        if self.verbs("close quit kill").next().is_some() && (1..self.all.len()).any(is_hidden) {
+            return Some(OTHER_WINDOW);
+        }
         if self
             .verbs("close quit kill minimize minimise hide maximize maximise float pin shrink enlarge")
             .next()
@@ -900,8 +1035,14 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
             .iter()
             .any(|word| word.contains('+') || ["super", "ctrl", "alt", "bind", "rebind", "keybind", "shortcut"].contains(&word.as_str()))
     };
+    if words.is_on_the_desktop() {
+        return Some(ICONS.into());
+    }
     if words.all.is_empty() || keys() {
         return None;
+    }
+    if let Some(why) = words.is_set_elsewhere().filter(|_| reminds.is_none()) {
+        return Some(why.into());
     }
     if !timed && words.waits() {
         return Some(WAITS.into());
@@ -911,8 +1052,19 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     }
     // "Sound off but not the alarm" asks for no alarm.
     let is_spared = reminds.is_some_and(|at| (at.saturating_sub(3)..at).any(|at| is_one(words.at(at), "not except keep but")) && is_one(words.at(at), "alarm timer reminder"));
+    // "At three the nurse comes, tell me five minutes before".
+    let counts_back = |at: usize| said.words[at] == "before" && at > 1 && is_one(&said.words[at - 1], "minute min hour") && is_count(&said.words[at - 2]);
+    if (0..said.words.len()).any(counts_back) && (reminds.is_some() || words.verbs("tell warn").next().is_some()) {
+        return Some(COUNTS_BACK.into());
+    }
     if reminds.is_some() && !(is_spared && words.spares()) {
         return None;
+    }
+    if words.changes_a_password() {
+        return Some(ACCOUNTS.into());
+    }
+    if words.is_within() {
+        return Some(INSIDE.into());
     }
     if words.spares() {
         return Some(SPARES.into());
@@ -1057,7 +1209,8 @@ pub fn wants_nothing(request: &str) -> bool {
     let has_phrase = |at: usize, phrase: &[&str]| phrase.iter().enumerate().all(|(on, word)| words.at(at + on) == *word);
     let only_remarks = |from: usize| {
         let others = words.starts().into_iter().filter(|(start, _)| said.part[*start] != said.part[from]);
-        others.into_iter().all(|(start, _)| words.is_remark(start))
+        // "Leave the wifi alone, just asking if it works".
+        others.into_iter().all(|(start, _)| words.is_remark(start) || is_one(words.at(start), "dont never asking"))
     };
     let needless = (0..said.words.len()).find_map(|at| NEEDLESS.iter().find(|phrase| has_phrase(at, phrase)).map(|phrase| at + phrase.len()));
     if let Some(verb) = needless {
@@ -1088,15 +1241,19 @@ pub fn asks_for_a_reminder(request: &str) -> bool {
 
 /// Whether the request names a time or asks for a reminder.
 pub fn names_a_time(request: &str) -> bool {
+    let said = Said::new(request).words;
+    // "The window with the council minutes" has no time in it.
+    let is_length = |word: &str| is_one(word, "second sec minute min hour hr");
+    let counted = said.windows(2).any(|two| is_length(&two[1]) && is_count(&two[0]));
     let is_time = |word: &String| {
         word.starts_with(|c: char| c.is_ascii_digit())
             || word != "a" && word != "an" && is_count(word)
-            || is_one(word, SPANS)
+            || is_one(word, SPANS) && !is_length(word)
             || is_one(word, "noon midnight tonight tomorrow lunch quarter dozen")
             || is_one(word, REMINDS)
             || request::is_slip(word, &["remind", "reminder", "minutes", "minute", "hour", "timer", "alarm"])
     };
-    Said::new(request).words.iter().any(is_time)
+    counted || said.iter().any(is_time)
 }
 
 /// Whether these actions are about a time or a condition themselves.
@@ -1202,10 +1359,8 @@ mod tests {
         all_say(BLOCKS, &["block instagram for 2 hrs", "block ads"]);
         all_say(PLAYS, &["play some jazz", "like this song"]);
         all_say(RECORDS, &["record my voice"]);
-        all_say(
-            FILES,
-            &["delete the pdfs in downloads", "print this page", "save my document", "make a new folder called recipes"],
-        );
+        all_say(FILES, &["delete the pdfs in downloads", "save my document", "make a new folder called recipes"]);
+        all_say(PRINTS, &["print this page", "scan the letter on the printer", "print my ticket, two copies"]);
         all_say(
             INSIDE,
             &["close this tab", "blur my background in zoom", "translate this pdf", "scroll down", "press enter"],
@@ -1555,7 +1710,8 @@ mod tests {
             ],
         );
         all_say(INSIDE, &["write down: locker code changed", "note down that the milk is off", "save my project first"]);
-        all_say(FILES, &["remove last years invoices from the desktop", "wipe the usb stick"]);
+        all_say(FILES, &["remove last years invoices from the desktop"]);
+        all_say(DRIVES, &["wipe the usb stick", "eject the usb drive"]);
         all_say(BUYS, &["buy the audio interface in my basket"]);
         all_say(RESTARTS, &["restart firefox", "relaunch steam"]);
         assert!(cannot("volume down and the phone also on silent", false).is_some_and(|why| why.ends_with("the phone.")));
@@ -1570,5 +1726,76 @@ mod tests {
         ] {
             assert_eq!(cannot(request, false), None, "{request}");
         }
+    }
+
+    #[test]
+    fn what_belongs_to_another_program_has_a_reason_that_fits() {
+        all_say(
+            INSIDE,
+            &[
+                "mark all my mail as read",
+                "open my email and delete all the advertising",
+                "move the meeting with tom to friday",
+                "push my 3pm to 4pm",
+                "delete the last paragraph",
+                "rename the second sheet to april",
+                "add up the last column",
+                "sum column c in the spreadsheet",
+                "put page numbers in the report",
+                "add this song to my gym playlist",
+                "set my slack status to away",
+                "delete my search history",
+                "take him out of my address book",
+                "check the spelling in this letter",
+                "close all the tabs except the first one",
+                "make the vocals louder in the mix",
+                "read my new mail and tell me if the bank has written",
+            ],
+        );
+        all_say(SENDS, &["reply to anna that im late", "turn the volume up and ask in the chat if they can hear me"]);
+        all_say(ACCOUNTS, &["change my steam password", "change my password on the school website"]);
+        all_say(FILES, &["delete all the old bills from last year"]);
+        all_say(PLAYS, &["play something calm by nils frahm", "play the third song again"]);
+        all_say(AUTOSTART, &["stop teams from starting when i turn the computer on"]);
+        all_say(BLOCKS, &["dont let the kids use youtube"]);
+        all_say(SOUNDS, &["change the startup sound", "change the sound when a message comes in"]);
+        all_say(ICONS, &["put a shortcut to my bank on the desktop"]);
+        all_say(LID, &["shut the lid without it going to sleep"]);
+        all_say(COUNTS_BACK, &["at three the nurse comes, remind me five minutes before"]);
+        all_say(OTHER_WINDOW, &["close the one behind this", "close the window on workspace 4"]);
+        all_say(ONE_SENDER, &["never show me notifications from teams again"]);
+        all_say(ONE_SOUND, &["only mute discord, not the rest"]);
+        all_say(ONE_SCREEN, &["turn the brightness of the second monitor down"]);
+        all_say(ONE_APP, &["make the letters in this window only bigger"]);
+        all_say(WAITS, &["when the battery hits 20 percent warn me"]);
+        for request in [
+            "on a call in two minutes, mute the speakers",
+            "do not disturb until the meeting is over at 3",
+            "if i start at 7 tonight and do 9 hours when do i finish",
+            "i want to sign in with my finger",
+            "leave the wifi alone, just asking if it works",
+            "please leave the messages on",
+            "the left speaker crackles",
+            "lock it, back in a sec",
+            "move the meeting window to workspace 3",
+            "put my mail on the left",
+            "clear my email notifications",
+            "remove the mail app from the dock",
+            "add a shortcut for the browser",
+            "change the sound output to my headphones",
+            "clear the clipboard history",
+            "dont let the screen sleep",
+            "copy the text out of this picture",
+            "change my password",
+            "make the sound louder",
+            "play something",
+            "move this to workspace 4",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
+        }
+        assert!(wants_nothing("leave the music alone, dont pause it") && wants_nothing("leave the wifi alone, just asking if it works"));
+        assert_eq!(cannot("tell me if the mic is muted", false), None);
+        assert!(!names_a_time("bring the window with the council minutes to the front"));
+        assert!(names_a_time("tell me in an hour") && names_a_time("back in a minute"));
     }
 }
