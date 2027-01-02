@@ -98,7 +98,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 249 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 269 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs`, `src/outside.rs`, `src/screen.rs`, `src/timers.rs` and `src/facts.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 41,000 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` leaves out the phrases whose words the request does not have. It never leaves out one that fits.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 44,000 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` leaves out the phrases whose words the request does not have. It never leaves out one that fits.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -1061,7 +1061,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 249 cards, in seven tables
+src/cards/       the 269 cards, in seven tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/sift.rs      which phrases are worth a try for a request
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
@@ -1343,7 +1343,7 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
 - These are the numbers of an x86-64 server. This build has not been counted on an Apple CPU or on aarch64.
 
-0.8.0 was counted on x86-64 after the third repairs of 0.7.0 came in. Half a has 286 right, 6 right with a warning and none wrong. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 279 right, 9 right with a warning, 3 wrong with one and none without, and 9 without a plan. The first Enter runs none of the wrong ones. Its cards answer 436 of the 2,189 labeled requests, none of them wrong. Nobody has counted this build on new requests.
+0.8.0 was counted on x86-64 after its parts and the third repairs of 0.7.0 came together. Half a has 286 right, 6 right with a warning and none wrong. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 279 right, 9 right with a warning, 3 wrong with one and none without, and 9 without a plan. The first Enter runs none of the wrong ones. Its cards answer 436 of the 2,189 labeled requests, none of them wrong. Nobody has counted this build on new requests.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
