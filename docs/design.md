@@ -1338,7 +1338,7 @@ A new set of 300 requests was scored on the build before the last fixes, by some
 
 A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well, and the last build needs a count on another one.
 
-The cards answer 436 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 416. With the model for the rest, 0.7.0 was counted: 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+The cards answer 436 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 416. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
