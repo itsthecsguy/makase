@@ -158,7 +158,7 @@ Good to know:
 
 ## What it does not do
 
-People have asked for these, and Makase says no or warns you.
+Makase says no to these, or does a part and warns you.
 
 - **Later, again or when something happens.** Only do not disturb, a shutdown and a reminder take a time. "Lock the screen in 5 minutes", "night light at sunset" and "remind me every day" do not work. "Mute the sound for ten minutes" mutes it, and the box says that it stays muted.
 - **Inside an app.** It does not click, type, read your mail or calendar, fill in a page or pick a song.
