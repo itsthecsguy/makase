@@ -1213,6 +1213,9 @@ fn in_any_order(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Readi
         !(is_thing && is_of_an_app(card))
             // The 5 in "make sure I get 5" is no time.
             && !has_slot(|slot| matches!(slot, Slot::Clock))
+            // Only a small word and its place tell "set a timer to 5 minutes" from
+            // "set the timer to 5 minutes".
+            && !has_slot(|slot| matches!(slot, Slot::Reminder))
             && (opens || !is_an_opening(card))
             // "Mute Discord" is not about the microphone.
             && (!names_app || has_slot(|slot| matches!(slot, Slot::App | Slot::Site)))
@@ -3218,7 +3221,12 @@ fn each_timed(request: &str) -> Option<Vec<String>> {
         return None;
     }
     let is_digits = |word: &str| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit());
-    let length_at = |words: &[&str]| (1..=words.len().min(5)).rev().find(|long| matches!(timers::length(&words[..*long]), slot::Took::Yes(_)));
+    // "For 5" is a length too, and here it is the start of "for 5 minutes".
+    let is_led = |words: &[&str]| words.first().is_some_and(|word| ["in", "for"].contains(&phrase::plain(word).as_str()));
+    let length_at = |words: &[&str]| {
+        let most = if is_led(words) { 0 } else { words.len().min(5) };
+        (1..=most).rev().find(|long| matches!(timers::length(&words[..*long]), slot::Took::Yes(_)))
+    };
     let said: Vec<&str> = first.split(' ').collect();
     // "Timers for 5, 10 and 15 minutes" has the unit once, at the end.
     if let (Some(number), Some((last, between))) = (said.last().filter(|word| is_digits(word)), others.split_last()) {
@@ -6288,6 +6296,19 @@ open.search	may	look for {text}
         ] {
             assert_eq!(each_timed(request).map_or("one".into(), |all| all.join(" + ")), wanted, "{request}");
         }
+    }
+
+    /// Its words in any order are those for a change of one that is set.
+    #[test]
+    fn a_new_reminder_changes_none_that_is_set() {
+        shipped_are(&[
+            ("set a timer for 5 minutes", "no"),
+            ("set a 20 minute reminder", "no"),
+            ("reminder in 12 minutes", "no"),
+            ("15 minute reminder to unclog the sink", "no"),
+            ("set a reminder for 40 minutes: polish the shoes", "no"),
+            ("change the timer to 5 minutes", "Set a reminder to 5 minutes from now"),
+        ]);
     }
 
     #[test]

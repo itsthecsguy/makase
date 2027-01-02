@@ -79,7 +79,7 @@ mod wish;
 
 use action::Action;
 use answer::{understand, By, Doubt, Failed};
-use cards::{Basis, Effect, Enter, Evidence, Here, How, Leaves, Owner, Read, Way};
+use cards::{Basis, Effect, Enter, Evidence, Here, How, Leaves, Owner, Read, Reading, Way};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
 use hints::Hints;
@@ -255,20 +255,19 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if let Some(why) = cover::elsewhere(request) {
         return Read::Out(why);
     }
-    let mut read = reader::read(request, here);
+    let read = reader::read(request, here);
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
         if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here) {
             return told;
         }
     }
-    if let Read::One(reading) = &mut read {
-        if cover::may_be_elsewhere(request) {
-            reading.evidence = Evidence::Guess;
-        }
-    }
     let read = match guard::held(request, read) {
         Read::No => remind::read(request, here),
+        Read::One(reading) if cover::may_be_elsewhere(request) => Read::One(Reading {
+            evidence: Evidence::Guess,
+            ..reading
+        }),
         read => read,
     };
     match read {
@@ -1390,6 +1389,21 @@ mod tests {
         assert_eq!(plan.done.as_deref(), Some(reading.done.as_str()));
         let event = proposal(&plan, &reading.basis(), false);
         (plan, event)
+    }
+
+    #[test]
+    fn what_no_card_reads_may_be_a_reminder_or_have_an_end() {
+        let kit = cards::tests::Kit::new();
+        let first = |request: &str| match read_cards(request, &kit.here()) {
+            Read::One(reading) => reading.actions.into_iter().next(),
+            _ => None,
+        };
+        let reminds = |words: &[&str]| Some(Action::Cmd { argv: system::words(words) });
+        assert_eq!(first("set a 20 minute reminder"), reminds(&["reminder", "20"]));
+        assert_eq!(first("15 minute reminder to unclog the sink"), reminds(&["reminder", "15", "unclog the sink"]));
+        assert_eq!(first("turn the wifi off for 10 minutes"), first("turn the wifi off"));
+        assert!(first("turn the wifi off").is_some());
+        assert_eq!(first("mute everyone in the meeting for 10 minutes"), None);
     }
 
     /// A desktop that `applied` can read its commands from.
