@@ -644,6 +644,7 @@ bar.show	may	[<bar> please|unhide <bar>|show <bar>|bring back <bar>]
 place	list	[to|on|at]
 bar.place	say	[move|put|place|set|dock|shift|stick] <my> <bar> <place> (the) {side} (side|edge)
 bar.place	say	[move|put|place|set|dock|shift|stick] <my> <bar> <place> the {side} (side|edge) of the screen
+bar.place	say	<my> <bar> [to|on|at] (the) {side} (side|edge)
 bar.place	say	<bar> (to|on|at) (the) {side} (side|edge)
 bar.place	say	<make> <my> <bar> {side}
 bar.place	say	(a) {side} bar
@@ -659,6 +660,7 @@ bar.place	may	[move|put] <my> <bar> [down|to the floor] {side=bottom}
 bar.place	may	[move|put] <my> <bar> [up|back up|back on top] {side=top}
 dock.place	say	[move|put|place|set|shift|stick] <my> dock <place> (the) {side} (side|edge)
 dock.place	say	[move|put|place|set|shift|stick] <my> dock <place> the {side} (side|edge) of the screen
+dock.place	say	<my> dock [to|on|at] (the) {side} (side|edge)
 dock.place	say	dock (to|on|at) (the) {side} (side|edge)
 dock.place	say	[i want|have|keep] <my> dock <place> (the) {side} (side|edge)
 dock.place	say	[i want|have|keep] <my> dock <place> the {side} (side|edge) of the screen

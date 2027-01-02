@@ -31,6 +31,7 @@ pub enum Follow {
 }
 
 const BACK: &str = "To reverse the last change, type undo.";
+const NO_REDO: &str = "Makase cannot redo a change that was undone. Ask for it again.";
 const STAYS: &str = "It stays that way. To reverse it, type undo.";
 const ONE_WAY: &str = "The last change has no other way. To reverse it, type undo.";
 const SCREEN_STAYS: &str = "A change of the screen stays only when you keep it within 15 seconds. After that, ask for it again.";
@@ -45,6 +46,8 @@ pub fn back(text: &str) -> Option<&'static str> {
     // "That was not what I wanted. Put it back as it was."
     let (text, regrets) = match text.trim_end_matches(['.', '!', '?']).rsplit_once(['.', '!', '?', ',']) {
         Some((before, last)) if is_a_regret(before) => (last, true),
+        // "Undo that please, whatever I did" says the same twice.
+        Some((before, last)) if takes_back(&bare(before).join(" ")) && (bare(last).join(" ").contains("did") || takes_back(&bare(last).join(" "))) => (before, false),
         _ => (text, false),
     };
     let line = bare(text).join(" ");
@@ -91,8 +94,17 @@ pub fn back(text: &str) -> Option<&'static str> {
         "go back to what it was",
         "can you undo that",
         "could you undo that",
+        "ctrl z",
+        "ctrl+z",
+        "control z",
     ];
-    if UNDOES.contains(&line.as_str()) || regrets && ["go back", "put it back", "turn it back", "set it back", "undo"].contains(&line.as_str()) {
+    // "No no, put it back".
+    let small = text.trim_start().to_lowercase();
+    let regrets = regrets || ["no no", "no, ", "no put", "nope", "nah", "oops", "whoops"].iter().any(|no| small.starts_with(no));
+    if line.starts_with("redo") && line.split(' ').count() < 4 && ["redo", "redo that", "redo it", "redo the last", "redo this"].contains(&line.as_str()) {
+        return Some(NO_REDO);
+    }
+    if UNDOES.contains(&line.as_str()) || regrets && ["go back", "put it back", "turn it back", "set it back", "return it", "undo"].contains(&line.as_str()) {
         return Some(BACK);
     }
     // "Undo the font change" says which one, and there is only the last.
@@ -122,7 +134,160 @@ pub fn back(text: &str) -> Option<&'static str> {
         "back how it was before",
         "back to how it was before",
     ];
-    (was.contains(&rest) || line == "change it back").then_some(BACK)
+    (was.contains(&rest) || line == "change it back" || takes_back(&line)).then_some(BACK)
+}
+
+/// The ways to ask for the state from before that name no thing: "take that back",
+/// "undo the last one", "make it like it was before", "i liked it better before".
+fn takes_back(line: &str) -> bool {
+    const COURTESY: &[&str] = &[
+        "please", "pls", "plz", "ok", "okay", "no", "nah", "nope", "oops", "whoops", "hmm", "hm", "ah", "oh", "sorry", "wait", "can", "could", "would", "you", "we", "i", "want",
+        "wanna", "to", "id", "i'd", "like", "need", "lets", "let's", "just", "now", "thanks",
+    ];
+    const UNDO: &[&str] = &["undo", "revert", "reverse", "rollback"];
+    // What the last change is called, with every other word left out.
+    const LAST: &[&str] = &[
+        "",
+        "that",
+        "it",
+        "this",
+        "last",
+        "that one",
+        "this one",
+        "that last",
+        "last one",
+        "last thing",
+        "last change",
+        "last action",
+        "last step",
+        "last command",
+        "last move",
+        "last setting",
+        "last edit",
+        "previous",
+        "previous one",
+        "previous change",
+        "previous action",
+        "previous step",
+        "what did",
+        "what happened",
+        "last did",
+        "last thing did",
+        "thing did",
+        "change",
+        "changes",
+        "last changes",
+        "everything did",
+        "whatever did",
+        "whatever that was",
+        "what changed",
+        "last thing changed",
+        "that again",
+        "it again",
+        "last two changes",
+        "last 2 changes",
+        "that whatever did",
+        "it whatever did",
+        "what was that",
+    ];
+    const SMALL: &[&str] = &["the", "my", "your", "you", "i", "just", "again", "now", "there", "all"];
+    let words: Vec<&str> = line.split(' ').collect();
+    let start = words.iter().take_while(|word| COURTESY.contains(word)).count();
+    let end = words.len()
+        - words
+            .iter()
+            .rev()
+            .take_while(|word| ["please", "pls", "plz", "thanks", "now", "quick", "quickly"].contains(word))
+            .count();
+    let Some(rest) = words.get(start..end).filter(|rest| !rest.is_empty()) else {
+        return false;
+    };
+    let is_last = |what: &[&str]| LAST.contains(&what.iter().copied().filter(|word| !SMALL.contains(word)).collect::<Vec<_>>().join(" ").as_str());
+    let undoes = match rest {
+        [verb, what @ ..] if UNDO.contains(verb) => is_last(what),
+        ["roll" | "take", "back", what @ ..] => is_last(what),
+        ["roll" | "take", what @ .., "back"] => !what.is_empty() && is_last(what),
+        // A timer is cancelled by its own cards, and "it" may be one.
+        ["cancel", what @ ..] => what.contains(&"last") && is_last(what),
+        _ => false,
+    };
+    if undoes {
+        return true;
+    }
+    let line = format!(" {} ", rest.join(" "));
+    // "It was nicer before" and "I liked the old one better".
+    let is_liked = |word: &&str| ["better", "nicer", "more", "best"].contains(word);
+    let liked = ["i liked ", "i preferred ", "liked ", "preferred "]
+        .iter()
+        .any(|start| line.trim_start().starts_with(start));
+    let was_nicer = ["it", "that", "this", "everything"].contains(&rest[0]) && rest.get(1) == Some(&"was") && rest.iter().any(|word| is_liked(&word));
+    let before = [" before ", " how it was ", " the way it was ", " the old one ", " the other one "]
+        .iter()
+        .any(|old| line.contains(old));
+    if rest.len() < 9 && before && (was_nicer || liked || words.starts_with(&["i", "liked"]) || words.starts_with(&["i", "preferred"])) {
+        return true;
+    }
+    // "Return it to how it was", "make like it was", "back as before".
+    const VERBS: &[&str] = &[
+        "put", "change", "set", "turn", "bring", "switch", "get", "go", "return", "restore", "make", "leave", "move", "have", "give", "back", "reset",
+    ];
+    const IT: &[&str] = &["it", "that", "this", "everything", "things", "all", "them", "me", "back", "again", "stuff"];
+    const WAS: &[&str] = &[
+        "how it was",
+        "how it used to be",
+        "how they were",
+        "how things were",
+        "how everything was",
+        "what it was",
+        "the way it was",
+        "the way they were",
+        "the way things were",
+        "as it was",
+        "like it was",
+        "as they were",
+        "like they were",
+        "where it was",
+        "as before",
+        "like before",
+        "how i had it",
+        "the way i had it",
+        "as i had it",
+        "like i had it",
+        "the previous state",
+        "the state before",
+        "the old state",
+        "the last state",
+        "the previous one",
+        "the one before",
+        "what i had",
+    ];
+    let Some(at) = rest.iter().position(|word| !VERBS.contains(word) && !IT.contains(word)) else {
+        return false;
+    };
+    let state = rest[at..].join(" ");
+    let state = state.strip_prefix("to ").or_else(|| state.strip_prefix("exactly ")).unwrap_or(&state);
+    let state = WAS.iter().filter_map(|was| state.strip_prefix(was)).min_by_key(|left| left.len());
+    const WHEN: &[&str] = &[
+        "",
+        "before",
+        "earlier",
+        "a minute ago",
+        "a moment ago",
+        "a second ago",
+        "just now",
+        "previously",
+        "originally",
+        "at first",
+        "first",
+        "in the beginning",
+    ];
+    let is_ago = |left: &str| left.ends_with(" ago") && left.split(' ').count() < 5;
+    // "Before" alone says when, and "go to the one before" may be a window or a song.
+    let has_verb = at > 0 || words.contains(&"want");
+    let points =
+        ["the previous one", "the one before", "what i had"].iter().any(|one| rest[at..].join(" ").ends_with(one)) && !line.contains(" it was ") && !line.contains(" i had it ");
+    let is_enough = !points || rest.contains(&"it") || rest.contains(&"that") || rest.contains(&"everything") || rest.contains(&"back") && !line.contains(" one ");
+    has_verb && is_enough && state.is_some_and(|left| WHEN.contains(&left.trim()) || is_ago(left.trim()))
 }
 
 /// True for words that only say the last change was not wanted.
@@ -144,6 +309,16 @@ fn is_a_regret(text: &str) -> bool {
         "hate that",
         "awful",
         "ugly",
+        "better before",
+        "nicer before",
+        "did not want",
+        "didn't want",
+        "didnt want",
+        "what did i do",
+        "what have i done",
+        "looks bad",
+        "looks weird",
+        "looks strange",
     ];
     let line = text.to_lowercase().replace('\u{2019}', "'");
     line.split_whitespace().count() <= 12 && SAYS.iter().any(|says| line.contains(says))
@@ -151,7 +326,8 @@ fn is_a_regret(text: &str) -> bool {
 
 /// Words in front of what is meant, and behind it.
 const LEADS: &[&str] = &[
-    "no", "ok", "okay", "but", "oops", "whoops", "oh", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes",
+    "no", "nah", "nope", "na", "sorry", "hm", "um", "uh", "well", "or", "maybe", "ok", "okay", "but", "oops", "whoops", "oh", "actually", "and", "now", "hmm", "wait", "please",
+    "even", "just", "then", "yes",
 ];
 const TAILS: &[&str] = &["please", "instead", "then", "now", "rather"];
 
@@ -268,7 +444,7 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
         _ => return None,
     };
     let line = said.join(" ");
-    const ENDS: &[&str] = &["turn", "switch", "cancel", "end", "stop", "call", "drop", "forget"];
+    const ENDS: &[&str] = &["turn", "switch", "cancel", "end", "stop", "call", "drop", "forget", "dont", "don't"];
     let what = said.iter().skip(1).all(|word| ["it", "that", "off", "this", "again"].contains(&word.as_str()));
     if ENDS.contains(&said[0].as_str()) && what && (!["turn", "switch", "call"].contains(&said[0].as_str()) || line.contains("off")) || line == "off" {
         return Some(Follow::Card(ends, Vec::new()));
@@ -412,15 +588,25 @@ enum Step {
 
 fn step(said: &[String]) -> Option<Step> {
     const SMALL: &[&str] = &[
-        "make", "it", "a", "bit", "little", "tad", "even", "still", "much", "slightly", "somewhat", "that", "that's", "thats", "it's", "its", "is", "one", "step", "size",
+        "make", "it", "a", "bit", "little", "tad", "even", "still", "much", "slightly", "somewhat", "that", "that's", "thats", "it's", "its", "is", "one", "step", "size", "lot",
+        "way", "lots", "far", "side",
     ];
     let line = said.join(" ");
     let line = line.strip_suffix(" around").or(line.strip_suffix(" round")).unwrap_or(&line);
     match line {
         "too much" | "that's too much" | "thats too much" | "not so much" | "not that much" | "back a bit" => return Some(Step::Back),
-        "other way" | "the other way" | "the opposite" | "opposite" | "the opposite way" | "the other direction" | "other direction" | "turn it the other way" => {
-            return Some(Step::Other)
-        }
+        "other way"
+        | "the other way"
+        | "the opposite"
+        | "opposite"
+        | "the opposite way"
+        | "the other direction"
+        | "other direction"
+        | "turn it the other way"
+        | "other side"
+        | "the other side"
+        | "opposite side"
+        | "the opposite side" => return Some(Step::Other),
         "not enough" | "keep going" | "once more" | "one more time" | "same again" | "do that again" | "do it again" => return Some(Step::On),
         _ => {}
     }
@@ -428,6 +614,8 @@ fn step(said: &[String]) -> Option<Step> {
     Some(match rest[..] {
         ["more" | "further" | "again"] | ["some", "more"] => Step::On,
         ["less"] => Step::Back,
+        ["bigger" | "larger", "again"] => Step::Bigger,
+        ["smaller", "again"] => Step::Smaller,
         ["bigger" | "larger"] | ["too", "small" | "tiny"] | ["not", "big", "enough"] => Step::Bigger,
         ["smaller"] | ["too", "big" | "large" | "huge"] | ["not", "small", "enough"] => Step::Smaller,
         _ => return None,
@@ -469,6 +657,30 @@ fn deeds(said: &[String], last: &[Action]) -> Option<Follow> {
             (*other == card).then_some((*other, *one))
         }
     });
+    let line = said.join(" ");
+    let is_before = [
+        "go back",
+        "go back 1",
+        "go back one",
+        "back",
+        "back one",
+        "previous",
+        "the previous one",
+        "previous one",
+        "the one before",
+        "one before",
+        "the one before that",
+        "the last one",
+    ]
+    .contains(&line.as_str());
+    match (card, step) {
+        ("media.next" | "media.prev", Some(Step::On)) => return card_of(if card == "media.next" { "media.next" } else { "media.prev" }),
+        ("media.next", Some(Step::Other)) => return card_of("media.prev"),
+        ("media.next", _) if is_before => return card_of("media.prev"),
+        ("window.float" | "window.tile" | "window.center", Some(Step::Bigger)) => return card_of("window.bigger"),
+        ("window.float" | "window.tile" | "window.center", Some(Step::Smaller)) => return card_of("window.smaller"),
+        _ => {}
+    }
     match (step, other) {
         (Some(Step::Bigger), _) if card.starts_with("cursor.") => return card_of("cursor.bigger"),
         (Some(Step::Smaller), _) if card.starts_with("cursor.") => return card_of("cursor.smaller"),
@@ -595,9 +807,21 @@ fn same_for(said: &[String], last: &[Action]) -> Option<String> {
         &["same", "thing", "for"],
         &["same", "thing", "with"],
         &["also"],
+        // `bare` takes the first word of "and the speakers" away, see `named`.
+        &["and"],
     ];
     const BACK: &[&[&str]] = &[&["too"], &["as", "well"], &["also"]];
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    let [last] = last else { return None };
+    // "And at 6 to call dad" behind a reminder is another one.
+    if let (Action::Cmd { argv }, ["and", when @ ("at" | "in"), rest @ ..]) = (last, &words[..]) {
+        return (argv[0] == "reminder" && rest.iter().any(|word| ["to", "that", "for", "about"].contains(word))).then(|| format!("remind me {when} {}", rest.join(" ")));
+    }
+    // "And the same for bluetooth" has two of them.
+    let words = match words.strip_prefix(&["and"]) {
+        Some(rest) if FRONT.iter().any(|front| rest.starts_with(front)) => rest,
+        _ => &words[..],
+    };
     let front = FRONT.iter().filter(|front| words.starts_with(front)).map(|front| front.len()).max().unwrap_or(0);
     let back = BACK.iter().find(|back| words.ends_with(back)).map_or(0, |back| back.len());
     let thing = words.get(front..words.len() - back).filter(|thing| front + back > 0 && (1..4).contains(&thing.len()))?;
@@ -622,8 +846,36 @@ fn same_for(said: &[String], last: &[Action]) -> Option<String> {
         "unmute",
         "hide",
         "show",
+        "pause",
+        "play",
+        "stop",
+        "set",
+        "put",
+        "lock",
+        "now",
+        "then",
+        "to",
+        "at",
+        "no",
+        "not",
+        "a",
+        "an",
+        "another",
+        "more",
+        "less",
+        "bigger",
+        "smaller",
+        "louder",
+        "quieter",
+        "brighter",
+        "darker",
+        "center",
+        "move",
+        "go",
+        "do",
+        "dont",
+        "don't",
     ];
-    let [last] = last else { return None };
     let way = match last {
         Action::Cmd { argv } => match switch::of(argv) {
             Some((switch, _)) if *argv == switch.spelled(true) => Some("on"),
@@ -638,13 +890,19 @@ fn same_for(said: &[String], last: &[Action]) -> Option<String> {
         }),
         _ => None,
     };
+    // "And Spotify" behind "open Firefox".
+    let opens = matches!(last, Action::Do { card, .. } if ["open.app", "close.app"].contains(&card.as_str())).then(|| match last {
+        Action::Do { card, .. } if card == "close.app" => "close",
+        _ => "open",
+    });
     let verb = match last {
         // To mute is to turn a switch on, and it takes the sound away.
         Action::Cmd { argv } if [Switch::Speakers, Switch::Microphone].iter().any(|one| *argv == one.spelled(true)) => "mute".to_string(),
         Action::Cmd { argv } if [Switch::Speakers, Switch::Microphone].iter().any(|one| *argv == one.spelled(false)) => "unmute".to_string(),
+        _ if opens.is_some() => opens?.to_string(),
         _ => format!("turn {}", way?),
     };
-    (!thing.iter().any(|word| NONE.contains(word))).then(|| format!("{verb} {}", thing.join(" ")))
+    (!thing.iter().any(|word| NONE.contains(word) || crate::reader::starts_an_order(word))).then(|| format!("{verb} {}", thing.join(" ")))
 }
 
 /// What "it" is after a change of the bar or the dock.
@@ -661,7 +919,10 @@ pub fn thing(last: &[Action]) -> Option<&'static str> {
 /// "Hide it" and "make it transparent" after a change of the bar, with the bar named.
 /// The words alone are about the window in use.
 pub fn named(text: &str, last: &[Action]) -> Option<String> {
-    if let Some(order) = same_for(&bare(text), last) {
+    let said = bare(text);
+    let is_and = text.trim_start().to_lowercase().starts_with("and ");
+    let whole = if is_and { [vec!["and".to_string()], said.clone()].concat() } else { said };
+    if let Some(order) = same_for(&whole, last) {
         return Some(order);
     }
     let thing = thing(last)?;
@@ -764,6 +1025,20 @@ fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
         }
     }
     match line.as_str() {
+        "go back one" | "go back 1" | "back one" | "the one before" | "one before" | "the previous one" | "previous one" | "previous" if last.len() == 1 => {
+            return Some(Follow::Say(BACK));
+        }
+        "dont" | "don't" | "do not" | "dont do that" | "don't do that" => return Some(Follow::Say(BACK)),
+        "unmute" | "unmute it" | "unmute it again" | "unmute again" | "unmute that" | "mute" | "mute it" | "mute it again" | "mute again" => {
+            return all(last, |action| {
+                let Action::Cmd { argv } = action else { return None };
+                let (switch, _) = switch::of(argv).filter(|(switch, _)| [Switch::Speakers, Switch::Microphone].contains(switch))?;
+                Some(Action::Cmd {
+                    argv: switch.spelled(line.starts_with("mute")),
+                })
+            });
+        }
+        "none" | "zero" | "none at all" | "no gaps" | "nothing" => return all(last, |action| numbered(action, "0")),
         "back to how it was" | "go back" | "put it back" | "back to normal" | "change it back" | "never mind" | "nevermind" | "back" | "i don't like it" | "i dont like it"
         | "no more" | "no further" => {
             return Some(Follow::Say(BACK));
@@ -789,11 +1064,11 @@ fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
         }
         "smaller" | "narrower" | "thinner" | "a bit smaller" | "a little smaller" | "a bit narrower" | "a bit thinner" => return all(last, |action| beyond(action, false)),
         "less" | "a bit less" | "a little less" | "too much" | "that's too much" | "thats too much" | "not that much" | "not so much" | "back a bit" | "the other way"
-        | "other way" | "the opposite" => {
+        | "other way" | "the opposite" | "other side" | "the other side" | "the opposite side" => {
             return all(last, |action| {
                 let now = value(action)?;
                 // On and off are not more or less of anything.
-                let flip = line.contains("other way") || line.contains("opposite");
+                let flip = ["other way", "other side", "opposite"].iter().any(|way| line.contains(way));
                 // "Left" has an other side, and so has a switch.
                 if let Some((one, other)) = SIDES.chunks(2).map(|pair| (pair[0], pair[1])).find(|(one, other)| flip && [*one, *other].contains(&now)) {
                     return with(action, if now == one { other } else { one });
@@ -829,7 +1104,8 @@ fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
     }
     // "Make it 12", "actually 15", "left", "to the right side".
     let small = [
-        "make", "it", "that", "set", "to", "the", "side", "at", "on", "try", "put", "move", "go", "with", "them", "both", "back",
+        "make", "it", "that", "set", "to", "the", "side", "at", "on", "try", "put", "move", "go", "with", "them", "both", "back", "i", "meant", "mean", "was", "is", "better",
+        "nicer", "fine", "enough", "use", "like", "said", "should", "be",
     ];
     let rest: Vec<&str> = said.iter().map(String::as_str).filter(|word| !small.contains(word)).collect();
     match rest[..] {
@@ -899,6 +1175,89 @@ mod tests {
                 assert_eq!(follow(text, &[cmd(last)]), Some(Follow::Say(BACK)), "{text}");
             }
         }
+    }
+
+    #[test]
+    fn undo_is_asked_for_in_many_words() {
+        for yes in [
+            "undo the last one",
+            "take that back",
+            "can you take that back please",
+            "roll that back",
+            "reverse what you just did",
+            "cancel the last thing you did",
+            "undo that please, whatever I did",
+            "no no put it back",
+            "i liked it better before",
+            "it was nicer before, change it back",
+            "i want it how it was before",
+            "return it to how it was",
+            "put everything back like before",
+            "can we go back to how it was five minutes ago",
+            "make it like it was",
+            "back as before please",
+            "i did not want this, return it",
+            "ctrl z",
+        ] {
+            assert_eq!(back(yes), Some(BACK), "{yes}");
+        }
+        assert_eq!(back("redo that"), Some(NO_REDO));
+        for no in [
+            "undo the last thing i did in gimp",
+            "take me back",
+            "go back to the window i was in before",
+            "go to the one before",
+            "put the big window back how it was",
+            "bring it back",
+            "make it bigger",
+            "cancel it",
+            "roll back omarchy",
+            "play the one before this again",
+            "the song was better before",
+            "wake me before 7",
+            "put it back with the others",
+        ] {
+            assert_eq!(back(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn a_short_word_goes_on_from_the_last_change() {
+        let deed = |card: &str| Action::Do {
+            card: card.into(),
+            with: Vec::new(),
+            on: None,
+        };
+        for (last, text, next) in [
+            (set("audio.volume", "40%"), "i meant 60", set("audio.volume", "60%")),
+            (set("audio.volume", "40%"), "sorry, 45", set("audio.volume", "45%")),
+            (cmd("display text size 16"), "14 was better", cmd("display text size 14")),
+            (cmd("bar position bottom"), "nah top", cmd("bar position top")),
+            (cmd("bar position bottom"), "or maybe on the left", cmd("bar position left")),
+            (cmd("bar position bottom"), "the other side", cmd("bar position top")),
+            (cmd("toggle nightlight on"), "nope, turn it off", cmd("toggle nightlight off")),
+            (cmd("audio input muted on"), "unmute it again", cmd("audio input muted off")),
+            (set("general.gaps_in", "10"), "none", set("general.gaps_in", "0")),
+        ] {
+            assert_eq!(follow(text, &[last]), Some(Follow::Actions(vec![next])), "{text}");
+        }
+        for (last, text, next) in [
+            ("media.next", "again", "media.next"),
+            ("media.next", "no, the one before", "media.prev"),
+            ("window.bigger", "a lot more", "window.bigger"),
+            ("window.float", "and bigger", "window.bigger"),
+        ] {
+            assert_eq!(follow(text, &[deed(last)]), Some(Follow::Card(next, Vec::new())), "{text}");
+        }
+        assert_eq!(follow("go back one", &[cmd("theme bg next")]), Some(Follow::Say(BACK)));
+        for (last, text, order) in [
+            (cmd("bluetooth power off"), "and the wifi", "turn off the wifi"),
+            (cmd("audio input muted on"), "and the speakers", "mute the speakers"),
+            (cmd("reminder 20 call mum"), "and at 6 to call dad", "remind me at 6 to call dad"),
+        ] {
+            assert_eq!(named(text, &[last]).as_deref(), Some(order), "{text}");
+        }
+        assert_eq!(named("and dim the screen", &[cmd("bluetooth power off")]), None);
     }
 
     #[test]

@@ -619,23 +619,28 @@ fn peak_memory_mb(status: &str) -> Option<f64> {
 }
 
 fn is_undo_request(request: &str) -> bool {
-    // `/undo` is the same request, with the one slash the text box allows.
+    const FRONT: &[&str] = &["ok", "okay", "oh", "no", "oops", "whoops", "please", "pls"];
+    // `/undo` is the same request, with the one slash the text box allows. The box
+    // knows the same words by `isUndo` in Makase.qml.
     let words = request.trim();
+    let is_slash = words.starts_with('/');
     let normalized = words.strip_prefix('/').unwrap_or(words).trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
+    let mut said: Vec<&str> = normalized.split_whitespace().collect();
+    while !is_slash && said.len() > 1 && FRONT.contains(&said[0].trim_end_matches([',', '!', '.'])) {
+        said.remove(0);
+    }
+    if said.len() > 1 && said.last().is_some_and(|last| ["please", "pls", "thanks"].contains(last)) {
+        said.pop();
+        if let Some(last) = said.last_mut() {
+            *last = last.trim_end_matches(',');
+        }
+    }
+    let Some(("undo" | "revert", what)) = said.split_first().map(|(verb, what)| (*verb, what)) else {
+        return false;
+    };
     matches!(
-        normalized.as_str(),
-        "undo"
-            | "undo last"
-            | "undo that"
-            | "undo it"
-            | "undo change"
-            | "undo last change"
-            | "undo the last change"
-            | "revert"
-            | "revert last"
-            | "revert that"
-            | "revert last change"
-            | "revert the last change"
+        what,
+        [] | ["that" | "it" | "this" | "change" | "last"] | ["last", "change" | "one" | "thing"] | ["the" | "my", "last", "change" | "one" | "thing"]
     )
 }
 
@@ -1982,6 +1987,50 @@ mod tests {
     }
 
     #[test]
+    fn a_list_beside_a_reason_is_read_whole() {
+        let mut kit = cards::tests::Kit::new();
+        kit.lists.themes.push("Gruvbox".into());
+        let here = kit.here();
+        for (request, title) in [
+            ("unmute, volume 60", "Unmute the sound\nSet the volume to 60%"),
+            ("nord theme and the bar at the bottom", "Use the theme Nord\nMove the bar to the bottom"),
+            (
+                "dim the screen, mute it and turn bluetooth off",
+                "Make the screen darker\nMute the sound\nTurn Bluetooth off",
+            ),
+            ("brightness down and lock the screen after", "Make the screen darker\nLock the screen"),
+            ("25 minute timer, notifications off", "Remind me in 25 minutes\nTurn do not disturb on"),
+            ("set a 20 min nap timer and mute notifications", "Remind me in 20 minutes\nTurn do not disturb on"),
+            ("tea break, pause the music and lock the screen", "Pause the music\nLock the screen"),
+            ("make this fullscreen, movie time", "Make this window full screen"),
+            ("lock the screen, a student is coming in", "Lock the screen"),
+            ("i will sleep, turn off the computer", "Shut down the computer"),
+        ] {
+            let read = read_cards(request, &here);
+            assert!(
+                matches!(&read, Read::One(reading) if reading.title == title && reading.evidence != Evidence::Guess),
+                "{request}: {read:?}"
+            );
+        }
+        // An alarm beside another order is no change of one that is set.
+        let Read::One(both) = read_cards("change time zone to sao paulo and set an alarm for 6:30", &here) else {
+            panic!("not read")
+        };
+        assert!(both.title.starts_with("Wake you up at 06:30"), "{}", both.title);
+        // What may be an order of its own is looked at twice, or not read here.
+        for request in [
+            "pause the music, feed the cat",
+            "mute the sound, order pizza",
+            "remind me in 10 minutes to buy milk and lock the screen",
+        ] {
+            assert!(
+                !matches!(read_cards(request, &here), Read::One(reading) if reading.evidence != Evidence::Guess),
+                "{request}"
+            );
+        }
+    }
+
+    #[test]
     fn recognizes_natural_undo_phrases() {
         for yes in [
             "undo",
@@ -1993,10 +2042,26 @@ mod tests {
             "/undo",
             "/Undo that",
             "/revert",
+            "please undo",
+            "ok, undo that",
+            "undo it pls",
+            "Undo the last one",
+            "no no undo that, please",
         ] {
             assert!(is_undo_request(yes), "{yes}");
         }
-        for no in ["undo border", "switch to nord", "reset theme colors", "/undo border", "/themes", "/", "//undo"] {
+        for no in [
+            "undo border",
+            "switch to nord",
+            "reset theme colors",
+            "/undo border",
+            "/themes",
+            "/",
+            "//undo",
+            "undo that in gimp",
+            "/please undo",
+            "please",
+        ] {
             assert!(!is_undo_request(no), "{no}");
         }
     }
