@@ -835,8 +835,13 @@ impl Desk<'_> {
         let request = in_minutes(asked);
         let pieces = Some(asked.as_str()).filter(|asked| fast::enabled() && !slash::is(asked));
         let mut pieces = pieces.and_then(|asked| reader::mixed(asked, &self.here));
-        // The model was never taught these, so it is not asked about the whole.
-        let is_own = |piece: &Piece| matches!(piece, Piece::Card(reading) if reading.actions.iter().any(Action::is_own));
+        // The model was never taught these, so it is not asked about the whole. It
+        // reads past a question and says nothing.
+        let is_own = |piece: &Piece| match piece {
+            Piece::Card(reading) => reading.actions.iter().any(Action::is_own),
+            Piece::Left(_) => true,
+            Piece::Other(_) => false,
+        };
         if pieces.iter().flatten().any(is_own) {
             if let Some((event, timing)) = self.mixed(asked, pieces.take().unwrap_or_default())? {
                 return Ok((event, timing, By::Model));
@@ -880,6 +885,10 @@ impl Desk<'_> {
                     continue;
                 }
                 Piece::Other(part) => part,
+                Piece::Left(part) => {
+                    left.push(part);
+                    continue;
+                }
             };
             let typed = in_minutes(&part);
             let understood = match self.understand(&typed) {
@@ -924,11 +933,17 @@ impl Desk<'_> {
         let Ok(mut event) = crate::outcome(&actions, &basis, catalog, sys) else {
             return Ok(None);
         };
-        if event["event"] != "proposal" {
-            return Ok(None);
-        }
-        if let Some(doubt) = doubt {
-            doubt.write(&mut event);
+        match (event["event"].as_str(), doubt) {
+            (Some("proposal"), Some(doubt)) => doubt.write(&mut event),
+            (Some("proposal"), None) => {}
+            // All of it is so already, or the parts cannot run in one plan.
+            (Some("question"), _) => {
+                let text = event["text"].as_str().unwrap_or_default();
+                if !left.is_empty() {
+                    event["text"] = format!("{text} This leaves out \"{}\".", left.join(", ")).into();
+                }
+            }
+            _ => return Ok(None),
         }
         Ok(Some((event, timing)))
     }
@@ -1408,6 +1423,17 @@ mod tests {
             .unwrap();
         let steps: Vec<&str> = event["steps"].as_array().unwrap().iter().map(|step| step["detail"].as_str().unwrap()).collect();
         assert_eq!((steps.len(), steps[0], &event["unsure"], &event["once"]), (2, "test flip", &json!(false), &json!(false)));
+        // A question has no place in a plan, and nobody asks the model about it.
+        let asks = || vec![flip(), Piece::Left("what time is it".into())];
+        let (event, _) = desk.mixed("flip the test switch and what time is it", asks()).unwrap().unwrap();
+        assert_eq!(
+            (&event["unsure"], &event["left"], &event["once"]),
+            (&json!("left"), &json!("what time is it"), &json!(false))
+        );
+        kit.sys.reply("test state", "flipped");
+        let (event, _) = desk.mixed("flip the test switch and what time is it", asks()).unwrap().unwrap();
+        assert_eq!(event["text"], "The test switch is flipped already. This leaves out \"what time is it\".");
+        kit.sys.reply("test state", "flat");
         // At login only programs start, so the rest of that part is left out.
         let later = "at login clear notifications";
         let (event, _) = desk.mixed(later, vec![flip(), other(later)]).unwrap_or_default().unwrap_or_default();

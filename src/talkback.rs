@@ -290,6 +290,8 @@ fn is_a_regret(words: &[&str]) -> bool {
         "oops",
         "whoops",
         "wrong 1",
+        "not that 1",
+        "not this 1",
         "i didnt want that",
         "i didnt want this",
         "i did not want that",
@@ -301,6 +303,9 @@ fn is_a_regret(words: &[&str]) -> bool {
         "you got it wrong",
     ];
     const LEADS: &[&str] = &["no", "wait", "hmm", "oh", "oops", "whoops"];
+    // "That's wrong, undo it" is for the box to do, and it knows only "undo".
+    let ends: &[&[&str]] = &[&["undo", "it"], &["undo", "that"], &["undo", "this"], &["undo"]];
+    let words = ends.iter().find_map(|end| words.strip_suffix(*end)).filter(|rest| !rest.is_empty()).unwrap_or(words);
     let leads = words.iter().take_while(|word| LEADS.contains(word)).count().min(words.len().saturating_sub(1));
     let line = words[leads..].join(" ");
     let says = |starts: &[&str], ends: &[&str]| starts.iter().any(|start| line.strip_prefix(start).is_some_and(|rest| ends.contains(&rest.trim_start())));
@@ -338,7 +343,8 @@ fn help(request: &str, words: &[&str], here: &Here) -> Option<(&'static str, Vec
 
     const COMPUTER: &[&str] = &["computer", "laptop", "pc", "machine", "system", "desktop", "everything"];
     const SLOW: &[&str] = &["slow", "sluggish", "laggy", "lagging", "lags", "crawling"];
-    if any(COMPUTER) && any(SLOW) && all(&[SMALL, COMPUTER, SLOW]) {
+    const SINCE: &[&str] = &["today", "now", "lately", "again", "always", "suddenly", "sometimes", "since", "update"];
+    if any(COMPUTER) && any(SLOW) && all(&[SMALL, COMPUTER, SLOW, SINCE]) {
         return Some(("This may show why, or help.", ["open.activity", "power.fast"].into_iter().filter_map(card).collect()));
     }
     const SOUND: &[&str] = &["sound", "audio"];
@@ -642,6 +648,8 @@ mod tests {
             "I didn't want that",
             "wrong one",
             "not it",
+            "not that one",
+            "that's not right, undo it",
         ] {
             assert_eq!(
                 says(request).unwrap(),
@@ -686,7 +694,7 @@ mod tests {
             Some(rows.into_iter().map(|row| row.card.or(row.open).unwrap()).collect::<Vec<_>>())
         };
         let (fast, sound) = (["open.activity", "power.fast"], ["panel.sound", "sound.restart"]);
-        for request in ["my computer is slow", "This laptop is so slow!", "my pc is really laggy", "everything is slow"] {
+        for request in ["my computer is slow", "This laptop is so slow!", "my pc is really laggy", "everything is slow today"] {
             assert_eq!(rows(request).unwrap(), fast, "{request}");
         }
         for request in ["there is no sound", "no sound", "I have no audio", "i don't hear any sound"] {

@@ -1654,6 +1654,9 @@ pub enum Piece {
     Card(Reading),
     /// No card fits these words, so the model gets them alone.
     Other(String),
+    /// A question, or an order with a value missing. Neither has a place in a plan,
+    /// so it only says that this was left out.
+    Left(String),
 }
 
 /// A list with parts for the cards and parts for the model: "open Firefox and set
@@ -1664,7 +1667,7 @@ pub fn mixed(request: &str, here: &Here) -> Option<Vec<Piece>> {
 }
 
 fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piece>> {
-    /// What points at another part, or says when or what not.
+    /// What points at another part.
     const BOUND: &[&str] = &[
         "it",
         "them",
@@ -1674,26 +1677,15 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
         "those",
         "ones",
         "both",
-        "if",
-        "when",
-        "whenever",
-        "while",
-        "unless",
-        "until",
-        "till",
-        "before",
-        "after",
-        "every",
-        "except",
-        "only",
         "instead",
-        "not",
-        "dont",
-        "never",
-        "without",
         "between",
         "swap",
         "respectively",
+    ];
+    /// What says when or what not, for this part or for all of them. A card that
+    /// reads the whole part knows, as in "do not disturb until 5".
+    const TURNS: &[&str] = &[
+        "if", "when", "whenever", "while", "unless", "until", "till", "before", "after", "every", "except", "only", "not", "dont", "never", "without",
     ];
     /// "But keep the Wi-Fi" asks for no change, and "off and on again" is one order.
     const STAYS: &[&str] = &["keep", "leave", "on", "off", "back", "again"];
@@ -1736,13 +1728,25 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
         let card =
             part_of(phrases, part, &before, here).filter(|(reading, full)| reading.evidence == Evidence::Whole || held(phrases, &full.join(" "), here, Kind::Say) != Read::No);
         if let Some((reading, full)) = card {
-            // "Search for cats and dogs" goes on behind the "and", and an answer and
-            // a change do not fit in one event.
-            if reading.actions.is_empty() || !is_last && reading.card.is_some_and(has_text) {
+            // "Search for cats and dogs" goes on behind the "and".
+            if !is_last && reading.card.is_some_and(has_text) {
+                return None;
+            }
+            // An answer and a change do not fit in one event.
+            let is_question = reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
+            if reading.actions.is_empty() && !is_question {
                 return None;
             }
             before = full;
-            pieces.push(Piece::Card(reading));
+            pieces.push(if is_question { Piece::Left(part.clone()) } else { Piece::Card(reading) });
+            continue;
+        }
+        if words.iter().any(|word| TURNS.contains(&word.as_str())) {
+            return None;
+        }
+        if matches!(talkback::needs(phrases, part, here), Read::Needs(_)) {
+            before = part.split(' ').map(String::from).collect();
+            pieces.push(Piece::Left(part.clone()));
             continue;
         }
         let first = words.iter().map(String::as_str).find(|word| !POLITE.contains(word)).unwrap_or_default();
@@ -1763,8 +1767,9 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
         before = full.split(' ').map(String::from).collect();
         pieces.push(Piece::Other(full));
     }
-    let is_card = |piece: &Piece| matches!(piece, Piece::Card(_));
-    (pieces.iter().any(is_card) && !pieces.iter().all(is_card)).then_some(pieces)
+    let count = |is: fn(&Piece) -> bool| pieces.iter().filter(|piece| is(piece)).count();
+    let (cards, left) = (count(|piece| matches!(piece, Piece::Card(_))), count(|piece| matches!(piece, Piece::Left(_))));
+    (cards + left > 0 && cards < pieces.len() && left < pieces.len()).then_some(pieces)
 }
 
 /// The actions of all parts in the order they have to run. A reading without a
@@ -3118,6 +3123,7 @@ open.search	may	look for {text}
             let told = pieces.into_iter().map(|piece| match piece {
                 Piece::Card(reading) => format!("[{}]", reading.card.unwrap().id),
                 Piece::Other(part) => part,
+                Piece::Left(part) => format!("({part})"),
             });
             Some(told.collect::<Vec<_>>().join(" + "))
         };
@@ -3129,6 +3135,13 @@ open.search	may	look for {text}
             ("turn off bluetooth and blur", "[bt.off] + turn off blur"),
             ("thanks. flip the test switch. set the border to 3", "[test.flip] + set the border to 3"),
             ("it's so late, flip the test switch and set the border to 3", "[test.flip] + set the border to 3"),
+            // A card that reads a "not" or an "until" knows what it is for.
+            ("do not disturb for an hour and set the gaps to 12", "[quiet.for] + set the gaps to 12"),
+            ("set the gaps to 12 and do not disturb until 5", "set the gaps to 12 + [quiet.for_until]"),
+            // An answer and a change, and a change that lacks its value.
+            ("what is the test word and set the gaps to 12", "(what is the test word) + set the gaps to 12"),
+            ("flip the test switch and tell me the test word", "[test.flip] + (tell me the test word)"),
+            ("turn the test switch and set the gaps to 12", "(turn the test switch) + set the gaps to 12"),
         ] {
             assert_eq!(pieces(request).as_deref(), Some(wanted), "{request}");
         }
@@ -3148,8 +3161,7 @@ open.search	may	look for {text}
             // What stays as it is, and one order in two halves.
             "turn off bluetooth but keep the gaps",
             "turn the computer off and on again",
-            // An answer and a change.
-            "what is the test word and set the gaps to 12",
+            "what is the test word and turn the test switch",
         ] {
             assert_eq!(pieces(request), None, "{request}");
         }
