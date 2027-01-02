@@ -225,7 +225,7 @@ fn takes_back(line: &str) -> bool {
     let liked = ["i liked ", "i preferred ", "liked ", "preferred "]
         .iter()
         .any(|start| line.trim_start().starts_with(start));
-    let was_nicer = ["it", "that", "this", "everything"].contains(&rest[0]) && rest.get(1) == Some(&"was") && rest.iter().any(|word| is_liked(word));
+    let was_nicer = ["it", "that", "this", "everything"].contains(&rest[0]) && rest.get(1) == Some(&"was") && rest.iter().any(is_liked);
     if matches!(rest, ["prefer" | "preferred" | "liked" | "miss", "how" | "what" | "the", .., "was"]) {
         return true;
     }
