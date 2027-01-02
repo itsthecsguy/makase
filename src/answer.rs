@@ -933,7 +933,7 @@ impl Desk<'_> {
             lists: self.here.lists,
         };
         let event = match topic.map(|topic| (topic, desktop.tells(topic))) {
-            Some((_, Some(told))) if state::asks_why(request) => answer(&format!("Makase cannot tell why. {told}")),
+            Some((topic, Some(told))) if state::asks_why(request) => answer(&state::not_why(request, topic, &told)),
             Some((topic, Some(told))) => answer(&state::as_far_as(request, topic, &told)),
             Some((topic, None)) => {
                 let text = format!("Makase could not read {}.", Desktop::called(topic));

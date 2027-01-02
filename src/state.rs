@@ -359,7 +359,7 @@ fn without_manners(text: &str) -> Option<String> {
             Some([&[words[at]], &words[1..at], &words[at + 1..]].concat().join(" "))
         }
         // "Do you know the time"
-        ["the" | "my", _, ..] if ["know", "ask"].iter().any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) => Some(format!("what is {rest}")),
+        ["the" | "my", _, ..] if ["know", "ask", "out"].iter().any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) => Some(format!("what is {rest}")),
         _ => None,
     }
 }
@@ -964,6 +964,33 @@ pub fn shortcut(action: &Action, listing: &str) -> Option<(String, String)> {
 
 pub fn asks_why(question: &str) -> bool {
     plain(question).starts_with("why ")
+}
+
+/// The answer to a "why". How the thing is now helps only if the question is
+/// about that and no other: "why is the fan on all the time" got the time.
+pub fn not_why(question: &str, topic: Topic, told: &str) -> String {
+    const WHY: &str = "Makase cannot tell why.";
+    let text = plain(question);
+    let more = beside(&text, topic).join(" ");
+    match topic {
+        Now => WHY.into(),
+        _ if crate::cover::names_nothing(&more) => format!("{WHY} {told}"),
+        _ => WHY.into(),
+    }
+}
+
+/// Whether what somebody wants to find out is how this desktop is: "my ip
+/// address" and "how much space is left". "How long an iPhone battery lasts"
+/// is for the web.
+pub fn is_about_here(what: &str) -> bool {
+    let text = plain(what);
+    let full = ["my ", "the "].iter().any(|start| text.starts_with(start));
+    let question = if full { format!("what is {text}") } else { text };
+    let Some(topic) = topic(&question).filter(|_| matches!(asked(&question), Asked::State)) else {
+        return false;
+    };
+    let mine = question.split(' ').any(|word| ["my", "this", "i", "me"].contains(&word));
+    mine || beside(&question, topic).is_empty()
 }
 
 /// Something the desktop can be asked about.

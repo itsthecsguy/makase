@@ -682,7 +682,7 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let named: Vec<&str> = request.split(' ').collect();
     let called = named[request::greeting(&request).max(courtesy::called(&named))..].iter().copied();
     let called: Vec<&str> = called.map(|word| if is_yt(word) { "youtube" } else { word }).collect();
-    let request = called.join(" ");
+    let request = without_a_slip_in_quiet(&called);
     if let Some((place, text)) = searched(&request, here) {
         match one(phrases, &format!("search {place} for {text}"), here) {
             // "My files" is no text for a search, and "the web for my files" is none either.
@@ -725,6 +725,20 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         }
     }
     others(phrases, &request, here)
+}
+
+/// "Dont disturb" and "no disturb" are the name of a mode, unless somebody is not
+/// to be disturbed. As it is typed it would forbid something, and be left out.
+fn without_a_slip_in_quiet(words: &[&str]) -> String {
+    const WHO: &[&str] = &["me", "us", "him", "her", "them", "anyone", "anybody", "my", "the", "you"];
+    let small: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let is_mode = |at: usize| {
+        let (word, next) = (small[at].as_str(), small.get(at + 1).map_or("", String::as_str));
+        let who = small.get(at + 2).map_or("", String::as_str);
+        ["dont", "no", "not"].contains(&word) && next == "disturb" && !WHO.contains(&who) && !(word == "not" && at > 0 && small[at - 1] == "do")
+    };
+    let words = words.iter().enumerate().map(|(at, word)| if is_mode(at) { "do not" } else { word });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// Airplane mode turns off what sends, as Omarchy has no switch for it.
@@ -1848,6 +1862,13 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         &["on", "the", "internet"],
         &["on", "the", "net"],
         &["with", "google"],
+        &["in", "google"],
+        &["using", "google"],
+        &["at", "google"],
+        &["in", "the", "web"],
+        &["in", "the", "internet"],
+        &["in", "internet"],
+        &["in", "the", "net"],
     ];
     // In "who is online" it says how somebody is, and "find out" is one verb.
     const STATES: &[&str] = &[
@@ -1878,7 +1899,9 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         let text = words[words.len() - rest.len() + verb..].join(" ");
         return (request::parts(&text).len() == 1).then_some(("youtube", text));
     }
-    // "Search reddit for good laptops" is a search of the web for both.
+    // "Search in google cheap flights" and "find pasta in youtube". The place may
+    // come before what to look for and behind it, and many say "in" for "on".
+    const IN: &[&str] = &["in", "on", "at", "with", "using", "through", "via"];
     const OWN: &[&str] = &["google", "web", "internet", "online", "duckduckgo", "bing", "net"];
     const OTHERS: &[&str] = &[
         "github",
@@ -1900,6 +1923,23 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
     ];
     let is_site = |site: &str| OTHERS.contains(&site) || matches!(slot::take(Slot::Site, &site.split(' ').collect::<Vec<_>>(), here), slot::Took::Yes(_));
     let without_the = |at: usize| at + usize::from(plain.get(at) == Some(&"the"));
+    let verb = FINDS.iter().filter(|verb| plain.len() > verb.len() && plain.starts_with(verb)).map(|verb| verb.len()).max();
+    if let Some(at) = verb.or((plain[0] == "look").then_some(1)).filter(|at| plain.get(*at).is_some_and(|word| IN.contains(word))) {
+        let from = without_the(at + 1);
+        let named = |to: &usize| plain.get(from..*to).is_some_and(|site| OWN.contains(&site.join(" ").as_str()) || is_site(&site.join(" ")));
+        // With nothing behind the place, it is what to look for.
+        if let Some(to) = (from + 1..=from + 2).rev().filter(|to| *to < plain.len()).find(named) {
+            let site = plain[from..to].join(" ");
+            let text = words[to + usize::from(["for", "about"].contains(&plain[to]))..].join(" ");
+            let found = match site.as_str() {
+                _ if text.is_empty() => None,
+                "youtube" => Some(("youtube", text)),
+                site if OWN.contains(&site) => Some(("the web", text)),
+                _ => Some(("the web", format!("{text} {}", words[from..to].join(" ")))),
+            };
+            return found.filter(|(_, text)| request::parts(text).len() == 1);
+        }
+    }
     if ["search", "check", "google"].contains(&plain[0]) {
         let from = without_the(1 + usize::from(plain.get(1) == Some(&"on")));
         let to = plain
@@ -1925,11 +1965,11 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         let text = words[2 + verb..].join(" ");
         return (request::parts(&text).len() == 1).then_some(("youtube", text));
     }
-    let (place, long, video) = if plain.ends_with(&["on", "youtube"]) {
+    let (place, long, video) = if matches!(plain[..], [.., "on" | "in" | "at", "youtube"]) {
         ("youtube", 2, true)
     } else {
         // In "find usb cables on amazon" the site is a part of what to look for.
-        let on = plain.iter().rposition(|word| *word == "on").filter(|on| *on + 1 < plain.len());
+        let on = plain.iter().rposition(|word| ["on", "in", "at"].contains(word)).filter(|on| *on + 1 < plain.len());
         let site = on.is_some_and(|on| is_site(&plain[without_the(on + 1)..].join(" "))).then_some(0);
         ("the web", WEB.iter().filter(|end| plain.ends_with(end)).map(|end| end.len()).max().or(site)?, false)
     };
@@ -2563,7 +2603,7 @@ fn forbidden(part: &str) -> Option<Vec<String>> {
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match &words[..] {
-        ["do", "not", "disturb", ..] => None,
+        ["do", "not", "disturb", ..] | ["dont", "disturb", ..] => None,
         ["dont", rest @ ..] | ["do", "not", rest @ ..] => Some(rest.iter().map(|word| String::from(*word)).collect()),
         _ => None,
     }
