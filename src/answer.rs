@@ -565,7 +565,7 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let in_doubt = doubt.is_some();
     let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
     // The model was sure of Retro 82 for "you don't need to change the theme".
-    if cover::wants_nothing(text) {
+    if cover::wants_nothing(text) || cover::takes_back(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
@@ -585,7 +585,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
             return Some(why);
         }
         // "Download this video" opened it too.
-        if plain(text).iter().any(|word| word == "download") && actions.iter().any(is_package) {
+        // "Delete the old drafts from downloads" came out as the list of apps.
+        let removes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route.starts_with("remove.")));
+        if plain(text).iter().any(|word| word == "download") && actions.iter().any(is_package) || actions.iter().any(removes) {
             if let Some(why) = cover::cannot(text, false) {
                 return Some(why);
             }
