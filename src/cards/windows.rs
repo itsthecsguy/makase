@@ -13,6 +13,7 @@ const APP_NUMBER: &[(&str, Slot)] = &[("app", Slot::App), ("n", Slot::Number { m
 const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
 const SIDE_NUMBER: &[(&str, Slot)] = &[("side", Slot::Side), ("n", Slot::Number { min: 1, max: 10 })];
 const APP_SIDE: &[(&str, Slot)] = &[("app", Slot::App), ("side", Slot::Side)];
+const TEXT: &[(&str, Slot)] = &[("text", Slot::Text)];
 const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
 /// A change to one window that undo reverses.
@@ -164,6 +165,9 @@ pub const CARDS: &[Card] = &[
         slots: APP_NUMBER,
         ..of_app("app.to_ws", Way::Set, "Move {app} to workspace {n}", "{app} is on workspace {n}.")
     },
+    of_app("app.to_next", Way::Next, "Move {app} to the next workspace", "{app} is on the next workspace."),
+    of_app("app.to_prev", Way::Back, "Move {app} to the previous workspace", "{app} is on the previous workspace."),
+    of_app("app.to_empty", Way::Set, "Move {app} to an empty workspace", "{app} has a workspace to itself."),
     of_app("app.to_screen", Way::Next, "Move {app} to the other screen", "{app} is on the other screen."),
     Card {
         things: &["window", "app", "monitor", "screen"],
@@ -180,6 +184,8 @@ pub const CARDS: &[Card] = &[
     of_app("app.center", Way::Set, "Center {app}", "Centered {app}."),
     of_app("app.bigger", Way::Up, "Make the window of {app} bigger", "{app} is bigger."),
     of_app("app.smaller", Way::Down, "Make the window of {app} smaller", "{app} is smaller."),
+    of_app("app.wider", Way::Up, "Make the window of {app} wider", "{app} is wider."),
+    of_app("app.narrower", Way::Down, "Make the window of {app} narrower", "{app} is narrower."),
     of_app("app.left", Way::Left, "Swap {app} with the window on the left", "{app} moved to the left."),
     of_app("app.right", Way::Right, "Swap {app} with the window on the right", "{app} moved to the right."),
     Card {
@@ -224,7 +230,17 @@ pub const CARDS: &[Card] = &[
     to_window("window.at_right", Way::Right, "Go to the window on the right", "This is the window on the right."),
     to_window("window.at_top", Way::Up, "Go to the window above", "This is the window above."),
     to_window("window.at_bottom", Way::Down, "Go to the window below", "This is the window below."),
+    // The words may fit a title by chance, so the plan is always read first.
+    Card {
+        at_most: Enter::Twice,
+        slots: TEXT,
+        ..to_window("window.titled", Way::Show, "Go to the window with {text}", "This is the window with {text}.")
+    },
+    to_window("window.terminal", Way::Show, "Go to the terminal window", "This is the terminal window."),
     asks("window.list", "Say which windows are open"),
+    asks("window.this", "Say which window this is"),
+    asks("window.group", "Say how windows become tabs"),
+    asks("window.corner", "Say where a window can go"),
     Card {
         things: WORKSPACE,
         ..asks("ws.which", "Say which workspace this is")
@@ -253,5 +269,18 @@ pub const CARDS: &[Card] = &[
     Card {
         things: SCREEN,
         ..go("screen.next", Way::Next, "Go to the other screen", "This is the other screen.")
+    },
+    Card {
+        how: How::Cmd("hyprland monitor internal mirror on"),
+        at_most: Enter::Twice,
+        things: SCREEN,
+        ..window("screen.mirror", Way::On, "Show the same picture on both screens", "Both screens show the same picture.")
+    },
+    Card {
+        how: How::Cmd("hyprland monitor internal mirror off"),
+        effect: Effect::Cuts,
+        at_most: Enter::Twice,
+        things: SCREEN,
+        ..window("screen.apart", Way::Off, "Show a picture of its own on each screen", "Each screen has its own picture.")
     },
 ];

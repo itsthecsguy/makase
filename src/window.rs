@@ -37,6 +37,9 @@ const CLOSE_BY: i64 = 2;
 /// to it. "Move Spotify to workspace 5" is "move this window" with another window.
 const OF_APPS: &[(&str, &str)] = &[
     ("app.to_ws", "window.to_ws"),
+    ("app.to_next", "window.to_next"),
+    ("app.to_prev", "window.to_prev"),
+    ("app.to_empty", "window.to_empty"),
     ("app.to_screen", "window.to_screen"),
     ("app.to_side", "window.to_side"),
     ("app.here", "window.here"),
@@ -49,6 +52,8 @@ const OF_APPS: &[(&str, &str)] = &[
     ("app.center", "window.center"),
     ("app.bigger", "window.bigger"),
     ("app.smaller", "window.smaller"),
+    ("app.wider", "window.wider"),
+    ("app.narrower", "window.narrower"),
     ("app.left", "window.left"),
     ("app.right", "window.right"),
 ];
@@ -105,6 +110,8 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
         });
     }
     if leads_to_a_window(deed) {
+        let says = deed.with.iter().map(|text| words_of_title(text)).collect();
+        let planned = Planned { says, ..planned };
         return Ok(match other_window(deed, sys)? {
             Ok(window) => Planned {
                 detail: focus("window", &hypr::at(&window.id)?),
@@ -330,12 +337,19 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
                 _ => format!("Open now:\n{}", lines(&windows, &place)),
             }
         }
+        "window.this" => hypr::active(sys)?.map_or("You are in no window.".into(), |window| format!("You are in this window:\n{}", window.shown())),
+        "window.group" => {
+            let keys = crate::desk::keys(sys, paths).and_then(|listing| crate::state::known_keys("group windows", &listing));
+            let keys = keys.map_or(String::new(), |keys| format!(" There is a key for it. {keys}"));
+            format!("Makase cannot make tabs of windows.{keys}")
+        }
+        "window.corner" => "Makase cannot put a window in a corner. It can let a window float, put it in the center, keep it on top, or move it to the left or right.".into(),
         card => return Err(format!("`{card}` is no question about windows")),
     };
     // Titles can hold anything, and nobody needs to keep them.
     Ok(Told {
         text,
-        secret: deed.card.id != "ws.which",
+        secret: !["ws.which", "window.group", "window.corner"].contains(&deed.card.id),
     })
 }
 
@@ -1536,13 +1550,164 @@ fn swap_back(id: &WindowId, was: &Was, sys: &dyn System) -> Result<(), String> {
 
 /// True for a card that goes to another window and changes none.
 fn leads_to_a_window(deed: &Deed) -> bool {
-    ["window.last", "window.next", "window.at_left", "window.at_right", "window.at_top", "window.at_bottom"].contains(&deed.card.id)
+    const WAYS: &[&str] = &[
+        "window.last",
+        "window.next",
+        "window.at_left",
+        "window.at_right",
+        "window.at_top",
+        "window.at_bottom",
+        "window.titled",
+        "window.terminal",
+    ];
+    WAYS.contains(&deed.card.id)
+}
+
+/// What people call a window that does not have the word in its title, and a part
+/// of the class of each app that is one.
+const KINDS: &[(&[&str], &[&str])] = &[
+    (TERMINAL, &["foot", "kitty", "ghostty", "alacritty", "wezterm", "org.omarchy.terminal"]),
+    (
+        &["browser", "website", "site", "web", "page", "internet"],
+        &["firefox", "chromium", "chrome", "brave", "zen", "librewolf", "edge", "vivaldi", "helium", "ladybird"],
+    ),
+    (
+        &["music", "song", "songs", "playlist", "album"],
+        &["spotify", "rhythmbox", "strawberry", "elisa", "amberol", "cider", "tidal", "feishin", "mpd"],
+    ),
+    (
+        &["chat", "chats", "messages", "messenger"],
+        &["signal", "discord", "vesktop", "telegram", "slack", "whatsapp", "element", "teams", "fractal"],
+    ),
+    (
+        &["mail", "email", "emails", "mails"],
+        &["thunderbird", "geary", "evolution", "mailspring", "proton-mail", "hey.com", "mail.google"],
+    ),
+    (&["video", "movie", "film"], &["mpv", "vlc", "totem", "celluloid", "haruna", "showtime"]),
+    (&["call", "meeting"], &["zoom", "teams", "webex", "skype", "meet.google"]),
+    (&["code", "editor"], &["code", "zed", "cursor", "sublime", "jetbrains", "nvim"]),
+    (&["files", "folder", "folders"], &["nautilus", "dolphin", "thunar", "nemo"]),
+];
+const TERMINAL: &[&str] = &["terminal", "terminals", "console"];
+
+/// The words for a title in "the council minutes to the front", without what
+/// people say around them.
+fn words_of_title(text: &str) -> String {
+    const ENDS: &[&str] = &[
+        "show me that",
+        "show it",
+        "show me",
+        "show it to me",
+        "where is it",
+        "where did it go",
+        "bring it back",
+        "bring it up",
+        "take me there",
+        "go there",
+        "in it",
+        "on it",
+        "in there",
+        "in the title",
+        "to the front",
+        "to the top",
+        "to the foreground",
+        "to me",
+        "up front",
+        "forward",
+        "up",
+        "here",
+        "back",
+        "again",
+        "now",
+        "please",
+        "open",
+        "i had open",
+        "i have open",
+        "i had",
+        "is",
+        "is on",
+        "is in",
+        "on",
+        "in",
+        "gone",
+        "go",
+    ];
+    let lower = |text: &str| text.to_lowercase();
+    let mut text = text.trim_matches(|c: char| !c.is_alphanumeric());
+    while let Some(end) = ENDS.iter().find(|end| lower(text).ends_with(&format!(" {end}"))) {
+        let Some(rest) = text.len().checked_sub(end.len()).and_then(|at| text.get(..at)) else {
+            break;
+        };
+        text = rest.trim_end_matches(|c: char| !c.is_alphanumeric());
+    }
+    while let Some((first, rest)) = text.split_once(' ') {
+        if !["the", "my", "a", "an", "that", "some", "our"].contains(&lower(first).as_str()) {
+            break;
+        }
+        text = rest;
+    }
+    text.into()
+}
+
+/// The window with these words in its title, or the one of the app they name.
+/// The one in use is no answer while another one fits too.
+fn titled(text: &str, sys: &dyn System) -> Result<Result<Window, String>, String> {
+    const SMALL: &[&str] = &["the", "my", "a", "an", "of", "in", "on", "about", "for", "to", "and", "with", "i", "is", "it", "think"];
+    let split = |text: &str| -> Vec<String> {
+        let words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+        words.map(str::to_lowercase).collect()
+    };
+    let text = words_of_title(text);
+    let mut wanted = split(&text);
+    wanted.retain(|word| !SMALL.contains(&word.as_str()));
+    // "Minutes" is there in "minute 4.odt", and "car" is not in "carpet".
+    let is_same =
+        |one: &str, other: &str| one == other || one.len().min(other.len()) > 3 && (one.starts_with(other) || other.starts_with(one)) && one.len().abs_diff(other.len()) < 3;
+    let has = |window: &Window, word: &str| split(&format!("{} {}", window.title, window.id.class)).iter().any(|there| is_same(there, word));
+    let kinds: Vec<&str> = KINDS
+        .iter()
+        .filter(|(names, _)| !wanted.is_empty() && wanted.iter().all(|word| names.contains(&word.as_str())))
+        .flat_map(|(_, classes)| *classes)
+        .copied()
+        .collect();
+    let class = |window: &Window| window.id.class.to_lowercase();
+    let all = hypr::windows(sys)?;
+    let by = |fits: &dyn Fn(&Window) -> bool| all.iter().filter(|window| fits(window)).cloned().collect::<Vec<Window>>();
+    let mut found = by(&|window| !wanted.is_empty() && wanted.iter().all(|word| has(window, word)));
+    if found.is_empty() {
+        found = by(&|window| kinds.iter().any(|kind| class(window).contains(kind)));
+    }
+    // "The dictionary, Firefox I think".
+    if found.is_empty() {
+        found = by(&|window| wanted.iter().any(|word| class(window).split(['.', '-']).any(|part| part == word)));
+    }
+    let here = hypr::active(sys)?;
+    let is_here = |window: &Window| here.as_ref().is_some_and(|here| here.id == window.id);
+    let other = found.iter().find(|window| !is_here(window)).cloned();
+    Ok(other.ok_or_else(|| match found.first() {
+        Some(window) => format!("That is the window you are in, {}.", window.shown()),
+        None => format!("No open window has \"{text}\" in its title. To see what is open, type: show my windows"),
+    }))
+}
+
+/// The terminal that was used last.
+fn terminal(sys: &dyn System) -> Result<Result<Window, String>, String> {
+    let classes = KINDS[0].1;
+    let found = hypr::windows(sys)?
+        .into_iter()
+        .find(|window| classes.iter().any(|class| window.id.class.to_lowercase().contains(class)));
+    Ok(found.ok_or("No terminal is open. To open one, type: open a terminal".into()))
 }
 
 /// The window such a card means, or why there is none.
 fn other_window(deed: &Deed, sys: &dyn System) -> Result<Result<Window, String>, String> {
     if let Some(id) = deed.on {
         return Ok(hypr::again(id, sys)?.ok_or(GONE.into()));
+    }
+    match deed.card.id {
+        "window.titled" => return titled(last(deed), sys),
+        "window.terminal" => return terminal(sys),
+        _ => {}
     }
     let here = hypr::active(sys)?;
     let mut all = hypr::windows(sys)?;
@@ -2669,6 +2834,33 @@ mod tests {
     }
 
     #[test]
+    fn a_window_is_found_by_its_title_or_by_what_it_is() {
+        let desk = Desk::new();
+        desk.open("0xc", "obsidian", "2").edit("0xc", |win| win.title = "Council minutes, May".into());
+        desk.open("0xd", "spotify", "3").edit("0xd", |win| win.title = "Blue in Green".into());
+        desk.edit("0xa", |_| {});
+        let on = |text: &str| planned("window.titled", &[text], &desk).on.map(|on| on.address);
+        for (text, address) in [
+            ("the council minutes to the front", "0xc"),
+            ("the minute in it", "0xc"),
+            ("the music on it", "0xd"),
+            ("Blue in Green", "0xd"),
+            ("the dictionary... spotify I think", "0xd"),
+        ] {
+            assert_eq!(on(text).as_deref(), Some(address), "{text}");
+        }
+        assert_eq!(planned("window.titled", &["the council minutes to the front"], &desk).says, ["council minutes"]);
+        for text in ["the invoice in it", "council invoice", "it", "min"] {
+            assert!(already("window.titled", &[text], &desk).starts_with("No open window has "), "{text}");
+        }
+        assert!(already("window.titled", &["firefox"], &desk).starts_with("That is the window you are in, "));
+        desk.edit("0xb", |win| win.class = "gimp".into());
+        assert_eq!(already("window.terminal", &[], &desk), "No terminal is open. To open one, type: open a terminal");
+        desk.open("0xe", "com.mitchellh.ghostty", "2");
+        assert_eq!(planned("window.terminal", &[], &desk).on.unwrap().address, "0xe");
+    }
+
+    #[test]
     fn the_scratchpad_comes_and_goes() {
         let desk = Desk::new();
         for shown in [true, false] {
@@ -3091,7 +3283,16 @@ mod tests {
     }
 
     /// The cards that go to another window.
-    const WAYS: &[&str] = &["window.last", "window.next", "window.at_left", "window.at_right", "window.at_top", "window.at_bottom"];
+    const WAYS: &[&str] = &[
+        "window.last",
+        "window.next",
+        "window.at_left",
+        "window.at_right",
+        "window.at_top",
+        "window.at_bottom",
+        "window.titled",
+        "window.terminal",
+    ];
 
     /// Every card about the window in use.
     fn each_of_this() -> impl Iterator<Item = (&'static str, Vec<&'static str>, Desk)> {
@@ -3119,7 +3320,8 @@ mod tests {
                     &desk
                 }
                 "ws.prev" => desk.open("0xc", "gimp", "4"),
-                "window.to_prev" => {
+                "window.titled" | "window.terminal" => desk.open("0xc", "foot", "4"),
+                "window.to_prev" | "app.to_prev" => {
                     desk.wins.borrow_mut().iter_mut().for_each(|win| win.workspace = "2".into());
                     desk.show(2);
                     desk.edit("0xa", |_| {})
@@ -3154,6 +3356,7 @@ mod tests {
                 cards::Slot::App => "firefox.desktop",
                 cards::Slot::Side if card.id.ends_with(".to_side") => "right",
                 cards::Slot::Side => "left",
+                cards::Slot::Text => "foot",
                 _ => "4",
             });
             (card.id, with.collect(), desk)

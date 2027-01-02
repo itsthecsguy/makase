@@ -6951,7 +6951,7 @@ open.search	may	look for {text}
                 "open the videos folder and the pictures one next to each other",
                 "Open the Videos folder\nOpen the Pictures folder",
             ),
-            ("email on the left and calendar on the right please", "Open Gmail\nOpen the calendar panel"),
+            ("email on the left and calendar on the right please", "Open Gmail\nOpen Google Calendar"),
             ("this desktop is a mess, close everything on it", "Close every window on this workspace"),
             ("send the right window to the other screen", "Move the right window to the other screen"),
             ("the right one is too small", "Make the right window bigger"),
