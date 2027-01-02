@@ -11,6 +11,8 @@ use crate::hints::{close_edge, open_edge};
 pub struct Pair {
     pub left: String,
     pub right: String,
+    /// The sides are two screens, and not the halves of one.
+    pub on_screens: bool,
 }
 
 /// What may stand before the two names.
@@ -23,7 +25,9 @@ const TIE: &[&str] = &[
     "on", "to", "in", "at", "onto", "goes", "go", "should", "be", "is", "over", "the", "my", "one", "upper", "hand", "far",
 ];
 /// What may stand behind a side.
-const BEHIND: &[&str] = &["side", "half", "hand", "of", "the", "my", "screen", "part", "please", "pls", "one", "now", "thanks"];
+const BEHIND: &[&str] = &[
+    "side", "half", "hand", "of", "the", "my", "screen", "monitor", "display", "part", "please", "pls", "one", "now", "thanks",
+];
 const ARTICLES: &[&str] = &["the", "my", "a", "an", "our", "some", "both"];
 const JOINS: &[&str] = &["and", ",", "with", "then", "n", "plus", "but", "while"];
 /// No name has one of these in it.
@@ -60,8 +64,8 @@ fn words(request: &str) -> Vec<String> {
     out
 }
 
-fn is(list: &[&str], word: &String) -> bool {
-    list.contains(&word.as_str())
+fn is(list: &[&str], word: &str) -> bool {
+    list.contains(&word)
 }
 
 /// The words of a name, without what stands around it. `None` if it is none.
@@ -103,6 +107,9 @@ pub fn of(request: &str) -> Option<Pair> {
     if all.len() > MOST {
         return None;
     }
+    // "The left half of the screen" is none.
+    let is_screen = |two: &[String]| ["left", "right", "hand"].contains(&two[0].as_str()) && ["screen", "monitor", "display"].contains(&two[1].as_str());
+    let on_screens = all.windows(2).any(is_screen);
     let pair = |first: &[String], other: &[String]| {
         let left = name(first)?;
         let right = name(other)?;
@@ -111,7 +118,7 @@ pub fn of(request: &str) -> Option<Pair> {
             (Some(what), Some((_, kind))) => format!("{what} {kind}"),
             _ => right,
         };
-        (left != right).then_some(Pair { left, right })
+        (left != right).then_some(Pair { left, right, on_screens })
     };
     if let [(a, b, is_left), (c, d, other)] = sides(all)[..] {
         if is_left == other || b > c {
@@ -131,6 +138,7 @@ pub fn of(request: &str) -> Option<Pair> {
             Pair {
                 left: found.right,
                 right: found.left,
+                on_screens,
             }
         });
     }
@@ -178,10 +186,12 @@ mod tests {
             ("open the videos folder and the pictures one next to each other", "videos folder", "pictures folder"),
             ("firefox next to obsidian", "firefox", "obsidian"),
             ("side by side firefox & obsidian", "firefox", "obsidian"),
+            ("firefox to the left screen, obsidian to the right", "firefox", "obsidian"),
         ] {
             let pair = Pair {
                 left: left.into(),
                 right: right.into(),
+                on_screens: request.contains("left screen"),
             };
             assert_eq!(of(request), Some(pair), "{request}");
         }

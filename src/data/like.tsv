@@ -2047,3 +2047,19 @@ all.close	close all of it
 all.close	fresh start, close everything
 all.close	close every window there is
 all.close	end every app
+window.to_side	move this to the left screen
+window.to_side	put this window on the right monitor
+window.to_side	this one on the left display
+window.to_side	throw it over to the screen on the right
+window.to_side	i want this on my left monitor
+window.to_side	send this window to the top screen
+window.to_side	shift this to the right hand screen
+window.to_side	the left monitor is for this window
+app.to_side	move firefox to the left screen
+app.to_side	spotify on the right monitor
+app.to_side	put the browser on the left display
+app.to_side	send the terminal to the screen on the right
+app.to_side	i want my notes on the left monitor
+app.to_side	the chat belongs on the right screen
+app.to_side	firefox to the left screen
+app.to_side	throw slack over to the right hand monitor

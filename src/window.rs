@@ -38,6 +38,7 @@ const CLOSE_BY: i64 = 2;
 const OF_APPS: &[(&str, &str)] = &[
     ("app.to_ws", "window.to_ws"),
     ("app.to_screen", "window.to_screen"),
+    ("app.to_side", "window.to_side"),
     ("app.here", "window.here"),
     ("app.min", "window.min"),
     ("app.full", "window.full"),
@@ -556,7 +557,12 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         },
         "window.here" if window.workspace == spot(sys)?.workspace => "This window is on this workspace already.",
         "window.to_scratch" if window.workspace_name == SCRATCHPAD => "This window is on the scratchpad already.",
-        "window.to_screen" if hypr::monitors(sys)?.len() < 2 => "There is only one screen.",
+        "window.to_screen" | "window.to_side" if hypr::monitors(sys)?.len() < 2 => "There is only one screen.",
+        "window.to_side" => match screen_at(last(deed), sys)? {
+            None => "There is no screen on that side.",
+            Some(screen) if screen.id == window.monitor => "This window is on that screen already.",
+            Some(_) => return Ok(None),
+        },
         "window.glass" if opacity(&window.id, sys)?.iter().all(|now| *now < GLASS + 0.005) => "This window is see-through already.",
         "window.solid" if opacity(&window.id, sys)?.iter().all(|now| *now > 0.995) => "Hyprland draws this window solid already. What is see-through in it comes from the app.",
         _ => return Ok(None),
@@ -669,6 +675,7 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
                 | "window.to_scratch"
                 | "window.here"
                 | "window.to_screen"
+                | "window.to_side"
         )
     {
         turns.push(pin(&window.id, false)?);
@@ -746,6 +753,13 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
         }
         "window.to_screen" => {
             let to = next_screen(window, sys)?;
+            vec![turn("move", &format!("monitor=\"{}\",follow=false,", to.name), id, move |now| now.monitor == to.id)?]
+        }
+        "window.to_side" => {
+            let to = screen_at(last(deed), sys)?.ok_or("There is no screen on that side.")?;
+            if !is_plain(&to.name) {
+                return Err("that is not the name of a screen".into());
+            }
             vec![turn("move", &format!("monitor=\"{}\",follow=false,", to.name), id, move |now| now.monitor == to.id)?]
         }
         "window.glass" => see_through(id, [GLASS; 2])?,
@@ -966,6 +980,22 @@ fn next_screen(window: &Window, sys: &dyn System) -> Result<Monitor, String> {
     } else {
         Err("that is not the name of a screen".into())
     }
+}
+
+/// The last value of a deed, such as the side.
+fn last<'a>(deed: &Deed<'a>) -> &'a str {
+    deed.with.last().map_or("", String::as_str)
+}
+
+/// The screen that is farthest to a side. `None` if the screens are in a line the
+/// other way.
+fn screen_at(side: &str, sys: &dyn System) -> Result<Option<Monitor>, String> {
+    let axis = usize::from(["top", "bottom"].contains(&side));
+    let mut screens = hypr::monitors(sys)?;
+    screens.sort_by_key(|screen| screen.at[axis]);
+    let is_flat = screens.first().map(|screen| screen.at[axis]) == screens.last().map(|screen| screen.at[axis]);
+    let found = if ["left", "top"].contains(&side) { screens.into_iter().next() } else { screens.pop() };
+    Ok(found.filter(|_| !is_flat))
 }
 
 /// The other tiled windows on the same workspace.
@@ -1295,7 +1325,7 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             ..full
         },
         "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev"
-        | "window.to_scratch" | "window.here" | "window.to_screen" => {
+        | "window.to_scratch" | "window.here" | "window.to_screen" | "window.to_side" => {
             let Some(workspace) = Space::of(window) else { return Ok(None) };
             let moved = !swaps(card);
             Was {
@@ -3118,6 +3148,7 @@ mod tests {
             };
             let with = card.slots.iter().map(|(_, slot)| match slot {
                 cards::Slot::App => "firefox.desktop",
+                cards::Slot::Side if card.id.ends_with(".to_side") => "right",
                 cards::Slot::Side => "left",
                 _ => "4",
             });
@@ -3159,6 +3190,19 @@ mod tests {
         // Of three in a row the one in the middle is on no side.
         desk.open("0xc", "gimp", "1").open("0xd", "mpv", "1");
         assert_eq!(planned("side.min", &["right"], &desk).about.as_deref(), Some("mpv: About mpv"));
+    }
+
+    #[test]
+    fn a_screen_on_one_side_is_the_one_on_that_side() {
+        let desk = Desk::new();
+        assert_eq!(already("window.to_side", &["left"], &desk), "This window is on that screen already.");
+        assert_eq!(already("window.to_side", &["top"], &desk), "There is no screen on that side.");
+        apply("window.to_side", &["right"], &desk).unwrap();
+        assert_eq!(desk.win("0xa").screen, 1);
+        desk.sent.borrow_mut().clear();
+        assert_eq!(already("app.to_side", &["firefox.desktop", "right"], &desk), "Firefox is on that screen already.");
+        apply("app.to_side", &["firefox.desktop", "left"], &desk).unwrap();
+        assert_eq!(desk.win("0xa").screen, 0);
     }
 
     #[test]

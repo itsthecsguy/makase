@@ -12,6 +12,7 @@ const APP: &[(&str, Slot)] = &[("app", Slot::App)];
 const APP_NUMBER: &[(&str, Slot)] = &[("app", Slot::App), ("n", Slot::Number { min: 1, max: 10 })];
 const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
 const SIDE_NUMBER: &[(&str, Slot)] = &[("side", Slot::Side), ("n", Slot::Number { min: 1, max: 10 })];
+const APP_SIDE: &[(&str, Slot)] = &[("app", Slot::App), ("side", Slot::Side)];
 const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
 /// A change to one window that undo reverses.
@@ -135,6 +136,11 @@ pub const CARDS: &[Card] = &[
         things: &["window", "monitor", "screen"],
         ..window("window.to_screen", Way::Next, "Move this window to the other screen", "The window is on the other screen.")
     },
+    Card {
+        things: &["window", "monitor", "screen"],
+        slots: SIDE,
+        ..window("window.to_side", Way::Set, "Move this window to the {side} screen", "The window is on the {side} screen.")
+    },
     window(
         "window.to_next",
         Way::Next,
@@ -159,6 +165,11 @@ pub const CARDS: &[Card] = &[
         ..of_app("app.to_ws", Way::Set, "Move {app} to workspace {n}", "{app} is on workspace {n}.")
     },
     of_app("app.to_screen", Way::Next, "Move {app} to the other screen", "{app} is on the other screen."),
+    Card {
+        things: &["window", "app", "monitor", "screen"],
+        slots: APP_SIDE,
+        ..of_app("app.to_side", Way::Set, "Move {app} to the {side} screen", "{app} is on the {side} screen.")
+    },
     of_app("app.here", Way::Show, "Bring {app} to this workspace", "{app} is on this workspace."),
     of_app("app.min", Way::Off, "Minimize {app}", "Minimized {app}."),
     of_app("app.full", Way::On, "Make {app} full screen", "{app} is full screen."),
