@@ -696,6 +696,10 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::One(reading) if reading.evidence == Evidence::Likely && is_value_panel(&reading) => {
             return valued(phrases, &request, here).unwrap_or(Read::One(reading));
         }
+        // "Back to normal size" is about the window only when that fills the screen.
+        Read::One(reading) if reading.evidence == Evidence::Likely && reading.card.is_some_and(|card| card.id == "window.unfull") => {
+            return valued(phrases, &request, here).unwrap_or(Read::One(reading));
+        }
         // "The headphones instead of the speakers" is no name of an output.
         Read::Out(why) => {
             return match valued(phrases, &request, here) {
@@ -5116,6 +5120,18 @@ open.search	may	look for {text}
             };
             assert_eq!(title, *wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn a_normal_size_is_one_of_the_window_only_when_that_fills_the_screen() {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy display text size", "text size: 14 px\n");
+        let card = |request: &str| match read(request, &kit.here()) {
+            Read::One(reading) => reading.card.map(|card| card.id),
+            other => panic!("{request}: {other:?}"),
+        };
+        assert_eq!(card("back to normal size"), Some("size.usual"));
+        assert_eq!(card("leave full screen"), Some("window.unfull"));
     }
 
     #[test]
