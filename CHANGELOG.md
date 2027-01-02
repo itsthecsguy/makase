@@ -4,13 +4,25 @@
 
 Not released yet.
 
+Makase can now change the resolution, turn do not disturb on for a while, shut down later and answer questions about your computer. When a detail is missing, it asks, and the next thing you type is the answer. The model is still the one from 0.4.0, so the update downloads nothing.
+
 - **The screen.** "Set the resolution to 1080p", "1080p at 60 Hz", "rotate the screen to the left". The change goes back after 15 seconds unless you press Enter to keep it. Esc takes it back at once. It cannot be part of a list.
 - **Cursor and sound output.** "Make the cursor bigger", "play music on the TV", "switch to my headphones". The last two opened the sound panel in 0.7.0.
-- **For a while, or later.** "Do not disturb for an hour", "shut down in 20 minutes", "don't shut down", "wake me at 7", airplane mode and "empty the trash". "Notifications off for an hour" ends by itself now, and "mute the sound for ten minutes" still does not. A restart or a logout ends the timers. A shutdown whose time passes while the computer sleeps does not happen.
-- **Questions.** The weather, disk space, memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums. The weather comes from wttr.in through Omarchy's own command, and only after Enter. The password and the notification also wait for Enter, and Makase writes them to no file. "Memory usage" opened the list of processes in 0.7.0 and now tells the numbers.
+- **For a while, or later.** "Do not disturb for an hour", "do not disturb until 5pm", "shut down in 20 minutes", "don't shut down" and "wake me at 7". After you set do not disturb or a shutdown, "make it 2 hours" and "cancel it" are about that timer. "Notifications off for an hour" ends by itself now too. A restart or a logout ends the timers. A shutdown whose time passes while the computer sleeps does not happen.
+- **The trash and airplane mode.** "Empty the trash" says how many files go and takes two Enters. "Airplane mode off" turns on only what was on before. In 0.7.0 it turned on both Wi-Fi and Bluetooth.
+- **Questions.** The weather, disk space, memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums. The weather comes from wttr.in through Omarchy's own command, and only after Enter. The password and the notification also wait for Enter, and Makase writes them to no file. "Memory usage" opened the list of processes in 0.7.0 and now tells the numbers. "What did the last notification say" put the last few back on screen and now has the text in the box.
 - **Makase asks for what is missing.** "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". In 0.7.0 the second one turned it on with no end. The next thing you type may be the answer, such as "left" or "two hours". The words of the question are selected, so you can type right over them.
 - **Longer lists.** "Open firefox and set the gaps to 12" works, and so do other lists that mix what Makase reads by itself with what the model reads. A part that nothing reads is named, and the plan takes two Enters.
 - **When something is wrong.** "That's not what I wanted" tells you what the last change was and how to take it back. "My computer is slow" and "there is no sound" show where to look.
+
+What to know before you update:
+
+<!-- NUMBERS-0.8.0: the counts of the released commit, how many of the requests anybody had seen before, and on what the released build ran. -->
+- A new size, rate or rotation of the screen was tried in virtual machines only. If the picture is gone, wait 15 seconds and it comes back.
+- "Wake me at 7" is a reminder on the screen and no alarm clock. The computer has to be on and awake, and the screensaver covers it.
+- Only do not disturb, a shutdown and a reminder take a time. "Mute the sound for ten minutes" still mutes it until you turn it on again, and the box says so.
+- The weather is the one now, for the place in Omarchy's settings. Makase has no forecast and no other city.
+- No laptop has run 0.8.0 yet.
 
 ## 0.7.0
 
