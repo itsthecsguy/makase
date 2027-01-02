@@ -1273,7 +1273,7 @@ app.to_empty	may	<move> <my> {app} <win> (over|away|off) <to> [another|its own|s
 app.to_empty	may	give <my> {app} <win> [its own|a|an empty|a new|a separate|its very own] <workspace> (of its own|to itself)
 window.to_empty	may	<move> <w> (over|away|off) <to> (the) other <workspace>
 app.pin	may	[put|have|make|let|keep|open|show] <my> {app} <win> [float|floating|hovering|hover] [<on top>|above this|over this|on top of this|on top of this window|over the other window|over the others|over everything]
-app.pin	may	[put|keep|have|show|leave] <my> {app} <win> [<on top>|above this|over this|on top of this|on top of this window|over the other window|over my other windows]
+app.pin	may	[put|keep|have|show|leave] <my> {app} <win> [above this|over this|on top of this|on top of this window|over the other window|over my other windows]
 app.pin	may	[keep|have|leave|show|put|i want] <my> {app} <win> [visible|in view|in sight|where i can see it|visible on every workspace|visible on all workspaces|visible everywhere] (all the time|always|at all times)
 
 # The video, the picture and the like, which is the window in use.
@@ -1318,7 +1318,7 @@ window.list	may	[show|show me|give me|open|see|i want|let me see] (an|the) overv
 window.list	may	(an) overview of (all) (my|the) (open) [windows|apps]
 window.this	say	[what|which] [window|app|program] [is this|am i in]
 window.this	say	[what|what's|what is] the name of this [window|app|program]
-window.this	may	[what|which] [window|app|program|application] [is this|am i in|am i using|is open here|is in front|is this one|do i have here) (right now|now|at the moment|called)
+window.this	may	[what|which] [window|app|program|application] [is this|am i in|am i using|is open here|is in front|is this one|do i have here] (right now|now|at the moment|called)
 window.this	may	[what is|what's|how is] (this|the current) [window|app|program|application] (called|named|again)
 window.group	say	[group|stack|put|combine|merge|collect] (these|the|my|all|both|all my|all these|the two|these two) windows [as|into|in|in to] tabs
 window.group	say	[make|turn] (these|the|my) windows into tabs
@@ -1367,7 +1367,7 @@ screen.apart	may	[i want|show|have|use|put] [something else|something different|
 window.even	may	[make|set|resize|shrink|have|get] <w> (to) [half|half of|half the size of] (of) (the|my) [screen|width|display|monitor]
 window.even	may	<w> should (only|just) [take|fill|use|be|cover] (up) half (of) (the|my) [screen|width|display|monitor]
 window.bigger	may	[i can hardly|i can barely|i can't|i cannot] [see|read] <w> (it's|its|it is) [so|too|very|way too] [small|tiny|little]
-window.bigger	may	[blow|scale|size] <w> up (<bit>)
+window.bigger	may	[blow|size] <w> up (<bit>)
 window.bigger	may	[i need|i want|give me] (<bit>|some) more [room|space] (here) [for|to] [write|writing|type|typing|read|reading]
 window.float	may	[i want to|i need to|let me|i'd like to|can i] [drag|move|pull|place] <w> (around) [with my mouse|with the mouse|by hand|myself|freely|where i like|with the trackpad|with the touchpad]
 window.unfull	may	(the|this|my) [window|app|video|game|browser|page] (went|is|has gone|got|is stuck) (in|to|into) <full> (and|now) [i can't get back|i cannot get back|i can't get out|i can't get it back|how do i get back|how do i get out|i don't know how to get out|get me out|get me back]
@@ -1379,7 +1379,7 @@ window.swap	may	the left (one|window) [should be|has to be|must be|belongs|goes|
 window.swap	may	the right (one|window) [should be|has to be|must be|belongs|goes|should go] (on|to) the left (and the left one on the right|and the other on the right|and the other way around|and the other way round)
 window.stacked	may	[put|have|i want|place] [one|a] window [above|on top of|over|below|under|underneath] the other (one|window)
 window.beside	may	[lay|set|line|put|arrange|spread] <a few> windows [out|up] [side by side|next to each other|beside each other|in columns]
-window.corner	say	[put|move|place] <window> in the [corner|top left corner|top right corner|bottom left corner|bottom right corner]
+window.corner	say	[put|move|place] <window> in the corner
 window.corner	say	[put|move|place] <window> in a corner of the screen
 window.corner	may	[put|move|place|stick|park|have|keep|tuck|send|drop|i want|snap|let] [<w>|<clip>|<described>] (float|floating|sit|down|up|over) [in|into|to|at|on] (the|a|one) (very) (left|right|top|bottom|upper|lower) (left|right|hand) corner (of) (the|my) (screen|display|monitor)
 window.corner	may	[put|move|place|stick|park|have|keep|send|drop|snap] [<w>|<clip>|<described>] (float|floating|over|up|down) [in|into|to|at|on] the [top|bottom|upper|lower] [left|right|left part|right part] (of) (the|my) (screen|display|monitor)
@@ -1421,6 +1421,6 @@ screen.mirror	may	[the same|same] [picture|image|thing] on <beamers> as [on here
 screen.mirror	may	[can|let|make|have] <beamers> show [what i see|what's here|what i have here|the same|the same thing|the same picture|what's on my screen|what's on my laptop|my screen]
 screen.mirror	may	i want [everyone|everybody|them|people|the class|the room|the others] to see my screen on <beamers>
 window.titled	may	[bring|get] up [the|my|that] [window|app] <having> {text}
-window.bigger	may	make <w> [as big as|big enough to|big so] [you can|read|i can read|i can see it]
+window.bigger	may	make <w> [big enough to read|big so i can read it|big so i can see it]
 # The night light, and no window that fills the screen.
 night.off	may	(the|my|this) <screen> [is|looks|went|turned|has gone|has turned] (all|so|too|very|really|a bit|completely) [orange|yellow|red|amber|brown|reddish|yellowish] (again|now) (and) [put|get|make|turn|bring|set|change] (it|the colours|the colors) (back) (to) normal (again)
