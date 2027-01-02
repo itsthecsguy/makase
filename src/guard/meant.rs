@@ -290,8 +290,10 @@ pub fn names_both_sides(all: &[String], actions: &[Action]) -> Option<&'static s
             .then_some(9),
         _ => None,
     };
-    let first = actions.first().and_then(way)?;
-    if actions.iter().any(|action| way(action) != Some(first)) {
+    // The cards read no plan in "put the bar on the left and right".
+    let is_unread = actions.is_empty() && all.iter().any(|word| one_of(word, "put move place")) && all.iter().any(|word| one_of(word, "bar dock window"));
+    let first = actions.first().and_then(way);
+    if !is_unread && (first.is_none() || actions.iter().any(|action| way(action) != first)) {
         return None;
     }
     const SIDES: &[(&str, &str)] = &[

@@ -4797,7 +4797,14 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
 /// "Turn the screen off but leave the music on" without what stays as it is. `None`
 /// if the order would touch that, because then it makes an exception.
 fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> {
-    let (stays, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_to_stay(part) && one(phrases, part, here) == Read::No);
+    // "Leave the sound on" alone is an order, and next to another one it is what stays.
+    const KEPT_ON: &[&str] = &["sound.unmute", "mic.unmute", "net.wifi_on"];
+    let is_kept = |part: &String| match one(phrases, part, here) {
+        Read::No => true,
+        Read::One(reading) => reading.card.is_some_and(|card| KEPT_ON.contains(&card.id)),
+        _ => false,
+    };
+    let (stays, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_to_stay(part) && is_kept(part));
     if stays.is_empty() || orders.is_empty() {
         return None;
     }
@@ -7400,6 +7407,8 @@ open.search	may	look for {text}
             ("screen off but keep the music playing", "Turn the screen off"),
             ("turn wifi off but keep bluetooth on", "Turn Wi-Fi off"),
             ("mute the mic but leave the speakers on", "Mute the microphone"),
+            ("mute the sound but leave the mic on", "Mute the sound"),
+            ("turn bluetooth off and leave the wifi on", "Turn Bluetooth off"),
             ("hide the bar but keep the dock", "Hide the bar"),
             ("mute the sound but keep the music playing", "no"),
             ("turn on dark mode but keep the wallpaper on", "no"),
@@ -8024,6 +8033,8 @@ open.search	may	look for {text}
             ("put the dock on the left and hide it", "Move the dock to the left\nHide the dock until you need it"),
             // The sound is for all apps.
             ("open the calculator and mute it", "no"),
+            // The model read this one as the switch, which mutes a sound that is on.
+            ("leave the sound on", "Unmute the sound"),
             ("float it and center it", "Let this window float\nCenter this window"),
             ("float this and make it full screen", "Let this window float\nMake this window full screen"),
             ("make this full screen and then back to normal", "no"),

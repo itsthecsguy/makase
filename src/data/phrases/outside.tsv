@@ -469,6 +469,7 @@ sound.unmute	say	[restore|bring back|give back|reactivate|re-enable|return] (the
 sound.unmute	may	[unmute|un-mute] (it|this|that|everything|all) (again|now|please)
 sound.unmute	say	[turn|switch|put|get|bring|give|have] (me) (the|my) [sound|audio|speakers|volume] [back|back on|on|on again|back on again|back again|back up and running] (please)
 sound.unmute	say	[turn|switch|put] (back) on (the|my) [sound|audio|speakers]
+sound.unmute	say	[keep|leave] (the|my) [sound|audio|speakers] on
 sound.unmute	say	[turn|switch|put] (back) on (the|my) [sound|audio|speakers] [again]
 sound.unmute	say	[sound|audio|speakers] [back|back on|on|on again|back on again|again|unmuted] (please)
 sound.unmute	may	(i) [want|need|would like|want to have|want to get] (the|my|some) [sound|audio] [again|back|back on|on|on again|now|back again]
@@ -526,6 +527,7 @@ mic.mute	may	[silence me|make me silent|make me mute|cut me off|take me off the 
 mic.unmute	say	[unmute|un-mute|activate|enable|open|turn on|switch on|start|<on>] <my> [microphone|mic|mike|mic input|audio input] (<talk>|now|please|for a sec|for a second|real quick)
 mic.unmute	say	[unmute|un-mute|activate|enable|open|turn on|switch on|start|<on>] <my> [microphone|mic|mike|mic input|audio input] [again]
 mic.unmute	say	[turn|switch|put|get|bring|have] <my> [microphone|mic|mike] [on|back|back on|on again|back on again|live|working again|back again]
+mic.unmute	say	[keep|leave] <my> [microphone|mic|mike] on
 mic.unmute	say	<my> [microphone|mic|mike] [on|back on|on again|unmuted|unmute|back|live]
 mic.unmute	say	[unmute|un-mute] [me|myself] (<talk>|now|please|for a sec|for a second|real quick)
 mic.unmute	say	[unmute|un-mute] [me|myself] [again]
@@ -581,6 +583,7 @@ net.wifi_off	say	<off> <my> wireless [network|connection]
 net.wifi_on	say	<on> <my> wifi
 net.wifi_on	say	[turn|switch] <my> wifi (back) on
 net.wifi_on	say	turn back on <my> wifi
+net.wifi_on	say	[keep|leave] <my> wifi on
 net.wifi_on	say	wifi on
 net.wifi_on	may	[turn|switch] <my> internet (back) on
 net.wifi_on	may	<on> <my> internet
