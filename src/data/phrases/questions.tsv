@@ -298,7 +298,7 @@ ask.uptime	may	did [i|it|<my> <computer>] [restart|reboot] (<my> <computer>) (to
 ask.updates	may	when should i update (omarchy|<my> <computer>)
 ask.updates	say	(is there) anything new to [update|upgrade|install] for [omarchy|<my> <computer>|the system]
 ask.devices	say	<what> [paired|connected|linked] [to|with] <my> [<computer>|thing] (now|right now)
-ask.day	may	(what's|what is) the {when}
+ask.day	may	[what's|what is] the {when}
 ask.devices	say	<what> plugged [into|in to] <my> [<computer>|thing]
 ask.output	say	am i on (the|my) [headset|headphones|speakers|earbuds]
 ask.day	say	what time [does it get to|is it|will it be|would it be] if i [talk|work|go|sleep|play|read|wait|speak|present|nap|stay] {when}
