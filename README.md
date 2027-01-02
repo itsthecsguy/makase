@@ -34,7 +34,7 @@ remind me in 10 min to call mom
 
 [What you can ask](#what-you-can-ask) has the whole list, and [what it does not do](#what-it-does-not-do) the rest.
 
-Makase reads most everyday requests by itself, from about 39,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
+Makase reads most everyday requests by itself, from about 41,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
 Nothing you type is sent to Makase. Two kinds of request go out to somebody else, and both wait for your Enter.
 
