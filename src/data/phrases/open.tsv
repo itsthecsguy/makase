@@ -13,7 +13,7 @@ to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me 
 full	list	[full-screen|full-screen mode|the whole screen]
 maxed	list	[maximized|full width|maximised]
 floats	list	[floating|in a floating window|as a floating window]
-turn it	list	[and make it|and then make it|then make it|and put it in|and put it|and set it to|and switch it to|and have it|and get it|and|in|on|as]
+turn it	list	[and go to|and put it on|and make it|and then make it|then make it|and put it in|and put it|and set it to|and switch it to|and have it|and get it|and|in|on|as]
 open.terminal	say	<at> <a> <term> <window>
 open.terminal	say	open <a> shell
 open.terminal	may	[terminal|new terminal|console|command line]
@@ -216,6 +216,10 @@ open.music	may	i feel like listening to (some|my) [music|tunes|songs]
 open.editor	say	[open|start|launch] <my> (default|usual|normal|text|code) editor
 open.files	may	[file|files] [manager|browser|explorer] (app|window|program)
 open.activity	say	[open|open up|launch|start|run|show|show me] [btop|htop] (in) (a|the) [terminal|terminal window|console]
+open.terminal_full	say	<at> <a> <term> <window> <turn it> <full>
+open.terminal_full	say	<at> <a> full-screen <term>
+open.terminal_full	say	<at> <a> <term> full-screen
+open.terminal_full	say	<open> <a> <term> [and|then|and then] [full-screen it|make it fill the screen|make it take up the whole screen|make it go full-screen|go full-screen]
 open.full	say	<open> <my> {app} <turn it> <full>
 open.full	say	<open> <my> {app} full-screen
 open.full	may	{app} (in) full-screen
@@ -244,7 +248,7 @@ open.app	say	have {app} open
 open.app	say	have {app} [start|started|running|opened]
 open.app	may	[launch|load|boot|run|start|open] {app} (up) [real quick|quickly|quick|for a sec|for a second|once more]
 open.app	may	[do i have|have i got] {app}
-open.site	may	[put on|watch|watch something on|watch a movie on|watch a show on|watch some|listen to] {site}
+open.site	may	[put on|watch|watch something on|watch a movie on|watch a film on|watch a series on|watch an episode on|watch tv on|watch a show on|watch some|listen to] {site}
 open.site	may	[open|launch|start] <my> {site} again
 open.site	may	[check|read] <my> {site} [messages|feed|page|notifications|timeline|inbox]
 open.site	say	have {site} open
@@ -288,3 +292,104 @@ open.site_full	may	{site} (in) full-screen
 open.site_full	say	<plays> <my> {site} [and|then|and then] [full-screen it|make it fill the screen|make it take up the whole screen|make it go full-screen|go full-screen|go to full-screen]
 open.activity	may	how much cpu (is|am i|do i have|have i) [in use|used|free|left|using|available|is free|is left|is in use|is used|is being used] (right now)
 open.activity	may	(what's|what is) my [cpu|memory|ram|processor] [usage|load]
+# Where to look comes first: "search in google cheap flights".
+seek	list	[search|look|find|search up|look up|check|look for|search for]
+open.videos	say	<seek> [in|on|at|inside] (the) youtube (for|about) {text}
+open.videos	say	[find me|show me|put|put me|play|play me|watch] [in|on] youtube {text}
+open.videos	may	[i want|i want to|i need|i need to|let me|i wanna] [see|watch|look at|find] (a|some|the) [video|videos|clip|clips] (about|of|on|with|from) {text}
+open.videos	say	[go to|go in|go on|open|open up|start|launch|enter|enter in|enter on|enter to] youtube and [search|search for|look for|look up|find|play|put|watch|put on] {text}
+open.search	say	<seek> [in|on|with|using|at] (the) [google|web|internet|net|browser|duckduckgo|bing] (for|about) {text}
+open.search	say	[use|open|open up|go to|go in|go on|enter|enter in|enter to] google (to|and) [find|search|search for|look for|look up] {text}
+open.search	say	[make|do|run|start] (a|an) (quick) [search|google search|web search|internet search] (in google|on google|on the web|online|on the internet) [for|about|of|on] {text}
+open.search	may	[search me|search for me|search online for me|google me|google for|google for me|google for me|look up for me|find for me online|web search about] {text}
+open.search	may	[i want to|i need to|let me|can i|i wanna] [google|search for|look up|search the web for|search online for|search google for|search] {text}
+# The same things in the words of somebody who learns English.
+wants	list	[i want|i need|i would like|i'd like|i wish|i want to|i need to|please to|make|let's|can we|for me] [open|to open|start|to start|launch|use|run|open me|open up|see]
+open.app	may	<wants> (the|my|a) {app} (app|application|program|window)
+open.app	say	[open|launch|start|run] (me|for me|now) (the|my) [app|application|program|programme|software] (of|called|named) {app}
+open.app	say	[open|launch|start|run] only (the|my) {app}
+open.app	say	[only|just] [open|launch|start|run] (the|my) {app}
+open.app	say	[open|launch|start|run] (the|my) {app} (app|window) [in|as] [a new window|another window|a second window|a separate window|its own window|new window]
+open.app	say	[open|launch|start] [a new window|a second window|another window|new window|one more window] [of|for|with|in] (the|my) {app}
+open.app	say	[open|launch|start] [another|one more|a second|a new|a|an] {app} (window|instance) (here|next to this|next to this one|beside this one|beside it)
+open.app	may	[i want to|i need to|i wanna] [go|get|go back] [in|into|on|onto] (the|my) {app}
+open.app	may	[enter|enter in|enter to|go in|put me|put|call] (the|my) {app}
+open.app	may	[where is|where's] (the|my) {app} (app|application|program) [icon|button]
+open.app	may	[i need|i want|give me] (the|my) {app} [now|right now|open|opened|running]
+open.app	may	open (the|my) {app} [to work|to read|to write|to chat|to play|to look something up]
+open.site	may	<wants> (the|my) {site} (site|website|page|web|app)
+open.site	say	[open|open up|visit|load|launch|go to|show me] (the) [page|web page|webpage|site|website|homepage|web|web site] (of|from|for|called) (the) {site}
+open.site	say	[open|open up|visit|load|launch|go to] only {site}
+open.site	say	[only|just] [open|launch|go to|visit] (the|my) {site}
+open.site	say	[open|open up|visit|load|launch|go to] (the|my) {site} (site|website|page) [here|now|on the web|on the internet]
+open.site	may	[enter|enter in|enter to|enter on|go in|go into|put me|put|put me on|log me into] (the|my) {site}
+open.site	may	[see if|check if|look if|do|have] [i have|i've got|i got|there is|there are|i get] (any|a|some) (new|unread) {site}
+open.site	may	[what's|what is|what are|show me|read|see|check|give me|tell me] (on) [the|my|the new|my new|my unread|the latest|today's] {site} (today|now|right now)
+open.site	may	[what's|what is|anything] new on {site}
+open.site	may	(latest|today's) {site} (today)
+open.app	may	[see if|check if|look if|do|have] [i have|i've got|i got|there is|there are|i get] (any|a|some) (new|unread) {app} (messages|chats|message)
+open.address	say	[open|visit|load|go to|show me] (the) [page|web page|webpage|site|website|link|address|url|web|web site] (of) {address}
+open.address	say	[only|just] [open|go to|visit] {address}
+open.address	may	<wants> (the) (site|page|website) {address}
+open.address	may	[enter|enter in|enter to|go in|go into|navigate to|head to|head over to|browse] {address}
+open.site	may	[navigate to|head to|head over to|surf to|browse] (the|my) {site}
+open.folder	may	<wants> (the|my) {folder} (folder|directory)
+open.folder	say	[open|open up|show|show me|go to|find|see] (the|my) [folder|directory|folders|map] (of|with|for|called|named) (the|my|all my) {folder}
+open.folder	may	[enter|enter in|enter to|go in|take me to|put me in] (the|my) {folder} (folder|directory)
+open.folder	say	[open|show me|go to|take me to] [where|the place where|the folder where] (the|my|all my) {folder} (are|go|is|are saved|get saved|end up|are kept)
+open.folder	may	[i want to|i need to|i want|let me|i need] [see|look at|check|browse|look through|go through|find] (the|my|all my) {folder}
+open.folder	say	[open|show me] only (the|my) {folder} (folder)
+open.terminal	say	<open> only <a> <term>
+open.terminal	say	[only|just] <open> <a> <term>
+open.terminal	may	<wants> <a> <term> (window)
+open.terminal	say	[bring|get|bring me|call] (up) <a> <term>
+open.terminal	say	[open|launch|start] [another|one more|a second|a new|a] <term> (window) (here|next to this|next to this one|beside this one|beside it)
+open.terminal	may	[black window|the black window] [for|with|to type] (the) commands
+open.browser	say	<open> only <a> <web>
+open.browser	say	[only|just] <open> <a> <web>
+open.browser	may	<wants> <a> <web> (window)
+open.browser	may	[internet|the internet|the web]
+open.browser	may	[i want to|i need to|let me|i want|i wanna] [go|go on|get on|go to|enter|enter to|use|navigate|navigate in] (the|in) [internet|web]
+open.browser	say	[bring me|get me|call] (up) <a> <web>
+open.files	may	<wants> <a> [file manager|file browser|file explorer|files|folders]
+open.music	may	<wants> <a> [music app|music player|music program]
+open.editor	may	[i want to|i need to|let me] write something (down)
+open.editor	may	<wants> <a> [text editor|code editor|editor]
+open.private	say	<at> <a> [firefox|chrome|chromium|brave] <private> [window|tab]
+open.private	say	<open> (the|my) <web> in <private> (mode)
+open.private	say	<open> (the|my) <web> [in private|privately|as private]
+open.private	may	<wants> <a> <private> [window|tab|browser|mode|browsing]
+open.activity	may	<wants> <a> [task manager|activity monitor|system monitor|process list]
+open.activity	may	[which|what] [programs|apps|processes|program|app|process] (is|are) [eats|eat|takes|take|uses|use|using|taking|eating] (so much|the most|most|all|a lot of|much) (of) (my|the) [memory|ram|cpu|processor|battery|<computer>]
+open.settings	may	<wants> (the|my|omarchy|system|all|all the) [settings|preferences|control panel|system settings|configuration menu]
+open.settings	say	[open|show me|go to] (the) [settings|preferences|configuration|options] [of|for] (the|my|this) [<computer>|system|omarchy|desktop]
+open.apps	may	<wants> (the|my|all|all my|all the) [apps|applications|programs|list of apps|app list|app menu|launcher]
+open.apps	say	[show|show me|open|list] (me) (all|all of) (the|my) [apps|applications|programs] (i have|that i have|on this computer|on my computer|i have installed|that are installed|here)
+open.store	may	[i want to|i need to|how can i|let me|i want] [install|download|get|add] [an app|apps|new apps|a new app|some apps|more apps|a program|new software|software|something new|new programs|programs]
+open.shot	say	[open|show|show me|see|view] (the|my) [screenshot|screen shot] (from|of) [just now|a moment ago|before|now]
+open.shot	may	[i want to|let me|i want] see (the|my) (last|latest|newest) [screenshot|screen shot] (i took|i made|that i took|that i made)
+open.shot	say	[open|show|show me|see|view] (the|my) last [screenshot|screen shot|picture of the screen|photo of the screen] (that|what) (i) [took|made|did]
+open.download	may	[i want to|let me|i want] see (the|my) (last|latest|newest) [download|downloaded file]
+open.download	say	[open|show|show me|find|see] (the|my) (last|latest|newest) [file|thing|document|pdf|picture|image|photo|video] (that|what) (i) (just|have) downloaded
+open.download	say	[open|show|show me|find|see] (the|my) (last|latest|newest) downloaded [file|thing|document|pdf|picture|image|photo|video]
+close.app	say	[close|quit|exit|shut|stop] (me) (the|my) [app|application|program|programme] (of|called|named) {app}
+close.app	may	[i want to|i need to|i want|let me|can we] [close|quit|exit|shut] (down) (the|my) {app} (app|window|program)
+close.app	may	[i don't need|i dont need|i do not need|i'm done using|i finished with|i am finished with|no more|enough of|i have finished with] (the|my) {app} (anymore|any more|now|for now|for today)
+close.app	may	[go out of|go out from|get me out of|leave|exit from|quit from|take away] (the|my) {app} (app|window)
+close.app	say	[close|quit] only (the|my) {app} (window|app)
+close.app	say	[only|just] [close|quit] (the|my) {app} (window|app)
+focus.app	may	[show|show me|see] (the|my) {app} (window|again)
+focus.app	may	[where is|where's|where are] (the|my) {app} [now|open|hiding|running]
+focus.app	may	[i want|i want to|i need to|let me] [go to|go back to|return to|see|switch to|come back to] (the|my) {app} (window|again)
+focus.app	say	[return|come back|go over|switch over|hop|hop over|move] (back) to (the|my) {app} (window|app)
+focus.app	say	[take|bring|get] me (back|over) to (the|my) {app} (window|app)
+focus.app	say	[take|bring|put|pull] (the|my) {app} (window) (to|on|in) [the front|the top|front|the foreground|focus]
+focus.app	may	[change|pass] (me) to (the|my) {app} (window|app)
+open.full	say	[open|launch|start|run] [a|an] {app} <turn it> <full>
+open.max	say	[open|launch|start|run] [a|an] {app} <turn it> <maxed>
+open.float	say	[open|launch|start|run] [a|an] {app} <turn it> <floats>
+open.float	say	[open|launch|start|run] [a|an] {app} [and|then|and then] [float it|let it float|make it float]
+open.site	may	[i want to|i wanna|let me|i'd like to] [watch|see] (something|a movie|a film|a series|a show|an episode|tv) on {site}
+open.app	may	[i want to|i need to|i wanna|let me|i'd like to] [chat|talk|text|message|call|write] [on|in|with|over|through] {app}
+open.app	may	[open|show me|check|see] (the|my) [notes|chats|messages|playlist|playlists|library] [in|on|with] {app}
+open.app	may	[listen to|play] (my|some|the) [music|songs|playlist|playlists] [in|on|with|from] {app}

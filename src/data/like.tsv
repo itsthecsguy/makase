@@ -1383,6 +1383,14 @@ open.store	get more programs
 open.store	package manager
 open.store	browse apps to install
 open.store	download a new program
+open.terminal_full	a terminal over the whole screen
+open.terminal_full	open the console as big as the screen
+open.terminal_full	shell with nothing around it
+open.terminal_full	start the terminal and fill the screen
+open.terminal_full	give me a big terminal
+open.terminal_full	command line across the entire display
+open.terminal_full	terminal without bar or borders
+open.terminal_full	launch a terminal that covers everything
 open.terminal	give me a shell
 open.terminal	command line
 open.terminal	i want to run a command
