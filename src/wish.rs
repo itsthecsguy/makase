@@ -8,12 +8,12 @@
 //! "bigger text in Firefox" are for the model.
 
 /// Words that may stand beside any wish. What changes one is not here: "not",
-/// "when", "only", "every", "last", "and".
+/// "when", "only", "every", "last", "and", and "again". One step is not "a lot".
 const IDLE: &str = "a an the my your our this that these those it its is are be i im ive id ill me we us you u please pls plz thanks thank kindly just now \
     to of on in at for from with by as so would could can will should might may want wanna need wish prefer rather have has get give let make set put \
     turn switch go do use try bit little touch tad notch step slightly somewhat much way far too very really quite pretty super even some any one \
-    again here there ok okay hey hi ugh omg lol ow wow man dude bro yo um well yeah yes oh ah aah argh god because cause cuz since quick quickly \
-    computer laptop pc machine lot holy crap shit damn jeez wtf thats thing things kind sort over right rn bc asap time all whole entire been feels looks \
+    here there ok okay hey hi ugh omg lol ow wow man dude bro yo um well yeah yes oh ah aah argh god because cause cuz since quick quickly \
+    computer laptop pc machine holy crap shit damn jeez wtf thats thing things kind sort over right rn bc asap time all whole entire been feels looks \
     seems fix adjust mind possible perhaps maybe";
 
 /// What people give as a reason beside a wish. It is taken out first.
@@ -115,7 +115,6 @@ const TOGETHER: &[(&str, &str)] = &[
     ("status bar", "bar"),
     ("menu bar", "bar"),
     ("dark mode", "dark theme"),
-    ("night mode", "dark theme"),
     ("light mode", "light theme"),
     ("day mode", "light theme"),
     ("color scheme", "theme"),
@@ -243,10 +242,10 @@ const RULES: &[Rule] = &[
     rule("gaps.off", &[&[GAPS], &[OFF]], &[WINDOWS, BETWEEN]),
     rule("gaps.off", &[&[SPACE], &[OFF], &["windows"]], &[BETWEEN]),
     rule("gaps.on", &[&[GAPS], &[ON]], &[WINDOWS, "between around"]),
-    rule("gaps.wider", &[&[GAPS], &[BIGGER, MORE, "wider more"]], &[WINDOWS, UP_DOWN, "between around"]),
-    rule("gaps.wider", &[&[SPACE], &[BIGGER, MORE, "wider more"], &["windows"], &["between around"]], &[UP_DOWN]),
-    rule("gaps.narrower", &[&[GAPS], &[SMALLER, LESS, "narrower tighter"]], &[WINDOWS, UP_DOWN, "between around"]),
-    rule("gaps.narrower", &[&[SPACE], &[SMALLER, LESS, "narrower tighter"], &["windows"], &["between around"]], &[UP_DOWN]),
+    rule("gaps.wider", &[&[GAPS], &[BIGGER, MORE, "wider more"]], &[WINDOWS, UP_DOWN, "around"]),
+    rule("gaps.apart", &[&[SPACE], &[BIGGER, MORE, "wider more"], &["windows"], &["between"]], &[UP_DOWN]),
+    rule("gaps.narrower", &[&[GAPS], &[SMALLER, LESS, "narrower tighter"]], &[WINDOWS, UP_DOWN, "around"]),
+    rule("gaps.closer", &[&[SPACE], &[SMALLER, LESS, "narrower tighter"], &["windows"], &["between"]], &[UP_DOWN]),
     rule("borders.off", &[&["border borders"], &[OFF]], &[WINDOWS, "around"]),
     rule("borders.off", &[&["outline outlines frame frames lines"], &[OFF], &["windows"]], &["around colored coloured border borders"]),
     rule("borders.on", &[&["border borders"], &[ON]], &[WINDOWS, "around"]),
@@ -425,8 +424,8 @@ fn color(words: &[&str]) -> Option<&'static str> {
         return None;
     }
     let about = words.iter().any(|word| has(THEME, word) || has("everything desktop", word)) || words.windows(2).any(|pair| pair == ["it", "all"]);
-    let rest = |word: &&str| hue(word).is_some() || has(IDLE, word) || has(THEME, word) || has(ALL, word) || has(MAY, word);
-    (about && words.iter().all(|word| rest(&word))).then_some(only)
+    let rest = |word: &str| hue(word).is_some() || has(IDLE, word) || has(THEME, word) || has(ALL, word) || has(MAY, word);
+    (about && words.iter().all(|word| rest(word))).then_some(only)
 }
 
 #[cfg(test)]
@@ -456,7 +455,7 @@ mod tests {
             ("switch everything over to dark", "theme.dark"),
             ("shuffle my theme", "theme.any"),
             ("i am fond of pink is there a theme in pink", "theme.pink"),
-            ("a touch more space between the windows", "gaps.wider"),
+            ("a touch more space between the windows", "gaps.apart"),
             ("i dont like round corners", "corners.sharp"),
             ("holy crap thats bright turn it down", "light.down"),
             ("cant read the text its super small", "text.bigger"),
@@ -497,6 +496,7 @@ mod tests {
             "a picture of the desktop",
             "what makes the screen so dark",
             "the last wallpaper",
+            "no more night mode",
             "why is the font so tiny",
             "why is the screen so dark",
             "a letter with large print",

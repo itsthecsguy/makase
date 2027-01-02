@@ -805,23 +805,41 @@ gaps.on	may	[separate|spread] <my> windows
 gaps.on	say	[give|leave] <my> windows some [space|room|air] (between them)
 gaps.on	say	[leave|put|add|i want|give me] (some|a little) [space|room|gaps] between <my> windows
 gaps.on	may	<my> windows are too [close|close together]
-gaps.wider	say	<make> <my> <gaps> (<bit>|much|even) [bigger|larger|wider]
-gaps.wider	say	(<bit>|much|even) [bigger|larger|wider] <gaps>
-gaps.wider	say	[increase|raise|widen|enlarge|grow|bump up|expand] <my> <gaps> (<bit>)
-gaps.wider	say	[i want|give me|i need|i'd like] (<bit>) [bigger|larger|wider|more] <gaps>
-gaps.wider	say	more <gaps>
-gaps.wider	say	<gaps> (<bit>) [bigger|larger|wider|up]
-gaps.wider	may	<my> <gaps> [is|are] <far> too [small|narrow|tiny|tight]
-gaps.wider	say	<make> more [space|room] between <my> windows
-gaps.wider	may	more [space|room] (around|between) (my|the) windows
-gaps.narrower	say	<make> <my> <gaps> (<bit>|much|even) [smaller|narrower|tighter]
-gaps.narrower	say	(<bit>|much|even) [smaller|narrower|tighter] <gaps>
-gaps.narrower	say	[decrease|reduce|lower|shrink|narrow|tighten|cut down] <my> <gaps> (<bit>)
-gaps.narrower	say	[i want|give me|i need|i'd like] (<bit>) [smaller|narrower|tighter|less] <gaps>
-gaps.narrower	say	less <gaps>
-gaps.narrower	say	<gaps> (<bit>) [smaller|narrower|tighter|down]
-gaps.narrower	may	<my> <gaps> [is|are] <far> too [big|large|wide|huge|wasteful]
-gaps.narrower	say	[less|not so much] [space|room] between <my> windows
+allgaps	list	[gaps|window gaps|gap size|window gap size|gaps around windows|gaps around my windows|gaps around the windows|space around windows|space around my windows|space around the windows]
+between	list	[gaps between windows|gaps between the windows|gaps between my windows|gap between windows|gap between the windows|space between windows|space between the windows|space between my windows|spaces between windows|spaces between the windows|spaces between my windows|spacing between windows|spacing between the windows|spacing between my windows|room between windows|room between the windows|room between my windows|window spacing]
+gaps.apart	say	<make> <my> <between> (<bit>|much|even) [bigger|larger|wider]
+gaps.apart	say	(<bit>|much|even) [bigger|larger|wider] <between>
+gaps.apart	say	[increase|raise|widen|enlarge|grow|bump up|expand] <my> <between> (<bit>)
+gaps.apart	say	[i want|give me|i need|i'd like] (<bit>) [bigger|larger|wider|more] <between>
+gaps.apart	say	more <between>
+gaps.apart	say	<between> (<bit>) [bigger|larger|wider|up]
+gaps.apart	may	<my> <between> [is|are] <far> too [small|narrow|tiny|tight]
+gaps.apart	say	<make> (<bit>) more [space|room] between <my> windows
+gaps.apart	say	[move|push|spread|put] <my> windows (<bit>) [further apart|farther apart|apart]
+gaps.closer	say	<make> <my> <between> (<bit>|much|even) [smaller|narrower|tighter]
+gaps.closer	say	(<bit>|much|even) [smaller|narrower|tighter] <between>
+gaps.closer	say	[decrease|reduce|lower|shrink|narrow|tighten|cut down] <my> <between> (<bit>)
+gaps.closer	say	[i want|give me|i need|i'd like] (<bit>) [smaller|narrower|tighter|less] <between>
+gaps.closer	say	less <between>
+gaps.closer	say	<between> (<bit>) [smaller|narrower|tighter|down]
+gaps.closer	may	<my> <between> [is|are] <far> too [big|large|wide|huge|wasteful]
+gaps.closer	say	[move|push|put|bring] <my> windows (<bit>) [closer|closer together|closer to each other]
+gaps.closer	say	not so much [space|room] between <my> windows
+gaps.narrower	say	<make> <my> <allgaps> (<bit>|much|even) [smaller|narrower|tighter]
+gaps.narrower	say	(<bit>|much|even) [smaller|narrower|tighter] <allgaps>
+gaps.narrower	say	[decrease|reduce|lower|shrink|narrow|tighten|cut down] <my> <allgaps> (<bit>)
+gaps.narrower	say	[i want|give me|i need|i'd like] (<bit>) [smaller|narrower|tighter|less] <allgaps>
+gaps.narrower	say	less <allgaps>
+gaps.narrower	say	<allgaps> (<bit>) [smaller|narrower|tighter|down]
+gaps.narrower	may	<my> <allgaps> [is|are] <far> too [big|large|wide|huge|wasteful]
+gaps.wider	say	<make> <my> <allgaps> (<bit>|much|even) [bigger|larger|wider]
+gaps.wider	say	(<bit>|much|even) [bigger|larger|wider] <allgaps>
+gaps.wider	say	[increase|raise|widen|enlarge|grow|bump up|expand] <my> <allgaps> (<bit>)
+gaps.wider	say	[i want|give me|i need|i'd like] (<bit>) [bigger|larger|wider|more] <allgaps>
+gaps.wider	say	more <allgaps>
+gaps.wider	say	<allgaps> (<bit>) [bigger|larger|wider|up]
+gaps.wider	may	<my> <allgaps> [is|are] <far> too [small|narrow|tiny|tight]
+gaps.wider	may	more [space|room] around (my|the) windows
 borders	list	[borders|border|window borders|window border|windows borders|window outlines|window frames|borders around windows|borders around the windows|borders around my windows|border around windows|border around the windows|borders of the windows|borders of windows|borders on windows|borders on the windows|lines around windows|lines around the windows|lines around my windows|colored lines around the windows|coloured lines around the windows|colored lines around my windows|colored border around the windows]
 borders.off	say	[<off>|remove|get rid of|hide|drop|take away|take off|take out|kill|lose|ditch|disable] (all|all the|any) <my> <borders>
 borders.off	say	[turn|switch] <my> <borders> off

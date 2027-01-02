@@ -213,22 +213,38 @@ gaps.on	space between windows please
 gaps.on	windows should not touch
 gaps.on	airy layout
 gaps.on	some breathing room between windows
+gaps.wider	larger gaps everywhere
 gaps.wider	more room around every window
-gaps.wider	windows further apart
 gaps.wider	gaps are too narrow
 gaps.wider	wider spacing between tiles
 gaps.wider	bigger margins around my windows
 gaps.wider	spread the tiles out more
-gaps.wider	more air between tiles
+gaps.wider	more margin all around
 gaps.wider	the gap could be larger
+gaps.narrower	tinier gaps everywhere
 gaps.narrower	less room around every window
-gaps.narrower	windows closer together but not touching
 gaps.narrower	the gaps waste my screen
 gaps.narrower	tighter spacing between tiles
 gaps.narrower	smaller margins around my windows
 gaps.narrower	a thinner gap would do
 gaps.narrower	the gap is huge
-gaps.narrower	windows nearer to each other
+gaps.narrower	less margin all around
+gaps.apart	windows further apart
+gaps.apart	more air between tiles
+gaps.apart	windows sit too close to each other
+gaps.apart	put some distance between windows
+gaps.apart	more distance between my windows
+gaps.apart	a wider strip between two windows
+gaps.apart	keep the windows apart
+gaps.apart	the windows are almost touching
+gaps.closer	windows closer together but not touching
+gaps.closer	windows nearer to each other
+gaps.closer	less distance between my windows
+gaps.closer	a narrower strip between two windows
+gaps.closer	move the windows nearer together
+gaps.closer	the windows are too far apart
+gaps.closer	less air between tiles
+gaps.closer	too much distance between windows
 borders.thin	a slimmer frame around my windows
 borders.thin	the outline is too thick
 borders.thin	finer border lines
