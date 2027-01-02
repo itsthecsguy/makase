@@ -67,6 +67,7 @@ mod turn;
 mod typing;
 mod window;
 mod wire;
+mod wish;
 
 use action::Action;
 use answer::{understand, By, Doubt, Failed};
