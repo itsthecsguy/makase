@@ -3,7 +3,7 @@
 wf	list	[wifi|wireless]
 
 # Music
-song	list	[song|track|tune]
+song	list	[song|track|tune|piece|jam]
 playing	list	[music|song|track|video|movie|film|playback|podcast|player|media|album|playlist]
 media.pause	say	[pause|stop] <my> <playing>
 media.pause	say	stop playing (music|the music)
@@ -86,7 +86,8 @@ media.next	may	this <song> is [trash|garbage|rubbish|crap]
 media.next	say	[proceed|move on|advance] to the next <song>
 media.next	may	play the next one
 media.prev	say	[previous|last] <song>
-media.prev	say	[play|go to|go back to|skip to|skip back to] the [previous|last] <song>
+media.prev	say	[play|go back to|skip back to] the [previous|last] <song>
+media.prev	say	[go to|skip to|jump to] the previous <song>
 media.prev	say	go back [a|one] <song>
 media.prev	say	play the last <song> again
 media.prev	may	[previous|play that again]
@@ -95,12 +96,14 @@ media.prev	say	[play|go back to|back to] the <song> (from) before
 media.prev	say	[repeat|replay] the last <song>
 media.prev	say	back [a|one] <song>
 media.prev	may	[play|go back to|back to] the [one|last one|previous one] (before)
-media.prev	may	play [it|that] again
+media.prev	may	play that again
 media.prev	may	play [it|that] again the one before
 media.prev	may	[the one before|previous one|last one|go back one]
 media.prev	may	(play) [the|that|my] last [song|track] (again)
 media.prev	may	last [song|track] (again)
-media.prev	say	[play|put on|go to|go back to|back to|skip back to] (the|my) [previous|last|earlier] [song|track|tune|video|episode]
+media.prev	say	[play|put on|go back to|back to|skip back to] (the|my) [previous|last|earlier] [song|track|tune|video|episode]
+media.prev	say	[go to|skip to|jump to] (the|my) [previous|earlier] [song|track|tune|video|episode]
+media.prev	may	[go to|skip to|jump to] (the|my) last [song|track|tune|video|episode]
 media.prev	say	[go|skip|jump] back (to) (a|one|the last|the previous) [song|track|tune]
 media.prev	say	[song|track] back
 media.prev	say	[return|go back] to the previous <song>
@@ -131,10 +134,6 @@ media.back	may	what did [he|she|they] (just) say {n=10}
 media.back	say	[skip|jump|go|seek|move|rewind] [back|backward|backwards] by {n} <secs>
 media.back	say	rewind (the) [song|video|movie|podcast|track] (by) {n} <secs>
 media.back	may	[i missed that|what did they say|say that again] [go back|rewind] (a bit|a little) {n=10}
-media.back	say	[play|start] [it|this|that|the <song>|the <playing>] (again|over) from the [beginning|start|top] {n=600}
-media.back	say	[restart|replay] [the <song>|this <song>|the video|the movie|the film|the episode] {n=600}
-media.back	say	[back|go back|skip back|jump back|rewind] to the [beginning|start] (of the song|of the video|of the movie|of the film|of the episode|of the podcast) {n=600}
-media.back	may	[start|play] [it|this|that] over (again) {n=600}
 media.what	say	what <song> is (this|playing|that|on)
 media.what	say	[what's|what is] the [name|title] of this <song>
 media.what	say	[what's|what is|whats] this <song> (called)
@@ -159,6 +158,383 @@ media.what	say	who [is the artist|is this by|sings this song|made this song|play
 media.what	say	what [is playing|am i listening to] right now
 media.what	say	[what|which] <song> this is
 media.what	say	what this <song> is (called)
+
+# Music, in the words of more people
+air	list	[<playing>|tune|tunes|songs|tracks|beats|beat|jam|jams|piece|episode|audiobook|audio book|radio|show|audio player|music player|media player]
+player	list	[spotify|youtube|vlc|mpv|netflix|twitch|youtube music|soundcloud|the browser]
+awhile	list	(for now|for a moment|for a minute|for a second|for a sec|for a bit|for a while|for a few minutes|a moment|a minute|a second|a sec|a bit|real quick|quickly|briefly)
+halt	list	[pause|stop|halt|hold|freeze|interrupt|suspend|cease|end|kill|cut|quit|cancel|hold off|stop playing|quit playing]
+halting	list	[pause|pausing|stop|stopping|stop playing]
+goon	list	[resume|continue|unpause|un-pause|keep playing|continue playing|resume playing|carry on playing|go on playing|go back to playing|start playing|carry on with|go on with|keep on with|keep going with|proceed with|get on with|pick up]
+there	list	[where it stopped|where it left off|where it was|where i left off|where we left off|where i stopped|where we were|where i was|from where it stopped|from where i left off|from there|from here]
+nope	list	[not this|not this again|not this one|not this one again|not this song|not this song again|not again|no|nope|nah|no thanks|anything but this]
+meh	list	(i|i really|really|i'm|this is|it's|it is|this one is|this one's|this|this one|this song|this track|that one|that song|so|i do|ugh) [don't like it|don't like this|don't like this one|don't like this song|don't like that|don't like that song|hate it|hate this|hate this one|hate this song|boring|so boring|bad|awful|terrible|annoying|so annoying|sucks|is boring|is bad|is awful|is terrible|is annoying|is trash|is so boring|is so bad|trash|not my thing|can't stand it|can't stand this|can't stand this song|sick of it|sick of this|sick of this song|sick of this one|tired of it|tired of this song|bored of this|bored of this song|is not for me|is not my thing|heard it too often|know it already|heard this already|not in the mood for this]
+new	list	[next|following|upcoming|subsequent|new|different|other|another|some other|some different|a new|a different|an other|the next|the following|the next one]
+former	list	[previous|last|earlier|prior|preceding]
+play	list	[play|put on|go back to|back to|jump back to|skip back to|return to|switch to|switch back to|i want|i want to hear|let me hear|let's hear|give me|take me back to|take me to]
+start	list	[beginning|start|top|very beginning|very start|first second]
+piece	list	[<song>|video|movie|film|episode|podcast|album|playlist|show|clip|music|audiobook]
+mins	list	[minutes|minute|mins|min]
+about	list	(by|for|by about|about|around|roughly|like|like about|another|maybe|some|just|the next|say)
+time	list	<about> [{n} <secs>|a second {n=1}|half a minute {n=30}|a half minute {n=30}|half a min {n=30}|a minute {n=60}|a min {n=60}|1 <mins> {n=60}|1 and a half <mins> {n=90}|a minute and a half {n=90}|2 <mins> {n=120}|3 <mins> {n=180}|4 <mins> {n=240}|5 <mins> {n=300}|6 <mins> {n=360}|7 <mins> {n=420}|8 <mins> {n=480}|9 <mins> {n=540}|10 <mins> {n=600}|a few seconds {n=10}|few seconds {n=10}|a couple seconds {n=5}|a couple of seconds {n=5}|a couple minutes {n=120}|a couple of minutes {n=120}]
+onward	list	[ahead|forward|forwards|on|further|onward|onwards]
+behind	list	[back|backward|backwards]
+seek	list	[skip|jump|go|seek|move|scrub|hop|leap]
+ago	list	[seconds|second|secs|sec]
+
+media.pause	say	<halt> <my> <air> <awhile>
+media.pause	may	<halt> <my> <air> (please) now
+media.pause	say	[pause|stop] <my> [<air>|song] that is playing
+media.pause	say	[pause|stop|halt] [what's|whatever's|whatever is|everything that's|everything that is|anything that's|anything that is|all that's|the thing that's|the stuff that's] playing
+media.pause	say	[make|let] <my> <air> [stop|pause] <awhile>
+media.pause	say	[turn|switch|shut] <my> <air> off <awhile>
+media.pause	say	shut <my> <air> down <awhile>
+media.pause	may	<halt> <my> <air> again
+media.pause	may	[turn|switch] <my> <air> off again
+media.pause	say	<off> <my> <air> <awhile>
+media.pause	say	[put|leave] <my> <air> on [pause|hold] <awhile>
+media.pause	say	<my> <air> [should stop|should pause|needs to stop|needs to pause|has to stop|must stop|stop|pause] <awhile>
+media.pause	say	<my> <air> can [stop|pause|end|be stopped|be paused] <awhile>
+media.pause	may	[stop|pause|end] (the|that|this) [noise|sound|music|song|video|audio|playback] (that is|that's) (coming|playing) [from|on|in] (the|my) <player>
+media.pause	may	[music|tunes|song|podcast|playback] [off|paused|on pause|on hold] <awhile>
+media.pause	may	[pause|stop] [it|this|that|playing|everything|this thing|what you're playing|playing that|playing this|playing it|it from playing] <awhile>
+media.pause	may	[pause|stop playing|stop] <player> <awhile>
+media.pause	may	pause <awhile>
+media.pause	may	[hit|press|push|click|tap] (the) pause (button)
+media.pause	may	[no|enough|enough of|enough with|that's enough|no more|stop with|stop it with] (the|this|that) [music|songs|tunes|singing] (for now|for today|now)
+media.pause	may	(i) don't [want|need|want to hear|want to listen to|need to hear|feel like] (any|the|this|that|to hear) (more) [music|songs|tunes] (anymore|any more|now|on|playing|for now)
+media.pause	may	[give me|i need|i want|let me have|take|have] a [pause|break] [from|with] [the|this] [music|song|podcast|video] (please)
+media.pause	may	[shut|quiet] the music up <awhile>
+media.pause	may	(i want|i'd like|i would like|i need) <my> <air> [off|paused|stopped|to stop|to pause] <awhile>
+media.pause	may	<halting> [the song|the music|music|song|video|podcast] (please) (quick)
+
+media.play	say	<goon> <my> <air> (now|please) (<there>)
+media.play	say	<goon> <my> <air> [again] (<there>)
+media.play	say	play [the|my|some|more] [music|tunes|songs|podcast|radio|album|playlist] (now|further|on|more) (<there>)
+media.play	say	play [the|my|some|more] [music|tunes|songs|podcast|radio|album|playlist] [again] (<there>)
+media.play	say	[play|start|begin] (the|my|some) [music|tunes|songs|playback|playlist|album|radio|podcast] (up)
+media.play	say	[play|start|begin] (the|my|some) [music|tunes|songs|playback|playlist|album|radio|podcast] (up) [again]
+media.play	may	[play|continue|resume|start] (playing) [what i had on|what was on|what i had|what was playing|what i was listening to|what i was playing] (again)
+media.play	say	[pick|start] <my> <air> (back) up
+media.play	say	[pick|start] <my> <air> (back) up [again]
+media.play	may	let it [play|run|go on|play on] (again)
+media.play	say	<my> <air> can [continue|resume|go on|play|play again|play on|start|start again|carry on|come back|be resumed] (now)
+media.play	say	<my> <air> can [continue|resume|go on|play|play again|play on|start|start again|carry on|come back|be resumed] [again]
+media.play	say	[continue|resume|carry on|keep|go on|start] playing (<my> <air>) (<there>)
+media.play	say	[continue|resume|carry on|keep|go on|start] playing (<my> <air>) [again] (<there>)
+media.play	may	[play|continue|resume|carry on|go on|keep going|keep playing|carry on playing] (it|this|again) <there>
+media.play	may	[play|continue|resume|carry on|unpause] (it|this|that|now|again please)
+media.play	say	[music|tunes] [back on|on again|back on again|playing again|on please|back] (please)
+media.play	say	[put|turn|switch|get|bring|start] <my> [music|tunes|song|songs|playlist|podcast|radio|album|video|movie] back (on|up)
+media.play	say	[put|turn|switch|get|bring|start] <my> [music|tunes|song|songs|playlist|podcast|radio|album|video|movie] back (on|up) [again]
+media.play	say	[put|turn|switch] <my> [tunes|song|songs|playlist|podcast|radio|album] on
+media.play	say	[put|turn|switch] <my> [tunes|song|songs|playlist|podcast|radio|album] on [again]
+media.play	say	[put|turn|switch] back on <my> [music|tunes|song|songs|playlist|podcast|radio|album]
+media.play	say	[put|turn|switch] on <my> [music|tunes|songs|playlist|podcast|radio|album]
+media.play	say	[put|turn|switch] on <my> [music|tunes|songs|playlist|podcast|radio|album] [again]
+media.play	may	[music|tunes|songs] [again|please|back]
+media.play	may	the music [again|back]
+media.play	may	[some music|some tunes|play on|play on please|play further|on with the music|on with the show|back to the music|back to my music|back to the song]
+media.play	may	[hit|press|push|click|tap] (the) play (button) (again)
+media.play	may	[i want|i need|i'd like|i want to hear|i want to listen to|i'd like to hear|let's have|let's listen to|let me listen to|let me have|time for|hear|have|how about|give me] (some|my|the|more|a bit of|a little) [music|tunes|songs] (again|back|on|playing|back on|now|in here|in the background|while i work|to work to)
+media.play	may	[unpause|resume|continue|play] <player> (again)
+media.play	say	[let|make|have] <my> <air> [play|play on|play again|resume|run on|carry on playing|start again|go on playing] (<there>)
+media.play	may	(get|keep) the [music|tunes|party] [going|rolling|flowing|coming] (again)
+media.play	may	[stop the pause|end the pause|undo the pause|take it off pause|take the music off pause|off pause]
+media.play	may	why [is the music paused|did the music stop|did you stop the music]
+media.play	may	restart (the|my) [music|tunes|playback]
+media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play]
+media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play] [again]
+
+media.next	say	[next|skip] <song> (now|already|please)
+media.next	say	skip (to|over|past|ahead to|forward to|on to|right to|straight to) (this|the|that|the next|this next|this whole|this damn) [<song>|music]
+media.next	say	[go|jump|move|move on|proceed|advance|switch|change|get|take me|on|skip|skip ahead|skip forward|skip on|jump ahead|go forward|go on|bring me|over] to [<new>|a|the new] <song>
+media.next	say	[play|put on|give me|i want|i want to hear|i'd like|i'd like to hear|i need|let me hear|let's hear|let's have|hear|have|try|start|find me|get me|show me|how about|listen to] (me|us) [<new>|the new] <song> (please|now|instead)
+media.next	say	<new> <song> (please|now|instead)
+media.next	say	[change|switch|swap|replace|change up] [the|this|that|my] <song> (please)
+media.next	may	[play|put on|give me|i want|i want to hear|let me hear|let's hear|hear] [something|anything] [else|different|new|better] (than this|please|instead|now)
+media.next	may	[play|hear|put on] <new> one (please|now|instead)
+media.next	may	[skip|next|skip it|skip this|next one|next song|next track|skip this one|skip this song|skip that|next please|change it|change the song|play something else|play the next one|play another|another one|another song] (please|pls|thanks) <meh>
+media.next	may	<nope> [skip|next|skip it|skip this|next one|next song|another one|another song|skip please|next please]
+media.next	may	[skip|next|next one|next song] <nope>
+media.next	may	[play another|play another one|skip skip|skip skip skip|next next|next next next]
+media.next	may	<meh> (so|please|can you|just|and) [skip|next|skip it|skip this|next one|next song|next track|skip this one|skip this song|skip that|next please|change it|change the song|change song|play something else|play the next one|play another|play another one|another one|another song|another one please|put something else on]
+media.next	may	(i) [hate|don't like|dislike|can't stand|don't want|don't want to hear|don't want to listen to|don't care for|never liked|really hate|really don't like|am sick of|am tired of] [this|that] [<song>|artist|singer|band]
+media.next	may	[anything but|not|no not|ugh not|get rid of|enough of|get me past|i've had enough of|i'm over|i'm so sick of] this <song> (again|please|anymore)
+media.next	may	this [<song>|music] [stinks|is not for me|is not my thing|is not it|isn't it|is so bad|is so boring|is so annoying|is too long|is too slow|is dull|is lame|is mid|is ass|bores me|annoys me]
+media.next	may	(i've|i) heard this <song> [too often|too much|a million times|a thousand times|already|enough|a hundred times]
+media.next	may	[skip|pass on|next|skip past|get past] [this one|it|this] (now|already|please|too)
+media.next	say	[next|skip to the next|go to the next|play the next] [podcast|show|radio|album|playlist] [episode|song|track]
+media.next	may	[go next|go to next|play next|next up]
+media.next	may	on to the next (one|<song>)
+media.next	may	[forward|one] <song> (forward|ahead|further|on)
+media.next	may	[go|skip|jump|move] [1|a|one] (<song>) [ahead|forward|on|further]
+media.next	may	[hit|press|push|click] (the) [next|skip] (button)
+media.next	say	what [comes|song comes|plays] next play it
+
+media.prev	say	<play> (the|my|that) <former> <song> (please|back|once more|one more time|now)
+media.prev	say	<play> (the|my|that) <former> <song> [again]
+media.prev	say	(the|that|my) <former> <song> (please|back|once more|one more time|back please)
+media.prev	say	(the|that|my) <former> <song> [again]
+media.prev	say	<play> the <song> [before|from before|before this|before this one|before that|before that one|that was on before|that was just on|that just played|that played before|that just ended|that just finished|that was playing before|i just heard|we just heard|i heard before]
+media.prev	say	bring back (the|my) <former> <song>
+media.prev	say	<play> what was [playing before|on before|just on|just playing]
+media.prev	say	[play|replay|repeat|hear] (the|that|my) <former> [<song>|one] (once more|one more time|please)
+media.prev	say	[play|replay|repeat|hear] (the|that|my) <former> [<song>|one] [again]
+media.prev	may	<play> (the|that) [one before|one before this|one before that|one from before|former one|<former> one] (again|please)
+media.prev	may	(no) [go|skip|jump|move|step|take me|hop] back (by) [a|1|one] (<song>|please)
+media.prev	may	[1|one|a] (<song>) back
+media.prev	say	[1|one|a] <song> back (please)
+media.prev	say	[go|skip|jump|move|step|take me|switch|change] back (to) (a|1|one|by one|the) (<former>) <song>
+media.prev	may	(i) [liked|loved|like|love|miss|missed] the [last|previous] [<song>|one] (better|more|a lot) (go back|play it again|go back to it|play that again|again|put it back on|bring it back)
+media.prev	may	(that|the) (one|song|track) before (was|was so) [good|better|great|nice] (go back|play it again|go back to it|play that again)
+media.prev	may	[hit|press|push|click] (the) [previous|back] button
+media.prev	may	(oops|whoops|wait|no|no wait) (i) (skipped too far|didn't mean to skip|went too far) [go back|go back a song|previous song|go back one]
+media.prev	may	(what was|what's|what is) the [song|track|one] before (this|this one|that) [play that|play it|go back to it|go back to that|play that again]
+media.prev	may	i skipped (that|it|one|too far|a song) by [accident|mistake] (go back|back|go back please|bring it back)
+media.prev	may	[undo the skip|unskip|un-skip|i didn't mean to skip|i skipped too far|didn't mean to skip that|i didn't want to skip that]
+
+media.start	say	[play|start|begin|run] <my> <piece> (over|all over|back) (right|back|all the way) from (the) [<start>|scratch] (please|once more)
+media.start	say	[play|start|begin|run] <my> <piece> [again|over again|all over again] (right|back|all the way) from (the) [<start>|scratch] (please|once more)
+media.start	say	[play|start|begin|run] <my> <piece> (over|all over|back) (right|back|all the way) from (the) [<start>|scratch] [again]
+media.start	may	[play|start|begin|run|take|hear|restart|replay|do] (it|this|that|this one|that one) (again|over|over again|all over|all over again|back) (right|back|all the way) from (the) [<start>|scratch]
+media.start	say	[start|play|begin|run] [the|this|my|that] [<song>|video|movie|film|episode|podcast|album|playlist|show|clip] [over|all over|over again|all over again|from zero|once more|one more time|anew]
+media.start	say	play [the|this|that] [<song>|video|movie|film|episode|clip] again (please)
+media.start	may	[start|play] [it|this|that] [over|all over|over again|all over again|from zero] (please)
+media.start	may	play [it|this|this one] [once more|one more time|again|again please]
+media.start	say	[restart|replay|re-play|redo] (the|this|that|my) [<song>|video|movie|film|episode|podcast|album|playlist|show|clip] (please|from the <start>|from the top)
+media.start	say	[restart|replay|re-play|redo] (the|this|that|my) [<song>|video|movie|film|episode|podcast|album|playlist|show|clip] [again]
+media.start	say	[take|bring|put|set|get|wind|spool] <my> <piece> (back) to (the) <start>
+media.start	say	<my> <piece> from the <start> (please)
+media.start	say	<my> <piece> [again] from the <start> (please)
+media.start	say	<my> <piece> from the <start> [again]
+media.start	say	[begin|start|play] <my> <piece> [anew|afresh|from the first note]
+media.start	may	replay [it|this|that|this one] (from the <start>)
+media.start	may	restart [it|this|that|this one] from the <start>
+media.start	say	[back|go back|skip back|jump back|rewind|rewind it|rewind this|rewind everything|take me back|take it back|bring it back|go all the way back|rewind all the way|all the way back|return|put it back|set it back] to the <start> (of <my> <piece>)
+media.start	say	[go|jump|skip|seek|move|get|take me|bring me] (right|all the way|back|straight) to the <start> of <my> <piece>
+media.start	say	rewind <my> <piece> [all the way|completely|fully|to the <start>|back to the <start>]
+media.start	may	[rewind all the way|rewind completely|rewind fully|all the way back to the start]
+media.start	may	(again|once more|one more time|and again|play again|this again) from the <start> (please)
+media.start	may	[this|that] <song> [again|once more|one more time|from the top|from the <start>] (please)
+media.start	may	(i) [missed the <start>|missed the start|missed the intro|wasn't listening] (can you) [start over|start it over|play it again|restart it|restart|from the top|start again|start it again]
+media.start	may	(i) [love|like|really like|really love] this <song> [play it again|again|start it over|restart it|one more time|once more|replay it|from the top]
+
+media.ahead	say	<seek> (<my> <piece>|it|this) <onward> <time>
+media.ahead	say	<seek> (<my> <piece>|it|this) <time> <onward>
+media.ahead	say	[fast-forward|fast-forwards|forward|advance|skip|jump|wind forward|wind on|spool forward|ahead] (<my> <piece>|it|this|through|past|over) <time> (<onward>) (in the song|in the video|in this video|in the film|in the movie|in the podcast|please)
+media.ahead	may	<time> [ahead|forward|forwards|further|onward] (please)
+media.ahead	say	[fast-forward|forward|advance] <my> <piece> (<bit>|a little bit|some) {n=10}
+media.ahead	may	[fast-forward|wind forward|forward|skip ahead|skip forward|jump ahead|jump forward|go forward|move forward|scrub forward|seek forward] (it|this|a bit|a little|a little bit|some|a little further|a bit further|slightly|a tad|in the video|in the song|in this video) {n=10}
+media.ahead	may	[a bit|a little|a tad] [ahead|forward|forwards|further ahead] {n=10}
+media.ahead	may	[skip|fast-forward|get past|jump over|jump past|skip past|skip over|go past|get me past|forward past|skip through] (the|this|that|these|this stupid|this long) [intro|ad|ads|commercial|commercials|advert|adverts|credits|opening|opening credits|sponsor|sponsor part|sponsor segment|recap|talking|talking part|advertisement|advertisements|ad break|title sequence] (please) {n=30}
+
+media.back	say	<seek> (<my> <piece>|it|this) <behind> <time>
+media.back	say	<seek> (<my> <piece>|it|this) <time> <behind>
+media.back	say	[rewind|rewind back|back|back up|wind back|go back|reverse|turn back|spool back|roll back] (<my> <piece>|it|this) <time> (<behind>) (in the song|in the video|in this video|in the film|in the movie|in the podcast|please)
+media.back	may	<time> [back|backward|backwards|earlier] (please)
+media.back	say	[play|replay|repeat|hear|re-play|rewatch|rewind|show me|let me hear] (me) the last [{n} <secs>|minute {n=60}|half minute {n=30}|few seconds {n=10}|couple of seconds {n=5}|2 minutes {n=120}|3 minutes {n=180}|5 minutes {n=300}] (please|once more|one more time)
+media.back	say	[play|replay|repeat|hear|re-play|rewatch|rewind|show me|let me hear] (me) the last [{n} <secs>|minute {n=60}|half minute {n=30}|few seconds {n=10}|couple of seconds {n=5}|2 minutes {n=120}|3 minutes {n=180}|5 minutes {n=300}] [again]
+media.back	say	rewind <my> <piece> (<bit>|a little bit|some) {n=10}
+media.back	may	[rewind|wind back|back up|skip back|jump back|scrub back|seek back|go back] [it|this|a bit|a little|a little bit|some|slightly|a tad|just a bit|just a little|it a bit|it a little|a little in the video|a bit in the video|a bit in the song] (again|please) {n=10}
+media.back	may	[a bit|a little|a tad] [back|backwards|earlier] {n=10}
+media.back	may	(i|i didn't|sorry|wait|hold on|huh) [missed that|missed what he said|missed what she said|missed what they said|missed that part|missed that bit|missed it|missed a bit|catch that|hear that|get that|wasn't listening|wasn't paying attention] [go back|rewind|rewind it|go back a bit|go back a little|rewind a bit|rewind a little|back up|back up a bit|skip back|jump back] {n=10}
+media.back	may	[go back|rewind|back up|skip back|jump back|rewind it] (a bit|a little|a sec) (i) [missed that|missed it|missed what he said|missed what she said|missed what they said|missed that part|missed that bit|missed something|missed a bit|didn't catch that|didn't hear that|didn't get that|wasn't listening] {n=10}
+media.back	say	[go back|rewind|back up|skip back|jump back|back] <time> (i) [missed that|missed it|missed what he said|missed what she said|missed what they said|missed that part|missed that bit|missed something|didn't catch that|didn't hear that|didn't get that|wasn't listening]
+media.back	may	(what|wait what|sorry what|huh what) (did|was|is) [he say|she say|they say|he just say|she just say|they just say|that he said|that she said] {n=10}
+
+tuneful	list	[<song>|piece of music|music|piece|melody|number]
+by	list	[artist|singer|band|group|musician|composer|rapper|performer]
+media.what	say	(i wonder) what (this|that|the) <tuneful> is (called|named)
+media.what	may	[who's|who is] [singing|playing|performing|on] (this|that) (<song>) (now|right now|here)
+media.what	say	(tell me|hey) [what's|what is|what was] [this|that|the|the current] [<tuneful>] (called|named|please|name|playing|on|i'm hearing|i'm listening to|that's playing|that is playing|playing now|playing right now|right now|now)
+media.what	say	(tell me|hey) [what's|what is|what was] [this|that|the|the current] [<tuneful>] [again]
+media.what	say	(what's|what is|tell me|show me|give me|say|find out|get me|i need|can i have|can i get) (the) [name|title|<by>] (of|for|behind|on|name of) (this|the|that|the current|the current song) [<tuneful>|album]
+media.what	say	(what's|what is|who's|who is|tell me|show me) the <by> [of this|of that|here|on this|on this song|on this track|playing|singing|singing this|of this song|playing this|right now]
+media.what	may	(what's|what is|who's|who is|tell me|show me) the [artist|singer|band] (please)
+media.what	say	[who's|who is|what's|what is] [this|that] <by>
+media.what	may	[what's it called|what is it called|what's this one called|who is it by|who's it by|what's the name of it]
+praise	list	[this is|this one is|it's|it is|that's|this song is|this track is|what|this|this song] (a|an|so|such a|really|pretty|quite|super|absolute|an absolute) [banger|bop|tune|jam|good|great|nice|lovely|beautiful|amazing|awesome|cool|fire|lit|catchy|good song|great song|nice song|lovely song|good one|slaps|rocks|masterpiece|classic]
+media.what	may	<praise> (but|tell me|so) [what is it|what's it called|what is it called|what's this|what is this|what song is it|what song is this|who is it|who is this|who sings it|who sings this|who's this|what's the name|what's the title|who is it by|who's singing|what's it|name]
+media.what	say	(tell me|show me|say|i want to know|i wonder|know|see) [what|which] [<tuneful>|<by>|album] (is|was) [this|that|it|on|playing|that's playing|this is|this is from|this from|this on|it from|is this|is that|is it|is on|is playing|is this from|is this on|is it from|is this by|that is|that was|that's on|it is|we're listening to|i'm listening to|i'm hearing|am i hearing|am i listening to|are we listening to|are you playing|you're playing|sings this|sings this song|plays this|made this|made this song|wrote this song|did this song|recorded this] (now|right now|please|currently|at the moment|anyway|from)
+media.what	say	(tell me|show me|say|i want to know|i wonder|know|see) [what|which] [<tuneful>|<by>|album] (is|was) [this|that|it|on|playing|that's playing|this is|this is from|this from|this on|it from|is this|is that|is it|is on|is playing|is this from|is this on|is it from|is this by|that is|that was|that's on|it is|we're listening to|i'm listening to|i'm hearing|am i hearing|am i listening to|are we listening to|are you playing|you're playing|sings this|sings this song|plays this|made this|made this song|wrote this song|did this song|recorded this] [again]
+media.what	may	(tell me|know|hey|and) who [is this|is singing|sings|sings it|sings that|plays this|plays this song|performs this|performed this|recorded this|made this song|wrote this song|did this song|is this song by|is it by|is that by|this is by|sings this|sings this song|is singing this|is singing this song|is singing that|is playing this|is playing this song|is on|is that singing|is that singer|is this singer|is this artist|is this band] (by|now|right now|again|please)
+media.what	say	(tell me|see|show|show me|check|know) (me) what's (currently|now) playing (now|right now|at the moment|currently|here|please|music|song|song wise)
+media.what	say	(the|this|current) <song> [name|title|info|artist|details] (please|now)
+media.what	say	(the) (name|title|artist) (of) [this|current|the current] <song> (please|title|name|info)
+media.what	say	[show|tell|see|check|display|give|get] (me) (the|what the) [current|playing|currently playing] [<song>|music] (is|name|title|info|please)
+media.what	may	[now playing|song info|currently playing|current song|shazam|shazam this|what's this playing|what is this playing|what is this song playing|name that song|name that tune|name this tune|name this song|identify this song|identify the song|identify this|track info|track name|song title|recognize this song|recognise this song]
+media.what	may	(i) [like|love|dig|really like|really love|know] this (<song>|one|music|tune|a lot) (but|so much) [what is it|what's it called|what is it called|what's this|what is this|what song is it|what song is this|who is it|who is this|who sings it|who sings this|who's this|whats it called|what's the name|what's the title|who is it by|who's it by|who is this by|who's this by|who's singing]
+media.what	may	(this is nice|this is good|this is great|nice|cool|ooh|oh|wow|this slaps|this is fire) (what song|what <song>) [is this|is it|what is this|what's this song|what song is this]
+media.what	may	[what|which] [song|track|tune|artist|band|singer] is this (its|it's|this|that|sounds|i) (so) [fire|good|great|nice|amazing|love it|like it|slaps|is good|is great|is nice|is fire|beautiful|lovely|catchy]
+media.what	say	what (music|song|songs) [am i|are we] (listening to|hearing|playing) (now|right now|at the moment|here)
+
+# Sound, next to what today.tsv has. One step is not a lot, so "a lot" is not here.
+gear	list	[tunes|songs|radio|beats|sound|audio|volume|sound volume|volume level|sound level|speakers|speaker|headphones|headset|earphones|earbuds|music|song|video|movie|film|podcast|game]
+steps	list	(<bit>|a notch|a touch|a hair|a smidgen|one notch|1 notch|one step|1 step|a step|a bit more|a little more|more|even more|further|a bit further)
+higher	list	[raise|increase|boost|up|turn up|bump up|pump up|crank up|push up|bring up|dial up|amp up|amplify|jack up|hike up|notch up|move up|put up|step up|blast|crank|pump]
+lower	list	[lower|reduce|decrease|drop|turn down|bump down|push down|bring down|dial down|dial back|tone down|move down|put down|step down|take down|quieten|quieten down|quiet down|quiet|soften|cut back|cut down|tone|ease]
+carry	list	[turn|bring|push|bump|dial|put|move|get|take|nudge|crank|tone|notch|knock|set|make|have]
+toofar	list	[is|are|is still|are still|seems|sounds|is way|are way|is a bit|is a little|is far|is much|is just|are a bit|is kinda|is kind of|is getting|got|feels]
+faint	list	[quiet|low|soft|silent|faint|weak]
+noisy	list	[loud|high|noisy|deafening]
+very	list	[very|really|so|pretty|super|quite|rather|awfully|incredibly|extremely|kinda|kind of|insanely|painfully]
+saying	list	[what he's saying|what she's saying|what they're saying|what he says|what she says|what they say|what is being said|what people say|the dialogue|the words|the guy|the lady|the person|the voices|the lyrics|the other person|my friend|my music|my video|my podcast|my show|a word|a word he says|a word they say|nothing|this video|this song|this movie|this podcast|this guy|this thing|you]
+
+sound.up	say	<higher> <my> <gear> <steps>
+sound.up	say	<carry> <my> <gear> <steps> [up|higher|louder]
+sound.up	say	<carry> <my> <gear> [up|higher|louder] <steps>
+sound.up	may	<carry> [it|this|that|things|everything|the noise] <steps> louder <steps>
+sound.up	may	[turn|crank|pump|bump|dial|jack|blast] [it|this|that] (up) <steps>
+sound.up	may	<steps> louder (than this|than that|please|still|now)
+sound.up	may	(i) [want|need|want it|need it|like it|want this|need this|want the music|want the sound|want the volume] <steps> [louder|higher|to be louder]
+sound.up	may	(be|get|go|play|play it|play this|play the music|is it possible to be) <steps> louder
+sound.up	say	[more|extra|add|add some|add more|give me more|need more|higher|i need more|i want more|some more|a bit more|a little more|bit more|increase in] [volume|sound] (please)
+sound.up	say	<gear> <steps> [up|higher|louder] <steps>
+sound.up	may	<my> <gear> <toofar> (too|way too|far too|so|very|much too) <faint> (for me|now|today|in here)
+sound.up	may	<my> <gear> [is|are] not (very) loud (enough|enough for me|at all)
+sound.up	may	<my> <gear> [isn't|aren't] (very) loud (enough|enough for me|at all)
+sound.up	may	[it's|it is|this is|that's] (<very>|way too|too|still too|a bit too|a little too|far too|much too) <faint> (for me|in here|i can't hear it|i can't hear anything|i can't hear)
+sound.up	may	(it) [could be|should be|needs to be|has to be] <steps> louder
+sound.up	may	<my> [<gear>] [could be|should be|needs to be|has to be|must be] <steps> [louder|higher]
+sound.up	may	(i) [can't|cannot|can barely|can hardly|barely|hardly|can't even|can't really|can only just|couldn't] hear [it|this|that|anything|a thing|<my> <gear>|them|him|her|<saying>] (well|properly|at all|very well|clearly|over the noise|in here|over the fan|over the traffic|from here|anymore)
+sound.up	may	(i) [struggle|am struggling|i'm struggling|have trouble|strain] to hear [it|this|that|anything|<my> <gear>|them|him|her|<saying>]
+sound.up	may	[louder|turn it up|volume up|turn up the volume|turn up the music] again
+sound.down	may	[quieter|softer|turn it down|volume down|turn down the volume|turn down the music] again
+sound.up	may	[too quiet|too soft|way too quiet|still too quiet|a bit too quiet|so quiet|bit quiet|a bit quiet|a little quiet] (for me|please|in here)
+sound.up	may	what (did he say|did she say|are they saying|is he saying|is she saying) turn it up
+sound.up	may	[volume plus|sound plus|plus volume|up the volume|up volume|volume increase|increase volume|boost volume|rock it|make some noise|crank that|blast it|max it a bit]
+
+sound.down	say	<lower> <my> <gear> <steps>
+sound.down	say	[quiet|quieten|calm|soften] <my> <gear> (down) <steps>
+sound.down	say	<carry> <my> <gear> <steps> [down|lower|quieter|softer]
+sound.down	say	<carry> <my> <gear> [down|lower|quieter|softer|less loud] <steps>
+sound.down	may	<carry> [it|this|that|things|everything|the noise] <steps> [quieter|softer|less loud] <steps>
+sound.down	may	[turn|bump|dial|tone|quiet] [it|this|that|things] down <steps>
+sound.down	may	<steps> [quieter|softer|less loud] (than this|than that|please|still|now)
+sound.down	may	(i) [want|need|want it|need it|like it|want this|need this|want the music|want the sound|want the volume] <steps> [quieter|softer|less loud|to be quieter]
+sound.down	may	(be|get|go|play|play it|play this|play the music) <steps> [quieter|softer|less loud]
+sound.down	say	[less|lower|a bit less|a little less|bit less|i need less|i want less|decrease in] [volume|sound|noise] (please)
+sound.down	say	<gear> <steps> [down|lower|quieter|softer] <steps>
+sound.down	may	<my> <gear> <toofar> (too|way too|far too|so|very|much too) <noisy> (for me|now|today|in here)
+sound.down	may	[it's|it is|this is|that's] (<very>|way too|too|still too|a bit too|a little too|far too|much too) [loud|noisy|deafening] (for me|in here|now|for this hour|for the office|for the baby)
+sound.down	may	(it) [could be|should be|needs to be|has to be] <steps> [quieter|softer|less loud]
+sound.down	may	<my> [<gear>] [could be|should be|needs to be|has to be|must be] <steps> [quieter|softer|lower|less loud]
+sound.down	may	[too loud|way too loud|still too loud|a bit too loud|so loud|bit loud|a bit loud|a little loud|not so loud|not that loud|not as loud|less loud] (for me|please|in here)
+sound.down	may	(it's|it|this|this is|that|the music|the sound|the music is|the sound is) [hurting my ears|hurts my ears|blowing my ears out|blasting my ears|making my ears bleed|killing my ears|hurts my head]
+sound.down	may	my [ears hurt|ears are bleeding|ears are ringing|poor ears]
+sound.down	may	down with (the|my) [volume|sound|music]
+sound.up	may	up with (the|my) [volume|sound|music]
+sound.down	may	[volume minus|sound minus|minus volume|down the volume|down volume|volume decrease|decrease volume|reduce volume|keep the noise down|keep the sound down|keep the volume down|keep the music down|keep it low|keep the volume low|keep the music low|don't be so loud|stop being so loud|don't play so loud]
+
+sound.mute	say	[mute|silence|hush|quiet down all] <my> [sound|audio|speakers|speaker|volume|computer|laptop|pc|machine|headphones|headset|output|sound output|audio output] <awhile>
+sound.mute	say	[<off>|turn off|switch off|kill|cut|cut off|shut off|stop|disable] (all|all the|all of the|the|my|this|any) [sound|audio|speakers|sounds|noise|noises] <awhile>
+sound.mute	say	[turn|switch|shut|put] (all|all the|all of the|the|my|this) [sound|audio|speakers|sounds|noise] off <awhile>
+sound.mute	say	[sound|audio|speakers|volume] [off|muted|mute|to mute|on mute|to zero|down to zero|all the way down|completely off] <awhile>
+sound.mute	say	(put|set|switch|turn) (the|my) [sound|audio|speakers|volume|laptop|computer|pc] [on|to] [mute|silent|silence|zero|silent mode|mute mode] <awhile>
+sound.mute	may	[shush|hush|silence|mute] <my> [<song>|music|video|movie|film|podcast|radio|player|tunes]
+sound.mute	may	mute (it|this|everything|all|that) <awhile>
+sound.mute	may	mute (it|this|everything|all|that|the sound|my laptop) again
+sound.mute	may	(go|be|keep|stay|make it|make this|make everything) [silent|mute|completely silent|completely quiet|totally silent] <awhile>
+sound.mute	say	<make> <my> [laptop|computer|pc|machine|speakers|sound] [silent|mute|muted|quiet] <awhile>
+sound.mute	may	[don't|do not|stop] [make a sound|make any sound|make any noise|make a noise|making noise|making sound|making sounds|making noises|making any noise|play any sound] (please)
+sound.mute	say	no [sound|sounds|audio|noise|noises] [please|now please|at all please|for now|for a while]
+sound.mute	may	[no more|not any|zero] [sounds|noise|noises|volume] (please|now|for now|for a while)
+sound.mute	may	(i) [don't want|don't want to hear|do not want|want no|need no|don't need] (any|the) (more) [sound|noise|audio|sounds] (now|right now|anymore|for now|please|at all)
+sound.mute	may	[i want|i need|give me|let me have] (some|total|complete|absolute) [silence|quiet] (please|now|in here)
+sound.mute	may	[silence please|silence now|total silence|complete silence|quiet please|go mute|mute mode|sound mute|shut this thing up|shut the sound up] <awhile>
+
+sound.unmute	say	[unmute|un-mute] (the|my|this) [sound|audio|speakers|speaker|volume|computer|laptop|pc|machine|headphones|headset|output|sound output|audio output] (now|please)
+sound.unmute	say	[unmute|un-mute] (the|my|this) [sound|audio|speakers|speaker|volume|computer|laptop|pc|machine|headphones|headset|output|sound output|audio output] [again]
+sound.unmute	say	[restore|bring back|give back|reactivate|re-enable|return] (the|my) [sound|audio]
+sound.unmute	may	[unmute|un-mute] (it|this|that|everything|all) (again|now|please)
+sound.unmute	say	[turn|switch|put|get|bring|give|have] (me) (the|my) [sound|audio|speakers|volume] [back|back on|on|on again|back on again|back again|back up and running] (please)
+sound.unmute	say	[turn|switch|put] (back) on (the|my) [sound|audio|speakers]
+sound.unmute	say	[turn|switch|put] (back) on (the|my) [sound|audio|speakers] [again]
+sound.unmute	say	[sound|audio|speakers] [back|back on|on|on again|back on again|again|unmuted] (please)
+sound.unmute	may	(i) [want|need|would like|want to have|want to get] (the|my|some) [sound|audio] [again|back|back on|on|on again|now|back again]
+sound.unmute	may	(let me|i want to|i need to|i'd like to) hear [the sound|something|things|sound|sounds|stuff] again
+sound.unmute	say	[take|get|bring|switch|turn] [the sound|the audio|the speakers|my laptop|the computer|my computer|it|the laptop|this] [off mute|off of mute|out of mute|off silent|out of silent mode|off silent mode]
+sound.unmute	may	[stop|end|undo|cancel|no more|disable|turn off|get rid of|remove|drop] (the|my|this) [mute|muting|silence|silent mode]
+sound.unmute	may	[no longer|not|stop being|don't be|don't stay] [muted|silent] (anymore|any more)
+sound.unmute	may	why [is the sound off|is the sound muted|is it muted|is my sound off|is everything muted|is my laptop muted]
+
+sound.set	say	[set|turn|put|change|bring|make|get|crank|push|drop|raise|increase|lower|reduce|decrease|adjust|take|cut|bump|dial|move] <my> [sound|audio|volume|sound volume|volume level|sound level|speakers|speaker|music|headphones] (up|down|back) [to|at] {n}
+sound.set	may	[set|turn|put|change|bring|make|get|crank|push|drop|raise|increase|lower|reduce|decrease|adjust|take|cut|bump|dial|move] <my> [sound|audio|volume|sound volume|volume level|sound level|speakers|speaker|music|headphones] (up|down|back) [to about|to around|to like|to just|to only|down to|up to] {n}
+sound.set	say	[sound|audio|volume|speakers|music|headphones] (up|down|back|level) [to|at] {n}
+sound.set	say	[sound|audio|volume|speakers|music|headphones] on {n}
+sound.set	may	[sound|audio|volume|speakers|music|headphones] (up|down|back|level) [to about|to around|to just|at about|at around|to only] {n}
+sound.set	say	[sound|audio|volume] (around|about|only|just) {n}
+sound.set	say	[turn|crank|put|bring] [up|down] <my> [sound|audio|volume|speakers|music|headphones] [to] {n}
+sound.set	may	[turn|crank|put|bring] [up|down] <my> [sound|audio|volume|speakers|music|headphones] [to about|to around|to like|to just] {n}
+sound.set	say	<my> [volume|sound|audio|music] [should be|needs to be|has to be|must be] (at|on|around|about|just|only) {n}
+sound.set	say	(i want|i need|i'd like|give me|have) <my> [volume|sound|audio|music] [at|on|to|to be|to be at|around] {n}
+sound.set	say	{n} (percent) [volume|sound|audio] (please)
+sound.set	say	[sound|volume|audio|speakers|music] [max|maximum|full|to max|to full|to the max|all the way up|as high as it goes|as loud as it goes|as loud as possible|at max|at full|at maximum|to maximum|maxed|maxed out|full blast|on full|on max|up full|to the top|up to the top] {n=100}
+sound.set	say	[max|full|maximum|maximum possible|top|highest|loudest] [sound|volume|audio|loudness] (please|possible|now) {n=100}
+sound.set	say	[turn|put|set|crank|bring|push|blast|pump|make] <my> [sound|volume|audio|speakers|music|song] [all the way up|up all the way|to the max|to max|to maximum|to full|on full|on full blast|at full blast|full blast|up full|up fully|fully up|as loud as it goes|as high as it goes|as loud as possible|as high as possible|as loud as you can|to the top|up completely|max|at max|to 11] {n=100}
+sound.set	may	[turn|put|crank|bring|push|pump] <my> [sound|volume|audio|speakers|music] up to the [max|top] {n=100}
+sound.set	say	[turn|crank|pump] up <my> [sound|volume|audio|speakers|music] [fully|completely|as far as it goes|as high as it goes|as loud as possible|as much as possible|full] {n=100}
+sound.set	may	[turn|crank|pump] up <my> [sound|volume|audio|speakers|music] to (the) max {n=100}
+sound.set	may	[turn|crank|blast|pump|make] it [all the way up|up all the way|up to the max|to the max|to max|up fully|as loud as it goes|as loud as you can|up full|to full|full blast] {n=100}
+sound.set	may	[full blast|max it out|as loud as it goes|as loud as it gets|loudest possible|loudest it goes|as loud as you can|max loudness] {n=100}
+sound.set	say	(set|turn|put|bring) <my> [sound|volume|audio|music] (to|at) (about|around) [half|the middle|halfway|half way|medium] {n=50}
+sound.set	may	(turn|bring|lower|reduce|cut|drop) <my> [sound|volume|audio|music] (down|up) to (about|around) [half|the middle|halfway|half way|medium] {n=50}
+sound.set	say	[half|medium|mid|halfway] [sound|volume|audio] (please) {n=50}
+sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a quarter {n=25}
+
+# The microphone
+micro	list	[microphone|mic|mike|micro|mic input|audio input|sound input|input]
+talk	list	(in|on|for|during) (the|this|a|my) [call|meeting|zoom|teams|video call|phone call|conference|conference call|discord|chat|zoom call|class|lecture|interview|voice chat]
+quiet me	list	[mute|silence|cut|kill|stop|turn off|switch off|shut off|disable|deactivate|<off>|block]
+mic.mute	say	<quiet me> <my> [microphone|mic|mike|mic input|audio input] (<talk>|for now|for a sec|for a second|for a minute|for a moment|for a bit|a sec|quickly|real quick)
+mic.mute	may	<quiet me> <my> [microphone|mic|mike|mic input|audio input] [again]
+mic.mute	say	[turn|switch|shut|put|cut] <my> [microphone|mic|mike] off (<talk>|for now|for a sec|for a second|for a minute|for a moment|for a bit|a sec|quickly|real quick)
+mic.mute	may	[turn|switch|shut|put|cut] <my> [microphone|mic|mike] off [again]
+mic.mute	say	<my> [microphone|mic|mike] [off|mute|muted|on mute|to mute|off for a sec|off for a bit|off for now|off for a second|off for a minute]
+mic.mute	say	mute [me|myself] (<talk>|for now|for a sec|for a second|for a minute|for a moment|for a bit|a sec|quickly|real quick)
+mic.mute	may	mute [me|myself] [again]
+mic.mute	say	put [me|myself|my mic|my microphone|the mic|the microphone] on mute (<talk>|for a sec|for a second|for a minute|for a moment|for a bit)
+mic.mute	may	(i) don't [want|let] (them|anyone|anybody|people|everyone|others|the others|my boss|my team) (to) hear [me|what i say|what i'm saying|my voice|my background|the noise here|my typing|this|us]
+mic.mute	may	[nobody should|no one should|they shouldn't|they should not|they must not|they mustn't|they don't need to|people shouldn't|people don't need to|the others shouldn't|my boss shouldn't|no one needs to|nobody needs to] hear [me|this|us|my typing|what i say|what i'm saying] (now|right now|for a sec|for a minute|for a moment)
+mic.mute	say	[make sure|so|so that] [nobody can|no one can|they don't|they can't|they cannot|nobody|no one] hear me
+mic.mute	may	[silence me|make me silent|make me mute|cut me off|take me off the mic|go on mute|i want to be muted|i need to be muted|i want to be on mute|i need to mute myself|i want to mute myself|i should be muted] (<talk>)
+mic.unmute	say	[unmute|un-mute|activate|enable|open|turn on|switch on|start|<on>] <my> [microphone|mic|mike|mic input|audio input] (<talk>|now|please|for a sec|for a second|real quick)
+mic.unmute	say	[unmute|un-mute|activate|enable|open|turn on|switch on|start|<on>] <my> [microphone|mic|mike|mic input|audio input] [again]
+mic.unmute	say	[turn|switch|put|get|bring|have] <my> [microphone|mic|mike] [on|back|back on|on again|back on again|live|working again|back again]
+mic.unmute	say	<my> [microphone|mic|mike] [on|back on|on again|unmuted|unmute|back|live]
+mic.unmute	say	[unmute|un-mute] [me|myself] (<talk>|now|please|for a sec|for a second|real quick)
+mic.unmute	say	[unmute|un-mute] [me|myself] [again]
+mic.unmute	say	take [me|my mic|my microphone|the mic|the microphone|myself] off [mute|of mute] (<talk>|now)
+mic.unmute	say	take [me|my mic|my microphone|the mic|the microphone|myself] off [mute|of mute] [again]
+folk	list	[they|people|others|the others|everyone|my friends|my team|my friend|my mom|my boss|my colleagues|he|she|the other side|the class]
+mic.unmute	may	(why|hey|but|help|wait) <folk> [can't|cannot|can not|couldn't|still can't|don't] hear [me|what i say|what i'm saying] (at all|anymore|<talk>|now|right now)
+mic.unmute	may	(why|hey|but|help|wait) [can't|cannot] [<folk>|anyone|anybody] hear [me|what i say|what i'm saying] (at all|anymore|<talk>|now|right now)
+mic.unmute	may	(why|hey|but|help|wait) (can) [nobody|no one|nobody can|no one can] hear [me|what i say|what i'm saying] (at all|anymore|<talk>|now|right now)
+mic.unmute	may	let [them|people|everyone|everybody|the others|him|her] hear me (again|now|speak|talk)
+mic.unmute	may	[they|people|everyone|everybody|the others|he|she|my team] [should|need to|needs to|have to|has to|must] (be able to) hear me (again|now)
+mic.unmute	may	[i want to be heard|i need to be heard|i want them to hear me|i need them to hear me|i want people to hear me|i'm still muted|i'm muted|i am muted|i'm on mute|i was muted|i don't want to be muted anymore|i'm muted and need to talk|i need to talk unmute me]
+
+# Where the sound comes out
+out	list	[headphones|headphone|headset|earphones|earbuds|ear-buds|airpods|air-pods|buds|speakers|speaker|loudspeaker|loudspeakers|laptop speakers|laptop speaker|built-in speakers|built in speakers|internal speakers|external speakers|computer speakers|monitor speakers|monitor|tv|tv speakers|hdmi tv|television|hdmi|soundbar|sound bar|bluetooth speaker|bluetooth speakers|bluetooth headphones|bluetooth headset|usb headset|dock|stereo|receiver]
+worn	list	[headphones|headphone|headset|earphones|earbuds|ear-buds|airpods|air-pods|buds|speakers|speaker|loudspeaker|loudspeakers|laptop speakers|laptop speaker|built-in speakers|built in speakers|internal speakers|external speakers|computer speakers|monitor speakers|tv speakers|soundbar|sound bar|bluetooth speaker|bluetooth speakers|bluetooth headphones|bluetooth headset|usb headset|stereo]
+via	list	[to|through|on|from|over|out of|via|onto|in|by|into|thru]
+stead	list	(instead|now|please|again|for sound|for audio|for music|for the sound|for the music|for this|instead of the speakers|instead of speakers|instead of the headphones|instead of headphones|instead of my headphones|rather than the speakers|rather than the headphones|rather than the loudspeakers|not the speakers|not the headphones|not my headphones|not the laptop|not the laptop speakers|instead of the laptop speakers|instead of the laptop|not the monitor|not the tv|instead of the tv|instead of the monitor)
+panel.sound	may	[use|switch to|change to|switch over to|switch back to|change over to|go to|go back to|select|back to|put it on|put it through|play on|play through|play it on|play it through|play this on|play this through|send it to|output to|swap to|swap back to|move to|i want to use|i want|listen on|listen through|listen with] (the|my) <worn> <stead>
+panel.sound	may	[use|switch to|change to|play on|play through] (the|my) [tv|monitor|hdmi|television] [for sound|for audio|for music|for the sound|for the music|audio|sound|output]
+panel.sound	may	[play|send|put|route|move|switch|change|push|output|have|get|hear|pipe|let me hear|i want to hear|listen to|direct|redirect|transfer] <my> [sound|audio|music|song|video|sound output|audio output|output|podcast|movie|everything|volume] <via> (the|my) <out> <stead>
+panel.sound	may	(let|make|have|get|i want|i'd like|i need|why doesn't|why does) <my> [sound|audio|music|song|video|podcast|movie] (to) (should|must|has to|needs to) [come|come out|play|go|be|come out of|run|coming|playing] (out) <via> (the|my) <out> <stead>
+panel.sound	may	(the|my) [sound|audio|music] [is|comes|is coming|is playing|plays|goes|is going|still comes|is still coming|keeps coming] (out) <via> (the|my) <out> (and|but) (not|it should be|i want it|i want it in|i want it on|put it on|instead of|and not|rather than) (from|through|on|in) (the|my) <out>
+panel.sound	may	[no|there's no|there is no|i have no|i get no|i hear no|why is there no] [sound|audio|music] [from|on|through|out of|coming from|coming out of|over] (my|the) [headphones|headset|earphones|earbuds|airpods|laptop speakers|bluetooth speaker|tv|monitor]
+panel.sound	may	<my> [sound|audio|music] [isn't|is not|doesn't|does not|won't|will not|isn't even] (coming|come|play|playing|go|going|work|working) (out) <via> (the|my) <worn>
+panel.sound	may	[sound|audio|music] <via> (the|my) <out> <stead>
+panel.sound	may	<my> <out> [instead|for the sound|for sound|for audio|please]
+panel.sound	may	[which|what] [speaker|speakers|output|sound output|audio output|sound device|audio device|audio output device] (is|are|am) (it|this|that|the sound|the music|the audio|i|you|we) (is|are|am) (using|used|active|in use|selected|on|coming from|coming out of|playing on|playing through|playing from|set|set to) (now|right now|currently)
+panel.sound	may	[where is|where's|where does|where do] (the|my) [sound|audio|music] [coming from|come from|coming out|come out|going|go|playing|play|coming out of|come out of]
+panel.sound	may	[change|pick|choose|select|set|switch] (where|what|which) (the|my|speaker|speakers|device|output) [sound|audio|music] [comes out|comes from|comes out of|goes|plays|plays on|goes to|should come out|should go]
+sound.next	say	[change|switch|swap|toggle|cycle|rotate|flip] (the|my|to the next|to the other|to another|between|through) [sound output|audio output|audio device|sound device|output device|audio outputs|sound outputs|output devices|sound devices|audio devices|speaker output|playback device|audio sink] (please|to the next one|to the other one)
+sound.next	say	[next|other|different|another|switch] [sound output|audio output|audio device|sound device|output device|audio sink|playback device] (please)
+sound.next	may	[use|switch to|change to|try|go to|play on|play it on|play through|play it through] (the|my) [other|next|second] [speakers|speaker|headphones|headset|device|output] (please|instead|for sound)
 
 # Wi-Fi and VPN
 net.wifi_off	say	<off> <my> wifi
@@ -208,6 +584,32 @@ net.vpn_off	say	[no vpn|no more vpn|vpn disconnect]
 net.vpn_off	say	[get|take|kick] me off (the|my) vpn
 net.vpn_off	say	[cut|close|stop|exit|quit|end|drop|leave] <my> vpn (connection)
 net.vpn_off	say	i don't [need|want] <my> vpn (anymore|on)
+net	list	[wifi|wireless|wifi connection|wireless connection|wifi network]
+vpn	list	[vpn|vpn connection|vpn tunnel|work vpn|company vpn|tunnel]
+net.wifi_off	say	[<off>|kill|cut|stop|drop|disconnect|shut down|shut off] <my> <net> <awhile>
+net.wifi_off	say	[turn|switch|shut|put|cut] <my> <net> off <awhile>
+net.wifi_off	say	<net> [off|down|disconnect] <awhile>
+net.wifi_off	may	[take me|take my laptop|take the laptop|take this laptop|take my computer|go|get|put me|make me|cut me] [offline|off the internet|off the net|off the grid] <awhile>
+net.wifi_off	may	[disconnect|cut] (me|us|this|my laptop|this laptop|my computer|this computer) from the [internet|net|web|network|wifi] <awhile>
+net.wifi_off	may	(i) don't [want|need] (the|my|any) [wifi|internet] (now|right now|on|anymore|for now)
+net.wifi_off	may	(i want|i'd like|i need) (the|my) [wifi|internet] off <awhile>
+net.wifi_on	say	[<on>|restore] <my> <net> (now|please)
+net.wifi_on	say	[<on>|restore] <my> <net> [again]
+net.wifi_on	say	[turn|switch|put|get|bring] <my> <net> [on|back on|back|on again|back up] (please|now)
+net.wifi_on	say	[turn|switch|put] (back) on <my> <net>
+net.wifi_on	say	[turn|switch|put] (back) on <my> <net> [again]
+net.wifi_on	say	<net> [on|back on|on again|back|up] (please)
+net.wifi_on	say	<net> [on|back on|on again|back|up] [again]
+net.wifi_on	may	[take me|get me|put me|bring me|go|get|i want to be|i want to go|i need to be|i need to go|i need to get|let me go|let me] back [online|on the wifi] (again|now)
+net.wifi_on	may	[get me|put me|i need to be|i want to be] online (again|now)
+net.wifi_on	may	[i need|i want|give me] (my|the) [internet|wifi] (back|again|back on|on|now)
+net.vpn_off	say	[disconnect|disconnect from|leave|stop|close|end|exit|quit|kill|drop|cut|terminate|shut down|shut off|log out of|log off|get off|stop using|<off>|hang up] (the|my|this) <vpn> (now|please|for now)
+net.vpn_off	may	[disconnect|disconnect from|leave|stop|close|end|exit|quit|kill|drop|cut|terminate|shut down|shut off|log out of|log off|get off|stop using|<off>|hang up] (the|my|this) <vpn> [again]
+net.vpn_off	say	[turn|switch|shut|take] (the|my|this) <vpn> [off|down] (now|please|for now)
+net.vpn_off	may	[turn|switch|shut|take] (the|my|this) <vpn> [off|down] [again]
+net.vpn_off	say	<vpn> [off|down|disconnect]
+net.vpn_off	say	(i) don't need (the|my|this) <vpn> (anymore|any more|now|right now)
+net.vpn_off	may	i'm done with (the|my) vpn
 
 # Screen
 screen.off	say	<off> <my> <screen>
@@ -226,6 +628,14 @@ screen.off	say	[only|just] <off> <my> <screen>
 screen.off	say	[make|let] <my> <screen> go [black|dark|off]
 screen.off	may	go [black|dark screen]
 screen.off	may	[<screen> should go off|put the <screen> to sleep|sleep the <screen>]
+off for	list	(for now|for a bit|for a while|for a moment|for a minute|now|please|while i'm away)
+screen.off	say	[<off>|power down|shut down|kill|black out|blank|blank out|put out] <my> <screen> <off for>
+screen.off	say	[turn|switch|shut|power|put] <my> <screen> [off|dark|black|to sleep] <off for>
+screen.off	say	<screen> [off|black|blank|to sleep] <off for>
+screen.off	may	[make|let|have] <my> <screen> (go|turn) [black|blank|dark|off] <off for>
+screen.off	may	(i want|i'd like|i need) <my> <screen> [off|black|blank] <off for>
+screen.off	say	[put|send] <my> <screen> to sleep <off for>
+screen.off	say	[turn|switch] off (just|only) <my> <screen> (not the computer|but not the computer|but keep the computer on|but leave the computer on|and keep the computer on|only)
 
 # Battery
 battery	list	[battery|battery charge|battery charging|charging|charge]
@@ -273,6 +683,17 @@ charge.full	may	charge [all the way|fully|completely] this time
 charge.full	say	[charge|fill up|fill] <my> [battery|<computer>] (up) [full|to full|to the brim|all the way up]
 charge.full	may	i need [all|all of] <my> battery [today|tomorrow|for a trip|for the trip]
 charge.full	may	[stop|no more] [limiting|capping] <my> [charge|battery|charging]
+charge.limit	say	[don't|do not|stop] [let|letting] <my> battery [charge|fill|go] [all the way up|up fully|up to the top|to full|fully|completely]
+charge.limit	say	[turn|switch] <my> [charge limit|charging limit|battery limit|battery charge limit] on
+charge.limit	say	[set|add|put on|use] (a|the|my) [charge limit|charging limit|battery limit|battery charge limit]
+charge.limit	may	[battery saver charging|battery protection|protect battery|limit charge|limit charging|limit battery|battery limit on|charge limit on|charging limit on]
+charge.limit_to	say	[don't|do not|never] [charge|let it charge|let the battery charge|let my battery charge|go|fill up] (the|my) (battery|laptop) [past|over|above|beyond|more than|higher than|further than] {n}
+charge.limit_to	say	[limit|cap|hold|keep|stop] (the|my) [battery|charge|charging|battery charge|battery level] (charging) [at|to|under|below] {n}
+charge.limit_to	say	[charge|battery|charging] [only to|max|to max|up to|just to|no more than|no higher than] {n}
+charge.full	say	[turn|switch] <my> [charge limit|charging limit|battery limit|battery charge limit] off
+charge.full	say	[lift|drop|cancel|disable|ignore|forget|undo|stop|end] (the|my) [charge limit|charging limit|battery limit|battery charge limit] (please|today|for today|for now|this time)
+charge.full	say	[charge|fill|let|load] <my> [battery|laptop|computer] (charge|go|up) (all the way) to [100|full|the max|the top|a hundred] (percent) (today|for today|this time|once)
+charge.full	may	[full charge|charge to full|charge to 100|battery to 100|battery to full|battery limit off|charge limit off|charging limit off] (please|today|for today|this time|once)
 
 # Dictation
 dictation	say	[start|begin] [dictation|dictating]
@@ -285,9 +706,17 @@ dictation	say	[use|i want to use] my voice (to type|to write)
 dictation	say	[type|write|write down] what i [say|am saying]
 dictation	say	i want to [dictate|talk instead of typing|speak instead of typing]
 dictation	say	voice [input|to text]
-dictation	may	(let me) [talk|speak] (instead of typing)
+dictation	may	(let me) [talk|speak] instead of typing
+dictation	may	let me [talk|speak]
 dictation	may	[listen to me|take a dictation|i don't want to type|write this down|take notes for me]
 dictation	say	i want to dictate (something|a text|a message|a note)
-dictation	may	[let me|i want to|i'd rather] [speak|talk|dictate] (to type|to write|my text|this|an email|a note)
+dictation	may	[let me|i want to|i'd rather] [speak|talk|dictate] [to type|to write|my text|this|an email|a note]
 dictation	say	[use|turn on|start] (the|my) [voice|speech] (to type|input|typing|dictation|recognition)
 dictation	may	[write|type] [for me while i talk|while i talk|as i talk|as i speak]
+say it	list	[what i say|what i'm saying|what i am saying|what i speak|what i'm telling you|what i talk|my words|my speech]
+dictation	say	[start|begin|open|launch|activate|enable|<on>|use|run] (the|my) [dictation|dictating|voice typing|speech to text|voice to text|voice input|speech input|speech recognition|voice recognition|dictation mode|speech typing] (please|now|mode)
+dictation	say	[type|write|write down|put down|take down|note down|transcribe|jot down|type out|type up] <say it> (please|now|for me)
+dictation	say	(let me|i want to|i need to|i'd like to|i'd rather) [dictate|type with my voice|write with my voice|type by voice|write by voice|type by talking|type by speaking|speak instead of type|talk instead of type|speak instead of typing|talk instead of typing|use voice typing|use dictation|use my voice|use speech to text] (something|a text|a message|a note|an email|this|it|a letter|now)
+dictation	may	[dictation|voice typing|speech to text|voice to text|dictate|dictation mode|dictation on|voice input] (on|please|now|start)
+dictation	may	[listen and type|listen and write|i talk you type|i'll talk you type|i speak you write|i talk and you type|i speak you type|type while i talk|write while i talk|write while i speak|type while i speak]
+dictation	may	[my hands hurt|i can't type|i'm too lazy to type|i don't want to type|i hate typing] [let me talk|let me speak|let me dictate|i'll talk|dictate|start dictation|i want to talk]

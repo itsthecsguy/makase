@@ -662,6 +662,15 @@ media.back	jump back a bit
 media.back	rewind the video
 media.back	go back 5 seconds
 media.back	replay the last 30 seconds
+media.start	play this song from the start
+media.start	start the song over
+media.start	again from the beginning
+media.start	restart the track
+media.start	from the top
+media.start	rewind to the start
+media.start	replay this song
+media.start	back to the beginning of the video
+media.start	begin the film anew
 media.what	what song is this
 media.what	name of this track
 media.what	who is the artist
