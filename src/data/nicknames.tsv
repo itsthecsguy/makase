@@ -534,3 +534,5 @@ libreoffice base	libreoffice-base.desktop	LibreOffice Base
 document scanner	simple-scan.desktop	Document Scanner
 voice recorder	org.gnome.SoundRecorder.desktop	Sound Recorder
 sound recorder	org.gnome.SoundRecorder.desktop	Sound Recorder
+drawing something	com.github.PintaProject.Pinta.desktop	Pinta
+drawing something	org.kde.krita.desktop	Krita

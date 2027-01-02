@@ -438,8 +438,6 @@ open.folder	may	where are all (of) (my|the) {folder}
 open.folder	may	[i can't find|i cannot find|i cant find|i lost|i've lost|i have lost|i'm looking for|im looking for|i am looking for] (my|the|all my|all the) {folder} (folder)
 open.folder	may	(the|my) [folder|directory] [with|of|for|where] (my|the|all my) {folder} (are) [show me|open|show|open it|bring up|i need|i want]
 open.folder	may	(the|my) {folder} (folder|directory) [show me|open|show|bring up|i need|i want|i want to see]
-open.folder	say	[open|open up|show|show me|go to] the (folder|directory) [called|named] {folder}
-open.folder	may	[open|show me] (the|my) {folder} (folder|directory) [inside|in|under|within] (the|my) [documents|downloads|pictures|music|videos|home|desktop] (folder|directory)
 open.site	may	<my> {site} (site|website|page) [open|show me|bring up|i need|i want|open up]
 open.app	may	<my> {app} (app|window) [open|start|launch|open up|i need|i want]
 open.site	may	(<open>|go to|take me to|show me) (the) [newspaper|paper|channel|web site|news site|site of|website of] (the) {site}
@@ -452,3 +450,9 @@ open.search	may	[find me|find|help me find|go find|i want to find|i need to find
 open.search	may	[look up|read|find|i want to read|i want to look up|i need to look up|look for] [something|stuff|info|a page|an article|some articles|articles] [about|on] {text}
 open.search	may	<open> (a|an|some|any) (free) [online|web] {text}
 open.site	may	[i want to|i need to|i'd like to|i would like to|let me|can i] [look at|have a look at|see|read|check|visit] (the|my|a) {site}
+open.site	say	put <my> {site} on <whom>
+open.app	say	put <my> {app} on <whom>
+open.site	may	[how's|how is|hows] the {site} (outside|today|tomorrow|tonight|this weekend|this week|right now)
+open.site_new	say	[open|launch|start] [a new window|a new browser window|another window|a separate window] [with|for] <my> {site}
+open.site_new	say	[open|launch|start] <my> {site} [as|using] <new window>
+open.site_new	may	<my> {site} in <new window>

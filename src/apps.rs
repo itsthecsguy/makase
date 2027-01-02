@@ -1263,6 +1263,7 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
     let (name, is_behind) = match words {
         [hidden] if hidden.starts_with('.') => (hidden.trim_end_matches('/').to_string(), false),
         [path] => (path.strip_prefix("~/")?.trim_end_matches('/').to_string(), false),
+        ["folder" | "directory", "called" | "named", name @ ..] => (name.join(" "), true),
         ["folder" | "directory", name @ ..] => (name.join(" "), false),
         [name @ .., "folder" | "directory" | "dir"] => (name.join(" "), true),
         _ => return None,
@@ -1357,8 +1358,9 @@ fn is_a_name(name: &str) -> bool {
     ];
     let words: Vec<&str> = name.split(' ').collect();
     let is_slip = |word: &str| request::is_no_word(word) && FOLDERS.iter().flat_map(|(names, ..)| *names).any(|known| request::is_near(word, known));
-    let fits = |word: &&str| word.chars().any(char::is_alphanumeric) && !OTHERS.contains(word) && folder_named(&[word]).is_none() && !is_slip(word);
-    words.len() <= 3 && words.iter().all(|word| fits(&&*word.to_lowercase()))
+    let fits = |word: &&str| word.chars().any(char::is_alphanumeric) && !OTHERS.contains(word) && !is_slip(word);
+    let is_usual = words.iter().all(|word| folder_named(&[word]).is_some());
+    !is_usual && words.len() <= 3 && words.iter().all(|word| fits(&&*word.to_lowercase()))
 }
 
 /// The name itself, if it is a folder below the home folder.
@@ -1859,8 +1861,11 @@ fn search_for(text: &str) -> Work {
     let front = usize::from(["in", "on", "inside", "through"].contains(&words[0]));
     let starts = words.get(front..front + 2).is_some_and(is_paper) && words.get(front + 2).is_none_or(|next| ["for", "to"].contains(next));
     let ends = words.len() > 3 && ["in", "on", "inside"].contains(&words[words.len() - 3]) && is_paper(&words[words.len() - 2..]);
-    if starts || ends || is_a_file(&words) || is_no_search(&words) {
+    if starts || ends || is_a_file(&words) {
         return Work::nothing("Makase can search the web. It cannot search a page, a file or an app.").says(shown(text));
+    }
+    if is_no_search(&words) {
+        return Work::nothing("Makase can search the web. It cannot find things on this desktop or around the house.").says(shown(text));
     }
     let work = look_up("https://www.google.com/search?q=", text);
     // "Find out which process is using port 3000". The web cannot tell.
@@ -3949,6 +3954,8 @@ mod tests {
             ("open the stems folder", "open.folder", "~/Music/Stems"),
             ("open my projects folder", "open.folder", "~/Projects"),
             ("open the taxes folder", "open.folder", "~/taxes"),
+            ("open the folder called invoices", "open.folder", "~/invoices"),
+            ("show me the holiday photos folder", "open.folder", "~/holiday photos"),
             ("open a terminal in my projects folder", "open.terminal_in", "~/Projects"),
             ("open a terminal in downloads", "open.terminal_in", "downloads"),
             ("where did my photos go", "open.folder", "pictures"),
@@ -3983,6 +3990,8 @@ mod tests {
             ("open a new tab in the browser", "open.browser", ""),
             ("find firefox", "focus.app", "firefox.desktop"),
             ("whats the weather like today", "open.site", "https://google.com/search?q=weather"),
+            ("hows the weather today", "open.site", "https://google.com/search?q=weather"),
+            ("put netflix on for grandma", "open.site", "https://netflix.com"),
             ("youtube open", "open.site", "https://youtube.com"),
         ]);
         let kit = Kit::new();

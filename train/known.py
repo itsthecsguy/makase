@@ -39,7 +39,7 @@ for card, why, requests in [
     ("text.smaller", STEP, ["smaller text", "smalleer text"]),
     ("theme.pick", PICK, ["change the theme", "switch themes", "chanfe the theme"]),
     ("theme.any", PICK, ["pick a new theme"]),
-    ("open.app", OPEN, ["open firefox", "launch spotify", "start discord", "open spotify", "open slack"]),
+    ("open.app", OPEN, ["open firefox", "launch spotify", "start discord", "open spotify", "open slack", "start discotrd", "open slaxk"]),
     ("open.app", OPEN, ["open spotfy", "open fireefox", "launch spotift"]),
     ("close.app", "the label is from before Makase could close an app", ["kill chrome"]),
     ("open.site", OPEN, ["open youtube", "open youtue"]),
