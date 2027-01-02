@@ -1,0 +1,93 @@
+name: Checks
+
+on:
+  push:
+    branches: ["hunt/**"]
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      cargo: ${{ steps.p.outputs.cargo }}
+      model: ${{ steps.p.outputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: cat hunt/plan >> "$GITHUB_OUTPUT"
+
+  cargo:
+    needs: plan
+    if: needs.plan.outputs.cargo != '[]'
+    strategy:
+      fail-fast: false
+      matrix: { part: "${{ fromJSON(needs.plan.outputs.cargo) }}" }
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy && rustup default "$RUST_VERSION" && mkdir -p out
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: test-${{ runner.os }}-
+      - run: PART="${{ matrix.part }}" bash hunt/part.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.part }}", path: out, retention-days: 3, if-no-files-found: ignore }
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.model != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            vendor/llama.cpp
+          key: build-${{ runner.os }}-x86_64-${{ hashFiles('Cargo.lock', 'llama.commit', 'build.rs') }}
+          restore-keys: build-${{ runner.os }}-x86_64-
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION" && tools/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: binary, path: dist/makase-x86_64-linux, retention-days: 3 }
+
+  model:
+    needs: [plan, build]
+    strategy:
+      fail-fast: false
+      matrix: { part: "${{ fromJSON(needs.plan.outputs.model) }}" }
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: dist/model
+          key: model-${{ hashFiles('src/setup.rs') }}
+          restore-keys: model-
+      - uses: actions/download-artifact@v4
+        with: { name: binary, path: bin }
+      - run: |
+          mkdir -p out && chmod +x bin/makase-x86_64-linux
+          export NEW="$PWD/bin/makase-x86_64-linux" MODEL="$(python3 tools/model-check.py --model)"
+          PART="${{ matrix.part }}" bash hunt/part.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.part }}", path: out, retention-days: 3, if-no-files-found: ignore }
