@@ -3249,11 +3249,11 @@ fn is_all_courtesy(part: &str) -> bool {
 }
 
 /// In "move the bar to the left and right" the "right" is the other side and no
-/// courtesy.
+/// courtesy. In "right, turn the bar off and the volume up" it is.
 fn is_other_side(part: &str, parts: &[String]) -> bool {
-    const SIDES: &[&str] = &["left", "top", "bottom", "up", "down"];
+    const SIDES: &[&str] = &["left", "top", "bottom"];
     let names_one = |other: &String| other.split(' ').any(|word| SIDES.contains(&phrase::plain(word).as_str()));
-    phrase::plain(part) == "right" && parts.iter().any(names_one)
+    phrase::plain(part) == "right" && parts.iter().take_while(|other| *other != part).any(names_one)
 }
 
 /// A card that fits.
