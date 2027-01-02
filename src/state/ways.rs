@@ -175,6 +175,13 @@ const WAYS: &[Way] = &[
         "see show find look list learn view know what where bindings keybindings hotkeys sheet all every full",
         "",
         &["Keybindings"],
+    )
+    .not("new own make"),
+    way(
+        "remove shortcut, unbind shortcut, disable shortcut, unbind key, clear shortcut, remove key, turn off shortcut",
+        "remove unbind disable clear free turn off",
+        "Type the keys, such as: unbind super+f9",
+        &[],
     ),
     way(
         "record screen, screen recording, record video, screen record, record desktop, screencast, screenrecord, records screen, screen recorder, capture video",
@@ -191,8 +198,8 @@ const WAYS: &[Way] = &[
         &["Screenshot"],
     ),
     way(
-        "color picker, colour picker, pick color, pick colour, color pixel, colour pixel, hex color, hex colour, color code, get color, get colour",
-        "pick code hex pixel color colour find",
+        "color picker, colour picker, pick color, pick colour, copy color, color pixel, colour pixel, hex color, hex colour, color code, get color, get colour",
+        "pick copy code hex pixel color colour find",
         "",
         &["Color picker"],
     ),
@@ -204,7 +211,7 @@ const WAYS: &[Way] = &[
     ),
     way(
         "clipboard, copied before, copied earlier, things copied, paste history",
-        "history manager see show find view copied before earlier old older last access paste previous",
+        "history manager see show look find view copied before earlier old older last access paste previous",
         "",
         &["Clipboard manager"],
     ),
@@ -236,7 +243,7 @@ const WAYS: &[Way] = &[
         &["Activity"],
     ),
     way(
-        "my files, see files, file explorer, file manager, find file, find files, browse files, file browser, files, look files, explorer, find folder, see \
+        "my files, see files, file explorer, file manager, find file, find files, search file, browse files, file browser, files, look files, explorer, find folder, see \
          folders, find documents",
         "see find browse look search file files folder folders document documents explorer where show view manager",
         "",
@@ -373,6 +380,12 @@ const WAYS: &[Way] = &[
         "rid notifications clear dismiss popup popups old last single all",
         "",
         &["Dismiss last notification", "Dismiss all notifications"],
+    ),
+    way(
+        "check battery, see battery, battery level, battery percentage, battery life, battery left",
+        "check see show view find look level percentage life left remaining status much charge",
+        "",
+        &["Show battery remaining"],
     ),
     way(
         "do math, do maths, do sums, calculate, calculator, add numbers, math, maths",
@@ -514,6 +527,9 @@ mod tests {
             ("change the volume", "The volume keys do that. Or type how loud, such as: volume 40."),
             ("restart", "Restart is in the system menu: SUPER + ESCAPE"),
             ("open the start menu", "Omarchy menu: SUPER + SPACE"),
+            ("make a new keybinding", "Type the keys and what they open, such as: super+f9 opens youtube."),
+            ("remove a keybinding", "Type the keys, such as: unbind super+f9."),
+            ("see all shortcuts", "Keybindings: SUPER + K"),
             ("open an app", "Apps: SUPER ALT + SPACE"),
             ("find a file", "File manager: SUPER SHIFT + F"),
             ("record my screen", "Screenrecording: ALT + PRINT"),

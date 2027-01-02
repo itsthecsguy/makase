@@ -27,6 +27,12 @@ use std::path::PathBuf;
 /// requests that Makase cannot carry out.
 const SURE: f64 = 0.9;
 
+/// Whether a search is in something that is open or on the disk.
+fn names_a_place(what: &str) -> bool {
+    const PLACES: &[&str] = &["page", "file", "files", "folder", "folders", "document", "documents", "app", "window", "terminal", "here"];
+    what.split(' ').any(|word| PLACES.contains(&word))
+}
+
 /// The reply when the model is not sure of the one it has.
 const NO_IDEA: &str = "Makase is not sure what you meant, so nothing was planned.";
 
@@ -710,6 +716,8 @@ impl Desk<'_> {
                 Ok(match (event["summary"].as_str(), event["shortcut"].as_str()) {
                     (Some(does), Some(keys)) => (answer(&format!("{does}: {keys}")), timing),
                     // A guess at a change says nothing about how it is done.
+                    // Nor is "search in this page" one for the web.
+                    _ if event["card"] == "open.search" && names_a_place(&what) => (answer("Makase cannot tell how to do that."), timing),
                     _ if event["unsure"] == "guess" || event["text"] == request::WHAT || event["reason"] == NO_IDEA => {
                         (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
                     }
