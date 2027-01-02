@@ -4,6 +4,7 @@ use crate::action::Action;
 use crate::apps::{self, Shelf};
 use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
+use crate::clock;
 use crate::courtesy;
 use crate::cover;
 use crate::deed::{self, Deed};
@@ -1876,8 +1877,29 @@ fn without_size(words: &[&str]) -> Option<String> {
     Some([&words[..=at], &words[at + 2..]].concat().join(" "))
 }
 
+/// A theme by its name, beside other words that ask for a theme and no more:
+/// "something darker, Tokyo Night or whatever", "put the Nord one back on".
+fn theme_named(words: &[&str], here: &Here) -> Option<Reading> {
+    let (at, long, theme) = (1..=3.min(words.len())).rev().find_map(|long| {
+        (0..=words.len() - long).find_map(|at| match slot::take(Slot::Theme, &words[at..at + long], here) {
+            slot::Took::Yes(theme) if slug(&theme.id) == words[at..at + long].join("-") => Some((at, long, theme)),
+            _ => None,
+        })
+    })?;
+    let rest = [&words[..at], &words[at + long..]].concat();
+    let reading = cards::act(cards::find("theme.set")?, vec![theme], Evidence::Likely, here).ok()?;
+    wish::is_about_a_theme(&rest).then_some(reading)
+}
+
+fn slug(name: &str) -> String {
+    name.trim().to_lowercase().replace(' ', "-")
+}
+
 /// A wish about the look that fits no phrase, by its words. See `wish.rs`.
 fn look(request: &str, here: &Here) -> Read {
+    if let Some(why) = clock::cannot(request) {
+        return Read::Out(why);
+    }
     let request = written_out(request).unwrap_or_else(|| request.into());
     let words: Vec<String> = request
         .split(' ')
@@ -1885,6 +1907,9 @@ fn look(request: &str, here: &Here) -> Read {
         .filter(|word| !word.is_empty())
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    if let Some(reading) = theme_named(&words, here) {
+        return Read::One(reading);
+    }
     let Some(said) = wish::read(&words).or_else(|| wish_behind_a_remark(&request)) else {
         return Read::No;
     };
