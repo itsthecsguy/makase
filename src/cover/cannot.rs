@@ -328,7 +328,7 @@ impl Words<'_> {
                 // "Show the time in 12 hour format" is about the clock itself.
                 let far = (at + 2..at + 5).find(|&at| is_one(self.at(at), "minute min hour hr second sec day") && !is_one(self.at(at + 1), "format clock style time notation"));
                 // "Lock it, back in a sec" says when somebody comes back.
-                self.before(at) != "back"
+                (self.before(at) != "back" || self.has("if unless"))
                     && is_count(self.at(at + 1))
                     && far.is_some_and(|far| (at + 2..far).all(|at| is_count(self.at(at)) || is_one(self.at(at), "of and hour minute")))
             }
@@ -491,7 +491,7 @@ impl Words<'_> {
         const SIZES: &str = "big small";
         let only = self.has("only just");
         // "Turn the brightness of the second monitor down".
-        let is_other = |at: usize| is_one(self.at(at), SCREENS) && is_one(self.before(at), "other second external third secondary");
+        let is_other = |at: usize| is_one(self.at(at), SCREENS) && is_one(self.before(at), "other second external third secondary left right");
         if self.has("brightness brighter darker dim dimmer") && (1..self.all.len()).any(is_other) {
             return Some(ONE_SCREEN);
         }
@@ -686,7 +686,7 @@ impl Words<'_> {
         let end = self.all.len();
         let makes = self
             .verbs("put add create make place")
-            .any(|verb| self.object(verb).any(|at| is_one(self.at(at), "shortcut icon link")));
+            .any(|verb| self.object(verb).any(|at| is_one(self.at(at), "shortcut icon link clock weather widget folder file")));
         makes && end > 3 && self.at(end - 1) == "desktop" && is_one(self.at(end - 2), "the my") && is_one(self.at(end - 3), "on to")
     }
 
@@ -1220,6 +1220,10 @@ pub fn wants_nothing(request: &str) -> bool {
             && only_remarks(verb);
     }
     let Some(first) = words.verbs("leave keep").next() else { return false };
+    // "Leave the brightness, I was only asking if it can go higher".
+    if words.at(first) == "leave" && words.has("asking") {
+        return true;
+    }
     let as_is = (first + 1..said.words.len()).any(|at| {
         words.at(at) == "alone" && words.at(first) == "leave" && !is_one(words.at(first + 1), "me us")
             || is_one(words.at(at), "it they") && is_one(words.at(at + 1), "is are was") && is_one(words.before(at), "as how like way")
@@ -1759,13 +1763,13 @@ mod tests {
         all_say(AUTOSTART, &["stop teams from starting when i turn the computer on"]);
         all_say(BLOCKS, &["dont let the kids use youtube"]);
         all_say(SOUNDS, &["change the startup sound", "change the sound when a message comes in"]);
-        all_say(ICONS, &["put a shortcut to my bank on the desktop"]);
+        all_say(ICONS, &["put a shortcut to my bank on the desktop", "put a clock on my desktop"]);
         all_say(LID, &["shut the lid without it going to sleep"]);
         all_say(COUNTS_BACK, &["at three the nurse comes, remind me five minutes before"]);
         all_say(OTHER_WINDOW, &["close the one behind this", "close the window on workspace 4"]);
         all_say(ONE_SENDER, &["never show me notifications from teams again"]);
         all_say(ONE_SOUND, &["only mute discord, not the rest"]);
-        all_say(ONE_SCREEN, &["turn the brightness of the second monitor down"]);
+        all_say(ONE_SCREEN, &["turn the brightness of the second monitor down", "dim the left monitor a bit"]);
         all_say(ONE_APP, &["make the letters in this window only bigger"]);
         all_say(WAITS, &["when the battery hits 20 percent warn me"]);
         for request in [
@@ -1793,6 +1797,8 @@ mod tests {
         ] {
             assert_eq!(cannot(request, false), None, "{request}");
         }
+        assert!(wants_nothing("leave the brightness, i was only asking if it can go higher"));
+        assert!(is_once_later("if i am not back in ten minutes, lock the screen"));
         assert!(wants_nothing("leave the music alone, dont pause it") && wants_nothing("leave the wifi alone, just asking if it works"));
         assert_eq!(cannot("tell me if the mic is muted", false), None);
         assert!(!names_a_time("bring the window with the council minutes to the front"));

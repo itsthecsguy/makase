@@ -62,13 +62,16 @@ pub enum Failed {
     Refused(String, Timing),
 }
 
+fn names_a_part(text: &str) -> bool {
+    const PARTS: &[&str] = &["bit", "part", "piece", "corner", "section", "area", "portion", "region"];
+    let said = plain(text);
+    (1..said.len()).any(|at| PARTS.contains(&said[at].as_str()) && !(said[at] == "bit" && said[at - 1] == "a"))
+}
+
 /// "Just this bit of the screen" is for an area that the user draws. The model
 /// takes the word screen for all of it.
 fn only_a_part(text: &str, actions: &mut [Action]) {
-    const PARTS: &[&str] = &["bit", "part", "piece", "corner", "section", "area", "portion", "region"];
-    let said = plain(text);
-    let names_part = (1..said.len()).any(|at| PARTS.contains(&said[at].as_str()) && !(said[at] == "bit" && said[at - 1] == "a"));
-    for action in actions.iter_mut().filter(|_| names_part) {
+    for action in actions.iter_mut().filter(|_| names_a_part(text)) {
         if let Action::Cmd { argv } = action {
             if argv.starts_with(&words(&["capture", "screenshot", "fullscreen"])) {
                 argv[2] = "region".into();
@@ -201,10 +204,11 @@ fn keeps(part: &str) -> Option<&'static str> {
     }
 }
 
+const SHOTS: &[&str] = &["screenshot", "screenshots", "screengrab", "screencap", "capture", "snip", "snap", "grab", "shot", "picture"];
+
 /// "Screenshot and copy to clipboard" is one picture. The model reads its
 /// second half as another one, or the first half as left out.
 fn one_shot(text: &str, mut understood: Understood) -> Understood {
-    const SHOTS: &[&str] = &["screenshot", "screenshots", "screengrab", "screencap", "capture", "snip", "snap", "grab", "shot", "picture"];
     let parts = request::parts(text);
     let names_one = |part: &String| plain(part).iter().any(|word| SHOTS.contains(&word.as_str()));
     let taken: Vec<&String> = parts.iter().filter(|part| names_one(part) && keeps(part).is_none()).collect();
@@ -717,8 +721,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let makes_up_a_time = |action: &Action| {
         matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit())) && !cover::names_a_time(text)
     };
+    // "Don't pause the film" wants nothing, whatever the model made of it.
+    let no_idea = || if !complains && cover::only_forbids(text) { guard::SAID_NOT_TO } else { NO_IDEA };
     if is_fallback || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
-        return Some(NO_IDEA.into());
+        return Some(no_idea().into());
     }
     // The model had something else in mind, and a word of the request is for
     // nothing in its plan. Such a plan was wrong far more often than right.
@@ -731,12 +737,17 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         if actions.iter().all(request::is_reminder) && cover::asks_for_a_reminder(text) || front.is_some_and(|front| cover::left_over(front, actions).is_empty()) {
             return true;
         }
+        // "Take a picture of just this bit of the screen" names no other thing.
+        let is_area = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["capture", "screenshot", "region"])));
+        if names_a_part(text) && actions.iter().all(is_area) && left.things.iter().all(|thing| SHOTS.contains(&thing.as_str()) || thing == "screen") {
+            return true;
+        }
         // The parts of a list are read on their own, and the sureness is of the whole.
         let is_list = actions.len() > 1 && matches!(doubt, Some(Doubt::Left(_)));
         let is_near = (understood.timing.sureness >= NEAR || is_list) && doubt != Some(&Doubt::Not);
         left.is_empty() || is_near && cover::is_asked_for(text, actions, &left) || actions.iter().all(|action| copies(text, action))
     };
-    (guessed && !asks_for_it()).then(|| NO_IDEA.into())
+    (guessed && !asks_for_it()).then(|| no_idea().into())
 }
 
 /// True if all of it changes one thing. Of "bar left" and "bar right" the plan
@@ -1282,6 +1293,8 @@ mod tests {
             ..guessed("system lock", 0.4)
         };
         assert_eq!(refused("please do not close the browser", &lost).as_deref(), Some(guard::SAID_NOT_TO));
+        assert_eq!(refused("don't pause the film", &guessed("restart audio", 0.5)).as_deref(), Some(guard::SAID_NOT_TO));
+        assert_eq!(refused("take a picture of just this bit of the screen", &guessed("capture screenshot region", 0.6)), None);
         assert_eq!(refused("close the curtain in the game", &lost), None);
         assert!(names_a_file("run git push") && !names_a_file("mark it as read"));
     }
