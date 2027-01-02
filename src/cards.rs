@@ -195,8 +195,6 @@ pub enum Way {
 
 /// What a request has to fill in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-// The merger takes this out once every slot has a card.
-#[allow(dead_code)]
 pub enum Slot {
     App,
     Site,

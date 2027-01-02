@@ -13,8 +13,6 @@ pub enum Took {
     /// The same with the sentence for it: "This screen can do 60 and 75 Hz."
     Says(String),
     /// Several that fit alike. The box asks which one.
-    // The merger takes this out once `screen::output` gives some.
-    #[allow(dead_code)]
     Which(Vec<Value>),
 }
 

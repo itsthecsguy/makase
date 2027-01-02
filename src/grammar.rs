@@ -269,6 +269,20 @@ fn values() -> String {
     g
 }
 
+/// The longest value a pick may have, in letters.
+const LONGEST_VALUE: usize = 60;
+
+/// What the model may reply to these titles: the number of one, or `none`. A
+/// title with a slot takes a value as well.
+pub fn pick(titles: &[&str]) -> String {
+    let way = |(at, title): (usize, &&str)| match title.contains('{') {
+        true => format!("\"{} \" [^\\n]{{1,{LONGEST_VALUE}}}", at + 1),
+        false => format!("\"{}\"", at + 1),
+    };
+    let ways: Vec<String> = std::iter::once("\"none\"".into()).chain(titles.iter().enumerate().map(way)).collect();
+    format!("root ::= {}\n", ways.join(" | "))
+}
+
 /// The part of the grammar that depends only on this machine. A session
 /// builds it once and adds the few rules that come from each request.
 pub struct StaticGrammar {
@@ -517,6 +531,22 @@ pub fn build(lists: &Lists, hints: &Hints) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pick_is_a_number_or_none_and_a_value_only_where_a_title_has_a_slot() {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            titles: Vec<String>,
+            grammar: String,
+        }
+        let rows: Vec<Row> = serde_json::from_str(include_str!("../tests/fixtures/pick.json")).unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let titles: Vec<&str> = row.titles.iter().map(String::as_str).collect();
+            assert_eq!(pick(&titles), row.grammar);
+        }
+        assert_eq!(pick(&["Lock the screen"]), "root ::= \"none\" | \"1\"\n");
+    }
 
     fn lists() -> Lists {
         Lists {

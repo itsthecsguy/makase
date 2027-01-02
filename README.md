@@ -31,9 +31,9 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-Makase reads most everyday requests by itself, from about 23,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
+Makase reads most everyday requests by itself, from about 26,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
-Nothing you type is sent to Makase or anyone else, with one exception you ask for yourself. "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" does it at YouTube. The plan shows the address first.
+Nothing you type is sent to Makase or anyone else, with two exceptions you ask for yourself. "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" does it at YouTube. The plan shows the address first. The other exception is the weather. It comes from wttr.in, through Omarchy's own command, and Makase asks only after you press Enter. If Omarchy's settings have no place, that command first asks geo.omarchy.org where the computer is.
 
 "Makase" is Japanese for "leave it to me". Omarchy takes its name from omakase, the same word with an honorific.
 
@@ -80,7 +80,7 @@ A request that starts with a slash is a command, and needs no model. `/themes`, 
 
 One request can hold up to eight changes, such as "tokyo night, gaps 12 and bar at the top". If a detail is missing, Makase asks for it. After a change you can go on from it with "a bit more", "no, left" or "turn it off".
 
-You can also ask. "Is Bluetooth on" and "what theme is this" are answered from your desktop as it is now, and "how do I take a screenshot" with the key.
+You can also ask. "Is Bluetooth on" and "what theme is this" are answered from your desktop as it is now, and "how do I take a screenshot" with the key. Makase also answers questions about the weather, disk space, memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums. It shows the password and the notification only after Enter, and writes them to no file.
 
 A small model writes the nearest thing it knows, also when that is not what you meant. When it is not sure, or when the plan changes something else than you named, the box says so above the plan and takes a second Enter. It also says so when the plan leaves out something from your request, such as another screen or a time. If the request is outside what Makase does, it says so, changes nothing, and lists where to look.
 
@@ -108,6 +108,8 @@ The list is the file `~/.local/state/makase/misses.jsonl`, which only you can re
 - Gaps, borders, corners, opacity, blur and shadows.
 - Pointer speed, scrolling, the touchpad, key repeat, keyboard layouts and Caps Lock.
 - Volume, brightness, night light, Bluetooth, Wi-Fi, a VPN that is on, power profiles, and a charge limit where the computer has one.
+- The size, refresh rate and rotation of the screen. The change goes back after 15 seconds unless you press Enter to keep it, and Esc takes it back at once. Also the size of the cursor and where the sound comes out.
+- Do not disturb for an hour, a shutdown later, a reminder to wake you, airplane mode and emptying the trash. The timers end with a restart or a logout. A shutdown whose time passes while the computer sleeps does not happen.
 - Keybindings that open an app, a web app or a menu, press another key, or run a window action. It can also remove one.
 - Notifications: clear them all, dismiss the last one or show the last few again, and do not disturb.
 - Apps that start at login, reminders, default apps, screenshots, and lock, restart and shut down.
@@ -124,7 +126,7 @@ The list is the file `~/.local/state/makase/misses.jsonl`, which only you can re
 - `undo` reverses the last change, and Makase says so when a change has no automatic undo.
 - Your request goes to the binary on standard input. It is stored only if you turn on [the list of failed requests](#the-list-of-failed-requests). The undo history keeps what a change did, such as the text of a reminder. That, the plan waiting for Enter and the list are readable by you alone.
 - If the desktop changes between the plan and Enter, such as the key getting bound by something else, Makase shows the plan as it stands now and waits for another Enter.
-- The binary has no network code. A web search is opened by your browser. Makase runs `curl` to fetch the model, pinned to one revision and one SHA-256, and loads no file that fails that check. Once a day it runs `git ls-remote` on the plugin's own repository to see whether a newer release is out. That sends nothing about you or your requests, and `makase updates off` stops it.
+- The binary has no network code. A web search is opened by your browser, and the weather comes through Omarchy's command. Makase runs `curl` to fetch the model, pinned to one revision and one SHA-256, and loads no file that fails that check. Once a day it runs `git ls-remote` on the plugin's own repository to see whether a newer release is out. That sends nothing about you or your requests, and `makase updates off` stops it.
 
 [docs/design.md](docs/design.md) has the full rules.
 

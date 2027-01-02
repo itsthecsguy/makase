@@ -83,6 +83,8 @@ struct mk_timing {
     int32_t kept_tokens;
     // How likely the model held the token it was least sure of, from 0 to 1.
     double sureness;
+    // The same for the first token of the reply alone.
+    double first;
 };
 
 }  // extern "C"
@@ -711,25 +713,46 @@ static void save(mk_model *m, const char *path, const std::vector<llama_token> &
     }
 }
 
+// The tokens of the fixed part, and of what comes after it. Only the request
+// was typed by the user, so nothing in it becomes a control token.
+static bool tokens_of(const mk_model *m, const char *prefix, const char *request, const char *suffix, std::vector<llama_token> &head, std::vector<llama_token> &tail) {
+    return tokenize(m->vocab, prefix, true, head) && tokenize(m->vocab, request, false, tail) && tokenize(m->vocab, suffix, true, tail);
+}
+
+// Writes the tokens `mk_generate` gives the model into `out`, and returns how
+// many there are. A test holds them against those the model was trained with.
+int32_t mk_prompt(const mk_model *m, const char *prefix, const char *request, const char *suffix, int32_t *out, int32_t cap) {
+    std::vector<llama_token> all;
+    std::vector<llama_token> tail;
+    if (!tokens_of(m, prefix, request, suffix, all, tail)) {
+        return -1;
+    }
+    all.insert(all.end(), tail.begin(), tail.end());
+    std::copy_n(all.begin(), std::min((size_t) cap, all.size()), out);
+    return (int32_t) all.size();
+}
+
 // Runs `prefix + request + suffix` and writes the reply into `out`.
 //
 // `prefix` is the part that is the same for every request on this machine.
 // Its evaluated state is kept in this process and in `state_path`, so later
 // calls skip it. With `max_tokens` 0 and no request, only the prefix is read.
 // `drafts` holds guesses at the reply, see `mk_drafts`. Without it the request
-// is read whole and the reply is written one token at a time.
+// is read whole and the reply is written one token at a time. `settles` at 0 is
+// for a reply that is only a guess. It is not written a second time when two
+// choices were as good as each other, and which one it has may then depend on
+// the drafts.
 // Returns the reply length, -1 with a message in `err`, or -2 when the request
 // was stopped. A stopped one leaves the fixed part and as much of the request
 // as was read, which is what the next one finds after any other. One that was
 // only to read the prefix leaves what it read in the file.
 int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const char *suffix, const char *grammar,
-                    const char *drafts, const char *state_path, int32_t max_tokens, char *out, size_t out_cap,
+                    const char *drafts, const char *state_path, int32_t max_tokens, int32_t settles, char *out, size_t out_cap,
                     mk_timing *timing, char *err, size_t err_cap) {
     std::vector<llama_token> head;
     std::vector<llama_token> tail;
     const bool only_prefix = max_tokens == 0 && request[0] == '\0';
-    if (!tokenize(m->vocab, prefix, true, head) ||
-        (!only_prefix && (!tokenize(m->vocab, request, false, tail) || !tokenize(m->vocab, suffix, true, tail)))) {
+    if (!tokens_of(m, prefix, request, only_prefix ? "" : suffix, head, tail)) {
         fail(err, err_cap, "could not tokenize the request");
         return -1;
     }
@@ -832,6 +855,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             timing->steps = 0;
             timing->kept_tokens = 0;
             timing->sureness = 1.0;
+            timing->first = 1.0;
         }
         return 0;
     }
@@ -843,6 +867,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
     int32_t n_steps = 0;
     int64_t t_prompt = 0;
     double sureness = 1.0;
+    double first = 1.0;
     bool ended = false;
     llama_sampler *rules = nullptr;
     // The reply is written with guesses first. If two choices were as good as
@@ -909,11 +934,13 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
             if (logits == nullptr) {
                 break;
             }
-            const llama_token token = pick(rules, logits, n_vocab, m->scratch, differs ? &tie : nullptr);
+            const llama_token token = pick(rules, logits, n_vocab, m->scratch, settles != 0 && differs ? &tie : nullptr);
             if (token < 0 || tie) {
                 break;
             }
-            sureness = std::min(sureness, share_of(logits, n_vocab, token));
+            const double share = share_of(logits, n_vocab, token);
+            first = n_out == 0 ? share : first;
+            sureness = std::min(sureness, share);
             // Under a grammar the end mark can only be picked once a whole
             // reply is written.
             if (llama_vocab_is_eog(m->vocab, token)) {
@@ -968,6 +995,7 @@ int32_t mk_generate(mk_model *m, const char *prefix, const char *request, const 
         timing->steps = n_steps;
         timing->kept_tokens = n_kept;
         timing->sureness = sureness;
+        timing->first = first;
     }
     if (reply.size() + 1 > out_cap) {
         fail(err, err_cap, "the reply is too long");

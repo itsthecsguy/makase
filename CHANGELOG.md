@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+Not released yet.
+
+- **The screen.** "Set the resolution to 1080p", "1080p at 60 Hz", "rotate the screen to the left". The change goes back after 15 seconds unless you press Enter to keep it. Esc takes it back at once. It cannot be part of a list.
+- **Cursor and sound output.** "Make the cursor bigger", "play music on the TV", "switch to my headphones". The last two opened the sound panel in 0.7.0.
+- **For a while, or later.** "Do not disturb for an hour", "shut down in 20 minutes", "don't shut down", "wake me at 7", airplane mode and "empty the trash". A restart or a logout ends the timers. A shutdown whose time passes while the computer sleeps does not happen.
+- **Questions.** The weather, disk space, memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums. The weather comes from wttr.in through Omarchy's own command, and only after Enter. The password and the notification also wait for Enter, and Makase writes them to no file. "Memory usage" opened the list of processes in 0.7.0 and now tells the numbers.
+- **Makase asks for what is missing.** "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". In 0.7.0 the second one turned it on with no end.
+
 ## 0.7.0
 
 Makase can now open your apps, sites and folders, control single windows and workspaces, and work your music player. It shows what it found while you type, and a clear request takes one Enter. The model is still the one from 0.4.0, so the update downloads nothing.

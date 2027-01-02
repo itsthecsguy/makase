@@ -50,6 +50,7 @@ omarchy menu summon
 omarchy network band
 omarchy network status
 omarchy plugin list
+omarchy reminder
 omarchy reminder show
 omarchy theme bg current
 omarchy theme current

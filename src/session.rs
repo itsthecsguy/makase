@@ -1569,7 +1569,7 @@ mod tests {
     /// A request the cards answer, and one that only the model can read. The
     /// second is about something the manual has a page for, so it has rows.
     const CLEAR: &str = "flip the test switch";
-    const FOR_MODEL: &str = "change the resolution of my monitor";
+    const FOR_MODEL: &str = "change which files my dotfiles keep";
 
     fn desk(kit: &Kit) -> Desk<'_> {
         kit.sys.reply("omarchy commands --all --json", include_str!("../tests/fixtures/commands-4.6.0.json"));
