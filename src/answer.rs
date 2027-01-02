@@ -16,7 +16,7 @@ use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock};
+use crate::{about, bind, clock, guard};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -26,6 +26,9 @@ use std::path::PathBuf;
 /// the test files 3 in 100 right replies are below it, and most replies to
 /// requests that Makase cannot carry out.
 const SURE: f64 = 0.9;
+
+/// Below this a plan that leaves a word of the request over is not shown at all.
+const NEAR: f64 = 0.55;
 
 /// The reply when the model is not sure of the one it has.
 const NO_IDEA: &str = "Makase is not sure what you meant, so nothing was planned.";
@@ -520,6 +523,54 @@ fn doubt_of_left(left: &Left) -> Option<Doubt> {
     }
 }
 
+/// Why there is no plan, for a request that asks for something Makase cannot do
+/// or that the model only guessed at. `None` leaves the reply as it is.
+fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option<String> {
+    let actions = &understood.actions;
+    let guessed = is_unsure(&understood.timing);
+    if !says_nothing(actions) && doubt.is_none() {
+        let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
+        return is_elsewhere.then(|| cover::INSIDE.into());
+    }
+    let is_timed = !guessed && cover::is_timed(actions);
+    if let Some(why) = cover::cannot(text, is_timed) {
+        // "Take a screenshot and mail it to Lena" gets its first half, and the
+        // box names the other.
+        let rest = |part: &String| text.to_lowercase().replacen(&part.to_lowercase(), "", 1);
+        let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
+        return (!is_named).then_some(why);
+    }
+    if says_nothing(actions) {
+        return None;
+    }
+    if doubt == Some(&Doubt::Not) && negated(text, actions) && cover::only_forbids(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
+    // The list of packages is what the model falls back to for "add milk to my
+    // shopping list". It says so itself when it is not sure.
+    let said = plain(text);
+    let falls_back = |action: &Action| {
+        let named = ["install", "uninstall", "remove", "package", "app", "program", "software"];
+        matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| ["install.package", "remove.package"].contains(&route.as_str())))
+            && !said.iter().any(|word| named.contains(&word.as_str()))
+            // "Get me docker", and not "get rid of it".
+            && !said.windows(2).any(|two| two[0] == "get" && two[1] != "rid")
+    };
+    // The model had something else in mind, and a word of the request is for
+    // nothing in its plan. Such a plan was wrong far more often than right.
+    let asks_for_it = || {
+        if actions.iter().any(falls_back) {
+            return false;
+        }
+        let left = cover::left_over(text, actions);
+        // The parts of a list are read on their own, and the sureness is of the whole.
+        let is_list = actions.len() > 1 && matches!(doubt, Some(Doubt::Left(_)));
+        let is_near = (understood.timing.sureness >= NEAR || is_list) && doubt != Some(&Doubt::Not);
+        left.is_empty() || is_near && cover::is_asked_for(text, actions, &left) || actions.iter().all(|action| copies(text, action))
+    };
+    (guessed && !asks_for_it()).then(|| NO_IDEA.into())
+}
+
 fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     if says_nothing(&understood.actions) {
         None
@@ -673,6 +724,14 @@ impl Desk<'_> {
     }
 
     fn question(&mut self, request: &str, question: Asked) -> Result<(Value, Timing), String> {
+        // "Tell me when the battery is full" wants to hear of it later.
+        let waits = ["tell me when ", "tell me once ", "tell me as soon ", "let me know ", "warn me ", "notify me "];
+        let is_for_later = matches!(question, Asked::State) && waits.iter().any(|start| request.to_lowercase().starts_with(start));
+        if is_for_later || matches!(question, Asked::What) {
+            if let Some(why) = cover::cannot(request, false) {
+                return Ok((self.found(request, answer(&why)), Timing::default()));
+            }
+        }
         match question {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
@@ -832,6 +891,9 @@ impl Desk<'_> {
     fn planned(&mut self, request: &str, understood: Understood) -> Result<Value, String> {
         let Here { catalog, sys, .. } = self.here;
         let (own_doubt, doubt) = doubts(request, &understood);
+        if let Some(why) = refusal(request, &understood, doubt.as_ref()) {
+            return Ok(self.found(request, json!({ "event": "handoff", "reason": why })));
+        }
         // The model was taught a limit of three, and this one is higher.
         let read = if request::is_too_many(&understood.actions) {
             vec![Action::Handoff {
@@ -942,6 +1004,73 @@ mod tests {
         ] {
             assert_eq!(negated(text, &actions), missed, "{text}");
         }
+    }
+
+    fn guessed(line: &str, sureness: f64) -> Understood {
+        let timing = Timing {
+            steps: 5,
+            sureness,
+            ..Timing::default()
+        };
+        Understood {
+            timing,
+            ..understood(vec![cmd(line)], None)
+        }
+    }
+
+    fn refused(text: &str, understood: &Understood) -> Option<String> {
+        refusal(text, understood, doubt(text, understood).as_ref())
+    }
+
+    #[test]
+    fn a_wrong_guess_is_no_plan() {
+        for (text, line, sureness) in [
+            ("turn on my controller", "audio output volume mute-toggle", 0.57),
+            ("make voices clearer", "audio output volume mute-toggle", 0.78),
+            ("put a weather widget on the desktop", "menu summon install.package", 0.73),
+            ("rgb to red", "theme set Ristretto", 0.13),
+            ("turn the sound down only when the ads play", "audio output volume lower", 0.97),
+            ("mute notifications except discord", "toggle notification silencing on", 1.0),
+            ("lock the front door", "system lock", 0.99),
+        ] {
+            assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
+        }
+        assert_eq!(refused("make voices clearer", &guessed("audio output volume mute-toggle", 0.78)).as_deref(), Some(NO_IDEA));
+        assert_eq!(
+            refused("dont mute me", &guessed("audio output volume mute-toggle", 1.0)).as_deref(),
+            Some(guard::SAID_NOT_TO)
+        );
+    }
+
+    #[test]
+    fn a_right_plan_in_doubt_stays() {
+        for (text, line, sureness) in [
+            // Nothing is left over, so the doubt is the model's alone.
+            ("turn on the night light", "toggle nightlight on", 0.7),
+            // A word more than the plan has a use for.
+            ("no popups while im presenting", "toggle notification silencing on", 0.75),
+            ("get me docker", "menu summon install.package", 0.7),
+            ("shh, mute it", "audio output muted on", 0.7),
+            ("trun on the nigth light", "toggle nightlight", 0.86),
+            ("pair a new bluetooth mouse", "shell shell toggle omarchy.bluetooth", 0.88),
+            ("lock it brb getting coffee", "system lock", 1.0),
+            ("keep the screen awake while the download runs", "toggle idle stay-awake", 1.0),
+            ("gg shut it down", "system shutdown", 1.0),
+        ] {
+            assert_eq!(refused(text, &guessed(line, sureness)), None, "{text}");
+        }
+        let list = Understood {
+            actions: vec![cmd("theme bg next"), cmd("display text size 10")],
+            left: Some("text a bit smaller".into()),
+            ..guessed("system lock", 0.01)
+        };
+        assert_eq!(refused("wallpaper next and text a bit smaller", &list), None);
+        // The box names the half that cannot be done.
+        let half = Understood {
+            left: Some("mail it to lena".into()),
+            ..guessed("capture screenshot smart", 1.0)
+        };
+        assert_eq!(refused("take a screenshot and mail it to lena", &half), None);
     }
 
     fn understood(actions: Vec<Action>, left: Option<&str>) -> Understood {
@@ -1169,16 +1298,25 @@ mod tests {
         for (text, left, unsure) in [
             ("dim the screen", None, json!(false)),
             ("dim the screen and order a pizza", Some("order a pizza"), json!("left")),
-            ("don't dim the screen", None, json!("not")),
+            ("never make the screen brighter, dim it", None, json!("not")),
             // Only `cover` sees what is wrong with these.
             ("dim the screen with the music paused", None, json!("guess")),
-            ("make the screen dimmer when the battery is low", None, json!("guess")),
         ] {
             let event = desk.planned(text, understood(vec![cmd("brightness display 10%-")], left)).unwrap();
             let tier = if unsure == false { "apply" } else { "confirm" };
             assert_eq!((&event["event"], &event["unsure"], &event["tier"]), (&json!("proposal"), &unsure, &json!(tier)), "{text}");
             assert_eq!(event.get("left").and_then(Value::as_str), left, "{text}");
             assert!(unsure == false || event["once"] == false, "{text}");
+        }
+        for (text, why) in [
+            ("don't dim the screen", guard::SAID_NOT_TO),
+            (
+                "make the screen dimmer when the battery is low",
+                "Makase acts right away. It cannot wait for something to happen first.",
+            ),
+        ] {
+            let event = desk.planned(text, understood(vec![cmd("brightness display 10%-")], None)).unwrap();
+            assert_eq!(event, json!({ "event": "handoff", "reason": why }), "{text}");
         }
     }
 

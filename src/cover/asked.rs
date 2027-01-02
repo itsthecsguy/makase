@@ -860,6 +860,11 @@ pub(super) fn order_in_a_text(request: &str, does: &[Does]) -> Option<String> {
     Some(parts[at].clone())
 }
 
+/// Whether no word asks for the thing or the way of one of these actions.
+pub(super) fn is_bare(said: &Said, does: &[Does]) -> bool {
+    said.mended(does).is_bare(does)
+}
+
 /// The words of the request that no action is for. The first word of it if no
 /// word asks for the thing or the way of an action.
 pub(super) fn unasked(said: &Said, does: &[Does]) -> Vec<String> {
