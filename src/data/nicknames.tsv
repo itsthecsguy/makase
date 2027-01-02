@@ -276,3 +276,37 @@ chat app	signal.desktop	Signal
 chat app	WhatsApp.desktop	WhatsApp
 writer	libreoffice-writer.desktop	LibreOffice Writer
 file archiver	org.gnome.FileRoller.desktop	File Roller
+passwords	1password.desktop	1Password
+passwords	bitwarden.desktop	Bitwarden
+passwords	org.keepassxc.KeePassXC.desktop	KeePassXC
+passwords	proton-pass.desktop	Proton Pass
+password app	1password.desktop	1Password
+password app	bitwarden.desktop	Bitwarden
+password app	org.keepassxc.KeePassXC.desktop	KeePassXC
+media player	mpv.desktop	mpv
+media player	vlc.desktop	VLC
+picture viewer	imv.desktop	imv
+picture viewer	org.gnome.Loupe.desktop	Image Viewer
+paint app	com.github.PintaProject.Pinta.desktop	Pinta
+paint app	org.kde.krita.desktop	Krita
+paint app	gimp.desktop	GIMP
+painting app	org.kde.krita.desktop	Krita
+painting app	com.github.PintaProject.Pinta.desktop	Pinta
+painting app	gimp.desktop	GIMP
+drawing program	com.github.PintaProject.Pinta.desktop	Pinta
+drawing program	org.kde.krita.desktop	Krita
+drawing program	gimp.desktop	GIMP
+games	steam.desktop	Steam
+game launcher	steam.desktop	Steam
+ide	code.desktop	VSCode
+ide	visual-studio-code.desktop	VSCode
+virtual machine	virt-manager.desktop	Virtual Machine Manager
+office suite	libreoffice-startcenter.desktop	LibreOffice
+office suite	libreoffice-writer.desktop	LibreOffice Writer
+pdf app	org.gnome.Evince.desktop	Evince
+text messages	signal-desktop.desktop	Signal
+text messages	signal.desktop	Signal
+text messages	WhatsApp.desktop	WhatsApp
+libre calc	libreoffice-calc.desktop	LibreOffice Calc
+ms powerpoint	libreoffice-impress.desktop	LibreOffice Impress
+power point	libreoffice-impress.desktop	LibreOffice Impress

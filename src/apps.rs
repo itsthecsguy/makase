@@ -219,6 +219,9 @@ fn file_names(id: &str) -> [&str; 2] {
 /// A name as it is compared: its letters and digits, in small letters. `VS
 /// Code` and `vscode` are the same.
 fn squash(name: &str) -> String {
+    if name.is_ascii() {
+        return name.bytes().filter(u8::is_ascii_alphanumeric).map(|letter| letter.to_ascii_lowercase() as char).collect();
+    }
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
@@ -231,7 +234,8 @@ const IN_FRONT: &[&str] = &["google", "mozilla", "gnome", "kde", "microsoft", "l
 /// What a name in a request may be: as it was typed, and without the words
 /// around it.
 fn keys(words: &[&str]) -> Vec<String> {
-    let bare: Vec<&str> = words.iter().copied().filter(|word| !AROUND.contains(&word.to_lowercase().as_str())).collect();
+    let is_around = |word: &&str| AROUND.iter().any(|around| word.eq_ignore_ascii_case(around));
+    let bare: Vec<&str> = words.iter().copied().filter(|word| !is_around(word)).collect();
     let mut keys = vec![squash(&words.concat()), squash(&bare.concat())];
     // In a request, google in front is no maker. "google slack" is a search.
     keys.extend(core(&bare.join(" "), &IN_FRONT[1..]));
@@ -255,7 +259,7 @@ fn core(name: &str, makers: &[&str]) -> Option<String> {
 
 /// Names of apps that are words of their own. `music` alone asks for no app.
 const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail \
-    maps messages music notes passwords photos pictures plain screenshot settings software sound tasks terminal text videos weather web windows word zoom";
+    maps messages music news notes passwords photos pictures plain screenshot settings software sound tasks terminal text videos weather web windows word zoom";
 
 /// Programs for the terminal whose name is no other word, so it is an order on
 /// its own. "Dive" and "glances" are words.
@@ -786,6 +790,8 @@ const SITES: &[(&str, &str)] = &[
     ("keep", "googlekeep"),
     ("maps", "googlemaps"),
     ("meet", "googlemeet"),
+    ("microsoftteams", "teams"),
+    ("news", "googlenews"),
     ("photos", "googlephotos"),
     ("prime", "primevideo"),
     ("sheets", "googlesheets"),
@@ -797,6 +803,52 @@ const SITES: &[(&str, &str)] = &[
     ("ytmusic", "youtubemusic"),
 ];
 
+/// More sites people open by name. The model knows only those of
+/// `bind::WEBAPP_ALIASES`, so these are for the cards alone.
+const MORE_SITES: &[(&[&str], &str, &str)] = &[
+    (&["aliexpress"], "AliExpress", "https://aliexpress.com"),
+    (&["aljazeera"], "Al Jazeera", "https://aljazeera.com"),
+    (&["archwiki"], "Arch Wiki", "https://wiki.archlinux.org"),
+    (&["aur"], "AUR", "https://aur.archlinux.org"),
+    (&["bbcnews"], "BBC News", "https://bbc.com/news"),
+    (&["bestbuy"], "Best Buy", "https://bestbuy.com"),
+    (&["bilibili"], "Bilibili", "https://bilibili.com"),
+    (&["bloomberg"], "Bloomberg", "https://bloomberg.com"),
+    (&["booking", "bookingcom"], "Booking.com", "https://booking.com"),
+    (&["cnn"], "CNN", "https://cnn.com"),
+    (&["codecademy"], "Codecademy", "https://codecademy.com"),
+    (&["craigslist"], "Craigslist", "https://craigslist.org"),
+    (&["doordash"], "DoorDash", "https://doordash.com"),
+    (&["espn"], "ESPN", "https://espn.com"),
+    (&["expedia"], "Expedia", "https://expedia.com"),
+    (&["googleflights"], "Google Flights", "https://google.com/travel/flights"),
+    (&["googleimages"], "Google Images", "https://images.google.com"),
+    (&["googlescholar"], "Google Scholar", "https://scholar.google.com"),
+    (&["hyprlandwiki"], "Hyprland Wiki", "https://wiki.hypr.land"),
+    (&["ikea"], "IKEA", "https://ikea.com"),
+    (&["internetarchive"], "Internet Archive", "https://archive.org"),
+    (&["nytimes", "newyorktimes", "thenewyorktimes", "nyt"], "The New York Times", "https://nytimes.com"),
+    (&["office365", "microsoft365"], "Microsoft 365", "https://office.com"),
+    (&["omarchywebsite", "omarchysite"], "Omarchy", "https://omarchy.org"),
+    (&["quora"], "Quora", "https://quora.com"),
+    (&["reuters"], "Reuters", "https://reuters.com"),
+    (&["rottentomatoes"], "Rotten Tomatoes", "https://rottentomatoes.com"),
+    (&["shopify"], "Shopify", "https://shopify.com"),
+    (&["skyscanner"], "Skyscanner", "https://skyscanner.com"),
+    (&["snapchat"], "Snapchat", "https://snapchat.com"),
+    (&["techcrunch"], "TechCrunch", "https://techcrunch.com"),
+    (&["guardian", "theguardian"], "The Guardian", "https://theguardian.com"),
+    (&["tripadvisor"], "Tripadvisor", "https://tripadvisor.com"),
+    (&["ubereats"], "Uber Eats", "https://ubereats.com"),
+    (&["walmart"], "Walmart", "https://walmart.com"),
+    (&["washingtonpost", "thewashingtonpost"], "The Washington Post", "https://washingtonpost.com"),
+    (&["wallstreetjournal", "thewallstreetjournal", "wsj"], "The Wall Street Journal", "https://wsj.com"),
+    (&["weather", "weatherforecast", "forecast"], "the weather forecast", "https://google.com/search?q=weather"),
+    (&["wordpress"], "WordPress", "https://wordpress.com"),
+    (&["yahoo"], "Yahoo", "https://yahoo.com"),
+    (&["yelp"], "Yelp", "https://yelp.com"),
+];
+
 /// The name and the address of a site Makase knows.
 fn site(words: &[&str]) -> Option<(&'static str, &'static str)> {
     static KNOWN: OnceLock<HashMap<String, (&str, &str)>> = OnceLock::new();
@@ -805,7 +857,10 @@ fn site(words: &[&str]) -> Option<(&'static str, &'static str)> {
             .iter()
             .flat_map(|(slug, label, link)| [(slug.to_string(), (*label, *link)), (squash(label), (*label, *link))]);
         let others = SITES.iter().filter_map(|(name, slug)| Some((name.to_string(), bind::webapp(slug)?)));
-        listed.chain(others).collect()
+        let more = MORE_SITES
+            .iter()
+            .flat_map(|(names, label, link)| names.iter().map(|name| (name.to_string(), (*label, *link))));
+        listed.chain(others).chain(more).collect()
     });
     known.get(&squash(&words.concat())).copied()
 }
@@ -884,7 +939,10 @@ fn link(word: &str) -> Option<String> {
         None => (host, None),
     };
     let labels = name.split('.').map(label).collect::<Option<Vec<String>>>()?;
-    if scheme.is_none() {
+    // "Localhost:3000" and the address of a router have no certificate.
+    let is_number = |label: &String| label.len() < 4 && label.parse::<u8>().is_ok();
+    let is_near = labels == ["localhost"] && port.is_some() || labels.len() == 4 && labels.iter().all(is_number);
+    if scheme.is_none() && !is_near {
         let last = labels.last().filter(|_| labels.len() > 1)?;
         let is_ending = last.starts_with("xn--") || last.len() > 1 && last.bytes().all(|byte| byte.is_ascii_lowercase());
         if !is_ending || tail.is_empty() && FILES.split(' ').any(|ending| ending == last) {
@@ -894,7 +952,7 @@ fn link(word: &str) -> Option<String> {
     let port = port.map_or(String::new(), |port| format!(":{port}"));
     let after = format!("://{}{port}{}", labels.join("."), encoded(tail, |byte| byte.is_ascii_graphic()));
     bind::check_url(&format!("https{after}")).ok()?;
-    Some(format!("{}{after}", scheme.unwrap_or("https")))
+    Some(format!("{}{after}", scheme.unwrap_or(if is_near { "http" } else { "https" })))
 }
 
 /// One part of a host name, in the letters that are sent.
@@ -987,8 +1045,8 @@ const FOLDERS: &[(&[&str], &str, &str)] = &[
     (&["downloads", "download"], "Downloads", "DOWNLOAD"),
     (&["documents", "document"], "Documents", "DOCUMENTS"),
     (&["pictures", "picture", "photos", "photo", "pics", "images", "photographs"], "Pictures", "PICTURES"),
-    (&["videos", "video"], "Videos", "VIDEOS"),
-    (&["music"], "Music", "MUSIC"),
+    (&["videos", "video", "movies", "recordings"], "Videos", "VIDEOS"),
+    (&["music", "songs"], "Music", "MUSIC"),
     (&["desktop"], "Desktop", "DESKTOP"),
     (&["home"], "Home", ""),
     (&["screenshots", "screenshot"], "Screenshots", ""),
@@ -1013,8 +1071,9 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
         ["folder" | "directory", name @ ..] | [name @ .., "folder" | "directory" | "dir"] => name.join(" "),
         _ => return None,
     };
-    // Downloads may be elsewhere than in the home folder.
-    if folder_named(&[name.as_str()]).is_some() {
+    // Downloads may be elsewhere than in the home folder. A path says where.
+    let is_path = matches!(words, [path] if path.starts_with("~/"));
+    if !is_path && folder_named(&[name.as_str()]).is_some() {
         return None;
     }
     // As it is written there, or nearly so. A path has to be right.
@@ -1189,7 +1248,13 @@ impl Work {
 fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
     let with = deed.with.first().map_or("", String::as_str);
     Ok(match deed.card.id {
-        "open.terminal" => Work::start(&["omarchy-launch-terminal"], New::Any),
+        "open.terminal" | "open.terminal_full" => {
+            let mut work = Work::start(&["omarchy-launch-terminal"], New::Any);
+            if let (Job::Start { then, .. }, "open.terminal_full") = (&mut work.job, deed.card.id) {
+                *then = Some("window.full");
+            }
+            work
+        }
         "open.browser" => Work::start(&["omarchy-launch-browser"], New::Browser { tab: false }),
         // Omarchy 4.5 has only the second.
         "open.files" if has_command("omarchy-launch-files", paths) => Work::start(&["omarchy-launch-files"], New::Any),
@@ -1223,9 +1288,10 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             work
         }
         "open.site" => {
-            let known = bind::WEBAPP_ALIASES.iter().find(|(.., link)| *link == with);
-            let (_, label, link) = known.ok_or("that is not a site Makase knows")?;
-            Work::open(link).says(*label)
+            let all = bind::WEBAPP_ALIASES.iter().map(|(_, label, link)| (*label, *link));
+            let mut all = all.chain(MORE_SITES.iter().map(|(_, label, link)| (*label, *link)));
+            let (label, link) = all.find(|(_, link)| *link == with).ok_or("that is not a site Makase knows")?;
+            Work::open(link).says(label)
         }
         "open.address" => {
             let link = link(with).filter(|link| link == with).ok_or("that is not an address Makase can open")?;
@@ -1236,8 +1302,8 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
                 ..Work::open(&link).says(link_shown(&link))
             }
         }
-        "open.search" => look_up("https://www.google.com/search?q=", with),
-        "open.videos" => look_up("https://www.youtube.com/results?search_query=", with),
+        "open.search" => search_for(with),
+        "open.videos" => look_up(VIDEOS, without_place(with, &["youtube", "yt"])),
         "open.folder" if with.starts_with("~/") => {
             let name = at_home(&with[2..], paths).ok_or("that folder is not there")?;
             Work::show(&paths.home.join(&name), paths).says(shown(&name))
@@ -1280,6 +1346,99 @@ fn look_up(start: &str, text: &str) -> Work {
         _ => Work::nothing(format!("A search can have up to {SEARCH} letters.")),
     };
     work.says(shown(text))
+}
+
+/// The words to look for without the place to look in, which stands in front of
+/// them or behind: "in google cheap flights", "trains in youtube". "Jobs at
+/// google" names no place to look.
+fn without_place<'a>(text: &'a str, places: &[&str]) -> &'a str {
+    let small = text.to_ascii_lowercase();
+    for place in places.iter().flat_map(|place| ["in", "on", "using"].map(|way| format!("{way} {place}"))) {
+        if small.strip_prefix(&place).is_some_and(|rest| rest.starts_with(' ')) {
+            let rest = text[place.len()..].trim_start();
+            return rest.strip_prefix("for ").unwrap_or(rest);
+        }
+        if let Some(front) = small.strip_suffix(&format!(" {place}")) {
+            return &text[..front.len()];
+        }
+    }
+    text
+}
+
+/// The start of a search on YouTube.
+const VIDEOS: &str = "https://www.youtube.com/results?search_query=";
+
+/// A search of the web. What the text wants to have searched may be a page or an
+/// app, and what it asks about may be this computer. Google knows neither.
+fn search_for(text: &str) -> Work {
+    const PLACES: &[&str] = &["google", "the web", "the internet", "the net", "internet"];
+    let text = without_place(text, PLACES);
+    // "Google for me the opening hours" is not about me.
+    let asked = text
+        .strip_prefix("me ")
+        .filter(|rest| ["the", "a", "an", "some"].contains(&rest.split(' ').next().unwrap_or("")));
+    let text = asked.unwrap_or(text);
+    // "How to tie a tie in youtube". Only the end of the request says where.
+    let video = without_place(text, &["youtube", "yt"]);
+    if video != text {
+        let work = look_up(VIDEOS, video);
+        let says = work.says.as_ref().map(|says| format!("{says} on YouTube"));
+        return Work { says, ..work };
+    }
+    let small = text.to_lowercase();
+    let words: Vec<&str> = small.split(' ').collect();
+    // "Search this page for price" and "search the word price in this document".
+    const PAPER: &[&str] = &[
+        "page",
+        "document",
+        "doc",
+        "pdf",
+        "file",
+        "files",
+        "folder",
+        "chat",
+        "conversation",
+        "email",
+        "emails",
+        "mail",
+        "inbox",
+        "note",
+        "notes",
+        "article",
+        "website",
+        "site",
+        "tab",
+        "log",
+        "terminal",
+        "code",
+        "project",
+        "repo",
+        "spreadsheet",
+        "messages",
+    ];
+    let is_paper = |pair: &[&str]| ["this", "my"].contains(&pair[0]) && PAPER.contains(&pair[1]);
+    let front = usize::from(["in", "on", "inside", "through"].contains(&words[0]));
+    let starts = words.get(front..front + 2).is_some_and(is_paper) && words.get(front + 2).is_none_or(|next| ["for", "to"].contains(next));
+    let ends = words.len() > 3 && ["in", "on", "inside"].contains(&words[words.len() - 3]) && is_paper(&words[words.len() - 2..]);
+    if starts || ends {
+        return Work::nothing("Makase can search the web. It cannot search a page, a file or an app.").says(shown(text));
+    }
+    let work = look_up("https://www.google.com/search?q=", text);
+    // "Find out which process is using port 3000". The web cannot tell.
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    let is_here =
+        has(&["process", "processes", "port", "pid"]) && has(&["using", "uses", "running", "runs", "listening", "open", "on", "has"]) && has(&["which", "what", "what's", "whats"])
+            || words.windows(2).any(|pair| {
+                ["this", "my"].contains(&pair[0]) && ["computer", "laptop", "pc", "machine", "disk", "battery", "wifi", "ip", "network", "screen", "cpu", "ram"].contains(&pair[1])
+            });
+    if !is_here || !matches!(work.job, Job::Start { .. }) {
+        return work;
+    }
+    Work {
+        at_most: Some(Enter::Twice),
+        about: Some("This only searches the web. It looks up nothing on this computer.".into()),
+        ..work
+    }
 }
 
 /// What a card does to the window once the app has opened.
@@ -2284,6 +2443,7 @@ mod tests {
         for (request, id) in [
             ("open my projects folder", "~/Projects"),
             ("open ~/Projects", "~/Projects"),
+            ("open ~/Downloads", "~/Downloads"),
             ("open the folder projects", "~/Projects"),
             ("open my downloads folder", "downloads"),
         ] {
@@ -2500,6 +2660,10 @@ mod tests {
             ("example.com/käse", "https://example.com/k%C3%A4se"),
             ("example.com/notes.md", "https://example.com/notes.md"),
             ("https://docs.rs", "https://docs.rs"),
+            ("localhost:3000", "http://localhost:3000"),
+            ("localhost:8080/admin", "http://localhost:8080/admin"),
+            ("192.168.1.1", "http://192.168.1.1"),
+            ("192.168.1.1:8080", "http://192.168.1.1:8080"),
             ("docs.rs/serde", "https://docs.rs/serde"),
             ("example.pl", "https://example.pl"),
         ] {
@@ -2524,6 +2688,8 @@ mod tests {
             "index.rst",
             "localhost",
             "3.14",
+            "1.2.3",
+            "1.2.3.400",
             "v1.2",
             "e.g",
             "a..com",
@@ -2588,6 +2754,86 @@ mod tests {
             panic!()
         };
         assert!(says.starts_with("Opening an address cannot"), "{says}");
+    }
+
+    #[test]
+    fn a_search_leaves_out_where_to_look() {
+        let kit = Kit::new();
+        let says = |card: &str, text: &str| kit.plan(card, &[text]).unwrap().says[0].clone();
+        for (card, text, left) in [
+            ("open.search", "in google cheap flights", "cheap flights"),
+            ("open.search", "on the web for a red hat", "a red hat"),
+            ("open.search", "jobs at google", "jobs at google"),
+            ("open.search", "in google", "in google"),
+            ("open.search", "me the opening hours", "the opening hours"),
+            ("open.search", "me and my girl", "me and my girl"),
+            ("open.videos", "trains in YouTube", "trains"),
+            ("open.search", "how to tie a tie in youtube", "how to tie a tie on YouTube"),
+        ] {
+            assert_eq!(says(card, text), left, "{text}");
+        }
+        let planned = kit.plan("open.search", &["a tie in youtube"]).unwrap();
+        assert_eq!(planned.detail, "omarchy-launch-browser https://www.youtube.com/results?search_query=a%20tie");
+        for text in ["this page for price", "the word price in this document", "in my notes for milk"] {
+            assert!(kit.plan("open.search", &[text]).unwrap().already.is_some(), "{text}");
+        }
+        let planned = |text| kit.plan("open.search", &[text]).unwrap();
+        for text in ["which process is using port 3000", "what is filling my disk"] {
+            assert_eq!(planned(text).at_most, Some(Enter::Twice), "{text}");
+        }
+        for text in ["which port is the largest in europe", "my favourite band", "this year's eclipse"] {
+            assert_eq!((planned(text).at_most, planned(text).already), (None, None), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_words_of_a_learner_open_and_search() {
+        let kit = with_four();
+        for (request, wanted) in [
+            ("search in google cheap flights", "open.search cheap flights"),
+            ("look in google for a cheap hotel", "open.search a cheap hotel"),
+            ("search in youtube how to bake bread", "open.videos how to bake bread"),
+            ("put on youtube some rain noise", "open.videos some rain noise"),
+            ("enter in youtube and search salsa", "open.videos salsa"),
+            ("i want open spotify", "open.app spotify.desktop"),
+            ("only open spotify", "open.app spotify.desktop"),
+            ("open firefox in a new window", "open.app firefox.desktop"),
+            ("open the program called obsidian", "open.app obsidian.desktop"),
+            ("open another terminal next to this one", "open.terminal"),
+            ("open a terminal and make it full screen", "open.terminal_full"),
+            ("enter in facebook", "open.site https://facebook.com"),
+            ("open the page of wikipedia", "open.site https://wikipedia.org"),
+            ("go to localhost:3000", "open.address http://localhost:3000"),
+            ("i want see my photos", "open.folder pictures"),
+            ("show me spotify", "focus.app spotify.desktop"),
+            ("i want close spotify", "close.app spotify.desktop"),
+        ] {
+            assert_eq!(done(&kit, request), [wanted], "{request}");
+        }
+        // These ask, or are about something else.
+        for request in ["what is notion", "turn off the camera", "run a speed test"] {
+            assert!(done(&kit, request).is_empty(), "{request}");
+        }
+    }
+
+    #[test]
+    fn more_sites_open_by_name() {
+        let kit = Kit::new();
+        for (names, label, link) in MORE_SITES {
+            for name in *names {
+                assert!(
+                    *name == squash(name) && bind::webapp(name).is_none() && !SITES.iter().any(|(other, _)| other == name),
+                    "{name}"
+                );
+                assert_eq!(site(&[name]), Some((*label, *link)));
+            }
+            assert_eq!(kit.plan("open.site", &[link]).unwrap().says, [*label]);
+        }
+        assert!(kit.plan("open.site", &["https://example.com"]).is_err());
+        assert_eq!(kit.read("show me the news").0, "open.site");
+        // The box tells the weather itself.
+        assert_eq!(kit.read("check the weather").0, "ask.weather");
+        assert_eq!(kit.read("weather").0, "ask.weather");
     }
 
     #[test]

@@ -35,6 +35,7 @@ const fn read(card: Card) -> Card {
 
 pub const CARDS: &[Card] = &[
     opens("open.terminal", "Open the terminal", "Opened the terminal.", &["app"]),
+    opens("open.terminal_full", "Open the terminal full screen", "Opened the terminal.", &["app", "window"]),
     opens("open.browser", "Open the browser", "Opened the browser.", &["app"]),
     opens("open.files", "Open the file manager", "Opened the file manager.", &["app", "file"]),
     opens("open.editor", "Open the editor", "Opened the editor.", &["app", "text"]),
@@ -62,7 +63,7 @@ pub const CARDS: &[Card] = &[
     },
     with(FOLDER, opens("open.folder", "Open the {folder} folder", "Opened the {folder} folder.", &["folder"])),
     with(SITE, opens("open.site", "Open {site}", "Opened {site}.", &["site"])),
-    with(SITE, opens("open.site_full", "Open {site} full screen", "Opened {site} full screen.", &["site", "window"])),
+    with(SITE, opens("open.site_full", "Open {site} full screen", "Opened {site}.", &["site", "window"])),
     read(with(ADDRESS, opens("open.address", "Open {address}", "Opened {address}.", &["site"]))),
     read(with(TEXT, opens("open.search", "Search the web for {text}", "Searched the web for {text}.", &["search"]))),
     read(with(

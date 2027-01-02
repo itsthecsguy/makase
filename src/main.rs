@@ -60,6 +60,7 @@ mod screen;
 mod session;
 mod settings;
 mod setup;
+mod sift;
 mod slash;
 mod slot;
 mod state;
@@ -81,7 +82,7 @@ mod wish;
 
 use action::Action;
 use answer::{understand, By, Doubt, Failed};
-use cards::{Basis, Enter, Evidence, Here, How, Leaves, Owner, Read, Way};
+use cards::{Basis, Effect, Enter, Evidence, Here, How, Leaves, Owner, Read, Reading, Way};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
 use hints::Hints;
@@ -187,9 +188,14 @@ fn main() {
 }
 
 /// The plan for "set the resolution to 1080p" opens the panel of the screen and
-/// no more, and "make this half the width" takes one step. So both say what is
-/// not in them.
+/// no more, and "make this half the width" takes one step. "Mute the sound for a
+/// minute" does not end by itself. So each says what is not in it.
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
+    if event["event"] == "proposal" && event["unsure"] == false {
+        if let Some(left) = leaves_out(request, event["card"].as_str()) {
+            left.write(&mut event);
+        }
+    }
     let words: Vec<&str> = request.split_whitespace().collect();
     let is_left = |word: &&str| match event["card"].as_str() {
         Some("panel.screen") => word.starts_with(|c: char| c.is_ascii_digit()),
@@ -203,6 +209,24 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
     event
 }
 
+/// What a card leaves out that turns something on or off for a while, or changes
+/// everything where one place was named. A card of its own for a while, such as
+/// `quiet.stays`, may also have read "until i'm done".
+fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
+    // A card with a timer ends by itself, and it read the time.
+    let card = cards::find(card?).filter(|card| !matches!(card.how, How::Do(Owner::Timer)))?;
+    let stays = ["quiet.stays", "awake.stays", "night.usual"].contains(&card.id);
+    let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
+    let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
+    let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
+    let left = if all_at_once {
+        guard::place_of_all(request)
+    } else {
+        guard::span(request).filter(|_| stays || ends && !place)
+    };
+    left.map(Doubt::Left).or(stays.then_some(Doubt::Guess))
+}
+
 /// The event for a request that needs no model, or `None` when the model
 /// should read it. See `slash`, `fast` and `reader`. A plan is built and saved
 /// as for any other request.
@@ -210,6 +234,17 @@ fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
     match by_words(request, here)? {
         None => Ok(by_card(read_cards(request, here), here)?.map(|event| left_to_do(request, event))),
         event => Ok(event),
+    }
+}
+
+/// "Turn the wifi off for 10 minutes" as the cards read the rest of it. Only for
+/// what `leaves_out` then says something about.
+fn without_time(request: &str, here: &Here) -> Read {
+    let Some(span) = guard::span(request) else { return Read::No };
+    let rest = request.replacen(&span, "", 1);
+    match read_cards(rest.trim(), here) {
+        Read::One(reading) if reading.evidence != Evidence::Guess && leaves_out(request, reading.card.map(|card| card.id)).is_some() => Read::One(reading),
+        _ => Read::No,
     }
 }
 
@@ -222,16 +257,27 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)) {
         return Read::Out(why);
     }
-    let read = match reader::read(request, here) {
+    let read = reader::read(request, here);
+    // "Find out my IP address" is no search when a card has the answer.
+    if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
+        if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here) {
+            return told;
+        }
+    }
+    let read = match guard::held(request, read) {
         Read::No => remind::read(request, here),
+        read => read,
+    };
+    let read = match read {
+        Read::No => without_time(request, here),
         read => read,
     };
     // "Skip the ad" reads like an order for this desktop and may be none. A plan for the
     // text says itself that the change is everywhere.
-    let says_so = |reading: &cards::Reading| reading.card.is_some_and(|card| card.id.ends_with("_all"));
+    let says_so = |reading: &Reading| reading.card.is_some_and(|card| card.id.ends_with("_all"));
     match read {
-        Read::One(reading) if cover::may_be_elsewhere(request) && !says_so(&reading) => Read::One(cards::Reading {
-            evidence: cards::Evidence::Guess,
+        Read::One(reading) if cover::may_be_elsewhere(request) && !says_so(&reading) => Read::One(Reading {
+            evidence: Evidence::Guess,
             ..reading
         }),
         read => read,
@@ -251,6 +297,9 @@ fn by_words(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
             Some(slash::Reply::Actions(actions)) => outcome(&actions, &Basis::WHOLE, catalog, sys).map(Some),
             None => Ok(None),
         };
+    }
+    if guard::is_taken_back(request) {
+        return Ok(Some(answer::answer(guard::SAID_NOT_TO)));
     }
     // Theme colors in plain words, on an Omarchy with a command that sets
     // one. The model was never taught them, so they are read here.
@@ -302,8 +351,9 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             _ => {
                 let basis = Basis { picked, ..reading.basis() };
                 let mut event = planned(&reading.actions, &basis, here.catalog, here.sys)?;
-                if reading.evidence == cards::Evidence::Guess && !picked && event["event"] == "proposal" {
-                    answer::Doubt::Guess.write(&mut event);
+                // A row that somebody took is no guess any more.
+                if reading.evidence == Evidence::Guess && !picked && event["event"] == "proposal" {
+                    Doubt::Guess.write(&mut event);
                 }
                 rows(&mut event);
                 event
@@ -338,6 +388,7 @@ fn is_shortcut(request: &str, here: &Here) -> bool {
     let &Here { lists, catalog, .. } = here;
     slash::is(request)
         || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
+        || guard::is_taken_back(request)
         || follow::back(request).is_some()
         || notices::whole(request).is_some()
         || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
@@ -971,7 +1022,7 @@ fn finish_what_started() {
         fn fork() -> i32;
         fn setsid() -> i32;
         fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
-        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+        fn signal(signum: i32, handler: Option<extern "C" fn(i32)>) -> usize;
     }
     const SIGHUP: i32 = 1;
     const SIGTERM: i32 = 15;
@@ -992,8 +1043,8 @@ fn finish_what_started() {
         if child == 0 {
             setsid();
         }
-        signal(SIGHUP, carry_on);
-        signal(SIGTERM, carry_on);
+        signal(SIGHUP, Some(carry_on));
+        signal(SIGTERM, Some(carry_on));
     }
 }
 
@@ -1038,7 +1089,8 @@ fn applied(id: &str, unread: bool, sys: &dyn System, paths: &Paths, sources: &So
     if !is_same {
         // What asked for two presses before still does.
         plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true).min(saved.enter);
-        plan.done = saved.done.filter(|_| plan.does_all_it_says());
+        let now = if let [step] = plan.steps.as_slice() { step.done.clone() } else { None };
+        plan.done = saved.done.filter(|_| plan.does_all_it_says()).map(|said| now.unwrap_or(said));
         plan::save(paths, &plan)?;
         return Ok(proposal(&plan, &Basis::LIKELY, true));
     }
@@ -1254,6 +1306,86 @@ mod tests {
         assert_eq!((&event(true)["picked"], &event(false)["picked"]), (&json!(true), &json!(false)));
     }
 
+    #[test]
+    fn what_a_card_can_tell_is_not_searched_on_the_web() {
+        let kit = kit();
+        for (request, id) in [
+            ("find out the weather", "ask.weather"),
+            ("look up what time it is in london", "ask.city"),
+            ("find out what 12 times 12 is", "ask.sum"),
+            ("please look up 15 percent of 80", "ask.sum"),
+            ("find out which gpu i have", "ask.graphics"),
+            ("look up my ip address", "ask.address"),
+            ("find out my wifi password", "ask.wifi_password"),
+            ("find out how tall the eiffel tower is", "open.search"),
+            ("look up the weather in bergen", "open.search"),
+            ("search the web for the weather", "open.search"),
+        ] {
+            let Read::One(reading) = read_cards(request, &kit.here()) else { panic!("{request}") };
+            assert_eq!(reading.card.map(|card| card.id), Some(id), "{request}");
+        }
+    }
+
+    #[test]
+    fn what_ends_by_itself_for_the_user_says_that_it_does_not() {
+        let kit = kit();
+        let card = |request: &str| match read_cards(request, &kit.here()) {
+            Read::One(reading) => reading.card.map(|card| card.id),
+            _ => None,
+        };
+        for (request, id, left) in [
+            ("mute the sound for a minute", "sound.mute", "for a minute"),
+            ("mute the sound for 10 minutes please", "sound.mute", "for 10 minutes"),
+            ("pause the music for a while", "media.pause", "for a while"),
+            ("turn off the wifi for 10 minutes", "net.wifi_off", "for 10 minutes"),
+        ] {
+            assert_eq!((card(request), leaves_out(request, card(request))), (Some(id), Some(Doubt::Left(left.into()))), "{request}");
+        }
+        assert_eq!(leaves_out("do not disturb until i get back", Some("quiet.stays")), Some(Doubt::Guess));
+        // This one has a timer.
+        assert_eq!(card("no notifications for 30 minutes"), Some("quiet.for"));
+        assert_eq!(leaves_out("no notifications for 30 minutes", Some("quiet.for")), None);
+        assert_eq!(leaves_out("mute the sound", Some("sound.mute")), None);
+        let terminal = Some(Doubt::Left("in the terminal".into()));
+        assert_eq!(leaves_out("bigger text in the terminal please", Some("text.bigger")), terminal);
+        assert_eq!(leaves_out("make the text bigger", Some("text.bigger")), None);
+        assert_eq!(leaves_out("hide the bar", Some("bar.hide")), None);
+        assert_eq!(leaves_out("go to workspace 3 for a second", Some("ws.go")), None);
+        let event = shortcut("mute the sound, nah", &kit.here()).unwrap().unwrap();
+        assert_eq!(event["text"], guard::SAID_NOT_TO);
+        let sure = |request: &str| matches!(read_cards(request, &kit.here()), Read::One(reading) if reading.evidence != Evidence::Guess);
+        for request in [
+            "i might close this window",
+            "i could close this window",
+            "i would mute the sound",
+            "i can't close this window",
+        ] {
+            assert!(!sure(request), "{request}");
+        }
+        for request in [
+            "can you close this window",
+            "i would like to mute the sound",
+            "force this window to close",
+            "i have muted myself by accident, unmute me",
+        ] {
+            assert!(sure(request), "{request}");
+        }
+        assert_eq!(card("actually don't shut down, cancel it"), Some("power.keep"));
+        // A list with a timer keeps its time.
+        assert!(sure("mute the sound and shut down in 20 minutes"));
+        // The other part is for the model, and a guess would leave it out.
+        assert!(matches!(read_cards("output to headphones and volume 30", &kit.here()), Read::No));
+        // Each has a sentence that says why not, and the cards only guessed.
+        for request in [
+            "mute the meeting",
+            "turn off animations when on battery",
+            "make this picture my wallpaper",
+            "call the office",
+        ] {
+            assert!(matches!(read_cards(request, &kit.here()), Read::No), "{request}");
+        }
+    }
+
     /// The plan of a request with a card, as `outcome` makes and saves it.
     fn plan_of(request: &str, kit: &cards::tests::Kit) -> (plan::Plan, serde_json::Value) {
         let Read::One(reading) = reader::read(request, &kit.here()) else { panic!("{request}") };
@@ -1265,6 +1397,21 @@ mod tests {
         assert_eq!(plan.done.as_deref(), Some(reading.done.as_str()));
         let event = proposal(&plan, &reading.basis(), false);
         (plan, event)
+    }
+
+    #[test]
+    fn what_no_card_reads_may_be_a_reminder_or_have_an_end() {
+        let kit = cards::tests::Kit::new();
+        let first = |request: &str| match read_cards(request, &kit.here()) {
+            Read::One(reading) => reading.actions.into_iter().next(),
+            _ => None,
+        };
+        let reminds = |words: &[&str]| Some(Action::Cmd { argv: system::words(words) });
+        assert_eq!(first("set a 20 minute reminder"), reminds(&["reminder", "20"]));
+        assert_eq!(first("15 minute reminder to unclog the sink"), reminds(&["reminder", "15", "unclog the sink"]));
+        assert_eq!(first("turn the wifi off for 10 minutes"), first("turn the wifi off"));
+        assert!(first("turn the wifi off").is_some());
+        assert_eq!(first("mute everyone in the meeting for 10 minutes"), None);
     }
 
     /// A desktop that `applied` can read its commands from.
@@ -1440,6 +1587,30 @@ mod tests {
         // What its card says of it in the end is still true.
         let done = run(false, &kit).unwrap();
         assert_eq!((done["event"].as_str(), done["done"].as_str()), (Some("applied"), said));
+    }
+
+    /// It was made the evening before, and then it was "tomorrow".
+    #[test]
+    fn a_time_of_day_is_told_anew_after_midnight() {
+        let kit = kit();
+        kit.sys.reply("omarchy-shell notifications isDnd", "off\n");
+        kit.sys.reply("systemctl --user list-timers --all --output=json makase-quiet.timer", "[]");
+        let until = Action::Do {
+            card: "quiet.for_until".into(),
+            with: vec![(journal::now() + 1800).to_string()],
+            on: None,
+        };
+        let Outcome::Plan(mut plan) = plan::build("ab12", &[until], &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+            panic!("no plan")
+        };
+        let now = plan.steps[0].done.clone().unwrap();
+        let before = |text: &str| text.replacen(':', "+1 day:", 1);
+        (plan.steps[0].summary, plan.steps[0].detail) = (before(&plan.summary), before(&plan.detail));
+        plan.done = Some("Do not disturb is on until 07:00 tomorrow.".into());
+        plan::save(&kit.paths, &plan).unwrap();
+        assert_eq!(run(false, &kit).unwrap()["changed"], true);
+        assert!(now.starts_with("Do not disturb is on until "), "{now}");
+        assert_eq!(plan::load(&kit.paths, "ab12").unwrap().done, Some(now));
     }
 
     #[test]

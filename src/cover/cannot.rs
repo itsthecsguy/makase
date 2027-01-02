@@ -20,6 +20,15 @@ const SPARES: &str = "Makase cannot make an exception. It can only do that for e
 const ONE_SOUND: &str = "Makase changes the sound of the whole computer. It cannot do that for one app or one person.";
 const ONE_SENDER: &str = "Makase can turn all notifications off, but not those of one app or one person.";
 const ONE_APP: &str = "Makase changes this for the whole desktop. It cannot do that for one app alone.";
+const ONE_SCREEN: &str = "Makase changes this for every screen. It cannot do that for one screen alone.";
+const ONE_WORKSPACE: &str = "Makase changes this for every workspace. It cannot do that for one workspace alone.";
+const EDITS: &str = "Makase cannot edit a picture, a video or a document.";
+const RUNS: &str = "Makase does not run commands or touch files.";
+const LOCKS: &str = "Makase can lock the screen and nothing else.";
+const ARRANGES: &str = "Makase cannot change where a screen is beside another one.";
+const WORKSPACES: &str = "Makase cannot rename, swap or remove a workspace.";
+const KEYBOARD: &str = "Makase cannot turn a keyboard off.";
+const ONE_SIDE: &str = "Makase changes the sound of both sides. It cannot do that for one side alone.";
 const SENDS: &str = "Makase cannot send, post or share anything, and it cannot call anybody.";
 const SIGNS_IN: &str = "Makase cannot sign in or out of a site or an app.";
 const ACCOUNTS: &str = "Makase cannot change an account or pay for it.";
@@ -54,11 +63,17 @@ const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement att
 /// Things in other programs, games and the machine that nothing here changes.
 const ABSENT: &str =
     "vsync dlss fsr ray raytracing fps framerate fov hyperthreading overclock overclocking undervolt undervolting bios uefi rgb led polling bass treble equalizer equaliser eq subtitle \
-     caption hotspot tethering telemetry registry antivirus firewall widget adblock ping latency playlist spelling crosshair autocorrect spellcheck";
+     caption hotspot tethering telemetry registry antivirus firewall widget adblock ping latency playlist spelling crosshair autocorrect spellcheck flashlight torch ringtone numpad stopwatch";
 
 /// Names for what can be mute, and the words around them.
 const HEARD: &str = "sound audio volume speaker loudspeaker music song track tune mic microphone me myself it this that them everything all computer laptop pc machine system desktop notification notif \
      ping alert popup headphone headset earbud output input noise beep video movie film podcast thing stuff whole lot now again here entire so my mine media player one * everyone dnd quiet";
+
+/// What looks the same on every screen and every workspace, and in every app.
+const LOOKS: &str = "gap border corner rounding animation blur shadow transparency opacity transparent opaque wallpaper background theme colour color nightlight light";
+
+/// Words that start an order.
+const ORDERS: &str = "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put dim shut restart move change go launch bring take tell remind notify ping power suspend";
 
 /// Words that ask for a reminder.
 const REMINDS: &str = "remind reminder timer alarm wake nudge countdown poke beep shout yell buzz";
@@ -83,7 +98,7 @@ fn is_count(word: &str) -> bool {
 fn is_clock(word: &str, next: &str) -> bool {
     let bare = word.trim_end_matches(['a', 'p', 'm']);
     let is_hour = !bare.is_empty() && bare.len() <= 5 && bare.bytes().all(|b| b.is_ascii_digit() || b == b':' || b == b'.');
-    is_one(word, "noon midnight") || is_hour && (bare.len() < word.len() || bare.contains(':') || is_one(next, "am pm oclock tonight tomorrow"))
+    is_one(word, "noon midnight") || is_hour && (bare.len() < word.len() || bare.contains(':') || is_one(next, "am pm oclock tonight tomorrow in"))
 }
 
 /// The words of a request, one list for each of its parts.
@@ -150,8 +165,17 @@ impl Words<'_> {
 
     /// "When I plug in my headphones turn the volume to 30", with no comma.
     fn order_behind(&self, at: usize) -> bool {
-        const ORDERS: &str = "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put dim shut restart move change go launch bring take tell remind notify ping power suspend";
         (at + 2..self.all.len()).any(|at| is_one(self.at(at), ORDERS) && !is_one(self.before(at), "i to you we they it and or"))
+    }
+
+    /// Whether the part that starts there tells something and orders nothing.
+    fn is_remark(&self, start: usize) -> bool {
+        const TELLS: &str = "i im ive its it he she they we you your my the this that there because since thanks thank";
+        let mine: Vec<usize> = (0..self.all.len()).filter(|at| self.part[*at] == self.part[start]).collect();
+        is_one(self.at(mine[0]), TELLS)
+            && !mine
+                .iter()
+                .any(|at| is_one(self.at(*at), ORDERS) && !is_one(self.before(*at), "i you we they he she it to") || is_one(self.at(*at), "want instead"))
     }
 
     /// Whether the request stops something or wants it to stay away. "Stop the
@@ -203,6 +227,21 @@ impl Words<'_> {
             "you possible needed necessary not im i we ive so youre ready convenient thats and or please ever even in at",
         ) || next.is_empty()
             || next.ends_with("ing") && self.at(at + 2) != "is";
+        // "Use Fira Code if it is installed" and "only until 80 percent".
+        let is_there =
+            || word == "if" && (at + 1..at + 6).any(|other| self.part.get(other) == self.part.get(at) && is_one(self.at(other), "installed there available exists have"));
+        let is_limit = || next == "until" && after.starts_with(|c: char| c.is_ascii_digit()) && !is_clock(after, self.at(at + 3));
+        // "The animation when a window opens" says which one.
+        let is_which = || {
+            let clause = |list: &str| (at + 1..self.all.len()).any(|at| is_one(self.at(at), list));
+            word == "when"
+                && self.all[..at].iter().any(|word| is_one(word, "animation effect transition fade slide motion"))
+                && clause("window workspace menu app")
+                && !clause("battery game")
+        };
+        if is_there() || is_limit() || is_which() {
+            return false;
+        }
         match word {
             "when" | "once" if is_mine() => true,
             "when" if next == "on" => after == "battery",
@@ -247,6 +286,16 @@ impl Words<'_> {
     fn is_for_later(&self) -> bool {
         let later = |at: usize| match self.at(at) {
             "from" if self.at(at + 1) == "now" => (at.saturating_sub(3)..at).any(|at| is_one(self.at(at), "minute min hour hr second sec")),
+            "at" if is_one(self.at(at + 1), "half quarter") => is_one(self.at(at + 2), "past to"),
+            "at" if self.before(at) == "tonight" => is_count(self.at(at + 1)),
+            // "Shut down at 11". The volume at 11 is no time.
+            "at" if self.at(at + 1).parse::<u8>().is_ok_and(|hour| hour <= 24) && (at + 2 == self.all.len() || self.part[at + 2] != self.part[at]) => {
+                let from = (0..at).rev().take_while(|other| self.part[*other] == self.part[at]).last().unwrap_or(at);
+                let says = |list: &str| self.all[from..at].iter().any(|word| is_one(word, list));
+                let has_no_value =
+                    !says("volume vol sound brightness gap text font size opacity scale scaling speed border light temperature charge charging battery limit percent screensaver");
+                has_no_value && says("shut lock restart reboot sleep suspend off on mute unmute pause play open close start switch")
+            }
             "at" | "after" | "by" | "from" => is_clock(self.at(at + 1), self.at(at + 2)),
             "in" => {
                 // "Show the time in 12 hour format" is about the clock itself.
@@ -263,6 +312,31 @@ impl Words<'_> {
             })
         };
         (0..self.all.len()).any(|at| later(at) && is_order(at))
+    }
+
+    /// "Tomorrow", "next week" and "on monday" beside an order. "I have a call
+    /// tomorrow" is none.
+    fn is_for_another_day(&self) -> bool {
+        const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday";
+        let day = |at: usize| {
+            let (before, next) = (self.before(at), self.at(at + 1));
+            match self.at(at) {
+                "tomorrow" => !is_one(before, "until till for by before since about") && !is_one(next, "is will"),
+                "next" => is_one(next, "week month weekend") || is_one(next, DAYS),
+                "on" => is_one(next, DAYS),
+                "later" => is_one(next, "today tonight") || next.is_empty() && !is_one(before, "remind for until till"),
+                "in" => next == "the" && is_one(self.at(at + 2), "morning evening afternoon"),
+                _ => false,
+            }
+        };
+        let is_order = |at: usize| {
+            let mine: Vec<usize> = (0..self.all.len()).filter(|other| self.part[*other] == self.part[at]).collect();
+            let orders = |&at: &usize| is_one(self.at(at), ORDERS) && !is_one(self.before(at), "i you we they he she it");
+            let wants_none = |&at: &usize| self.at(at) == "dont" && is_one(self.at(at + 1), "want need");
+            let is_told = is_one(self.at(mine[0]), "the my this that its there he she they we im ive because since");
+            !is_told && mine.iter().any(|at| orders(at) || wants_none(at))
+        };
+        (0..self.all.len()).any(|at| day(at) && is_order(at))
     }
 
     fn spares(&self) -> bool {
@@ -349,11 +423,137 @@ impl Words<'_> {
         let alone = (0..self.all.len()).any(|at| {
             is_one(self.at(at), "only just") && is_one(self.at(at + 1), "in for inside") && !self.at(at + 2).is_empty() && !is_one(self.at(at + 2), "a now this case me")
         });
-        alone.then_some(ONE_APP)
+        // "Transparent windows, but only the terminal".
+        let only_app = || (0..self.all.len()).any(|at| is_one(self.at(at), "only just") && (at + 1..at + 3).any(|at| self.is_app(at) || is_one(self.at(at), "terminal browser")));
+        (alone || self.has(LOOKS) && only_app()).then_some(ONE_APP)
+    }
+
+    /// The gaps of one screen or the wallpaper of one workspace.
+    fn is_for_one_place(&self) -> Option<&'static str> {
+        const SCREENS: &str = "screen monitor display tv";
+        const SIDES: &str = "left right other second external first third main primary secondary";
+        // One big monitor may be the only screen there is.
+        const SIZES: &str = "big small";
+        let only = self.has("only just");
+        let looks = self.has(LOOKS) || only && self.has("text font letters bar dock");
+        if !looks {
+            return None;
+        }
+        // "Can the big monitor have square corners".
+        let has_own = |at: usize| {
+            is_one(self.at(at), SCREENS) && (is_one(self.before(at), SIDES) || is_one(self.before(at), SIZES)) && is_one(self.at(at + 1), "have has get gets needs need")
+        };
+        if (1..self.all.len()).any(has_own) {
+            return Some(ONE_SCREEN);
+        }
+        for at in (0..self.all.len()).filter(|at| is_one(self.at(*at), "on in for")) {
+            let end = (at + 1..self.all.len()).find(|other| {
+                !is_one(self.at(*other), "the my this that a one only just each every laptop internal") && !is_one(self.at(*other), SIDES) && !is_one(self.at(*other), SIZES)
+            });
+            let (Some(end), says) = (end, |list: &str| (at + 1..end.unwrap_or(at)).any(|at| is_one(self.at(at), list))) else {
+                continue;
+            };
+            let each = self.has("different other another own") && says("each every");
+            if is_one(self.at(end), SCREENS) && !is_one(self.at(end + 1), "off") && (only || says(SIDES) || says("one") || each || self.at(end) == "tv") {
+                return Some(ONE_SCREEN);
+            }
+            let numbered = self.at(end + 1).starts_with(|c: char| c.is_ascii_digit());
+            if self.at(end) == "workspace" && (numbered || says("this one only just") || each) {
+                return Some(ONE_WORKSPACE);
+            }
+        }
+        None
+    }
+
+    /// A thing of this computer that stays as it is, whatever somebody says.
+    fn is_fixed(&self) -> Option<&'static str> {
+        const SCREENS: &str = "screen monitor display";
+        let object = |list: &str| self.verbs(list).next().map(|verb| self.object(verb).map(|at| self.at(at)).collect::<Vec<_>>());
+        let ends = |list: &str, things: &str| object(list).is_some_and(|object| object.last().is_some_and(|last| is_one(last, things)));
+        let names = |list: &str, things: &str| object(list).is_some_and(|object| object.iter().any(|word| is_one(word, things)));
+        let near = |ways: &str, things: &str| (1..self.all.len()).any(|at| is_one(self.at(at), things) && is_one(self.before(at), ways));
+        if ends("lock", "keyboard dock bar volume brightness file folder app bathroom theme wallpaper") {
+            return Some(LOCKS);
+        }
+        if names("swap put move place arrange", SCREENS)
+            && (self.has("left right above below beside order") || ends("swap", SCREENS))
+            && !self.has("bar dock window brightness sleep")
+        {
+            return Some(ARRANGES);
+        }
+        if names("swap rename name delete remove merge", "workspace") {
+            return Some(WORKSPACES);
+        }
+        if ends("disable", "keyboard") || ends("turn switch", "keyboard") && self.has("off") && !self.has("light backlight lights glow") {
+            return Some(KEYBOARD);
+        }
+        near("left right", "ear earbud speaker channel").then_some(ONE_SIDE)
+    }
+
+    /// Work on what a picture or a document shows, and not on its window.
+    fn edits(&self) -> bool {
+        const VERBS: &str = "make turn change set put add remove crop blur adjust increase decrease raise lower sharpen brighten darken edit fix rotate flip insert replace format align sort merge \
+             split invert highlight trim cut bump reduce take give straighten colour color";
+        const PICTURES: &str = "photo picture image photograph selfie";
+        const PAPERS: &str =
+            "slide slideshow presentation spreadsheet excel sheet table document doc pdf email mail letter essay article paragraph sentence heading cell footnote video clip";
+        const PLACES: &str = "fullscreen full screen window monitor workspace desktop side corner";
+        let end = self.all.len();
+        // "Take a picture" makes one, and "take the red out of this picture" does not.
+        let is_edit = |verb: &usize| self.at(*verb) != "take" || self.has("out off away");
+        let Some(verb) = self.verbs(VERBS).next().filter(|verb| !self.has(PLACES) && is_edit(verb)) else {
+            return false;
+        };
+        // "Turn the image into text" reads the text off the screen, and "set the
+        // wallpaper to that picture" is for the desktop.
+        if self.has("into") && self.has("text") || self.has("wallpaper") {
+            return false;
+        }
+        if self.has("bold italic underlined") && !self.has("text font terminal") || self.at(verb) == "sort" && self.has("column row") {
+            return true;
+        }
+        let is_held = |at: usize| {
+            (at.saturating_sub(3)..at).any(|from| from > verb && is_one(self.at(from), "of in on from to") && !self.all[from + 1..at].iter().any(|word| is_one(word, "a an")))
+        };
+        let pictures = |at: usize| is_one(self.at(at), PICTURES);
+        // "Make this picture my wallpaper" is for the desktop.
+        let hangs = |at: usize| (at + 1..end).any(|at| is_one(self.at(at), "wallpaper background screensaver theme"));
+        let is_shown = |at: usize| is_one(self.at(at), "cell paragraph heading sentence footnote spreadsheet excel slide");
+        let cuts = is_one(self.at(verb), "crop rotate trim sharpen brighten darken");
+        (verb + 1..end).any(|at| {
+            let named = pictures(at) || is_one(self.at(at), PAPERS);
+            let whole = pictures(at) && is_one(self.before(at), "this that the my these last") && !self.has("bigger larger smaller");
+            named && !hangs(at) && (is_held(at) || whole || is_shown(at) || cuts)
+        })
+    }
+
+    /// What a developer types into a terminal.
+    fn runs(&self) -> bool {
+        const PROGRAMS: &str = "git ssh scp rsync npm npx yarn pnpm pip cargo docker kubectl curl wget sudo apt pacman yay systemctl chmod grep rebase deploy compile commit";
+        const CODE: &str = "test script build migration cargo npm python pytest server container dependency dependencies linter repo repository branch commit commits rebase pr";
+        let first = |list: &str| self.verbs(list).find(|verb| verb + 1 < self.all.len());
+        // A speed test is in the menu, and a program can start at every login.
+        if self.has("speed login startup boot") || self.all.iter().any(|word| request::is_slip(word, &["speed"])) {
+            return false;
+        }
+        // Python is in the menu.
+        if self.all.iter().any(|word| word == "install") && self.has("python") {
+            return false;
+        }
+        let of_code = |verb: usize| {
+            self.object(verb)
+                .chain(verb + 1..verb + 2)
+                .any(|at| is_one(self.at(at), CODE) || self.at(at) == "pull" && is_one(self.at(at + 1), "request"))
+        };
+        let port = (1..self.all.len()).any(|at| self.at(at - 1) == "port" && self.at(at).starts_with(|c: char| c.is_ascii_digit()));
+        first(PROGRAMS).is_some()
+            || first("run start restart stop install push pull merge clone checkout open create squash revert build").is_some_and(of_code)
+            || first("pull push merge").is_some_and(|verb| self.all[verb..].iter().any(|word| is_one(word, "main master origin upstream")) && !self.has("window monitor screen"))
+            || first("kill stop free").is_some() && port
     }
 
     fn device(&self) -> Option<String> {
-        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror");
+        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake");
         let mut found = verbs.filter_map(|verb| {
             self.object(verb)
                 .find(|at| is_one(self.at(*at), DEVICES) && !is_one(self.at(at + 1), "mode app setting layout show series"))
@@ -361,6 +561,12 @@ impl Words<'_> {
         });
         // A camera app and a phone app can be opened.
         if let Some((_, at)) = found.find(|(verb, at)| !(self.at(*verb) == "open" && is_one(self.at(*at), "camera phone webcam printer scanner"))) {
+            return Some(self.at(at).into());
+        }
+        // "Turn off bluetooth on my phone".
+        let on_it =
+            (2..self.all.len()).find(|at| is_one(self.at(*at), "phone iphone tablet ipad watch car") && is_one(self.before(*at), "my the") && is_one(self.at(at - 2), "on of"));
+        if let Some(at) = on_it.filter(|_| !self.has("sound audio music")) {
             return Some(self.at(at).into());
         }
         let first = self.starts().first().map_or(0, |(start, _)| *start);
@@ -445,7 +651,7 @@ impl Words<'_> {
         }
         // "Type what I say" is for the dictation.
         let dictates = self.has("say speak talk dictate dictation");
-        if first("write type press").is_some_and(|verb| !bare(verb)) && !dictates || first("translate summarize summarise proofread draw").is_some() {
+        if first("write type press").is_some_and(|verb| !bare(verb)) && !dictates || first("translate summarize summarise proofread draw comment indent refactor debug").is_some() {
             return Some(INSIDE);
         }
         if first("delete cancel close change switch create remove add pay").is_some_and(|verb| names(verb, "account subscription bill")) {
@@ -487,7 +693,8 @@ impl Words<'_> {
         if is_kept_off {
             return Some(BLOCKS);
         }
-        if first("block unblock").is_some_and(|verb| !bare(verb) && !names(verb, "notification notif popup alert sound touchpad everything all")) {
+        if first("block unblock").is_some_and(|verb| !bare(verb) && !names(verb, "notification notif popup alert sound touchpad everything all screen laptop computer pc session"))
+        {
             return Some(BLOCKS);
         }
         let plays = |verb: usize| {
@@ -537,6 +744,13 @@ impl Words<'_> {
                 )
             })
         };
+        // "Read this text out loud" and "read me the news".
+        if first("read").is_some_and(|verb| self.has("loud aloud") || self.at(verb + 1) == "me" && verb + 2 < end) {
+            return Some(INSIDE);
+        }
+        if first("select").is_some_and(|verb| names(verb, "text word line paragraph page everything all") || is_one(self.at(verb + 1), "all everything")) {
+            return Some(INSIDE);
+        }
         if first("scroll click fill submit unsubscribe bookmark refresh")
             .is_some_and(|verb| scrolls(verb) && !self.has("touchpad mouse trackpad key wheel speed direction natural") && !(self.at(verb) == "refresh" && self.has("rate")))
             || first(IN_APPS).is_some_and(parts)
@@ -642,7 +856,7 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if words.spares() {
         return Some(SPARES.into());
     }
-    if let Some(why) = words.is_for_one() {
+    if let Some(why) = words.is_for_one_place().or_else(|| words.is_fixed()).or_else(|| words.is_for_one()) {
         return Some(why.into());
     }
     if let Some(why) = words.beside_this() {
@@ -655,13 +869,37 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if let Some(device) = words.device() {
         return Some(format!("Makase only works on this desktop. It cannot control the {device}."));
     }
+    if words.runs() {
+        return Some(RUNS.into());
+    }
     if let Some(why) = words.is_elsewhere() {
         return Some(why.into());
+    }
+    if words.edits() {
+        return Some(EDITS.into());
     }
     if let Some(word) = words.absent() {
         return Some(format!("Makase has nothing for \"{word}\"."));
     }
-    (!timed && words.is_for_later() && !words.has("tell ping know say poke beep")).then(|| LATER.into())
+    (!timed && (words.is_for_later() || words.is_for_another_day()) && !words.has("tell ping know say poke beep")).then(|| LATER.into())
+}
+
+/// The same for a plan that nothing speaks against. A few wishes are clear enough
+/// to stop that, too: "rounded corners just on the laptop display".
+pub fn surely_cannot(request: &str) -> Option<&'static str> {
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    if reminds_at(&said).is_some() {
+        return None;
+    }
+    words
+        .is_for_one_place()
+        .or_else(|| words.is_fixed())
+        .or_else(|| words.edits().then_some(EDITS))
+        .or_else(|| words.runs().then_some(RUNS))
 }
 
 /// "Lock the screen in 20 minutes" is for once, and no time to lock after.
@@ -726,7 +964,7 @@ pub fn is_key_of_a_program(request: &str) -> bool {
 }
 
 /// Whether the request only says what not to do. "Don't mute me, just turn it
-/// down" has an order of its own.
+/// down" has an order of its own, and "I'm still reading" behind it is none.
 pub fn only_forbids(request: &str) -> bool {
     let said = Said::new(request);
     let words = Words {
@@ -737,8 +975,52 @@ pub fn only_forbids(request: &str) -> bool {
     let forbids = |at: usize| is_one(words.at(at), "dont never") || words.at(at) == "do" && words.at(at + 1) == "not" && words.at(at + 2) != "disturb";
     // "Whatever you do, don't mute me".
     let lead = request.to_lowercase().starts_with("whatever you do").then_some(3);
-    let first = |start: usize| lead.map_or(start, |end| (end..said.words.len()).next().unwrap_or(start));
-    matches!(starts[..], [(start, _)] | [(start, _), (_, _)] if (starts.len() == 1 || lead.is_some()) && forbids(first(start)) && !words.order_behind(first(start) + 1))
+    let Some(first) = lead.or(starts.first().map(|(start, _)| *start)).filter(|first| *first < said.words.len()) else {
+        return false;
+    };
+    let others = starts.iter().filter(|(start, _)| said.part[*start] != said.part[first] && *start > first);
+    forbids(first) && !words.order_behind(first + 1) && others.into_iter().all(|(start, _)| words.is_remark(*start))
+}
+
+/// "No need to lock it" and "leave the wallpaper as it is" ask for nothing.
+/// "I don't need to see the clock" does.
+pub fn wants_nothing(request: &str) -> bool {
+    const NEEDLESS: &[&[&str]] = &[
+        &["no", "need", "to"],
+        &["dont", "need", "to"],
+        &["dont", "have", "to"],
+        &["not", "necessary", "to"],
+        &["dont", "bother", "to"],
+        &["dont", "bother"],
+        &["dont", "touch"],
+        &["dont", "change"],
+        &["do", "not", "touch"],
+        &["do", "not", "change"],
+    ];
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    let has_phrase = |at: usize, phrase: &[&str]| phrase.iter().enumerate().all(|(on, word)| words.at(at + on) == *word);
+    let only_remarks = |from: usize| {
+        let others = words.starts().into_iter().filter(|(start, _)| said.part[*start] != said.part[from]);
+        others.into_iter().all(|(start, _)| words.is_remark(start))
+    };
+    let needless = (0..said.words.len()).find_map(|at| NEEDLESS.iter().find(|phrase| has_phrase(at, phrase)).map(|phrase| at + phrase.len()));
+    if let Some(verb) = needless {
+        return !is_one(words.at(verb), "see hear have be look know get keep use read type press stay me us")
+            && !words.at(verb).is_empty()
+            && !words.order_behind(verb)
+            && only_remarks(verb);
+    }
+    let Some(first) = words.verbs("leave keep").next() else { return false };
+    let as_is = (first + 1..said.words.len()).any(|at| {
+        words.at(at) == "alone" && words.at(first) == "leave" && !is_one(words.at(first + 1), "me us")
+            || is_one(words.at(at), "it they") && is_one(words.at(at + 1), "is are was") && is_one(words.before(at), "as how like way")
+            || words.at(at) == "as" && words.at(at + 1) == "is"
+    });
+    as_is && !words.order_behind(first) && only_remarks(first)
 }
 
 /// Where the request asks for a reminder. "Note to self, buy bread" does, too.
@@ -941,6 +1223,7 @@ mod tests {
         all_say(ACCOUNTS, &["delete my instagram account"]);
         all_say(BLOCKS, &["keep my kids off youtube"]);
         all_say(FILES, &["shrink this picture to 2 mb", "remove the password from this pdf"]);
+        all_say(INSIDE, &["read this text out loud", "turn the volume to 50 and read me the news"]);
         all_say(BUYS, &["order a pizza"]);
         all_say(DOWNLOADS, &["download cs2"]);
         all_say(BLOCKS, &["block instagram for 2 hrs", "block ads"]);
@@ -1058,8 +1341,185 @@ mod tests {
         for request in ["dont mute me", "please don't restart", "do not close this window", "Never mute the sound"] {
             assert!(only_forbids(request), "{request}");
         }
+        for request in ["dont close firefox, i need it", "don't turn it off, i'm still reading"] {
+            assert!(only_forbids(request), "{request}");
+        }
         for request in ["dont mute me just turn it down", "don't close it, minimize it", "do not disturb", "mute it"] {
             assert!(!only_forbids(request), "{request}");
+        }
+    }
+
+    #[test]
+    fn one_screen_one_workspace_and_another_day_are_seen() {
+        all_say(
+            ONE_SCREEN,
+            &[
+                "make the gaps bigger on the left monitor only",
+                "rounded corners just on the laptop display",
+                "another wallpaper on my second screen",
+                "set a different theme for each monitor",
+                "hide the bar only on the tv",
+                "i want a different wallpaper on the tv",
+                "can the big monitor have square corners",
+            ],
+        );
+        all_say(ONE_WORKSPACE, &["no animations on workspace 3", "turn off the gaps on this workspace only"]);
+        all_say(ONE_APP, &["transparent windows but only the terminal"]);
+        all_say(
+            LATER,
+            &[
+                "switch to the light theme tomorrow",
+                "on monday change my wallpaper",
+                "turn the volume down at 11 in the evening",
+                "lock the computer at half past six",
+                "restart the computer tonight at 3",
+                "turn off bluetooth in the evening",
+            ],
+        );
+        for request in [
+            "gaps off on all monitors",
+            "the gaps on my big monitor look silly, remove them",
+            "move this window to the left monitor",
+            "turn off the gaps on my laptop screen",
+            "put the wallpaper on every screen",
+            "move the bar to the top",
+            "bigger text on my screen",
+            "i have an exam tomorrow, turn on do not disturb",
+            "keep the screen awake until tomorrow",
+            "change the font on my desktop",
+            "turn on the night light for tonight",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_picture_a_document_and_a_command_are_seen() {
+        all_say(
+            EDITS,
+            &[
+                "make this photo black and white",
+                "take the red eyes out of this photo",
+                "put more brightness in this photo",
+                "remove the background from this image",
+                "make the title of this slide bigger",
+                "change the font of this document to arial",
+                "sort this column from a to z",
+            ],
+        );
+        all_say(
+            RUNS,
+            &[
+                "git commit everything and push",
+                "pull the latest changes from main",
+                "run the tests again",
+                "restart my docker containers",
+                "kill the process on port 8080",
+                "install the dependencies of this project",
+                "open a pull request",
+            ],
+        );
+        for request in [
+            "make this picture my wallpaper",
+            "set the wallpaper to that pic of my dog",
+            "take a picture of the screen",
+            "make photo of the screen",
+            "turn the image into text",
+            "make the video full screen",
+            "put this document on the other monitor",
+            "install docker",
+            "install python",
+            "run a speed test",
+            "push this window to the left",
+            "pull up the calendar",
+            "open the terminal and run htop",
+            "convert this video to mp4",
+            "make the font bold",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
+            assert_eq!(surely_cannot(request), None, "{request}");
+        }
+        assert!(surely_cannot("rounded corners just on the laptop display").is_some());
+        assert!(surely_cannot("remind me to run the tests").is_none());
+    }
+
+    /// The word is for a part of the wish and not for something to wait for.
+    #[test]
+    fn a_name_for_the_thing_is_no_condition() {
+        for request in [
+            "turn off the animation when a window opens",
+            "no effect when i switch workspaces",
+            "use fira code if it is installed",
+            "switch to gruvbox if you have it",
+            "charge the battery only until 80",
+            "block the screen, i am leaving",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
+        }
+        all_say(WAITS, &["turn off animations when the battery is low"]);
+    }
+
+    #[test]
+    fn a_request_for_nothing_is_told_from_one_with_an_order() {
+        for request in [
+            "no need to restart",
+            "you dont have to turn off the wifi, its fine",
+            "don't bother closing the window",
+            "dont touch my windows",
+            "do not change the wallpaper, my wife likes it",
+            "leave the brightness as it is",
+            "leave my wallpaper alone please",
+            "keep the font like it is now",
+        ] {
+            assert!(wants_nothing(request), "{request}");
+        }
+        for request in [
+            "no need to lock it, just turn the screen off",
+            "i dont need to see the clock",
+            "no need for the dock, hide it",
+            "leave me alone for 30 minutes",
+            "leave full screen",
+            "keep this window on top",
+            "keep the screen on",
+            "change the theme but leave the wallpaper as it is",
+        ] {
+            assert!(!wants_nothing(request), "{request}");
+        }
+    }
+
+    #[test]
+    fn what_stays_as_it_is_on_this_computer_is_seen() {
+        all_say(LOCKS, &["lock the dock", "lock the keyboard so the kid can play"]);
+        all_say(
+            ARRANGES,
+            &[
+                "swap the two screens",
+                "put the external screen above the laptop",
+                "put my second monitor on the left of the laptop",
+            ],
+        );
+        all_say(WORKSPACES, &["delete this workspace", "remove workspace 3"]);
+        all_say(KEYBOARD, &["turn off the keyboard", "disable the internal keyboard"]);
+        all_say(ONE_SIDE, &["play sound on the left ear only", "no sound from the left speaker"]);
+        all_say(LATER, &["shut down at 11", "lock the screen at eight"]);
+        assert!(cannot("turn off bluetooth on my phone", false).is_some_and(|why| why.ends_with("the phone.")));
+        for request in [
+            "lock the screen",
+            "lock it",
+            "lock the scren please",
+            "move this window to the left screen",
+            "move everything to the other screen",
+            "put this on the other screen",
+            "put the bar on the left",
+            "move the dock to the right of the screen",
+            "turn off the keyboard light",
+            "swap the windows",
+            "go to another workspace",
+            "volume at 11",
+            "turn the sound on at 20",
+            "play the sound on my phone speaker",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
         }
     }
 }

@@ -1383,6 +1383,14 @@ open.store	get more programs
 open.store	package manager
 open.store	browse apps to install
 open.store	download a new program
+open.terminal_full	a terminal over the whole screen
+open.terminal_full	open the console as big as the screen
+open.terminal_full	shell with nothing around it
+open.terminal_full	start the terminal and fill the screen
+open.terminal_full	give me a big terminal
+open.terminal_full	command line across the entire display
+open.terminal_full	terminal without bar or borders
+open.terminal_full	launch a terminal that covers everything
 open.terminal	give me a shell
 open.terminal	command line
 open.terminal	i want to run a command
@@ -1726,3 +1734,44 @@ open.site_full	open twitch as big as it goes
 open.site_full	show the website with nothing around it
 open.site_full	put a page on all of the screen
 open.site_full	browse a site with no bar
+quiet.for	no popups for the next hour
+quiet.stays	do not disturb until the meeting is over
+quiet.for	silence the alerts for 20 minutes
+quiet.for	dnd for an hour
+quiet.for_until	hold my messages till noon
+quiet.for	let nobody bother me for two hours
+quiet.for	focus time for half an hour
+quiet.for_until	notifications off until tonight
+quiet.for_until	quiet please until 5
+awake.stays	keep the screen on for an hour
+awake.stays	don't sleep for the next two hours
+awake.stays	stay awake until the download is over
+awake.stays	no screen timeout for 30 minutes
+awake.stays	leave the display on till midnight
+awake.stays	don't lock for an hour
+awake.stays	keep the laptop awake until tonight
+awake.stays	caffeine for 2 hours
+alerts.clear	clear the notifications
+alerts.clear	close the popups in the corner
+alerts.clear	wipe all the alerts
+alerts.clear	get the messages off my screen
+alerts.clear	dismiss everything that popped up
+alerts.clear	clean up the banners
+alerts.clear	throw away the old notifications
+alerts.clear	the bubbles in the corner can go
+alerts.show	show me the message that went away
+alerts.show	i missed a notification
+alerts.show	bring back the last alert
+alerts.show	the popup was gone too fast
+alerts.show	let me read the old notifications
+alerts.show	open the notification history
+alerts.show	which messages came in while i was away
+night.usual	night light at 4000
+night.usual	warm the screen to 3500 kelvin
+night.usual	color temperature 3000
+night.usual	set the night light to 4500 k
+night.usual	blue light filter at 3400
+night.usual	screen temperature to 5000
+night.usual	nightlight 3000k please
+night.usual	make the screen 2700 kelvin
+alerts.show	i closed the notification before i read it

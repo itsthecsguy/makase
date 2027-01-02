@@ -17,7 +17,10 @@ mod asked;
 mod cannot;
 mod elsewhere;
 
-pub use cannot::{asks_for_a_reminder, cannot, has_an_exception, is_key_of_a_program, is_once_later, is_timed, names_a_time, not_on_linux, only_forbids, stays_as_set, INSIDE};
+pub use cannot::{
+    asks_for_a_reminder, cannot, has_an_exception, is_key_of_a_program, is_once_later, is_timed, names_a_time, not_on_linux, only_forbids, stays_as_set, surely_cannot,
+    wants_nothing, INSIDE,
+};
 pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
 
 /// The things a request can be about, each with the words for it. The cards
@@ -1218,7 +1221,13 @@ impl Said {
         let mut all = Vec::new();
         let mut at = 0;
         while at < self.words.len() {
+            let first = self.words[at].as_str();
+            let one = first.strip_suffix('s');
             let is = |name: &str| {
+                // Most names start with another word, and there are hundreds.
+                if !name.starts_with(first) && one != Some(name) {
+                    return 0;
+                }
                 let parts: Vec<&str> = name.split(' ').collect();
                 let Some(here) = self.words.get(at..at + parts.len()) else { return 0 };
                 let (Some(last), Some(said)) = (parts.last(), here.last()) else { return 0 };

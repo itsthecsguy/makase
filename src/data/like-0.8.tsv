@@ -305,6 +305,13 @@ ask.updates	is there something to upgrade
 ask.updates	did a new omarchy come out
 ask.updates	how far behind is this system
 ask.updates	are all updates in
+quiet.stays	no popups until i'm finished
+quiet.stays	silence the alerts until i'm done
+quiet.stays	dnd until i get back
+quiet.stays	hold my messages till i am done
+quiet.stays	let nobody bother me until i finish
+quiet.stays	focus time until i'm finished
+quiet.stays	notifications off until i'm back
 quiet.at	turn do not disturb on at 9
 quiet.at	start do not disturb at noon
 quiet.at	silence popups from 3 on

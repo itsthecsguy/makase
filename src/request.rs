@@ -962,6 +962,10 @@ pub fn is_near(word: &str, right: &str) -> bool {
     if typed.first() != meant.first() || right.len() < 4 {
         return false;
     }
+    // Each letter more or less is one step of `distance`.
+    if word.len().abs_diff(right.len()) > 2 && word.is_ascii() && right.is_ascii() {
+        return false;
+    }
     match distance(word, right) {
         1 => right.len() >= 5 || is_misspelt(word),
         2 => right.len() >= 10,

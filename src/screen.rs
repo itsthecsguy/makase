@@ -1208,13 +1208,13 @@ pub fn keep(id: &str, sys: &dyn System, paths: &Paths) -> Result<String, String>
     let was = last.filter(|(last, _)| last == id).ok_or("There is nothing to keep.")?.1;
     let before: Before = serde_json::from_value(was).map_err(|_| "How the screen was is not known.")?;
     const LATE: &str = "That was too late. The screen is as it was before.";
-    if !stop_timer(sys) {
+    // It may have gone off right before that. Then the screen goes back, however it
+    // is at this moment.
+    if !stop_timer(sys) || is_active(SERVICE, sys) {
         return Ok(LATE.into());
     }
-    // It may have gone off right before that.
-    let over = wait(SOON, || Ok(!is_active(SERVICE, sys)))?;
     let now = screens(sys)?;
-    if !over || before.screens.iter().all(|old| now.iter().any(|screen| screen.name == old.name && screen.is_like(old))) {
+    if before.screens.iter().all(|old| now.iter().any(|screen| screen.name == old.name && screen.is_like(old))) {
         return Ok(LATE.into());
     }
     let not_saved = |why: &str| Ok(format!("The screen stays this way until Hyprland starts again. Makase could not save it: {why}"));
@@ -1386,6 +1386,8 @@ mod tests {
         screens: RefCell<Vec<Json>>,
         /// What the timer starts when it goes off.
         timer: RefCell<Option<String>>,
+        /// The next look at what the timer runs finds it at work.
+        goes_back: Cell<bool>,
         /// What Hyprland gives to what it starts.
         given: RefCell<BTreeMap<String, String>>,
         settings: RefCell<BTreeMap<String, String>>,
@@ -1420,6 +1422,7 @@ mod tests {
         Desk {
             screens: RefCell::new(vec![a_screen("DP-1", 0, true)]),
             timer: RefCell::default(),
+            goes_back: Cell::default(),
             given: RefCell::new(pairs(&[("GDK_SCALE", "2"), ("XCURSOR_SIZE", "24"), ("HYPRCURSOR_SIZE", "24")])),
             settings: RefCell::new(pairs(&[("cursor-size", "24"), ("cursor-theme", "'default'")])),
             cursor: RefCell::default(),
@@ -1534,6 +1537,7 @@ mod tests {
                     ok(String::new())
                 }
                 ("systemctl", ["--user", "is-active", TIMER]) if self.timer.borrow().is_some() => ok("active\n".into()),
+                ("systemctl", ["--user", "is-active", SERVICE]) if self.goes_back.take() => ok("activating\n".into()),
                 ("systemctl", ["--user", "is-active", _]) => fails("inactive"),
                 ("systemctl", ["--user", "stop", TIMER]) => match self.timer.take() {
                     Some(_) => ok(String::new()),
@@ -1762,6 +1766,16 @@ mod tests {
         keep("a", &desk, &paths).unwrap();
         desk.goes_off();
         assert_eq!(is_over(&[way], &desk, &paths), None, "it was kept");
+    }
+
+    /// Hyprland has its order by then, and the screen takes a moment more.
+    #[test]
+    fn one_that_goes_back_at_this_moment_is_not_kept() {
+        let (desk, paths) = (desk(), paths());
+        does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
+        desk.goes_back.set(true);
+        assert_eq!(keep("a", &desk, &paths), Ok("That was too late. The screen is as it was before.".into()));
+        assert_eq!(read(saved(&paths)), OTHER);
     }
 
     #[test]

@@ -89,6 +89,15 @@ fn agrees(pieces: &[Piece], understood: &Result<Understood, Failed>) -> bool {
     pieces.iter().all(|piece| !matches!(piece, Piece::Card(reading) if !reading.actions.iter().all(has)))
 }
 
+/// What becomes of a card that the model picked. A guess shows nothing private and
+/// asks nobody on the internet. The user takes the row.
+fn of_a_guess(reading: Reading) -> Read {
+    match Read::One(reading.clone()) {
+        read if facts::on_enter(&read).is_some() => Read::Which(vec![reading]),
+        read => read,
+    }
+}
+
 /// Adds the actions that are not there yet.
 fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
     for action in actions {
@@ -593,6 +602,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let guessed = is_unsure(&understood.timing);
     let in_doubt = doubt.is_some();
     let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
+    // The model was sure of Retro 82 for "you don't need to change the theme".
+    if cover::wants_nothing(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         if let Some(why) = cover::stays_as_set(text).filter(|_| actions.iter().any(request::is_reminder)) {
             return Some(why.into());
@@ -604,10 +617,19 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         if cover::is_once_later(text) && cover::is_timed(actions) {
             return cover::cannot(text, false);
         }
+        if let Some(why) = cover::surely_cannot(text) {
+            return Some(why.into());
+        }
         // "Add a calculator widget" came out as the list of packages.
         let is_package = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route == "install.package"));
         if let Some(why) = cover::not_on_linux(text).filter(|_| actions.iter().any(is_package)) {
             return Some(why);
+        }
+        // "Download this video" opened it too.
+        if plain(text).iter().any(|word| word == "download") && actions.iter().any(is_package) {
+            if let Some(why) = cover::cannot(text, false) {
+                return Some(why);
+            }
         }
         let widget = plain(text).into_iter().find(|word| ["widget", "widgets"].contains(&word.as_str()));
         return widget.filter(|_| actions.iter().any(is_package)).map(|word| format!("Makase has nothing for \"{word}\"."));
@@ -631,10 +653,25 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
         return (!is_named).then_some(why);
     }
+    // A question back is no answer to "please don't restart now".
+    let asks_back = actions.iter().any(|action| matches!(action, Action::Ask { .. }));
+    // "I don't like this wallpaper" and "I don't need the bar" do ask for something.
+    let complains = ["i don't ", "i dont ", "i do not "].iter().any(|start| text.to_lowercase().contains(start));
+    if asks_back && !complains && cover::only_forbids(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
     if says_nothing(actions) {
         return None;
     }
-    if doubt == Some(&Doubt::Not) && negated(text, actions) && cover::only_forbids(text) {
+    // "Do not turn off the bluetooth, my mouse needs it" came out as turning it off.
+    let ends_it = |action: &Action| match action {
+        Action::Cmd { argv } => argv.last().is_some_and(|last| ["off", "disable", "hidden", "close"].contains(&last.as_str())),
+        Action::Set { to, .. } => to == "off",
+        _ => false,
+    };
+    let says_off = || plain(text).iter().any(|word| ["off", "disable", "hide", "close"].contains(&word.as_str()));
+    let does_it = says_off() && actions.iter().any(ends_it);
+    if doubt == Some(&Doubt::Not) && (negated(text, actions) || does_it) && cover::only_forbids(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
     // The list of packages is what the model falls back to for "add milk to my
@@ -714,7 +751,8 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
     } else {
-        if understood.lost || understood.strays || only_complains(text, &understood.actions) {
+        let is_off = only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions);
+        if understood.lost || understood.strays || is_off || guard::only_tells(text) || guard::mutes_at(text, &understood.actions) {
             return Some(Doubt::Guess);
         }
         let copied = understood.actions.iter().all(|action| copies(text, action));
@@ -829,6 +867,24 @@ pub enum By {
     Pick,
 }
 
+/// The card that answers what somebody asks how to see: "find out my IP address".
+pub fn told_by(what: &str, here: &Here) -> Option<Read> {
+    const SEES: &[&str] = &["find out", "look up", "find", "see", "check", "know", "tell", "get", "view", "look at", "read"];
+    let rest = SEES.iter().find_map(|sees| what.strip_prefix(sees)?.strip_prefix(' '))?;
+    // "Which GPU I have" in the order of a question.
+    let asked = ["i have", "i am on", "i'm on"].iter().find_map(|end| {
+        let front = rest.strip_suffix(end)?;
+        Some(format!("{front}{}", if *end == "i have" { "do i have" } else { "am i on" }))
+    });
+    // "What 12 times 12 is".
+    let asked = asked.or_else(|| Some(format!("what is {}", rest.strip_prefix("what ")?.strip_suffix(" is")?)));
+    let ways = [asked.unwrap_or_else(|| rest.to_string()), format!("what is {rest}"), format!("show me {rest}")];
+    ways.iter().map(|way| crate::read_cards(way, here)).find(|read| {
+        let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
+        matches!(read, Read::One(reading) if tells(reading))
+    })
+}
+
 /// What it takes to answer one request.
 pub struct Desk<'a> {
     pub model: &'a Model,
@@ -892,7 +948,7 @@ impl Desk<'_> {
         // question one of them may fit after all.
         let has_remark = request.split_whitespace().count() > state::plain(request).replace("what is", "whats").split(' ').count() + 1;
         if matches!(question, Asked::What | Asked::State) && (has_remark || state::topic(request).is_none()) {
-            if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
+            if let Some(read) = told_by(&format!("know {}", state::plain(request)), &self.here) {
                 if let Some(event) = self.by_card(&read)? {
                     return Ok((event, Timing::default()));
                 }
@@ -931,7 +987,7 @@ impl Desk<'_> {
             }
             Asked::HowTo(what) => {
                 // "How do I find out my IP address" wants the address.
-                if let Some(read) = self.told_by(&what) {
+                if let Some(read) = told_by(&what, &self.here) {
                     if let Some(event) = self.by_card(&read)? {
                         return Ok((event, Timing::default()));
                     }
@@ -1045,22 +1101,6 @@ impl Desk<'_> {
         Ok(Some(event))
     }
 
-    /// The card that answers what somebody asks how to see: "find out my IP address".
-    fn told_by(&self, what: &str) -> Option<Read> {
-        const SEES: &[&str] = &["find out", "look up", "find", "see", "check", "know", "tell", "get", "view", "look at", "read"];
-        let rest = SEES.iter().find_map(|sees| what.strip_prefix(sees)?.strip_prefix(' '))?;
-        // "Which GPU I have" in the order of a question.
-        let asked = ["i have", "i am on", "i'm on"].iter().find_map(|end| {
-            let front = rest.strip_suffix(end)?;
-            Some(format!("{front}{}", if *end == "i have" { "do i have" } else { "am i on" }))
-        });
-        let ways = [asked.unwrap_or_else(|| rest.to_string()), format!("what is {rest}"), format!("show me {rest}")];
-        ways.iter().map(|way| crate::read_cards(way, &self.here)).find(|read| {
-            let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
-            matches!(read, Read::One(reading) if tells(reading))
-        })
-    }
-
     /// An answer that is private or takes long waits for Enter, and then the
     /// session gets it, so that it can hear a newer request meanwhile.
     fn by_card(&mut self, read: &Read) -> Result<Option<Value>, String> {
@@ -1101,7 +1141,7 @@ impl Desk<'_> {
             lists: self.here.lists,
         };
         let event = match topic.map(|topic| (topic, desktop.tells(topic))) {
-            Some((_, Some(told))) if state::asks_why(request) => answer(&format!("Makase cannot tell why. {told}")),
+            Some((topic, Some(told))) if state::asks_why(request) => answer(&state::not_why(request, topic, &told)),
             Some((topic, Some(told))) => answer(&state::as_far_as(request, topic, &told)),
             Some((topic, None)) => {
                 let text = format!("Makase could not read {}.", Desktop::called(topic));
@@ -1158,7 +1198,13 @@ impl Desk<'_> {
                 }
                 Ok((event, timing, By::Model))
             }
-            Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
+            // "Make this photo black and white" was refused for want of a picture
+            // called black.
+            Err(Failed::Refused(why, timing)) => match cover::cannot(&request, false) {
+                Some(why) => Ok((self.found(&request, json!({ "event": "handoff", "reason": why })), timing, By::Model)),
+                None => Err(why),
+            },
+            Err(Failed::Model(why) | Failed::Reply(why, ..)) => Err(why),
         }
     }
 
@@ -1269,12 +1315,7 @@ impl Desk<'_> {
         let Ok(reading) = cards::act(picked.card, picked.values, Evidence::Guess, &self.here) else {
             return Ok(None);
         };
-        let read = match Read::One(reading) {
-            // A guess shows nothing private and asks nobody on the internet. The
-            // user takes the row.
-            Read::One(reading) if facts::on_enter(&Read::One(reading.clone())).is_some() => Read::Which(vec![reading]),
-            read => read,
-        };
+        let read = of_a_guess(reading);
         let event = self.by_card(&read)?;
         if event.as_ref().is_some_and(|event| event.get("rows").is_some()) {
             self.rows = crate::rows_for(&read, &self.here);
@@ -1435,6 +1476,10 @@ mod tests {
             ("mute notifications except discord", "toggle notification silencing on", 1.0),
             ("lock the front door", "system lock", 0.99),
             ("hang up", "reminder 10 hang-up", 0.99),
+            ("do not turn off the bluetooth, my mouse needs it", "bluetooth power off", 0.99),
+            ("no need to lock it, i'm only grabbing water", "toggle idle stay-awake", 0.8),
+            ("rounded corners just on the laptop display", "hyprland corners rounded", 1.0),
+            ("turn up the contrast of this photo and save it", "capture screenshot fullscreen save", 0.8),
             ("turn off ads", "menu summon remove.package", 0.99),
             ("use the webcam mic", "menu summon trigger.capture.screenrecord.webcam", 0.99),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),
@@ -1848,6 +1893,20 @@ mod tests {
         assert!(event.is_null() || event["left"] == later, "{event}");
         // Nobody can do a list whose model does not run.
         assert!(desk.mixed("", vec![flip(), other("set the gaps to 12")]).is_err());
+    }
+
+    /// Every card whose answer is private or goes over the internet.
+    #[test]
+    fn a_guess_of_the_model_never_shows_the_password() {
+        let kit = crate::cards::tests::Kit::new();
+        for id in ["ask.wifi_password", "ask.notification", "ask.weather"] {
+            let reading = cards::act(cards::find(id).unwrap(), Vec::new(), Evidence::Guess, &kit.here()).unwrap();
+            let read = of_a_guess(reading);
+            let event = crate::by_card(read.clone(), &kit.here()).unwrap().unwrap();
+            assert_eq!((&event["text"], &event["rows"][0]["card"]), (&json!("Which one?"), &json!(id)));
+            assert!(matches!(&read, Read::Which(rows) if rows.len() == 1) && event.get("secret").is_none());
+        }
+        assert!(kit.sys.calls.borrow().is_empty(), "nobody was asked");
     }
 
     #[test]

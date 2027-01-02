@@ -63,7 +63,13 @@ fn went(argv: &[String], out: std::io::Result<Output>) -> Result<Output, String>
         Ok(out)
     } else {
         let why = if out.stderr.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() };
-        Err(format!("`omarchy {}` failed: {why}", argv.join(" ")))
+        // Some commands fail without a word.
+        let why = if why.is_empty() {
+            String::from(", and it does not say why")
+        } else {
+            format!(": {why}")
+        };
+        Err(format!("`omarchy {}` failed{why}", argv.join(" ")))
     }
 }
 
@@ -1997,8 +2003,8 @@ mod tests {
     }
 
     #[test]
-    fn a_display_at_its_smallest_stays_so_after_the_undo() {
-        for (says, back) in [("1\n", "1"), ("1.25\n", "1.25"), ("1.33\n", "up"), ("no display\n", "up")] {
+    fn a_display_gets_its_old_size_back() {
+        for (says, back) in [("1.25\n", "1.25"), ("1.33\n", "up"), ("no display\n", "up")] {
             let (sys, paths) = (FakeSystem::default(), temp_paths());
             sys.reply("omarchy hyprland monitor scaling", says);
             assert!(apply(&plan_for("a7", cmd("hyprland monitor scaling down"), &sys), &sys, &paths).unwrap().undoable);

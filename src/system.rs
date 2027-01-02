@@ -10,7 +10,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
@@ -559,27 +559,98 @@ impl System for NoDesktop {
     }
 }
 
+extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+    /// `None` is the way without a handler.
+    fn signal(signal: i32, handler: Option<extern "C" fn(i32)>) -> usize;
+    fn raise(signal: i32) -> i32;
+}
+const SIGKILL: i32 = 9;
+const SIGTERM: i32 = 15;
+
+/// The process groups of the reads that are on their way, and 0 for a place that
+/// is free. A signal handler may read this and no lock.
+static READS: [AtomicI32; 16] = [const { AtomicI32::new(0) }; 16];
+
+/// A read in `READS`, for as long as this is there.
+struct Noted(Option<&'static AtomicI32>);
+
+impl Noted {
+    /// With every place taken the read goes on without one.
+    fn of(group: i32) -> Noted {
+        let takes = |place: &&AtomicI32| place.compare_exchange(0, group, Ordering::SeqCst, Ordering::SeqCst).is_ok();
+        Noted(READS.iter().find(takes))
+    }
+}
+
+impl Drop for Noted {
+    fn drop(&mut self) {
+        if let Some(place) = self.0 {
+            place.store(0, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Stops every read that is on its way, with all it started. Nobody hears the
+/// answer once this process ends, and the thread that would stop a read that
+/// hangs ends with it.
+fn stop_reads() {
+    for place in &READS {
+        let group = place.swap(0, Ordering::SeqCst);
+        if group != 0 {
+            // SAFETY: a plain system call. The group is there as long as its
+            // number is in `READS`.
+            unsafe { kill(-group, SIGKILL) };
+        }
+    }
+}
+
+/// Stops the reads of this process when this is dropped, and when the process is
+/// told to end. The box ends a session with SIGTERM.
+pub struct StopsReads;
+
+impl StopsReads {
+    pub fn from_now() -> StopsReads {
+        extern "C" fn end(number: i32) {
+            stop_reads();
+            // It ends the way it does without a handler.
+            // SAFETY: both may be called in a handler.
+            unsafe {
+                signal(number, None);
+                raise(number);
+            }
+        }
+        // SAFETY: `end` only makes system calls and reads `READS`.
+        unsafe { signal(SIGTERM, Some(end)) };
+        StopsReads
+    }
+}
+
+impl Drop for StopsReads {
+    fn drop(&mut self) {
+        stop_reads();
+    }
+}
+
 /// Runs `command` to its end, or stops it after `limit` with everything it
 /// started. It gets a process group of its own for that, because Omarchy's
 /// commands are scripts and the program that hangs is a child of one.
 fn status_within(command: &mut Command, limit: Duration) -> io::Result<ExitStatus> {
-    extern "C" {
-        fn kill(pid: i32, signal: i32) -> i32;
-    }
-    const SIGKILL: i32 = 9;
     let mut child = command.process_group(0).spawn()?;
-    let group = -(child.id() as i32);
+    let group = child.id() as i32;
+    let noted = Noted::of(group);
     let (ended, end) = mpsc::channel::<()>();
     let guard = std::thread::Builder::new().spawn(move || {
         let late = end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout);
         if late {
             // SAFETY: a plain system call. The number stays the group's own
             // until the wait below is over, and `ended` goes right after it.
-            unsafe { kill(group, SIGKILL) };
+            unsafe { kill(-group, SIGKILL) };
         }
         late
     });
     let status = child.wait()?;
+    drop(noted);
     drop(ended);
     // With no thread to be had there was no limit, as in `run`.
     match guard.is_ok_and(|guard| guard.join().unwrap_or(false)) {
@@ -1503,6 +1574,45 @@ mod tests {
         let out = RealSystem.ask("sh", &words(&["-c", "echo said; echo warned >&2; exit 3"])).unwrap();
         assert_eq!((out.ok, out.stdout.as_str(), out.stderr.as_str()), (false, "said\n", "warned\n"));
         assert_eq!(RealSystem.ask("makase-has-no-such-program", &[]).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    /// A session ends while `df` hangs on a network drive that is gone.
+    #[test]
+    fn a_read_that_hangs_ends_with_the_process_that_asked() {
+        const MARK: &str = "MAKASE_TEST_READS";
+        // The process below.
+        if let Some(mark) = std::env::var_os(MARK) {
+            let stops = StopsReads::from_now();
+            let script = "echo $$ > \"$1.new\"; mv \"$1.new\" \"$1\"; sleep 60; exit 3";
+            let args = words(&["-c", script, "sh", &mark.to_string_lossy()]);
+            std::thread::spawn(move || RealSystem.ask("sh", &args));
+            assert!(wait(Duration::from_secs(8), || Ok(Path::new(&mark).exists())).unwrap());
+            if std::env::var_os("MAKASE_TEST_WAITS").is_some() {
+                std::thread::sleep(Duration::from_secs(8));
+            }
+            drop(stops);
+            std::process::exit(0);
+        }
+        for waits in [false, true] {
+            let mark = fake::temp_paths().home.join("group");
+            let mut this = Command::new(std::env::current_exe().unwrap());
+            this.args(["--exact", "system::tests::a_read_that_hangs_ends_with_the_process_that_asked"]).env(MARK, &mark);
+            if waits {
+                this.env("MAKASE_TEST_WAITS", "1");
+            }
+            let mut this = this.stdout(Stdio::null()).spawn().unwrap();
+            assert!(wait(Duration::from_secs(8), || Ok(mark.exists())).unwrap());
+            let group: i32 = std::fs::read_to_string(&mark).unwrap().trim().parse().unwrap();
+            if waits {
+                // SAFETY: a plain system call, about a process that is waited for below.
+                unsafe { kill(this.id() as i32, SIGTERM) };
+            }
+            let status = this.wait().unwrap();
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(status.signal(), waits.then_some(SIGTERM), "{status:?}");
+            // SAFETY: signal 0 only asks whether the group is there.
+            assert!(wait(Duration::from_secs(2), || Ok(unsafe { kill(-group, 0) } != 0)).unwrap(), "the read goes on");
+        }
     }
 
     #[test]

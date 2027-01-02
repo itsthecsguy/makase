@@ -63,6 +63,57 @@ quiet.for_until	may	<until> {clock} <still-me>
 quiet.for_until	ask	<hush> <until> [tomorrow|tomorrow morning|tonight|this evening|later]
 quiet.for_until	ask	<hush> [tonight|this evening|this morning|this afternoon]
 
+# More heads, and a reason in front of the time: "dnd on, pairing for the next hour".
+dnds	list	[do not disturb|dnd|quiet mode|focus mode|silent mode]
+alerts	list	[notifications|notification|alerts|popups|pop-ups|pop-up notifications|pings|toasts|banners|notification popups|notification bubbles]
+busy	list	[pairing|in a meeting|i'm in a meeting|meeting|studying|i'm studying|working|i'm working|exam|i have an exam|presenting|i'm presenting|recording|i'm recording|streaming|interview|i have an interview|on a call|i'm on a call|call|i have a call|i have a meeting|coding|reading|writing|nap|i take a nap|i need to focus]
+about	list	[an hour or so|an hour or two|a few hours|the next few hours]
+quiet.for	say	<dnds> (mode) (on) (<busy>) for {length}
+quiet.for	say	[<on>|put|set|start|use] <dnds> (mode) (<busy>) for {length}
+quiet.for	say	[turn|switch|put] <dnds> (mode) on (<busy>) for {length}
+quiet.for	may	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) for {length}
+quiet.for	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) for {length}
+quiet.for	say	[turn|switch] (the|my|all|these) <alerts> off (<busy>) for {length}
+quiet.for	say	(the|my|all) <alerts> off (<busy>) for {length}
+quiet.for	say	[no|no more|zero] (new) [<alerts>|interruptions|distractions] (<busy>) for {length}
+quiet.for	say	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> (<busy>) for {length}
+quiet.for	say	<dnds> (mode) (on) (<busy>) {length}
+quiet.for	say	[<on>|put|set|start|use] <dnds> (mode) (<busy>) {length}
+quiet.for	say	[turn|switch|put] <dnds> (mode) on (<busy>) {length}
+quiet.for	may	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) {length}
+quiet.for	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) {length}
+quiet.for	say	[turn|switch] (the|my|all|these) <alerts> off (<busy>) {length}
+quiet.for	say	(the|my|all) <alerts> off (<busy>) {length}
+quiet.for	say	[no|no more|zero] (new) [<alerts>|interruptions|distractions] (<busy>) {length}
+quiet.for	say	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> (<busy>) {length}
+quiet.for	ask	<dnds> (mode) (on) (<busy>) (for) <about>
+quiet.for	ask	[<on>|put|set|start|use] <dnds> (mode) (<busy>) (for) <about>
+quiet.for	ask	[turn|switch|put] <dnds> (mode) on (<busy>) (for) <about>
+quiet.for	ask	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) (for) <about>
+quiet.for	ask	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) (for) <about>
+quiet.for	ask	[turn|switch] (the|my|all|these) <alerts> off (<busy>) (for) <about>
+quiet.for	ask	(the|my|all) <alerts> off (<busy>) (for) <about>
+quiet.for	ask	[no|no more|zero] (new) [<alerts>|interruptions|distractions] (<busy>) (for) <about>
+quiet.for	ask	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> (<busy>) (for) <about>
+quiet.for_until	say	<dnds> (mode) (on) (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	[<on>|put|set|start|use] <dnds> (mode) (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	[turn|switch|put] <dnds> (mode) on (<busy>) [<until>|up to] {clock}
+quiet.for_until	may	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	[turn|switch] (the|my|all|these) <alerts> off (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	(the|my|all) <alerts> off (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	[no|no more|zero] (new) [<alerts>|interruptions|distractions] (<busy>) [<until>|up to] {clock}
+quiet.for_until	say	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> (<busy>) [<until>|up to] {clock}
+quiet.for_until	ask	<dnds> (mode) (on) (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	[<on>|put|set|start|use] <dnds> (mode) (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	[turn|switch|put] <dnds> (mode) on (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	[turn|switch] (the|my|all|these) <alerts> off (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	(the|my|all) <alerts> off (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	[no|no more|zero] (new) [<alerts>|interruptions|distractions] (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+quiet.for_until	ask	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> (<busy>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
+
 # Shut down later
 halt	list	[shut-down|power-off|power-down|shut down <my> <computer>|power off <my> <computer>|power down <my> <computer>|turn off <my> <computer>|switch off <my> <computer>|shut <my> <computer> down|shut <my> <computer> off|turn <my> <computer> off|switch <my> <computer> off|power <my> <computer> off|power <my> <computer> down|shut everything down|shut down the system]
 halts	list	[shut it down|shut this down|shut this thing down|turn this thing off|switch this thing off|turn this off|turn it off|switch it off|power it off|power it down|turn off|switch off|turn yourself off|turn everything off|turn off everything]

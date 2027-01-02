@@ -823,26 +823,50 @@ fn note_file(paths: &Paths) -> PathBuf {
     paths.state_dir.join("quiet.json")
 }
 
-pub fn forget(paths: &Paths) {
+fn forget(paths: &Paths) {
     let _ = std::fs::remove_file(note_file(paths));
+}
+
+/// What ended without Makase.
+pub struct Lost {
+    pub says: String,
+    /// `Note::set` of the note that says so.
+    pub set: u64,
+}
+
+fn note(paths: &Paths) -> Option<Note> {
+    serde_json::from_str(&std::fs::read_to_string(note_file(paths)).ok()?).ok()
+}
+
+/// Takes the note away that `lost` read. Another one by now is for a new timer,
+/// which needs it. False when that is so, and then the sentence is not true either.
+pub fn forget_lost(set: u64, paths: &Paths) -> bool {
+    let is_it = note(paths).is_some_and(|note| note.set == set);
+    if is_it {
+        forget(paths);
+    }
+    is_it
 }
 
 /// A sentence when do not disturb was to end and its timer is gone, as after a
 /// restart. `session` asks as the box opens. Once the sentence goes out it calls
-/// `forget`, so that it comes once.
-pub fn lost(sys: &dyn System, paths: &Paths) -> Option<String> {
+/// `forget_lost`, so that it comes once.
+pub fn lost(sys: &dyn System, paths: &Paths) -> Option<Lost> {
     /// So many seconds may pass between the note and its timer.
     const SETTING: u64 = 10;
-    let note: Note = serde_json::from_str(&std::fs::read_to_string(note_file(paths)).ok()?).ok()?;
+    let note = note(paths)?;
     let now = journal::now();
     if (note.set..note.set + SETTING).contains(&now) || ends_at(QUIET, sys).ok()?.is_some() {
         return None;
     }
     let on = Switch::DoNotDisturb.is_on(sys)? && !was_turned(paths);
     if !on {
-        forget(paths);
+        forget_lost(note.set, paths);
     }
-    on.then(|| "Do not disturb is still on. It was to end by itself, and a restart or a logout took its timer away. To end it, type: turn off do not disturb".into())
+    on.then(|| Lost {
+        says: "Do not disturb is still on. It was to end by itself, and a restart or a logout took its timer away. To end it, type: turn off do not disturb".into(),
+        set: note.set,
+    })
 }
 
 // Shutting down
@@ -1745,6 +1769,22 @@ mod tests {
         assert!(desk.timers.borrow().is_empty() && !note_file(&desk.paths).exists());
     }
 
+    /// As on a full disk. What was there stays, the older end included.
+    #[test]
+    fn nothing_changes_when_no_note_can_be_written() {
+        let desk = desk();
+        desk.apply("quiet.for", &["600"]).unwrap();
+        // A folder where the new file has to go, with something in it.
+        let in_the_way = |file: PathBuf| std::fs::create_dir_all(format!("{}.{}.new/x", file.display(), std::process::id())).unwrap();
+        in_the_way(note_file(&desk.paths));
+        in_the_way(Radios::file(&desk.paths));
+        let why = desk.apply("quiet.for", &["7200"]).unwrap_err();
+        assert!(why.starts_with("Makase could not note that: "), "{why}");
+        assert_eq!((desk.quiet.get(), desk.left(QUIET), note_file(&desk.paths).exists()), (true, Some(600), true));
+        assert!(desk.apply("plane.on", &[]).unwrap_err().starts_with("Makase could not note what was on before: "));
+        assert_eq!(desk.radios(), (true, true));
+    }
+
     #[test]
     fn a_shutdown_says_when_and_what_it_costs() {
         let desk = desk();
@@ -1919,7 +1959,7 @@ mod tests {
         desk.timers.borrow_mut().clear();
         desk.omarchy_writes(60);
         cache::write(&note_file(&desk.paths), &json!({ "set": journal::now() - 600 }).to_string()).unwrap();
-        assert_eq!(lost(&desk, &desk.paths), None, "it was not to end any more");
+        assert_eq!(told(&desk), None, "it was not to end any more");
         assert!(!note_file(&desk.paths).exists());
     }
 
@@ -2180,10 +2220,15 @@ mod tests {
         assert_eq!(desk.already("trash.empty"), "The trash is empty.");
     }
 
+    /// What the next session would say.
+    fn told(desk: &Desk) -> Option<String> {
+        lost(desk, &desk.paths).map(|lost| lost.says)
+    }
+
     #[test]
     fn do_not_disturb_without_its_timer_is_told_once() {
         let desk = desk();
-        assert_eq!(lost(&desk, &desk.paths), None);
+        assert_eq!(told(&desk), None);
         desk.apply("quiet.for", &["3600"]).unwrap();
         let age = |seconds: u64| {
             let file = note_file(&desk.paths);
@@ -2194,22 +2239,28 @@ mod tests {
             note.set_modified(SystemTime::now() + SETTLES).unwrap();
         };
         age(600);
-        assert_eq!(lost(&desk, &desk.paths), None, "the timer is there");
+        assert_eq!(told(&desk), None, "the timer is there");
         desk.timers.borrow_mut().clear();
         age(1);
-        assert_eq!(lost(&desk, &desk.paths), None, "another Makase may be setting it right now");
+        assert_eq!(told(&desk), None, "another Makase may be setting it right now");
         age(600);
         desk.stuck.set("list-timers");
-        assert_eq!(lost(&desk, &desk.paths), None, "systemd did not say");
+        assert_eq!(told(&desk), None, "systemd did not say");
         desk.stuck.set("nothing");
-        assert!(lost(&desk, &desk.paths).unwrap().starts_with("Do not disturb is still on."));
-        assert!(lost(&desk, &desk.paths).is_some(), "the box may have closed before it was said");
-        forget(&desk.paths);
-        assert_eq!(lost(&desk, &desk.paths), None, "it was said");
+        assert!(told(&desk).unwrap().starts_with("Do not disturb is still on."));
+        let found = lost(&desk, &desk.paths).expect("the box may have closed before it was said");
+        // Somebody sets a new end before the sentence is out.
+        let way = desk.apply("quiet.for", &["3600"]).unwrap();
+        assert!(!forget_lost(found.set, &desk.paths) && note_file(&desk.paths).exists());
+        desk.undo(way).unwrap();
+        desk.quiet.set(true);
+        age(600);
+        assert!(forget_lost(lost(&desk, &desk.paths).unwrap().set, &desk.paths));
+        assert_eq!(told(&desk), None, "it was said");
         // The user ended it by hand.
         age(600);
         desk.quiet.set(false);
-        assert_eq!(lost(&desk, &desk.paths), None);
+        assert_eq!(told(&desk), None);
         assert!(!note_file(&desk.paths).exists());
     }
 
@@ -2275,6 +2326,7 @@ mod tests {
             ("wake me in 20 minutes", "wake.at"),
             ("wake me up", "needs wake.at"),
             ("no notifications until tomorrow", "needs quiet.for_until"),
+            ("do not disturb during my exam", "needs quiet.for"),
             ("turn on airplane mode", "plane.on"),
             ("put the laptop in flight mode", "plane.on"),
             ("airplane mode off", "plane.off"),
