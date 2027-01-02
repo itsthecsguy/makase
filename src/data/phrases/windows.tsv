@@ -450,10 +450,15 @@ ws.next	may	[the workspace to the right|one over to the right]
 ws.next	say	<go> [one|a] <workspace> [forward|ahead|over|up|right]
 ws.next	say	[go|move|switch] (on|over) to the [next|following] <workspace>
 ws.next	may	[next desktop|workspace right|desktop right|next one over]
-ws.prev	say	<go> (back|over) to the previous <workspace>
+ws.prev	say	[go|switch|jump|change|take me|bring me|hop|flip|head|swap|move me|get me|put me|skip] (over) to the previous <workspace>
+ws.last	say	<go> back to (the|my) previous <workspace>
+ws.last	may	(go) back to (the|my) previous <workspace>
+ws.last	say	[return|return me|get back] to (the|my) previous <workspace>
 ws.prev	say	[show|show me] the previous <workspace>
 ws.prev	may	previous <workspace>
-ws.prev	may	move (back|over) to the previous <workspace>
+ws.prev	may	(the) <workspace> before this (one)
+ws.prev	may	move (over) to the previous <workspace>
+ws.last	may	move back to the previous <workspace>
 ws.prev	may	one <workspace> [back|to the left]
 ws.prev	may	<go> one <workspace> [back|to the left]
 ws.prev	say	<go> (over) to the <workspace> [to|on] the left
@@ -461,7 +466,8 @@ ws.prev	say	<go> back [a|one] <workspace>
 ws.prev	say	<go> to the <workspace> before this (one)
 ws.prev	may	[the workspace to the left|one over to the left]
 ws.prev	say	<go> [one|a] <workspace> [back|down|left]
-ws.prev	say	[go|move|switch] (back|over) to the [previous|prior] <workspace>
+ws.prev	say	[go|move|switch] (over) to the [previous|prior] <workspace>
+ws.last	may	[go|move|switch] back to the prior <workspace>
 ws.prev	may	[workspace left|desktop left|previous desktop]
 ws.last	say	<go> back to the last <workspace>
 ws.last	say	<go> (back) to the <workspace> [i was on|i was on before|i came from|from before]
