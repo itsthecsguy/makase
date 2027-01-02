@@ -2870,7 +2870,11 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
     let is_window = card.id.starts_with("window.") && matches!(one(phrases, &parts[order], here), Read::One(_));
     let is_clear = is_window || matches!(held(phrases, &parts[order], here, Kind::Say), Read::One(_)) || reading.evidence == Evidence::Whole;
     let says_why = |part: &&String| cover::names_nothing(&without_shows(part)) && !part.contains(|c: char| c.is_ascii_digit());
-    Some(if is_clear && order == 0 && others.iter().all(says_why) {
+    // "A student is coming in, lock the screen" has a mark between why and the order.
+    let marked = request.split([',', '.', ';', '!', '?']).filter(|part| part.contains(char::is_alphanumeric)).count() == parts.len();
+    let is_told_why = |part: &&String| part.split(' ').count() > 2 && cover::names_nothing(part);
+    let is_marked = marked && reading.evidence == Evidence::Whole && orders.len() == 1 && others.iter().all(is_told_why);
+    Some(if (is_clear && order == 0 || is_marked) && others.iter().all(says_why) {
         Reading {
             evidence: Evidence::Likely,
             ..reading
@@ -9542,7 +9546,11 @@ open.search	may	look for {text}
             assert_eq!(real(request, &kit).map(|(id, _)| id), Some(card), "{request}");
         }
         // The order is clear alone, and what is beside it names nothing of the desktop.
-        for request in ["turn off the wifi i want to focus", "battery saver please, no plug anywhere near me"] {
+        for request in [
+            "turn off the wifi i want to focus",
+            "battery saver please, no plug anywhere near me",
+            "mute the sound, a student is coming in",
+        ] {
             assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(Evidence::Likely), "{request}");
         }
     }

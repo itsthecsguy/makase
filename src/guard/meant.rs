@@ -332,6 +332,7 @@ pub fn in_full(request: &str) -> Option<String> {
         .or_else(|| plain_no(request))
         .or_else(|| verb_first(request))
         .or_else(|| without_aim(request))
+        .or_else(|| super::aside::without_reason(request))
         .or_else(|| said_anew(request))
         .or_else(|| same_way_too(request))
         .or_else(|| without_what_stays(request))

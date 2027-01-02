@@ -18,10 +18,12 @@ use crate::request::{distance, parts};
 use crate::switch::plain;
 use std::sync::OnceLock;
 
+mod aside;
 mod left;
 mod meant;
 mod web;
 
+pub use aside::no_install;
 pub use left::{left_by, reminds_again};
 pub use meant::{clears_more, in_full, is_about_one_reminder, skipped_part, BOTH_WAYS, ONE_REMINDER, TOLD};
 
@@ -704,7 +706,11 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
 /// What a request asks for beside the one thing in its plan, in its own words:
 /// the other one of two choices, a second side or a second time.
 pub fn second_wish(request: &str) -> Option<String> {
-    other_choice(request).or_else(|| other_side(request)).or_else(|| left::second_time(request))
+    other_choice(request)
+        .or_else(|| other_side(request))
+        .or_else(|| left::second_time(request))
+        .or_else(|| aside::stays_behind(request))
+        .or_else(|| aside::in_the_picture(request))
 }
 
 /// "And right" in "put the bar on the left and right". One thing is on one side,
@@ -924,6 +930,12 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
     }
     let why = if (!is_read || actions.iter().any(mutes)) && meant::mutes_other_people(request) {
         meant::OTHER_PEOPLE
+    } else if (!is_read || card == "ask.wifi_password") && aside::is_another_network(&all) {
+        aside::ANOTHER_NETWORK
+    } else if card == "power.later" && aside::is_off_for(request) {
+        aside::OFF_FOR
+    } else if card == "window.close" && aside::is_about_the_room(&all) {
+        WHICH_WINDOW
     } else if (!is_read || card == "window.close") && meant::says_near(&all) || meant::only_names(request) {
         meant::TOLD
     } else if is_read && meant::forbids_it_all(request) {
@@ -1000,7 +1012,8 @@ pub fn held(request: &str, read: Read) -> Read {
     // "A screenshot without the bar" leaves the bar hidden.
     // The list of what runs is the answer to "why is this so slow".
     let asks_why = asks_why(all) && reading.card.is_none_or(|card| card.id != "open.activity");
-    if asks_why || sets_it_twice(&reading.actions) || hides_for_a_picture(all, &reading.actions) {
+    let needs_a_look = reading.card.is_some_and(|card| aside::needs_a_look(all, card.id));
+    if needs_a_look || asks_why || sets_it_twice(&reading.actions) || hides_for_a_picture(all, &reading.actions) {
         return guess(reading);
     }
     let done: Vec<&str> = reading

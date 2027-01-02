@@ -1372,6 +1372,7 @@ awake.off	say	<my> [<screen>|<computer>] [may|can] [sleep|go to sleep|turn off] 
 awake.off	say	[caffeine|caffeine mode|stay awake mode] off
 saver.start	say	[start|launch|run|show|show me|open|activate|play] <my> screen-saver
 saver.start	say	put on <my> screen-saver
+saver.start	say	let <my> screen-saver [run|start|play|begin|come on]
 saver.start	may	screen-saver
 saver.start	say	screen-saver now
 saver.start	say	<on> <my> screen-saver
@@ -1581,7 +1582,8 @@ shot.screen	say	[full-screen|full] <shot>
 shot.screen	say	<shot> of <my> [<screen>|full-screen|whole screen|entire screen|desktop]
 shot.screen	may	<shot> everything
 shot.screen	say	[take|grab|snap] a [picture|photo|snapshot|snap] of <my> (whole|entire) [<screen>|desktop]
-shot.screen	say	<take> (a) <shot> of [everything|all|all of it]
+shot.screen	say	[make|get|take|do] (me) a [photo|picture|image|capture] of <my> <screen>
+shot.screen	say	<take> (a) <shot> of [everything|all|all of it|it all|the whole thing|the entire thing|the full thing|the lot]
 shot.screen	say	<shot> (of) the (whole|entire) [thing|desktop]
 shot.screen	say	snapshot of <my> <screen>
 shot.screen	may	print <my> screen

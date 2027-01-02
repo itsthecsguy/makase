@@ -640,8 +640,27 @@ impl Left {
     }
 }
 
+/// "Keep the laptop awake while this movie downloads" without the "while". It stays
+/// awake then, too. An order behind it is still looked at.
+fn without_while<'a>(request: &'a str, actions: &[Action]) -> &'a str {
+    let is_awake = |action: &Action| matches!(action, Action::Cmd { argv } if argv.join(" ") == "toggle idle stay-awake");
+    let Some((front, why)) = request.split_once(" while ").filter(|_| actions.iter().all(is_awake)) else {
+        return request;
+    };
+    let goes_on = why.contains([',', '.', ';']) || why.split(' ').any(|word| ["and", "then", "but", "until", "unless", "not"].contains(&word));
+    // "Turn the screen off while the music plays" asks for the opposite.
+    let has = |list: &[&str]| front.split(' ').any(|word| list.contains(&word.to_lowercase().as_str()));
+    let keeps = has(&["dont", "don't", "not", "never"]) || has(&["awake", "keep", "stay"]) && !has(&["off", "asleep", "dark", "locked"]);
+    if goes_on || !keeps {
+        request
+    } else {
+        front
+    }
+}
+
 /// What the request says and these actions do not do.
 pub fn left_over(request: &str, actions: &[Action]) -> Left {
+    let request = without_while(request, actions);
     let does: Vec<Does> = actions.iter().filter_map(Does::of).collect();
     if does.is_empty() {
         return Left::default();
@@ -756,6 +775,12 @@ fn another_it(request: &str, does: &[Does]) -> Option<String> {
         let goes_on = |said: &Said, does: &Does| is_step && said.fits(does) && all.iter().flatten().any(|before| before.is_all_for(does));
         let fits = |said: &Said, does: &Does| said.is_all_for(does) || goes_on(said, does);
         let is_done = ways.iter().any(|said| does.iter().any(|does| fits(said, does)) && !said.wants_a_step(&all, does));
+        // Of a screen and a sound only the sound is mute: "dim the screen, mute it".
+        let is_sound = |does: &Does| does.line.starts_with("audio output muted") || does.line.starts_with("audio output volume mute");
+        if ["mute", "silence", "unmute"].contains(&words[0].as_str()) && is(&["screen", "brightness"]) && does.iter().any(is_sound) {
+            all.push(vec![Said::new("mute the sound")]);
+            continue;
+        }
         if !is_done || has(WINDOW) && !is(&["window", "app"]) || has(&["mute", "silence"]) && !is(HEARD) {
             return Some(part);
         }
@@ -1478,7 +1503,26 @@ impl Said {
             crate::apps::is_known(word) && !here(word) && !does.iter().any(|does| does.words[..].starts_with(&["default".into()]) || does.words.contains(&word.into()))
         };
         let odd = |word: &&String| only(word) || of_one(word) || !request::is_heard(word) && !here(word) && !does.iter().any(|does| does.words.contains(word));
-        self.words.iter().filter(odd).cloned().collect()
+        self.words
+            .iter()
+            .enumerate()
+            .filter(|(at, word)| odd(word) && !self.is_a_network(*at, does))
+            .map(|(_, word)| word.clone())
+            .collect()
+    }
+
+    /// Whether the word there says which network it is, as in "join the hotel wifi".
+    /// That one gets picked in the panel.
+    fn is_a_network(&self, at: usize, does: &[Does]) -> bool {
+        let is = |other: usize| self.words.get(other).is_some_and(|word| ["wifi", "wi-fi", "network"].contains(&word.as_str())) && self.part[other] == self.part[at];
+        let named = is(at + 1) || at > 0 && is(at - 1) || at > 1 && is(at - 2);
+        // "Who is on the office wifi" asks for no panel to pick one.
+        let joins = || {
+            let verbs = ["connect", "join", "hook"];
+            let verb = |word: &String| verbs.contains(&word.as_str()) || request::is_slip(word, &verbs);
+            self.words.iter().any(verb) || ["get on", "get me on", "hop on", "log on", "put me on", "get us on"].iter().any(|run| self.has(run))
+        };
+        named && joins() && does.iter().all(|does| does.line == "shell shell toggle omarchy.network")
     }
 
     /// The first word, when a plan changes something that a request cannot mean
@@ -1977,6 +2021,21 @@ mod tests {
         ] {
             assert_eq!(left(request, &actions), wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn what_goes_on_meanwhile_and_which_network_are_not_left_over() {
+        let awake = cmd("toggle idle stay-awake");
+        assert_eq!(left("keep the laptop awake while this movie downloads", &awake), left("keep the laptop awake", &awake));
+        assert!(!left_over("keep it awake while i cook and mute the mic", &awake).is_empty());
+        for request in ["turn the screen off while the music plays", "screen off while the song plays"] {
+            assert!(!left_over(request, &awake).is_empty(), "{request}");
+        }
+        let panel = cmd("shell shell toggle omarchy.network");
+        for request in ["join the guest wifi", "get me on the hotel wifi", "connect to my wifi at home"] {
+            assert!(left_over(request, &panel).is_empty(), "{request}");
+        }
+        assert!(!left_over("join the wifi and dim the screen", &panel).is_empty());
     }
 
     #[test]

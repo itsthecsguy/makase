@@ -452,7 +452,7 @@ sound.mute	say	[mute|silence|hush|quiet down all] <my> [sound|audio|speakers|spe
 sound.mute	say	[<off>|turn off|switch off|kill|cut|cut off|shut off|stop|disable] (all|all the|all of the|the|my|this|any) [sound|audio|speakers|sounds|noise|noises] <awhile>
 sound.mute	say	[turn|switch|shut|put] (all|all the|all of the|the|my|this) [sound|audio|speakers|sounds|noise] off <awhile>
 sound.mute	say	[sound|audio|speakers|volume] [off|muted|mute|to mute|on mute|to zero|down to zero|all the way down|completely off] <awhile>
-sound.mute	say	(put|set|switch|turn) (the|my) [sound|audio|speakers|volume|laptop|computer|pc] [on|to] [mute|silent|silence|zero|silent mode|mute mode] <awhile>
+sound.mute	say	(put|set|switch|turn) (the|my) [sound|audio|speakers|volume|laptop|computer|pc] [on|to|in] [mute|silent|silence|zero|silent mode|mute mode] <awhile>
 sound.mute	may	[shush|hush|silence|mute] <my> [<song>|music|video|movie|film|podcast|radio|player|tunes]
 sound.mute	may	mute (it|this|everything|all|that) <awhile>
 sound.mute	may	mute (it|this|everything|all|that|the sound|my laptop) again
