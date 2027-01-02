@@ -487,12 +487,12 @@ Four more things get a warning.
 A plan is a guess when
 
 - the request says tomorrow in a word with a slip, and the reminder comes today,
-- a clock was read as minutes, as in "set an alarm for 515", or "10 minutes before" something as 10 minutes from now,
+- a clock was read as minutes, as in "set an alarm for 515", or "the train is at 6, remind me 20 minutes before" came to another time,
 - a word beside the time is not in the text of the reminder. "Remind me the dentist to call" had the text "call",
 - every reminder would go for "get rid of the alarm for work",
 - an app or a search got a word of the desktop or of the order for its name, as in "sound off but leave the screen".
 
-The last check and the one for the time also look at plans from a list or a timer that needed no model. "Delete the old checkpoints from downloads" gets a sentence about files and not the list of packages.
+The last check and the one for the time also look at plans from a list or a timer that needed no model. "Delete the old checkpoints from downloads" gets a sentence about files and not the list of packages. "The download is complete then shut down" is taken for the condition it is, by the cards too.
 
 The word lists in `src/cover/asked.rs` need an entry for a new command or setting. Without one a right plan can get a needless warning. On 212 plain requests that its author wrote before seeing a result, the check put a warning on about 1 in 12 plans of the model, most of them needless. `tests/everyday/tuning.tsv` has those requests and the ones that were meant to go wrong. Only the author of the rule judged them, and the rows marked `unread` nobody has judged.
 
@@ -1089,6 +1089,7 @@ src/wish.rs      a wish about the look by its words in any order
 src/cover.rs     what a request says that the plan leaves out
 src/cover/cannot.rs  what Makase cannot do, and the sentence that says so
 src/cover/elsewhere.rs  requests about a call, a document or a machine that is not this desktop
+src/cover/rings.rs   whether a reminder, a name or a search of a plan is what the request asked for
 src/enter.rs     which Enter a plan takes, and what the box does around it
 src/deed.rs      what Makase does without an Omarchy command, passed on to the next seven
 src/window.rs    changes a window, goes to workspaces and screens

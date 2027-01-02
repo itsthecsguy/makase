@@ -46,6 +46,14 @@ fn is_tomorrow(word: &str) -> bool {
     is_one(word, TOMORROW) || request::is_slip(word, &["tomorrow"])
 }
 
+/// The minute of the day of "6", "18:30" and "6pm".
+fn minute_of(clock: &str) -> Option<f64> {
+    let bare = clock.trim_end_matches(['a', 'p', 'm']);
+    let (hour, minute) = bare.split_once([':', '.']).unwrap_or((bare, "0"));
+    let (hour, minute): (u32, u32) = (hour.parse().ok()?, minute.parse().ok()?);
+    (hour < 24 && minute < 60).then(|| f64::from(hour * 60 + minute))
+}
+
 impl Words<'_> {
     /// "Scrap the label reminder" and "take that reminder away". What stands behind
     /// "to" and "about" is a text, and a text may end anything.
@@ -108,10 +116,20 @@ pub fn has_a_stray(request: &str, actions: &[Action]) -> bool {
     unexplained(request, actions, &does, clock::now().map(|now| now.0)).is_some()
 }
 
+/// Why an order behind "the download is finished then" has to wait.
+pub fn comes_after(request: &str) -> Option<&'static str> {
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    (words.waits_then() && reminds_at(&said).is_none()).then_some(WAITS)
+}
+
 /// Why a request to delete files does not end in the list of packages to remove.
 pub fn no_package(request: &str, actions: &[Action]) -> Option<&'static str> {
     const FOLDERS: &str = "download document picture photo music video desktop folder usb drive disk inbox";
-    const HELD: &str = "file folder photo picture document screenshot download invoice";
+    const HELD: &str = "file folder photo picture document screenshot download invoice video song homework";
     let removes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|last| last == "remove.package"));
     let said = Said::new(request);
     let has = |list: &str| said.words.iter().any(|word| is_one(word, list));
@@ -160,14 +178,22 @@ impl Said {
             }
             // "The meeting is at 3, remind me 10 minutes before" came out as in 10 minutes.
             let count = |at: usize| match word(at) {
+                "a" | "an" if at > 0 && word(at - 1) == "half" => Some(0.5),
+                "a" | "an" if at > 1 && word(at - 2) == "quarter" => Some(0.25),
                 "a" | "an" => Some(1.0),
                 "half" => Some(0.5),
                 word => word.parse::<f64>().ok(),
             };
             let long = if is_one(word(at.wrapping_sub(1)), "hour hr h") { 60.0 } else { 1.0 };
             let before = is_one(said, "before beforehand prior") && at > 1 && is_unit(word(at - 1)) && (at < 3 || word(at - 3) != "in");
-            if before && count(at - 2).is_some_and(|count| made.iter().any(|(minutes, _)| *minutes == count * long)) {
-                return true;
+            if let Some(early) = at.checked_sub(2).and_then(count).filter(|_| before).map(|count| count * long) {
+                let clock = (0..self.words.len()).filter(|at| is_one(word(*at), "at before")).find_map(|at| minute_of(word(at + 1)));
+                // A clock may be in the morning or in the evening, and a minute may pass.
+                let is_right = |minutes: f64| match (clock, now) {
+                    (Some(clock), Some(now)) => (clock - early - f64::from(now) - minutes + 1.0).rem_euclid(12.0 * 60.0) <= 2.0,
+                    _ => minutes != early,
+                };
+                return !made.iter().any(|(minutes, _)| is_right(*minutes));
             }
             // "I have to leave at 5, remind me at 10 to" has two times, and a reminder one.
             let is_time = |at: usize| word(at) == "at" && word(at + 1).starts_with(|c: char| c.is_ascii_digit()) && !in_text(word(at + 1));
@@ -338,6 +364,7 @@ mod tests {
             ("set an alarm for 515", "515", "", "515"),
             ("set a reminder for 9:30 to call mum", "930", "call mum", "9:30"),
             ("meeting with sam at 3 remind me 10 minutes before", "10", "meeting with sam", "before"),
+            ("train at 6 remind me 20 minutes before", "60", "train", "before"),
             ("i have to leave at 5 remind me at 10 to", "180", "leave", "at"),
         ] {
             assert_eq!(stray(request, cmd(&["reminder", minutes, text])).as_deref(), Some(word), "{request}");
@@ -349,6 +376,8 @@ mod tests {
             ("timer 130", "130", ""),
             ("remind me at 9:30 to call mum", "150", "call mum"),
             ("meeting at 3 remind me 10 minutes before", "470", "meeting"),
+            ("the match starts at 8, ping me half an hour before", "750", "match starts"),
+            ("remind me 5 minutes before 10:30", "205", ""),
             ("remind me at 10:45 that the meeting starts at 11", "225", "the meeting starts at 11"),
         ] {
             assert_eq!(stray(request, cmd(&["reminder", minutes, text])), None, "{request}");

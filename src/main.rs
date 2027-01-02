@@ -252,7 +252,7 @@ fn read_cards(request: &str, here: &Here) -> Read {
         return Read::No;
     }
     // "Skip the ad" reads like an order for this desktop and may be none.
-    if let Some(why) = cover::elsewhere(request) {
+    if let Some(why) = cover::elsewhere(request).or_else(|| cover::comes_after(request).map(String::from)) {
         return Read::Out(why);
     }
     let read = reader::read(request, here);
@@ -1372,6 +1372,7 @@ mod tests {
         assert_eq!(card("actually don't shut down, cancel it"), Some("power.keep"));
         // A list with a timer keeps its time.
         assert!(sure("mute the sound and shut down in 20 minutes"));
+        assert!(matches!(read_cards("the download is complete then shut down", &kit.here()), Read::Out(_)));
         // The other part is for the model, and a guess would leave it out.
         assert!(matches!(read_cards("output to headphones and volume 30", &kit.here()), Read::No));
         // Each has a sentence that says why not, and the cards only guessed.
