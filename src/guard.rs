@@ -847,10 +847,14 @@ mod tests {
 
     #[test]
     fn a_change_for_every_screen_is_a_guess_for_one() {
-        come_to(&[
-            ("hide the bar on the other monitor", "? Hide the bar"),
-            ("hide the bar", "Hide the bar"),
-            ("move this window to the other screen", "Move this window to the other screen"),
-        ]);
+        for (request, line, misses) in [
+            ("hide the dock on the other monitor", "dock visibility hidden", true),
+            ("night light on the left screen", "toggle nightlight on", true),
+            ("hide the dock", "dock visibility hidden", false),
+            ("hide the dock on my screen", "dock visibility hidden", false),
+            ("turn off the picture on the laptop screen", "hyprland monitor internal off", false),
+        ] {
+            assert_eq!(misses_a_screen(request, &[cmd(line)]), misses, "{request}");
+        }
     }
 }

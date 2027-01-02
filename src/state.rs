@@ -271,6 +271,7 @@ fn without_manners(text: &str) -> Option<String> {
         "check for me",
         "see",
         "find out",
+        "look up",
         "may i ask",
         "might i ask",
         "can i ask",
