@@ -1350,7 +1350,7 @@ window.titled	may	(where|where's|where is) [the|my|that] window i [had|have] (op
 focus.app	may	where [have you|did you|did i|have i] [put|hidden|hide|left|leave|lost|lose] <my> {app} <win>
 focus.app	may	<my> {app} <win> has [vanished|disappeared|gone|gone missing|got lost] (<back again>)
 ws.empty	may	<go> to (the|a|some) <workspace> [with nothing on it|with nothing in it|with no windows|with no windows on it|without windows|that has nothing on it|where nothing is open]
-ws.empty	may	[clear|clean|empty] (the|my) [screen|desktop|view]
+ws.empty	may	[clear|empty] (the|my) [screen|desktop|view]
 ws.empty	may	[hide|put away|clear away] [all this|all of this|all that|it all|the lot|all these|all of these|all my stuff|everything here|everything on the screen|everything on my screen|what i'm doing] (quick|quickly|fast)
 ws.last	may	[bring|get|put|show|give me] (me) (all) [my|the] windows (back) [back|again]
 ws.last	may	bring back (all) [my|the] windows

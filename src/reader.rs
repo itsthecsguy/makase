@@ -859,12 +859,11 @@ fn names_a_song(request: &str, reading: &Reading) -> bool {
     reading.evidence != Evidence::Whole && reading.card.is_some_and(|card| card.id == "media.play") && words.windows(2).skip(1).any(says)
 }
 
-/// A plan that leaves out the word that decides: the music of last Friday, a file of
-/// their own in a search of the web, an app that should only be there.
+/// A plan that leaves out the word that decides: the music of last Friday, a button
+/// in a search of the web, an app that should only be there. What is the user's own
+/// in a search is for `guard::held`.
 fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, here: &Here) -> Read {
     const WHICH_MUSIC: &str = "Makase does not know what played before. To go on with what is loaded, type: play the music";
-    const OWN: &str = "Makase searches the web. It cannot search your files, your mail or what is on a page.";
-    const FIND_OUT: &str = "Makase cannot find that out. To look it up on the web, start with: search the web for";
     let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let words: Vec<&str> = plain.iter().map(String::as_str).collect();
     match reading.card.map_or("", |card| card.id) {
@@ -885,12 +884,6 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             let text = reading.values.first().map_or("", |value| value.id.as_str());
             let text: Vec<String> = text.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
             let text: Vec<&str> = text.iter().map(String::as_str).collect();
-            if words.windows(2).any(|two| two == ["find", "out"]) && text.iter().skip(1).any(|word| ["me", "my", "us", "our"].contains(word)) {
-                return Read::Out(FIND_OUT.into());
-            }
-            if words.contains(&"find") && is_a_file(&text) {
-                return Read::Out(OWN.into());
-            }
             if matches!(text[..], ["the" | "that" | "my", "button" | "tab" | "cell" | "paragraph" | "line" | "word", ..]) {
                 return Read::Out(cover::INSIDE.into());
             }
@@ -1028,73 +1021,6 @@ fn says_which_music(words: &[&str]) -> bool {
     let heard = words.windows(2).any(|two| two[0] != "the" && HEARD.contains(&two[1]));
     let then = words.contains(&"yesterday") || words.windows(2).any(|two| two[0] == "last" && DAYS.contains(&two[1]));
     then && (heard || words.contains(&"from") || words.contains(&"yesterday"))
-}
-
-/// "The file worksheet_past_tense" and "the letter to the bank": one thing of their
-/// own. "Photos of cats" are on the web.
-fn is_a_file(text: &[&str]) -> bool {
-    const KEPT: &[&str] = &[
-        "file",
-        "files",
-        "folder",
-        "document",
-        "documents",
-        "pdf",
-        "photo",
-        "photos",
-        "picture",
-        "letter",
-        "letters",
-        "invoice",
-        "invoices",
-        "receipt",
-        "receipts",
-        "bill",
-        "email",
-        "mail",
-        "message",
-        "note",
-        "notes",
-        "presentation",
-        "slides",
-        "spreadsheet",
-        "contract",
-        "scan",
-        "scans",
-        "worksheet",
-        "essay",
-        "screenshot",
-        "report",
-        "homework",
-        "recording",
-    ];
-    const EITHER: &[&str] = &[
-        "picture",
-        "photo",
-        "photos",
-        "report",
-        "letter",
-        "letters",
-        "message",
-        "note",
-        "notes",
-        "bill",
-        "recording",
-        "essay",
-        "presentation",
-        "document",
-    ];
-    const WHOSE: &[&str] = &["i", "we", "from", "with", "to", "that", "my", "our", "called", "named", "about"];
-    let is_past = text.contains(&"yesterday") || text.windows(2).any(|two| two[0] == "last" && ["week", "month", "year", "night", "time"].contains(&two[1]));
-    match text {
-        ["file" | "files", _, ..] => true,
-        ["the" | "that" | "this" | "my" | "our", rest @ ..] => {
-            // "The picture of the day" and "the letter q" are somebody else's.
-            let is_theirs = |at: usize| !rest.contains(&"my") && EITHER.contains(&rest[at]) && !rest.get(at + 1).is_none_or(|next| WHOSE.contains(next));
-            (0..rest.len().min(2)).any(|at| KEPT.contains(&rest[at]) && !is_theirs(at)) || is_past && rest.iter().any(|word| KEPT.contains(word))
-        }
-        _ => false,
-    }
 }
 
 /// A white desktop that hurts, or a sun that is brighter than the screen.
@@ -8254,7 +8180,7 @@ open.search	may	look for {text}
                 "meeting in two minutes, mute the sound and turn off notifications",
                 "Mute the sound + Turn do not disturb on Likely",
             ),
-            ("my lesson starts in ten minutes, warn me then", "Remind me in 10 minutes: my lesson starts Guess"),
+            ("my lesson starts in ten minutes, warn me then", "Remind me in 10 minutes: my lesson Guess"),
             ("it's freezing in here and the music is too loud", "Turn the volume down Likely"),
             ("open firefox and put my notes beside it", "Open Firefox + Open Obsidian Likely"),
             ("the display is all orange, make it normal again", "Turn the night light off Likely"),
@@ -8264,11 +8190,11 @@ open.search	may	look for {text}
             ("turn bluetooth on and open its settings", "Turn Bluetooth on + Open the Bluetooth panel Likely"),
             ("no wifi here so turn it off", "Turn Wi-Fi off Guess"),
             ("turn bluetooth off it always adds latency", "Turn Bluetooth off Guess"),
-            ("white mode burns my eyes, the light theme is blinding", "Use a dark theme Guess"),
-            ("sun is right on my screen, i cant read anything", "Make the screen brighter Guess"),
-            ("its far too bright in here at this time of night", "Make the screen darker Guess"),
-            ("take a picture of just this bit of the screen", "Take a screenshot of an area Guess"),
-            ("show me all the apps that are on here", "Open the list of apps Guess"),
+            ("white mode burns my eyes, the light theme is blinding", "Use a dark theme Likely"),
+            ("sun is right on my screen, i cant read anything", "Make the screen brighter Likely"),
+            ("its far too bright in here at this time of night", "Make the screen darker Likely"),
+            ("take a picture of just this bit of the screen", "Take a screenshot of an area Likely"),
+            ("show me all the apps that are on here", "Open the list of apps Likely"),
             ("don't turn off the wifi, just the bluetooth", "Turn Bluetooth off Guess"),
             ("the one i was in before this", "Go to the window from before Guess"),
             ("full scren", "Make this window full screen Likely"),
@@ -8292,9 +8218,6 @@ open.search	may	look for {text}
         }
         for request in [
             "put the music on that i played last friday",
-            "find the file worksheet_past_tense",
-            "find out who keeps mailing me",
-            "find the letter to the bank",
             "find the button to send the mail",
             "play the film we watched last night",
         ] {

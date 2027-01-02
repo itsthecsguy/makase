@@ -100,9 +100,9 @@ The list is the file `~/.local/state/makase/misses.jsonl`, which only you can re
 
 ## What it can change
 
-- Windows: full screen, floating, on top, bigger, smaller, centered, minimized, see-through, on another workspace or screen, and closed. It works on the window you are in.
-- Workspaces and screens: go to one by number, to the next or to an empty one.
-- Apps, sites and folders: open them, switch to an app that runs, close it. Search the web or YouTube in your browser.
+- Windows: full screen, floating, on top, bigger, smaller, centered, minimized, see-through, on another workspace or screen, and closed. It works on the window you are in, on the one of an app you name, and it goes to a window by words of its title.
+- Workspaces and screens: go to one by number, to the next or to an empty one. Show the same picture on two screens.
+- Apps, sites and folders: open them, switch to an app that runs, close it. Search the web or YouTube in your browser. It cannot search your files, so it opens the file manager for those.
 - Music: play, pause, next, back, skip ahead, and what is playing.
 - Themes, fonts, backgrounds, the bar and the dock.
 - Gaps, borders, corners, opacity, blur and shadows.

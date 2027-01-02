@@ -957,7 +957,9 @@ pub fn held(request: &str, read: Read) -> Read {
     }
     // "Volume 30 on the headphones and 50 on the speakers" sets one thing twice.
     // "A screenshot without the bar" leaves the bar hidden.
-    if asks_why(all) || sets_it_twice(&reading.actions) || hides_for_a_picture(all, &reading.actions) {
+    // The list of what runs is the answer to "why is this so slow".
+    let asks_why = asks_why(all) && reading.card.is_none_or(|card| card.id != "open.activity");
+    if asks_why || sets_it_twice(&reading.actions) || hides_for_a_picture(all, &reading.actions) {
         return guess(reading);
     }
     let done: Vec<&str> = reading
@@ -1589,7 +1591,7 @@ mod tests {
             ("search for songs that make me cry", "? Search the web for songs that make me cry"),
             // Nobody named the web here.
             ("find out when the next full moon is", "? Search the web for when the next full moon is"),
-            ("find the button to print", "? Search the web for the button to print"),
+            ("find the button to print", cover::INSIDE),
             ("find out what is making that noise", "? Search the web for what is making that noise"),
             ("find out how i can renew my passport", "? Search the web for how i can renew my passport"),
             ("find out who keeps mailing me", FIND_OUT),
@@ -1598,8 +1600,11 @@ mod tests {
             ("find out which of my friends is online", "no"),
             ("find the file worksheet_past_tense", OWN_THINGS),
             ("find budget_2026_final.xlsx", OWN_THINGS),
-            ("find the tab with the train times", OWN_THINGS),
-            ("find the video we made at the birthday", OWN_THINGS),
+            ("find the tab with the train times", cover::INSIDE),
+            (
+                "find the video we made at the birthday",
+                "Open the file manager to look for the video we made at the birthday",
+            ),
             ("look up the phone number of my mother", OWN_THINGS),
             ("where do i find the degree sign", LETTERS),
             ("i need an é, where do i find special characters", LETTERS),
@@ -1699,8 +1704,8 @@ mod tests {
     #[test]
     fn a_question_is_no_order_to_open_or_change_something() {
         come_to(&[
-            ("why is my fan so loud", "? Show what is running"),
-            ("what makes my fan so loud", "? Show what is running"),
+            ("why is my fan so loud", "Show what is running"),
+            ("what makes my fan so loud", "Show what is running"),
             ("show what is running", "Show what is running"),
             ("read me my new emails", READ_OUT),
             ("please read my emails to me", READ_OUT),

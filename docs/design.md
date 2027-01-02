@@ -96,7 +96,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 236 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 249 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs` and `src/outside.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -106,17 +106,19 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 39,000 phrases, and with up to 400 ways to about 424,000. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 1.5 ms on an ARM one, and 13 ms for the slowest.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 39,700 phrases, and with up to 400 ways to about 431,000. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 1.5 ms on an ARM one, and 13 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
 - When two cards fit, the one with more words of its own wins. When that does not settle it, the box asks which one.
 - If every part of a list fits a card, they become one plan, with up to eight steps. Only one of them may open something or close the box, and that has to come last.
 - A reason beside a request changes nothing. "Mute the sound, my head hurts" only mutes. So "the text is too small, turn off the wifi" only turns off Wi-Fi.
+- "Move Spotify to workspace 4 and make it full screen" is about Spotify in both parts.
 - "It" is the thing the part before names. Where that is no window, "it" is never the window in use. "Pause Spotify and close it" closes nothing. The same goes for a remark. "Spotify is annoying, close it" closes Spotify, and "this wallpaper is boring, next one" is no song.
 - Two parts about one window that take each other back, such as "minimize this and then bring it back", are left to the model. Full screen comes last in a list.
 - "Don't close it, just minimize it" minimizes. What is forbidden has to be about "it" or this window. "Don't open Firefox" alone is not for the cards.
 - If no phrase fits, the request is put into plainer words and held against the phrases once more. Short forms of a chat are written out, so "n" is "and" and "move this 2 workspace 4" is read, but the "n" of "super shift n" stays a key. "I want the bar hidden" becomes an order. Two sentences without a mark between them are taken apart when one is a remark and the other an order, as in "phone is ringing mute it". What is found that way always has to be read first.
+- When nothing reads a request, `src/reader.rs` drops what says where somebody sits, what it is for or what is about to start, and reads the rest once more. "On a call in two minutes, mute the speakers" mutes.
 - What still fits no phrase is read by its words in any order. `src/gist.rs` does it for windows and `src/wish.rs` for the look. Every word has to be for the card or be one that says nothing, such as "please". The reason behind an order is left out first, as in "night light off, it looks weird". One word more, and the model gets the request. Such a reading is never a clear order, so its plan has to be on screen before the first Enter.
 - "Put Spotify on workspace 5" moves its window there. When it is not open, Makase goes there and opens it.
 - "The window I opened before lunch" says which one. Makase cannot tell, so it does not take the end for a remark and change the window in use.
@@ -124,7 +126,7 @@ window.float	say	[make|let|have] <it> float
 
 `tools/words-check.py` holds the cards against the 2,189 labeled requests of `train/` and spells out the phrases. A card that answers a labeled request differently needs a reason in that file. It also changes one word in each of them and checks that no other card answers. CI runs it.
 
-What the user types is never changed by a card, and no card looks at what a window or an app is called, apart from the names of installed apps.
+What the user types is never changed by a card. Cards know the names of installed apps. Only the card for a window by its title looks at titles.
 
 ### Which Enter
 
@@ -161,11 +163,13 @@ While the box is open, Hyprland gives the keyboard to no other window. When it c
 
 A tile has its place from the layout, so "center this window" lets a tiled one float first. The plan says so, and undo puts it back among the tiles.
 
-The title of a window comes from an app or a web page. The box shows it on a line of its own, cut to 80 letters and without control letters. Nothing reads it as words.
+The title of a window comes from an app or a web page. The box shows it on a line of its own, cut to 80 letters and without control letters. One card reads titles. "Go to the window with the map" is held against the titles of the open windows, and all it does is go to one of them. So a title can lead to the wrong window and to nothing else. Without a match Makase says so. "The window with the music" goes by what kind of app it is, and "where did my terminal go" to the terminal used last.
 
 "The window on the left" is the one window that reaches farthest to that side of the screen. If no window is alone there, Makase says so and changes nothing. "The left screen" goes by where Hyprland has the screens. "Close the windows on this workspace" leaves the other workspaces alone, and it cannot be undone.
 
-`src/pair.rs` reads two things side by side, as in "notes on the left, browser on the right". If both are open, they are moved. Otherwise Makase opens both, the left one first, and the layout decides where they land. Nothing checks that afterwards.
+`src/pair.rs` reads two things side by side, as in "notes on the left, browser on the right". If both are open, they are moved. Otherwise Makase opens both, the left one first, and the layout decides where they land. Nothing checks that afterwards. "Calendar" in a pair is Google Calendar, because the calendar panel cannot stand beside a window.
+
+"Show my screen on the projector too" and "stop mirroring" run `omarchy hyprland monitor internal mirror`. Both take two Enters, as a screen can go dark. Nobody has tried them with a real second screen. Makase does not make tabs of windows and puts none in a corner. It says so, with the key where there is one.
 
 Undo puts a window back to its size, place, screen, workspace and mode. It cannot tell whether the user moved the window in the meantime. If a window was closed since, undo says so once, and the rest of that change can still be undone.
 
@@ -371,6 +375,7 @@ The model was trained on requests in lower case with few typing slips, and it co
 - One typing slip in a word is put right when that makes exactly one common word: two swapped letters, a missing letter, one too many or a wrong one. "The rihgt" is the right and "brightnes" is brightness. It leaves alone any word the training requests use, however rare, paths, addresses, key chords, and the names of installed themes, fonts and programs. `src/real.txt` lists 8,128 words and program names that are one letter from a common word, such as muse, and those stay too. The program names come from Arch Linux and the AUR. An unknown word where a request names a program is most likely a name, so there only a missing letter or a swap is put right. The first letter of a word is not touched otherwise, because names are made that way. `train/words.py` and `train/slips.py` write the two lists.
 - "Hey makase," in front of a request is left out.
 - The time of a reminder comes from the request's own words: "an hour and 15 minutes", "1 hour thirty", "1,5 hours", "2h30m", "half an hour", "a couple of hours". A bare "in 5" is 5 minutes. It has to be whole minutes, from 1 to 1,440. When two times are there and the model's number is neither, Makase asks.
+- The message of a reminder is a run of the request's words. When the model leaves out a word right beside it, as in "bring my gym" for "bring my gym shoes", the word is put back. Words that say a time, and small ones such as "the", are left out as before.
 - A key for a script or a path, such as `~/bin/backup.sh`, is refused, because Makase cannot bind one. The model used to pick an app instead.
 - A request that lists more than three changes, or whose reply does not hold all of its parts, is read part by part, up to eight changes. The model was trained to give three at most. When the reply to the whole is not expected to be the plan, the parts are read first, and the whole only if one of them is not clear. That is so with more than three parts, with one verb for all of them as in "turn off blur, shadows and animations", and with three parts where one gives a gap or an opacity as a number, because those are two settings each. A list with "remind" or a length of time in it, such as "in 5 min", is read whole first all the same, because the reply to the whole is used when it holds a reminder. A part it cannot read is named in the box, and a number that is in no reply means nothing is planned.
 - A web app the request does not name is not opened. If the model answers "super+k for zathura" with a known site, the key gets the program the request names.
@@ -441,7 +446,7 @@ A plan from the cards gets a warning too, when the card did not take in all that
 - It asks why something is so, names one screen where the change is for all, or has a condition or an exception that Makase cannot do.
 - It names one place where the change is for everything, as in "bigger text in the terminal". Makase has one text size for all of it.
 - It only tells what somebody did or might do, such as "I just muted the mic".
-- No phrase fits, and the cards tried twice more. They look for one clear order beside parts that only tell something, and for a phrase with the same words in another order. If Makase has a sentence that says why it cannot do the request, such a guess gives way to it.
+- No phrase fits, and the cards tried twice more. They look for one clear order beside parts that only tell something, and for a phrase with the same words in another order. If Makase has a sentence that says why it cannot do the request, such a guess gives way to it. The same goes for any other guess of a card, as in "close the tabs I haven't looked at".
 
 What else a card leaves out is meant to be a reason. "Set the time zone to Lisbon" is an exception without a warning. It opens the list of zones, and Lisbon has to be picked there.
 
@@ -466,9 +471,9 @@ Some more are put into plainer words before the cards read them. "It's too brigh
 
 Three plans say what they leave out. "Cancel the timer" clears every reminder, "skip the intro" jumps ahead by 30 seconds, and "in a new window" is up to the browser. A reminder for a request with no time in it asks for the minutes.
 
-`src/guard/web.rs` looks at every search. It is a clear order when the request names the web or a site, says "search" or "look up", or asks for "a" thing, as in "find me a banana bread recipe". Any other search gets a warning. "Find out when the next full moon is" is one, because nobody named the web. What is the user's own gets a sentence and no search, such as "find out who keeps mailing me", "find the file worksheet_past_tense" or "the video we made".
+`src/guard/web.rs` looks at every search. It is a clear order when the request names the web or a site, says "search" or "look up", or asks for "a" thing, as in "find me a banana bread recipe". Any other search gets a warning. "Find out when the next full moon is" is one, because nobody named the web. What is the user's own gets a sentence and no search, such as "find out who keeps mailing me", "find the file worksheet_past_tense". What can be a file, as in "find the letter from the bank", opens the file manager instead.
 
-`src/guard/left.rs` names more that the plan of a card leaves out. "Put the music on that I played last Friday" only goes on with what is loaded, and so does "play the radio". "Remind me at 6 and again at 7" reminds once. In "calendar and mail side by side" the calendar is a panel, and a panel takes no side. "Volume 30 on the headphones and 50 on the speakers" sets one volume twice, so it gets a warning as well.
+`src/guard/left.rs` names more that the plan of a card leaves out. "Play the radio" only goes on with what is loaded, and the plan says so. "Put the music on that I played last Friday" gets a sentence and no plan. "Remind me at 6 and again at 7" reminds once. In "calendar and mail side by side" the calendar is a panel, and a panel takes no side. "Volume 30 on the headphones and 50 on the speakers" sets one volume twice, so it gets a warning as well. So does "take a screenshot without the bar", because nothing brings the bar back.
 
 "The screen is all orange, put it back to normal" turns the night light off. "Black and white, make it normal" came out as leaving full screen, and now it gets no plan.
 
@@ -478,7 +483,7 @@ An order can also be taken back with the reason behind it, as in "restart, no fo
 
 `src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting. What is only said around a question does not count, such as "at the moment" or the remark in "I'm about to join a call, is my mic muted".
 
-A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, where screenshots go, how much of the disk is free, how much memory is in use and what the IP address is. The address is the one a way out of this network would start from, read with `ip route get`, which sends nothing. Open windows are told by app, title and workspace, as the title is what tells two windows of one app apart. A title may be private, so it is only shown and never kept.
+A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, where screenshots go, how much of the disk is free, how much memory is in use and what the IP address is. "Why is this thing so slow" opens the activity monitor, "how long is left on my timer" the reminders and "what day is the 15th" the calendar. "Half of what it is now" reads the volume or the brightness first. The address is the one a way out of this network would start from, read with `ip route get`, which sends nothing. Open windows are told by app, title and workspace, as the title is what tells two windows of one app apart. A title may be private, so it is only shown and never kept.
 
 Words of a topic also turn up by chance. "What's 17 times 23" and "what time is it in Tokyo" were told the time here until 0.6.1. Now the time is only the answer when every word of the question is in a list, such as "what's today's date" or "what time is it on my laptop". A word nobody thought of gets a needless refusal. A sum, another place and the number of notifications get the sentence that Makase only answers questions about how the desktop is set.
 
@@ -1013,7 +1018,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 236 cards, in four tables
+src/cards/       the 249 cards, in four tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
@@ -1312,9 +1317,11 @@ A second new set of 300 was scored the same way on a later build. It had 205 rig
 
 A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up.
 
-A fourth new set of 300 was scored on the build after that. It had 213 right, 22 of them with a warning, 8 wrong with a warning, 6 wrong without one and 73 without a plan. The first Enter ran none of the wrong ones. Its misses were repaired by rule too, together with those of 1,200 practice requests, and the set is used up. So the last build needs a count on another one.
+A fourth new set of 300 was scored on the build after that. It had 213 right, 22 of them with a warning, 8 wrong with a warning, 6 wrong without one and 73 without a plan. The first Enter ran none of the wrong ones. Its misses were repaired by rule too, together with those of 1,200 practice requests, and the set is used up.
 
-The cards answer 430 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+Two more new sets of 300 were scored on the build after that. One had 269 right, 6 wrong with a warning, 1 wrong without one and 24 without a plan. The other had 247, 8, 5 and 40. The first Enter ran none of the wrong ones. Their misses were repaired by rule too, so both are used up, and the last build needs a count on another one.
+
+The cards answer 432 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
