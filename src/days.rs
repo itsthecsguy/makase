@@ -244,7 +244,7 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
 }
 
 /// What stands behind "week" in "what week number is it".
-const THIS_WEEK: &[&str] = &["is", "are", "number is", "number are", "of the year is", "week is"];
+const THIS_WEEK: &[&str] = &["is", "are", "number is", "number are", "of the year is", "of the year are", "week is"];
 
 /// The week of the year as most calendars count it, and the year it belongs to.
 /// The first one has the first Thursday.

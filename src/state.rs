@@ -431,7 +431,7 @@ fn is_key(chord: &str) -> bool {
 fn is_beyond(text: &str) -> bool {
     const NOW: &str = "or we are am what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
         do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
-        already really just still then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
+        already yet really just still then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
     const AROUND: &str = "what is how much calculate compute work out the sum product by percent equals equal to = please pls tell me";
     let said: Vec<&str> = text.split(' ').collect();
@@ -562,6 +562,7 @@ fn is_weather(text: &str) -> bool {
     };
     match said[..] {
         ["will", "it", "rain" | "snow", ..] => true,
+        ["temperature", "in", ref place @ ..] => !matches!(facts::city(place), Took::No),
         ["weather", "forecast", ref rest @ ..] | ["weather" | "forecast", ref rest @ ..] => match rest {
             rest if is_day(rest) => true,
             ["in" | "on" | "for" | "at", place @ ..] => is_place(place),
@@ -585,7 +586,8 @@ pub fn asked(typed: &str) -> Asked {
     }
     // "Where can i find my recordings" is no way to do something.
     let finds = after(text, &["where can i", "where do i"]).is_some_and(|rest| after(rest, &["find", "see", "look for"]).is_some());
-    if asks_if_it_fits(text) || finds && matches!(topic(text), Some(Recordings | Downloads | Screenshots)) {
+    let unplugs = text.contains(" i unplug") && topic(text) == Some(Battery);
+    if asks_if_it_fits(text) || unplugs || finds && matches!(topic(text), Some(Recordings | Downloads | Screenshots)) {
         return Asked::State;
     }
     if is_beyond(text) {
@@ -1811,7 +1813,8 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     if matches!(said, ["are", "we", "muted", ..]) {
         return Some(Switched(Switch::Microphone));
     }
-    // "Is it tuesday" is told with the date.
+    // "Is it tuesday" is told with the date, and so is "is it monday yet".
+    let said = said.strip_suffix(&["yet"]).or_else(|| said.strip_suffix(&["already"])).unwrap_or(said);
     if let ["is", "it" | "today", day] | ["is", "it", "a", day] | ["is", "it", day, "today"] | ["is", "today", "a", day] = said {
         if [
             "monday",
@@ -1840,6 +1843,9 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     // "Is the charger connected" and "do i need to plug in soon"
     let is_need = starts(&["do", "i", "need"]) || starts(&["should", "i"]);
     let is_power = has("charger") || matches!(said, ["is", _, "power" | "charging", "cable" | "cord" | "adapter", ..]);
+    if matches!(said, ["can" | "should" | "may" | "could", "i", "unplug", ..]) && said.len() <= 7 && !has("headphones headset mouse keyboard screen monitor drive usb") {
+        return Some(Battery);
+    }
     if said.len() <= 8 && (is_power && has("connected plugged in need on working") && ["is", "do", "should"].contains(&said[0]) || is_need && has("plug charge recharge")) {
         return Some(Battery);
     }
@@ -2826,6 +2832,8 @@ mod tests {
             ("is it an amd or intel", Some(Processor)),
             ("is it at 100 percent yet", Some(Battery)),
             ("how many gigs are free", Some(Disk)),
+            ("is it monday yet", Some(Now)),
+            ("can i unplug it yet", Some(Battery)),
             ("are we muted in here", Some(Switched(Switch::Microphone))),
             ("how many gigs of ram are free", Some(Memory)),
             ("is the sound on the tv or on the laptop", Some(Output)),
@@ -2891,7 +2899,15 @@ mod tests {
         for question in ["my brother needs the wifi password, whats the password", "someone wants the wifi password, what is it"] {
             assert_eq!(asked(question), Asked::Password, "{question}");
         }
-        for question in ["anything i need to remember", "where can i find my recordings", "what day are we", "which day is it"] {
+        for question in [
+            "temperature in rome",
+            "can i unplug it yet",
+            "is it monday yet",
+            "anything i need to remember",
+            "where can i find my recordings",
+            "what day are we",
+            "which day is it",
+        ] {
             assert_eq!(asked(question), Asked::State, "{question}");
         }
         assert!(plain("if the battery is low, what should i do").starts_with("if "));

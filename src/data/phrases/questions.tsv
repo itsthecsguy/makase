@@ -220,6 +220,7 @@ ask.updates	say	[are there|is there|do i have|have i got|got|are] (any|a|some|an
 ask.updates	say	any (new|more|system|omarchy|pending) [updates|update|upgrades] (<ready>)
 ask.updates	say	(new|system|omarchy|pending) [updates|update|upgrades] [available|waiting|ready|pending|out|there]
 ask.updates	say	is (there) (an|a|the|any) (new|system|omarchy) [update|upgrade] <ready>
+ask.updates	say	[do i|do we] [need|have] to install (any|the|new) updates
 ask.updates	say	[do i|do we|does <my> <computer>|does omarchy] [need|have] to [update|upgrade] (anything|something|omarchy|now|the system|it)
 ask.updates	say	[do i|does <my> <computer>|does omarchy] need [updating|an update|updates|any updates|upgrading]
 ask.updates	say	is [omarchy|everything|<my> <computer>|my system|the system|it|this] (all) [up to date|up-to-date|updated|current|outdated|out of date]
@@ -346,3 +347,6 @@ ask.day	say	if i [sleep|work|talk|nap|play|study|drive|walk|read|wait|cook|run] 
 ask.city	say	what time is it [at|for|with] [my|our] <kin> in {city} (now|right now)
 ask.weather	may	do i need [a raincoat|a scarf|a hat|boots|sunscreen|warm clothes|an extra layer] (now|outside|today)
 ask.weather	may	is the sun [out|shining] (now|today)
+ask.day	say	[what|which] [date|day] was {when}
+ask.city	may	is it (still|already) [lunchtime|dinnertime|bedtime|noon|midnight|office hours|working hours|time to sleep] in {city} (yet|already|now)
+ask.weather	may	is it [warm|cold|hot|dry|nice] enough [outside|for shorts|for a walk|for a t-shirt|to sit outside|to go outside|to swim] (now|today)

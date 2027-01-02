@@ -236,7 +236,7 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
             let length = run(&char::is_alphabetic);
             match &rest[..length] {
                 "plus" => out.push(Token::Plus),
-                "minus" => out.push(Token::Minus),
+                "minus" | "less" => out.push(Token::Minus),
                 "times" | "x" => out.push(Token::Times),
                 "percent" => out.push(Token::Percent),
                 "of" => out.push(Token::Of),
@@ -632,6 +632,7 @@ mod tests {
             ("tip of 18% on 50", "9"),
             ("12 dozen", "144"),
             ("9 cubed", "729"),
+            ("250 less 30 percent", "175"),
             ("three quarters of 88", "66"),
             ("two thirds of 90", "60"),
             ("1/8 as a decimal", "0.125"),
