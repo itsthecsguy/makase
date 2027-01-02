@@ -8,6 +8,10 @@ Report one privately through [GitHub's vulnerability reporting](https://github.c
 
 - Run the commands and change the settings in `makase policy`, with arguments that pass its checks.
 - Do what is in `makase cards`: change, move and close windows, go to workspaces and screens, open installed apps, web addresses, folders and a web search, work the music player, and turn Wi-Fi, a VPN, the screen and a charge limit on or off.
+- Change the size, the rate and the turn of the screen, the size of the cursor and the sound output. A change of the screen starts one systemd user timer, `makase-screen`, which puts the old values back after 15 seconds unless you keep it.
+- Set the systemd user timers `makase-quiet` and `makase-shutdown`, and empty the trash. Nothing brings back what was in the trash or what was not saved before a shutdown, so both take two presses of Enter. Undo or "don't shut down" stops a shutdown until it happens.
+- Ask wttr.in for the weather through Omarchy's own command, after you press Enter. Without a place in Omarchy's settings that command also asks geo.omarchy.org where the computer is.
+- Show the Wi-Fi password and the last notification, after you press Enter. They go with the next key or when the box closes.
 - Run a key or a menu entry of your own desktop, once you have picked its row and seen its plan. A command Makase does not know takes two presses of Enter with the whole command on screen. Hyprland or Omarchy runs it as your config has it, and that can go through a shell.
 
 It does these things after you press Enter. An Enter you press up to one second before the plan is there counts only for a plan that is clear and that undo can reverse or that loses nothing.
@@ -21,6 +25,7 @@ It does these things after you press Enter. An Enter you press up to one second 
 - A way to get text from a request, a window title, an app's name or a web page into a shell, a Lua file or a config file unescaped.
 - A window title or an app's name that changes what a request does in a way the plan does not show.
 - A request that is written to disk while the list of failed requests is off, or anything that sends requests or that list somewhere. A web search you asked for goes to your browser, and that is meant.
+- The Wi-Fi password or the text of a notification in any file of Makase, or on screen without Enter.
 - A model download that passes without matching the pinned SHA-256.
 
 A request that picks the wrong allowed action is a miss. Open a normal issue for those.

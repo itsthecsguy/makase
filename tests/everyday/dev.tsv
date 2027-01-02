@@ -7,13 +7,15 @@
 # were read. `charge.limit_to=80` runs the same command as `charge.limit`. The
 # dock hides with the command that "hide the dock" allows already. And which way
 # is "the other way" on a touchpad depends on how it is now.
+# One want of half a got `sound.output` with 0.8.0, which switches to the output the
+# request names. Before, a card could only open the panel or take the next output.
 # half	request	wants	note
 a	mute my mic	card:mic.mute	call
 b	my mic needs to be on, people can't hear me	card:mic.unmute	call
 a	unmute me	card:mic.unmute	call
 a	i have a meeting, silence notifications	do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	call
 b	No popups while I'm presenting	do:{"type":"cmd","argv":["toggle","notification","silencing","on"]}	call
-a	switch the sound to my headphones	card:sound.next | do:{"type":"cmd","argv":["menu","summon","setup.audio"]} | card:panel.sound	call
+a	switch the sound to my headphones	card:sound.output=bluez_output.one | card:sound.next | do:{"type":"cmd","argv":["menu","summon","setup.audio"]} | card:panel.sound	call
 a	the sound comes out of the wrong speaker	card:sound.next | card:panel.sound	call
 b	Turn the music off, I'm on the phone	card:media.pause	call
 a	volume way down please	card:sound.down	call

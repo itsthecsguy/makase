@@ -118,9 +118,34 @@ pub fn request(text: &str) -> String {
     flat.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_REQUEST).collect()
 }
 
+/// What stands in the place of the request when the model picks one of a few
+/// titles, see `pick`. The fixed part before it is the same, so it is still in
+/// memory. All of it goes through the tokenizer as the user's own text.
+#[cfg_attr(not(feature = "llama"), allow(dead_code))]
+pub fn pick(text: &str, titles: &[&str]) -> String {
+    let lines: String = titles.iter().enumerate().map(|(at, title)| format!("{} {title}\n", at + 1)).collect();
+    format!("Pick.\n{lines}> {}", request(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_titles_stand_as_the_model_was_trained_with_them() {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            request: String,
+            titles: Vec<String>,
+            body: String,
+        }
+        let rows: Vec<Row> = serde_json::from_str(include_str!("../tests/fixtures/pick.json")).unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let titles: Vec<&str> = row.titles.iter().map(String::as_str).collect();
+            assert_eq!(pick(&row.request, &titles), row.body);
+        }
+    }
 
     #[test]
     fn a_prefix_that_is_too_long_loses_the_longest_fonts() {

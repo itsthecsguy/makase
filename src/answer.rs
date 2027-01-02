@@ -848,7 +848,14 @@ impl Desk<'_> {
         if event.as_ref().is_some_and(|event| event.get("rows").is_some()) {
             self.rows = crate::rows_for(&read, &self.here);
         }
-        Ok(event.map(|event| (event, timing)))
+        // No word of the request decided this, so it is to be looked at twice, also
+        // when nothing is left over.
+        Ok(event.map(|mut event| {
+            if event["event"] == "proposal" {
+                Doubt::Guess.write(&mut event);
+            }
+            (event, timing)
+        }))
     }
 
     /// The event for what the model understood.

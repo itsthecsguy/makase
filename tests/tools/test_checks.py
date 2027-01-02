@@ -127,7 +127,7 @@ class CheckPlugin(unittest.TestCase):
             (early, "if (early) root.applyPlan(true)", "only a plan that takes one Enter"),
             (early, "if (root.once) root.applyPlan(true)", "only a plan that takes one Enter"),
             ("    root.openRow(root.found[at])", "    root.applyPlan(true)", "from nowhere else"),
-            ("function dropRows() {", 'function dropRows() {\n    root.run(["undo"], "")', "`undo` must start in one place"),
+            ("function dropRows() {", 'function dropRows() {\n    root.run(["undo"], "")', "`undo` must start from Enter in submit()"),
             ("function dropRows() {", 'function dropRows() {\n    root.run(["misses", "on"], "")', "`misses on` must start in one place"),
             # What an early Enter is good for.
             ("root.early === root.asked && ", "", "only for the words"),

@@ -2,13 +2,14 @@
 //!
 //! Each card is known by its title, its phrases and the everyday lines of
 //! `src/data/like.tsv` and `like-0.8.tsv`. A word that few cards have says more
-//! than one that many have. What this finds is shown as a row and never decides
-//! anything.
+//! than one that many have. What this finds is shown as a row, or `pick` puts it
+//! in front of the model. It never decides anything by itself.
 
 use crate::cards::{self, Card, Slot, Way};
 use crate::find::{split, told};
 use crate::phrase;
 use crate::pick;
+use crate::request;
 use std::collections::{HashMap, HashSet};
 
 const LIKE: &[&str] = &[include_str!("data/like.tsv"), include_str!("data/like-0.8.tsv")];
@@ -33,6 +34,8 @@ struct Line {
 /// A card and what it is known by.
 struct Known {
     card: &'static Card,
+    /// It has a slot that can hold anything. Only `pick` is shown such a card.
+    is_open: bool,
     lines: Vec<Line>,
 }
 
@@ -78,7 +81,7 @@ impl Alike {
             lines.retain(|line| !line.is_empty());
             (card, lines)
         };
-        let cards: Vec<_> = cards.filter(|card| !card.slots.iter().any(|(_, slot)| is_open(*slot))).map(know).collect();
+        let cards: Vec<_> = cards.map(know).collect();
         let mut has = vec![0.0; words.len()];
         for (_, lines) in &cards {
             for word in lines.iter().flatten().collect::<HashSet<_>>() {
@@ -93,28 +96,45 @@ impl Alike {
         };
         let known = |(card, lines): (_, HashSet<Vec<usize>>)| Known {
             card,
+            is_open: card.slots.iter().any(|(_, slot)| is_open(*slot)),
             lines: lines.into_iter().map(weigh).collect(),
         };
         let cards = cards.into_iter().map(known).collect();
         Alike { cards, words, weights }
     }
 
-    /// The first few of `scores`, for the model to pick from.
+    /// The cards that come nearest, those with an open slot too. `pick` shows
+    /// the model the first ones that the request can fill.
     pub fn nearest(&self, request: &str) -> Vec<&'static Card> {
-        self.scores(request).into_iter().map(|(_, card)| card).take(pick::LISTED).collect()
+        self.all_scores(request).into_iter().map(|(_, known)| known.card).take(pick::NEAR).collect()
     }
 
     /// The cards without an open slot that share a word, the best first. A score
     /// is how much of the request and of the closest line of the card is in both.
     pub fn scores(&self, request: &str) -> Vec<(f32, &'static Card)> {
+        let all = self.all_scores(request).into_iter().filter(|(_, known)| !known.is_open);
+        all.map(|(score, known)| (score, known.card)).collect()
+    }
+
+    /// The place of a word of the cards, or of the one this is a slip of.
+    fn place_of(&self, word: &str) -> Option<usize> {
+        let meant = || {
+            let near = self.words.iter().filter(|(right, _)| request::is_near(word, right));
+            // The one that says most, and always the same of two.
+            near.max_by(|(a, x), (b, y)| self.weights[**x].total_cmp(&self.weights[**y]).then(b.cmp(a)))
+        };
+        self.words.get(word).copied().or_else(|| request::is_no_word(word).then(meant).flatten().map(|(_, at)| *at))
+    }
+
+    fn all_scores(&self, request: &str) -> Vec<(f32, &Known)> {
         let (said, ways) = (about(request), ways_of(request));
         let has_number = split(request).iter().any(|word| word.starts_with(|c: char| c.is_ascii_digit()));
         let (mut of_request, mut in_request) = (0.0, vec![0.0; self.weights.len()]);
         for word in &said {
             // A word no card has says that the request is about something else.
-            let weight = self.words.get(word).map_or(NEW_WORD, |word| {
-                in_request[*word] += self.weights[*word];
-                self.weights[*word]
+            let weight = self.place_of(word).map_or(NEW_WORD, |word| {
+                in_request[word] += self.weights[word];
+                self.weights[word]
             });
             of_request += weight;
         }
@@ -133,8 +153,11 @@ impl Alike {
                 0.0
             }
         };
-        let mut all: Vec<(f32, &'static Card)> = self.cards.iter().map(|known| (score(known), known.card)).filter(|(score, _)| *score > 0.0).collect();
-        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut all: Vec<(f32, &Known)> = self.cards.iter().map(|known| (score(known), known)).filter(|(score, _)| *score > 0.0).collect();
+        // "Window to the left" shares one word with many cards, and the way tells
+        // them apart.
+        let named = |known: &Known| ways.contains(&known.card.way);
+        all.sort_by(|a, b| b.0.total_cmp(&a.0).then(named(b.1).cmp(&named(a.1))));
         all
     }
 }
@@ -243,10 +266,8 @@ pub mod tests {
             let own = lines.iter().filter(|(id, _)| *id == card.id).count();
             assert!(own >= 8, "{} has {own}", card.id);
         }
-        // The cards of these are not built yet. Their lines do no harm.
-        const LATER: &[&str] = &["screen.", "cursor.", "sound.output", "quiet.", "power.", "wake.", "plane.", "trash.", "ask."];
         for (id, line) in &lines {
-            assert!(deck().iter().any(|card| card.id == *id) || LATER.iter().any(|start| id.starts_with(start)), "{id}");
+            assert!(deck().iter().any(|card| card.id == *id), "{id}");
             assert_eq!(line.to_lowercase().trim(), *line);
         }
         let distinct: HashSet<&str> = lines.iter().map(|(_, line)| *line).collect();
@@ -270,6 +291,27 @@ pub mod tests {
         }
         assert!(alike.scores("").is_empty());
         assert!(!alike.scores("open firefox").iter().any(|(_, card)| card.id == "open.app"), "an app is for the reader");
+        // `pick` checks that the app is there, so it may see that card.
+        assert!(alike.nearest("open firefox").iter().any(|card| card.id == "open.app"));
+        assert!(alike.nearest("turn the screen of this window to the left").len() <= crate::pick::NEAR);
+    }
+
+    #[test]
+    fn a_slip_still_finds_its_card() {
+        let alike = alike();
+        for (request, id) in [
+            ("windwo to the left", "window.left"),
+            ("blutooth off", "bt.off"),
+            ("bigger txet", "text.bigger"),
+            ("scrensaver", "saver.start"),
+        ] {
+            let scores = alike.scores(request);
+            assert!(scores.iter().take(5).any(|(_, card)| card.id == id), "{request}");
+        }
+        // Real words stay what they are, and no word is near these.
+        for right in ["form", "stark", "zzyzx"] {
+            assert_eq!(alike.place_of(right), alike.words.get(right).copied(), "{right}");
+        }
     }
 
     #[test]
