@@ -19,6 +19,7 @@ use crate::switch::plain;
 const NO_COMMAND: &str = "Makase has no command for that.";
 pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close this window, an app by its name or every window, but not some of them. For every window, type: close all windows";
+const ONE_SCREEN: &str = "Makase cannot do that for one screen or one workspace. It can only do it for all of them.";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
@@ -199,6 +200,30 @@ fn runs(action: &Action, command: &str) -> bool {
     matches!(action, Action::Cmd { argv } if argv.iter().map(String::as_str).eq(command.split(' ')))
 }
 
+/// "No gaps, but only on the external monitor". Omarchy has nothing for one
+/// screen, so the command would change every one of them.
+fn for_one_screen(all: &Words) -> bool {
+    const BETWEEN: &str = "the my this that other external second left right big small laptop new main first current";
+    let only = all.iter().position(|word| one_of(word, "only just"));
+    let place = all.iter().enumerate().position(|(at, word)| {
+        let next = all[at + 1..].iter().find(|word| !one_of(word, BETWEEN));
+        one_of(word, "on for in") && next.is_some_and(|word| one_of(word, "monitor screen display workspace desktop tv projector"))
+    });
+    matches!((only, place), (Some(only), Some(place)) if only + 1 == place || only > place)
+}
+
+/// True for a change of the look that is the same on every screen.
+fn is_everywhere(action: &Action) -> bool {
+    match action {
+        Action::Cmd { argv } => matches!(
+            argv.iter().map(String::as_str).collect::<Vec<_>>()[..],
+            ["hyprland", "window", "gaps", ..] | ["hyprland", "corners", ..] | ["toggle", "animations", ..] | ["theme", ..]
+        ),
+        Action::Set { key, .. } => ["general.", "decoration.", "animations."].iter().any(|start| key.starts_with(start)),
+        _ => false,
+    }
+}
+
 /// What the user gets instead of `actions`, or `None` when they fit `text`.
 pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     let handoff = |reason: &str| Some(Action::Handoff { reason: reason.into() });
@@ -214,6 +239,10 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     }
     if bare("on") {
         return ask(TURN_ON);
+    }
+
+    if for_one_screen(&all) && actions.iter().any(is_everywhere) {
+        return handoff(ONE_SCREEN);
     }
 
     // Each finds the place in a part that asks for the action.
@@ -463,6 +492,23 @@ mod tests {
     fn all(action: &Action, wanted: &str, requests: &[&str]) {
         for text in requests {
             assert_eq!(said(text, action), wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_look_of_one_screen_is_not_the_look_of_all() {
+        let gaps = [Action::Cmd {
+            argv: ["hyprland", "window", "gaps", "off"].map(String::from).to_vec(),
+        }];
+        for no in [
+            "no gaps, but only on the external monitor",
+            "turn off the gaps on this workspace only",
+            "gaps off just for the tv",
+        ] {
+            assert_eq!(check(no, &gaps), Some(Action::Handoff { reason: ONE_SCREEN.into() }), "{no}");
+        }
+        for yes in ["turn off the gaps", "no gaps, i only have a small screen", "just turn off the gaps on my screen"] {
+            assert_eq!(check(yes, &gaps), None, "{yes}");
         }
     }
 

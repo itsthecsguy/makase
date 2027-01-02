@@ -3099,6 +3099,10 @@ mod tests {
             ("put this window on the other monitor", "window.to_screen"),
             ("go to the next workspace", "ws.next"),
             ("switch to workspace 2", "ws.go"),
+            ("go to the previous workspace", "ws.prev"),
+            // Back is where the person was, and no number.
+            ("jump back to the previous workspace", "ws.last"),
+            ("pass this window to workspace number two", "window.to_ws"),
             // All of them, and not this one.
             ("make windows transparent", "glass.on"),
         ] {
