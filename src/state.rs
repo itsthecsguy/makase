@@ -424,6 +424,8 @@ fn is_beyond(text: &str) -> bool {
     let is_way = said[0] == "how" && ["do", "to", "can", "could", "should", "would", "does"].contains(said.get(1).unwrap_or(&""));
     asks && !is_way
         && match topic(text) {
+            // "What's on today" is about a calendar.
+            Some(Now) if text.starts_with("what is on ") => true,
             // "What's today's date" is about today.
             Some(Now) => !said
                 .iter()
@@ -665,7 +667,10 @@ pub fn asked(typed: &str) -> Asked {
             "my current",
         ],
     );
-    if told.is_some_and(|rest| topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
+    // "Tell me when I'm offline" is a wish for later, and "tell me when the screen
+    // locks" is none.
+    let is_later = |rest: &str| rest.starts_with("when ") && !rest.ends_with(" is") && topic(rest) != Some(IdleTimes);
+    if told.is_some_and(|rest| !is_later(rest) && topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
         return Asked::State;
     }
     // "Shortcut for Discord" wants a new one, as there is none, and "keybinding for"
@@ -1039,7 +1044,19 @@ const NAMED: &[(Topic, &[&str])] = &[
     ),
     (
         DockPosition,
-        &["where dock", "dock position", "dock side", "dock left", "dock right", "dock bottom", "dock top"],
+        &[
+            "where dock",
+            "dock position",
+            "dock on left",
+            "dock on right",
+            "dock on top",
+            "dock on bottom",
+            "dock side",
+            "dock left",
+            "dock right",
+            "dock bottom",
+            "dock top",
+        ],
     ),
     (Corners, &["corner", "corners radius", "rounding", "windows rounded", "window corners"]),
     (Transparency, &["transparency", "windows transparent", "window transparent", "windows opaque"]),
@@ -1238,7 +1255,8 @@ const NAMED: &[(Topic, &[&str])] = &[
         &[
             "music playing",
             "music on",
-            "what music",
+            "music off",
+            "this music",
             "song name",
             "current song",
             "song playing",
@@ -2150,7 +2168,12 @@ mod tests {
             ("how do i check my battery", "Show battery remaining: SUPER CTRL ALT + B"),
             ("which desktop environment is this", "This is Omarchy 4.6.2-1."),
             ("is the bar on the left", "The bar is at the top."),
+            ("is the dock on the left", "The dock is at the bottom."),
             ("mic on or off", "The microphone is muted."),
+            (
+                "tell me when the screen locks",
+                "The screen locks after 5 minutes, and the screensaver starts after 2 minutes 30 seconds.",
+            ),
             ("show me the time", "It is 14:05 on Thursday, 24 December 2026."),
             ("what do i press for a screenshot", "Screenshot: PRINT or SUPER CTRL ALT + C"),
             ("tell me if i'm muted", "The microphone is muted."),
@@ -2326,6 +2349,7 @@ mod tests {
             "bluetooth name",
             "time left",
             "turn the mic on or off",
+            "tell me when i'm offline",
         ] {
             assert_eq!(asked(request), Asked::Change, "{request}");
         }
@@ -2411,6 +2435,7 @@ mod tests {
             "what time is the match",
             "what day is christmas",
             "what time is it tokyo",
+            "what's on today",
             "what's 17 times 23",
             "what is 17 x 23?",
             "17 times 23",
