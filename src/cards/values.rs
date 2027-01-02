@@ -23,10 +23,11 @@ pub const CARDS: &[Card] = &[
     with(&[("output", Slot::Output)], card("sound.output", "Play sound on {output}", "The sound comes from {output}.", SCREEN, Way::Set, &["sound", "output"])),
     // Omarchy's own command for it. It is for a laptop with a second screen.
     Card { at_most: Enter::Twice, ..card("screen.mirror", "Show the laptop screen on every other screen", "All screens show the same.", How::Cmd("hyprland monitor internal mirror on"), Way::On, &["screen", "monitor"]) },
-    Card { at_most: Enter::Twice, ..card("screen.extend", "Stop mirroring, so that each screen has its own windows", "Each screen has its own windows.", How::Cmd("hyprland monitor internal mirror off"), Way::Off, &["screen", "monitor"]) },
-    with(&[("n", Slot::Number { min: TEXT_MIN, max: TEXT_MAX })], reads("text.set", "Set the text size to {n}", "The text size is {n}.", How::Cmd("display text size {}"), Way::Set, &["text"])),
+    Card { at_most: Enter::Twice, ..cuts("screen.extend", "Stop mirroring, so that each screen has its own windows", "Each screen has its own windows.", How::Cmd("hyprland monitor internal mirror off"), Way::Off, &["screen", "monitor"]) },
+    with(&[("n", Slot::Number { min: TEXT_MIN, max: TEXT_MAX })], reads("text.set", "Set all text to size {n}", "All text has size {n}.", How::Cmd("display text size {}"), Way::Set, &["text"])),
     // The size is one for all. Who names the terminal reads that here.
     reads("text.bigger_all", "Make the text bigger everywhere", "The text is bigger everywhere.", How::Look(Pick::TextBigger), Way::Up, &["text"]),
     reads("text.smaller_all", "Make the text smaller everywhere", "The text is smaller everywhere.", How::Look(Pick::TextSmaller), Way::Down, &["text"]),
     Card { at_most: Enter::Twice, ..card("size.usual", "Put the size of things back", "The size is back.", How::Look(Pick::UsualSize), Way::Back, &["text", "screen"]) },
+    Card { at_most: Enter::Twice, ..card("scale.usual", "Put the scale of the screen back", "The scale is back.", How::Look(Pick::UsualScale), Way::Back, &["screen"]) },
 ];

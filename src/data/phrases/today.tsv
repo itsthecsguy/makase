@@ -525,7 +525,7 @@ text.bigger	say	<make> <my> [words|icons and text] (<onit>) (<bit>|much|way|even
 text.bigger	say	(<bit>|much|way) <bigger> [<letters>|words] (<onit>|<toread>|please)
 text.bigger	say	[increase|raise|enlarge|boost|grow|blow up|scale up|magnify|bump up|turn up|crank up|pump up|embiggen|zoom|zoom in|zoom in on] <my> <letters> (<onit>) (<bit>|a notch|in a bit|in a little|in|for me)
 text.bigger	say	[bump|turn|crank|scale|zoom|blow|push|bring] <my> <letters> up (<bit>|a notch|a size|one|by one|one size|one step)
-text.bigger	say	<make> <my> [text|font|fonts|letters] [2|3|1|a few|a couple of|a couple] [size|sizes|steps|points] <bigger>
+text.bigger	say	<make> <my> [text|font|fonts|letters] [1|a few|a couple of|a couple] [size|sizes|steps|points] <bigger>
 text.bigger	say	<letters> (<bit>|a notch|a size|a step) [up|<bigger>] (please)
 text.bigger	may	<my> [<letters>|words] (<onit>) [is|are|look|looks|seem|seems] <far> [too|so|very|really|rather|super|awfully|quite] [small|tiny|little] (<toread>)
 text.bigger	may	<my> [<letters>|words] (<onit>) [is|are|look|looks] [tiny|microscopic|minuscule] (<toread>)
@@ -567,7 +567,7 @@ text.smaller	may	[tiny|small] [<letters>|words] (please)
 text.smaller	say	[decrease|reduce|lower|shrink|scale down|turn down|bring down|take down|shrink down] <my> <letters> (<onit>) (<bit>|a notch|for me)
 text.smaller	say	[bump|turn|scale|bring|take|shrink] <my> <letters> down (<bit>|a notch|a size|one|by one|one size|one step)
 text.smaller	say	cut <my> [font size|text size|size of the text]
-text.smaller	say	<make> <my> [text|font|fonts|letters] [2|3|1|a few|a couple of|a couple] [size|sizes|steps|points] smaller
+text.smaller	say	<make> <my> [text|font|fonts|letters] [1|a few|a couple of|a couple] [size|sizes|steps|points] smaller
 text.smaller	say	<letters> (<bit>|a notch|a size|a step) [down|smaller] (please)
 text.smaller	may	<my> [<letters>|words] (<onit>) [is|are|look|looks|seem|seems] <far> [too|so|very|really|rather|super|awfully|quite] [big|large|huge] (for me)
 text.smaller	may	<my> [<letters>|words] (<onit>) [is|are|look|looks] [huge|massive|enormous|gigantic|giant] (<make> it smaller|<make> them smaller|shrink it|shrink them)

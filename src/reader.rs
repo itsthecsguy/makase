@@ -696,6 +696,13 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::One(reading) if reading.evidence == Evidence::Likely && is_value_panel(&reading) => {
             return valued(phrases, &request, here).unwrap_or(Read::One(reading));
         }
+        // "The headphones instead of the speakers" is no name of an output.
+        Read::Out(why) => {
+            return match valued(phrases, &request, here) {
+                Some(Read::One(reading)) => Read::One(reading),
+                _ => Read::Out(why),
+            };
+        }
         read => return read,
     }
     if let Some(read) = valued(phrases, &request, here) {

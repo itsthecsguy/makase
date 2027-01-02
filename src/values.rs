@@ -24,7 +24,7 @@ const VERBS: &str = "set change switch put turn make use run go get give fix cor
 const ORDERS: &str = "set change switch put turn make use run fix bring mute unmute pause play stop start open close lock hide show raise lower dim remind \
     rotate flip move send restart shut kill enable disable delete remove cancel undo add install connect disconnect record save resume skip type write tell text email call";
 /// With one of these it is not about now, or not about all of it.
-const NOT_NOW: &str = "when whenever if until till unless except before after while every always never once later tomorrow tonight only remind reminder timer alarm undo redo";
+const NOT_NOW: &str = "when whenever if until till unless except before after while every always never once later tomorrow tonight only remind reminder timer alarm redo";
 const QUESTIONS: &str = "why what whats which how is are am do does did should where who when";
 /// What says that something is not right, and leaves open what.
 const WRONG: &str = "wrong off weird weirdly odd funny strange messed broken bad crazy up";
@@ -135,7 +135,7 @@ fn in_digits(words: Clause) -> Clause {
 /// behind the order, so what is in front has three words at least.
 fn without_purpose(mut words: Clause) -> Clause {
     const FOR: &str = "recording gaming games game reading coding work working presenting presentation presentations movies movie film films battery eyes streaming \
-        writing drawing editing meeting talk class demo video calls testing studying";
+        writing drawing editing meeting talk class demo video calls testing studying stream window chat code page pages document documents text";
     let is_purpose = |at: &usize| match &words[*at..] {
         [to, does, ..] if to == "to" => has(DOES, does) && !has("want need have like going trying", &words[*at - 1]),
         [to, rest @ ..] if to == "for" && !rest.is_empty() => rest.iter().take(3).any(|word| has(FOR, word)) && rest.len() < 5,
@@ -173,11 +173,11 @@ fn rest_says_why(clauses: &[Clause], about: &dyn Fn(&Clause) -> bool) -> bool {
 
 /// Which way the picture stands.
 fn turn(clauses: &[Clause]) -> Option<String> {
-    const TURNED: &str = "sideways upsidedown rotated tilted flipped turned crooked wrongway onside";
-    const ROTATES: &str = "rotate flip unrotate unflip rotating tilt";
+    const TURNED: &str = "spun sideways upsidedown rotated tilted flipped turned crooked wrongway onside";
+    const ROTATES: &str = "rotate flip unrotate unflip rotating rotation spin tilt";
     const DEGREES: &str = "90 180 270 0 degrees degree";
     const BACK: &str = "upright landscape normal straight horizontal horizontally usual original default regular level";
-    const TELLS: &str = "is was are its got gets get went goes came looks look just somehow suddenly accidentally mistake now again still all me help ugh";
+    const TELLS: &str = "is was are its got gets get went goes came looks look just somehow suddenly accidentally mistake now again still all me help ugh itself around whole";
     const KEYS: &[(&[&str], &str)] = &[
         (&["upside down", "on its head", "upsidedown"], "upsidedown"),
         (&["right way up", "right way round", "right way around", "right side up", "correct way up"], "upright"),
@@ -207,17 +207,14 @@ fn turn(clauses: &[Clause]) -> Option<String> {
     };
     // "Toddler just turned the screen sideways": who did it is anybody.
     let complains = |clause: &Clause| {
-        let Some(at) = clause
-            .iter()
-            .position(|word| has(TURNED, word) || has(SCREENS, word) || has(PICTURE, word) || has("the my", word))
-        else {
+        let Some(at) = clause.iter().position(|word| has(TURNED, word) || has(SCREENS, word) || has(PICTURE, word)) else {
             return false;
         };
         let tells = any("is was its got went looks somehow suddenly accidentally just are", clause) || any("turned rotated flipped tilted wrongway upsidedown", clause);
         on_screen(clause) && any(TURNED, clause) && tells && !orders(clause) && at < 4 && only(&clause[at..], &[SCREENS, PICTURE, TURNED, TELLS, "left right"])
     };
     let is_order = |clause: &Clause| {
-        let turns = any(ROTATES, clause) || any(TURNED, clause) || any("upright landscape portrait", clause);
+        let turns = any(ROTATES, clause) || any(TURNED, clause) || any("upright landscape portrait vertical left right", clause);
         let known = only(
             clause,
             &[
@@ -228,20 +225,31 @@ fn turn(clauses: &[Clause]) -> Option<String> {
                 TURNED,
                 DEGREES,
                 BACK,
-                "back left right clockwise counterclockwise portrait vertical vertically mode orientation around again 2",
+                "back left right clockwise counterclockwise portrait vertical vertically mode orientation around again 2 undo",
             ],
         );
         // "Put it back" and "turn it" are about the screen only behind a remark on it.
-        let about = turns && (on_screen(clause) || any(ROTATES, clause)) || any("it that this", clause) || clause.len() < 3;
+        let about = turns && (on_screen(clause) || any(ROTATES, clause)) || any("it its that this", clause) || clause.len() < 3;
         known && about && (orders(clause) || any(BACK, clause) || any("back left right portrait vertical", clause))
     };
-    let complaint = clauses.iter().any(complains);
-    let orders: Vec<&Clause> = clauses.iter().filter(|clause| !complains(clause) && is_order(clause)).collect();
+    // "The monitor stands upright now" is why the picture has to follow.
+    let stands = |clause: &Clause| any("stands standing", clause) && any(SCREENS, clause);
+    let complaint = clauses.iter().any(|clause| complains(clause) || stands(clause));
+    let (mut told, ends): (Vec<&Clause>, Vec<&Clause>) = clauses.iter().filter(|clause| !complains(clause) && is_order(clause)).partition(|clause| orders(clause));
+    // "Flip the picture so it's the right way up" has its end in the second clause.
+    let end = if told.is_empty() { None } else { ends.first().copied() };
+    if told.is_empty() {
+        told = ends;
+    }
+    let orders = told;
     let turns = |clause: &&Clause| any(ROTATES, clause) || on_screen(clause) && (any(TURNED, clause) || any("upright landscape portrait vertical", clause));
     if !(complaint || orders.iter().any(turns)) || orders.len() > 1 {
         return None;
     }
-    if !clauses.iter().all(|clause| complains(clause) || is_order(clause) || is_remark(clause) || is_story(clause)) {
+    if !clauses
+        .iter()
+        .all(|clause| complains(clause) || is_order(clause) || is_remark(clause) || is_story(clause) || stands(clause))
+    {
         return None;
     }
     let to = |way: &str| Some(format!("rotate the screen {way}"));
@@ -254,8 +262,9 @@ fn turn(clauses: &[Clause]) -> Option<String> {
             to("upright")
         };
     };
-    let all = order.as_slice();
+    let all = &[order.as_slice(), end.map_or(&[], |end| end.as_slice())].concat()[..];
     match all {
+        _ if any("undo", all) => to("upright"),
         _ if any("unrotate unflip", all) => to("upright"),
         _ if any("counterclockwise", all) => to("counterclockwise"),
         _ if any("clockwise", all) => to("clockwise"),
@@ -280,9 +289,12 @@ fn mirror(clauses: &[Clause]) -> Option<String> {
     const SAME: &str = "mirror mirrored mirroring duplicate duplicated duplicating clone cloned copy";
     const MORE: &str = "extend extended extending separate independent";
     const AROUND: &str =
-        "second other external big extra projector tv television laptop laptops space room workspace 2 both each own different between onto stop no not dont instead off one";
+        "second other external big extra projector tv television laptop laptops space room workspace 2 both each own different between onto stop no not dont instead off one something show";
     let about = |clause: &Clause| {
-        (any(SAME, clause) || any(MORE, clause) || (any(SCREENS, clause) || any("desktop", clause)) && any("second extra", clause) && any("space room as", clause))
+        (any(SAME, clause)
+            || any(MORE, clause)
+            || any(SCREENS, clause) && any("each both", clause) && any("different own", clause)
+            || (any(SCREENS, clause) || any("desktop", clause)) && any("second extra", clause) && any("space room as", clause))
             && only(clause, &[SCREENS, PICTURE, SAME, MORE, AROUND, VERBS, "and"])
     };
     let orders: Vec<&Clause> = clauses.iter().filter(|clause| about(clause)).collect();
@@ -318,7 +330,8 @@ fn size(clauses: &[Clause]) -> Option<String> {
     const RES: &str = "resolution resolutions";
     const OWN: &str = "native normal default usual original right correct proper recommended regular sharp";
     const MOST: &str = "highest largest biggest max maximum best full";
-    const OTHER: &str = "lower higher raise increase reduce decrease drop bump low high different another bigger larger smaller adjust less more up down too game games slow";
+    const OTHER: &str =
+        "lower higher raise increase reduce decrease drop bump low high different another bigger larger smaller adjust less more up down too game games slow faster";
     const SEEN: &str = "blurry fuzzy stretched squashed squeezed unsharp pixelated";
     let value = |clause: &Clause| {
         let runs = (0..clause.len()).flat_map(|from| (from + 1..=clause.len().min(from + 7)).map(move |to| (from, to)));
@@ -361,7 +374,7 @@ fn size(clauses: &[Clause]) -> Option<String> {
                 OTHER,
                 SEEN,
                 WRONG,
-                "back can handle has size pixels hertz hz refresh rate everything picture",
+                "back can handle has size pixels hertz hz refresh rate everything picture again",
             ],
         ) {
             return None;
@@ -394,7 +407,7 @@ fn size(clauses: &[Clause]) -> Option<String> {
 fn rate(clauses: &[Clause]) -> Option<String> {
     const MOST: &str = "highest fastest max maximum best full top smoothest";
     const OTHER: &str = "raise increase higher lower reduce decrease drop bump change faster slower different another up down adjust low high too";
-    const SEEN: &str = "choppy laggy stutters stuttering jerky flickers flickering flicker smooth smoother";
+    const SEEN: &str = "choppy laggy stutters stuttering jerky flickers flickering flicker smooth smoother smoothest";
     let all = clauses.concat();
     let has_rate = any("refresh hz hertz fps", &all) || any("rate", &all) && any(SCREENS, &all);
     if !has_rate {
@@ -406,7 +419,15 @@ fn rate(clauses: &[Clause]) -> Option<String> {
         clause.iter().all(|word| is_number(word))
             || only(
                 &clause.iter().filter(|word| !is_number(word)).cloned().collect::<Vec<_>>(),
-                &[SCREENS, VERBS, MOST, OTHER, SEEN, WRONG, "refresh rate hz hertz fps possible can handle supports mode back"],
+                &[
+                    SCREENS,
+                    VERBS,
+                    MOST,
+                    OTHER,
+                    SEEN,
+                    WRONG,
+                    "refresh rate hz hertz fps possible can handle supports mode back again stuck enough battery",
+                ],
             )
     };
     let seen = |clause: &Clause| only(clause, &[SCREENS, PICTURE, SEEN, "scrolling mouse motion games game slow"]);
@@ -415,7 +436,8 @@ fn rate(clauses: &[Clause]) -> Option<String> {
     }
     let orders: Clause = clauses.iter().filter(|clause| about(clause)).flat_map(|clause| clause.iter().cloned()).collect();
     let mut numbers: Vec<(usize, &String)> = orders.iter().enumerate().filter(|(_, word)| is_number(word)).collect();
-    numbers.retain(|(at, _)| *at == 0 || orders[at - 1] != "from");
+    // "From 60 to 75", and "it is stuck at 60".
+    numbers.retain(|(at, _)| *at == 0 || orders[at - 1] != "from" && !any("stuck", &orders[at.saturating_sub(2)..*at]));
     match numbers[..] {
         [(_, one)] => Some(format!("set the refresh rate to {one}")),
         [] if any(MOST, &orders) => Some("set the refresh rate to max".into()),
@@ -445,11 +467,11 @@ fn without_place(mut words: Clause) -> Clause {
 /// How big the mouse pointer is.
 fn cursor(clauses: &[Clause]) -> Option<String> {
     const ARROW: &str = "cursor pointer arrow";
-    const BIG: &str = "bigger larger big large huge giant enormous massive increase enlarge grow raise visible";
+    const BIG: &str = "bigger larger big large huge giant enormous massive increase enlarge grow raise visible twice double easier";
     const SMALL: &str = "smaller small tiny tinier shrink reduce decrease lower little";
     const LOST: &str = "find see lose losing lost spot invisible missing";
     const USUAL: &str = "normal default usual original regular standard";
-    const MAY: &str = "mouse size keep keeps cant cannot barely hardly never pixels pixel px back reset restore again always up down where";
+    const MAY: &str = "mouse size keep keeps cant cannot barely hardly never pixels pixel px back reset restore again always up down where again";
     let clauses: Vec<Clause> = clauses.iter().cloned().map(without_place).collect();
     let all = clauses.concat();
     let named = any(ARROW, &all) || any("mouse", &all) && any("bigger larger huge big tiny small smaller", &all) && !any("size pixels", &all);
@@ -490,15 +512,17 @@ fn cursor(clauses: &[Clause]) -> Option<String> {
 
 /// Where the sound comes out.
 fn output(clauses: &[Clause]) -> Option<String> {
-    const NOISE: &str = "sound audio music song songs sounds output";
-    const MOVES: &str = "set change switch put use play route send move transfer direct redirect output want need have hear listen make get fix let give prefer";
-    const COMES: &str = "comes come coming came plays playing goes going is are its still hear hearing";
-    const MAY: &str = "everything nothing sound audio device wrong back over through onto via out not instead of rather than from and but or switch itself connected";
+    const NOISE: &str = "sound audio music song songs sounds output call";
+    const MOVES: &str = "take set change switch put use play route send move transfer direct redirect output want need have hear listen make get fix let give prefer";
+    const COMES: &str = "comes come coming came plays playing goes going is are its still hear hearing has";
+    const MAY: &str = "everything nothing sound audio device wrong back over through onto via out not instead of rather than from and but or switch itself connected plugged paired again should must off no but all";
     /// One device, and how the clause has it.
     struct Named {
         words: String,
         wanted: bool,
         now: bool,
+        /// Only "from" stands before it, which can be either.
+        from: bool,
     }
     let mut all: Vec<Named> = Vec::new();
     let mut heard = false;
@@ -506,7 +530,7 @@ fn output(clauses: &[Clause]) -> Option<String> {
         let verb = clause.iter().position(|word| has(MOVES, word) || has(COMES, word));
         // "The speakers play it" tells how it is.
         let plays = verb.is_some_and(|at| clause[at] == "play" && clause[..at].iter().any(|word| screen::is_output(word)));
-        let is_order = !plays && verb.is_some_and(|at| has(MOVES, &clause[at]) && clause[at] != "hear");
+        let is_order = any("should must", clause) || !plays && verb.is_some_and(|at| has(MOVES, &clause[at]) && clause[at] != "hear");
         let tells = !is_order && (plays || any(COMES, clause));
         let (mut left, mut at) = (Clause::new(), 0);
         let mut named: Vec<Named> = Vec::new();
@@ -521,13 +545,17 @@ fn output(clauses: &[Clause]) -> Option<String> {
             let before: Clause = clause[..at].iter().rev().filter(|word| !has("the my a this", word)).take(2).cloned().collect();
             let last = before.first().map_or("", String::as_str);
             let refused = last == "not" || last == "of" && before.get(1).is_some_and(|word| word == "instead") || last == "than" || last == "without";
-            let from = last == "from" && before.get(1).is_none_or(|word| !has("play output", word));
+            // "Play it from the tv", and "take it off the tv".
+            let from = last == "off" || last == "from" && before.get(1).is_none_or(|word| !has("play output come", word));
+            // "My headphones are connected" says where it should be.
+            let ready = any("plugged connected paired", clause) && !any("still", clause);
             // "I hear nothing in my headphones" is where it should be.
-            let silent = tells && any("nothing", &clause[..at]);
+            let silent = tells && (any("nothing", &clause[..at]) || any("no nothing", clause) && any(NOISE, clause)) || ready;
             named.push(Named {
                 words,
-                wanted: if tells { refused || silent } else { !refused && !from },
-                now: if tells { !(refused || silent) } else { refused || from },
+                wanted: if tells || ready { refused || silent } else { !refused && !from },
+                now: if tells || ready { !(refused || silent) } else { refused || from },
+                from: from && last == "from" && !tells,
             });
             at += long;
         }
@@ -546,11 +574,17 @@ fn output(clauses: &[Clause]) -> Option<String> {
     if !heard {
         return None;
     }
+    // "Audio from the laptop speakers again" has no other place in it.
+    if let [one] = &mut all[..] {
+        one.wanted |= one.from;
+        one.now &= !one.from;
+    }
     let wanted: Vec<&Named> = all.iter().filter(|one| one.wanted).collect();
     let words = clauses.concat();
     match wanted[..] {
         [one] => {
-            let moves = all.len() > 1 || any("back switch move change everything route send transfer put use set play fix", &words) && !any("nothing", &words);
+            let moves = all.iter().any(|other| other.words != one.words)
+                || any("again should back switch move change everything route send transfer put use set play fix", &words) && !any("nothing no connected plugged", &words);
             let fits = moves && !all.iter().any(|other| other.now && other.words == one.words);
             fits.then(|| format!("play the sound on the {}", one.words.replace("builtin", "built-in")))
         }
@@ -601,6 +635,10 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
     let up = any("up brighter brighten raise increase boost bump higher more", order);
     let down = any("down darker dimmer dim darken lower decrease reduce drop less", order);
     let is_step = before == "by" || has("up down", before) || order[at + 1..].iter().any(|word| has("brighter darker dimmer more less up down higher lower", word));
+    // "Volume thirty five percent".
+    if !is_step && only(&rest, &["to at up down percent level brightness", LOUD, VERBS]) && (0..=100).contains(&by) {
+        return Some(format!("set the {} to {by}%", if is_light { "brightness" } else { "volume" }));
+    }
     if !is_light || !is_step || up == down || has("to at", before) || !(1..100).contains(&by) {
         return None;
     }
@@ -612,8 +650,8 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
 /// The size of all the letters, by so many sizes or to how it was.
 fn text(clauses: &[Clause], here: &Here) -> Option<String> {
     const TEXT: &str = "text font fonts letters writing textsize fontsize";
-    const UP: &str = "bigger larger up increase raise";
-    const DOWN: &str = "smaller down decrease reduce lower";
+    const UP: &str = "bigger larger up increase raise enlarge grow";
+    const DOWN: &str = "smaller down decrease reduce lower shrink";
     let orders: Vec<&Clause> = clauses.iter().filter(|clause| any(TEXT, clause)).collect();
     let [order] = orders[..] else { return None };
     let numbers: Vec<i64> = order.iter().filter_map(|word| word.parse().ok()).collect();
@@ -638,17 +676,21 @@ fn text(clauses: &[Clause], here: &Here) -> Option<String> {
 /// "Back to normal size" after everything got big. A window that fills the screen
 /// has a size to go back to as well, and then that is meant.
 fn usual_size(clauses: &[Clause], here: &Here) -> Option<String> {
-    const USUAL: &str = "normal usual regular default original standard";
+    const USUAL: &str = "normal usual regular default original standard old previous";
     const SIZE: &str = "size sizes scale scaling zoom";
     const MAY: &str = "back everything screen display monitor things all again reset restore return too big huge small tiny";
     let all = clauses.concat();
-    let about = |clause: &Clause| only(clause, &[USUAL, SIZE, MAY, VERBS]);
-    let asks = any(USUAL, &all) && any(SIZE, &all) || any("reset", &all) && any("scale scaling zoom", &all);
-    if !asks || !rest_says_why(clauses, &about) || !clauses.iter().any(|clause| about(clause) && any(SIZE, clause)) {
+    let clauses: Vec<Clause> = clauses.iter().filter(|clause| !is_story(clause)).cloned().collect();
+    let about = |clause: &Clause| only(clause, &[USUAL, SIZE, MAY, VERBS, "how was before"]);
+    let asks = any(SIZE, &all) && (any(USUAL, &all) || find(&all, &["how", "it", "was"]).is_some()) || any("reset", &all) && any("scale scaling zoom", &all);
+    if !asks || !rest_says_why(&clauses, &about) || !clauses.iter().any(|clause| about(clause) && any(SIZE, clause)) {
         return None;
     }
     let is_full = || hypr::active(here.sys).ok().flatten().is_some_and(|window| window.full > 0);
-    let is_screen = any("everything scale scaling zoom screen display monitor things", &all);
+    if any("scale scaling zoom", &all) {
+        return Some("the scale back to normal".into());
+    }
+    let is_screen = any("everything screen display monitor things", &all);
     (is_screen || !is_full()).then(|| "everything back to the usual size".into())
 }
 
@@ -683,6 +725,15 @@ mod tests {
             ("turn the screen the right way round", "rotate the screen upright"),
             ("unrotate the screen", "rotate the screen upright"),
             ("rotate back", "rotate the screen upright"),
+            ("my son flipped the screen upside down", "rotate the screen upright"),
+            ("the display turned itself around, turn it back", "rotate the screen upright"),
+            ("the monitor stands upright now, turn the picture to the right", "rotate the screen right"),
+            ("flip the picture so its the right way up", "rotate the screen upright"),
+            ("spin the display around", "rotate the screen upside down"),
+            ("undo the rotation", "rotate the screen upright"),
+            ("make the screen vertical for the chat window", "rotate the screen sideways"),
+            ("the screen turned off", "none"),
+            ("turn the brightness of the screen back", "none"),
             ("turn the monitor sideways, i want to read code", "rotate the screen sideways"),
             ("i turned the monitor on its side, rotate the picture to match", "rotate the screen"),
             ("i stood the screen up, rotate the picture left", "rotate the screen left"),
@@ -711,6 +762,11 @@ mod tests {
             ("change the resolution of this video to 720p", "none"),
             ("export the clip at 1080p", "none"),
             ("go to youtube in 4k", "none"),
+            ("i need a lower resolution for the stream", "change the resolution"),
+            ("make it 1440p again", "set the resolution to 1440p"),
+            ("i want the smoothest picture, highest refresh rate", "set the refresh rate to max"),
+            ("60hz is enough on battery", "set the refresh rate to 60"),
+            ("put this screen at 144 please, its stuck at 60", "none"),
             ("change refresh rate from 60 to 75", "set the refresh rate to 75"),
             ("put the display on 60hz to save battery", "set the refresh rate to 60"),
             ("screen feels choppy, raise the refresh rate", "change the refresh rate"),
@@ -731,6 +787,21 @@ mod tests {
             ("the cursor is too big, make it smaller", "make the cursor smaller"),
             ("move the cursor to the left", "none"),
             ("make the mouse faster", "none"),
+            ("make the cursor twice as big", "make the cursor bigger"),
+            ("make the mouse arrow easier to see", "make the cursor bigger"),
+            ("change the cursor color to red", "none"),
+            ("i plugged in my headphones but the sound still comes from the speakers", "play the sound on the headphones"),
+            ("my headphones are connected but the speakers still play", "play the sound on the headphones"),
+            ("sound should come from the monitor", "play the sound on the monitor"),
+            ("take the sound off the tv and put it on my headphones", "play the sound on the headphones"),
+            ("the tv has no sound, its coming from the laptop", "play the sound on the tv"),
+            ("audio from the laptop speakers again", "play the sound on the laptop speakers"),
+            ("use the headphones instead of the speakers", "play the sound on the headphones"),
+            ("move the call to my headphones", "play the sound on the headphones"),
+            ("make the sound come out of both speakers and headphones", "none"),
+            ("the headphones are connected", "none"),
+            ("no sound from the speakers", "none"),
+            ("disconnect the headphones", "none"),
             ("sound is coming from the laptop not the headphones, fix it", "play the sound on the headphones"),
             ("the music plays from the monitor, i want it on my headphones", "play the sound on the headphones"),
             ("sound comes out of the hdmi instead of the speakers", "play the sound on the speakers"),
@@ -758,6 +829,8 @@ mod tests {
             ("i want the tv as a second desktop, not a copy", "extend the screen"),
             ("mirror my screen on the projector", "mirror the screen"),
             ("extend the timer by 5 minutes", "none"),
+            ("show something different on each screen", "extend the screen"),
+            ("mirror my phone on this screen", "none"),
             ("copy this to the desktop", "none"),
             ("mirror the screen and hide my speaker notes", "none"),
         ]);
@@ -771,6 +844,12 @@ mod tests {
             ("back to normal size", "everything back to the usual size"),
             ("everything back to its usual size", "everything back to the usual size"),
             ("back to normal", "none"),
+            ("volume thirty five percent", "set the volume to 35%"),
+            ("everything is huge since i plugged in the tv, back to the old size", "everything back to the usual size"),
+            ("put the scale back to how it was", "the scale back to normal"),
+            ("zoom back to normal", "the scale back to normal"),
+            ("zoom in on the page", "none"),
+            ("volume up 5 and brightness 20", "none"),
             ("make the photo its normal size", "none"),
         ]);
     }

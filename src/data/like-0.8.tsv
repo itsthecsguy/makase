@@ -193,3 +193,59 @@ ask.sum	2 to the power of 10
 ask.sum	what does 19 plus 23 make
 window.max	maximize without losing the bar
 window.max	full size, and the bar stays in view
+screen.mirror	show my laptop on the projector as well
+screen.mirror	duplicate the display
+screen.mirror	both screens the same
+screen.mirror	mirror to the television
+screen.mirror	clone my desktop on the beamer
+screen.mirror	the audience should see my screen
+screen.mirror	same picture on the second monitor
+screen.mirror	presentation on the wall and here
+screen.extend	stop mirroring
+screen.extend	use the projector as a second desktop
+screen.extend	more room with the other monitor
+screen.extend	i do not want the same picture twice
+screen.extend	separate screens please
+screen.extend	end the duplicate display
+screen.extend	spread my desktop over two monitors
+screen.extend	notes here and slides there
+text.set	text size 14
+text.set	letters at 16
+text.set	set the font size
+text.set	make all text 13
+text.set	font at eighteen
+text.set	change the text size to 11
+text.set	size 15 for the text
+text.set	exact size of the letters
+text.bigger_all	bigger text in the terminal
+text.bigger_all	the menu letters are tiny
+text.bigger_all	larger font in the editor
+text.bigger_all	text in the bar is too small
+text.bigger_all	increase the terminal font
+text.bigger_all	i cannot read the menus
+text.bigger_all	bump the editor text
+text.bigger_all	letters in my apps are small
+text.smaller_all	smaller text in the terminal
+text.smaller_all	the menu letters are huge
+text.smaller_all	tinier font in the editor
+text.smaller_all	text in the bar is too big
+text.smaller_all	decrease the terminal font
+text.smaller_all	more lines in the terminal
+text.smaller_all	shrink the editor text
+text.smaller_all	letters in my apps are large
+size.usual	back to normal size
+size.usual	everything to its usual size
+size.usual	things were smaller before
+size.usual	undo the zoomed in look
+size.usual	it was not this big yesterday
+size.usual	reset how big everything is
+size.usual	original size please
+size.usual	the old size again
+scale.usual	reset the scale
+scale.usual	scaling back to normal
+scale.usual	previous scale of the screen
+scale.usual	scale as it was
+scale.usual	undo the scaling
+scale.usual	default zoom of the display
+scale.usual	zoom back out to normal
+scale.usual	the old scaling factor

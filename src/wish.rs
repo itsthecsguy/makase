@@ -261,7 +261,7 @@ const RULES: &[Rule] = &[
     rule("borders.off", &[&["border borders"], &[OFF]], &[WINDOWS, "around"]),
     rule("borders.off", &[&["outline outlines frame frames lines"], &[OFF], &["windows"]], &["around colored coloured border borders"]),
     rule("borders.on", &[&["border borders"], &[ON]], &[WINDOWS, "around"]),
-    rule("borders.thick", &[&["border borders"], &["thicker thick wider fatter bolder", BIGGER]], &[WINDOWS, "around"]),
+    rule("borders.thick", &[&["border borders"], &["thicker thick wider fatter bolder", BIGGER]], &[WINDOWS, "around see"]),
     rule("borders.thin", &[&["border borders"], &["thinner thin narrower slimmer", SMALLER]], &[WINDOWS, "around"]),
     rule("corners.sharp", &[&[SQUARE], &[CORNERS, "windows"]], &[WINDOWS]),
     rule("corners.sharp", &[&[ROUND], &[CORNERS, "rounding"], &[OFF]], &[WINDOWS]),

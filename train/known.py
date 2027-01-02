@@ -25,6 +25,8 @@ RIGHT = {
     "set the resolution to 4k": ("panel.screen", "the same"),
     "set the resoltion to 4k": ("panel.screen", "the same"),
     "set refredh rate to 120hz": ("panel.screen", "the same"),
+    "font size 40": ("text.set", "the card says the range, and the label asks for a size"),
+    "text size 30": ("text.set", "the same"),
     "dark mode": ("theme.dark", "the card picks a theme, or says that this one is dark already"),
 }
 DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"
