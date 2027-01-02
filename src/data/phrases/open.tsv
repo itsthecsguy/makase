@@ -393,3 +393,58 @@ open.site	may	[i want to|i wanna|let me|i'd like to] [watch|see] (something|a mo
 open.app	may	[i want to|i need to|i wanna|let me|i'd like to] [chat|talk|text|message|call|write] [on|in|with|over|through] {app}
 open.app	may	[open|show me|check|see] (the|my) [notes|chats|messages|playlist|playlists|library] [in|on|with] {app}
 open.app	may	[listen to|play] (my|some|the) [music|songs|playlist|playlists] [in|on|with|from] {app}
+# A thing by what it is for: "open the thing for sums". The names are in nicknames.tsv.
+thing	list	[thing|thingy|app|application|program|programme|tool|one|something|software|page|place]
+for it	list	[for|for doing|to|to do|where i do|where i can|where i|where you can|where you|that can|that does|to make|for making|that lets me|so i can|with which i|i use for|i use to|i do my|so that i can]
+where	list	[where is|where's]
+open.app	may	[<open>|<where>] <a> <thing> <for it> (my|the|some) {app}
+open.app	may	[is there|do you have|do i have|have i got] <a> <thing> <for it> (my|the|some) {app}
+open.app	may	i [need|want] <a> <thing> <for it> (my|the|some) {app}
+open.site	may	[<open>|<where>] <a> <thing> [for|with|where i read|where i check|where i see|where i get|to read|to check|to see] (my|the|all my) {site}
+open.folder	may	[<open>|<where>] <a> <thing> [for|with|where i keep|where i have|where i put|where i save] (my|the|all my|all the) {folder} (are|go|is)
+open.music	may	[<open>|<where>] <a> <thing> [for|to listen to|where i listen to|where i can listen to|where i play|that plays|to play|i listen to|i use for|i use to listen to|for playing|for listening to] (my|the|some) [music|songs|tunes]
+open.browser	may	[<open>|<where>] <a> <thing> [for|to go on|where i go on|to browse|to surf|for browsing|where i look at|i use for] (the|my) [internet|web|websites]
+# Who it is for.
+whom	list	for [him|her|them|us|the kids|the kid|the children|my son|my daughter|my wife|my husband|my mum|my mom|my dad|my kids|my boy|my girl|my boss|my brother|my sister|the little one|the little ones|grandma|grandpa|everyone]
+open.app	say	[open|open up|launch|start|start up|fire up|put on|get|load] <my> {app} <whom>
+open.site	say	[open|open up|launch|start|put on|get|load|go to|pull up] <my> {site} (site|website|page) <whom>
+open.address	say	[open|open up|go to|load|pull up|get|put on] {address} <whom>
+open.folder	say	[open|open up|show|pull up] <my> {folder} (folder) <whom>
+# One that was closed a moment ago.
+open.app	may	reopen <my> {app} <window>
+open.app	may	[open|start|launch] <my> {app} [one more time|back up again]
+open.app	may	i (just|accidentally|accidently) closed <my> {app} (by mistake|by accident|accidentally)
+open.browser	may	[reopen|i closed|i just closed|i accidentally closed] <my> <web> (by mistake|by accident|accidentally)
+# A terminal that starts in a folder.
+in folder	list	[in|at|inside|from] <my>
+open.terminal_in	say	<at> <a> <term> (window) <in folder> {folder}
+open.terminal_in	say	<at> <a> <term> (window) <in folder> {folder} [folder|directory]
+open.terminal_in	may	<a> <term> <in folder> {folder} (folder|directory)
+open.terminal_in	may	[open|show] <my> {folder} (folder|directory) in [a|the|my|a new] <term>
+open.terminal_in	may	[cd|cd to|cd into] <my> {folder} (folder|directory)
+# A game goes by its name.
+open.app	may	play (a|the|that|some|me) (game|card game|game of|bit of|round of|game called|card game called) {app}
+open.app	may	[i want to|i'd like to|i would like to|i wanna|let's|let me|can i|i feel like] [play|playing] (a|the|that|some) [game of|card game|bit of|round of|game called|game] {app}
+# The camera, to see how somebody looks.
+open.app	may	[test|try|try out|check if|see if] <my> {app} (works|is working|out)
+open.app	may	<my> {app} test
+# Folders, in the words of somebody who looks for what is in them.
+open.folder	may	[where did|where have|where do] (all) (my|the|all my|all the) {folder} (folder) [go|gone|end up|get saved|live]
+open.folder	may	<where> all (of) (my|the) {folder}
+open.folder	may	where are all (of) (my|the) {folder}
+open.folder	may	[i can't find|i cannot find|i cant find|i lost|i've lost|i have lost|i'm looking for|im looking for|i am looking for] (my|the|all my|all the) {folder} (folder)
+open.folder	may	(the|my) [folder|directory] [with|of|for|where] (my|the|all my) {folder} (are) [show me|open|show|open it|bring up|i need|i want]
+open.folder	may	(the|my) {folder} (folder|directory) [show me|open|show|bring up|i need|i want|i want to see]
+open.folder	say	[open|open up|show|show me|go to] the (folder|directory) [called|named] {folder}
+open.folder	may	[open|show me] (the|my) {folder} (folder|directory) [inside|in|under|within] (the|my) [documents|downloads|pictures|music|videos|home|desktop] (folder|directory)
+open.site	may	<my> {site} (site|website|page) [open|show me|bring up|i need|i want|open up]
+open.app	may	<my> {app} (app|window) [open|start|launch|open up|i need|i want]
+open.site	may	(<open>|go to|take me to|show me) (the) [newspaper|paper|channel|web site|news site|site of|website of] (the) {site}
+open.site	may	(the) {site} [newspaper|web page|homepage|home page|web site]
+open.site	may	[what's|what is|whats|how's|how is|hows] the {site} [like|going to be like|looking|looking like|going to be|doing|saying|be like] (outside|today|tomorrow|tonight|this weekend|this week|this morning|this afternoon|this evening|later|right now|at the weekend|on the weekend)
+open.site	may	[show me|check|see|get me|give me|tell me|i want to see] (the|today's|tomorrow's) {site} (for) (today|tomorrow|tonight|this weekend|this week|the week|the weekend|later)
+open.site	may	show me how the {site} is (today|tomorrow|tonight|this weekend|this week|outside)
+# A search of the web. `apps::search_for` says no when it is for a file or for the desktop.
+open.search	may	[find me|find|help me find|go find|i want to find|i need to find|i'm looking for|im looking for|i am looking for] {text}
+open.search	may	[look up|read|find|i want to read|i want to look up|i need to look up|look for] [something|stuff|info|a page|an article|some articles|articles] [about|on] {text}
+open.search	may	<open> (a|an|some|any) (free) [online|web] {text}

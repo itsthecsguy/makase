@@ -151,7 +151,19 @@ impl Shelf {
         let bare: Vec<&str> = words.iter().copied().filter(|word| !AROUND.contains(&word.to_lowercase().as_str())).collect();
         let [name] = bare[..] else { return None };
         let name = name.to_lowercase();
-        in_terminal(&name).map(|_| value(&format!("{name}.desktop"), &name))
+        let of_terminal = in_terminal(&name).map(|_| value(&format!("{name}.desktop"), &name));
+        of_terminal.or_else(|| self.missing_slipped(&name))
+    }
+
+    /// The one app that is not here and whose name was typed with a slip in it.
+    /// "Discrod" gets to hear that Discord is not installed.
+    fn missing_slipped(&self, typed: &str) -> Option<cards::Value> {
+        if !request::is_no_word(typed) || self.slipped(&[typed]).is_some() || site_slipped(&[typed]).is_some() {
+            return None;
+        }
+        let mut near = nicknames().filter(|(name, id, _)| name.len() >= 5 && !name.contains(' ') && self.get(id).is_none() && request::is_near(typed, name));
+        let (_, id, says) = near.next()?;
+        near.all(|(.., other)| other == says).then(|| value(id, says))
     }
 
     /// The one app whose name was typed with a slip in it, such as `firfox`. A
@@ -255,7 +267,7 @@ fn core(name: &str, makers: &[&str]) -> Option<String> {
 
 /// Names of apps that are words of their own. `music` alone asks for no app.
 const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail \
-    maps messages music news notes passwords photos pictures plain screenshot settings software sound tasks terminal text videos weather web windows word zoom";
+    maps messages music news notes passwords photos pictures plain screenshot settings software sound tasks terminal text videos weather web windows word zoom classroom indeed maths math pdf pdfs peacock presentations reverb scratch splice sums";
 
 /// Programs for the terminal whose name is no other word, so it is an order on
 /// its own. "Dive" and "glances" are words.
@@ -802,47 +814,233 @@ const SITES: &[(&str, &str)] = &[
 /// More sites people open by name. The model knows only those of
 /// `bind::WEBAPP_ALIASES`, so these are for the cards alone.
 const MORE_SITES: &[(&[&str], &str, &str)] = &[
+    (&["adobe"], "Adobe", "https://adobe.com"),
+    (&["aldi"], "ALDI", "https://aldi.com"),
     (&["aliexpress"], "AliExpress", "https://aliexpress.com"),
     (&["aljazeera"], "Al Jazeera", "https://aljazeera.com"),
+    (&["allrecipes"], "Allrecipes", "https://allrecipes.com"),
+    (&["ancestry"], "Ancestry", "https://ancestry.com"),
     (&["archwiki"], "Arch Wiki", "https://wiki.archlinux.org"),
+    (&["argos"], "Argos", "https://argos.co.uk"),
+    (&["artstation"], "ArtStation", "https://artstation.com"),
+    (&["asos"], "ASOS", "https://asos.com"),
     (&["aur"], "AUR", "https://aur.archlinux.org"),
+    (&["autotrader"], "Auto Trader", "https://autotrader.co.uk"),
+    (&["babbel"], "Babbel", "https://babbel.com"),
+    (&["bbciplayer", "iplayer"], "BBC iPlayer", "https://bbc.co.uk/iplayer"),
     (&["bbcnews"], "BBC News", "https://bbc.com/news"),
+    (&["bbcsounds", "bbcradio"], "BBC Sounds", "https://bbc.co.uk/sounds"),
+    (&["bbcsport", "bbcsports"], "BBC Sport", "https://bbc.com/sport"),
+    (&["bbcweather"], "BBC Weather", "https://bbc.com/weather"),
+    (&["beatport"], "Beatport", "https://beatport.com"),
+    (&["behance"], "Behance", "https://behance.net"),
     (&["bestbuy"], "Best Buy", "https://bestbuy.com"),
     (&["bilibili"], "Bilibili", "https://bilibili.com"),
+    (&["binance"], "Binance", "https://binance.com"),
+    (&["bitwardenweb", "bitwardenvault"], "Bitwarden Web", "https://vault.bitwarden.com"),
     (&["bloomberg"], "Bloomberg", "https://bloomberg.com"),
     (&["booking", "bookingcom"], "Booking.com", "https://booking.com"),
+    (&["britannica", "encyclopediabritannica"], "Britannica", "https://britannica.com"),
+    (&["businessinsider"], "Business Insider", "https://businessinsider.com"),
+    (&["buzzfeed"], "BuzzFeed", "https://buzzfeed.com"),
+    (&["cambridgedictionary"], "Cambridge Dictionary", "https://dictionary.cambridge.org"),
+    (&["classroom", "googleclassroom"], "Google Classroom", "https://classroom.google.com"),
+    (&["cnbc"], "CNBC", "https://cnbc.com"),
     (&["cnn"], "CNN", "https://cnn.com"),
     (&["codecademy"], "Codecademy", "https://codecademy.com"),
+    (&["confluence"], "Confluence", "https://atlassian.net/wiki"),
+    (&["costco"], "Costco", "https://costco.com"),
     (&["craigslist"], "Craigslist", "https://craigslist.org"),
+    (&["cratesio"], "crates.io", "https://crates.io"),
+    (&["crunchbase"], "Crunchbase", "https://crunchbase.com"),
+    (&["currys"], "Currys", "https://currys.co.uk"),
+    (&["dailymail"], "Daily Mail", "https://dailymail.co.uk"),
+    (&["dazn"], "DAZN", "https://dazn.com"),
+    (&["deepltranslate"], "DeepL", "https://deepl.com/translator"),
+    (&["deliveroo"], "Deliveroo", "https://deliveroo.co.uk"),
+    (&["deviantart"], "DeviantArt", "https://deviantart.com"),
+    (&["devto"], "DEV", "https://dev.to"),
+    (&["discogs"], "Discogs", "https://discogs.com"),
+    (&["docusign"], "DocuSign", "https://docusign.com"),
     (&["doordash"], "DoorDash", "https://doordash.com"),
+    (&["dribbble"], "Dribbble", "https://dribbble.com"),
+    (&["edx"], "edX", "https://edx.org"),
     (&["espn"], "ESPN", "https://espn.com"),
+    (&["eurosport"], "Eurosport", "https://eurosport.com"),
+    (&["eventbrite"], "Eventbrite", "https://eventbrite.com"),
+    (&["evernote"], "Evernote", "https://evernote.com"),
     (&["expedia"], "Expedia", "https://expedia.com"),
+    (&["fandom"], "Fandom", "https://fandom.com"),
+    (&["financialtimes"], "Financial Times", "https://ft.com"),
+    (&["fiverr"], "Fiverr", "https://fiverr.com"),
+    (&["flickr"], "Flickr", "https://flickr.com"),
+    (&["forbes"], "Forbes", "https://forbes.com"),
+    (&["foxnews"], "Fox News", "https://foxnews.com"),
+    (&["freecodecamp"], "freeCodeCamp", "https://freecodecamp.org"),
+    (&["geeksforgeeks"], "GeeksforGeeks", "https://geeksforgeeks.org"),
+    (&["glassdoor"], "Glassdoor", "https://glassdoor.com"),
+    (&["gofundme"], "GoFundMe", "https://gofundme.com"),
+    (&["gog"], "GOG", "https://gog.com"),
+    (&["googleaccount"], "Google Account", "https://myaccount.google.com"),
+    (&["googleads"], "Google Ads", "https://ads.google.com"),
+    (&["googleanalytics"], "Google Analytics", "https://analytics.google.com"),
+    (&["googlechat"], "Google Chat", "https://chat.google.com"),
+    (&["googlecloud"], "Google Cloud", "https://console.cloud.google.com"),
+    (&["googlecontacts"], "Google Contacts", "https://contacts.google.com"),
+    (&["googleearth"], "Google Earth", "https://earth.google.com"),
+    (&["googlefinance"], "Google Finance", "https://google.com/finance"),
     (&["googleflights"], "Google Flights", "https://google.com/travel/flights"),
+    (&["googleforms"], "Google Forms", "https://docs.google.com/forms"),
     (&["googleimages"], "Google Images", "https://images.google.com"),
     (&["googlescholar"], "Google Scholar", "https://scholar.google.com"),
+    (&["googlesearchconsole"], "Google Search Console", "https://search.google.com/search-console"),
+    (&["googleshopping"], "Google Shopping", "https://google.com/shopping"),
+    (&["googletasks"], "Google Tasks", "https://tasks.google.com"),
+    (&["googletrends"], "Google Trends", "https://trends.google.com"),
+    (&["grammarly"], "Grammarly", "https://app.grammarly.com"),
+    (&["groupon"], "Groupon", "https://groupon.com"),
+    (&["guardian", "theguardian"], "The Guardian", "https://theguardian.com"),
+    (&["healthline"], "Healthline", "https://healthline.com"),
+    (&["homedepot", "thehomedepot"], "The Home Depot", "https://homedepot.com"),
+    (&["hubspot"], "HubSpot", "https://app.hubspot.com"),
+    (&["huffpost"], "HuffPost", "https://huffpost.com"),
     (&["hyprlandwiki"], "Hyprland Wiki", "https://wiki.hypr.land"),
+    (&["ign"], "IGN", "https://ign.com"),
     (&["ikea"], "IKEA", "https://ikea.com"),
+    (&["imgur"], "Imgur", "https://imgur.com"),
+    (&["indeed"], "Indeed", "https://indeed.com"),
+    (&["instacart"], "Instacart", "https://instacart.com"),
+    (&["instructables"], "Instructables", "https://instructables.com"),
     (&["internetarchive"], "Internet Archive", "https://archive.org"),
+    (&["investopedia"], "Investopedia", "https://investopedia.com"),
+    (&["itchio"], "itch.io", "https://itch.io"),
+    (&["itv", "itvx"], "ITVX", "https://itv.com"),
+    (&["johnlewis"], "John Lewis", "https://johnlewis.com"),
+    (&["jstor"], "JSTOR", "https://jstor.org"),
+    (&["justeat"], "Just Eat", "https://just-eat.com"),
+    (&["kahoot"], "Kahoot", "https://kahoot.com"),
+    (&["kickstarter"], "Kickstarter", "https://kickstarter.com"),
+    (&["lastfm"], "Last.fm", "https://last.fm"),
+    (&["lidl"], "Lidl", "https://lidl.com"),
+    (&["lyft"], "Lyft", "https://lyft.com"),
+    (&["mailchimp"], "Mailchimp", "https://mailchimp.com"),
+    (&["marksandspencer"], "M&S", "https://marksandspencer.com"),
+    (&["mayoclinic"], "Mayo Clinic", "https://mayoclinic.org"),
+    (&["merriamwebster"], "Merriam-Webster", "https://merriam-webster.com"),
+    (&["metoffice"], "Met Office", "https://metoffice.gov.uk"),
+    (&["mondaycom"], "monday.com", "https://monday.com"),
+    (&["moodle"], "Moodle", "https://moodle.org"),
+    (&["msn"], "MSN", "https://msn.com"),
+    (&["mumsnet"], "Mumsnet", "https://mumsnet.com"),
+    (&["nationalgeographic"], "National Geographic", "https://nationalgeographic.com"),
+    (&["nationalrail"], "National Rail", "https://nationalrail.co.uk"),
+    (&["nbcnews"], "NBC News", "https://nbcnews.com"),
+    (&["newegg"], "Newegg", "https://newegg.com"),
+    (&["nexusmods"], "Nexus Mods", "https://nexusmods.com"),
+    (&["nhs", "nhswebsite"], "NHS", "https://nhs.uk"),
+    (&["npr"], "NPR", "https://npr.org"),
     (&["nytimes", "newyorktimes", "thenewyorktimes", "nyt"], "The New York Times", "https://nytimes.com"),
     (&["office365", "microsoft365"], "Microsoft 365", "https://office.com"),
     (&["omarchywebsite", "omarchysite"], "Omarchy", "https://omarchy.org"),
+    (&["openai"], "OpenAI", "https://openai.com"),
+    (&["openstreetmap"], "OpenStreetMap", "https://openstreetmap.org"),
+    (&["outlookcalendar"], "Outlook Calendar", "https://outlook.live.com/calendar"),
+    (&["pandora"], "Pandora", "https://pandora.com"),
+    (&["paramountplus"], "Paramount+", "https://paramountplus.com"),
+    (&["patreon"], "Patreon", "https://patreon.com"),
+    (&["pbs"], "PBS", "https://pbs.org"),
+    (&["pbskids"], "PBS Kids", "https://pbskids.org"),
+    (&["peacock", "peacocktv"], "Peacock", "https://peacocktv.com"),
+    (&["pexels"], "Pexels", "https://pexels.com"),
+    (&["pixabay"], "Pixabay", "https://pixabay.com"),
+    (&["pokemonshowdown"], "Pokemon Showdown", "https://play.pokemonshowdown.com"),
+    (&["politico"], "Politico", "https://politico.com"),
+    (&["protondb"], "ProtonDB", "https://protondb.com"),
+    (&["pubmed"], "PubMed", "https://pubmed.ncbi.nlm.nih.gov"),
+    (&["quizlet"], "Quizlet", "https://quizlet.com"),
     (&["quora"], "Quora", "https://quora.com"),
+    (&["redfin"], "Redfin", "https://redfin.com"),
+    (&["researchgate"], "ResearchGate", "https://researchgate.net"),
     (&["reuters"], "Reuters", "https://reuters.com"),
+    (&["reverb"], "Reverb", "https://reverb.com"),
+    (&["rightmove"], "Rightmove", "https://rightmove.co.uk"),
+    (&["robinhood"], "Robinhood", "https://robinhood.com"),
+    (&["roblox"], "Roblox", "https://roblox.com"),
+    (&["roll20"], "Roll20", "https://roll20.net"),
     (&["rottentomatoes"], "Rotten Tomatoes", "https://rottentomatoes.com"),
+    (&["ryanair"], "Ryanair", "https://ryanair.com"),
+    (&["sainsburys"], "Sainsbury's", "https://sainsburys.co.uk"),
+    (&["salesforce"], "Salesforce", "https://login.salesforce.com"),
+    (&["scratch"], "Scratch", "https://scratch.mit.edu"),
+    (&["semanticscholar"], "Semantic Scholar", "https://semanticscholar.org"),
+    (&["sephora"], "Sephora", "https://sephora.com"),
+    (&["shazam"], "Shazam", "https://shazam.com"),
+    (&["shein"], "SHEIN", "https://shein.com"),
     (&["shopify"], "Shopify", "https://shopify.com"),
+    (&["skynews"], "Sky News", "https://news.sky.com"),
     (&["skyscanner"], "Skyscanner", "https://skyscanner.com"),
+    (&["skysports"], "Sky Sports", "https://skysports.com"),
     (&["snapchat"], "Snapchat", "https://snapchat.com"),
+    (&["songkick"], "Songkick", "https://songkick.com"),
+    (&["splice"], "Splice", "https://splice.com"),
+    (&["squarespace"], "Squarespace", "https://squarespace.com"),
+    (&["steamdb"], "SteamDB", "https://steamdb.info"),
+    (&["surveymonkey"], "SurveyMonkey", "https://surveymonkey.com"),
+    (&["sweetwater"], "Sweetwater", "https://sweetwater.com"),
     (&["techcrunch"], "TechCrunch", "https://techcrunch.com"),
-    (&["guardian", "theguardian"], "The Guardian", "https://theguardian.com"),
+    (&["temu"], "Temu", "https://temu.com"),
+    (&["tesco"], "Tesco", "https://tesco.com"),
+    (&["theatlantic"], "The Atlantic", "https://theatlantic.com"),
+    (&["theeconomist", "economist"], "The Economist", "https://economist.com"),
+    (&["theindependent"], "The Independent", "https://independent.co.uk"),
+    (&["thenewyorker", "newyorker"], "The New Yorker", "https://newyorker.com"),
+    (&["thesaurus"], "Thesaurus", "https://thesaurus.com"),
+    (&["thetelegraph"], "The Telegraph", "https://telegraph.co.uk"),
+    (&["thomann"], "Thomann", "https://thomann.de"),
+    (&["ticketmaster"], "Ticketmaster", "https://ticketmaster.com"),
+    (&["tinkercad"], "Tinkercad", "https://tinkercad.com"),
+    (&["tradingview"], "TradingView", "https://tradingview.com"),
+    (&["trainline", "thetrainline"], "Trainline", "https://thetrainline.com"),
     (&["tripadvisor"], "Tripadvisor", "https://tripadvisor.com"),
+    (&["trustpilot"], "Trustpilot", "https://trustpilot.com"),
+    (&["turbotax"], "TurboTax", "https://turbotax.intuit.com"),
+    (&["typeform"], "Typeform", "https://typeform.com"),
+    (&["uber"], "Uber", "https://uber.com"),
     (&["ubereats"], "Uber Eats", "https://ubereats.com"),
+    (&["ultimateguitar"], "Ultimate Guitar", "https://ultimate-guitar.com"),
+    (&["unsplash"], "Unsplash", "https://unsplash.com"),
+    (&["upwork"], "Upwork", "https://upwork.com"),
+    (&["urbandictionary"], "Urban Dictionary", "https://urbandictionary.com"),
+    (&["usps"], "USPS", "https://usps.com"),
+    (&["vimeo"], "Vimeo", "https://vimeo.com"),
+    (&["vinted"], "Vinted", "https://vinted.com"),
+    (&["virustotal"], "VirusTotal", "https://virustotal.com"),
+    (&["w3schools"], "W3Schools", "https://w3schools.com"),
+    (&["wallstreetjournal", "thewallstreetjournal", "wsj"], "The Wall Street Journal", "https://wsj.com"),
     (&["walmart"], "Walmart", "https://walmart.com"),
     (&["washingtonpost", "thewashingtonpost"], "The Washington Post", "https://washingtonpost.com"),
-    (&["wallstreetjournal", "thewallstreetjournal", "wsj"], "The Wall Street Journal", "https://wsj.com"),
+    (&["waybackmachine"], "Wayback Machine", "https://web.archive.org"),
+    (&["waze"], "Waze", "https://waze.com"),
     (&["weather", "weatherforecast", "forecast"], "the weather forecast", "https://google.com/search?q=weather"),
+    (&["webex"], "Webex", "https://webex.com"),
+    (&["webmd"], "WebMD", "https://webmd.com"),
+    (&["wetransfer"], "WeTransfer", "https://wetransfer.com"),
+    (&["wikihow"], "wikiHow", "https://wikihow.com"),
+    (&["wiktionary"], "Wiktionary", "https://wiktionary.org"),
+    (&["wordle"], "Wordle", "https://nytimes.com/games/wordle"),
     (&["wordpress"], "WordPress", "https://wordpress.com"),
+    (&["workday"], "Workday", "https://workday.com"),
+    (&["xbox"], "Xbox", "https://xbox.com"),
+    (&["xero"], "Xero", "https://go.xero.com"),
     (&["yahoo"], "Yahoo", "https://yahoo.com"),
+    (&["yahoofinance"], "Yahoo Finance", "https://finance.yahoo.com"),
+    (&["yahoonews"], "Yahoo News", "https://news.yahoo.com"),
     (&["yelp"], "Yelp", "https://yelp.com"),
+    (&["zara"], "Zara", "https://zara.com"),
+    (&["zendesk"], "Zendesk", "https://zendesk.com"),
+    (&["zenodo"], "Zenodo", "https://zenodo.org"),
+    (&["zillow"], "Zillow", "https://zillow.com"),
+    (&["zoopla"], "Zoopla", "https://zoopla.co.uk"),
 ];
 
 /// The name and the address of a site Makase knows.
@@ -1058,13 +1256,14 @@ pub fn folder_named(words: &[&str]) -> Option<cards::Value> {
     Some(value(names[0], says))
 }
 
-/// Another folder in the home folder, by its path or as "projects folder". Only
-/// one that is there counts.
+/// Another folder of the user's, by its path or as "projects folder". It may be
+/// in the home folder, or in one of the folders everybody has there.
 pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
-    let name = match words {
-        [hidden] if hidden.starts_with('.') => hidden.trim_end_matches('/').to_string(),
-        [path] => path.strip_prefix("~/")?.trim_end_matches('/').to_string(),
-        ["folder" | "directory", name @ ..] | [name @ .., "folder" | "directory" | "dir"] => name.join(" "),
+    let (name, is_behind) = match words {
+        [hidden] if hidden.starts_with('.') => (hidden.trim_end_matches('/').to_string(), false),
+        [path] => (path.strip_prefix("~/")?.trim_end_matches('/').to_string(), false),
+        ["folder" | "directory", name @ ..] => (name.join(" "), false),
+        [name @ .., "folder" | "directory" | "dir"] => (name.join(" "), true),
         _ => return None,
     };
     // Downloads may be elsewhere than in the home folder. A path says where.
@@ -1073,28 +1272,115 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
         return None;
     }
     // As it is written there, or nearly so. A path has to be right.
-    let all = || {
-        std::fs::read_dir(&paths.home)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|entry| entry.file_name().into_string().ok())
+    let all = |inside: &str| {
+        let found = std::fs::read_dir(paths.home.join(inside)).into_iter().flatten().flatten();
+        found.filter_map(|entry| entry.file_name().into_string().ok()).collect::<Vec<String>>()
     };
     let wanted = squash(&name);
-    let like = || all().find(|there| !wanted.is_empty() && squash(there) == wanted);
-    let there = if name.contains('/') {
-        Some(name.clone())
-    } else {
-        all().find(|there| *there == name).or_else(like)
+    let like = |all: &[String]| {
+        let same = all.iter().find(|there| **there == name);
+        same.or_else(|| all.iter().find(|there| !wanted.is_empty() && squash(there) == wanted)).cloned()
     };
-    let found = there.and_then(|there| at_home(&there, paths))?;
-    Some(value(&format!("~/{found}"), &shown(&found)))
+    let there = if name.contains('/') { Some(name.clone()) } else { like(&all("")) };
+    if let Some(found) = there.and_then(|there| at_home(&there, paths)) {
+        return Some(value(&format!("~/{found}"), &shown(&found)));
+    }
+    if !is_behind || name.contains('/') {
+        return None;
+    }
+    let below = |(_, inside, xdg): &(&[&str], &str, &str)| {
+        let there = like(&all(inside)).filter(|_| !xdg.is_empty())?;
+        at_home(&format!("{inside}/{there}"), paths)
+    };
+    let mut found = FOLDERS.iter().filter_map(below);
+    match (found.next(), found.next()) {
+        (Some(one), None) => Some(value(&format!("~/{one}"), &shown(&one))),
+        // `work` says that it is not there.
+        (None, _) if is_a_name(&name) => Some(value(&format!("~/{name}"), &name)),
+        _ => None,
+    }
+}
+
+/// Whether "the stems folder" has a name for a folder in it. "The last folder"
+/// and "the folder with my downloads" have none.
+fn is_a_name(name: &str) -> bool {
+    const OTHERS: &[&str] = &[
+        "the",
+        "my",
+        "a",
+        "an",
+        "this",
+        "that",
+        "these",
+        "those",
+        "our",
+        "his",
+        "her",
+        "their",
+        "your",
+        "another",
+        "other",
+        "new",
+        "last",
+        "latest",
+        "newest",
+        "recent",
+        "first",
+        "right",
+        "same",
+        "whole",
+        "current",
+        "open",
+        "parent",
+        "empty",
+        "biggest",
+        "and",
+        "or",
+        "of",
+        "in",
+        "on",
+        "for",
+        "with",
+        "to",
+        "from",
+        "where",
+        "file",
+        "files",
+        "folder",
+        "app",
+        "theme",
+        "wallpaper",
+        "background",
+        "backgrounds",
+        "font",
+    ];
+    let words: Vec<&str> = name.split(' ').collect();
+    let is_slip = |word: &str| request::is_no_word(word) && FOLDERS.iter().flat_map(|(names, ..)| *names).any(|known| request::is_near(word, known));
+    let fits = |word: &&str| word.chars().any(char::is_alphanumeric) && !OTHERS.contains(word) && folder_named(&[word]).is_none() && !is_slip(word);
+    words.len() <= 3 && words.iter().all(|word| fits(&&*word.to_lowercase()))
 }
 
 /// The name itself, if it is a folder below the home folder.
 fn at_home(name: &str, paths: &Paths) -> Option<String> {
     let is_inside = !name.is_empty() && Path::new(name).components().all(|part| matches!(part, std::path::Component::Normal(_)));
     (is_inside && !name.contains(char::is_control) && paths.home.join(name).is_dir()).then(|| name.into())
+}
+
+/// The folder that fills a slot: what it is called, and where it is or why it is
+/// not there.
+fn folder_of_slot(with: &str, sys: &dyn System, paths: &Paths) -> Result<(String, Result<PathBuf, String>), String> {
+    if let Some(name) = with.strip_prefix("~/") {
+        let says = shown(name);
+        let path = at_home(name, paths).map(|name| paths.home.join(name));
+        // A saved plan may hold anything here, such as the way out of the home folder.
+        if path.is_none() && (name.contains('/') || !is_a_name(name)) {
+            return Err("that folder is not there".into());
+        }
+        let why = format!("There is no folder called {says} in the home folder.");
+        return Ok((says, path.ok_or(why)));
+    }
+    let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
+    Ok((name.to_string(), folder(with, sys, paths).ok_or_else(|| format!("There is no {name} folder here."))))
 }
 
 /// Where a folder is, or `None` when it is not there.
@@ -1299,18 +1585,25 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
         }
         "open.search" => search_for(with),
+        "open.videos" if is_no_video(with) => Work::nothing("To search YouTube, type: search youtube for, and then what to look for").says(shown(with)),
         "open.videos" => look_up(VIDEOS, without_place(with, &["youtube", "yt"])),
-        "open.folder" if with.starts_with("~/") => {
-            let name = at_home(&with[2..], paths).ok_or("that folder is not there")?;
-            Work::show(&paths.home.join(&name), paths).says(shown(&name))
-        }
         "open.folder" => {
-            let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
-            let work = match folder(with, sys, paths) {
-                Some(path) => Work::show(&path, paths),
-                None => Work::nothing(format!("There is no {name} folder here.")),
+            let (name, path) = folder_of_slot(with, sys, paths)?;
+            path.map_or_else(Work::nothing, |path| Work::show(&path, paths)).says(name)
+        }
+        // Omarchy's own key for the terminal says where it starts in the same way.
+        "open.terminal_in" => {
+            let (name, path) = folder_of_slot(with, sys, paths)?;
+            let open = |path: PathBuf| {
+                let start = |path: &str| ["uwsm-app", "--", "xdg-terminal-exec", &format!("--dir={path}")].map(String::from).to_vec();
+                Work::new(Job::Start {
+                    line: start(&path.to_string_lossy()),
+                    reads: Some(start(&short(&path, paths))[2..].join(" ")),
+                    new: New::Any,
+                    then: None,
+                })
             };
-            work.says(*name)
+            path.map_or_else(Work::nothing, open).says(name)
         }
         "open.shot" => match newest(&screenshots(&env, sys, paths), is_picture) {
             Some(file) => Work::show(&file, paths),
@@ -1359,6 +1652,138 @@ fn without_place<'a>(text: &'a str, places: &[&str]) -> &'a str {
         }
     }
     text
+}
+
+/// "YouTube away now" and "youtube is so slow" say how it is, and look for nothing.
+fn is_no_video(text: &str) -> bool {
+    const STATES: &[&str] = &[
+        "away", "closed", "off", "isn't", "isnt", "won't", "wont", "doesn't", "doesnt", "keeps", "stopped", "froze", "louder", "quieter", "too",
+    ];
+    const IS: &[&str] = &["slow", "broken", "down", "frozen", "stuck", "loud", "quiet", "open", "so", "too", "not", "still"];
+    let small = text.to_lowercase();
+    let words: Vec<&str> = small.split(' ').collect();
+    matches!(words[..], [only] if ["open", "on", "up", "back", "again", "down"].contains(&only))
+        || STATES.contains(&words[0])
+        || matches!(words[..], ["is", how, ..] if IS.contains(&how))
+}
+
+/// A search for something that is on the disk: "a file called taxes", "the rota
+/// pdf", "the recipe I saved last week". Without an article in front it is a
+/// search somebody typed for the web, such as "pdf from word".
+fn is_a_file(words: &[&str]) -> bool {
+    const PAPERS: &[&str] = &[
+        "file",
+        "files",
+        "folder",
+        "document",
+        "documents",
+        "pdf",
+        "pdfs",
+        "docx",
+        "doc",
+        "spreadsheet",
+        "presentation",
+        "zip",
+        "scan",
+        "attachment",
+        "invoice",
+        "receipt",
+    ];
+    const KEPT: &[&str] = &[
+        "saved",
+        "wrote",
+        "made",
+        "downloaded",
+        "scanned",
+        "edited",
+        "exported",
+        "recorded",
+        "signed",
+        "stored",
+        "kept",
+        "lost",
+        "drew",
+        "finished",
+    ];
+    let words = match words {
+        ["anything" | "something" | "everything", "called" | "named", _, ..] => return true,
+        ["the" | "a" | "an" | "some" | "my" | "that", rest @ ..] => rest,
+        _ => return false,
+    };
+    let ends = |at: usize| {
+        words
+            .get(at + 1)
+            .is_none_or(|next| ["called", "named", "with", "from", "about", "for", "i", "that", "where", "of"].contains(next))
+    };
+    let is_paper = words.iter().take(4).enumerate().any(|(at, word)| PAPERS.contains(word) && ends(at));
+    is_paper || (1..words.len()).any(|at| KEPT.contains(&words[at]) && words[at.saturating_sub(2)..at].contains(&"i"))
+}
+
+/// A search for something of the desktop or of the house. The web has neither.
+fn is_no_search(words: &[&str]) -> bool {
+    const THINGS: &[&str] = &[
+        "window",
+        "windows",
+        "workspace",
+        "theme",
+        "themes",
+        "bar",
+        "dock",
+        "tab",
+        "tabs",
+        "setting",
+        "settings",
+        "volume",
+        "brightness",
+        "notification",
+        "notifications",
+        "keybinding",
+        "keybindings",
+        "screenshot",
+        "screenshots",
+        "song",
+        "songs",
+        "password",
+    ];
+    const OWN: &[&str] = &[
+        "cursor",
+        "pointer",
+        "mouse",
+        "phone",
+        "keys",
+        "car",
+        "glasses",
+        "wallet",
+        "remote",
+        "app",
+        "wallpaper",
+        "background",
+        "wallpapers",
+        "backgrounds",
+    ];
+    const NOTHING: &[&str] = &[
+        "it",
+        "them",
+        "this",
+        "that",
+        "something",
+        "anything",
+        "someone",
+        "somebody",
+        "everything",
+        "out",
+        "more",
+        "help",
+        "again",
+        "stuff",
+    ];
+    const VERBS: &[&str] = &["close", "open", "move", "put", "make", "play", "delete", "send", "print", "bring", "show", "copy"];
+    let (Some(first), Some(last)) = (words.first(), words.last()) else { return false };
+    let is_short = words.len() < 4 && (THINGS.contains(last) || ["the", "my"].contains(first) && OWN.contains(last));
+    let goes_on = words
+        .windows(3)
+        .any(|three| three[0] == "and" && VERBS.contains(&three[1]) && ["it", "them", "that"].contains(&three[2]));
+    is_short || goes_on || words.len() == 1 && NOTHING.contains(first)
 }
 
 /// The start of a search on YouTube.
@@ -1416,7 +1841,7 @@ fn search_for(text: &str) -> Work {
     let front = usize::from(["in", "on", "inside", "through"].contains(&words[0]));
     let starts = words.get(front..front + 2).is_some_and(is_paper) && words.get(front + 2).is_none_or(|next| ["for", "to"].contains(next));
     let ends = words.len() > 3 && ["in", "on", "inside"].contains(&words[words.len() - 3]) && is_paper(&words[words.len() - 2..]);
-    if starts || ends {
+    if starts || ends || is_a_file(&words) || is_no_search(&words) {
         return Work::nothing("Makase can search the web. It cannot search a page, a file or an app.").says(shown(text));
     }
     let work = look_up("https://www.google.com/search?q=", text);
@@ -1968,6 +2393,11 @@ pub fn instead(reading: &Reading, here: &Here) -> Vec<Row> {
             let open = cards::find("open.app").map(|open| cards::act(open, vec![app.clone()], Evidence::Likely, here));
             open.and_then(Result::ok).iter().map(Row::of).collect()
         }
+        // What could not be looked for may be in a folder.
+        ("open.search", _) => {
+            let files = cards::find("open.files").map(|files| cards::act(files, Vec::new(), Evidence::Likely, here));
+            files.and_then(Result::ok).iter().map(Row::of).collect()
+        }
         ("focus.app" | "open.app" | "open.full" | "open.max" | "open.float", None) => installs(app, here.paths).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -2445,9 +2875,10 @@ mod tests {
         ] {
             assert_eq!(done(&kit, request), [format!("open.folder {id}")], "{request}");
         }
-        assert!(done(&kit, "open my secrets folder").is_empty());
+        assert_eq!(kit.read("open my secrets folder").1, ["~/secrets"]);
+        assert!(kit.plan("open.folder", &["~/secrets"]).unwrap().already.is_some());
         assert_eq!(kit.plan("open.folder", &["~/Projects"]).unwrap().detail, "xdg-open ~/Projects");
-        for bad in ["~/../etc", "~/", "~//etc", "~/gone"] {
+        for bad in ["~/../etc", "~/", "~//etc", "~/gone/away"] {
             assert!(kit.plan("open.folder", &[bad]).is_err(), "{bad}");
         }
     }
@@ -3460,5 +3891,100 @@ mod tests {
         times.sort();
         println!("300 files: middle {:?}, slowest {:?} of {}", times[25], times[49], times.len());
         assert!(times[25] < Duration::from_millis(10));
+    }
+
+    /// What the phrases of this table make of a request, on a desktop with a few
+    /// apps. An app that is not here has its name, as it is asked for.
+    fn all_open(wanted: &[(&str, &str, &str)]) {
+        let calculator = ("org.gnome.Calculator.desktop", "Name=Calculator\nExec=gnome-calculator");
+        let kit = with_apps(&[], &[FIREFOX, FILES, calculator]);
+        for folder in ["Projects", "Music/Stems"] {
+            std::fs::create_dir_all(kit.paths.home.join(folder)).unwrap();
+        }
+        for (request, card, with) in wanted {
+            assert_eq!(
+                kit.read(request),
+                (card.to_string(), vec![with.to_string()].into_iter().filter(|with| !with.is_empty()).collect()),
+                "{request}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_thing_is_known_by_what_it_is_for() {
+        all_open(&[
+            ("open the thing for sums", "open.app", "org.gnome.Calculator.desktop"),
+            ("where is the app to do my sums", "open.app", "org.gnome.Calculator.desktop"),
+            ("can you open the thing where i listen to music", "open.music", ""),
+            ("open minecraft for the little one", "open.app", "minecraft-launcher.desktop"),
+            ("open khanacademy.org for him", "open.address", "https://khanacademy.org"),
+            ("play solitaire", "open.app", "org.gnome.Aisleriot.desktop"),
+            ("camera test", "open.app", "org.gnome.Snapshot.desktop"),
+            ("open minecarft", "open.app", "minecraft-launcher.desktop"),
+            ("i closed firefox by mistake", "open.app", "firefox.desktop"),
+        ]);
+    }
+
+    #[test]
+    fn a_folder_is_found_by_its_name() {
+        all_open(&[
+            ("open the stems folder", "open.folder", "~/Music/Stems"),
+            ("open my projects folder", "open.folder", "~/Projects"),
+            ("open the taxes folder", "open.folder", "~/taxes"),
+            ("open a terminal in my projects folder", "open.terminal_in", "~/Projects"),
+            ("open a terminal in downloads", "open.terminal_in", "downloads"),
+            ("where did my photos go", "open.folder", "pictures"),
+            ("the folder with my downloads show me", "open.folder", "downloads"),
+            ("opne the downlods folder", "open.folder", "downloads"),
+        ]);
+        let kit = Kit::new();
+        let why = |with| kit.plan("open.folder", &[with]).unwrap().already;
+        assert_eq!(why("~/taxes").as_deref(), Some("There is no folder called taxes in the home folder."));
+        std::fs::create_dir_all(kit.paths.home.join("Projects")).unwrap();
+        let start = kit.plan("open.terminal_in", &["~/Projects"]).unwrap();
+        assert_eq!((start.says, start.detail.as_str()), (vec!["Projects".to_string()], "xdg-terminal-exec --dir=~/Projects"));
+    }
+
+    #[test]
+    fn what_to_find_is_on_the_web_or_it_is_no_search() {
+        all_open(&[
+            ("find me a banana bread recipe", "open.search", "a banana bread recipe"),
+            ("find the recipe for the lemon cake", "open.search", "the recipe for the lemon cake"),
+            ("open an online metronome", "open.search", "metronome"),
+            ("open a new tab in the browser", "open.browser", ""),
+            ("find firefox", "focus.app", "firefox.desktop"),
+            ("whats the weather like today", "open.site", "https://google.com/search?q=weather"),
+            ("youtube open", "open.site", "https://youtube.com"),
+        ]);
+        let kit = Kit::new();
+        let why = |card, with| kit.plan(card, &[with]).unwrap().already.is_some();
+        for no in [
+            "a file called taxes",
+            "the rota pdf",
+            "anything called kick_final",
+            "the recipe i saved last week",
+            "the essay i just finished",
+            "my window",
+            "the firefox window",
+            "my phone",
+            "it",
+            "the notes and open them",
+        ] {
+            assert!(why("open.search", no), "{no}");
+        }
+        for yes in [
+            "a banana bread recipe",
+            "pdf from word",
+            "a receipt template",
+            "cheap flights to rome",
+            "the best mouse for games",
+            "my chemical romance",
+        ] {
+            assert!(!why("open.search", yes), "{yes}");
+        }
+        for no in ["away now homework", "is so slow", "open"] {
+            assert!(why("open.videos", no), "{no}");
+        }
+        assert!(!why("open.videos", "is water wet"));
     }
 }
