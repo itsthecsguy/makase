@@ -275,6 +275,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             [word] => yes(apps::address(word)),
             _ => Took::No,
         },
+        Slot::File => yes(name(apps::is_kept(words).then_some(text))),
         Slot::Folder => yes(apps::folder_named(words)
             .or_else(|| apps::folder_at_home(words, here.paths))
             .or_else(|| apps::folder_named(&[slipped(&text, FOLDERS)?]))),

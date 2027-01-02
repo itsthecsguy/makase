@@ -536,3 +536,117 @@ voice recorder	org.gnome.SoundRecorder.desktop	Sound Recorder
 sound recorder	org.gnome.SoundRecorder.desktop	Sound Recorder
 drawing something	com.github.PintaProject.Pinta.desktop	Pinta
 drawing something	org.kde.krita.desktop	Krita
+play movies	mpv.desktop	mpv
+play films	mpv.desktop	mpv
+play a movie	mpv.desktop	mpv
+play a film	mpv.desktop	mpv
+play a video	mpv.desktop	mpv
+watch a movie	mpv.desktop	mpv
+watch a film	mpv.desktop	mpv
+watch a video	mpv.desktop	mpv
+watch dvds	mpv.desktop	mpv
+movies and videos	mpv.desktop	mpv
+play movies	vlc.desktop	VLC
+play films	vlc.desktop	VLC
+play a movie	vlc.desktop	VLC
+play a film	vlc.desktop	VLC
+play a video	vlc.desktop	VLC
+watch a movie	vlc.desktop	VLC
+watch a film	vlc.desktop	VLC
+watch a video	vlc.desktop	VLC
+watch dvds	vlc.desktop	VLC
+movies and videos	vlc.desktop	VLC
+chat with	signal-desktop.desktop	Signal
+chat with people	signal-desktop.desktop	Signal
+chat with friends	signal-desktop.desktop	Signal
+talk to people	signal-desktop.desktop	Signal
+talk to my friends	signal-desktop.desktop	Signal
+talk to friends	signal-desktop.desktop	Signal
+talk to my family	signal-desktop.desktop	Signal
+message people	signal-desktop.desktop	Signal
+message my friends	signal-desktop.desktop	Signal
+send messages	signal-desktop.desktop	Signal
+text people	signal-desktop.desktop	Signal
+texting	signal-desktop.desktop	Signal
+messaging	signal-desktop.desktop	Signal
+chatting	signal-desktop.desktop	Signal
+chat with	signal.desktop	Signal
+chat with people	signal.desktop	Signal
+chat with friends	signal.desktop	Signal
+talk to people	signal.desktop	Signal
+talk to my friends	signal.desktop	Signal
+talk to friends	signal.desktop	Signal
+talk to my family	signal.desktop	Signal
+message people	signal.desktop	Signal
+message my friends	signal.desktop	Signal
+send messages	signal.desktop	Signal
+text people	signal.desktop	Signal
+texting	signal.desktop	Signal
+messaging	signal.desktop	Signal
+chatting	signal.desktop	Signal
+chat with	WhatsApp.desktop	WhatsApp
+chat with people	WhatsApp.desktop	WhatsApp
+chat with friends	WhatsApp.desktop	WhatsApp
+talk to people	WhatsApp.desktop	WhatsApp
+talk to my friends	WhatsApp.desktop	WhatsApp
+talk to friends	WhatsApp.desktop	WhatsApp
+talk to my family	WhatsApp.desktop	WhatsApp
+message people	WhatsApp.desktop	WhatsApp
+message my friends	WhatsApp.desktop	WhatsApp
+send messages	WhatsApp.desktop	WhatsApp
+text people	WhatsApp.desktop	WhatsApp
+texting	WhatsApp.desktop	WhatsApp
+messaging	WhatsApp.desktop	WhatsApp
+chatting	WhatsApp.desktop	WhatsApp
+make music	lmms.desktop	LMMS
+making music	lmms.desktop	LMMS
+record music	lmms.desktop	LMMS
+recording music	lmms.desktop	LMMS
+music making	lmms.desktop	LMMS
+record songs	lmms.desktop	LMMS
+record a song	lmms.desktop	LMMS
+music studio	lmms.desktop	LMMS
+make music	ardour.desktop	Ardour
+making music	ardour.desktop	Ardour
+record music	ardour.desktop	Ardour
+recording music	ardour.desktop	Ardour
+music making	ardour.desktop	Ardour
+record songs	ardour.desktop	Ardour
+record a song	ardour.desktop	Ardour
+music studio	ardour.desktop	Ardour
+make music	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+making music	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+record music	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+recording music	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+music making	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+record songs	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+record a song	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+music studio	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+make music	cockos-reaper.desktop	REAPER
+making music	cockos-reaper.desktop	REAPER
+record music	cockos-reaper.desktop	REAPER
+recording music	cockos-reaper.desktop	REAPER
+music making	cockos-reaper.desktop	REAPER
+record songs	cockos-reaper.desktop	REAPER
+record a song	cockos-reaper.desktop	REAPER
+music studio	cockos-reaper.desktop	REAPER
+game store	steam.desktop	Steam
+game shop	steam.desktop	Steam
+game library	steam.desktop	Steam
+gaming	steam.desktop	Steam
+play games	steam.desktop	Steam
+playing games	steam.desktop	Steam
+excel sheet	libreoffice-calc.desktop	LibreOffice Calc
+excel file	libreoffice-calc.desktop	LibreOffice Calc
+excel spreadsheet	libreoffice-calc.desktop	LibreOffice Calc
+calculation sheet	libreoffice-calc.desktop	LibreOffice Calc
+clock app	org.gnome.clocks.desktop	Clocks
+alarm clock	org.gnome.clocks.desktop	Clocks
+alarm app	org.gnome.clocks.desktop	Clocks
+world clock	org.gnome.clocks.desktop	Clocks
+printers	system-config-printer.desktop	Print Settings
+printer settings	system-config-printer.desktop	Print Settings
+print settings	system-config-printer.desktop	Print Settings
+printer setup	system-config-printer.desktop	Print Settings
+printing settings	system-config-printer.desktop	Print Settings
+printer app	system-config-printer.desktop	Print Settings

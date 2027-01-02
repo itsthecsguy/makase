@@ -634,7 +634,8 @@ net.wifi_on	say	<net> [on|back on|on again|back|up] (please)
 net.wifi_on	say	<net> [on|back on|on again|back|up] [again]
 net.wifi_on	may	[take me|get me|put me|bring me|go|get|i want to be|i want to go|i need to be|i need to go|i need to get|let me go|let me] back [online|on the wifi] (again|now)
 net.wifi_on	may	[get me|put me|i need to be|i want to be] online (again|now)
-net.wifi_on	may	[i need|i want|give me] (my|the) [internet|wifi] (back|again|back on|on|now)
+net.wifi_on	may	[i need|i want|give me] (my|the) wifi (back|again|back on|on|now)
+net.wifi_on	may	[i need|i want|give me] (my|the) internet [back|again|back on|on]
 net.vpn_off	say	[disconnect|disconnect from|leave|stop|close|end|exit|quit|kill|drop|cut|terminate|shut down|shut off|log out of|log off|get off|stop using|<off>|hang up] (the|my|this) <vpn> (now|please|for now)
 net.vpn_off	may	[disconnect|disconnect from|leave|stop|close|end|exit|quit|kill|drop|cut|terminate|shut down|shut off|log out of|log off|get off|stop using|<off>|hang up] (the|my|this) <vpn> [again]
 net.vpn_off	say	[turn|switch|shut|take] (the|my|this) <vpn> [off|down] (now|please|for now)
