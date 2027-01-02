@@ -30,7 +30,7 @@ How the box works now:
 - **What a plan leaves to you.** "Set the resolution to 1080p" opens the panel for the screen and says that the number is not in the plan.
 - **Reasons are only reasons.** "Mute the sound, my head hurts" only mutes. It works without the comma too, as in "the phone is ringing mute the music".
 - **A change that should end by itself.** Makase cannot do that yet. "Mute the sound for ten minutes" mutes it, and the box says that the ten minutes are not in the plan. It does the same for do not disturb and for keeping the screen awake.
-- **Taken back in the same line.** "Mute the sound, nah" does nothing, and neither does "restart, no forget it, I haven't saved".
+- **Taken back in the same line.** "Mute the sound, nah" does nothing, and neither does "restart, no forget it, I haven't saved" or "do not ever go into full screen". "Mute the sound or pause the music" shows one of the two with a warning.
 - **"It" is what you named.** "Put the bar on the left and make it transparent" is about the bar, and "Spotify is annoying, close it" closes Spotify.
 - **Honest answers.** When you ask for more than Makase can look up, such as how old the battery is, it says so and tells you what it knows. For the Wi-Fi password it shows the command that prints it.
 - **More questions.** "What's open", "which workspace am I on", "how many screens are there", "am I recording", "how much disk space is left", "how much memory is in use", "what's my IP address", and "battery percentage" without a verb. "How do I copy and paste", "how do I switch between windows" and "which key locks the screen" name the key, as it is bound on your computer.
@@ -48,11 +48,12 @@ Fixed:
 What to know before you update:
 
 - Of 600 everyday requests written for this release, 562 got the right plan or the right answer. 1 got a wrong plan without a warning, and it does not run on the first Enter. All 600 were looked at while the release was made, so your own words will do a little worse. When the plan is not what you meant, Esc leaves everything as it is.
-- In a virtual machine the plan for an everyday change was there 10 ms after the last key, where 0.6.0 took 30, and 14 ms when the keys came fast, where 0.6.0 took 173. Those are medians of 12 requests. How much sooner a change is done after Enter has not been timed with the box.
+- In virtual machines the plan for an everyday change was there 10 ms after the last key, where 0.6.1 took 19. When the keys came fast it was 10 ms against 143. The change was done 59 to 62 ms after Enter, where 0.6.1 took 85 to 112.
+- For a request that needs the model, the plan came 11 ms later than in 0.6.1 at a slow key and at the same time at a fast one. The change was done 51 ms after Enter, where 0.6.1 took 87 to 89. All of these are medians of 36 requests, from a build before the last fixes.
 - Screenshots, menus and panels start 0.3 seconds later than in 0.6.1. That is the time in which a second tap on Enter does nothing.
 - "Turn it on" and "turn it off" right after a change need their plan on screen for 0.4 seconds now.
 - On Omarchy 4.5 your own keys are shown in the rows and cannot be run from there.
-- A build from before the last fixes ran on Omarchy 4.6.3 and 4.5.0 in virtual machines, where a script typed into the box and each new thing was asked for at least once. Those machines have no battery, no Bluetooth and one screen, so a charge limit, dictation and a real second screen are not tested. No laptop has run 0.7.0 yet.
+- 0.7.0 ran on Omarchy 4.6.3 in a virtual machine, and a build from before the last fixes on 4.5.0. A script typed into the box and asked for each new thing at least once. Those machines have no battery and no real second screen, so a charge limit, dictation and two monitors are not tested. No laptop has run 0.7.0 yet.
 
 ## 0.6.1
 

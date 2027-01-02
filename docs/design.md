@@ -35,7 +35,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 0.6.1 adds the notification requests and a check on what a plan is about. A script typed them into the box in the same kind of virtual machine. See [what ran there](#061-in-the-same-machine).
 
-0.7.0 adds the cards, the rows while typing and one Enter for a clear request. A build of it from before the last fixes ran on Omarchy 4.6.3 and 4.5.0 in virtual machines. No laptop has run it. See [what ran there](#070-in-virtual-machines).
+0.7.0 adds the cards, the rows while typing and one Enter for a clear request. It ran on Omarchy 4.6.3 in a virtual machine, and a build from before the last fixes on 4.5.0. No laptop has run it. See [what ran there](#070-in-virtual-machines).
 
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
@@ -43,7 +43,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 236 of them. 215 were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The six after those are for the notifications, a night light with a number, a time that Makase does not keep, and a terminal that opens full screen. They ran only against a stand-in desktop, and so did the 15 cards that came after them: the window on one side, closing the windows of this workspace, a terminal in a folder and a site in a new window. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 236 of them. 235 were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -106,7 +106,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 34,000 phrases. `src/reader.rs` holds a request against them.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 39,000 phrases, and with up to 400 ways to about 424,000. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 1.5 ms on an ARM one, and 13 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -443,7 +443,7 @@ A plan from the cards gets a warning too, when the card did not take in all that
 
 What else a card leaves out is meant to be a reason. "Set the time zone to Lisbon" is an exception without a warning. It opens the list of zones, and Lisbon has to be picked there.
 
-An order that is taken back in the same line, such as "mute the sound, nah" or "open Firefox, never mind", gets no plan.
+An order that is taken back in the same line, such as "mute the sound, nah" or "open Firefox, never mind", gets no plan. The same goes for one that is forbidden, as in "do not ever go into full screen", and for one that somebody only tells about, as in "I was about to mute the sound". Of two orders with "or" between them the box shows one, with a warning.
 
 `src/cover/cannot.rs` has one sentence for each kind of thing Makase cannot do. It also knows a look for one screen or one workspace, another day, a picture or a document to edit, a command to run, and a request that asks for nothing, such as "no need to lock it". The clearest of these stop a plan even when the model is sure of it.
 
@@ -1009,6 +1009,7 @@ src/cards/       the 236 cards, in four tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
+src/sift.rs      which phrases are worth a try for a request
 src/courtesy.rs  polite words, and requests that take something back
 src/opening.rs   several things to open in one request
 src/gist.rs      a request about windows by its words in any order
@@ -1240,23 +1241,40 @@ A build from before the last fixes ran with the real box in virtual machines wit
 - 600 pairs of Enter, 90 to 250 ms apart, on an app, a site and a folder. Each pair opened one thing, and no second tap reached the new window. For the site that is what the box counted, as the test page wrote down no keys.
 - Brightness, full power, Bluetooth on, the charge limit and dictation ended in a clear message, because the machine lacks the parts.
 
-The last build ran in the 4.6.3 machine for what had changed.
+A later build ran in the 4.6.3 machine for what had changed.
 
 - 60 pairs of Enter, 90 to 250 ms apart, on the clipboard history, the emoji picker, the list of keys, the Wi-Fi panel and a screenshot. No second tap reached the window below or picked anything. In the build before, and in 0.6.0, most of them did. The box was gone 304 ms after the first Enter, and the menu was there after 380 to 420 ms.
 - Undo of "mute the sound" after the sound was turned on again by hand left it on.
 - "Make the screen brighter" failed for want of a backlight. An undo in the same box said that there is nothing of it to undo and changed nothing. The second one turned the gaps back on, which was the change before.
 - Muting, the gaps, full screen, a move to workspace 3 and the bar at the bottom worked with one Enter each, and undo brought all of it back.
 
-Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need the model, in turn with 0.6.0. Medians, 0.6.0 first. They are from the build before the last fixes.
+The last build ran there too, with a second screen that was made up.
 
-| A key every | Last key to plan, cards | Enter to done, cards | Last key to plan, model | Enter to done, model |
-|---|---|---|---|---|
-| 180 ms | 30, 10 ms | 142, 134 ms | 121, 144 ms | 122, 67 ms |
-| 80 ms | 173, 14 ms | 183, 178 ms | 181, 178 ms | 118, 69 ms |
+- The cards that had only met the stand-in desktop now ran with the box: the window on one side, closing the windows of this workspace, turning the split, a terminal in a folder, a site in a new window, clearing and showing notifications, and the night light with a number. They did what they say, and undo brought back what it offers to bring back.
+- "Make Catcher full screen" worked with the keyboard in the other window. Undo gave back the size and the keyboard. So did a list with "mute the sound" in it.
+- "Mute the sound, nah", "go to workspace 3, no" and "close this window, no no" did nothing, with Enter pressed.
+- "Close all windows" closed them, and the box went away without "done". A change of font worked, and the box did not say so either.
+- "Open the power panel" counted as done, and no panel came up. That machine has no battery.
+- "Make the screen brighter" failed for want of a backlight, and the box could not say why, because Omarchy's command does not.
+- Undo of a text size that was at its default writes the size 12 out.
 
-- With Enter right behind the last key, a card is done 235 ms after that key. Most of it is the time Omarchy's commands take. Muting the sound took 195 ms, turning off the gaps 83 ms, and a change to a window 31 to 38 ms.
-- The plan for a request that needs the model comes 23 ms later than in 0.6.0 at a key every 180 ms. In the session alone, without the box, it is 3 to 5 ms. That was measured with the last build and six requests, on an EPYC 7763 and a Neoverse V3. The rest was not traced.
-- "Make the text bigger" took 94 to 156 ms to plan there, because the size came from one of Omarchy's commands. Makase reads it from the file now where it can. With the last build it took 4 ms in the one try there was.
+Times in three virtual machines, in turn with 0.6.1. Medians in milliseconds, 0.6.1 first. They are from a build before the last fixes, for 36 requests that a card reads, 36 that need the model, 24 lists that cards read and 12 lists that need the model.
+
+| Request | A key every | Last key to plan | Enter to done |
+|---|---|---|---|
+| Cards | 180 ms | 19, 10 | 85, 59 |
+| Cards | 80 ms | 143, 10 | 112, 62 |
+| Model | 180 ms | 81, 92 | 87, 51 |
+| Model | 80 ms | 157, 158 | 89, 51 |
+| List, cards | 180 ms | 22, 27 | 181, 98 |
+| List, cards | 80 ms | 182, 21 | 189, 93 |
+| List, model | 180 ms | 8, 27 | 181, 80 |
+| List, model | 80 ms | 254, 258 | 126, 66 |
+
+- With Enter right behind the last key, a card was done after 103 ms at the slow key and 96 ms at the fast one. 0.6.1 did nothing in 24 such tries.
+- Undo took 60 ms for a card, where 0.6.1 took 108, and 188 ms for a list, where 0.6.1 took 243. For a change the model planned it is 48 and 47 ms.
+- At a slow key the plan for a request that needs the model comes 11 ms later than in 0.6.1. That has not been traced.
+- "Make the text bigger" is the slowest card after Enter, with a median of 152 ms.
 
 ## The everyday requests
 
@@ -1278,7 +1296,7 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
-- These are the numbers of an x86-64 server. This build has not been counted on an Apple CPU or on aarch64.
+- These are the numbers of an x86-64 server. On aarch64 one plan of half b has no warning where it has one here, so it is 273 and 8, and the rest is the same. This build has not been counted on an Apple CPU.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
@@ -1331,7 +1349,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 14. The notification requests on Omarchy 4.5, and on a shell that lacks the commands. The source of 4.5.0 has them, and the refusal is tested with a made-up shell.
 15. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
 16. What 0.7.0 does with a charge limit, dictation, a screen that is really off, and a second monitor that is not made up. The virtual machines have none of these.
-17. The six cards that came last, on a real Omarchy. They clear and show notifications, turn on the night light for a request with a number, leave do not disturb or stay awake on for a request with a time, and open a full screen terminal.
+17. "Keep the screen awake for 3 hours" on a real Omarchy. It is the one card that no virtual machine could show.
 18. Another sealed test. Nobody has run 0.7.0 on requests that were written after it was done.
 
 ## Not built yet
