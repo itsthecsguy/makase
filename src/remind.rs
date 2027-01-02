@@ -647,14 +647,18 @@ impl Reader<'_> {
         let at = (2..words.len()).find(|at| (words.stops_before(*at) || words.at(at - 1) == "so") && words.head(*at).is_some())?;
         let end = words.head(at)?;
         let front = at - usize::from(words.at(at - 1) == "so");
+        // "In 20 minutes I must leave, warn me".
+        if let Some(set) = self
+            .when(0, false)
+            .or_else(|| self.behind_at(0))
+            .and_then(|(minutes, at)| self.event(minutes, at, front, end))
+        {
+            return Some(set);
+        }
         if words.is_one(0, NO_TEXT) {
             return None;
         }
         if let Some(set) = self.done_in(front, end) {
-            return Some(set);
-        }
-        // "In 20 minutes I must leave, warn me".
-        if let Some(set) = self.when(0, false).and_then(|(minutes, at)| self.event(minutes, at, front, end)) {
             return Some(set);
         }
         let (start, minutes) = self.ends_in_a_time(1, front)?;
@@ -1333,12 +1337,17 @@ fn note_at(request: &str, now: (u32, u32), here: &Here) -> Option<Reading> {
         now,
         passing: &clock::passing,
     };
-    let (minutes, end) = reader.when(0, true).filter(|_| !words.is_one(0, &["for", "of", "to", "from", "with", "on", "within"]))?;
+    let (minutes, end) = reader
+        .when(0, true)
+        .or_else(|| reader.behind_at(0))
+        .filter(|_| !words.is_one(0, &["for", "of", "to", "from", "with", "on", "within"]))?;
     let text = words.text(end, words.len());
     let count = words.len() - end;
-    let is_note = (2..=6).contains(&count) && !words.is_one(end, NO_TEXT) && !words.is_one(end, NO_NAME) && !request.trim_end().ends_with('?');
     // These go on away from the computer more often than on it.
     const AWAY: &[&str] = &["call", "feed", "move", "take", "pick", "bring", "get", "check", "start"];
+    let calls = (0..words.len()).any(|at| words.head(at).is_some());
+    let is_note =
+        !calls && (2..=6).contains(&count) && !words.is_one(end, NO_TEXT) && (words.is_one(end, AWAY) || !words.is_one(end, NO_NAME)) && !request.trim_end().ends_with('?');
     let is_ours = || {
         let is_away = words.is_one(end, AWAY);
         !is_away && (reader::starts_an_order(words.at(end)) || cover::cannot(&text, true).is_some()) || !cover::names_nothing(&text) || reader::read(&text, here) != Read::No
