@@ -140,15 +140,18 @@ letters	list	[text|font|fonts|font size|text size|letters|lettering|writing|prin
 text.set	say	[set|change|put|turn|increase|decrease|raise|lower] <my> [text size|font size|text|font] (up|down) to {n}
 text.set	say	<make> <my> [text size|font size] {n}
 text.set	say	[set|change|put|turn] <my> <area> [text size|font size|text|font] to {n}
+text.set	say	<my> <area> [text size|font size] (to|at) {n}
 text.set	say	<my> [text size|font size] (to|at) {n}
 text.bigger_all	say	<make> <my> <letters> in <my> <area> (<bit>) [bigger|larger]
 text.smaller_all	say	<make> <my> <letters> in <my> <area> (<bit>) smaller
 text.bigger_all	may	<my> <letters> in <my> <area> [is|are|looks|look] <far> (too|very) [small|tiny] (<make> it bigger)
 text.smaller_all	may	<my> <letters> in <my> <area> [is|are|looks|look] <far> (too|very) [big|large|huge] (<make> it smaller)
+text.bigger_all	say	[increase|enlarge|raise] <my> <letters> in <my> <area>
 text.bigger_all	say	<my> <area> <letters> (<bit>) [bigger|larger]
 text.bigger_all	say	[bigger|larger] <letters> in <my> <area>
 text.bigger_all	say	[bigger|larger] <area> <letters>
 text.bigger_all	say	<make> <my> <area> <letters> (<bit>) [bigger|larger]
+text.smaller_all	say	[decrease|reduce|lower|shrink] <my> <letters> in <my> <area>
 text.smaller_all	say	<my> <area> <letters> (<bit>) smaller
 text.smaller_all	say	smaller <letters> in <my> <area>
 text.smaller_all	say	smaller <area> <letters>

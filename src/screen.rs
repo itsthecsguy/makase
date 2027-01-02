@@ -458,7 +458,11 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     let text = placed.unwrap_or(text);
     let article = without(text, ARTICLES);
     let text = article.unwrap_or(text);
-    let asked: Vec<&str> = text.split_whitespace().filter(|word| !FILLER.contains(word)).collect();
+    let mut asked: Vec<&str> = text.split_whitespace().filter(|word| !FILLER.contains(word)).collect();
+    // The output of a screen calls itself by its plug, and nobody else does.
+    if asked.iter().any(|word| SHOWS.contains(word)) {
+        asked.retain(|word| !ALOUD.contains(word));
+    }
     let has = |list: &[&str]| asked.iter().any(|word| list.contains(word));
     let plays = has(EARS) || has(ALOUD);
     if !(plays || has(MAKERS) || about && has(PLUGS)) {
@@ -504,6 +508,8 @@ fn without_purpose(text: &str) -> Option<&str> {
 const PLACES: &[&str] = &["on ", "through ", "from ", "over ", "out of ", "to ", "via ", "onto "];
 const ARTICLES: &[&str] = &["the ", "my ", "this ", "our "];
 const FILLER: &[&str] = &["sound", "audio", "output", "device", "connected", "pair", "of"];
+/// What has speakers of its own and a picture.
+const SHOWS: &[&str] = &["tv", "television", "projector", "monitor", "hdmi", "displayport"];
 const EARS: &[&str] = &["headphones", "headphone", "headset", "earphones", "earbuds", "earbud", "buds", "airpods"];
 const ALOUD: &[&str] = &["speakers", "speaker", "soundbar", "loudspeakers", "loudspeaker"];
 /// What the sound goes through. Each may be about something else as well.
