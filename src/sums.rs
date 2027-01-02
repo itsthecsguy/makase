@@ -87,6 +87,17 @@ const LEADS: &[(&str, &[&str], &str)] = &[
 /// "Split 86 by 4" with its sign, "86 / 4". `None` for what starts otherwise.
 fn with_its_sign(text: &str) -> Option<String> {
     let text = text.to_lowercase();
+    // "240 split three ways" and "90 split between 4".
+    let text = match text.split_once(" split ") {
+        Some((all, how)) if !all.is_empty() => {
+            let how = how.trim_end_matches(" people").trim_start_matches("in ").trim_start_matches("into ");
+            match how.ends_with(" ways") || how.starts_with("by ") || how.starts_with("between ") {
+                true => format!("split {all} {how}"),
+                false => text.clone(),
+            }
+        }
+        _ => text,
+    };
     let (_, between, sign) = LEADS.iter().find(|(lead, ..)| text.starts_with(lead))?;
     let rest = LEADS.iter().find_map(|(lead, ..)| text.strip_prefix(lead))?;
     // "Split 90 4 ways".

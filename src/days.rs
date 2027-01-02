@@ -59,6 +59,8 @@ enum When {
     After(i64),
     /// A time of day, so many minutes from now.
     Clock(i64),
+    /// The week of the year that this is.
+    Week,
 }
 
 /// "march 31", "next friday", "in 50 minutes", "half past nine". The id is the text
@@ -109,6 +111,10 @@ fn told(when: &When, wall: i64, later: impl Fn(i64) -> Option<i64>) -> String {
             let day = if at.div_euclid(DAY) > today { " tomorrow" } else { "" };
             format!("It is {} until {}{day}.", spoken_minutes(*minutes as u32), time(at))
         }
+        When::Week => {
+            let (week, year) = week(today);
+            format!("It is week {week} of {year}. {}.", date_of(today))
+        }
         When::After(minutes) => {
             let at = later(*minutes).unwrap_or(wall + minutes * 60);
             let on = if at.div_euclid(DAY) == today {
@@ -157,6 +163,46 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
     if let Some(at) = span(words, today) {
         return Some(at);
     }
+    match words {
+        ["week" | "calendar", rest @ ..] if THIS_WEEK.contains(&rest.join(" ").as_str()) => return Some(When::Week),
+        // "How long ago was december 1" asks for the one that has been.
+        ["since", rest @ ..] | ["ago" | "it", "was", rest @ ..] | ["was", "it", rest @ ..] | ["was", rest @ ..] => {
+            let (at, name) = day(rest, today)?;
+            let (year, month, date) = date(at);
+            let back = match () {
+                _ if at <= today || rest.iter().any(|word| word.len() == 4 && word.bytes().all(|byte| byte.is_ascii_digit())) => at,
+                _ if at - today <= 7 && of_week(at) == day_named(rest).unwrap_or(7) => at - 7,
+                _ if rest.contains(&"easter") => easter(year - 1),
+                _ => number_of(year - 1, month, date)?,
+            };
+            return (back <= today).then_some(When::Day(back, name));
+        }
+        // "How many days are left in january".
+        ["in", rest @ ..] => {
+            let at = match rest.join(" ").as_str() {
+                "this month" | "the month" => day(&["end", "of", "the", "month"], today)?.0,
+                "this year" | "the year" => day(&["end", "of", "the", "year"], today)?.0,
+                _ => {
+                    let [name] = rest else { return None };
+                    let (now, this_month, _) = date(today);
+                    let month = month_of(name)?;
+                    let year = now + i64::from(month < this_month);
+                    number_of(year, month, length_of_month(year, month))?
+                }
+            };
+            return Some(When::Day(at, None));
+        }
+        // "Lunch at 12:30" and "my flight at 6pm".
+        [_, rest @ ..] if words.len() <= 6 => {
+            if let Some(at) = rest.iter().position(|word| *word == "at").filter(|at| *at < 3) {
+                let first = words[..=at].iter().all(|word| word.bytes().all(|byte| byte.is_ascii_alphabetic()));
+                if first && day(&words[..=at], today).is_none() {
+                    return read(&rest[at + 1..], wall).filter(|when| matches!(when, When::Clock(_)));
+                }
+            }
+        }
+        _ => {}
+    }
     if let Some((day, name)) = day(words, today) {
         return Some(When::Day(day, name));
     }
@@ -164,6 +210,24 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
     // A number alone is an hour, as in "until 5".
     let wait = clock::wait_for(words, ((second / 60) as u32, (second % 60) as u32))?;
     Some(When::Clock(i64::from(wait)))
+}
+
+/// What stands behind "week" in "what week number is it".
+const THIS_WEEK: &[&str] = &["is", "are", "number is", "number are", "of the year is", "week is"];
+
+/// The week of the year as most calendars count it, and the year it belongs to.
+/// The first one has the first Thursday.
+fn week(today: i64) -> (i64, i64) {
+    let thursday = today - of_week(today) + 3;
+    let (year, ..) = date(thursday);
+    let first = number_of(year, 1, 1).unwrap_or(thursday);
+    ((thursday - first) / 7 + 1, year)
+}
+
+/// Which day of the week a text names, if that is all it does.
+fn day_named(words: &[&str]) -> Option<i64> {
+    let [word] = words else { return None };
+    WEEKDAYS.iter().position(|name| name.eq_ignore_ascii_case(word)).map(|at| at as i64)
 }
 
 /// "In 10 days", "50 minutes from now" and "2 weeks ago".
@@ -208,6 +272,8 @@ fn span(words: &[&str], today: i64) -> Option<When> {
 fn day(words: &[&str], today: i64) -> Option<(i64, Option<String>)> {
     let text = words.join(" ");
     let weekday = |word: &str| {
+        // "Last saturday's date".
+        let word = word.trim_end_matches("'s").trim_end_matches('s');
         WEEKDAYS
             .iter()
             .position(|name| name.eq_ignore_ascii_case(word) || word.len() >= 3 && word.trim_end_matches('.').len() <= 4 && starts(name, word))
@@ -438,6 +504,24 @@ mod tests {
         ] {
             assert_eq!(says(text), wanted, "{text}");
         }
+    }
+
+    #[test]
+    fn what_has_been_and_what_is_left_is_told_apart() {
+        for text in ["ago was december 1", "since december 1", "was december 1"] {
+            assert!(says(text).contains(" ago."), "{text}: {}", says(text));
+        }
+        assert!(says("since monday").contains(" ago."), "{}", says("since monday"));
+        assert!(says("week number is").starts_with("It is week "), "{}", says("week number is"));
+        assert!(
+            says("lunch at 12:30").ends_with("12:30.") || says("lunch at 12:30").ends_with("tomorrow."),
+            "{}",
+            says("lunch at 12:30")
+        );
+        assert!(says("in december").contains("31 December"), "{}", says("in december"));
+        // 1 January 2027 is a Friday, in the last week of 2026.
+        assert_eq!(week(number_of(2027, 1, 1).unwrap()), (53, 2026));
+        assert_eq!(week(number_of(2027, 1, 4).unwrap()), (1, 2027));
     }
 
     #[test]

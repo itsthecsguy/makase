@@ -1755,6 +1755,18 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
             return Some(Now);
         }
     }
+    // "Is it wednesday or thursday today"
+    if matches!(said, ["is", "it", _, "or", day] | ["is", "it", _, "or", day, "today"] | ["is", "today", _, "or", day] if day.ends_with("day")) {
+        return Some(Now);
+    }
+    // "Is the charger connected" and "do i need to plug in soon"
+    let is_need = starts(&["do", "i", "need"]) || starts(&["should", "i"]);
+    if said.len() <= 8 && (has("charger") && has("connected plugged in need on working") && ["is", "do", "should"].contains(&said[0]) || is_need && has("plug charge recharge")) {
+        return Some(Battery);
+    }
+    if said.len() <= 8 && has("remember") && (has("anything something") || starts(&["what", "do", "i"])) {
+        return Some(Reminders);
+    }
     if matches!(said, ["what", "is", "the" | "my" | "its", "percent" | "percentage" | "charge"] | ["percent" | "percentage"]) {
         return Some(Battery);
     }

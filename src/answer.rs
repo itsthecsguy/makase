@@ -853,7 +853,7 @@ impl Desk<'_> {
             Asked::Password => {
                 const WANTS: &[&str] = &["what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
                 let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word));
-                let card = Some(crate::read_cards("wifi password", &self.here)).filter(|_| is_wanted);
+                let card = is_wanted.then(|| crate::read_cards("wifi password", &self.here));
                 let event = card.map(|read| self.by_card(&read)).transpose()?.flatten();
                 Ok((event.unwrap_or_else(|| answer(state::PASSWORD)), Timing::default()))
             }
