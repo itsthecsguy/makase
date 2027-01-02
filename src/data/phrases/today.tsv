@@ -786,7 +786,7 @@ gaps.off	may	<make> <my> windows [edge to edge|stick together]
 gaps.off	say	<make> <my> windows [fill the gaps|have no gaps|gapless]
 gaps.off	say	[gapless|no spacing|no space|no spaces] (windows|between windows|between the windows|between my windows)
 gaps.off	may	<my> windows should [touch|touch each other|be close together]
-gaps.off	may	[too much|so much] [space|room] between <my> windows
+gaps.off	may	so much [space|room] between <my> windows
 gaps.off	say	[i don't want|stop leaving|don't leave] (any) [space|spaces|gaps|room] between <my> windows
 gaps.off	say	[<off>|remove|get rid of|hide|drop|take away|take out|kill|lose|close|ditch] (all|all the|any) <gaps>
 gaps.off	say	[i don't want|i don't need|i don't like] (any|the|these|those|my) <gaps>
@@ -815,9 +815,10 @@ gaps.apart	say	(<bit>|much|even) [bigger|larger|wider] <between>
 gaps.apart	say	[increase|raise|widen|enlarge|grow|bump up|expand] <my> <between> (<bit>)
 gaps.apart	say	[i want|give me|i need|i'd like] (<bit>) [bigger|larger|wider|more] <between>
 gaps.apart	say	more <between>
+gaps.apart	may	(there is|there's) not enough [<between>|room between <my> windows]
 gaps.apart	may	(<bit>) more [air|breathing room] between <my> windows
 gaps.apart	may	<my> windows are (<far>) too close (together|to each other)
-gaps.wider	may	[give|let] <my> windows (<bit>) (some|more|some more) [breathing room|room to breathe|breathe|air]
+gaps.wider	may	[give|let] <my> windows (<bit>) (some|more|some more) [breathing room|room to breathe]
 gaps.apart	say	<between> (<bit>) [bigger|larger|wider|up]
 gaps.apart	may	<my> <between> [is|are] <far> too [small|narrow|tiny|tight]
 gaps.apart	say	<make> (<bit>) more [space|room] between <my> windows
@@ -827,6 +828,7 @@ gaps.closer	say	(<bit>|much|even) [smaller|narrower|tighter] <between>
 gaps.closer	say	[decrease|reduce|lower|shrink|narrow|tighten|cut down] <my> <between> (<bit>)
 gaps.closer	say	[i want|give me|i need|i'd like] (<bit>) [smaller|narrower|tighter|less] <between>
 gaps.closer	say	less <between>
+gaps.closer	may	(there is|there's) (way|far) too much [<between>|space between windows|room between <my> windows]
 gaps.closer	say	<between> (<bit>) [smaller|narrower|tighter|down]
 gaps.closer	may	<my> <between> [is|are] <far> too [big|large|wide|huge|wasteful]
 gaps.closer	say	[move|push|put|bring] <my> windows (<bit>) [closer|closer together|closer to each other]
@@ -1896,6 +1898,7 @@ quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|
 quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|re-enable|enable] (the|my|all|all my) <alerts> again
 quiet.off	say	[start showing|show me|show|give me] (the|my|all|all my) <alerts> again
 quiet.off	say	[bring|get] (the|my) <alerts> back
+quiet.off	say	let (the|my|all) <alerts> (come) through (again)
 quiet.off	say	[i want|i need|i'd like|i would like] (to) (get|see|have|receive) (the|my) <alerts> [back|again|back on|on|on again]
 quiet.off	may	you [can|may] [show|send|give] (me) (the|my) <alerts> (again|now)
 quiet.off	may	you [can|may] [bother|disturb|interrupt|bug|notify|ping] me (again|now)
@@ -1965,6 +1968,7 @@ scale.down	say	[decrease|lower|reduce|turn down] <my> [scaling|display scaling|d
 scale.down	say	scale down <my> [<screen>|display|ui]
 scale.down	say	<entire> should be (<bit>) smaller
 scale.down	say	smaller [ui|interface|everything]
+scale.down	may	(i want|i need|i'd like|give me) more [space|room] on <my> [<screen>|desktop]
 scale.down	may	<entire> [is|looks|seems] <far> too [big|large|huge]
 scale.down	may	<entire> [is|looks|seems] [huge|so big|enormous]
 scale.down	may	[scale down|fit more on <my> <screen>]
