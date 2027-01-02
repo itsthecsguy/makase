@@ -16,7 +16,7 @@ use crate::request;
 mod asked;
 mod cannot;
 
-pub use cannot::{cannot, is_key_of_a_program, is_timed, only_forbids, INSIDE};
+pub use cannot::{cannot, is_key_of_a_program, is_timed, names_a_time, only_forbids, INSIDE};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is

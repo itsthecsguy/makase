@@ -533,7 +533,13 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let guessed = is_unsure(&understood.timing);
     if !says_nothing(actions) && doubt.is_none() {
         let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
-        return is_elsewhere.then(|| cover::INSIDE.into());
+        if is_elsewhere {
+            return Some(cover::INSIDE.into());
+        }
+        // "Add a calculator widget" came out as the list of packages.
+        let is_package = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route == "install.package"));
+        let widget = plain(text).into_iter().find(|word| ["widget", "widgets"].contains(&word.as_str()));
+        return widget.filter(|_| actions.iter().any(is_package)).map(|word| format!("Makase has nothing for \"{word}\"."));
     }
     let is_timed = !guessed && cover::is_timed(actions);
     if let Some(why) = cover::cannot(text, is_timed) {
@@ -559,12 +565,17 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
             // "Get me docker", and not "get rid of it".
             && !said.windows(2).any(|two| two[0] == "get" && two[1] != "rid")
     };
+    // It makes a reminder of what it cannot place, too. "Hang up" became one in
+    // ten minutes.
+    let makes_up_a_time = |action: &Action| {
+        matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit())) && !cover::names_a_time(text)
+    };
+    if actions.iter().any(|action| falls_back(action) || makes_up_a_time(action)) {
+        return Some(NO_IDEA.into());
+    }
     // The model had something else in mind, and a word of the request is for
     // nothing in its plan. Such a plan was wrong far more often than right.
     let asks_for_it = || {
-        if actions.iter().any(falls_back) {
-            return false;
-        }
         let left = cover::left_over(text, actions);
         // The parts of a list are read on their own, and the sureness is of the whole.
         let is_list = actions.len() > 1 && matches!(doubt, Some(Doubt::Left(_)));
@@ -1008,6 +1019,10 @@ mod tests {
             ("turn the sound down only when the ads play", "audio output volume lower", 0.97),
             ("mute notifications except discord", "toggle notification silencing on", 1.0),
             ("lock the front door", "system lock", 0.99),
+            ("hang up", "reminder 10 hang-up", 0.99),
+            ("let people reach me again", "reminder 100 reach", 0.3),
+            ("give vlc its own volume", "menu summon install.package", 0.99),
+            ("add a calculator widget", "menu summon install.package", 0.99),
         ] {
             assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
         }
@@ -1026,6 +1041,8 @@ mod tests {
             // A word more than the plan has a use for.
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
             ("get me docker", "menu summon install.package", 0.7),
+            ("poke me in 15", "reminder 15 poke", 0.7),
+            ("remid me to call mom tonight", "reminder 60 call", 0.9),
             ("shh, mute it", "audio output muted on", 0.7),
             ("trun on the nigth light", "toggle nightlight", 0.86),
             ("pair a new bluetooth mouse", "shell shell toggle omarchy.bluetooth", 0.88),

@@ -40,7 +40,7 @@ const SPANS: &str = "second sec minute min hour hr day night morning evening aft
 /// What is at home or on a desk and is no part of a desktop.
 const DEVICES: &str =
     "tv telly television fan heating heater heat radiator thermostat lamp oven kettle microwave fridge dishwasher doorbell door blinds curtains ac aircon phone tablet ipad \
-     iphone watch printer scanner controller gamepad joystick console xbox playstation ps5 camera webcam router modem car alexa vacuum hoover";
+     iphone watch printer scanner controller gamepad joystick console xbox playstation ps5 camera webcam router modem car alexa vacuum hoover projector beamer";
 
 /// Rooms have lights of their own.
 const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement attic office living porch balcony";
@@ -48,11 +48,14 @@ const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement att
 /// Things in other programs, games and the machine that nothing here changes.
 const ABSENT: &str =
     "vsync dlss fsr ray raytracing fps framerate fov hyperthreading overclock overclocking undervolt undervolting bios uefi rgb led polling bass treble equalizer equaliser eq subtitle \
-     caption adblock ping latency playlist spelling crosshair autocorrect spellcheck";
+     caption widget adblock ping latency playlist spelling crosshair autocorrect spellcheck";
 
 /// Names for what can be mute, and the words around them.
 const HEARD: &str = "sound audio volume speaker loudspeaker music song track tune mic microphone me myself it this that them everything all computer laptop pc machine system desktop notification notif \
      ping alert popup headphone headset earbud output input noise beep video movie film podcast thing stuff whole lot now again here entire so my mine media player one * everyone dnd quiet";
+
+/// Words that ask for a reminder.
+const REMINDS: &str = "remind reminder timer alarm wake nudge countdown";
 
 fn is_one(word: &str, list: &str) -> bool {
     list.split_whitespace().any(|one| one == word || word.strip_suffix('s') == Some(one))
@@ -165,7 +168,7 @@ impl Words<'_> {
         // What somebody does at a moment, and not for a while: "when I open Steam".
         const EVENTS: &str = "plug unplug open dock undock walk leave close connect disconnect start get come finish press hold switch launch stop click arrive step hit tap go \
              quit exit join pick";
-        const STATES: &str = "battery plugged charging away home back gone done monitor docked";
+        const STATES: &str = "battery plugged charging away home work back gone done monitor docked";
         const SUBJECTS: &str = "the my this that it its a an he she they we someone somebody anyone anybody everyone nobody people no there all any your our i";
         let (word, next, after) = (self.at(at), self.at(at + 1), self.at(at + 2));
         let before = self.before(at);
@@ -515,7 +518,6 @@ impl Words<'_> {
 pub fn cannot(request: &str, timed: bool) -> Option<String> {
     let said = Said::new(request);
     // What a reminder says belongs to the user.
-    const REMINDS: &str = "remind reminder timer alarm wake nudge countdown";
     let reminds = said.words.iter().position(|word| is_one(word, REMINDS) || request::is_slip(word, &["remind", "reminder"]));
     let text = reminds.and_then(|at| (at..said.words.len()).find(|at| ["to", "that", "about"].contains(&said.words[*at].as_str())));
     let end = match text {
@@ -586,6 +588,19 @@ pub fn only_forbids(request: &str) -> bool {
     matches!(starts[..], [(start, _)] if forbids(start) && !words.order_behind(start + 1))
 }
 
+/// Whether the request names a time or asks for a reminder.
+pub fn names_a_time(request: &str) -> bool {
+    let is_time = |word: &String| {
+        word.starts_with(|c: char| c.is_ascii_digit())
+            || word != "a" && word != "an" && is_count(word)
+            || is_one(word, SPANS)
+            || is_one(word, "noon midnight tonight tomorrow lunch quarter dozen")
+            || is_one(word, REMINDS)
+            || request::is_slip(word, &["remind", "reminder", "minutes", "minute", "hour", "timer", "alarm"])
+    };
+    Said::new(request).words.iter().any(is_time)
+}
+
 /// Whether these actions are about a time or a condition themselves.
 pub fn is_timed(actions: &[Action]) -> bool {
     actions.iter().filter_map(Does::of).any(|does| does.timed && !does.reminds && !does.anything)
@@ -618,6 +633,7 @@ mod tests {
                 "let me know once the download is through",
                 "mute the mic after the call",
                 "brightness to 30 while on battery only",
+                "use a different wallpaper when im at work",
             ],
         );
         all_say(
