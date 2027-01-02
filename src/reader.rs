@@ -863,6 +863,7 @@ fn names_a_song(request: &str, reading: &Reading) -> bool {
 /// in a search of the web, an app that should only be there. What is the user's own
 /// in a search is for `guard::held`.
 fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, here: &Here) -> Read {
+    const WAS_CLOSED: &str = "Makase does not know what was closed. It can open an app again by its name, for example: open the browser";
     const WHICH_MUSIC: &str = "Makase does not know what played before. To go on with what is loaded, type: play the music";
     let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let words: Vec<&str> = plain.iter().map(String::as_str).collect();
@@ -877,6 +878,8 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
+        // "I closed the wrong window, bring it back" is about no minimized one.
+        "window.restore" if words.iter().any(|word| ["closed", "close", "shut", "quit"].contains(word)) => Read::Out(WAS_CLOSED.into()),
         // "The white balance is wrong" is no theme.
         "theme.set" if reading.values.first().is_some_and(|theme| names_something_else(&words, &theme.id)) => Read::No,
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
@@ -982,7 +985,7 @@ fn one_workspace_on(words: &[&str]) -> Option<&'static str> {
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     match () {
         () if has(&["back", "backwards", "left"]) => Some("previous"),
-        () if has(&["forward", "forwards", "further", "ahead", "on", "right"]) => Some("next"),
+        () if has(&["forward", "forwards", "further", "ahead", "on", "over", "right"]) => Some("next"),
         () => None,
     }
 }
@@ -1392,6 +1395,8 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     }
     match others(phrases, &request, here) {
         Read::No => too_much_light(phrases, &request, here)
+            .or_else(|| two_windows(&request, here))
+            .or_else(|| the_other_one(phrases, &request, here))
             .or_else(|| loosely(phrases, &request, here))
             .or_else(|| soon_told(&parts(&request)))
             .or_else(|| {
@@ -2527,12 +2532,13 @@ fn is_back_soon(words: &[String]) -> bool {
     words.len() < 8 && starts.iter().any(|start| line.starts_with(start))
 }
 
-/// The words of a part without the "since" or "because" in front of them.
+/// The words of a part without the "since", "because" or "ok" in front of them.
 fn told_words(part: &str) -> Vec<String> {
+    const BEFORE: &[&str] = &[
+        "since", "because", "cause", "as", "so", "well", "ok", "okay", "oh", "ugh", "argh", "hm", "hmm", "man", "wow", "damn", "gosh", "alright",
+    ];
     let words = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty());
-    words
-        .skip_while(|word| ["since", "because", "cause", "as", "so", "well"].contains(&word.as_str()))
-        .collect()
+    words.skip_while(|word| BEFORE.contains(&word.as_str())).collect()
 }
 
 /// True for a sentence about somebody or something: "they eat my screen", "my kid
@@ -2693,9 +2699,12 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
     };
     let card = reading.card?;
     // Free text and a name alone would take words that are for something else.
+    let of_others = |(at, part): (usize, &String)| at == order || cover::names_nothing(&without_windows(part));
+    let is_this_window = || card.things.first() == Some(&"window") && points_here(&parts[order]) && parts.iter().enumerate().all(of_others);
     if has_text(card)
         || reading.actions.is_empty()
         || points(&parts[order])
+            && !is_this_window()
             && !(parts[order].split(' ').count() > 3 && cover::thing_of(&parts[order], card).is_some())
             && !is_known_alone(
                 phrases,
@@ -3094,6 +3103,56 @@ fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Readin
         evidence: Evidence::Likely,
         ..reading
     })
+}
+
+/// "Go back to the other desktop where the recipe was". What is on it only tells
+/// the other one from this one.
+fn the_other_one(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    let words: Vec<&str> = request.split(' ').collect();
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(word))).collect();
+    let is_place = |at: &usize| {
+        plain[at - 1] == "other"
+            && ["workspace", "desktop", "screen", "monitor", "display"].contains(&plain[*at].as_str())
+            && ["where", "with", "that", "which", "i"].contains(&plain[at + 1].as_str())
+    };
+    let at = (1..plain.len().saturating_sub(1)).find(is_place)?;
+    let found = plainly(phrases, &words[..=at].join(" "), here)?;
+    found.card.is_some_and(|card| ["ws.last", "screen.next"].contains(&card.id)).then(|| guessed(found))
+}
+
+/// "The pdf and the essay side by side": one of the two is no app, so they can
+/// only be windows that are open. Which ones they are is for the user to see.
+fn two_windows(request: &str, here: &Here) -> Option<Reading> {
+    let pair = pair::of(request).filter(|pair| !pair.on_screens)?;
+    let is_app = |name: &str| {
+        let words: Vec<&str> = name.split(' ').collect();
+        words.iter().any(|word| apps::is_known(word)) || !here.apps.named(&words).is_empty()
+    };
+    // "Battery next to the clock" is about the bar.
+    const PARTS: &[&str] = &[
+        "bar",
+        "dock",
+        "clock",
+        "battery",
+        "icon",
+        "icons",
+        "tray",
+        "menu",
+        "widget",
+        "widgets",
+        "notifications",
+        "volume",
+        "wifi",
+        "bluetooth",
+        "workspaces",
+    ];
+    let is_part = |name: &str| name.split(' ').any(|word| PARTS.contains(&word));
+    let names = [&pair.left, &pair.right];
+    if names.iter().all(|name| is_app(name)) || names.iter().any(|name| is_part(name)) {
+        return None;
+    }
+    let reading = cards::act(cards::find("window.beside")?, Vec::new(), Evidence::Guess, here).ok()?;
+    Some(guessed(reading))
 }
 
 /// "Open YouTube in Firefox" and "a private Firefox window" without the browser,
@@ -5195,6 +5254,23 @@ fn points(order: &str) -> bool {
     ends || words.len() < 2 || words.iter().any(|word| POINTS.contains(&word.as_str()))
 }
 
+/// A remark without the words for windows and where they are. "Too many windows"
+/// and "my desktop is a mess" are about nothing else.
+fn without_windows(part: &str) -> String {
+    const WINDOWS: &[&str] = &["window", "windows", "apps", "programs", "desktop", "desktops", "workspace", "workspaces", "screen", "tabs"];
+    part.split(' ')
+        .filter(|word| !WINDOWS.contains(&phrase::plain(word).as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// True for "close this one", which is about what the user looks at. "It" is
+/// whatever was named before.
+fn points_here(order: &str) -> bool {
+    let words: Vec<String> = order.split(' ').map(phrase::plain).collect();
+    words.iter().any(|word| word == "this") && !words.iter().any(|word| ["it", "them", "these"].contains(&word.as_str()))
+}
+
 /// The "don't" in front of an order that forbids something.
 fn forbidden(part: &str) -> Option<Vec<String>> {
     let words: Vec<String> = part
@@ -6194,6 +6270,19 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
     // "Wifi off while I work, and night light too" turns both off.
     if let Some(found) = goes_the_same_way(phrases, &words, before, here) {
         return Some(found);
+    }
+    // "Close my notes and the browser" opens none.
+    const ENDS: &[&str] = &["close", "quit", "shut", "kill", "exit", "minimize", "hide"];
+    let ends = before
+        .iter()
+        .find(|word| ENDS.contains(&phrase::plain(word).as_str()))
+        .filter(|_| !starts_an_order(&words[0]));
+    if let Some(verb) = ends {
+        let full = [&[verb.clone()], &words[..]].concat();
+        match one(phrases, &full.join(" "), here) {
+            Read::One(reading) if reading.card.is_some_and(|card| ["close.app", "app.min"].contains(&card.id)) => return Some((reading, full)),
+            _ => {}
+        }
     }
     // In "turn off the gaps and the rounded corners" both go. "No gaps, rounded
     // corners" and "hide the bar, rounded corners" ask for the corners.
@@ -8257,5 +8346,43 @@ open.search	may	look for {text}
         assert_eq!(card("youtube on the big screen"), "Open YouTube Guess");
         assert_eq!(card("youtube cats on a skateboard"), "Search YouTube for cats on a skateboard Likely");
         assert_eq!(card("the white noise is annoying"), "no");
+    }
+
+    /// A remark about windows beside an order, the other workspace by what was on
+    /// it, and two windows by what is in them.
+    #[test]
+    fn what_is_said_around_a_window_is_no_order() {
+        let mut kit = desktop();
+        kit.apps = Shelf::of(vec![
+            app("firefox.desktop", "Firefox"),
+            app("obsidian.desktop", "Obsidian"),
+            app("signal.desktop", "Signal"),
+        ]);
+        let card = |request: &str| match read(request, &kit.here()) {
+            Read::One(reading) => format!("{} {:?}", reading.title.replace('\n', " + "), reading.evidence),
+            Read::No => "no".into(),
+            other => format!("{other:?}"),
+        };
+        for (request, wanted) in [
+            ("ok too many windows, close this one", "Close this window Guess"),
+            ("ugh my desktop is a mess, close this one", "Close this window Guess"),
+            // These are about something else, or about some windows only.
+            ("this song is bad, close this", "no"),
+            ("the bar is ugly, hide this", "no"),
+            ("close every window i don't need", "no"),
+            ("close everything else", "no"),
+            ("go back to the other desktop where the recipe was", "Go back to the last workspace Guess"),
+            ("go to the other screen where the film is", "Go to the other screen Guess"),
+            ("i need the pdf and the essay side by side", "Put the windows here side by side Guess"),
+            ("battery next to the clock", "no"),
+            ("close signal and the browser", "Close Signal + Close Firefox Likely"),
+            ("close this window and the browser", "Close this window + Close Firefox Likely"),
+            ("move one workspace over", "Go to the next workspace Likely"),
+            ("show me all the windows i have open", "Say which windows are open Likely"),
+            ("everything is gone where are my windows", "Say which windows are open Likely"),
+        ] {
+            assert_eq!(card(request), wanted, "{request}");
+        }
+        assert!(matches!(read("i closed the wrong window, bring it back", &kit.here()), Read::Out(_)));
     }
 }

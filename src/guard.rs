@@ -141,14 +141,16 @@ fn closing(part: &Words) -> Option<usize> {
     part.iter().position(|word| one_of(word, CLOSE))
 }
 
-/// Where a part asks to close every window. "Close all windows but this one"
-/// and "close all firefox windows" do not.
+/// Where a part asks to close every window. "Close all windows but this one",
+/// "close all firefox windows" and "close all the windows I don't need" do not.
 fn close_all(part: &Words) -> Option<usize> {
+    const SOME: &str =
+        "else need needed use used using unused touched opened looked old older since yesterday ago don't dont haven't havent didn't didnt isn't isnt aren't arent not";
     const NOT_ALL: &str = "except but other others workspace current focused active besides apart monitor screen minimized hidden";
     const BETWEEN: &str = "open opened running of the my these those them single this at once now please down up out";
     const WINDOWS: &str = "window windows app apps application applications program programs things thing stuff";
     let at = closing(part)?;
-    if has(part, NOT_ALL) {
+    if has(part, NOT_ALL) || has(&part[at..].to_vec(), SOME) {
         return None;
     }
     if has(part, "everything") {
@@ -1407,6 +1409,9 @@ mod tests {
                 "close all windows on this workspace",
                 "close everything but firefox",
                 "close all firefox windows",
+                "close everything else",
+                "close all the windows i dont need",
+                "close every window that i haven't used since yesterday",
                 "quit",
             ],
         );
