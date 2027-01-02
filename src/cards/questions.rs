@@ -13,7 +13,7 @@ const fn asks(id: &'static str, title: &'static str, things: &'static [&'static 
 /// One line for each card, to read it as the table it is.
 #[rustfmt::skip]
 pub const CARDS: &[Card] = &[
-    asks("ask.weather", "What the weather is", &["weather"]),
+    asks("ask.weather", "What the weather is, from wttr.in", &["weather"]),
     asks("ask.disk", "How much room is on the disk", &["disk"]),
     asks("ask.memory", "How much memory is free", &["memory"]),
     asks("ask.graphics", "Which graphics chip this computer has", &["graphics"]),

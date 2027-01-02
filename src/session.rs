@@ -811,6 +811,8 @@ impl<'a> Desk<'a> {
         let known = Known::read(sys, paths, sources)?;
         let (paths, lists) = (known.paths.clone(), known.lists.clone());
         let ours = paths.clone();
+        // From a box that closed. `makase apply` has read the one it carries out.
+        crate::plan::drop_all(&paths);
         Ok(Desk {
             mind: Mind::Loading(Loading::start(move |is_over| Ready::prime(&paths, &lists, is_over))),
             near: Near::soon(),
@@ -849,10 +851,23 @@ impl<'a> Desk<'a> {
             read = talkback::chosen(request, readings).map(Read::One);
         }
         let before = last.filter(|_| read.is_none()).and_then(|last| applied(&mut self.planned, last));
-        let on = match before.and_then(|actions| follow::follow(request, actions)) {
+        let next = before.and_then(|actions| follow::follow(request, actions));
+        if let (None, Some(text)) = (&next, before.and_then(|actions| follow::named(request, actions))) {
+            if let Read::One(reading) = crate::read_cards(&text, &here) {
+                let evidence = reading.evidence.min(Evidence::Likely);
+                read = Some(Read::One(Reading { evidence, ..reading }));
+            }
+        }
+        let on = match next {
             Some(Follow::Actions(actions)) => {
                 let basis = if follow::turns(&actions) { Basis::LIKELY } else { Basis::WHOLE };
                 Some(crate::outcome(&actions, &basis, here.catalog, here.sys)?)
+            }
+            Some(Follow::Card(card, values)) => {
+                // "It" is what turns off, and a time says all of it.
+                let evidence = if values.is_empty() { Evidence::Likely } else { Evidence::Whole };
+                read = cards::find(card).map(|card| cards::act(card, values, evidence, &here).map_or_else(Read::Out, Read::One));
+                None
             }
             Some(Follow::Say(text)) => Some(crate::answer::answer(text)),
             None => None,
@@ -944,6 +959,9 @@ impl<'a> Desk<'a> {
             self.planned.push((plan.id.clone(), plan.actions()));
             let extra = self.planned.len().saturating_sub(KEPT_PLANS);
             self.planned.drain(..extra);
+        } else {
+            // No plan is on screen now, so none can be applied.
+            crate::plan::drop_all(&self.known.paths);
         }
     }
 
@@ -1174,7 +1192,10 @@ impl Answers for Desk<'_> {
 
     fn also(&mut self) -> Option<String> {
         let found = self.lost.take_if(|thread| thread.is_finished())?;
-        found.join().ok().flatten()
+        let says = found.join().ok().flatten()?;
+        // Not before it is on its way to the user. A box may close without an answer.
+        timers::forget(&self.known.paths);
+        Some(says)
     }
 }
 

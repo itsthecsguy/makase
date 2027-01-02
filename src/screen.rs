@@ -902,8 +902,8 @@ fn turn_over(change: &Change, sys: &dyn System, paths: &Paths) -> Result<Done, S
     if !all.iter().all(Screen::is_plain) {
         return Err("A screen has a name that Makase does not use in a command.".into());
     }
-    if is_active(TIMER, sys) {
-        return Err(format!("The last change of the screen can still go back. Ask again in {KEEP} seconds."));
+    if let Some(why) = may_go_back(sys) {
+        return Err(why);
     }
     let mut before = Before {
         screens: all,
@@ -949,6 +949,36 @@ fn turn_over(change: &Change, sys: &dyn System, paths: &Paths) -> Result<Done, S
         keep: Some(KEEP),
         ..Done::default()
     })
+}
+
+/// Why the screen takes no other change right now. The one before it would take the
+/// new one back as well.
+pub fn may_go_back(sys: &dyn System) -> Option<String> {
+    is_active(TIMER, sys).then(|| format!("The last change of the screen can still go back. Ask again in {KEEP} seconds."))
+}
+
+/// The sentence for a change of the screen that is not there any more: nobody kept
+/// it, or somebody set the screen another way since. Undoing it would take away
+/// what the user has now.
+pub fn is_over(back: &[Back], sys: &dyn System, paths: &Paths) -> Option<&'static str> {
+    let [Back::Deed { owner, what, was, .. }] = back else { return None };
+    if owner != Owner::Screen.name() || what != SCREEN || is_active(TIMER, sys) {
+        return None;
+    }
+    let before: Before = serde_json::from_value(was.clone()).ok()?;
+    let file = match before.file {
+        Lasts::Lua => monitors_lua(paths),
+        Lasts::Saved => paths.omarchy_state.join("monitors/settings"),
+    };
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let is_kept = before.lines.iter().filter_map(|line| line.new.as_deref()).any(|new| text.contains(new));
+    let now = screens(sys).ok()?;
+    let is_there = before.after.iter().all(|after| {
+        now.iter()
+            .find(|screen| screen.name == after.name)
+            .is_none_or(|screen| screen.is_like(after) && screen.has_scale_of(after))
+    });
+    (!is_kept && !is_there).then_some("The screen is not that way any more, so nothing changed. Type undo once more for the change before it.")
 }
 
 /// The old values come back from here, whether the box is open or not and whether

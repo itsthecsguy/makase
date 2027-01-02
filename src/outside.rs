@@ -343,6 +343,11 @@ fn vpns(sys: &dyn System) -> Result<Vec<Vpn>, String> {
     Ok(all.lines().filter_map(vpn).collect())
 }
 
+/// The names of those, to tell them. `None` when that is not known.
+pub fn vpns_up(sys: &dyn System) -> Option<Vec<String>> {
+    Some(vpns(sys).ok()?.iter().map(|vpn| clean(&vpn.name)).collect())
+}
+
 fn vpns_back(all: &[Vpn]) -> Back {
     if all.is_empty() {
         return Back::None;

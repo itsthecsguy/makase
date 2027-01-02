@@ -160,11 +160,16 @@ Item {
   // keep it, and until when it asks.
   property string keepId: ""
   property double keepUntil: 0
+  // The same plan once somebody types at that question, and how long it has left.
+  // "Keep it" is still an answer then.
+  property string backId: ""
+  property int backIn: 0
   // What to show while an answer that takes long is on its way. It is on screen
   // as a sentence that asks for Enter until then. Empty for any other answer.
   property string waits: ""
   // The request on its way is for such an answer, and these are those words.
   property string slowly: ""
+  readonly property bool isSlow: root.slowly !== "" && root.waitingSession
   // The request asked last was still being typed.
   property bool asTyped: false
   // The answer on screen is a secret. It goes with the next key.
@@ -240,6 +245,11 @@ Item {
     return root.phase === "proposal" && root.planCard !== "" && row.card === root.planCard && row.title === root.planTitle
   }
 
+  // Whether these words answer "Keep this?".
+  function keeps(text) {
+    return root.backId !== "" && /^(yes|yes please|yep|yeah|ok|okay|sure|keep|keep it|keep this|keep that|yes,? keep it)[.!]*$/i.test(text)
+  }
+
   function forgetPreview() {
     previewTimer.stop()
     root.previewForText = ""
@@ -278,6 +288,7 @@ Item {
     root.misses = false
     root.lastApplied = ""
     root.also = ""
+    root.backId = ""
     input.text = ""
     if (!root.opened && root.keeper) root.keeper.take(content)
     root.opened = true
@@ -368,7 +379,10 @@ Item {
   // started before this one. So this one ends a second before it.
   function askToKeep() {
     const left = Math.ceil((root.keepUntil - Date.now()) / 1000)
-    if (left > 0) {
+    if (root.backId !== "") {
+      root.backIn = left
+      if (left <= 0) root.backId = ""
+    } else if (left > 0) {
       root.hint = strings.t("keep.hint").arg(left)
     } else {
       root.keepId = ""
@@ -498,7 +512,7 @@ Item {
     hold.stop()
     root.opened = false
     // Nobody is asked any more, and the change goes back by itself.
-    root.keepId = ""
+    root.keepId = root.backId = ""
     if (root.secret) root.reset()
     root.setAside()
     root.judge("")
@@ -565,6 +579,7 @@ Item {
     root.changing = args[0] === "apply" || args[0] === "undo" || args[0] === "keep" || root.plain
     if (root.changing) {
       root.late = ""
+      if (args[0] !== "apply") root.backId = ""
       // Tried again, how that ends is what counts.
       if (root.words === root.asked) root.missed = ""
       root.words = root.asked
@@ -730,6 +745,13 @@ Item {
       return
     }
     if (root.phase === "busy" || root.phase === "setup") return
+    if (root.keeps(text)) {
+      root.forgetPreview()
+      root.asked = text
+      root.run(["keep", root.backId], strings.t("thinking"))
+      input.text = ""
+      return
+    }
     if (root.keepId !== "" && text === "") {
       // The question has to be there long enough to read, like a plan.
       if (now - root.movedAt >= 400) root.run(["keep", root.keepId], strings.t("thinking"))
@@ -933,10 +955,11 @@ Item {
   // What was done, whether it can be reversed, and what else there is to know.
   // Several changes come one to a line.
   function doneLine(event) {
+    // A sentence that ends in words to type gets a line of its own.
     const done = String(event.done || "") || strings.t("applied").arg(String(event.summary || "").replace(/\.?\n/g, ", ").replace(/\.$/, ""))
     const undo = event.undoable ? strings.t("applied.undo") : event.done ? "" : strings.t("applied.noUndo")
     const rest = [undo, String(event.note || "")].filter(function(part) { return part !== "" }).join(" ")
-    return rest === "" ? done : done + (done.indexOf("\n") >= 0 ? "\n" : " ") + rest
+    return rest === "" ? done : done + (done.indexOf("\n") >= 0 || event.done && !/[.!?]$/.test(done) ? "\n" : " ") + rest
   }
 
   // The plan the box was closed for did not go through. The box opens again with
@@ -1076,12 +1099,13 @@ Item {
     }
   }
 
-  // While a change waits to be kept. Anything else on screen ends it.
+  // While a change waits to be kept. Anything else on screen ends the question,
+  // and a line below says how long there is left.
   Timer {
     id: keepTimer
     interval: 250
     repeat: true
-    running: root.keepId !== ""
+    running: root.keepId !== "" || root.backId !== ""
     onTriggered: root.askToKeep()
   }
 
@@ -1094,7 +1118,7 @@ Item {
     onTriggered: {
       const text = input.text.trim()
       if (root.waitingSession || root.phase !== "input") return
-      if (!root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text)) {
+      if (!root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text) || root.keeps(text)) {
         root.dropRows()
         return
       }
@@ -1200,12 +1224,14 @@ Item {
           width: parent.width
           font.pixelSize: Style.font.heading
           placeholderText: strings.t("placeholder")
-          readOnly: root.phase === "busy" || root.phase === "setup"
+          // Nothing is done while an answer that takes long is on its way, and who
+          // types on no longer waits for it.
+          readOnly: root.phase === "setup" || root.phase === "busy" && !root.isSlow
           onAccepted: root.submit()
           // Editing the request throws away a plan made for the old text,
           // and an answer still on its way for it.
           onTextEdited: {
-            if (root.phase === "busy" || root.phase === "setup") return
+            if (input.readOnly) return
             const text = input.text.trim()
             // A space changes nothing about a plan that is there.
             if (text !== "" && root.previewForText === text && !root.waitingSession) return
@@ -1217,6 +1243,10 @@ Item {
               if (sessionProc.running && (text.length < 3 || root.isUndo(text))) sessionProc.write(JSON.stringify({ op: "drop" }) + "\n")
             }
             root.forgetPreview()
+            if (root.keepId !== "") {
+              root.backId = root.keepId
+              root.askToKeep()
+            }
             root.reset()
             root.ageRows()
             // The one from before may have left while nothing was typed.
@@ -1412,6 +1442,17 @@ Item {
           text: root.chosen < 0 ? root.hint : strings.t("hint.pick")
           color: warns ? root.caution : root.foreground
           opacity: warns ? 1 : 0.5
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          wrapMode: Text.Wrap
+        }
+
+        Text {
+          visible: root.backId !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: strings.t("keep.typing").arg(root.backIn)
+          color: root.caution
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap

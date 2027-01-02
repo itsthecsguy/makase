@@ -10,7 +10,7 @@ use crate::cache::Mark;
 use crate::journal::Undo;
 use crate::settings::LineEdit;
 use crate::system::{private_dir, Paths, System};
-use crate::{apply, bind, cache, journal, lua, model, plan, system};
+use crate::{apply, bind, cache, journal, lua, model, plan, system, timers};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io::{IsTerminal, Read, Seek, Write};
@@ -988,6 +988,9 @@ fn remove(opts: &Options, sys: &dyn System, paths: &Paths, model: Option<PathBuf
         }
     }
     tell_kept(opts, sys, paths, "");
+    for said in timers::end_all(sys, paths) {
+        say(opts, json!({ "event": "removed", "what": "timer" }), &said);
+    }
     if let Some(model) = model {
         // The model, its stamp, its lock and anything a cut-off download left.
         let mut gone = false;

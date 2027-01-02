@@ -14,6 +14,7 @@ use super::*;
 
 const WAITS: &str = "Makase acts right away. It cannot wait for something to happen first.";
 const REPEATS: &str = "Makase does a thing once, right away. It cannot repeat it or keep to a schedule.";
+const SET: &str = "Makase cannot change a reminder that is set. Type \"clear the reminders\", and then set a new one.";
 const LATER: &str = "Makase can remind you later, but it cannot do this at a later time.";
 const SPARES: &str = "Makase cannot make an exception. It can only do that for everything.";
 const ONE_SOUND: &str = "Makase changes the sound of the whole computer. It cannot do that for one app or one person.";
@@ -584,6 +585,9 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if words.all.is_empty() || keys() {
         return None;
     }
+    if changes_a_reminder(&said.words) {
+        return Some(SET.into());
+    }
     if !timed && words.waits() {
         return Some(WAITS.into());
     }
@@ -688,6 +692,37 @@ fn reminds_at(said: &Said) -> Option<usize> {
     said.words.iter().position(asks).or_else(notes)
 }
 
+/// "Add 5 minutes to the timer" and "move my reminder to 6". It is about one that is
+/// there, and a new one would ring beside it.
+fn changes_a_reminder(words: &[String]) -> bool {
+    const CHANGES: &[&str] = &[
+        "extend",
+        "prolong",
+        "lengthen",
+        "shorten",
+        "postpone",
+        "delay",
+        "push",
+        "move",
+        "change",
+        "add",
+        "take",
+        "reschedule",
+    ];
+    let first = words.iter().position(|word| !is_one(word, "please can could you would"));
+    let Some(at) = first.filter(|at| CHANGES.contains(&words[*at].as_str())) else {
+        return false;
+    };
+    let rest = &words[at + 1..];
+    // "Add a reminder", and "add 5 minutes to" one.
+    let is_count_first = rest
+        .first()
+        .is_some_and(|word| word.starts_with(|c: char| c.is_ascii_digit()) || is_count(word) && word != "a");
+    let counts = ["add", "take"].contains(&words[at].as_str());
+    let is_set = |two: &[String]| is_one(&two[0], "the my that this") && is_one(&two[1], "reminder timer alarm countdown");
+    (!counts || is_count_first) && rest.windows(2).take(6).any(is_set)
+}
+
 pub fn asks_for_a_reminder(request: &str) -> bool {
     reminds_at(&Said::new(request)).is_some()
 }
@@ -713,6 +748,30 @@ pub fn is_timed(actions: &[Action]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reminder_that_is_set_stays_as_it_is() {
+        all_say(
+            SET,
+            &[
+                "add 5 minutes to the timer",
+                "add 10 minutes to my timer",
+                "add 10 minutes to the reminder",
+                "extend the timer by 5 minutes",
+                "move my reminder to 6pm",
+                "please postpone the alarm",
+            ],
+        );
+        for request in [
+            "add a reminder in 5 minutes",
+            "set the timer to 5 minutes",
+            "add a timer for 10 minutes",
+            "remind me in 5 minutes to move my alarm",
+            "move the window to workspace 5",
+        ] {
+            assert_ne!(cannot(request, false).as_deref(), Some(SET), "{request}");
+        }
+    }
 
     fn all_say(why: &str, requests: &[&str]) {
         for request in requests {

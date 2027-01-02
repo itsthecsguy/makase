@@ -95,6 +95,7 @@ cursor.set	say	[set|change|put] <my> <named> to (size) {n} (pixels|px)
 cursor.set	say	<make> <my> <named> (size) {n} (pixels|px)
 cursor.set	say	<my> <named> size (to|at|of) {n} (pixels|px)
 cursor.set	say	<my> <named> at (size) {n} (pixels|px)
+cursor.set	may	<named> {n} (pixels|px)
 
 # Where the sound comes out. {output} takes "on the tv" from a phrase about the
 # sound. The others name no sound, so there only the name of headphones, a speaker

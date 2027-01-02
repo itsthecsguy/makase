@@ -551,6 +551,12 @@ pub fn save(paths: &Paths, plan: &Plan) -> Result<(), String> {
         .map_err(|e| format!("could not save the plan: {e}"))
 }
 
+/// Drops every saved plan, for when none is on screen. A box that closed leaves the
+/// last one behind, and it may name what somebody typed.
+pub fn drop_all(paths: &Paths) {
+    drop_others(paths, "");
+}
+
 /// Drops every saved plan but this one. The folder stays, because another
 /// Makase may be about to put its own plan in it.
 pub fn drop_others(paths: &Paths, id: &str) {

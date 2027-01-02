@@ -27,6 +27,7 @@
   "applied.noUndo": "This one has no automatic undo.",
   "keep": "Keep this?",
   "keep.hint": "Enter to keep it, Esc to go back now. It goes back by itself in %1 s.",
+  "keep.typing": "The screen goes back to how it was in %1 s. To keep it, type: keep it",
   "keep.over": "Nobody kept it, so it goes back to how it was.",
   "unread": "not done yet, because undo cannot reverse it. Ask again",
   "undone": "Reversed: %1",

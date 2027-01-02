@@ -8,6 +8,7 @@
 //! know every way to say something private.
 
 use crate::request::distance;
+use crate::state::PASSWORDS;
 use crate::system::{open_private, private_dir, Paths};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -226,6 +227,10 @@ const SEARCHES: &[&str] = &["open.search", "open.videos", "open.address"];
 const SECRET: &[&str] = &["password", "passphrase", "passcode", "passwd", "pincode", "token", "secret", "credential"];
 const SECRETS: &[&[&str]] = &[&["key", "is"], &["keys", "are"], &["pass", "word"], &["pass", "phrase"], &["pass", "code"]];
 
+/// These are words of their own: "the passes" and "psktool" hold no secret. `state`
+/// has the same ones, and a few more stand for a code.
+const SHORT: &[&str] = &["passkey", "psk", "wpa", "wpa2", "wpa3", "otp", "2fa", "mfa"];
+
 /// Words of a search.
 const SEARCH: &[&str] = &[
     "search",
@@ -388,6 +393,9 @@ fn is_private(text: &str, near: &[String]) -> bool {
     let closed: String = text.split_whitespace().collect();
     let shows_key = ["key:", "key=", "keys:"].iter().any(|key| closed.contains(key));
     let secret = shows_key || SECRET.iter().any(|secret| text.contains(secret)) || any(SECRET) || any(&["pin"]) || run(SECRETS);
+    // "Code 993311", and "my code is 993311".
+    let is_code = |at: usize| is(words[at], "code") && words[at + 1..].iter().take(2).any(|word| is_digits(word) && word.len() > 3);
+    let secret = secret || words.iter().any(|word| SHORT.contains(word) || PASSWORDS.contains(word)) || (0..words.len()).any(is_code);
 
     // A time has at most four digits. More of them are a number to call.
     let has_text = |known: &[&[&str]]| {
@@ -567,6 +575,19 @@ mod tests {
             "pass word hunter2",
             "the key: abc123",
             "my api key = abc123",
+            "join cafe with pw hunter2",
+            "connect to cafe pw hunter2",
+            "psk hunter2",
+            "my pwd is hunter2",
+            "set my wifi pw to hunter2",
+            "connect to wifi cafe pass hunter2",
+            "sudo pw hunter2",
+            "the wpa key hunter2",
+            "my passkey hunter2",
+            "my 2fa code is 993311",
+            "code 993311",
+            "the code is 993311",
+            "otp 993311",
             // Reminders in the words that Makase takes for one.
             "nudge me in an hour to call the lawyer",
             "ping me in 5 min about the clinic",
@@ -642,6 +663,8 @@ mod tests {
             "change the auto lock time",
             "repeat delay 250ms",
             "make everything bigger",
+            "open vs code",
+            "open code on workspace 3",
         ] {
             assert!(!is_private(request, &[]), "{request}");
         }

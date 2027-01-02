@@ -110,7 +110,7 @@ ask.graphics	say	is my <gpu> [nvidia|amd|intel|an nvidia|an amd|an intel] (card|
 ask.address	may	ip
 ask.weather	say	<what> the weather (like) (right now) here
 ask.weather	may	is it [windy|warm|cold|hot|sunny|cloudy|raining|snowing] (now|right now|here)
-ask.weather	may	how [cold|warm|hot|windy] is it (now|right now|here)
+ask.weather	may	how [cold|warm|windy] is it (now|right now|here)
 ask.weather	may	<what> the (current) temperature (now|right now|here)
 ask.weather	say	what temperature is it (outside|out|now|here)
 ask.weather	say	(current) temperature outside

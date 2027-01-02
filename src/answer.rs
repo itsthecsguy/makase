@@ -894,11 +894,22 @@ impl Desk<'_> {
                 })
             }
             // One fact about the desktop is no answer to a whole story.
+            // `wttr.in` is asked about here and now, and nothing else knows the weather.
+            Asked::What | Asked::State if state::asks_for_weather(request) => {
+                let event = answer("Makase only knows the weather here and now. For that, type: weather");
+                Ok((event, Timing::default()))
+            }
             Asked::State if state::is_long(request) => {
                 let event = self.found(request, answer("Makase only answers short questions about how this desktop is set."));
                 Ok((event, Timing::default()))
             }
             Asked::What => {
+                // "How do I know which GPU I have" has the order of no question.
+                if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
+                    if let Some(event) = self.by_card(&read)? {
+                        return Ok((event, Timing::default()));
+                    }
+                }
                 let event = self.found(request, answer("Makase cannot answer that."));
                 Ok((event, Timing::default()))
             }
@@ -1066,7 +1077,7 @@ impl Desk<'_> {
                 let timing = understood.timing;
                 // "Remind me to save and shut down at 5" may be one thing or two.
                 let reminds = understood.actions.iter().any(request::is_reminder);
-                let swallowed = Some(asked).filter(|_| reminds).and_then(|asked| reader::timed_part(asked, &self.here));
+                let swallowed = reminds.then(|| reader::timed_part(asked, &self.here)).flatten();
                 let mut event = self.planned(&request, understood)?;
                 if let Some(part) = swallowed.filter(|_| event["event"] == "proposal" && !event["unsure"].is_string()) {
                     Doubt::Left(part).write(&mut event);

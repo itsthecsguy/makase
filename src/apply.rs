@@ -14,9 +14,11 @@ use crate::outside;
 use crate::plan::{self, Plan, Step};
 use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
+use crate::screen;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
 use crate::switch::{self, Switch};
 use crate::system::{finish_left, words, App, Output, Paths, System};
+use crate::timers;
 use std::cell::RefCell;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -742,6 +744,9 @@ fn get_ready<'a>(step: &'a Step, tag: &str, sys: &dyn System, paths: &Paths) -> 
             if step.runs.is_empty() {
                 return Err("that plan was not built on this machine".into());
             }
+            if let Some(why) = argv.starts_with(&words(&["hyprland", "monitor", "scaling"])).then(|| screen::may_go_back(sys)).flatten() {
+                return Err(why);
+            }
             Ready::Cmd(revert_for(rule, argv, step.renamed, sys, paths))
         }
         Action::Bind { .. } | Action::Unbind { .. } => line(paths.bindings()),
@@ -769,9 +774,12 @@ fn run_step(step: &Step, ready: Ready, tell: Note, config: &mut Config, to_end: 
     match ready {
         Ready::Already => Ok(Landed::default()),
         Ready::Flip => {
+            // An end that it has is gone once it is off.
+            let ends = switch_of(&step.action) == Some((Switch::DoNotDisturb, false));
+            let ends = ends.then(|| timers::quiet_back(sys, paths)).flatten();
             make(sys, &step.runs, is_flipped(step, sys))?;
             Ok(Landed {
-                ways: vec![flip_back(step)],
+                ways: vec![ends.map_or_else(|| flip_back(step), Way::from)],
                 ..Default::default()
             })
         }
@@ -1388,6 +1396,10 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             let says = ways.iter().any(|way| way.says().is_some()).then(|| what_stays(&ways));
             let says = says.and_then(|all| all.into_iter().map(String::from).reduce(|said, more| and_then(&said, &more)));
             return Err(says.unwrap_or_else(|| format!("{} has no automatic undo", quoted(&entry.summary))));
+        }
+        if let Some(says) = screen::is_over(&entry.back, sys, paths) {
+            journal::record_undone(paths, &entry.id)?;
+            return Err(says.into());
         }
         let RolledBack { left, result } = roll_back(&ways, sys, paths);
         let got_further = ways[left..].iter().any(Way::goes_back);

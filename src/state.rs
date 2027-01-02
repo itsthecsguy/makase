@@ -17,12 +17,15 @@ use crate::facts;
 use crate::find::{key_lines, split, stem, told};
 use crate::grammar::Lists;
 use crate::hypr;
+use crate::look;
 use crate::media::clean;
+use crate::outside;
 use crate::request::{is_near, is_no_word, is_slip};
 use crate::settings;
 use crate::slot::Took;
 use crate::switch::{flag, Switch};
 use crate::system::{words, Paths, System};
+use crate::timers;
 
 mod ways;
 
@@ -49,7 +52,7 @@ pub enum Asked {
 
 /// The question in small letters, one space between words, and no more of
 /// "what's" than "what is". A remark around it is left out.
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let text = text.to_lowercase().replace('\u{2019}', "'");
     let mut out: Vec<String> = Vec::new();
     // The words that a new part of the sentence starts with.
@@ -454,14 +457,27 @@ fn is_beyond(text: &str) -> bool {
         }
 }
 
+/// What people call a password. `misses` writes down nothing with one of these.
+pub const PASSWORDS: &[&str] = &["password", "passwords", "passphrase", "passcode", "passwd", "password?", "pw", "pwd", "pass", "psk"];
+
 /// "What's the wifi password", "wifi pw?" and "I forgot the network password".
 /// Who wants to change it, or to join with it, asks for something else.
 fn is_about_a_password(text: &str) -> bool {
-    const PASSWORDS: &[&str] = &["password", "passwords", "passphrase", "passcode", "passwd", "password?", "pw", "pwd", "pass", "psk"];
     const NETWORKS: &[&str] = &["wifi", "wi-fi", "wireless", "network", "internet", "router", "ssid"];
     const OTHERWISE: &[&str] = &["change", "set", "reset", "join", "connect", "enter", "type", "remind", "bind", "new", "remove", "delete"];
     let has = |list: &[&str]| text.split(' ').any(|word| list.contains(&word));
     has(PASSWORDS) && has(NETWORKS) && !has(OTHERWISE)
+}
+
+/// Whether a question is about the weather, wherever and whenever. The card for it
+/// has read the ones it can answer before this.
+pub fn asks_for_weather(question: &str) -> bool {
+    const WEATHER: &[&str] = &["weather", "forecast", "rain", "raining", "rainy", "snow", "snowing", "sunny", "umbrella"];
+    let text = plain(question);
+    // "Is the weather in the bar" is about the bar.
+    let is_here = ["bar", "panel", "widget", "module", "theme", "background", "wallpaper"];
+    let has = |list: &[&str]| text.split(' ').any(|word| list.contains(&word));
+    has(WEATHER) && !has(&is_here)
 }
 
 /// "Weather on mars" and "will it rain tomorrow" ask, with no word that opens a
@@ -730,7 +746,7 @@ pub fn asked(typed: &str) -> Asked {
     if told.is_some_and(|rest| !is_later(rest) && topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
         return Asked::State;
     }
-    if !opens && is_weather(text) {
+    if !opens && (is_weather(text) || topic(text) == Some(Makase)) {
         return Asked::State;
     }
     // "Shortcut for Discord" wants a new one, as there is none, and "keybinding for"
@@ -1063,6 +1079,11 @@ pub enum Topic {
     Disk,
     Memory,
     Address,
+    Makase,
+    Airplane,
+    Shutdown,
+    Mode,
+    Vpn,
 }
 
 use Topic::*;
@@ -1275,6 +1296,25 @@ const NAMED: &[(Topic, &[&str])] = &[
             "unplugged",
         ],
     ),
+    (Makase, &["makase version", "version makase"]),
+    (Airplane, &["airplane mode", "aeroplane mode", "flight mode"]),
+    (
+        Shutdown,
+        &[
+            "shutdown scheduled",
+            "shutdown set",
+            "shutdown planned",
+            "shutdown timer",
+            "shutdown pending",
+            "any shutdown",
+            "when shut down",
+            "when shutdown",
+            "how long shut down",
+            "how long shutdown",
+        ],
+    ),
+    (Mode, &["dark mode", "light mode", "dark theme on", "light theme on"]),
+    (Vpn, &["vpn", "vpn on", "vpn off", "vpn connected", "connected vpn", "which vpn"]),
     (
         Version,
         &[
@@ -1541,6 +1581,11 @@ const TELLS: &[(Topic, &str)] = &[
          run runs unplugged more",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
+    (Makase, "version release number installed"),
+    (Airplane, "flight"),
+    (Shutdown, "when long until till time scheduled planned set pending going go happen by itself automatically shutdown"),
+    (Mode, "theme"),
+    (Vpn, "connected connection"),
     (Version, "installed release number desktop environment linux distro"),
     (Browser, "default main web opens link links click when pages sites"),
     (Terminal, "default main emulator"),
@@ -1571,7 +1616,7 @@ const TELLS: &[(Topic, &str)] = &[
     ),
     (Switched(Switch::Speakers), "muted unmuted speakers speaker audio volume mute silent hear anything"),
     (Switched(Switch::NightLight), "mode shift filter warm screen light"),
-    (Switched(Switch::DoNotDisturb), "silenced muted silent quiet paused mode blocked"),
+    (Switched(Switch::DoNotDisturb), "silenced muted silent quiet paused mode blocked when long until till time end ends ending over stop stops finish finished more"),
     (Switched(Switch::Screensaver), "saver"),
     (Switched(Switch::Gaps), "window windows"),
     (Switched(Switch::Suspend), "menu system"),
@@ -1628,6 +1673,10 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
         && !["what is", "what does", "what are", "what state", "what status"].iter().any(|lead| text.starts_with(lead))
     {
         return "Makase cannot tell that.".into();
+    }
+    // "When does do not disturb end", and nothing ends it.
+    if topic == Switched(Switch::DoNotDisturb) && told.ends_with(" is on.") && text.split(' ').any(|word| ["when", "long", "until", "end", "ends"].contains(&word)) {
+        return format!("{} It has no end, so it stays on until you turn it off.", told);
     }
     // What is off has no connection, so that is told too.
     if told.ends_with(" is off.") {
@@ -1827,7 +1876,13 @@ impl Desktop<'_> {
         const SIDES: &[&str] = &["top", "bottom", "left", "right"];
         let on = |on: bool| if on { "on" } else { "off" };
         Some(match topic {
-            Switched(switch) => format!("{}.", switch.being(switch.is_on(self.sys)?)),
+            Switched(switch) => {
+                let on = switch.is_on(self.sys)?;
+                let ends = Some(switch)
+                    .filter(|switch| on && *switch == Switch::DoNotDisturb)
+                    .and_then(|_| timers::quiet_ends(self.sys, self.paths));
+                format!("{}{}.", switch.being(on), ends.map_or(String::new(), |time| format!(" until {time}")))
+            }
             Setting(key) => {
                 let setting = settings::find(key)?;
                 format!("{}: {}.", setting.name, settings::now(setting, self.sys, self.paths)?)
@@ -1972,6 +2027,20 @@ impl Desktop<'_> {
                 _ => return None,
             },
             Version => format!("This is Omarchy {}.", self.says("version")?),
+            Makase => format!("This is Makase {}.", env!("CARGO_PKG_VERSION")),
+            Airplane => format!("Airplane mode is {}.", on(timers::is_plane_on(self.sys, self.paths)?)),
+            Shutdown => match timers::shuts_down_at(self.sys).ok()? {
+                Some(time) => format!("The computer shuts down at {time}. To stop that, type: don't shut down"),
+                None => "No shutdown is set.".into(),
+            },
+            Mode => {
+                let kind = if look::is_dark(self.paths)? { "dark" } else { "light" };
+                format!("The theme in use is a {kind} one.")
+            }
+            Vpn => match outside::vpns_up(self.sys)?.as_slice() {
+                [] => "No VPN is connected.".into(),
+                all => format!("You are connected to {}.", list(all)),
+            },
             Browser => format!("The default browser is {}.", self.says("default browser")?),
             Terminal => format!("The default terminal is {}.", self.says("default terminal")?),
             Editor => format!("The default editor is {}.", self.says("default editor")?),
@@ -2120,6 +2189,11 @@ impl Desktop<'_> {
                 Battery => "a battery on this computer",
                 BatteryLimit => "the charge limit",
                 Version => "the version of Omarchy",
+                Makase => "the version of Makase",
+                Airplane => "whether airplane mode is on",
+                Shutdown => "whether a shutdown is set",
+                Mode => "whether the theme is dark",
+                Vpn => "whether a VPN is connected",
                 Browser => "the default browser",
                 Terminal => "the default terminal",
                 Editor => "the default editor",

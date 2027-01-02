@@ -174,6 +174,11 @@ fn mode_now(folder: &str, paths: &Paths) -> Option<Mode> {
     mode_of(folder, paths)
 }
 
+/// Whether the theme in use is a dark one.
+pub fn is_dark(paths: &Paths) -> Option<bool> {
+    Some(mode_now(&theme_now(paths)?, paths)? == Mode::Dark)
+}
+
 fn mode_of(folder: &str, paths: &Paths) -> Option<Mode> {
     // The name may come from the journal, and it goes into a path.
     if folder.is_empty() || folder.starts_with('.') || folder.contains('/') {

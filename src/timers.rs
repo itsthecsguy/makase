@@ -80,7 +80,7 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
     let early = || wait(&[words, &["in", "the", "morning"]].concat()).filter(|wait| wakes && (5..12).contains(&((time + wait) % DAY / 60)));
     let Some(wait) = early().or_else(|| wait(words)) else { return Took::No };
     Took::Yes(Filled {
-        id: (unix - u64::from(second) + u64::from(wait) * 60).to_string(),
+        id: clock::later(unix - u64::from(second), wait).to_string(),
         says: shown(time + wait),
     })
 }
@@ -155,9 +155,9 @@ fn when(deed: &Deed) -> Result<Option<When>, String> {
 
 /// How many minutes a unix time to come is from the last midnight.
 fn minutes_to(at: u64) -> Option<u32> {
-    let (time, second) = clock::now()?;
+    let ((time, second), now) = (clock::now()?, journal::now());
     // The minute that has begun counts, so that 07:00 is not 06:59.
-    let minutes = (at.saturating_sub(journal::now()) + u64::from(second)) / 60;
+    let minutes = (at.saturating_sub(now) + u64::from(second)).saturating_add_signed(clock::moved(now, at)) / 60;
     Some(time + u32::try_from(minutes).ok()?)
 }
 
@@ -245,7 +245,8 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             })
         }
         "plane.off" => {
-            let (now, kept) = (Radios::now(sys, paths)?, Radios::kept(paths));
+            let now = Radios::now(sys, paths)?;
+            let kept = Radios::kept(now, paths);
             match kept.map(|kept| kept.but(now)) {
                 Some(off) if off != Radios::default() => Ok(Planned {
                     detail: off.lines("on"),
@@ -287,11 +288,12 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
         "wake.at" => timer_back("wake", json!({ "unit": null })),
         "plane.on" => {
             let was = Radios::now(sys, paths)?;
-            timer_back("plane", json!({ "on": true, "these": was, "kept": Radios::kept(paths) }))
+            timer_back("plane", json!({ "on": true, "these": was, "kept": Radios::kept(was, paths) }))
         }
         "plane.off" => {
-            let kept = Radios::kept(paths);
-            let these = kept.unwrap_or_default().but(Radios::now(sys, paths)?);
+            let now = Radios::now(sys, paths)?;
+            let kept = Radios::kept(now, paths);
+            let these = kept.unwrap_or_default().but(now);
             timer_back("plane", json!({ "on": false, "these": these, "kept": kept }))
         }
         _ => Back::None,
@@ -312,7 +314,8 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
         "power.keep" | "power.keep_in" | "power.keep_at" => stop(SHUTDOWN, sys)?,
         "wake.at" => return wake(&when(deed)?.ok_or(PASSED)?, sys),
         "plane.on" => {
-            let (was, kept) = (Radios::now(sys, paths)?, Radios::kept(paths));
+            let was = Radios::now(sys, paths)?;
+            let kept = Radios::kept(was, paths);
             // Written first, so that airplane mode can be turned off also when
             // this is stopped half way. What a note says already stays in it. The
             // user may have turned Wi-Fi on by hand since then, for the plane has it.
@@ -323,7 +326,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             })?;
         }
         "plane.off" => {
-            let kept = Radios::kept(paths).ok_or("What was on before airplane mode is not known.")?;
+            let kept = Radios::kept(Radios::now(sys, paths)?, paths).ok_or("What was on before airplane mode is not known.")?;
             kept.turn(true, sys, paths)?;
             Radios::keep(None, paths)?;
         }
@@ -463,6 +466,39 @@ fn stop(unit: &str, sys: &dyn System) -> Result<(), String> {
 
 const QUIET_RUNS: &[&str] = &["omarchy-shell", "notifications", "setDnd", "off"];
 
+/// The way back from turning do not disturb off, for one that was to end by itself.
+/// Without an end, turning it on again is all there is to it.
+pub fn quiet_back(sys: &dyn System, paths: &Paths) -> Option<Back> {
+    let was = Hush::now(sys, paths).ok()?;
+    (was.on && was.until.is_some()).then(|| timer_back("quiet", json!(was)))
+}
+
+/// Whether airplane mode is on, as far as Makase turned it on.
+pub fn is_plane_on(sys: &dyn System, paths: &Paths) -> Option<bool> {
+    let now = Radios::now(sys, paths).ok()?;
+    Some(Radios::kept(now, paths).is_some())
+}
+
+/// When the computer shuts down by Makase's timer. `Ok(None)` without one.
+pub fn shuts_down_at(sys: &dyn System) -> Result<Option<String>, String> {
+    Ok(ends_at(SHUTDOWN, sys)?.map(day_and_time))
+}
+
+/// Ends what would go on without Makase, for when it is removed. Gives a sentence
+/// for each. Do not disturb goes off, because nothing else would end it.
+pub fn end_all(sys: &dyn System, paths: &Paths) -> Vec<String> {
+    let mut said = Vec::new();
+    if ends_at(SHUTDOWN, sys).is_ok_and(|at| at.is_some()) && stop(SHUTDOWN, sys).is_ok() {
+        said.push("Called off the shutdown that was set".into());
+    }
+    let quiet = Hush::now(sys, paths).is_ok_and(|now| now.on && now.until.is_some());
+    if quiet && set_hush(false, sys).is_ok() {
+        said.push("Turned off do not disturb, which was to end by itself".into());
+    }
+    let _ = stop(QUIET, sys);
+    said
+}
+
 /// How do not disturb is, and when Makase's timer ends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Hush {
@@ -582,13 +618,13 @@ fn note_file(paths: &Paths) -> PathBuf {
     paths.state_dir.join("quiet.json")
 }
 
-fn forget(paths: &Paths) {
+pub fn forget(paths: &Paths) {
     let _ = std::fs::remove_file(note_file(paths));
 }
 
 /// A sentence when do not disturb was to end and its timer is gone, as after a
-/// restart. It comes once, because the note goes with it. `session` asks once, as
-/// the box opens.
+/// restart. `session` asks as the box opens. Once the sentence goes out it calls
+/// `forget`, so that it comes once.
 pub fn lost(sys: &dyn System, paths: &Paths) -> Option<String> {
     /// So many seconds may pass between the note and its timer.
     const SETTING: u64 = 10;
@@ -598,7 +634,9 @@ pub fn lost(sys: &dyn System, paths: &Paths) -> Option<String> {
         return None;
     }
     let on = Switch::DoNotDisturb.is_on(sys)? && !was_turned(paths);
-    forget(paths);
+    if !on {
+        forget(paths);
+    }
     on.then(|| "Do not disturb is still on. It was to end by itself, and a restart or a logout took its timer away. To end it, type: turn off do not disturb".into())
 }
 
@@ -673,9 +711,16 @@ impl Radios {
         paths.state_dir.join("airplane.json")
     }
 
-    /// What was on before airplane mode, if Makase turned that on.
-    fn kept(paths: &Paths) -> Option<Radios> {
-        serde_json::from_str(&std::fs::read_to_string(Radios::file(paths)).ok()?).ok()
+    /// What was on before airplane mode, if Makase turned that on and it still is.
+    /// Once the user has turned all of it on by hand, that flight is over, and its
+    /// note says nothing about the next one.
+    fn kept(now: Radios, paths: &Paths) -> Option<Radios> {
+        let kept: Radios = serde_json::from_str(&std::fs::read_to_string(Radios::file(paths)).ok()?).ok()?;
+        if kept.but(now) == Radios::default() {
+            let _ = Radios::keep(None, paths);
+            return None;
+        }
+        Some(kept)
     }
 
     fn keep(was: Option<Radios>, paths: &Paths) -> Result<(), String> {
@@ -1034,7 +1079,7 @@ mod tests {
 
         /// Is airplane mode's own file there?
         fn kept(&self) -> Option<Radios> {
-            Radios::kept(&self.paths)
+            serde_json::from_str(&std::fs::read_to_string(Radios::file(&self.paths)).ok()?).ok()
         }
 
         fn radios(&self) -> (bool, bool) {
@@ -1453,6 +1498,44 @@ mod tests {
     }
 
     #[test]
+    fn a_flight_that_ended_by_hand_says_nothing_about_the_next_one() {
+        let desk = desk();
+        desk.apply("plane.on", &[]).unwrap();
+        desk.wifi.set(true);
+        desk.bluetooth.set(true);
+        assert_eq!(desk.already("plane.off"), "Airplane mode is off already.");
+        // Weeks later the user turns Bluetooth off.
+        desk.bluetooth.set(false);
+        assert_eq!(desk.already("plane.off"), "Airplane mode is off already.");
+        assert_eq!(is_plane_on(&desk, &desk.paths), Some(false));
+        desk.apply("plane.on", &[]).unwrap();
+        assert_eq!(is_plane_on(&desk, &desk.paths), Some(true));
+        assert_eq!(desk.plan("plane.off", &[]).detail, "nmcli radio wifi on");
+    }
+
+    #[test]
+    fn do_not_disturb_turned_off_gets_its_end_back() {
+        let desk = desk();
+        assert_eq!(quiet_back(&desk, &desk.paths), None, "it is off");
+        desk.apply("quiet.for", &["3600"]).unwrap();
+        let way = quiet_back(&desk, &desk.paths).unwrap();
+        set_hush(false, &desk).unwrap();
+        desk.undo(way).unwrap();
+        assert!(desk.quiet.get());
+        assert_eq!(desk.left(QUIET), Some(3600));
+    }
+
+    #[test]
+    fn what_goes_on_without_makase_ends_with_it() {
+        let desk = desk();
+        assert!(end_all(&desk, &desk.paths).is_empty());
+        desk.apply("quiet.for", &["3600"]).unwrap();
+        desk.apply("power.later", &["3600"]).unwrap();
+        assert_eq!(end_all(&desk, &desk.paths).len(), 2);
+        assert!(!desk.quiet.get() && desk.timers.borrow().is_empty());
+    }
+
+    #[test]
     fn airplane_mode_that_fails_half_way_goes_back() {
         for (stuck, why) in [("bluetooth power off", "Bluetooth did not go off."), ("radio wifi off", "Wi-Fi is still on.")] {
             let desk = desk();
@@ -1500,6 +1583,8 @@ mod tests {
         assert_eq!(lost(&desk, &desk.paths), None, "systemd did not say");
         desk.stuck.set("nothing");
         assert!(lost(&desk, &desk.paths).unwrap().starts_with("Do not disturb is still on."));
+        assert!(lost(&desk, &desk.paths).is_some(), "the box may have closed before it was said");
+        forget(&desk.paths);
         assert_eq!(lost(&desk, &desk.paths), None, "it was said");
         // The user ended it by hand.
         age(600);

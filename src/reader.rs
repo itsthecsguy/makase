@@ -781,8 +781,8 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         "today",
         "tonight",
     ];
-    // These name no end on purpose.
-    const OPEN: &[&str] = &["i ", "further notice"];
+    // These name no end on purpose, and "until tomorrow" asks for the time.
+    const OPEN: &[&str] = &["i ", "further notice", "tomorrow"];
     let words = words_of(request);
     let words: Vec<String> = bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
     let Some(at) = (1..words.len()).rev().find(|at| ["for", "until", "till", "til", "all"].contains(&words[*at].as_str())) else {

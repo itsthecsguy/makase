@@ -708,14 +708,50 @@ class BoxTest(unittest.TestCase):
         self.turned()
         self.box.type("m")
         self.assertEqual((self.see("keepId"), self.see("headline")), ("", ""))
+        self.assertEqual((self.see("backId"), self.see("backIn")), ("ab12", 14))
         self.setUp()
         self.turned()
         QTest.mouseClick(self.box.view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(5, 5))
-        self.assertEqual((self.see("opened"), self.see("keepId")), (False, ""))
+        self.assertEqual((self.see("opened"), self.see("keepId"), self.see("backId")), (False, "", ""))
         self.box.call("open", "")
         QTest.qWait(READ)
         self.box.enter()
         self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_the_question_can_be_answered_in_words(self):
+        for words in ("yes", "keep it", "Keep"):
+            self.setUp()
+            self.turned()
+            self.box.type(words)
+            QTest.qWait(PAUSE)
+            self.assertEqual(self.box.asked[1:], [], "nothing is planned for it")
+            self.box.enter()
+            self.assertEqual((self.box.ran, self.typed()), (["apply ab12", "keep ab12"], ""), words)
+            self.box.finish({"event": "question", "kind": "answer", "text": "The screen stays this way."})
+            self.assertEqual((self.see("headline"), self.see("backId")), ("The screen stays this way.", ""))
+        # Without the question these are words like any other.
+        self.setUp()
+        self.box.type("keep it")
+        QTest.qWait(PAUSE)
+        self.assertEqual(self.box.asked[-1]["text"], "keep it")
+
+    def test_who_types_on_still_reads_that_it_goes_back(self):
+        self.turned()
+        self.box.type("mute")
+        self.assertEqual(self.see("backId"), "ab12")
+        self.box.set("keepUntil", 1)
+        self.waits_for("backId", "")
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["apply ab12"])
+
+    def test_words_to_type_stand_on_a_line_of_their_own(self):
+        self.previewed("confirm")
+        self.box.enter()
+        QTest.qWait(READ)
+        self.box.enter()
+        done = "The computer shuts down in 20 minutes. To stop that, type: don't shut down"
+        self.box.finish({"event": "applied", "id": "ab12", "summary": "Shut down in 20 minutes", "done": done, "undoable": True})
+        self.assertEqual(self.see("headline"), done + "\nType undo to reverse it.")
 
     def test_a_change_from_before_the_box_was_opened_again_asks_nothing(self):
         self.reopened()
@@ -753,6 +789,21 @@ class BoxTest(unittest.TestCase):
         self.box.type("er")
         self.assertEqual(self.see("waits"), "")
         self.box.asks("is it colder")
+
+    def test_typing_goes_on_while_such_an_answer_is_on_its_way(self):
+        self.box.previews("weather")
+        self.reply(self.SLOW)
+        self.box.enter()
+        self.assertEqual(self.see("headline"), "Asking for the weather")
+        QTest.qWait(READ)
+        self.box.type("s")
+        self.assertEqual((self.typed(), self.see("phase")), ("weathers", "input"))
+        self.box.asks("weathers")
+        # A change that is made takes no letters.
+        self.setUp()
+        self.previewed("apply")
+        self.box.enter()
+        self.assertEqual((self.see("phase"), self.field.property("readOnly")), ("busy", True))
 
     def secret(self):
         self.box.previews("wifi password")

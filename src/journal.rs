@@ -1,7 +1,7 @@
 //! An append-only log of what Makase changed and how to change it back.
 //!
-//! It holds what was changed, never what the user typed, and only the user
-//! can read it.
+//! It holds what was changed, and never the request itself. A reminder keeps its
+//! text in there, and a search or an address does not. Only the user can read it.
 
 use crate::cards::Owner;
 use crate::deed;

@@ -11,23 +11,54 @@ const DAY: u32 = 24 * 60;
 
 /// The time of day in minutes since midnight, and the second.
 pub fn now() -> Option<(u32, u32)> {
-    extern "C" {
-        fn localtime_r(time: *const i64, tm: *mut u64) -> *mut u64;
-    }
-    let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
-    // `struct tm` starts with the second, the minute and the hour, as three
-    // 32-bit numbers, and takes less than half of this room.
-    let mut tm = [0u64; 16];
-    // SAFETY: both pointers are valid for the call, and `tm` is larger than
-    // the struct and aligned for it. `time_t` has 64 bits on every platform
-    // Makase is built for.
-    if unsafe { localtime_r(&seconds, tm.as_mut_ptr()) }.is_null() {
-        return None;
-    }
+    let tm = local(crate::journal::now())?;
     // SAFETY: a `u64` array holds twice as many `i32`, all of them set.
     let fields = unsafe { std::slice::from_raw_parts(tm.as_ptr().cast::<i32>(), 3) };
     let [second, minute, hour] = [fields[0], fields[1], fields[2]].map(|n| n.unsigned_abs());
     (hour < 24 && minute < 60).then_some((hour * 60 + minute, second))
+}
+
+/// `struct tm` for a unix time, in the time zone of this computer. It starts with
+/// the second, the minute and the hour, as three 32-bit numbers. Six more follow,
+/// and then the seconds that the zone is ahead of Greenwich, as the sixth `u64`.
+fn local(unix: u64) -> Option<[u64; 16]> {
+    extern "C" {
+        fn localtime_r(time: *const i64, tm: *mut u64) -> *mut u64;
+    }
+    // It takes less than half of this room.
+    let mut tm = [0u64; 16];
+    let seconds = unix as i64;
+    // SAFETY: both pointers are valid for the call, and `tm` is larger than
+    // the struct and aligned for it. `time_t` has 64 bits on every platform
+    // Makase is built for.
+    (!unsafe { localtime_r(&seconds, tm.as_mut_ptr()) }.is_null()).then_some(tm)
+}
+
+/// How many seconds the clocks here are ahead of Greenwich at a unix time.
+fn ahead(unix: u64) -> i64 {
+    local(unix).map_or(0, |tm| tm[5] as i64)
+}
+
+/// How many seconds the clocks here go forward between two unix times. That is an
+/// hour in the night when summer time starts, and an hour less when it ends.
+pub fn moved(from: u64, to: u64) -> i64 {
+    ahead(to) - ahead(from)
+}
+
+/// The unix time at which the clocks here show so many minutes more than at `from`.
+pub fn later(from: u64, minutes: u32) -> u64 {
+    later_by(&ahead, from, minutes)
+}
+
+fn later_by(ahead: &dyn Fn(u64) -> i64, from: u64, minutes: u32) -> u64 {
+    let at = from + u64::from(minutes) * 60;
+    let right = at.saturating_add_signed(ahead(from) - ahead(at));
+    // In the night when the clocks go forward there is no half past two.
+    if ahead(right) == ahead(at) {
+        right
+    } else {
+        at
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -203,7 +234,7 @@ pub fn in_digits(request: &str) -> Option<String> {
     let mut out: Vec<String> = Vec::new();
     let (mut at, mut is_any) = (0, false);
     while at < typed.len() {
-        let said = Some(word(at)).filter(|_| at > 0 && LEADS.contains(&word(at - 1)));
+        let said = (at > 0 && LEADS.contains(&word(at - 1))).then(|| word(at));
         let hour = said.and_then(|said| crate::slot::number_word(said).or_else(|| Some(said).filter(|said| said.len() < 3 && said.bytes().all(|byte| byte.is_ascii_digit()))));
         let hour = hour.and_then(|hour| hour.parse::<u32>().ok()).filter(|hour| (1..=12).contains(hour));
         let minute = MINUTES.iter().find(|(name, _)| *name == word(at + 1)).map(|(_, minute)| *minute);
@@ -234,6 +265,12 @@ pub fn in_digits(request: &str) -> Option<String> {
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
+    let unix = crate::journal::now();
+    // Omarchy counts minutes, and the night the clocks change has more or fewer.
+    in_minutes(request, now, &|minutes| ((later(unix, minutes) - unix) / 60) as u32)
+}
+
+fn in_minutes(request: &str, now: (u32, u32), real: &dyn Fn(u32) -> u32) -> String {
     const DAYS: &[&str] = &[
         "monday",
         "tuesday",
@@ -292,6 +329,7 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
                     out.drain(day_words);
                 }
                 (day, day_words) = (Day::default(), 0..0);
+                let minutes = real(minutes);
                 let last = typed[end - 1];
                 let mark = if last.ends_with(',') { "," } else { "" };
                 let unit = if minutes == 1 { "minute" } else { "minutes" };
@@ -417,11 +455,30 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
 mod tests {
     use super::*;
 
+    fn minutes_in(request: &str, now: (u32, u32)) -> String {
+        in_minutes(request, now, &|minutes| minutes)
+    }
+
+    #[test]
+    fn the_night_the_clocks_change_is_an_hour_longer_or_shorter() {
+        let hour = 3600;
+        // They change three hours from now.
+        let forward = |at: u64| if at < 1_000_000 + 3 * hour { 3600 } else { 7200 };
+        let back = |at: u64| if at < 1_000_000 + 3 * hour { 7200 } else { 3600 };
+        for (minutes, in_spring, in_autumn) in [(60, 60, 60), (480, 420, 540), (1440, 1380, 1500)] {
+            assert_eq!(later_by(&forward, 1_000_000, minutes), 1_000_000 + in_spring * 60, "{minutes}");
+            assert_eq!(later_by(&back, 1_000_000, minutes), 1_000_000 + in_autumn * 60, "{minutes}");
+        }
+        // There is no such time that night, and the next one counts.
+        assert_eq!(later_by(&forward, 1_000_000, 200), 1_000_000 + 200 * 60);
+        assert_eq!(moved(1_000_000, 1_000_000), 0);
+    }
+
     /// 14:46, a few seconds in.
     const NOW: (u32, u32) = (14 * 60 + 46, 5);
 
     fn at(text: &str) -> String {
-        as_minutes(text, NOW)
+        minutes_in(text, NOW)
     }
 
     #[test]
@@ -537,8 +594,8 @@ mod tests {
             assert_eq!(at(typed), wanted, "{typed}");
         }
         // The seconds that have gone by come off.
-        assert_eq!(as_minutes("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 133 minutes to go");
-        assert_eq!(as_minutes("remind me at 14:47 to go", (14 * 60 + 46, 45)), "remind me in 1 minute to go");
+        assert_eq!(minutes_in("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 133 minutes to go");
+        assert_eq!(minutes_in("remind me at 14:47 to go", (14 * 60 + 46, 45)), "remind me in 1 minute to go");
     }
 
     #[test]

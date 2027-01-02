@@ -495,7 +495,7 @@ mod tests {
             "10.0.0.1/8",
             "1e5 + 1",
             "the capital of France",
-            "half of 80",
+            "half of it",
             "3 divided 4",
             "3 divided bye 4",
             "1234567890123456789 + 1",

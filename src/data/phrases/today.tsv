@@ -715,7 +715,6 @@ dock.show	say	[don't|do not|never] hide <my> dock (anymore)
 dock.show	say	i want [to see my|to see the] dock (all the time)
 dock.show	say	i want [to see my|to see the] dock again
 dock.show	may	<my> dock [is gone|is missing|disappeared|has disappeared|vanished|went away|keeps hiding|keeps disappearing]
-dock.show	may	[where is|where's] <my> dock
 dock.show	may	[where did|where has] <my> dock [go|gone]
 dock.show	may	i [lost|can't see|can't find] <my> dock
 dock.show	may	dock on
@@ -1902,7 +1901,7 @@ quiet.off	may	i [stopped|have stopped|am not] getting (any|my) <alerts> [turn|sw
 quiet.off	may	why [am i not getting|don't i get|am i not seeing|don't i see] (any|my) <alerts> (anymore)
 quiet.off	may	[i'm|i am] [not getting|not seeing|missing] (any|my|the) <alerts> (turn them on|turn them back on|anymore)
 quiet.off	say	[stop|end|quit|leave|exit] [silencing|muting|hiding|blocking] (my|the|all) <alerts>
-quiet.off	say	[stop|end|quit|leave|exit] [do not disturb|dnd|quiet mode|focus mode|silent mode|dnd mode]
+quiet.off	say	[stop|end|quit|leave|exit|cancel|finish] [do not disturb|dnd|quiet mode|focus mode|silent mode|dnd mode]
 quiet.off	say	<off> [quiet|focus|silent|meeting|presentation|study|dnd] mode
 rodent	list	[mouse|pointer|cursor|mouse pointer|mouse cursor]
 pace	list	[speed|sensitivity]
