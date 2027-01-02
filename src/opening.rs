@@ -102,6 +102,36 @@ const AROUND: &[&str] = &[
     "programme",
     "going",
 ];
+/// Which apps are of such a kind. "Spotify Firefox terminal" is three things.
+const OF_A_KIND: &[(&str, &[&str])] = &[
+    ("terminal", &["kitty", "alacritty", "ghostty", "foot", "wezterm", "konsole"]),
+    (
+        "browser",
+        &[
+            "firefox",
+            "chromium",
+            "chrome",
+            "google chrome",
+            "brave",
+            "zen",
+            "edge",
+            "vivaldi",
+            "opera",
+            "librewolf",
+            "helium",
+            "tor",
+            "qutebrowser",
+        ],
+    ),
+    (
+        "editor",
+        &[
+            "code", "vscode", "vs code", "zed", "cursor", "sublime", "vim", "nvim", "neovim", "emacs", "helix", "nano", "gedit",
+        ],
+    ),
+    ("file manager", &["files", "nautilus", "dolphin", "thunar", "yazi", "ranger"]),
+    ("music", &["spotify", "rhythmbox", "strawberry", "tidal", "cmus", "ncspot"]),
+];
 /// A kind of program. "The kitty terminal" and "firefox browser" are one app.
 const KINDS: &[&str] = &[
     "terminal",
@@ -326,7 +356,9 @@ pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&s
         if let Some(orders) = several(&rest[verb..], names).filter(|_| verb > 0) {
             return Some(orders);
         }
-        if let Some(orders) = placed(&rest[moves..], names, moves > 0) {
+        // "Move the terminal to workspace 3" is for one that is there.
+        let is_there = moves > 0 && ["move", "send", "bring", "pull", "shift", "drag"].contains(&rest[0].as_str());
+        if let Some(orders) = placed(&rest[moves..], names, moves > 0).filter(|orders| !is_there || orders[0].starts_with("move ")) {
             return Some(orders);
         }
         let Some((all, place)) = items(&rest[verb..], names) else { continue };
@@ -466,7 +498,7 @@ fn several(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<Vec<String
         [names] => names.strip_suffix('s')?,
         _ => return None,
     };
-    (names(name) != Names::Nothing).then(|| vec![format!("open {name}"); n])
+    (!PARTS.contains(&name) && names(name) != Names::Nothing).then(|| vec![format!("open {name}"); n])
 }
 
 /// The words in small letters, and each mark between two parts as a word.
@@ -544,7 +576,7 @@ fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>
             end = Some(at);
             let before = all.last().filter(|_| beside);
             match before {
-                Some(_) if KINDS.contains(&name.as_str()) => {}
+                Some(before) if KINDS.contains(&name.as_str()) && is_of(before, &name) => {}
                 // "Terminal btop" may be one thing.
                 Some(before) if KINDS.contains(&before.as_str()) => return None,
                 _ if all.contains(&name) => {}
@@ -556,7 +588,7 @@ fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>
         // "Two terminals and Firefox".
         if let [n, names_of, ..] = &words[at..] {
             let n: Option<usize> = crate::slot::number_word(n).unwrap_or(n).parse().ok().filter(|n| (2..=4).contains(n));
-            let name = names_of.strip_suffix('s').filter(|name| names(name) != Names::Nothing);
+            let name = names_of.strip_suffix('s').filter(|name| !PARTS.contains(name) && names(name) != Names::Nothing);
             if let (Some(n), Some(name)) = (n, name) {
                 all.extend(vec![name.to_string(); n]);
                 (at, beside) = (at + 2, false);
@@ -576,6 +608,11 @@ fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>
         }
     }
     (!all.is_empty()).then_some((all, place))
+}
+
+/// True for Firefox and "web browser".
+fn is_of(app: &str, kind: &str) -> bool {
+    OF_A_KIND.iter().any(|(of, apps)| kind.contains(of) && apps.contains(&app))
 }
 
 /// How many words at the end say what it is for: "for my homework".

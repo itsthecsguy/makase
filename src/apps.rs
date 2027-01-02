@@ -2122,7 +2122,11 @@ mod tests {
         assert_eq!(done(&kit, "the calculator please"), ["open.app org.gnome.Calculator.desktop"]);
         assert_eq!(done(&kit, "open spotify on another workspace"), ["ws.empty", "open.app spotify.desktop"]);
         assert_eq!(done(&kit, "open a new workspace and start obsidian there"), ["ws.empty", "open.app obsidian.desktop"]);
-        // A kind beside a name is a part of it.
+        // A kind beside a name is a part of it, if the app is one.
+        assert_eq!(
+            done(&kit, "open spotify firefox terminal"),
+            ["open.app spotify.desktop", "open.app firefox.desktop", "open.terminal"]
+        );
         assert_eq!(
             done(&kit, "i need the firefox browser and obsidian"),
             ["open.app firefox.desktop", "open.app obsidian.desktop"]
@@ -2155,6 +2159,7 @@ mod tests {
             "firefox and spotify are slow",
             "turn up spotify",
             "spotify up",
+            "move the terminal to workspace 3",
         ] {
             let all = done(&kit, request);
             assert!(!all.iter().any(|one| one.starts_with("open.")), "{request}: {all:?}");
