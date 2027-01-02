@@ -129,10 +129,24 @@ pub fn is_about_one_reminder(request: &str) -> bool {
     trails && !is_many || changes || more
 }
 
+/// "Cancel the timer" says one, and Makase can only clear all of them.
+pub fn clears_more(request: &str) -> bool {
+    let all = words(request);
+    let one = all.iter().position(|word| one_of(word, "reminder timer alarm countdown"));
+    one.is_some_and(|at| !has(&all, "all every each reminders timers alarms") && !all[..at].iter().any(|word| word == "no"))
+}
+
+/// "5 more min on the pizza" is about a timer that runs.
+fn wants_more_time(request: &str) -> bool {
+    let all = words(request);
+    let more = pair(&all, "more extra another", "min mins minute minutes hour hours sec secs seconds", 1).is_some();
+    more && has(&all, "on for to") && !has(&all, "remind reminder in after")
+}
+
 /// A new reminder for a request that wants one changed or gone.
 pub fn makes_another_reminder(request: &str, actions: &[Action]) -> bool {
     let makes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit()));
-    actions.iter().any(makes) && is_about_one_reminder(request)
+    actions.iter().any(makes) && (is_about_one_reminder(request) || wants_more_time(request))
 }
 
 /// "Mute everyone else on the call". Makase has the sound of this computer.
@@ -408,6 +422,18 @@ mod tests {
                 "set a new timer",
             ],
         );
+    }
+
+    #[test]
+    fn one_timer_is_not_all_of_them() {
+        all_are(true, &clears_more, &["cancel the timer", "stop that alarm", "turn off the timer please"]);
+        all_are(
+            false,
+            &clears_more,
+            &["cancel all timers", "clear every reminder", "no more reminders", "stop reminding me"],
+        );
+        all_are(true, &wants_more_time, &["5 more min on the pizza", "another 10 minutes on the oven"]);
+        all_are(false, &wants_more_time, &["remind me in 5 more minutes", "10 minutes for the pizza", "one more song"]);
     }
 
     #[test]

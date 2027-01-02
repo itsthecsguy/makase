@@ -206,6 +206,9 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
     let left = if card.id == "media.ahead" {
         guard::skipped_part(request)
+    } else if card.id == "reminders.clear" {
+        // The plan is for every one of them.
+        return guard::clears_more(request).then(|| Doubt::Left("only that one".into()));
     } else if all_at_once {
         guard::place_of_all(request)
     } else {
@@ -1238,6 +1241,8 @@ mod tests {
             let is_sentence = want.starts_with(|c: char| c.is_uppercase());
             assert!(got == want || is_sentence && got.starts_with(want), "{request}: {got}");
         }
+        assert_eq!(leaves_out("cancel the timer", Some("reminders.clear")), Some(Doubt::Left("only that one".into())));
+        assert_eq!(leaves_out("cancel all timers", Some("reminders.clear")), None);
         assert_eq!(leaves_out("skip the intro", Some("media.ahead")), Some(Doubt::Left("the end of the intro".into())));
     }
 

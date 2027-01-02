@@ -145,6 +145,33 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
     at + if late { 2 * DAY } else { DAY } - now.0
 }
 
+/// "Tmrw" and "tomorow" as the day they are. Passed over, 8 o'clock was today.
+fn in_full(word: &str) -> String {
+    const TOMORROW: &[&str] = &[
+        "tmrw",
+        "tmr",
+        "tmw",
+        "tmrrw",
+        "tmoro",
+        "tmrow",
+        "tomoz",
+        "tomo",
+        "tomorow",
+        "tommorow",
+        "tommorrow",
+        "tomorro",
+        "tommorro",
+        "tomorrw",
+        "tomrrow",
+        "tomarrow",
+        "2moro",
+        "2morrow",
+        "2mrw",
+        "morrow",
+    ];
+    if TOMORROW.contains(&word) { "tomorrow" } else { word }.into()
+}
+
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
@@ -170,7 +197,10 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
         "weekdays",
     ];
     let typed: Vec<&str> = request.split(' ').collect();
-    let read: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).trim_end_matches('?').to_lowercase()).collect();
+    let read: Vec<String> = typed
+        .iter()
+        .map(|word| in_full(&close_edge(open_edge(word)).trim_end_matches('?').to_lowercase()))
+        .collect();
     let word = |at: usize| read.get(at).map_or("", String::as_str);
     if !read.iter().any(|word| word.starts_with("remind")) || request.starts_with('/') {
         return request.to_string();
@@ -365,6 +395,8 @@ mod tests {
             ("remind me at 12 tonight to sleep", "remind me in 554 minutes to sleep"),
             ("remind me at 7 in the morning to run", "remind me in 974 minutes to run"),
             ("remind me tomorrow at 9 to run", "remind me in 1094 minutes to run"),
+            ("remind me tmrw at 9 to run", "remind me in 1094 minutes to run"),
+            ("remind me tomorow at 9am to run", "remind me in 1094 minutes to run"),
             ("remind me at 9am tomorrow to run", "remind me in 1094 minutes to run"),
             ("remind me tomorrow at 1pm to eat", "remind me in 1334 minutes to eat"),
             // More than a day, which the planner refuses with the range.
