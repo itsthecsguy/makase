@@ -159,7 +159,10 @@ mod tests {
             ("rewind 30 seconds i got distracted", "media.back 30"),
             ("unmute me i need to say something", "mic.unmute"),
             ("turn the volume up, i want to hear the lyrics", "sound.up"),
+            ("turn on the mic, i want to talk", "mic.unmute"),
+            ("louder please, i love this song", "sound.up"),
             // More than a reason.
+            ("turn on dark mode and email it to tom", "none"),
             ("pause the music, the lights too", "none"),
             ("mute the sound, email bob", "none"),
             ("pause the music, i will be back at 8", "none"),

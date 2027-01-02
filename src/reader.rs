@@ -704,7 +704,7 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         let told_last = at + 1 < words.len() && (REMARKS.contains(&small) || is) && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
         let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
-        let told_last = told_last || is_done && WHO.contains(&small) && (is_remark(&after) || is_aside(&after) || says_what_for(&after));
+        let told_last = told_last || is_done && parts(&before).len() == 1 && WHO.contains(&small) && (is_remark(&after) || is_aside(&after) || says_what_for(&after));
         // "I want to write open Obsidian". Only an opening is for that, see `several`.
         let told_aim = at > 2 && ["open", "start", "launch"].contains(&small) && says_what_for(&before);
         // "Don't close it just minimize it".
@@ -1127,10 +1127,7 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     let says_it = |order: &String| !points(order) && one(phrases, order, here) != Read::No;
     let fits = |remark: &&String, card: Option<&cards::Card>| match card {
         // "This song" is what one hears, so it is about the sound as well.
-        Some(card) if ["sound.", "media."].iter().any(|of| card.id.starts_with(of)) => {
-            let heard = |word: &&str| !["song", "track", "music", "video", "movie", "podcast", "sound"].contains(&phrase::plain(word).as_str());
-            !cover::names_another(&remark.split(' ').filter(heard).collect::<Vec<_>>().join(" "), card)
-        }
+        Some(card) if ["sound.", "media."].iter().any(|of| card.id.starts_with(of)) => !cover::names_another(&without_songs(remark), card),
         Some(card) => !cover::names_another(remark, card),
         None => cover::names_nothing(remark),
     };
@@ -1428,12 +1425,21 @@ fn is_remark(part: &str) -> bool {
     starts || tells || says && words.iter().skip(1).take(4).any(|word| SAYS.contains(&word.as_str()))
 }
 
+/// A remark without the words for what is playing: "I love this song".
+fn without_songs(part: &str) -> String {
+    const HEARD: &[&str] = &["song", "track", "music", "video", "movie", "podcast", "sound"];
+    part.split(' ')
+        .filter(|word| !HEARD.contains(&phrase::plain(close_edge(word)).as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// True for a part that only tells something, in whatever words: "my kid hates
 /// this one", "class started", "too slow". It names nothing the desktop has. This
 /// takes more than `is_remark`, so there has to be a mark before it, or an order
 /// that is complete.
 fn is_aside(part: &str) -> bool {
-    const WHO: &[&str] = &["i", "he", "she", "we", "they", "it", "everyone", "everybody", "nobody", "someone", "somebody", "people"];
+    const WHO: &[&str] = &["i", "he", "she", "we", "they", "everyone", "everybody", "nobody", "someone", "somebody", "people"];
     const WHOSE: &[&str] = &["my", "the", "this", "that", "our", "his", "her", "their"];
     const HAPPENS: &[&str] = &[
         "woke", "started", "starts", "starting", "arrived", "rang", "ringing", "called", "calling", "left", "ended", "finished", "came", "coming", "cried", "crying", "sleeps",
@@ -1441,7 +1447,7 @@ fn is_aside(part: &str) -> bool {
     ];
     let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
     let is_more = |word: &String| MORE_THAN_A_REMARK.contains(&word.as_str());
-    if words.len() < 2 || part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(is_more) || has_an_order(&words) || !cover::names_nothing(part) {
+    if words.len() < 2 || part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(is_more) || has_an_order(&words) || !cover::names_nothing(&without_songs(part)) {
         return false;
     }
     let first = words[0].as_str();
@@ -1450,7 +1456,10 @@ fn is_aside(part: &str) -> bool {
     let happens = words.iter().skip(1).take(3).any(|word| HAPPENS.contains(&word.as_str()));
     // "My neighbour complains" ends with it.
     let complains = ["my", "our", "his", "her"].contains(&first) && words.len() == 3 && words[2].len() > 4 && words[2].ends_with(['s', 'd']);
+    // "It makes me sad". "It to Tom" is the end of an order.
+    let it_does = first == "it" && (words[1].ends_with(['s', 'd']) || ["got", "went", "will", "wont", "doesnt"].contains(&words[1].as_str()));
     WHO.contains(&first)
+        || it_does
         || complains
         || WHOSE.contains(&first) && (happens || does(2) || does(3))
         || HAPPENS.contains(&words[1].as_str()) && !ORDERS.contains(&first) && !MORE.contains(&first)
