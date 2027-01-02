@@ -2033,11 +2033,11 @@ mod tests {
             let (sys, paths) = (FakeSystem::default(), temp_paths());
             sys.reply(&list("omarchy-reminder-20m-*"), &set(&[old, new]));
             assert!(apply(&plan_45("r1", &[cmd("reminder 20 tea")], &sys, &paths), &sys, &paths).unwrap().undoable);
-            sys.reply(&list(&unit), &set(if is_there { &[new] } else { &[] }));
+            sys.reply(&list(&unit), "[]");
             let stop = format!("systemctl --user stop {unit}.timer");
             if is_there {
                 // Once for the look before it, once in front of the stop.
-                sys.once(&list(&unit), &set(&[new])).once(&list(&unit), &set(&[new])).reply(&list(&unit), "[]");
+                sys.once(&list(&unit), &set(&[new])).once(&list(&unit), &set(&[new]));
                 assert_eq!(undo(&sys, &paths).unwrap(), "Remind me in 20 minutes: tea");
             } else {
                 let why = "That reminder is not set any more. Type undo once more for the change before it";
