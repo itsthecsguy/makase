@@ -1370,6 +1370,10 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
     if let Some(found) = there.and_then(|there| at_home(&there, paths)) {
         return Some(value(&format!("~/{found}"), &shown(&found)));
     }
+    // `work` says that it is not there.
+    if is_path && !name.contains('/') && is_a_name(&name) {
+        return Some(value(&format!("~/{name}"), &shown(&name)));
+    }
     if !is_behind || name.contains('/') {
         return None;
     }
@@ -2834,6 +2838,12 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
     if let ("ask.version", [id]) = (deed.card.id, deed.with) {
         return more::version(id, sys, paths).map(|text| Told { text, secret: false });
     }
+    if let ("ask.installed", [id]) = (deed.card.id, deed.with) {
+        return Ok(Told {
+            text: more::installed(id, paths),
+            secret: false,
+        });
+    }
     Err(format!("`{}` is no question", deed.card.id))
 }
 
@@ -3238,7 +3248,6 @@ mod tests {
             ("let me do some calculations", "org.gnome.Calculator.desktop"),
             ("i'd like to write a letter", "libreoffice-writer.desktop"),
             ("something to edit pictures with", "com.github.PintaProject.Pinta.desktop"),
-            ("open the password manager", "1password.desktop"),
             ("could i please have spotify", "spotify.desktop"),
             ("i need firefox for my homework", "firefox.desktop"),
             ("can someone open the calculator for me", "org.gnome.Calculator.desktop"),
@@ -3247,6 +3256,7 @@ mod tests {
         }
         assert_eq!(done(&kit, "open settings"), ["open.settings"]);
         assert_eq!(done(&kit, "show me all my apps"), ["open.apps"]);
+        assert_eq!(done(&kit, "open the password manager"), ["open.passwords"]);
     }
 
     #[test]
@@ -3540,7 +3550,8 @@ mod tests {
             ("open.address", "file:///etc/passwd"),
             ("open.address", "https://user@example.com"),
             ("open.address", "example.com"),
-            ("open.folder", "/etc"),
+            ("open.folder", "/etc/../root"),
+            ("open.folder", "/no such folder"),
             ("open.folder", ".."),
         ] {
             let planned = kit.plan(card, &[with]);

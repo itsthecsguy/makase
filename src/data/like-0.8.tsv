@@ -600,3 +600,261 @@ ask.parts	tell me all about this machine
 ask.parts	how powerful is this computer
 ask.parts	which components are inside
 ask.parts	what is this pc made of
+open.calendar	show my appointments this week
+open.calendar	what meetings are coming up
+open.calendar	look at my agenda in the browser
+open.calendar	take me to my calendar page
+open.calendar	which days am i busy
+open.calendar	see the whole week with my events
+open.calendar	plan a meeting next tuesday
+open.calendar	put the birthday party in my calendar
+open.calendar	open hey calendar
+open.calendar	where are my appointments
+open.new_mail	write an email to my landlord
+open.new_mail	start typing a mail to the school
+open.new_mail	send a message by mail
+open.new_mail	i have to mail the office
+open.new_mail	compose an email
+open.new_mail	a blank mail please
+open.new_mail	draft a reply in a new email
+open.new_mail	fire off a quick email
+open.new_mail	get an empty email window
+open.new_mail	begin a letter by email
+open.post	write a tweet
+open.post	post something on x
+open.post	share a thought on twitter
+open.post	compose a post for x
+open.post	start a new tweet
+open.post	put a message on twitter
+open.post	i feel like tweeting
+open.post	new x post window
+open.passwords	where do i keep my passwords
+open.passwords	look up the login for my bank
+open.passwords	open the vault with my logins
+open.passwords	i forgot the password of a site
+open.passwords	start 1password or bitwarden
+open.passwords	get me a saved password
+open.passwords	open the password safe
+open.passwords	find my wifi login in the password app
+open.passwords	show my saved logins
+open.manual	where is the handbook
+open.manual	read how this desktop works
+open.manual	open the guide for beginners
+open.manual	i need the instructions
+open.manual	show the documentation of omarchy
+open.manual	teach me how to use this system
+open.manual	is there a manual
+open.manual	open the omarchy book
+open.manual	where can i read about the hotkeys
+open.community	where do other omarchy people talk
+open.community	join the discord of omarchy
+open.community	ask the community for help
+open.community	open the omarchy forum
+open.community	chat with other users
+open.community	take me to the discord server
+open.community	who can i ask about omarchy
+open.community	meet other people with this desktop
+open.tmux	start tmux
+open.tmux	a terminal with tmux in it
+open.tmux	get back to my tmux session
+open.tmux	attach to tmux
+open.tmux	open the terminal multiplexer
+open.tmux	my sessions in tmux
+open.tmux	run the terminal inside tmux
+open.tmux	launch tmux for me
+open.docker	show my docker containers
+open.docker	which containers are running
+open.docker	open lazydocker
+open.docker	manage the docker images
+open.docker	see the logs of a container
+open.docker	stop a docker container
+open.docker	open the docker dashboard
+open.docker	look at my docker stuff
+open.versions	list the versions of my apps
+open.versions	which versions of everything do i have
+open.versions	show version numbers of the programs
+open.versions	app versions please
+open.versions	how new are my apps
+open.versions	print all package versions
+open.versions	see what version each app is
+open.versions	a list with the versions of the software
+open.files_here	open the file manager where my terminal is
+open.files_here	show this directory in the files app
+open.files_here	files of the folder i am in
+open.files_here	open the current directory in nautilus
+open.files_here	see the terminal's folder as icons
+open.files_here	browse the working directory
+open.files_here	show the files of where the shell is
+open.files_here	file manager right here in this path
+open.terminal_here	another terminal in the same folder
+open.terminal_here	a second terminal in this directory
+open.terminal_here	open a shell where this one is
+open.terminal_here	new terminal with the same path
+open.terminal_here	terminal in the folder i am in
+open.terminal_here	one more console in the working directory
+open.terminal_here	duplicate this terminal
+open.terminal_here	open a terminal at this path
+open.config	edit my bashrc
+open.config	change the hyprland config by hand
+open.config	open the settings file of the terminal
+open.config	let me edit the keybindings file
+open.config	open the config file for hyprland
+open.config	where is the input config
+open.config	tweak my shell config
+open.config	edit the monitors file
+open.config	open the conf of ghostty
+open.part	open the system menu
+open.part	show the style menu
+open.part	take me to the remove menu
+open.part	where is the update menu
+open.part	bring up the capture menu
+open.part	open the share menu
+open.part	the menu to turn things on and off
+open.part	open the menu with power off and restart
+open.part	get me to the hardware menu
+open.part	choose which apps are the default
+default.browser	make firefox my default browser
+default.browser	links should open in brave
+default.browser	always use chromium for the web
+default.browser	change which browser opens links
+default.browser	set zen as the main browser
+default.browser	i want another browser to be the normal one
+default.browser	stop opening links in chrome, use firefox
+default.browser	switch the default browser to edge
+default.terminal	make ghostty my default terminal
+default.terminal	always open kitty as the terminal
+default.terminal	use alacritty from now on
+default.terminal	change which terminal opens
+default.terminal	set foot as the main terminal
+default.terminal	i want another terminal emulator as standard
+default.terminal	super return should open ghostty
+default.terminal	switch the default terminal to kitty
+default.editor	make neovim the default editor
+default.editor	open text files in zed from now on
+default.editor	always edit with helix
+default.editor	change which editor opens files
+default.editor	set vs code as my main editor
+default.editor	use vim for everything
+default.editor	i want another text editor as standard
+default.editor	switch the default editor to cursor
+app.install	install firefox
+app.install	get spotify on this computer
+app.install	download and install steam
+app.install	put slack on my laptop
+app.install	i want to have vlc here
+app.install	add chrome to this machine
+app.install	how do i install discord
+app.install	set up zoom for me
+app.install	can you install gimp
+app.look_up	find a package for editing photos
+app.look_up	install something called ripgrep
+app.look_up	get the package named htop
+app.look_up	look for an app to draw with and install it
+app.look_up	install the thing for reading comics
+app.look_up	download a program called foliate
+app.look_up	i want to install some tool for pdfs
+app.look_up	is there a package for recipes
+app.find	show all the packages i can install
+app.find	install something
+app.find	browse the packages
+app.find	search the repos for software
+app.find	add new software to this computer
+app.find	list what pacman has
+app.find	look through the package list
+app.find	i want to install a package
+app.aur	install something from the aur
+app.aur	search the aur
+app.aur	get a package from the arch user repository
+app.aur	browse aur packages
+app.aur	add software from the aur
+app.aur	look for it in the aur
+app.aur	open the list of aur packages
+app.aur	use the aur to install an app
+app.drop	uninstall a program
+app.drop	remove an app i never use
+app.drop	delete software from this computer
+app.drop	get rid of some packages
+app.drop	how do i uninstall things
+app.drop	take a program off this computer
+app.drop	clean out old apps
+app.drop	i want to remove a package
+app.windows	install windows in a virtual machine
+app.windows	i need windows on this computer
+app.windows	set up a windows vm
+app.windows	run windows next to omarchy
+app.windows	get microsoft windows in here
+app.windows	can i install windows 11
+app.windows	make a virtual machine with windows
+app.windows	add the windows vm
+app.preinstalled	put back the apps that came with omarchy
+app.preinstalled	reinstall the preinstalled apps
+app.preinstalled	restore the default apps
+app.preinstalled	i removed the standard apps and want them back
+app.preinstalled	get the original programs again
+app.preinstalled	bring back the included apps
+app.preinstalled	install the omarchy apps again
+app.preinstalled	the built-in apps are gone, restore them
+app.bare	remove all the preinstalled apps
+app.bare	delete the apps that came with omarchy
+app.bare	get rid of the bloat
+app.bare	i want none of the default apps
+app.bare	uninstall everything that was included
+app.bare	strip the built-in programs
+app.bare	clear out the stock apps
+app.bare	take off all the apps i did not install
+web.install	make a web app
+web.install	turn a website into an app
+web.install	add a site to my apps
+web.install	install a web app
+web.install	put a page in the launcher
+web.install	create an app from a website
+web.install	save this site as an app
+web.install	i want a site in its own window as an app
+web.of	make a web app of youtube
+web.of	turn reddit into an app
+web.of	add github as a web app
+web.of	create a desktop app for notion
+web.of	install figma as a web app
+web.of	linear as an app of its own
+web.of	make an app out of netflix
+web.of	save gmail as a web app
+web.remove	remove a web app
+web.remove	delete one of my web apps
+web.remove	get rid of a site in the launcher
+web.remove	uninstall the web apps
+web.remove	take a website out of my apps
+web.remove	i no longer want that web app
+web.remove	drop a web app
+web.remove	clean up the web apps
+tui.install	add a terminal program to the launcher
+tui.install	put a tui in my apps
+tui.install	make an entry for a command line tool
+tui.install	install a tui
+tui.install	launch a terminal app from the menu
+tui.install	create a launcher for a console program
+tui.install	add htop to the app list
+tui.install	a terminal application with its own icon
+tui.remove	remove a tui
+tui.remove	take a terminal program out of the launcher
+tui.remove	delete a terminal app from my apps
+tui.remove	get rid of a tui entry
+tui.remove	uninstall a terminal application
+tui.remove	drop a command line app from the menu
+tui.remove	remove the console program from the app list
+tui.remove	clean up the tuis
+ask.version	which version of firefox do i have
+ask.version	what version is my browser
+ask.version	how new is my copy of obsidian
+ask.version	tell me the version of spotify
+ask.version	is this the latest chromium version
+ask.version	version number of steam
+ask.version	what release of libreoffice is this
+ask.version	check which signal version is here
+ask.installed	is firefox installed
+ask.installed	do i have spotify
+ask.installed	did i install steam already
+ask.installed	check if vlc is here
+ask.installed	have i got discord on this laptop
+ask.installed	is there a copy of gimp on this computer
+ask.installed	see whether zoom is installed
+ask.installed	was slack ever installed here

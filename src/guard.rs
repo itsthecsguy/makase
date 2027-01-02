@@ -1804,8 +1804,8 @@ mod tests {
     #[test]
     fn email_is_also_a_thing_with_a_side() {
         come_to(&[
-            ("email on the left and calendar on the right please", "Open Gmail + Open Google Calendar"),
-            ("email and calendar side by side", "Open Gmail + Open Google Calendar"),
+            ("email on the left and calendar on the right please", "Open HEY + Open Google Calendar"),
+            ("email and calendar side by side", "Open HEY + Open Google Calendar"),
             ("download the new firefox", "no"),
         ]);
     }
@@ -1836,7 +1836,7 @@ mod tests {
             ("show what is running", "Show what is running"),
             ("read me my new emails", READ_OUT),
             ("please read my emails to me", READ_OUT),
-            ("open my emails", "Open Gmail"),
+            ("open my emails", "Open HEY"),
         ]);
     }
 

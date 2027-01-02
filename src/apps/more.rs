@@ -169,6 +169,11 @@ pub(super) fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Optio
         "open.manual" => Work::open(MANUAL),
         "open.community" => Work::start(&["omarchy-launch-discord-community"], New::Any),
         "open.tmux" => Work::start(&["omarchy-launch-terminal-tmux"], New::Any),
+        "open.docker" if folder_of("lazydocker").is_none() => {
+            Work::nothing("lazydocker is not on this computer. To see what installs Docker, type: open the development install menu")
+        }
+        // It may ask for the password, and then Omarchy's own window does that.
+        "open.docker" => Work::start(&["omarchy-launch-tui", "omarchy-launch-docker-tui"], New::Any),
         "open.versions" if has_command("omarchy-launch-versions", paths) => {
             Work::start(&["omarchy-launch-floating-terminal-with-presentation", "omarchy-launch-versions"], New::Any)
         }
@@ -383,6 +388,14 @@ pub fn install_route(app: &cards::Value) -> Option<&'static str> {
         .iter()
         .filter(|(id, ..)| id.split('.').nth(1).is_some_and(|kind| id.starts_with("install.") && kinds.contains(&kind)));
     all.find(|(id, label, _)| fits(id, label)).map(|(id, ..)| *id)
+}
+
+/// Whether an app is on this computer.
+pub(super) fn installed(id: &str, paths: &Paths) -> String {
+    match app(id, paths) {
+        Ok(entry) => format!("{} is installed.", entry.app.name),
+        Err(_) => format!("{} is not installed.", name_of(id)),
+    }
 }
 
 /// The version of the package an app came with.

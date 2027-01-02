@@ -392,10 +392,15 @@ pub fn act(card: &'static Card, values: Vec<Value>, evidence: Evidence, here: &H
 fn fixed(card: &Card, values: &[Value]) -> Vec<Action> {
     let first = values.first().map_or("", |value| value.id.as_str());
     match card.how {
-        How::Cmd(line) => vec![Action::Cmd {
-            // A value with a space in it is still one word of the command.
-            argv: line.split(' ').map(|word| word.replace("{}", first)).collect(),
-        }],
+        How::Cmd(line) => {
+            // Chrome and Steam have an entry of their own in the menu.
+            let own = values.first().filter(|_| card.id == "app.install").and_then(crate::apps::more::install_route);
+            let line = own.map_or_else(|| line.to_string(), |route| format!("menu summon {route}"));
+            vec![Action::Cmd {
+                // A value with a space in it is still one word of the command.
+                argv: line.split(' ').map(|word| word.replace("{}", first)).collect(),
+            }]
+        }
         How::Set(keys, to) => keys
             .split(' ')
             .map(|key| Action::Set {

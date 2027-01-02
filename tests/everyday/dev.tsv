@@ -419,7 +419,7 @@ b	Mute the mic, silence notifications	card:mic.mute + do:{"type":"cmd","argv":["
 b	bigger text and a light theme	card:text.bigger + card:theme.light	list
 b	Save power and dim the screen.	card:power.save + card:light.down	list, train
 a	open spotify and obsidian	card:open.app=spotify.desktop + card:open.app=obsidian.desktop	list
-b	Open my mail and my calendar	card:open.site=https://mail.google.com + card:open.site=https://calendar.google.com | card:open.site=https://mail.google.com + card:panel.calendar	list
+b	Open my mail and my calendar	card:open.site=https://mail.google.com + card:open.site=https://calendar.google.com | card:open.site=https://mail.google.com + card:panel.calendar | card:open.site=https://app.hey.com + card:panel.calendar | card:open.site=https://app.hey.com + card:open.site=https://calendar.google.com	list
 a	set volume to 30 and skip this song	card:sound.set=30 + card:media.next	list
 a	Rounded corners and transparent windows	card:corners.round + card:glass.on	list
 a	Bar at the bottom, dock on the right	card:bar.place=bottom + card:dock.place=right	list

@@ -955,16 +955,6 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
-        // Chrome and Steam have an entry of their own in the menu.
-        "app.install" => match reading.values.first().and_then(crate::apps::more::install_route) {
-            Some(route) => Read::One(Reading {
-                actions: vec![Action::Cmd {
-                    argv: ["menu", "summon", route].map(String::from).to_vec(),
-                }],
-                ..reading
-            }),
-            None => Read::One(reading),
-        },
         "app.remove" => match reading.values.first().and_then(|app| {
             let is_web = here.apps.get(&app.id).is_some_and(|app| app.web.is_some());
             own_removal(&app.says).or(is_web.then_some("remove.webapp"))

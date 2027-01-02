@@ -58,6 +58,14 @@ const fn entry(id: &'static str, title: &'static str, done: &'static str, line: 
     }
 }
 
+/// The same for one that takes something off this computer.
+const fn removal(id: &'static str, title: &'static str, done: &'static str, line: &'static str) -> Card {
+    Card {
+        effect: Effect::Loses,
+        ..entry(id, title, done, line)
+    }
+}
+
 pub const CARDS: &[Card] = &[
     opens("open.terminal", "Open the terminal", "Opened the terminal.", &["app"]),
     opens("open.terminal_full", "Open the terminal full screen", "Opened the terminal.", &["app", "window"]),
@@ -125,6 +133,7 @@ pub const CARDS: &[Card] = &[
     opens("open.manual", "Open the Omarchy manual", "Opened the Omarchy manual.", &["site"]),
     opens("open.community", "Open the Omarchy community", "Opened the Omarchy community.", &["site"]),
     opens("open.tmux", "Open the terminal with tmux", "Opened the terminal with tmux.", &["app"]),
+    opens("open.docker", "Open the list of Docker containers", "Opened the list of containers.", &["app"]),
     opens("open.versions", "Open a list of the apps and their versions", "Opened the list of versions.", &["app"]),
     opens(
         "open.files_here",
@@ -194,21 +203,48 @@ pub const CARDS: &[Card] = &[
         "Opened the list of AUR packages.",
         "menu summon install.aur",
     ),
-    entry(
+    removal(
         "app.drop",
         "Open the list of packages to remove",
         "Opened the list of packages.",
         "menu summon remove.package",
     ),
+    entry(
+        "app.windows",
+        "Open the way to install Windows in a virtual machine",
+        "Opened the way to install Windows.",
+        "menu summon install.windows",
+    ),
+    entry(
+        "app.preinstalled",
+        "Put back the apps that came with Omarchy",
+        "Opened the way to put them back.",
+        "menu summon install.preinstalls",
+    ),
+    removal(
+        "app.bare",
+        "Remove the apps that came with Omarchy",
+        "Opened the way to remove them.",
+        "menu summon remove.preinstalls",
+    ),
     entry("web.install", "Make a web app of a site", "Opened the way to add a web app.", "menu summon install.webapp"),
-    entry("web.remove", "Remove a web app", "Opened the list of web apps.", "menu summon remove.webapp"),
+    with(
+        SITE,
+        entry(
+            "web.of",
+            "Open the way to make a web app of {site}",
+            "Opened the way to add a web app.",
+            "menu summon install.webapp",
+        ),
+    ),
+    removal("web.remove", "Remove a web app", "Opened the list of web apps.", "menu summon remove.webapp"),
     entry(
         "tui.install",
         "Add a terminal program to the apps",
         "Opened the way to add a terminal program.",
         "menu summon install.tui",
     ),
-    entry(
+    removal(
         "tui.remove",
         "Remove a terminal program from the apps",
         "Opened the list of terminal programs.",
@@ -221,6 +257,15 @@ pub const CARDS: &[Card] = &[
             leaves: Leaves::Stays,
             way: Way::Show,
             ..opens("ask.version", "Which version of {app} this is", "", &["app"])
+        },
+    ),
+    with(
+        APP,
+        Card {
+            how: How::Tell(Owner::Apps),
+            leaves: Leaves::Stays,
+            way: Way::Show,
+            ..opens("ask.installed", "Whether {app} is on this computer", "", &["app"])
         },
     ),
     // Omarchy's own list, where the user picks it. A close is not meant.
