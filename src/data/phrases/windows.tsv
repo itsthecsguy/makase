@@ -184,7 +184,8 @@ window.restore	may	my window [is gone|disappeared|vanished]
 window.restore	may	[unhide|restore] (<it>)
 window.restore	may	[where is|where's] the [window|app] i (just) [minimized|minimised|hid|put away]
 window.restore	say	[bring|get|give me] back [my|the] (minimized|hidden|last) [window|app|one] (i hid|i minimized|i put away)
-window.restore	say	[show|open|restore|unhide] (the|my|all the|all my) [hidden|minimized|minimised] [window|windows|app|apps]
+window.restore	say	[show|open|restore|unhide] (the|my) [hidden|minimized|minimised] [window|app]
+all.restore	say	[show|show me|open|restore|unhide|bring back|get back|unminimize|unminimise|reopen] (the|my|these|those) [hidden|minimized|minimised] [windows|apps|ones]
 window.restore	may	[where is|where's|where did] (the|my|that) window (i hid|i minimized|i put away|from before|go)
 window.restore	say	[unminimize|unminimise|unhide|restore] (the|my) (last) [window|app]
 window.restore	may	[bring|get] [it|that|this] back up
@@ -979,7 +980,7 @@ window.unpin	may	[let|allow] <w> (to) [go|get|be|fall] (back) [behind|under|unde
 window.to_ws	may	[quietly|silently] <move> <w> <to> <workspace> (number) {n}
 window.kill	may	(it is|it's|is|just) [not responding|unresponsive]
 window.last	may	<go> back to (my|the) other [window|app|program]
-window.max	may	[take up|fill up|use up|use] the [whole|entire] screen
+window.full	may	[fill up|use up] the [whole|entire] screen
 window.kill	may	[close|quit|end|kill|stop] [whatever|whichever] [window|app|program] is <hung>
 ws.last	may	<go> to the other <workspace>
 ws.last	may	[go back and forth|alternate] between (the|my) last (two|2) [workspaces|desktops]
@@ -1056,7 +1057,7 @@ window.full	may	<full> [<described>|<box>|for <window>|with <window>|for this|wi
 window.full	may	[i want|let me have|can i have] [<w>|<described>] on the [whole|entire|full] <screen>
 window.full	may	(show|put|have|see|watch) [<w>|<described>|the video|the film|the movie|the game|the picture] [on|in|across] the [whole|entire|full] <screen>
 window.unfull	may	[put|get|bring|make|set|turn] [<window>|<described>|<box>] back (to) [how it was|the way it was|like it was|as it was|like before]
-window.max	may	[make|let|have|get] [<described>|<box>|the video|the film|the movie|the picture] (to) [fill|cover|take up|use] (all|all of) (the|my) (whole|entire|full) [screen|display|monitor]
+window.full	may	[make|let|have|get] [<described>|<box>|the video|the film|the movie|the picture] (to) [fill|cover|take up|use] (all|all of) (the|my) (whole|entire|full) [screen|display|monitor]
 window.min	may	[hide|minimize|minimise|put away|stash] [<described>|<box>] (quick|quickly|fast|for now|for a bit)
 window.min	may	[get|move|take|put] [<described>|<box>] out of [the way|my way|sight|my sight|my face]
 window.list	may	[where have|where did|where are] (my|the|all my|all the) windows (all) (gone|go|disappeared to|gone to)
@@ -1296,9 +1297,9 @@ window.pin	may	[pin|keep|stick|hold|put|leave] [<w>|<clip>|<described>] (always)
 window.pin	may	[pin|keep|stick|hold|leave|show|have|i want] [<clip>|<described>] (always) (<on top>|visible|in view|floating|floating <on top>) (on|across|in) [every|all|all my|all the|each] [workspace|workspaces|desktop|desktops|space|spaces]
 window.pin	may	[pin|keep|stick|hold|leave] [<w>|<clip>|<described>] (always) [<on top>|in front|visible|in view] while i [type|work|write|read|do this|do other things|do something else|watch|play|code|browse|look something up|take notes]
 window.pin	may	pin <clip>
-window.max	may	[i want|i need|i'd like|make|let|have] <clip> to (fill|cover|take up|use) the (whole|entire|full) [screen|display|monitor]
-window.max	may	[i want|i need|i'd like|make|let|have] <clip> [fill|cover|take up|use] (up) (all of) the (whole|entire|full) [screen|display|monitor]
-window.max	may	[zoom|blow up|enlarge|expand|stretch|grow|scale|size] [<w>|<clip>|<described>] (up|out) [to fill|to cover|to|so it fills|until it fills|over] the (whole|entire|full) [screen|display|monitor]
+window.full	may	[i want|i need|i'd like|make|let|have] <clip> to (fill|cover|take up|use) the (whole|entire|full) [screen|display|monitor]
+window.full	may	[i want|i need|i'd like|make|let|have] <clip> [fill|cover|take up|use] (up) (all of) the (whole|entire|full) [screen|display|monitor]
+window.full	may	[zoom|blow up|enlarge|expand|stretch|grow|scale|size] [<w>|<clip>|<described>] (up|out) [to fill|to cover|to|so it fills|until it fills|over] the [whole|entire|full] [screen|display|monitor]
 window.full	may	[make|put|get|set|play|show] <clip> (go|in|into|to|be|on) <full>
 window.full	may	<clip> (in|to|on) <full>
 window.full	may	<full> (for|on) <clip>
@@ -1410,7 +1411,7 @@ app.narrower	may	<my> {app} <win> is <far> too wide
 window.titled	may	[which|what] [one|ones] (of these|of them|of my windows|of the windows) [has|have] {text}
 window.last	may	[go to|go back to|switch to|switch over to|switch back to|take me to|take me back to|get me back to|bring back|show me|back to|where is|where's] the [document|page|file|thing|text|letter|article|sheet|note|email|message|video] i [was|was just] [editing|reading|writing|watching|looking at|working on|typing|in|on|typing in] (before|just now|a moment ago|earlier)
 window.restore	may	[get|bring|give me|put] [that|the|my] window back (that|which) i [put away|hid|minimized|minimised|stashed|tucked away]
-window.restore	may	[where are|where did|show|show me|bring back|get back] (the|my|all the) windows (that) i [hid|put away|minimized|minimised] (go)
+all.restore	may	[where are|where did|show|show me|bring back|get back|restore|open] (the|my) windows (that) i [hid|put away|minimized|minimised] (go)
 window.next	may	go [round|around|through] (all) (the|my|all the|all my) (open) [windows|apps]
 window.beside	may	(let me|i want to|i need to|i have to|help me) compare [<them>|the two windows|these windows|these two windows|both windows|the windows]
 window.beside	may	[make|have|keep|get] [<them>|the two windows|these two windows|both windows] visible (at once|at the same time|together|next to each other)
@@ -1523,7 +1524,7 @@ window.list	may	(all) my windows [went away|are missing|went missing]
 window.beside	may	[show|show me|let me see] [both|the two|these two] windows
 window.beside	may	tile everything (again|please)
 window.full	may	(i want|make) [<it>|<window>] full (please)
-window.max	may	(the) whole screen
+window.full	may	(the) whole screen
 window.max	may	make <w> fill everything
 window.max	may	[i want|i need|can i have|can i get] [<it>|<window>] as big as the <screen>
 window.right	may	(the) right [side|half] for [<it>|<window>]
@@ -1567,10 +1568,10 @@ window.group_on	may	<on> [grouping|window grouping|window groups|tabs] (for <w>)
 window.group_on	may	group [<window>|<it>]
 window.group_flip	say	toggle [window grouping|window group|the window group|tab group|the tab group] (for <window>)
 window.group_flip	may	toggle (the|this) [grouping|group|window grouping|tabs|window tabs] (for <w>) (on and off|on or off)
-window.group_flip	may	(switch|flip) [window grouping|window tabs|the window group] (on or off|on and off)
+window.group_flip	may	(switch|flip) [window grouping|window tabs|the window group] [on or off|on and off]
 window.ungroup	say	ungroup [<window>|<all of> windows|windows|everything] (here|again)
 window.ungroup	say	[break up|break apart|split up|dissolve|disband|end|undo|remove|delete|get rid of|take apart|separate|dismantle|unmake] (the|this|my|that) [window group|tab group|tabbed group|group of windows|group of tabs]
-window.ungroup	may	[break up|break apart|split up|dissolve|disband|end|undo|remove|delete|get rid of|take apart|separate|dismantle|unmake|leave] (the|this|my|that) [<tabbed>|tabs|grouping]
+window.ungroup	may	[break up|break apart|split up|dissolve|disband|end|undo|remove|delete|get rid of|take apart|separate|dismantle|unmake] (the|this|my|that) [<tabbed>|tabs|grouping]
 window.ungroup	may	break (the|this|my|that) <tabbed> [up|apart]
 window.ungroup	may	ungroup (<it>|<them>|all|all of them) (again)
 window.ungroup	may	[stop|no|no more|quit|end] [grouping|window grouping|window groups|window tabs|tabbed windows] (the|these|my|for) (windows|these windows)
@@ -1612,7 +1613,7 @@ window.leave_group	may	<w> [shouldn't|should not|doesn't need to] be (in|part of
 window.tab_next	say	<go> (on|over) to the next [window|tab|one] [in|of] (this|the|my|that) [window group|tab group|tabbed group|group]
 window.tab_next	say	(show|show me) (the) next [window|tab] [in|of] (this|the|my|that) [window group|tab group|tabbed group|group]
 window.tab_next	may	[cycle|cycle through|flip through|go through|rotate through|switch|switch between|walk through|step through|tab through|change] (the|these|my) (group|grouped|window) (tabs|windows) [in|of|inside] (this|the|my|that) (window|tab|tabbed) group
-window.tab_next	may	[cycle|cycle through|flip through|go through|rotate through|switch|switch between|walk through|step through] (the|this|my) [grouped windows|window tabs|window group|tab group|group tabs|group]
+window.tab_next	may	[cycle|cycle through|flip through|go through|rotate through|switch between|walk through|step through] (the|this|my) [grouped windows|window tabs|window group|tab group|group tabs|group]
 window.tab_next	may	[next group tab|next grouped window|next window tab|next tab in group|next in group|next in the group]
 window.tab_next	may	focus (on) the next [window|tab|one] [in|of] (this|the|my|that) (window|tab|tabbed) group
 window.tab_next	may	the other tab [in|of] (this|the|my|that) (window|tab|tabbed) group
@@ -1650,24 +1651,23 @@ window.group	may	[explain|tell me about] (the) [window groups|tab groups|tabbed 
 stays with me	list	[stays with me|comes with me|follows me|goes with me|comes along|stays on every workspace|stays on all workspaces|is on every workspace|stays visible|is always there|stays in view]
 window.pop	say	[pop|pop out|break out] <window> (out)
 window.pop	say	[pop|break|take|pull] <window> out (of the layout|of the tiles|of the grid) [and|so] (keep it|it|that it|pin it|it stays) [<on top>|on every workspace|on all workspaces|<stays with me>]
-window.pop	say	[float|detach|undock] <window> [and|so] (keep it|it|that it|pin it|it stays|make it stay) (<on top>|on every workspace|on all workspaces|<stays with me>|stay on top)
+window.pop	say	[float|detach|undock] <window> [and|so] (keep it|it|that it|pin it|it stays|make it stay) [on every workspace|on all workspaces|<stays with me>]
+window.pop	say	[float|detach|undock] <window> and pin it
 window.pop	say	(float|floating) and pin <window>
-window.pop	say	make <window> (float and|floating and) [follow me|come with me|go with me] (everywhere|around) [to|on|across|between] [every|all|all my|other|any|the other] [workspace|workspaces|desktop|desktops]
 window.pop	may	[pop|pop out|break out] <it> (out)
 window.pop	may	[pop out|popout|pop-out|pop it out|pop this out|pop that out] (window)
-window.pop	may	[float|detach|undock] <it> [and|so] (keep it|it|that it|pin it|it stays|make it stay) (<on top>|on every workspace|on all workspaces|<stays with me>|stay on top)
+window.pop	may	[float|detach|undock] <it> [and|so] (keep it|it|that it|pin it|it stays|make it stay) [on every workspace|on all workspaces|<stays with me>]
+window.pop	may	[float|detach|undock] <it> and pin it
 window.pop	may	[float|floating] and [pin|pinned] (<w>) (at once|at the same time|together|in one go)
 window.pop	may	(make|have|let) <w> (float|floating|floating and|float and) [pinned|pin|pinned and floating|pinned and float]
 window.pop	may	[keep|have|leave|make] <w> [floating|float] [on|across|over] [every|all|all my|all the] [workspace|workspaces|desktop|desktops]
-window.pop	may	[keep|have|leave|make] <w> [floating|float] <on top>
 window.pop	may	[turn|make] <w> (into) a [pop-out|popout|pop out|pop-up|popup] (window)
-window.pop	may	<w> should [float|hover] <on top>
 window.unpop	say	[put|bring|get|push] the popped out window back (in|into|in its place|in its tile|in the layout|into the layout|where it was)
 window.unpop	say	[put|bring|get|push] (back) the [popped out|popped-out|pop-out|popout] window (back)
 window.unpop	say	[unpop|un-pop|pop in|pop back] <window>
-window.unpop	say	pop <window> back [in|into the layout|into its tile|into place|into the tiles|into the grid]
+window.unpop	say	pop <window> back [in|into its tile|into place]
 window.unpop	may	[unpop|un-pop|pop in|pop back in|pop back] (<it>)
-window.unpop	may	pop <it> (back) [in|back|into the layout|into its tile|into place|into the tiles|into the grid]
+window.unpop	may	pop <it> (back) [in|back|into its tile|into place]
 window.unpop	may	[stop|end|undo] [popping out|the pop out|the pop-out|the popout|floating and pinning] (<w>)
 window.unpop	may	[close|leave|end] the [pop out|pop-out|popout]
 window.unpop	may	<w> [shouldn't|should not|doesn't need to] be popped out (anymore|any more)
@@ -1732,9 +1732,9 @@ window.size	may	(what are|what is|what's) (the) [window size|window width|window
 window.size	may	[what|which] size [is|does] (the|my|this) (current) window (have)
 window.size	may	how much of the screen [does|is] <window> (take|take up|use|fill|cover)
 window.minimized	say	[what|which] [windows|apps|window|app] [are|is|have i|did i|do i have] (currently|now) [minimized|minimised|minimize|minimise] (right now|now|at the moment)
-window.minimized	say	[list|show|show me|tell me] (the|my|all|all the|all my) [minimized|minimised] windows
+window.minimized	say	[list|tell me|name] (the|my|all|all the|all my) [minimized|minimised] windows
 window.minimized	say	[do i have|are there|is there|have i] (any|a|some) [minimized|minimised|hidden] [windows|window|apps]
-window.minimized	may	[what|what's|what is|what did i] [is|have i|minimized|minimize|minimised|minimise] (minimized|minimised) (right now|now|at the moment)
+window.minimized	may	what (is|have i|did i|did i just) [minimized|minimised|minimize|minimise] (right now|now|at the moment)
 window.minimized	may	[did i|have i] [minimize|minimise|minimized|minimised|hide|hidden] [any|a|anything|something] (windows|window|apps) (here)
 window.minimized	may	[what|which] [windows|apps] [are|did i] [hidden|in the dock|hide|put away]
 window.minimized	may	[how many] windows [are|did i|have i] [minimized|minimised|hidden|minimize|minimise]
@@ -1744,7 +1744,7 @@ all.restore	say	[restore|bring back|unminimize|unminimise|show|get back|reopen|u
 all.restore	say	[restore|bring back|unminimize|unminimise|show|get back|reopen|unhide|bring up] [every|all|all the|all my|all of my|all of the] [windows|window|apps] (that) (i|i've|i have|are|were) (just) [minimized|minimised|hid|hidden|put away]
 all.restore	say	[bring|get] [all|every|all the|all my|all of my|all of the] [minimized|minimised|hidden] [windows|window|apps] back (up)
 all.restore	say	[unminimize|unminimise] [everything|all|all windows|every window|all my windows|all the windows|all of them|them all|all apps]
-all.restore	may	[restore|bring back|show|get back|reopen|unhide|open|bring up] [everything|all|all of it|all the stuff|all that|whatever] (that) (i|i've|i have|is|was) (just) [minimized|minimised|hid|hidden|put away|tucked away]
+all.restore	may	[restore|bring back|show|get back|reopen|unhide|open|bring up] [everything|all|all of it|all the stuff|all that] (that) (i|i've|i have|is|was) (just) [minimized|minimised|hid|hidden|put away|tucked away]
 all.restore	may	[bring|get] [everything|all] (that) (i|i've|i have) (just) [minimized|minimised|hid|put away] back (up)
 all.restore	may	[restore|unhide] [everything|all windows|every window|all my windows|all the windows|all of them|them all]
 all.restore	may	[show|bring back|get back|bring up] [both|the two|these two|those two] [minimized|minimised|hidden] (windows|ones|apps)
@@ -1790,19 +1790,19 @@ window.sized	may	[resize|size] to {size}
 the screen	list	[the|my|this] (whole|entire|full) [screen|display|monitor|screen's width|screen width]
 window.share	say	[make|set|put|resize|have|let|get|i want] <window> (be|to|to be|take|take up|fill|use|cover|occupy) (exactly|about|only|just) {n} (of) [<the screen>|the width|the width of the screen] (wide|in width)
 window.share	say	<window> [should be|should take|should take up|should fill|should use|should cover|needs to be] (exactly|about|only|just) {n} (of) [<the screen>|the width|the width of the screen] (wide|in width)
-window.share	say	[set|change|make] the width (of <window>) [to|at] (exactly|about) {n} (of) (<the screen>)
-window.share	say	[make|set|resize] <window> (to) (exactly|about) {n} [wide|width|in width]
+window.share	say	[set|change|make] the width (of <window>) [to|at] (exactly|about) {n} [percent|of <the screen>]
+window.share	say	[make|set|resize] <window> (to) (exactly|about) {n} percent [wide|width|in width]
 window.share	may	[make|set|put|resize|have|let|get|i want] <it> (be|to|to be|take|take up|fill|use|cover|occupy) (exactly|about|only|just) {n} (of) [<the screen>|the width|the width of the screen] (wide|in width)
-window.share	may	[make|set|resize] <it> (to) (exactly|about) {n} [wide|width|in width]
+window.share	may	[make|set|resize] <it> (to) (exactly|about) {n} percent [wide|width|in width]
 window.share	may	<w> (at|on|to) {n} (of) [<the screen>|the width]
-window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=33} [a third|one third|1/3] (of) [<the screen>|the width] (wide)
-window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=67} [two thirds|2/3] (of) [<the screen>|the width] (wide)
-window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=25} [a quarter|one quarter|a fourth|1/4] (of) [<the screen>|the width] (wide)
-window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=75} [three quarters|three fourths|3/4] (of) [<the screen>|the width] (wide)
-window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=50} [a half|one half|1/2|half of] (of) [<the screen>|the width] (wide)
-window.share	may	<w> should (be|take|take up|fill|use|cover|occupy) (only|just) {n=33} [a third|one third|1/3] (of) [<the screen>|the width] (wide)
-window.share	may	<w> should (be|take|take up|fill|use|cover|occupy) (only|just) {n=67} [two thirds|2/3] (of) [<the screen>|the width] (wide)
-window.share	may	<w> should (be|take|take up|fill|use|cover|occupy) (only|just) {n=25} [a quarter|one quarter|1/4] (of) [<the screen>|the width] (wide)
+window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=33} [a third|one third] (of) [<the screen>|the width] (wide)
+window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=67} [two thirds] (of) [<the screen>|the width] (wide)
+window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=25} [a quarter|one quarter|a fourth] (of) [<the screen>|the width] (wide)
+window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=75} [three quarters|three fourths] (of) [<the screen>|the width] (wide)
+window.share	may	[make|set|put|resize|have|let|get|i want] <w> (be|to|to be|take|take up|fill|use|cover|occupy) (only|just) {n=50} [a half|one half|half of] (of) [<the screen>|the width] (wide)
+window.share	may	<w> should (be|take|take up|fill|use|cover|occupy) (only|just) {n=33} [a third|one third] (of) [<the screen>|the width] (wide)
+window.share	may	<w> should (be|take|take up|fill|use|cover|occupy) (only|just) {n=67} [two thirds] (of) [<the screen>|the width] (wide)
+window.share	may	<w> should (be|take|take up|fill|use|cover|occupy) (only|just) {n=25} [a quarter|one quarter] (of) [<the screen>|the width] (wide)
 window.wider_by	say	[make|get|have] <window> {n} wider
 window.wider_by	say	[widen|broaden|stretch] <window> (out) by {n}
 window.wider_by	say	[widen|broaden] <window> {n}
@@ -1896,7 +1896,7 @@ square.on	may	[make|keep|show|have] [<window>|<it>] square
 square.on	may	[use|give|i want] (a) [square shape|square aspect|square aspect ratio|square format|square] [for|on|with] <single> (<alone>)
 square.on	may	<single> should be (a) square <alone>
 square.on	may	[a single window|single windows|a lone window] should be (a) square
-square.on	may	(single) square [window|windows] (mode)
+square.on	may	single square [window|windows] (mode)
 square.on	may	[don't|do not] [let|stretch|have|make] <single> (to|fill|over|across|take) (the) (whole|entire|full) (screen|width) <alone>
 square.on	may	[a single window|one window|a window alone|a window on its own] is <far> too wide
 square.on	may	[don't stretch|stop stretching] [a single window|single windows|a lone window] (so wide|over the whole screen|to the full width)
@@ -1911,52 +1911,54 @@ square.off	may	[<window>|a single window|my window|the only window] is [square|a
 
 # More ways to go to a window. A pane and a tile are windows too.
 pane	list	[window|pane|tile|one|app]
-focusing	list	[go|switch|jump|hop|hop over|go over|take me|bring me|get me|focus|focus on|move focus|move the focus|move my focus|switch focus|change focus|shift focus|set focus|set the focus|put the focus|put my cursor|put the cursor|move my cursor|move the cursor|look|look at|select|activate|use|pick|choose|highlight|i want|give me|show me|click]
+focusing	list	[go to|go over to|switch to|switch over to|jump to|jump over to|hop to|hop over to|take me to|bring me to|get me to|move to|focus|focus on|move focus|move the focus|move my focus|switch focus|change focus|shift focus|set focus|set the focus|put the focus|put my cursor|put the cursor|move my cursor|move the cursor|look|look at|select|activate|use|pick|choose|highlight|i want|give me|show me|click]
 next door	list	[next to this one|next to this|next to it|beside this one|beside it|beside this]
-window.at_left	may	<focusing> (over) (to|in|on|into|at) (the|my) left (hand) (side) <pane>
+window.at_left	may	<focusing> (over) (to|in|on|into|at) [the|my] left (hand) (side) <pane>
 window.at_left	may	<focusing> (over) (to|in|on|into|at) the <pane> (that is|that's) [on|to] (the|my|its) left (hand side|side|of this one|of this|of it)
-window.at_left	may	(go|look|focus|move focus) left
-window.at_right	may	<focusing> (over) (to|in|on|into|at) (the|my) right (hand) (side) <pane>
+window.at_left	may	[go|look|focus|move focus] left
+window.at_right	may	<focusing> (over) (to|in|on|into|at) [the|my] right (hand) (side) <pane>
 window.at_right	may	<focusing> (over) (to|in|on|into|at) the <pane> (that is|that's) [on|to] (the|my|its) right (hand side|side|of this one|of this|of it)
-window.at_right	may	(go|look|focus|move focus) right
+window.at_right	may	[go|look|focus|move focus] right
 window.at_top	may	<focusing> (up|over) (to|in|on|into|at) the [top|upper|topmost] <pane>
 window.at_top	may	<focusing> (up|over) (to|in|on|into|at) the <pane> (that is|that's) [above|above this|above this one|above it|over this one|on top|at the top|up top|higher up]
 window.at_top	may	[look|go|focus|move focus] [up|upwards|above] (one window|a window)
 window.at_bottom	may	<focusing> (down|over) (to|in|on|into|at) the [bottom|lower|lowest|bottommost] <pane>
 window.at_bottom	may	<focusing> (down|over) (to|in|on|into|at) the <pane> (that is|that's) [below|below this|below this one|below it|under this one|under this|under it|underneath|underneath this one|beneath|beneath this one|at the bottom|lower down|further down]
 window.at_bottom	may	[look|go|focus|move focus] [down|downwards|below] (one window|a window)
-window.next	may	<focusing> (on|over) (to|in|into|at) the <pane> <next door>
+window.next	may	<focusing> (to|in|into|at) the <pane> <next door>
 window.next	may	[go|switch|jump|hop|hop over|go over|take me|bring me|get me|focus|focus on|move focus|move the focus|switch focus|activate|select|pick|change|cycle|flip|look at] (on|over) (to|in|into|at) [the next|another|a different|some other|the following|one of the other] (open) [window|windows|pane|app|program]
 window.next	may	<go> (on|over) (to|by) [one window|a window] [further|ahead|forward|forwards|on]
 window.next	may	(go|cycle|move|step) forward [through|in] (the|my|all|all my) (open) windows
 window.prev	say	<go> (back) to the [previous|prior] window [in the cycle|in order|in line|on this workspace|here]
 window.prev	may	<go> [back one window|one window back|a window back|back a window|one window backwards]
-window.prev	may	(go|cycle|tab|flip|switch|move|step|alt tab) (back|backwards|backward|in reverse|the other way|reverse) through (the|my|all|all my|these) (open) windows
-window.prev	may	(cycle|tab|flip|switch|move|step|go through|alt tab) (the|my|all|all my|these) (open) windows [backwards|backward|in reverse|the other way round|the other way|in the other direction|in reverse order]
+window.prev	may	(go|cycle|tab|flip|switch|move|step|alt tab) [back|backwards|backward|in reverse|reverse] through (the|my|all|all my|these) (open) windows
+window.prev	may	(cycle|tab|flip|switch|move|step|go through|alt tab) (the|my|all|all my|these) (open) windows [backwards|backward|in reverse|in the other direction|in reverse order]
 window.prev	may	[cycle|tab|flip|step|go|alt tab|alt-tab] [backwards|backward|in reverse]
 window.prev	may	[shift alt tab|alt shift tab|shift-alt-tab|alt-shift-tab|reverse alt tab]
 window.prev	may	focus (on) the window before (this one|this|it)
 window.prev	may	the window before [this one|this|it] (in the cycle|in order|in line)
-window.left	may	(swap|switch|trade|exchange|change|flip) (places) (<w>) (places) (with|and) (the|its) [window|one|pane|app|neighbor|neighbour|tile] [on|to] (the|its|my) left (side)
-window.left	may	(swap|switch|trade|exchange|change|flip) (places) (<w>) (places) (with|and) (the|its) left (hand) [window|one|pane|app|neighbor|neighbour|tile]
+window.left	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] (the|its) [window|one|pane|app|neighbor|neighbour|tile] [on|to] (the|its|my) left (side)
+window.left	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] (the|its) left (hand) [window|one|pane|app|neighbor|neighbour|tile]
 window.left	may	[swap|move|shift|push] left
 window.left	may	<move> <w> where the left (one|window|app) is
 window.left	may	<move> <w> where the [one|window|app] [on|to] the left is
-window.right	may	(swap|switch|trade|exchange|change|flip) (places) (<w>) (places) (with|and) (the|its) [window|one|pane|app|neighbor|neighbour|tile] [on|to] (the|its|my) right (side)
-window.right	may	(swap|switch|trade|exchange|change|flip) (places) (<w>) (places) (with|and) (the|its) right (hand) [window|one|pane|app|neighbor|neighbour|tile]
+window.right	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] (the|its) [window|one|pane|app|neighbor|neighbour|tile] [on|to] (the|its|my) right (side)
+window.right	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] (the|its) right (hand) [window|one|pane|app|neighbor|neighbour|tile]
 window.right	may	[swap|move|shift|push] right
 window.right	may	<move> <w> where the right (one|window|app) is
 window.right	may	<move> <w> where the [one|window|app] [on|to] the right is
-window.up	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) (with|and) the [window|one|pane|app|tile] [above|above it|above this|above this one|over it|on top|at the top]
-window.up	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) (with|and) the [top|upper] [window|one|pane|app|tile]
+window.up	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] the [window|one|pane|app|tile] [above|above it|above this|above this one|over it|on top|at the top]
+window.up	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] the [top|upper] [window|one|pane|app|tile]
 window.up	may	[swap|shift|push] (<w>) up
 window.up	may	<move> <w> where the [top|upper] (one|window|app) is
-window.down	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) (with|and) the [window|one|pane|app|tile] [below|below it|below this|below this one|under it|under this one|under this|underneath|underneath it|beneath it|at the bottom]
-window.down	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) (with|and) the [bottom|lower] [window|one|pane|app|tile]
+window.down	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] the [window|one|pane|app|tile] [below|below it|below this|below this one|under it|under this one|under this|underneath|underneath it|beneath it|at the bottom]
+window.down	may	[swap|switch|trade|exchange|change|flip] (places) (<w>) (places) [with|and] the [bottom|lower] [window|one|pane|app|tile]
 window.down	may	[swap|shift|push] (<w>) down
 window.down	may	<move> <w> where the [bottom|lower] (one|window|app) is
-window.max	may	(give|let|have) <w> (have|get|use|take|take up) (the|all the) (whole|entire|full) width (of the screen|of the workspace)
+window.max	may	[give|let|have] <w> (have|get|use|take|take up) [the whole|the entire|the full|all the|full] width (of the screen|of the workspace)
 window.max	may	[full width|full-width] (<w>|window|mode)
 window.max	may	[maximize|maximise] [<w>] (but|and|without) [keep the bar|keep my bar|leave the bar|leave the bar visible|with the bar visible|hiding the bar|covering the bar|losing the bar]
 window.min	say	[minimize|minimise|hide|tuck|stash|put away|put|send|move] <window> (away|down) [in|into|to|down to|down in|down into] the dock
 window.min	may	[minimize|minimise|hide|tuck|stash|put away|put|send|move] <it> (away|down) [in|into|to|down to|down in|down into] the dock
+window.full	may	[fill|cover|use] (up) [the whole|the entire|the full|my whole|my entire|all of the|all the] [screen|display|monitor] (with|for) [<w>|<clip>|<described>|the video]
+window.max	may	[zoom|blow up|enlarge|expand|stretch|grow|scale|size] [<w>|<clip>|<described>] (up|out) [to fill|to cover|so it fills|until it fills] the [screen|display|monitor]

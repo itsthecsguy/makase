@@ -597,7 +597,7 @@ mod tests {
             ("make a window full screen inside its tile", "Tiled full screen: SUPER CTRL + F"),
             ("pop a window out", "Pop window out (float & pin): SUPER + O"),
             ("float and pin a window", "Pop window out (float & pin): SUPER + O"),
-            ("save the width of a window", "Save window width: SUPER ALT + HOME. Restore window width: SUPER + HOME"),
+            ("save the width of a window", "Save window width: SUPER ALT + Home. Restore window width: SUPER + Home"),
             ("group windows", "Toggle window grouping: SUPER + G"),
             ("take a window out of a group", "Move active window out of group: SUPER ALT + G"),
             ("make a single window square", "Toggle single-window square aspect: SUPER CTRL + BACKSPACE"),

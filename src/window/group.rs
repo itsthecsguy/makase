@@ -94,7 +94,11 @@ fn plan_of(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Plan, Strin
             let side = last(deed);
             let (axis, is_after) = (usize::from(["top", "bottom"].contains(&side)), ["right", "bottom"].contains(&side));
             let near = others.iter().filter_map(|other| Some((gap(window, other, axis, is_after)?, other)));
-            let name = if axis == 0 { format!("on the {side}") } else { if is_after { "below" } else { "above" }.to_string() };
+            let name = if axis == 0 {
+                format!("on the {side}")
+            } else {
+                if is_after { "below" } else { "above" }.to_string()
+            };
             match near.min_by_key(|(gap, other)| (*gap, other.group.is_empty())) {
                 Some((_, other)) => other.clone(),
                 None => return Ok(Plan::Stay(format!("There is no window {name}."))),

@@ -1210,7 +1210,10 @@ impl Words<'_> {
             .is_some_and(|verb| scrolls(verb) && !self.has("touchpad mouse trackpad key wheel speed direction natural") && !(self.at(verb) == "refresh" && self.has("rate")))
             || first(IN_APPS).is_some_and(parts)
             || (0..end).any(|at| {
-                is_one(self.at(at), "tab") && is_one(self.before(at), "this the that all last next first second browser other old every") && !self.has("key press super ctrl alt")
+                // The tabs of a group are windows.
+                is_one(self.at(at), "tab")
+                    && is_one(self.before(at), "this the that all last next first second browser other old every")
+                    && !self.has("key press super ctrl alt group grouped")
             })
         {
             return Some(INSIDE);

@@ -397,6 +397,10 @@ fn pixels(words: &[&str], slot: Slot) -> Took {
     };
     // "A hundred pixels".
     let digits = if digits == "hundred" { "100" } else { digits };
+    // "This one a bit wider" has no number in it.
+    if !digits.starts_with(|first: char| first.is_ascii_digit()) {
+        return Took::No;
+    }
     number(digits, Slot::Number { min, max: MOST_PIXELS })
 }
 

@@ -87,7 +87,12 @@ const BY_PIXELS: &[(&str, &str)] = &[
 
 /// What a deed does, whichever window it is about.
 fn act(deed: &Deed) -> &'static str {
-    OF_APPS.iter().chain(OF_SIDES).chain(BY_PIXELS).find(|(card, _)| *card == deed.card.id).map_or(deed.card.id, |(_, act)| act)
+    OF_APPS
+        .iter()
+        .chain(OF_SIDES)
+        .chain(BY_PIXELS)
+        .find(|(card, _)| *card == deed.card.id)
+        .map_or(deed.card.id, |(_, act)| act)
 }
 
 /// The side of the window a deed is about.
@@ -788,7 +793,9 @@ fn fill(id: &WindowId, full: u8) -> Result<Turn, String> {
 /// Tells the app that it is full screen, or not, and leaves the window in its tile.
 fn tell_full(id: &WindowId, on: bool) -> Result<Turn, String> {
     let told = if on { 2 } else { 0 };
-    turn("fullscreen_state", &format!("internal=0,client={told},"), id, move |now| now.full == 0 && now.told_full == told)
+    turn("fullscreen_state", &format!("internal=0,client={told},"), id, move |now| {
+        now.full == 0 && now.told_full == told
+    })
 }
 
 /// Omarchy marks a window it popped out with a tag.
@@ -1494,7 +1501,10 @@ fn short_of(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Re
 
 /// Where Omarchy keeps the width of this app on this workspace.
 fn width_file(window: &Window, paths: &Paths) -> Result<std::path::PathBuf, String> {
-    let name = [&window.id.class, &window.title].into_iter().find(|name| !name.is_empty()).ok_or("That window has no name to save a width for.")?;
+    let name = [&window.id.class, &window.title]
+        .into_iter()
+        .find(|name| !name.is_empty())
+        .ok_or("That window has no name to save a width for.")?;
     let name = format!("workspace-{}-{name}.width", window.workspace).replace(['/', '\n'], "_");
     Ok(paths.omarchy_state.join("windows").join(name))
 }
@@ -1729,8 +1739,8 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             ..full
         },
         // A size and a place mean nothing without it.
-        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" | "window.even" | "window.width" | "window.height" | "window.share" | "window.sized"
-        | "window.width_back" => Was {
+        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" | "window.even"
+        | "window.width" | "window.height" | "window.share" | "window.sized" | "window.width_back" => Was {
             floating: Some(window.floating),
             ..placed
         },
@@ -2453,6 +2463,10 @@ mod tests {
         floating: bool,
         pinned: bool,
         full: u8,
+        /// What the app was told about full screen.
+        told_full: u8,
+        /// The windows that are tabs with it, itself among them.
+        group: Vec<String>,
         at: [f64; 2],
         size: [f64; 2],
         tags: Vec<String>,
@@ -2548,6 +2562,8 @@ mod tests {
                 floating: false,
                 pinned: false,
                 full: 0,
+                told_full: 0,
+                group: Vec::new(),
                 at: [300.0, 200.0],
                 size: [600.0, 400.0],
                 tags: Vec::new(),
@@ -2579,7 +2595,8 @@ mod tests {
             let mut spaces: Vec<String> = wins.iter().map(|win| win.workspace.clone()).collect();
             spaces.dedup();
             for space in spaces {
-                let mut tiled: Vec<&mut Win> = wins.iter_mut().filter(|win| !win.floating && win.workspace == space).collect();
+                let is_first = |win: &Win| win.group.first().is_none_or(|first| *first == win.address);
+                let mut tiled: Vec<&mut Win> = wins.iter_mut().filter(|win| !win.floating && win.workspace == space && is_first(win)).collect();
                 let count = tiled.len();
                 let (stacked, mut x) = (self.stacked.get(), 0.0);
                 for (n, win) in tiled.iter_mut().enumerate() {
@@ -2597,6 +2614,13 @@ mod tests {
                 }
                 let scrolled = tiled.iter().find(|win| self.scrolls.get() && win.address == "0xa").map(|win| win.at[0] - 17.0);
                 tiled.iter_mut().for_each(|win| win.at[0] -= scrolled.unwrap_or(0.0));
+            }
+            // The tabs of a group are in one place.
+            let places: Vec<(String, [f64; 2], [f64; 2])> = wins.iter().map(|win| (win.address.clone(), win.at, win.size)).collect();
+            for win in wins.iter_mut().filter(|win| win.group.len() > 1) {
+                if let Some((_, at, size)) = places.iter().find(|(address, ..)| *address == win.group[0]) {
+                    (win.at, win.size) = (*at, *size);
+                }
             }
         }
 
@@ -2642,6 +2666,7 @@ mod tests {
                 };
                 json!({ "address": win.address, "pid": win.pid, "class": win.class, "title": win.title, "monitor": win.screen,
                     "workspace": { "id": id, "name": win.workspace }, "floating": win.floating, "pinned": win.pinned, "fullscreen": win.full,
+                    "fullscreenClient": win.full.max(win.told_full), "grouped": win.group,
                     "at": at.map(|n| n as i64), "size": size.map(|n| n as i64), "tags": win.tags, "focusHistoryID": i64::from(Some(win.address.as_str()) != active) })
             });
             if only_active {
@@ -2727,6 +2752,9 @@ mod tests {
             if let Some(rest) = line.strip_prefix("hl.dsp.focus({") {
                 return self.focus(rest);
             }
+            if let Some(rest) = line.strip_prefix("hl.dsp.group.") {
+                return self.regroup(rest);
+            }
             let (verb, rest) = line
                 .strip_prefix("hl.dsp.window.")
                 .and_then(|rest| rest.split_once("({"))
@@ -2736,6 +2764,12 @@ mod tests {
             let Some(n) = self.wins.borrow().iter().position(|win| win.address == address) else {
                 return ok();
             };
+            if let Some(side) = Desk::field(rest, "into_group") {
+                return self.join(address, side);
+            }
+            if Desk::field(rest, "out_of_group").is_some() {
+                return self.leave(address);
+            }
             let on = Desk::field(rest, "action") == Some("enable");
             let number = |name: &str| Desk::field(rest, name).and_then(|n| n.parse::<f64>().ok());
             let answer = {
@@ -2762,6 +2796,20 @@ mod tests {
                         }
                         ok()
                     }
+                    "fullscreen_state" => {
+                        assert_eq!(Desk::field(rest, "internal"), Some("0"), "{line}");
+                        win.told_full = Desk::field(rest, "client").unwrap().parse().unwrap();
+                        ok()
+                    }
+                    "tag" => {
+                        let tag = Desk::field(rest, "tag").unwrap();
+                        win.tags.retain(|one| *one != tag[1..]);
+                        if let Some(tag) = tag.strip_prefix('+') {
+                            win.tags.push(tag.into());
+                        }
+                        ok()
+                    }
+                    "alter_zorder" => ok(),
                     "float" => {
                         if win.floating != on {
                             (win.floating, win.pinned) = (on, false);
@@ -2873,6 +2921,78 @@ mod tests {
             answer
         }
 
+        /// Each of them knows all of them.
+        fn group(&self, addresses: &[&str]) -> &Desk {
+            for win in self.wins.borrow_mut().iter_mut().filter(|win| addresses.contains(&win.address.as_str())) {
+                win.group = words(addresses);
+            }
+            self.tile();
+            self
+        }
+
+        fn regroup(&self, rest: &str) -> String {
+            let (verb, rest) = rest.split_once("({").unwrap();
+            let address = Desk::field(rest, "window")
+                .unwrap()
+                .trim_end_matches(')')
+                .trim_end_matches('"')
+                .strip_prefix("address:")
+                .unwrap()
+                .to_string();
+            let tabs = self.win(&address).group;
+            match verb {
+                "toggle" if tabs.is_empty() => {
+                    self.group(&[&address]);
+                }
+                "toggle" => {
+                    self.wins
+                        .borrow_mut()
+                        .iter_mut()
+                        .filter(|win| tabs.contains(&win.address))
+                        .for_each(|win| win.group.clear());
+                    self.tile();
+                }
+                "active" => {
+                    let index: usize = Desk::field(rest, "index").unwrap().parse().unwrap();
+                    assert!((1..=tabs.len()).contains(&index), "{rest}");
+                }
+                _ => panic!("{verb}"),
+            }
+            "ok".into()
+        }
+
+        /// The group has to be right beside the window, on the side that is named.
+        fn join(&self, address: &str, side: &str) -> String {
+            let win = self.win(address);
+            let axis = usize::from(["u", "d"].contains(&side));
+            let touches = |other: &&Win| {
+                let (before, after) = if ["l", "u"].contains(&side) { (*other, &win) } else { (&win, *other) };
+                other.workspace == win.workspace && !other.floating && (before.at[axis] + before.size[axis] - after.at[axis]).abs() < 2.0
+            };
+            let tabs = self
+                .wins
+                .borrow()
+                .iter()
+                .find(|other| touches(other) && !other.group.is_empty())
+                .map(|other| other.group.clone());
+            if let Some(mut tabs) = tabs {
+                tabs.push(address.into());
+                self.group(&tabs.iter().map(String::as_str).collect::<Vec<_>>());
+                // The one that came in has the keyboard.
+                self.left.set(address != "0xa");
+            }
+            "ok".into()
+        }
+
+        /// It is a tile of its own then, and the group stays one.
+        fn leave(&self, address: &str) -> String {
+            let mut tabs = self.win(address).group;
+            tabs.retain(|tab| tab != address);
+            self.edit(address, |win| win.group.clear());
+            self.group(&tabs.iter().map(String::as_str).collect::<Vec<_>>());
+            "ok".into()
+        }
+
         fn focus(&self, rest: &str) -> String {
             if Desk::field(rest, "window").is_some() {
                 return "ok".into();
@@ -2922,8 +3042,17 @@ mod tests {
                     _ => says(if self.dock.get() { "first-app\n" } else { "off\n" }),
                 };
             }
-            assert_eq!((program, args.len()), (MINIMIZE, 1));
             self.sent.borrow_mut().push(format!("{program} {}", args[0]));
+            if (program, args[0].as_str()) == (WIDTH, "save") {
+                let window = hypr::active(self).unwrap().unwrap();
+                let file = width_file(&window, &self.paths).unwrap();
+                if !self.deaf.get() {
+                    std::fs::create_dir_all(file.parent().unwrap())?;
+                    std::fs::write(file, format!("{}\n", window.size[0]))?;
+                }
+                return Ok(Output { ok: true, ..Default::default() });
+            }
+            assert_eq!((program, args.len()), (MINIMIZE, 1));
             if self.dock.get() && !self.win(&args[0]).pinned {
                 self.edit(&args[0], |win| {
                     win.tags = vec![format!("omarchy-minimized-from-{}", win.workspace)];
@@ -3352,10 +3481,147 @@ mod tests {
         assert_eq!(told("ws.which", &[]), "You are on workspace 1.");
         assert_eq!(told("ws.what", &["1"]), "On workspace 1:\nfirefox: About firefox\nfoot: About foot");
         assert_eq!(told("ws.what", &["3"]), "Workspace 3 is empty.");
+        assert_eq!(told("window.size", &[]), "This window is 640 pixels wide and 774 pixels high.");
+        assert_eq!(told("window.is_full", &[]), "No, this window is not full screen.");
+        assert_eq!(told("window.is_float", &[]), "No, this window is tiled.");
+        assert_eq!(told("window.is_tab", &[]), "No, this window is in no group.");
+        assert_eq!(told("window.minimized", &[]), "Minimized now:\ngimp: About gimp");
         assert_eq!(
             told("window.list", &[]),
             "Open now:\nfirefox: About firefox, workspace 1\nfoot: About foot, workspace 1\ngimp: About gimp, minimized"
         );
+    }
+
+    #[test]
+    fn windows_become_tabs_and_their_own_again() {
+        let desk = Desk::new();
+        desk.open("0xc", "gimp", "1");
+        let sent = there_and_back("window.tabs", &[], &desk, |win| assert_eq!(win.group.len(), 3));
+        assert!(
+            sent.starts_with("hl.dsp.group.toggle({window=\"address:0xa\"})\nhl.dsp.window.move({into_group=\"l\""),
+            "{sent}"
+        );
+        desk.group(&["0xa", "0xb", "0xc"]);
+        assert_eq!(already("window.tabs", &[], &desk), "The windows here are tabs already.");
+        assert_eq!(already("window.join", &[], &desk), "This window is in a group already.");
+        there_and_back("window.ungroup", &[], &desk, |win| assert_eq!(win.group, [""; 0]));
+        there_and_back("window.leave_group", &[], &desk, |win| assert_eq!(win.group, [""; 0]));
+        there_and_back("window.group_flip", &[], &desk, |win| assert_eq!(win.group, [""; 0]));
+
+        let desk = Desk::new();
+        for card in ["window.ungroup", "window.leave_group"] {
+            assert_eq!(already(card, &[], &desk), "This window is in no group.");
+        }
+        there_and_back("window.group_on", &[], &desk, |win| assert_eq!(win.group, ["0xa"]));
+        there_and_back("window.group_flip", &[], &desk, |win| assert_eq!(win.group, ["0xa"]));
+        // With one other window it is clear which one is meant. That one becomes the group.
+        there_and_back("window.join", &[], &desk, |win| assert_eq!(win.group, ["0xb", "0xa"]));
+        there_and_back("window.join_side", &["right"], &desk, |win| assert_eq!(win.group, ["0xb", "0xa"]));
+        assert_eq!(already("window.join_side", &["left"], &desk), "There is no window on the left.");
+        assert_eq!(already("window.join_side", &["top"], &desk), "There is no window above.");
+        desk.open("0xc", "gimp", "1");
+        assert!(already("window.join", &[], &desk).starts_with("There is no group here."));
+        desk.edit("0xa", |win| win.full = 2);
+        assert!(already("window.tabs", &[], &desk).starts_with("This window is full screen."));
+        desk.edit("0xa", |win| (win.full, win.floating) = (0, true));
+        assert!(already("window.tabs", &[], &desk).starts_with("This window floats."));
+    }
+
+    #[test]
+    fn a_tab_is_found_by_its_place_in_the_group() {
+        let desk = Desk::new();
+        assert!(already("window.tab_next", &[], &desk).starts_with("This window is in no group."));
+        desk.open("0xc", "gimp", "1").group(&["0xa", "0xb", "0xc"]);
+        let about = |card: &str, with: &[&str]| planned(card, with, &desk).about.unwrap();
+        assert_eq!(about("window.tab_next", &[]), "foot: About foot");
+        assert_eq!(about("window.tab_prev", &[]), "gimp: About gimp");
+        assert_eq!(about("window.tab_go", &["3"]), "gimp: About gimp");
+        assert_eq!(already("window.tab_go", &["1"], &desk), "This is tab 1 already.");
+        assert_eq!(already("window.tab_go", &["4"], &desk), "This group has 3 tabs.");
+        // The ones in the back are beside nothing.
+        assert!(already("window.swap", &[], &desk).contains("only"), "{}", already("window.swap", &[], &desk));
+    }
+
+    #[test]
+    fn a_window_gets_a_size_in_pixels() {
+        let desk = Desk::new();
+        there_and_back("window.width", &["800"], &desk, |win| assert_eq!(win.size[0].round(), 800.0));
+        there_and_back("window.share", &["30"], &desk, |win| assert_eq!(win.size[0].round(), 384.0));
+        there_and_back("window.wider_by", &["100"], &desk, |win| assert_eq!(win.size[0].round(), 740.0));
+        there_and_back("window.narrower_by", &["200"], &desk, |win| assert_eq!(win.size[0].round(), 440.0));
+        assert_eq!(already("window.width", &["640"], &desk), "This window is 640 pixels wide already.");
+        assert!(already("window.height", &["500"], &desk).starts_with("No window is above or below this one"));
+        // A tile has one of the two from the layout, so it floats for both.
+        let sent = there_and_back("window.sized", &["800x600"], &desk, |win| assert_eq!((win.floating, win.size), (true, [800.0, 600.0])));
+        assert!(sent.contains("float("), "{sent}");
+        floating(&desk);
+        there_and_back("window.height", &["500"], &desk, |win| assert_eq!(win.size, [500.0, 500.0]));
+        there_and_back("window.sized", &["900x400"], &desk, |win| assert_eq!(win.size, [900.0, 400.0]));
+        // A saved plan may hold anything.
+        let (on, paths) = (desk.id(), &desk.paths);
+        for with in ["0", "-5", "99999", "1;2"] {
+            let with = words(&[with]);
+            let deed = Deed::of("window.width", &with, Some(&on)).unwrap();
+            assert!(plan(&deed, &desk, paths).is_err() && run(&deed, &desk, paths).is_err(), "{with:?}");
+        }
+    }
+
+    #[test]
+    fn a_width_is_saved_and_used_again() {
+        let desk = Desk::new();
+        assert_eq!(already("window.width_back", &[], &desk), NO_WIDTH);
+        let way = apply("window.width_save", &[], &desk).unwrap();
+        assert_eq!(desk.sent(), "omarchy-hyprland-window-width save");
+        let file = width_file(&hypr::active(&desk).unwrap().unwrap(), &desk.paths).unwrap();
+        assert!(file.ends_with("windows/workspace-1-firefox.width"), "{file:?}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "640\n");
+        assert_eq!(already("window.width_back", &[], &desk), "This window has its saved width already.");
+        desk.sent.borrow_mut().clear();
+        desk.split.set(0.3);
+        desk.edit("0xa", |_| {});
+        there_and_back("window.width_back", &[], &desk, |win| assert_eq!(win.size[0].round(), 640.0));
+        undo(&way, &desk).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_window_pops_out_and_goes_back_to_its_tile() {
+        let desk = Desk::new();
+        there_and_back("window.pop", &[], &desk, |win| {
+            assert_eq!((win.floating, win.pinned, win.tags.as_slice()), (true, true, ["pop".to_string()].as_slice()));
+            // Omarchy takes 1300 by 900, which is more than this screen has.
+            assert_eq!(win.size, [1152.0, 696.0]);
+        });
+        assert_eq!(already("window.unpop", &[], &desk), "No window is popped out.");
+        floating(&desk).edit("0xa", |win| (win.pinned, win.tags) = (true, vec!["pop".into()]));
+        assert_eq!(already("window.pop", &[], &desk), "This window is popped out already.");
+        there_and_back("window.unpop", &[], &desk, |win| assert_eq!((win.floating, win.tags.len()), (false, 0)));
+    }
+
+    #[test]
+    fn an_app_is_told_that_it_is_full_screen() {
+        let desk = Desk::new();
+        let sent = there_and_back("window.tiled_full", &[], &desk, |win| assert_eq!((win.full, win.told_full), (0, 2)));
+        assert_eq!(sent, r#"hl.dsp.window.fullscreen_state({internal=0,client=2,window="address:0xa"})"#);
+        desk.edit("0xa", |win| win.told_full = 2);
+        there_and_back("window.tiled_unfull", &[], &desk, |win| assert_eq!(win.told_full, 0));
+        assert!(already("window.tiled_full", &[], &desk).contains("already"));
+    }
+
+    #[test]
+    fn every_minimized_window_comes_back_at_once() {
+        let desk = Desk::new();
+        desk.open("0xc", "gimp", "1");
+        for (address, from) in [("0xb", "1"), ("0xc", "3")] {
+            desk.edit(address, |win| {
+                (win.workspace, win.tags) = (MINIMIZED.into(), vec![format!("omarchy-minimized-from-{from}")])
+            });
+        }
+        assert_eq!(planned("all.restore", &[], &desk).about.as_deref(), Some("2 windows: foot, gimp"));
+        let way = apply("all.restore", &[], &desk).unwrap();
+        assert_eq!((desk.win("0xb").workspace.as_str(), desk.win("0xc").workspace.as_str()), ("1", "3"));
+        undo(&way, &desk).unwrap();
+        assert!(["0xb", "0xc"].iter().all(|address| desk.win(address).workspace == MINIMIZED));
     }
 
     #[test]
@@ -3807,6 +4073,10 @@ mod tests {
         "window.at_bottom",
         "window.titled",
         "window.terminal",
+        "window.prev",
+        "window.tab_next",
+        "window.tab_prev",
+        "window.tab_go",
     ];
 
     /// Every card about the window in use.
@@ -3822,7 +4092,17 @@ mod tests {
             match card.id {
                 "window.unfull" => desk.edit("0xa", |win| win.full = 2),
                 "window.tile" | "window.center" => floating(&desk),
-                "window.unpin" => floating(&desk).edit("0xa", |win| win.pinned = true),
+                "window.unpin" | "window.unpop" => floating(&desk).edit("0xa", |win| win.pinned = true),
+                "window.tiled_unfull" => desk.edit("0xa", |win| win.told_full = 2),
+                "window.ungroup" | "window.leave_group" | "window.tab_next" | "window.tab_prev" | "window.tab_go" => desk.group(&["0xa", "0xb"]),
+                "window.join" => desk.group(&["0xb"]),
+                "window.width_back" => {
+                    let file = width_file(&hypr::active(&desk).unwrap().unwrap(), &desk.paths).unwrap();
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    std::fs::write(file, "500\n").unwrap();
+                    &desk
+                }
+                "all.restore" => desk.edit("0xb", |win| win.workspace = MINIMIZED.into()),
                 "window.restore" => desk.edit("0xa", |win| win.workspace = MINIMIZED.into()),
                 "window.solid" => desk.edit("0xa", |win| win.opacity = ["0.5".into(), "0.5".into()]),
                 // There has to be one on that side.
@@ -3845,7 +4125,7 @@ mod tests {
                     desk.split.set(0.3);
                     desk.edit("0xa", |_| {})
                 }
-                "window.taller" | "window.shorter" | "window.beside" | "window.at_bottom" => {
+                "window.taller" | "window.shorter" | "window.taller_by" | "window.shorter_by" | "window.height" | "window.beside" | "window.at_bottom" => {
                     desk.stacked.set(true);
                     desk.edit("0xa", |_| {})
                 }
@@ -3869,7 +4149,12 @@ mod tests {
             };
             let with = card.slots.iter().map(|(_, slot)| match slot {
                 cards::Slot::App => "firefox.desktop",
-                cards::Slot::Side if card.id.ends_with(".to_side") => "right",
+                cards::Slot::Side if [".to_side", ".join_side"].iter().any(|end| card.id.ends_with(end)) => "right",
+                cards::Slot::Pixels { min: 1 } => "100",
+                cards::Slot::Pixels { .. } => "500",
+                cards::Slot::Percent { .. } => "30",
+                cards::Slot::Area => "800x600",
+                cards::Slot::Number { max: 20, .. } => "2",
                 cards::Slot::Side => "left",
                 cards::Slot::Text => "foot",
                 _ => "4",
@@ -3969,7 +4254,7 @@ mod tests {
     fn a_new_window_at_an_old_address_is_left_alone() {
         for (card, with, desk) in each_of_this() {
             let on = desk.id();
-            let (with, paths) = (words(&with), temp_paths());
+            let (with, paths) = (words(&with), desk.paths.clone());
             let deed = Deed::of(card, &with, Some(&on)).unwrap();
             let way = way_back(&deed, &desk, &paths).unwrap();
             for other in [(900, "firefox"), (on.pid, "gimp")] {
@@ -4012,7 +4297,7 @@ mod tests {
             let odd = "0xa\"})--";
             let on = WindowId { address: odd.into(), ..desk.id() };
             desk.edit("0xa", |win| win.address = odd.into());
-            let (with, paths) = (words(&with), temp_paths());
+            let (with, paths) = (words(&with), desk.paths.clone());
             let deed = Deed::of(card, &with, Some(&on)).unwrap();
             assert!(plan(&deed, &desk, &paths).is_err(), "{card}");
             assert!(run(&deed, &desk, &paths).is_err(), "{card}");
