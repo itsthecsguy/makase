@@ -49,6 +49,11 @@ pub fn back(text: &str) -> Option<&'static str> {
         _ => (text, false),
     };
     let line = bare(text).join(" ");
+    // While a change of the screen waits to be kept, the box takes these itself.
+    let kept = ["keep this ", "keep that ", "keep the new "].iter().find_map(|keep| line.strip_prefix(keep));
+    if kept.is_some_and(|what| ["resolution", "screen size", "screen resolution", "refresh rate", "display size"].contains(&what)) {
+        return Some(SCREEN_STAYS);
+    }
     // The box takes "undo that" itself. Here are the ways to say it with more words.
     const UNDOES: &[&str] = &[
         "undo that",
@@ -145,7 +150,7 @@ fn is_undoing(line: &str) -> Option<&'static str> {
     const MANY: &[&str] = &["two", "2", "three", "3", "four", "4", "both", "all", "everything", "few", "couple", "a"];
     let line = ASKS.iter().find_map(|asks| line.strip_prefix(asks)).unwrap_or(line);
     let rest: Vec<&str> = match line.strip_prefix("take ") {
-        Some(rest) => rest.strip_suffix(" back")?.split(' ').collect(),
+        Some(rest) => rest.strip_prefix("back ").or_else(|| rest.strip_suffix(" back"))?.split(' ').collect(),
         None => ["undo ", "revert ", "reverse "].iter().find_map(|verb| line.strip_prefix(verb))?.split(' ').collect(),
     };
     let is_in = |lists: &[&[&str]], word: &&str| lists.iter().any(|list| list.contains(word));
@@ -166,7 +171,9 @@ fn is_the_old_one(line: &str) -> Option<&'static str> {
     if rest.last() == Some(&"back") {
         rest.pop();
     }
-    let is_thing = |words: &[&str]| (1..=2).contains(&words.len()) && words.iter().all(|word| CHANGED.contains(word));
+    // "The previous screen" may be one more screen, and "the last text" a message.
+    let alone = |word: &&str| ["screen", "text", "sound", "output"].contains(word);
+    let is_thing = |words: &[&str]| words.len() <= 2 && words.iter().all(|word| CHANGED.contains(word)) && !words.iter().all(alone);
     let is_old = match &rest[..] {
         ["the" | "my", "old" | "previous" | "last" | "earlier" | "former", thing @ ..] => is_thing(thing),
         ["the", thing @ .., "i" | "we", "had"] | ["the", thing @ .., "i" | "we", "had", "before" | "earlier"] => is_thing(thing),
@@ -1328,6 +1335,9 @@ mod tests {
             "switch back to the previous text size",
         ] {
             assert_eq!(back(text), Some(BACK), "{text}");
+        }
+        for text in ["keep this resolution", "please keep the new screen size"] {
+            assert_eq!(back(text), Some(SCREEN_STAYS), "{text}");
         }
         for text in ["undo the last two things", "undo everything", "can you undo all my changes", "revert the last 3 changes"] {
             assert_eq!(back(text), Some(ONE_BY_ONE), "{text}");

@@ -730,7 +730,7 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.ran, ["apply ab12"])
 
     def test_the_question_can_be_answered_in_words(self):
-        for words in ("yes", "keep it", "Keep"):
+        for words in ("yes", "keep it", "Keep", "keep this resolution", "yes, keep the new screen size", "keep it like this", "looks good"):
             self.setUp()
             self.turned()
             self.box.type(words)
@@ -740,6 +740,13 @@ class BoxTest(unittest.TestCase):
             self.assertEqual((self.box.ran, self.typed()), (["apply ab12", "keep ab12"], ""), words)
             self.box.finish({"event": "question", "kind": "answer", "text": "The screen stays this way."})
             self.assertEqual((self.see("headline"), self.see("backId")), ("The screen stays this way.", ""))
+        # These name something else.
+        for words in ("keep the window on top", "keep the screen on"):
+            self.setUp()
+            self.turned()
+            self.box.type(words)
+            self.box.enter()
+            self.assertEqual(self.box.ran, ["apply ab12"], words)
         # Without the question these are words like any other.
         self.setUp()
         self.box.type("keep it")
