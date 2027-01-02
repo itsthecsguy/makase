@@ -494,8 +494,9 @@ impl Words<'_> {
         let Some(verb) = self.verbs(VERBS).next().filter(|verb| !self.has(PLACES) && is_edit(verb)) else {
             return false;
         };
-        // "Turn the image into text" reads the text off the screen.
-        if self.has("into") && self.has("text") {
+        // "Turn the image into text" reads the text off the screen, and "set the
+        // wallpaper to that picture" is for the desktop.
+        if self.has("into") && self.has("text") || self.has("wallpaper") {
             return false;
         }
         if self.has("bold italic underlined") && !self.has("text font terminal") || self.at(verb) == "sort" && self.has("column row") {
@@ -1277,6 +1278,7 @@ mod tests {
         );
         for request in [
             "make this picture my wallpaper",
+            "set the wallpaper to that pic of my dog",
             "take a picture of the screen",
             "make photo of the screen",
             "turn the image into text",

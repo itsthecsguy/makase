@@ -569,7 +569,10 @@ pub fn held(request: &str, read: Read) -> Read {
     if goes_along && done.iter().any(|card| card.starts_with("window.to_")) && done.contains(&"open.app") {
         return guess(reading);
     }
-    if is_told(all) {
+    // "I can't close this window" may also be about one that should stay.
+    let forces = done.contains(&"window.kill") && one_of(&all[0], "cannot can't cant") && !all.iter().any(|word| one_of(word, "kill force end quit"));
+    // The "would" of "I would mute the sound" is among the polite words.
+    if forces || is_told(all) || is_told(&words(request)) {
         return guess(reading);
     }
     if misses_a_screen(request, &reading.actions) {

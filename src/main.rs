@@ -1243,6 +1243,18 @@ mod tests {
         assert_eq!(keeps_no_time("go to workspace 3 for a second", Some("ws.go")), None);
         let event = shortcut("mute the sound, nah", &kit.here()).unwrap().unwrap();
         assert_eq!(event["text"], guard::SAID_NOT_TO);
+        let sure = |request: &str| matches!(read_cards(request, &kit.here()), Read::One(reading) if reading.evidence != Evidence::Guess);
+        for request in [
+            "i might close this window",
+            "i could close this window",
+            "i would mute the sound",
+            "i can't close this window",
+        ] {
+            assert!(!sure(request), "{request}");
+        }
+        for request in ["can you close this window", "i would like to mute the sound", "force this window to close"] {
+            assert!(sure(request), "{request}");
+        }
     }
 
     /// The plan of a request with a card, as `outcome` makes and saves it.

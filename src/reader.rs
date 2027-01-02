@@ -6076,6 +6076,8 @@ open.search	may	look for {text}
             "dont turn of the sound",
             "my cursor is too big",
             "the sound must not be off",
+            // It asks for the lock, and "the screen locks after 10 minutes" for none.
+            "lock the screen after 10 minutes",
         ] {
             assert_eq!(real(request, &kit).filter(|(_, evidence)| *evidence == Evidence::Guess), None, "{request}");
         }
