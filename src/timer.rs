@@ -61,16 +61,24 @@ fn says_how_long(said: &[String]) -> bool {
 pub fn in_digits(request: &str) -> String {
     let typed: Vec<&str> = request.split(' ').collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
-    if !is_for_later(&said) || request.starts_with('/') || says_how_long(&said) {
+    if !is_for_later(&said) || request.starts_with('/') {
         return request.into();
+    }
+    // The time is a number of minutes already, and any other is in the text.
+    if says_how_long(&said) {
+        let typed: Vec<String> = typed.iter().map(|word| (*word).into()).collect();
+        return as_a_reminder(&typed).unwrap_or_else(|| request.into());
     }
     as_a_reminder(&with_hours(&typed, &said)).unwrap_or_else(|| request.into())
 }
 
+/// What asks to be told, with "me" behind it. Many learners say "say me".
+const TELLS: &[&str] = &["tell", "ping", "warn", "nudge", "alert", "say", "buzz"];
+
 /// True for what rings later: a reminder, an alarm, "wake me" and "tell me at 5".
 fn is_for_later(said: &[String]) -> bool {
-    let tells = |pair: &[String]| ["tell", "ping", "warn", "nudge", "alert"].contains(&pair[0].as_str()) && pair[1] == "me";
-    let at = said.iter().any(|word| word == "at");
+    let tells = |pair: &[String]| TELLS.contains(&pair[0].as_str()) && pair[1] == "me";
+    let at = said.iter().any(|word| word == "at") || says_how_long(said);
     said.iter().any(|word| word.starts_with("remind") || word == "alarm") || said.windows(2).any(|pair| pair == ["wake", "me"] || at && tells(pair))
 }
 
@@ -167,7 +175,7 @@ fn as_a_reminder(words: &[String]) -> Option<String> {
         let text = if says_why { "" } else { " to wake up" };
         return Some([&words[..at], &["remind me".into(), format!("{after}{text}")]].concat().join(" "));
     }
-    if let Some(at) = (0..said.len()).find(|at| is(*at, &["tell", "ping", "warn", "nudge", "alert"]) && is(at + 1, &["me"])) {
+    if let Some(at) = (0..said.len()).find(|at| is(*at, TELLS) && is(at + 1, &["me"])) {
         return Some([&words[..at], &["remind".into()], &words[at + 1..]].concat().join(" "));
     }
     // "Cancel the alarm" sets none.
@@ -243,7 +251,8 @@ pub fn unsaid(request: &str) -> Option<(u32, String)> {
         "less", "add", "extend", "extra", "longer", "cancel", "delete", "scrap", "forget", "drop", "remove", "clear", "stop", "pause", "resume", "skip", "turn", "switch", "mute",
         "lock", "shut", "play", "open", "close", "show", "timer", "alarm", "move", "make", "change", "is", "are", "was", "has", "took", "takes", "lasts", "need", "needs", "have",
         "within", "only", "dont", "not", "no", "keep", "put", "go", "from", "rewind", "restart", "sleep", "search", "find", "push", "snooze", "shutdown", "disturb", "quiet",
-        "silence", "wait",
+        "silence", "wait", "same", "again", "but", "block", "book", "order", "buy", "run", "send", "charge", "ban", "limit", "use", "allow", "download", "record", "film", "watch",
+        "wake",
     ];
     // What asks for a sound at the end of it, and what stands between.
     const RINGS: &[&str] = &[
@@ -378,6 +387,10 @@ mod tests {
             ("make the window half as wide", "make the window half as wide"),
             ("remind me at 5pm to leave", "remind me at 5pm to leave"),
             ("remind me in half an hour to eat", "remind me in half an hour to eat"),
+            ("wake me up in 20 min", "remind me in 20 min to wake up"),
+            ("ping me in 20 minutes to check the run", "remind me in 20 minutes to check the run"),
+            ("in 25 minutes say me that the tea is ready", "in 25 minutes remind me that the tea is ready"),
+            ("tell me how long it takes", "tell me how long it takes"),
         ] {
             assert_eq!(in_digits(typed), wanted);
         }
