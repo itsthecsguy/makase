@@ -332,11 +332,11 @@ const RULES: &[Rule] = &[
     rule("theme.light", &[&["dark"], &["theme"], &["off no without"]], &[]),
     rule("theme.dark", &[&["light bright"], &["theme"], &["off no without"]], &[]),
     rule("theme.any", &[&["theme themes skin look"], &[ANOTHER]], &[PLACES, ALL, "no up pick choose something out see show"]),
-    rule("theme.pick", &[&["colors colours"], &["others other another different new tired bored hate ugly awful"]], &["no show see pick choose look"]),
+    rule("theme.pick", &[&["colors colours"], &["others other another different new tired bored hate ugly awful"]], &["no show see pick choose look", ALL]),
     rule("theme.dark", &[&["light bright white"], &[THEME], &["burning burns hurts hurting hurt blinding blinds killing kills"]], &["eyes stop"]),
     rule("theme.any", &[&["surprise"], &["theme themes look"]], &["another new different"]),
     rule("wall.next", &[&["wallpaper wallpapers background backgrounds"], &[ANOTHER]], &["desktop picture image photo no up pick something behind windows"]),
-    rule("wall.next", &[&["picture image photo"], &["behind back background desktop"], &["another other new different next random"]], &["windows up no"]),
+    rule("wall.next", &[&["picture image photo"], &["behind back background desktop"], &["another other new different next random change"]], &["windows up no 1"]),
     rule("gaps.off", &[&[GAPS], &[OFF]], &[WINDOWS, BETWEEN]),
     rule("gaps.off", &[&[SPACE], &[OFF], &["windows"]], &[BETWEEN]),
     rule("gaps.on", &[&[GAPS], &[ON]], &[WINDOWS, "between around"]),
@@ -433,7 +433,7 @@ const RULES: &[Rule] = &[
     rule("awake.off", &[&["let may allow"], &["sleep sleeping"], &["again normal normally usual"]], &["like as"]),
     rule("record.start", &[&[FILM], &["screen display doing happening"]], &["what whats of im how this works start"]),
     rule("record.start", &[&["record"], &["this it"]], &[]),
-    rule("shot.area", &[&[PICTURE], &["part bit piece corner section area region"], &[SCREEN, "just only this screenshot ss"]], &["take select snap of 1"]),
+    rule("shot.area", &[&[PICTURE], &["part bit piece corner section area region"], &[SCREEN, "just only this screenshot ss"]], &["take select snap of 1 top bottom left right upper lower middle"]),
     rule("shot.window", &[&[TAKE], &[PICTURE], &["window"]], &["just only of 1"]),
     rule("shot.screen", &[&[TAKE], &[PICTURE], &[SCREEN]], &["what whats of"]),
     rule("read.text", &[&["grab copy extract"], &["text words writing"], &["picture image photo", SCREEN]], &["out off bit part"]),
@@ -455,7 +455,7 @@ const RULES: &[Rule] = &[
     rule("quiet.on", &[&[ALERTS], &[QUIET]], &["moment while see any showing sending giving"]),
     rule("quiet.off", &[&[ALERTS], &["on back resume allow unmute enable unblock"]], &["through in"]),
     rule("shot.any", &[&["screenshot screengrab"]], &["take grab snap"]),
-    rule("shot.area", &[&["screenshot grab capture snip"], &["part piece area region section corner selection"]], &["take select", SCREEN]),
+    rule("shot.area", &[&["screenshot grab capture snip"], &["part piece area region section corner selection"]], &["take select only of top bottom left right upper lower middle", SCREEN]),
     rule("shot.screen", &[&["screenshot"], &["everything", SCREEN]], &["take grab capture"]),
 ];
 
@@ -528,7 +528,10 @@ fn says_why(words: &[&str]) -> bool {
         mom dad sister brother kids client boss him her them me moment now session exam talk lesson clean work screenshot";
     // "You can't see anything on the projector" has no way in it, only a place.
     let is_place = |words: &[&str], at: usize| {
-        ["on", "in"].contains(&words[at]) && words.get(at + 1).is_some_and(|next| ["the", "my", "this", "that", "a", "it", "here", "there"].contains(next))
+        ["on", "in"].contains(&words[at])
+            && words
+                .get(at + 1)
+                .is_some_and(|next| ["the", "my", "this", "that", "a", "it", "here", "there"].contains(next))
     };
     let more = |words: &[&str]| (0..words.len()).any(|at| has_word(MORE_THAN_WHY, words[at]) && !is_place(words, at));
     // "Make it 40" and "it 40" name a value. "It's 11" and "I'm on 9%" do not.
@@ -722,7 +725,7 @@ fn said(words: &[&str]) -> Option<&'static str> {
 /// `words` are as for `read`. "Volume to half" is 50%, and a phrase reads it.
 pub fn measured(words: &[&str]) -> Option<&'static str> {
     const PARTS: &str = "half halve halves halved double doubled twice third quarter";
-    const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough";
+    const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough everything";
     const SOUNDS: &str = "sound volume audio music song speakers headphones loud louder quiet quieter";
     const LIGHTS: &str = "brightness screen display monitor bright brighter dim dimmer dark darker backlight";
     let part = words.iter().position(|word| has_word(PARTS, word))?;
@@ -737,7 +740,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
     let after = words.get(part + 1).copied().unwrap_or("");
     let before = part.checked_sub(1).map_or("", |at| words[at]);
     let to = ["to", "at"].contains(&before) || before == "a" && part > 1 && ["to", "at"].contains(&words[part - 2]);
-    let of_now = pair("of", "what its it the my") || has("currently") || pair("than", "now");
+    let of_now = pair("of", "what its it the my this that") || has("currently") || pair("than", "now");
     // "Half the screen" is a place on it.
     let is_level = sound || has("brightness backlight bright brighter dim dimmer dark darker");
     let how = match words[part] {
@@ -748,7 +751,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         "twice" | "double" | "doubled" if pair("as", "quiet dim dark") => "half",
         "twice" | "double" | "doubled" => "double",
         "half" if pair("as", "quiet dim dark") => return None,
-        "half" if before == "by" && has("up raise increase louder brighter") => return None,
+        "half" if before == "by" && has("up raise increase louder brighter") => "more",
         "half" if of_now || ["in", "by"].contains(&before) || after == "as" || !to && ["the", "my", "this"].contains(&after) => "half",
         "halve" | "halved" | "halves" => "half",
         "third" if to && !of_now => "33",
@@ -760,12 +763,14 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
     Some(match (sound, how) {
         (true, "half") => "sound.set=half",
         (true, "double") => "sound.set=double",
+        (true, "more") => "sound.set=more",
         (true, "third") => "sound.set=third",
         (true, "quarter") => "sound.set=quarter",
         (true, "33") => "sound.set=33",
         (true, _) => "sound.set=25",
         (false, "half") => "light.set=half",
         (false, "double") => "light.set=double",
+        (false, "more") => "light.set=more",
         (false, "third") => "light.set=third",
         (false, "quarter") => "light.set=quarter",
         (false, "33") => "light.set=33",
@@ -778,7 +783,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
 fn in_the_sun(words: &[&str]) -> Option<&'static str> {
     const SUN: &str = "sun sunlight sunshine sunny outside outdoors";
     const NOT: &str = "cant cannot barely hardly hard difficult";
-    const MAY: &str = "and see read make out anything thing nothing coming comes shining in through window sitting sit glare screen display monitor outside bright working garden balcony";
+    const MAY: &str = "and see read make out anything thing nothing shines shining hits on coming comes in through window sitting sit glare screen display monitor outside bright working garden balcony";
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
     let known = |word: &&str| [SUN, NOT, MAY, IDLE].iter().any(|list| has_word(list, word));
     (has(SUN) && has(NOT) && has("see read") && has("screen display monitor anything thing nothing") && words.iter().all(known)).then_some("light.up")
@@ -804,10 +809,18 @@ fn tinted(words: &[&str]) -> Option<&'static str> {
 fn without_whose(words: Vec<&str>) -> Vec<&str> {
     const SPEAKERS: &str = "speaker speakers headphones headset soundbar tv telly";
     let is_sound = words.iter().any(|word| has_word("sound audio music", word));
-    let Some(at) = words.iter().position(|word| has_word(SPEAKERS, word)).filter(|_| is_sound) else { return words };
-    let Some(from) = (at.saturating_sub(3)..at).rev().find(|from| ["the", "my", "our"].contains(&words[*from])) else { return words };
-    let leads = from.checked_sub(1).is_some_and(|before| has_word("to through thru via on from of over at use", words[before]));
-    let is_name = words[from + 1..at].iter().all(|word| !has_word(MORE_THAN_WHY, word) && !has_word(OUTS, word) && !["and", "of", "to", "from"].contains(word));
+    let Some(at) = words.iter().position(|word| has_word(SPEAKERS, word)).filter(|_| is_sound) else {
+        return words;
+    };
+    let Some(from) = (at.saturating_sub(3)..at).rev().find(|from| ["the", "my", "our"].contains(&words[*from])) else {
+        return words;
+    };
+    let leads = from
+        .checked_sub(1)
+        .is_some_and(|before| has_word("to through thru via on from of over at use", words[before]));
+    let is_name = words[from + 1..at]
+        .iter()
+        .all(|word| !has_word(MORE_THAN_WHY, word) && !has_word(OUTS, word) && !["and", "of", "to", "from"].contains(word));
     if leads && is_name {
         [&words[..=from], &words[at..]].concat()
     } else {
@@ -937,9 +950,11 @@ fn names_more(words: &[&str]) -> bool {
     });
     let pairs = |first: &[&str], then: &[&str]| words.windows(2).any(|pair| first.contains(&pair[0]) && then.contains(&pair[1]));
     let paper = ["wallpaper", "background", "picture", "image", "photo"].iter().any(|word| has(word));
+    // "A photo of this corner of the screen".
+    let is_part = ["part", "bit", "piece", "corner", "section", "area", "region"].iter().any(|word| has(word));
     inside
         || pairs(&["this", "that"], &["window", "popup", "alert", "notification", "banner"])
-        || (paper && (has("as") || pairs(&["of", "to", "with", "use"], &["this", "that", "it"])))
+        || (paper && !is_part && (has("as") || pairs(&["of", "to", "with", "use"], &["this", "that", "it"])))
         || (has("love")
             && pairs(
                 &["my", "this", "the"],
@@ -1190,6 +1205,8 @@ mod tests {
             ("use my usb mic instead of the built in one", "panel.sound"),
             ("take a picture of just this bit of the screen", "shot.area"),
             ("i just want a picture of this one corner of the screen for a customer", "shot.area"),
+            ("take a photo of this corner of the screen please", "shot.area"),
+            ("capture only the top part of my screen", "shot.area"),
             ("turn the wifi of and on again", "wifi.restart"),
             ("turn the sound off and then on again", "sound.restart"),
         ] {
@@ -1324,6 +1341,7 @@ mod tests {
             ("make the screen twice as bright", "light.set=double"),
             ("twice as loud please", "sound.set=double"),
             ("a quarter of the volume is enough", "sound.set=quarter"),
+            ("the volume should be half of this", "sound.set=half"),
             ("volume to a third", "sound.set=33"),
             // 50%, which the phrases know.
             ("volume to half", "none"),
@@ -1332,7 +1350,7 @@ mod tests {
             // No level of anything.
             ("half the screen", "none"),
             ("the left half of the screen", "none"),
-            ("turn the volume up by half", "none"),
+            ("turn the volume up by half", "sound.set=more"),
             ("turn the volume up twice", "none"),
             ("dont double the volume", "none"),
             ("is the volume at half", "none"),

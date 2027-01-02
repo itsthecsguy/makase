@@ -37,7 +37,7 @@ sound.mute	say	no [sound|audio|noise] please
 sound.mute	may	[mute|silence] (it|this|everything|this thing) (all|for now)
 sound.mute	may	[shut up|be quiet|be silent|hush|shush|quiet] <computer>
 sound.mute	may	[i don't|i do not] want to hear [anything|a thing|any sound|any noise] (for now|right now|now|for a while)
-sound.mute	may	[mute|silence|quiet] [everything|anything|all] (that|which) [makes noise|makes a noise|makes a sound|makes sound|makes sounds|is making noise|is making a noise|is making a sound]
+sound.mute	may	[mute|silence|quiet|turn off|switch off|shut off] [everything|anything|all] (that|which) [makes noise|makes a noise|makes a sound|makes sound|makes sounds|is making noise|is making a noise|is making a sound]
 sound.unmute	say	unmute <my> <sound>
 sound.unmute	say	unmute <my> volume
 sound.unmute	say	<on> <my> [sound|audio|speakers]
@@ -2014,7 +2014,8 @@ hue	list	[color|colour|orange|red|blue|green|yellow|purple|pink|brown|gray|grey|
 pick.color	may	[what|which] [hex|hex code|color code|rgb|rgb value|color value] is [this|that|it] (<hue>)
 pick.color	may	[what's|what is|give me|get me|tell me|find|find out] the [hex|hex code|color code|rgb|rgb value|color value] (of|for) [this|that|the] (<color>) (on <my> <screen>|here|there)
 pick.color	say	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> from <my> <screen>
-pick.color	may	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> [off|on] <my> <screen>
+pick.color	may	[pick|grab|sample|copy] [a|the|that|this] <hue> [off|on] <my> <screen>
+pick.color	may	[get|take] [a|the|that|this] <hue> on <my> <screen>
 pick.color	may	(let me) [pick|grab|sample] [it|that|this] [off|from] <my> <screen>
 text.bigger	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) [bigger|larger]
 text.smaller	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) smaller
@@ -2090,6 +2091,9 @@ alerts.show	may	show (me) again the (last) [notification|notifications|popup|mes
 alerts.show	may	what was (the|that) (last) [notification|notifications|popup|popups|message|messages|alert|alerts] (just now|a moment ago|a minute ago|a second ago|just then)
 alerts.show	may	[did i get|did i miss|have i missed|have i got|did i have|were there|are there] (any|some) (new|missed) [notification|notifications|popup|popups|message|messages|alert|alerts] [while i was away|while i was out|while i was gone|when i was away|when i was gone|overnight|last night|today|just now|this morning|lately|recently]
 alerts.show	may	[did i miss|have i missed] (any|some|the) [notification|notifications|popup|popups|message|messages|alert|alerts]
+alerts.show	may	[did i miss|have i missed] anything (while i was away|overnight)
+alerts.show	may	[what|which] [notification|notifications|popup|popups|message|messages|alert|alerts] [did i miss|have i missed|did i get|did i have|came in|i missed|i got]
+alerts.show	may	(are there|do i have|is there) any [new|missed] [notification|notifications|popup|popups|message|messages|alert|alerts]
 alerts.show	may	[show me|let me see|i want to see|show|see|tell me] [what|which|the|all the|any] [notification|notifications|popup|popups|message|messages|alert|alerts] (that) [i missed|i've missed|i have missed|i got|came in|i did not see|i didn't see] (while i was away|overnight|today)
 quiet.on	may	(the|these|those|all these) <alerts> [are in my way|get in my way|are everywhere|are covering my work|cover my work|keep coming]
 quiet.on	may	[so many|too many] <alerts>

@@ -325,6 +325,14 @@ pub fn cannot(request: &str) -> Option<String> {
             return Some(format!("What time {day}? Type it with the time, such as: remind me {day} at {hour}"));
         }
     }
+    // "Remind me 10 minutes before the call". When the call is, only the user knows.
+    let typed: Vec<&str> = request.split_whitespace().collect();
+    let has_time = words.iter().any(|word| time_in(word).is_some_and(|(.., sure)| sure)) || pair(&["in", "at", "is"], &["a", "an", "half", "quarter", "noon", "midnight"]) || {
+        words.windows(2).any(|pair| ["in", "at", "by", "is"].contains(&pair[0]) && is_number(pair[1]))
+    };
+    if told && !has_time && ahead(&typed, &read).is_some() {
+        return Some("Makase does not know when that is. Type it with the time, such as: remind me at 2:50".into());
+    }
     // "Add 10 minutes to the timer", "give it 5 more minutes", "5 more min on the pizza".
     let more = words.windows(3).any(|all| is_number(all[0]) && all[1] == "more" && is_minutes(all[2])) && (has(&["on", "it"]) || has(TIMER));
     let added = has(&["add"]) && words.iter().any(|word| is_minutes(word)) && has(TIMER) && has(&["to"]);
@@ -415,7 +423,11 @@ fn ahead(typed: &[&str], read: &[String]) -> Option<(u32, String)> {
     // "Tell me in 10 minutes" says when, and "10 minutes before the train at 6"
     // what it is for.
     let rest = at + 1 + usize::from(["that", "it", "then"].contains(&word(at + 1)));
-    let about: &[&str] = if rest == at + 1 && ["the", "my", "a", "our"].contains(&word(rest)) { &["about"] } else { &[] };
+    let about: &[&str] = if rest == at + 1 && ["the", "my", "a", "our"].contains(&word(rest)) {
+        &["about"]
+    } else {
+        &[]
+    };
     let is_end = typed[at].ends_with([',', '.', ';', '!']);
     let whole = rest >= read.len() || is_end || !about.is_empty() || ["to", "that", "about"].contains(&word(rest));
     (whole && minutes > 0).then(|| (minutes, [&typed[..from], about, &typed[rest.min(typed.len())..]].concat().join(" ")))
@@ -464,8 +476,13 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
         let words: Vec<&str> = out.split(' ').collect();
         let at = (0..words.len().saturating_sub(2)).find(|at| words[*at] == "in" && words[at + 2].starts_with("minute"));
         // Without a time of day there is nothing to take it off.
-        let left = at.filter(|_| out != short).and_then(|at| Some((at, words[at + 1].parse::<u32>().ok()?.checked_sub(less).filter(|left| *left > 0)?)));
-        return left.map_or_else(|| request.to_string(), |(at, left)| [&words[..=at], &[left.to_string().as_str()], &words[at + 2..]].concat().join(" "));
+        let left = at
+            .filter(|_| out != short)
+            .and_then(|at| Some((at, words[at + 1].parse::<u32>().ok()?.checked_sub(less).filter(|left| *left > 0)?)));
+        return left.map_or_else(
+            || request.to_string(),
+            |(at, left)| [&words[..=at], &[left.to_string().as_str()], &words[at + 2..]].concat().join(" "),
+        );
     }
     let unit = |word: &str| ["min", "sec", "hour", "hr"].iter().any(|unit| word.starts_with(unit));
     let number = |word: &str| word.starts_with(|c: char| c.is_ascii_digit()) || ["a", "an", "one", "two", "five", "ten", "half"].contains(&word);
@@ -783,6 +800,15 @@ mod tests {
         ] {
             assert_eq!(at(typed), wanted, "{typed}");
         }
+        // What is taken off for "ten minutes before".
+        for (typed, minutes) in [
+            ("the dentist is at 5pm, remind me half an hour before", "the dentist is in 104 minutes, remind me"),
+            ("remind me 10 minutes before the train at 5pm", "remind me about the train in 124 minutes"),
+            ("i have to go at 5pm, remind me ten minutes early", "i have to go in 124 minutes, remind me"),
+            ("the film is at 5pm, remind me an hour before that", "the film is in 74 minutes, remind me"),
+        ] {
+            assert_eq!(as_minutes(typed, (14 * 60 + 46, 0)), minutes);
+        }
         // The seconds that have gone by come off.
         assert_eq!(as_minutes("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 133 minutes to go");
         assert_eq!(as_minutes("remind me at 14:47 to go", (14 * 60 + 46, 45)), "remind me in 1 minute to go");
@@ -831,6 +857,8 @@ mod tests {
             ("add 10 minutes to the timer", "Makase cannot change"),
             ("give it 5 more minutes", "Makase cannot change"),
             ("make the timer 10 minutes longer", "Makase cannot change"),
+            ("remind me 10 minutes before the call", "Makase does not know when that is"),
+            ("remind me an hour before the match", "Makase does not know when that is"),
             ("scrap the label reminder", "Makase cannot change or take away"),
             ("the dentist reminder take away", "Makase cannot change or take away"),
             ("dentist is done, take that reminder off", "Makase cannot change or take away"),
@@ -853,6 +881,9 @@ mod tests {
             "set a pizza timer for 10 minutes",
             "remind me at half past five tomorrow to leave",
             "how much longer does the timer run",
+            "remind me 10 minutes before the call at 3",
+            "the call is at 3, remind me 10 minutes before",
+            "remind me an hour before the match at 8pm",
         ] {
             assert_eq!(cannot(request), None, "{request}");
         }

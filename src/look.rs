@@ -91,6 +91,7 @@ pub fn level(card: &str, value: &str, here: &Here) -> Result<String, String> {
         "third" => (1, 3),
         "quarter" => (1, 4),
         "double" => (2, 1),
+        "more" => (3, 2),
         _ => return Ok(value.into()),
     };
     let is_sound = card.starts_with("sound.");

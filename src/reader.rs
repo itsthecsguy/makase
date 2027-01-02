@@ -2781,10 +2781,10 @@ fn wished_for(said: &str, here: &Here) -> Read {
         Ok(value) => value,
         Err(why) => return Read::Out(why),
     };
-    let values = Some(value).filter(|value| !value.is_empty()).into_iter().map(|value| cards::Value {
-        id: value.clone(),
-        says: value,
-    });
+    let values = Some(value)
+        .filter(|value| !value.is_empty())
+        .into_iter()
+        .map(|value| cards::Value { id: value.clone(), says: value });
     match cards::find(id).map(|card| cards::act(card, values.collect(), Evidence::Likely, here)) {
         Some(Ok(reading)) => Read::One(reading),
         Some(Err(why)) => Read::Out(why),
