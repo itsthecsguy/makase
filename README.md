@@ -127,7 +127,7 @@ Use your own words. "Help" in the box gives you a few to start with. These are e
 | Keys | "super shift y opens youtube", "super t opens the terminal", "let ctrl-a go to beginning of line and ctrl-e go to end of line", "remove the key super shift y" |
 | Connections | "turn off wifi", "turn bluetooth on", "disconnect the vpn", "airplane mode", "airplane mode off" |
 | Notifications | "do not disturb", "do not disturb for an hour", "do not disturb until 5pm", "clear the notifications" |
-| Reminders and waking up | "remind me in 10 minutes to call mom", "remind me at 5pm to stretch", "set a timer for 10 minutes", "show my reminders", "add 5 minutes to the timer", "clear the reminders", "wake me at 7" |
+| Reminders and waking up | "remind me in 10 minutes to call mom", "remind me at 5pm to stretch", "remind me friday at 2pm to call the bank", "set a timer for 10 minutes", "show my reminders", "add 5 minutes to the timer", "clear the reminders", "wake me at 7" |
 | Power | "lock the screen", "sleep", "log out", "restart the computer", "shut down", "shut down in 20 minutes", "don't shut down", "save power", "stop charging at 80%" |
 | Pictures and text from the screen | "take a screenshot", "record the screen", "stop recording", "copy the text from the screen", "pick a color", "open the clipboard history", "open the emoji picker" |
 | The system | "update my computer", "install steam", "uninstall steam", "start spotify at login", "make firefox the default browser", "change the time zone", "share a file", "empty the trash", "start dictation" |
