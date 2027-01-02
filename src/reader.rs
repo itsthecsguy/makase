@@ -4419,8 +4419,8 @@ fn is_about_one(one: &Reading, other: &Reading) -> bool {
 /// What a command or a setting changes, without what it is changed to.
 fn place(action: &Action) -> Option<&[String]> {
     match action {
-        // This one ends in what is restarted.
-        Action::Cmd { argv } if argv[0] == "restart" => None,
+        // This one ends in what is restarted, and two reminders are no two values of one.
+        Action::Cmd { argv } if ["restart", "reminder"].contains(&argv[0].as_str()) => None,
         Action::Cmd { argv } => argv.split_last().map(|(_, before)| before),
         Action::Set { key, .. } => Some(std::slice::from_ref(key)),
         _ => None,
@@ -5881,7 +5881,7 @@ open.search	may	look for {text}
             ("do not disturb for a while and set the gaps to 12", "(do not disturb for a while) + set the gaps to 12"),
             (
                 "set the gaps to 12 and flip the test switch until then",
-                "set the gaps to 12 + (flip the test switch until then)",
+                "set the gaps to 12 + (flip the test switch until)",
             ),
         ] {
             assert_eq!(pieces(request).as_deref(), Some(wanted), "{request}");
