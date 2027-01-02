@@ -150,6 +150,53 @@ mod tests {
     }
 
     #[test]
+    fn words_near_sound_and_music_are_not_taken_for_them() {
+        for request in [
+            // A video is a window too, and a screen can show it.
+            "move the video up",
+            "put the game down",
+            "move the video to the monitor",
+            "put everything on the dock",
+            // A time, and no level.
+            "turn the sound down at 10",
+            "music at 8",
+            "go on for a minute",
+            // How things are, and what may be a theme.
+            "wifi down",
+            "vpn down",
+            "i liked the last one better",
+            "start from scratch",
+            "what's that number again",
+            "don't go over 50",
+            "make the screen dark",
+            "i don't want anyone to hear this",
+            // The order is taken back.
+            "turn the volume up, i mean down",
+            "next song, i meant the previous one",
+            "pause the music, i changed my mind",
+        ] {
+            assert_eq!(card(request), "none", "{request}");
+        }
+        all_are(&[
+            ("turn the video down", "sound.down"),
+            ("make the game louder", "sound.up"),
+            ("volume at 30", "sound.set 30"),
+            ("turn the music up to 60", "sound.set 60"),
+            ("go back to the start", "media.start"),
+            ("who sings this one", "media.what"),
+            ("pause the music player", "media.pause"),
+        ]);
+    }
+
+    #[test]
+    fn which_window_it_is_is_no_reason() {
+        for request in ["close the window that is frozen", "kill the app that is frozen", "hide the window that is on the right", "close whatever is open"] {
+            assert_eq!(card(request), "none", "{request}");
+        }
+        all_are(&[("close this window i saved it", "window.close")]);
+    }
+
+    #[test]
     fn a_reason_beside_an_order_is_no_order() {
         all_are(&[
             ("pause the song someones at the door", "media.pause"),

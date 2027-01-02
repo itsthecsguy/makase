@@ -692,6 +692,8 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     ];
     // "Pause the music dad is asleep". Any word may start that.
     const IS: &[&str] = &["is", "are", "has", "keeps"];
+    const WHICH: &[&str] = &["that", "that's", "thats", "which", "who"];
+    const OPEN: &[&str] = &["window", "windows", "app", "apps", "program", "programs", "tab", "one", "ones", "thing", "everything", "anything"];
     const NOES: &[&str] = &["dont", "don't"];
     const JUST: &[&str] = &["just", "only", "instead", "rather"];
     let words: Vec<&str> = request.split(' ').collect();
@@ -701,7 +703,9 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         let small = small[at].as_str();
         let told_first = at > 1 && [ORDERS, POLITE, MORE].iter().any(|list| list.contains(&small)) && is_remark(&before);
         let is = at + 2 < words.len() && IS.contains(&words[at + 1].to_lowercase().as_str());
-        let told_last = at + 1 < words.len() && (REMARKS.contains(&small) || is) && is_remark(&after);
+        // "Close the window that is frozen" says which window.
+        let says_which = WHICH.contains(&small) && OPEN.contains(&phrase::plain(close_edge(words[at - 1])).as_str()) || small == "whatever";
+        let told_last = at + 1 < words.len() && !says_which && (REMARKS.contains(&small) || is) && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
         let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
         let told_last = told_last || is_done && parts(&before).len() == 1 && WHO.contains(&small) && (is_remark(&after) || is_aside(&after) || says_what_for(&after));
@@ -1446,6 +1450,11 @@ fn is_aside(part: &str) -> bool {
         "sleeping", "asleep", "talking", "over", "here", "died", "fell",
     ];
     let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
+    // "Turn it up, I mean down" and "I changed my mind" take the order back.
+    let takes_back = words.iter().any(|word| ["mean", "meant", "mind", "wrong"].contains(&word.as_str())) || words.len() > 1 && words[0] == "i" && words[1] == "said";
+    if takes_back {
+        return false;
+    }
     let is_more = |word: &String| MORE_THAN_A_REMARK.contains(&word.as_str());
     if words.len() < 2 || part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(is_more) || has_an_order(&words) || !cover::names_nothing(&without_songs(part)) {
         return false;
