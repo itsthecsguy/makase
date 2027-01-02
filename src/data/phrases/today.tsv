@@ -1379,7 +1379,8 @@ shutdown	say	[shut-down|power-off] the system
 shutdown	may	[shut-down|power-off|power-down]
 shutdown	say	[shut-down|power-off|power-down] everything
 shutdown	say	[shut-down|power-off|power-down] <my> <computer> completely
-shutdown	may	[turn|switch|shut] everything [off|down]
+shutdown	may	[turn|switch|shut] everything off
+shutdown	may	shut everything down
 shutdown	may	turn off everything
 shutdown	may	[shut it down|power it off|power it down]
 shutdown	may	turn yourself off

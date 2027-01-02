@@ -1806,7 +1806,19 @@ fn parts(request: &str) -> Vec<String> {
             words.remove(words.len() - 2);
         }
     }
-    request::parts(&words.join(" "))
+    let mut all = request::parts(&words.join(" "));
+    // "No sound" alone says that the sound is broken. Beside "no popups" it is a wish.
+    let small: Vec<String> = all.iter().map(|part| part.to_lowercase()).collect();
+    if all.len() > 1 && small.iter().all(|part| part.starts_with("no ")) {
+        for (part, _) in all
+            .iter_mut()
+            .zip(&small)
+            .filter(|(_, small)| ["no sound", "no audio", "no sounds"].contains(&small.as_str()))
+        {
+            *part = "mute the sound".into();
+        }
+    }
+    all
 }
 
 /// "I don't want gaps or borders" with the first words for each of them. Without
@@ -4506,6 +4518,21 @@ open.search	may	look for {text}
             ("bind alt tab to the last window", "no"),
             ("what does alt f4 do", "no"),
             ("split the bill", "no"),
+        ]);
+    }
+
+    #[test]
+    fn the_areas_work_side_by_side() {
+        say_all(&[
+            ("no sound no notifications", "Mute the sound\nTurn do not disturb on"),
+            ("firefox on workspace 2 and mute the sound", "Move Firefox to workspace 2\nMute the sound"),
+            ("no gaps, and put this window on the left", "Turn window gaps off\nSwap this window with the one on the left"),
+            // These say which one, and a part left out would change another one.
+            ("close the window i opened before lunch", "no"),
+            ("close the app i have open", "no"),
+            ("open the folder i made yesterday", "no"),
+            ("go back", "no"),
+            ("turn everything down", "no"),
         ]);
     }
 

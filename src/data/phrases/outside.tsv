@@ -289,7 +289,7 @@ media.prev	say	[go|skip|jump|move|step|take me|switch|change] back (to) (a|1|one
 media.prev	may	(i) [liked|loved|like|love|miss|missed] the [last|previous] [<song>|one] (better|more|a lot) (go back|play it again|go back to it|play that again|again|put it back on|bring it back)
 media.prev	may	(that|the) (one|song|track) before (was|was so) [good|better|great|nice] (go back|play it again|go back to it|play that again)
 media.prev	may	[hit|press|push|click] (the) [previous|back] button
-media.prev	may	(oops|whoops|wait|no|no wait) (i) (skipped too far|didn't mean to skip|went too far) [go back|go back a song|previous song|go back one]
+media.prev	may	(oops|whoops|wait|no|no wait) (i) [skipped too far|didn't mean to skip|went too far] [go back|go back a song|previous song|go back one]
 media.prev	may	(what was|what's|what is) the [song|track|one] before (this|this one|that) [play that|play it|go back to it|go back to that|play that again]
 media.prev	may	i skipped (that|it|one|too far|a song) by [accident|mistake] (go back|back|go back please|bring it back)
 media.prev	may	[undo the skip|unskip|un-skip|i didn't mean to skip|i skipped too far|didn't mean to skip that|i didn't want to skip that]
