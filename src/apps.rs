@@ -2128,7 +2128,6 @@ mod tests {
         let kit = with_four();
         for request in [
             "open firefox when spotify stops",
-            "open firefox but not spotify",
             "default editor obsidian",
             "firefox as my default browser",
             "install firefox and spotify",

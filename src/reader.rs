@@ -1534,6 +1534,7 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         "people",
     ];
     const WHO: &[&str] = &["i", "he", "she", "we", "they", "it", "everyone", "everybody", "my", "the", "that", "this", "too", "so"];
+    const THEY: &[&str] = &["i", "he", "she", "we", "they", "you"];
     // What an order ends with that no "I" goes on to describe.
     const ENDS: &[&str] = &[
         "on",
@@ -1580,7 +1581,9 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         let small = small[at].as_str();
         let told_first = at > 1 && [ORDERS, POLITE, MORE].iter().any(|list| list.contains(&small)) && is_remark(&before);
         let is = at + 2 < words.len() && IS.contains(&words[at + 1].to_lowercase().as_str());
-        let told_last = at + 1 < words.len() && (REMARKS.contains(&small) || is) && is_remark(&after);
+        // "The song I liked yesterday" and "the window I just opened" say which one.
+        let says_which = THEY.contains(&small) && (words.len() - at < 4 || ["was", "were", "had", "just"].contains(&words[at + 1].to_lowercase().as_str()));
+        let told_last = at + 1 < words.len() && (REMARKS.contains(&small) || is) && !says_which && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
         let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
         let told_last = told_last || is_done && parts(&before).len() == 1 && WHO.contains(&small) && (is_remark(&after) || is_aside(&after) || says_what_for(&after));
@@ -2242,6 +2245,13 @@ fn put_there(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Readin
     let ["put" | "move" | "send" | "place" | "throw" | "stick", "it", "on" | "to" | "in" | "onto", place @ ..] = &put[..] else {
         return None;
     };
+    // One that runs already has a window to move.
+    let name = open.split_once(' ').filter(|(verb, _)| ["open", "start", "launch"].contains(&verb.to_lowercase().as_str()));
+    let moved = name.map(|(_, name)| one(phrases, &format!("move {name} to {}", place.join(" ")), here));
+    match moved {
+        Some(Read::One(reading)) if reading.card.is_some_and(|card| card.id == "app.to_ws") => return Some(reading),
+        _ => {}
+    }
     let words: Vec<&str> = open.split(' ').chain(["on"]).chain(place.iter().copied()).collect();
     placed(phrases, &words, here)
 }
@@ -2662,6 +2672,7 @@ fn is_about_somebody(words: &[String]) -> bool {
             .skip(1)
             .take(4)
             .any(|word| DOES.contains(word) || word.len() > 5 && (word.ends_with("ing") || word.ends_with("ed")))
+            && !words.ends_with(&["the", "left"])
     };
     !rest.is_empty() && (WHO.contains(first) || WHOSE.contains(first) && does()) && !words.iter().take(3).any(|word| NONE.contains(word))
 }
@@ -2804,7 +2815,10 @@ fn is_aside(part: &str) -> bool {
     let first = words[0].as_str();
     // "My kid hates this one". In "the lights too" nothing happens.
     let does = |at: usize| words.len() > at + 1 && words[at].len() > 3 && words[at].ends_with(['s', 'd']);
-    let happens = words.iter().skip(1).take(3).any(|word| HAPPENS.contains(&word.as_str()));
+    // "The left" in "the one on the left" is a side.
+    let is_side = |at: usize| words[at] == "left" && ["the", "to", "my", "far"].contains(&words[at - 1].as_str());
+    let happened = |at: usize| HAPPENS.contains(&words[at].as_str()) && !is_side(at);
+    let happens = (1..words.len().min(4)).any(happened);
     // "My neighbour complains" ends with it.
     let complains = ["my", "our", "his", "her"].contains(&first) && words.len() == 3 && words[2].len() > 4 && words[2].ends_with(['s', 'd']);
     // "It makes me sad". "It to Tom" is the end of an order.
@@ -2813,7 +2827,7 @@ fn is_aside(part: &str) -> bool {
         || it_does
         || complains
         || WHOSE.contains(&first) && (happens || does(2) || does(3))
-        || HAPPENS.contains(&words[1].as_str()) && !ORDERS.contains(&first) && !MORE.contains(&first)
+        || happened(1) && !ORDERS.contains(&first) && !MORE.contains(&first)
         || ["too", "so", "very"].contains(&first) && words.len() < 4
 }
 

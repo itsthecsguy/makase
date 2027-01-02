@@ -455,7 +455,7 @@ sound.unmute	say	[sound|audio|speakers] [back|back on|on|on again|back on again|
 sound.unmute	may	(i) [want|need|would like|want to have|want to get] (the|my|some) [sound|audio] [again|back|back on|on|on again|now|back again]
 sound.unmute	may	(let me|i want to|i need to|i'd like to) hear [the sound|something|things|sound|sounds|stuff] again
 sound.unmute	say	[take|get|bring|switch|turn] [the sound|the audio|the speakers|my laptop|the computer|my computer|it|the laptop|this] [off mute|off of mute|out of mute|off silent|out of silent mode|off silent mode]
-sound.unmute	may	[stop|end|undo|cancel|no more|disable|turn off|get rid of|remove|drop] (the|my|this) [mute|muting|silence|silent mode]
+sound.unmute	may	[stop|end|undo|cancel|no more|disable|turn off|get rid of|remove|drop] (the|my|this) [mute|muting|silence]
 sound.unmute	may	[no longer|not|stop being|don't be|don't stay] [muted|silent] (anymore|any more)
 sound.unmute	may	why [is the sound off|is the sound muted|is it muted|is my sound off|is everything muted|is my laptop muted]
 
@@ -528,7 +528,7 @@ panel.sound	may	(the|my) [sound|audio|music] [is|comes|is coming|is playing|play
 panel.sound	may	[no|there's no|there is no|i have no|i get no|i hear no|why is there no] [sound|audio|music] [from|on|through|out of|coming from|coming out of|over] (my|the) [headphones|headset|earphones|earbuds|airpods|laptop speakers|bluetooth speaker|tv|monitor]
 panel.sound	may	<my> [sound|audio|music] [isn't|is not|doesn't|does not|won't|will not|isn't even] (coming|come|play|playing|go|going|work|working) (out) <via> (the|my) <worn>
 panel.sound	may	[sound|audio|music] <via> (the|my) <out> <stead>
-panel.sound	may	<my> <out> [instead|for the sound|for sound|for audio|please]
+panel.sound	may	<my> <out> [instead|for the sound|for sound|for audio]
 panel.sound	may	[which|what] [speaker|speakers|output|sound output|audio output|sound device|audio device|audio output device] (is|are|am) (it|this|that|the sound|the music|the audio|i|you|we) (is|are|am) (using|used|active|in use|selected|on|coming from|coming out of|playing on|playing through|playing from|set|set to) (now|right now|currently)
 panel.sound	may	[where is|where's|where does|where do] (the|my) [sound|audio|music] [coming from|come from|coming out|come out|going|go|playing|play|coming out of|come out of]
 panel.sound	may	[change|pick|choose|select|set|switch] (where|what|which) (the|my|speaker|speakers|device|output) [sound|audio|music] [comes out|comes from|comes out of|goes|plays|plays on|goes to|should come out|should go]

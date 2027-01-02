@@ -794,7 +794,7 @@ app.right	may	<move> <my> {app} <win> (over) [to the right side|on the right sid
 # From window to window.
 window.last	say	<go> (back) to [the|my] [last|previous|prior|former] [window|app|program|application] (i used|i had|i was using|i was in|i was on|i had open) (before)
 window.last	say	<go> (back) to the [window|app|program|application] [i was in|i was just in|i was in just now|i just had|i had before|i had open before|from before|i was using|i was using before|i came from|before this|before this one|i just left|i just used|i used before|i used last|i was last in|i was on|i had open]
-window.last	may	<go> (back) to the [thing|one] [i was in|i was just in|i just had|i had before|i had open before|from before|i was using|before this|before this one|i just left|i just used]
+window.last	may	<go> (back) to the [thing|one] [i was in|i was just in|i just had|i had before|i had open before|from before|i was using|i just left|i just used]
 window.last	may	<go> (back) to [what|whatever] i [was using|was in|had open|was working on|was working in|had before|was just using|was just in|was doing] (before|just now|a second ago|a moment ago|a minute ago|a sec ago|earlier)
 window.last	may	<go> back to the last [thing|one] i (had|was|used) (open|in|using) (before)
 window.last	may	(back to) (the|my) [last|previous|former|earlier] [window|app|program|application]
@@ -823,7 +823,8 @@ window.at_bottom	may	(go|switch|jump|take me|move|focus|focus on) (to) the [bott
 window.at_bottom	may	[move focus|move the focus|move my focus|switch focus|focus] down
 
 # Questions about windows.
-window.list	say	[what|which] [windows|apps] [are open|do i have open|have i got open|are there|are open right now|are open now|are on|have i opened]
+window.list	say	[what|which] windows are there
+window.list	say	[what|which] [windows|apps] [are open|do i have open|have i got open|are open right now|are open now|are on|have i opened]
 window.list	may	[what's|what is|what all is|what do i have|what have i got|what have i] (currently|all) open (right now|at the moment|here)
 window.list	may	(show|show me|list|see|let me see|give me|tell me) (a list of) [all windows|all my windows|all the windows|all open windows|my open windows|my windows|the open windows|open windows|every window|every open window|all of my windows|everything that's open|everything i have open|what's open|what i have open]
 window.list	may	[mission control|task view|window list|window overview|expose|app switcher|window switcher]

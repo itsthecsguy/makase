@@ -212,7 +212,7 @@ open.terminal	say	<at> <a> [command prompt|command line] <window>
 open.browser	may	[new tab|new browser tab|another tab|another browser window]
 open.browser	say	[open|start|launch] <my> (default|usual|normal) <web>
 open.private	say	<at> <a> new <private> [window|tab|one]
-open.music	may	[let me|i feel like] [listen|listening] to (some|my) [music|tunes|songs]
+open.music	may	i feel like listening to (some|my) [music|tunes|songs]
 open.editor	say	[open|start|launch] <my> (default|usual|normal|text|code) editor
 open.files	may	[file|files] [manager|browser|explorer] (app|window|program)
 open.activity	say	[open|open up|launch|start|run|show|show me] [btop|htop] (in) (a|the) [terminal|terminal window|console]
