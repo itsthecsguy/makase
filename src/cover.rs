@@ -8,6 +8,7 @@
 
 use crate::action::{Action, BindTarget};
 use crate::cards::{self, Card, How, Way};
+use crate::clock;
 use crate::hints::{close_edge, open_edge};
 use crate::phrase::plain;
 use crate::policy;
@@ -16,12 +17,14 @@ use crate::request;
 mod asked;
 mod cannot;
 mod elsewhere;
+mod rings;
 
 pub use cannot::{
     asks_for_a_reminder, cannot, has_an_exception, is_key_of_a_program, is_once_later, is_timed, names_a_time, not_on_linux, only_forbids, stays_as_set, surely_cannot,
     wants_nothing, INSIDE,
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere};
+pub use rings::{no_new_reminder, no_package};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is
@@ -658,6 +661,7 @@ pub fn left_over(request: &str, actions: &[Action]) -> Left {
         odd: Some(said.odd_but(&does))
             .filter(|odd| !odd.is_empty())
             .or_else(|| another_it(request, &does).map(|part| vec![part]))
+            .or_else(|| rings::unexplained(request, actions, &does, clock::now().map(|now| now.0)).map(|word| vec![word]))
             .unwrap_or_else(|| asked::unasked(&said, &does)),
         numbers,
     }
