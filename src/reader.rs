@@ -743,6 +743,12 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
         return Some(found);
     }
     let words: Vec<&str> = long.as_deref().map_or(words, |long| long.split(' ').collect());
+    // "So loud" says what is wrong. In "so, lock it" the "so" says nothing.
+    if let ["so" | "So", quality] = request.split(' ').collect::<Vec<_>>()[..] {
+        if let Some(found) = order(&format!("its too {}", phrase::plain(close_edge(quality))), Kind::May) {
+            return Some(found);
+        }
+    }
     let (start, end) = without_courtesy(&words, BEHIND);
     let words = &words[start..end];
     let plainer = plainer(words);
@@ -4235,6 +4241,9 @@ open.search	may	look for {text}
             ("it's a bit too loud for my taste, could you lower it", "Turn the volume down"),
             ("the volume's too low", "Turn the volume up"),
             ("it's a little loud", "Turn the volume down"),
+            ("so loud", "Turn the volume down"),
+            ("so bright", "Make the screen darker"),
+            ("so lock", "Lock the screen"),
             ("the screen is pretty dark", "Make the screen brighter"),
             ("it would be nice if the bar was hidden", "Hide the bar"),
             ("i don't want to hear the music anymore", "Pause the music"),
