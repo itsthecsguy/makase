@@ -7,8 +7,10 @@ Makase can now open your apps, sites and folders, control single windows and wor
 New things to ask for:
 
 - **Windows.** "Make this window full screen", "keep it on top", "let this window float", "move this window to workspace 3", "minimize this window", "make this window bigger", "center this window". A tiled window floats to get to the center. It is always the window you were in when you opened the box, and the box shows its title. Undo puts the window back. "Close this window" takes two Enters, because no undo brings back what was in it.
+- **The window of an app.** "Move Firefox to workspace 2", "minimize Spotify", "keep the calculator on top". And for the window you are in, "make it wider", "put these side by side", "swap the two windows" and "move this to an empty workspace".
 - **Workspaces and screens.** "Go to workspace 3", "next workspace", "go to the other screen".
-- **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits.
+- **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits. Several at once work too, as in "open Firefox and Spotify", and so does an app by what it is for, such as "the notes app".
+- **Looks.** "A green theme", "no gaps and no borders", "more space between the windows", "round corners".
 - **Searches.** "Search for red shoes" opens Google in your browser, and "search youtube for lofi" opens YouTube. So these words leave your computer, and the plan shows the address first.
 - **Music.** "Pause the music", "next song", "skip ahead 30 seconds", "what song is this".
 - **And more.** A see-through or solid bar, Wi-Fi on and off, disconnecting a VPN, turning the screen off, a charge limit for the battery where the computer has one, dictation, "use a dark theme", "make the text bigger", and the panels for Wi-Fi, Bluetooth, sound, power and the calendar.

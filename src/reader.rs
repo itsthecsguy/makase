@@ -4526,7 +4526,10 @@ open.search	may	look for {text}
         say_all(&[
             ("no sound no notifications", "Mute the sound\nTurn do not disturb on"),
             ("firefox on workspace 2 and mute the sound", "Move Firefox to workspace 2\nMute the sound"),
-            ("no gaps, and put this window on the left", "Turn window gaps off\nSwap this window with the one on the left"),
+            (
+                "no gaps, and put this window on the left",
+                "Turn window gaps off\nSwap this window with the one on the left",
+            ),
             // These say which one, and a part left out would change another one.
             ("close the window i opened before lunch", "no"),
             ("close the app i have open", "no"),
