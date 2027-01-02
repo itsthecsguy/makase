@@ -23,7 +23,8 @@ New things to ask for:
 - **Workspaces and screens.** "Go to workspace 3", "next workspace", "go to the other screen".
 - **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits. Several at once work too, as in "open Firefox and Spotify", and so does an app by what it is for, such as "the notes app".
 - **Looks.** "A green theme", "no gaps and no borders", "more space between the windows", "round corners".
-- **Searches.** "Search for red shoes" opens Google in your browser, and "search youtube for lofi" opens YouTube. So these words leave your computer, and the plan shows the address first.
+- **Searches.** "Search for red shoes" opens Google in your browser, and "search youtube for lofi" or "look on youtube for lofi" opens YouTube. So these words leave your computer, and the plan shows the address first.
+- **Notifications.** "Clear the notifications" and "show me the message that just went away".
 - **Music.** "Pause the music", "next song", "skip ahead 30 seconds", "what song is this".
 - **The system.** "Update my computer" opens Omarchy's update and "change the time zone" opens the list of time zones. "Airplane mode" turns Wi-Fi and Bluetooth off, and "airplane mode off" turns both on.
 - **A site on the whole screen.** "Watch youtube full screen" opens the site and makes its window full screen.
@@ -37,6 +38,8 @@ How the box works now:
 - **More warnings.** The box tells you when the plan leaves out something you said, such as another screen or a time, and when none of your words asks for what the plan does. It also asks for a second Enter when a reminder has an order in it, as in "remind me in 10 minutes to stretch and dim the screen", or should come back every hour. Makase reminds you once.
 - **What a plan leaves to you.** "Set the resolution to 1080p" opens the panel for the screen and says that the number is not in the plan.
 - **Reasons are only reasons.** "Mute the sound, my head hurts" only mutes. It works without the comma too, as in "the phone is ringing mute the music".
+- **A change that should end by itself.** Makase cannot do that yet. "Mute the sound for ten minutes" mutes it, and the box says that the ten minutes are not in the plan. It does the same for do not disturb and for keeping the screen awake.
+- **Taken back in the same line.** "Mute the sound, nah" does nothing.
 - **"It" is what you named.** "Put the bar on the left and make it transparent" is about the bar, and "Spotify is annoying, close it" closes Spotify.
 - **Honest answers.** When you ask for more than Makase can look up, such as how old the battery is, it says so and tells you what it knows. For the Wi-Fi password it shows the command that prints it.
 - **More questions.** "What's open", "which workspace am I on", "how many screens are there", "am I recording", "how much disk space is left", "how much memory is in use", "what's my IP address", and "battery percentage" without a verb. "How do I copy and paste", "how do I switch between windows" and "which key locks the screen" name the key, as it is bound on your computer.

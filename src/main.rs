@@ -205,7 +205,7 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
 }
 
 /// What a card leaves out that turns something on or off for a while. A card of
-/// its own for that, such as `quiet.stays`, may also have read "until 5".
+/// its own for that, such as `quiet.stays`, may also have read "until i'm done".
 fn keeps_no_time(request: &str, card: Option<&str>) -> Option<Doubt> {
     // A card with a timer ends by itself, and it read the time.
     let card = cards::find(card?).filter(|card| !matches!(card.how, How::Do(Owner::Timer)))?;
@@ -226,13 +226,26 @@ fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
     }
 }
 
+/// "Turn the wifi off for 10 minutes" as the cards read the rest of it. Only for
+/// what `keeps_no_time` then says something about.
+fn without_time(request: &str, here: &Here) -> Read {
+    let Some(span) = guard::span(request) else { return Read::No };
+    let rest = request.replacen(&span, "", 1);
+    match read_cards(rest.trim(), here) {
+        Read::One(reading) if reading.evidence != Evidence::Guess && keeps_no_time(request, reading.card.map(|card| card.id)).is_some() => Read::One(reading),
+        _ => Read::No,
+    }
+}
+
 /// What the cards make of a request. Nothing with `MAKASE_FAST=off`, and
 /// nothing of a slash command.
 fn read_cards(request: &str, here: &Here) -> Read {
-    if fast::enabled() && !slash::is(request) {
-        guard::held(request, reader::read(request, here))
-    } else {
-        Read::No
+    if !fast::enabled() || slash::is(request) {
+        return Read::No;
+    }
+    match guard::held(request, reader::read(request, here)) {
+        Read::No => without_time(request, here),
+        read => read,
     }
 }
 
@@ -339,6 +352,7 @@ fn is_shortcut(request: &str, here: &Here) -> bool {
     let &Here { lists, catalog, .. } = here;
     slash::is(request)
         || catalog.sets_theme_colors() && settings::parse_theme_color_request(request, &lists.themes).is_some()
+        || guard::is_taken_back(request)
         || follow::back(request).is_some()
         || notices::whole(request).is_some()
         || fast::for_machine(request, lists, &|prefix| catalog.supports(prefix)).is_some()
@@ -1253,6 +1267,35 @@ mod tests {
         let kit = cards::tests::Kit::new();
         let event = |picked| from_card(&reader::read("flip the test switch", &kit.here()), picked, &kit.here()).unwrap().unwrap();
         assert_eq!((&event(true)["picked"], &event(false)["picked"]), (&json!(true), &json!(false)));
+    }
+
+    #[test]
+    fn what_ends_by_itself_for_the_user_says_that_it_does_not() {
+        let kit = kit();
+        let card = |request: &str| match read_cards(request, &kit.here()) {
+            Read::One(reading) => reading.card.map(|card| card.id),
+            _ => None,
+        };
+        for (request, id, left) in [
+            ("mute the sound for a minute", "sound.mute", "for a minute"),
+            ("mute the sound for 10 minutes please", "sound.mute", "for 10 minutes"),
+            ("pause the music for a while", "media.pause", "for a while"),
+            ("turn off the wifi for 10 minutes", "net.wifi_off", "for 10 minutes"),
+        ] {
+            assert_eq!(
+                (card(request), keeps_no_time(request, card(request))),
+                (Some(id), Some(Doubt::Left(left.into()))),
+                "{request}"
+            );
+        }
+        assert_eq!(keeps_no_time("do not disturb until i get back", Some("quiet.stays")), Some(Doubt::Guess));
+        // This one has a timer.
+        assert_eq!(card("no notifications for 30 minutes"), Some("quiet.for"));
+        assert_eq!(keeps_no_time("no notifications for 30 minutes", Some("quiet.for")), None);
+        assert_eq!(keeps_no_time("mute the sound", Some("sound.mute")), None);
+        assert_eq!(keeps_no_time("go to workspace 3 for a second", Some("ws.go")), None);
+        let event = shortcut("mute the sound, nah", &kit.here()).unwrap().unwrap();
+        assert_eq!(event["text"], guard::SAID_NOT_TO);
     }
 
     /// The plan of a request with a card, as `outcome` makes and saves it.

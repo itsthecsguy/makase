@@ -193,3 +193,10 @@ ask.sum	2 to the power of 10
 ask.sum	what does 19 plus 23 make
 window.max	maximize without losing the bar
 window.max	full size, and the bar stays in view
+quiet.stays	no popups until i'm finished
+quiet.stays	silence the alerts until i'm done
+quiet.stays	dnd until i get back
+quiet.stays	hold my messages till i am done
+quiet.stays	let nobody bother me until i finish
+quiet.stays	focus time until i'm finished
+quiet.stays	notifications off until i'm back

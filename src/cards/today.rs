@@ -177,7 +177,7 @@ pub const CARDS: &[Card] = &[
     // others that mean it.
     card("quiet.on", "Turn do not disturb on", "Do not disturb is on.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]),
     card("quiet.off", "Turn do not disturb off", "Do not disturb is off.", How::Switch(Switch::DoNotDisturb, false), Way::Off, &["quiet", "notification"]),
-    // For "no notifications for an hour". The switch keeps no time. The plan says so and waits for a second Enter.
+    // For "no notifications until i'm done". Only `quiet.for` ends by itself. The plan says so and waits for a second Enter.
     Card { at_most: Enter::Twice, ..card("quiet.stays", "Turn do not disturb on. It stays on until you turn it off", "Do not disturb is on until you turn it off.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]) },
     free("alerts.clear", "Clear the notifications", "Cleared the notifications.", How::Cmd("shell notifications dismissAll"), Way::Close, &["notification"]),
     opens("alerts.show", "Show the last notifications", "Showed the last notifications.", How::Cmd("shell notifications showHistory"), Way::Show, &["notification"]),
@@ -349,11 +349,12 @@ mod tests {
     #[test]
     fn a_switch_says_that_it_keeps_no_time() {
         all_are(&[
-            ("notifications off for an hour", "quiet.stays"),
-            ("do not disturb until 5", "quiet.stays"),
-            ("no popups for the next 20 minutes", "quiet.stays"),
-            ("dnd on for 2 hours", "quiet.stays"),
-            ("dnd on, pairing for the next hour", "quiet.stays"),
+            ("notifications off for an hour", "quiet.for=3600"),
+            ("no popups for the next 20 minutes", "quiet.for=1200"),
+            ("dnd on for 2 hours", "quiet.for=7200"),
+            ("dnd on, pairing for the next hour", "quiet.for=3600"),
+            ("do not disturb until i get back", "quiet.stays"),
+            ("no notifications until i'm done", "quiet.stays"),
             ("notifications off", "quiet.on"),
             ("keep the screen awake for 3 hours", "awake.stays"),
             ("keep the screen awake", "awake.on"),

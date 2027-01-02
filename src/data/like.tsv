@@ -1734,15 +1734,15 @@ open.site_full	open twitch as big as it goes
 open.site_full	show the website with nothing around it
 open.site_full	put a page on all of the screen
 open.site_full	browse a site with no bar
-quiet.stays	no popups for the next hour
+quiet.for	no popups for the next hour
 quiet.stays	do not disturb until the meeting is over
-quiet.stays	silence the alerts for 20 minutes
-quiet.stays	dnd for an hour
-quiet.stays	hold my messages till noon
-quiet.stays	let nobody bother me for two hours
-quiet.stays	focus time for half an hour
-quiet.stays	notifications off until tonight
-quiet.stays	quiet please until 5
+quiet.for	silence the alerts for 20 minutes
+quiet.for	dnd for an hour
+quiet.for_until	hold my messages till noon
+quiet.for	let nobody bother me for two hours
+quiet.for	focus time for half an hour
+quiet.for_until	notifications off until tonight
+quiet.for_until	quiet please until 5
 awake.stays	keep the screen on for an hour
 awake.stays	don't sleep for the next two hours
 awake.stays	stay awake until the download is over

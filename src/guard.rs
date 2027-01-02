@@ -373,7 +373,7 @@ fn is_own(text: &[String]) -> bool {
 fn is_about_this_computer(text: &[String]) -> bool {
     const ASKS: &str = "what what's which who who's where if whether why how";
     const INSIDE: &str = "port process processes cpu gpu ram memory disk wifi wi-fi network battery fan fans driver drivers kernel service services app apps program programs package packages mic microphone \
-        camera webcam usb drive storage space computer laptop pc machine";
+        camera webcam printer usb drive storage space computer laptop pc machine";
     const DOES: &str = "using uses use used eats eating hogging hogs running runs runs drains draining blocking blocks listening taking takes connected slow slows slowing open installed left owns holds locking crashed \
         crashes crashing woke wakes waking keeps";
     const ADVICE: &str = "best better good cheapest how should to can";
@@ -500,6 +500,19 @@ fn is_told(all: &[String]) -> bool {
     let Some(verb) = rest.get(skipped) else { return false };
     let tells = one_of(verb, "always usually often sometimes never might may would could") && rest.get(skipped + 1).is_some_and(|next| !one_of(next, ASKS));
     one_of(verb, DONE) || tells
+}
+
+/// The same for a plan of the model.
+pub fn only_tells(request: &str) -> bool {
+    is_told(&words(request))
+}
+
+/// "Mute the sound at 10" is about a time, and the model read a volume of 10%.
+pub fn mutes_at(request: &str, actions: &[Action]) -> bool {
+    let sets = |action: &Action| matches!(action, Action::Set { key, .. } if key == "audio.volume");
+    let all = words(request);
+    let mutes = all.iter().position(|word| one_of(word, "mute silence"));
+    actions.iter().any(sets) && mutes.is_some_and(|mutes| all[mutes..].iter().any(|word| word == "at"))
 }
 
 /// What the cards made of a request, held against what it asks for. A phrase
