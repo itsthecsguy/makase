@@ -18,7 +18,7 @@ use crate::switch::plain;
 
 mod meant;
 
-pub use meant::{clears_more, in_full, skipped_part};
+pub use meant::{clears_more, in_full, skipped_part, ONE_REMINDER};
 
 const NO_COMMAND: &str = "Makase has no command for that.";
 pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
