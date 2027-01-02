@@ -28,7 +28,7 @@ pub use cannot::{
     stays_as_set, surely_cannot, wants_nothing, INSIDE, ONE_SOUND, PLAYS,
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
-pub use plainly::{other_screen, plainly};
+pub use plainly::{only_the_other_screen, other_screen, plainly};
 pub use rings::{comes_after, has_a_stray, no_new_reminder, no_package};
 pub use stays::{stays, Stays, AS_IT_IS};
 

@@ -23,7 +23,10 @@ pub fn plainly(request: &str) -> Option<String> {
         .or_else(|| more_yellow(&words))
         .or_else(|| picks_a_network(&words))
         .map(String::from);
-    found.or_else(|| in_another_city(&words)).or_else(|| after_sleep(request, &words))
+    found
+        .or_else(|| restarts_the_sound(request, &words))
+        .or_else(|| in_another_city(&words))
+        .or_else(|| after_sleep(request, &words))
 }
 
 fn has(words: &[String], list: &str) -> bool {
@@ -63,10 +66,37 @@ fn more_yellow(words: &Words) -> Option<&'static str> {
 /// "Change the wifi to the one of my phone" wants the list of networks.
 fn picks_a_network(words: &Words) -> Option<&'static str> {
     let first = words.starts().first()?.0;
+    // "Use my phone's internet".
+    let uses = is_one(words.at(first), "use") && has(words.all, "phone iphone") && has(words.all, "internet hotspot connection network wifi");
+    if uses && words.all.len() - first < 7 {
+        return Some("open the wifi panel");
+    }
     let to = words.all.iter().position(|word| word == "to")?;
     let picks = is_one(words.at(first), "change switch connect put move join set");
     let names = has(&words.all[..to], "wifi internet network") && has(&words.all[to..], "phone hotspot network iphone other another");
     (picks && names && words.starts().len() == 1 && !has(words.all, "on off")).then_some("open the wifi panel")
+}
+
+/// "Only use the big screen, laptop panel off" is one wish in two halves. No card has
+/// it, and the model reads these words best.
+pub fn only_the_other_screen(request: &str) -> Option<&'static str> {
+    const KNOWN: &str = "only just use the big large external other second monitor screen display laptop panel internal built in off turn switch please pls and now one";
+    let words = Said::new(request).words;
+    let uses = words
+        .windows(2)
+        .any(|two| matches!([two[0].as_str(), two[1].as_str()], ["only" | "just", "use"] | ["use", "only" | "just"]));
+    let first = words.iter().take_while(|word| *word != "screen" && *word != "monitor" && *word != "display").count();
+    let is_other = has(&words[..first], "big large external other second") && !has(&words[..first], "laptop internal");
+    (uses && is_other && words.iter().all(|word| is_one(word, KNOWN))).then_some("turn the laptop screen off")
+}
+
+/// "Restart pipewire, no sound again" with the word that the cards have for it.
+fn restarts_the_sound(request: &str, words: &Words) -> Option<String> {
+    const SERVERS: &[&str] = &["pipewire", "wireplumber", "pulseaudio"];
+    let first = words.starts().first()?.0;
+    let server = SERVERS.iter().find(|server| is_one(words.at(first + 1), server))?;
+    let restarts = is_one(words.at(first), "restart reload reset");
+    restarts.then(|| request.to_lowercase().replacen(server, "the sound", 1))
 }
 
 /// "I'm in Tokyo now, fix the clock" and "just landed in Denver, the clock is still on
@@ -133,6 +163,8 @@ mod tests {
             ("i want the same image on the tv and here", "show the same picture on both screens"),
             ("my eyes hurt, put more yellow", "turn the night light on"),
             ("change the wifi to the one of my phone", "open the wifi panel"),
+            ("use my phone's internet", "open the wifi panel"),
+            ("restart pipewire, no sound again", "restart the sound, no sound again"),
             ("im in tokyo now, fix the clock", "change the time zone to tokyo"),
             ("just landed in denver, clock is still on paris time", "change the time zone to denver"),
             ("i will sleep, turn off the computer", "turn off the computer"),
@@ -150,6 +182,19 @@ mod tests {
             "make the picture brighter",
         ] {
             assert_eq!(plainly(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn using_only_the_other_screen_turns_the_laptop_off() {
+        for (request, is) in [
+            ("only use the big screen, laptop panel off", true),
+            ("use only the external monitor", true),
+            ("only use the laptop screen", false),
+            ("only use the big screen and mute the sound", false),
+            ("turn the big screen off", false),
+        ] {
+            assert_eq!(only_the_other_screen(request).is_some(), is, "{request}");
         }
     }
 

@@ -971,7 +971,10 @@ impl Words<'_> {
         if first("print scan").is_some_and(paper) {
             return Some(PRINTS);
         }
-        if resizes || from_a_file || clears {
+        // "Put the pictures from my phone on here".
+        let fetches = first("put get take move copy pull bring")
+            .is_some_and(|verb| names(verb, "photo picture video file music") && any("from", verb) && any("phone camera usb card stick drive", verb));
+        if resizes || from_a_file || clears || fetches {
             return Some(FILES);
         }
         // "Add milk to my shopping list". The dock and the keys are no such list.

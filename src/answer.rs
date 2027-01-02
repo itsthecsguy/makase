@@ -1339,7 +1339,7 @@ impl Desk<'_> {
     }
 
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
-        let asked = &reader::tidied(asked);
+        let asked = &cover::only_the_other_screen(asked).map_or_else(|| reader::tidied(asked), String::from);
         let request = in_minutes(asked);
         let pieces = Some(asked.as_str()).filter(|asked| fast::enabled() && !slash::is(asked));
         let mut pieces = pieces.and_then(|asked| reader::mixed(asked, &self.here));

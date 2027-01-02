@@ -20,6 +20,11 @@ const AROUND: &str =
 const DOES: &str = "restart reboot shut shutdown turn switch change touch close quit kill log logout update upgrade install put mute unmute pause stop move remove delete disable enable open start reset \
      raise lower increase decrease";
 
+/// What stays on by keeping the computer awake.
+const SCREENS: &str = "screen display monitor computer laptop pc";
+
+const FINE: &str = "fine good great perfect ok okay nice alright right";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stays {
     /// The cards may know better: "leave the screen on" keeps the computer awake.
@@ -48,7 +53,9 @@ pub fn stays(request: &str) -> Option<Stays> {
     let mut found: Option<Stays> = None;
     let mut at = 0;
     while at < said.words.len() {
-        let end = (at..said.words.len()).find(|other| said.part[*other] != said.part[at]).unwrap_or(said.words.len());
+        // "The volume is ok dont turn it down" has no comma.
+        let is_next = |other: usize| said.part[other] != said.part[at] || said.words[other] == "dont" && other > at + 1 && is_one(&said.words[other - 1], FINE);
+        let end = (at..said.words.len()).find(|other| is_next(*other)).unwrap_or(said.words.len());
         let part = trimmed(&said.words[at..end]);
         // "The caps lock thing, leave it".
         let next = trimmed(&said.words[end..]);
@@ -90,7 +97,16 @@ fn of_a_part(part: &[&str]) -> Option<Stays> {
     const STATES: &[&str] = &["on", "off", "open", "running", "playing", "connected", "visible", "muted", "unmuted", "floating", "up"];
     const NEXT: &[&str] = &["instead", "to", "then", "when", "if", "until", "till", "while", "after", "unless", "with", "at", "only"];
     let has = |list: &[&str]| part.iter().any(|word| list.contains(word));
-    if has(NEXT) && !matches!(part, ["i", "dont", "want" | "need", "to", ..]) {
+    let asks = |two: &[&str]| is_one(two[0], "only just") && is_one(two[1], "asking asked ask wondering");
+    if part.windows(2).any(asks) {
+        return Some(Stays::Maybe);
+    }
+    if has(NEXT)
+        && !matches!(
+            part,
+            ["im", _, "with", ..] | ["i", "dont", "want" | "need", "to", ..] | ["i", "do", "not", "want" | "need", "to", ..]
+        )
+    {
         return None;
     }
     match part {
@@ -98,18 +114,28 @@ fn of_a_part(part: &[&str]) -> Option<Stays> {
         ["i", "like", thing @ ..] if as_is(thing).is_some() => Some(Stays::Surely),
         ["keep", "the" | "my", _] => Some(Stays::Maybe),
         // That keeps the computer awake.
-        ["leave" | "keep" | "let", thing @ .., "on"] if thing.iter().any(|word| is_one(word, "screen display monitor computer laptop pc")) => None,
+        ["leave" | "keep" | "let", thing @ .., "on"] if thing.iter().any(|word| is_one(word, SCREENS)) => None,
         ["leave" | "keep" | "let", thing @ .., state] if STATES.contains(state) => {
             let thing: Vec<&&str> = thing.iter().filter(|word| !["stay", "be"].contains(*word)).collect();
             (!thing.is_empty() && thing.len() < 5 && !thing.iter().any(|word| is_one(word, "me us full"))).then_some(Stays::Maybe)
         }
+        // "The wifi can stay on". "The wifi should be on" wants it on.
+        [thing @ .., "can" | "should" | "may" | "must" | "will", "stay" | "remain", state] if STATES.contains(state) => {
+            (!thing.is_empty() && !thing.iter().any(|word| is_one(word, SCREENS))).then_some(Stays::Maybe)
+        }
+        ["im", "happy" | "fine" | "ok" | "good", "with", thing @ ..] => is_named(thing).then_some(Stays::Surely),
+        ["nothing"] | ["do", "nothing"] | ["dont", "do", "anything"] => Some(Stays::Surely),
+        ["skip", "the", thing] | ["maybe", "later", "the", thing] => is_one(thing, "update restart reboot shutdown").then_some(Stays::Surely),
+        ["ignore", thing @ ..] | ["dont", "mind", thing @ ..] => is_named(thing).then_some(Stays::Maybe),
         ["never", "mind", thing @ ..] | ["nevermind", thing @ ..] | ["forget", "about", thing @ ..] => is_named(thing).then_some(Stays::Maybe),
         ["not", "the" | "my", thing @ ..] => is_named(thing).then_some(Stays::Maybe),
-        ["not", "now", "the" | "my", thing @ ..] => (1..4).contains(&thing.len()).then_some(Stays::Surely),
+        ["not", "now" | "yet", "the" | "my", thing @ ..] => (1..4).contains(&thing.len()).then_some(Stays::Surely),
         ["i", "dont", "want" | "need", "to", verb, ..] | ["i", "do", "not", "want" | "need", "to", verb, ..] => is_one(verb, DOES).then_some(Stays::Maybe),
         ["dont" | "not" | "never", rest @ ..] | ["do", "not", rest @ ..] => {
             let verb = rest.iter().position(|word| !is_one(word, "ever you dare even really just go and please"))?;
-            is_one(rest[verb], DOES).then_some(Stays::Maybe)
+            // "Don't close my game just mute it" wants the mute.
+            let behind = |at: usize| is_one(rest[at], ORDERS) && is_one(rest[at - 1], "just but only better instead rather");
+            (is_one(rest[verb], DOES) && !(verb + 2..rest.len()).any(behind)).then_some(Stays::Maybe)
         }
         _ => None,
     }
@@ -124,6 +150,8 @@ fn as_is(part: &[&str]) -> Option<usize> {
         &["as", "is"],
         &["as", "it", "is"],
         &["as", "it", "was"],
+        &["how", "it", "was"],
+        &["like", "it", "was"],
         &["as", "they", "are"],
         &["how", "it", "is"],
         &["how", "they", "are"],
@@ -148,14 +176,15 @@ fn is_named(thing: &[&str]) -> bool {
 
 /// A remark that changes nothing: "it's fine like this", "I only asked", "leave it".
 fn is_beside(part: &[&str], behind: bool) -> bool {
-    const FINE: &str = "fine good great perfect ok okay nice alright right";
     match part {
-        [] | ["i", "changed", "my", "mind"] => true,
+        [] | ["cancel"] | ["i", "changed", "my", "mind"] => true,
         ["only" | "just", "ask" | "asking" | "asked" | "wondering"] | ["i" | "im", "only" | "just", ..] => {
             part.iter().any(|word| is_one(word, "ask asking asked wondering wondered"))
         }
         ["ask" | "asking" | "asked" | "wondering"] => behind,
         ["i", "like" | "need" | "use", ..] | ["im", ..] | ["ive", ..] | ["because", ..] => !has_an_order(part),
+        // "The volume is ok" without its "ok", which may also stand around a part.
+        [_, .., "is" | "are"] => !has_an_order(part),
         [.., last] if is_one(last, FINE) => part.iter().any(|word| is_one(word, "its is are")) && !has_an_order(part),
         ["its" | "the" | "my" | "it" | "this" | "that" | "they", ..] => {
             part.iter().any(|word| is_one(word, "its is are was has")) && (behind || as_is(part).is_some()) && !has_an_order(part)
@@ -182,6 +211,10 @@ mod tests {
             "not now the updates",
             "no updates now please",
             "i didn't say close it",
+            "im happy with this theme",
+            "cancel, don't do anything",
+            "skip the update for now",
+            "keep everything how it was",
         ] {
             assert_eq!(stays(surely), Some(Stays::Surely), "{surely}");
         }
@@ -198,6 +231,11 @@ mod tests {
             "the caps lock thing, leave it",
             "i changed my mind, keep the theme",
             "keep this window floating",
+            "the wifi can stay on",
+            "i do not want to log out",
+            "i was only asking about the restart",
+            "the volume is ok dont turn it down",
+            "ignore the theme, i like it",
         ] {
             assert_eq!(stays(maybe), Some(Stays::Maybe), "{maybe}");
         }
@@ -214,6 +252,11 @@ mod tests {
             "keep the bar on top",
             "leave it on and turn it up",
             "turn the wifi off",
+            "the wifi should be on",
+            "the screen should stay on",
+            "not the wifi, the bluetooth off",
+            "skip the song",
+            "dont close my game just mute it",
             "remind me to leave the light on",
             "keep the music playing until 6",
             "i like this song, turn it up",
