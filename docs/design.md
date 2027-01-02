@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 41,000 phrases. `src/reader.rs` holds a request against them.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 41,000 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` leaves out the phrases whose words the request does not have. It never leaves out one that fits.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -208,6 +208,9 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - Both timers and the clock times in the box follow a change to summer time and back. "For an hour" is an hour, and "until 7" is 7 on the clock.
 - `makase setup --remove` calls off a shutdown that is set, and turns do not disturb off if it was to end by itself. It says both.
 - `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those. Once all of them are on again by hand, the note is gone.
+- "Add 5 minutes to the pasta timer", "move the reminder to 6pm" and "cancel the timer" change a reminder that is set. The plan says which one and when it comes then. When several fit, nothing is planned and the box lists them. The new one is set before the old one goes. Such a plan has to be on screen before Enter applies it.
+- `src/remind.rs` reads a new reminder or timer when no card fits, such as "1h20 timer, render" or "remind me 10 minutes before 3pm". All words around the text have to fit. An order inside the text, such as "and mute the sound", leaves the request to the model.
+- "Restart at 3" and "turn on the night light at 7" get a sentence that says it cannot wait, and no plan.
 - The plan for the trash says how many files go, and comes back changed if that number did.
 - A reminder can be hidden by the screensaver, and the computer has to be awake. So "wake me" is a weak alarm, and the plan says so.
 
@@ -492,6 +495,8 @@ What else a card leaves out is meant to be a reason. "Set the time zone to Lisbo
 An order that is taken back in the same line, such as "mute the sound, nah" or "open Firefox, never mind", gets no plan.
 
 `src/cover/cannot.rs` has one sentence for each kind of thing Makase cannot do. It also knows a look for one screen or one workspace, another day, a picture or a document to edit, a command to run, and a request that asks for nothing, such as "no need to lock it". The clearest of these stop a plan even when the model is sure of it.
+
+`src/cover/elsewhere.rs` comes before the cards and the model. "Mute everyone in the meeting" and "make the font on slide 4 bigger" have the words of the desktop and are about something else. They get a sentence and no plan. When that is only likely, the plan is a guess.
 
 `src/guard.rs` goes further for plans that end or delete something. Without words for it in the request they are not planned at all.
 
@@ -1058,6 +1063,7 @@ src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
 src/cards/       the 249 cards, in seven tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
+src/sift.rs      which phrases are worth a try for a request
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
 src/courtesy.rs  polite words, and requests that take something back
@@ -1066,6 +1072,7 @@ src/gist.rs      a request about windows by its words in any order
 src/wish.rs      a wish about the look by its words in any order
 src/cover.rs     what a request says that the plan leaves out
 src/cover/cannot.rs  what Makase cannot do, and the sentence that says so
+src/cover/elsewhere.rs  requests about a call, a document or a machine that is not this desktop
 src/enter.rs     which Enter a plan takes, and what the box does around it
 src/deed.rs      what Makase does without an Omarchy command, passed on to the next seven
 src/window.rs    changes a window, goes to workspaces and screens
@@ -1073,7 +1080,8 @@ src/apps.rs      finds, opens and closes apps, sites and folders
 src/media.rs     the music player
 src/outside.rs   Wi-Fi, VPN, screen off, the charge limit and dictation
 src/screen.rs    size, rate and turn of the screen, the cursor, the sound output
-src/timers.rs    what happens later or for a while, airplane mode and the trash
+src/timers.rs    what happens later or for a while, a change of a reminder, airplane mode and the trash
+src/remind.rs    a new reminder or timer, read without the model
 src/facts.rs     the answers of the question cards
 src/sums.rs      works out a sum
 src/talkback.rs  what a card still has to be told
