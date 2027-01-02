@@ -20,6 +20,9 @@ const NO_COMMAND: &str = "Makase has no command for that.";
 pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close this window, an app by its name or every window, but not some of them. For every window, type: close all windows";
 const ONE_SCREEN: &str = "Makase cannot do that for one screen or one workspace. It can only do it for all of them.";
+const ONE_MIC: &str = "Makase turns the microphone on or off for every app. It cannot do that for one app alone.";
+const OTHER_WINDOW: &str = "Makase does that for the window in use or for an app by its name. Go to the other window first, for example: go to the window on the left";
+const WHICH_WINDOW: &str = "Makase is not sure what to close or hide. For the window in use, type: close this window";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
@@ -402,6 +405,102 @@ pub fn misses_a_screen(request: &str, actions: &[Action]) -> bool {
     !actions.is_empty() && !actions.iter().any(has_a_place) && names_one_screen(request)
 }
 
+/// "Mute the sound, nah" and "open Firefox, never mind". Who takes an order back
+/// in the same line wants nothing done. A change of mind has an order behind the
+/// "no", and a question may end with one.
+pub fn is_taken_back(request: &str) -> bool {
+    const NOES: &str = "no nah nope naw";
+    const AROUND: &str = "oh hmm hm wait actually oops ah um uh ok okay sorry please pls thanks thank you";
+    const BACK: &[&str] = &[
+        "never mind",
+        "nevermind",
+        "nvm",
+        "cancel",
+        "cancel that",
+        "cancel it",
+        "forget it",
+        "forget that",
+        "forget about it",
+        "scratch that",
+    ];
+    // A name or a text may end like this.
+    const TEXTS: &str = "search google find look play remind write type say call name remember note translate";
+    const NAMES: &str = "or yes say says said called named saying";
+    let request = request.trim();
+    if request.ends_with('?') || request.contains(['"', '“']) {
+        return false;
+    }
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let run = plain.iter().rev().take_while(|word| word.is_empty() || one_of(word, NOES) || one_of(word, AROUND)).count();
+    // What is left in front has to be an order.
+    let is_apart = |at: usize| at > 0 && (all[at - 1].ends_with([',', '.', ';', '!', '…', ':', '-', '–', '—']) || plain[at].is_empty());
+    let has_text = plain.iter().find(|word| !one_of(word, POLITE)).is_none_or(|first| one_of(first, TEXTS));
+    let start = plain.len() - run;
+    if start > 0 && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
+        // "Turn on light mode oh no" needs no comma.
+        return !has_text || (start..plain.len()).any(is_apart);
+    }
+    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim()))
+}
+
+/// "For a minute" in a request, as it was typed. What Makase turns off stays off.
+pub fn span(request: &str) -> Option<String> {
+    const UNITS: &str = "second seconds sec secs moment moments minute minutes min mins bit while hour hours";
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let from = plain.iter().position(|word| word == "for")?;
+    let to = (from + 1..plain.len().min(from + 6)).find(|at| one_of(&plain[*at], UNITS))?;
+    Some(all[from..=to].join(" ").trim_end_matches([',', '.', '!', '?']).to_string())
+}
+
+/// "Mute the mic in Discord" is about one app. "I am in Zoom" says why.
+fn is_for_one_app(all: &[String]) -> bool {
+    let is_app = |word: &String| crate::apps::is_known(word) || one_of(word, "zoom teams slack discord meet skype webex");
+    all.windows(3)
+        .any(|three| one_of(&three[1], "in inside for") && is_app(&three[2]) && !one_of(&three[0], "im i'm am are we're is he's she's they're already live"))
+}
+
+/// "The door is open, close it" is about no window. An app by its name is not
+/// looked at here, as its card closes that app.
+fn is_about_no_window(all: &[String]) -> bool {
+    const WINDOWS: &str = "window windows app apps application program popup popups page tab dialog message thing screen one video site website file document terminal browser editor player game movie folder \
+        picture photo image pdf tool settings panel menu";
+    const WHICH: &str = "the my this that our damn stupid annoying old new current last other big small whole little";
+    let end = all.iter().rposition(|word| !one_of(word, "please pls thanks now ok okay for me"));
+    let Some(end) = end.filter(|end| *end > 3) else { return false };
+    let orders = one_of(&all[end - 1], "close hide kill quit minimize minimise shut end") && one_of(&all[end], "it that them this");
+    let is = all.iter().position(|word| one_of(word, "is are was keeps has looks seems isn't wont won't"));
+    let Some(is) = is.filter(|is| *is > 1 && *is < end - 1) else { return false };
+    let about = &all[..is];
+    let names = || about.iter().all(|word| one_of(word, WHICH) || one_of(word, WINDOWS)) || about.iter().any(|word| crate::apps::is_known(word));
+    orders && one_of(&about[0], "the my this that our his her") && !names()
+}
+
+/// "Move the window on the left to workspace 3". The cards move the window in use.
+fn moves_another(all: &[String]) -> bool {
+    let window = all
+        .windows(4)
+        .position(|four| one_of(&four[0], "window one app") && one_of(&four[1], "on at") && four[2] == "the" && one_of(&four[3], "left right top bottom"));
+    let is_verb = |word: &String| one_of(word, "move send put bring throw pass take push shift get");
+    window.is_some_and(|at| all[..at].iter().any(is_verb) && all[at + 4..].iter().any(|word| one_of(word, "to on over here onto")))
+}
+
+/// "I just muted the mic" and "I might close this window" tell something. "I
+/// would like" and "I just want" ask.
+fn is_told(all: &[String]) -> bool {
+    const DONE: &str = "muted unmuted closed paused stopped turned opened locked switched changed hid moved disabled enabled";
+    const ASKS: &str = "like love want prefer need rather use appreciate be have wish enjoy";
+    let [who, rest @ ..] = all else { return false };
+    if !one_of(who, "i we he she they i've we've somebody someone") {
+        return false;
+    }
+    let skipped = rest.iter().take_while(|word| one_of(word, "just have had has already also both")).count();
+    let Some(verb) = rest.get(skipped) else { return false };
+    let tells = one_of(verb, "always usually often sometimes never might may would could") && rest.get(skipped + 1).is_some_and(|next| !one_of(next, ASKS));
+    one_of(verb, DONE) || tells
+}
+
 /// What the cards made of a request, held against what it asks for. A phrase
 /// may take in words that want something else, and then the plan is a guess,
 /// or there is none and a sentence says why.
@@ -432,6 +531,32 @@ pub fn held(request: &str, read: Read) -> Read {
         return Read::No;
     }
     if asks_why(all) {
+        return guess(reading);
+    }
+    let done: Vec<&str> = reading
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Do { card, .. } => Some(card.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mutes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&["audio".into(), "input".into(), "muted".into()]));
+    if reading.actions.iter().any(mutes) && is_for_one_app(all) {
+        return Read::Out(ONE_MIC.into());
+    }
+    if done.iter().any(|card| ["window.close", "window.min", "window.kill"].contains(card)) && is_about_no_window(all) {
+        return Read::Out(WHICH_WINDOW.into());
+    }
+    if done.iter().any(|card| card.starts_with("window.")) && moves_another(all) {
+        return Read::Out(OTHER_WINDOW.into());
+    }
+    // "Move this to workspace 3 and Spotify too" moves both.
+    let goes_along = all.last().is_some_and(|last| one_of(last, "too also well")) && !all.iter().any(|word| one_of(word, "open start launch run"));
+    if goes_along && done.iter().any(|card| card.starts_with("window.to_")) && done.contains(&"open.app") {
+        return guess(reading);
+    }
+    if is_told(all) {
         return guess(reading);
     }
     if misses_a_screen(request, &reading.actions) {
@@ -493,6 +618,90 @@ mod tests {
         for text in requests {
             assert_eq!(said(text, action), wanted, "{text}");
         }
+    }
+
+    #[test]
+    fn an_order_can_be_taken_back_in_the_same_line() {
+        for yes in [
+            "mute the sound, nah",
+            "mute the sound, no",
+            "mute the sound, actually no",
+            "pause the music, no thanks",
+            "turn on light mode oh no",
+            "close this window, no no",
+            "open firefox. never mind",
+            "hide the bar, cancel that",
+            "go to workspace 3 - no",
+            "search for cheap flights, nah",
+        ] {
+            assert!(is_taken_back(yes), "{yes}");
+        }
+        for no in [
+            "no",
+            "no thanks",
+            "never mind",
+            "mute the sound",
+            "mute the sound, no, pause the music",
+            "no gaps",
+            "is the mic muted, no?",
+            "search for hell no",
+            "play never mind",
+            "cancel the reminder",
+            "open firefox please, thank you",
+            "remind me in 5 minutes to say no",
+            "is the wifi on, yes or no",
+        ] {
+            assert!(!is_taken_back(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_card_is_held_against_who_and_what_it_is_about() {
+        let all = |request: &str| words(request);
+        for (request, is) in [
+            ("mute the mic in discord", true),
+            ("turn off the microphone in zoom", true),
+            ("mute the mic, i'm in zoom", false),
+            ("mute the mic for now", false),
+        ] {
+            assert_eq!(is_for_one_app(&all(request)), is, "{request}");
+        }
+        for (request, is) in [
+            ("the door is open, close it", true),
+            ("the kitchen window is open, close it", true),
+            ("my brother is annoying, close it please", true),
+            ("this window is annoying, close it", false),
+            ("the damn popup is in the way, hide it", false),
+            ("firefox is slow, close it", false),
+            ("this is annoying, close it", false),
+        ] {
+            assert_eq!(is_about_no_window(&all(request)), is, "{request}");
+        }
+        for (request, is) in [
+            ("move the window on the left to workspace 3", true),
+            ("send the window on the right to the other screen", true),
+            ("move this window to the left", false),
+            ("go to the window on the left", false),
+        ] {
+            assert_eq!(moves_another(&all(request)), is, "{request}");
+        }
+        for (request, is) in [
+            ("i just muted the mic", true),
+            ("i have muted the mic", true),
+            ("we muted the sound", true),
+            ("i might close this window", true),
+            ("i always mute the sound", true),
+            ("i would like to mute the sound", false),
+            ("i just want the sound off", false),
+            ("i could use some music", false),
+            ("i have to mute the sound", false),
+        ] {
+            assert_eq!(is_told(&all(request)), is, "{request}");
+        }
+        assert_eq!(span("mute the sound for a minute, please").as_deref(), Some("for a minute"));
+        assert_eq!(span("no popups for the next 20 minutes").as_deref(), Some("for the next 20 minutes"));
+        assert_eq!(span("search for a while loop"), Some("for a while".into()));
+        assert_eq!(span("dark mode for the evening"), None);
     }
 
     #[test]

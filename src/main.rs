@@ -71,7 +71,7 @@ mod wish;
 
 use action::Action;
 use answer::{understand, By, Doubt, Failed};
-use cards::{Basis, Enter, Evidence, Here, How, Leaves, Owner, Read, Way};
+use cards::{Basis, Effect, Enter, Evidence, Here, How, Leaves, Owner, Read, Way};
 use catalog::Catalog;
 use grammar::{Lists, StaticGrammar};
 use hints::Hints;
@@ -174,9 +174,14 @@ fn main() {
 }
 
 /// The plan for "set the resolution to 1080p" opens the panel of the screen and
-/// no more, and "make this half the width" takes one step. So both say what is
-/// not in them.
+/// no more, and "make this half the width" takes one step. "Mute the sound for a
+/// minute" does not end by itself. So each says what is not in it.
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
+    if event["event"] == "proposal" && event["unsure"] == false {
+        if let Some(left) = keeps_no_time(request, event["card"].as_str()) {
+            left.write(&mut event);
+        }
+    }
     let words: Vec<&str> = request.split_whitespace().collect();
     let is_left = |word: &&str| match event["card"].as_str() {
         Some("panel.screen") => word.starts_with(|c: char| c.is_ascii_digit()),
@@ -188,6 +193,17 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
         Doubt::Left(words[left - usize::from(has_to)..].join(" ")).write(&mut event);
     }
     event
+}
+
+/// What a card leaves out that turns something on or off for a while. A card of
+/// its own for that, such as `quiet.stays`, may also have read "until 5".
+fn keeps_no_time(request: &str, card: Option<&str>) -> Option<Doubt> {
+    let card = cards::find(card?)?;
+    let stays = ["quiet.stays", "awake.stays", "night.usual"].contains(&card.id);
+    let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
+    let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
+    let left = guard::span(request).filter(|_| stays || ends && !place);
+    left.map(Doubt::Left).or(stays.then_some(Doubt::Guess))
 }
 
 /// The event for a request that needs no model, or `None` when the model
@@ -223,6 +239,9 @@ fn by_words(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
             Some(slash::Reply::Actions(actions)) => outcome(&actions, &Basis::WHOLE, catalog, sys).map(Some),
             None => Ok(None),
         };
+    }
+    if guard::is_taken_back(request) {
+        return Ok(Some(answer::answer(guard::SAID_NOT_TO)));
     }
     // Theme colors in plain words, on an Omarchy with a command that sets
     // one. The model was never taught them, so they are read here.

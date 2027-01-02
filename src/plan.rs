@@ -330,12 +330,23 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
         serde_json::from_str::<serde_json::Value>(&out.stdout).ok()?["enabled"].as_bool()
     };
     let is_still = || switch::flag(sys, &["hyprland", "toggle", "enabled", "no-animations"]);
+    let prints = |line: &[&str]| sys.ask("omarchy", &words(line)).ok().filter(|out| out.ok).map(|out| out.stdout.trim().to_string());
     let said = argv.iter().map(String::as_str).collect::<Vec<_>>().join(" ");
     let (is_so, says) = match said.as_str() {
         "toggle idle stay-awake" => (stays_awake()?, "The screen stays awake already"),
         "toggle idle allow-idle" => (!stays_awake()?, "The screen may sleep already"),
         "toggle animations on" => (!is_still()?, "Animations are on already"),
         "toggle animations off" => (is_still()?, "Animations are off already"),
+        "bar background none" => (prints(&["bar", "background"])? == "none", "The bar is see-through already"),
+        // Its steps go from 1 to 4.
+        "hyprland monitor scaling down" => (
+            prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? <= 1.0,
+            "Everything is as small as it gets already",
+        ),
+        "hyprland monitor scaling up" => (
+            prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? >= 4.0,
+            "Everything is as big as it gets already",
+        ),
         // Omarchy waits 2 seconds for an adapter that is not there.
         "bluetooth power on" => (sys.has_bluetooth() && switch::flag(sys, &["bluetooth", "power", "is-on"])?, "Bluetooth is on already"),
         _ => return None,
@@ -654,6 +665,10 @@ mod tests {
                 "omarchy bluetooth power on",
             ]
         );
+        sys.reply("omarchy hyprland monitor scaling", "1\n");
+        sys.reply("omarchy bar background", "none\n");
+        assert_eq!(said("hyprland monitor scaling down"), "Everything is as small as it gets already.");
+        assert_eq!(said("bar background none"), "The bar is see-through already.");
         // Bluetooth is never said to be off already, as an adapter that is slow looks the same.
         assert_eq!(said("bluetooth power off"), "omarchy bluetooth power off");
     }
