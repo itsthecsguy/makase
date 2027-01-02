@@ -75,7 +75,7 @@ use crate::model::{self, Model, Timing};
 use crate::pick;
 use crate::rows::Rows;
 use crate::setup::{self, ModelState};
-use crate::system::{Paths, RealSystem, System};
+use crate::system::{Paths, RealSystem, StopsReads, System};
 use crate::talkback::{self, Open};
 use crate::timers;
 use crate::typing::{self, Key, Pace};
@@ -1219,6 +1219,7 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
         ModelState::Earlier => setup::fetch_in_background(),
     }
     setup::check_for_updates_in_background(&paths);
+    let _stops = StopsReads::from_now();
     let mut desk = Desk::open(sys, paths)?;
     let stdout = std::io::stdout();
     serve(&mut Stdin, &mut stdout.lock(), idle, &mut desk);
