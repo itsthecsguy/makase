@@ -1123,6 +1123,7 @@ light.up	may	[it's|it is|this is] <far> too [dark|dim]
 light.up	may	<my> <screen> is <far> too [dark|dim]
 light.up	may	<my> <screen> [is not|isn't] bright enough
 light.up	may	[too dark|not bright enough|more light]
+light.up	may	<my> [brightness|screen brightness] is <far> [too|so|very] [low|dark]
 light.up	may	i [can't|cannot|can barely|can hardly] see [anything|a thing|the screen|my screen|what's on the screen]
 light.up	may	turn up <my> <screen>
 light.up	say	[crank|boost|pump] <my> [brightness|screen brightness] (up)
