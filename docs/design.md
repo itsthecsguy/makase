@@ -1490,7 +1490,9 @@ The real box ran on Omarchy 4.6.3 and 4.5.0 again, with a script that pressed th
 - "Remind me in 20 minutes to stretch", "timers for 5, 10 and 15 minutes" and "ping me in 40" were set, and undo took each of them out. An older reminder stayed. When the new one was stopped by hand first, undo said that it is not set any more.
 - Seven panels and lists were opened. Undo closed each one that was open. For one that was closed by hand it opened nothing.
 - "Switch the sound output" and "next sound output" moved the sound to the other of two outputs that were made up, and undo moved it back.
-- "Mirror my screen" was refused before Enter, because that machine has no screen of its own. Nobody has tried it on a laptop with a second screen.
+- A reminder was changed twice, in four ways. The first undo took back the second change and the second undo the first. The times came back to within a minute, because Omarchy counts whole minutes.
+- "Mirror my screen" was refused before Enter, because that machine has no screen of its own. With a made-up laptop screen beside it, mirroring went on, and undo turned it off. Nobody has tried it on a laptop with a second screen.
+- "Keep this resolution", "looks good" and "yes, keep the new screen size" kept a new size. They were typed 1.5 seconds after the change or later. On 4.5.0 letters typed at once after the change were lost, and the screen went back.
 - The 11 cards from the later repairs of 0.7.0 did what they say. Undo put the windows back to the same place and size. "The next workspace" and "the previous one" count from the workspace in use, also for a window that is on another one.
 
 ## The everyday requests

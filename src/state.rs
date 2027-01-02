@@ -2188,7 +2188,7 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
         Devices | Reminders if text.split(' ').count() <= 10 && !text.starts_with("why ") => return told.into(),
         // The projector and the TV are screens, and each screen is named.
         Resolution if topic_by_form(&text.split(' ').collect::<Vec<_>>()) == Some(Resolution) => {
-            let others = no_other_screen(&told);
+            let others = no_other_screen(told);
             return format!("{told}{others}");
         }
         Address if text.split(' ').any(|word| ["public", "external", "outside"].contains(&word)) => {
