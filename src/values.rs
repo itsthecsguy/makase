@@ -1024,7 +1024,12 @@ fn elsewhere(clauses: &[Clause]) -> Option<String> {
 /// outputs, beside one for a microphone.
 fn input(clauses: &[Clause]) -> Option<String> {
     const MICS: &str = "mic mics microphone microphones";
-    if !any(MICS, &clauses.concat()) || any("on off up down", &clauses.concat()) {
+    // "Record with the usb mic" starts a recording.
+    let all = clauses.concat();
+    if any("record", &all) && !any("me voice", &all) {
+        return None;
+    }
+    if !any(MICS, &all) || any("on off up down", &clauses.concat()) {
         return None;
     }
     let bare = |clause: &Clause| {
@@ -1681,6 +1686,7 @@ mod tests {
             ("dont use the webcam mic", "none"),
             ("is my mic the usb one", "none"),
             ("use the microphone", "none"),
+            ("record with the usb mic", "none"),
         ]);
     }
 
