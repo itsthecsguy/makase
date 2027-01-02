@@ -104,6 +104,8 @@ struct Word {
     plain: String,
     /// It may be written as two words.
     splits: bool,
+    /// It says nothing about what is wanted, see `IDLE`.
+    idle: bool,
 }
 
 /// A word as it is compared: in small letters, without its dashes and
@@ -138,6 +140,7 @@ impl Word {
         let plain = plain(text);
         Word {
             splits: text.contains('-') || plain == "wifi",
+            idle: IDLE.contains(&plain.as_str()),
             text: text.into(),
             plain,
         }
@@ -450,6 +453,22 @@ impl<'a> Said<'a> {
         self.plain[at] == "of" && at > 0 && (is_verb(at - 1) || at + 1 == self.plain.len() && is_verb(0))
     }
 
+    /// True for the "on" in "the borders on my windows". In "turn on my wifi" it
+    /// is a switch.
+    fn is_a_place(&self, at: usize) -> bool {
+        const PLACE: &[&str] = &["my", "the", "a", "this", "that"];
+        const SWITCHES: &[&str] = &["turn", "switch", "put", "back", "is", "are", "keep", "leave"];
+        let before = at.checked_sub(1).map_or("turn", |at| self.plain[at].as_str());
+        self.plain[at] == "on" && !SWITCHES.contains(&before) && self.plain.get(at + 1).is_some_and(|next| PLACE.contains(&next.as_str()))
+    }
+
+    /// How many of the words say something, see `IDLE`.
+    pub fn telling(&self) -> usize {
+        (0..self.plain.len())
+            .filter(|at| !IDLE.contains(&self.plain[*at].as_str()) && !self.is_a_place(*at))
+            .count()
+    }
+
     /// True for a word that names something on this desktop. It is no slip.
     fn is_a_name(&self, at: usize) -> bool {
         let word = self.words[at];
@@ -491,6 +510,149 @@ pub fn every(phrase: &Phrase, said: &Said, mend: impl Into<usize>) -> Vec<Fits> 
     }
     let fit = |values| Fits::Yes(Fit { values, repaired, literal });
     all.into_iter().map(fit).collect()
+}
+
+/// Words that are the same order with and without them, when `in_any_order` looks
+/// at what is left. "On", "off", "not", "no", "more", "back" and "again" turn a
+/// request around, so they are not here.
+const IDLE: &[&str] = &[
+    "the", "a", "an", "some", "my", "your", "our", "this", "that", "these", "those", "it", "its", "them", "i", "im", "me", "we", "us", "you", "to", "of", "at", "in", "for",
+    "with", "and", "is", "are", "be", "am", "do", "make", "made", "put", "set", "turn", "switch", "get", "give", "have", "let", "take", "want", "need", "would", "like", "can",
+    "could", "please", "just", "now", "here", "there", "then",
+];
+/// Nobody asks for one of these with the word for many, or the other way round.
+const COUNTS: &[&str] = &["window", "app", "workspace", "screen", "theme", "tab", "gap"];
+
+/// Whether these two say the same but for an "s": "notification" and
+/// "notifications". One window and all windows are not the same.
+fn is_same_thing(one: &str, other: &str) -> bool {
+    let is_many = |many: &str, one: &str| one.len() > 3 && many.strip_suffix('s') == Some(one) && !COUNTS.contains(&one);
+    one == other || is_many(one, other) || is_many(other, one)
+}
+
+/// What a request makes of a phrase when its words may stand in any order:
+/// "the music in pause put" for "pause the music". Every word that says
+/// something has to be in the phrase, and every one of the phrase in the request.
+pub fn in_any_order(phrase: &Phrase, said: &Said) -> Option<Fit> {
+    if phrase.takes_text() {
+        return None;
+    }
+    let idle = |at: usize| IDLE.contains(&said.plain[at].as_str()) || said.is_a_place(at);
+    let left: Vec<bool> = (0..said.plain.len()).map(|at| !idle(at)).collect();
+    let mut loose = Loose {
+        slots: phrase.card.slots,
+        said,
+        values: vec![None; phrase.card.slots.len()],
+        literal: 0,
+        left,
+    };
+    if !loose.can_fit(&phrase.parts) || !loose.rest(&phrase.parts, None) {
+        return None;
+    }
+    let values: Option<Vec<Value>> = loose
+        .values
+        .into_iter()
+        .map(|value| match &*value? {
+            Filled::Yes(ones) if ones.len() == 1 => ones.first().cloned(),
+            _ => None,
+        })
+        .collect();
+    Some(Fit {
+        values: values?,
+        repaired: false,
+        literal: loose.literal,
+    })
+}
+
+/// A request whose words a phrase takes one by one, wherever they stand.
+struct Loose<'a> {
+    slots: &'static [(&'static str, Slot)],
+    said: &'a Said<'a>,
+    values: Vec<Option<Rc<Filled>>>,
+    literal: usize,
+    /// The words that say something and are in no part yet.
+    left: Vec<bool>,
+}
+
+impl Loose<'_> {
+    /// A quick look, as most phrases are about something else.
+    fn can_fit(&self, parts: &[Part]) -> bool {
+        parts.iter().all(|part| match part {
+            Part::Word(word) => word.idle || self.place_of(word).is_some(),
+            _ => true,
+        })
+    }
+
+    /// Where the word is, and how many of the request it takes.
+    fn place_of(&self, word: &Word) -> Option<(usize, usize)> {
+        (0..self.left.len()).filter(|at| self.left[*at]).find_map(|at| {
+            let long = word
+                .takes(&self.said.plain[at..])
+                .or_else(|| is_same_thing(&word.plain, &self.said.plain[at]).then_some(1))?;
+            self.left[at..at + long].iter().all(|left| *left).then_some((at, long))
+        })
+    }
+
+    fn rest(&mut self, parts: &[Part], then: Option<&Then>) -> bool {
+        let Some((part, parts)) = parts.split_first() else {
+            return match then {
+                Some(next) => self.rest(next.parts, next.then),
+                None => !self.left.contains(&true),
+            };
+        };
+        match part {
+            Part::Word(word) if word.idle => self.rest(parts, then),
+            Part::Word(word) => {
+                let Some((at, long)) = self.place_of(word) else { return false };
+                self.left[at..at + long].fill(false);
+                self.literal += long;
+                if self.rest(parts, then) {
+                    return true;
+                }
+                self.literal -= long;
+                self.left[at..at + long].fill(true);
+                false
+            }
+            Part::Ways(ways) => {
+                let next = Then { parts, then };
+                // The ways that say nothing are all the same.
+                let is_idle = |way: &&Vec<Part>| way.iter().all(|part| matches!(part, Part::Word(word) if word.idle));
+                ways.iter().filter(|way| !is_idle(way)).any(|way| self.rest(way, Some(&next))) || ways.iter().any(|way| is_idle(&way)) && self.rest(parts, then)
+            }
+            Part::Slot(slot) => self.slot(*slot, parts, then),
+            Part::Filled(slot, value) => {
+                let value = Value {
+                    id: value.to_string(),
+                    says: value.to_string(),
+                };
+                self.values[*slot] = Some(Rc::new(Filled::Yes(vec![value])));
+                self.rest(parts, then)
+            }
+        }
+    }
+
+    fn slot(&mut self, slot: usize, parts: &[Part], then: Option<&Then>) -> bool {
+        let most = match self.slots[slot].1 {
+            Slot::Number { .. } | Slot::Percent { .. } | Slot::Side => 1,
+            _ => 3,
+        };
+        for start in 0..self.left.len() {
+            let run = self.left[start..].iter().take(most).take_while(|left| **left).count();
+            for end in (start + 1..=start + run).rev() {
+                let filled = self.said.fill(self.slots[slot].1, start, end);
+                if !matches!(*filled, Filled::Yes(_)) {
+                    continue;
+                }
+                self.values[slot] = Some(filled);
+                self.left[start..end].fill(false);
+                if self.rest(parts, then) {
+                    return true;
+                }
+                self.left[start..end].fill(true);
+            }
+        }
+        false
+    }
 }
 
 /// A request on its way through a phrase.
