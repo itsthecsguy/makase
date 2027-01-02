@@ -324,6 +324,22 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 ..Planned::default()
             })
         }
+        "power.longer" => {
+            let (was, seconds) = (ends_at(SHUTDOWN, sys)?, seconds_of(deed)?);
+            let says = vec![spoken_seconds(seconds)];
+            let Some(was) = was else { return already(says, "No shutdown is set.") };
+            let at = was + seconds;
+            if at > journal::now() + u64::from(DAY) * 60 {
+                return already(says, "A shutdown can be 24 hours away at most.");
+            }
+            let ends = day_and_time(at);
+            Ok(Planned {
+                says,
+                detail: shown_timer(SHUTDOWN, &format!("<{ends}>"), SHUTDOWN_RUNS),
+                about: Some(format!("The computer shuts down at {ends}, and not at {}. {NOT_SAVED}", day_and_time(was))),
+                ..Planned::default()
+            })
+        }
         // The time in "don't shut down at 11pm" may be another one than the one
         // that was set, or may have passed. There is one shutdown at most, so
         // that is the one meant, and the plan says when it was to be.
@@ -395,7 +411,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
     Ok(match deed.card.id {
         "quiet.for" | "quiet.for_until" | "quiet.longer" => timer_back("quiet", json!(Hush::now(sys, paths)?)),
         id if id.starts_with("timer.") => timer_back("reminder", json!({ "unit": null, "was": one_of(deed.with.last(), sys)?? })),
-        "power.later" | "power.later_at" => timer_back("shutdown", json!({ "until": ends_at(SHUTDOWN, sys)? })),
+        "power.later" | "power.later_at" | "power.longer" => timer_back("shutdown", json!({ "until": ends_at(SHUTDOWN, sys)? })),
         "power.keep" | "power.keep_in" | "power.keep_at" => Back::Nothing {
             says: "The shutdown was called off. Ask again if you want one.".into(),
         },
@@ -431,6 +447,12 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             let (when, was) = (when(deed)?.ok_or(PASSED)?, ends_at(SHUTDOWN, sys)?);
             stop(SHUTDOWN, sys)?;
             shut_down_at(when.at, sys).map_err(|why| or_else(why, start_again(was, sys)))?;
+        }
+        "power.longer" => {
+            let was = ends_at(SHUTDOWN, sys)?.ok_or("No shutdown is set.")?;
+            let at = was + seconds_of(deed)?;
+            stop(SHUTDOWN, sys)?;
+            shut_down_at(at, sys).map_err(|why| or_else(why, start_again(Some(was), sys)))?;
         }
         "power.keep" | "power.keep_in" | "power.keep_at" => stop(SHUTDOWN, sys)?,
         "wake.at" => return wake(&when(deed)?.ok_or(PASSED)?, sys),
@@ -1758,6 +1780,19 @@ mod tests {
             assert!(matches!(desk.apply(card, &[with]).unwrap(), Back::Nothing { .. }));
             assert_eq!(desk.left(SHUTDOWN), None);
         }
+    }
+
+    #[test]
+    fn a_shutdown_is_put_off() {
+        let desk = desk();
+        assert_eq!(desk.plan("power.longer", &["1200"]).already.as_deref(), Some("No shutdown is set."));
+        desk.apply("power.later", &["2400"]).unwrap();
+        assert!(desk.about("power.longer", &["1200"]).contains(", and not at "));
+        assert_eq!(desk.plan("power.longer", &["86400"]).already.as_deref(), Some("A shutdown can be 24 hours away at most."));
+        let way = desk.apply("power.longer", &["1200"]).unwrap();
+        assert_eq!(desk.left(SHUTDOWN), Some(3600));
+        desk.undo(way).unwrap();
+        assert_eq!(desk.left(SHUTDOWN), Some(2400));
     }
 
     /// The whole commands, for the plan shows only a part of them.

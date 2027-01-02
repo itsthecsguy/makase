@@ -40,6 +40,7 @@ pub const CARDS: &[Card] = &[
     with(MORE, Card { at_most: Enter::Read, ..card("quiet.longer", "Do not disturb for {more} more", "Do not disturb goes on for {more} more.", TIMER, Way::On, QUIET) }),
     with(LENGTH, Card { effect: Effect::Loses, ..card("power.later", "Shut down in {length}", "The computer shuts down in {length}. To stop that, type: don't shut down", TIMER, Way::Off, POWER) }),
     with(CLOCK, Card { effect: Effect::Loses, ..card("power.later_at", "Shut down at {clock}", "The computer shuts down at {clock}. To stop that, type: don't shut down", TIMER, Way::Off, POWER) }),
+    with(LENGTH, Card { effect: Effect::Loses, at_most: Enter::Read, ..card("power.longer", "Put the shutdown off by {length}", "The shutdown comes {length} later. To stop it, type: don't shut down", TIMER, Way::Off, POWER) }),
     Card { effect: Effect::Free, ..card("power.keep", "Call off the shutdown", "The shutdown is called off.", TIMER, Way::On, POWER) },
     with(LENGTH, Card { effect: Effect::Free, at_most: Enter::Read, ..card("power.keep_in", "Call off the shutdown", "The shutdown is called off.", TIMER, Way::On, POWER) }),
     with(CLOCK, Card { effect: Effect::Free, at_most: Enter::Read, ..card("power.keep_at", "Call off the shutdown", "The shutdown is called off.", TIMER, Way::On, POWER) }),

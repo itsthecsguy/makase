@@ -6,7 +6,7 @@
 //! nothing here, and goes on to the model as before.
 
 use crate::action::Action;
-use crate::cards::{Evidence, Here, Read, Reading};
+use crate::cards::{Evidence, Here, How, Read, Reading};
 use crate::clock;
 use crate::hints::{close_edge, open_edge};
 use crate::reader;
@@ -859,13 +859,90 @@ fn is_for_another(request: &str) -> bool {
     first.eq_ignore_ascii_case("remind") && !says_more && (is_name() || ["him", "her", "them", "everyone", "everybody"].contains(&small.as_str()))
 }
 
+/// A question with no word for a reminder in it. What time or length it has is a part
+/// of the question: "battery ok for a 2 hour movie?", "when I set a timer does it beep".
+pub fn is_about_something_else(request: &str) -> bool {
+    const ASKS: &[&str] = &[
+        "when", "what", "what's", "whats", "how", "why", "where", "who", "which", "is", "are", "was", "does", "do", "did", "will", "would", "should", "am",
+    ];
+    let words = Words::of(request);
+    // "Does it beep" is no "beep in 5".
+    let heads = |at: usize| words.head(at).is_some_and(|end| at == 0 || end > at + 1);
+    let sets = (0..words.len()).any(heads) || words.eat(0, SETS).is_some();
+    let rings = words.read.iter().any(|word| RINGS.contains(&word.as_str()));
+    !sets && (words.is_one(0, ASKS) && words.len() > 3 || request.trim_end().ends_with('?') && !rings)
+}
+
+/// "Turn on the night light at 7": an order that the cards know, and a time for it.
+/// Gives the order alone.
+fn order_for_later(request: &str, now: (u32, u32)) -> Option<String> {
+    /// "Volume at 10" is no time.
+    const MEASURED: &[&str] = &[
+        "volume",
+        "brightness",
+        "size",
+        "text",
+        "font",
+        "workspace",
+        "scale",
+        "zoom",
+        "opacity",
+        "transparency",
+        "gaps",
+        "warmth",
+        "limit",
+    ];
+    let words = Words::of(request).bare();
+    if words.len() < 3 || (0..words.len()).any(|at| words.head(at).is_some() || words.is_one(at, RINGS)) {
+        return None;
+    }
+    let is_measured = (0..words.len()).any(|at| words.is_one(at, MEASURED));
+    let is_when = |start: usize, end: usize| {
+        let part = words.part(start, end);
+        if is_measured && part.len() == 2 && part.at(1).bytes().all(|byte| byte.is_ascii_digit()) {
+            return false;
+        }
+        let reader = Reader {
+            words: &part,
+            now,
+            passing: &|minutes| minutes,
+        };
+        // "From 2 to 4".
+        let spans = part.is_one(0, &["from", "between"]);
+        let (from, led) = if spans {
+            (reader.behind_at(1), true)
+        } else {
+            (reader.when(0, false), part.is_one(0, &["in", "at", "tonight", "tomorrow"]))
+        };
+        let until = |at: usize| reader.behind_at(part.eat(at, &["to", "until", "till", "and"])?).map(|(_, end)| end);
+        let end = from.map(|(_, end)| until(end).filter(|_| spans).unwrap_or(end));
+        led && end == Some(part.len())
+    };
+    let order = match (2..words.len().min(8)).rev().find(|end| is_when(0, *end)) {
+        Some(end) => (end, words.len()),
+        None => (0, (1..words.len()).find(|at| is_when(*at, words.len()))?),
+    };
+    Some(words.text(order.0, order.1)).filter(|text| !text.is_empty())
+}
+
+fn later(request: &str, now: (u32, u32), here: &Here) -> Option<String> {
+    let order = order_for_later(request, now)?;
+    let first = order.split(' ').next().unwrap_or_default();
+    let starts = reader::starts_an_order(first) || ["do", "don't", "dnd", "no", "silence"].contains(&first.to_lowercase().as_str());
+    // An answer is for now, and "the time at 7" is a question of its own.
+    let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
+    let is_order = starts && matches!(reader::read(&order, here), Read::One(reading) if !tells(&reading));
+    is_order.then(|| format!("Makase can remind you later, but it cannot do this at a later time. To do it now, type: {order}"))
+}
+
 /// The reminder or the timers a request asks for. `Read::No` for any other.
 pub fn read(request: &str, here: &Here) -> Read {
     if is_for_another(request) {
         return Read::Out(OTHERS.into());
     }
-    let Some(sets) = clock::now().and_then(|now| read_at(request, now, &clock::passing)) else {
-        return Read::No;
+    let Some(now) = clock::now() else { return Read::No };
+    let Some(sets) = read_at(request, now, &clock::passing) else {
+        return later(request, now, here).map_or(Read::No, Read::Out);
     };
     if sets.iter().any(|set| has_an_order(&set.text, here)) {
         return Read::No;
@@ -1074,6 +1151,54 @@ mod tests {
             "volume 40",
         ] {
             assert_eq!(said(request), "no", "{request}");
+        }
+    }
+
+    #[test]
+    fn an_order_for_later_is_told_apart_from_its_time() {
+        for (request, order) in [
+            ("turn on the night mode at 7", "turn on the night mode"),
+            ("at 7 turn on the night light", "turn on the night light"),
+            ("close Firefox in 10 minutes", "close Firefox"),
+            ("in half an hour mute the sound", "mute the sound"),
+            ("do not disturb from 2 to 4", "do not disturb"),
+            ("play the music tonight at 8", "play the music"),
+        ] {
+            assert_eq!(order_for_later(request, NOW).as_deref(), Some(order), "{request}");
+        }
+        for request in [
+            "volume at 10",
+            "turn the volume up at 10",
+            "remind me at 5",
+            "lock the screen after 5 minutes",
+            "turn on the night light",
+            "skip ahead 30 seconds",
+            "play music for 30 minutes",
+            "cancel the timer at 5",
+            "move this to workspace 4",
+        ] {
+            assert_eq!(order_for_later(request, NOW), None, "{request}");
+        }
+        let kit = Kit::new();
+        let says = |request: &str| later(request, NOW, &kit.here());
+        assert!(says("turn on the night light at 7").is_some_and(|says| says.ends_with("type: turn on the night light")));
+        assert_eq!(says("we eat at 7"), None);
+        assert_eq!(says("turn on the kettle at 7"), None);
+    }
+
+    #[test]
+    fn a_question_with_a_length_asks_for_no_reminder() {
+        for request in ["battery ok for a 2 hour movie?", "when i set a timer does it beep", "how hot is an oven after 10 minutes"] {
+            assert!(is_about_something_else(request), "{request}");
+        }
+        for request in [
+            "can you remind me in 10 minutes?",
+            "timer for 10 minutes?",
+            "set 10 minutes?",
+            "rice 12 minutes",
+            "when it's 5 remind me to leave",
+        ] {
+            assert!(!is_about_something_else(request), "{request}");
         }
     }
 

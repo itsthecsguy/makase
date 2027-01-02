@@ -17,7 +17,7 @@ use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock, facts, fast, guard, pick, reader, slash};
+use crate::{about, bind, clock, facts, fast, guard, pick, reader, remind, slash};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -641,6 +641,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     // The model had something else in mind, and a word of the request is for
     // nothing in its plan. Such a plan was wrong far more often than right.
     let asks_for_it = || {
+        // "Battery ok for a 2 hour movie?" has a length in it and wants no reminder.
+        if actions.iter().all(request::is_reminder) && remind::is_about_something_else(text) {
+            return false;
+        }
         let left = cover::left_over(text, actions);
         // "Keep awake until the download is done" asks for it in front, and the
         // rest says how long.
