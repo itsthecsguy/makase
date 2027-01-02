@@ -16,7 +16,7 @@ use crate::request;
 mod asked;
 mod cannot;
 
-pub use cannot::{cannot, is_key_of_a_program, is_timed, only_forbids, INSIDE};
+pub use cannot::{asks_for_a_reminder, cannot, is_key_of_a_program, is_timed, names_a_time, only_forbids, INSIDE};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is
@@ -674,7 +674,9 @@ pub fn is_asked_for(request: &str, actions: &[Action], left: &Left) -> bool {
     }
     // "Pair a new mouse" is about Bluetooth, and not about the pointer.
     let pairs = ["pair", "connect"].contains(&said.words.first().map_or("", String::as_str)) && does.iter().all(|does| does.things.contains(&"bluetooth"));
-    let is_lost = |word: &String| CHANGES_IT.contains(&word.as_str()) || said.words.first() == Some(word) && request::is_heard(word) && !request::is_slip(word, VERBS);
+    // "Something new on the wallpaper" leaves the choice to Makase.
+    let is_lost =
+        |word: &String| CHANGES_IT.contains(&word.as_str()) || said.words.first() == Some(word) && word != "something" && request::is_heard(word) && !request::is_slip(word, VERBS);
     (left.things.is_empty() || pairs) && left.ways.is_empty() && left.numbers.is_empty() && left.order.is_none() && !left.odd.iter().any(is_lost) && !asked::is_bare(&said, &does)
 }
 
