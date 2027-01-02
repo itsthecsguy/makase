@@ -679,20 +679,36 @@ pub fn turns(actions: &[Action]) -> bool {
 
 /// What the journal keeps of a change, so that a box that is opened again can go on
 /// from it. Nothing is kept of one that has words of the user in it, such as a name or
-/// an address, and nothing of one about a window.
+/// an address, and nothing of one about a window. A reminder is kept without its text,
+/// as the one that was set last.
 pub fn kept(actions: &[Action]) -> Vec<Action> {
-    let is_plain = |action: &Action| match action {
-        Action::Cmd { argv } => ["audio", "brightness", "display", "bar", "dock", "toggle", "bluetooth"].contains(&argv[0].as_str()) || switch::of(argv).is_some(),
-        Action::Set { .. } => true,
-        Action::Do { card, .. } => ["cursor.", "screen.", "sound.", "wake.", "quiet.", "power."].iter().any(|start| card.starts_with(start)),
-        _ => false,
+    let plain = |action: &Action| match action {
+        Action::Cmd { argv } if argv[0] == "reminder" => argv
+            .get(1)
+            .filter(|minutes| minutes.parse::<u32>().is_ok())
+            .map(|_| Action::Cmd { argv: argv[..2].to_vec() }),
+        Action::Cmd { argv } => {
+            let is_plain = ["audio", "brightness", "display", "bar", "dock", "toggle", "bluetooth"].contains(&argv[0].as_str()) || switch::of(argv).is_some();
+            is_plain.then(|| action.clone())
+        }
+        Action::Set { .. } => Some(action.clone()),
+        Action::Do { card, with, on } if ["timer.move", "timer.reset", "timer.longer", "timer.shorter", "timer.more", "timer.again"].contains(&card.as_str()) => {
+            let mut with = with.clone();
+            *with.last_mut()? = LAST.into();
+            Some(Action::Do {
+                card: card.clone(),
+                with,
+                on: on.clone(),
+            })
+        }
+        Action::Do { card, .. } => {
+            let is_plain = ["cursor.", "screen.", "sound.", "wake.", "quiet.", "power."].iter().any(|start| card.starts_with(start));
+            is_plain.then(|| action.clone())
+        }
+        _ => None,
     };
-    let all = actions.iter().all(is_plain) && crate::plan::changes(actions) < 2;
-    if all {
-        actions.to_vec()
-    } else {
-        Vec::new()
-    }
+    let all: Option<Vec<Action>> = actions.iter().map(plain).collect();
+    all.filter(|_| crate::plan::changes(actions) < 2).unwrap_or_default()
 }
 
 /// What `text` asks for when `last` is what was just changed.
@@ -1108,7 +1124,15 @@ mod tests {
             let one = [one];
             assert_eq!(kept(&one), one);
         }
-        for one in [cmd("reminder 10 call-sam"), deed("open.search", &["a secret"]), deed("window.close", &[])] {
+        let sam = deed("timer.move", &["1767200000", "sam"]);
+        assert_eq!(kept(&[sam]), [deed("timer.move", &["1767200000", LAST])]);
+        assert_eq!(kept(&[cmd("reminder 10 call-sam")]), [cmd("reminder 10")]);
+        for one in [
+            cmd("reminder show"),
+            deed("timer.stop", &["sam"]),
+            deed("open.search", &["a secret"]),
+            deed("window.close", &[]),
+        ] {
             assert_eq!(kept(&[one]), []);
         }
         assert_eq!(kept(&[cmd("toggle nightlight on"), deed("cursor.bigger", &[])]), []);

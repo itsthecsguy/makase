@@ -564,7 +564,7 @@ While the box shows what came of a change, the next request may go on from it. A
 - "The other way" after a change that has none gets a sentence, and no plan for the window. "Cancel it" says to type undo, and "keep it" says that it stays.
 - "It" after a change of the bar or the dock is never the window in the same box. When no card fits, the box says that Makase cannot do that with the bar.
 
-A box that is opened again goes on from the last change too, for 5 minutes. The journal keeps the actions of a change for that, under `did`. It keeps none of a reminder's text, an app, an address or a window there, and none of a list. A change that was undone is none to go on from, nor is the one before it. Such a plan has to be on screen before Enter applies it, and "hide it" is about the window again. A session that was started again after a pause reads the plan that the box names from there as well.
+A box that is opened again goes on from the last change too, for 5 minutes. The journal keeps the actions of a change for that, under `did`. An app, an address and a window leave nothing there, and neither does a list. A reminder leaves its time and not its text. A change that was undone is none to go on from, nor is the one before it. Such a plan has to be on screen before Enter applies it, and "hide it" is about the window again. A session that was started again after a pause reads the plan that the box names from there as well.
 
 When a change of the screen still waits to be kept, the box that is opened again says so and takes "keep it". It asks each new session with `{"op":"waits","seq":0}`, and gets an event only when something waits.
 
