@@ -276,9 +276,9 @@ case "$*" in
   get-sink-mute*) way 'Mute: no' 'Mute: yes' ;;
   get-sink-volume*) echo 'Volume: front-left: 26214 /  40% / -23.88 dB' ;;
   get-default-sink) echo alsa_output.speaker ;;
+  get-default-source) echo alsa_input.inside ;;
   "-f json list sinks") cat "$work/sinks" ;;
-  get-default-source) echo alsa_input.mic ;;
-  "-f json list sources") echo '[{"name":"alsa_input.mic","description":"Built-in Microphone","ports":[]}]' ;;
+  "-f json list sources") cat "$work/sources" ;;
 esac
 """,
     "nmcli": """
@@ -390,6 +390,13 @@ SINKS = [
     {"index": 52, "name": "bluez_output.one", "description": "Sony WH-1000XM4", "ports": [], "properties": {"device.form_factor": "headphone", "device.bus": "bluetooth"}},
 ]
 
+# What can hear.
+SOURCES = [
+    {"index": 60, "name": "alsa_input.inside", "description": "Built-in Microphone", "ports": [], "properties": {"device.form_factor": "internal"}},
+    {"index": 61, "name": "alsa_input.usb-yeti", "description": "Blue Yeti USB", "ports": [], "properties": {}},
+    {"index": 62, "name": "bluez_input.one", "description": "Sony WH-1000XM4", "ports": [], "properties": {"device.form_factor": "headset", "device.bus": "bluetooth"}},
+]
+
 
 def monitors():
     def one(number, name, workspace):
@@ -493,6 +500,7 @@ def desktop(work, themes=None, fonts=None):
     (work / "fonts").write_text("".join(f"{name}\n" for name in fonts))
     (work / "monitors").write_text(json.dumps(monitors()))
     (work / "sinks").write_text(json.dumps(SINKS))
+    (work / "sources").write_text(json.dumps(SOURCES))
     head = f'#!/usr/bin/env bash\nroot="{root}" work="{work}"\nis_b() {{ [ "$(cat "$work/state")" = b ]; }}\nway() {{ if is_b; then echo "$2"; else echo "$1"; fi; }}\n'
     for name, lines in PROGRAMS.items():
         (fake / name).write_text(head + lines)

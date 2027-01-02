@@ -472,3 +472,11 @@ text.usual	normal letters again
 text.usual	default size for the text
 text.usual	the font as big as it was
 text.usual	undo the big letters
+sound.input	they should hear me through my headset
+sound.input	change the microphone in use
+sound.input	record with the webcam mic
+sound.input	the usb microphone for my calls
+sound.input	pick another mic
+sound.input	speak into the desk microphone
+sound.input	not this mic but the other
+sound.input	my voice should come from the yeti

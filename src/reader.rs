@@ -1026,31 +1026,6 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     }
 }
 
-fn is_value_panel(reading: &Reading) -> bool {
-    reading.card.is_some_and(|card| ["panel.screen", "panel.sound"].contains(&card.id))
-}
-
-/// A request about a value in an unusual order of words, see `values`. A question
-/// about what it leaves open keeps the request as it was typed.
-fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
-    let request = written_out(request).unwrap_or_else(|| request.into());
-    let order = values::plainly(&request, here)?;
-    let read = match one(phrases, &order, here) {
-        Read::One(reading) if is_value_panel(&reading) => return None,
-        Read::One(reading) => Read::One(Reading {
-            evidence: Evidence::Likely,
-            ..reading
-        }),
-        Read::No => talkback::needs(phrases, &order, here),
-        read => read,
-    };
-    match read {
-        Read::No => None,
-        Read::Needs(open) => Some(Read::Needs(talkback::Open { said: request, ..open })),
-        read => Some(read),
-    }
-}
-
 /// An order that words alone made a question, or a start that became an end:
 /// "turn on the tv" asks for no list of screens, "10 minutes" is no time of day, and
 /// "do not disturb in 10 minutes" is for later.
@@ -2354,6 +2329,42 @@ fn without_a_slip_in_quiet(words: &[&str]) -> String {
     };
     let words = words.iter().enumerate().map(|(at, word)| if is_mode(at) { "do not" } else { word });
     words.collect::<Vec<_>>().join(" ")
+}
+
+fn is_value_panel(reading: &Reading) -> bool {
+    reading.card.is_some_and(|card| ["panel.screen", "panel.sound"].contains(&card.id))
+}
+
+/// A request about a value in an unusual order of words, see `values`. A question
+/// about what it leaves open keeps the request as it was typed.
+fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
+    let request = written_out(request).unwrap_or_else(|| request.into());
+    let Some(values::Order { text: order, guess }) = values::plainly(&request, here) else {
+        // "It's too bright and too quiet" is two orders, and none may get lost.
+        let Some((orders, guess)) = values::wishes(&request, here) else {
+            return values::half_told(&request).then_some(Read::No);
+        };
+        return listed(phrases, &orders, here).map(|reading| {
+            Read::One(Reading {
+                evidence: if guess { Evidence::Guess } else { Evidence::Likely },
+                ..reading
+            })
+        });
+    };
+    let read = match one(phrases, &order, here) {
+        Read::One(reading) if is_value_panel(&reading) => return None,
+        Read::One(reading) => Read::One(Reading {
+            evidence: if guess { Evidence::Guess } else { Evidence::Likely },
+            ..reading
+        }),
+        Read::No => talkback::needs(phrases, &order, here),
+        read => read,
+    };
+    match read {
+        Read::No => None,
+        Read::Needs(open) => Some(Read::Needs(talkback::Open { said: request, ..open })),
+        read => Some(read),
+    }
 }
 
 /// "60hz" as "60 hz", as the phrases have it. `None` if no word is one of these.
@@ -4429,7 +4440,7 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         Slot::Text => 4,
         // The ones no other slot is taken for stand beside the themes.
         Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
-        Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::City | Slot::Sum | Slot::When => 3,
+        Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::Input | Slot::City | Slot::Sum | Slot::When => 3,
         Slot::Reminder => 4,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
@@ -4550,6 +4561,10 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     }
     if parts.iter().any(|part| is_a_no(part)) {
         return without_noes(phrases, parts, here);
+    }
+    // "Sound off but leave the screen" closes no app with the name Screen.
+    if parts.iter().any(|part| leaves_a_thing(part)) {
+        return without_what_stays(phrases, parts, here).map_or(Read::No, Read::One);
     }
     if let Some(reading) = without_what_stays(phrases, parts, here) {
         return Read::One(reading);
@@ -4747,7 +4762,7 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
         Read::One(reading) => reading.card.is_some_and(|card| KEPT_ON.contains(&card.id)),
         _ => false,
     };
-    let (stays, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_to_stay(part) && is_kept(part));
+    let (stays, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| leaves_a_thing(part) || is_to_stay(part) && is_kept(part));
     if stays.is_empty() || orders.is_empty() {
         return None;
     }
@@ -4803,6 +4818,30 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
 pub fn says_what_stays(request: &str) -> bool {
     let low = request.to_lowercase();
     low.contains(" but not ") || parts(request).iter().any(|part| is_to_stay(part) || is_a_no(part))
+}
+
+/// True for "leave the screen" and "keep the music", with nothing behind it.
+fn leaves_a_thing(part: &str) -> bool {
+    const THINGS: &[&str] = &[
+        "screen",
+        "display",
+        "sound",
+        "volume",
+        "music",
+        "brightness",
+        "bar",
+        "dock",
+        "text",
+        "wallpaper",
+        "theme",
+        "notifications",
+    ];
+    let words: Vec<String> = part
+        .split(' ')
+        .map(phrase::plain)
+        .filter(|word| !["but", "just", "please", "the", "my"].contains(&word.as_str()))
+        .collect();
+    matches!(&words[..], [verb, thing] if ["leave", "keep"].contains(&verb.as_str()) && THINGS.contains(&thing.as_str()))
 }
 
 /// True for "keep the music playing", "leave the wifi on" and "the music stays on".
@@ -4901,7 +4940,9 @@ fn fitting(phrases: &[Phrase], part: &str, here: &Here) -> String {
         return text;
     }
     let found = reworded(phrases, part, here, &mut None).map(|(_, text)| text);
-    found.filter(is_order).unwrap_or_else(|| part.into())
+    // "Swap to the headphones" in a list, see `values`.
+    let value = || values::plainly(part, here).filter(|order| !order.guess).map(|order| order.text);
+    found.filter(is_order).or_else(|| value().filter(is_order)).unwrap_or_else(|| part.into())
 }
 
 /// "Open Signal, then put it on workspace 4" goes there first, see `placed`.
@@ -7759,6 +7800,19 @@ open.search	may	look for {text}
             };
             assert_eq!(title, *wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn no_complaint_gets_lost_and_what_is_left_alone_stays() {
+        let kit = Kit::new();
+        let title = |request: &str| match read(request, &kit.here()) {
+            Read::One(reading) => reading.title.replace('\n', " + "),
+            _ => "none".into(),
+        };
+        assert_eq!(title("it's too bright and too quiet"), "Make the screen darker + Turn the volume up");
+        assert_eq!(title("it's too small and too quiet"), "none");
+        assert_eq!(title("sound off but leave the screen"), "Mute the sound");
+        assert_eq!(title("turn off wifi and leave the music"), "Turn Wi-Fi off");
     }
 
     #[test]

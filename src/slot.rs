@@ -295,6 +295,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         Slot::Rate => screen::rate(words, here.sys),
         Slot::Turn => screen::turn(words),
         Slot::Output => screen::output(words, here.sys),
+        Slot::Input => screen::input(words, here.sys),
         Slot::City => facts::city(words),
         Slot::Sum => sums::sum(words),
         Slot::When => days::when(words),
