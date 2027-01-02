@@ -258,14 +258,14 @@ fn amount(said: &Said, thing: Thing) -> Option<Amount> {
         [] if said.any("max maximum full highest loudest brightest biggest largest") => Some(Amount::Most),
         // "Mic all the way up".
         [] if said.any("entirely") || said.any("all") && said.any("way") => way.map(|way| if way > 0 { Amount::Most } else { Amount::Least }),
-        [] => Some(Amount::Step(way?)).filter(|_| thing == Thing::Microphone || steps.is_some()),
+        [] => (thing == Thing::Microphone || steps.is_some()).then_some(Amount::Step(way?)),
         [at] => {
             let n: i64 = words[at].parse().ok()?;
             let next = said.at(at + 1);
             let before = said.before(at);
             let apart = at > 0 && said.ends[at - 1];
             if steps == Some(at + 1) {
-                return Some(Amount::Step(way? * n)).filter(|_| n < 10);
+                return (n < 10).then_some(Amount::Step(way? * n));
             }
             // "10 less", "5 points up" and "20 percent more".
             let behind = if has("points point db sizes size pixels px", next) { said.at(at + 2) } else { next };
@@ -279,7 +279,7 @@ fn amount(said: &Said, thing: Thing) -> Option<Amount> {
             }
             // "Take 15 off the volume".
             if next == "off" {
-                return Some(Amount::By(-n)).filter(|_| has("take knock cut", &words[0]));
+                return has("take knock cut", &words[0]).then_some(Amount::By(-n));
             }
             // "Turn up the volume 20" has the way first and no word for where to.
             let led = has("by with plus minus", before) || has("up down", before) && !apart;
@@ -529,6 +529,8 @@ mod tests {
             ("turn the volume down 60", "sound.less 60"),
             // There is no such way up, so it is to there.
             ("take 15 off the volume", "sound.less 15"),
+            ("volume up 20", "sound.more 20"),
+            ("volume up 70", "sound.set 70"),
             ("turn up the volume 80", "sound.set 80"),
         ]);
     }

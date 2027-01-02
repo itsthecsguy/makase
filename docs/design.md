@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 49,300 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 49,800 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.

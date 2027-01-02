@@ -138,14 +138,14 @@ sound.down	may	you're too loud
 sound.down	may	not that loud
 sound.down	may	tone it down
 sound.down	may	<my> [sound|volume|music|video|audio|song|speakers] [is|are] (so|really|very) loud
-sound.more	say	[turn|bump|crank|bring] <my> [volume|sound] up (by) {n}
+sound.more	say	[turn|bump|crank|bring] <my> [volume|sound] up by {n}
 sound.more	say	turn up <my> [volume|sound] by {n}
 sound.more	say	[raise|increase|boost] <my> [volume|sound] by {n}
-sound.more	say	[volume|sound] up (by) {n}
-sound.less	say	[turn|bring] <my> [volume|sound] down (by) {n}
+sound.more	say	[volume|sound] up by {n}
+sound.less	say	[turn|bring] <my> [volume|sound] down by {n}
 sound.less	say	turn down <my> [volume|sound] by {n}
 sound.less	say	[lower|reduce|decrease] <my> [volume|sound] by {n}
-sound.less	say	[volume|sound] down (by) {n}
+sound.less	say	[volume|sound] down by {n}
 sound.set	say	[set|turn|put|change] <my> [volume|sound|sound volume] to {n}
 sound.set	say	[turn|bring] <my> [volume|sound] [up|down] to {n}
 sound.set	say	turn [up|down] <my> [volume|sound] to {n}
