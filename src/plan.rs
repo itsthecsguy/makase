@@ -50,6 +50,10 @@ pub struct Step {
     /// So it may go the other way than the user asked for.
     #[serde(skip)]
     pub either_way: bool,
+    /// For a card of Makase's own, its sentence for afterwards as it is now. "07:00
+    /// tomorrow" is "07:00" once midnight has passed.
+    #[serde(skip)]
+    pub done: Option<String>,
     /// The window it is about, such as `Firefox: Inbox`. An app or a web page
     /// wrote some of that, so it is shown and never read.
     #[serde(default)]
@@ -71,6 +75,7 @@ impl Step {
             runs: Vec::new(),
             already: false,
             either_way: false,
+            done: None,
             about: None,
             at_most: None,
         }
@@ -480,7 +485,10 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 with: with.clone(),
                 on: planned.on.clone(),
             };
-            Ok(own_step(planned, summary, effect, action))
+            Ok(Step {
+                done: Some(cards::fill(deed.card.done, deed.card, &values)),
+                ..own_step(planned, summary, effect, action)
+            })
         }
         Action::Own { place, id, hash } => {
             let (planned, label) = desk::plan(*place, id, hash, sys, paths)?;

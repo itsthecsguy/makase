@@ -194,6 +194,7 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - Such a change is never part of a list. A size and a rate go together, as in "1080p at 60 Hz".
 - The size of the cursor is a marked line in `looknfeel.lua`, and undo puts the old size back.
 - "Play music on the TV" switches the output that fits the name, and reads back which one is in use. If two fit, the box asks which one.
+- `keep` says that it was too late when the timer is at work by then, whatever the screen shows at that moment.
 - If Makase is killed in the middle of a change, the screen goes back, but the journal may not know of it. A later undo then takes back the change before it.
 
 ### Timers
@@ -201,8 +202,9 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 "Do not disturb for an hour", "shut down in 20 minutes" and "wake me at 7" are `src/timers.rs`. The first two are systemd user timers named `makase-quiet` and `makase-shutdown`, and the last is an Omarchy reminder. They wait for a time of day, because a count of seconds stands still while the computer sleeps. A restart or a logout ends them.
 
 - `makase-shutdown` does nothing when it is more than 60 seconds late. Whoever woke the computer up is at work then. Undo and "don't shut down" stop it.
-- `makase-quiet` does nothing when somebody has turned do not disturb off or on since. When a restart took the timer away, the next session says once that do not disturb is still on. It counts as said when the sentence is on its way to the box, and not before.
+- `makase-quiet` does nothing when somebody has turned do not disturb off or on since. When a restart took the timer away, the next session says once that do not disturb is still on. It counts as said when the sentence is on its way to the box, and not before. When a new timer was set in between, its note stays and nothing is said.
 - Undo of "turn off do not disturb" brings its end back as well, if that is still to come.
+- A plan for "07:00 tomorrow" that waits past midnight comes back as one for "07:00", and so does the sentence for when it is done.
 - Both timers and the clock times in the box follow a change to summer time and back. "For an hour" is an hour, and "until 7" is 7 on the clock.
 - `makase setup --remove` calls off a shutdown that is set, and turns do not disturb off if it was to end by itself. It says both.
 - `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those. Once all of them are on again by hand, the note is gone.
