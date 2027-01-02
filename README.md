@@ -123,7 +123,7 @@ Use your own words. "Help" in the box gives you a few to start with. These are e
 | The bar and the dock | "move the bar to the left", "hide the bar", "make the bar transparent", "move the dock to the left", "hide the dock", "pin firefox to the dock" |
 | The screen | "set the resolution to 1080p", "1080p at 60 hz", "rotate the screen to the left", "make everything bigger", "brightness 50", "night light on", "turn the screen off", "turn off the laptop screen", "mirror my screen", "keep the screen awake" |
 | Mouse, touchpad and keyboard | "make the mouse faster", "make the cursor bigger", "reverse the scrolling", "turn off the touchpad", "turn caps lock into escape", "make the keys repeat faster", "add a german keyboard layout" |
-| Keys | "super shift y opens youtube", "super t opens the terminal", "let ctrl-a go to beginning of line", "remove the key super shift y" |
+| Keys | "super shift y opens youtube", "super t opens the terminal", "let ctrl-a go to beginning of line and ctrl-e go to end of line", "remove the key super shift y" |
 | Connections | "turn off wifi", "turn bluetooth on", "disconnect the vpn", "airplane mode", "airplane mode off" |
 | Notifications | "do not disturb", "do not disturb for an hour", "do not disturb until 5pm", "clear the notifications" |
 | Reminders and waking up | "remind me in 10 minutes to call mom", "remind me at 5pm to stretch", "set a timer for 10 minutes", "show my reminders", "clear the reminders", "wake me at 7" |
