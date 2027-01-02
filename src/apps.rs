@@ -1868,6 +1868,10 @@ fn search_for(text: &str) -> Work {
     if starts || ends || is_a_file(&words) {
         return Work::nothing("Makase can search the web. It cannot search a page, a file or an app.").says(shown(text));
     }
+    // "Look at the map to see where the hospital is" says what for, and not what.
+    if matches!(words[..], ["to", "see" | "check" | "find" | "look" | "show" | "know", ..]) {
+        return Work::nothing("Makase can search the web. To do that, type: search the web for, and then what to look for.").says(shown(text));
+    }
     if is_no_search(&words) {
         return Work::nothing("Makase can search the web. It cannot find things on this desktop or around the house.").says(shown(text));
     }
@@ -4011,6 +4015,7 @@ mod tests {
             "my phone",
             "it",
             "the notes and open them",
+            "to see where the hospital is map",
         ] {
             assert!(why("open.search", no), "{no}");
         }
