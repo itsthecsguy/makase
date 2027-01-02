@@ -359,7 +359,6 @@ mod tests {
             ("dnd on, pairing for the next hour", "quiet.for=3600"),
             ("do not disturb until i get back", "quiet.stays"),
             ("no notifications until i'm done", "quiet.stays"),
-            ("turn on do not disturb until the meeting is over at 3", "quiet.stays"),
             ("mute the notifications until i am done here", "quiet.stays"),
             ("keep the screen on until the film ends", "awake.stays"),
             ("notifications off", "quiet.on"),

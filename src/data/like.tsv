@@ -1994,19 +1994,17 @@ window.corner	the player down in the corner
 screen.mirror	the same picture on both screens
 screen.mirror	mirror the laptop
 screen.mirror	show my screen on the projector
-screen.mirror	duplicate the display
 screen.mirror	the beamer should show what i see
 screen.mirror	clone the screen to the tv
 screen.mirror	everyone should see my screen on the big one
 screen.mirror	presentation on both displays
-screen.apart	stop mirroring
-screen.apart	extend the desktop to the other screen
-screen.apart	a different picture on each screen
-screen.apart	do not duplicate the display
-screen.apart	the projector as a second screen
-screen.apart	the tv should not show my laptop
-screen.apart	end the mirroring
-screen.apart	two screens side by side as one desktop
+screen.extend	extend the desktop to the other screen
+screen.extend	a different picture on each screen
+screen.extend	do not duplicate the display
+screen.extend	the projector as a second screen
+screen.extend	the tv should not show my laptop
+screen.extend	end the mirroring
+screen.extend	two screens side by side as one desktop
 sound.mute	be quiet
 night.off	the screen is all orange
 night.off	turn the orange thing off

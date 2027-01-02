@@ -340,6 +340,11 @@ fn read_cards(request: &str, here: &Here) -> Read {
     };
     let read = match guard::held(request, read) {
         Read::No => remind::read(request, here),
+        // "My class starts in ten minutes, warn me then" is a guess of the reader.
+        Read::One(reading) if reading.evidence == Evidence::Guess && reading.actions.iter().all(request::is_reminder) => match remind::read(request, here) {
+            read @ Read::One(_) => read,
+            _ => Read::One(reading),
+        },
         read => read,
     };
     let read = match read {
@@ -1439,7 +1444,7 @@ mod tests {
             ("right window is too narrow", "side.wider"),
             ("i was about to mute the sound", "no"),
             ("call it a day", "no"),
-            ("find the recipe i saved on sunday", "open.search"),
+            ("find the recipe i saved on sunday", "open.look"),
             ("10 minutes and another for 20", "? reminder 10 + reminder 20"),
             ("message Sam in 20 minutes", "no"),
             ("i'm in class for an hour, mute notifications", "quiet.for"),

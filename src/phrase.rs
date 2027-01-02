@@ -1341,7 +1341,11 @@ mod tests {
                 };
                 let own = rank(phrase);
                 assert!(own.is_some(), "{} does not fit `{request}`, which it allows", phrase.card.id);
-                for other in all().iter().filter(|other| other.card.id != phrase.card.id) {
+                // The one that tells goes before the one that only shows.
+                let tells = |card: &Card| matches!(card.how, cards::How::Tell(_));
+                let is_settled = |one: &Card, other: &Card| tells(one) && reader::only_shows(other);
+                let others = all().iter().filter(|other| other.card.id != phrase.card.id);
+                for other in others.filter(|other| !is_settled(phrase.card, other.card) && !is_settled(other.card, phrase.card)) {
                     if rank(other) == own {
                         twice.insert(format!("`{request}` is said for {} and {}", phrase.card.id, other.card.id));
                     }

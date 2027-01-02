@@ -106,6 +106,7 @@ open.download	say	[open|show|show me|find] the <last> [thing|file] i downloaded
 open.download	may	[where is|where's|wheres] <my> <last> download
 open.download	may	[where did my download go|where did my downloads go]
 open.download	say	[open|show|show me|find] the file i (just) downloaded
+open.download	say	[open|show|show me|find] the file i downloaded [just|just now|a moment ago|today|this morning|yesterday]
 open.download	may	[where is|where's] the [file|thing] i (just) downloaded
 open.download	say	[open|show|show me|find|see|where is] (the|my) [last|latest|newest] [download|downloaded file|thing i downloaded|file i got]
 open.download	may	[where|where'd] (did) (my|the|that) [download|file i downloaded|thing i downloaded] (go|end up)

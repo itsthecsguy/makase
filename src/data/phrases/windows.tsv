@@ -1360,12 +1360,12 @@ ws.last	may	[bring|get|put] everything back (again|on the screen|on screen)
 screen.mirror	may	[put|show|have|get|see] (my|the|this) screen (also) [on|onto|to] <beamers> (as well|too|also)
 screen.mirror	may	[copy|clone|repeat] (my|the|this) (laptop) [picture|image|screen|display] (over) [to|on|onto] <beamers>
 screen.mirror	may	[copy|clone|repeat] (my|the|this) (laptop) [picture|image|screen|display] (over) [to|on|onto] the [monitor|display]
-screen.apart	say	[stop|turn off|end|disable] [screen mirroring|display mirroring|mirroring the screen|mirroring my screen]
-screen.apart	say	[stop|turn off|end|disable] mirroring (the|my) [screens|displays|laptop screen]
-screen.apart	may	[stop|turn off|end|disable|no|no more|quit] [mirroring|the mirroring|mirroring this|mirroring it|duplicating|the mirror]
-screen.apart	may	[extend|expand] (the|my) [screen|screens|display|displays|desktop|picture] (over|across|to|onto) (both|both screens|the other screen|the second screen|the monitor|the projector|two screens) (instead of mirroring|instead of mirroring it|instead|do not mirror|don't mirror)
-screen.apart	may	[don't|do not] mirror (my|the) [screen|screens|display|displays|laptop]
-screen.apart	may	[i want|show|have|use|put] [something else|something different|different things|another picture|different pictures|its own picture] on [the other screen|each screen|both screens|the second screen|the projector|the beamer|the tv]
+screen.extend	say	[stop|turn off|end|disable] [screen mirroring|display mirroring|mirroring the screen|mirroring my screen]
+screen.extend	say	[stop|turn off|end|disable] mirroring (the|my) [screens|displays|laptop screen]
+screen.extend	may	[stop|turn off|end|disable|no|no more|quit] [mirroring|the mirroring|mirroring this|mirroring it|duplicating|the mirror]
+screen.extend	may	[extend|expand] (the|my) [screen|screens|display|displays|desktop|picture] (over|across|to|onto) (both|both screens|the other screen|the second screen|the monitor|the projector|two screens) (instead of mirroring|instead of mirroring it|instead|do not mirror|don't mirror)
+screen.extend	may	[don't|do not] mirror (my|the) [screen|screens|display|displays|laptop]
+screen.extend	may	[i want|show|have|use|put] [something else|something different|different things|another picture|different pictures|its own picture] on [the other screen|each screen|both screens|the second screen|the projector|the beamer|the tv]
 window.even	may	[make|set|resize|shrink|have|get] <w> (to) [half|half of|half the size of] (of) (the|my) [screen|width|display|monitor]
 window.even	may	<w> should (only|just) [take|fill|use|be|cover] (up) half (of) (the|my) [screen|width|display|monitor]
 window.bigger	may	[i can hardly|i can barely|i can't|i cannot] [see|read] <w> (it's|its|it is) [so|too|very|way too] [small|tiny|little]

@@ -270,17 +270,4 @@ pub const CARDS: &[Card] = &[
         things: SCREEN,
         ..go("screen.next", Way::Next, "Go to the other screen", "This is the other screen.")
     },
-    Card {
-        how: How::Cmd("hyprland monitor internal mirror on"),
-        at_most: Enter::Twice,
-        things: SCREEN,
-        ..window("screen.mirror", Way::On, "Show the same picture on both screens", "Both screens show the same picture.")
-    },
-    Card {
-        how: How::Cmd("hyprland monitor internal mirror off"),
-        effect: Effect::Cuts,
-        at_most: Enter::Twice,
-        things: SCREEN,
-        ..window("screen.apart", Way::Off, "Show a picture of its own on each screen", "Each screen has its own picture.")
-    },
 ];

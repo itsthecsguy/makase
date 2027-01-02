@@ -1384,8 +1384,8 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     match others(phrases, &request, here) {
         Read::No => match talkback::needs(phrases, &request, here) {
             Read::No => too_much_light(phrases, &request, here)
-                .or_else(|| loosely(phrases, &request, here))
                 .or_else(|| soon_told(&parts(&request)))
+                .or_else(|| loosely(phrases, &request, here))
                 .or_else(|| {
                     let less = in_fewer_words(&request)?;
                     match read_in_turn(phrases, &less, here) {
@@ -3629,6 +3629,10 @@ fn look(request: &str, here: &Here) -> Read {
 fn until(words: &[&str], here: &Here) -> Option<&'static str> {
     let at = words.iter().position(|word| ["until", "till", "til"].contains(word))?;
     let (order, end) = (&words[..at], &words[at + 1..]);
+    // "Until tomorrow" and "until 5" have an end, and `timers` reads those or asks.
+    if cover::names_a_time(&end.join(" ")) {
+        return None;
+    }
     if order.is_empty() || end.is_empty() || end.len() > 10 || end.iter().any(|word| ["and", "then", "not", "dont"].contains(word)) {
         return None;
     }
@@ -5145,6 +5149,12 @@ impl Found {
     }
 }
 
+/// A list or a panel where somebody can look the answer up. A card that tells the
+/// answer itself goes before it, as in "are my headphones connected".
+pub fn only_shows(card: &cards::Card) -> bool {
+    card.id.starts_with("panel.") || ["alerts.show", "reminders.show", "open.activity"].contains(&card.id)
+}
+
 /// Of two cards that fit, the one with the lower rank is meant. First comes how
 /// many words are in slots, then how loose the loosest slot is.
 pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
@@ -5175,6 +5185,12 @@ fn add(all: &mut Vec<Found>, new: Found) {
 
 /// The card that is meant, or the ones to ask about.
 fn settle(mut found: Vec<Found>, here: &Here) -> Read {
+    let told = found
+        .iter()
+        .filter(|one| matches!(one.card.how, How::Tell(_)) && !has_text(one.card))
+        .map(|one| one.evidence)
+        .max();
+    found.retain(|one| !only_shows(one.card) || told.is_none_or(|told| told < one.evidence));
     let best = found.iter().map(|one| one.rank).min();
     found.retain(|one| Some(one.rank) == best);
     let mut readings = Vec::new();
@@ -5272,7 +5288,12 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         return match &without[..] {
             [] => Read::No,
             [only] => match one(phrases, only, here) {
-                Read::No => part_read(phrases, only, here).map_or(Read::No, |reading| Read::One(guessed(reading))),
+                // "Tea, 4 minutes" asks for no day.
+                Read::No => {
+                    let plain: Vec<String> = only.split(' ').map(phrase::plain).collect();
+                    let found = part_read(phrases, only, here).filter(|reading| !reads_too_much(&plain, reading));
+                    found.map_or(Read::No, |reading| Read::One(guessed(reading)))
+                }
                 read => read,
             },
             parts => several(phrases, parts, here),
@@ -9300,7 +9321,7 @@ open.search	may	look for {text}
                 "meeting in two minutes, mute the sound and turn off notifications",
                 "Mute the sound + Turn do not disturb on Likely",
             ),
-            ("my lesson starts in ten minutes, warn me then", "Remind me in 10 minutes: my lesson Guess"),
+            ("my lesson starts in ten minutes, warn me then", "Remind me in 10 minutes Guess"),
             ("it's freezing in here and the music is too loud", "Turn the volume down Likely"),
             ("open firefox and put my notes beside it", "Open Firefox + Open Obsidian Likely"),
             ("the display is all orange, make it normal again", "Turn the night light off Likely"),

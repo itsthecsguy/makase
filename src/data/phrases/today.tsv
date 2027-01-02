@@ -2257,18 +2257,6 @@ juice	list	[juice|power|charge|battery]
 spot	list	[where is|where's|wheres|where are|show me|open|i can't find|i'm looking for|take me to|get me to|go to]
 knob	list	[thing|place|page|menu|panel|screen|setting|settings|spot|list|window]
 adjust	list	[change|set|pick|choose|adjust|see|switch|find|manage|fix|control|turn on]
-reminders.show	may	[how long|how much|how much time|how much longer|how many minutes|how many more minutes|what time] (is|are|do i have|have i got|is there) (still) [left|to go|remaining] (on|for|with|of) <that-one> <ticker>
-reminders.show	may	[how long|how much time|how much longer|how many minutes|how many more minutes] (is it|do i have|have i got|is left|are left|left) [until|till|til|before] <that-one> <ticker> (<goes-off>)
-reminders.show	may	[how long|how much time|how much longer|how many minutes|how many more minutes] (is|are|do i have|have i got) (still) [left|to go|remaining] [on|for|with|until|till] (the|my) <cooking> (<goes-off>|are done|are ready|is ready)
-reminders.show	may	how [much longer|much more time|long] do (the|my) <cooking> (still) [need|have]
-reminders.show	may	how [much longer|much more time|long] does (the|my) <cooking> (still) [need|have]
-reminders.show	may	how [long|much|much time|many minutes] (is) (still) [left|to go|remaining] on the [first|last|next|other|second|reading|cooking|homework|work|study|focus|short|long] one
-reminders.show	may	[when|at what time|what time] [does|do|will|is|are] <that-one> <ticker> (going to|supposed to|set to) <going-off>
-reminders.show	may	[is|are] <that-one> <ticker> (still) [running|on|set|going|ticking|active|counting] (yet|already|still)
-reminders.show	may	[did i|have i|do i] (already) [set|have|make|made|got] (a|an|any|the|my) <ticker> (running|set|on)
-reminders.show	may	[did i|have i|do i|is there] (already) (set|have|make|made|got) (a|an|any|the|my) [reminder|timer|alarm] [for|about] (the|my) [<cooking>|dentist|doctor|meeting|call|appointment|school|rent|bins|bin|medicine|tablets|pills|bill|bills|bus|train|interview]
-reminders.show	may	[which|what] [reminders|timers|alarms] [i have|i've got|i have got|i set|i have set|have i got|did i set|i have running]
-reminders.show	may	what (am i|are you) [meant|supposed|going|due] to [be reminded|remind me] (of|about) (today|tonight|now|this week)
 alerts.show	may	[did i|have i] [miss|missed|get|gotten|got|have|had|receive|received] (any|some|a|new|any new) <news> (<while-away>)
 alerts.show	may	[did i|have i] [miss|missed] [anything|something|much] (<while-away>)
 alerts.show	may	what (did i|have i) [miss|missed] (<while-away>)

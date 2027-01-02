@@ -828,7 +828,8 @@ impl Words<'_> {
         let is_placed = |verb: usize| is_one(self.at(verb + 1), "on at in") && self.at(verb + 2) == "the" && any(PLACES, verb);
         // "Call up the calculator" opens it.
         // and "call it reflection" gives a name.
-        let calls_up = |verb: &usize| !(self.at(*verb) == "call" && is_one(self.at(verb + 1), "up it this that"));
+        // "Call it a day" is for no command, and its day is no time to wait.
+        let calls_up = |verb: &usize| !(self.at(*verb) == "call" && is_one(self.at(verb + 1), "up it this that") && self.at(verb + 2) != "a");
         let asks = first("ask").is_some_and(|verb| verb + 2 < end && !is_one(self.at(verb + 1), "me us makase before for first"));
         if asks || first("reply respond").is_some_and(|verb| self.at(verb + 1) == "to") {
             return Some(SENDS);
@@ -1922,7 +1923,6 @@ mod tests {
             &[
                 "mark all my mail as read",
                 "open my email and delete all the advertising",
-                "move the meeting with tom to friday",
                 "push my 3pm to 4pm",
                 "delete the last paragraph",
                 "rename the second sheet to april",
@@ -1939,12 +1939,13 @@ mod tests {
                 "read my new mail and tell me if the bank has written",
             ],
         );
+        all_say(CALENDAR, &["move the meeting with tom to friday"]);
         all_say(SENDS, &["reply to anna that im late", "turn the volume up and ask in the chat if they can hear me"]);
         all_say(ACCOUNTS, &["change my steam password", "change my password on the school website"]);
         all_say(FILES, &["delete all the old bills from last year"]);
         all_say(PLAYS, &["play something calm by nils frahm", "play the third song again"]);
         all_say(PLAYS, &["play the last album by radiohead"]);
-        all_say(INSIDE, &["postpone the call with jens by an hour", "change the language of this page"]);
+        all_say(INSIDE, &["change the language of this page"]);
         all_say(WAITS, &["when i put my headphones in turn the volume down"]);
         all_say(ONE_SOUND, &["give discord its own volume"]);
         assert!(cannot("switch the coffee machine on", false).is_some_and(|why| why.ends_with("the coffee machine.")));

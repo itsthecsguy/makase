@@ -537,11 +537,11 @@ mod tests {
             crate::cards::Read::One(reading) => (reading.card.map_or("a list", |card| card.id), reading.evidence),
             other => panic!("{text}: {other:?}"),
         };
-        use crate::cards::Evidence::{Guess, Whole};
+        use crate::cards::Evidence::Whole;
         // Taken apart behind "on" these shut the laptop down.
         assert_eq!(card("turn the volume on the laptop down"), ("sound.down", Whole));
         assert_eq!(card("turn the bluetooth on my laptop off"), ("bt.off", Whole));
-        assert_eq!(card("skip the ad"), ("media.ahead", Guess));
+        assert_eq!(read("skip the ad"), crate::cards::Read::Out(crate::cover::INSIDE.into()));
         assert_eq!(read("get the window back that i just closed"), crate::cards::Read::Out(CLOSED.into()));
     }
 

@@ -1809,8 +1809,14 @@ pub fn topic(question: &str) -> Option<Topic> {
     let has = |list: &[&str]| said.iter().any(|word| list.contains(word));
     let is_gone = said[0] == "where" && has(&["browser", "terminal", "editor"]) && !has(&["change", "set", "default"]);
     let is_named = has(&["called", "name", "named", "hostname"]) && has(&["computer", "laptop", "pc", "machine", "hostname"]) && !has(&["wifi"]);
-    if is_gone || is_named {
+    if is_gone {
         return None;
+    }
+    if is_named {
+        return Some(Name);
+    }
+    if has(&["wifi", "network"]) && has(&["called", "name", "named"]) {
+        return Some(Network);
     }
     if asks_if_it_fits(&text) {
         return Some(Disk);
@@ -3030,13 +3036,13 @@ mod tests {
 
     #[test]
     fn what_is_called_something_else_is_no_network_and_no_default() {
-        for question in [
-            "where did my browser go",
-            "where is my terminal",
-            "what's my computer called on the network",
-            "what is the name of this laptop",
+        for (question, wanted) in [
+            ("where did my browser go", None),
+            ("where is my terminal", None),
+            ("what's my computer called on the network", Some(Name)),
+            ("what is the name of this laptop", Some(Name)),
         ] {
-            assert_eq!(topic(question), None, "{question}");
+            assert_eq!(topic(question), wanted, "{question}");
         }
         assert_eq!(topic("what's the name of the wifi this laptop is on"), Some(Network));
         assert_eq!(topic("where do i change the default browser"), Some(Browser));
