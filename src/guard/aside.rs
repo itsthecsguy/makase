@@ -49,25 +49,17 @@ pub fn is_about_the_room(all: &[String]) -> bool {
 /// Plans of a card that need a look, by the words beside them.
 pub fn needs_a_look(all: &[String], card: &str) -> bool {
     let line = all.join(" ");
-    // "How do I empty the trash" wants to know it first.
-    let asks_how = ["how do i ", "how can i ", "how to ", "how do you ", "how would i ", "how does one "]
-        .iter()
-        .any(|start| line.starts_with(start));
-    let loses = ["power.", "trash.", "window.close", "window.kill", "close.", "logout", "here.close"]
-        .iter()
-        .any(|of| card.starts_with(of));
     let is_off = || has(all, "off") && !has(all, "on back not don't dont never");
     match card {
-        _ if asks_how && loses => true,
         // "No alarm tomorrow" may be about one that is not set yet.
         "timer.stop" | "reminders.clear" => all.first().is_some_and(|first| first == "no") && has(all, "today tonight tomorrow weekend"),
         // "Rotate the picture" is said of a screen, too, and a photo is a file.
         "screen.turn" => has(all, "photo image pic") && !has(all, "screen display monitor everything"),
         "window.bigger" | "window.smaller" => has(all, "picture photo image pic") && !has(all, "window"),
-        // "Warm colors off".
+        // "Warm colors off". With "blue light off" the night light is right.
         "bt.on" | "net.wifi_on" => is_off(),
         // A room has a light and a heater of its own.
-        "night.on" | "night.off" => card == "night.on" && is_off() || line.contains("in here"),
+        "night.on" | "night.off" => card == "night.on" && is_off() && !has(all, "blue") || line.contains("in here"),
         // That is room on the disk as well.
         "ws.empty" => has(all, "space") && (has(all, "disk drive storage some more up") || line.contains("free space") || line.contains("empty space")),
         "shot.any" => has(all, "whole entire full complete all everything"),
@@ -214,8 +206,6 @@ mod tests {
     fn a_card_that_read_past_a_word_needs_a_look() {
         let needs = |(card, request): &(&str, &str)| needs_a_look(&words(request), card);
         for one in [
-            ("trash.empty", "how do i empty the trash"),
-            ("power.later", "how can i shut down in 20 minutes"),
             ("timer.stop", "no alarm tomorrow"),
             ("screen.turn", "rotate the photo to the left"),
             ("night.on", "warm colors off"),
@@ -227,11 +217,10 @@ mod tests {
             assert!(needs(&one), "{one:?}");
         }
         for one in [
-            ("trash.empty", "empty the trash"),
-            ("sound.unmute", "how do i turn the sound on"),
             ("timer.stop", "no more alarm please"),
             ("screen.turn", "rotate the picture clockwise"),
             ("night.on", "turn the night light back on, not off"),
+            ("night.on", "turn the blue light off"),
             ("ws.empty", "give me a free workspace"),
             ("shot.any", "take a screenshot"),
         ] {

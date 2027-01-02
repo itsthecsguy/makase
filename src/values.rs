@@ -1294,7 +1294,7 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
     {
         return Some(format!("set the {} to {by}%", if is_light { "brightness" } else { "volume" }));
     }
-    if !is_light || !is_step || up == down || has("to at", before) || !(1..100).contains(&by) {
+    if !is_light || !is_step || up == down || has("to at", before) || !(1..=100).contains(&by) {
         return None;
     }
     let out = here.sys.ask("omarchy", &argv(&["brightness", "display"])).ok().filter(|out| out.ok)?;

@@ -644,7 +644,10 @@ fn without_while<'a>(request: &'a str, actions: &[Action]) -> &'a str {
         return request;
     };
     let goes_on = why.contains([',', '.', ';']) || why.split(' ').any(|word| ["and", "then", "but", "until", "unless", "not"].contains(&word));
-    if goes_on {
+    // "Turn the screen off while the music plays" asks for the opposite.
+    let has = |list: &[&str]| front.split(' ').any(|word| list.contains(&word.to_lowercase().as_str()));
+    let keeps = has(&["dont", "don't", "not", "never"]) || has(&["awake", "keep", "stay"]) && !has(&["off", "asleep", "dark", "locked"]);
+    if goes_on || !keeps {
         request
     } else {
         front
@@ -2021,6 +2024,9 @@ mod tests {
         let awake = cmd("toggle idle stay-awake");
         assert_eq!(left("keep the laptop awake while this movie downloads", &awake), left("keep the laptop awake", &awake));
         assert!(!left_over("keep it awake while i cook and mute the mic", &awake).is_empty());
+        for request in ["turn the screen off while the music plays", "screen off while the song plays"] {
+            assert!(!left_over(request, &awake).is_empty(), "{request}");
+        }
         let panel = cmd("shell shell toggle omarchy.network");
         for request in ["join the guest wifi", "get me on the hotel wifi", "connect to my wifi at home"] {
             assert!(left_over(request, &panel).is_empty(), "{request}");
