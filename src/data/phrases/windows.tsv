@@ -782,7 +782,7 @@ app.full	may	[i want|i need|i'd like] <my> {app} <win> (to be|to go) (in) <full>
 app.full	may	[turn on|switch on|enable] <full> [for|in|on] <my> {app}
 app.max	say	[maximize|maximise] <my> {app} <win>
 app.max	may	[max|max out] <my> {app} <win>
-app.max	may	[make|let|have] <my> {app} <win> (as big as possible|as big as it gets|fill the screen|fill the whole screen|cover the screen|take up the whole screen|use the whole screen)
+app.max	may	[make|let|have] <my> {app} <win> [as big as possible|as big as it gets|fill the screen|fill the whole screen|cover the screen|take up the whole screen|use the whole screen]
 app.float	say	[make|let|have] <my> {app} <win> [float|floating]
 app.float	may	[float|undock|detach|untile|pop out|pop] <my> {app} <win> (out)
 app.pin	say	[keep|pin|stick|hold] <my> {app} <win> (always) <on top>

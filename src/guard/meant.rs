@@ -259,7 +259,7 @@ pub fn forbids_it_all(request: &str) -> bool {
 
 /// "Youtube away now" wants it gone, and the cards opened it.
 pub fn wants_it_gone(all: &[String]) -> bool {
-    const OPENS: &str = "open launch start run go show bring put get search look find google play watch visit take switch i i'm im while when";
+    const OPENS: &str = "open launch start run go show bring put get search look find google play watch visit take switch i i'm im while when where where's wheres";
     let gone = all.iter().position(|word| one_of(word, "away gone closed shut off"));
     gone.is_some_and(|at| (1..=3).contains(&at)) && !has(&all.to_vec(), OPENS)
 }

@@ -171,9 +171,11 @@ Undo puts a window back to its size, place, screen, workspace and mode. It canno
 
 ### Opening things
 
-Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 535 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
+Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 706 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. Makase cannot search for the user's own files. "Find the letter from the bank" opens the file manager, and the plan says that Makase does not search. "Search my files for" and the like go the same way.
 
 "Find me a good soup recipe" is a search of the web too. A folder by its name is looked for in the home folder and one level below the folders of Omarchy, such as Documents and Music. If it is not there, Makase says so. "Open a terminal in my projects folder" starts the terminal there, and "open google scholar in a new window" gives the site a browser window of its own.
+
+`told` in `src/opening.rs` reads one thing with a sentence around it. "Where did my browser go, bring it back up" goes to the window that is there. "Open my bank, rabobank.nl" opens the address. "What is the capital of Peru, look it up" is a search of the web. A list of words says what may stand around the thing, and any other word leaves the request to the model.
 
 ### The session
 

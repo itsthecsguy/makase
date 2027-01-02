@@ -1556,10 +1556,10 @@ mod tests {
             ("find out what is using port 8080", FIND_OUT),
             ("find out which program is using the camera", FIND_OUT),
             ("search for what is eating my cpu", FIND_OUT),
-            ("search for my passport scan", OWN_THINGS),
+            ("search for my passport scan", "Open the file manager to look for my passport scan"),
             ("search this page for the word budget", OWN_THINGS),
             ("search in this tab for price", OWN_THINGS),
-            ("search for the invoice from march", OWN_THINGS),
+            ("search for the invoice from march", "Open the file manager to look for the invoice from march"),
             // The desktop knows these.
             ("find out my ip address", "no"),
             ("find out how much space is left", "no"),

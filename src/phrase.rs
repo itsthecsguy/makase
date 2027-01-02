@@ -19,6 +19,7 @@
 //! wrong one. Such a fit is marked, and the reader asks for it only when nothing
 //! fits as it was typed.
 
+use crate::apps;
 use crate::cards::{self, Card, Here, Slot, Value};
 use crate::fast;
 use crate::request;
@@ -684,6 +685,7 @@ const LONGEST_NAME: usize = 8;
 fn longest(slot: Slot) -> usize {
     match slot {
         Slot::Text => usize::MAX,
+        Slot::File => apps::LONGEST_FILE,
         _ => LONGEST_NAME,
     }
 }
@@ -1132,7 +1134,7 @@ fn choices(slot: Slot) -> Vec<String> {
     match slot {
         Slot::Side => slot::SIDES.iter().map(|side| side.to_string()).collect(),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string(), max.to_string()],
-        Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
+        Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::File | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
     }
 }
 
