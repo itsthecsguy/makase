@@ -2483,10 +2483,10 @@ mod tests {
 
     #[test]
     fn a_change_of_the_screen_is_told_under_a_number_that_nothing_has() {
-        struct Waits(Stand<fn(&Asked, &mut Look, &mut Tell) -> Result<Value, String>>);
+        struct Waits;
         impl Answers for Waits {
-            fn ask(&mut self, asked: &Asked, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
-                self.0.ask(asked, look, tell)
+            fn ask(&mut self, asked: &Asked, _look: &mut Look, _tell: &mut Tell) -> Result<Value, String> {
+                Ok(json!({ "event": "question", "text": asked.text }))
             }
             fn pick(&mut self, _seq: u64, _of: u64, _row: usize, _look: &mut Look) -> Result<Option<Value>, String> {
                 Ok(None)
@@ -2500,8 +2500,7 @@ mod tests {
             }
         }
         let line = "{\"op\":\"waits\",\"seq\":0}\n";
-        let mut desk = Waits(Stand(|asked, _, _| Ok(json!({ "event": "question", "text": asked.text }))));
-        let events = told(Script::of(&[line, &ask(1, "one")]), &mut desk);
+        let events = told(Script::of(&[line, &ask(1, "one")]), &mut Waits);
         assert_eq!(events[0], json!({ "event": "waits", "id": "a", "left": 9, "seq": 0 }));
         assert_eq!((events.len(), &events[1]["text"]), (2, &json!("one")));
         // Most of the time nothing waits, and nothing is said.

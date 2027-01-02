@@ -1105,7 +1105,8 @@ mod tests {
             deed("cursor.bigger", &[]),
             deed("wake.at", &["7"]),
         ] {
-            assert_eq!(kept(std::slice::from_ref(&one)), [one.clone()]);
+            let one = [one];
+            assert_eq!(kept(&one), one);
         }
         for one in [cmd("reminder 10 call-sam"), deed("open.search", &["a secret"]), deed("window.close", &[])] {
             assert_eq!(kept(&[one]), []);
