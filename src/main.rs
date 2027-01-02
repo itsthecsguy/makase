@@ -182,7 +182,8 @@ fn main() {
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
     if event["event"] == "proposal" && event["unsure"] == false {
         let other = || guard::second_wish(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
-        if let Some(left) = leaves_out(request, event["card"].as_str()).or_else(other) {
+        let by_card = guard::left_by(request, event["card"].as_str(), event["detail"].as_str().unwrap_or("")).map(Doubt::Left);
+        if let Some(left) = by_card.or_else(|| leaves_out(request, event["card"].as_str())).or_else(other) {
             left.write(&mut event);
         } else if guard::wants_to_wake(request) {
             Doubt::Guess.write(&mut event);
@@ -207,7 +208,7 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
 fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     let card = cards::find(card?)?;
     let stays = ["quiet.stays", "awake.stays", "night.usual"].contains(&card.id);
-    let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
+    let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || ["media.pause", "lock", "sleep", "screen.off"].contains(&card.id);
     let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
     let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
     let left = if card.id == "media.ahead" {
