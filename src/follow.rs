@@ -738,7 +738,10 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
     }
     // "Wake me at 7" says all of it and is another alarm. "No, wake me at 7" is the
     // same one at another time.
-    let corrects = text.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|word| ["no", "instead", "rather", "actually"].contains(&word));
+    let corrects = text
+        .to_lowercase()
+        .split(|c: char| !c.is_alphabetic())
+        .any(|word| ["no", "instead", "rather", "actually"].contains(&word));
     if !corrects && timers::wakes(&said.iter().map(String::as_str).collect::<Vec<_>>()) {
         return None;
     }
