@@ -268,3 +268,15 @@ open.store	say	open the menu to install [apps|an app|programs]
 open.store	say	[show me|where are|where do i find] (the|all the|all) apps i can [install|download|get]
 open.store	may	[app store|software store|software center|install menu]
 open.store	may	[install|download|get] [an app|apps|new apps|a new app|some apps|more apps|a program|new software|software|something new]
+open.app	may	{app} up
+open.app	may	[get me|take me|let me] (back) into {app}
+open.app	may	[play|watch|do|read|listen to] something [on|in|with] {app}
+open.app	may	<open> {app} in (a|the|my) (new|separate) [terminal|console|terminal window]
+open.max	may	{app} maximized
+open.move	may	{app} [to|onto] <desk> (number) {n}
+open.folder	say	see <my> {folder} (folder|directory)
+open.folder	say	where [can|do|could|might|would|should] i [find|see|look at|look for] <my> {folder} (folder|directory)
+open.folder	say	[open|show|show me|see|list] the [contents|content|files] [of|in] <my> {folder} (folder|directory)
+open.folder	may	[what's|what is|what do i have|what have i got|anything new] in <my> {folder} (folder|directory)
+open.activity	may	(show|show me|see) how much [memory|ram|cpu|processor] (is) [being used|in use|used|is used|i am using|i'm using]
+open.apps	say	[where are|where do i find|where can i find] (all) (my|the) [apps|applications|programs]

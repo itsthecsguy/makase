@@ -172,6 +172,11 @@ const LATER: &[&str] = &[
 /// What an aim starts with: "time to relax, open Spotify".
 const AIMS: &[&str] = &[
     "time to",
+    "can someone",
+    "can anyone",
+    "can somebody",
+    "could someone",
+    "set me up",
     "time for",
     "need to",
     "gotta",
@@ -264,6 +269,15 @@ pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&s
         if !is_aim(lead, is_order) {
             continue;
         }
+        // "I have Firefox open" tells how it is.
+        if rest[0] == "have" && lead.last().is_some_and(|word| ["i", "we"].contains(&word.as_str())) {
+            return None;
+        }
+        // "Code open Firefox" is left of "I want to code open Firefox".
+        let is_joined = |at: &usize| rest[at - 1] == "," || BETWEEN.contains(&rest[at - 1].as_str());
+        if verb == 0 && moves == 0 && (1..rest.len()).any(|at| self::verb(&rest[at..], VERBS) > 0 && !is_joined(&at)) {
+            continue;
+        }
         if let Some(orders) = several(&rest[verb..], names).filter(|_| verb > 0) {
             return Some(orders);
         }
@@ -298,7 +312,7 @@ const ALONE: &[&str] = &["mail", "email", "code", "notes", "messages"];
 /// letter", "something to edit pictures with".
 const WANTED: &[(&[&str], &[&str], &str)] = &[
     (
-        &["write", "writing", "type", "draft", "make", "create", "work"],
+        &["write", "writing", "compose", "type", "draft", "make", "create", "work"],
         &["letter", "letters", "document", "documents", "essay", "report", "resume", "cv", "paper", "book"],
         "word processor",
     ),
@@ -308,12 +322,12 @@ const WANTED: &[(&[&str], &[&str], &str)] = &[
         "photo editor",
     ),
     (
-        &["make", "create", "edit", "start", "work", "do"],
+        &["make", "create", "edit", "start", "work", "do", "for"],
         &["spreadsheet", "spreadsheets", "budget"],
         "spreadsheet",
     ),
     (
-        &["make", "create", "edit", "work", "prepare"],
+        &["make", "create", "edit", "work", "prepare", "for"],
         &["presentation", "presentations", "slides", "slideshow"],
         "presentation",
     ),
@@ -333,6 +347,8 @@ const WANTED: &[(&[&str], &[&str], &str)] = &[
 fn wanted(words: &[String]) -> Option<&'static str> {
     const AROUND: &[&str] = &[
         "i",
+        "use",
+        "that",
         "want",
         "wanna",
         "need",
@@ -459,13 +475,14 @@ fn is_aim(lead: &[String], is_order: &dyn Fn(&str) -> bool) -> bool {
     let text = said.join(" ");
     let starts = |aim: &&str| text == **aim || text.starts_with(&format!("{aim} "));
     // An order in front would be lost.
-    AIMS.iter().any(|aim| starts(&aim)) && !said.iter().any(|word| LATER.contains(word)) && !is_order(&text)
+    AIMS.iter().any(starts) && !said.iter().any(|word| LATER.contains(word)) && !is_order(&text)
 }
 
 /// The names in these words, and the workspace they are for. `None` if there is
 /// more in them.
 fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>, Option<String>)> {
     let (words, place) = place(words);
+    let words = &words[..words.len() - purpose(words)];
     let (mut all, mut at) = (Vec::<String>::new(), 0);
     // True right behind a name.
     let mut beside = false;
@@ -499,12 +516,29 @@ fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>
     (!all.is_empty()).then_some((all, place))
 }
 
+/// How many words at the end say what it is for: "for my homework".
+fn purpose(words: &[String]) -> usize {
+    const WHOSE: &[&str] = &["my", "our", "this", "work", "school", "class", "homework"];
+    let is_plain = |word: &String| {
+        let word = word.as_str();
+        !LATER.contains(&word) && !VERBS.contains(&word) && !["and", "then", ","].contains(&word) && !is_number(word)
+    };
+    let is_start = |at: &usize| words[*at] == "for" && words.get(at + 1).is_some_and(|next| WHOSE.contains(&next.as_str()));
+    let count = (1..words.len()).find(is_start).map_or(0, |at| words.len() - at);
+    if count <= 4 && words[words.len() - count..].iter().all(is_plain) {
+        count
+    } else {
+        0
+    }
+}
+
 /// The longest name at the start of these words, and how many it takes.
 fn name(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(String, usize)> {
     const LONGEST: usize = 4;
     (1..=words.len().min(LONGEST)).rev().find_map(|long| {
         let said = &words[..long];
-        let edge = |word: &String| word == "," || BETWEEN.contains(&word.as_str()) || AROUND.contains(&word.as_str());
+        // "To code" says what it is for.
+        let edge = |word: &String| word == "," || word == "to" || BETWEEN.contains(&word.as_str()) || AROUND.contains(&word.as_str());
         // "Keep the calculator open" asks for no Google Keep.
         if said.iter().any(|word| word == "," || word == "keep") || edge(&said[0]) || edge(&said[long - 1]) && long > 1 {
             return None;

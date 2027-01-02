@@ -2082,7 +2082,7 @@ mod tests {
     fn done(kit: &Kit, request: &str) -> Vec<String> {
         let Read::One(reading) = reader::read(request, &kit.here()) else { return Vec::new() };
         let said = |action: &crate::action::Action| match action {
-            crate::action::Action::Do { card, with, .. } => [&[card.clone()], &with[..]].concat().join(" "),
+            crate::action::Action::Do { card, with, .. } => [std::slice::from_ref(card), &with[..]].concat().join(" "),
             other => format!("{other:?}"),
         };
         reading.actions.iter().map(said).collect()
@@ -2147,6 +2147,7 @@ mod tests {
             "open the browser on the second monitor",
             "keep the calculator open",
             "i need a browser open firefox",
+            "i need firefox for my homework and lock the screen",
         ] {
             let all = done(&kit, request);
             assert!(!all.iter().any(|one| one.starts_with("open.")), "{request}: {all:?}");
@@ -2166,6 +2167,8 @@ mod tests {
             ("something to edit pictures with", "gimp.desktop"),
             ("open the password manager", "1password.desktop"),
             ("could i please have spotify", "spotify.desktop"),
+            ("i need firefox for my homework", "firefox.desktop"),
+            ("can someone open the calculator for me", "org.gnome.Calculator.desktop"),
         ] {
             assert_eq!(done(&kit, request), [format!("open.app {app}")], "{request}");
         }
