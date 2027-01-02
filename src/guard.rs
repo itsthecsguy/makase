@@ -524,7 +524,12 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
         "joking",
         "kidding",
         "jk",
-        "a joke",
+        "that was a joke",
+        "it was a joke",
+        "thats a joke",
+        "its a joke",
+        "just a joke",
+        "only a joke",
         "i joked",
         "never mind",
         "nevermind",
@@ -1133,6 +1138,7 @@ mod tests {
             "stop the music, it's ok we are done",
             "turn the screen off if i don't",
             "i said don't",
+            "tell me a joke",
         ] {
             assert!(!is_taken_back(no), "{no}");
         }

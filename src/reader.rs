@@ -7039,6 +7039,8 @@ open.search	may	look for {text}
             ("put the dock on the left and hide it", "Move the dock to the left\nHide the dock until you need it"),
             // The sound is for all apps.
             ("open the calculator and mute it", "no"),
+            // The model read this one as the switch, which mutes a sound that is on.
+            ("leave the sound on", "Unmute the sound"),
             ("float it and center it", "Let this window float\nCenter this window"),
             ("float this and make it full screen", "Let this window float\nMake this window full screen"),
             ("make this full screen and then back to normal", "no"),
