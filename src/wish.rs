@@ -353,10 +353,14 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     };
     let mut line = format!(" {} ", words.join(" "));
     for reason in REASONS {
-        line = line.replace(&format!(" {reason} "), " ");
+        if line.contains(reason) {
+            line = line.replace(&format!(" {reason} "), " ");
+        }
     }
     for (said, one) in TOGETHER {
-        line = line.replace(&format!(" {said} "), &format!(" {one} "));
+        if line.contains(said) {
+            line = line.replace(&format!(" {said} "), &format!(" {one} "));
+        }
     }
     // In "the borders on my windows" it is no switch.
     let all: Vec<&str> = line.split_whitespace().collect();
