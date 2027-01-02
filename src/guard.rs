@@ -929,7 +929,8 @@ pub fn held(request: &str, read: Read) -> Read {
     }
     // "Download the new Firefox" opened the downloads and Firefox.
     const FETCHES: &str = "download upload update upgrade uninstall delete send print rename share email copy move";
-    if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) {
+    // In "email on the left and calendar on the right" it is a thing.
+    if all.len() > 1 && one_of(&all[0], FETCHES) && !one_of(&all[1], "on") && reading.actions.iter().all(opens) {
         return Read::No;
     }
     if asks_why(all) {
