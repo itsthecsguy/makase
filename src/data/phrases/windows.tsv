@@ -548,7 +548,7 @@ window.unfull	may	[exit|leave|stop|end|quit|close|escape|cancel|undo|kill|drop|g
 window.unfull	may	[take|get|bring|pull|break] [me|us|<w>] out of (the|this) <full> (view|again)
 window.unfull	may	[out of|outta|no more|end] (the) <full> (now|please)
 window.unfull	may	[make|turn] <w> (back) (into) a [normal|regular|ordinary] window (again)
-window.unfull	may	[go|get|switch|change|take me|bring me|put <w>|bring <w>|turn <w>] (back) (to|into) (a|the) [windowed|window|normal window|normal view|regular window|normal size|regular size] (mode|view) (again)
+window.unfull	may	[go|get|switch|change|take me|bring me|put <w>|bring <w>|turn <w>] (back) (to|into) (a|the) [windowed|window mode|window view|normal window|normal view|regular window|normal size|regular size] (mode|view) (again)
 window.unfull	may	(back to) [windowed|windowed mode|window mode]
 window.unfull	may	[restore down|unmaximize|unmaximise|un-maximize|un-maximise|unmax|unfullscreen|un-fullscreen|un-full-screen] (<w>)
 window.unfull	may	[make|put|get|bring] <w> (back) (to) [normal|normal sized|normal-sized|regular|regular sized|its normal self] (again)
@@ -930,3 +930,18 @@ focus.app	may	<go> to where {app} is
 focus.app	may	[move|switch|change|shift|put] (the|my) focus [to|on] <my> {app} <win>
 focus.app	may	[bring|put|get|pull] <my> {app} <win> (up) [to the front|to the top|to the foreground|in the foreground]
 focus.app	may	<my> {app} <win> to the front
+window.min	say	get rid of <window> [for now|for a bit|for a while|for a moment|for a minute|for a second|for later]
+window.left	may	[left half|snap to the left|snap to left] (of the screen|of my screen)
+window.right	may	[right half|snap to the right|snap to right] (of the screen|of my screen)
+window.left	may	<move> <w> (over) [one|a] [spot|place|position|slot|tile] (over) [left|to the left]
+window.right	may	<move> <w> (over) [one|a] [spot|place|position|slot|tile] (over) [right|to the right]
+window.tile	may	stop floating <w>
+window.unfull	may	make <w> windowed (again)
+window.restore	may	(i want|i need|get me|give me) [my|the|that] window back (again|now)
+window.smaller	may	<w> [takes|is taking|covers|is covering] (up) too much (of the|of my) [space|room|screen]
+window.stacked	may	(one|a) window [above|on top of|over|below|under|underneath] the other (one|window)
+window.pin	may	keep <w> floating (always) <on top>
+window.pin	may	[don't let|never let] <w> [go|get|be|fall|hide|end up] [behind|under|underneath|below] (the|any) [others|other windows|anything|everything|windows|other window]
+window.unpin	may	[let|allow] <w> (to) [go|get|be|fall] (back) [behind|under|underneath|below] (the|any) [others|other windows|everything|windows] (again)
+window.to_ws	may	[quietly|silently] <move> <w> <to> <workspace> (number) {n}
+window.kill	may	(it is|it's|is|just) [not responding|unresponsive]

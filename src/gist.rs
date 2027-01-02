@@ -53,6 +53,8 @@ struct All {
     this: Group,
     /// A request that starts like this asks something, or has a condition.
     asks: Group,
+    /// Every word above and of every card. None of them names an app.
+    ours: HashSet<&'static str>,
 }
 
 fn all() -> &'static All {
@@ -96,12 +98,10 @@ fn load(text: &'static str) -> Result<All, String> {
         }
     }
     let mut take = |name: &str| lists.remove(name).ok_or(format!("no list {name}"));
-    Ok(All {
-        gists,
-        plain: take("plain")?,
-        this: take("this")?,
-        asks: take("asks")?,
-    })
+    let (plain, this, asks) = (take("plain")?, take("this")?, take("asks")?);
+    let groups = gists.iter().flat_map(|gist| gist.needs.iter().chain([&gist.may])).chain([&plain, &this]);
+    let ours = groups.flatten().flatten().copied().collect();
+    Ok(All { gists, plain, this, asks, ours })
 }
 
 /// A word as it is compared, in small letters and without its dashes and
@@ -176,9 +176,7 @@ fn is_about_a_screen(words: &[&str]) -> bool {
 /// The app that is named, and the words with a gap where its name was. `None`
 /// with two of them, as then it is not clear which one is meant.
 fn app_in<'a>(words: &[&'a str], here: &Here) -> Option<(Option<Value>, Vec<&'a str>)> {
-    let all = all();
-    let groups = || all.gists.iter().flat_map(|gist| gist.needs.iter().chain([&gist.may])).chain([&all.plain, &all.this]);
-    let ours: HashSet<&str> = groups().flatten().flatten().copied().collect();
+    let ours = &all().ours;
     let mut rest = words.to_vec();
     let mut app = None;
     for long in (1..=3).rev() {

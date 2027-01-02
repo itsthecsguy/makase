@@ -1516,6 +1516,9 @@ fn there(part: &str, before: &Reading) -> Option<String> {
         "follow it",
         "follow",
         "go with it",
+        "take me with it",
+        "take me along",
+        "bring me along",
         "go to it",
         "switch to it",
     ];
@@ -3022,6 +3025,11 @@ open.search	may	look for {text}
             ("switch focus to the other window", "Go to the next window"),
             ("stop this from staying on top", "Stop keeping this window on top"),
             ("move focus to firefox", "Go to Firefox"),
+            ("get rid of this window for now", "Minimize this window"),
+            ("don't let this window go behind others", "Keep this window on top"),
+            ("firefox to 2 and take me with it", "no"),
+            ("move firefox over to 2 and take me with it", "Move Firefox to workspace 2\nGo to workspace 2"),
+            ("change window", "Go to the next window"),
             // None of these is about a window.
             ("put spotify in the dock", "no"),
             ("put firefox in the dock", "no"),
