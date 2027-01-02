@@ -229,6 +229,11 @@ pub fn by_its_time(at: u64) -> Option<String> {
     Some(format!("{}:{:02} {half}", (hour + 11) % 12 + 1, minutes % 60))
 }
 
+/// Whether this asks to be woken, as "wake me at 7" and "get me up at 6" do.
+pub fn wakes(words: &[&str]) -> bool {
+    waking(words).is_some()
+}
+
 /// What stands behind "me up", "wake up" or "get me up" in a slot. `None` if it
 /// does not start with one of these. "Get 5" and "be at 5" are none.
 fn waking<'a, 'b>(words: &'b [&'a str]) -> Option<&'b [&'a str]> {
