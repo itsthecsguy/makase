@@ -29,7 +29,7 @@ Makase can now change the resolution, turn do not disturb on for a while, shut d
 What to know before you update:
 
 <!-- NUMBERS-0.8.0: count again on the released commit, and say on what that build ran. -->
-- Of 600 everyday requests in the tests, 579 get the right plan or the right answer. 2 get a wrong plan with a warning, 1 gets a wrong one without a warning, and 18 get none. The first Enter runs none of the wrong ones. All 600 were looked at while 0.7.0 was made, so your own words will do a little worse.
+- Of 600 everyday requests in the tests, 580 get the right plan or the right answer. 2 get a wrong plan with a warning and 18 get none. The first Enter runs none of the wrong ones. All 600 were looked at while 0.7.0 was made, so your own words will do a little worse.
 - A new size, rate or rotation of the screen was tried in virtual machines only. If the picture is gone, wait 15 seconds and it comes back.
 - "Wake me at 7" is a reminder on the screen and no alarm clock. The computer has to be on and awake, and the screensaver covers it.
 - Only do not disturb, a shutdown and a reminder take a time. "Mute the sound for ten minutes" still mutes it until you turn it on again, and the box says so.

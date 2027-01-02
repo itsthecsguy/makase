@@ -1541,17 +1541,17 @@ The real box ran on Omarchy 4.6.3 and 4.5.0 again, with a script that pressed th
 - "What graphics card do I have" in half a got a second right answer too. It opens the page about this computer, until a later version has a card that tells it.
 - These are the numbers of an x86-64 server. This build has not been counted on an aarch64 server or an Apple CPU.
 
-0.8.0 was counted on x86-64 with all its parts and the last repairs of 0.7.0 in it. The first Enter runs none of the wrong ones.
+0.8.0 was counted on x86-64 with all its parts and the newest 0.7.0 in it. The first Enter runs none of the wrong ones.
 
 | 0.8.0 | Half a | Half b |
 |---|---|---|
-| Right | 284 | 280 |
-| Right, with a warning | 7 | 9 |
+| Right | 285 | 280 |
+| Right, with a warning | 6 | 9 |
 | Wrong, with a warning | 0 | 2 |
 | Wrong, without a warning | 0 | 0 |
 | No plan where one was wanted | 9 | 9 |
 
-In four of the 9 in half a the stand-in desktop is that way already, and Makase says so. That is the right answer. Two more ask for menu entries that the stand-in Omarchy does not have. Before the last repairs of 0.7.0 came in, half a had 286 right and 6 with a warning. "Move this window to the left" ran then, and now Makase says the window is there already. "Skip the intro" has a warning now. Nobody has counted this build on new requests.
+In four of the 9 in half a the stand-in desktop is that way already, and Makase says so. That is the right answer. Two more ask for menu entries that the stand-in Omarchy does not have. One request of half b was read after a merge, because its plan had lost the warning. "Never" and "always" beside "while" ask for a rule, and the plan is for now.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
