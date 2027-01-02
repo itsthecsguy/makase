@@ -838,6 +838,14 @@ impl Desk<'_> {
                 return Ok((self.found(request, answer(&why)), Timing::default()));
             }
         }
+        // "How do I know which GPU I have" has the order of no question.
+        if matches!(question, Asked::What | Asked::State) && state::topic(request).is_none() {
+            if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
+                if let Some(event) = self.by_card(&read)? {
+                    return Ok((event, Timing::default()));
+                }
+            }
+        }
         match question {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
@@ -907,16 +915,6 @@ impl Desk<'_> {
                 Ok((event, Timing::default()))
             }
             Asked::What => {
-                // "How do I know which GPU I have" has the order of no question.
-                let asked = state::plain(request);
-                let what = ["how do i know ", "how can i know ", "how do i tell ", "how can i tell "]
-                    .iter()
-                    .find_map(|start| asked.strip_prefix(start));
-                if let Some(read) = self.told_by(&format!("know {}", what.unwrap_or(&asked))) {
-                    if let Some(event) = self.by_card(&read)? {
-                        return Ok((event, Timing::default()));
-                    }
-                }
                 let event = self.found(request, answer("Makase cannot answer that."));
                 Ok((event, Timing::default()))
             }

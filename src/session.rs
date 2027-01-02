@@ -2280,6 +2280,9 @@ mod tests {
         let (event, _) = answer(&mut desk, &asks_for(1, "how do i see the test word", 0));
         assert_eq!(event.unwrap()["text"], "sesame");
         assert!(!kit.sys.ran("test state"));
+        kit.sys.reply("lspci", "00:02.0 VGA compatible controller: Maker Chip 9 (rev 01)\n");
+        let (event, _) = answer(&mut desk, &asks_for(2, "how do i know which gpu i have", 0));
+        assert!(event.unwrap()["text"].as_str().unwrap().contains("graphics chip"));
     }
 
     #[test]
