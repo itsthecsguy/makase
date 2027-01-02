@@ -43,6 +43,7 @@ mod model;
 mod notices;
 mod opening;
 mod outside;
+mod pair;
 mod phrase;
 mod plan;
 mod policy;

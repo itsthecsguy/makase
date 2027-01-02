@@ -11,7 +11,7 @@ asks	list	is|are|was|were|does|did|do|has|what|whats|which|why|how|when|who|whos
 move	list	move|send|throw|take|shift|bring|drop|toss|chuck|shove|fling|push|kick|place|transfer|slide|drag|pop|stick|show|display|away|across|off|out|back|park|leave|keep|moved|sent|live|belongs|sit|with|pass|change|switch|carry|along
 go	list	switch|scroll|slide|swipe|step|jump|take|bring|change|hop|focus|look|back|move|flip|swap|return|land|head|type|work|use|click|select|and|pass
 screen	list	screen|display|monitor|tv|telly|projector|screens|displays|monitors
-which	list	other|second|2nd|external|secondary|extra|big|large|small|laptop|laptops|internal|builtin|next|another|different|left|right|hand|lefthand|righthand|tv|telly|projector|hdmi
+which	list	other|second|2nd|external|secondary|extra|big|large|small|laptop|laptops|internal|builtin|next|another|different|tv|telly|projector|hdmi
 space	list	workspace|desktop|space|virtual desktop|desk
 full	list	full screen|fullscreen|full screened|fullscreened
 bit	list	bit|little|lot|much|slightly|way|even|more|by|tad|touch|again|somewhat|far|pixels

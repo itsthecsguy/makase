@@ -10,8 +10,10 @@ use crate::deed::{self, Deed};
 use crate::gist;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
+use crate::hypr;
 use crate::lists::{self, Sources};
 use crate::opening;
+use crate::pair;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
@@ -748,6 +750,9 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let called: Vec<&str> = called.map(|word| if is_yt(word) { "youtube" } else { word }).collect();
     let called = without_a_slip_in_quiet(&called);
     let request = spelled_as_meant(&called.split(' ').collect::<Vec<_>>());
+    if let Some(reading) = side_by_side(phrases, &request, here) {
+        return Read::One(reading);
+    }
     if let Some((place, text)) = searched(&request, here) {
         match one(phrases, &format!("search {place} for {text}"), here) {
             // "My files" is no text for a search, and "the web for my files" is none either.
@@ -1626,6 +1631,52 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
             Read::One(reading) => Some(reading),
             _ => None,
         },
+        orders => listed(phrases, orders, here),
+    };
+    reading.map(|reading| Reading {
+        evidence: Evidence::Likely,
+        ..reading
+    })
+}
+
+/// Two things that should stand beside each other. Two apps that are both open come
+/// to this workspace, and everything else is opened from left to right.
+fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    let pair::Pair { left, right, on_screens } = pair::of(request)?;
+    let opens = |reading: &Reading| reading.card.is_some_and(|card| (is_an_opening(card) || card.id == "panel.calendar") && !has_text(card));
+    let order = |name: &str| {
+        let orders = [format!("open {name}"), format!("open my {name}"), format!("show my {name}")];
+        orders.into_iter().find_map(|order| match held(phrases, &order, here, Kind::May) {
+            Read::One(reading) if opens(&reading) => Some(order),
+            _ => None,
+        })
+    };
+    // The workspace of its window, if it has one. "Browser" is an app here too.
+    let place = |name: &str| match held(phrases, &format!("bring {name} here"), here, Kind::May) {
+        Read::One(reading) if reading.card.is_some_and(|card| card.id == "app.here") => {
+            let window = apps::window_of(&reading.values.first()?.id, here.sys, here.paths).ok()?;
+            window.ok().map(|window| window.workspace)
+        }
+        _ => None,
+    };
+    let now = hypr::workspace(here.sys).ok();
+    let (one, other) = (order(&left)?, order(&right)?);
+    let places = [place(&left), place(&right)];
+    if on_screens && places.iter().any(Option::is_none) {
+        return None;
+    }
+    let orders: Vec<String> = if on_screens {
+        vec![format!("move {left} to the left screen"), format!("move {right} to the right screen")]
+    } else if places[0].is_some() && places.iter().all(|place| *place == now) {
+        vec![format!("move {left} to the left"), format!("move {right} to the right")]
+    } else if places.iter().all(Option::is_some) {
+        let all = [(&left, places[0]), (&right, places[1])];
+        all.into_iter().filter(|(_, place)| *place != now).map(|(name, _)| format!("bring {name} here")).collect()
+    } else {
+        vec![one, other]
+    };
+    let reading = match &orders[..] {
+        [only] => part_read(phrases, only, here),
         orders => listed(phrases, orders, here),
     };
     reading.map(|reading| Reading {
@@ -2970,6 +3021,7 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
     // "Dark mode?" may ask how it is. "Can you go dark?" does not.
     let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');
     let asks = asks && !words.windows(2).any(|pair| pair[1].eq_ignore_ascii_case("you"));
+    let is_here = words.iter().any(|word| word.eq_ignore_ascii_case("here"));
     let ways = bare(&words);
     let said: Vec<Said> = ways.iter().map(|way| Said::new(way.words, here)).collect();
     let mut out = None;
@@ -2979,7 +3031,8 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
         let mut likely: Option<Vec<Found>> = None;
         for (way, said) in ways.iter().zip(&said) {
             let mut found: Vec<Found> = Vec::new();
-            let takes = |phrase: &&Phrase| (kind == Kind::May || phrase.kind == Kind::Say) && !(way.cuts && phrase.takes_text());
+            // "Here" is courtesy behind most orders. Not when it says which windows go.
+            let takes = |phrase: &&Phrase| (kind == Kind::May || phrase.kind == Kind::Say) && !(way.cuts && phrase.takes_text()) && !(is_here && phrase.card.id == "all.close");
             for phrase in phrases.iter().filter(takes) {
                 for fits in phrase::every(phrase, said, mend) {
                     match fits {
@@ -5334,7 +5387,7 @@ open.search	may	look for {text}
             ("the wifi is slow turn off bluetooth", "Turn Bluetooth off"),
             ("my ears hurt mute the sound and lock the screen", "Mute the sound + Lock the screen"),
             // An order is not dropped with the reason.
-            ("my eyes are tired, close everything and lock the screen", "no"),
+            ("my eyes are tired, close everything and lock the screen", "Close every window + Lock the screen"),
             ("it is late, order a pizza and lock the screen", "no"),
             ("my head hurts mute the sound, lock the screen", "Mute the sound + Lock the screen"),
             ("the sound doesn't play, restart the audio", "Restart the sound"),
@@ -5727,6 +5780,29 @@ open.search	may	look for {text}
     }
 
     #[test]
+    fn two_things_go_side_by_side() {
+        say_all(&[
+            ("minimize the right one", "Minimize the right window"),
+            ("right window a little narrower", "Make the right window narrower"),
+            ("shrink the left one", "Make the left window smaller"),
+            ("docs on the left youtube on the right", "Open Google Docs\nOpen YouTube"),
+            ("youtube on the left half and docs on the right half", "Open YouTube\nOpen Google Docs"),
+            (
+                "open the videos folder and the pictures one next to each other",
+                "Open the Videos folder\nOpen the Pictures folder",
+            ),
+            ("email on the left and calendar on the right please", "Open Gmail\nOpen the calendar panel"),
+            ("this desktop is a mess, close everything on it", "Close every window on this workspace"),
+            ("send the right window to the other screen", "Move the right window to the other screen"),
+            ("the right one is too small", "Make the right window bigger"),
+            ("i want the call window to stay on top", "Keep this window on top"),
+            ("browser left terminal right", "Open the browser\nOpen the terminal"),
+            ("don't put firefox and the terminal side by side", "no"),
+            ("bar on the left and dock on the right", "Move the bar to the left\nMove the dock to the right"),
+        ]);
+    }
+
+    #[test]
     fn windows_are_moved_and_found_in_everyday_words() {
         say_all(&[
             ("chuck this on my external monitor", "Move this window to the other screen"),
@@ -5739,8 +5815,19 @@ open.search	may	look for {text}
             ("alt tab", "Go to the window from before"),
             ("turn the windows so they're stacked", "Put the windows here one above the other"),
             ("it keeps staying on top, stop that", "Stop keeping this window on top"),
-            ("close the one on the left", "no"),
-            ("minimize the one on the right", "no"),
+            ("close the one on the left", "Close the left window"),
+            ("give the left side more room", "Make the left window bigger"),
+            ("move the window on the right to workspace 6", "Move the right window to workspace 6"),
+            ("put this on the left monitor", "Move this window to the left screen"),
+            ("close everything on here please", "Close every window on this workspace"),
+            ("all windows on this desktop close", "Close every window on this workspace"),
+            ("close all of it, fresh start", "Close every window"),
+            ("close it all down", "Close every window"),
+            ("go fullscreen and hide everything else", "Make this window full screen"),
+            ("window floating on top please", "Keep this window on top"),
+            ("throw the plugin window on the second monitor", "Move this window to the other screen"),
+            ("take me back to the first desk, where the browser was", "Go to workspace 1"),
+            ("minimize the one on the right", "Minimize the right window"),
             ("change the layout so this is below", "no"),
             ("unhide firefox", "Go to Firefox"),
             ("go back to where i just was", "Go back to the last workspace"),

@@ -439,7 +439,7 @@ pub fn misses_a_screen(request: &str, actions: &[Action]) -> bool {
 /// in the same line wants nothing done. A change of mind has an order behind the
 /// "no", and a question may end with one.
 pub fn is_taken_back(request: &str) -> bool {
-    const NOES: &str = "no nah nope naw";
+    const NOES: &str = "no nah nope naw dont don't";
     const AROUND: &str = "oh hmm hm wait actually oops ah um uh ok okay sorry please pls thanks thank you";
     const BACK: &[&str] = &[
         "never mind",
