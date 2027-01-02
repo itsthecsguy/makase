@@ -1567,6 +1567,7 @@ window.group_on	may	(a|new) [window group|tab group|group of windows]
 window.group_on	may	<on> [grouping|window grouping|window groups|tabs] (for <w>)
 window.group_on	may	group [<window>|<it>]
 window.group_flip	say	toggle [window grouping|window group|the window group|tab group|the tab group] (for <window>)
+window.group_flip	say	[turn|switch] [window grouping|window groups|the window group] [on or off|on and off] (for <window>)
 window.group_flip	may	toggle (the|this) [grouping|group|window grouping|tabs|window tabs] (for <w>) (on and off|on or off)
 window.group_flip	may	(switch|flip) [window grouping|window tabs|the window group] [on or off|on and off]
 window.ungroup	say	ungroup [<window>|<all of> windows|windows|everything] (here|again)
@@ -1606,7 +1607,7 @@ window.join_side	may	[merge|group|combine|join|tab] <w> [with|into|to] the [wind
 window.leave_group	say	[take|get|pull|move|remove|drag|kick|pop|bring] <window> [out of|from|off] [the|its|this|my|that|a] [window group|tab group|tabbed group|group|tabs|group of windows]
 window.leave_group	say	[move|take|make] <window> out of (its|the|this) (window) group
 window.leave_group	say	ungroup [just|only] [<window>|<it>]
-window.leave_group	may	[take|get|pull|move|remove|drag|kick|pop|bring|split|separate|detach] [<it>|this tab|that tab|the tab|the current tab|this one] (out) [out of|from|off] [the|its|this|my|that|a] [window group|tab group|tabbed group|group|tabs|other tabs|group of windows]
+window.leave_group	may	[take|get|pull|move|remove|drag|kick|pop|bring|split|separate|detach] [<it>|this tab|that tab|the tab|the current tab|this one] [out of|out from|from|off] [the|its|this|my|that|a] [window group|tab group|tabbed group|group|tabs|other tabs|group of windows]
 window.leave_group	may	[leave|exit|get out of|quit] [the|this|that|my] [window group|tab group|tabbed group]
 window.leave_group	may	[make|turn] [this|that|the current] tab (back) (into) (a|its own) [separate|normal|single|own|window] (window) (again)
 window.leave_group	may	<w> [shouldn't|should not|doesn't need to] be (in|part of) [the|this|that|a] [window group|tab group|group] (anymore)
@@ -1962,3 +1963,4 @@ window.min	say	[minimize|minimise|hide|tuck|stash|put away|put|send|move] <windo
 window.min	may	[minimize|minimise|hide|tuck|stash|put away|put|send|move] <it> (away|down) [in|into|to|down to|down in|down into] the dock
 window.full	may	[fill|cover|use] (up) [the whole|the entire|the full|my whole|my entire|all of the|all the] [screen|display|monitor] (with|for) [<w>|<clip>|<described>|the video]
 window.max	may	[zoom|blow up|enlarge|expand|stretch|grow|scale|size] [<w>|<clip>|<described>] (up|out) [to fill|to cover|so it fills|until it fills] the [screen|display|monitor]
+window.to_side	may	<move> [<w>|<described>] (over|off|across|back) <to> (the|my) <screen> {side}

@@ -397,8 +397,9 @@ fn pixels(words: &[&str], slot: Slot) -> Took {
     };
     // "A hundred pixels".
     let digits = if digits == "hundred" { "100" } else { digits };
-    // "This one a bit wider" has no number in it.
-    if !digits.starts_with(|first: char| first.is_ascii_digit()) {
+    // "This one a bit wider" has no size in it, and "one" comes here as 1.
+    let has_unit = words.len() > 1 || lower[0].ends_with("px");
+    if !digits.starts_with(|first: char| first.is_ascii_digit()) || !has_unit && digits.len() < 2 {
         return Took::No;
     }
     number(digits, Slot::Number { min, max: MOST_PIXELS })
@@ -510,6 +511,36 @@ mod tests {
         assert_eq!(took(Slot::Text, &["my", "computer", "for", "invoices"]), "no");
         assert_eq!((took(Slot::Text, &["please"]), took(Slot::Text, &["thank", "you"])), ("no".into(), "thank you".into()));
         assert_eq!(took(Slot::Text, &["my", "computer", "is", "slow"]), "my computer is slow");
+    }
+
+    #[test]
+    fn a_size_is_in_pixels() {
+        let wide = Slot::Pixels { min: 50 };
+        for (words, wanted) in [
+            (&["800"][..], "800"),
+            (&["800px"], "800"),
+            (&["800", "pixels"], "800"),
+            (&["hundred", "px"], "100"),
+            (&["8", "px"], "Give a number of pixels from 50 to 10000."),
+            (&["20000"], "Give a number of pixels from 50 to 10000."),
+            // "This one a bit wider".
+            (&["1"], "no"),
+            (&["one"], "no"),
+            (&["80%"], "no"),
+            (&["80", "percent"], "no"),
+        ] {
+            assert_eq!(took(wide, words), wanted, "{words:?}");
+        }
+        for (words, wanted) in [
+            (&["1280x720"][..], "1280x720"),
+            (&["1280", "by", "720"], "1280x720"),
+            (&["1280", "x", "720", "pixels"], "1280x720"),
+            (&["9x16"], "A window can have from 50 to 10000 pixels each way."),
+            (&["1280"], "no"),
+            (&["wide", "by", "high"], "no"),
+        ] {
+            assert_eq!(took(Slot::Area, words), wanted, "{words:?}");
+        }
     }
 
     #[test]

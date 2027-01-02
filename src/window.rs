@@ -724,7 +724,14 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         }
         "window.even" | "window.beside" | "window.stacked" if beside(window, sys)?.len() > 1 => "There are more than two windows here. Makase can only do that for two.",
         "window.even" if flat && lacks(window, sys)?[1].abs() <= 2 * CLOSE_BY => "The two windows have the same size already.",
-        "window.beside" if flat && has_beside(window, 0, sys)? => "The windows are side by side already.",
+        "window.beside" if flat && has_beside(window, 0, sys)? => {
+            // It says which one is where, as the request may have named them.
+            let mut both = beside(window, sys)?;
+            both.push(window.clone());
+            both.sort_by_key(|one| one.at[0]);
+            let [left, right] = [both.first(), both.last()].map(|one| one.map(program).unwrap_or_default());
+            return Ok(Some(format!("The windows are side by side already, {left} on the left and {right} on the right.")));
+        }
         "window.stacked" if flat && has_beside(window, 1, sys)? => "The windows are one above the other already.",
         "window.swap" if !window.floating && beside(window, sys)?.len() > 1 => "There are more than two windows here. Say on which side the other one is.",
         "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" if window.floating => "This window floats. Only tiled windows can be swapped.",
@@ -1515,6 +1522,7 @@ fn width_in(text: &str) -> Option<i64> {
 
 /// Has Omarchy save the width of the window in use, and sees that it did.
 fn save_width(window: &Window, sys: &dyn System, paths: &Paths) -> Result<(), String> {
+    hypr::at(&window.id)?;
     if !is_active(&window.id, sys)? {
         return Err("Another window is in use now, and only its width can be saved.".into());
     }
@@ -3338,7 +3346,10 @@ mod tests {
     fn two_tiles_share_the_room_and_change_places() {
         let desk = Desk::new();
         assert_eq!(already("window.even", &[], &desk), "The two windows have the same size already.");
-        assert_eq!(already("window.beside", &[], &desk), "The windows are side by side already.");
+        assert_eq!(
+            already("window.beside", &[], &desk),
+            "The windows are side by side already, firefox on the left and foot on the right."
+        );
         desk.split.set(0.3);
         desk.edit("0xa", |_| {});
         there_and_back("window.even", &[], &desk, |win| assert_eq!(win.size[0], 640.0));
@@ -4407,6 +4418,58 @@ mod tests {
             ("make this window taller", "window.taller"),
         ] {
             assert_eq!(read(request), Some((card, Evidence::Whole)), "{request}");
+        }
+    }
+
+    #[test]
+    fn every_form_and_size_and_group_has_its_words() {
+        use crate::cards::{tests::Kit, Read};
+        let kit = Kit::new();
+        let read = |request: &str| match crate::reader::read(request, &kit.here()) {
+            Read::One(reading) => reading.card.map_or("", |card| card.id),
+            _ => "no",
+        };
+        for (request, card) in [
+            ("make this window 800 pixels wide", "window.width"),
+            ("set the height of this window to 500 px", "window.height"),
+            ("resize this to 1280 by 720", "window.sized"),
+            ("let this take up a third of the screen", "window.share"),
+            ("make this window 70 percent of the screen", "window.share"),
+            ("make this window 100 pixels wider", "window.wider_by"),
+            ("shrink this window by 200 pixels", "window.smaller_by"),
+            ("this one a bit wider", "window.wider"),
+            ("remember how wide this window is", "window.width_save"),
+            ("go back to my saved window width", "window.width_back"),
+            ("pop this window out", "window.pop"),
+            ("put the popped out window back", "window.unpop"),
+            ("switch between floating and tiled", "window.float_flip"),
+            ("tiled full screen", "window.tiled_full"),
+            ("leave tiled full screen", "window.tiled_unfull"),
+            ("make this window take up the whole screen", "window.full"),
+            ("group these windows", "window.tabs"),
+            ("start a window group", "window.group_on"),
+            ("toggle window grouping", "window.group_flip"),
+            ("break up this group", "window.ungroup"),
+            ("put this window in the group", "window.join"),
+            ("add this window to the group on the right", "window.join_side"),
+            ("take this window out of the group", "window.leave_group"),
+            ("pull this tab out of the group", "window.leave_group"),
+            ("next tab in this group", "window.tab_next"),
+            ("previous tab in this group", "window.tab_prev"),
+            ("show tab 4 in this group", "window.tab_go"),
+            ("go one window back", "window.prev"),
+            ("go to the window above", "window.at_top"),
+            ("select the pane on my left", "window.at_left"),
+            ("swap this with the one below", "window.down"),
+            ("restore everything i minimized", "all.restore"),
+            ("make single windows square", "square.on"),
+            ("how wide is this window", "window.size"),
+            ("is this window full screen", "window.is_full"),
+            ("is this window floating", "window.is_float"),
+            ("how many tabs are in this group", "window.is_tab"),
+            ("what windows are minimized", "window.minimized"),
+        ] {
+            assert_eq!(read(request), card, "{request}");
         }
     }
 }
