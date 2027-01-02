@@ -11,9 +11,10 @@ guessing does not save runs of the model, and when more replies are wrong than
 LIMITS in tools/model-check.py allows. A third run with `MAKASE_KERNEL=off`
 leaves the sums to llama.cpp's own code. The replies and how sure the model was
 of them have to be the same to the last digit, and the other two runs must have
-used our code. `--quick` takes the first
-hand-written set and fewer of the half-typed requests. `--part` takes the
-groups PARTS lists under that name.
+used our code. A request whose card picks at random, as RANDOM in train/known.py
+says, is scored and not compared. `--quick` takes the first hand-written set and
+fewer of the half-typed requests. `--part` takes the groups PARTS lists under
+that name.
 """
 import importlib.util
 import json
@@ -29,6 +30,7 @@ model_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(model_check)
 sys.path.insert(0, str(root / "train"))
 from eval import right  # noqa: E402
+from known import at_random  # noqa: E402
 
 
 def rows(name):
@@ -74,7 +76,11 @@ def main():
             slow = run(binary, file.name, dict(env, MAKASE_KERNEL="off"))
         if not len(plain) == len(ahead) == len(slow) == len(cases):
             sys.exit(f"{group}: {len(cases)} requests and {len(plain)}, {len(ahead)} and {len(slow)} replies")
-        differ = [(case["request"], a["reply"], b["reply"]) for case, a, b in zip(cases, plain, ahead) if a["reply"] != b["reply"]]
+        # Each request with its three lines, but for those a card answers at random.
+        compared = [row for row in zip(cases, plain, ahead, slow) if not at_random(row[0]["request"], *row[1:])]
+        if len(compared) < len(cases):
+            print(f"{group}: {len(cases) - len(compared)} of {len(cases)} answered at random by a card and not compared")
+        differ = [(case["request"], a["reply"], b["reply"]) for case, a, b, _ in compared if a["reply"] != b["reply"]]
         for request, a, b in differ:
             print(f"  DIFFERS {request!r}: {a} became {b}")
         # The replies a user gets are the ones with guessing on. A full run holds
@@ -97,7 +103,7 @@ def main():
         # because llama.cpp then rounds differently for each number of threads.
         # Ours is right if it equals `MAKASE_KERNEL=off MAKASE_THREADS=1`.
         same = ("reply", "sureness", "unsure", "steps")
-        changed = [(case["request"], a, b) for case, a, b in zip(cases, slow, ahead) if any(a[key] != b[key] for key in same)]
+        changed = [(case["request"], a, b) for case, _, b, a in compared if any(a[key] != b[key] for key in same)]
         for request, a, b in changed[:5]:
             print(f"  OUR SUMS DIFFER {request!r}: {[a[key] for key in same]} became {[b[key] for key in same]}")
         kernel, without = ahead[-1]["kernel"], slow[-1]["kernel"]
@@ -106,12 +112,12 @@ def main():
         failed |= bad or not ours
         times = mean(0, "prompt_ms", "decode_ms"), mean(1, "prompt_ms", "decode_ms")
         print(
-            f"{group}: {len(differ)} of {len(cases)} replies differ, {runs[0]:.1f} runs of the model became {runs[1]:.1f}, "
+            f"{group}: {len(differ)} of {len(compared)} replies differ, {runs[0]:.1f} runs of the model became {runs[1]:.1f}, "
             f"{times[0]:.1f} ms became {times[1]:.1f}, {mean(1, 'prompt_ms'):.0f} to read the prompt and {mean(1, 'decode_ms'):.0f} to write, "
             f"on {'/'.join(map(str, sorted({b['threads'] for _, b in asked})))} threads. {'FAIL' if bad else 'ok'}",
             flush=True,
         )
-        print(f"{group}: {len(changed)} of {len(cases)} differ between {without} and {kernel}, {took:.1f} ms became {times[1]:.1f}. {'ok' if ours else 'FAIL'}", flush=True)
+        print(f"{group}: {len(changed)} of {len(compared)} differ between {without} and {kernel}, {took:.1f} ms became {times[1]:.1f}. {'ok' if ours else 'FAIL'}", flush=True)
     sys.exit(1 if failed else 0)
 
 

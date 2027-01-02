@@ -8,7 +8,8 @@ change a plan. This types requests from train/ into one, with uneven pauses,
 wrong letters taken back, jumps, pasted text and Enter in between. Each version
 has to get its one event. Each event that is not `skipped` has to be the one a
 second session gives when it is asked for the same words at once, with
-`MAKASE_GUESS=off`, so that it reads them whole and keeps nothing.
+`MAKASE_GUESS=off`, so that it reads them whole and keeps nothing. Where a card
+picks at random, only the card and what Enter does have to be the same.
 """
 import importlib.util
 import json
@@ -21,6 +22,8 @@ import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root / "train"))
+from known import RANDOM  # noqa: E402
 
 
 def load(name):
@@ -58,6 +61,8 @@ class Session:
 
 def told(event):
     """An event without its number and id. The minutes to a time of day change while this runs."""
+    if event.get("card") in RANDOM:
+        event = {key: event.get(key) for key in ("event", "card", "once", "unsure")}
     text = json.dumps({key: value for key, value in event.items() if key not in ("seq", "id")}, sort_keys=True)
     return re.sub(r"\d+", "N", text) if "remind" in text else text
 

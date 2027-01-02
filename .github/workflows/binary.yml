@@ -109,7 +109,9 @@ jobs:
       # must come to the same numbers. A step in QEMU takes longer than Makase
       # gives a stalled one, and it would go on with one thread. A number of
       # threads set by hand stays. The requests come without lists, because
-      # QEMU on an Intel machine took 200 s to read one with them.
+      # QEMU on an Intel machine took 200 s to read one with them. They are the
+      # two of tools/rehearsal.sh. Where a card answers, the model does not run
+      # and there is nothing to compare, so the step stops and says so.
       - name: The binary runs on a CPU with nothing beyond AVX2 or ARMv8.0
         if: matrix.part == 'oldest'
         env:
@@ -118,10 +120,16 @@ jobs:
         run: |
           case "$ARCH" in aarch64) cpu=cortex-a72 kernel=neon ;; *) cpu=Haswell kernel=avx2 ;; esac
           sudo apt-get update -q && sudo apt-get install -y -q qemu-user
-          head -n 2 train/testset.jsonl | jq -c '{request}' > two.jsonl
+          printf '{"request":"%s"}\n' "have the bar sit along the bottom edge" "have the night light come on" > two.jsonl
           MAKASE_MODEL="$(python3 tools/model-check.py --model)"
           export MAKASE_MODEL
-          "$BINARY" eval two.jsonl | jq -c '[.reply, .sureness]' > here.txt
+          "$BINARY" eval two.jsonl > here.jsonl
+          if [ "$(jq -r .by here.jsonl | uniq)" != model ]; then
+            echo "::error::The model did not answer both requests, so this compares nothing. Put in two that no card reads, here and in tools/rehearsal.sh."
+            jq -r .by here.jsonl | paste -d ' ' - two.jsonl
+            exit 1
+          fi
+          jq -c '[.reply, .sureness]' here.jsonl > here.txt
           "qemu-$ARCH" -cpu "$cpu" "$BINARY" eval two.jsonl > oldest.jsonl
           jq -c '[.reply, .sureness]' oldest.jsonl | tee oldest.txt
           [ "$(wc -l < oldest.txt)" = 2 ] && cmp here.txt oldest.txt

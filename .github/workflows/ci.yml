@@ -46,11 +46,6 @@ jobs:
           for file in train/testset*.jsonl train/names-*.jsonl train/reminders.jsonl train/typos.jsonl; do
             ./target/debug/makase check "$file"
           done
-      - name: The words of the cards
-        id: words
-        run: |
-          ./target/debug/makase cards > /dev/null
-          python3 tools/words-check.py ./target/debug/makase
       - name: The data of the cards
         id: data
         run: |
@@ -66,6 +61,30 @@ jobs:
         run: python3 tools/check-plugin.py
       - name: Shell scripts
         run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh plugin/bin/makase
+
+  # It reads some 200,000 requests. The release build takes 5 to 10 minutes for
+  # them and the debug build more than 30. No model is needed.
+  words:
+    name: The words of the cards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: words-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Build
+        run: cargo build --release --locked
+      - name: The phrases against the labels and against themselves
+        run: |
+          ./target/release/makase cards > /dev/null
+          python3 tools/words-check.py ./target/release/makase
 
   box:
     name: Text box
