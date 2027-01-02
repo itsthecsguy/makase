@@ -1211,8 +1211,12 @@ impl Reader<'_> {
     fn bare_minutes(&mut self) -> Option<f64> {
         let start = self.at;
         let article = matches!(self.word(0), "a" | "an");
-        let n = self.number().filter(|n| !article && n.fract() == 0.0 && *n < 60.0);
-        if n.is_none() || !self.at_an_end() {
+        // The "20" of "1h20 timer", and not the one of "1h20m".
+        let glued = start > 0 && matches!((self.tokens.get(start - 1), self.tokens.get(start)), (Some((_, before)), Some((Token::Number(_), at))) if before == at);
+        let n = self
+            .number()
+            .filter(|n| !article && n.fract() == 0.0 && *n < 60.0 && !(glued && unit(self.word(0)).is_some()));
+        if n.is_none() || !glued && !self.at_an_end() {
             self.at = start;
             return None;
         }
@@ -1256,11 +1260,22 @@ impl Reader<'_> {
 /// The minutes of a text that is one length of time and nothing else, such as
 /// "an hour and a half".
 pub fn length_of(text: &str) -> Option<f64> {
-    let tokens = tokens(text);
+    let apart = hours_apart(text);
+    let tokens = tokens(apart.as_deref().unwrap_or(text));
     let mut reader = Reader { tokens: &tokens, at: 0 };
     let minutes = reader.length()?;
     // Thirds of a minute do not add up in binary.
     (reader.at == tokens.len()).then_some((minutes * 1000.0).round() / 1000.0)
+}
+
+/// "1:30 hours" and "1:30h" as "1 hours 30 minutes".
+fn hours_apart(text: &str) -> Option<String> {
+    let (first, rest) = text.split_once(' ').unwrap_or((text, ""));
+    let (time, unit) = first.find(|c: char| c.is_ascii_alphabetic()).map_or((first, rest), |at| first.split_at(at));
+    let (hours, minutes) = time.split_once(':')?;
+    let is_number = |text: &str| !text.is_empty() && text.len() < 3 && text.bytes().all(|byte| byte.is_ascii_digit());
+    let fits = is_number(hours) && minutes.len() == 2 && is_number(minutes) && ["h", "hr", "hrs", "hour", "hours"].contains(&unit);
+    fits.then(|| format!("{hours} hours {minutes} minutes"))
 }
 
 /// Every length of time in the request that says one thing only, and the

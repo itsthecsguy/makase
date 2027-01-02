@@ -20,6 +20,8 @@ SWITCHES = [
 # does that the label could not, such as opening an app. One that no longer
 # differs from its label has to go, unless this binary does not have the card.
 RIGHT = {
+    "remind me at 5pm to leave": (None, "the label is from before Makase knew what time it is"),
+    "remuind me at 5pm to leave": (None, "the same"),
     "turn off wifi": ("net.wifi_off", "the label is from before Makase could turn Wi-Fi off"),
     "set refresh rate to 120hz": ("panel.screen", "the card opens the panel, and the box says that the number is not in the plan"),
     "set the resolution to 4k": ("panel.screen", "the same"),

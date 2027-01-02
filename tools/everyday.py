@@ -229,7 +229,11 @@ case "$*" in
   "default browser") echo Firefox ;;
   "default terminal") echo foot ;;
   "default editor") echo nvim ;;
-  "reminder show --json") echo '{"count":2,"reminders":[]}' ;;
+  "reminder show --json")
+    now=$(date +%s)
+    pasta='{"unit":"omarchy-reminder-20m-1","message":"pasta","minutes":20,"at":'$((now + 720))'}'
+    laundry='{"unit":"omarchy-reminder-60m-2","message":"laundry","minutes":60,"at":'$((now + 2400))'}'
+    way '{"count":1,"reminders":['"$pasta"']}' '{"count":2,"reminders":['"$pasta,$laundry"']}' ;;
   "hw touchpad") echo "a touchpad" ;;
   "hw touchscreen") echo "a touchscreen" ;;
 esac

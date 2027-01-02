@@ -217,6 +217,10 @@ pub enum Slot {
     Length,
     /// A time of day.
     Clock,
+    /// A length that is added: "5 more minutes".
+    More,
+    /// One of the reminders that are set, by its words, its length or its time.
+    Reminder,
     /// The size of the picture on the screen, such as `1920x1080`.
     Size,
     /// How often the screen draws it, in Hz.

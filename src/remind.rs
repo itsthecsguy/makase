@@ -1,0 +1,907 @@
+//! Reads a reminder or a timer without the model: "ping me in 40", "1h20 timer,
+//! render", "5 minutes before 10:30" and "set two timers, 5 and 10 minutes".
+//!
+//! The words have to fit from end to end, apart from the text of the reminder. What
+//! has a condition, comes more than once or has an order for the desktop in it fits
+//! nothing here, and goes on to the model as before.
+
+use crate::action::Action;
+use crate::cards::{Evidence, Here, Read, Reading};
+use crate::clock;
+use crate::hints::{close_edge, open_edge};
+use crate::reader;
+use crate::request::{is_slip, length_of, spoken_minutes};
+use crate::timers;
+
+/// In front of "in 10 minutes" or "at 5", or behind it.
+const HEADS: &[&str] = &[
+    "remind me",
+    "reminder",
+    "a reminder",
+    "set a reminder",
+    "set me a reminder",
+    "set up a reminder",
+    "make a reminder",
+    "create a reminder",
+    "add a reminder",
+    "give me a reminder",
+    "i need a reminder",
+    "i want a reminder",
+    "ping me",
+    "nudge me",
+    "poke me",
+    "buzz me",
+    "beep me",
+    "beep",
+    "alert me",
+    "warn me",
+    "notify me",
+    "tell me",
+    "let me know",
+    "shout at me",
+    "yell at me",
+    "give me a shout",
+    "give me a nudge",
+    "give me a ping",
+    "give me a poke",
+    "give me a buzz",
+    "give me a sign",
+    "give me a signal",
+    "give me a warning",
+    "give me an alert",
+    "give me a heads up",
+    "give me a heads-up",
+    "a heads up",
+    "heads up",
+    "don't let me forget",
+    "dont let me forget",
+    "do not let me forget",
+    "make sure i don't forget",
+    "make sure i dont forget",
+    "make sure i remember",
+    "help me remember",
+];
+const RINGS: &[&str] = &["timer", "countdown", "reminder", "alarm", "pomodoro", "count down"];
+/// In front of a timer.
+const SETS: &[&str] = &[
+    "set", "set up", "set me", "start", "start me", "make", "make me", "create", "add", "give me", "i need", "i want", "i'd like", "put on", "put", "run", "begin", "do", "get me",
+    "new",
+];
+const ARTICLES: &[&str] = &["a", "an", "the", "my", "another", "one", "new", "quick", "short"];
+/// Between the time and the text.
+const LINKS: &[&str] = &[
+    "to",
+    "about",
+    "that",
+    "for",
+    "of",
+    "called",
+    "named",
+    "labeled",
+    "labelled",
+    "titled",
+    "saying",
+    "because",
+    "cause",
+    "with the name",
+    "with the text",
+    "with the label",
+    "with the title",
+    "with the message",
+    "so i can",
+];
+/// A text without a link in front of it does not start with these. They say more about
+/// the time, or that it has a condition.
+const NO_TEXT: &[&str] = &[
+    "if", "when", "whenever", "unless", "once", "before", "after", "until", "till", "til", "while", "every", "each", "or", "and", "then", "but", "not", "from", "instead", "on",
+    "next", "in", "at", "by", "past", "more", "ago", "later", "earlier", "ahead", "left", "please", "than", "long", "longer", "shorter", "is", "are", "was", "has", "have", "does",
+];
+/// It comes more than once, or on a day that is too far away.
+const AGAIN: &[&str] = &[
+    "every",
+    "each",
+    "daily",
+    "weekly",
+    "hourly",
+    "nightly",
+    "monthly",
+    "everyday",
+    "weekdays",
+    "weekends",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "mondays",
+    "tuesdays",
+    "wednesdays",
+    "thursdays",
+    "fridays",
+    "saturdays",
+    "sundays",
+];
+/// What a timer is never called, because these are orders and questions about one.
+const NO_NAME: &[&str] = &[
+    "cancel", "stop", "delete", "remove", "clear", "pause", "resume", "restart", "reset", "change", "move", "extend", "shorten", "show", "list", "which", "what", "what's",
+    "whats", "how", "is", "are", "when", "no", "don't", "dont", "not", "never", "kill", "end", "last", "next", "forget", "drop", "open", "close", "sleep", "shutdown", "why",
+    "where", "who", "can", "could", "does", "did", "push", "delay", "snooze", "turn", "switch", "mute", "timer", "reminder", "alarm", "and", "then", "to", "if", "every", "all",
+    "any", "wake", "wake-up", "screen", "lock", "use",
+];
+const RANGE: &str = "A reminder can be from 1 minute to 24 hours away, in whole minutes.";
+/// The length of a pomodoro.
+const POMODORO: f64 = 25.0;
+
+#[derive(Debug, Clone, PartialEq)]
+struct Set {
+    minutes: f64,
+    text: String,
+}
+
+/// The words of a request, with the marks between them.
+struct Words {
+    typed: Vec<String>,
+    /// In small letters and without marks.
+    read: Vec<String>,
+    /// A comma or another mark stands behind it.
+    stops: Vec<bool>,
+}
+
+impl Words {
+    fn of(request: &str) -> Words {
+        let mut words = Words {
+            typed: Vec::new(),
+            read: Vec::new(),
+            stops: Vec::new(),
+        };
+        for word in request.split_whitespace() {
+            let bare = close_edge(open_edge(word)).trim_end_matches(['?', ':']);
+            if !bare.chars().any(char::is_alphanumeric) {
+                // A dash on its own is a mark.
+                if let Some(stop) = words.stops.last_mut() {
+                    *stop = true;
+                }
+                continue;
+            }
+            words.typed.push(word.into());
+            words.read.push(bare.to_lowercase().replace('\u{2019}', "'"));
+            words.stops.push(word.ends_with([',', '.', ';', ':', '!', '?', '-']));
+        }
+        words
+    }
+
+    /// The same without the courtesy around it. "Tell me" counts as that in front of a
+    /// question, and here it does not.
+    fn bare(self) -> Words {
+        if self.head(0).is_some() {
+            return self;
+        }
+        let all: Vec<&str> = self.read.iter().map(String::as_str).collect();
+        let bare = reader::bare(&all)[0].words;
+        let start = (0..all.len()).find(|at| all[*at..].starts_with(bare)).unwrap_or(0);
+        self.part(start, start + bare.len())
+    }
+
+    fn part(&self, start: usize, end: usize) -> Words {
+        Words {
+            typed: self.typed[start..end].to_vec(),
+            read: self.read[start..end].to_vec(),
+            stops: self.stops[start..end].to_vec(),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.read.len()
+    }
+
+    fn at(&self, at: usize) -> &str {
+        self.read.get(at).map_or("", String::as_str)
+    }
+
+    fn is_one(&self, at: usize, list: &[&str]) -> bool {
+        list.contains(&self.at(at))
+    }
+
+    /// Where the longest of `list` ends that starts at word `at`.
+    fn eat(&self, at: usize, list: &[&str]) -> Option<usize> {
+        let fits = |one: &&&str| one.split(' ').enumerate().all(|(ahead, word)| self.at(at + ahead) == word);
+        list.iter().filter(fits).map(|one| at + one.split(' ').count()).max()
+    }
+
+    fn head(&self, at: usize) -> Option<usize> {
+        // "Remid me" and "remider".
+        let slipped = is_slip(self.at(at), &["remind", "reminder"]).then_some(());
+        let slipped = slipped.and_then(|()| match self.at(at + 1) {
+            "me" => Some(at + 2),
+            _ => None,
+        });
+        let end = self.eat(at, HEADS).or(slipped)?;
+        // "Warn me when it gets late" has no time behind it, and neither has this.
+        Some(end + usize::from(self.is_one(end, &["again"])))
+    }
+
+    fn stops_before(&self, at: usize) -> bool {
+        at == 0 || self.stops.get(at - 1).copied().unwrap_or(true)
+    }
+
+    /// The words from `start` to `end` as they were typed, without the last mark.
+    fn text(&self, start: usize, end: usize) -> String {
+        let text = self.typed[start..end].join(" ");
+        text.trim_end_matches([',', ';', ':', ' ']).trim_matches('"').into()
+    }
+
+    /// A length of time at word `at`, and where it ends.
+    fn length(&self, at: usize) -> Option<(f64, usize)> {
+        // Who says this does not count them, and the plan shows the number.
+        if let Some(end) = self.eat(at, &["a few minutes", "few minutes", "a few mins"]) {
+            return Some((5.0, end));
+        }
+        if let Some(end) = self.eat(at, &["a few hours", "few hours"]) {
+            return Some((180.0, end));
+        }
+        (at + 1..=self.len().min(at + 7)).rev().find_map(|end| {
+            // "An hour, 30 pushups" ends at the comma.
+            let breaks = self.stops[at..end - 1].iter().any(|stop| *stop);
+            let text = self.read[at..end].join(" ");
+            length_of(&text).filter(|_| !breaks).map(|minutes| (minutes, end))
+        })
+    }
+
+    /// "In 40" is minutes, if nothing behind it is counted.
+    fn number(&self, at: usize) -> Option<(f64, usize)> {
+        let end = (at + 1..=self.len().min(at + 2)).rev().find_map(|end| {
+            let words = &self.read[at..end];
+            let counts = !["a", "an", "few"].contains(&words[0].as_str()) && !words.iter().any(|word| word.contains(':'));
+            length_of(&format!("{} minutes", words.join(" "))).filter(|_| counts).map(|minutes| (minutes, end))
+        });
+        end.filter(|(_, end)| self.ends(*end) || self.eat(*end, LINKS).is_some() || self.is_one(*end, &["then", "please"]))
+    }
+
+    fn ends(&self, at: usize) -> bool {
+        at >= self.len() || self.stops_before(at)
+    }
+}
+
+/// What the parts of a request are read with.
+struct Reader<'a> {
+    words: &'a Words,
+    now: (u32, u32),
+    /// Minutes on the clock as minutes that pass.
+    passing: &'a dyn Fn(u32) -> u32,
+}
+
+impl Reader<'_> {
+    fn clock(&self, at: usize) -> Option<(f64, usize)> {
+        let typed: Vec<&str> = self.words.typed.iter().map(String::as_str).collect();
+        let (minutes, end) = clock::time_at(&self.words.read, &typed, at, self.now)?;
+        Some((f64::from((self.passing)(minutes)), end))
+    }
+
+    /// "In 20 minutes", "at 5", "5 minutes before 10:30" or "when it's noon", and where
+    /// it ends. `bare` is for a place where a length stands alone: "timer 5 minutes".
+    fn when(&self, start: usize, bare: bool) -> Option<(f64, usize)> {
+        let words = self.words;
+        const LEADS: &[&str] = &["in", "after", "within", "for", "of", "to", "from", "with", "on"];
+        const SOME: &[&str] = &["about", "around", "roughly", "approximately", "exactly", "just", "another", "like", "say", "the next"];
+        let lead = words.at(start);
+        let has_lead = LEADS[..3].contains(&lead) || bare && LEADS.contains(&lead);
+        let mut at = start + usize::from(has_lead);
+        at = words.eat(at, SOME).filter(|_| has_lead || bare).unwrap_or(at);
+        if let Some((minutes, end)) = words.length(at) {
+            if let Some(time) = words
+                .eat(end, &["before", "ahead of", "prior to", "until", "till", "to"])
+                .filter(|_| words.is_one(end, &["before", "ahead", "prior"]))
+            {
+                let (until, end) = self.clock(time).or_else(|| self.behind_at(time))?;
+                return (until > minutes).then_some((until - minutes, end));
+            }
+            let from_now = words.eat(end, &["from now"]);
+            if has_lead || bare || from_now.is_some() {
+                return Some((minutes, from_now.unwrap_or(end)));
+            }
+            return None;
+        }
+        if let Some((minutes, end)) = words.number(at).filter(|_| has_lead && ["in", "after", "for"].contains(&lead)) {
+            return Some((minutes, end));
+        }
+        const SHOWS: &[&str] = &[
+            "when it's",
+            "when its",
+            "when it is",
+            "when the clock says",
+            "once it's",
+            "once it is",
+            "as soon as it's",
+            "when it turns",
+            "when it hits",
+        ];
+        if let Some(at) = words.eat(start, SHOWS) {
+            return self.behind_at(at);
+        }
+        // "Reminder 17:45 gym".
+        let is_time = |word: &str| word.contains(':') || word.starts_with(|c: char| c.is_ascii_digit()) && word.ends_with('m');
+        self.clock(start).or_else(|| self.behind_at(start).filter(|_| bare && is_time(lead)))
+    }
+
+    /// A time of day as if "at" stood in front of it.
+    fn behind_at(&self, at: usize) -> Option<(f64, usize)> {
+        let words = self.words;
+        let typed: Vec<&str> = ["at"].into_iter().chain(words.typed[at.min(words.len())..].iter().map(String::as_str)).collect();
+        let read: Vec<String> = ["at".to_string()].into_iter().chain(words.read[at.min(words.len())..].iter().cloned()).collect();
+        let (minutes, end) = clock::time_at(&read, &typed, 0, self.now)?;
+        Some((f64::from((self.passing)(minutes)), at + end - 1))
+    }
+
+    /// The text from word `at` to the end. `loose` is for a place where it may stand
+    /// without a link.
+    fn text(&self, at: usize, loose: bool) -> Option<String> {
+        let words = self.words;
+        let mut at = at;
+        while let Some(end) = words.eat(at, &["please", "pls", "thanks", "for me"]) {
+            at = end;
+        }
+        if at >= words.len() {
+            return Some(String::new());
+        }
+        let linked = words.eat(at, LINKS);
+        if linked.is_none() && (!loose && !words.stops_before(at) || words.is_one(at, NO_TEXT)) {
+            return None;
+        }
+        let start = linked.unwrap_or(at);
+        if start >= words.len() || words.length(start).is_some_and(|(_, end)| end == words.len()) || self.clock(start).is_some_and(|(_, end)| end == words.len()) {
+            return None;
+        }
+        // "5 minutes for 3" is nothing to read.
+        let is_word = |word: &String| word.chars().any(char::is_alphabetic);
+        words.read[start..].iter().any(is_word).then(|| words.text(start, words.len()))
+    }
+
+    /// "Ping me in 25 to call Sam", and "remind me to call Sam at 5".
+    fn head_first(&self) -> Option<Set> {
+        let words = self.words;
+        let end = words.head(0)?;
+        // "Tell me when 20 minutes are up".
+        if let Some(at) = words.eat(end, &["when", "once", "after", "as soon as"]) {
+            let at = words.eat(at, &["the", "my"]).unwrap_or(at);
+            let over = &[
+                "are up",
+                "is up",
+                "are over",
+                "is over",
+                "are done",
+                "is done",
+                "have passed",
+                "has passed",
+                "passed",
+                "are gone",
+                "up",
+                "have gone by",
+                "are through",
+            ];
+            if let Some((minutes, end)) = words.length(at) {
+                if let Some(end) = words.eat(end, over).filter(|end| *end == words.len()) {
+                    let _ = end;
+                    return Some(Set { minutes, text: String::new() });
+                }
+            }
+        }
+        // "Reminder: 20 min, stretch" and "set a reminder for 5 minutes".
+        let rings = words.at(end - 1) == "reminder";
+        if let Some((minutes, at)) = self.when(end, rings) {
+            let loose = rings || words.at(0).starts_with("remi");
+            return self.text(at, loose).map(|text| Set { minutes, text });
+        }
+        let forgets = words.is_one(end - 1, &["forget", "remember"]);
+        let start = words.eat(end, &["to", "about", "that", "of"]).or(forgets.then_some(end))?;
+        // The time is at the end, and the longest one counts.
+        (start + 1..words.len()).find_map(|at| {
+            let (minutes, _) = self.when(at, false).filter(|(_, end)| *end == words.len())?;
+            Some(Set {
+                minutes,
+                text: words.text(start, at),
+            })
+        })
+    }
+
+    /// "In 10 minutes remind me to call Sam", and "20 minutes, then tell me".
+    fn time_first(&self) -> Option<Set> {
+        let words = self.words;
+        let (minutes, mut at) = self.when(0, true).filter(|_| !words.is_one(0, &["for", "of", "to", "from", "with", "on"]))?;
+        while let Some(end) = words.eat(at, &["and", "then", "please"]) {
+            at = end;
+        }
+        let end = words.head(at)?;
+        self.text(end, true).map(|text| Set { minutes, text })
+    }
+
+    /// "Set a 20 minute timer for the roast", "egg timer 6 minutes" and "pomodoro".
+    fn timer(&self) -> Option<Set> {
+        let words = self.words;
+        let set = words.eat(0, SETS).unwrap_or(0);
+        let mut at = set;
+        while let Some(end) = words.eat(at, ARTICLES) {
+            at = end;
+        }
+        let named = |minutes: f64, name: String, at: usize| {
+            let text = self.text(at, true)?;
+            let text = if text.is_empty() { name } else { text };
+            Some(Set { minutes, text })
+        };
+        let rest = |ring: usize| if words.at(ring - 1) == "pomodoro" { "take a break".to_string() } else { String::new() };
+        if let Some((minutes, end)) = words.length(at) {
+            let ring = words.eat(end, RINGS)?;
+            return named(minutes, rest(ring), ring);
+        }
+        // Up to three words say what it is for.
+        let (start, ring) = (at..words.len().min(at + 4)).find_map(|end| Some((end, words.eat(end, RINGS)?)))?;
+        if words.read[at..start]
+            .iter()
+            .any(|word| NO_NAME.contains(&word.as_str()) || word.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            return None;
+        }
+        let name = if start > at { words.text(at, start) } else { rest(ring) };
+        let ring = words.eat(ring, &["session", "clock"]).unwrap_or(ring);
+        if words.at(ring - 1) == "pomodoro" && ring == words.len() || words.is_one(ring - 1, &["session"]) && ring == words.len() {
+            return Some(Set { minutes: POMODORO, text: name });
+        }
+        let (minutes, end) = self.when(ring, true).or_else(|| {
+            let (minutes, end) = words.number(ring + usize::from(words.at(ring) == "for"))?;
+            Some((minutes, end))
+        })?;
+        named(minutes, name, end)
+    }
+
+    /// "Time me for 2 minutes" and "a 20 minute nap, wake me".
+    fn timed(&self) -> Option<Set> {
+        let words = self.words;
+        if let Some(at) = words.eat(0, &["time me for", "time me", "time", "time out", "can you time"]) {
+            let (minutes, end) = words.length(at)?;
+            let end = words.eat(end, &["for me"]).unwrap_or(end);
+            return (end == words.len()).then_some(Set { minutes, text: String::new() });
+        }
+        const TAKES: &[&str] = &[
+            "i want to",
+            "i'm going to",
+            "im going to",
+            "i am going to",
+            "i'll",
+            "i will",
+            "i'm gonna",
+            "gonna",
+            "going to",
+            "going for",
+            "taking",
+            "i'm taking",
+            "im taking",
+            "take",
+            "have",
+            "a",
+            "for",
+            "need",
+            "i need",
+            "i'm having",
+            "lie down for",
+        ];
+        let mut at = 0;
+        while let Some(end) = words.eat(at, TAKES) {
+            at = end;
+        }
+        let (minutes, end) = words.length(at)?;
+        let end = words.eat(end, &["nap", "power nap", "snooze", "lie down", "rest"])?;
+        let wakes = words.eat(
+            end,
+            &[
+                "and wake me up",
+                "wake me up",
+                "wake me",
+                "and wake me",
+                "then wake me up",
+                "then wake me",
+                "wake me after",
+                "wake me up after",
+            ],
+        )?;
+        let wakes = words.eat(wakes, &["please", "then", "afterwards", "after that"]).unwrap_or(wakes);
+        (wakes == words.len()).then(|| Set { minutes, text: "wake up".into() })
+    }
+
+    /// "I have a call at 2, remind me 10 minutes before".
+    fn told_first(&self) -> Option<Set> {
+        let words = self.words;
+        let at = (2..words.len()).find(|at| (words.stops_before(*at) || words.at(at - 1) == "so") && words.head(*at).is_some())?;
+        let end = words.head(at)?;
+        let front = at - usize::from(words.at(at - 1) == "so");
+        if words.is_one(0, NO_TEXT) {
+            return None;
+        }
+        let (start, minutes) = (1..front).find_map(|start| {
+            let (minutes, end) = self.when(start, false).filter(|(_, end)| *end == front)?;
+            let _ = end;
+            Some((start, minutes))
+        })?;
+        let early = match words.length(end) {
+            _ if end == words.len() => 0.0,
+            Some((early, end)) => {
+                let end = words.eat(
+                    end,
+                    &["before", "before that", "before it", "earlier", "ahead", "in advance", "beforehand", "early", "before then"],
+                )?;
+                Some(early).filter(|early| end == words.len() && *early < minutes)?
+            }
+            None => return None,
+        };
+        let has = &[
+            "i have an",
+            "i have a",
+            "i have to",
+            "i have",
+            "i've got an",
+            "i've got a",
+            "i've got to",
+            "i've got",
+            "ive got a",
+            "ive got",
+            "i need to",
+            "i must",
+            "i should",
+            "i gotta",
+            "i got to",
+            "we have a",
+            "we have to",
+            "we have",
+            "we need to",
+            "there is a",
+            "there's a",
+            "theres a",
+            "there is",
+            "there's",
+            "the",
+            "my",
+            "i'm",
+            "i am",
+        ];
+        let first = words.eat(0, has).filter(|first| *first < start).unwrap_or(0);
+        Some(Set {
+            minutes: minutes - early,
+            text: words.text(first, start),
+        })
+    }
+
+    fn one(&self) -> Option<Set> {
+        self.head_first()
+            .or_else(|| self.time_first())
+            .or_else(|| self.timer())
+            .or_else(|| self.timed())
+            .or_else(|| self.told_first())
+    }
+
+    /// "Screen time: 30 minutes then tell me" has its text in front.
+    fn titled(&self) -> Option<Set> {
+        let words = self.words;
+        let at = (1..words.len().min(5)).find(|at| words.typed[at - 1].ends_with(':'))?;
+        if words.read[..at].iter().any(|word| NO_TEXT.contains(&word.as_str())) {
+            return None;
+        }
+        let rest = words.part(at, words.len());
+        let set = Reader { words: &rest, ..*self }.one()?;
+        set.text.is_empty().then(|| Set { text: words.text(0, at), ..set })
+    }
+
+    /// Several timers: "set two timers, 5 minutes and 10 minutes", and "timer 5 min for
+    /// tidying up, then 10 for teeth", where the second starts when the first is over.
+    fn several(&self) -> Option<Vec<Set>> {
+        let words = self.words;
+        const LEAD: &[&str] = &[
+            "set",
+            "start",
+            "make",
+            "give",
+            "me",
+            "run",
+            "do",
+            "two",
+            "three",
+            "2",
+            "3",
+            "both",
+            "a",
+            "an",
+            "the",
+            "for",
+            "of",
+            "with",
+            "and",
+            "timer",
+            "timers",
+            "countdown",
+            "countdowns",
+            "reminder",
+            "reminders",
+            "pomodoro",
+            "remind",
+            "one",
+            "please",
+        ];
+        // "Two timers, 5 minutes" has a number that is no length.
+        let is_pomodoro = words.read.iter().take(4).any(|word| word == "pomodoro");
+        let first = (0..words.len()).find(|at| {
+            is_pomodoro && words.at(*at).parse::<u32>().is_ok()
+                || words.length(*at).is_some()
+                || words.number(*at).is_some() && !words.is_one(at + 1, &["timers", "reminders", "countdowns"]) && words.at(at + 1) != ""
+        })?;
+        let lead = &words.read[..first];
+        if !lead.iter().all(|word| LEAD.contains(&word.as_str()) || word == "in") {
+            return None;
+        }
+        let is_named = lead
+            .iter()
+            .any(|word| ["timer", "timers", "countdown", "countdowns", "reminder", "reminders", "pomodoro", "remind"].contains(&word.as_str()));
+        // Where a part starts, and whether it waits for the one before.
+        let mut starts = vec![(first, false)];
+        for at in first + 1..words.len() {
+            let joins = |at: usize| words.is_one(at, &["and", "then", "&", "plus", "followed"]);
+            if !joins(at) && !words.stops_before(at) || joins(at - 1) {
+                continue;
+            }
+            let mut start = at;
+            let mut waits = false;
+            while words.is_one(
+                start,
+                &[
+                    "and", "then", "&", "plus", "followed", "by", "a", "another", "one", "timer", "for", "in", "set", "start", "after", "that", "the", "second",
+                ],
+            ) {
+                waits |= words.is_one(start, &["then", "followed", "after"]);
+                start += 1;
+            }
+            let counts = words.length(start).is_some() || words.read.get(start).is_some_and(|word| word.len() < 4 && word.bytes().all(|byte| byte.is_ascii_digit()));
+            if counts {
+                starts.push((start, waits));
+            }
+        }
+        if starts.len() < 2 || starts.len() > 5 || !is_named && !starts[1..].iter().all(|(_, waits)| *waits) {
+            return None;
+        }
+        let (mut sets, mut before) = (Vec::<Set>::new(), 0.0);
+        for (n, (start, waits)) in starts.iter().enumerate() {
+            let next = starts.get(n + 1).map_or(words.len(), |(next, _)| *next);
+            // What joins it to the next one is no part of it.
+            let small = |word: &str| {
+                [
+                    "and", "then", "&", "plus", "followed", "by", "a", "another", "one", "timer", "for", "in", "set", "start", "after", "that", "the", "second",
+                ]
+                .contains(&word)
+            };
+            let end = (*start + 1..=next).rev().find(|end| n + 1 == starts.len() || !small(words.at(end - 1)))?;
+            let part = words.part(*start, end);
+            let reader = Reader { words: &part, ..*self };
+            let count = || {
+                let n: f64 = part.at(0).parse().ok()?;
+                Some((n, 1))
+            };
+            let (minutes, at) = part.length(0).or_else(count)?;
+            let at = part.eat(at, RINGS).unwrap_or(at);
+            let at = part.eat(at, &["remind me", "tell me"]).unwrap_or(at);
+            let text = reader.text(at, true)?;
+            if text.split(' ').count() > 5 {
+                return None;
+            }
+            let minutes = if *waits { before + minutes } else { minutes };
+            before = minutes;
+            sets.push(Set { minutes, text });
+        }
+        Some(sets)
+    }
+}
+
+fn read_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Vec<Set>> {
+    let words = Words::of(request).bare();
+    if words.len() == 0 || words.len() > 40 || words.read.iter().any(|word| AGAIN.contains(&word.as_str())) {
+        return None;
+    }
+    let reader = Reader { words: &words, now, passing };
+    reader.several().or_else(|| reader.one().or_else(|| reader.titled()).map(|set| vec![set]))
+}
+
+/// Whether a part of a text is an order of its own, as in "to call Sam and mute the
+/// sound". Nobody can tell then whose it is, so the whole is left to the model.
+fn has_an_order(text: &str, here: &Here) -> bool {
+    let mut rest = text.to_string();
+    for mark in [" and then ", " and ", " then ", ", ", "; ", ". ", " & ", " plus "] {
+        rest = rest.replace(mark, "\n");
+    }
+    let now = clock::now().unwrap_or_default();
+    rest.lines().skip(1).filter(|part| !part.trim().is_empty()).any(|part| {
+        let first = part.split(' ').next().unwrap_or_default();
+        reader::starts_an_order(first) || reader::read(part, here) != Read::No || read_at(part, now, &|minutes| minutes).is_some()
+    })
+}
+
+/// The reminder or the timers a request asks for. `Read::No` for any other.
+pub fn read(request: &str, here: &Here) -> Read {
+    let Some(sets) = clock::now().and_then(|now| read_at(request, now, &clock::passing)) else {
+        return Read::No;
+    };
+    if sets.iter().any(|set| has_an_order(&set.text, here)) {
+        return Read::No;
+    }
+    if sets.iter().any(|set| !(1.0..=1440.0).contains(&set.minutes) || set.minutes.fract() != 0.0) {
+        return Read::Out(RANGE.into());
+    }
+    let action = |set: &Set| {
+        let text = Some(set.text.clone()).filter(|text| !text.is_empty());
+        Action::Cmd {
+            argv: ["reminder".to_string(), set.minutes.to_string()].into_iter().chain(text).collect(),
+        }
+    };
+    let actions: Vec<Action> = sets.iter().map(action).collect();
+    let title = sets
+        .iter()
+        .map(|set| format!("Remind me in {}", spoken_minutes(set.minutes as u32)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let done = match &actions[..] {
+        [Action::Cmd { argv }] => timers::comes_at(argv).map_or_else(String::new, |comes| format!("The reminder is set. {comes}")),
+        several => format!("{} reminders are set.", several.len()),
+    };
+    Read::One(Reading {
+        card: None,
+        values: Vec::new(),
+        actions,
+        title,
+        done,
+        evidence: Evidence::Likely,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::tests::Kit;
+
+    /// 14:46.
+    const NOW: (u32, u32) = (14 * 60 + 46, 0);
+
+    fn said(request: &str) -> String {
+        let sets = read_at(request, NOW, &|minutes| minutes);
+        let shown = |set: &Set| format!("{} {}", set.minutes, set.text).trim_end().to_string();
+        sets.map_or("no".into(), |sets| sets.iter().map(shown).collect::<Vec<_>>().join("; "))
+    }
+
+    #[test]
+    fn reminders_are_read_from_end_to_end() {
+        for (request, wanted) in [
+            ("remind me in 10 minutes to call Sam", "10 call Sam"),
+            ("remind me to call Sam in 10 minutes", "10 call Sam"),
+            ("in 10 minutes remind me to call Sam", "10 call Sam"),
+            ("Remid me in 10 minutes to call Sam", "10 call Sam"),
+            ("set a reminder for 5 minutes: polish the chimney", "5 polish the chimney"),
+            ("15 minute reminder to unclog the sink", "15 unclog the sink"),
+            ("reminder 45 min", "45"),
+            ("reminder in 12 minutes", "12"),
+            ("reminder: 20 min, stretch", "20 stretch"),
+            ("ping me in 40", "40"),
+            ("nudge me in a quarter of an hour", "15"),
+            ("please give me a shout in 15 minutes", "15"),
+            ("tell me when 20 minutes are up", "20"),
+            ("in half an hour tell me to check the oven", "30 check the oven"),
+            ("45 minutes then tell me", "45"),
+            ("screen time: 30 minutes then tell me", "30 screen time"),
+            ("20 minutes, then remind me to flip the bread", "20 flip the bread"),
+            ("don't let me forget the washing in 40 minutes", "40 the washing"),
+            ("remind me in about 2 hours to eat", "120 eat"),
+            ("remind me in 1h20 to eat", "80 eat"),
+            ("remind me 10 minutes from now to eat", "10 eat"),
+            ("remind me in an hour please", "60"),
+            ("remind me in a few minutes to check the soup", "5 check the soup"),
+        ] {
+            assert_eq!(said(request), wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_time_of_day_is_read_with_what_is_around_it() {
+        for (request, wanted) in [
+            ("remind me at 5pm to leave", "134 leave"),
+            ("remind me at quarter to three to pick up Emil", "1439 pick up Emil"),
+            ("remind me to call the bank at half past four", "104 call the bank"),
+            ("remind me tomorrow at 9 to run", "1094 run"),
+            ("let me know when it's 5 o'clock", "134"),
+            ("tell me when it's half past three", "44"),
+            ("give me a heads up 5 minutes before 10:30", "459"),
+            ("warn me 15 minutes before 18:00", "179"),
+            ("remind me 5 min before 3pm about the standup", "9 the standup"),
+            ("i have a call at 4, remind me 10 minutes before", "64 call"),
+            ("i need to leave at 5, remind me", "134 leave"),
+            ("reminder 17:45 gym", "179 gym"),
+            ("set a reminder for 16:20, pick up the parcel", "94 pick up the parcel"),
+        ] {
+            assert_eq!(said(request), wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn timers_are_read_with_their_names() {
+        for (request, wanted) in [
+            ("25 min timer for the invoice stuff", "25 the invoice stuff"),
+            ("1h20 timer, render", "80 render"),
+            ("timer 1h30", "90"),
+            ("set a timer for 1:30 hours", "90"),
+            ("set a timer for an hour and a half", "90"),
+            ("set a timer for 50 minutes called logo draft", "50 logo draft"),
+            ("set a timer for 12 minutes pasta", "12 pasta"),
+            ("egg timer 6 minutes", "6 egg"),
+            ("countdown 5 minutes", "5"),
+            ("start a countdown of 3 minutes", "3"),
+            ("half hour timer", "30"),
+            ("timer for 10 minutes please, pizza", "10 pizza"),
+            ("timer 20", "20"),
+            ("pomodoro", "25 take a break"),
+            ("start a pomodoro", "25 take a break"),
+            ("can you time 12 minutes for me", "12"),
+            ("i want to take a 20 minute nap, wake me", "20 wake up"),
+            ("set two timers, 5 minutes and 10 minutes", "5; 10"),
+            ("timer 5 min eggs and timer 12 min pasta", "5 eggs; 12 pasta"),
+            ("timer 5 min for tidying up, then 10 for teeth", "5 tidying up; 15 teeth"),
+            ("pomodoro: 25 work then 5 break", "25 work; 30 break"),
+            ("25 minutes of focus then a 5 minute break", "25 focus; 30 break"),
+            ("remind me in 5 minutes and in 10 minutes", "5; 10"),
+        ] {
+            assert_eq!(said(request), wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn what_is_more_than_a_reminder_is_left_alone() {
+        for request in [
+            "remind me to call Sam",
+            "remind me every day at 9 to take my pills",
+            "remind me on friday to pay the rent",
+            "remind me to pay the rent on friday at 9",
+            "if the client has not replied by 4 remind me to chase them",
+            "remind me in 5 minutes if it rains",
+            "remind me when i get home to eat",
+            "don't remind me at 5",
+            "cancel the 10 minute timer",
+            "stop the pasta timer",
+            "how long is the timer",
+            "add 5 minutes to the timer",
+            "make the timer 5 minutes longer",
+            "set a timer",
+            "tell me the time in Tokyo",
+            "tell me about 3 apps",
+            "the match is 90 minutes long",
+            "play music for 30 minutes",
+            "what was i doing 10 minutes ago",
+            "5 more minutes",
+            "timer 10 min and mute the sound",
+            "shut down in 10 minutes",
+            "the tv timer is 10 minutes too long",
+            "why did my timer not ring yesterday",
+            "volume 40",
+        ] {
+            assert_eq!(said(request), "no", "{request}");
+        }
+    }
+
+    #[test]
+    fn a_text_with_an_order_in_it_is_left_to_the_model() {
+        let kit = Kit::new();
+        let actions = |request: &str| match read(request, &kit.here()) {
+            Read::One(reading) => reading.actions.len(),
+            Read::Out(why) => {
+                assert_eq!(why, RANGE);
+                99
+            }
+            _ => 0,
+        };
+        assert_eq!(actions("remind me in 10 minutes to buy milk and eggs"), 1);
+        assert_eq!(actions("remind me in 10 minutes to call Sam and mute the sound"), 0);
+        assert_eq!(actions("remind me in 10 minutes to eat and in 20 minutes remind me to drink"), 2);
+        assert_eq!(actions("timer for 30 seconds"), 99);
+        assert_eq!(actions("remind me in 3 days to renew the pass"), 99);
+    }
+}
