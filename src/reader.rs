@@ -1550,13 +1550,6 @@ fn in_fewer_words(request: &str) -> Option<String> {
         if let Some(at) = STARTS.iter().filter_map(|start| line.find(&format!(" {start} "))).filter(|at| *at > 0).min() {
             line.truncate(at + 1);
         }
-        // "A lot louder" is louder.
-        for much in ["a lot", "much", "way", "a whole lot", "loads"] {
-            let is_more = |rest: &str| rest.split(' ').next().is_some_and(|word| word.ends_with("er") && word.len() > 5);
-            if let Some((before, rest)) = line.split_once(&format!(" {much} ")).filter(|(_, rest)| is_more(rest)) {
-                line = format!("{before} {rest}");
-            }
-        }
         let end = ENDS.iter().filter(|end| line.ends_with(&format!(" {end} "))).map(|end| end.len()).max();
         if let Some(end) = end.filter(|end| line.trim().len() > end + 1) {
             line.truncate(line.len() - end - 1);
@@ -6803,7 +6796,7 @@ open.search	may	look for {text}
             ("go to workspce 4", "ws.go=4 Likely"),
             // Two words and no more.
             ("mkae this windw full screen", "window.full Likely"),
-            ("mkae this windw full scren", "no"),
+            ("mkae this windw full screan", "no"),
             ("turn of the bluetoth", "bt.off Likely"),
             ("move the bar to the rigth", "bar.place=right Likely"),
             // In a short word only two swapped letters are a slip.
@@ -8188,7 +8181,8 @@ open.search	may	look for {text}
             ("full scren", "Make this window full screen Likely"),
             ("back one workspace", "Go to the previous workspace Likely"),
             ("screen brighter, sound louder", "Make the screen brighter + Turn the volume up Likely"),
-            ("make the sound a lot quieter", "Turn the volume down Guess"),
+            // One step is not a lot, so that is for the model.
+            ("make the sound a lot quieter", "no"),
             ("opne firefox adn mute the sound", "Mute the sound + Open Firefox Likely"),
             (
                 "find a recipe for pancakes and open spotify",
