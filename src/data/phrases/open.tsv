@@ -301,7 +301,7 @@ open.videos	say	[go to|go in|go on|open|open up|start|launch|enter|enter in|ente
 open.search	say	<seek> [in|on|with|using|at] (the) [google|web|internet|net|browser|duckduckgo|bing] (for|about) {text}
 open.search	say	[use|open|open up|go to|go in|go on|enter|enter in|enter to] google (to|and) [find|search|search for|look for|look up] {text}
 open.search	say	[make|do|run|start] (a|an) (quick) [search|google search|web search|internet search] (in google|on google|on the web|online|on the internet) [for|about|of|on] {text}
-open.search	may	[search me|search for me|google me|google for|google for me|look up for me|find for me online|web search about] {text}
+open.search	may	[search me|search for me|search online for me|google me|google for|google for me|google for me|look up for me|find for me online|web search about] {text}
 open.search	may	[i want to|i need to|let me|can i|i wanna] [google|search for|look up|search the web for|search online for|search google for|search] {text}
 # The same things in the words of somebody who learns English.
 wants	list	[i want|i need|i would like|i'd like|i wish|i want to|i need to|please to|make|let's|can we|for me] [open|to open|start|to start|launch|use|run|open me|open up|see]

@@ -1299,7 +1299,7 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
         }
         "open.search" => search_for(with),
-        "open.videos" => look_up("https://www.youtube.com/results?search_query=", without_place(with, &["youtube", "yt"])),
+        "open.videos" => look_up(VIDEOS, without_place(with, &["youtube", "yt"])),
         "open.folder" if with.starts_with("~/") => {
             let name = at_home(&with[2..], paths).ok_or("that folder is not there")?;
             Work::show(&paths.home.join(&name), paths).says(shown(&name))
@@ -1361,11 +1361,26 @@ fn without_place<'a>(text: &'a str, places: &[&str]) -> &'a str {
     text
 }
 
+/// The start of a search on YouTube.
+const VIDEOS: &str = "https://www.youtube.com/results?search_query=";
+
 /// A search of the web. What the text wants to have searched may be a page or an
 /// app, and what it asks about may be this computer. Google knows neither.
 fn search_for(text: &str) -> Work {
     const PLACES: &[&str] = &["google", "the web", "the internet", "the net", "internet"];
     let text = without_place(text, PLACES);
+    // "Google for me the opening hours" is not about me.
+    let asked = text
+        .strip_prefix("me ")
+        .filter(|rest| ["the", "a", "an", "some"].contains(&rest.split(' ').next().unwrap_or("")));
+    let text = asked.unwrap_or(text);
+    // "How to tie a tie in youtube". Only the end of the request says where.
+    let video = without_place(text, &["youtube", "yt"]);
+    if video != text {
+        let work = look_up(VIDEOS, video);
+        let says = work.says.as_ref().map(|says| format!("{says} on YouTube"));
+        return Work { says, ..work };
+    }
     let small = text.to_lowercase();
     let words: Vec<&str> = small.split(' ').collect();
     // "Search this page for price" and "search the word price in this document".
@@ -2424,6 +2439,7 @@ mod tests {
         for (request, id) in [
             ("open my projects folder", "~/Projects"),
             ("open ~/Projects", "~/Projects"),
+            ("open ~/Downloads", "~/Downloads"),
             ("open the folder projects", "~/Projects"),
             ("open my downloads folder", "downloads"),
         ] {
@@ -2745,10 +2761,15 @@ mod tests {
             ("open.search", "on the web for a red hat", "a red hat"),
             ("open.search", "jobs at google", "jobs at google"),
             ("open.search", "in google", "in google"),
+            ("open.search", "me the opening hours", "the opening hours"),
+            ("open.search", "me and my girl", "me and my girl"),
             ("open.videos", "trains in YouTube", "trains"),
+            ("open.search", "how to tie a tie in youtube", "how to tie a tie on YouTube"),
         ] {
             assert_eq!(says(card, text), left, "{text}");
         }
+        let planned = kit.plan("open.search", &["a tie in youtube"]).unwrap();
+        assert_eq!(planned.detail, "omarchy-launch-browser https://www.youtube.com/results?search_query=a%20tie");
         for text in ["this page for price", "the word price in this document", "in my notes for milk"] {
             assert!(kit.plan("open.search", &[text]).unwrap().already.is_some(), "{text}");
         }
@@ -2758,6 +2779,36 @@ mod tests {
         }
         for text in ["which port is the largest in europe", "my favourite band", "this year's eclipse"] {
             assert_eq!((planned(text).at_most, planned(text).already), (None, None), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_words_of_a_learner_open_and_search() {
+        let kit = with_four();
+        for (request, wanted) in [
+            ("search in google cheap flights", "open.search cheap flights"),
+            ("look in google for a cheap hotel", "open.search a cheap hotel"),
+            ("search in youtube how to bake bread", "open.videos how to bake bread"),
+            ("put on youtube some rain noise", "open.videos some rain noise"),
+            ("enter in youtube and search salsa", "open.videos salsa"),
+            ("i want open spotify", "open.app spotify.desktop"),
+            ("only open spotify", "open.app spotify.desktop"),
+            ("open firefox in a new window", "open.app firefox.desktop"),
+            ("open the program called obsidian", "open.app obsidian.desktop"),
+            ("open another terminal next to this one", "open.terminal"),
+            ("open a terminal and make it full screen", "open.terminal_full"),
+            ("enter in facebook", "open.site https://facebook.com"),
+            ("open the page of wikipedia", "open.site https://wikipedia.org"),
+            ("go to localhost:3000", "open.address http://localhost:3000"),
+            ("i want see my photos", "open.folder pictures"),
+            ("show me spotify", "focus.app spotify.desktop"),
+            ("i want close spotify", "close.app spotify.desktop"),
+        ] {
+            assert_eq!(done(&kit, request), [wanted], "{request}");
+        }
+        // These ask, or are about something else.
+        for request in ["what is notion", "turn off the camera", "run a speed test"] {
+            assert!(done(&kit, request).is_empty(), "{request}");
         }
     }
 
