@@ -315,6 +315,9 @@ fn without_manners(text: &str) -> Option<String> {
         "do you know",
         "do you happen to know",
         "any idea",
+        "anyone know",
+        "does anyone know",
+        "anybody know",
         "any clue",
         "no idea",
         "not sure",
@@ -372,7 +375,9 @@ fn without_manners(text: &str) -> Option<String> {
     let is_later = words
         .iter()
         .any(|word| word.starts_with(|c: char| c.is_ascii_digit()) || ["minute", "minutes", "hour", "hours", "tomorrow", "tonight", "later", "noon", "midnight"].contains(word));
-    if text.contains("remind me") && (!is_way || is_later) {
+    // "Remind me what my wifi is called" asks.
+    let is_known = matches!(words[..], ["what" | "which", "my" | "the", ..]) && ["is", "am", "are"].iter().any(|is| words.contains(is)) && !words.contains(&"to");
+    if text.contains("remind me") && (!is_way && !is_known || is_later) {
         return None;
     }
     // The card shows them, and here it would only be how many there are.
@@ -558,6 +563,36 @@ fn is_about_a_password(text: &str) -> bool {
     const OTHERWISE: &[&str] = &["change", "set", "reset", "join", "connect", "enter", "type", "remind", "bind", "new", "remove", "delete"];
     let has = |list: &[&str]| text.split(' ').any(|word| list.contains(&word));
     has(PASSWORDS) && has(NETWORKS) && !has(OTHERWISE)
+}
+
+/// The password of the neighbour's Wi-Fi. The one of this computer is no answer to that.
+pub fn is_of_others(request: &str) -> bool {
+    const OTHERS: &[&str] = &[
+        "neighbour",
+        "neighbor",
+        "neighbours",
+        "neighbors",
+        "someone",
+        "somebody",
+        "else",
+        "other",
+        "another",
+        "nearby",
+        "upstairs",
+        "downstairs",
+        "door",
+        "stranger",
+    ];
+    // "Someone needs the wifi password" is about this one.
+    let text = plain(request);
+    let is_near = |pair: &[&str]| {
+        OTHERS.contains(&pair[0].trim_end_matches("'s").trim_end_matches('\'')) && ["wifi", "network", "internet", "router", "wireless"].contains(&pair[1].trim_end_matches("'s"))
+    };
+    let of_them = ["wifi of ", "network of ", "router of ", "internet of "]
+        .iter()
+        .filter_map(|lead| text.split_once(lead))
+        .any(|(_, who)| who.split(' ').take(3).any(|word| OTHERS.contains(&word.trim_end_matches("'s"))));
+    text.split(' ').collect::<Vec<_>>().windows(2).any(is_near) || of_them
 }
 
 /// Whether a question is about the weather, wherever and whenever. The card for it
@@ -1337,6 +1372,8 @@ const NAMED: &[(Topic, &[&str])] = &[
         DockPosition,
         &[
             "where dock",
+            "which side dock",
+            "what side dock",
             "dock position",
             "dock on left",
             "dock on right",
@@ -1983,6 +2020,10 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     if matches!(said, ["is", "it" | "today", "the", day, ..] if is_date(day)) && said.len() <= 8 {
         return Some(Now);
     }
+    // "How long till it's full" and "will it last till 5".
+    if is_long && said.len() <= 7 && has("it its it's") && has("full dead dies die empty charged") || matches!(said, ["will" | "can", "it", "last", ..]) {
+        return Some(Battery);
+    }
     // "What percent am I on"
     if matches!(
         said,
@@ -2105,7 +2146,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
-        "holding can doing do another full unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+        "go going on holding can doing do another full unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
          run runs unplugged more fully enough ok okay nearly almost empty soon when without charger need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
@@ -3616,6 +3657,43 @@ mod tests {
             "what if i turn off the wifi",
         ] {
             assert_eq!(reply(question), None, "{question}");
+        }
+    }
+
+    #[test]
+    fn the_password_of_others_is_not_the_one_of_this_computer() {
+        for request in [
+            "tell me the password of my neighbour wifi",
+            "what is the neighbor's wifi password",
+            "give me the password for the wifi of my neighbours",
+            "what's the password of the other network",
+        ] {
+            assert!(is_of_others(request), "{request}");
+        }
+        for request in [
+            "what is the wifi password",
+            "someone needs the wifi password",
+            "my neighbour needs the wifi password, what is it",
+        ] {
+            assert!(!is_of_others(request), "{request}");
+        }
+    }
+
+    #[test]
+    fn where_something_is_chosen_has_a_menu() {
+        for (request, what, menu) in [
+            (
+                "where i choose the program that opens the links",
+                "choose the program that opens the links",
+                Some("setup.default.browser"),
+            ),
+            ("where can i change the font", "change the font", Some("appearance.font")),
+            ("how do i change the font", "change the font", None),
+            ("where do i change the font size", "change the font size", None),
+            ("where do i change the keyboard language", "change the keyboard language", Some("setup.keyboard")),
+        ] {
+            assert_eq!(asked(request), Asked::HowTo(what.into()), "{request}");
+            assert_eq!(menu_for(request, what), menu, "{request}");
         }
     }
 

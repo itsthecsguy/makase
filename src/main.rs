@@ -401,7 +401,7 @@ fn asked_otherwise(request: &str, here: &Here) -> Read {
     let shows = |reading: &Reading| {
         reading
             .card
-            .is_some_and(|card| matches!(card.how, How::Tell(_)) || ["open.activity", "open.folder", "open.shot"].contains(&card.id))
+            .is_some_and(|card| matches!(card.how, How::Tell(_)) || ["open.activity", "open.folder", "open.shot", "panel.clipboard"].contains(&card.id))
     };
     let read = asks::otherwise(request)
         .iter()

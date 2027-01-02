@@ -80,6 +80,21 @@ pub fn counted(request: &str) -> Option<String> {
     ends().or_else(|| leaps(&words)).or_else(|| sum_of(&words).map(|sum| format!("what is {sum}")))
 }
 
+/// "1249 plus VAT at 20%" and "80 with 19 percent tax" as "1249 + 20%".
+fn with_tax(words: &[&str]) -> Option<String> {
+    let words = words.strip_prefix(&["what", "is"]).or_else(|| words.strip_prefix(&["how", "much", "is"])).unwrap_or(words);
+    let (number, rest) = words.split_first().filter(|(number, _)| is_number(number))?;
+    let rest = rest
+        .strip_prefix(&["plus"])
+        .or_else(|| rest.strip_prefix(&["with"]))
+        .or_else(|| rest.strip_prefix(&["and"]))?;
+    let is_tax = |word: &&&str| is_in("vat tax tip sales service moms", word);
+    let (share, at) = (0..rest.len()).find_map(|at| Some((share(&rest[at..])?, at)))?;
+    let more: Vec<&&str> = rest[..at].iter().chain(&rest[at + share.1..]).collect();
+    let is_plain = more.iter().any(|word| is_tax(&word)) && more.iter().all(|word| is_tax(&word) || is_in("at of the a", word));
+    is_plain.then(|| format!("{number} + {}", share.0))
+}
+
 /// "What do I get if I split 84 by 6" as "84 / 6".
 fn done_with(words: &[&str]) -> Option<String> {
     let at = (1..words.len()).find(|at| words[*at] == "i" && is_in("if when", words[at - 1]))?;
@@ -203,6 +218,7 @@ fn sum_of(words: &[&str]) -> Option<String> {
         .or_else(|| between(story))
         .or_else(|| added(words))
         .or_else(|| done_with(words))
+        .or_else(|| with_tax(words))
         .or_else(|| for_each(words))
         .or_else(|| turned_round(words))
         .or_else(|| checked(words))
@@ -656,6 +672,12 @@ pub fn otherwise(request: &str) -> Vec<String> {
     if let Some(meant) = time_for_me(&words) {
         add(&meant.split(' ').collect::<Vec<_>>());
     }
+    // "I wonder what time it is in Bangkok" without what stands in front.
+    let plain = state::plain(request);
+    let plain: Vec<&str> = plain.split(' ').collect();
+    if plain.len() + 1 < words.len() && OPENS.contains(&plain[0]) && !OPENS.contains(&words[0]) {
+        add(&plain);
+    }
     let asked = without_talk(&words);
     let turned = in_english(asked, request.trim_end().ends_with('?'));
     let turned: Vec<&str> = turned.iter().flatten().map(String::as_str).collect();
@@ -852,6 +874,8 @@ fn in_english(words: &[&str], asks: bool) -> Option<Vec<String>> {
         // "How late it is in Moscow" and "the screen is how bright".
         ["how", much, "it", "is", ref rest @ ..] => join(&[&["how", much, "is", "it"], rest]),
         [ref thing @ .., is @ ("is" | "are"), "how", much] if (1..=3).contains(&thing.len()) && !OPENS.contains(&thing[0]) => join(&[&["how", much, is], thing]),
+        // "How many is 15 kilometers in miles".
+        ["how", "many", "is", number, ref rest @ ..] if is_number(number) => join(&[&["how", "much", "is", number], rest]),
         // "How many days has February".
         ["how", "many", days @ ("days" | "weeks"), "has" | "does", ref month @ ..]
             if (1..=4).contains(&month.len()) && !is_in(COMPUTERS, month.last().unwrap_or(&"")) && !is_in("it this", month[0]) =>
@@ -919,6 +943,14 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
     if words[0] == "where" && is_mine && has("photos photographs pictures pics") && matches!(words[1], "are" | "did" | "have") {
         return made("open my pictures folder".into());
     }
+    // "I copied a number before, where is it".
+    if has("copied") && ["where is it", "where did it go", "want it back", "need it back"].iter().any(|asks| text.contains(asks)) {
+        return made("open the clipboard history".into());
+    }
+    // "What is this computer, what kind is it".
+    if let ["what", "is", "this", "computer" | "laptop" | "pc" | "machine", ..] = words {
+        return made("what computer is this".into());
+    }
     // "My neighbour says I am on the wrong wifi, which one am I on".
     if has("wifi wi-fi network") && words.ends_with(&["which", "one", "am", "i", "on"]) {
         return made("which wifi am i on".into());
@@ -932,8 +964,8 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
             return made("is my disk full".into());
         }
     }
-    // "How much place is free on the disk"
-    if words.starts_with(&["how", "much", "place"]) && has("free left") {
+    // "How much place is free on the disk" and "how much free place have I".
+    if words.starts_with(&["how", "much"]) && has("place") && has("free left") {
         return Some(words.iter().map(|word| if *word == "place" { "space".into() } else { word.to_string() }).collect());
     }
     // "How much longer do the eggs need" asks for the timer of the eggs.
@@ -1086,6 +1118,8 @@ mod tests {
             ("whats 1.5 litres over 8 hours in ml an hour", "1500 / 8"),
             ("add up 12, 30 and 45", "12 + 30 + 45"),
             ("the sum of 4, 5 and 6", "4 + 5 + 6"),
+            ("What is 1,249 plus VAT at 20%?", "1249 + 20%"),
+            ("80 with 19 percent tax", "80 + 19%"),
             ("what do i get if i split 84 by 6", "84 / 6"),
         ] {
             assert_eq!(counted(request), Some(format!("what is {wanted}")), "{request}");

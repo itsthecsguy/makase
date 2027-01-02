@@ -1128,6 +1128,7 @@ impl Desk<'_> {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
             // "What's the wifi password here so I can share it" has its card after all.
+            Asked::Password if state::is_of_others(request) => Ok((answer("Makase only knows the password of the Wi-Fi you are on."), Timing::default())),
             Asked::Password => {
                 const WANTS: &[&str] = &["what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
                 let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word) || word == "wants");

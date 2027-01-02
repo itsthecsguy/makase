@@ -397,10 +397,13 @@ ask.weather	say	is it (still) [warm|cold|hot|windy|chilly|freezing|icy|wet|cloud
 ask.weather	may	[how's|how is] it [outside|out|out there] (today|now|right now)
 ask.wifi	say	<what> <my> [signal|connection|wi-fi signal|reception|wi-fi] like (here|in here|now)
 ask.uptime	may	has [this|it|<my> <computer>] been on [for long|long|all night|all day|all week|the whole time|since yesterday]
-ask.screens	may	how [big|large] is <my> [screen|monitor|display]
+ask.screens	may	how [big|large|wide] is <my> [screen|monitor|display]
 ask.time_here	say	what time is {when} {city} [here|for me|in my time]
 ask.time_here	may	{when} {city} (time) [in my time|my time|for me|here|in local time]
 ask.time_here	may	{when} in {city} [in my time|my time|for me|in local time]
 ask.weather	say	<what> the (current) temp [outside|out|out there] (now|today|right now)
 ask.weather	may	do i need [a jacket|a coat|an umbrella|a sweater|sunglasses|a hat|a scarf|gloves] [today|now|right now] (outside)
 ask.city	may	is it [day or night|night or day|morning or evening|light or dark] <there> {city} (now|right now)
+ask.city	say	(i) need the (current|local|exact) time <there> {city} (now|right now|for a call|for a meeting)
+ask.city	may	is {city} [ahead or behind|behind or ahead] (of) (us|me|here)
+ask.uptime	say	how long [this|it|<my> <computer>] has been [on|up|running]
