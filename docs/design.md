@@ -37,7 +37,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 0.7.0 adds the cards, the rows while typing and one Enter for a clear request. It ran on Omarchy 4.6.3 in a virtual machine, and a build from before the last fixes on 4.5.0. No laptop has run it. See [what ran there](#070-in-virtual-machines).
 
-0.8.0 is not released. Its cards for the screen, the timers and the questions ran on Omarchy 4.6.3 in virtual machines, each part on a build of its own, and those for the screen on 4.5.0 too. Two merged builds ran on 4.6.3 after that. See [what ran there](#080-in-virtual-machines).
+0.8.0 is not released. Its cards for the screen, the timers and the questions ran on Omarchy 4.6.3 in virtual machines, each part on a build of its own, and those for the screen on 4.5.0 too. Three merged builds ran on 4.6.3 after that, the last one on 4.5.0 too. See [what ran there](#080-in-virtual-machines).
 
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
@@ -1443,7 +1443,7 @@ Times in three virtual machines, in turn with 0.6.1. Medians in milliseconds, 0.
 
 ## 0.8.0 in virtual machines
 
-Two builds with all parts of 0.8.0 in them ran with the real box on Omarchy 4.6.3, where a script pressed the keys. The first got 68 requests and the second 80. In the first, most of the 11 about windows came to nothing, because the script had left a menu open. They are not the last build.
+Two builds with all parts of 0.8.0 in them ran with the real box on Omarchy 4.6.3, where a script pressed the keys. The first got 68 requests and the second 80. In the first, most of the 11 about windows came to nothing, because the script had left a menu open. They are not the last build. A third, with the follow-ups, the microphone and the box that comes back in it, ran on 4.5.0 as well, see [below](#the-third-build).
 
 - Reminders and timers: two at once, five minutes more, ten minutes less, a new time, one cancelled by its name, one started again, and all of them cleared. Undo brought back what it offers to bring back. One for a minute later was gone from the list when that minute was over.
 - "10 minutes and another for 20" became one reminder with the text "20", with a warning. It is two reminders now, and that has not run there.
@@ -1454,6 +1454,19 @@ Two builds with all parts of 0.8.0 in them ran with the real box on Omarchy 4.6.
 - Windows were swapped, sent to workspace 3, made full screen, floated and closed, and undo put them back.
 - Airplane mode could not show anything, because that machine has no Wi-Fi and no Bluetooth.
 - The size, the rate and the turn of the screen were not asked for in these runs.
+
+### The third build
+
+It ran on Omarchy 4.6.3 and 4.5.0, about 40 minutes on each, and every check but those named here came out as it should on both.
+
+- Fifty moves of the bar through Makase, and as many by hand, left the box open and the settings of the user as they were.
+- After a new font the box came back after 3.3 to 4.5 seconds and said that it was done, and so after the undo. Escape while the font changes keeps the box away on 4.6.3. On 4.5.0 it comes back all the same.
+- A theme, a text size, a sound output, a cursor size and a place of the bar that were set by hand after Makase's change stayed as they were, and undo said so. An exact volume and the window gaps go back to the old value.
+- "Make it 8" moved an alarm, "make it 30" and "half an hour later" a reminder, and undo went back through each step. A screen that was turned was kept, or turned back by itself, after the box was closed and opened again.
+- The microphone moved to another one and back, between three that were made up.
+- Cancelling the one timer that is set worked for a shutdown, do not disturb, an alarm and a reminder, and undo set each again. A shutdown that an older Makase knows nothing of was skipped.
+- Letters that came 30 ms after the key were all there. Within half a second of a change of the screen they are still lost on 4.5.0.
+- Two faults showed there. The power panel had a plan on a computer without a battery. "Wake me at 7" a second time, after somebody took the first alarm out by hand, said that no timer is set. Both are repaired.
 
 ## The everyday requests
 
@@ -1542,7 +1555,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 16. What 0.7.0 does with a charge limit, dictation, a screen that is really off, and a second monitor that is not made up. The virtual machines have none of these.
 17. "Keep the screen awake for 3 hours" on a real Omarchy. It is the one card of 0.7.0 that no virtual machine could show.
 18. Another sealed test. Nobody has run 0.7.0 or 0.8.0 on requests that were written after it was done.
-19. The cards for the screen in the merged build of 0.8.0. They ran there on a build of their own.
+19. The rate of the screen in the merged build of 0.8.0. It ran on a build of its own.
 20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, a sound output that is not made up, and another microphone.
 
 ## Not built yet
