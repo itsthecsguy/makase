@@ -744,7 +744,7 @@ impl<'a> Desk<'a> {
             return Ok(Some((event, By::Words, Vec::new())));
         }
         let read = crate::read_cards(request, &here);
-        Ok(from_card(&read, false, &here)?.map(|(event, rows)| (event, By::Cards, rows)))
+        Ok(from_card(&read, false, &here)?.map(|(event, rows)| (crate::left_to_do(request, event), By::Cards, rows)))
     }
 
     /// The rows for a request, if the box wants some and there are any.
