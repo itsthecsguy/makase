@@ -607,6 +607,13 @@ const NEEDS: &[(&str, &[&str])] = &[
         "toggle nightlight on",
         &["night", "warm", "eye", "blue", "orange", "yellow", "amber", "red", "sleep", "evening", "late"],
     ),
+    (
+        "toggle idle stay-awake",
+        &[
+            "awake", "sleep", "lock", "screen", "monitor", "display", "dark", "black", "off", "idle", "stay", "blank", "saver", "suspend", "wake", "nap", "doze", "caffein",
+            "alive",
+        ],
+    ),
     ("misc.focus_on_activate", &["app", "window", "steal", "activ", "jump"]),
     ("dock pin ", &["dock", "pin", "favo", "launcher"]),
     ("dock unpin ", &["dock", "pin", "favo", "launcher"]),
@@ -697,11 +704,13 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     }
     // "Do not turn off the bluetooth, my mouse needs it" came out as turning it off.
     let ends_it = |action: &Action| match action {
-        Action::Cmd { argv } => argv.last().is_some_and(|last| ["off", "disable", "hidden", "close"].contains(&last.as_str())),
+        Action::Cmd { argv } => argv
+            .last()
+            .is_some_and(|last| ["off", "disable", "hidden", "close"].contains(&last.as_str()) || last.ends_with(".stop")),
         Action::Set { to, .. } => to == "off",
         _ => false,
     };
-    let says_off = || plain(text).iter().any(|word| ["off", "disable", "hide", "close"].contains(&word.as_str()));
+    let says_off = || plain(text).iter().any(|word| ["off", "disable", "hide", "close", "stop", "end"].contains(&word.as_str()));
     let does_it = says_off() && actions.iter().any(ends_it);
     if doubt == Some(&Doubt::Not) && (negated(text, actions) || does_it) && cover::only_forbids(text) {
         return Some(guard::SAID_NOT_TO.into());
@@ -1258,6 +1267,8 @@ mod tests {
             ("play the audio again from where we stopped", "restart audio", 0.8),
             ("i cant see a thing with the sun coming in", "toggle nightlight on", 0.8),
             ("bring the window with the council minutes to the front", "reminder 30 council", 0.8),
+            ("don't stop the recording", "menu summon trigger.capture.screenrecord.stop", 0.8),
+            ("warm the soup", "toggle idle stay-awake", 0.8),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),
             ("let people reach me again", "reminder 100 reach", 0.3),
             ("give vlc its own volume", "menu summon install.package", 0.99),

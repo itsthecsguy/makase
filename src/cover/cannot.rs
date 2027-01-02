@@ -61,7 +61,7 @@ const SPANS: &str = "second sec minute min hour hr day night morning evening aft
 /// What is at home or on a desk and is no part of a desktop.
 const DEVICES: &str =
     "tv telly television fan heating heater heat radiator thermostat lamp oven kettle microwave fridge dishwasher doorbell door blinds curtains ac aircon phone tablet ipad \
-     iphone watch printer scanner controller gamepad joystick console xbox playstation ps5 camera webcam router modem car alexa vacuum hoover projector beamer";
+     iphone watch printer scanner controller gamepad joystick console xbox playstation ps5 camera webcam router modem car alexa vacuum hoover projector beamer coffee washing gate";
 
 /// Rooms have lights of their own.
 const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement attic office living porch balcony";
@@ -211,7 +211,7 @@ impl Words<'_> {
     fn waits_at(&self, at: usize) -> bool {
         // What somebody does at a moment, and not for a while: "when I open Steam".
         const EVENTS: &str = "plug unplug open dock undock walk leave close connect disconnect start get come finish press hold switch launch stop click arrive step hit tap go \
-             quit exit join pick fall";
+             quit exit join pick fall put";
         const STATES: &str = "battery plugged charging away home work back gone done monitor docked";
         const SUBJECTS: &str = "the my this that it its a an he she they we someone somebody anyone anybody everyone nobody people no there all any your our i";
         let (word, next, after) = (self.at(at), self.at(at + 1), self.at(at + 2));
@@ -469,7 +469,9 @@ impl Words<'_> {
         // "Edge is too loud, turn just that down."
         let only_that = (1..self.all.len()).any(|at| is_one(self.at(at), "that this") && is_one(self.before(at), "only just"));
         let only = !apps.is_empty() && only_that && self.has("loud quiet volume");
-        if mutes || only || for_somebody() || of_app("volume vol sound audio") || turns() || apart() {
+        // "Give Discord its own volume".
+        let its_own = !apps.is_empty() && self.has("own") && self.has("volume");
+        if mutes || its_own || only || for_somebody() || of_app("volume vol sound audio") || turns() || apart() {
             return Some(ONE_SOUND);
         }
         // "Mouse faster only in cs" and "change the font just in vs code".
@@ -616,14 +618,17 @@ impl Words<'_> {
 
     fn device(&self) -> Option<String> {
         let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake update");
+        // "Lock it, getting coffee" is about no machine.
+        let is_device = |at: usize| is_one(self.at(at), DEVICES) && (!is_one(self.at(at), "coffee washing") || is_one(self.at(at + 1), "machine maker"));
         let mut found = verbs.filter_map(|verb| {
             self.object(verb)
-                .find(|at| is_one(self.at(*at), DEVICES) && !is_one(self.at(at + 1), "mode app setting layout show series"))
+                .find(|at| is_device(*at) && !is_one(self.at(at + 1), "mode app setting layout show series"))
                 .map(|at| (verb, at))
         });
         // A camera app and a phone app can be opened.
         if let Some((_, at)) = found.find(|(verb, at)| !(self.at(*verb) == "open" && is_one(self.at(*at), "camera phone webcam printer scanner"))) {
-            return Some(self.at(at).into());
+            let machine = if self.at(at + 1) == "machine" { " machine" } else { "" };
+            return Some(format!("{}{machine}", self.at(at)));
         }
         // "Turn off bluetooth on my phone".
         let on_it =
@@ -702,12 +707,16 @@ impl Words<'_> {
             return false;
         }
         let in_a = |things: &str| (2..self.all.len()).any(|at| is_one(self.at(at), things) && is_one(self.before(at), "the my this") && is_one(self.at(at - 2), "in into"));
+        // "Change the language of this page".
+        let in_page = (2..self.all.len()).any(|at| is_one(self.at(at), "page site website article") && is_one(self.before(at), "the this") && self.at(at - 2) == "of");
         (1..self.all.len()).any(is_tab) && !self.has("key press super ctrl alt")
             || first("delete remove clear clean empty mark archive throw").is_some() && self.has("mail email inbox")
             || does(
                 "move cancel postpone reschedule accept decline push shift delete",
                 "meeting appointment event lesson class invite invitation",
             )
+            || does("postpone reschedule", "call")
+            || first("change set make translate").is_some() && in_page
             || first("move push shift").is_some_and(|verb| self.object(verb).any(|at| is_clock(self.at(at), self.at(at + 1))))
             || does(
                 "delete rename remove add insert",
@@ -843,7 +852,9 @@ impl Words<'_> {
         // "Play something calm by Nils Frahm" and "play the third song again".
         let picks = |verb: usize| {
             let count = self.object(verb).len();
-            names(verb, "something") && count > 1 && !names(verb, "else now again") || names(verb, "song track") && names(verb, "second third fourth fifth sixth tenth")
+            names(verb, "something") && count > 1 && !names(verb, "else now again")
+                || names(verb, "song track") && (names(verb, "second third fourth fifth sixth tenth"))
+                || names(verb, "album") && (verb..end).any(|at| self.at(at) == "by")
         };
         if self.verbs("play").any(picks) && !self.has("youtube yt") {
             return Some(PLAYS);
@@ -1760,6 +1771,11 @@ mod tests {
         all_say(ACCOUNTS, &["change my steam password", "change my password on the school website"]);
         all_say(FILES, &["delete all the old bills from last year"]);
         all_say(PLAYS, &["play something calm by nils frahm", "play the third song again"]);
+        all_say(PLAYS, &["play the last album by radiohead"]);
+        all_say(INSIDE, &["postpone the call with jens by an hour", "change the language of this page"]);
+        all_say(WAITS, &["when i put my headphones in turn the volume down"]);
+        all_say(ONE_SOUND, &["give discord its own volume"]);
+        assert!(cannot("switch the coffee machine on", false).is_some_and(|why| why.ends_with("the coffee machine.")));
         all_say(AUTOSTART, &["stop teams from starting when i turn the computer on"]);
         all_say(BLOCKS, &["dont let the kids use youtube"]);
         all_say(SOUNDS, &["change the startup sound", "change the sound when a message comes in"]);
