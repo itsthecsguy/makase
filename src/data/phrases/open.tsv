@@ -291,3 +291,5 @@ open.site_full	say	<plays> <my> {site} [and|then|and then] [full-screen it|make 
 open.activity	may	how much cpu (is|am i|do i have|have i) [in use|used|free|left|using|available|is free|is left|is in use|is used|is being used] (right now)
 open.activity	may	(what's|what is) my [cpu|processor] [usage|load]
 open.activity	may	(what's|what is) my [memory|ram] load
+open.activity	may	[what|what's|what is|which app|which program] [takes|uses|taking|using] (up) (the) most (of the|of my) [memory|ram|cpu|processor|battery|power]
+open.activity	may	how busy is <my> [cpu|processor|<computer>|system]

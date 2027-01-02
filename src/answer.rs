@@ -849,7 +849,14 @@ impl Desk<'_> {
         match question {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
-            Asked::Password => Ok((answer(state::PASSWORD), Timing::default())),
+            // "What's the wifi password here so I can share it" has its card after all.
+            Asked::Password => {
+                const WANTS: &[&str] = &["what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
+                let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word));
+                let card = Some(crate::read_cards("wifi password", &self.here)).filter(|_| is_wanted);
+                let event = card.map(|read| self.by_card(&read)).transpose()?.flatten();
+                Ok((event.unwrap_or_else(|| answer(state::PASSWORD)), Timing::default()))
+            }
             // A key may have been bound a moment ago, so this one is not kept.
             Asked::Key(chord) => match read_keys(self.here.sys) {
                 Some(keys) => Ok((answer(&state::key_does(&chord, &keys)), Timing::default())),

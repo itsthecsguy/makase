@@ -39,6 +39,7 @@ const UNITS: &[(Kind, &str, &str, f64)] = &[
     (Time, "hour hours hr hrs", "hours", 3600.0),
     (Time, "day days", "days", 86_400.0),
     (Time, "week weeks", "weeks", 604_800.0),
+    (Time, "year years", "years", 31_536_000.0),
     (Volume, "ml milliliter milliliters millilitre millilitres", "ml", 0.001),
     (Volume, "l liter liters litre litres", "liters", 1.0),
     (Volume, "tsp teaspoon teaspoons", "teaspoons", 0.004_928_921_593_75),

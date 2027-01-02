@@ -31,6 +31,7 @@ pub const CARDS: &[Card] = &[
     asks("ask.output", "Where the sound comes out", &["sound"]),
     asks("ask.input", "Which microphone is in use", &["microphone"]),
     asks("ask.devices", "What is connected over Bluetooth", &["bluetooth"]),
+    asks("ask.screens", "Which screens are on", &["screen"]),
     asks("ask.updates", "Whether updates are ready", &[]),
     asks("ask.notification", "What the last notification said", &["notification"]),
     with(&[("sum", Slot::Sum)], asks("ask.sum", "What {sum} is", &[])),

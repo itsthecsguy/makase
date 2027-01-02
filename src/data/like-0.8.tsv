@@ -193,3 +193,99 @@ ask.sum	2 to the power of 10
 ask.sum	what does 19 plus 23 make
 window.max	maximize without losing the bar
 window.max	full size, and the bar stays in view
+ask.day	how many sleeps until christmas
+ask.day	is there still time before noon
+ask.day	countdown to new year
+ask.day	what weekday is the 9th
+ask.day	how long have we got until friday
+ask.day	if i leave in 40 minutes what time is that
+ask.day	days to go until june 3
+ask.day	what will the clock say in two hours
+ask.zone	which time zone does the clock use
+ask.zone	is my time zone right
+ask.zone	what zone is this computer set to
+ask.zone	utc plus how much am i
+ask.zone	am i on berlin time
+ask.zone	the time zone of this laptop
+ask.zone	is the clock on summer time
+ask.zone	which timezone did i pick
+ask.heat	the laptop burns my legs, how hot is it
+ask.heat	is the cpu too warm
+ask.heat	how many degrees does the processor have
+ask.heat	temperature of the graphics card
+ask.heat	is it getting hot in there
+ask.heat	core temperature please
+ask.heat	is this machine overheating
+ask.heat	heat of the chip
+ask.uptime	how long since i restarted
+ask.uptime	when did i turn the computer on
+ask.uptime	has this been on all night
+ask.uptime	days since the last reboot
+ask.uptime	how many hours has the laptop been running
+ask.uptime	time since boot
+ask.uptime	when was this switched on
+ask.uptime	has it restarted by itself
+ask.processor	is this an intel or an amd
+ask.processor	how many cores are in this
+ask.processor	what chip is inside
+ask.processor	name of the cpu
+ask.processor	how good is my processor
+ask.processor	is it a ryzen
+ask.processor	which generation is the processor
+ask.processor	threads and cores
+ask.name	what did i call this computer
+ask.name	my user name here
+ask.name	what name does it have on the network
+ask.name	which account is this
+ask.name	host name please
+ask.name	under what name am i signed in
+ask.name	who is using this computer
+ask.name	name of the laptop
+ask.kernel	which linux is running
+ask.kernel	version of the kernel
+ask.kernel	is the kernel new
+ask.kernel	what linux kernel do i have
+ask.kernel	uname
+ask.kernel	kernel release
+ask.kernel	how old is my kernel
+ask.kernel	is this the lts kernel
+ask.output	am i on speakers or headphones
+ask.output	where is the music playing
+ask.output	why do i hear it from the laptop, where does it go
+ask.output	what device plays the sound
+ask.output	is the sound on the tv
+ask.output	current sound output
+ask.output	which speaker is picked
+ask.output	is it playing through the headset
+ask.input	which mic do they hear me through
+ask.input	is it the webcam microphone
+ask.input	what is recording my voice
+ask.input	current microphone
+ask.input	which input is picked
+ask.input	is the headset mic in use
+ask.input	name of the microphone
+ask.input	what mic does the call get
+ask.devices	did my earbuds connect
+ask.devices	is the mouse still linked
+ask.devices	how much charge is in my headset
+ask.devices	what is hooked up by bluetooth
+ask.devices	list the paired gadgets that are on
+ask.devices	is the controller there
+ask.devices	keyboard battery
+ask.devices	is anything using bluetooth
+ask.screens	does it see the projector
+ask.screens	is the beamer recognized
+ask.screens	how many displays are on
+ask.screens	is the tv there as a screen
+ask.screens	names of my monitors
+ask.screens	is a second screen plugged in
+ask.screens	resolution of every monitor
+ask.screens	is the hdmi screen found
+ask.updates	anything new to install
+ask.updates	is my system old
+ask.updates	should i update
+ask.updates	are there new packages
+ask.updates	is there something to upgrade
+ask.updates	did a new omarchy come out
+ask.updates	how far behind is this system
+ask.updates	are all updates in

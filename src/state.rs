@@ -481,7 +481,15 @@ pub fn asks_for_weather(question: &str) -> bool {
     // "Is the weather in the bar" is about the bar.
     let is_here = ["bar", "panel", "widget", "module", "theme", "background", "wallpaper"];
     let has = |list: &[&str]| text.split(' ').any(|word| list.contains(&word));
-    has(WEATHER) && !has(&is_here)
+    let words: Vec<&str> = text.split(' ').collect();
+    // "How hot is it in dubai", and not "how hot is it in there".
+    let is_elsewhere = has(&["hot", "cold", "warm", "temperature", "windy", "sunny"])
+        && words.iter().rposition(|word| *word == "in").is_some_and(|at| {
+            let days = ["today", "tomorrow", "now", "tonight"];
+            let end = words.iter().rposition(|word| !days.contains(word)).map_or(0, |last| last + 1);
+            at + 1 < end && !matches!(facts::city(&words[at + 1..end]), Took::No)
+        });
+    (has(WEATHER) || is_elsewhere) && !has(&is_here)
 }
 
 /// "Weather on mars" and "will it rain tomorrow" ask, with no word that opens a
@@ -1590,6 +1598,9 @@ const NAMED: &[(Topic, &[&str])] = &[
             "recording running",
             "recording on",
             "being recorded",
+            "recording me",
+            "anything recording",
+            "anyone recording",
             "still recording",
         ],
     ),
@@ -1717,7 +1728,7 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     // "How long left on the logo one" and "how long for the pasta". What has a charge
     // or fills up is no timer.
     const LASTING: &str = "battery charge charging charged power juice disk space storage laptop computer plug unplugged full ram memory screen screensaver lock sleep idle \
-        video song movie film track download update meeting is ago restart reboot uptime";
+        video song movie film track download update meeting ago restart reboot uptime";
     let is_long = starts(&["how", "long"]) || starts(&["how", "much", "time"]) || starts(&["how", "much", "longer"]) || starts(&["how", "many", "minutes"]);
     if is_long && !has(LASTING) && (has("left remaining") || matches!(said, [_, _, "for" | "on", "the" | "my", ..]) && said.len() <= 7 || said == ["how", "much", "longer"]) {
         return Some(Reminders);
@@ -1757,6 +1768,9 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
         } else if has("connected paired linked") || has("headphones headset mouse keyboard controller earbuds") {
             // "Am I connected" and "is it connected" are about the network.
             (!matches!(said, ["is" | "are", "it" | "this" | "we" | "you", ..])).then_some(Devices)
+        } else if has("plugged") && !has("i it this laptop computer pc machine battery") {
+            // "Is a usb stick plugged in" is not about the charger.
+            Some(Devices)
         } else {
             None
         };
@@ -1800,7 +1814,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Animations, "window windows"),
     (Volume, "high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
     (Bluetooth, "blue-tooth on"),
-    (Network, "high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception"),
+    (Network, "high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception working works down up ok okay fine any here"),
     (Band, "ghz 5ghz 2.4ghz 2.4 5 6 wi-fi"),
     (Dns, "server servers provider"),
     (Awake, "sleep computer screen keep kept staying"),
@@ -1814,7 +1828,7 @@ const TELLS: &[(Topic, &str)] = &[
     (
         Battery,
         "life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
-         run runs unplugged more fully enough ok okay nearly almost empty soon need needs plug last lasting good rest day charger",
+         run runs unplugged more fully enough ok okay nearly almost empty soon when without charger need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
     (Makase, "version release number installed"),
@@ -1830,7 +1844,7 @@ const TELLS: &[(Topic, &str)] = &[
     (
         Resolution,
         "high screen display monitor monitors screens displays refresh rate hz hertz pixels wide native fps many connected plugged hooked attached detected external second \
-         other found seen recognized recognised there hdmi",
+         other found seen recognized recognised there hdmi size big tv television projector beamer native",
     ),
     (
         Reminders,
@@ -1853,13 +1867,13 @@ const TELLS: &[(Topic, &str)] = &[
     (Music, "music song track tune artist album band singer sing sings singing sang play plays playing title listening hearing spotify who made by"),
     (Workspace, "number many open virtual desktop desktops"),
     (Windows, "many open opened windows window apps app programs program workspace workspaces"),
-    (Recording, "started stopped start stop recording recorded record screen screenrecording capture captured desktop"),
+    (Recording, "me anything anyone somebody someone started stopped start stop recording recorded record screen screenrecording capture captured desktop"),
     (Screenshots, "where saved save saves stored store go goes kept keep put folder end located screenshot screenshots find files take taken"),
     (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there ready waiting due install"),
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
-    (Now, "time date day week month year clock hour todays today's"),
-    (Disk, "space free full left room storage hard drive disk used available size big gb gigabytes"),
-    (Memory, "ram use used using usage free left available full gb gigabytes being now currently"),
+    (Now, "a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday late january december time date day week month year clock hour todays today's"),
+    (Disk, "doing enough any much space free full left room storage hard drive disk used available size big gb gigabytes"),
+    (Memory, "doing enough ram use used using usage free left available full gb gigabytes being now currently"),
     (Address, "address local computer network wifi wi-fi internet now current"),
     (Touchpad, "track-pad touch-pad working"),
     (Touchscreen, "screen working"),

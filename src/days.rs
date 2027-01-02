@@ -226,6 +226,17 @@ fn day(words: &[&str], today: i64) -> Option<(i64, Option<String>)> {
             let day = (this_year..).take(2).map(easter).find(|day| *day >= today)?;
             return Some((day, Some("Easter".into())));
         }
+        "the end of the month" | "end of the month" | "the end of this month" => return Some((number_of(this_year, this_month, length_of_month(this_year, this_month))?, None)),
+        "the end of the year" | "end of the year" | "the end of this year" => return Some((number_of(this_year, 12, 31)?, None)),
+        "next month" => return Some((number_of(this_year + i64::from(this_month / 12), this_month % 12 + 1, 1)?, None)),
+        "next year" => return Some((number_of(this_year + 1, 1, 1)?, None)),
+        "thanksgiving" | "black friday" => {
+            // The fourth Thursday of November, and the day after it.
+            let of = |year| number_of(year, 11, 22).map(|from| from + (3 - of_week(from)).rem_euclid(7));
+            let more = i64::from(text == "black friday");
+            let day = (this_year..).take(2).filter_map(of).map(|day| day + more).find(|day| *day >= today)?;
+            return Some((day, Some(if more == 1 { "Black Friday" } else { "Thanksgiving" }.into())));
+        }
         _ => {}
     }
     if let Some((_, name, month, date)) = FEASTS.iter().find(|(names, ..)| names.contains(&text.as_str())) {
@@ -405,6 +416,8 @@ mod tests {
             ("christmas", "Christmas is on Saturday, 25 December 2027, 358 days or 51 weeks and 1 day from now."),
             ("new year", "New Year is on Friday, 1 January 2027. That is today."),
             ("easter", "Easter is on Sunday, 28 March 2027, 86 days or 12 weeks and 2 days from now."),
+            ("thanksgiving", "Thanksgiving is on Thursday, 25 November 2027, 328 days or 46 weeks and 6 days from now."),
+            ("the end of the month", "That is Sunday, 31 January 2027, 30 days or 4 weeks and 2 days from now."),
             ("the 24th", "That is Sunday, 24 January 2027, 23 days or 3 weeks and 2 days from now."),
             ("today", "Today is Friday, 1 January 2027."),
             ("tomorrow", "That is Saturday, 2 January 2027, 1 day from now."),

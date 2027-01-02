@@ -192,6 +192,7 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "ask.output" => sound_goes(sys)?,
         "ask.input" => sound_comes(sys)?,
         "ask.devices" => devices(sys)?,
+        "ask.screens" => screens(sys, paths)?,
         "ask.updates" => updates(sys)?,
         "ask.day" => days::answer(given).ok_or("that is no day Makase can count to")?,
         "ask.sum" => sums::answer(given).ok_or("that is no sum Makase can work out")?,
@@ -452,6 +453,21 @@ fn devices(sys: &dyn System) -> Result<String, String> {
     })
 }
 
+fn screens(sys: &dyn System, paths: &Paths) -> Result<String, String> {
+    let told = on_desktop(Topic::Resolution, sys, paths).ok_or("Makase could not read which screens are on.")?;
+    Ok(if told.contains(" screens are on") {
+        told
+    } else {
+        format!("{told} No other screen is on.")
+    })
+}
+
+/// What `state.rs` tells about a topic.
+fn on_desktop(topic: Topic, sys: &dyn System, paths: &Paths) -> Option<String> {
+    let lists = &Lists::default();
+    Desktop { sys, paths, lists }.tells(topic)
+}
+
 /// Omarchy's own check. It asks the servers of Arch and Omarchy, and changes nothing.
 fn updates(sys: &dyn System) -> Result<String, String> {
     const NO: &str = "Omarchy could not look for updates. Is this computer online?";
@@ -544,12 +560,7 @@ fn wifi(sys: &dyn System, paths: &Paths) -> Result<String, String> {
         return Ok(format!("You are on the Wi-Fi network {name}, with a signal of {signal}%."));
     }
     // It may be a cable, or nothing.
-    let desktop = Desktop {
-        sys,
-        paths,
-        lists: &Lists::default(),
-    };
-    desktop.tells(Topic::Network).ok_or("Makase could not read the network.".into())
+    on_desktop(Topic::Network, sys, paths).ok_or("Makase could not read the network.".into())
 }
 
 /// It goes into the answer as it is, and into nothing else. What went wrong is

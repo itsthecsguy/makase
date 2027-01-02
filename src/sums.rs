@@ -136,6 +136,7 @@ enum Token {
     /// "30% off 89".
     Off,
     Squared,
+    Power,
     Open,
     Close,
 }
@@ -158,7 +159,12 @@ fn worked_out(text: &str) -> Option<Result_> {
         return worked_out(&text);
     }
     let tokens = tokens(text)?;
-    let joins = |token: &Token| matches!(token, Token::Plus | Token::Minus | Token::Times | Token::Over | Token::Of | Token::Off | Token::Squared);
+    let joins = |token: &Token| {
+        matches!(
+            token,
+            Token::Plus | Token::Minus | Token::Times | Token::Over | Token::Of | Token::Off | Token::Squared | Token::Power
+        )
+    };
     let numbers = tokens.iter().filter(|token| matches!(token, Token::Number(_) | Token::Squared)).count();
     if numbers < 2 || !tokens.iter().any(joins) {
         return None;
@@ -191,9 +197,14 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 "off" => out.push(Token::Off),
                 "squared" => out.push(Token::Squared),
                 // "A 20% tip on 54" is that part of it.
-                "tip" => {
+                "tip" | "tax" | "vat" | "fee" | "interest" | "commission" => {
                     rest = rest[length..].strip_prefix(" on ")?;
                     out.push(Token::Of);
+                    continue;
+                }
+                "to" => {
+                    rest = rest[length..].strip_prefix(" the power of ")?;
+                    out.push(Token::Power);
                     continue;
                 }
                 word @ ("divided" | "multiplied") => {
@@ -225,6 +236,7 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 '-' | '\u{2212}' | '\u{2013}' => out.push(Token::Minus),
                 '*' | '\u{d7}' => out.push(Token::Times),
                 '/' | '\u{f7}' => out.push(Token::Over),
+                '^' => out.push(Token::Power),
                 '%' => out.push(Token::Percent),
                 '(' => out.push(Token::Open),
                 ')' => out.push(Token::Close),
@@ -367,6 +379,12 @@ impl Reader<'_> {
         };
         if self.next_is(Token::Squared) {
             return Some(both(value, value, Ratio::times));
+        }
+        if self.next_is(Token::Power) {
+            let Some(Token::Number(power)) = self.tokens.get(self.at) else { return None };
+            self.at += 1;
+            let times = usize::try_from(power.top).ok().filter(|times| power.bottom == 1 && *times <= 200)?;
+            return Some((0..times).try_fold(Ratio { top: 1, bottom: 1 }, |all, _| all.times(value?)));
         }
         if !self.next_is(Token::Percent) {
             return Some(value);
@@ -528,6 +546,9 @@ mod tests {
             ("a quarter of 20", "5"),
             ("100 + 10%", "110"),
             ("80 minus 25 percent", "60"),
+            ("3 to the power of 4", "81"),
+            ("2^10 - 1", "1023"),
+            ("19 percent tax on 200", "38"),
             ("split 90 by 4", "22.5"),
             ("split 90 3 ways", "30"),
             ("add 340 and 89", "429"),

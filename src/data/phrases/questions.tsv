@@ -156,9 +156,9 @@ ask.uptime	say	how long (has|have|is) <my> [<computer>|thing|system] [been on|be
 ask.uptime	say	how long has it been [on|up|running]
 ask.uptime	say	how long has it been since (the|my) last [restart|reboot|shutdown]
 ask.uptime	say	since when is <my> [<computer>|thing|system] [on|running|up]
-ask.uptime	say	when did [i|we|it|<my> <computer>] last [restart|reboot|boot|start|turn on|boot up|start up|shut down] (<my>) (<computer>|thing|it|system)
+ask.uptime	say	when did [i|we|it|<my> <computer>] last [restart|reboot|boot|start|turn on|boot up|start up] (<my>) (<computer>|thing|it|system)
 ask.uptime	say	when was <my> [last|latest] [restart|reboot|boot|start|startup]
-ask.uptime	say	when was (<my>) [<computer>|thing|it] last [restarted|rebooted|booted|started|turned on|turned off|shut down|off]
+ask.uptime	say	when was (<my>) [<computer>|thing|it] last [restarted|rebooted|booted|started|turned on]
 ask.uptime	say	when did (<my>) [<computer>|thing|it] [start|boot|turn on|start up|boot up|come on]
 ask.uptime	may	when did i [turn|switch] (this|it) (<computer>|thing) on
 ask.processor	say	[what|which] <cpu> [do i have|is this|is in this computer|is in here|is in this|is in it|is in this thing|does this computer have|does my computer have|does my laptop have|does this laptop have|have i got|is in this laptop|is in my laptop|am i running]
@@ -216,8 +216,8 @@ ask.updates	say	[are there|is there|do i have|have i got|got|are] (any|a|some|an
 ask.updates	say	any (new|more|system|omarchy|pending) [updates|update|upgrades] (<ready>)
 ask.updates	say	(new|system|omarchy|pending) [updates|update|upgrades] [available|waiting|ready|pending|out|there]
 ask.updates	say	is (there) (an|a|the|any) (new|system|omarchy) [update|upgrade] <ready>
-ask.updates	say	(do|does) [i|we|<my> <computer>|omarchy] [need|have] to [update|upgrade] (anything|something|omarchy|now|the system|it)
-ask.updates	say	(do|does) [i|<my> <computer>|omarchy] need [updating|an update|updates|any updates|upgrading]
+ask.updates	say	[do i|do we|does <my> <computer>|does omarchy|i|we] [need|have] to [update|upgrade] (anything|something|omarchy|now|the system|it)
+ask.updates	say	[do i|does <my> <computer>|does omarchy] need [updating|an update|updates|any updates|upgrading]
 ask.updates	say	is [omarchy|everything|<my> <computer>|my system|the system|it|this] (all) [up to date|up-to-date|updated|current|outdated|out of date]
 ask.updates	say	am i (all|fully) [up to date|up-to-date|out of date|on the newest omarchy|on the latest omarchy|on the newest version|on the latest version|behind on updates|on the newest version of omarchy|on the latest version of omarchy|running the latest version|running the latest omarchy]
 ask.updates	say	is there a [newer|new] [version|omarchy|version of omarchy|omarchy version] (out|available|of this)
@@ -230,7 +230,7 @@ ask.city	say	<what> the (current|local) time <there> {city} (now|right now|curre
 ask.city	say	what time do they have [in|over in] {city} (now|right now)
 ask.city	say	what time is it for my [sister|brother|mom|mum|dad|mother|father|son|daughter|friend|boss|colleague|client|team|girlfriend|boyfriend|wife|husband|family|parents] in {city}
 ask.city	say	what (time|hour) is {city} (on|at) (now|right now)
-ask.city	say	is it [night|day|morning|evening|afternoon|late|early|dark|light|already night|already morning|tomorrow|monday|friday|saturday|sunday|weekend|still night|nighttime|daytime|already tomorrow] (already|yet|still|now) [in|over in] {city} (already|yet|still|now|right now)
+ask.city	may	is it [night|day|morning|evening|afternoon|late|early|dark|light|already night|already morning|tomorrow|monday|friday|saturday|sunday|weekend|still night|nighttime|daytime|already tomorrow] (already|yet|still|now) [in|over in] {city} (already|yet|still|now|right now)
 ask.city	say	(what's|what is|whats) (the) time difference [to|with|between here and|from here to|between me and|for|from] {city}
 ask.city	say	time difference {city}
 ask.city	say	how [many hours|far|much] [ahead|behind|ahead of us|behind us|ahead of me|behind me] is {city}
@@ -253,3 +253,34 @@ ask.memory	say	how much (of) <my> <ram> is [left|free|used|full|in use|taken]
 ask.wifi	say	how [strong|good|bad] is <my> [signal|connection|wi-fi connection|internet connection|reception|wi-fi signal] (here|in here)
 ask.wifi	may	how is <my> [wi-fi|signal|connection|reception] (here)
 ask.wifi_password	say	<what> [my|the|this] <network> <code> [here|again|in here|at home]
+# The screens that are on.
+beamer	list	[projector|beamer|tv|television|second screen|second monitor|second display|other screen|other monitor|other display|external screen|external monitor|external display|hdmi|hdmi screen|big screen|extra screen]
+seen	list	[connected|plugged in|detected|on|there|found|recognized|recognised|hooked up|seen|working|active|linked|attached]
+ask.screens	say	[is|are] <my> <beamer> (still|even|actually|already) <seen> (now|right now|yet)
+ask.screens	say	is (there) [a|an|another|any] [<beamer>|screen|monitor|display] <seen>
+ask.screens	say	[can|does|did] [it|this|<my> <computer>|omarchy|the system] [see|detect|recognize|recognise|find] <my> [<beamer>|screen|monitor] (now|yet)
+ask.screens	say	[what|which] [screens|monitors|displays] are <seen>
+ask.screens	say	[what|which] [screens|monitors|displays] do i have
+ask.screens	say	how many [screens|monitors|displays] [do i have|are connected|are on|are plugged in|are there|does it see|have i got|are detected|are attached]
+ask.screens	say	(<tell>) (me) (all) <my> [connected|active] [screens|monitors|displays]
+# More of the above, as people said it.
+ask.day	say	<what> the [date|day] {when}
+ask.day	say	[what|which] [date|day] {when}
+ask.day	say	{when} is [what|which] [time|day|date|weekday]
+ask.day	say	how <long> [until|till] {when} (again|exactly)
+ask.city	say	(<what>) (the) time-zone [of|in|for] {city}
+ask.city	say	[what|which] time-zone is {city} (in|on)
+ask.heat	may	how <how-hot> does (it|this|<my> <computer>) (get|run)
+ask.uptime	say	how many [days|hours|weeks] (has|have|is) [it|this|<my> <computer>] been [on|up|running]
+ask.uptime	may	how long have i been on <my> <computer>
+ask.uptime	say	how long since (the|my|i) (last) [restart|reboot|restarted|rebooted|shutdown]
+ask.updates	say	(is there|have i got|do i have) [anything|something] (new) to [update|upgrade|install]
+ask.updates	may	should i update (omarchy|now|the system|anything)
+ask.output	say	am i (on|using|hearing this on|hearing this through) (the|my) [speakers|headphones|headset|laptop speakers] or (on) (the|my) [speakers|headphones|headset|earbuds|tv]
+ask.output	say	what am i [hearing|listening to|playing] [this|it|music|the music|sound|the sound] [through|on|with|from]
+ask.output	say	are <my> [headphones|speakers|earbuds|airpods] [on|in use|being used|active|playing|selected]
+ask.output	say	is <my> [headset|speaker] [on|in use|being used|active|playing|selected]
+ask.input	say	is it using <my> [mic|microphone|webcam mic|webcam microphone|headset mic|headset microphone|right mic|built-in mic|laptop mic]
+ask.input	say	is <my> [webcam|headset|built-in|laptop|right|usb|external] [mic|microphone] [in use|on|being used|active|selected|used]
+ask.wifi_password	say	[can i see|can i have|can i get|what was|find|look up|i want] [my|the|this] <network> <code>
+ask.weather	may	should i [take|bring|wear] [a jacket|a coat|an umbrella|a sweater|sunglasses|a scarf|gloves] (now|outside|today)
