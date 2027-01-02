@@ -506,16 +506,30 @@ pub fn asks_for_weather(question: &str) -> bool {
             at + 1 < end && !matches!(facts::city(&words[at + 1..end]), Took::No)
         });
     // "Will it be cold tonight" and "how warm will it get today".
-    let is_ahead = has(&["cold", "colder", "warm", "warmer", "hot", "hotter", "cool", "cooler", "freezing", "chilly", "windy", "cloudy", "stormy", "foggy", "icy", "dry", "wet", "nice"])
-        && has(&[
-            "today", "tonight", "tomorrow", "later", "weekend", "week", "morning", "afternoon", "evening", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
-            "sunday",
-        ])
-        && match words[..] {
-            ["will" | "is", "it", ..] => true,
-            ["how", _, "will" | "is", "it", ..] => true,
-            _ => false,
-        };
+    let is_ahead = has(&[
+        "cold", "colder", "warm", "warmer", "hot", "hotter", "cool", "cooler", "freezing", "chilly", "windy", "cloudy", "stormy", "foggy", "icy", "dry", "wet", "nice",
+    ]) && has(&[
+        "today",
+        "tonight",
+        "tomorrow",
+        "later",
+        "weekend",
+        "week",
+        "morning",
+        "afternoon",
+        "evening",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ]) && match words[..] {
+        ["will" | "is", "it", ..] => true,
+        ["how", _, "will" | "is", "it", ..] => true,
+        _ => false,
+    };
     (has(WEATHER) || is_elsewhere || is_ahead) && !has(&is_here)
 }
 
@@ -562,7 +576,13 @@ fn is_weather(text: &str) -> bool {
 pub fn asked(typed: &str) -> Asked {
     let text = plain(typed);
     let text = text.as_str();
-    if is_about_a_password(text) {
+    // "My brother needs the wifi password, what is it" names it in the remark.
+    let named_before = || {
+        let whole: String = typed.to_lowercase().chars().filter(|c| !",.!?;:".contains(*c)).collect();
+        let is_it = text == "what is it" || text.starts_with("what is ") && text.split(' ').any(|word| PASSWORDS.contains(&word));
+        is_it && is_about_a_password(&whole)
+    };
+    if is_about_a_password(text) || named_before() {
         return Asked::Password;
     }
     // "Where can i find my recordings" is no way to do something.
@@ -1781,8 +1801,17 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     const LASTING: &str = "battery charge charging charged power juice disk space storage laptop computer plug unplugged full ram memory screen screensaver lock sleep idle \
         video song movie film track download update meeting ago restart reboot uptime";
     let is_long = starts(&["how", "long"]) || starts(&["how", "much", "time"]) || starts(&["how", "much", "longer"]) || starts(&["how", "many", "minutes"]);
-    if is_long && !has(LASTING) && (has("left remaining timer timers alarm reminder countdown") || matches!(said, [_, _, "for" | "on", "the" | "my", ..]) && said.len() <= 7 || said == ["how", "much", "longer"]) {
+    if is_long
+        && !has(LASTING)
+        && (has("left remaining timer timers alarm reminder countdown")
+            || matches!(said, [_, _, "for" | "on", "the" | "my", ..]) && said.len() <= 7
+            || said == ["how", "much", "longer"])
+    {
         return Some(Reminders);
+    }
+    // In a call it is the microphone that is muted.
+    if matches!(said, ["are", "we", "muted", ..]) {
+        return Some(Switched(Switch::Microphone));
     }
     // "Is it tuesday" is told with the date.
     if let ["is", "it" | "today", day] | ["is", "it", "a", day] | ["is", "it", day, "today"] | ["is", "today", "a", day] = said {
@@ -1875,7 +1904,7 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
 /// Words that any question may have, and that ask for nothing more.
 const ANY: &str =
     "thing stuff anything something many two three even myself rocking what which how is are was were am do does did has have had can could should would will be being been \
-    the a an my your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
+    the a an my its your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
     i'm now right currently current moment today still already really actually exactly just even ever anyway here again so \
     set setting settings using use used uses active activated enabled disabled running turned switched \
     computer laptop pc machine desktop system omarchy makase \
@@ -1902,7 +1931,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Layout, "tiling tiled floating workspaces windows window new default"),
     (Gaps, "many big high window windows between edge screen size space wide large pixels px"),
     (Animations, "window windows"),
-    (Volume, "high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
+    (Volume, "music song video movie tv high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
     (Bluetooth, "blue-tooth on"),
     (Network, "high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception working works down up ok okay fine any here"),
     (Band, "ghz 5ghz 2.4ghz 2.4 5 6 wi-fi"),
@@ -1933,7 +1962,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Scaling, "big high level screen display monitor percent percentage factor zoom"),
     (
         Resolution,
-        "high screen display monitor monitors screens displays refresh rate hz hertz pixels wide native fps many connected plugged hooked attached detected external second \
+        "run runs high screen display monitor monitors screens displays refresh rate hz hertz pixels wide native fps many connected plugged hooked attached detected external second \
          other found seen recognized recognised there hdmi size big tv television projector beamer native",
     ),
     (
@@ -1941,7 +1970,7 @@ const TELLS: &[(Topic, &str)] = &[
         "many set pending coming upcoming active long longer until till left time next when go goes off ring rings remaining more minutes minute hours hour ends end finish done over there have long",
     ),
     (Heat, "hot warm cpu processor gpu graphics card computer laptop fan temp too very getting inside core degrees overheated overheats celsius fahrenheit"),
-    (Uptime, "long last when since start started boot booted reboot rebooted restart restarted turned been restarting shut"),
+    (Uptime, "days day hours week weeks today yesterday long last when since start started boot booted reboot rebooted restart restarted turned been restarting shut"),
     (Processor, "cpu processor cores core threads name model inside many chip fast intel amd ryzen arm installed"),
     (Name, "host user account login name called logged signed who whose network"),
     (Kernel, "linux kernel version newest"),
@@ -1963,8 +1992,8 @@ const TELLS: &[(Topic, &str)] = &[
     (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there ready waiting due install"),
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
     (Now, "a or monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday late january december time date day week month year clock hour todays today's"),
-    (Disk, "doing enough any much space free full left room storage hard drive disk used available size big gb gigabytes"),
-    (Memory, "doing enough ram use used using usage free left available full gb gigabytes being now currently"),
+    (Disk, "gigs gbs doing enough any much space free full left room storage hard drive disk used available size big gb gigabytes"),
+    (Memory, "gigs gbs gig doing enough ram use used using usage free left available full gb gigabytes being now currently"),
     (Address, "address local computer network wifi wi-fi internet now current"),
     (Touchpad, "track-pad touch-pad working"),
     (Touchscreen, "screen working"),
@@ -2024,6 +2053,8 @@ fn asks_for<'a>(text: &'a str, topic: Topic) -> Option<&'a str> {
     let said: Vec<&str> = text.split(' ').collect();
     match said[..] {
         ["who" | "whose", ..] => (!matches!(topic, Name | Music | Recording | Switched(_))).then_some(said[0]),
+        // A count of these is another way to say how long or how much.
+        ["how", "many", "days" | "weeks" | "hours" | "minutes" | "gigs" | "gb" | "gigabytes" | "hertz" | "hz" | "degrees" | "percent", ..] => None,
         ["how", "many", thing, ..] => Some(thing),
         ["is" | "are" | "was" | "were" | "did" | "does" | "has" | "have" | "will" | "can", ref rest @ ..] => {
             let at = rest.iter().position(|word| !BEFORE.contains(word))?;
@@ -2797,6 +2828,7 @@ mod tests {
             ("is it an amd or intel", Some(Processor)),
             ("is it at 100 percent yet", Some(Battery)),
             ("how many gigs are free", Some(Disk)),
+            ("are we muted in here", Some(Switched(Switch::Microphone))),
             ("how many gigs of ram are free", Some(Memory)),
             ("is the sound on the tv or on the laptop", Some(Output)),
             ("is the sound on", Some(Switched(Switch::Speakers))),
@@ -2825,7 +2857,13 @@ mod tests {
 
     #[test]
     fn a_fact_about_this_computer_is_no_answer_about_another_thing() {
-        for question in ["is my car charged", "is my sister online", "is my door locked", "who is on my wifi", "how many people are on my wifi"] {
+        for question in [
+            "is my car charged",
+            "is my sister online",
+            "is my door locked",
+            "who is on my wifi",
+            "how many people are on my wifi",
+        ] {
             assert_eq!(reply(question).as_deref(), Some("Makase cannot tell that."), "{question}");
         }
         for question in ["is the office wifi down", "is my battery draining fast", "is this thing charged"] {
@@ -2835,7 +2873,12 @@ mod tests {
 
     #[test]
     fn what_is_to_fit_is_about_the_disk() {
-        for question in ["can i fit 50 gigs on here", "will 100 gb fit", "got enough space for a 40 gb game", "any room for a 20gb download?"] {
+        for question in [
+            "can i fit 50 gigs on here",
+            "will 100 gb fit",
+            "got enough space for a 40 gb game",
+            "any room for a 20gb download?",
+        ] {
             assert_eq!((asked(question), topic(question)), (Asked::State, Some(Disk)), "{question}");
         }
         for question in ["make the window fit", "will this window fit on the screen", "is there a space between windows"] {
@@ -2847,6 +2890,9 @@ mod tests {
     fn a_remark_before_a_comma_is_left_out() {
         assert_eq!(plain("laptop feels warm, what temp is it"), "what temp is it");
         assert_eq!(plain("whats the code for the wifi, a friend is asking"), "what is the code for the wifi");
+        for question in ["my brother needs the wifi password, whats the password", "someone wants the wifi password, what is it"] {
+            assert_eq!(asked(question), Asked::Password, "{question}");
+        }
         for question in ["anything i need to remember", "where can i find my recordings", "what day are we", "which day is it"] {
             assert_eq!(asked(question), Asked::State, "{question}");
         }

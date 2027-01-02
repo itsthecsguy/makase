@@ -41,13 +41,14 @@ ask.memory	say	(see) [memory|ram] usage
 ask.memory	say	is <my> <ram> full
 ask.memory	say	am i [running out of|low on] <ram>
 ask.memory	say	free <ram>
-ask.graphics	say	[what|which] <gpu> [do i have|does it have|does this have|is this|is in this computer|is in here|does this computer have|does my computer have|does my laptop have|does this laptop have|have i got|is in this laptop]
+ask.graphics	say	[what|which] <gpu> [do i have|am i running|am i using|does it have|does this have|is this|is in this computer|is in here|does this computer have|does my computer have|does my laptop have|does this laptop have|have i got|is in this laptop]
 ask.graphics	say	<what> my <gpu>
 ask.graphics	say	<tell> my <gpu>
 ask.graphics	say	<what> the name of my <gpu>
 ask.address	say	<what> [my|the|this computer's|my computer's|this laptop's|my laptop's] (local) [ip|ip address|ip adress]
 ask.address	say	[what|which] [ip|ip address] do i have
 ask.address	say	<what> the [ip|ip address] of [this|my] <computer>
+ask.address	say	<tell> the [ip|ip address] of [this|my] <computer>
 ask.address	say	<tell> [my|the] (local) [ip|ip address]
 ask.address	say	[my ip|my ip address|local ip|ip address]
 ask.address	say	<what> [my|the] address on the network
@@ -338,3 +339,10 @@ ring	list	[call|phone|ring|text|message]
 kin	list	[mum|mom|mother|dad|father|parents|brother|sister|son|daughter|wife|husband|friend|friends|family|boss|team|client|office|colleague|aunt|uncle|cousin|grandma|grandpa]
 ask.city	may	<callto> <ring> {city} (now|right now|yet|already)
 ask.city	may	<callto> <ring> [my|the|our] <kin> in {city} (now|right now|yet|already)
+ask.uptime	may	was [it|<my> <computer>] [restarted|rebooted|turned off|shut down] (today|yesterday|this week|last night|recently|overnight)
+ask.uptime	say	how many [days|hours|weeks] since [i|it|<my> <computer>] last [restarted|rebooted|booted|restart|reboot]
+ask.wifi	say	is <my> [signal|connection|reception|wi-fi signal] any good (here|in here|up here|down here|over here)
+ask.day	say	if i [sleep|work|talk|nap|play|study|drive|walk|read|wait|cook|run] {when} what time [is it|will it be|is that] (then)
+ask.city	say	what time is it [at|for|with] [my|our] <kin> in {city} (now|right now)
+ask.weather	may	do i need [a raincoat|a scarf|a hat|boots|sunscreen|warm clothes|an extra layer] (now|outside|today)
+ask.weather	may	is the sun [out|shining] (now|today)

@@ -81,7 +81,9 @@ fn share(text: &str) -> Option<(f64, f64)> {
             Some(rest) => rest.split_once(" is ").map(|(all, part)| (part, all))?,
             None => rest.strip_prefix("is ")?.split_once(" of ")?,
         },
-        None => [" as a percent of ", " as percent of ", " in percent of ", " is what percent of "].iter().find_map(|between| text.split_once(between))?,
+        None => [" as a percent of ", " as percent of ", " in percent of ", " is what percent of "]
+            .iter()
+            .find_map(|between| text.split_once(between))?,
     };
     let number = |text: &str| text.trim().parse::<f64>().ok().filter(|number| number.is_finite() && *number >= 0.0 && *number < 1e15);
     Some((number(part)?, number(all).filter(|all| *all > 0.0)?))
@@ -240,6 +242,15 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 "of" => out.push(Token::Of),
                 "off" => out.push(Token::Off),
                 "squared" => out.push(Token::Squared),
+                "cubed" => {
+                    out.push(Token::Power);
+                    out.push(Token::Number(Ratio { top: 3, bottom: 1 }));
+                }
+                // "Three quarters of 88".
+                part @ ("thirds" | "quarters" | "fifths" | "tenths") if matches!(out.last(), Some(Token::Number(_))) => {
+                    out.push(Token::Times);
+                    out.push(Token::Number(spelled(part.trim_end_matches('s'))?));
+                }
                 "dozen" if matches!(out.last(), Some(Token::Number(_))) => {
                     out.push(Token::Times);
                     out.push(Token::Number(Ratio { top: 12, bottom: 1 }));
@@ -620,6 +631,9 @@ mod tests {
             ("take 20% off 85", "68"),
             ("tip of 18% on 50", "9"),
             ("12 dozen", "144"),
+            ("9 cubed", "729"),
+            ("three quarters of 88", "66"),
+            ("two thirds of 90", "60"),
             ("1/8 as a decimal", "0.125"),
             ("2 to the 8th", "256"),
             ("2 to the 8th power", "256"),
@@ -727,7 +741,13 @@ mod tests {
     #[test]
     fn minutes_in_three_hours_are_a_sum() {
         let kit = Kit::new();
-        for text in ["how many minutes in 3 hours", "how many days in a year", "what percent is 30 of 120", "what is 40 as a percent of 250", "how many weeks are in a year"] {
+        for text in [
+            "how many minutes in 3 hours",
+            "how many days in a year",
+            "what percent is 30 of 120",
+            "what is 40 as a percent of 250",
+            "how many weeks are in a year",
+        ] {
             let Read::One(reading) = reader::read(text, &kit.here()) else { panic!("{text}") };
             assert_eq!(reading.card.unwrap().id, "ask.sum", "{text}");
         }

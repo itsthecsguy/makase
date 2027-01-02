@@ -71,6 +71,12 @@ const WAYS: &[Way] = &[
         "alt tab, to another window, to different window, between window, between app, to another app, switch windows, switch window, switch apps, switch app, switch \
          programs, switch program, change windows, cycle windows, next window, to other window, switches windows, switches apps, toggle windows, toggle apps, \
          cycle apps, cycles windows, flip windows",
+        "focus cursor",
+        "",
+        &["Focus on next window", "Focus on previous window"],
+    ),
+    way(
+        "move between window, move between app, jump between window, jump between app, hop between window, jump next window, jump other window",
         "focus cursor move jump hop",
         "",
         &["Focus on next window", "Focus on previous window"],

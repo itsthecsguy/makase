@@ -620,7 +620,11 @@ fn time_as(time: &str, zone: &str, is_there: bool, sys: &dyn System) -> Result<S
         return Err("Makase does not know the time there.".into());
     }
     let said = read("env", &[&format!("TZ={zone}"), "date", "+%H:%M on %A %z"], sys).unwrap_or_default();
-    let there = said.trim().rsplit_once(' ').and_then(|(_, offset)| minutes_of(offset)).ok_or("Makase could not read the time there.")?;
+    let there = said
+        .trim()
+        .rsplit_once(' ')
+        .and_then(|(_, offset)| minutes_of(offset))
+        .ok_or("Makase could not read the time there.")?;
     Ok(time_apart(at, there - clock::ahead(journal::now()) / 60, zone, is_there))
 }
 
@@ -928,8 +932,14 @@ mod tests {
             ("1 hour ahead of UTC".into(), "3 hours 30 minutes behind UTC".into(), "the same as UTC".into())
         );
         assert_eq!(time_apart(17 * 60, -360, "X/Y", true), "When it is 17:00 in the time zone X/Y, it is 23:00 here.");
-        assert_eq!(time_apart(60, 540, "X/Y", true), "When it is 01:00 in the time zone X/Y, it is 16:00 on the day before here.");
-        assert_eq!(time_apart(17 * 60, 540, "X/Y", false), "When it is 17:00 here, it is 02:00 on the next day in the time zone X/Y.");
+        assert_eq!(
+            time_apart(60, 540, "X/Y", true),
+            "When it is 01:00 in the time zone X/Y, it is 16:00 on the day before here."
+        );
+        assert_eq!(
+            time_apart(17 * 60, 540, "X/Y", false),
+            "When it is 17:00 here, it is 02:00 on the next day in the time zone X/Y."
+        );
         // `date` would say what time it is in UTC.
         assert!(told(&kit, "ask.city", &["Asia/Nowhere"]).is_err());
         assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("Nowhere")));

@@ -197,10 +197,18 @@ ask.time_here	their call is at 4pm new york time, when is that for me
 ask.time_here	the game starts at 8pm in london, what is that here
 ask.time_here	turn 9am tokyo into my time
 ask.time_here	noon over in denver is when for us
+ask.time_here	the webinar is 10am pacific, when do i join
+ask.time_here	what would 6pm in madrid be on my clock
+ask.time_here	she said 7 in the evening tokyo time, how late is that here
+ask.time_here	11 in the morning over in toronto, translated to our time
 ask.time_there	i finish at 5pm, what will the clock say in sydney
 ask.time_there	how late is 10pm here for people in delhi
 ask.time_there	our noon is what in chicago
 ask.time_there	3pm my time as berlin time
+ask.time_there	if i phone at 9 tonight how late is it for her in seoul
+ask.time_there	i want to start at 8am, which hour is that in london
+ask.time_there	quarter past 4 here, what do they have in dubai
+ask.time_there	lunch for me at 1 is what hour in los angeles
 ask.day	how many sleeps until christmas
 ask.day	is there still time before noon
 ask.day	countdown to new year

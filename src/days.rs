@@ -216,6 +216,13 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
             };
             return Some(When::Day(at, None));
         }
+        // "My trip on june 3".
+        [_, rest @ ..] if words.len() <= 7 && rest.iter().position(|word| *word == "on").is_some_and(|at| at < 3) => {
+            let at = rest.iter().position(|word| *word == "on")?;
+            let named = words[..=at].iter().all(|word| word.bytes().all(|byte| byte.is_ascii_alphabetic())) && day(&words[..=at], today).is_none();
+            let (day, _) = day(&rest[at + 1..], today).filter(|_| named)?;
+            return Some(When::Day(day, None));
+        }
         // "Lunch at 12:30" and "my flight at 6pm".
         [_, rest @ ..] if words.len() <= 6 => {
             if let Some(at) = rest.iter().position(|word| *word == "at").filter(|at| *at < 3) {
@@ -532,6 +539,7 @@ mod tests {
 
     #[test]
     fn what_has_been_and_what_is_left_is_told_apart() {
+        assert_eq!(says("my trip on june 3"), says("june 3"));
         assert_eq!(says("many days are left this month"), says("the end of the month"));
         for text in ["many days since december 1", "long has it been since december 1", "since december 1", "was december 1"] {
             assert!(says(text).contains(" ago."), "{text}: {}", says(text));

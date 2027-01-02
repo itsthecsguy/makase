@@ -908,6 +908,10 @@ impl Desk<'_> {
                     // A guess at a change says nothing about how it is done.
                     // Nor is "search in this page" one for the web.
                     _ if event["card"] == "open.search" && names_a_place(&what) => (answer("Makase cannot tell how to do that."), timing),
+                    // "How do I fix a flat tire" got "Which side" for an answer.
+                    _ if event["event"] == "question" && event["text"].as_str().is_some_and(|text| text.starts_with("Not sure")) => {
+                        (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
+                    }
                     _ if event["unsure"] == "guess" || event["text"] == request::WHAT || event["reason"] == NO_IDEA => {
                         (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
                     }
