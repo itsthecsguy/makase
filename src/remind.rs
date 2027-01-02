@@ -6,7 +6,7 @@
 //! nothing here, and goes on to the model as before.
 
 use crate::action::Action;
-use crate::cards::{Evidence, Here, How, Read, Reading};
+use crate::cards::{self, Evidence, Here, How, Read, Reading, Value};
 use crate::clock;
 use crate::cover;
 use crate::hints::{close_edge, open_edge};
@@ -65,6 +65,22 @@ const HEADS: &[&str] = &[
     "make sure i dont forget",
     "make sure i remember",
     "help me remember",
+    // The same in the English of somebody who learned it later.
+    "advise me",
+    "say me",
+    "say to me",
+    "remember me",
+    "to remember me",
+    "inform me",
+    "signal me",
+    "prompt me",
+    "give me notice",
+    "send me a reminder",
+    "put a reminder",
+    "put me a reminder",
+    "make me a reminder",
+    "schedule a reminder",
+    "leave me a reminder",
 ];
 const RINGS: &[&str] = &[
     "timer",
@@ -147,7 +163,10 @@ const NO_NAME: &[&str] = &[
     "where", "who", "can", "could", "does", "did", "push", "delay", "snooze", "turn", "switch", "mute", "timer", "reminder", "alarm", "and", "then", "to", "if", "every", "all",
     "any", "wake", "wake-up", "screen", "lock", "use",
 ];
-const RANGE: &str = "A reminder can be from 1 minute to 24 hours away, in whole minutes.";
+const RANGE: &str = "A reminder can be from 1 minute to 400 days away, in whole minutes.";
+/// A day, in minutes. Omarchy's own command is for less.
+const DAY: f64 = 1440.0;
+const LONGEST: f64 = 400.0 * DAY;
 const OTHERS: &str = "Makase can only remind you, on this computer. Start with \"remind me\".";
 const LATER: &str = "Makase can remind you later, but it cannot do this at a later time.";
 const ONCE: &str = "A reminder comes once. Makase cannot repeat it or keep to a schedule.";
@@ -216,6 +235,19 @@ impl Words {
         }
     }
 
+    /// The same with other words from `start` to `end`.
+    fn put(&self, start: usize, end: usize, new: &[&str]) -> Words {
+        let mut words = self.part(0, self.len());
+        let stop = end > 0 && self.stops[end - 1];
+        words.typed.splice(start..end, new.iter().map(|word| word.to_string()));
+        words.read.splice(start..end, new.iter().map(|word| word.to_string()));
+        words.stops.splice(start..end, new.iter().map(|_| false));
+        if let Some(last) = (start + new.len()).checked_sub(1).filter(|_| stop) {
+            words.stops[last] = true;
+        }
+        words
+    }
+
     fn len(&self) -> usize {
         self.read.len()
     }
@@ -264,6 +296,15 @@ impl Words {
         }
         if let Some(end) = self.eat(at, &["a few hours", "few hours"]) {
             return Some((180.0, end));
+        }
+        if let Some(end) = self.eat(
+            at,
+            &["one quarter of hour", "a quarter of hour", "quarter of hour", "one quarter of an hour", "one quarter hour"],
+        ) {
+            return Some((15.0, end));
+        }
+        if let Some(end) = self.eat(at, &["half hour", "one half hour", "half of hour"]) {
+            return Some((30.0, end));
         }
         (at + 1..=self.len().min(at + 7)).rev().find_map(|end| {
             // "An hour, 30 pushups" ends at the comma.
@@ -612,6 +653,10 @@ impl Reader<'_> {
         if let Some(set) = self.done_in(front, end) {
             return Some(set);
         }
+        // "In 20 minutes I must leave, warn me".
+        if let Some(set) = self.when(0, false).and_then(|(minutes, at)| self.event(minutes, at, front, end)) {
+            return Some(set);
+        }
         let (start, minutes) = self.ends_in_a_time(1, front)?;
         let has = &[
             "i have an",
@@ -665,6 +710,42 @@ impl Reader<'_> {
         Some(Set {
             minutes: (minutes - early).max(0.0),
             text,
+        })
+    }
+
+    /// An event from word `at` to `front` that comes in so many minutes, with "warn me"
+    /// or "tell me five minutes before" behind it, which ends at `end`.
+    fn event(&self, minutes: f64, at: usize, front: usize, end: usize) -> Option<Set> {
+        let words = self.words;
+        let at = words
+            .eat(
+                at,
+                &[
+                    "i have to",
+                    "i must",
+                    "i need to",
+                    "i should",
+                    "i gotta",
+                    "i've got to",
+                    "we have to",
+                    "we must",
+                    "the",
+                    "my",
+                ],
+            )
+            .unwrap_or(at);
+        let names = at < front && !words.is_one(at, NO_TEXT) && !words.is_one(at, NO_NAME);
+        let early = match words.length(end) {
+            _ if end == words.len() || words.eat(end, &["then", "about it", "please"]) == Some(words.len()) => 0.0,
+            Some((early, end)) => words
+                .eat(end, &["before", "before that", "before it", "earlier", "ahead", "in advance", "early"])
+                .filter(|end| *end == words.len())
+                .map(|_| early)?,
+            None => return None,
+        };
+        names.then(|| Set {
+            minutes: (minutes - early).max(0.0),
+            text: words.text(at, front),
         })
     }
 
@@ -919,6 +1000,103 @@ fn read_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Opti
     Some(sets)
 }
 
+/// A reminder on another day: "remind me on friday at 2pm to send the invoice", and
+/// "remind me tomorrow to call Sam", which has no hour. The plan shows the time.
+fn dated(request: &str, now: (u32, u32)) -> Option<Set> {
+    const DAY: u32 = 24 * 60;
+    let words = Words::of(request).bare();
+    // "On mondays" comes more than once. "Every" alone may be in the text.
+    let repeats = |word: &String| {
+        ["daily", "weekly", "hourly", "nightly", "monthly", "everyday", "weekdays", "weekends"].contains(&word.as_str()) || word.ends_with("days") && AGAIN.contains(&word.as_str())
+    };
+    let again = (0..words.len()).any(|at| words.is_one(at, &["every", "each"])) || words.read.iter().any(repeats);
+    let asks = (0..words.len()).any(|at| words.head(at).is_some() || words.is_one(at, &["reminder", "alarm"]));
+    if again || !asks || words.len() > 40 {
+        return None;
+    }
+    let soon = || {
+        let at = (0..words.len()).find(|at| words.is_one(*at, &["tomorrow", "tonight"]) || words.eat(*at, &["this evening", "this afternoon", "later today"]).is_some())?;
+        let (ahead, part, end) = match words.at(at) {
+            "tomorrow" => match words.at(at + 1) {
+                part @ ("morning" | "afternoon" | "evening" | "night") => (1, Some(part), at + 2),
+                _ => (1, None, at + 1),
+            },
+            "tonight" => (0, Some("evening"), at + 1),
+            _ if words.at(at + 1) == "afternoon" => (0, Some("afternoon"), at + 2),
+            _ => (0, Some("evening"), at + 2),
+        };
+        // "For tomorrow" and "about tomorrow's call".
+        let start = at - usize::from(at > 0 && words.at(at - 1) == "for" && at > 1 && (words.is_one(at - 2, &["reminder", "alarm", "me"])));
+        let ends = words.ends(end) || words.is_one(end, LINKS) || words.head(end).is_some() || words.is_one(end, &["please"]);
+        // "Tonight" is 8 o'clock here, and at nine the box asks.
+        let part = part.map(|part| if part == "morning" || part == "afternoon" || part == "night" { part } else { "evening" });
+        ends.then_some(clock::Date {
+            start,
+            end,
+            ahead,
+            part: part.and_then(|part| ["morning", "afternoon", "evening", "night"].into_iter().find(|one| *one == part)),
+            counts: false,
+        })
+    };
+    let dates = clock::dates(&words.read);
+    let (date, is_soon) = match dates[..] {
+        [date]
+            if !words.read.iter().any(|word| ["tonight", "today", "tomorrow"].contains(&word.as_str())) || words.read[date.start..date.end].contains(&"tomorrow".to_string()) =>
+        {
+            (date, false)
+        }
+        [] => (soon()?, true),
+        _ => return None,
+    };
+    let gets_up = words.read.iter().any(|word| ["alarm", "wake"].contains(&word.as_str()));
+    let from = date.from(gets_up);
+    let identity = |minutes: u32| minutes;
+    let one = |words: &Words, now: u32| {
+        let reader = Reader {
+            words,
+            now: (now, 0),
+            passing: &identity,
+        };
+        reader.one().or_else(|| reader.titled())
+    };
+    let rest = words.put(date.start, date.end, &[]);
+    // "In 20 minutes to book Friday" has its time already.
+    if (0..rest.len()).any(|at| rest.is_one(at, &["in", "after"]) && rest.length(at + 1).is_some()) {
+        return None;
+    }
+    let reader = Reader {
+        words: &rest,
+        now: (from, 0),
+        passing: &identity,
+    };
+    let times = |from: usize, to: usize| (from..to).any(|at| reader.when(at, false).is_some());
+    let minute = match one(&rest, from) {
+        // "At 5 about the meeting on friday" is at 5 today.
+        Some(_) if is_soon => return None,
+        Some(set) => {
+            let link = (0..rest.len()).find(|at| rest.is_one(*at, &["to", "about", "that"])).unwrap_or(rest.len());
+            if date.start > link && times(0, link) {
+                return None;
+            }
+            (set.text, (from + set.minutes as u32) % DAY)
+        }
+        None if times(0, rest.len()) => return None,
+        None => {
+            let minute = if is_soon && date.ahead == 0 && date.part == Some("evening") {
+                20 * 60
+            } else {
+                date.usual(now.0)
+            };
+            let time = format!("{:02}:{:02}", minute / 60, minute % 60);
+            let set = one(&words.put(date.start, date.end, &["at", &time]), 0)?;
+            (set.text, minute)
+        }
+    };
+    let (text, minute) = minute;
+    let wait = (date.ahead * DAY + minute).checked_sub(now.0).filter(|wait| *wait > 0)?;
+    Some(Set { minutes: f64::from(wait), text })
+}
+
 /// The same, and "20 min timer for the rice, 35 for the chicken" as two. In one piece
 /// the second is in the text of the first.
 fn all_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Vec<Set>> {
@@ -1067,7 +1245,10 @@ pub fn unsaid(request: &str) -> Option<Reading> {
         }
     }
     let set = unsaid_at(request, now, &clock::passing)?;
-    fits(&set).then(|| reading(&[set], Evidence::Guess))
+    // "Tea 4 minutes" can be little else, and the plan says what it is.
+    let is_short = request.split_whitespace().count() < 5 && !set.text.contains(|c: char| c.is_ascii_digit());
+    let evidence = if is_short { Evidence::Likely } else { Evidence::Guess };
+    fits(&set).then(|| reading(&[set], evidence))
 }
 
 fn unsaid_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Set> {
@@ -1123,20 +1304,104 @@ pub fn read(request: &str, here: &Here) -> Read {
     if [" every ", " each ", " daily", " weekly", " hourly"].iter().any(|word| front(word).is_some()) && !request.contains(" to ") {
         return Read::Out(ONCE.into());
     }
-    let Some(sets) = all_at(request, now, &clock::passing) else {
+    let on_a_day = || {
+        let set = dated(request, now)?;
+        let minutes = f64::from(clock::passing(set.minutes as u32));
+        Some(vec![Set { minutes, ..set }])
+    };
+    let Some(sets) = on_a_day().or_else(|| all_at(request, now, &clock::passing)) else {
+        if let Some(reading) = note_at(request, now, here) {
+            return Read::One(reading);
+        }
         return later(request, now, here).map_or(Read::No, Read::Out);
     };
     if sets.iter().any(|set| has_an_order(&set.text, here)) {
         return Read::No;
     }
-    if sets.iter().any(|set| !(1.0..=1440.0).contains(&set.minutes) || set.minutes.fract() != 0.0) {
+    if sets.iter().any(|set| !(1.0..=LONGEST).contains(&set.minutes) || set.minutes.fract() != 0.0) {
         return Read::Out(RANGE.into());
     }
     Read::One(reading(&sets, Evidence::Likely))
 }
 
+/// "At half past six feed the cat", "5pm call mum" and "15 minutes from now: move the
+/// car". Nobody said "remind", and what is left names nothing of this computer.
+fn note_at(request: &str, now: (u32, u32), here: &Here) -> Option<Reading> {
+    let words = Words::of(request).bare();
+    let reader = Reader {
+        words: &words,
+        now,
+        passing: &clock::passing,
+    };
+    let (minutes, end) = reader.when(0, true).filter(|_| !words.is_one(0, &["for", "of", "to", "from", "with", "on", "within"]))?;
+    let text = words.text(end, words.len());
+    let count = words.len() - end;
+    let is_note = (2..=6).contains(&count) && !words.is_one(end, NO_TEXT) && !words.is_one(end, NO_NAME) && !request.trim_end().ends_with('?');
+    // These go on away from the computer more often than on it.
+    const AWAY: &[&str] = &["call", "feed", "move", "take", "pick", "bring", "get", "check", "start"];
+    let is_ours = || {
+        let is_away = words.is_one(end, AWAY);
+        !is_away && (reader::starts_an_order(words.at(end)) || cover::cannot(&text, true).is_some()) || !cover::names_nothing(&text) || reader::read(&text, here) != Read::No
+    };
+    let fits = (1.0..=DAY).contains(&minutes) && minutes.fract() == 0.0;
+    (is_note && fits && !is_ours()).then(|| reading(&[Set { minutes, text }], Evidence::Likely))
+}
+
+/// Whether the words fit one of the ways to say it that have a word of time more than
+/// the plan shows: "when 20 minutes are up", and "a nap of 20 minutes, wake me after".
+pub fn fits_whole(request: &str, actions: &[Action]) -> bool {
+    let Some(now) = clock::now() else { return false };
+    let words = Words::of(request).bare();
+    let reader = Reader {
+        words: &words,
+        now,
+        passing: &clock::passing,
+    };
+    let whole = || {
+        let end = words.head(0).filter(|end| words.is_one(*end, &["when", "once", "after", "as"]))?;
+        reader.head_first().filter(|set| set.text.is_empty() && end > 0)
+    };
+    let hours = || {
+        let at = (1..words.len()).find(|at| words.is_one(*at, &["hours"]) && *at > 1 && words.at(at - 2) == "at")?;
+        reader.head_first().filter(|_| at > 0)
+    };
+    let set = whole().or_else(|| reader.timed()).or_else(hours);
+    set.is_some_and(|set| reading(&[set], Evidence::Likely).actions == actions)
+}
+
 fn reading(sets: &[Set], evidence: Evidence) -> Reading {
+    let card = cards::find("remind.on");
+    // Omarchy's command counts minutes, and that is no good for another week.
+    let far = |set: &Set| {
+        let at = crate::journal::now() + set.minutes as u64 * 60;
+        let text = if set.text.is_empty() { "Reminder".to_string() } else { set.text.clone() };
+        [(at - at % 60).to_string(), text]
+    };
+    if let ([set], Some(card)) = (sets, card.filter(|_| sets.iter().any(|set| set.minutes > DAY))) {
+        let [at, text] = far(set);
+        let says = at.parse().map_or_else(|_| at.clone(), timers::day_and_time);
+        let values = vec![Value { id: at, says }, Value { id: text.clone(), says: text }];
+        return Reading {
+            card: Some(card),
+            actions: vec![Action::Do {
+                card: card.id.into(),
+                with: values.iter().map(|value| value.id.clone()).collect(),
+                on: None,
+            }],
+            title: cards::fill(card.title, card, &values),
+            done: cards::fill(card.done, card, &values),
+            values,
+            evidence,
+        };
+    }
     let action = |set: &Set| {
+        if set.minutes > DAY {
+            return Action::Do {
+                card: "remind.on".into(),
+                with: far(set).to_vec(),
+                on: None,
+            };
+        }
         let text = Some(set.text.clone()).filter(|text| !text.is_empty());
         Action::Cmd {
             argv: ["reminder".to_string(), set.minutes.to_string()].into_iter().chain(text).collect(),
@@ -1461,6 +1726,88 @@ mod tests {
         assert_eq!(actions("remind me in 10 minutes to eat and in 20 minutes remind me to drink"), 2);
         assert_eq!(actions("timer for 30 seconds"), 99);
         assert!(matches!(read("remind me in an hour every day", &kit.here()), Read::Out(why) if why == ONCE));
-        assert_eq!(actions("remind me in 3 days to renew the pass"), 99);
+        assert_eq!(actions("remind me in 500 days to renew the pass"), 99);
+    }
+
+    #[test]
+    fn a_reminder_can_be_on_another_day() {
+        // So many days from today, and the time.
+        let said = |request: &str| {
+            let now = clock::now().unwrap().0;
+            let set = dated(request, (now, 0));
+            set.map_or("no".into(), |set| {
+                let at = now + set.minutes as u32;
+                format!("{} {:02}:{:02} {}", at / 1440, at / 60 % 24, at % 60, set.text).trim_end().to_string()
+            })
+        };
+        for (request, wanted) in [
+            ("remind me in 3 days at 10 to call the bank", "3 10:00 call the bank"),
+            ("remind me the day after tomorrow at 8 to take out the bins", "2 08:00 take out the bins"),
+            ("remind me the day after tomorrow to take out the bins", "2 09:00 take out the bins"),
+            ("in 2 weeks at 2 remind me to renew the passport", "14 14:00 renew the passport"),
+            ("remind me in 2 weeks in the evening to write Ana", "14 19:00 write Ana"),
+            ("remind me to call the dentist the day after tomorrow at 5pm", "2 17:00 call the dentist"),
+            ("remind me tomorrow to buy stamps", "1 09:00 buy stamps"),
+            ("tomorrow afternoon remind me to charge the camera", "1 15:00 charge the camera"),
+            ("reminder for tomorrow: rent", "1 09:00 rent"),
+            // These have a time of today or tomorrow, come more than once, or name a thing.
+            ("remind me tomorrow at 9 to buy stamps", "no"),
+            ("remind me in 20 minutes to book friday", "no"),
+            ("remind me at 5 about the meeting on friday", "no"),
+            ("remind me at 5 about the friday meeting", "no"),
+            ("remind me every friday at 5 to go", "no"),
+            ("remind me on fridays at 5 to go", "no"),
+            ("do not disturb on friday", "no"),
+        ] {
+            assert_eq!(said(request), wanted, "{request}");
+        }
+        for (request, text) in [
+            ("remind me friday at 2pm to send the invoice", "14:00 send the invoice"),
+            ("remind me on friday at 2 to send the invoice", "14:00 send the invoice"),
+            ("next tuesday 9am remind me about the standup notes", "09:00 the standup notes"),
+            ("remind me to call the dentist on monday", "09:00 call the dentist"),
+            ("remind me monday evening to write Ana", "19:00 write Ana"),
+            ("reminder for the 14th of january: rent", "09:00 rent"),
+            ("remind me on 20 january at noon to cancel the trial", "12:00 cancel the trial"),
+        ] {
+            let said = said(request);
+            assert_eq!(said.split_once(' ').map(|(_, rest)| rest), Some(text), "{request}");
+        }
+    }
+
+    #[test]
+    fn a_reminder_on_another_day_is_a_deed() {
+        let kit = Kit::new();
+        let Read::One(reading) = read("remind me in 3 days to renew the pass", &kit.here()) else {
+            panic!()
+        };
+        let [Action::Do { card, with, .. }] = &reading.actions[..] else {
+            panic!("{:?}", reading.actions)
+        };
+        assert_eq!((card.as_str(), with[1].as_str(), with[0].parse::<u64>().unwrap() % 60), ("remind.on", "renew the pass", 0));
+    }
+
+    #[test]
+    fn a_note_with_a_time_in_front_is_a_reminder() {
+        let kit = Kit::new();
+        for (request, text) in [
+            ("at half past six feed the cat", "feed the cat"),
+            ("5pm call mum", "call mum"),
+            ("15 minutes from now: move the car", "move the car"),
+            ("in 20 minutes i must leave, warn me", "leave"),
+            ("in an hour i have to get the bread out, tell me", "get the bread out"),
+            ("quarter past three the nurse comes, tell me five minutes before", "nurse comes"),
+            ("in one quarter of hour say me to go out", "go out"),
+        ] {
+            let Read::One(reading) = read(request, &kit.here()) else { panic!("{request}") };
+            assert!(
+                matches!(&reading.actions[..], [Action::Cmd { argv }] if argv[0] == "reminder" && argv[2] == text),
+                "{request}: {:?}",
+                reading.actions
+            );
+        }
+        for request in ["at 7 turn off the lights", "in 10 minutes close firefox", "at 5 close the window", "at 8 play jazz"] {
+            assert!(!matches!(read(request, &kit.here()), Read::One(_)), "{request}");
+        }
     }
 }
