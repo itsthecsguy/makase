@@ -255,6 +255,7 @@ theme.dark	may	[light|white|bright] [text|letters|writing] on (a|the) [dark|blac
 theme.dark	may	[i want|i'd like|i would like|i would prefer|i prefer|use] [light|white|bright] [text|letters|writing] on (a|the) [dark|black] (background|screen)
 theme.dark	may	everything is <far> too white (<make> it dark)
 theme.dark	may	<make> [all|everything] (on <my> <screen>) [dark|darker]
+theme.dark	may	[switch to|change to|i want|give me|i need|i'd like] something [dark|darker]
 theme.dark	say	switch <my> [colors|colours|look] to [dark|dark mode]
 theme.light	say	[light|day] mode
 theme.light	say	(a) [light|bright] theme
@@ -295,6 +296,7 @@ theme.light	may	[dark|black] [text|letters|writing] on (a|the) [light|white|brig
 theme.light	may	[i want|i'd like|i would like|i would prefer|i prefer|use] [dark|black] [text|letters|writing] on (a|the) [light|white|bright] (background|screen)
 theme.light	may	everything is <far> too [dark|black] <make> it light
 theme.light	may	<make> [all|everything] (on <my> <screen>) [light|lighter]
+theme.light	may	[switch to|change to|i want|give me|i need|i'd like] something [light|lighter]
 theme.light	say	switch <my> [colors|colours|look] to [light|light mode]
 theme.any	say	(a) random theme
 theme.any	say	[use|set|pick|choose|try|apply|give me|switch to|change to] a random theme
@@ -322,7 +324,7 @@ theme.any	may	i [don't like|hate] [this|the|my] <looks> (give me|show me|try|pic
 theme.any	may	[this|the|my] [theme|look|color scheme] is <awful>
 theme.any	may	[change|switch|switch up|freshen up|refresh] [how everything looks|how it looks|how it all looks|how things look|how my desktop looks|the look of everything|the look of this|the look of this thing]
 theme.any	may	[change|switch|refresh|freshen up] <my> [look|style|design]
-theme.any	may	[give me|show me|find me|get me|i want] [something new|something fresh|a new look|a fresh look|a different look|another look]
+theme.any	may	[give me|show me|find me|get me|i want] [a new look|a fresh look|a different look|another look]
 theme.any	may	surprise me with [a theme|a look|a new look|something new]
 theme.any	may	[make|give] <my> [desktop|computer|screen] (look) [different|a new look|a fresh look]
 in-red	list	[red|crimson|scarlet|reddish|dark red]
@@ -522,7 +524,7 @@ text.bigger	say	<make> <my> <letters> (<onit>) (<bit>|much|way|even) <bigger> (<
 text.bigger	say	<make> <my> [words|icons and text] (<onit>) (<bit>|much|way|even) <bigger> (<onit>|<toread>)
 text.bigger	say	(<bit>|much|way) <bigger> [<letters>|words] (<onit>|<toread>|please)
 text.bigger	say	[increase|raise|enlarge|boost|grow|blow up|scale up|magnify|bump up|turn up|crank up|pump up|embiggen|zoom|zoom in|zoom in on] <my> <letters> (<onit>) (<bit>|a notch|in a bit|in a little|in|for me)
-text.bigger	say	[bump|turn|crank|scale|zoom|blow|push] <my> <letters> up (<bit>|a notch|a size)
+text.bigger	say	[bump|turn|crank|scale|zoom|blow|push|bring] <my> <letters> up (<bit>|a notch|a size|one|by one|one size|one step)
 text.bigger	say	<make> <my> [text|font|fonts|letters] [2|3|1|a few|a couple of|a couple] [size|sizes|steps|points] <bigger>
 text.bigger	say	<letters> (<bit>|a notch|a size|a step) [up|<bigger>] (please)
 text.bigger	may	<my> [<letters>|words] (<onit>) [is|are|look|looks|seem|seems] <far> [too|so|very|really|rather|super|awfully|quite] [small|tiny|little] (<toread>)
@@ -562,8 +564,9 @@ text.smaller	say	<make> <my> <letters> (<onit>) (<bit>|much|way|even) [smaller|t
 text.smaller	say	<make> <my> words (<onit>) (<bit>|much|way|even) smaller (<onit>)
 text.smaller	say	(<bit>|much|way) [smaller|tinier] [<letters>|words] (<onit>|please)
 text.smaller	may	[tiny|small] [<letters>|words] (please)
-text.smaller	say	[decrease|reduce|lower|shrink|cut|scale down|turn down|bring down|take down|shrink down] <my> <letters> (<onit>) (<bit>|a notch|for me)
-text.smaller	say	[bump|turn|scale|bring|take|shrink] <my> <letters> down (<bit>|a notch|a size)
+text.smaller	say	[decrease|reduce|lower|shrink|scale down|turn down|bring down|take down|shrink down] <my> <letters> (<onit>) (<bit>|a notch|for me)
+text.smaller	say	[bump|turn|scale|bring|take|shrink] <my> <letters> down (<bit>|a notch|a size|one|by one|one size|one step)
+text.smaller	say	cut <my> [font size|text size|size of the text]
 text.smaller	say	<make> <my> [text|font|fonts|letters] [2|3|1|a few|a couple of|a couple] [size|sizes|steps|points] smaller
 text.smaller	say	<letters> (<bit>|a notch|a size|a step) [down|smaller] (please)
 text.smaller	may	<my> [<letters>|words] (<onit>) [is|are|look|looks|seem|seems] <far> [too|so|very|really|rather|super|awfully|quite] [big|large|huge] (for me)
@@ -587,7 +590,7 @@ bar	list	[bar|top-bar|menu-bar|status-bar|task-bar|waybar]
 bar.hide	say	[hide|remove|get rid of] <my> <bar>
 bar.hide	say	<off> <my> <bar>
 bar.hide	say	[turn|switch] <my> <bar> off
-bar.hide	say	<bar> off
+bar.hide	say	(<my>) <bar> off
 bar.hide	may	no <bar>
 bar.hide	say	<make> <my> <bar> [disappear|go away|invisible]
 bar.hide	say	i don't [want|need|want to see|need to see] <my> <bar> (anymore)
@@ -678,7 +681,7 @@ dock.hide	say	i don't [want|need|want to see|need to see] <my> dock (anymore)
 dock.hide	say	dock [hidden|away]
 dock.hide	may	<my> dock is in the way
 dock.hide	may	[lose|kill|close] the dock
-dock.hide	may	dock off
+dock.hide	say	(<my>) dock off
 dock.hide	may	no dock
 dock.hide	say	i don't want to see <my> dock all the time
 dock.hide	say	<my> dock should only [show|show up|appear|be there|be visible] when i need it
@@ -694,6 +697,7 @@ dock.hide	may	i don't [use|like] <my> dock
 dock.hide	may	[ditch|drop] <my> dock
 dock.hide	say	i only [want|need|want to see|need to see] <my> dock [when i need it|when i use it|sometimes]
 dock.hide	say	(only) show <my> dock only when i need it
+dock.hide	say	(<my>) dock only [when i need it|when i use it|when needed|sometimes]
 dock.show	say	[show|unhide|pin|bring back] <my> dock
 dock.show	say	[keep|leave] <my> dock [in view|visible|open|on screen|on the screen|shown]
 dock.show	say	<make> <my> dock stay (visible|in view|open)
@@ -804,7 +808,6 @@ gaps.on	may	put some space between <my> windows
 gaps.on	may	[separate|spread] <my> windows
 gaps.on	say	[give|leave] <my> windows some [space|room|air] (between them)
 gaps.on	say	[leave|put|add|i want|give me] (some|a little) [space|room|gaps] between <my> windows
-gaps.on	may	<my> windows are too [close|close together]
 allgaps	list	[gaps|window gaps|gap size|window gap size|gaps around windows|gaps around my windows|gaps around the windows|space around windows|space around my windows|space around the windows]
 between	list	[gaps between windows|gaps between the windows|gaps between my windows|gap between windows|gap between the windows|space between windows|space between the windows|space between my windows|spaces between windows|spaces between the windows|spaces between my windows|spacing between windows|spacing between the windows|spacing between my windows|room between windows|room between the windows|room between my windows|window spacing]
 gaps.apart	say	<make> <my> <between> (<bit>|much|even) [bigger|larger|wider]
@@ -812,6 +815,9 @@ gaps.apart	say	(<bit>|much|even) [bigger|larger|wider] <between>
 gaps.apart	say	[increase|raise|widen|enlarge|grow|bump up|expand] <my> <between> (<bit>)
 gaps.apart	say	[i want|give me|i need|i'd like] (<bit>) [bigger|larger|wider|more] <between>
 gaps.apart	say	more <between>
+gaps.apart	may	(<bit>) more [air|breathing room] between <my> windows
+gaps.apart	may	<my> windows are (<far>) too close (together|to each other)
+gaps.wider	may	[give|let] <my> windows (<bit>) (some|more|some more) [breathing room|room to breathe|breathe|air]
 gaps.apart	say	<between> (<bit>) [bigger|larger|wider|up]
 gaps.apart	may	<my> <between> [is|are] <far> too [small|narrow|tiny|tight]
 gaps.apart	say	<make> (<bit>) more [space|room] between <my> windows
@@ -1089,6 +1095,7 @@ night.off	may	everything [is|looks] <quite> <warmth> (fix it|stop that|stop it)
 night.off	may	everything [is|looks] <warmth> (fix it|stop that|stop it)
 night.off	may	<my> <screen> [is|looks] (still) <warmth> (fix it|stop that|stop it)
 night.off	may	<make> <my> [<screen>|colors|colours] (<bit>|look) [less <warmth>|colder|cooler|bluer|more blue]
+night.off	may	cool down <my> [<screen>|colors|colours]
 night.off	may	[remove|lose|stop|kill|no more] (the|this|that) <warmth> [tint|light|colors|colours|filter|glow|tone|shade]
 night.off	may	[put|set|change|bring] <my> [colors|colours|<screen> colors|<screen> colours] back to normal
 night.off	say	<night> off [i need|i want] [real|true|normal|accurate] [colors|colours]
@@ -1501,7 +1508,7 @@ power.fast	may	[max|maximum|full] power
 power.fast	say	[max|full|maximum|high|top|best] performance (mode)
 power.fast	say	[turn up|crank up|boost|increase] <my> [performance|speed|power]
 power.fast	may	<my> <computer> is (so|really|very|super) [slow|laggy|sluggish]
-power.fast	may	[turbo|boost|beast|sport|sports|max|power|fast|speed|overdrive|maximum] mode (on)
+power.fast	may	[turbo|boost|beast|sport|sports|max|fast|speed|overdrive|maximum] mode (on)
 power.fast	may	<my> <computer> is (so|really|very|super|too) [slow|laggy|sluggish] [give me full power|full power|speed it up|make it faster|max performance]
 power.fast	say	[all the power|as fast as possible|as fast as it goes|as fast as you can]
 power.fast	say	<on> [turbo|turbo mode|boost|boost mode|full power|max performance|full performance]
@@ -1862,6 +1869,7 @@ quiet.on	say	[quiet|focus|silent|meeting|presentation|presentation|study|work|co
 quiet.on	say	<on> [quiet|focus|silent|meeting|presentation|study|concentration|dnd] mode
 quiet.on	may	[i'm|i am] [in a meeting|presenting|on a call|in a call|busy|working|studying|trying to focus|trying to work|streaming] [no <alerts>|no <alerts> please|mute <alerts>|silence <alerts>|<alerts> off|no popups|no interruptions|keep the popups away|keep popups away|don't bother me|don't disturb me|hide <alerts>|stop the popups|don't show <alerts>]
 quiet.on	may	[i need|i want|i have|i'm trying|time] to [focus|concentrate|work|study] [no <alerts>|mute <alerts>|silence <alerts>|<alerts> off|no popups|no interruptions|no distractions|don't bother me|don't disturb me|hide <alerts>|turn off <alerts>|block <alerts>]
+quiet.on	may	nothing should pop up (<forawhile>)
 quiet.on	may	[nobody|no one|nothing] should [bother|disturb|interrupt|distract] me (<forawhile>)
 quiet.on	say	hold [back|off] (the|my|all|any) <alerts> (<forawhile>)
 quiet.off	say	<off> do not disturb (mode)

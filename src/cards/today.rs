@@ -371,6 +371,8 @@ mod tests {
             ("eyes r tired less blue", "Turn the night light on"),
             ("yellow tint for night pls", "Turn the night light on"),
             ("make the windows borderless", "Hide the window borders"),
+            ("my windows are too close together", "Put more space between the windows"),
+            ("turn the bar and the dock off", "Hide the bar, Hide the dock until you need it"),
             ("smaller gaps", "Make the window gaps narrower"),
             ("more space between my windows", "Put more space between the windows"),
             ("thicker borders", "Make the window borders thicker"),
@@ -430,6 +432,8 @@ mod tests {
         // Here the second part is wanted.
         assert_eq!(planned("turn off gaps and use rounded corners"), "Turn window gaps off, Round window corners");
         assert_eq!(planned("no gaps and turn on rounded corners"), "Turn window gaps off, Round window corners");
+        assert_eq!(planned("no gaps, rounded corners"), "Turn window gaps off, Round window corners");
+        assert_eq!(planned("hide the bar, rounded corners"), "Hide the bar, Round window corners");
         assert_eq!(planned("hide the bar and round the corners"), "Hide the bar, Round window corners");
     }
 }
