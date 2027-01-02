@@ -305,6 +305,14 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if timers::stays(request) {
         return Read::Out(guard::SAID_NOT_TO.into());
     }
+    // No order, and the model would turn the computer off.
+    if timers::names_the_shutdown(request) == Some(timers::Names::Shutdown) {
+        let told = cards::find("power.when").map(|card| cards::act(card, Vec::new(), Evidence::Likely, here));
+        return told.map_or(Read::No, |told| told.map_or_else(Read::Out, Read::One));
+    }
+    if let Some(read) = timers::set_to(request, here) {
+        return read;
+    }
     // The numbers of a little story would be taken for the minutes of a timer.
     if let Some(way) = asks::counted(request) {
         if let read @ Read::One(_) = reader::read(&way, here) {

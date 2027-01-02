@@ -883,6 +883,8 @@ struct Desk<'a> {
     shown: Option<Shown>,
     /// What Makase asked last, and the next request may answer.
     asking: Option<Asking>,
+    /// What was asked for a timer last, when that was, and whether with Enter.
+    timed: Option<(timers::Subject, Instant, bool)>,
     /// `None` gives those answers at once, with the desktop of `known`.
     slow: Option<Slow>,
     /// What ended without Makase, once the thread that looks has found it.
@@ -925,6 +927,7 @@ impl<'a> Desk<'a> {
             rows: None,
             shown: None,
             asking: None,
+            timed: None,
             slow: None,
             lost: None,
             planned: Vec::new(),
@@ -964,7 +967,18 @@ impl<'a> Desk<'a> {
         // The question is newer than the last change, so "left" is about that.
         let mut read = talkback::goes_on(request, open, &here);
         if let Some(Asks::Which(_, readings)) = asking.as_ref().map(|asking| &asking.asks) {
-            read = talkback::chosen(request, readings).map(Read::One);
+            read = talkback::chosen(request, readings).or_else(|| timers::chosen(request, readings, &here)).map(Read::One);
+        }
+        if read.is_none() {
+            let (on, is_done) = match last.and_then(|last| applied(&mut self.planned, last)).and_then(timers::Subject::done) {
+                Some(done) => (Some(done), true),
+                None => self
+                    .timed
+                    .as_ref()
+                    .filter(|timed| timed.1.elapsed() < ASKS_FOR)
+                    .map_or((None, false), |timed| (Some(timed.0.clone()), timed.2)),
+            };
+            read = on.and_then(|on| timers::for_the_shutdown(request, &on, is_done, &here));
         }
         if let Some(Asks::Told(told)) = asking.as_ref().map(|asking| &asking.asks) {
             read = talkback::asks_on(request, told, &here);
@@ -1054,9 +1068,18 @@ impl<'a> Desk<'a> {
         // only one that is asked with Enter uses it up. One that is out of range
         // can be put right.
         self.asking = asking.filter(|_| typing || matches!(read, Some(Read::Out(_))));
+        let read = read.map(|read| timers::told_which(read, &here));
+        match read.as_ref().and_then(timers::Subject::of) {
+            Some(on) => self.timed = Some((on, Instant::now(), !typing)),
+            None if !typing => self.timed = None,
+            None => {}
+        }
         let Some(read) = read else { return Ok(others) };
         // The box does not ask again when Enter comes on a question it has by then.
-        if let Some(asks) = Asks::of(&read, request).or_else(|| Asks::after(&read, request)) {
+        let others = timers::others(&read, &here);
+        let names_none = others.is_some();
+        let others = others.map(|others| Asks::Which(request.into(), others));
+        if let Some(asks) = Asks::of(&read, request).or_else(|| Asks::after(&read, request)).or(others) {
             self.asking = Some(Asking::new(asks, last));
         }
         if let Some(event) = facts::on_enter(&read).filter(|_| typing) {
@@ -1065,7 +1088,14 @@ impl<'a> Desk<'a> {
         if let Some(event) = self.slowly(&read, look) {
             return Ok(event?.map(|event| (event, By::Cards, Vec::new())));
         }
-        Ok(from_card(&read, false, &here)?.map(|(event, rows)| (crate::left_to_do(request, event, here.sys), By::Cards, rows)))
+        let event = from_card(&read, false, &here)?.map(|(event, rows)| (crate::left_to_do(request, event, here.sys), By::Cards, rows));
+        Ok(event.map(|(mut event, by, rows)| {
+            // The answer takes the place of these words.
+            if names_none && event["event"] == "question" {
+                event["asks"] = true.into();
+            }
+            (event, by, rows)
+        }))
     }
 
     /// The event for an answer that is private or takes long, and `None` for any
@@ -2457,6 +2487,65 @@ mod tests {
         assert!(say(&mut desk, &asks_for(7, "what time is it in london", 0))["text"].as_str().unwrap().contains("03:01"));
         assert!(say(&mut desk, &asks_for(8, "and in tokyo", 0))["text"].as_str().unwrap().contains("12:01"));
         assert!(!say(&mut desk, &asks_for(9, "tokyo night", 0)).to_string().contains("Asia/Tokyo"));
+    }
+
+    /// "The shutdown" was planned as a shutdown right now.
+    #[test]
+    fn a_name_behind_something_about_timers_is_the_timer() {
+        let kit = Kit::new();
+        let now = journal::now();
+        let tea = |id: u64, text: &str| json!({ "unit": format!("omarchy-reminder-20m-{id}"), "message": text, "minutes": 20, "at": now + 1200 + id });
+        let list = |like: &str| format!("systemctl --user list-timers --all --output=json makase-{like}.timer");
+        let shutdown = json!([{ "unit": "makase-shutdown.timer", "next": (now + 7200) * 1_000_000 }]).to_string();
+        kit.sys
+            .reply("omarchy reminder show --json", &json!({ "reminders": [tea(1, "tea"), tea(2, "green tea")] }).to_string());
+        kit.sys.reply(&list("*"), &shutdown).reply(&list("shutdown"), &shutdown);
+        let say = |desk: &mut Desk, text: &'static str, after: Option<&'static str>| {
+            desk.mind = Mind::Gone;
+            let asked = Asked { after, ..asks_for(1, text, 0) };
+            desk.without_model(&asked, &mut |_| Behind::Nothing).unwrap().map(|(event, ..)| event).unwrap_or_default()
+        };
+        // A question, a change of one that is not set, and one that was made.
+        for (first, answer, title, which) in [
+            ("cancel the timer", "the shutdown", "Cancel the shutdown", "makase-shutdown"),
+            ("cancel the timer", "shut down", "Cancel the shutdown", "makase-shutdown"),
+            ("cancel the coffee timer", "the one that shuts down", "Cancel the shutdown", "makase-shutdown"),
+            ("cancel the coffee timer", "green tea", "Cancel \"green tea\"", "omarchy-reminder-20m-2"),
+            ("add 5 minutes to the timer", "shutdown", "Add 5 minutes to the shutdown", "makase-shutdown"),
+        ] {
+            let mut desk = desk(&kit);
+            let asked = say(&mut desk, first, None);
+            assert_eq!((&asked["event"], &asked["asks"]), (&json!("question"), &json!(true)), "{first}");
+            let event = say(&mut desk, answer, None);
+            assert!(
+                event["event"] == "proposal" && event["summary"].as_str().unwrap_or_default().starts_with(title),
+                "{first}, {answer}: {event}"
+            );
+            assert!(event["detail"].as_str().unwrap().contains(which), "{first}, {answer}: {event}");
+        }
+        let mut desk = desk(&kit);
+        let did = Action::Do {
+            card: "timer.stop".into(),
+            with: vec!["omarchy-reminder-20m-3".into()],
+            on: None,
+        };
+        desk.planned.push(("1f".into(), vec![did]));
+        assert!(say(&mut desk, "shutdown", Some("1f"))["summary"].as_str().unwrap().starts_with("Cancel the shutdown"));
+        // It was the shutdown that went, so there is none any more.
+        let kit = Kit::new();
+        kit.sys.reply("omarchy reminder show --json", r#"{"reminders":[]}"#);
+        kit.sys.reply(&list("*"), "[]").reply(&list("shutdown"), "[]");
+        let mut desk = self::desk(&kit);
+        let did = Action::Do {
+            card: "timer.stop".into(),
+            with: vec!["makase-shutdown".into()],
+            on: None,
+        };
+        desk.planned.push(("1f".into(), vec![did]));
+        assert!(say(&mut desk, "shutdown", Some("1f"))["text"].as_str().unwrap().starts_with("No shutdown is set. "));
+        // After something else it is an order again.
+        say(&mut desk, "volume 40", None);
+        assert_ne!(say(&mut desk, "shutdown", None)["event"], "question");
     }
 
     /// "Left" could be the bar, which was moved before the question.

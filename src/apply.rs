@@ -1443,7 +1443,7 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             }
         }
         for way in &mut ways {
-            if let Some(says) = screen::changed_since(&way.back, sys) {
+            if let Some(says) = screen::changed_since(&way.back, sys).or_else(|| timers::is_gone(&way.back, sys)) {
                 *way = Back::Nothing { says }.into();
                 is_changed = true;
             }
@@ -2000,6 +2000,25 @@ mod tests {
             undo(&sys, &paths).unwrap();
             assert_eq!(last_call(&sys), format!("omarchy audio output volume {back}"), "{level} {step}");
         }
+    }
+
+    /// Undo said "Reversed" for a reminder that was not there any more.
+    #[test]
+    fn undo_says_that_a_timer_is_gone() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let list = "systemctl --user list-timers --all --output=json omarchy-reminder-20m-7.timer";
+        sys.reply(list, "[]");
+        let was = serde_json::json!({ "unit": "omarchy-reminder-20m-7", "was": { "unit": "omarchy-reminder-10m-5", "message": "tea", "minutes": 10, "at": journal::now() + 500 } });
+        let back = Back::Deed {
+            owner: "timer".into(),
+            what: "reminder".into(),
+            on: None,
+            was,
+        };
+        journal::record_applied(&paths, Entry::new("t1".into(), "Add 10 minutes to \"tea\"", vec![back.into()]), &[]).unwrap();
+        let why = "That reminder is not set any more. Type undo once more for the change before it";
+        assert_eq!(undo(&sys, &paths).unwrap_err(), why);
+        assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
     }
 
     #[test]

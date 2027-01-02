@@ -10,8 +10,9 @@
 //! sleep goes off as it wakes up. That is right for do not disturb, and wrong
 //! for a shutdown, see `LATE`.
 
+use crate::action::Action;
 use crate::cache;
-use crate::cards::{self, Enter, Here, How, Owner, Read, Slot, Value as Filled};
+use crate::cards::{self, Card, Enter, Evidence, Here, How, Owner, Read, Reading, Slot, Value as Filled};
 use crate::clock;
 use crate::deed::{self, Deed, Done, Planned, Told};
 use crate::hypr::WindowId;
@@ -579,7 +580,7 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
             if let Some(unit) = new.filter(|unit| is_reminder(unit) || old.unit == *unit) {
                 // It came by now, and the one before it would come a second time.
                 if ends_at(unit, sys)?.is_none() {
-                    return Ok(());
+                    return Err(NOT_SET.into());
                 }
                 stop(unit, sys, paths)?;
             } else if new.is_some() {
@@ -603,6 +604,34 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
         }
         _ => Err("that is not something a timer can take back".into()),
     }
+}
+
+const NOT_SET: &str = "That reminder is not set any more";
+
+/// Why there is nothing left for undo to take back, for a timer that came by now or that
+/// somebody took out. Undo says this then, and not that it reversed something.
+pub fn is_gone(back: &Back, sys: &dyn System) -> Option<String> {
+    const PAST: &str = "Its time has passed by now, so it is not set again";
+    let Back::Deed { owner, what, was, .. } = back else { return None };
+    if owner != Owner::Timer.name() {
+        return None;
+    }
+    let is_gone = |unit: &str| ends_at(unit, sys).is_ok_and(|at| at.is_none());
+    let is_past = |one: &Value| one["at"].as_u64().is_some_and(|at| at <= journal::now());
+    let says = match (what.as_str(), was["unit"].as_str()) {
+        ("shutdown", _) => is_gone(SHUTDOWN).then_some("That shutdown is not set any more"),
+        ("wake" | "reminder", Some(unit)) => is_gone(unit).then_some(match unit {
+            SHUTDOWN => "That shutdown is not set any more",
+            QUIET => "Do not disturb has no end any more",
+            _ => NOT_SET,
+        }),
+        ("reminder", None) if is_past(&was["was"]) => Some(PAST),
+        ("reminder", None) if was["was"]["unit"] == SHUTDOWN && !is_gone(SHUTDOWN) => Some("Another shutdown is set by now, and that one stays"),
+        ("timers", _) => was["was"].as_array().is_some_and(|all| all.iter().all(is_past)).then_some(PAST),
+        ("quiet", _) => (was["on"] == false && Switch::DoNotDisturb.is_on(sys) == Some(false) && is_gone(QUIET)).then_some("Do not disturb is off already"),
+        _ => None,
+    };
+    says.map(String::from)
 }
 
 pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
@@ -711,6 +740,9 @@ fn stop(unit: &str, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     // It may have gone off in between, and then there is nothing to stop.
     if ends_at(unit, sys)?.is_none() {
         Kept::forget(unit, paths);
+        if is_reminder(unit) {
+            let _ = std::fs::remove_file(message_file(unit, paths));
+        }
         return Ok(());
     }
     done(out, "The timer did not stop")?;
@@ -1089,6 +1121,45 @@ fn remind_at(at: u64, text: Option<&str>, sys: &dyn System, paths: &Paths) -> Re
     Ok(new)
 }
 
+/// What goes off when a reminder comes that Makase set. Omarchy's own does the same, so
+/// Omarchy lists this one and clears it like its own. The text is in the file, because
+/// systemd would read a `$` in a command itself. One without a text has no file.
+const RINGS: &str = r#"omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$(cat "$1" 2>/dev/null || omarchy-i18n --count "$2" reminder.minutesUp "$2")"; rm -f "$1"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true"#;
+
+/// Where Omarchy keeps what a reminder says.
+fn message_file(unit: &str, paths: &Paths) -> PathBuf {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| !cfg!(test)).map(PathBuf::from);
+    let none = || if cfg!(test) { paths.state_dir.clone() } else { "/tmp".into() };
+    runtime.unwrap_or_else(none).join(format!("omarchy-reminders/{unit}.message"))
+}
+
+/// Sets a reminder for a second on the clock and under this name. Omarchy counts whole
+/// minutes from now and always takes a new name. Undo needs the old one: the change
+/// before it knows the reminder by that.
+fn remind_as(one: &Reminder, sys: &dyn System, paths: &Paths) -> Result<(), String> {
+    let file = message_file(&one.unit, paths);
+    if let Some(text) = one.text() {
+        let written = std::fs::create_dir_all(file.parent().unwrap_or(&file)).and_then(|()| std::fs::write(&file, text));
+        written.map_err(|why| format!("The reminder was not set: {why}."))?;
+    }
+    let runs = ["bash", "-c", RINGS, "bash", &file.to_string_lossy(), &one.minutes.to_string()];
+    start(&one.unit, one.at, &[], &runs, sys).inspect_err(|_| {
+        let _ = std::fs::remove_file(&file);
+    })?;
+    if one.text() == Some(WAKE) {
+        Kept::note(&one.unit, one.at, sys, paths);
+    }
+    Ok(())
+}
+
+/// A name for a new reminder, as Omarchy makes them: how long it takes and when it was
+/// set. Two may be set in one second.
+fn new_name(minutes: u32, sys: &dyn System) -> Result<String, String> {
+    let (taken, now) = (reminders(sys)?, journal::now());
+    let mut names = (now..now + 60).map(|at| format!("omarchy-reminder-{minutes}m-{at}"));
+    names.find(|name| !taken.contains(name)).ok_or("The reminder was not set.".into())
+}
+
 fn wake(when: &When, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     let new = remind_at(when.at, Some(WAKE), sys, paths)?;
     Ok(Done {
@@ -1143,7 +1214,7 @@ impl Reminder {
     /// The words that somebody may name it by.
     fn words(&self) -> String {
         match self.unit.as_str() {
-            SHUTDOWN => "shutdown shut down power off".into(),
+            SHUTDOWN => "shutdown shut down power off turn computer laptop pc machine that".into(),
             QUIET => "do not disturb dnd quiet focus silent".into(),
             _ => self.message.to_lowercase(),
         }
@@ -1159,8 +1230,8 @@ impl Reminder {
     }
 
     /// Lets it go off at another time, and gives the name of its timer. There is always
-    /// one, also when this fails.
-    fn move_to(&self, at: u64, sys: &dyn System, paths: &Paths) -> Result<String, String> {
+    /// one, also when this fails. `minutes` is how long it takes then, in all.
+    fn move_to(&self, at: u64, minutes: u32, sys: &dyn System, paths: &Paths) -> Result<String, String> {
         match self.unit.as_str() {
             SHUTDOWN => {
                 stop(SHUTDOWN, sys, paths)?;
@@ -1172,21 +1243,27 @@ impl Reminder {
                 Ok(QUIET.into())
             }
             _ => {
-                let new = remind_at(at, self.text(), sys, paths)?;
-                stop(&self.unit, sys, paths).map_err(|why| or_else(why, stop(&new, sys, paths)))?;
-                Ok(new)
+                let new = Reminder {
+                    unit: new_name(minutes, sys)?,
+                    message: self.message.clone(),
+                    minutes,
+                    at,
+                };
+                remind_as(&new, sys, paths)?;
+                stop(&self.unit, sys, paths).map_err(|why| or_else(why, stop(&new.unit, sys, paths)))?;
+                Ok(new.unit)
             }
         }
     }
 
-    /// Sets it as it was, if its time is still to come.
+    /// Sets it as it was, under the name it had, if its time is still to come.
     fn set_again(&self, sys: &dyn System, paths: &Paths) -> Result<(), String> {
         match self.unit.as_str() {
             // Another one may have been set since then, and that is the newer wish.
             SHUTDOWN if ends_at(SHUTDOWN, sys)?.is_some() => Ok(()),
             SHUTDOWN => start_again(Some(self.at), sys, paths),
             QUIET => Hush { on: true, until: Some(self.at) }.put_back(sys, paths),
-            _ if self.at > journal::now() => remind_at(self.at, self.text(), sys, paths).map(|_| ()),
+            _ if self.at > journal::now() && ends_at(&self.unit, sys)?.is_none() => remind_as(self, sys, paths),
             _ => Ok(()),
         }
     }
@@ -1283,32 +1360,265 @@ fn one_of(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Reminde
     })
 }
 
+/// True for a card that changes one of the timers that are set.
+fn changes_one(card: &Card) -> bool {
+    matches!(card.how, How::Do(_)) && card.slots.last().is_some_and(|(_, slot)| *slot == Slot::Reminder)
+}
+
+/// The same change for this timer.
+fn about(one: &Reminder, says: String, reading: &Reading, card: &'static Card, here: &Here) -> Option<Reading> {
+    let mut values = reading.values.clone();
+    values.pop();
+    values.push(Filled { id: one.unit.clone(), says });
+    cards::act(card, values, reading.evidence, here).ok()
+}
+
 /// A change of a timer with the timer in its sentences. When several fit, these are
 /// the rows to choose from.
 pub fn told_which(read: Read, here: &Here) -> Read {
     /// More rows than this are no help.
     const MOST: usize = 6;
     let Read::One(reading) = &read else { return read };
-    let Some(card) = reading
-        .card
-        .filter(|card| matches!(card.how, How::Do(_)) && card.slots.last().is_some_and(|(_, slot)| *slot == Slot::Reminder))
-    else {
+    let Some(card) = reading.card.filter(|card| changes_one(card)) else { return read };
+    // It was looked up already.
+    if reading.values.last().is_some_and(|value| is_unit(&value.id)) {
         return read;
-    };
+    }
     let with: Vec<String> = reading.values.iter().map(|value| value.id.clone()).collect();
     let found = every(here.sys, here.paths).and_then(|all| fitting(&Deed { card, with: &with, on: None }, &all));
     let Ok(found) = found else { return read };
-    let about = |one: &Reminder, says: String| {
-        let mut values = reading.values.clone();
-        values.pop();
-        values.push(Filled { id: one.unit.clone(), says });
-        cards::act(card, values, reading.evidence, here).ok()
-    };
+    let about = |one: &Reminder, says: String| about(one, says, reading, card, here);
     match &found[..] {
         [one] => about(one, one.name()).map_or(read, Read::One),
         [_, _, ..] if found.len() <= MOST => Read::Which(found.iter().filter_map(|one| about(one, one.shown())).collect()),
         _ => read,
     }
+}
+
+/// The timers to choose from, when a change named one that is not set or fits too many
+/// for rows. The plan says so, and the next words may be a name.
+pub fn others(read: &Read, here: &Here) -> Option<Vec<Reading>> {
+    let Read::One(reading) = read else { return None };
+    let card = reading.card.filter(|card| changes_one(card))?;
+    let with: Vec<String> = reading.values.iter().map(|value| value.id.clone()).collect();
+    let all = every(here.sys, here.paths).ok()?;
+    let fits = fitting(&Deed { card, with: &with, on: None }, &all).ok()?;
+    let all = match fits.len() {
+        0 => all,
+        1 => return None,
+        _ => fits,
+    };
+    (!all.is_empty()).then(|| all.iter().filter_map(|one| about(one, one.shown(), reading, card, here)).collect())
+}
+
+/// The one of `readings` that an answer to "which one?" names, such as "green tea", "the
+/// 30 minute one" or "the shutdown". Which timers there are is looked up again.
+pub fn chosen(request: &str, readings: &[Reading], here: &Here) -> Option<Reading> {
+    let unit = |reading: &Reading| Some(reading.values.last()?.id.clone()).filter(|_| reading.card.is_some_and(changes_one));
+    let units: Vec<String> = readings.iter().filter_map(unit).collect();
+    let (words, ..) = answer_of(request);
+    if units.is_empty() || words.is_empty() {
+        return None;
+    }
+    let all = every(here.sys, here.paths).ok()?;
+    let there: Vec<Reminder> = all.into_iter().filter(|one| units.contains(&one.unit)).collect();
+    let [one] = &named(&words.join(" "), &there)[..] else { return None };
+    let found = readings.iter().find(|reading| unit(reading).as_deref() == Some(&one.unit))?;
+    Some(Reading {
+        evidence: found.evidence.min(Evidence::Likely),
+        ..found.clone()
+    })
+}
+
+/// "No, I meant the pasta one" without the words around the name, and those on each side.
+fn answer_of(request: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+    const LEADS: &[&str] = &[
+        "no", "oh", "sorry", "i", "mean", "meant", "want", "just", "only", "ok", "okay", "please", "it's", "its", "is", "and", "the", "my", "that", "this", "for", "about",
+    ];
+    const TAILS: &[&str] = &["one", "timer", "reminder", "alarm", "countdown", "please", "instead", "then"];
+    let small = request.to_lowercase().replace('\u{2019}', "'");
+    let edge = |c: char| !c.is_alphanumeric();
+    let words: Vec<&str> = small.split_whitespace().map(|word| word.trim_matches(edge)).filter(|word| !word.is_empty()).collect();
+    let leads = words.iter().take_while(|word| LEADS.contains(word)).count();
+    let tails = words[leads..].iter().rev().take_while(|word| TAILS.contains(word)).count();
+    let part = |from: usize, to: usize| words[from..to].iter().map(|word| word.to_string()).collect();
+    let end = words.len() - tails;
+    (part(leads, end), part(0, leads), part(end, words.len()))
+}
+
+/// How a request speaks of a shutdown that is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Names {
+    /// "The shutdown" and "the one that turns the computer off", which are no order.
+    Shutdown,
+    /// "Shut down", "shutdown" and "the computer". After something about a timer these mean
+    /// the shutdown that is set.
+    Maybe,
+}
+
+pub fn names_the_shutdown(request: &str) -> Option<Names> {
+    const THE: &[&str] = &["the", "my", "that", "this"];
+    const THING: &[&str] = &["computer", "laptop", "pc", "machine"];
+    const SAYS: &[&str] = &[
+        "shutdown",
+        "shut-down",
+        "shut down",
+        "power off",
+        "power-off",
+        "poweroff",
+        "power down",
+        "turn off",
+        "switch off",
+        "shutting down",
+        "powering off",
+        "turning off",
+    ];
+    // "The one that", "the timer which".
+    const ONE: &[&str] = &["one", "timer", "countdown", "alarm"];
+    let small = request.to_lowercase().replace('\u{2019}', "'");
+    if small.trim_end().ends_with('?') || crate::slash::is(request) {
+        return None;
+    }
+    let (rest, leads, tails) = answer_of(request);
+    let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let has_the = leads.last().is_some_and(|word| THE.contains(&word.as_str()));
+    let is_one = tails.iter().any(|word| ONE.contains(&word.as_str()));
+    let rest = match rest[..] {
+        ["planned" | "scheduled" | "timed" | "pending", ref rest @ ..] => rest,
+        ref rest => rest,
+    };
+    let line = rest.join(" ");
+    if THING.contains(&line.as_str()) {
+        return (has_the || is_one).then_some(Names::Maybe);
+    }
+    if SAYS.contains(&line.as_str()) {
+        return Some(if has_the || is_one { Names::Shutdown } else { Names::Maybe });
+    }
+    // "One that shuts down the computer", with "the" in front.
+    let [one, "that" | "which" | "to" | "for", ref does @ ..] = rest[..] else { return None };
+    let verb = |word: &&str| {
+        [
+            "shut",
+            "shuts",
+            "turn",
+            "turns",
+            "switch",
+            "switches",
+            "power",
+            "powers",
+            "shutting",
+            "turning",
+            "switching",
+            "powering",
+        ]
+        .contains(word)
+    };
+    let small = |word: &&str| verb(word) || THE.contains(word) || THING.contains(word) || ["off", "down", "everything", "it", "shutdown"].contains(word);
+    let ends = does.iter().any(|word| ["off", "down", "shutdown"].contains(word));
+    let is_computer =
+        does.iter().any(|word| THING.contains(word)) || ["shut", "shuts", "shutting", "power", "powers", "powering"].contains(does.first()?) || ends && does.len() == 1;
+    (ONE.contains(&one) && ends && is_computer && does.iter().all(small)).then_some(Names::Shutdown)
+}
+
+/// "The shutdown", right after something about a timer: the same change for the shutdown.
+/// It never turns the computer off. `after` is the card of that change and its values,
+/// and `is_done` says that the user pressed Enter on it.
+pub fn for_the_shutdown(request: &str, after: &Subject, is_done: bool, here: &Here) -> Option<Read> {
+    let names = names_the_shutdown(request)?;
+    let is_set = ends_at(SHUTDOWN, here.sys).ok()?.is_some();
+    if !is_set {
+        return match names {
+            Names::Maybe if !is_done => None,
+            _ => Some(Read::Out("No shutdown is set. To turn the computer off now, type: shut down the computer".into())),
+        };
+    }
+    let (card, mut values) = match after {
+        // Nobody knows how long a shutdown was to take.
+        Subject { card, values } if changes_one(card) && card.id != "timer.again" => (*card, values.clone()),
+        _ => (
+            cards::find("timer.stop")?,
+            vec![Filled {
+                id: String::new(),
+                says: String::new(),
+            }],
+        ),
+    };
+    *values.last_mut()? = Filled {
+        id: SHUTDOWN.into(),
+        says: "the shutdown".into(),
+    };
+    Some(cards::act(card, values, Evidence::Likely, here).map_or_else(Read::Out, Read::One))
+}
+
+/// A change of a timer, or a question about one, that the next words may go on from.
+#[derive(Debug, Clone)]
+pub struct Subject {
+    card: &'static Card,
+    values: Vec<Filled>,
+}
+
+impl Subject {
+    pub fn of(read: &Read) -> Option<Subject> {
+        let reading = match read {
+            Read::One(reading) => reading,
+            Read::Which(readings) => readings.first()?,
+            _ => return None,
+        };
+        let card = reading.card.filter(|card| is_about_timers(card.id))?;
+        Some(Subject {
+            card,
+            values: reading.values.clone(),
+        })
+    }
+
+    /// The same for a plan that was applied.
+    pub fn done(actions: &[Action]) -> Option<Subject> {
+        actions.iter().find_map(|action| match action {
+            Action::Do { card, with, .. } if is_about_timers(card) => Some(Subject {
+                card: cards::find(card)?,
+                values: with.iter().map(|id| Filled { id: id.clone(), says: id.clone() }).collect(),
+            }),
+            Action::Cmd { argv } if argv == &["reminder", "clear"] => Some(Subject {
+                card: cards::find("reminders.clear")?,
+                values: Vec::new(),
+            }),
+            _ => None,
+        })
+    }
+}
+
+fn is_about_timers(card: &str) -> bool {
+    card.starts_with("timer.") || card == "reminders.clear"
+}
+
+/// "Set the pasta timer to 10 minutes", when one of that name is set. Without one it asks
+/// for a new timer, and `remind` reads that.
+pub fn set_to(request: &str, here: &Here) -> Option<Read> {
+    const RINGS: &[&str] = &["timer", "reminder", "alarm", "countdown"];
+    let small = request.to_lowercase().replace('\u{2019}', "'");
+    let edge = |c: char| ",.!?;:\"".contains(c);
+    let words: Vec<&str> = small
+        .split_whitespace()
+        .map(|word| word.trim_matches(edge))
+        .filter(|word| !word.is_empty() && *word != "please")
+        .collect();
+    let ["set" | "put", "the" | "my" | "that", ref rest @ ..] = words[..] else {
+        return None;
+    };
+    let to = rest.iter().rposition(|word| ["to", "for", "at"].contains(word))?;
+    let (named_by, long) = (&rest[..to], &rest[to + 1..]);
+    let name = match named_by {
+        [name @ .., ring] if RINGS.contains(ring) => name,
+        [ring, "for" | "about" | "called" | "named", name @ ..] if RINGS.contains(ring) => name,
+        _ => return None,
+    };
+    let (Took::Yes(long), Took::Yes(name)) = (length(long), which(name)) else { return None };
+    let card = cards::find("timer.reset")?;
+    let with = [long.id.clone(), name.id.clone()];
+    let all = every(here.sys, here.paths).ok()?;
+    let is_set = fitting(&Deed { card, with: &with, on: None }, &all).is_ok_and(|fits| fits.iter().any(|one| is_reminder(&one.unit)));
+    let read = is_set.then(|| cards::act(card, vec![long, name], Evidence::Whole, here))?;
+    Some(told_which(read.map_or_else(Read::Out, Read::One), here))
 }
 
 /// "Don't cancel the timer", which asks for nothing. Without this it reads like a text
@@ -1398,6 +1708,11 @@ fn named(said: &str, all: &[Reminder]) -> Vec<Reminder> {
         }
         _ => {}
     }
+    // "Tea" is the one that says tea and no more, also beside a green tea.
+    let in_full = some(&|one| one.text().is_some_and(|text| text.to_lowercase() == said));
+    if in_full.len() == 1 {
+        return in_full;
+    }
     let is_same = |one: &str, other: &str| one == other || one.len().min(other.len()) > 2 && (one.starts_with(other) || other.starts_with(one));
     let in_text = some(&|one| {
         let text: Vec<String> = one.words().split(|c: char| !c.is_alphanumeric()).map(String::from).collect();
@@ -1473,6 +1788,19 @@ fn moved_to(deed: &Deed, one: &Reminder) -> Result<Option<u64>, String> {
     Ok(Some(at))
 }
 
+/// How many minutes it takes after the change, counted from when it was set. That is the
+/// name of a timer without words.
+fn length_then(deed: &Deed, one: &Reminder, at: u64) -> u32 {
+    match deed.card.id {
+        "timer.reset" => seconds_of(deed).map_or(one.minutes, |seconds| (seconds / 60) as u32),
+        "timer.again" => one.minutes,
+        _ => {
+            let more = (at as i64 - one.at as i64 + 30).div_euclid(60);
+            one.minutes.saturating_add_signed(more as i32).max(1)
+        }
+    }
+}
+
 fn plan_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
     let mut says = deed.with.to_vec();
     if deed.card.slots.len() > 1 {
@@ -1507,8 +1835,14 @@ fn plan_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned
             None => stops,
             Some(at) if one.unit == SHUTDOWN => shown_timer(SHUTDOWN, &format!("<{}>", day_and_time(at)), SHUTDOWN_RUNS),
             Some(at) if one.unit == QUIET => shown_timer(QUIET, &format!("<{}>", day_and_time(at)), QUIET_RUNS),
-            Some(at) if fixed => format!("omarchy reminder <minutes until {}>{text}\n{stops}", day_and_time(at)),
-            Some(at) => format!("omarchy reminder {}{text}\n{stops}", minutes_until(at, journal::now())),
+            Some(at) => {
+                let when = if fixed {
+                    day_and_time(at)
+                } else {
+                    format!("in {}", spoken_minutes(length_then(deed, &one, at)))
+                };
+                format!("{}{text}\n{stops}", shown_timer("omarchy-reminder", &format!("<{when}>"), &["omarchy-notification-send"]))
+            }
         },
         about: Some(match to {
             None => format!("This is {}.", one.shown()),
@@ -1523,7 +1857,7 @@ fn plan_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned
 fn change_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     let one = one_of(deed, sys, paths)??;
     let new = match moved_to(deed, &one)? {
-        Some(at) => Some(one.move_to(at, sys, paths)?),
+        Some(at) => Some(one.move_to(at, length_then(deed, &one, at), sys, paths)?),
         None => {
             one.end(sys, paths)?;
             None
@@ -1662,7 +1996,6 @@ fn in_trash(sys: &dyn System) -> Result<usize, String> {
 mod tests {
     use super::*;
     use crate::cards::tests::Kit;
-    use crate::cards::{Evidence, Read};
     use crate::reader;
     use crate::system::fake::temp_paths;
     use crate::system::Output;
@@ -1872,9 +2205,10 @@ mod tests {
                 }
                 ("omarchy", ["reminder", "show", "--json"]) => {
                     let (timers, texts) = (self.timers.borrow(), self.texts.borrow());
+                    let text = |name: &str| std::fs::read_to_string(message_file(name, &self.paths)).ok().or(texts.get(name).cloned());
                     let all = timers.iter().filter(|(name, _)| is_reminder(name));
                     let minutes = |name: &str| name["omarchy-reminder-".len()..].split('m').next().unwrap().parse::<u32>().unwrap();
-                    let all = all.map(|(name, at)| json!({ "unit": name, "message": texts.get(name), "minutes": minutes(name), "at": at, "label": "x" }));
+                    let all = all.map(|(name, at)| json!({ "unit": name, "message": text(name).unwrap_or_default(), "minutes": minutes(name), "at": at, "label": "x" }));
                     ends(true, &json!({ "count": 1, "reminders": all.collect::<Vec<_>>() }).to_string())
                 }
                 ("omarchy", ["reminder", minutes, text @ ..]) => {
@@ -1944,6 +2278,9 @@ mod tests {
         }
 
         fn undo(&self, way: Back) -> Result<(), String> {
+            if let Some(says) = is_gone(&way, self) {
+                return Err(says);
+            }
             let Back::Deed { owner, what, on, was } = way else { panic!("{way:?}") };
             assert!(owner == "timer" && knows(&what));
             back(&what, on.as_ref(), &was, self, &self.paths)
@@ -2105,8 +2442,279 @@ mod tests {
         remind(&desk, "10", "pasta");
         let way = desk.apply("timer.more", &["300", ONLY]).unwrap();
         desk.timers.borrow_mut().clear();
-        desk.undo(way).unwrap();
+        assert_eq!(desk.undo(way).unwrap_err(), NOT_SET);
         assert!(all_left(&desk).is_empty());
+    }
+
+    /// Each undo sets the reminder again under the name it had, and the change before
+    /// that one knows it by this name.
+    #[test]
+    fn each_change_of_one_reminder_goes_back_by_itself() {
+        let later = (journal::now() / 60 * 60 + 7200).to_string();
+        for steps in [
+            vec![("timer.longer", vec!["600", "pasta"]), ("timer.stop", vec!["pasta"])],
+            vec![("timer.more", vec!["600", "pasta"]), ("timer.more", vec!["300", "pasta"])],
+            vec![
+                ("timer.move", vec![later.as_str(), "pasta"]),
+                ("timer.shorter", vec!["600", "pasta"]),
+                ("timer.stop", vec!["pasta"]),
+            ],
+            vec![("timer.reset", vec!["1800", "pasta"]), ("timer.again", vec!["pasta"]), ("timer.stop_all", vec![])],
+        ] {
+            let desk = desk();
+            remind(&desk, "20", "pasta");
+            remind(&desk, "35", "");
+            let mut ways = Vec::new();
+            for (card, with) in &steps {
+                let before = all_set(&desk).unwrap();
+                ways.push((before, desk.apply(card, with).unwrap()));
+            }
+            for (before, way) in ways.into_iter().rev() {
+                desk.undo(way).unwrap();
+                assert_eq!(all_set(&desk).unwrap(), before, "{steps:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn undo_reverses_no_timer_that_is_gone() {
+        let desk = desk();
+        remind(&desk, "10", "pasta");
+        let canceled = desk.apply("timer.stop", &["pasta"]).unwrap();
+        let Back::Deed { owner, what, on, mut was } = canceled else { panic!() };
+        was["was"]["at"] = (journal::now() - 5).into();
+        let canceled = Back::Deed { owner, what, on, was };
+        assert_eq!(desk.undo(canceled).unwrap_err(), "Its time has passed by now, so it is not set again");
+        // The timer that a card counted on was taken out with another program.
+        desk.apply("power.later", &["1200"]).unwrap();
+        let way = desk.apply("timer.more", &["300", "shutdown"]).unwrap();
+        desk.timers.borrow_mut().clear();
+        assert_eq!(desk.undo(way).unwrap_err(), "That shutdown is not set any more");
+        desk.apply("power.later", &["1200"]).unwrap();
+        let way = desk.apply("timer.stop", &["shutdown"]).unwrap();
+        desk.apply("power.later", &["2400"]).unwrap();
+        assert_eq!(desk.undo(way).unwrap_err(), "Another shutdown is set by now, and that one stays");
+        assert_eq!(desk.left(SHUTDOWN), Some(2400));
+        let way = desk.apply("quiet.for", &["600"]).unwrap();
+        desk.timers.borrow_mut().clear();
+        desk.quiet.set(false);
+        assert_eq!(desk.undo(way).unwrap_err(), "Do not disturb is off already");
+    }
+
+    /// Omarchy counts whole minutes, and the seconds added up.
+    #[test]
+    fn a_change_is_exact_and_leaves_no_file() {
+        let desk = desk();
+        remind(&desk, "20", "pasta");
+        let at = |desk: &Desk| all_set(desk).unwrap()[0].at;
+        *desk.timers.borrow_mut().values_mut().next().unwrap() -= 77;
+        let old = at(&desk);
+        desk.apply("timer.more", &["300", "pasta"]).unwrap();
+        assert_eq!(at(&desk), old + 300);
+        desk.apply("timer.shorter", &["600", "pasta"]).unwrap();
+        assert_eq!(at(&desk), old - 300);
+        let files = || std::fs::read_dir(desk.paths.state_dir.join("omarchy-reminders")).unwrap().count();
+        assert_eq!(files(), 1);
+        desk.apply("timer.stop", &["pasta"]).unwrap();
+        assert_eq!(files(), 0);
+    }
+
+    #[test]
+    fn a_timer_without_words_keeps_its_length_as_its_name() {
+        let desk = desk();
+        remind(&desk, "20", "");
+        *desk.timers.borrow_mut().values_mut().next().unwrap() -= 7 * 60;
+        let way = desk.apply("timer.stop", &["20 minute"]).unwrap();
+        desk.undo(way).unwrap();
+        let way = desk.apply("timer.more", &["600", "20 minute"]).unwrap();
+        assert!(desk.about("timer.stop", &["30 minute"]).starts_with("This is the timer of 30 minutes at "));
+        desk.undo(way).unwrap();
+        assert!(desk.about("timer.stop", &["20 minute"]).starts_with("This is the timer of 20 minutes at "));
+    }
+
+    #[test]
+    fn a_reminder_that_says_no_more_than_the_word_comes_first() {
+        let desk = desk();
+        remind(&desk, "20", "Tea");
+        remind(&desk, "30", "green tea");
+        assert!(desk.about("timer.stop", &["tea"]).starts_with("This is \"Tea\" at "));
+        assert!(desk.about("timer.stop", &["green"]).starts_with("This is \"green tea\" at "));
+        remind(&desk, "40", "tea");
+        assert!(desk.plan("timer.stop", &["tea"]).already.unwrap().starts_with("3 timers fit: "));
+    }
+
+    #[test]
+    fn an_answer_names_one_of_the_timers() {
+        let kit = Kit::new();
+        let desk = desk();
+        let here = Here {
+            sys: &desk,
+            paths: &desk.paths,
+            ..kit.here()
+        };
+        for (minutes, text) in [("20", "tea"), ("30", "green tea"), ("40", "tea with anna"), ("50", "")] {
+            remind(&desk, minutes, text);
+        }
+        desk.apply("power.later", &["7200"]).unwrap();
+        let ask = |request: &str| match crate::read_cards(request, &here) {
+            Read::Which(readings) => readings,
+            read => others(&read, &here).unwrap_or_else(|| panic!("{request}: {read:?}")),
+        };
+        for (request, answer, name) in [
+            ("cancel the timer", "green tea", "\"green tea\""),
+            ("cancel the timer", "no, the green tea one", "\"green tea\""),
+            ("cancel the timer", "the 30 minute one", "\"green tea\""),
+            ("cancel the timer", "the one with anna", "\"tea with anna\""),
+            ("cancel the timer", "the 50 minute timer", "the timer of 50 minutes"),
+            ("cancel the timer", "i meant the shutdown", "the shutdown"),
+            ("cancel the timer", "the one that shuts down", "the shutdown"),
+            ("cancel the timer", "the computer one", "the shutdown"),
+            ("cancel the coffee timer", "just tea", "\"tea\""),
+            ("add 5 minutes to the coffee timer", "tea", "\"tea\""),
+        ] {
+            let one = chosen(answer, &ask(request), &here).unwrap_or_else(|| panic!("{request}, {answer}"));
+            assert!(one.title.contains(name) && one.evidence <= Evidence::Likely, "{request}, {answer}: {}", one.title);
+        }
+        for answer in ["tokyo night", "cancel the tea timer", "the coffee one", "the timer", "volume 40"] {
+            assert!(chosen(answer, &ask("cancel the timer"), &here).is_none(), "{answer}");
+        }
+    }
+
+    #[test]
+    fn the_shutdown_is_never_an_order_to_shut_down() {
+        for (text, names) in [
+            ("the shutdown", Some(Names::Shutdown)),
+            ("The shut down.", Some(Names::Shutdown)),
+            ("no, i meant the shutdown", Some(Names::Shutdown)),
+            ("the scheduled shutdown", Some(Names::Shutdown)),
+            ("the shutdown one please", Some(Names::Shutdown)),
+            ("shutdown timer", Some(Names::Shutdown)),
+            ("the one that shuts down", Some(Names::Shutdown)),
+            ("the one that turns the computer off", Some(Names::Shutdown)),
+            ("the timer that shuts the computer down", Some(Names::Shutdown)),
+            ("the one for shutting down", Some(Names::Shutdown)),
+            ("shutdown", Some(Names::Maybe)),
+            ("shut down", Some(Names::Maybe)),
+            ("the computer", Some(Names::Maybe)),
+            ("the computer one", Some(Names::Maybe)),
+            ("shut down the computer", None),
+            ("shut down now", None),
+            ("turn off the computer", None),
+            ("shut down in 20 minutes", None),
+            ("the shutdown is annoying", None),
+            ("the one that turns off the lamp", None),
+            ("computer", None),
+            ("the timer", None),
+            ("when is the shutdown?", None),
+        ] {
+            assert_eq!(names_the_shutdown(text), names, "{text}");
+        }
+        let kit = Kit::new();
+        let desk = desk();
+        let here = Here {
+            sys: &desk,
+            paths: &desk.paths,
+            ..kit.here()
+        };
+        for text in ["the shutdown", "the shutdown timer", "i meant the shutdown"] {
+            let Read::One(read) = crate::read_cards(text, &here) else { panic!("{text}") };
+            assert_eq!((read.card.unwrap().id, read.actions.len()), ("power.when", 0), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_shutdown_behind_something_about_a_timer_is_the_one_that_is_set() {
+        let kit = Kit::new();
+        let desk = desk();
+        let here = Here {
+            sys: &desk,
+            paths: &desk.paths,
+            ..kit.here()
+        };
+        let subject = |request: &str| Subject::of(&crate::read_cards(request, &here)).unwrap();
+        let (stop, more) = (subject("cancel the timer"), subject("add 5 minutes to the timer"));
+        let clear = Subject::done(&[Action::Cmd {
+            argv: words(&["reminder", "clear"]),
+        }])
+        .unwrap();
+        let says = |text: &str, on: &Subject, is_done: bool| match for_the_shutdown(text, on, is_done, &here) {
+            None => "no".to_string(),
+            Some(Read::One(read)) => format!(
+                "{} {}",
+                read.card.unwrap().id,
+                read.values.iter().map(|value| value.id.as_str()).collect::<Vec<_>>().join(" ")
+            ),
+            Some(Read::Out(why)) => why.split('.').next().unwrap().into(),
+            Some(read) => panic!("{read:?}"),
+        };
+        assert_eq!(says("shutdown", &stop, false), "no", "nobody pressed Enter, and it may be an order");
+        assert_eq!(says("shutdown", &stop, true), "No shutdown is set");
+        assert_eq!(says("the shutdown", &stop, false), "No shutdown is set");
+        desk.apply("power.later", &["7200"]).unwrap();
+        for text in ["shutdown", "shut down", "the shutdown", "the computer one", "the one that turns the computer off"] {
+            for (on, wanted) in [
+                (&stop, "timer.stop makase-shutdown"),
+                (&clear, "timer.stop makase-shutdown"),
+                (&more, "timer.more 300 makase-shutdown"),
+            ] {
+                let is = says(text, on, false);
+                assert!(is == wanted || is == wanted.replace("more", "longer"), "{text}: {is}");
+            }
+        }
+        assert_eq!(says("shut down the computer", &stop, true), "no");
+    }
+
+    #[test]
+    fn a_timer_that_is_set_is_set_to_another_length() {
+        let kit = Kit::new();
+        let desk = desk();
+        let here = Here {
+            sys: &desk,
+            paths: &desk.paths,
+            ..kit.here()
+        };
+        let is = |request: &str| match set_to(request, &here) {
+            Some(Read::One(read)) => read.title,
+            None => "no".into(),
+            read => panic!("{read:?}"),
+        };
+        assert_eq!(is("set the pasta timer to 10 minutes"), "no", "there is none to change");
+        remind(&desk, "40", "pasta");
+        remind(&desk, "50", "call mum");
+        for request in [
+            "set the pasta timer to 10 minutes",
+            "Put my pasta timer at 10 minutes, please",
+            "set the timer for the pasta to 10 minutes",
+        ] {
+            assert!(is(request).contains("\"pasta\"") && is(request).contains("10 minutes"), "{}", is(request));
+        }
+        for request in [
+            "set a pasta timer for 10 minutes",
+            "set the timer to 10 minutes",
+            "set the rice timer to 10 minutes",
+            "set the pasta timer to loud",
+        ] {
+            assert_eq!(is(request), "no", "{request}");
+        }
+    }
+
+    #[test]
+    fn a_bit_longer_asks_how_much() {
+        let kit = Kit::new();
+        for (request, card, which) in [
+            ("make the pasta timer a bit longer", "timer.longer", "pasta"),
+            ("make the timer longer", "timer.longer", ONLY),
+            ("give the pasta timer some more time", "timer.longer", "pasta"),
+            ("make the pasta timer a little shorter", "timer.shorter", "pasta"),
+            ("do not disturb for a bit longer", "quiet.longer_by", ""),
+            ("keep do not disturb on a while longer", "quiet.longer_by", ""),
+        ] {
+            let Read::Needs(open) = crate::read_cards(request, &kit.here()) else {
+                panic!("{request}")
+            };
+            assert_eq!((open.card.id, open.question()), (card, "By how many minutes?"), "{request}");
+            assert_eq!(open.values.last().map_or("", |value| value.id.as_str()), which, "{request}");
+        }
     }
 
     #[test]
@@ -2285,10 +2893,10 @@ mod tests {
             } else {
                 desk.apply("power.keep", &[]).unwrap();
             }
-            desk.undo(second).unwrap();
-            assert_eq!(desk.left(SHUTDOWN), None);
-            desk.undo(first).unwrap();
-            assert_eq!(desk.left(SHUTDOWN), None);
+            for way in [second, first] {
+                assert_eq!(desk.undo(way).unwrap_err(), "That shutdown is not set any more");
+                assert_eq!(desk.left(SHUTDOWN), None);
+            }
         }
     }
 

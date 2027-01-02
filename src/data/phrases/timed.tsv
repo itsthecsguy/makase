@@ -36,6 +36,12 @@ quiet.longer	may	[keep|leave] <my> <dnd> on for {more}
 quiet.longer	say	[extend|prolong] <my> <dnd> [by|for] {more}
 quiet.longer_by	say	[extend|prolong] <my> <dnd> [by|for] {length}
 quiet.longer_by	say	[make|let] <my> <dnd> {length} longer
+bit-longer	list	[longer|a bit longer|a little longer|a little bit longer|a while longer|some more time|a bit more time]
+quiet.longer_by	ask	<hush> (for) <bit-longer>
+quiet.longer_by	ask	[keep|leave] <my> <dnd> on (for) <bit-longer>
+quiet.longer_by	ask	[make|let] <my> <dnd> (last|go on) (for) <bit-longer>
+quiet.longer_by	ask	[extend|prolong] <my> <dnd> (<a-little>)
+a-little	list	[a bit|a little|a little bit|for a bit|a bit longer]
 quiet.longer	say	[make|let] <my> <dnd> (last|go on) (for) {more}
 the-quiet	list	[<dnd>|silence|quiet|focus time]
 quiet.left	say	when [does|will] <my> <the-quiet> [end|stop|be over|finish|run out|go off]
@@ -269,6 +275,17 @@ timer.more	may	<the-ring> {more} {which=the only one}
 timer.longer	may	add {length} to {which}
 timer.longer	ask	[delay|postpone|extend|prolong|lengthen|snooze] <the-ring> {which=the only one}
 timer.longer	ask	[delay|postpone|extend|prolong|lengthen|snooze] {which} <ring>
+a-bit	list	[a bit|a little|a little bit|a tad|slightly|somewhat|some|a while]
+timer.longer	ask	[make|let|keep] <the-ring> (run|last|go on|going|running) (for) (<a-bit>) longer {which=the only one}
+timer.longer	ask	[make|let|keep] {which} <ring> (run|last|go on|going|running) (for) (<a-bit>) longer
+timer.longer	ask	[add|give] (<a-bit>) more time to <the-ring> {which=the only one}
+timer.longer	ask	[add|give] (<a-bit>) more time to {which} <ring>
+timer.longer	ask	give <the-ring> (<a-bit>) more time {which=the only one}
+timer.longer	ask	give {which} <ring> (<a-bit>) more time
+timer.shorter	ask	make <the-ring> (<a-bit>) shorter {which=the only one}
+timer.shorter	ask	make {which} <ring> (<a-bit>) shorter
+timer.shorter	ask	shorten <the-ring> (<a-bit>) {which=the only one}
+timer.shorter	ask	shorten {which} <ring> (<a-bit>)
 timer.more	may	{which} [needs|need|takes|take] {more}
 timer.more	say	<the-ring> should be {more} {which=the only one}
 timer.longer	say	add {length} (on) [to|on] <the-ring> {which=the only one}
