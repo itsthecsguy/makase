@@ -872,6 +872,47 @@ impl Near {
     }
 }
 
+/// Whether a question back, or a reason, is about something that the request does
+/// not name. The model asked "Which app?" for a sign that is on no key.
+fn is_beside(request: &str, said: &str) -> bool {
+    const ABOUT: &[(&str, &[&str])] = &[
+        (
+            "Which theme?",
+            &["them", "look", "dark", "light", "style", "mode", "skin", "color", "colour", "appear", "white", "black"],
+        ),
+        (
+            "What should it do?",
+            &["key", "bind", "super", "ctrl", "control", "alt", "button", "map", "press", "shortcut", "+"],
+        ),
+        (
+            "Which keys?",
+            &["key", "bind", "super", "ctrl", "control", "alt", "button", "map", "press", "shortcut", "+"],
+        ),
+        ("Escape, Ctrl, Super or Backspace?", &["caps", "lock", "key", "map"]),
+        (
+            "Which app?",
+            &[
+                "app", "program", "open", "start", "launch", "run", "install", "remove", "pin", "dock", "key", "close", "default",
+            ],
+        ),
+        (
+            "In how many minutes?",
+            &[
+                "remind", "timer", "alarm", "minute", "hour", "wake", "ping", "tell", "nudge", "note", "later", "shout", "poke", "beep",
+            ],
+        ),
+        ("Which image?", &["image", "picture", "photo", "background", "wallpaper", "backdrop"]),
+        ("Makase can close this window", &["clos", "quit", "kill", "exit", "hide", "end", "shut", "rid"]),
+    ];
+    let said = said.trim_start_matches("Not sure what you meant. ");
+    let all = plain(request);
+    let about = ABOUT.iter().find(|(start, _)| said.starts_with(start));
+    about.is_some_and(|(_, starts)| {
+        !all.iter()
+            .any(|word| starts.iter().any(|start| word.starts_with(start) || *start == "+" && word.contains('+')))
+    })
+}
+
 /// What answered a request. `MAKASE_TIMING` and `makase eval` name it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -1085,7 +1126,10 @@ impl Desk<'_> {
                 let text = format!("Makase could not read {}.", Desktop::called(topic));
                 self.found(request, answer(&text))
             }
-            None => self.found(request, answer("Makase cannot answer that.")),
+            None => {
+                let files = cover::cannot(request, false).filter(|why| why == cover::NO_SEARCH);
+                self.found(request, answer(files.as_deref().unwrap_or("Makase cannot answer that.")))
+            }
         };
         Ok((event, timing))
     }
@@ -1104,6 +1148,23 @@ impl Desk<'_> {
                 None => Err(why),
             },
             Err(Failed::Model(why) | Failed::Reply(why, ..)) => Err(why),
+        }
+    }
+
+    /// "Open the browser and preheat the oven": the cards read one part, and
+    /// nothing reads the other. Says which, in place of a reason that fits neither.
+    fn names_the_part(&self, request: &str, why: &str) -> Option<String> {
+        let is_plain = why == NO_IDEA || why == NOTHING || why == RUNS || why == crate::talk::told("Makase does not open apps or files.");
+        let parts = request::parts(request);
+        if !is_plain || parts.len() < 2 || parts.len() > 3 {
+            return None;
+        }
+        let reads = |part: &String| matches!(crate::read_cards(part, &self.here), Read::One(reading) if reading.evidence > Evidence::Guess && !reading.actions.is_empty());
+        let (done, left): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| reads(part));
+        // One word says too little to be called a part.
+        match left[..] {
+            [left] if !done.is_empty() && left.split_whitespace().count() > 1 => Some(format!("Makase does not know how to do this part: {left}. Ask for the rest on its own.")),
+            _ => None,
         }
     }
 
@@ -1146,8 +1207,18 @@ impl Desk<'_> {
             event["reason"] = NO_IDEA.into();
         } else if kind == "handoff" && event["reason"] == RUNS && !names_a_file(request) {
             event["reason"] = NOTHING.into();
+        } else if kind == "handoff" && is_beside(request, event["reason"].as_str().unwrap_or("")) {
+            event["reason"] = NO_IDEA.into();
+        } else if unsure && kind == "question" && is_beside(request, event["text"].as_str().unwrap_or("")) {
+            event = json!({ "event": "handoff", "reason": NO_IDEA });
         } else if unsure && kind == "question" && event["text"] != request::WHAT {
             event["text"] = format!("Not sure what you meant. {}", event["text"].as_str().unwrap_or("")).into();
+        }
+        let kind = event["event"].as_str().unwrap_or("").to_string();
+        if kind == "handoff" {
+            if let Some(why) = self.names_the_part(request, event["reason"].as_str().unwrap_or("")) {
+                event["reason"] = why.into();
+            }
         }
         // With no idea at all the question back is no help on its own.
         let blank = kind == "question" && event["text"] == request::WHAT;
@@ -1172,6 +1243,19 @@ impl Desk<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_is_about_what_was_said() {
+        assert!(is_beside("i need a § sign", "Which app?"));
+        assert!(is_beside("where can i see what does what", "What should it do?"));
+        assert!(!is_beside("make the letters bigger", "What size, from 9 to 20?"));
+        assert!(!is_beside("nicer wallpaper", "Which image?"));
+        assert!(!is_beside("open something for notes", "Which app?"));
+        assert!(!is_beside(
+            "close some of them",
+            "Makase can close this window, an app by its name or every window, but not some of them."
+        ));
+    }
 
     fn cmd(line: &str) -> Action {
         Action::Cmd {

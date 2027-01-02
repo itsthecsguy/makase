@@ -19,7 +19,7 @@ mod cannot;
 
 pub use back::takes_back;
 pub use cannot::{
-    asks_for_a_reminder, cannot, is_key_of_a_program, is_once_later, is_timed, names_a_time, not_on_linux, only_forbids, surely_cannot, wants_nothing, INSIDE, ONE_SOUND, PLAYS,
+    asks_for_a_reminder, cannot, is_key_of_a_program, is_once_later, is_timed, names_a_time, not_on_linux, only_forbids, outweighs, surely_cannot, wants_nothing, INSIDE, NO_SEARCH,
 };
 
 /// The things a request can be about, each with the words for it. The cards

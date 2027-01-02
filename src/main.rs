@@ -270,11 +270,15 @@ fn read_cards(request: &str, here: &Here) -> Read {
     match guard::held(request, read) {
         Read::No => without_time(request, here),
         // "Close the tabs I read" guesses at the window, "mute the tab" at all of the
-        // sound, and "play the playlist for the party" at what is loaded. Any other guess keeps its plan and its warning.
-        Read::One(reading) if reading.evidence == Evidence::Guess => match cover::cannot(request, false) {
-            Some(why) if [cover::INSIDE, cover::ONE_SOUND, cover::PLAYS].contains(&why.as_str()) => Read::Out(why),
-            _ => Read::One(reading),
-        },
+        // sound, and "mute it as soon as the lecture starts" at now. A guess with any other
+        // sentence keeps its plan and its warning.
+        Read::One(reading) => {
+            let is_guess = reading.evidence == Evidence::Guess;
+            match cover::cannot(request, false) {
+                Some(why) if cover::outweighs(&why, reading.card.map_or("", |card| card.id), is_guess) => Read::Out(why),
+                _ => Read::One(reading),
+            }
+        }
         read => read,
     }
 }

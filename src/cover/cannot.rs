@@ -42,13 +42,19 @@ pub const PLAYS: &str = "Makase can pause the music and go on with it, but it ca
 pub const INSIDE: &str = "Makase cannot work inside another app or on a page. It changes the desktop around it.";
 const RECORDS: &str = "Makase records the screen. It cannot record sound alone.";
 const RESTARTS: &str = "Makase cannot restart one app. It can close it, and then open it again.";
-const FILES: &str = "Makase opens files and folders, but it cannot change, move or print them.";
+const FILES: &str = "Makase opens files and folders, but it cannot change, move, delete or print them.";
 const PRINTS: &str = "Makase cannot print or scan.";
 const DRIVES: &str = "Makase cannot eject, format or wipe a drive.";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const SOUNDS: &str = "Makase cannot change which sounds the computer makes.";
 const ICONS: &str = "Makase cannot put anything on the desktop itself. It can pin an app to the dock.";
 const LID: &str = "Makase cannot change what happens when the lid closes.";
+pub const SOME_WINDOWS: &str =
+    "Makase cannot tell which windows those are. It can close this window, an app by its name or every window. For every window, type: close all windows";
+pub const NO_SEARCH: &str = "Makase cannot search for files. The file manager can. To open it, type: open my files";
+const CLEANS: &str = "Makase cannot clean up the disk or delete files.";
+const REOPENS: &str = "Makase cannot bring back what was closed. It can open the app again by its name.";
+const NOTES: &str = "Makase cannot write a note. It can open an editor, or remind you, for example: remind me in 20 minutes to call the shop";
 const COUNTS_BACK: &str = "Makase cannot count back from a time. Say when the reminder should come, for example: remind me at 15:10";
 
 /// Words in front of an order.
@@ -248,7 +254,13 @@ impl Words<'_> {
                 && clause("window workspace menu app")
                 && !clause("battery game")
         };
-        if is_there() || is_limit() || is_which() {
+        // "When does my meeting start" asks for a time.
+        let asks_when = || {
+            word == "when"
+                && self.starts().iter().any(|(start, _)| *start == at)
+                && (is_one(next, "do does did") || is_one(next, "will should is are was were") && !self.order_behind(at))
+        };
+        if is_there() || is_limit() || is_which() || asks_when() {
             return false;
         }
         match word {
@@ -280,6 +292,8 @@ impl Words<'_> {
             // "The download is finished then shut down".
             "then" => is_one(before, "finished done over ready complete completed ended finishes ends") && self.at(at + 1) != "i" && !is_one(self.at(0), "i im ive we were"),
             "end" => before == "the" && next == "of" && self.at(at.saturating_sub(2)) == "at",
+            // "Lock it the moment I leave". "At the moment I use Firefox" says how it is.
+            "moment" | "minute" | "second" | "instant" => before == "the" && is_one(next, SUBJECTS) && !is_one(self.at(at.saturating_sub(2)), "at for in of by"),
             "after" => {
                 let is_one_song = is_one(before, "one song track look right") || is_one(next, "this it") && is_one(after, "one and");
                 !is_one_song && !after.is_empty() && is_one(next, "the this my a it each every i we he she they someone somebody") && !is_clock(next, after)
@@ -338,12 +352,121 @@ impl Words<'_> {
         let is_order = |at: usize| {
             self.starts().iter().any(|(start, end)| {
                 let told = is_one(self.at(*start), "the my this that it its there he she they we im ive") || self.all[..*start].last().is_some_and(|word| word == "i");
+                // "Zoom call in 5 minutes, open Zoom" and "class starts at 9, open the browser".
+                let told = told || self.is_appointment(*start, *end);
                 // "On a call in two minutes, mute the speakers".
                 let told = told || is_one(self.at(*start), "on in") && self.at(start + 1) == "a" && !(*start..*end).any(|at| is_one(self.at(at), ORDERS) && self.at(at) != "on");
                 (*start..*end).contains(&at) && !told
             })
         };
         (0..self.all.len()).any(|at| later(at) && is_order(at))
+    }
+
+    /// Whether the part only says what is soon, and the order is in another part.
+    fn is_appointment(&self, start: usize, end: usize) -> bool {
+        const SOON: &str =
+            "call meeting class lecture lesson exam test train bus flight plane interview movie film show game match stream appointment visitor guest dinner lunch shift break \
+             standup presentation session webinar party seminar rehearsal date doctor dentist plumber delivery kid";
+        let has_order = |start: usize| is_one(self.at(start), ORDERS) || is_one(self.at(start), "mute unmute find search look connect");
+        // "After the meeting at 3, mute it" waits for it.
+        let is_named = (start..end).any(|at| is_one(self.at(at), SOON)) && !is_one(self.at(start), "after before when once until till");
+        is_named && !has_order(start) && self.starts().iter().any(|(other, _)| *other != start && has_order(*other))
+    }
+
+    /// Windows or apps that only somebody can tell apart: "close every window I
+    /// haven't used since yesterday", "close the oldest one".
+    fn picks_windows(&self) -> bool {
+        const MANY: &str = "windows apps programs everything all ones";
+        const AGES: &str = "oldest newest unused idle empty inactive duplicate unimportant unneeded";
+        // "Close everything I have open" means every window.
+        const WHOLE: &str = "open opened running here screen see workspace desktop it them enough done all";
+        const TIMES: &str = "today yesterday earlier ago last since morning week first hour minute";
+        let many = |at: usize| MANY.split(' ').any(|word| word == self.at(at));
+        self.verbs("close quit exit kill minimize minimise hide shut end").any(|verb| {
+            let end = (verb..self.all.len()).find(|at| self.part[*at] != self.part[verb]).unwrap_or(self.all.len());
+            let Some(at) = (verb + 1..end).rev().find(|at| many(*at) || is_one(self.at(*at), "window app program one")) else {
+                return false;
+            };
+            if (verb + 1..at).any(|at| is_one(self.at(at), AGES)) {
+                return true;
+            }
+            let says = |list: &str| (at + 1..end).any(|at| is_one(self.at(at), list));
+            let (who, does) = (self.at(at + 1), self.at(at + 2));
+            let used = is_one(does, "havent dont didnt wont never used opened touched no") && !says("want");
+            let clause = match who {
+                "i" | "ive" | "we" | "weve" => used || who.ends_with("ve") && is_one(does, "not never used opened touched"),
+                "im" => does == "not",
+                "older" | "newer" => does == "than",
+                "that" | "which" => true,
+                "thats" | "not" => says("use used using needed need"),
+                _ => false,
+            };
+            let is_many = many(at) || (verb + 1..at).any(|at| is_one(self.at(at), "every each all"));
+            is_many && clause && (!says(WHOLE) || says(TIMES))
+        })
+    }
+
+    /// "Free up some space" and "get rid of the junk on this computer".
+    fn cleans_up(&self) -> bool {
+        const PLACES: &str = "disk drive computer laptop pc ssd storage download downloads space";
+        let end = self.all.len();
+        let behind = |verb: usize, list: &str| (verb + 1..end).any(|at| is_one(self.at(at), list));
+        // "Free up the left side" and "clean up this workspace" are about windows.
+        let is_room = self.has("window workspace screen desktop dock bar gap side");
+        let frees = self.verbs("free clean clear make").any(|verb| {
+            let up = self.at(verb + 1) == "up" || is_one(self.at(verb), "free") || is_one(self.at(verb), "make clear") && self.has("space room");
+            up && behind(verb, PLACES) && self.at(verb + 1) != "the" && !self.has("memory ram")
+        });
+        let junk = self.verbs("get delete remove clean clear").any(|verb| behind(verb, "junk clutter rubbish")) && !self.has("mail email inbox");
+        !is_room && (frees || junk)
+    }
+
+    /// "Put back the window I just closed". "I closed the browser, get it back" says
+    /// which app it was.
+    fn reopens(&self) -> bool {
+        let closed = (0..self.all.len()).find(|at| self.at(*at) == "closed" && (at.saturating_sub(3)..*at).any(|at| self.at(at) == "i"));
+        let brings = self.has("back again reopen restore undo bring");
+        closed.is_some() && brings && !(0..self.all.len()).any(|at| self.is_app(at) || is_one(self.at(at), "terminal browser music editor"))
+    }
+
+    /// "Everything that isn't Firefox" leaves one out as "except" does.
+    fn spares_what_is_not(&self) -> bool {
+        (1..self.all.len()).any(|at| {
+            let not = is_one(self.at(at), "isnt arent") || self.at(at) == "not" && is_one(self.before(at), "is are thats");
+            let all = (at.saturating_sub(4)..at).any(|at| is_one(self.at(at), "everything all every any"));
+            not && all && (at + 1..at + 4).any(|at| self.is_app(at) || is_one(self.at(at), "this terminal browser music"))
+        })
+    }
+
+    /// "Find files with contract in the name" and "search my computer for the tax
+    /// return". "Find a pdf reader" and "find a pdf of the manual" are for the web.
+    fn looks_for_files(&self) -> bool {
+        const KINDS: &str = "file document doc pdf photo picture image video spreadsheet folder download paper";
+        const PLACES: &str = "computer laptop pc machine disk drive ssd file folder document download home";
+        if self.has("web internet online google youtube wikipedia amazon ebay reddit") {
+            return false;
+        }
+        self.verbs("find search look locate").any(|verb| {
+            let last = self.all.len();
+            let in_place = is_one(self.at(verb), "search look") && {
+                let object = (verb + 1..verb + 5).find(|at| !is_one(self.at(*at), "on in through the my this all whole entire hard everywhere"));
+                object.is_some_and(|at| is_one(self.at(at), PLACES) && self.at(at + 1) == "for")
+            };
+            let start = (verb + 1..last).find(|at| !is_one(self.at(*at), "for me up every all any the my that those some old big"));
+            let Some(start) = start else { return in_place };
+            let any = (verb + 1..start).any(|at| is_one(self.at(at), "every all any the my that those"));
+            let kind = (start..start + 3).find(|at| is_one(self.at(*at), KINDS));
+            let named = |at: usize| {
+                let (word, next) = (self.at(at), self.at(at + 1));
+                let goes_on = next.is_empty() || is_one(next, "called named with containing bigger larger over older newer from i we where on in that about of");
+                let many = word.ends_with('s') && is_one(word, "file document pdf doc");
+                // "Find my files" opens the file manager.
+                let is_all = word == "files" && next.is_empty();
+                !is_all && goes_on && (many || any) && !(next == "of" && !any)
+            };
+            // "Find pictures of cats" is for the web, and "find all my pictures" is not.
+            in_place || kind.is_some_and(named)
+        })
     }
 
     /// "Tomorrow", "next week" and "on monday" beside an order. "I have a call
@@ -573,7 +696,8 @@ impl Words<'_> {
         if self.has("into") && self.has("text") || self.has("wallpaper") {
             return false;
         }
-        if self.has("bold italic underlined") && !self.has("text font terminal") || self.at(verb) == "sort" && self.has("column row") {
+        let of_this = (1..end).any(|at| is_one(self.at(at), "text word line title") && is_one(self.before(at), "this that selected"));
+        if self.has("bold italic underlined") && (of_this || !self.has("text font terminal")) || self.at(verb) == "sort" && self.has("column row") {
             return true;
         }
         let is_held = |at: usize| {
@@ -775,9 +899,10 @@ impl Words<'_> {
             return Some(SENDS);
         }
         // "Write down: the code is 4411".
-        let is_down = |verb: usize| self.at(verb + 1) == "down" || is_one(self.at(verb + 1), "this that it") && self.at(verb + 2) == "down";
-        if first("write note jot").is_some_and(is_down) {
-            return Some(INSIDE);
+        let is_down = |verb: usize| self.at(verb + 1) == "down" || is_one(self.at(verb + 1), "this that it something") && self.at(verb + 2) == "down";
+        let is_note = || is_one(self.at(0), "note memo") && end > 2 && self.part[0] != self.part[1];
+        if first("write note jot").is_some_and(is_down) || is_note() {
+            return Some(NOTES);
         }
         // "Email on the left and calendar on the right" is about windows.
         let is_placed = |verb: usize| is_one(self.at(verb + 1), "on at in") && self.at(verb + 2) == "the" && any(PLACES, verb);
@@ -836,6 +961,9 @@ impl Words<'_> {
             return Some(ACCOUNTS);
         }
         if first("buy order book purchase").is_some_and(|verb| !bare(verb) && !(self.at(verb) == "order" && names(verb, PLACES))) {
+            return Some(BUYS);
+        }
+        if first("get").is_some_and(|verb| names(verb, "ticket pizza taxi cab uber")) {
             return Some(BUYS);
         }
         if first("download torrent").is_some_and(|verb| self.object(verb).all(|at| !self.is_app(at)) && !bare(verb) && !self.has("folder theme background wallpaper")) {
@@ -899,10 +1027,13 @@ impl Words<'_> {
                 return Some(INSIDE);
             }
         }
-        if first("delete rename zip unzip attach print edit backup format eject duplicate encrypt recover scan crop erase correct").is_some_and(paper)
+        // "Delete the screenshot I just took". The menu has one for old themes.
+        let shots = first("delete erase trash").is_some_and(|verb| names(verb, "screenshot screenshots recording"));
+        if shots
+            || first("delete rename zip unzip attach print edit backup format eject duplicate encrypt recover scan crop erase correct").is_some_and(paper)
             || first("back").is_some_and(|verb| self.at(verb + 1) == "up" && verb + 2 < end)
             || first("make create new").is_some_and(|verb| names(verb, "folder file document"))
-            || first("save move copy back remove convert find sort merge")
+            || first("save move copy back remove convert sort merge")
                 .is_some_and(|verb| names(verb, "file document pdf photo photograph duplicate essay homework letter download usb drive") && paper(verb))
         {
             return Some(FILES);
@@ -928,7 +1059,7 @@ impl Words<'_> {
             })
         };
         // "Read this text out loud" and "read me the news".
-        if first("read").is_some_and(|verb| self.has("loud aloud") || self.at(verb + 1) == "me" && verb + 2 < end) {
+        if first("read").is_some_and(|verb| self.has("loud aloud") || self.at(verb + 1) == "me" && verb + 2 < end && self.at(verb + 2) != "nothing") {
             return Some(INSIDE);
         }
         if first("select").is_some_and(|verb| names(verb, "text word line paragraph page everything all") || is_one(self.at(verb + 1), "all everything")) {
@@ -947,11 +1078,26 @@ impl Words<'_> {
         {
             return Some(INSIDE);
         }
+        // "Open the third link", "go back one page" and "play the next episode".
+        let steps = first("go turn").is_some_and(|verb| any("page", verb))
+            || first("open click play").is_some_and(|verb| names(verb, "link episode chapter")) && !self.has("copied clipboard");
+        let hangs_up = first("hang").is_some_and(|verb| self.at(verb + 1) == "up") || first("end leave join").is_some_and(|verb| names(verb, "call meeting"));
+        // "Copy this paragraph into the mail" and "undo the last change in the letter".
+        let papers = "mail email letter essay report document paper sheet spreadsheet excel word form field chat message";
+        let writes_in =
+            first("copy paste undo redo").is_some_and(|verb| (verb + 1..end).any(|at| is_one(self.at(at), "in into") && (at + 1..at + 4).any(|at| is_one(self.at(at), papers))));
+        // "Add dentist friday at 10" is for the calendar.
+        let dates = first("add").is_some_and(|verb| self.has("calendar") && any(SPANS, verb));
+        if steps || hangs_up || writes_in || dates {
+            return Some(INSIDE);
+        }
         if first("record").is_some_and(|verb| any("voice sound audio microphone mic song music myself", verb) && !any("screen with", verb)) {
             return Some(RECORDS);
         }
         // "Blur my background in Zoom". A page can be opened in Firefox.
-        let in_app = (1..end).any(|at| is_one(self.at(at), "in inside") && self.is_app(at + 1) && !self.has("mic microphone"));
+        // "12 nm in foot pounds" is a sum.
+        let is_sum = self.at(0).starts_with(|c: char| c.is_ascii_digit());
+        let in_app = !is_sum && (1..end).any(|at| is_one(self.at(at), "in inside") && self.is_app(at + 1) && !self.has("mic microphone"));
         if in_app && first("open search play launch show go find run look pin move put").is_none() || first("zoom").is_some_and(|verb| self.at(verb + 1) == "into") {
             return Some(INSIDE);
         }
@@ -1061,6 +1207,9 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if !timed && words.repeats() {
         return Some(REPEATS.into());
     }
+    if reminds.is_none() && words.picks_windows() {
+        return Some(if words.spares_what_is_not() { SPARES } else { SOME_WINDOWS }.into());
+    }
     // "Sound off but not the alarm" asks for no alarm.
     let is_spared = reminds.is_some_and(|at| (at.saturating_sub(3)..at).any(|at| is_one(words.at(at), "not except keep but")) && is_one(words.at(at), "alarm timer reminder"));
     // "At three the nurse comes, tell me five minutes before".
@@ -1069,7 +1218,12 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
         return Some(COUNTS_BACK.into());
     }
     if reminds.is_some() && !(is_spared && words.spares()) {
-        return None;
+        // "Remind me to take my tablets when I get home" has no other time.
+        let whole = Words {
+            all: &said.words,
+            part: &said.part,
+        };
+        return (!timed && !names_a_moment(&said.words) && !whole.stops() && whole.waits()).then(|| WAITS.into());
     }
     if words.changes_a_password() {
         return Some(ACCOUNTS.into());
@@ -1077,8 +1231,17 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if words.is_within() {
         return Some(INSIDE.into());
     }
-    if words.spares() {
+    if words.spares() || words.spares_what_is_not() {
         return Some(SPARES.into());
+    }
+    if words.cleans_up() {
+        return Some(CLEANS.into());
+    }
+    if words.reopens() {
+        return Some(REOPENS.into());
+    }
+    if words.looks_for_files() {
+        return Some(NO_SEARCH.into());
     }
     if let Some(why) = words.is_for_one_place().or_else(|| words.is_fixed()).or_else(|| words.is_for_one()) {
         return Some(why.into());
@@ -1106,6 +1269,27 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
         return Some(format!("Makase has nothing for \"{word}\"."));
     }
     (!timed && (words.is_for_later() || words.is_for_another_day()) && !words.has("tell ping know say poke beep")).then(|| LATER.into())
+}
+
+/// Whether a request has a time of day or a length of time in it.
+fn names_a_moment(all: &[String]) -> bool {
+    let counted = all.windows(2).any(|two| is_count(&two[0]) && is_one(&two[1], "second sec minute min hour hr"));
+    counted
+        || all
+            .iter()
+            .any(|word| word.starts_with(|c: char| c.is_ascii_digit()) || is_one(word, "noon midnight tonight tomorrow lunch"))
+}
+
+/// Whether the sentence of `cannot` is worth more than the plan of a card.
+pub fn outweighs(why: &str, card: &str, is_guess: bool) -> bool {
+    // The file manager is open for a search of its own.
+    if why == NO_SEARCH {
+        return card == "open.search";
+    }
+    if why == CLEANS || why == SOME_WINDOWS {
+        return true;
+    }
+    is_guess && [INSIDE, ONE_SOUND, PLAYS, WAITS, REPEATS, SPARES].contains(&why)
 }
 
 /// The same for a plan that nothing speaks against. A few wishes are clear enough
@@ -1188,6 +1372,17 @@ pub fn only_forbids(request: &str) -> bool {
     };
     let starts = words.starts();
     let forbids = |at: usize| is_one(words.at(at), "dont never") || words.at(at) == "do" && words.at(at + 1) == "not" && words.at(at + 2) != "disturb";
+    // "No don't mute it" and "I'm not done yet don't close Firefox".
+    let told = (0..said.words.len()).find(|at| forbids(*at) && !is_one(words.before(*at), "i you we they it that and or but to if so"));
+    if let Some(at) = told.filter(|at| *at > 0) {
+        let front = (0..at).all(|at| is_one(words.at(at), "no nah nope hey wait stop oh ok please"))
+            || is_one(words.at(0), "im its ive") && !(1..at).any(|at| is_one(words.at(at), ORDERS));
+        let does = (at + 1..at + 4).any(|at| is_one(words.at(at), ORDERS) || is_one(words.at(at), "sleep log quit end update"));
+        let others = starts.iter().filter(|(start, _)| *start > at);
+        if front && does && !words.order_behind(at + 1) && others.into_iter().all(|(start, _)| words.is_remark(*start)) {
+            return true;
+        }
+    }
     // "Whatever you do, don't mute me".
     let lead = request.to_lowercase().starts_with("whatever you do").then_some(3);
     let Some(first) = lead.or(starts.first().map(|(start, _)| *start)).filter(|first| *first < said.words.len()) else {
@@ -1433,7 +1628,7 @@ mod tests {
             "tell me what is playing",
             "open spotify whenever I log in",
             "launch obsidian every time the computer starts",
-            "remind me to call mom when i get home",
+            "remind me to call mom at 6 when i get home",
             "remind me in 20 minutes to send the email",
             "ping me in 10 minutes",
             "in 25 minutes rwmind me to flip the steak",
@@ -1715,6 +1910,79 @@ mod tests {
     }
 
     #[test]
+    fn a_choice_of_windows_and_a_search_for_files_are_seen() {
+        all_say(
+            SOME_WINDOWS,
+            &[
+                "close every window that i havent used since yesterday",
+                "close all the windows i opened today",
+                "quit the apps that use the most memory",
+                "minimize the windows im not using",
+                "close windows older than an hour",
+                "close the oldest window",
+            ],
+        );
+        all_say(SPARES, &["close everything that isnt firefox"]);
+        all_say(
+            NO_SEARCH,
+            &[
+                "find files with contract in the name",
+                "search for files bigger than 1 gb",
+                "search my computer for the tax return",
+                "find all photos of the dog",
+            ],
+        );
+        all_say(CLEANS, &["free up some space", "get rid of the junk on this computer"]);
+        all_say(REOPENS, &["put back the window i just closed"]);
+        let none = [
+            "close everything im done for today",
+            "close all windows i want to start over",
+            "close every window i have open",
+            "close all windows i dont need them anymore",
+            "close everything thats open",
+            "close this window its empty",
+            "find a pdf reader",
+            "find a pdf of the manual for my dishwasher",
+            "find pictures of otters",
+            "search the web for file managers",
+            "find my files",
+            "free up the left side",
+            "make some space between the windows",
+            "i closed firefox by accident bring it back",
+            "open the link i copied",
+        ];
+        for request in none {
+            assert_eq!(cannot(request, false), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn what_is_soon_is_no_time_for_the_order() {
+        for request in [
+            "zoom call in 5 min, open zoom",
+            "class starts at 9, open the browser",
+            "lunch in 10 minutes, lock the screen",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
+        }
+        all_say(LATER, &["in 10 minutes mute the sound", "tonight at 9 shut down"]);
+        all_say(WAITS, &["lock the screen the moment i walk away", "remind me to take my tablets when i get home"]);
+        for request in ["when does my meeting start", "at the moment the wifi is slow restart it", "12 nm in foot pounds"] {
+            assert_eq!(cannot(request, false), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn what_forbids_may_have_a_word_in_front() {
+        for request in ["no dont mute it", "im not done yet dont close firefox", "its late dont lock the screen"] {
+            assert!(only_forbids(request), "{request}");
+        }
+        for request in ["no dont turn it off turn it down", "im in a call dont let me sleep through it mute everything"] {
+            assert!(!only_forbids(request), "{request}");
+        }
+    }
+
+    #[test]
     fn work_elsewhere_has_its_verb_in_front_or_behind() {
         all_say(
             SENDS,
@@ -1724,7 +1992,17 @@ mod tests {
                 "forward this mail to my landlord",
             ],
         );
-        all_say(INSIDE, &["write down: locker code changed", "note down that the milk is off", "save my project first"]);
+        all_say(NOTES, &["write down: locker code changed", "note down that the milk is off", "note: ring the plumber back"]);
+        all_say(
+            INSIDE,
+            &[
+                "save my project first",
+                "go back one page",
+                "open the third link",
+                "hang up",
+                "copy this paragraph into the mail",
+            ],
+        );
         all_say(FILES, &["remove last years invoices from the desktop"]);
         all_say(DRIVES, &["wipe the usb stick", "eject the usb drive"]);
         all_say(BUYS, &["buy the audio interface in my basket"]);
