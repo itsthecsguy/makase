@@ -329,7 +329,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 416 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 425 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -430,8 +430,9 @@ A plan from the cards gets a warning too, when the card did not take in all that
 - The request has a time at the end of which something should stop, such as "mute the sound for ten minutes". Makase turns it off and does not turn it on again.
 - The request has a size or a number the card cannot use, as in "make this half the width" or "night light at 4000".
 - It asks why something is so, names one screen where the change is for all, or has a condition or an exception that Makase cannot do.
+- It names one place where the change is for everything, as in "bigger text in the terminal". Makase has one text size for all of it.
 - It only tells what somebody did or might do, such as "I just muted the mic".
-- No phrase fits, and the cards tried twice more. They look for one clear order beside parts that only tell something, and for a phrase with the same words in another order.
+- No phrase fits, and the cards tried twice more. They look for one clear order beside parts that only tell something, and for a phrase with the same words in another order. If Makase has a sentence that says why it cannot do the request, such a guess gives way to it.
 
 What else a card leaves out is meant to be a reason. "Set the time zone to Lisbon" is an exception without a warning. It opens the list of zones, and Lisbon has to be picked there.
 
@@ -722,6 +723,7 @@ A release goes out in this order, so that no step points at something that is no
 - **Undo knows of a change before it is made.** Closing the box or logging out does not stop a change, but the kernel can kill Makase when the machine is out of memory. So the lines go in the journal right before they go in the files. When the change is through, its own entry takes the place of that one. When it is taken out again, the entry goes too.
 - **The menu is an allowlist too.** Each of the 214 routes is listed in `src/routes.rs`. 167 of them ask first, including every install, removal, update and reset.
 - **Undo reads the old value first.** If the old value can't be read or fails the same checks as a new value, the change is recorded as having no automatic undo.
+- **A font change shows no "done".** Omarchy's font command starts its shell again, and the box goes with it. The change, its line in the journal and undo are not affected.
 - **A window is not waited for.** Omarchy installs a missing app in a terminal, and that command ends when the terminal is closed. Makase stops waiting once its command has moved to a control group for an app, and the box closes. It does not learn how the install ends. Undo asks for the default app again and steps over an install that changed nothing. While the window of such an install is open, undo stops there, because the change before it is older than the one the user thinks of. An install with another one after it in the same request is waited for as before. Pacman lets only one run at a time.
 - **A saved plan is not trusted.** `apply` runs every check again, and applies nothing if the plan no longer reads the way the user saw it. An Enter that came before the plan is only good for one that `apply` can find the way back for, or that loses nothing.
 - **The request is not kept,** unless the user turns on [the list of failed requests](#the-list-of-failed-requests). It reaches the binary on standard input, in a session as in a one-shot `ask`, and neither the saved plan nor the undo history stores it. They do hold what the plan does, such as the text of a reminder or the words of a web search. The saved prompt state holds the fixed part of the prompt and nothing of a request. The state directory is readable by the user alone.
@@ -1236,14 +1238,14 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 277 | 272 |
-| Right, with a warning | 5 | 8 |
-| Wrong, with a warning | 2 | 3 |
+| Right | 276 | 272 |
+| Right, with a warning | 6 | 8 |
+| Wrong, with a warning | 2 | 4 |
 | Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 16 | 16 |
+| No plan where one was wanted | 16 | 15 |
 
-- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 4 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
+- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 5 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
 - Of those without a plan, 13 and 9 ask for something Makase does not do yet, such as the weather or the trash.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
@@ -1252,9 +1254,11 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
-A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well, and the last build needs a count on another one.
+A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well.
 
-The cards answer 416 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up. So the last build needs a count on another one.
+
+The cards answer 425 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
@@ -1297,7 +1301,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 14. The notification requests on Omarchy 4.5, and on a shell that lacks the commands. The source of 4.5.0 has them, and the refusal is tested with a made-up shell.
 15. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
 16. What 0.7.0 does with a charge limit, dictation, a screen that is really off, and a second monitor that is not made up. The virtual machines have none of these.
-17. Centering a tiled window, and the cards for a see-through and a solid bar, on a real Omarchy. They came after the runs in the virtual machines.
+17. The six cards that came last, on a real Omarchy. They clear and show notifications, turn on the night light for a request with a number, leave do not disturb or stay awake on for a request with a time, and open a full screen terminal.
 18. Another sealed test. Nobody has run 0.7.0 on requests that were written after it was done.
 
 ## Not built yet
