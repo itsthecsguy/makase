@@ -14,6 +14,8 @@ const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
 const SIDE_NUMBER: &[(&str, Slot)] = &[("side", Slot::Side), ("n", Slot::Number { min: 1, max: 10 })];
 const APP_SIDE: &[(&str, Slot)] = &[("app", Slot::App), ("side", Slot::Side)];
 const TEXT: &[(&str, Slot)] = &[("text", Slot::Text)];
+const MONITOR: &[(&str, Slot)] = &[("screen", Slot::Screen)];
+const APP_MONITOR: &[(&str, Slot)] = &[("app", Slot::App), ("screen", Slot::Screen)];
 const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
 /// A change to one window that undo reverses.
@@ -40,6 +42,15 @@ const fn end(id: &'static str, title: &'static str, done: &'static str) -> Card 
         at_most: Enter::Twice,
         leaves: Leaves::First,
         ..window(id, Way::Close, title, done)
+    }
+}
+
+/// Something that comes over the workspace.
+const fn over(id: &'static str, way: Way, title: &'static str, done: &'static str) -> Card {
+    Card {
+        leaves: Leaves::First,
+        things: WORKSPACE,
+        ..window(id, way, title, done)
     }
 }
 
@@ -161,6 +172,29 @@ pub const CARDS: &[Card] = &[
         "The window has a workspace to itself.",
     ),
     window("window.to_scratch", Way::Off, "Move this window to the scratchpad", "The window is on the scratchpad."),
+    window(
+        "window.to_console",
+        Way::Off,
+        "Move this window to the Quake console",
+        "The window is in the Quake console.",
+    ),
+    window(
+        "window.from_scratch",
+        Way::Show,
+        "Take the window out of the scratchpad",
+        "The window is on this workspace.",
+    ),
+    Card {
+        things: &["window", "monitor", "screen"],
+        slots: MONITOR,
+        ..window("window.to_named", Way::Set, "Move this window to {screen}", "The window is on {screen}.")
+    },
+    Card {
+        things: &["window", "app", "monitor", "screen"],
+        slots: APP_MONITOR,
+        ..of_app("app.to_named", Way::Set, "Move {app} to {screen}", "{app} is on {screen}.")
+    },
+    of_app("app.to_scratch", Way::Off, "Move {app} to the scratchpad", "{app} is on the scratchpad."),
     Card {
         slots: APP_NUMBER,
         ..of_app("app.to_ws", Way::Set, "Move {app} to workspace {n}", "{app} is on workspace {n}.")
@@ -261,6 +295,12 @@ pub const CARDS: &[Card] = &[
     go("ws.last", Way::Back, "Go back to the last workspace", "This is the workspace from before."),
     go("ws.empty", Way::Set, "Go to an empty workspace", "This workspace is empty."),
     window("ws.scratch", Way::Next, "Show or hide the scratchpad", "Switched the scratchpad."),
+    // What lies over the workspace gets the keyboard, so the box goes first.
+    over("scratch.show", Way::Show, "Show the scratchpad", "The scratchpad is on screen."),
+    window("scratch.hide", Way::Off, "Hide the scratchpad", "The scratchpad is hidden."),
+    over("console.toggle", Way::Next, "Show or hide the Quake console", "Switched the Quake console."),
+    over("console.show", Way::Show, "Show the Quake console", "The Quake console is on screen."),
+    window("console.hide", Way::Off, "Hide the Quake console", "The Quake console is hidden."),
     Card {
         how: How::Cmd("hyprland workspace layout toggle"),
         things: WORKSPACE,
@@ -269,5 +309,10 @@ pub const CARDS: &[Card] = &[
     Card {
         things: SCREEN,
         ..go("screen.next", Way::Next, "Go to the other screen", "This is the other screen.")
+    },
+    Card {
+        things: SCREEN,
+        slots: MONITOR,
+        ..go("screen.go", Way::Set, "Go to {screen}", "This is {screen}.")
     },
 ];

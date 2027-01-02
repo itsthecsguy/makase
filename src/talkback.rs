@@ -39,6 +39,8 @@ impl Open {
             (_, Slot::Side) => "Which side?",
             (_, Slot::Size) => "Which size?",
             (_, Slot::Rate) => "How many Hz?",
+            (_, Slot::Screen) => "Which screen?",
+            (_, Slot::Scale) => "Which scale?",
             (_, Slot::City) => "Which city?",
             (_, Slot::App) => "Which app?",
             ("ws.go", _) => "Which workspace?",

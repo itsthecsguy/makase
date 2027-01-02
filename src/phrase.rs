@@ -1222,7 +1222,7 @@ fn choices(slot: Slot) -> Vec<Cow<'static, str>> {
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string().into(), max.to_string().into()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::File | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.
-        Slot::Size | Slot::Rate | Slot::Output | Slot::Input | Slot::Sum | Slot::Reminder => Vec::new(),
+        Slot::Size | Slot::Rate | Slot::Screen | Slot::Scale | Slot::Output | Slot::Input | Slot::Sum | Slot::Reminder => Vec::new(),
     }
 }
 

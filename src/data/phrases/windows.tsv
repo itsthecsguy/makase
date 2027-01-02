@@ -513,11 +513,6 @@ ws.empty	say	[go|switch|take me|jump|move] (over) to (an|a|the|some) (new|next|f
 ws.empty	say	[i need|i want|give me|open|find|show] (me) (an|a|some) [empty|free|unused|clean|fresh|blank|new] [<workspace>|workspace to work in]
 ws.empty	may	[i need|give me] (some) [clean space|an empty screen|a clean screen|a blank screen|more space to work]
 ws.empty	may	[new|another|fresh] <workspace>
-ws.scratch	say	[open|show|toggle|bring up|pull up|go to] (the|my) [scratchpad|scratch pad|scratch workspace]
-ws.scratch	may	[hide|close|put away] (the|my) [scratchpad|scratch pad|scratch workspace]
-ws.scratch	say	[show me|take me to|bring back] (the|my) [scratchpad|scratch pad|scratch workspace]
-ws.scratch	may	(the|my) [scratchpad|scratch pad]
-ws.scratch	may	[what's|what is] on (the|my) [scratchpad|scratch pad]
 ws.layout	say	[switch|change|cycle|toggle] (the|this|my) (current) workspace layout
 ws.layout	say	[switch|change|cycle|toggle] the layout (of|on) this workspace
 ws.layout	say	[switch|change] this workspace to [the next|another|a different] layout

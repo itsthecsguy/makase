@@ -461,8 +461,9 @@ pub fn turn(words: &[&str]) -> Took {
         "270" | "270 degrees" => RIGHT,
         "upside down" | "on its head" | "180" | "180 degrees" | "around" | "half way around" => "180",
         "normal" | "normal way" | "landscape" | "upright" | "straight" | "horizontal" | "right side up" | "right way up" | "the right way up" | "0" | "0 degrees" => "0",
-        // It stands up either way.
-        "portrait" | "vertical" | "sideways" | "on its side" => return Took::Which([LEFT, RIGHT].into_iter().filter_map(turned).collect()),
+        // It stands up either way. This is the 90 of Omarchy's command, and the
+        // plan says which way that is. A wrong one goes back by itself.
+        "portrait" | "vertical" | "sideways" | "on its side" => LEFT,
         _ => return Took::No,
     };
     turned(id).map_or(Took::No, Took::Yes)
@@ -2410,7 +2411,7 @@ mod tests {
             ("the right", "no"),
             ("the right way up", "=0"),
             ("landscape", "=0"),
-            ("portrait", "=90 or 270"),
+            ("portrait", "=90"),
             ("off", "no"),
             ("on", "no"),
         ] {

@@ -3,7 +3,9 @@
 //! A size, a rate and a turn are for the screen in use. With another one named, the
 //! same words are read as if that one were in use, and the plan says its name.
 
+use crate::cards::Value;
 use crate::screen;
+use crate::slot::Took;
 use crate::system::{App, Job, News, Output, System};
 use serde_json::Value as Json;
 use std::io;
@@ -155,18 +157,20 @@ fn named<'a>(words: &[&'a str]) -> Option<(Range<usize>, Called<'a>)> {
 /// The screen that a request names.
 pub enum Which {
     /// It is the one in use.
-    InUse,
+    InUse(String),
     Is(String),
     /// There is none, or more than one.
     Says(String),
 }
 
-/// What the request calls a screen, with "my screen" in its place.
-pub fn elsewhere(words: &[&str], sys: &dyn System) -> Option<(String, Which)> {
-    // "Put this on the other monitor" is about a window.
+/// The words that are about a change of one screen.
+fn is_change(word: &str) -> bool {
     const CHANGES: &[&str] = &[
         "turn",
         "rotate",
+        "rotated",
+        "rotation",
+        "unrotate",
         "flip",
         "sideways",
         "upside",
@@ -184,14 +188,83 @@ pub fn elsewhere(words: &[&str], sys: &dyn System) -> Option<(String, Which)> {
         "4k",
         "5k",
         "hd",
+        // How bright it is, and how big things are on it.
+        "bright",
+        "brightness",
+        "brighter",
+        "brighten",
+        "darker",
+        "darken",
+        "dim",
+        "dimmer",
+        "dimmest",
+        "brightest",
+        "scale",
+        "scaled",
+        "scaling",
+        "bigger",
+        "smaller",
+        "larger",
+        "tiny",
+        "zoom",
     ];
-    let is_change = |word: &&str| CHANGES.contains(word) || word.contains(|c: char| c.is_ascii_digit());
+    CHANGES.contains(&word) || word.contains(|c: char| c.is_ascii_digit())
+}
+
+/// What the request calls a screen, with "my screen" in its place.
+pub fn elsewhere(words: &[&str], sys: &dyn System) -> Option<(String, Which)> {
+    // "Put this on the other monitor" is about a window.
     let (place, called) = named(words)?;
-    if !words.iter().any(is_change) {
+    if !words.iter().any(|word| is_change(word)) {
         return None;
     }
-    let all = all(sys)?;
     let rest = [&words[..place.start], &["my", "screen"], &words[place.end..]].concat().join(" ");
+    Some((rest, found(called, &all(sys)?)))
+}
+
+/// The same with "the other screen" in its place, for a request to go there or to
+/// take something there. `None` for a name that fits no screen here.
+pub fn somewhere(words: &[&str], sys: &dyn System) -> Option<(String, String)> {
+    let (place, called) = named(words)?;
+    let all = all(sys)?;
+    if called == Called::Other || [Called::Left, Called::Right].contains(&called) && all.iter().all(|one| one.at == all[0].at) {
+        return None;
+    }
+    let rest = [&words[..place.start], &["the", "other", "screen"], &words[place.end..]].concat().join(" ");
+    match found(called, &all) {
+        Which::InUse(name) | Which::Is(name) => Some((rest, name)),
+        Which::Says(_) => None,
+    }
+}
+
+/// The screen that is meant by these words and no others, for a question. "My
+/// screen" is the one in use.
+pub fn meant(words: &[&str], sys: &dyn System) -> Took {
+    let small: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let words: Vec<&str> = small.iter().map(String::as_str).collect();
+    let all = || all(sys);
+    let value = |name: String| Took::Yes(Value { says: name.clone(), id: name });
+    let plain = words
+        .strip_prefix(&["the"])
+        .or(words.strip_prefix(&["my"]))
+        .or(words.strip_prefix(&["this"]))
+        .unwrap_or(&words);
+    if let [noun] = plain {
+        if SCREENS.contains(noun) {
+            return all().and_then(|all| all.into_iter().find(|one| one.in_use)).map_or(Took::No, |one| value(one.name));
+        }
+    }
+    match named(&words) {
+        Some((place, called)) if place == (0..words.len()) => match all().map(|all| found(called, &all)) {
+            Some(Which::InUse(name) | Which::Is(name)) => value(name),
+            Some(Which::Says(why)) => Took::Says(why),
+            None => Took::No,
+        },
+        _ => Took::No,
+    }
+}
+
+fn found(called: Called, all: &[One]) -> Which {
     let outside = || all.iter().filter(|one| !one.is_own()).collect::<Vec<&One>>();
     let side = |left: bool| {
         let end = if left {
@@ -222,14 +295,13 @@ pub fn elsewhere(words: &[&str], sys: &dyn System) -> Option<(String, Which)> {
             or_outside(all.iter().filter(|one| one.about.split(|c: char| !c.is_alphanumeric()).any(|word| word == maker)).collect()).unwrap_or_else(|| names(outside()))
         }
     };
-    let which = match &fit[..] {
+    match &fit[..] {
         [] if all.len() < 2 => Which::Says("There is no other screen here.".into()),
         [] => Which::Says(format!("No screen is called that. The screens here are {}.", screen::listed(&names(all.iter().collect())))),
-        [name] if all.iter().any(|one| one.in_use && one.name == *name) => Which::InUse,
+        [name] if all.iter().any(|one| one.in_use && one.name == *name) => Which::InUse(name.clone()),
         [name] => Which::Is(name.clone()),
         names => Which::Says(format!("More than one fits. Name one of these: {}.", screen::listed(names))),
-    };
-    Some((rest, which))
+    }
 }
 
 /// The desktop as it would be with another screen in use.
@@ -244,6 +316,11 @@ impl System for From<'_> {
     }
 
     fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        // How bright it is and how big things are on it are asked for by its name.
+        let asks: Vec<&str> = args.iter().map(String::as_str).collect();
+        if program == "omarchy" && [&["brightness", "display"][..], &["hyprland", "monitor", "scaling"]].contains(&&asks[..]) {
+            return self.sys.ask(program, &[args, &["--monitor".into(), self.name.into()]].concat());
+        }
         self.sys.ask(program, args)
     }
 

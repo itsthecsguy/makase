@@ -27,6 +27,7 @@ use crate::request;
 use crate::routes;
 use crate::screen;
 use crate::slot;
+use crate::spaces;
 use crate::sums;
 use crate::system::{Paths, System, Told};
 use crate::talkback;
@@ -1425,6 +1426,9 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     if let Some(read) = on_another_screen(phrases, &request, here) {
         return read;
     }
+    if let Some(reading) = to_a_screen(phrases, &request, here) {
+        return Read::One(reading);
+    }
     // "Set the second monitor to 1080p, the text is tiny".
     if let [order, why] = &parts(&request)[..] {
         if let Some(Read::One(reading)) = on_another_screen(phrases, order, here).filter(|_| may_be_left_out(why)) {
@@ -1618,7 +1622,8 @@ fn with_dots(request: &str) -> Option<String> {
 fn on_another_screen(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
     let words: Vec<String> = words_of(request).iter().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
     let (rest, which) = monitors::elsewhere(&words.iter().map(String::as_str).collect::<Vec<_>>(), here.sys)?;
-    let is_for_one = |card: Option<&'static cards::Card>| card.is_some_and(|card| ["screen.size", "screen.rate", "screen.turn"].contains(&card.id));
+    let is_for_one =
+        |card: Option<&'static cards::Card>| card.is_some_and(|card| ["screen.size", "screen.rate", "screen.turn"].contains(&card.id) || spaces::for_one(card.id).is_some());
     let name = match &which {
         monitors::Which::Is(name) => name.as_str(),
         _ => "",
@@ -1654,6 +1659,13 @@ fn on_another_screen(phrases: &[Phrase], request: &str, here: &Here) -> Option<R
     }
     let renamed = |reading: Reading| {
         let card = reading.card?;
+        if let Some(card) = spaces::for_one(card.id).and_then(cards::find) {
+            let screen = cards::Value {
+                id: name.into(),
+                says: name.into(),
+            };
+            return cards::act(card, [vec![screen], reading.values].concat(), reading.evidence, here).ok();
+        }
         let values = reading.values.iter().map(|value| cards::Value {
             id: screen::for_screen(name, &value.id),
             says: value.says.clone(),
@@ -1664,13 +1676,31 @@ fn on_another_screen(phrases: &[Phrase], request: &str, here: &Here) -> Option<R
     };
     match (&which, read) {
         (monitors::Which::Says(why), _) => Some(Read::Out(why.clone())),
-        (monitors::Which::InUse, read) => Some(read),
+        (monitors::Which::InUse(_), read) => Some(read),
         (_, Read::One(reading)) => renamed(reading).map(Read::One),
         (_, Read::Which(all)) => all.into_iter().map(renamed).collect::<Option<Vec<Reading>>>().map(Read::Which),
         (_, Read::Out(why)) => Some(Read::Out(why.replacen("This screen", name, 1).replacen("this screen", name, 1))),
         // The answer to the question would be for the screen in use.
         _ => None,
     }
+}
+
+/// "Go to the laptop screen" and "move this to the HDMI monitor": what "the other
+/// screen" would get, with the screen that is named. The one in use is said to be so.
+fn to_a_screen(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    const NAMED: &[(&str, &str)] = &[
+        ("screen.next", "screen.go"),
+        ("window.to_screen", "window.to_named"),
+        ("app.to_screen", "app.to_named"),
+        ("space.to_screen", "space.to_named"),
+    ];
+    let words: Vec<String> = words_of(request).iter().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
+    let (rest, name) = monitors::somewhere(&words.iter().map(String::as_str).collect::<Vec<_>>(), here.sys)?;
+    let Read::One(reading) = one(phrases, &rest, here) else { return None };
+    let card = reading.card?;
+    let (_, named) = NAMED.iter().find(|(of_other, _)| *of_other == card.id)?;
+    let screen = cards::Value { id: name.clone(), says: name };
+    cards::act(cards::find(named)?, [reading.values, vec![screen]].concat(), reading.evidence, here).ok()
 }
 
 /// An order that words alone made a question, or a start that became an end:
@@ -6224,7 +6254,19 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         Slot::Text => 4,
         // The ones no other slot is taken for stand beside the themes.
         Slot::File | Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
-        Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::Input | Slot::City | Slot::Sum | Slot::When => 3,
+        Slot::Length
+        | Slot::Clock
+        | Slot::More
+        | Slot::Size
+        | Slot::Rate
+        | Slot::Turn
+        | Slot::Screen
+        | Slot::Scale
+        | Slot::Output
+        | Slot::Input
+        | Slot::City
+        | Slot::Sum
+        | Slot::When => 3,
         Slot::Reminder => 4,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))

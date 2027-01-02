@@ -1311,14 +1311,14 @@ ws.empty	start with a clean slate
 ws.empty	free workspace
 ws.empty	an unused desktop
 ws.empty	blank workspace please
-ws.scratch	open the scratchpad
-ws.scratch	show what i keep on the scratchpad
+scratch.show	open the scratchpad
+scratch.show	show what i keep on the scratchpad
 ws.scratch	toggle the scratchpad
-ws.scratch	scratch pad
-ws.scratch	close the scratchpad
-ws.scratch	hide the scratch workspace
-ws.scratch	bring up my scratchpad
-ws.scratch	the scratchpad please
+scratch.show	scratch pad
+scratch.hide	close the scratchpad
+scratch.hide	hide the scratch workspace
+scratch.show	bring up my scratchpad
+scratch.show	the scratchpad please
 ws.layout	arrange the windows another way
 ws.layout	change how windows are laid out
 ws.layout	different tiling

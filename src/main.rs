@@ -67,6 +67,7 @@ mod setup;
 mod sift;
 mod slash;
 mod slot;
+mod spaces;
 mod state;
 mod sums;
 mod switch;

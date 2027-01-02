@@ -3,7 +3,7 @@
 use crate::apps;
 use crate::cards::{Here, Slot, Value};
 use crate::request;
-use crate::{days, facts, fast, screen, sums, timers};
+use crate::{days, facts, fast, monitors, screen, spaces, sums, timers};
 
 pub enum Took {
     No,
@@ -297,6 +297,8 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         Slot::Size => screen::size(words, here.sys),
         Slot::Rate => screen::rate(words, here.sys),
         Slot::Turn => screen::turn(words),
+        Slot::Screen => monitors::meant(words, here.sys),
+        Slot::Scale => spaces::scale(words),
         Slot::Output => screen::output(words, here.sys),
         Slot::Input => screen::input(words, here.sys),
         Slot::City => facts::city(words),

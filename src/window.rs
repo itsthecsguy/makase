@@ -42,6 +42,8 @@ const OF_APPS: &[(&str, &str)] = &[
     ("app.to_empty", "window.to_empty"),
     ("app.to_screen", "window.to_screen"),
     ("app.to_side", "window.to_side"),
+    ("app.to_named", "window.to_named"),
+    ("app.to_scratch", "window.to_scratch"),
     ("app.here", "window.here"),
     ("app.min", "window.min"),
     ("app.full", "window.full"),
@@ -74,6 +76,9 @@ const OF_SIDES: &[(&str, &str)] = &[
 
 /// What a deed does, whichever window it is about.
 fn act(deed: &Deed) -> &'static str {
+    if deed.card.id == FROM_SCRATCH {
+        return "window.here";
+    }
     OF_APPS.iter().chain(OF_SIDES).find(|(card, _)| *card == deed.card.id).map_or(deed.card.id, |(_, act)| act)
 }
 
@@ -103,9 +108,15 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             Route::Go { lua, .. } => Planned { detail: lua, ..planned },
         });
     }
-    if deed.card.id == SCRATCH {
+    if let Some((hidden, show)) = lays_over(deed) {
+        let already = match show {
+            Some(show) if shows_over(hidden, sys)? == show => Some(format!("{} is {} already.", hidden.says, if show { "on screen" } else { "hidden" })),
+            _ => None,
+        };
         return Ok(Planned {
-            detail: TOGGLE_SCRATCH.into(),
+            detail: hidden.toggle(),
+            about: (hidden.name == CONSOLE && show != Some(false)).then(|| "It drops down from the top of the screen.".into()),
+            already,
             ..planned
         });
     }
@@ -196,8 +207,8 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
         // One with a name of its own instead of a number cannot be gone back to.
         return Ok(if here.workspace > 0 { back_as("at", None, json!(here)) } else { Back::None });
     }
-    if deed.card.id == SCRATCH {
-        return Ok(back_as("scratch", None, json!({ "shown": shows_scratch(sys)? })));
+    if let Some((hidden, _)) = lays_over(deed) {
+        return Ok(back_as(hidden.what, None, json!({ "shown": shows_over(hidden, sys)? })));
     }
     if leads_to_a_window(deed) {
         return apps::way_back_from(&other_window(deed, sys)??, sys);
@@ -217,8 +228,9 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
     if goes_somewhere(deed) {
         return go(deed, sys, paths);
     }
-    if deed.card.id == SCRATCH {
-        return show_scratch(!shows_scratch(sys)?, sys).map(|()| Done::default());
+    if let Some((hidden, show)) = lays_over(deed) {
+        let show = show.map_or_else(|| shows_over(hidden, sys).map(|shown| !shown), Ok)?;
+        return show_over(hidden, show, sys).map(|()| Done::default());
     }
     if leads_to_a_window(deed) {
         apps::go(&other_window(deed, sys)??, sys)?;
@@ -281,7 +293,7 @@ fn back_as(what: &str, on: Option<WindowId>, was: Value) -> Back {
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, "at" | "was" | "swap" | "split" | "scratch")
+    matches!(what, "at" | "was" | "swap" | "split" | "scratch" | "console")
 }
 
 pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -295,7 +307,8 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
             }
             put_back(id, &was, what == "swap", sys)
         }
-        ("scratch", _) => show_scratch(was["shown"].as_bool().ok_or(UNREADABLE)?, sys),
+        ("scratch", _) => show_over(&PAD, was["shown"].as_bool().ok_or(UNREADABLE)?, sys),
+        ("console", _) => show_over(&QUAKE, was["shown"].as_bool().ok_or(UNREADABLE)?, sys),
         ("split", Some(id)) => {
             turn_split(id, sys)?;
             match was["full"].as_u64() {
@@ -369,6 +382,9 @@ fn find(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Window, S
     if let (None, Some(side)) = (deed.on, side_of(deed)) {
         return at_side(side, sys);
     }
+    if let (None, FROM_SCRATCH) = (deed.on, deed.card.id) {
+        return from_scratch(sys);
+    }
     let restores = act(deed) == "window.restore";
     let found = match deed.on {
         Some(id) => return Ok(hypr::again(id, sys)?.ok_or(GONE.into())),
@@ -377,6 +393,18 @@ fn find(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Window, S
         None => hypr::active(sys)?,
     };
     Ok(found.ok_or(if restores { "No window is minimized." } else { NO_WINDOW }.into()))
+}
+
+/// Takes a window out of the scratchpad or the Quake console.
+const FROM_SCRATCH: &str = "window.from_scratch";
+
+/// The window to take out: the one in use if it is there, or else the one that
+/// was used last of those.
+fn from_scratch(sys: &dyn System) -> Result<Result<Window, String>, String> {
+    let is_there = |window: &Window| [SCRATCHPAD, CONSOLE].contains(&window.workspace_name.as_str());
+    let all = hypr::windows(sys)?;
+    let found = hypr::active(sys)?.filter(is_there).or_else(|| all.into_iter().find(is_there));
+    Ok(found.ok_or("No window is on the scratchpad.".into()))
 }
 
 /// Closes every window of the workspace in use.
@@ -476,7 +504,7 @@ fn number(deed: &Deed) -> Result<i64, String> {
 /// The workspace before the first one of the screen in use, so its third one is
 /// this and 3. Omarchy notes which screen has which ten. A workspace from an
 /// unplugged screen may be shown here too, and it is not one of them.
-fn block(here: &Spot, paths: &Paths) -> i64 {
+pub fn block(here: &Spot, paths: &Paths) -> i64 {
     let noted = std::fs::read_to_string(paths.omarchy_state.join("monitors/workspaces")).unwrap_or_default();
     let of_this = |line: &str| {
         let mut parts = line.split('\t');
@@ -517,7 +545,7 @@ fn meant(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Target, 
 }
 
 /// True for a name that can stand in a line of Lua as it is.
-fn is_plain(name: &str) -> bool {
+pub fn is_plain(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
 }
 
@@ -584,6 +612,8 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         },
         "window.here" if window.workspace == spot(sys)?.workspace => "This window is on this workspace already.",
         "window.to_scratch" if window.workspace_name == SCRATCHPAD => "This window is on the scratchpad already.",
+        "window.to_console" if window.workspace_name == CONSOLE => "This window is in the Quake console already.",
+        "window.to_named" if named_screen(last(deed), sys)?.id == window.monitor => "This window is on that screen already.",
         "window.to_screen" | "window.to_side" if hypr::monitors(sys)?.len() < 2 => "There is only one screen.",
         "window.to_side" => match screen_at(last(deed), window, sys)? {
             None => "There is no screen on that side.",
@@ -700,6 +730,8 @@ fn first(card: &str, window: &Window) -> Result<Vec<Turn>, String> {
                 | "window.to_next"
                 | "window.to_prev"
                 | "window.to_scratch"
+                | "window.to_console"
+                | "window.to_named"
                 | "window.here"
                 | "window.to_screen"
                 | "window.to_side"
@@ -766,6 +798,10 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
             let to = format!("workspace=\"{SCRATCHPAD}\",follow=false,");
             vec![turn("move", &to, id, |now| now.workspace_name == SCRATCHPAD)?]
         }
+        "window.to_console" => {
+            let to = format!("workspace=\"{CONSOLE}\",follow=false,");
+            vec![turn("move", &to, id, |now| now.workspace_name == CONSOLE)?]
+        }
         "window.restore" => {
             let to = match window.came_from() {
                 Some(workspace) => workspace,
@@ -780,6 +816,10 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
         }
         "window.to_screen" => {
             let to = next_screen(window, sys)?;
+            vec![turn("move", &format!("monitor=\"{}\",follow=false,", to.name), id, move |now| now.monitor == to.id)?]
+        }
+        "window.to_named" => {
+            let to = named_screen(last(deed), sys)?;
             vec![turn("move", &format!("monitor=\"{}\",follow=false,", to.name), id, move |now| now.monitor == to.id)?]
         }
         "window.to_side" => {
@@ -832,6 +872,8 @@ fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
 
 /// The hidden workspace that Omarchy's keys call the scratchpad.
 const SCRATCHPAD: &str = "special:scratchpad";
+/// The one that Omarchy lets drop down from the top.
+const CONSOLE: &str = "special:qconsole";
 const MINIMIZE: &str = "omarchy-hyprland-window-minimize";
 const LAYOUT: &str = "omarchy-hyprland-workspace-layout-current";
 
@@ -1047,6 +1089,12 @@ fn screen_at(side: &str, window: &Window, sys: &dyn System) -> Result<Option<Mon
     let is_flat = screens.first().map(|screen| screen.at[axis]) == screens.last().map(|screen| screen.at[axis]);
     let found = if ["left", "top"].contains(&side) { screens.into_iter().next() } else { screens.pop() };
     Ok(found.filter(|_| !is_flat))
+}
+
+/// The screen of this name. The name may come from a saved plan.
+pub fn named_screen(name: &str, sys: &dyn System) -> Result<Monitor, String> {
+    let found = hypr::monitors(sys)?.into_iter().find(|screen| screen.name == name && is_plain(name));
+    found.ok_or(format!("{} is not connected.", if is_plain(name) { name } else { "That screen" }))
 }
 
 /// The other tiled windows on the same workspace.
@@ -1376,7 +1424,7 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             ..full
         },
         "window.left" | "window.right" | "window.up" | "window.down" | "window.swap" | "window.min" | "window.to_ws" | "window.to_empty" | "window.to_next" | "window.to_prev"
-        | "window.to_scratch" | "window.here" | "window.to_screen" | "window.to_side" => {
+        | "window.to_scratch" | "window.to_console" | "window.to_named" | "window.here" | "window.to_screen" | "window.to_side" => {
             let Some(workspace) = Space::of(window) else { return Ok(None) };
             let moved = !swaps(card);
             Was {
@@ -1784,14 +1832,14 @@ fn other_window(deed: &Deed, sys: &dyn System) -> Result<Result<Window, String>,
 
 /// Where the user is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Spot {
-    workspace: i64,
+pub struct Spot {
+    pub workspace: i64,
     /// The name of the screen.
     #[serde(default)]
-    screen: String,
+    pub screen: String,
 }
 
-fn spot(sys: &dyn System) -> Result<Spot, String> {
+pub fn spot(sys: &dyn System) -> Result<Spot, String> {
     let screens = hypr::monitors(sys)?;
     let here = screens.into_iter().find(|screen| screen.focused).ok_or("Hyprland did not say which screen is in use")?;
     Ok(Spot {
@@ -1800,29 +1848,67 @@ fn spot(sys: &dyn System) -> Result<Spot, String> {
     })
 }
 
-/// The card for the scratchpad, which lies over the workspace in use.
-const SCRATCH: &str = "ws.scratch";
-const TOGGLE_SCRATCH: &str = "hl.dsp.workspace.toggle_special(\"scratchpad\")";
-
-/// Whether the screen in use shows the scratchpad.
-fn shows_scratch(sys: &dyn System) -> Result<bool, String> {
-    let screens = ask("j/monitors", sys)?;
-    let screens = screens.as_array().ok_or("Hyprland gave no list of screens")?;
-    Ok(screens.iter().any(|screen| screen["focused"] == true && screen["specialWorkspace"]["name"] == SCRATCHPAD))
+/// A hidden workspace that lies over the one in use when it is called.
+struct Hidden {
+    name: &'static str,
+    /// What its way back is called in the journal.
+    what: &'static str,
+    says: &'static str,
 }
 
-fn show_scratch(show: bool, sys: &dyn System) -> Result<(), String> {
-    if shows_scratch(sys)? == show {
+const PAD: Hidden = Hidden {
+    name: SCRATCHPAD,
+    what: "scratch",
+    says: "The scratchpad",
+};
+const QUAKE: Hidden = Hidden {
+    name: CONSOLE,
+    what: "console",
+    says: "The Quake console",
+};
+
+impl Hidden {
+    fn toggle(&self) -> String {
+        let name = self.name.strip_prefix("special:").unwrap_or(self.name);
+        format!("hl.dsp.workspace.toggle_special(\"{name}\")")
+    }
+}
+
+/// The hidden workspace a card is for, and whether it shows or hides it. `None`
+/// there for the other way round from now.
+fn lays_over(deed: &Deed) -> Option<(&'static Hidden, Option<bool>)> {
+    Some(match deed.card.id {
+        "ws.scratch" => (&PAD, None),
+        "scratch.show" => (&PAD, Some(true)),
+        "scratch.hide" => (&PAD, Some(false)),
+        "console.toggle" => (&QUAKE, None),
+        "console.show" => (&QUAKE, Some(true)),
+        "console.hide" => (&QUAKE, Some(false)),
+        _ => return None,
+    })
+}
+
+/// Whether the screen in use shows it.
+fn shows_over(hidden: &Hidden, sys: &dyn System) -> Result<bool, String> {
+    let screens = ask("j/monitors", sys)?;
+    let screens = screens.as_array().ok_or("Hyprland gave no list of screens")?;
+    Ok(screens.iter().any(|screen| screen["focused"] == true && screen["specialWorkspace"]["name"] == hidden.name))
+}
+
+fn show_over(hidden: &Hidden, show: bool, sys: &dyn System) -> Result<(), String> {
+    if shows_over(hidden, sys)? == show {
         return Ok(());
     }
-    hypr::tell(TOGGLE_SCRATCH, sys)?;
-    let changed = hypr::wait(|| shows_scratch(sys), |now| *now == show)?;
-    changed.then_some(()).ok_or("Hyprland said yes, and the scratchpad stayed as it was.".into())
+    hypr::tell(&hidden.toggle(), sys)?;
+    let changed = hypr::wait(|| shows_over(hidden, sys), |now| *now == show)?;
+    changed
+        .then_some(())
+        .ok_or(format!("Hyprland said yes, and {} stayed as it was.", hidden.says.replacen("The", "the", 1)))
 }
 
 /// True for a card that goes to another workspace or screen.
 fn goes_somewhere(deed: &Deed) -> bool {
-    deed.card.id == "screen.next" || deed.card.id.starts_with("ws.") && deed.card.id != SCRATCH
+    ["screen.next", "screen.go"].contains(&deed.card.id) || deed.card.id.starts_with("ws.") && lays_over(deed).is_none()
 }
 
 enum Route {
@@ -1891,6 +1977,10 @@ fn route(deed: &Deed, here: &Spot, sys: &dyn System, paths: &Paths) -> Result<Ro
         }
         "screen.next" if hypr::monitors(sys)?.len() < 2 => stay("There is only one screen."),
         "screen.next" => to(focus("monitor", "+1")),
+        "screen.go" => match named_screen(last(deed), sys)? {
+            screen if screen.name == here.screen => stay(&format!("You are on {} already.", screen.name)),
+            screen => to(focus("monitor", &screen.name)),
+        },
         card => Err(format!("`{card}` goes nowhere")),
     }
 }
@@ -2070,6 +2160,7 @@ mod tests {
         stacked: Cell<bool>,
         /// The scratchpad lies over the first screen.
         scratch: Cell<bool>,
+        console: Cell<bool>,
         /// Omarchy's numbers for workspaces are there.
         omarchy: Cell<bool>,
         dock: Cell<bool>,
@@ -2108,6 +2199,7 @@ mod tests {
                 split: Cell::new(0.5),
                 stacked: Cell::new(false),
                 scratch: Cell::new(false),
+                console: Cell::new(false),
                 omarchy: Cell::new(true),
                 dock: Cell::new(true),
                 floats: Cell::new("none"),
@@ -2250,7 +2342,7 @@ mod tests {
                 let shows = self.shows.borrow();
                 let screen = |n: usize| {
                     json!({ "id": n, "name": SCREENS[n], "focused": n == self.screen.get(), "activeWorkspace": { "id": shows[n] },
-                        "specialWorkspace": { "name": if self.scratch.get() && n == 0 { SCRATCHPAD } else { "" } },
+                        "specialWorkspace": { "name": if n > 0 { "" } else if self.console.get() { CONSOLE } else if self.scratch.get() { SCRATCHPAD } else { "" } },
                         "width": 1920, "height": 1200, "scale": 1.5, "transform": 0, "x": 1280 * n, "y": 0, "reserved": [0, 26, 0, 0] })
                 };
                 json!((0..shows.len()).map(screen).collect::<Vec<_>>()).to_string()
@@ -2308,8 +2400,12 @@ mod tests {
                 self.show(base + n.parse::<i64>().unwrap());
                 return ok();
             }
-            if line == TOGGLE_SCRATCH {
+            if line == PAD.toggle() {
                 self.scratch.set(!self.scratch.get());
+                return ok();
+            }
+            if line == QUAKE.toggle() {
+                self.console.set(!self.console.get());
                 return ok();
             }
             if line == TURN_SPLIT {
@@ -2914,12 +3010,12 @@ mod tests {
     fn the_scratchpad_comes_and_goes() {
         let desk = Desk::new();
         for shown in [true, false] {
-            let way = apply(SCRATCH, &[], &desk).unwrap();
+            let way = apply("ws.scratch", &[], &desk).unwrap();
             assert_eq!(desk.scratch.get(), shown);
             undo(&way, &desk).unwrap();
             assert_eq!(desk.scratch.get(), !shown);
             undo(&way, &desk).unwrap();
-            assert_eq!(desk.sent(), [TOGGLE_SCRATCH; 2].join("\n"), "it is back already");
+            assert_eq!(desk.sent(), [PAD.toggle(), PAD.toggle()].join("\n"), "it is back already");
             desk.sent.borrow_mut().clear();
             desk.scratch.set(shown);
         }
@@ -3417,6 +3513,12 @@ mod tests {
                 "window.tile" | "window.center" => floating(&desk),
                 "window.unpin" => floating(&desk).edit("0xa", |win| win.pinned = true),
                 "window.restore" => desk.edit("0xa", |win| win.workspace = MINIMIZED.into()),
+                "window.from_scratch" => desk.edit("0xa", |win| win.workspace = SCRATCHPAD.into()),
+                "scratch.hide" | "console.hide" => {
+                    desk.scratch.set(true);
+                    desk.console.set(card.id == "console.hide");
+                    &desk
+                }
                 "window.solid" => desk.edit("0xa", |win| win.opacity = ["0.5".into(), "0.5".into()]),
                 // There has to be one on that side.
                 "window.left" | "window.up" => {
@@ -3465,6 +3567,7 @@ mod tests {
                 cards::Slot::Side if card.id.ends_with(".to_side") => "right",
                 cards::Slot::Side => "left",
                 cards::Slot::Text => "foot",
+                cards::Slot::Screen => "DP-2",
                 _ => "4",
             });
             (card.id, with.collect(), desk)
@@ -3521,6 +3624,65 @@ mod tests {
     }
 
     #[test]
+    fn a_screen_with_a_name_is_that_screen() {
+        let desk = Desk::new();
+        assert_eq!(already("window.to_named", &["eDP-1"], &desk), "This window is on that screen already.");
+        let way = apply("window.to_named", &["DP-2"], &desk).unwrap();
+        assert_eq!(desk.win("0xa").screen, 1);
+        undo(&way, &desk).unwrap();
+        assert_eq!(desk.win("0xa").screen, 0);
+        assert_eq!(already("screen.go", &["eDP-1"], &desk), "You are on eDP-1 already.");
+        desk.sent.borrow_mut().clear();
+        let way = apply("screen.go", &["DP-2"], &desk).unwrap();
+        assert_eq!(desk.screen.get(), 1);
+        undo(&way, &desk).unwrap();
+        assert_eq!(desk.screen.get(), 0);
+        for name in ["HDMI-A-9", "DP-2\"})"] {
+            let with = words(&[name]);
+            let deed = Deed::of("screen.go", &with, None).unwrap();
+            assert!(plan(&deed, &desk, &desk.paths).unwrap_err().ends_with("is not connected."), "{name}");
+        }
+    }
+
+    #[test]
+    fn what_lies_over_the_workspace_is_shown_and_hidden() {
+        let desk = Desk::new();
+        for (show, hide, lies) in [("scratch.show", "scratch.hide", &desk.scratch), ("console.show", "console.hide", &desk.console)] {
+            assert!(already_over(hide, &desk).ends_with("is hidden already."), "{hide}");
+            let way = apply(show, &[], &desk).unwrap();
+            assert!(lies.get(), "{show}");
+            assert!(already_over(show, &desk).ends_with("is on screen already."), "{show}");
+            undo(&way, &desk).unwrap();
+            assert!(!lies.get(), "{show}");
+            desk.sent.borrow_mut().clear();
+        }
+    }
+
+    fn already_over(card: &str, desk: &Desk) -> String {
+        planned(card, &[], desk).already.unwrap_or_else(|| panic!("{card} would run"))
+    }
+
+    #[test]
+    fn a_window_comes_out_of_the_scratchpad() {
+        let desk = Desk::new();
+        assert_eq!(already("window.from_scratch", &[], &desk), "No window is on the scratchpad.");
+        for (card, workspace) in [("window.to_scratch", SCRATCHPAD), ("window.to_console", CONSOLE)] {
+            apply(card, &[], &desk).unwrap();
+            assert_eq!(desk.win("0xa").workspace, workspace);
+            desk.sent.borrow_mut().clear();
+            let way = apply("window.from_scratch", &[], &desk).unwrap();
+            assert_eq!(desk.win("0xa").workspace, "1");
+            undo(&way, &desk).unwrap();
+            assert_eq!(desk.win("0xa").workspace, workspace);
+            undo(&way, &desk).unwrap();
+            desk.sent.borrow_mut().clear();
+            apply("window.from_scratch", &[], &desk).unwrap();
+            desk.sent.borrow_mut().clear();
+            desk.edit("0xa", |_| {});
+        }
+    }
+
+    #[test]
     fn only_the_windows_of_this_workspace_close() {
         let desk = Desk::new();
         desk.open("0xc", "gimp", "4");
@@ -3548,7 +3710,11 @@ mod tests {
     fn no_window_is_said() {
         for (card, with, desk) in each_of_this() {
             desk.wins.borrow_mut().clear();
-            let wanted = if card == "window.restore" { "No window is minimized." } else { NO_WINDOW };
+            let wanted = match card {
+                "window.restore" => "No window is minimized.",
+                FROM_SCRATCH => "No window is on the scratchpad.",
+                _ => NO_WINDOW,
+            };
             assert_eq!(already(card, &with, &desk), wanted, "{card}");
             let with = words(&with);
             let deed = Deed::of(card, &with, None).unwrap();

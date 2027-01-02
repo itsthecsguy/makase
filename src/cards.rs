@@ -19,6 +19,7 @@ use serde_json::json;
 mod open;
 mod outside;
 mod questions;
+mod spaces;
 mod timed;
 mod today;
 mod values;
@@ -69,6 +70,7 @@ pub enum Owner {
     Screen,
     Timer,
     Fact,
+    Space,
     #[cfg(test)]
     Test,
 }
@@ -84,6 +86,7 @@ impl Owner {
             Owner::Screen => "screen",
             Owner::Timer => "timer",
             Owner::Fact => "fact",
+            Owner::Space => "space",
             #[cfg(test)]
             Owner::Test => "test",
         }
@@ -98,6 +101,7 @@ impl Owner {
             Owner::Screen,
             Owner::Timer,
             Owner::Fact,
+            Owner::Space,
             #[cfg(test)]
             Owner::Test,
         ];
@@ -230,6 +234,10 @@ pub enum Slot {
     Rate,
     /// Which way up the picture is.
     Turn,
+    /// One of the screens, as Hyprland calls it.
+    Screen,
+    /// How big things on a screen are, such as `1.25`.
+    Scale,
     /// Where the sound comes out.
     Output,
     /// The microphone that is used.
@@ -335,6 +343,7 @@ pub static TABLES: &[&[Card]] = &[
     values::CARDS,
     timed::CARDS,
     questions::CARDS,
+    spaces::CARDS,
     #[cfg(test)]
     crate::deed::test::CARDS,
 ];
@@ -348,6 +357,7 @@ pub static PHRASES: &[&str] = &[
     include_str!("data/phrases/values.tsv"),
     include_str!("data/phrases/timed.tsv"),
     include_str!("data/phrases/questions.tsv"),
+    include_str!("data/phrases/spaces.tsv"),
     #[cfg(test)]
     crate::deed::test::PHRASES,
 ];
@@ -597,6 +607,7 @@ pub mod tests {
             Owner::Screen,
             Owner::Timer,
             Owner::Fact,
+            Owner::Space,
             Owner::Test,
         ] {
             assert_eq!(Owner::named(owner.name()), Some(owner));
