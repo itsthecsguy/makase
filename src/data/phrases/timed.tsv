@@ -215,8 +215,37 @@ timer.stop	say	(the|my) {which} <ring> [off|can go|is not needed]
 timer.stop	may	[cancel|stop|delete|remove|forget|drop] {which} one
 timer.stop	say	<end-it> (the|my|that) <ring> i [just set|set last|just made] {which=last}
 timer.stop	say	<end-it> (the|my|that) <ring> that [comes|rings|ends|is due|goes off] [first|next] {which=next}
-reminders.clear	say	<end-it> both (of) (the|my|these|those) [reminders|timers|alarms]
-timer.stop	say	[turn|switch] <the-ring> off {which=the only one}
+reminders.clear	say	<end-it> both (of) (the|my|these|those) [reminders|alarms]
+# "The timer" is whatever is set, also a shutdown or the end of do not disturb. An
+# alarm and a reminder are no shutdown.
+tick	list	[timer|countdown]
+ticks	list	[timers|countdowns]
+this-one	list	(the|my|this|that|a|any) (current|running)
+timer.stop	say	<end-it> <this-one> <tick> {which=the only one}
+timer.stop	say	<end-it> <this-one> alarm {which=the alarm}
+timer.stop	say	<end-it> <this-one> reminder {which=the reminder}
+timer.stop	say	[turn|switch] (the|my|this|that) <tick> off {which=the only one}
+timer.stop	say	[turn|switch] (the|my|this|that) alarm off {which=the alarm}
+timer.stop	say	[turn|switch] (the|my|this|that) reminder off {which=the reminder}
+timer.stop	may	(the|my|this|that) <tick> [off|stop] {which=the only one}
+timer.stop	may	(the|my|this|that) alarm off {which=the alarm}
+timer.stop	may	take [the|my|that|this] reminder [away|off|out] {which=the reminder}
+timer.stop	may	take (the|my) {which} <ring> [away|off|out]
+timer.stop	may	[i don't need|i no longer need|don't need|no longer need] [the|my|that|a|this] <tick> (anymore|any more|any longer) {which=the only one}
+timer.stop	may	[i don't need|i no longer need|don't need|no longer need] [the|my|that|an|this] alarm (anymore|any more|any longer) {which=the alarm}
+timer.stop	may	[don't|do not|no need to] wake me (up) (anymore|any more|after all|tomorrow) {which=the alarm}
+timer.stop	may	[don't|do not] wake me (up) {which}
+timer.stop	may	no alarm (tomorrow|tonight|today) {which=the alarm}
+all-of	list	[all|all of|every|both|both of|each]
+timer.stop_all	say	<end-it> (<all-of>) (the|my|these|those) <ticks>
+timer.stop_all	say	<end-it> every (single) <tick>
+timer.stop_all	say	<end-it> (<all-of>) (the|my|these|those) <ticks> [and|or] (the|my) [alarms|reminders]
+timer.stop_all	say	<end-it> (<all-of>) (the|my|these|those) [alarms|reminders] [and|or] (the|my) <ticks>
+timer.stop_all	say	[turn|switch] (all) (the|my|these|those) <ticks> off
+timer.stop_all	may	no more <ticks>
+timer.stop_all	may	i [don't need|no longer need] (any of) (my|the|any|those|these) <ticks> (anymore)
+timer.stop_all	may	[cancel|stop|clear|end] everything (that is|that's) [set|scheduled|planned|timed]
+quiet.off	say	<call-off> (the|my|that|this) <dnd> [timer|countdown]
 timer.stop	may	<end-it> (the|my|that) <ring> i [made|set|started] {which=the only one}
 timer.stop	may	(i'm|i am) done with {which} <ring>
 timer.stop	may	(i'm|i am) done with <the-ring> {which=the only one}
@@ -228,6 +257,8 @@ timer.stop	may	no more {which} <ring>
 timer.stop	may	[don't|do not|no need to] remind me [about|of|to] {which} (anymore|any more|after all)
 timer.more	say	[add|give|put] {more} [to|on|for] <the-ring> {which=the only one}
 timer.more	say	[make|let] <the-ring> {more} {which=the only one}
+timer.more	say	{more} [on|to|for] <the-ring> {which=the only one}
+timer.more	say	{more} [on|to|for] {which} <ring>
 timer.more	say	[make|let] {which} <ring> {more}
 timer.more	say	[add|give|put] {more} [to|on|for] {which} <ring>
 timer.more	may	(add|give me|give it|i need|i want|make it|just|set it) {more} {which=the only one}
@@ -305,6 +336,32 @@ timer.pause_of	say	[pause|hold|freeze|unpause|resume|continue] the <ring> [for|a
 timer.pause_of	say	put {which} <ring> on hold
 timer.pause	say	[pause|hold|freeze|unpause|resume|continue] (the|my) [timers|reminders|alarms]
 left	list	[left|remaining|to go|still to go]
+rings	list	[timers|alarms|countdowns|timers and reminders|reminders and timers|timers and alarms|alarms and timers]
+any-ring	list	[timer|timers|alarms|countdown|countdowns]
+is-set	list	[running|set|on|going|active|set up|coming up|left|scheduled|set right now|running right now|running now]
+timer.left	say	[what|which] <rings> [do i have|have i got|have i set|did i set|are there|are] (<is-set>)
+timer.left	say	[what|which] <rings> [do i have|have i got|have i set|are set|are there|are coming up] (for) [today|tonight|tomorrow]
+timer.left	say	[what are|what's|what is] (the|my) (current|running|active) [<rings>|timer]
+timer.left	say	do i have (a|any) <any-ring> (<is-set>)
+timer.left	say	have i [got|set] (a|any) <any-ring> (<is-set>)
+timer.left	say	[is there|are there] (a|any) <any-ring> (<is-set>)
+timer.left	say	[is|are] (a|any|my|the) <any-ring> <is-set>
+timer.left	say	any <any-ring> (<is-set>)
+timer.left	say	[show|list|see|check|view] (me) (my|the|all|all my|all the) (pending|active|current|upcoming|set|running) [<rings>|timer]
+timer.left	say	list (my|the|all|all my|all the) <rings>
+timer.left	may	<rings>
+timer.left	may	what [is|have i|have i got|do i have] [set|scheduled|planned|timed] (right now|now|today|tonight)
+timer.left	may	what have i got [set|scheduled|planned|timed] (right now|now|today|tonight)
+timer.left	may	(is|is there|do i have|have i got) anything [set|scheduled|planned|timed] (right now|now|today|tonight)
+timer.left	may	what [was|is] [that|the|my] timer (at|on|for)
+timer.left	may	how long have i got on <the-ring>
+timer.left	may	how long have i got (left)
+timer.left_of	say	when [do|will|are|would] you (going to) wake me (up) (tomorrow) {which=the alarm}
+timer.left_of	say	(at|for) what time [do|will|are|would] you (going to) wake me (up) (tomorrow) {which=the alarm}
+timer.left_of	say	[when|what time|for when|for what time] is (my|the) (wake-up) alarm (set|set for|set to|for|at|due) {which=the alarm}
+timer.left_of	say	is (my|the|an|any) (wake-up) alarm [set|on] (for) (today|tomorrow|tomorrow morning) {which=the alarm}
+timer.left_of	say	do i have (an|any|my) (wake-up) alarm (set|on) (for) (today|tomorrow|tomorrow morning) {which=the alarm}
+timer.left_of	say	have i [set|got] (an|any|my) (wake-up) alarm (set) (for) (today|tomorrow|tomorrow morning) {which=the alarm}
 timer.left	say	how <how-long> (do i have|is|is there|are|are there|have i got|does it have) <left> [on|in|of|for|with|until] <the-ring>
 timer.left	say	how <how-long> <until> <the-ring> [is done|is up|goes off|rings|ends|is over|runs out|finishes|is finished|comes]
 timer.left	say	how <how-long> [does|will|is] <the-ring> [have|have left|have to go|still take|take|still going|still running]

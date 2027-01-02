@@ -814,7 +814,7 @@ struct Desk<'a> {
     /// `None` gives those answers at once, with the desktop of `known`.
     slow: Option<Slow>,
     /// What ended without Makase, once the thread that looks has found it.
-    lost: Option<JoinHandle<Option<timers::Lost>>>,
+    lost: Option<JoinHandle<Vec<timers::Lost>>>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
     /// How many milliseconds the model took for the last reply.
@@ -1231,9 +1231,9 @@ impl Answers for Desk<'_> {
 
     fn also(&mut self) -> Option<String> {
         let found = self.lost.take_if(|thread| thread.is_finished())?;
-        let timers::Lost { says, set } = found.join().ok().flatten()?;
         // Not before it is on its way to the user. A box may close without an answer.
-        timers::forget_lost(set, &self.known.paths).then_some(says)
+        let lost = found.join().ok()?.into_iter().filter(|lost| timers::forget_lost(&lost.what, &self.known.paths));
+        Some(lost.map(|lost| lost.says).collect::<Vec<_>>().join(" ")).filter(|says| !says.is_empty())
     }
 }
 
@@ -2366,7 +2366,8 @@ mod tests {
         std::fs::write(kit.paths.state_dir.join("quiet.json"), r#"{"set":7}"#).unwrap();
         let found = |set: u64| {
             let says = || "Do not disturb is still on.".into();
-            let thread = std::thread::spawn(move || Some(timers::Lost { says: says(), set }));
+            let what = timers::Gone::Quiet(set);
+            let thread = std::thread::spawn(move || vec![timers::Lost { says: says(), what }]);
             while !thread.is_finished() {
                 std::thread::yield_now();
             }
@@ -2381,7 +2382,7 @@ mod tests {
         assert_eq!(also, [None, Some("Do not disturb is still on."), None]);
         // A session does not wait for it.
         let (let_go, held) = mpsc::channel::<()>();
-        desk.lost = Some(std::thread::spawn(move || held.recv().ok().map(|()| timers::Lost { says: String::new(), set: 0 })));
+        desk.lost = Some(std::thread::spawn(move || held.recv().map_or(Vec::new(), |()| Vec::new())));
         assert_eq!(desk.also(), None);
         drop(let_go);
     }

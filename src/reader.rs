@@ -1691,6 +1691,8 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let is_vague = match word {
         "for" => is_number || VAGUE.contains(&rest) || rest.starts_with("the rest of ") || rest.starts_with("rest of "),
         "all" => ["day", "night", "morning", "afternoon", "evening"].contains(&rest),
+        // "Until 5 and set the gaps to 12" has an end, and then one more wish.
+        _ if ends_then_goes_on(&words[at + 1..]) => false,
         _ => !rest.is_empty() && !OPEN.iter().any(|open| rest.starts_with(open)),
     };
     let is_quiet = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "quiet.on"));
@@ -1715,6 +1717,13 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             said: request.to_string(),
         })
     })
+}
+
+/// A time of day with "and" or "then" behind it.
+fn ends_then_goes_on(words: &[String]) -> bool {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let and = words.iter().position(|word| ["and", "then"].contains(word)).filter(|and| *and > 0);
+    and.is_some_and(|and| matches!(timers::clock(&words[..and]), slot::Took::Yes(_)))
 }
 
 /// The request in one line, without the greeting in front of it.
@@ -6870,6 +6879,8 @@ open.search	may	look for {text}
             ("it's so late, flip the test switch and set the border to 3", "[test.flip] + set the border to 3"),
             // A card that reads a "not" or an "until" knows what it is for.
             ("do not disturb for an hour and set the gaps to 12", "[quiet.for] + set the gaps to 12"),
+            ("do not disturb until 5 and set the gaps to 12", "[quiet.for_until] + set the gaps to 12"),
+            ("do not disturb until half past 3 and set the gaps to 12", "[quiet.for_until] + set the gaps to 12"),
             ("set the gaps to 12 and do not disturb until 5", "set the gaps to 12 + [quiet.for_until]"),
             // An answer and a change, and a change that lacks its value.
             ("what is the test word and set the gaps to 12", "(what is the test word) + set the gaps to 12"),

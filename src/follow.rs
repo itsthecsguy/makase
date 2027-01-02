@@ -235,6 +235,9 @@ fn numbered(action: &Action, said: &str) -> Option<Action> {
 /// do not disturb on goes on to an end for it.
 fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
     let [last] = last else { return None };
+    if matches!(last, Action::Do { card, .. } if card == "wake.at") {
+        return woken(said);
+    }
     let on = Switch::DoNotDisturb.spelled(true);
     let (long, until, ends) = match last {
         Action::Do { card, .. } if card.starts_with("quiet.for") => ("quiet.for", "quiet.for_until", "quiet.off"),
@@ -274,6 +277,33 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
     };
     match value {
         Took::Yes(value) => Some(Follow::Card(until, vec![value])),
+        _ => None,
+    }
+}
+
+/// How an alarm that was just set goes on: "make it 8", "no, half past 7", "cancel it".
+/// The one that is there moves, so that there are not two.
+fn woken(said: &[String]) -> Option<Follow> {
+    const LEADS: &[&str] = &["no", "make", "it", "that", "set", "to", "change", "move", "at", "better"];
+    let alarm = Value {
+        id: timers::ALARM.into(),
+        says: timers::ALARM.into(),
+    };
+    let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    if matches!(
+        words[..],
+        ["cancel" | "stop" | "end" | "drop" | "forget", "it" | "that"] | ["call" | "turn" | "switch", "it" | "that", "off"]
+    ) {
+        return Some(Follow::Card("timer.stop", vec![alarm]));
+    }
+    let leads = words.iter().take_while(|word| LEADS.contains(word)).count();
+    let rest = words[leads..].strip_suffix(&["instead"]).unwrap_or(&words[leads..]);
+    if rest.is_empty() {
+        return None;
+    }
+    // "Me at 8" is 8 in the morning.
+    match timers::clock(&[&["me", "at"], rest].concat()) {
+        Took::Yes(value) => Some(Follow::Card("timer.move", vec![value, alarm])),
         _ => None,
     }
 }
@@ -614,6 +644,10 @@ mod tests {
             assert_eq!(next(text, last), want, "{text}");
         }
         assert!(next("until 7 am", on()).starts_with("quiet.for_until "));
+        let alarm = || deed("wake.at", "1893456000");
+        assert!(next("make it 8", alarm()).starts_with("timer.move "));
+        assert!(next("no, half past 7", alarm()).starts_with("timer.move "));
+        assert_eq!(next("cancel it", alarm()), "timer.stop the alarm");
         assert!(next("at 11 pm instead", later()).starts_with("power.later_at "));
         for text in ["turn it up", "turn off the bar", "cancel my reminders", "stop the music", "end"] {
             assert!(!next(text, later()).starts_with("power.keep") || text == "end", "{text}");

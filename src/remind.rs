@@ -187,7 +187,7 @@ impl Words {
             // "At 5ish" is at 5, and the plan shows the time.
             let about = bare.strip_suffix("ish").filter(|time| time.ends_with(|c: char| c.is_ascii_digit()));
             words.typed.push(about.unwrap_or(word).into());
-            words.read.push(about.unwrap_or(bare).to_lowercase().replace('\u{2019}', "'"));
+            words.read.push(clock::plain(about.unwrap_or(bare)).replace('\u{2019}', "'"));
             words.stops.push(word.ends_with([',', '.', ';', ':', '!', '?', '-']));
         }
         words
@@ -361,7 +361,19 @@ impl Reader<'_> {
         }
         // "Reminder 17:45 gym".
         let is_time = |word: &str| word.contains(':') || word.starts_with(|c: char| c.is_ascii_digit()) && word.ends_with('m');
-        self.clock(start).or_else(|| self.behind_at(start).filter(|_| bare && is_time(lead)))
+        self.clock(start)
+            .or_else(|| self.behind_at(start).filter(|_| bare && is_time(lead)))
+            .or_else(|| self.morning(start))
+    }
+
+    /// "Tomorrow morning" alone is 9. The plan shows the time. One that comes later in
+    /// the request is the better one.
+    fn morning(&self, start: usize) -> Option<(f64, usize)> {
+        const DAY: u32 = 24 * 60;
+        let end = self.words.eat(start, &["tomorrow morning"])?;
+        let minutes = DAY + 9 * 60 - self.now.0;
+        let is_said = (end..self.words.len()).any(|at| self.clock(at).is_some());
+        (minutes <= DAY && !is_said).then(|| (f64::from((self.passing)(minutes)), end))
     }
 
     /// A time of day as if "at" stood in front of it.

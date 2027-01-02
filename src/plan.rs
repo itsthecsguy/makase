@@ -390,6 +390,14 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                     ..Step::new(Tier::Apply, says.into(), "nothing to run".into(), Action::Cmd { argv })
                 });
             }
+            // "Cleared every reminder" is no answer when there was none.
+            let clears = (argv == ["reminder", "clear"]).then(|| timers::cleared(sys)).flatten();
+            if let Some(Err(says)) = clears {
+                return Ok(Step {
+                    already: true,
+                    ..Step::new(Tier::Apply, says.into(), "nothing to run".into(), Action::Cmd { argv })
+                });
+            }
             let runs = spelled_here(&argv, catalog, paths)?;
             // The action keeps the words the rules know; the plan shows
             // the command that will run.
@@ -397,7 +405,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             Ok(Step {
                 renamed: catalog.renamed(&argv),
                 runs,
-                about: timers::comes_at(&argv),
+                about: clears.and_then(Result::ok).or_else(|| timers::comes_at(&argv)),
                 ..Step::new(policy::tier(rule, &argv), policy::summary(rule, &argv), detail, Action::Cmd { argv })
             })
         }

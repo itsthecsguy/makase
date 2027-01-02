@@ -161,6 +161,8 @@ fn main() {
             return;
         }
         // What a change leaves running until the box is gone.
+        // What a timer asks before it shuts the computer down.
+        Some("ends") if args.len() == 2 => timers::ends(&args[1]),
         Some("focus-new") => apps::focus_new(&args[1..], &sys),
         Some("focus-screen") => window::focus_screen(&args[1..], &sys),
         Some("misses") => Paths::from_env().and_then(|paths| misses::run(&args[1..], &paths)).map(|said| println!("{said}")),
@@ -272,7 +274,7 @@ fn read_cards(request: &str, here: &Here) -> Read {
     };
     match read {
         Read::No => without_time(request, here),
-        read => read,
+        read => timers::told_which(read, here),
     }
 }
 

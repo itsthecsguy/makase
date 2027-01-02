@@ -647,7 +647,7 @@ reminders.show	did i set an alarm
 reminders.show	what's pending
 reminders.show	my open reminders
 reminders.clear	delete all reminders
-reminders.clear	cancel the reminder
+reminders.clear	cancel my reminders
 reminders.clear	i don't need to be reminded anymore
 reminders.clear	remove every alarm i set
 reminders.clear	no more reminders

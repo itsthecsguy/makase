@@ -2098,11 +2098,7 @@ impl Desktop<'_> {
                     n => format!("{n} screens are on: {}.", all.join(", and ")),
                 }
             }
-            Reminders => match self.json("omarchy", "reminder show --json")?["count"].as_u64()? {
-                0 => "No reminders are set.".into(),
-                1 => "One reminder is set. To see it, type: show the reminders".into(),
-                n => format!("{n} reminders are set. To see them, type: show the reminders"),
-            },
+            Reminders => timers::all_told(self.sys, self.paths).ok()?,
             ClockStyle => {
                 let format = self.says("bar get omarchy.clock format")?;
                 let hours = if format.contains("AP") || format.contains("ap") { "12-hour" } else { "24-hour" };
@@ -2306,6 +2302,7 @@ mod tests {
             ("omarchy dns", "DHCP\n"),
             ("omarchy hyprland monitor scaling", "1.25\n"),
             ("omarchy reminder show --json", "{\"count\":0,\"reminders\":[]}\n"),
+            ("systemctl --user list-timers --all --output=json makase-*.timer", "[]"),
             ("omarchy bar get omarchy.clock format", "dddd HH:mm\n"),
             ("omarchy hw touchpad", "elan-touchpad\n"),
             ("omarchy audio output sink", "alsa_output.pci\n"),
@@ -2497,8 +2494,8 @@ mod tests {
                 "The screen locks after 5 minutes, and the screensaver starts after 2 minutes 30 seconds.",
             ),
             ("what time is it", "It is 14:05 on Thursday, 24 December 2026."),
-            ("do i have any reminders set", "No reminders are set."),
-            ("did i set a reminder", "No reminders are set."),
+            ("do i have any reminders set", "No timer or reminder is set."),
+            ("did i set a reminder", "No timer or reminder is set."),
             ("what's the default browser", "The default browser is chrome."),
             ("what's my scale set to", "The display scaling is 1.25."),
             ("is do not disturb on", "Do not disturb is off."),

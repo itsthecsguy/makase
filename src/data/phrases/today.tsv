@@ -1761,30 +1761,28 @@ reminders.show	say	[what reminders do i have|what are my reminders]
 reminders.show	say	do i have any reminders
 reminders.show	may	what [am i supposed to|do i have to|should i|must i|do i need to] remember (today)
 reminders.show	may	reminders
-reminders.show	say	[what|which] reminders [are there|are set|do i have|have i set]
+reminders.show	say	[what|which] reminders [are there|are set|do i have|i have|have i set|have i got]
 reminders.show	say	any reminders
 reminders.show	may	what did i ask you to remind me (of|about)
-reminders.show	say	[what|which] [reminders|timers|alarms] [do i have|are set|are running|are on|have i set|are there]
-reminders.show	may	<show> (my|the|all|all my) [timers|alarms|timer|alarm]
+reminders.show	say	[what|which] reminders [do i have|are set|are running|are on|have i set|are there]
 reminders.show	say	what am i being reminded (of|about)
-reminders.show	say	[what|which] (timers|reminders|alarms) [do i have|have i set|have i got|are set|are there|are coming up] (for) [today|tonight|tomorrow|this week]
+reminders.show	say	[what|which] reminders [do i have|have i set|have i got|are set|are there|are coming up] (for) [today|tonight|tomorrow|this week]
 reminders.show	say	what have i [asked|told] you to remind me (of|about)
-reminders.show	say	do i have any [reminders|timers|alarms] (running|set|on|going|active|set up|coming up|left)
-reminders.show	say	[is there|are there] (a|any) [reminder|reminders|timer|timers|alarm|alarms] (running|set|on|going|active|left)
-reminders.show	say	any [reminders|timers|alarms] (running|set|on|going|active|left)
-reminders.show	say	[show|list|see|check] (me) (my|the|all|all my) [pending|active|current|upcoming|set] [reminders|timers|alarms]
+reminders.show	say	do i have any reminders (running|set|on|going|active|set up|coming up|left)
+reminders.show	say	[is there|are there] (a|any) [reminder|reminders] (running|set|on|going|active|left)
+reminders.show	say	any reminders (running|set|on|going|active|left)
+reminders.show	say	[show|list|see|check] (me) (my|the|all|all my) [pending|active|current|upcoming|set] reminders
 reminders.show	may	[what's|what is] on my reminder list
 reminders.clear	say	[clear|delete|remove|cancel|get rid of] all (the|my|of my) reminders
 reminders.clear	say	[clear|delete|remove|cancel] every reminder
 reminders.clear	say	[clear|delete|remove|cancel] (the|my) reminders
 reminders.clear	say	[forget|drop|stop] (all) (the|my) reminders
 reminders.clear	say	no more reminders
-reminders.clear	may	[cancel|clear|stop|remove|delete] (all) (the|my) [timer|timers|alarm|alarms]
-reminders.clear	may	[cancel|stop|turn off|kill] (all) (the|my|that|this) [timer|timers|alarm|alarms|countdown|reminder]
+reminders.clear	may	[cancel|clear|stop|remove|delete|turn off|kill] (all) (the|my|of my) alarms
 reminders.clear	may	[don't|do not|stop] [remind me|reminding me] (anymore|of anything|about anything)
-reminders.clear	may	[forget|drop|call off|scrap|ditch|delete|cancel|stop] (all) (my|the|that|this|every) [reminder|reminders|timer|timers|alarm|alarms]
+reminders.clear	may	[forget|drop|call off|scrap|ditch|delete|cancel|stop] (all|all of) (my|the|every) [reminders|alarms]
 reminders.clear	say	[clear|delete|remove|cancel|get rid of|drop|erase|wipe] (all) (of) (the|my|those|these) reminders
-reminders.clear	may	i [don't need|no longer need] (any of) (my|the|any|those) [reminders|timers] (anymore)
+reminders.clear	may	i [don't need|no longer need] (any of) (my|the|any|those) reminders (anymore)
 
 # When something hangs
 again	list	[restart|reset|reload]
