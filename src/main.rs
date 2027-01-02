@@ -182,6 +182,8 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
     if event["event"] == "proposal" && event["unsure"] == false {
         if let Some(left) = leaves_out(request, event["card"].as_str()) {
             left.write(&mut event);
+        } else if guard::wants_to_wake(request) {
+            Doubt::Guess.write(&mut event);
         }
     }
     let words: Vec<&str> = request.split_whitespace().collect();

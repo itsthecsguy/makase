@@ -43,7 +43,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 221 of them. 215 were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The last six are for the notifications, a night light with a number, a time that Makase does not keep, and a terminal that opens full screen. They ran only against a stand-in desktop. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 236 of them. 215 were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The six after those are for the notifications, a night light with a number, a time that Makase does not keep, and a terminal that opens full screen. They ran only against a stand-in desktop, and so did the 15 cards that came after them: the window on one side, closing the windows of this workspace, a terminal in a folder and a site in a new window. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -96,7 +96,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 221 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 236 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs` and `src/outside.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -117,7 +117,7 @@ window.float	say	[make|let|have] <it> float
 - Two parts about one window that take each other back, such as "minimize this and then bring it back", are left to the model. Full screen comes last in a list.
 - "Don't close it, just minimize it" minimizes. What is forbidden has to be about "it" or this window. "Don't open Firefox" alone is not for the cards.
 - If no phrase fits, the request is put into plainer words and held against the phrases once more. Short forms of a chat are written out, so "n" is "and" and "move this 2 workspace 4" is read, but the "n" of "super shift n" stays a key. "I want the bar hidden" becomes an order. Two sentences without a mark between them are taken apart when one is a remark and the other an order, as in "phone is ringing mute it". What is found that way always has to be read first.
-- What still fits no phrase is read by its words in any order. `src/gist.rs` does it for windows and `src/wish.rs` for the look. Every word has to be for the card or be one that says nothing, such as "please". One word more, and the model gets the request. Such a reading is never a clear order, so its plan has to be on screen before the first Enter.
+- What still fits no phrase is read by its words in any order. `src/gist.rs` does it for windows and `src/wish.rs` for the look. Every word has to be for the card or be one that says nothing, such as "please". The reason behind an order is left out first, as in "night light off, it looks weird". One word more, and the model gets the request. Such a reading is never a clear order, so its plan has to be on screen before the first Enter.
 - "Put Spotify on workspace 5" moves its window there. When it is not open, Makase goes there and opens it.
 - "The window I opened before lunch" says which one. Makase cannot tell, so it does not take the end for a remark and change the window in use.
 - "My email" opens the mail app. Without one it opens the mail web app that is installed, such as HEY, or else Gmail. With two mail apps Makase asks which one, unless one is set for mail links.
@@ -163,11 +163,17 @@ A tile has its place from the layout, so "center this window" lets a tiled one f
 
 The title of a window comes from an app or a web page. The box shows it on a line of its own, cut to 80 letters and without control letters. Nothing reads it as words.
 
+"The window on the left" is the one window that reaches farthest to that side of the screen. If no window is alone there, Makase says so and changes nothing. "The left screen" goes by where Hyprland has the screens. "Close the windows on this workspace" leaves the other workspaces alone, and it cannot be undone.
+
+`src/pair.rs` reads two things side by side, as in "notes on the left, browser on the right". If both are open, they are moved. Otherwise Makase opens both, the left one first, and the layout decides where they land. Nothing checks that afterwards.
+
 Undo puts a window back to its size, place, screen, workspace and mode. It cannot tell whether the user moved the window in the meantime. If a window was closed since, undo says so once, and the rest of that change can still be undone.
 
 ### Opening things
 
-Apps come from their desktop files, as in Omarchy's own list. 309 common nicknames are in `src/data/nicknames.tsv`, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
+Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 535 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
+
+"Find me a good soup recipe" is a search of the web too. A folder by its name is looked for in the home folder and one level below the folders of Omarchy, such as Documents and Music. If it is not there, Makase says so. "Open a terminal in my projects folder" starts the terminal there, and "open google scholar in a new window" gives the site a browser window of its own.
 
 ### The session
 
@@ -374,7 +380,8 @@ The model was trained on requests in lower case with few typing slips, and it co
 - `src/fit.rs` reads which way a mute goes from the request's words. The plan keeps that wish, `audio input muted on`, and not the switch Omarchy has. The planner asks `wpctl` or `pactl` how it is now and runs the switch only when it is the other way. `apply` plans again, so a microphone muted by hand between the plan and Enter stays muted. When neither program answers, the plan says it may go either way and takes a second Enter.
 - The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
 - A request with three parts, one of them a pair such as the inner and outer gaps, needs four settings, and a reply holds three. 0.4.4 read the whole and then each part. Since 0.6.0 the parts come first, as described above. The whole is still read when one part is not clear. Then everything in the reply to the whole has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
-- `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". The test files are scored without this step.
+- `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". It reads "half past three" and "at 745" too. A second time behind "to", "that" or "about" is what the reminder says and stays as typed.
+- `src/timer.rs` finds reminders that do not say "remind": "wake me at 7", "set an alarm for 5:15" and "pasta, 11 minutes". The last kind is a guess. A plan to wake somebody has a warning, because a reminder is a note on the screen. The test files are scored without this step.
 
 What a reply copies out of the request, such as a reminder's message or the name of a picture, is copied from what was typed and not from the version the model read.
 
@@ -439,6 +446,8 @@ What else a card leaves out is meant to be a reason. "Set the time zone to Lisbo
 An order that is taken back in the same line, such as "mute the sound, nah" or "open Firefox, never mind", gets no plan.
 
 `src/cover/cannot.rs` has one sentence for each kind of thing Makase cannot do. It also knows a look for one screen or one workspace, another day, a picture or a document to edit, a command to run, and a request that asks for nothing, such as "no need to lock it". The clearest of these stop a plan even when the model is sure of it.
+
+Makase cannot restart one app. It can close it and then open it again.
 
 `src/guard.rs` goes further for plans that end or delete something. Without words for it in the request they are not planned at all.
 
@@ -986,6 +995,7 @@ src/switch.rs    things one command turns on and off
 src/data/        the phrases, the everyday lines, app nicknames, the commands Omarchy ships, and the index of its manual
 src/fit.rs       the dock's modes on this Omarchy, and other replies that need changing
 src/clock.rs     a time of day in a reminder as minutes from now
+src/timer.rs     reminders and timers that do not say "remind"
 src/talk.rs      the questions and reasons a reply may hold
 src/model.rs     loads the model and caches the evaluated prompt
 src/threads.rs   how many threads a request gets
@@ -995,16 +1005,18 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 221 cards, in four tables
+src/cards/       the 236 cards, in four tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
 src/courtesy.rs  polite words, and requests that take something back
 src/opening.rs   several things to open in one request
 src/gist.rs      a request about windows by its words in any order
+src/pair.rs      two things side by side
 src/wish.rs      a wish about the look by its words in any order
 src/cover.rs     what a request says that the plan leaves out
 src/cover/cannot.rs  what Makase cannot do, and the sentence that says so
+src/cover/back.rs  an order that is taken back in the same line
 src/enter.rs     which Enter a plan takes, and what the box does around it
 src/deed.rs      what Makase does without an Omarchy command, passed on to the next four
 src/window.rs    changes a window, goes to workspaces and screens

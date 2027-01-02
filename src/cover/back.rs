@@ -79,6 +79,11 @@ pub fn takes_back(request: &str) -> bool {
         }) else {
             return false;
         };
+        // "Oh never mind" takes back nothing that this line asks for, and "is it done
+        // or not yet" asks.
+        if all[at - 1] == "or" && phrase.starts_with("not ") || all[polite..at].iter().all(|word| is_one(word, AROUND)) {
+            return false;
+        }
         // The text of a reminder or a search may end like this.
         let is_apart = (polite + 1..=at)
             .rev()

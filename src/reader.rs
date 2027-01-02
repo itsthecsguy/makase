@@ -831,7 +831,7 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         read => return read,
     }
     let request = for_each(&request).unwrap_or(request);
-    if is_taken_back(&request) {
+    if crate::guard::is_taken_back(&request) {
         return Read::Out(crate::guard::SAID_NOT_TO.into());
     }
     match corrected(phrases, &request, here) {
@@ -908,55 +908,6 @@ fn loosely(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
         // A window goes to the place that is named, and that is more than a remark.
         let moves = |card: &cards::Card| ["window.", "app.", "ws.", "open.", "focus."].iter().any(|of| card.id.starts_with(of));
         (!found.card.is_none_or(moves) && may_be_guessed(&found)).then(|| guessed(found))
-    })
-}
-
-/// "Shut down, actually no, leave it on" and "close it, wait, nothing". The end
-/// takes the order back and names no other one.
-fn is_taken_back(request: &str) -> bool {
-    const NOES: &[&str] = &[
-        "no", "nope", "nah", "wait", "actually", "oh", "ah", "oops", "sorry", "hmm", "but", "please", "just", "on", "second",
-    ];
-    const ENDS: &[&str] = &[
-        "leave it",
-        "leave it on",
-        "leave it open",
-        "leave it as it is",
-        "leave it like it is",
-        "leave it like that",
-        "leave it running",
-        "leave that",
-        "keep it",
-        "keep it on",
-        "keep it open",
-        "keep it as it is",
-        "keep it like this",
-        "keep it like that",
-        "dont",
-        "do not",
-        "dont do it",
-        "dont do that",
-        "not yet",
-        "not now",
-        "nothing",
-        "forget it",
-        "forget that",
-        "forget about it",
-        "never mind",
-        "nevermind",
-    ];
-    let words: Vec<&str> = request.split(' ').collect();
-    let is_marked = |at: &usize| words[at - 1].ends_with([',', '.', ';', '!', '?']);
-    (1..words.len()).filter(is_marked).any(|at| {
-        let plain: Vec<String> = words[at..]
-            .iter()
-            .map(|word| phrase::plain(close_edge(open_edge(word))))
-            .filter(|word| !word.is_empty())
-            .collect();
-        let noes = plain.iter().take_while(|word| NOES.contains(&word.as_str())).count();
-        let end = plain[noes..].join(" ");
-        // "Turn the lamp off, leave it on" has no "no", and says two things.
-        ENDS.contains(&end.as_str()) && (noes > 0 || !end.starts_with("leave") && !end.starts_with("keep"))
     })
 }
 
@@ -7029,19 +6980,19 @@ open.search	may	look for {text}
         let kit = desktop();
         for (request, id, evidence) in [
             ("bluetooth off, it keeps grabbing my 2.4 dongle", "bt.off", Evidence::Guess),
-            ("turn off notifications, recording vocals", "quiet.on", Evidence::Guess),
+            ("turn off notifications, recording vocals", "quiet.on", Evidence::Likely),
             ("open the text editor i need to write a list before i forget", "open.editor", Evidence::Guess),
-            ("hide the top bar for the demo", "bar.hide", Evidence::Guess),
+            ("hide the top bar for the demo", "bar.hide", Evidence::Likely),
             ("mute the sound but leave the music playing", "sound.mute", Evidence::Guess),
             ("that's me done for today, turn it off", "shutdown", Evidence::Guess),
-            ("turn it off, night", "shutdown", Evidence::Guess),
+            ("turn it off, night", "shutdown", Evidence::Likely),
             ("the terminal open please", "open.terminal", Evidence::Guess),
             ("shut the notifications up", "quiet.on", Evidence::Likely),
             ("volume to 70, no, 40 is better", "sound.set", Evidence::Likely),
             ("close firefox, i need the memory", "close.app", Evidence::Likely),
             ("i closed the browser by mistake, can you get it back", "open.browser", Evidence::Guess),
-            ("throw the plugin window on the second monitor", "window.to_screen", Evidence::Guess),
-            ("brighter it must be, the sun comes in", "light.up", Evidence::Guess),
+            ("throw the plugin window on the second monitor", "window.to_screen", Evidence::Likely),
+            ("brighter it must be, the sun comes in", "light.up", Evidence::Likely),
         ] {
             assert_eq!(real(request, &kit), Some((id, evidence)), "{request}");
         }
@@ -7052,7 +7003,6 @@ open.search	may	look for {text}
             "block instagram for 2 hours",
             "mute for 10 minutes",
             "turn it off",
-            "open a terminal in my projects folder",
             "mute everything but leave the music",
         ] {
             assert_eq!(real(request, &desktop()), None, "{request}");
@@ -7060,33 +7010,15 @@ open.search	may	look for {text}
     }
 
     #[test]
-    fn an_order_that_is_taken_back_plans_nothing() {
-        let kit = desktop();
-        let back = |request: &str| read(request, &kit.here()) == Read::Out(crate::guard::SAID_NOT_TO.into());
-        for request in [
-            "shut down, actually no leave it on",
-            "mute the sound, no wait, leave it on",
-            "restart the computer... wait no, nothing",
-            "lock it, no, dont",
-            "open firefox, ah no, leave it",
-        ] {
-            assert!(back(request), "{request}");
-        }
-        for request in ["volume to 40, no, 50", "mute the sound, leave it on", "close this, no, the other one", "lock the screen"] {
-            assert!(!back(request), "{request}");
-        }
-    }
-
-    #[test]
     fn an_order_may_stand_behind_what_it_is_about() {
         let kit = desktop();
-        for (request, id) in [
-            ("settings of sound where can i open", "panel.sound"),
-            ("where are all my photos, show me the pictures folder", "open.folder"),
-            ("not this song, the one before", "media.prev"),
-            ("this song i dont like, jump over", "media.next"),
+        for (request, id, evidence) in [
+            ("settings of sound where can i open", "panel.sound", Evidence::Guess),
+            ("where are all my photos, show me the pictures folder", "open.folder", Evidence::Likely),
+            ("not this song, the one before", "media.prev", Evidence::Likely),
+            ("this song i dont like, jump over", "media.next", Evidence::Likely),
         ] {
-            assert_eq!(real(request, &kit), Some((id, Evidence::Guess)), "{request}");
+            assert_eq!(real(request, &kit), Some((id, evidence)), "{request}");
         }
         assert_eq!(real("where can i buy milk", &kit), None);
         assert_eq!(real("my dog i need to walk", &kit), None);

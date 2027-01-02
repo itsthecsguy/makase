@@ -471,7 +471,7 @@ pub fn is_taken_back(request: &str) -> bool {
         // "Turn on light mode oh no" needs no comma.
         return !has_text || (start..plain.len()).any(is_apart);
     }
-    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim())) || meant::is_called_off(&plain, &is_apart, has_text)
+    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim())) || meant::is_called_off(&plain, &is_apart, has_text) || cover::takes_back(request)
 }
 
 /// "For a minute" in a request, as it was typed. What Makase turns off stays off.
@@ -554,6 +554,12 @@ pub fn place_of_all(request: &str) -> Option<String> {
         one_of(&plain[*from], "in on of inside for") && whose
     });
     Some(all[from.unwrap_or(at)..=at].join(" ").trim_end_matches([',', '.', '!', '?']).to_string())
+}
+
+/// "Wake me up at 7". A reminder is a note on the screen, and that may wake
+/// nobody, so its plan is one to read.
+pub fn wants_to_wake(request: &str) -> bool {
+    words(request).windows(2).any(|pair| pair[0] == "wake" && pair[1] == "me")
 }
 
 /// "Mute the sound at 10" is about a time, and the model read a volume of 10%.
@@ -745,6 +751,11 @@ mod tests {
             "turn on light mode oh no",
             "close this window, no no",
             "mute it actually no leave it",
+            "shut down, actually no leave it on",
+            "mute the sound, no wait, leave it on",
+            "restart the computer... wait no, nothing",
+            "lock it, no, dont",
+            "open firefox, ah no, leave it",
             "shut down no wait dont im still talking to someone",
             "restart the computer. no forget it, i havent saved",
             "open the browser. oh no, never mind, I will do it later",
@@ -785,6 +796,9 @@ mod tests {
             "remind me in 5 minutes to say no",
             "is the wifi on, yes or no",
             "volume 50 no wait dont, make it 30",
+            "volume to 40, no, 50",
+            "mute the sound, leave it on",
+            "close this, no, the other one",
             "open the terminal no wait i want the files",
             "close firefox, forget it, open spotify instead",
             "don't close it, just minimize it",

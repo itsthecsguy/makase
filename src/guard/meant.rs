@@ -330,6 +330,15 @@ pub fn in_full(request: &str) -> Option<String> {
         .or_else(|| said_anew(request))
         .or_else(|| same_way_too(request))
         .or_else(|| without_what_stays(request))
+        .or_else(|| with_the(request))
+}
+
+/// "Right window is too narrow" with its "the". Without it the complaint was read
+/// for the window in use.
+fn with_the(request: &str) -> Option<String> {
+    let said = words(request);
+    let is_named = said.len() > 2 && one_of(&said[0], "left right top bottom") && one_of(&said[1], "window one");
+    is_named.then(|| format!("the {}", request.trim_start()))
 }
 
 /// "It's too bright and too quiet" has two things to put right. One of them
@@ -376,6 +385,10 @@ fn plain_no(request: &str) -> Option<String> {
         [not, ..] if one_of(not, "don't dont never") => no + 1,
         _ => return None,
     };
+    // "Don't just mute it, pause it too" wants both.
+    if plain[behind..].iter().any(|word| word == "just") && plain.last().is_some_and(|last| one_of(last, "too also well")) {
+        return None;
+    }
     let between = plain[behind..].iter().take_while(|word| one_of(word, "ever really just even actually")).count();
     (between > 0 && behind + between < typed.len()).then(|| [&typed[..behind], &typed[behind + between..]].concat().join(" "))
 }
