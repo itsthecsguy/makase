@@ -214,7 +214,8 @@ impl Said {
         let asks = reminds_at(self)?;
         let in_a_remark = self.remarks();
         let explains = |word: &String| {
-            word == "*"
+            // "The next one" has a number in the text, as it is compared here.
+            ["*", "one"].contains(&word.as_str())
                 || asked::is_passed_over(word)
                 || is_when(word)
                 || [ASKS, RINGS, SETS_IT].iter().any(|list| is_one(word, list))
@@ -225,7 +226,11 @@ impl Said {
         };
         // "The daily standup" is still the standup.
         let is_of_the_text = |at: usize| self.words.get(at + 1).is_some_and(|next| text.contains(next));
-        let beside = |(at, word): &(usize, &String)| self.part[*at] == self.part[asks] && !in_a_remark.contains(&self.part[*at]) && !explains(word) && !is_of_the_text(*at);
+        // "Before bed" and "after lunch".
+        let is_a_moment = |at: usize| at > 0 && is_one(&self.words[at - 1], "before after by");
+        let beside = |(at, word): &(usize, &String)| {
+            self.part[*at] == self.part[asks] && !in_a_remark.contains(&self.part[*at]) && !explains(word) && !is_of_the_text(*at) && !is_a_moment(*at)
+        };
         self.words.iter().enumerate().find(beside).map(|(_, word)| word.clone())
     }
 
@@ -397,6 +402,9 @@ mod tests {
             ("remind me in 20 minuts to stretch", "stretch"),
             ("can you give me a shout in 20 mins please", ""),
             ("the kettle is on, tell me in 20 minutes", ""),
+            ("remind me in 20 min to eat before the next one", "eat before the next one"),
+            ("one more timer, 20 minutes", ""),
+            ("remind me before bed in 20 minutes to lock the door", "lock the door"),
             ("set a timer for 20 min im having a nap", "im having a nap"),
         ] {
             assert_eq!(stray(request, cmd(&["reminder", "20", text])), None, "{request}");
