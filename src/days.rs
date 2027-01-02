@@ -167,6 +167,13 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
         ["week", "number"] | ["calendar", "week"] => return Some(When::Week),
         ["this", "month" | "year" | "week"] => return None,
         ["week" | "calendar", rest @ ..] if THIS_WEEK.contains(&rest.join(" ").as_str()) => return Some(When::Week),
+        // "Many days has it been since december 1", behind "how".
+        ["long" | "many" | "much", ref rest @ ..] => {
+            const BETWEEN: &str = "time days weeks months years hours is has it been";
+            let at = rest.iter().position(|word| *word == "since")?;
+            let is_fine = rest[..at].iter().all(|word| BETWEEN.split(' ').any(|one| one == *word));
+            return if is_fine { read(&rest[at..], wall) } else { None };
+        }
         // "How long ago was december 1" asks for the one that has been.
         ["since", rest @ ..] | ["ago" | "it", "was", rest @ ..] | ["was", "it", rest @ ..] | ["was", rest @ ..] => {
             let (at, name) = day(rest, today)?;
@@ -235,7 +242,7 @@ fn day_named(words: &[&str]) -> Option<i64> {
 /// "In 10 days", "50 minutes from now" and "2 weeks ago".
 fn span(words: &[&str], today: i64) -> Option<When> {
     let (length, sign) = match words {
-        ["in" | "after", length @ ..] => (length, 1),
+        ["in" | "after" | "for", length @ ..] => (length, 1),
         [length @ .., "from", "now" | "today"] | [length @ .., "later"] => (length, 1),
         [length @ .., "ago"] => (length, -1),
         _ => return None,
@@ -510,7 +517,7 @@ mod tests {
 
     #[test]
     fn what_has_been_and_what_is_left_is_told_apart() {
-        for text in ["ago was december 1", "since december 1", "was december 1"] {
+        for text in ["many days since december 1", "long has it been since december 1", "since december 1", "was december 1"] {
             assert!(says(text).contains(" ago."), "{text}: {}", says(text));
         }
         assert!(says("since monday").contains(" ago."), "{}", says("since monday"));

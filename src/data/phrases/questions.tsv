@@ -122,7 +122,9 @@ till	list	[until|till|til|'til|to|before]
 long	list	[long|much time|much longer|many days|many more days|many weeks|many months|many hours|many minutes|many mins|many sleeps|many nights]
 left	list	(is it|is there|is left|are left|left|are there|do i have|do i have left|do we have|do we have left|have i got|have we got|to go|does it take|more)
 ask.day	say	how <long> <left> <till> (it's|it is|its|we get to|we reach) {when}
-ask.day	say	how <long> (is it|has it been) {when}
+# The slot has "many days since" in it, so that "how many minutes in 3 hours" is a sum.
+ask.day	may	how <long> ago {when}
+ask.day	may	how {when}
 ask.day	say	how far (away|off) is {when}
 ask.day	say	(number of|count the|count) [days|weeks|hours|minutes|months] (left|to go|remaining) <till> {when}
 ask.day	say	[time|time left|countdown] <till> {when}
@@ -212,7 +214,7 @@ ask.devices	say	<my> <gadget> [battery|charge|battery level]
 ask.devices	say	(<what>) (is) the battery [of|in|on|level of] <my> <gadget> (at)
 ask.devices	say	(is|are) <my> <gadget> [charged|low on battery|running low|running out|running out of battery|low|dying|empty|fully charged]
 # Whether updates are there. Omarchy looks, which goes out to its servers.
-ready	list	[available|waiting|ready|pending|out|there|to install|for me|for omarchy|for this|for the system|i should install|i need|outstanding|due|today|new]
+ready	list	[available|waiting|ready|pending|out|there|to install|for me|for omarchy|for this|for the system|i should install|i need|outstanding|due|today|new|for omarchy today|today for omarchy]
 ask.updates	say	[are there|is there|do i have|have i got|got|are] (any|a|some|an) (new|more|system|omarchy|pending) [updates|update|upgrades|upgrade] (<ready>)
 ask.updates	say	any (new|more|system|omarchy|pending) [updates|update|upgrades] (<ready>)
 ask.updates	say	(new|system|omarchy|pending) [updates|update|upgrades] [available|waiting|ready|pending|out|there]
@@ -299,3 +301,8 @@ ask.devices	say	<what> [paired|connected|linked] [to|with] <my> [<computer>|thin
 ask.day	may	(what's|what is) the {when}
 ask.devices	say	<what> plugged [into|in to] <my> [<computer>|thing]
 ask.output	say	am i on (the|my) [headset|headphones|speakers|earbuds]
+ask.day	say	what time [does it get to|is it|will it be|would it be] if i [talk|work|go|sleep|play|read|wait|speak|present|nap|stay] {when}
+ask.day	may	[days|weeks|months] {when}
+ask.uptime	say	how long since i (last) [turned|switched] [this|it|<my> <computer>] on
+ask.processor	say	[what|which] <cpu> is [inside|in] [this thing|this|it|here|<my> <computer>]
+ask.city	say	[copy|tell me|show me] what the time is in {city}

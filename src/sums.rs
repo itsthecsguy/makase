@@ -209,6 +209,11 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 "squared" => out.push(Token::Squared),
                 // "A 20% tip on 54" is that part of it.
                 "tip" | "tax" | "vat" | "fee" | "interest" | "commission" => {
+                    // "120 plus 20 percent vat" says what the share is for.
+                    if rest[length..].trim().is_empty() && out.last() == Some(&Token::Percent) {
+                        rest = "";
+                        continue;
+                    }
                     rest = rest[length..].strip_prefix(" on ")?;
                     out.push(Token::Of);
                     continue;
@@ -647,6 +652,22 @@ mod tests {
             "(remind me in 5 minutes)",
         ] {
             assert!(!has_brackets(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn what_a_share_is_for_changes_nothing() {
+        assert_eq!(worked_out("120 plus 20 percent vat"), worked_out("120 plus 20 percent"));
+        assert!(worked_out("120 plus 20 percent vat").is_some());
+    }
+
+    /// "In 3 hours" is a time as well, and here it is none.
+    #[test]
+    fn minutes_in_three_hours_are_a_sum() {
+        let kit = Kit::new();
+        for text in ["how many minutes in 3 hours", "how many days in a year", "how many weeks are in a year"] {
+            let Read::One(reading) = reader::read(text, &kit.here()) else { panic!("{text}") };
+            assert_eq!(reading.card.unwrap().id, "ask.sum", "{text}");
         }
     }
 

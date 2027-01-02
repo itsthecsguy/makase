@@ -1687,7 +1687,8 @@ const NAMED: &[(Topic, &[&str])] = &[
 
 /// What a question is about, by its words. One of them may have a slip in it.
 pub fn topic(question: &str) -> Option<Topic> {
-    let text = plain(question).replace("wi-fi", "wifi");
+    // "Why is there no sound in the room" asks for no room on the disk.
+    let text = plain(question).replace("wi-fi", "wifi").replace(" in the room", "");
     // "Is Firefox open". Whether it is an app shows when the windows are read.
     let asks_for_one = || {
         let said: Vec<&str> = text.split(' ').collect();
@@ -1767,6 +1768,9 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     }
     if said.len() <= 8 && has("remember") && (has("anything something") || starts(&["what", "do", "i"])) {
         return Some(Reminders);
+    }
+    if starts(&["how", "many", "percent"]) && has("left remaining") && said.len() <= 8 {
+        return Some(Battery);
     }
     if matches!(said, ["what", "is", "the" | "my" | "its", "percent" | "percentage" | "charge"] | ["percent" | "percentage"]) {
         return Some(Battery);
@@ -2776,6 +2780,8 @@ mod tests {
         for question in ["is it wednesday or thursday today", "is it saturday or sunday"] {
             assert!(reply(question).is_some_and(|told| told.starts_with("It is ")), "{question}: {:?}", reply(question));
         }
+        assert_eq!(reply("how many percent have i got left").unwrap(), reply("battery level?").unwrap());
+        assert_ne!(topic("why is there no sound in the room"), Some(Disk));
         for question in ["is the charger connected", "is the power cable in", "do i need to plug in soon"] {
             assert!(reply(question).is_some_and(|told| told.starts_with("The battery ")), "{question}: {:?}", reply(question));
         }
