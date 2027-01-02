@@ -43,6 +43,7 @@ mod media;
 mod menu;
 mod misses;
 mod model;
+mod monitors;
 mod notices;
 mod opening;
 mod outside;

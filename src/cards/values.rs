@@ -25,6 +25,8 @@ pub const CARDS: &[Card] = &[
     // Omarchy's own command for it. It is for a laptop with a second screen.
     Card { at_most: Enter::Twice, ..card("screen.mirror", "Show the laptop screen on every other screen", "All screens show the same.", How::Cmd("hyprland monitor internal mirror on"), Way::On, &["screen", "monitor"]) },
     Card { at_most: Enter::Twice, ..cuts("screen.extend", "Stop mirroring, so that each screen has its own windows", "Each screen has its own windows.", How::Cmd("hyprland monitor internal mirror off"), Way::Off, &["screen", "monitor"]) },
+    Card { at_most: Enter::Twice, ..cuts("laptop.off", "Turn the laptop screen off", "The laptop screen is off.", How::Cmd("hyprland monitor internal off"), Way::Off, &["screen", "monitor"]) },
+    card("laptop.on", "Turn the laptop screen on", "The laptop screen is on.", How::Cmd("hyprland monitor internal on"), Way::On, &["screen", "monitor"]),
     with(&[("n", Slot::Number { min: TEXT_MIN, max: TEXT_MAX })], reads("text.set", "Set all text to size {n}", "All text has size {n}.", How::Cmd("display text size {}"), Way::Set, &["text"])),
     // The size is one for all. Who names the terminal reads that here.
     reads("text.bigger_all", "Make the text bigger everywhere", "The text is bigger everywhere.", How::Look(Pick::TextBigger), Way::Up, &["text"]),

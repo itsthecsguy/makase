@@ -116,7 +116,7 @@ fn size_at(size: [u32; 2], rate: &str) -> String {
 }
 
 /// "60 and 75", "a, b and c".
-fn listed(all: &[String]) -> String {
+pub fn listed(all: &[String]) -> String {
     match all {
         [] => String::new(),
         [one] => one.clone(),
@@ -841,13 +841,36 @@ struct Change {
 const RESOLUTION: &str = "omarchy-hyprland-monitor-resolution";
 const ROTATE: &str = "omarchy-hyprland-monitor-rotate";
 
+/// The value of a change with the screen it is for: `HDMI-A-1:1920x1080`. Without a
+/// name it is the one in use.
+pub fn for_screen(name: &str, value: &str) -> String {
+    format!("{name}:{value}")
+}
+
+/// What such a change and its end are called.
+pub fn named_for(card: &str, name: &str, says: &str) -> (String, String) {
+    match card {
+        "screen.size" => (format!("Set {name} to {says}"), format!("{name} is {says}.")),
+        "screen.rate" => (format!("Run {name} at {says} Hz"), format!("{name} runs at {says} Hz.")),
+        _ => (format!("Turn {name} {says}"), format!("{name} is turned {says}.")),
+    }
+}
+
+fn on_screen(value: &str) -> (Option<&str>, &str) {
+    value.split_once(':').map_or((None, value), |(name, value)| (Some(name), value))
+}
+
 fn change(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Change, String> {
     let all = screens(sys)?;
-    let screen = all.iter().find(|screen| screen.focused).ok_or("Hyprland did not say which screen is in use.")?.clone();
+    let with = deed.with.first().map(String::as_str).unwrap_or_default();
+    let (named, with) = on_screen(with);
+    let screen = match named {
+        Some(name) => all.iter().find(|screen| screen.name == name).ok_or_else(|| format!("{name} is not connected."))?.clone(),
+        None => all.iter().find(|screen| screen.focused).ok_or("Hyprland did not say which screen is in use.")?.clone(),
+    };
     if !screen.is_plain() {
         return Err("This screen has a name that Makase does not use in a command.".into());
     }
-    let with = deed.with.first().map(String::as_str).unwrap_or_default();
     let mut to = screen.clone();
     match deed.card.id {
         "screen.size" => {
@@ -918,6 +941,8 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 "screen.rate" => hz(&to.rate),
                 _ => TURNED[usize::from(to.turn)].1.into(),
             };
+            let named = on_screen(with).0.map(|name| named_for(deed.card.id, name, &says));
+            let the_screen = on_screen(with).0.unwrap_or("The screen");
             let now = size_at(screen.size, &screen.rate);
             let detail = change
                 .command
@@ -925,13 +950,14 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 .map_or_else(|| screens(sys).map(|all| change.line(&all)), |command| Ok(command.join(" ")))?;
             Ok(Planned {
                 already: to.is_like(screen).then(|| match deed.card.id {
-                    "screen.size" => format!("The screen is {says} already."),
-                    "screen.rate" => format!("The screen runs at {says} Hz already."),
-                    _ => format!("The screen is turned {says} already."),
+                    "screen.size" => format!("{the_screen} is {says} already."),
+                    "screen.rate" => format!("{the_screen} runs at {says} Hz already."),
+                    _ => format!("{the_screen} is turned {says} already."),
                 }),
                 detail,
                 about: Some(format!("{}, now {now}. It goes back after {KEEP} seconds unless you keep it.", screen.name)),
                 says: vec![says],
+                named,
                 ..Planned::default()
             })
         }

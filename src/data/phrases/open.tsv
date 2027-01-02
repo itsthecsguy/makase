@@ -10,7 +10,7 @@ web	list	[browser|web browser|internet browser]
 private	list	[private|incognito]
 in browser	list	[<web>|another tab|my <web>|the <web>|a <web>|a new tab|a new browser tab|a browser tab|a browser window]
 new window	list	[a new window|a new one|a new browser window|a separate window|another window|its own window|a separate browser window]
-to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me to|take me back to|bring me to]
+to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me to|take me back to|bring me to|get me to|get me back to]
 full	list	[full-screen|full-screen mode|the whole screen]
 maxed	list	[maximized|full width|maximised]
 floats	list	[floating|in a floating window|as a floating window]
@@ -119,7 +119,7 @@ close.app	may	[stop|kill|end|force quit|force close] <my> {app} <window>
 close.app	may	i'm [done|finished] with <my> {app}
 close.app	may	i don't need <my> {app} <window> (anymore)
 close.app	say	[close|quit|exit|end|stop] (out of|down|the|my) {app} (app|window|windows|completely)
-close.app	may	[get rid of|shut] {app}
+close.app	may	shut {app}
 close.app	may	{app} [is|has] [frozen|stuck|hanging|crashed|not responding|not working|hung|broken|locked up]
 close.app	may	{app} [won't close|won't respond|isn't responding|stopped responding|froze|hangs|crashed|stopped working]
 close.app	may	i'm not using {app} (anymore|right now)
@@ -541,3 +541,12 @@ open.app	may	[can i use|can we use|may i use] <my> {app} (<here>)
 open.apps	may	[show me|tell me|see] [what|which] [apps|applications|programs] [i can use|i can open|i have|there are|we have|are installed|are here] (<here>)
 open.site	may	find {site}
 open.activity	may	[what is|what's|whats] [making|slowing] this (thing|whole thing) (so|down) (slow|so slow|laggy)
+# It comes off the computer.
+app.remove	say	[uninstall|deinstall|remove|delete] <my> {app} (app|program|application|completely|for good)
+app.remove	say	[uninstall|deinstall|remove|delete] the [app|program|application] (called|named) {app}
+app.remove	say	[uninstall|deinstall|remove|delete] <my> {app} [from|off] [my|this|the] [computer|laptop|pc|machine|system]
+app.remove	may	get rid of <my> {app} (app|program|completely|for good|forever)
+app.remove	may	[throw|kick|take] <my> {app} off [my|this|the] [computer|laptop|pc|machine|system]
+app.remove	may	i [want|need|would like] <my> {app} [gone|uninstalled|removed] (for good|completely)
+open.max	say	<open> <my> {app} <turn it> [big|bigger|large|as big as possible]
+open.look	may	[i need|need|give me|where is|find] {file}
