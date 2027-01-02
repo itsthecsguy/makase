@@ -479,7 +479,12 @@ mod tests {
         for request in ["change my region", "set the region to germany", "region settings"] {
             assert_eq!(no_such_thing(request, &shot), Some(REGION), "{request}");
         }
-        let keys = |to: &str| [Action::Set { key: "input.kb_layout".into(), to: to.into() }];
+        let keys = |to: &str| {
+            [Action::Set {
+                key: "input.kb_layout".into(),
+                to: to.into(),
+            }]
+        };
         assert_eq!(no_such_thing("set my region to germany", &keys("de")), Some(REGION));
         assert_eq!(no_such_thing("set the keyboard region to uk", &keys("gb")), None);
         let hidden = [cmd(&["dock", "visibility", "hidden"])];

@@ -255,9 +255,10 @@ Item {
   }
 
   // And whether they answer it with a no. An undo does too, and runs as one anyway.
+  // Right after a change of the screen the first letters of it can get lost.
   function drops(text) {
     return (root.backId !== "" || root.tooLate)
-      && /^(no|nope|nah|no thanks|no thank you|no,? don'?t|don'?t|don'?t keep (it|this|that)|cancel|(no,? |please )?(go|put|change|turn|switch|bring|set) (it |this |that |the screen )?back)( please)?[.!]*$/i.test(text)
+      && /^(n?do|no|nope|nah|no thanks|no thank you|no,? don'?t|don'?t|don'?t keep (it|this|that)|cancel|(no,? |please )?(go|put|change|turn|switch|bring|set) (it |this |that |the screen )?back)( please)?[.!]*$/i.test(text)
   }
 
   function forgetPreview() {

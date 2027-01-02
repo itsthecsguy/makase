@@ -747,7 +747,7 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.asked[-1]["text"], "keep it")
 
     def test_a_no_to_the_question_puts_it_back(self):
-        for words in ("no", "Nope.", "no thanks", "go back", "put it back", "change it back please", "don't keep it"):
+        for words in ("no", "Nope.", "no thanks", "go back", "put it back", "change it back please", "don't keep it", "ndo", "do"):
             self.setUp()
             self.turned()
             self.box.type(words)
