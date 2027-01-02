@@ -36,9 +36,12 @@ New things to ask for:
 
 - **Windows.** "Make this window full screen", "keep it on top", "let this window float", "move this window to workspace 3", "minimize this window", "make this window bigger", "center this window". A tiled window floats to get to the center. It is always the window you were in when you opened the box, and the box shows its title. Undo puts the window back. "Close this window" takes two Enters, because no undo brings back what was in it.
 - **The window of an app.** "Move Firefox to workspace 2", "minimize Spotify", "keep the calculator on top". And for the window you are in, "make it wider", "put these side by side", "swap the two windows" and "move this to an empty workspace".
+- **The window on one side.** "Close the window on the left", "make the right one wider" and "close the windows on this workspace". "Notes on the left, browser on the right" opens both, or moves them if they are open.
 - **Workspaces and screens.** "Go to workspace 3", "next workspace", "go to the other screen".
 - **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits. Several at once work too, as in "open Firefox and Spotify", and so does an app by what it is for, such as "the notes app".
 - **Looks.** "A green theme", "no gaps and no borders", "more space between the windows", "round corners".
+- **A terminal in a folder, and a site in a new window.** "Open a terminal in my projects folder" and "open google scholar in a new window".
+- **Reminders in more words.** "Remind me at half past three", "set an alarm for 5:15", "pasta, 11 minutes" and "wake me at 7". A reminder is a note on the screen, so the last one comes with a warning. Makase cannot change or remove one reminder yet, and it says so.
 - **Searches.** "Search for red shoes" opens Google in your browser, and "search youtube for lofi" or "look on youtube for lofi" opens YouTube. So these words leave your computer, and the plan shows the address first.
 - **Notifications.** "Clear the notifications" and "show me the message that just went away".
 - **Music.** "Pause the music", "next song", "skip ahead 30 seconds", "what song is this".
@@ -55,7 +58,7 @@ How the box works now:
 - **What a plan leaves to you.** "Set the resolution to 1080p" opens the panel for the screen and says that the number is not in the plan.
 - **Reasons are only reasons.** "Mute the sound, my head hurts" only mutes. It works without the comma too, as in "the phone is ringing mute the music".
 - **A change that should end by itself.** Makase cannot do that yet. "Mute the sound for ten minutes" mutes it, and the box says that the ten minutes are not in the plan. It does the same for do not disturb and for keeping the screen awake.
-- **Taken back in the same line.** "Mute the sound, nah" does nothing.
+- **Taken back in the same line.** "Mute the sound, nah" does nothing, and neither does "restart, no forget it, I haven't saved".
 - **"It" is what you named.** "Put the bar on the left and make it transparent" is about the bar, and "Spotify is annoying, close it" closes Spotify.
 - **Honest answers.** When you ask for more than Makase can look up, such as how old the battery is, it says so and tells you what it knows. For the Wi-Fi password it shows the command that prints it.
 - **More questions.** "What's open", "which workspace am I on", "how many screens are there", "am I recording", "how much disk space is left", "how much memory is in use", "what's my IP address", and "battery percentage" without a verb. "How do I copy and paste", "how do I switch between windows" and "which key locks the screen" name the key, as it is bound on your computer.

@@ -593,7 +593,7 @@ impl Request {
         };
         for (argv, time) in timed.iter_mut().zip(when) {
             if time.minutes.fract() != 0.0 || !(1.0..=LONGEST).contains(&time.minutes) {
-                return Err("a reminder can be set for 1 minute to 24 hours from now, in whole minutes".into());
+                return Err("Makase can only set a reminder for the next 24 hours, in whole minutes".into());
             }
             argv[1] = format!("{}", time.minutes);
         }

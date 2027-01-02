@@ -45,6 +45,7 @@ mod model;
 mod notices;
 mod opening;
 mod outside;
+mod pair;
 mod phrase;
 mod pick;
 mod plan;
@@ -194,6 +195,9 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
     if event["event"] == "proposal" && event["unsure"] == false {
         if let Some(left) = leaves_out(request, event["card"].as_str()) {
             left.write(&mut event);
+        } else if guard::wants_to_wake(request) && !event["title"].as_str().is_some_and(|title| title.contains("Wake you up")) {
+            // `wake.at` rings. Any other reminder is a note that may wake nobody.
+            Doubt::Guess.write(&mut event);
         }
     }
     let words: Vec<&str> = request.split_whitespace().collect();
@@ -219,7 +223,26 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
     let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
     let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
-    let left = if all_at_once {
+    let left = if card.id == "media.ahead" {
+        guard::skipped_part(request)
+    } else if ["open.site", "open.address"].contains(&card.id) {
+        // The browser decides whether it opens a tab or a window.
+        let in_a_window = ["in a new window", "in a separate window", "in its own window", "in another window"];
+        let left = in_a_window.iter().find(|place| request.to_lowercase().contains(*place));
+        // "How's the weather" asks, and a page that opens is no answer yet.
+        let asks = ["how", "hows", "how's", "what", "whats", "what's", "will", "is", "when", "who", "why", "does"];
+        let first = request.split_whitespace().next().unwrap_or("").to_lowercase();
+        let asks = asks.contains(&first.as_str()).then_some(Doubt::Guess);
+        return left.map(|place| Doubt::Left((*place).into())).or(asks);
+    } else if card.id.starts_with("theme.") {
+        // "Do we have a pink theme" asks whether there is one.
+        let asks = ["do we have", "do i have", "have we got", "is there", "are there"];
+        let small = request.to_lowercase();
+        return asks.iter().any(|start| small.starts_with(start)).then_some(Doubt::Guess);
+    } else if card.id == "reminders.clear" {
+        // The plan is for every one of them.
+        return guard::clears_more(request).then(|| Doubt::Left("only that one".into()));
+    } else if all_at_once {
         guard::place_of_all(request)
     } else {
         guard::span(request).filter(|_| stays || ends && !place)
@@ -257,7 +280,8 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)) {
         return Read::Out(why);
     }
-    let read = reader::read(request, here);
+    let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
+    let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
         if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here) {
@@ -1268,6 +1292,63 @@ mod tests {
         assert_eq!(left_to_do("volume to 20", other.clone()), other);
     }
 
+    /// What the cards make of a request: the actions, or the sentence.
+    fn meant(request: &str, kit: &cards::tests::Kit) -> String {
+        match read_cards(request, &kit.here()) {
+            Read::One(reading) => {
+                let says = |action: &Action| match action {
+                    Action::Cmd { argv } => argv.join(" "),
+                    Action::Do { card, .. } => card.clone(),
+                    Action::Set { key, to } => format!("{key} {to}"),
+                    other => format!("{other:?}"),
+                };
+                let guess = if reading.evidence == Evidence::Guess { "? " } else { "" };
+                format!("{guess}{}", reading.actions.iter().map(says).collect::<Vec<_>>().join(" + "))
+            }
+            Read::Out(why) => why,
+            Read::Which(_) => "which".into(),
+            Read::Needs(_) => "needs".into(),
+            Read::No => "no".into(),
+        }
+    }
+
+    #[test]
+    fn a_request_is_read_for_what_it_means() {
+        let kit = kit();
+        for (request, want) in [
+            ("it's too bright and too quiet", "brightness display 10%- + audio output volume raise"),
+            ("it's too quiet and too bright", "audio output volume raise + brightness display 10%-"),
+            ("turn wifi off while i track and night light too", "net.wifi_off + toggle nightlight off"),
+            ("sound off but leave the screen", "audio output muted on"),
+            ("do not ever let it sleep", "toggle idle stay-awake"),
+            ("dont just mute it, pause it", "media.pause"),
+            ("cancel the timer", "reminder clear"),
+            ("mute everything", "audio output muted on"),
+            ("close", "window.close"),
+            ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
+            ("right window is too narrow", "side.wider"),
+            ("i was about to mute the sound", "? audio output muted on"),
+            ("do not ever lock the screen", guard::SAID_NOT_TO),
+            ("i hope you do not mute the sound", guard::SAID_NOT_TO),
+            ("scrap the dentist reminder", "timer.stop"),
+            ("mute everyone else on the call", "Makase cannot do that for other people in a call"),
+            ("we were so close", "That does not sound like"),
+            ("the movie is called play", "That does not sound like"),
+            ("ok youtube away now, homework", "Makase is not sure what to close"),
+            ("download is finished then computer shut down", "Makase acts right away"),
+            ("put the bar on the left and right", "Makase cannot do both"),
+            ("on this video a like put", "Makase cannot work inside"),
+            ("look up my shifts for next week", "Makase searches the web. It cannot"),
+        ] {
+            let got = meant(request, &kit);
+            let is_sentence = want.starts_with(|c: char| c.is_uppercase());
+            assert!(got == want || is_sentence && got.starts_with(want), "{request}: {got}");
+        }
+        assert_eq!(leaves_out("cancel the timer", Some("reminders.clear")), Some(Doubt::Left("only that one".into())));
+        assert_eq!(leaves_out("cancel all timers", Some("reminders.clear")), None);
+        assert_eq!(leaves_out("skip the intro", Some("media.ahead")), Some(Doubt::Left("the end of the intro".into())));
+    }
+
     #[test]
     fn a_slash_command_is_never_read_as_a_card() {
         let kit = cards::tests::Kit::new();
@@ -1373,8 +1454,8 @@ mod tests {
         assert_eq!(card("actually don't shut down, cancel it"), Some("power.keep"));
         // A list with a timer keeps its time.
         assert!(sure("mute the sound and shut down in 20 minutes"));
-        // The other part is for the model, and a guess would leave it out.
-        assert!(matches!(read_cards("output to headphones and volume 30", &kit.here()), Read::No));
+        // The panel is where the other part is picked, so the plan is one to read.
+        assert!(!sure("output to headphones and volume 30"));
         // Each has a sentence that says why not, and the cards only guessed.
         for request in [
             "mute the meeting",

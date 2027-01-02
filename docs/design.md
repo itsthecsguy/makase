@@ -120,7 +120,7 @@ window.float	say	[make|let|have] <it> float
 - "Don't close it, just minimize it" minimizes. What is forbidden has to be about "it" or this window. "Don't open Firefox" alone is not for the cards.
 - If no phrase fits, the request is put into plainer words and held against the phrases once more. Short forms of a chat are written out, so "n" is "and" and "move this 2 workspace 4" is read, but the "n" of "super shift n" stays a key. "I want the bar hidden" becomes an order. Two sentences without a mark between them are taken apart when one is a remark and the other an order, as in "phone is ringing mute it". What is found that way always has to be read first.
 - A phrase with `ask` leaves one value empty, and the box asks for it. "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". "Which size?", "How many Hz?", "At what time?" and "Which city?" come the same way. These are looked at when nothing else fits. [The next request](#the-answer-to-a-question) may be the answer.
-- What still fits no phrase is read by its words in any order. `src/gist.rs` does it for windows and `src/wish.rs` for the look. Every word has to be for the card or be one that says nothing, such as "please". One word more, and the model gets the request. Such a reading is never a clear order, so its plan has to be on screen before the first Enter.
+- What still fits no phrase is read by its words in any order. `src/gist.rs` does it for windows and `src/wish.rs` for the look. Every word has to be for the card or be one that says nothing, such as "please". The reason behind an order is left out first, as in "night light off, it looks weird". One word more, and the model gets the request. Such a reading is never a clear order, so its plan has to be on screen before the first Enter.
 - "Put Spotify on workspace 5" moves its window there. When it is not open, Makase goes there and opens it.
 - "The window I opened before lunch" says which one. Makase cannot tell, so it does not take the end for a remark and change the window in use.
 - "My email" opens the mail app. Without one it opens the mail web app that is installed, such as HEY, or else Gmail. With two mail apps Makase asks which one, unless one is set for mail links.
@@ -176,11 +176,17 @@ A tile has its place from the layout, so "center this window" lets a tiled one f
 
 The title of a window comes from an app or a web page. The box shows it on a line of its own, cut to 80 letters and without control letters. Nothing reads it as words.
 
+"The window on the left" is the one window that reaches farthest to that side of the screen. If no window is alone there, Makase says so and changes nothing. "The left screen" goes by where Hyprland has the screens. "Close the windows on this workspace" leaves the other workspaces alone, and it cannot be undone.
+
+`src/pair.rs` reads two things side by side, as in "notes on the left, browser on the right". If both are open, they are moved. Otherwise Makase opens both, the left one first, and the layout decides where they land. Nothing checks that afterwards.
+
 Undo puts a window back to its size, place, screen, workspace and mode. It cannot tell whether the user moved the window in the meantime. If a window was closed since, undo says so once, and the rest of that change can still be undone.
 
 ### Opening things
 
-Apps come from their desktop files, as in Omarchy's own list. 309 common nicknames are in `src/data/nicknames.tsv`, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
+Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 535 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
+
+"Find me a good soup recipe" is a search of the web too. A folder by its name is looked for in the home folder and one level below the folders of Omarchy, such as Documents and Music. If it is not there, Makase says so. "Open a terminal in my projects folder" starts the terminal there, and "open google scholar in a new window" gives the site a browser window of its own.
 
 ### The screen and the sound
 
@@ -211,18 +217,15 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - Both timers and the clock times in the box follow a change to summer time and back. "For an hour" is an hour, and "until 7" is 7 on the clock.
 - `makase setup --remove` calls off a shutdown that is set, and turns do not disturb off if it was to end by itself. It says both.
 - `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those. Once all of them are on again by hand, the note is gone.
-- "Add 5 minutes to the pasta timer", "move the reminder to 6pm" and "cancel the timer" change a reminder that is set. The plan says which one and when it comes then. When several fit, nothing is planned and the box lists them. The new one is set before the old one goes. Such a plan has to be on screen before Enter applies it.
-- `src/remind.rs` reads a new reminder or timer when no card fits, such as "1h20 timer, render" or "remind me 10 minutes before 3pm". All words around the text have to fit. An order inside the text, such as "and mute the sound", leaves the request to the model.
-- "Restart at 3" and "turn on the night light at 7" get a sentence that says it cannot wait, and no plan.
+- "Add 5 minutes to the pasta timer", "move the reminder to 6pm" and "cancel the dentist reminder" change a reminder that is set. The name, the length or the time says which one. Makase finds it in `omarchy reminder show --json` and stops its systemd timer, because Omarchy has no command for one alone. The plan says which one it is and when it comes then. When several fit, nothing is planned and the box lists them. The new one is set before the old one goes, and undo sets the old one again. Such a plan has to be on screen before Enter applies it.
 - The plan for the trash says how many files go, and comes back changed if that number did.
 - Do not disturb and a shutdown can get more time, and the box tells when they end.
 - A reminder can be hidden by the screensaver, and the computer has to be awake. So "wake me" is a weak alarm, and the plan says so.
 
-`src/remind.rs` reads a new reminder or timer without the model, such as "1h20 timer, render", "5 minutes before 10:30", "timers for 5, 10 and 15 minutes" and "pomodoro: 25 work then 5 break". It runs after the cards, and its words have to fit from end to end. The plan shows at what time the reminder comes. Three kinds of requests get more than that.
+`src/remind.rs` reads a new reminder or timer without the model, such as "1h20 timer, render", "5 minutes before 10:30", "timers for 5, 10 and 15 minutes" and "pomodoro: 25 work then 5 break". It runs after the cards, and its words have to fit from end to end. An order inside the text, such as "and mute the sound", leaves the request to the model. The plan shows at what time the reminder comes. Two kinds of requests get more than that.
 
 - **A condition.** "If Sam has not called by 4 remind me" plans the reminder, and the plan says that it comes in any case.
 - **An order with a time.** "Turn on the night light at 9" changes nothing. Makase says that it cannot do this later, and what to type to do it now.
-- **One reminder of several.** Cancel, move, lengthen, shorten and restart take its name, its length or its time. Makase finds it in `omarchy reminder show --json` and stops its systemd timer. Omarchy has no command for one alone. If several fit, the answer names them and nothing changes. Undo sets the old one again.
 
 ### The session
 
@@ -432,7 +435,8 @@ The model was trained on requests in lower case with few typing slips, and it co
 - `src/fit.rs` reads which way a mute goes from the request's words. The plan keeps that wish, `audio input muted on`, and not the switch Omarchy has. The planner asks `wpctl` or `pactl` how it is now and runs the switch only when it is the other way. `apply` plans again, so a microphone muted by hand between the plan and Enter stays muted. When neither program answers, the plan says it may go either way and takes a second Enter.
 - The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
 - A request with three parts, one of them a pair such as the inner and outer gaps, needs four settings, and a reply holds three. 0.4.4 read the whole and then each part. Since 0.6.0 the parts come first, as described above. The whole is still read when one part is not clear. Then everything in the reply to the whole has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
-- `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". The test files are scored without this step.
+- `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". It reads "half past three" and "at 745" too. A second time behind "to", "that" or "about" is what the reminder says and stays as typed.
+- `src/remind.rs` reads a reminder that does not say "remind", such as "tell me at 5". "Pasta, 11 minutes" has no such word at all, so its plan is a guess and has a warning. The test files are scored without these two steps.
 
 What a reply copies out of the request, such as a reminder's message or the name of a picture, is copied from what was typed and not from the version the model read.
 
@@ -510,9 +514,24 @@ An order that is taken back in the same line, such as "mute the sound, nah" or "
 
 `src/cover/cannot.rs` has one sentence for each kind of thing Makase cannot do. It also knows a look for one screen or one workspace, another day, a picture or a document to edit, a command to run, and a request that asks for nothing, such as "no need to lock it". The clearest of these stop a plan even when the model is sure of it.
 
-`src/cover/elsewhere.rs` comes before the cards and the model. "Mute everyone in the meeting" and "make the font on slide 4 bigger" have the words of the desktop and are about something else. They get a sentence and no plan. When that is only likely, the plan is a guess.
+Makase cannot restart one app. It can close it and then open it again.
 
 `src/guard.rs` goes further for plans that end or delete something. Without words for it in the request they are not planned at all.
+
+`src/guard/meant.rs` has the kinds of sentences whose words fit a plan they do not ask for. These get a sentence and no plan:
+
+- Changing or removing one reminder in words that [the cards](#timers) do not read. The model makes a new reminder of them.
+- Muting other people in a call, and deleting files.
+- A "do not" with a word behind it, as in "do not ever lock the screen".
+- What only names or tells something, as in "we were so close" and "the movie is called play".
+- An order that waits for something to be done, as in "the download is finished, then shut down".
+- Two sides for one thing, as in "the bar on the left and right".
+
+Some more are put into plainer words before the cards read them. "It's too bright and too quiet" is two orders. "Wifi off and the night light too" turns both off. "Sound off but leave the screen" only mutes. "Mute it no pause it" only pauses.
+
+Three plans say what they leave out. "Cancel the timer" clears every reminder, "skip the intro" jumps ahead by 30 seconds, and "in a new window" is up to the browser. A reminder for a request with no time in it asks for the minutes.
+
+An order can also be taken back with the reason behind it, as in "restart, no forget it, I haven't saved".
 
 ### Questions
 
@@ -1061,6 +1080,7 @@ src/hints.rs     the words, web addresses and file names a reply may copy from t
 src/prompt.rs    the prompt, in the exact form the model was trained on
 src/wire.rs      the model's reply formats, JSON and compact
 src/guard.rs     words a request needs for a shutdown and other changes with a cost
+src/guard/       sentences that fit a plan they do not ask for
 src/about.rs     whether a plan is about what the request names
 src/notices.rs   requests about notifications, which the model does not know
 src/answer.rs    one request from the words to the event, and when a plan is a guess
@@ -1089,10 +1109,12 @@ src/reader.rs    reads a request with the cards
 src/courtesy.rs  polite words, and requests that take something back
 src/opening.rs   several things to open in one request
 src/gist.rs      a request about windows by its words in any order
+src/pair.rs      two things side by side
 src/wish.rs      a wish about the look by its words in any order
 src/cover.rs     what a request says that the plan leaves out
 src/cover/cannot.rs  what Makase cannot do, and the sentence that says so
 src/cover/elsewhere.rs  requests about a person, a page, another device or something that was closed
+src/cover/back.rs  an order that is taken back in the same line
 src/enter.rs     which Enter a plan takes, and what the box does around it
 src/deed.rs      what Makase does without an Omarchy command, passed on to the next seven
 src/window.rs    changes a window, goes to workspaces and screens
@@ -1354,15 +1376,15 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 276 | 272 |
-| Right, with a warning | 6 | 8 |
-| Wrong, with a warning | 2 | 4 |
+| Right | 274 | 272 |
+| Right, with a warning | 7 | 9 |
+| Wrong, with a warning | 2 | 5 |
 | Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 16 | 15 |
+| No plan where one was wanted | 17 | 13 |
 
-- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 5 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
-- Of those without a plan, 13 and 9 ask for something 0.7.0 does not do, such as the weather or the trash.
+- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 2 in half a and 3 in half b. So 5 and 6 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
+- Of those without a plan, 13 and 7 ask for something Makase does not do yet, such as the trash. One in half a is "move this window to the left". On the stand-in desktop it is on the left already, and Makase says so.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
@@ -1374,9 +1396,10 @@ A new set of 300 requests was scored on the build before the last fixes, by some
 
 A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well.
 
-A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up. So the last build needs a count on another one.
+A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up.
 
 The cards answer 436 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 425. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+A fourth new set of 300 was scored on the build after that. It had 213 right, 22 of them with a warning, 8 wrong with a warning, 6 wrong without one and 73 without a plan. The first Enter ran none of the wrong ones. Its misses were repaired by rule too, together with those of 1,200 practice requests, and the set is used up. So the last build needs a count on another one.
 
 ## The sealed test
 

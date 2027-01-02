@@ -9,12 +9,12 @@
 
 /// Words that may stand beside any wish. What changes one is not here: "not",
 /// "when", "only", "every", "last", "and", and "again". One step is not "a lot".
-const IDLE: &str = "a an the my your our this that these those it its is are be i im ive id ill me we us you u please pls plz thanks thank kindly just now \
+const IDLE: &str = "a an am the my your our this that these those it its is are be i im ive id ill me we us you u please pls plz thanks thank kindly just now \
     to of on in at for from with by as so would could can will should might may want wanna need wish prefer rather have has get give let make set put \
     turn switch go do use try bit little touch tad notch step slightly somewhat much way far too very really quite pretty super even some any one \
     here there ok okay hey hi ugh omg lol ow wow man dude bro yo um well yeah yes oh ah aah argh god because cause cuz since quick quickly \
     computer laptop pc machine holy crap shit damn jeez wtf thats thing things kind sort over rn bc asap time all whole entire been feels looks \
-    seems fix adjust mind possible perhaps maybe";
+    seems fix adjust mind possible perhaps maybe must gimme lemme everyone hmm ahh alright morning";
 
 /// What people give as a reason beside a wish. It is taken out first.
 const REASONS: &[&str] = &[
@@ -84,6 +84,29 @@ const REASONS: &[&str] = &[
     "if you can",
     "if you could",
     "if possible",
+    "on the eyes",
+    "at this hour",
+    "in this sun",
+    "in the sun",
+    "the sun comes in",
+    "with the sun in here",
+    // What it should not come to. "Quieter but not silent" is quieter.
+    "but not silent",
+    "but not muted",
+    "but not off",
+    "but not too much",
+    "but not completely",
+    "but not all the way",
+    "but dont mute it",
+    "but dont turn it off",
+    "but dont kill it",
+    // The rest of the screen is no part of a picture of one corner.
+    "not the whole thing",
+    "not the whole screen",
+    "not the entire screen",
+    "not the full screen",
+    "not all of it",
+    "not everything",
 ];
 
 /// Words that go together, and the one word they are read as.
@@ -152,6 +175,18 @@ const TOGETHER: &[(&str, &str)] = &[
     ("as it gets", "entirely"),
     ("as it can", "entirely"),
     ("as you can", "entirely"),
+    // "A shut down" is the same as "off", and "put in order" no switch.
+    ("right down", "down"),
+    ("right up", "up"),
+    ("it can", "may"),
+    ("bose", ""),
+    ("jbl", ""),
+    ("sony", ""),
+    ("hearing aids", "headphones"),
+    ("ear phones", "headphones"),
+    ("ear buds", "headphones"),
+    ("sound card", "interface"),
+    ("big screen tv", "tv"),
     ("theme that is", "theme"),
     ("theme thats", "theme"),
 ];
@@ -232,6 +267,16 @@ pub fn is_idle(word: &str) -> bool {
 
 const SOUND: &str = "volume sound audio speakers headphones";
 const LOUDER: &str = "louder higher up raise increase boost crank pump";
+/// Where the sound can come from.
+const OUTS: &str = "headphones headphone headset earphones earphone earbuds airpods earpods buds speakers speaker tv telly television hdmi soundbar interface dac output";
+/// What says that it should come from another one, or comes from the wrong one.
+const ROUTE: &str = "through thru via from out to instead swap switch change route send move comes coming come playing back wrong not";
+const HEARD: &str = "sound audio music it film movie video everything";
+const NOISE: &str = "noise noises ringing beeping beep racket buzzing din ringtone";
+const MESSAGES: &str = "messages message msgs banners bubbles popup popups";
+const TAKE: &str = "take taking screenshot screengrab ss snap snapshot grab capture shot save";
+const PICTURE: &str = "picture pic photo image screenshot screengrab ss snapshot shot";
+const FILM: &str = "record recording film filming video movie clip capture";
 const QUIETER: &str = "quieter lower down decrease reduce softer less";
 const MIC: &str = "microphone mic";
 const MUSIC: &str = "music song track";
@@ -253,7 +298,7 @@ const UP_DOWN: &str = "size sizes level";
 
 #[rustfmt::skip]
 const RULES: &[Rule] = &[
-    rule("text.bigger", &[&[TEXT], &[BIGGER, MORE]], &[PLACES, UP_DOWN, "read easier more"]),
+    rule("text.bigger", &[&[TEXT], &[BIGGER, MORE]], &[PLACES, UP_DOWN, "read easier more again"]),
     rule("text.smaller", &[&[TEXT], &[SMALLER, LESS]], &[PLACES, UP_DOWN]),
     rule("light.up", &[&[SCREEN, LUM], &["brighter brighten lighten bright lighter"]], &["up more picture image light"]),
     rule("light.up", &[&[LUM], &[MORE, "more"]], &[SCREEN, UP_DOWN]),
@@ -331,6 +376,71 @@ const RULES: &[Rule] = &[
     rule("record.start", &[&["record recording filming film"], &[SCREEN]], &["video sound audio voice start"]),
     rule("record.start", &[&["video movie"], &["of"], &[SCREEN]], &["sound audio voice start record film"]),
     rule("dictation", &[&["voice"], &["type write typing writing"]], &["words text"]),
+    // How a screen is that gives too much light.
+    rule("light.down", &[&["glaring blinding blinds burning torch glare harsh blazing searing"], &[SCREEN, "bright"]], &["eyes light 1 2 3 4 11 12 am"]),
+    rule("light.down", &[&[SCREEN], &["softer gentler easier"]], &[]),
+    rule("light.down", &[&[SCREEN], &["down"]], &[]),
+    rule("light.set=60", &[&[LUM], &["normal usual regular"]], &["back level bring restore reset return"]),
+    rule("light.set=50", &[&[LUM], &["middle medium average moderate"]], &["level"]),
+    rule("light.set=100", &[&["full max maximum"], &["light", LUM]], &[SCREEN]),
+    rule("sound.set=50", &[&["volume sound"], &["normal usual regular middle medium average moderate"]], &["back level bring restore reset return"]),
+    rule("sound.set=100", &[&[SOUND, MUSIC, "everything it"], &["max maximum maxed 11 eleven blast loudest"]], &["up out full"]),
+    rule("sound.set=100", &[&["full"], &["blast"]], &[SOUND, MUSIC, "play"]),
+    rule("sound.down", &[&[SOUND, MUSIC], &["whisper"]], &["down"]),
+    rule("sound.down", &[&[MUSIC], &["quiet quietly softly low"]], &["but"]),
+    rule("sound.mute", &[&[NOISE], &["stop quiet silence shut kill end hush shush off mute"]], &["up making whatever going"]),
+    rule("panel.sound", &[&[HEARD], &[OUTS], &[ROUTE]], &["wrong still hear talking playing place monitor big usb external internal builtin"]),
+    rule("panel.sound", &[&["sound audio"], &["wrong"]], &["place thing device speaker speakers out from coming comes going playing"]),
+    rule("panel.sound", &[&["sound audio"], &["comes coming"], &["computer laptop monitor"]], &["still out wrong not back"]),
+    rule("panel.sound", &[&["switch swap use change"], &[OUTS, "output"]], &["to not instead back other another big usb external internal builtin monitor sound audio"]),
+    rule("panel.sound", &[&["stop"], &["using"], &[OUTS, MIC]], &["sound audio"]),
+    rule("panel.sound", &[&[MIC, "input"], &["use using switch swap change pick choose select"], &["usb headset headphones webcam external builtin internal another other different instead pick choose change"]], &["to not"]),
+    rule("media.play", &[&[MUSIC, "tunes"], &["play start resume going on"]], &["background again"]),
+    rule("media.prev", &[&["song track one 1"], &["before previous"]], &["back again play not good great was liked"]),
+    rule("media.next", &[&["song track tune"], &["jump hate sucks dreadful awful terrible rubbish trash no"]], &["over next skip"]),
+    rule("media.start", &[&["song track tune"], &["again more"], &["hear play listen"]], &["once 1"]),
+    rule("night.on", &[&["warmer"]], &["light more"]),
+    rule("night.on", &[&["blue"], &["out away"], &[SCREEN]], &["take"]),
+    rule("night.on", &[&["evening night warm"], &["light tint"], &["on"]], &["warm"]),
+    rule("night.off", &[&["cooler"]], &["light more"]),
+    rule("night.off", &[&["orange yellow yellowish red reddish amber"], &["off out away"], &[SCREEN]], &["take"]),
+    rule("night.off", &[&["night evening"], &["thing tint warm orange"], &["off remove stop end rid away out"]], &["light"]),
+    rule("theme.dark", &[&["dark darker"], &["one 1 version"]], &["back again looking", THEME]),
+    rule("theme.light", &[&["light lighter"], &["one 1 version"]], &["back again looking", THEME]),
+    rule("theme.dark", &[&["dark darker"], &["looking"]], &[ALL, THEME, "like black version"]),
+    rule("theme.dark", &[&["dark darker"], &["something"], &[THEME]], &[PLACES]),
+    rule("theme.light", &[&["light lighter"], &["something"], &[THEME]], &[PLACES]),
+    rule("theme.pick", &[&["cheerful calmer calm nicer prettier warmer fresher colorful colourful"], &[THEME, "computer laptop desktop"]], &["something more"]),
+    rule("wall.pick", &[&["wallpaper wallpapers background backgrounds"], &["pick choose select browse"]], &["different another other new own diff picture"]),
+    rule("night.off", &[&["orange yellow yellowish reddish"], &["strange weird odd wrong funny"], &["color colour colors colours tint", SCREEN]], &[]),
+    rule("glass.off", &[&["through"], &["see"], &["stop no"], &["window windows editor terminal browser"]], &["wallpaper background desktop"]),
+    rule("record.stop", &[&["filming recording"], &["finished done enough"]], &["stop"]),
+    rule("pick.color", &[&["color colour"], &["pick grab sample"], &["picture photo image page window", SCREEN]], &["off out"]),
+    rule("font.pick", &[&["font fonts letter lettering typeface"], &["ugly hate hideous awful type"]], &["different other another new change pick choose swap"]),
+    rule("panel.calendar", &[&["clock"], &["show see up bring big"]], &["where"]),
+    rule("power.save", &[&["battery"], &["last longer stretch"]], &["make longer almost nearly empty low dying"]),
+    rule("power.save", &[&["fan fans"], &["calm quiet quieter slow slower down"]], &[]),
+    rule("awake.on", &[&[SCREEN, "it computer laptop pc"], &["stop prevent no dont never"], &["black blank blanking dark off asleep sleep sleeping dimming"], &["going go goes turning falling fall blanking dimming sleeping"]], &["let to from few couple five 5 10 minutes mins every itself"]),
+    rule("awake.on", &[&["dont never"], &["let"], &["sleep asleep blank"]], &["go fall to"]),
+    rule("awake.off", &[&["let may allow"], &["sleep sleeping"], &["again normal normally usual"]], &["like as"]),
+    rule("record.start", &[&[FILM], &["screen display doing happening"]], &["what whats of im how this works start"]),
+    rule("record.start", &[&["record"], &["this it"]], &[]),
+    rule("shot.area", &[&[PICTURE], &["part bit piece corner section area region"], &[SCREEN, "just only this screenshot ss"]], &["take select snap"]),
+    rule("shot.window", &[&[TAKE], &[PICTURE], &["window"]], &["just only of 1"]),
+    rule("shot.screen", &[&[TAKE], &[PICTURE], &[SCREEN]], &["what whats of"]),
+    rule("read.text", &[&["grab copy extract"], &["text words writing"], &["picture image photo", SCREEN]], &["out off bit part"]),
+    rule("keylight.off", &[&["keyboard keys"], &["light lights backlight lighting glow"], &["off no without stop"]], &[]),
+    rule("keylight.up", &[&["keyboard keys"], &["light lights backlight lighting glow lit illuminate"], &["on up brighter more glow lit light illuminate"]], &[]),
+    rule("keylight.up", &[&["keyboard keys"], &["brighter brighten"]], &["light lights"]),
+    rule("bt.off", &[&["bluetooth bt"], &[OFF]], &[]),
+    rule("bt.on", &[&["bluetooth bt"], &["on enable start"]], &[]),
+    rule("panel.bluetooth", &[&["bluetooth bt"], &[OUTS, "keyboard mouse controller gamepad"], &["on connect pair need want hook use"]], &["up to for"]),
+    rule("panel.bluetooth", &[&["connect disconnect pair unpair reconnect"], &[OUTS, "controller gamepad"]], &["from bluetooth"]),
+    rule("wifi.restart", &[&["wifi internet"], &["off"], &["again then"]], &["on and back n"]),
+    rule("quiet.on", &[&[MESSAGES], &["popping appearing covering blocking"], &["stop no keep keeps block"]], &["up in corner game video them em window"]),
+    rule("quiet.on", &[&["stop"], &["pinging notifying"]], &[]),
+    rule("quiet.on", &[&[ALERTS], &["shut"]], &["up"]),
+    rule("quiet.off", &[&[MESSAGES, ALERTS], &["let allow have come"], &["back through thru again in"]], &["can may"]),
     rule("quiet.on", &[&[ALERTS], &[QUIET]], &["moment while see any showing sending giving"]),
     rule("quiet.off", &[&[ALERTS], &["on back resume allow unmute enable unblock"]], &["through in"]),
     rule("shot.any", &[&["screenshot screengrab"]], &["take grab snap"]),
@@ -341,9 +451,158 @@ const RULES: &[Rule] = &[
 /// The card with its value, such as `light.set=100`. `words` are as
 /// `phrase::plain` gives them, with the short forms of a chat written out.
 pub fn read(words: &[&str]) -> Option<&'static str> {
-    if words.len() > 20 {
+    if words.len() > MOST {
         return None;
     }
+    if let Some(found) = asks_which(words).or_else(|| said(words)) {
+        return Some(found);
+    }
+    // "Night light off again I need to judge the colors", and "the sun is in my
+    // eyes give me the light one". Nothing is between the two in a chat.
+    let why = |at: &usize| says_why(&words[*at..]) || words.len() > at + 2 && words.ends_with(&["at", "night"]) && says_why(&words[*at..words.len() - 2]);
+    // Only a computer that is slow gets restarted for it.
+    if let ["restart" | "reboot", "it" | "this", rest @ ..] = words {
+        return (rest.contains(&"slow") && says_why(rest)).then_some("restart");
+    }
+    let order = (2..words.len()).rev().filter(why).find_map(|at| said(&words[..at]));
+    order.or_else(|| {
+        (2..words.len())
+            .filter(|at| tells(&words[..*at], words[*at]))
+            .find_map(|at| said(&words[at + usize::from(["and", "but", "so"].contains(&words[at]))..]))
+    })
+}
+
+/// The most words a wish has with its reason.
+const MOST: usize = 24;
+
+/// What makes more of a sentence than a reason: a time, a condition, an
+/// exception or a second order. So do words for a way, such as "down".
+const MORE_THAN_WHY: &str = "when whenever if once until till unless except but only never not dont always every after before then again instead or and \
+    without at later tomorrow tonight on off up down bigger smaller louder quieter brighter darker turn switch make put set change open close start stop \
+    play pause mute unmute hide let lock shut restart give get use keep skip remind tell in by wrong mean meant mind actually wait leave music song songs";
+
+/// True for the words behind a wish that only say why: "it looks weird now",
+/// "my eyes are tired", "for the demo", "so I can show my teacher".
+fn says_why(words: &[&str]) -> bool {
+    const WHOSE: &[&str] = &["my", "the", "someone", "somebody", "everyone", "everybody", "people", "this"];
+    const STATES: &[&str] = &["is", "are", "has", "have", "keeps", "hurt", "hurts", "s"];
+    const DOES: &[&str] = &[
+        "need", "want", "am", "cant", "cannot", "can", "have", "hate", "gotta", "wanna", "will", "would", "always", "keeps",
+    ];
+    const DOING: &[&str] = &[
+        "recording",
+        "presenting",
+        "studying",
+        "working",
+        "reading",
+        "watching",
+        "gaming",
+        "playing",
+        "sleeping",
+        "writing",
+        "filming",
+        "streaming",
+        "teaching",
+        "heading",
+        "leaving",
+        "trying",
+        "travelling",
+        "traveling",
+        "driving",
+        "cooking",
+        "revising",
+    ];
+    const FOR: &str =
+        "a an my the our this next demo meeting presentation lecture class call video shot recording stream game movie film bug report training photo poster teacher mum \
+        mom dad sister brother kids client boss him her them me moment now session exam talk lesson clean work screenshot";
+    let more = |words: &[&str]| words.iter().any(|word| MORE_THAN_WHY.split_whitespace().any(|one| one == *word));
+    // "Make it 40" and "it 40" name a value. "It's 11" and "I'm on 9%" do not.
+    let is_value = |at: usize| words[at].starts_with(|c: char| c.is_ascii_digit()) && !["its", "im", "the", "on"].contains(&words[at.saturating_sub(1)]);
+    if (0..words.len()).any(is_value) {
+        return false;
+    }
+    match words {
+        // "So I can show it to mum".
+        ["so", "i" | "he" | "she" | "we" | "they" | "my", rest @ ..] | ["because" | "cause" | "cos" | "cuz" | "coz" | "since" | "as", rest @ ..] => rest.len() > 1 && !more(rest),
+        ["to", "show", rest @ ..] => !rest.is_empty() && !more(rest),
+        ["for", rest @ ..] => !rest.is_empty() && rest.iter().all(|word| FOR.split_whitespace().any(|one| one == *word)),
+        // "It is" and "I'm" start a sentence. "The song I like" does not end at "I".
+        ["it" | "its" | "im" | "ive" | "id" | "ill" | "hes" | "shes" | "were" | "theyre" | "theres" | "someones" | "somebodys" | "cant" | "cannot", rest @ ..] => {
+            !rest.is_empty() && !more(rest)
+        }
+        ["i" | "he" | "she" | "we" | "they" | "you" | "nobody", does, rest @ ..] => DOES.contains(does) && !rest.is_empty() && !more(rest),
+        ["while", "i" | "im" | "we" | "were", rest @ ..] => !rest.is_empty() && !more(rest),
+        ["need" | "needs", rest @ ..] => rest.len() > 1 && !more(rest),
+        [whose, rest @ ..] if WHOSE.contains(whose) => rest.len() > 1 && rest.iter().take(3).any(|word| STATES.contains(word)) && !more(rest),
+        [doing, rest @ ..] => DOING.contains(doing) && !more(rest),
+        [] => false,
+    }
+}
+
+/// True for words in front of a wish that only say how things are, when the next
+/// one starts the wish.
+fn tells(before: &[&str], next: &str) -> bool {
+    const ORDERS: &[&str] = &[
+        "make", "turn", "switch", "put", "give", "gimme", "set", "can", "could", "please", "show", "hide", "stop", "let", "get", "change", "dim", "take", "record", "mute", "and",
+        "but", "so",
+    ];
+    let more = before
+        .iter()
+        .any(|word| MORE_THAN_WHY.split_whitespace().any(|one| one == *word && !["up", "in", "at", "on", "only"].contains(&one)));
+    let starts = ["its", "it", "im", "i", "my", "the", "this", "theres", "ive", "these"].contains(&before[0]);
+    // "The lights and Bluetooth off" tells nothing.
+    const SAYS: &[&str] = &[
+        "is", "are", "its", "im", "theres", "ive", "has", "have", "keeps", "keep", "cant", "cannot", "hurt", "hurts", "need", "went", "looks",
+    ];
+    let says = before.iter().any(|word| SAYS.contains(word));
+    ORDERS.contains(&next) && starts && says && !more && !["to", "i", "can", "you", "the", "a", "my"].contains(&before[before.len() - 1])
+}
+
+/// "Which mic is it using", "what output am I on", "what color is that, I need the
+/// hex" and "what's that tune". A question, and a card shows the answer.
+fn asks_which(words: &[&str]) -> Option<&'static str> {
+    const IS: &str = "which what whats is are it this that the my i am im do does you we in on for of to right now currently please need know";
+    const ABOUT: &[(&str, &str, &str)] = &[
+        (
+            "panel.sound",
+            "mic microphone input output speaker speakers headphones headset",
+            "using used use uses sound audio coming going playing picked selected active or device where out from computer laptop",
+        ),
+        ("pick.color", "hex", "color colour code button point pixel exact screen"),
+        ("media.what", "tune song track", "music playing name called band by"),
+    ];
+    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    if asks_about_a_timer(words) {
+        return Some("reminders.show");
+    }
+    if !words.iter().take(2).any(|word| ["which", "what", "whats"].contains(word)) {
+        return None;
+    }
+    let asks = |(_, thing, may): &&(&str, &str, &str)| words.iter().any(|word| has(thing, word)) && words.iter().all(|word| has(IS, word) || has(thing, word) || has(may, word));
+    ABOUT.iter().find(asks).map(|(id, ..)| *id)
+}
+
+/// "How long left on the pasta", "how much longer do the eggs need" and "what
+/// reminders have I got". The list says how long each one still has.
+fn asks_about_a_timer(words: &[&str]) -> bool {
+    const KNOWN: &str =
+        "how much long longer time left is are on the that this my do does did have has got need needs what whats which was at still remaining until till for i timer timers \
+        reminder reminders alarm alarms countdown there of in set running going it to go now ok hey";
+    // One that is set for food is called by it.
+    const COOKED: &str = "egg eggs pasta pizza rice potato potatoes bread cake noodles tea roast chicken cookies biscuits oven nap break laundry washing soup beans pie";
+    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let any = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    let named = any(&["timer", "timers", "reminder", "reminders", "alarm", "alarms", "countdown"]);
+    let food = words.iter().any(|word| has(COOKED, word));
+    let how_long = matches!(words, ["how", "long" | "much", ..]) && any(&["left", "need", "needs", "have", "has", "remaining", "until", "till", "longer"]);
+    let which = words.iter().take(2).any(|word| ["what", "whats", "which"].contains(word)) && named && (any(&["have", "got", "set", "running", "are", "on"]) || any(&["at"]));
+    let only_left = matches!(words, ["how", "long", "left"] | ["how", "long", "is", "left"] | ["how", "much", "time", "is", "left"]);
+    let known = words.iter().all(|word| has(KNOWN, word) || has(COOKED, word));
+    known && (only_left || which || how_long && (named || food))
+}
+
+/// The card for words that are a wish and nothing else.
+fn said(words: &[&str]) -> Option<&'static str> {
     // "You don't need to change the theme" asks for nothing.
     let may_leave_it = words.iter().any(|word| ["need", "have", "bother", "leave", "keep", "necessary"].contains(word));
     if may_leave_it && crate::cover::wants_nothing(&words.join(" ")) {
@@ -356,15 +615,20 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
         words if is_question(words) => return None,
         words => words,
     };
+    let all_words = words;
     let mut line = format!(" {} ", words.join(" "));
     for reason in REASONS {
         if line.contains(reason) {
             line = line.replace(&format!(" {reason} "), " ");
         }
     }
+    // "I can't read these tiny letters" has the other way in it.
+    if line.contains("cant read ") || line.contains("cannot read ") {
+        line = [" tiny ", " small ", " little "].iter().fold(line, |line, small| line.replace(small, " "));
+    }
     for (said, one) in TOGETHER {
         if line.contains(said) {
-            line = line.replace(&format!(" {said} "), &format!(" {one} "));
+            line = line.replace(&format!(" {said} "), &if one.is_empty() { " ".into() } else { format!(" {one} ") });
         }
     }
     // In "the borders on my windows" it is no switch.
@@ -376,6 +640,26 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     };
     let line = (0..all.len()).map(|at| if is_place(at) { "at" } else { all[at] }).collect::<Vec<_>>().join(" ");
     let words: Vec<&str> = line.split_whitespace().collect();
+    // "Shut down tomorrow" and "turn the computer off tonight" are for later, and
+    // `talkback::needs` asks for the time. "See you tomorrow" says good bye.
+    let is_later = all_words.contains(&"tonight") || all_words.contains(&"tomorrow") && !all_words.contains(&"see");
+    if let Some(found) = inked(&words).or_else(|| pictured(&words)).or_else(|| powered(&words).filter(|_| !is_later)) {
+        return Some(found);
+    }
+    // "The sound is completely gone", and "my teacher can't hear me".
+    let is_gone = words.iter().any(|word| ["sound", "audio"].contains(word)) && words.iter().any(|word| ["gone", "vanished", "disappeared"].contains(word));
+    if is_gone
+        && words
+            .iter()
+            .all(|word| has_word(IDLE, word) || has_word("sound audio gone vanished disappeared completely totally suddenly", word))
+    {
+        return Some("sound.unmute");
+    }
+    if let [who @ .., "cant" | "cannot", "hear", "me"] = &words[..] {
+        if (1..4).contains(&who.len()) && !who.contains(&"i") && !who.contains(&"if") && !who.contains(&"you") {
+            return Some("mic.unmute");
+        }
+    }
     if tells_what_is(&words) || names_more(&words) {
         return None;
     }
@@ -396,6 +680,8 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     // The one that says how far goes before the step.
     match found[..] {
         // To refresh a theme is to load the same one once more.
+        // "One Dark" is the name of a theme.
+        ["theme.dark" | "theme.light"] if ["1", "one"].contains(&words[0]) => None,
         ["theme.any"] if words.contains(&"refresh") => None,
         // Who wants to see them gets the list.
         ["theme.any"] if words.contains(&"themes") && ["show", "see", "pick", "choose"].iter().any(|word| words.contains(word)) => Some("theme.pick"),
@@ -406,8 +692,111 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
         // "No round corners" has a word for each.
         ["corners.sharp", "corners.round"] => Some("corners.sharp"),
         ["glass.on", "glass.off"] => Some("glass.off"),
+        // "The music on through the speakers" is about where it plays.
+        [.., "panel.sound"] | ["panel.sound", ..] => Some("panel.sound"),
+        [.., "panel.bluetooth"] => Some("panel.bluetooth"),
+        ["light.down", "light.set=1"] => Some("light.set=1"),
         _ => None,
     }
+}
+
+fn has_word(list: &str, word: &str) -> bool {
+    list.split_whitespace().any(|one| one == word)
+}
+
+/// True if the words beside the name of a theme only ask for one.
+pub fn is_about_a_theme(words: &[&str]) -> bool {
+    const MAY: &str =
+        "on or whatever like similar something anything 1 darker dark lighter light brighter example instance that for try back again one change switch which whichever";
+    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let asks = words
+        .iter()
+        .any(|word| has(THEME, word) || has("something one 1 similar whatever switch try use put want", word));
+    asks && !is_question(words) && words.iter().all(|word| has(IDLE, word) || has(THEME, word) || has(MAY, word))
+}
+
+/// "White letters on black" is a dark theme, and "a white background with black
+/// writing" a light one.
+fn inked(words: &[&str]) -> Option<&'static str> {
+    const PAGE: &str = "background screen everything page desktop";
+    const MAY: &str = "on with and easier like";
+    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let at = |color: &str| words.iter().position(|word| *word == color);
+    let (black, white) = (at("black")?, at("white")?);
+    if !words
+        .iter()
+        .all(|word| ["black", "white"].contains(word) || [IDLE, TEXT, PAGE, MAY].iter().any(|list| has(list, word)))
+    {
+        return None;
+    }
+    let next = |at: usize, list: &str| words.get(at + 1).is_some_and(|word| has(list, word));
+    match (next(black, TEXT) || next(white, PAGE), next(white, TEXT) || next(black, PAGE)) {
+        (true, false) => Some("theme.light"),
+        (false, true) => Some("theme.dark"),
+        _ => None,
+    }
+}
+
+/// "A photo of the children as the background" and "a wallpaper with mountains".
+/// Makase knows no picture by what is on it, so the list opens.
+fn pictured(words: &[&str]) -> Option<&'static str> {
+    const PAPER: &[&str] = &["wallpaper", "background", "backdrop"];
+    const PHOTO: &[&str] = &["photo", "picture", "pic", "image", "photograph"];
+    const WISHES: &[&str] = &[
+        "put",
+        "set",
+        "use",
+        "want",
+        "change",
+        "have",
+        "make",
+        "give",
+        "something",
+        "another",
+        "different",
+        "new",
+        "need",
+        "like",
+        "find",
+    ];
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    let pair = |first: &[&str], then: &[&str]| words.windows(2).any(|pair| first.contains(&pair[0]) && then.contains(&pair[1]));
+    let paper = has(PAPER) || words.windows(3).any(|all| PHOTO.contains(&all[0]) && ["at", "in"].contains(&all[1]) && all[2] == "the") && has(&["back"]);
+    let shows = pair(PHOTO, &["of", "with"]) || pair(&["own"], PHOTO) || pair(&["something", "one", "wallpaper", "background"], &["with", "of"]);
+    // "The background of this picture" is what is on it, and "when" is no picture.
+    let other = has(&[
+        "when", "every", "at", "not", "dont", "never", "if", "and", "terminal", "window", "windows", "remove", "delete", "document",
+    ]) && !has(&["back"]);
+    (paper && shows && (has(WISHES) || PAPER.contains(&words[0])) && !other && !pair(&["of", "with"], &["this", "it"])).then_some("wall.pick")
+}
+
+/// "Turn it off, good night" and "the computer restart please". "It" alone may be
+/// anything, so something has to say that it is the computer.
+fn powered(words: &[&str]) -> Option<&'static str> {
+    const COMPUTER: &[&str] = &["computer", "laptop", "pc", "machine"];
+    const NIGHT: &[&str] = &["night", "goodnight", "gn", "bed", "nighty", "bye", "goodbye"];
+    const MAY: &str = "good off down shut shutdown power it all everything im going to bed done finished finish home see you tomorrow then and ya reboot restart again sleep off";
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    let known = |word: &&str| [IDLE, MAY].iter().any(|list| list.split_whitespace().any(|one| one == *word)) || NIGHT.contains(word);
+    // "Restart it" may be for Wi-Fi or the sound, and a question follows.
+    if !(2..=12).contains(&words.len()) || !words.iter().all(known) || has(&["rather", "can", "should"]) && has(&["i"]) {
+        return None;
+    }
+    let pair = |first: &[&str], then: &str| words.windows(2).any(|pair| first.contains(&pair[0]) && pair[1] == then);
+    // "That night thing" is the night light.
+    let says_bye = words.last().is_some_and(|last| NIGHT.contains(last)) && !pair(&["at", "by", "every"], words[words.len() - 1]) && !has(&["that", "this", "thing"]);
+    let leaves = says_bye || has(&["tomorrow"]) || has(&["done", "finished", "finish"]) || pair(&["going"], "home");
+    // "Turn it off on my computer" is about something else.
+    let is_it = has(&["it"]) && has(COMPUTER);
+    let named = has(COMPUTER) && !is_it;
+    let off = has(&["turn", "switch", "power"]) && has(&["off"]) || pair(&["shut"], "down") || pair(&["shut"], "it") || has(&["shutdown"]);
+    if has(&["restart", "reboot"]) {
+        return (!has(&["off", "down", "sleep"]) && named).then_some("restart");
+    }
+    if off {
+        return (!has(&["sleep", "again"]) && (named || leaves)).then_some("shutdown");
+    }
+    (has(&["sleep"]) && named && !has(&["going", "from", "off", "down", "again", "let"])).then_some("sleep")
 }
 
 /// "My bar is gone" and "I get no notifications" ask for nothing, or for the other way.
@@ -511,7 +900,7 @@ fn is_question(words: &[&str]) -> bool {
     ];
     let start = words.iter().take(3).copied().collect::<Vec<_>>();
     match start[..] {
-        ["is" | "are", "there", ..] | ["do", "you", "have"] | ["do", "not", ..] => false,
+        ["is" | "are", "there", ..] | ["do", "you" | "we", "have"] | ["do", "not", ..] => false,
         [first, ..] => ASKS.contains(&first),
         [] => true,
     }
@@ -532,7 +921,7 @@ fn color(words: &[&str]) -> Option<&'static str> {
         ("theme.gray", "gray grey"),
     ];
     const MAY: &str =
-        "vibe vibes feel mood am fond love favorite favourite nice great lovely good cool color colour tones something anything more mostly dominant pick choose find show change another new different";
+        "vibe vibes feel mood calm calmer cheerful nicer prettier pretty gentle soft warm fancy ish am fond love favorite favourite nice great lovely good cool color colour tones something anything more mostly dominant pick choose find show change another new different";
     let has = |list: &str, word: &str| list.split_ascii_whitespace().any(|one| one == word);
     let hue = |word: &str| COLORS.iter().find(|(_, list)| has(list, word)).map(|(id, _)| *id);
     let mut hues: Vec<&str> = words.iter().filter_map(|word| hue(word)).collect();
@@ -542,7 +931,9 @@ fn color(words: &[&str]) -> Option<&'static str> {
     if words.iter().any(|word| ["is", "are", "looks"].contains(word)) {
         return None;
     }
-    let about = words.iter().any(|word| has(THEME, word) || has("everything desktop", word)) || words.windows(2).any(|pair| pair == ["it", "all"]);
+    let about = words.iter().any(|word| has(THEME, word) || has("everything desktop", word)) || words.windows(2).any(|pair| pair == ["it", "all"])
+        // "Something calmer, green maybe".
+        || words.iter().any(|word| ["something", "anything"].contains(word));
     // "A dark green theme".
     let words: Vec<&str> = (0..words.len())
         .filter(|at| !(["dark", "light", "deep", "pale"].contains(&words[*at]) && words.get(at + 1).is_some_and(|next| hue(next).is_some())))
@@ -620,6 +1011,51 @@ mod tests {
             ("type the words with my voice", "dictation"),
             ("put the laptop on max performance", "power.fast"),
             ("a dark green theme", "theme.green"),
+            ("quieter but not silent", "sound.down"),
+            ("turn everything up to 11", "sound.set=100"),
+            ("stop whatever is making that noise", "sound.mute"),
+            ("back to normal brightness", "light.set=60"),
+            ("its 2am and this screen is a torch", "light.down"),
+            ("make it less blue", "night.on"),
+            ("turn the orange off the screen it looks weird now", "night.off"),
+            ("turn off that night thing", "night.off"),
+            ("something calmer green maybe", "theme.green"),
+            ("everything black with white letters", "theme.dark"),
+            ("a white background with black writing please", "theme.light"),
+            ("this theme is way too bright gimme a dark one", "theme.dark"),
+            ("change the picture at the back to something with flowers", "wall.pick"),
+            ("set the wallpaper to that pic of my dog", "wall.pick"),
+            ("put the clock up where i can see it", "panel.calendar"),
+            ("use the usb mic instead", "panel.sound"),
+            ("which mic is it using", "panel.sound"),
+            ("the sound is coming out the telly put it back to the computer", "panel.sound"),
+            ("turn off notifications recording vocals", "quiet.on"),
+            ("the messages keep popping up in the corner", "quiet.on"),
+            ("i can have the messages back now", "quiet.off"),
+            ("kill bluetooth its messing with the 2.4 mic", "bt.off"),
+            ("bluetooth speaker on please the jbl", "panel.bluetooth"),
+            ("wifi off n on again", "wifi.restart"),
+            ("hide the top bar for the demo", "bar.hide"),
+            ("record the screen so i can show my teacher", "record.start"),
+            ("only a bit of the screen i want a picture of", "shot.area"),
+            ("the keyboard is so dark i cannot see the keys", "keylight.up"),
+            ("ok it can sleep like normal again", "awake.off"),
+            ("the screen keeps going black stop it from going black", "awake.on"),
+            ("turn it off night", "shutdown"),
+            ("shut it down see you tomorrow", "shutdown"),
+            ("the computer restart please", "restart"),
+            ("restart it its being so slow", "restart"),
+            ("the computer to sleep", "sleep"),
+            ("what color is that i need the hex", "pick.color"),
+            ("how much longer do the eggs need", "reminders.show"),
+            ("what reminders have i got", "reminders.show"),
+            ("the letters are too small again i cant read a thing", "text.bigger"),
+            ("the sound is completely gone", "sound.unmute"),
+            ("my teacher cant hear me", "mic.unmute"),
+            ("this yellow colour is strange", "night.off"),
+            ("i am finished filming you can stop", "record.stop"),
+            ("can you pick the colour from this picture", "pick.color"),
+            ("not this song the one before", "media.prev"),
             ("i want a theme that is green", "theme.green"),
         ] {
             assert_eq!(card(request), id, "{request}");
@@ -695,6 +1131,32 @@ mod tests {
             "there is no sound",
             "mouse at max speed",
             "the music when i lock the screen",
+            "turn it off",
+            "turn it off at night",
+            "restart it",
+            "restart",
+            "the wifi is stuck give it a restart",
+            "steam is frozen restart it",
+            "one dark",
+            "different font",
+            "turn it off on my computer",
+            "do not restart the computer",
+            "the screen is too strong make it 40",
+            "hide the bar when i film",
+            "mute the sound for 10 minutes",
+            "turn off the notifications i get from slack",
+            "turn the notifications off but not for slack",
+            "how long until the weekend",
+            "how long is the film",
+            "picture in picture window",
+            "a picture of my dog",
+            "the background of this picture",
+            "the sound comes out of only one ear",
+            "turn bluetooth off at 10",
+            "stop the computer",
+            "put it to sleep again",
+            "play a different artist",
+            "black and white photos",
         ] {
             assert_eq!(card(request), "none", "{request}");
         }

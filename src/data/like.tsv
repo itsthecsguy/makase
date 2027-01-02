@@ -1391,6 +1391,14 @@ open.terminal_full	give me a big terminal
 open.terminal_full	command line across the entire display
 open.terminal_full	terminal without bar or borders
 open.terminal_full	launch a terminal that covers everything
+open.terminal_in	a shell in my projects
+open.terminal_in	command line where my documents are
+open.terminal_in	console in this folder
+open.terminal_in	start the terminal inside a directory
+open.terminal_in	terminal at the downloads
+open.terminal_in	get a prompt in the music folder
+open.terminal_in	run commands in a folder
+open.terminal_in	cd to my documents
 open.terminal	give me a shell
 open.terminal	command line
 open.terminal	i want to run a command
@@ -1439,6 +1447,14 @@ open.private	don't save what i visit
 open.private	search for a present secretly
 open.private	a browser without history
 open.private	incognito
+open.site_new	a fresh window for youtube
+open.site_new	github in another window
+open.site_new	open the site apart from the rest
+open.site_new	a second window with wikipedia
+open.site_new	reddit in its own window
+open.site_new	put gmail in a separate window
+open.site_new	new browser window with the docs
+open.site_new	hacker news next to my tabs
 open.site	go to youtube
 open.site	show me github
 open.site	take me to wikipedia
@@ -1775,3 +1791,107 @@ night.usual	screen temperature to 5000
 night.usual	nightlight 3000k please
 night.usual	make the screen 2700 kelvin
 alerts.show	i closed the notification before i read it
+side.close	close the left window
+side.close	shut the one on the right
+side.close	close the right one
+side.close	get rid of the window on the left
+side.close	i am done with the left window
+side.close	the right window can go
+side.close	quit the app on the left
+side.close	end the top one
+side.full	make the left window full screen
+side.full	right one full screen
+side.full	the window on the left should be full screen
+side.full	fullscreen the right one
+side.full	i want the left one in full screen
+side.full	show the top one full screen
+side.full	put the right window on the whole screen
+side.full	blow up the left window
+side.min	minimize the left window
+side.min	hide the right one
+side.min	put the window on the left away
+side.min	the right window in the dock
+side.min	tuck away the left one
+side.min	get the right one out of the way
+side.min	hide the bottom window
+side.min	minimize the one on the left
+side.bigger	make the left one bigger
+side.bigger	the right window needs more room
+side.bigger	more space for the left one
+side.bigger	bigger left window
+side.bigger	enlarge the right one
+side.bigger	give the left side more room
+side.bigger	the right one is too small
+side.bigger	grow the top window
+side.smaller	make the left one smaller
+side.smaller	the right window takes too much room
+side.smaller	shrink the left one
+side.smaller	smaller right window
+side.smaller	less space for the left one
+side.smaller	the left one is too big
+side.smaller	reduce the right one
+side.smaller	scale down the bottom window
+side.wider	make the left one wider
+side.wider	widen the right window
+side.wider	the left one is too narrow
+side.wider	wider right window
+side.wider	stretch the left window
+side.wider	more width for the right one
+side.wider	the left side a bit wider
+side.wider	broaden the right one
+side.narrower	make the left one narrower
+side.narrower	the right window is too wide
+side.narrower	narrower left window
+side.narrower	less width for the right one
+side.narrower	slim down the left one
+side.narrower	the right side a bit narrower
+side.narrower	narrow the left window
+side.narrower	make the right one thinner
+side.to_ws	move the left window to workspace 3
+side.to_ws	put the right one on desktop 2
+side.to_ws	send the window on the left to workspace 5
+side.to_ws	the right window belongs on 4
+side.to_ws	throw the left one on workspace 6
+side.to_ws	left window to workspace 2
+side.to_ws	shift the right one over to 3
+side.to_ws	the top window on workspace 7
+here.close	close everything on this workspace
+here.close	clear this workspace
+here.close	close all windows here
+here.close	shut all the windows on this desktop
+here.close	empty this workspace
+here.close	get rid of everything on here
+here.close	close this whole workspace
+here.close	all windows here closed
+all.close	close all windows
+all.close	close everything
+all.close	shut it all
+all.close	quit all my apps
+all.close	close all of it
+all.close	fresh start, close everything
+all.close	close every window there is
+all.close	end every app
+window.to_side	move this to the left screen
+window.to_side	put this window on the right monitor
+window.to_side	this one on the left display
+window.to_side	throw it over to the screen on the right
+window.to_side	i want this on my left monitor
+window.to_side	send this window to the top screen
+window.to_side	shift this to the right hand screen
+window.to_side	the left monitor is for this window
+app.to_side	move firefox to the left screen
+app.to_side	spotify on the right monitor
+app.to_side	put the browser on the left display
+app.to_side	send the terminal to the screen on the right
+app.to_side	i want my notes on the left monitor
+app.to_side	the chat belongs on the right screen
+app.to_side	firefox to the left screen
+app.to_side	throw slack over to the right hand monitor
+side.to_screen	move the left window to the other screen
+side.to_screen	right one to the second monitor
+side.to_screen	put the window on the left on my other monitor
+side.to_screen	send the right window to the tv
+side.to_screen	the left one belongs on the big screen
+side.to_screen	throw the right one over to the other display
+side.to_screen	get the left window across to the external monitor
+side.to_screen	top window to the other screen

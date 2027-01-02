@@ -337,6 +337,12 @@ fn is_about_here(words: &[&str]) -> bool {
         [first, rest @ ..] if ["for", "in", "on", "inside", "through", "about"].contains(&first.to_lowercase().as_str()) => rest,
         _ => words,
     };
+    // So is "stuff on my desktop".
+    if let [_, .., "on" | "in" | "about", "my" | "this", what] = words {
+        if words.len() < 6 && OWN.contains(&what.to_lowercase().as_str()) {
+            return true;
+        }
+    }
     let [whose, what, ..] = words else { return false };
     ["my", "this", "the"].contains(&whose.to_lowercase().as_str())
         && OWN.contains(&what.to_lowercase().as_str())

@@ -8,6 +8,7 @@
 use crate::action::Action;
 use crate::cards::{Evidence, Here, How, Read, Reading};
 use crate::clock;
+use crate::cover;
 use crate::hints::{close_edge, open_edge};
 use crate::reader;
 use crate::request::{is_slip, length_of, spoken_minutes};
@@ -187,7 +188,10 @@ impl Words {
             // "At 5ish" is at 5, and the plan shows the time.
             let about = bare.strip_suffix("ish").filter(|time| time.ends_with(|c: char| c.is_ascii_digit()));
             words.typed.push(about.unwrap_or(word).into());
-            words.read.push(about.unwrap_or(bare).to_lowercase().replace('\u{2019}', "'"));
+            let small = about.unwrap_or(bare).to_lowercase().replace('\u{2019}', "'");
+            // "Tmrw" passed over, 8 o'clock was today.
+            let long = reader::in_full(&small);
+            words.read.push(if long == "tomorrow" { long.into() } else { small });
             words.stops.push(word.ends_with([',', '.', ';', ':', '!', '?', '-']));
         }
         words
@@ -1012,6 +1016,64 @@ fn later(request: &str, now: (u32, u32), here: &Here) -> Option<String> {
     }
 }
 
+/// One part of a list that sets one reminder or one timer. What is between commas or
+/// behind "and" has no other order in its text.
+pub fn part(part: &str) -> Option<Reading> {
+    let sets = read_at(part, clock::now()?, &clock::passing)?;
+    let is_possible = sets.len() == 1 && (1.0..=1440.0).contains(&sets[0].minutes) && sets[0].minutes.fract() == 0.0;
+    (is_possible && !is_for_another(part)).then(|| reading(&sets, Evidence::Likely))
+}
+
+/// A timer that nobody called one: "pasta, 11 minutes", "another for the potatoes,
+/// 20 minutes" and "20 past 7 bath time give me a shout". The other words are its
+/// text, and the plan is a guess.
+pub fn unsaid(request: &str) -> Option<Reading> {
+    let set = unsaid_at(request, clock::now()?, &clock::passing)?;
+    (1.0..=1440.0).contains(&set.minutes).then(|| reading(&[set], Evidence::Guess))
+}
+
+fn unsaid_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Set> {
+    // Any of these wants something else of a time, or asks.
+    const OTHER: &str = "every each ago last until till before after ahead back forward left away long how what when if off down more less add extend extra longer cancel delete scrap forget \
+        drop remove clear stop pause resume skip turn switch mute lock shut play open close show timer alarm move make change is are was has took takes lasts need needs have within only don't dont \
+        not no keep put go from rewind restart sleep search find push snooze shutdown disturb quiet silence wait same again but block book order buy run send charge ban limit use allow download \
+        record film watch wake remind reminder reminders";
+    // What asks for a sound at the end of it, and what stands between.
+    const CALLS: &str = "beep ring buzz shout ping tell say alert clock another countdown nudge remember";
+    const AROUND: &str = "in and another 1 a an the for then beep ring buzz start clock give me shout tell let know ping please pls set its it's it done up now countdown alert say that to at about one of \
+        nudge with also remember";
+    let words = Words::of(request);
+    let is_one = |at: usize, list: &str| list.split(' ').any(|one| one == words.at(at));
+    let any = |list: &str| (0..words.len()).any(|at| is_one(at, list));
+    // "A 24 hour clock" is a way to show the time.
+    if request.trim_end().ends_with('?') || any(OTHER) || any("clock") && any("12 24 12h 24h") {
+        return None;
+    }
+    let calls = any(CALLS);
+    let mut found: Vec<(usize, f64, usize)> = Vec::new();
+    for at in 0..words.len() {
+        // "Half an hour" has "an hour" in it.
+        if let Some((minutes, end)) = words.length(at).filter(|_| found.last().is_none_or(|(.., end)| at >= *end)) {
+            found.push((at, minutes, end));
+        }
+    }
+    let reader = Reader { words: &words, now, passing };
+    let (start, minutes, end) = match found[..] {
+        [one] => one,
+        [] if calls => (0..words.len()).find_map(|at| reader.behind_at(at).map(|(minutes, end)| (at, minutes, end)))?,
+        _ => return None,
+    };
+    let text = |from: usize, to: usize| {
+        let first = (from..to).find(|at| !is_one(*at, AROUND))?;
+        let last = (from..to).rev().find(|at| !is_one(*at, AROUND))?;
+        Some(words.text(first, last + 1))
+    };
+    let text = [text(0, start), text(end, words.len())].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    // With nothing that calls it has to be as short as a note, with the time at one end.
+    let is_note = words.len() < 7 && !text.is_empty() && (start == 0 || end == words.len());
+    ((calls || is_note) && text.split(' ').count() < 8 && cover::names_nothing(&text)).then_some(Set { minutes, text })
+}
+
 /// The reminder or the timers a request asks for. `Read::No` for any other.
 pub fn read(request: &str, here: &Here) -> Read {
     if is_for_another(request) {
@@ -1032,6 +1094,10 @@ pub fn read(request: &str, here: &Here) -> Read {
     if sets.iter().any(|set| !(1.0..=1440.0).contains(&set.minutes) || set.minutes.fract() != 0.0) {
         return Read::Out(RANGE.into());
     }
+    Read::One(reading(&sets, Evidence::Likely))
+}
+
+fn reading(sets: &[Set], evidence: Evidence) -> Reading {
     let action = |set: &Set| {
         let text = Some(set.text.clone()).filter(|text| !text.is_empty());
         Action::Cmd {
@@ -1048,14 +1114,14 @@ pub fn read(request: &str, here: &Here) -> Read {
         [Action::Cmd { argv }] => timers::comes_at(argv).map_or_else(String::new, |comes| format!("The reminder is set. {comes}")),
         several => format!("{} reminders are set.", several.len()),
     };
-    Read::One(Reading {
+    Reading {
         card: None,
         values: Vec::new(),
         actions,
         title,
         done,
-        evidence: Evidence::Likely,
-    })
+        evidence,
+    }
 }
 
 #[cfg(test)]
@@ -1110,6 +1176,9 @@ mod tests {
             ("remind me at quarter to three to pick up Emil", "1439 pick up Emil"),
             ("remind me to call the bank at half past four", "104 call the bank"),
             ("remind me tomorrow at 9 to run", "1094 run"),
+            ("remind me tmrw at 8 to bring my shoes", "1034 bring my shoes"),
+            ("remind me at 745 to eat", "299 eat"),
+            ("remind me at half 6 about parents evening", "224 parents evening"),
             ("remind me at 5ish to start cooking", "134 start cooking"),
             ("remind me at the top of the hour to stand up", "14 stand up"),
             ("let me know when it's 5 o'clock", "134"),
@@ -1127,6 +1196,36 @@ mod tests {
             ("set a reminder for 16:20, pick up the parcel", "94 pick up the parcel"),
         ] {
             assert_eq!(said(request), wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_note_with_a_time_is_a_timer() {
+        let said = |request: &str| unsaid_at(request, NOW, &|minutes| minutes).map_or("no".into(), |set| format!("{} {}", set.minutes, set.text));
+        for (request, wanted) in [
+            ("pasta, 11 minutes", "11 pasta"),
+            ("and another one for piano 30 min", "30 piano"),
+            ("and another for the potatoes, 20 minutes", "20 potatoes"),
+            ("nap time, 40 minutes then beep", "40 nap time"),
+            ("15 minutes reading, start the clock", "15 reading"),
+            ("half an hour for the cake and then ring", "30 cake"),
+            ("20 past 7 bath time give me a shout", "274 bath time"),
+        ] {
+            assert_eq!(said(request), wanted, "{request}");
+        }
+        for request in [
+            "add 10 minutes to the timer",
+            "mute for 10 minutes",
+            "skip 2 minutes",
+            "the meeting is 30 minutes",
+            "how long is 90 minutes",
+            "volume 30",
+            "screen off in 10 minutes",
+            "cancel the 10 minute timer",
+            "10 more minutes",
+            "a 24 hour clock",
+        ] {
+            assert_eq!(said(request), "no", "{request}");
         }
     }
 

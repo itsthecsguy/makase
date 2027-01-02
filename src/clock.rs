@@ -120,6 +120,11 @@ fn hour_at(read: &[String], at: usize) -> Option<((u32, u32, Half, bool), usize)
     if digits(first, 4) {
         return time_in(&format!("{}:{}", &first[..2], &first[2..])).map(|(hour, minute, half, _)| ((hour, minute, half, false), 1));
     }
+    // "At 745", and not "call 745 people".
+    let leads = at > 0 && ["at", "for", "by"].contains(&word(at - 1));
+    if digits(first, 3) && leads && first.ends_with(['0', '5']) {
+        return time_in(&format!("{}:{}", &first[..1], &first[1..])).map(|(hour, minute, half, _)| ((hour, minute, half, false), 1));
+    }
     if let Some(hour) = crate::slot::number_word(first).and_then(|hour| hour.parse().ok()).filter(|hour| *hour < 13) {
         return Some(((hour, 0, Half::Unsaid, false), 1));
     }
@@ -521,7 +526,11 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
         let early = |word: &String| ["morning", "breakfast", "sunrise", "wake"].contains(&word.as_str());
         both.part = read[..start].iter().rev().take_while(|word| *word != "tomorrow").any(early).then_some("morning");
     }
-    let day = both.unwrap_or(said.day);
+    let mut day = both.unwrap_or(said.day);
+    // Who sets an alarm for tomorrow wants to get up.
+    if day.tomorrow == Some(true) && day.part.is_none() && said.half == Half::Unsaid && (4..12).contains(&said.hour) && read.iter().any(|word| word == "alarm" || word == "wake") {
+        day.part = Some("morning");
+    }
     let minutes = wait(&said, day, now);
     // "Remind me at 3 to send the contract", said at eight in the evening, is about
     // the next day's work. The plan shows the time.

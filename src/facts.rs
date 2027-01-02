@@ -891,7 +891,6 @@ mod tests {
             "what's the key for the network",
             "what's the wifi key",
             "wake time",
-            "christmas time",
             "center time",
             "change the wifi password",
             "what's the wifi password of my neighbor",

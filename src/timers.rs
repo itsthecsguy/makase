@@ -2304,6 +2304,8 @@ mod tests {
             ("shut down tonight", "needs power.later_at"),
             ("turn off the computer this evening", "needs power.later_at"),
             ("shut down tomorrow", "needs power.later_at"),
+            ("shut the computer down tomorrow", "needs power.later_at"),
+            ("shut down the computer tonight", "needs power.later_at"),
             ("don't shut down", "power.keep"),
             ("don't shut down tonight", "power.keep"),
             ("don't shut down in 20 minutes", "power.keep_in"),

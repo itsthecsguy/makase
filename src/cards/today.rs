@@ -379,10 +379,10 @@ mod tests {
     #[test]
     fn the_words_in_a_terminal_are_text_too() {
         all_are(&[
-            ("text bigger in the terminal", "text.bigger"),
-            ("font size in the terminal is tiny, bump it", "text.bigger"),
-            ("the clock is too small to read", "text.bigger"),
-            ("the letters in the menus are huge", "text.smaller"),
+            ("text bigger in the terminal", "text.bigger_all"),
+            ("font size in the terminal is tiny, bump it", "text.bigger_all"),
+            ("the clock is too small to read", "text.bigger_all"),
+            ("the letters in the menus are huge", "text.smaller_all"),
             ("solid background behind the terminal", "glass.off"),
             ("make the terminal a little transparent", "glass.on"),
             ("theme with the most contrast", "theme.pick"),

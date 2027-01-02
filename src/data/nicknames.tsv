@@ -310,3 +310,229 @@ text messages	WhatsApp.desktop	WhatsApp
 libre calc	libreoffice-calc.desktop	LibreOffice Calc
 ms powerpoint	libreoffice-impress.desktop	LibreOffice Impress
 power point	libreoffice-impress.desktop	LibreOffice Impress
+sums	omacalc.desktop	Calculator
+sums	org.gnome.Calculator.desktop	Calculator
+maths	omacalc.desktop	Calculator
+maths	org.gnome.Calculator.desktop	Calculator
+math	omacalc.desktop	Calculator
+math	org.gnome.Calculator.desktop	Calculator
+do sums	omacalc.desktop	Calculator
+do sums	org.gnome.Calculator.desktop	Calculator
+add up	omacalc.desktop	Calculator
+add up	org.gnome.Calculator.desktop	Calculator
+adding up	omacalc.desktop	Calculator
+adding up	org.gnome.Calculator.desktop	Calculator
+calculations	omacalc.desktop	Calculator
+calculations	org.gnome.Calculator.desktop	Calculator
+pocket calculator	omacalc.desktop	Calculator
+pocket calculator	org.gnome.Calculator.desktop	Calculator
+desk calculator	omacalc.desktop	Calculator
+desk calculator	org.gnome.Calculator.desktop	Calculator
+add numbers	omacalc.desktop	Calculator
+add numbers	org.gnome.Calculator.desktop	Calculator
+do maths	omacalc.desktop	Calculator
+do maths	org.gnome.Calculator.desktop	Calculator
+do math	omacalc.desktop	Calculator
+do math	org.gnome.Calculator.desktop	Calculator
+work out sums	omacalc.desktop	Calculator
+work out sums	org.gnome.Calculator.desktop	Calculator
+draw pictures	com.github.PintaProject.Pinta.desktop	Pinta
+draw pictures	org.kde.krita.desktop	Krita
+draw pictures	gimp.desktop	GIMP
+paint pictures	com.github.PintaProject.Pinta.desktop	Pinta
+paint pictures	org.kde.krita.desktop	Krita
+paint pictures	gimp.desktop	GIMP
+draw something	com.github.PintaProject.Pinta.desktop	Pinta
+draw something	org.kde.krita.desktop	Krita
+draw something	gimp.desktop	GIMP
+sketch pad	com.github.PintaProject.Pinta.desktop	Pinta
+sketch pad	org.kde.krita.desktop	Krita
+sketch pad	gimp.desktop	GIMP
+edit pictures	com.github.PintaProject.Pinta.desktop	Pinta
+edit pictures	gimp.desktop	GIMP
+edit photos	com.github.PintaProject.Pinta.desktop	Pinta
+edit photos	gimp.desktop	GIMP
+editing photos	com.github.PintaProject.Pinta.desktop	Pinta
+editing photos	gimp.desktop	GIMP
+editing pictures	com.github.PintaProject.Pinta.desktop	Pinta
+editing pictures	gimp.desktop	GIMP
+edit images	com.github.PintaProject.Pinta.desktop	Pinta
+edit images	gimp.desktop	GIMP
+crop pictures	com.github.PintaProject.Pinta.desktop	Pinta
+crop pictures	gimp.desktop	GIMP
+crop photos	com.github.PintaProject.Pinta.desktop	Pinta
+crop photos	gimp.desktop	GIMP
+photo editing	com.github.PintaProject.Pinta.desktop	Pinta
+photo editing	gimp.desktop	GIMP
+write letters	libreoffice-writer.desktop	LibreOffice Writer
+writing letters	libreoffice-writer.desktop	LibreOffice Writer
+write a letter	libreoffice-writer.desktop	LibreOffice Writer
+type letters	libreoffice-writer.desktop	LibreOffice Writer
+type a letter	libreoffice-writer.desktop	LibreOffice Writer
+typing letters	libreoffice-writer.desktop	LibreOffice Writer
+letter writing	libreoffice-writer.desktop	LibreOffice Writer
+write documents	libreoffice-writer.desktop	LibreOffice Writer
+writing documents	libreoffice-writer.desktop	LibreOffice Writer
+write essays	libreoffice-writer.desktop	LibreOffice Writer
+write my essay	libreoffice-writer.desktop	LibreOffice Writer
+do spreadsheets	libreoffice-calc.desktop	LibreOffice Calc
+budget spreadsheet	libreoffice-calc.desktop	LibreOffice Calc
+make slides	libreoffice-impress.desktop	LibreOffice Impress
+make presentations	libreoffice-impress.desktop	LibreOffice Impress
+presentations	libreoffice-impress.desktop	LibreOffice Impress
+take notes	obsidian.desktop	Obsidian
+take notes	typora.desktop	Typora
+take notes	org.gnome.Notes.desktop	Notes
+taking notes	obsidian.desktop	Obsidian
+taking notes	typora.desktop	Typora
+taking notes	org.gnome.Notes.desktop	Notes
+write notes	obsidian.desktop	Obsidian
+write notes	typora.desktop	Typora
+write notes	org.gnome.Notes.desktop	Notes
+note taking	obsidian.desktop	Obsidian
+note taking	typora.desktop	Typora
+note taking	org.gnome.Notes.desktop	Notes
+write down notes	obsidian.desktop	Obsidian
+write down notes	typora.desktop	Typora
+write down notes	org.gnome.Notes.desktop	Notes
+make notes	obsidian.desktop	Obsidian
+make notes	typora.desktop	Typora
+make notes	org.gnome.Notes.desktop	Notes
+jot things down	obsidian.desktop	Obsidian
+jot things down	typora.desktop	Typora
+jot things down	org.gnome.Notes.desktop	Notes
+watch videos	mpv.desktop	mpv
+watch videos	vlc.desktop	VLC
+play videos	mpv.desktop	mpv
+play videos	vlc.desktop	VLC
+watch films	mpv.desktop	mpv
+watch films	vlc.desktop	VLC
+watch movies	mpv.desktop	mpv
+watch movies	vlc.desktop	VLC
+cut videos	org.kde.kdenlive.desktop	Kdenlive
+cut videos	com.obsproject.Studio.desktop	OBS Studio
+edit videos	org.kde.kdenlive.desktop	Kdenlive
+edit videos	com.obsproject.Studio.desktop	OBS Studio
+editing videos	org.kde.kdenlive.desktop	Kdenlive
+editing videos	com.obsproject.Studio.desktop	OBS Studio
+video editing	org.kde.kdenlive.desktop	Kdenlive
+video editing	com.obsproject.Studio.desktop	OBS Studio
+read pdfs	org.gnome.Evince.desktop	Evince
+reading pdfs	org.gnome.Evince.desktop	Evince
+view pdfs	org.gnome.Evince.desktop	Evince
+pdfs	org.gnome.Evince.desktop	Evince
+pdf	org.gnome.Evince.desktop	Evince
+adobe reader	org.gnome.Evince.desktop	Evince
+acrobat	org.gnome.Evince.desktop	Evince
+acrobat reader	org.gnome.Evince.desktop	Evince
+see myself	org.gnome.Snapshot.desktop	Camera
+see myself	org.gnome.Cheese.desktop	Cheese
+look at myself	org.gnome.Snapshot.desktop	Camera
+look at myself	org.gnome.Cheese.desktop	Cheese
+check how i look	org.gnome.Snapshot.desktop	Camera
+check how i look	org.gnome.Cheese.desktop	Cheese
+take a selfie	org.gnome.Snapshot.desktop	Camera
+take a selfie	org.gnome.Cheese.desktop	Cheese
+take selfies	org.gnome.Snapshot.desktop	Camera
+take selfies	org.gnome.Cheese.desktop	Cheese
+photo booth	org.gnome.Snapshot.desktop	Camera
+photo booth	org.gnome.Cheese.desktop	Cheese
+selfie camera	org.gnome.Snapshot.desktop	Camera
+selfie camera	org.gnome.Cheese.desktop	Cheese
+front camera	org.gnome.Snapshot.desktop	Camera
+front camera	org.gnome.Cheese.desktop	Cheese
+password vault	1password.desktop	1Password
+password vault	bitwarden.desktop	Bitwarden
+password vault	org.keepassxc.KeePassXC.desktop	KeePassXC
+password vault	proton-pass.desktop	Proton Pass
+password safe	1password.desktop	1Password
+password safe	bitwarden.desktop	Bitwarden
+password safe	org.keepassxc.KeePassXC.desktop	KeePassXC
+password safe	proton-pass.desktop	Proton Pass
+stream games	com.obsproject.Studio.desktop	OBS Studio
+record videos	com.obsproject.Studio.desktop	OBS Studio
+solitaire	org.gnome.Aisleriot.desktop	Solitaire
+klondike	org.gnome.Aisleriot.desktop	Solitaire
+freecell	org.gnome.Aisleriot.desktop	Solitaire
+chess	org.gnome.Chess.desktop	Chess
+sudoku	org.gnome.Sudoku.desktop	Sudoku
+minesweeper	org.gnome.Mines.desktop	Mines
+mahjong	org.gnome.Mahjongg.desktop	Mahjongg
+tetris	org.gnome.Quadrapassel.desktop	Quadrapassel
+supertuxkart	supertuxkart.desktop	SuperTuxKart
+supertux	supertux2.desktop	SuperTux
+factorio	factorio.desktop	Factorio
+stardew valley	Stardew Valley.desktop	Stardew Valley
+stardew	Stardew Valley.desktop	Stardew Valley
+terraria	Terraria.desktop	Terraria
+fortnite	Fortnite.desktop	Fortnite
+valorant	VALORANT.desktop	VALORANT
+league of legends	League of Legends.desktop	League of Legends
+overwatch	Overwatch.desktop	Overwatch
+counter strike	Counter-Strike 2.desktop	Counter-Strike 2
+cs2	Counter-Strike 2.desktop	Counter-Strike 2
+csgo	Counter-Strike 2.desktop	Counter-Strike 2
+dota	Dota 2.desktop	Dota 2
+apex legends	Apex Legends.desktop	Apex Legends
+elden ring	ELDEN RING.desktop	ELDEN RING
+baldurs gate	Baldur's Gate 3.desktop	Baldur's Gate 3
+prism launcher	org.prismlauncher.PrismLauncher.desktop	Prism Launcher
+curseforge	curseforge.desktop	CurseForge
+protonup	net.davidotek.pupgui2.desktop	ProtonUp-Qt
+ableton	Ableton Live.desktop	Ableton Live
+ableton live	Ableton Live.desktop	Ableton Live
+bitwig	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+bitwig studio	com.bitwig.BitwigStudio.desktop	Bitwig Studio
+fl studio	FL Studio.desktop	FL Studio
+cubase	Cubase.desktop	Cubase
+lmms	lmms.desktop	LMMS
+guitarix	guitarix.desktop	Guitarix
+qpwgraph	org.rncbc.qpwgraph.desktop	qpwgraph
+helvum	org.pipewire.Helvum.desktop	Helvum
+easyeffects	com.github.wwmm.easyeffects.desktop	Easy Effects
+pavucontrol	org.pulseaudio.pavucontrol.desktop	Volume Control
+mixxx	org.mixxx.Mixxx.desktop	Mixxx
+shotcut	org.shotcut.Shotcut.desktop	Shotcut
+openshot	org.openshot.OpenShot.desktop	OpenShot
+digikam	org.kde.digikam.desktop	digiKam
+rawtherapee	rawtherapee.desktop	RawTherapee
+shotwell	org.gnome.Shotwell.desktop	Shotwell
+scribus	scribus.desktop	Scribus
+gnucash	gnucash.desktop	GnuCash
+rstudio	rstudio.desktop	RStudio
+matlab	matlab.desktop	MATLAB
+mathematica	wolfram-mathematica.desktop	Mathematica
+spyder	org.spyder_ide.spyder.desktop	Spyder
+mendeley	mendeley-reference-manager.desktop	Mendeley
+jabref	org.jabref.jabref.desktop	JabRef
+texstudio	texstudio.desktop	TeXstudio
+texmaker	texmaker.desktop	Texmaker
+nextcloud	com.nextcloud.desktopclient.nextcloud.desktop	Nextcloud
+remmina	org.remmina.Remmina.desktop	Remmina
+anydesk	anydesk.desktop	AnyDesk
+viber	viber.desktop	Viber
+orcaslicer	OrcaSlicer.desktop	OrcaSlicer
+bambu studio	BambuStudio.desktop	Bambu Studio
+openscad	org.openscad.OpenSCAD.desktop	OpenSCAD
+fusion 360	Autodesk Fusion 360.desktop	Fusion 360
+autocad	AutoCAD.desktop	AutoCAD
+unity hub	unityhub.desktop	Unity Hub
+rustrover	jetbrains-rustrover.desktop	RustRover
+phpstorm	jetbrains-phpstorm.desktop	PhpStorm
+jetbrains toolbox	jetbrains-toolbox.desktop	JetBrains Toolbox
+windsurf	windsurf.desktop	Windsurf
+gitkraken	gitkraken.desktop	GitKraken
+github desktop	github-desktop.desktop	GitHub Desktop
+illustrator	Adobe Illustrator.desktop	Adobe Illustrator
+indesign	Adobe InDesign.desktop	Adobe InDesign
+premiere	Adobe Premiere Pro.desktop	Adobe Premiere Pro
+after effects	Adobe After Effects.desktop	Adobe After Effects
+itunes	iTunes.desktop	iTunes
+onenote	OneNote.desktop	OneNote
+libreoffice draw	libreoffice-draw.desktop	LibreOffice Draw
+libreoffice base	libreoffice-base.desktop	LibreOffice Base
+document scanner	simple-scan.desktop	Document Scanner
+voice recorder	org.gnome.SoundRecorder.desktop	Sound Recorder
+sound recorder	org.gnome.SoundRecorder.desktop	Sound Recorder
+drawing something	com.github.PintaProject.Pinta.desktop	Pinta
+drawing something	org.kde.krita.desktop	Krita

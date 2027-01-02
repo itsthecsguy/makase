@@ -483,6 +483,14 @@ fn is_beyond(text: &str) -> bool {
 /// What people call a password. `misses` writes down nothing with one of these.
 pub const PASSWORDS: &[&str] = &["password", "passwords", "passphrase", "passcode", "passwd", "password?", "pw", "pwd", "pass", "psk"];
 
+/// "Is 440 hz an a" is about the number. "Is 5 ghz on" is about this desktop.
+fn is_about_a_number(text: &str) -> bool {
+    let said: Vec<&str> = text.split(' ').collect();
+    let ["is" | "are", number, rest @ ..] = &said[..] else { return false };
+    let sets = ["on", "set", "enabled", "active", "used", "selected", "ghz", "hour", "available"];
+    number.starts_with(|c: char| c.is_ascii_digit()) && !rest.iter().any(|word| sets.contains(word)) && !number.ends_with("ghz")
+}
+
 /// "What's the wifi password", "wifi pw?" and "I forgot the network password".
 /// Who wants to change it, or to join with it, asks for something else.
 fn is_about_a_password(text: &str) -> bool {
@@ -591,7 +599,7 @@ pub fn asked(typed: &str) -> Asked {
     if asks_if_it_fits(text) || unplugs || finds && matches!(topic(text), Some(Recordings | Downloads | Screenshots)) {
         return Asked::State;
     }
-    if is_beyond(text) {
+    if is_beyond(text) || is_about_a_number(text) {
         return Asked::What;
     }
     const KEYS: &str = "key keys shortcut shortcuts hotkey hotkeys keybinding keybindings keybind binding combo chord";
@@ -909,7 +917,7 @@ fn key_named(text: &str) -> Option<&str> {
 /// word has to be for the thing or for how it is, so "performance mode" and
 /// "battery saver" are no questions.
 fn asks_without_a_verb(text: &str) -> bool {
-    const HOW: &str = "status level percentage percent left remaining current life name number version reading strength signal";
+    const HOW: &str = "status level percentage percent current life name number version reading strength signal";
     const ORDERS: &str = "on off up down in to set saver mode limit bar change need want use off all full 12 24";
     if ["show me the time", "show me the date"].contains(&text) {
         return true;
@@ -922,7 +930,9 @@ fn asks_without_a_verb(text: &str) -> bool {
     }
     let has = |list: &str| said.iter().any(|word| list.split(' ').any(|one| one == *word));
     let shows = ["show", "see", "check", "view"].contains(&said[0]);
-    let is_told = has(HOW) && !(shows && has("percentage")) || matches!(topic, Battery | Now | Version | Heat | Uptime | Kernel | Zone) && !said.contains(&"show");
+    // "Browser left notes right" puts them there.
+    let is_rest = has("left remaining") && !has("right") && matches!(topic, Battery | Disk | Memory | Reminders);
+    let is_told = (has(HOW) || is_rest) && !(shows && has("percentage")) || matches!(topic, Battery | Now | Version | Heat | Uptime | Kernel | Zone) && !said.contains(&"show");
     let is_set = said.iter().any(|word| word.chars().any(|c| c.is_ascii_digit()));
     // Whether it is on is not its name.
     let is_its_name = has("name") && matches!(topic, Switched(_) | Bluetooth);
@@ -3318,6 +3328,19 @@ mod tests {
         }
         sys.reply("hypr j/clients", "[]");
         assert_eq!(desk.tells(Windows).unwrap(), "No windows are open.");
+    }
+
+    #[test]
+    fn a_number_and_two_sides_are_no_question_about_the_desktop() {
+        for what in ["is 440 hz an a", "is 300 dpi enough for a poster", "is 40 percent battery bad"] {
+            assert!(matches!(asked(what), Asked::What), "{what}");
+        }
+        for state in ["is 5 ghz on", "is 144 hz set", "battery left", "disk space left"] {
+            assert!(matches!(asked(state), Asked::State), "{state}");
+        }
+        for change in ["browser left notes right", "terminal left", "browser left, editor right"] {
+            assert!(matches!(asked(change), Asked::Change), "{change}");
+        }
     }
 
     #[test]
