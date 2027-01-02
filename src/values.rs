@@ -107,6 +107,7 @@ fn ordered(request: &str, here: &Here) -> Option<String> {
         .or_else(|| usual_size(&clauses, here))
         .or_else(|| hushed(&clauses))
         .or_else(|| alone(&clauses))
+        .or_else(|| one_wrong(&clauses))
 }
 
 /// What is too much or too little, as an order: "it's too bright", "the letters are
@@ -119,7 +120,7 @@ fn complaint(clause: &[String], told: bool) -> Option<&'static str> {
     const ARROW: &str = "cursor pointer arrow";
     const EVERYTHING: &str = "everything things icons";
     const BIG: &str = "big large huge giant enormous";
-    const SMALL: &str = "small tiny little";
+    const SMALL: &str = "small tiny little microscopic minuscule";
     const FEELS: &[(&str, &str, &str)] = &[
         ("bright blinding glaring", "light", "dim the screen"),
         ("dark dim", "light", "make the screen brighter"),
@@ -137,6 +138,19 @@ fn complaint(clause: &[String], told: bool) -> Option<&'static str> {
         (BIG, "all", "make everything smaller"),
     ];
     // The mouse pointer is no mouse, and "too small to read" is too small.
+    let mut clause = clause.to_vec();
+    take(
+        &mut clause,
+        &[
+            "for this time of night",
+            "for this time of day",
+            "for this hour",
+            "at this hour",
+            "at this time of night",
+            "at night",
+            "for the night",
+        ],
+    );
     let clause: Clause = clause.iter().filter(|word| !has("mouse read see hear again still for me", word)).cloned().collect();
     let strong = any("too so very really way", &clause);
     if !(strong || told) || any("dont no never", &clause) {
@@ -162,6 +176,13 @@ fn complaint(clause: &[String], told: bool) -> Option<&'static str> {
     })?;
     // "Not so loud" says the same as "too loud".
     (!any("not enough", &clause) || find(&clause, &["not", "so"]).is_some() || find(&clause, &["not", "too"]).is_some()).then_some(feel.2)
+}
+
+/// One thing that is wrong, with why or since when.
+fn one_wrong(clauses: &[Clause]) -> Option<String> {
+    let found: Vec<&str> = clauses.iter().filter_map(|clause| complaint(clause, false)).collect();
+    let all = clauses.iter().all(|clause| complaint(clause, false).is_some() || is_remark(clause));
+    matches!(found[..], [_] if all).then(|| found[0].into())
 }
 
 /// Two or more things that are wrong, or one beside an order for something else:
@@ -198,6 +219,8 @@ pub fn wishes(request: &str, here: &Here) -> Option<(Vec<String>, bool)> {
             orders.push("play music".into());
         } else if let Some(order) = plainly(&piece.join(" "), here) {
             guess |= order.guess;
+            // A window has a normal size too, and here it is about everything.
+            complains |= order.text == "everything back to the usual size";
             orders.push(order.text);
         } else if beside {
             orders.push(piece.join(" "));
@@ -252,7 +275,9 @@ fn usual_light(clauses: &[Clause], here: &Here) -> Option<String> {
         _ => return None,
     };
     let order = |clause: &Clause| {
-        any(USUAL, clause) && only(clause, &[USUAL, VERBS, SCREENS, "brightness volume loudness level back again reset restore return sound"]) && !any("is", clause)
+        (any(USUAL, clause) || clause[0] == "reset")
+            && only(clause, &[USUAL, VERBS, SCREENS, "brightness volume loudness level back again reset restore return sound"])
+            && !any("is", clause)
     };
     let orders: Vec<&Clause> = clauses.iter().filter(|clause| order(clause)).collect();
     (orders.len() == 1 && any("brightness volume loudness", orders[0]) && rest_says_why(clauses, &order)).then(|| format!("set the {thing} to {to}"))
@@ -274,7 +299,7 @@ fn glare(clauses: &[Clause]) -> Option<String> {
     };
     let eyes = |piece: &Clause| {
         let hurts = any("eyes", piece) && any(HURTS, piece) || any(SCREENS, piece) && any("blinds blinding burns hurts", piece);
-        hurts && only(piece, &[SCREENS, HURTS, "eyes eye"])
+        hurts && only(piece, &[SCREENS, HURTS, "eyes eye bright"])
     };
     // "It's 2am" and "the sun comes in" say why.
     let hour =
@@ -296,7 +321,7 @@ fn glare(clauses: &[Clause]) -> Option<String> {
         return None;
     }
     match orders[..] {
-        [] if pieces.iter().any(lamp) => Some("dim the screen".into()),
+        [] if pieces.iter().any(|piece| lamp(piece) || eyes(piece) && any(SCREENS, piece) && any("bright", piece)) => Some("dim the screen".into()),
         // Alone these are phrases already.
         [one] if pieces.len() > 1 || any("lights must", one) => Some(match () {
             _ if full(one) => "set the brightness to 100%".into(),
@@ -518,17 +543,13 @@ fn turn(clauses: &[Clause]) -> Option<String> {
             || only(&clause[..at], &["help now suddenly somehow and"])
             || any("turned rotated flipped tilted spun", clause) && !any("is are", clause)
             || any("laptop computer", &clause[..at]);
-        on_screen(clause)
-            && is_turned
-            && tells
-            && !orders(clause)
-            && at < 4
-            && who
-            && only(&clause[at..], &[SCREENS, PICTURE, TURNED, TELLS, "left right stuck portrait vertical mode"])
+        // "Turn the picture round, it's upside down".
+        let named = on_screen(clause) || has("its it", &clause[0]) && any("turn rotate flip spin", &clauses.concat()) && clauses.iter().any(on_screen);
+        named && is_turned && tells && !orders(clause) && at < 4 && who && only(&clause[at..], &[SCREENS, PICTURE, TURNED, TELLS, "left right stuck portrait vertical mode"])
     };
     let is_side = |clause: &Clause| any("landscape portrait", clause) && only(clause, &["landscape portrait mode back orientation again", VERBS]);
     let is_order = |clause: &Clause| {
-        let turns = any("turn", clause) && any("picture image", clause) && any("too also", clause)
+        let turns = any("turn", clause) && any("picture image", clause) && (any("too also round around", clause) || clause.len() == 3)
             || any(ROTATES, clause)
             || any(TURNED, clause)
             || any("upright landscape portrait vertical left right match normal", clause) && !clause.is_empty();
@@ -542,7 +563,7 @@ fn turn(clauses: &[Clause]) -> Option<String> {
                 TURNED,
                 DEGREES,
                 BACK,
-                "back left right clockwise counterclockwise portrait vertical vertically mode orientation around over again 2 undo match position stand too also",
+                "back left right clockwise counterclockwise portrait vertical vertically mode orientation around round over again 2 undo match position stand too also",
             ],
         );
         // "Put it back" and "turn it" are about the screen only behind a remark on it.
@@ -602,6 +623,7 @@ fn turn(clauses: &[Clause]) -> Option<String> {
         _ if any("90", all) => to("90 degrees"),
         _ if any(BACK, all) || any("back 0 wrongway", all) => to("upright"),
         // "It is upside down, fix it" and "turn it around".
+        _ if complaint && any("round around over", all) => to("upright"),
         _ if complaint && any("fix correct reset restore return", all) => to("upright"),
         _ if any("around over", all) && !complaint => to("upside down"),
         _ if (any(ROTATES, all) || any("match turn", all)) && complaint => Some("rotate the screen".into()),
@@ -852,7 +874,7 @@ fn without_place(mut words: Clause) -> Clause {
 fn cursor(clauses: &[Clause]) -> Option<String> {
     const ARROW: &str = "cursor pointer arrow";
     const BIG: &str = "bigger larger big large huge giant enormous massive increase enlarge grow raise visible twice double easier";
-    const SMALL: &str = "smaller small tiny tinier shrink reduce decrease lower little";
+    const SMALL: &str = "microscopic minuscule smaller small tiny tinier shrink reduce decrease lower little";
     const LOST: &str = "find see lose losing lost spot invisible missing disappeared gone vanished";
     const USUAL: &str = "normal default usual original regular standard";
     const MAY: &str = "mouse size keep keeps cant cannot barely hardly never pixels pixel px back reset restore again always up down where again got";
@@ -972,11 +994,15 @@ fn elsewhere(clauses: &[Clause]) -> Option<String> {
     if tells && wrong && any("sound audio music noise it", only_one) && only(only_one, &[NOISE, COMES, "wrong speaker speakers device output thing place 1"]) {
         return Some("switch the sound output".into());
     }
+    if wrong && only(only_one, &["wrong speaker speakers output"]) {
+        return Some("switch the sound output".into());
+    }
     let device = only_one.iter().position(|word| screen::is_output(word))?;
     let before = |list: &str| any(list, &only_one[..device]);
-    let takes_off = before("get take keep") && only_one[..device].iter().rev().find(|word| !has("the my", word)).is_some_and(|word| word == "off");
+    let last = only_one[..device].iter().rev().find(|word| !has("the my", word)).map_or("", String::as_str);
+    let takes_off = before("get take keep pull") && has("off from", last) || before("dont") && before("want need like") && has("on from through", last);
     let others: Clause = only_one.iter().filter(|word| !screen::is_output(word)).cloned().collect();
-    let about = before(NOISE) && only(&others, &[NOISE, COMES, "off take keep still again"]);
+    let about = before(NOISE) && only(&others, &[NOISE, COMES, "off take keep pull dont back still again"]);
     // The laptop is where it goes, so that cannot be where it should not be.
     let away = any("tv television hdmi monitor projector bluetooth", only_one) && !any("laptop builtin built", only_one);
     (about && away && (takes_off || tells && before("through from on over") && !any("not no", only_one))).then(|| "play the sound on the built-in speakers".into())
@@ -992,12 +1018,12 @@ fn input(clauses: &[Clause]) -> Option<String> {
     let bare = |clause: &Clause| {
         clause
             .iter()
-            .filter(|word| !has(MICS, word) && !has("1 input me us them they people", word))
-            .cloned()
+            .filter(|word| !has(MICS, word) && !has("1 input me us them they people voice record", word))
+            .map(|word| if has("normal usual default", word) { "builtin".to_string() } else { word.clone() })
             .collect::<Clause>()
     };
     let clauses: Vec<Clause> = clauses.iter().map(bare).filter(|clause| !clause.is_empty()).collect();
-    let is_known = |word: &str| screen::is_output(word) || has("webcam camera", word);
+    let is_known = |word: &str| screen::is_output(word) || has("webcam camera other", word);
     device(&clauses, &is_known, true).map(|words| format!("use the {words} mic"))
 }
 
@@ -1024,7 +1050,7 @@ fn device(clauses: &[Clause], is_device: &dyn Fn(&str) -> bool, is_mic: bool) ->
         from: bool,
     }
     let mut all: Vec<Named> = Vec::new();
-    let mut heard = is_mic;
+    let (mut heard, mut bare) = (is_mic, false);
     let clauses: Vec<Clause> = clauses.iter().flat_map(|clause| at_orders(clause, MOVES)).collect();
     for clause in &clauses {
         let verb = clause.iter().position(|word| has(MOVES, word) || has(COMES, word));
@@ -1061,6 +1087,10 @@ fn device(clauses: &[Clause], is_device: &dyn Fn(&str) -> bool, is_mic: bool) ->
             let words = clause[at..at + long].join(" ");
             let before: Clause = clause[..at].iter().rev().filter(|word| !has("the my a this", word)).take(2).cloned().collect();
             let last = before.first().map_or("", String::as_str);
+            // "Out of the wrong speaker" names none.
+            if last == "wrong" {
+                return None;
+            }
             // "Not on the tv".
             let apart = clause[..at]
                 .iter()
@@ -1073,6 +1103,7 @@ fn device(clauses: &[Clause], is_device: &dyn Fn(&str) -> bool, is_mic: bool) ->
             // "Play it from the tv", and "take it off the tv".
             // "I want it from the computer" is where it should come from.
             let wants = any("want need like prefer", &clause[..at]) && !never;
+            let taken = last == "from" && any("take took get pull", &clause[..at]);
             let from = last == "off" || never || last == "from" && !wants;
             // "My headphones are connected" says where it should be.
             let ready = (any("plugged connected paired", clause) || clause.ends_with(&["in".into()]) || clause.ends_with(&["on".into()]) && any("are is", clause))
@@ -1083,7 +1114,7 @@ fn device(clauses: &[Clause], is_device: &dyn Fn(&str) -> bool, is_mic: bool) ->
                 words,
                 wanted: if tells || ready { refused || silent } else { !refused && !from },
                 now: if tells || ready { !(refused || silent) } else { refused || from },
-                from: from && last == "from" && !tells && !never,
+                from: from && last == "from" && !tells && !never && !taken,
             });
             at += long;
         }
@@ -1107,6 +1138,9 @@ fn device(clauses: &[Clause], is_device: &dyn Fn(&str) -> bool, is_mic: bool) ->
             }
         } else if !only(&left, &[NOISE, COMES, MAY, MOVES]) {
             return None;
+        } else {
+            // "Laptop speakers please" wants them, and there is no other word.
+            bare = clauses.len() == 1 && left.iter().all(|word| has("the my please pls plz now", word));
         }
         all.append(&mut named);
     }
@@ -1127,6 +1161,7 @@ fn device(clauses: &[Clause], is_device: &dyn Fn(&str) -> bool, is_mic: bool) ->
                 || any("keep again should output back switch move change swap everything route send transfer put use set play fix wrong instead", &words) && !any("nothing no connected plugged", &words)
                 // "My headset is plugged in but I hear nothing".
                 || any("connected plugged", &words) && any("nothing", &words);
+            let moves = moves || !is_mic && bare && one.words.split(' ').any(screen::is_speaker);
             let fits = moves && !all.iter().any(|other| other.now && other.words == one.words);
             fits.then(|| one.words.replace("builtin", "built-in"))
         }
@@ -1607,6 +1642,10 @@ mod tests {
             ("it is talking through the tv", "play the sound on the built-in speakers?"),
             ("get the sound off the tv", "play the sound on the built-in speakers?"),
             ("the sound comes out of the wrong speaker", "switch the sound output?"),
+            ("take the sound back from the tv", "play the sound on the built-in speakers?"),
+            ("i dont want it on the tv", "play the sound on the built-in speakers?"),
+            ("laptop speakers please", "play the sound on the laptop speakers"),
+            ("the wrong speakers", "switch the sound output?"),
             ("i am talking to my boss through the tv", "none"),
             ("the sound is fine on the tv", "none"),
             ("the tv is quiet", "none"),
@@ -1621,6 +1660,9 @@ mod tests {
             ("not the webcam mic, the usb one", "use the usb mic"),
             ("they hear me through the laptop, use the headset mic", "use the headset mic"),
             ("switch the mic to the headset, not the webcam", "use the headset mic"),
+            ("my voice should go through the headset mic", "use the headset mic"),
+            ("record me with the other mic", "use the other mic"),
+            ("go back to the normal mic", "use the built-in mic"),
             ("mute the usb mic", "none"),
             ("the usb mic is too quiet", "none"),
             ("turn on the headset mic", "none"),
@@ -1650,6 +1692,12 @@ mod tests {
             ("quiet but not mute", "turn the volume down"),
             ("turn off the lights", "none"),
             ("the lamp is on", "none"),
+            ("way too bright for this time of night", "dim the screen"),
+            ("the screen is so bright it hurts", "dim the screen"),
+            ("reset the brightness", "set the brightness to 70%"),
+            ("pointer is microscopic", "make the cursor bigger"),
+            ("turn the picture round, its upside down", "rotate the screen upright"),
+            ("the monitor is on its side so turn the picture", "rotate the screen"),
             ("play torch", "none"),
             ("the sun is a lamp", "none"),
             ("turn the screen back the right way", "rotate the screen upright"),
@@ -1678,6 +1726,8 @@ mod tests {
             ),
             ("the screen is too bright and mute the sound", "dim the screen + mute the sound"),
             ("music but quiet", "play music + turn the volume down"),
+            ("too loud and the wrong speakers", "turn the volume down + switch the sound output?"),
+            ("back to normal size and normal brightness", "everything back to the usual size + set the brightness to 70%"),
             // One thing, or a reason.
             ("louder but not too loud", "none"),
             ("its too loud, close spotify", "none"),

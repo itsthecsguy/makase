@@ -83,6 +83,7 @@ cursor.bigger	say	<my> <named> <more> [bigger|larger]
 cursor.bigger	may	<my> <named> is [too small|so small|tiny|too tiny|hard to see]
 cursor.bigger	may	i [can't see|can't find|keep losing|lost|cannot see|cannot find] <my> <named>
 cursor.bigger	may	[increase|enlarge] <my> <named>
+cursor.bigger	may	[where is|where's|where did|where has] <my> [<named>|mouse] (go|gone)
 cursor.smaller	say	<make> <my> <arrow> <more> smaller
 cursor.smaller	say	[make|i want|i need|give me|use|show me] a <more> smaller <arrow>
 cursor.smaller	say	<more> smaller <arrow>
