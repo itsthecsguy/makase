@@ -1378,7 +1378,9 @@ fn does_what_is_forbidden(phrases: &[Phrase], request: &str, reading: &Reading, 
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let is = |at: usize, list: &[&str]| plain.get(at).is_some_and(|word| list.contains(&word.as_str()));
     // "Why don't you lock the screen" asks for it.
-    let forbids = |at: &usize| is(*at, NOES) && !is(at + 1, &["disturb"]) && !(*at > 0 && is(at - 1, &["why", "if"]));
+    // "Not so loud" asks for less of it.
+    let asks_less = |at: usize| is(at, &["not"]) && is(at + 1, &["so", "that", "as"]);
+    let forbids = |at: &usize| is(*at, NOES) && !asks_less(*at) && !is(at + 1, &["disturb"]) && !(*at > 0 && is(at - 1, &["why", "if"]));
     (0..words.len()).filter(forbids).any(|no| {
         let start = (no + 1..words.len()).find(|at| !is(*at, BETWEEN)).unwrap_or(words.len());
         let end = (start..words.len())
@@ -9136,6 +9138,7 @@ open.search	may	look for {text}
             ("go back to the workspace where i was", "Go back to the last workspace Whole"),
             ("movie at 8, dim the lights on the screen", "Make the screen darker Guess"),
             ("mute the sound but not the mic", "Mute the sound Likely"),
+            ("not so loud please", "Turn the volume down Likely"),
             ("note to self buy bread in 20 minutes", "no"),
             ("look in my documents for the lease", "Open the file manager to look for lease Whole"),
         ] {

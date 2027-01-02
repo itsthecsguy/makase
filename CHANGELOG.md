@@ -54,7 +54,7 @@ Fixed:
 
 What to know before you update:
 
-- Of 600 everyday requests written for this release, 562 got the right plan or the right answer. 1 got a wrong plan without a warning, and it does not run on the first Enter. All 600 were looked at while the release was made, so your own words will do a little worse. When the plan is not what you meant, Esc leaves everything as it is.
+- Of 600 everyday requests written for this release, 563 got the right plan or the right answer. 1 got a wrong plan without a warning, and it does not run on the first Enter. All 600 were looked at while the release was made, so your own words will do a little worse. When the plan is not what you meant, Esc leaves everything as it is.
 - In virtual machines the plan for an everyday change was there 10 ms after the last key, where 0.6.1 took 19. When the keys came fast it was 10 ms against 143. The change was done 59 to 62 ms after Enter, where 0.6.1 took 85 to 112.
 - For a request that needs the model, the plan came 11 ms later than in 0.6.1 at a slow key and at the same time at a fast one. The change was done 51 ms after Enter, where 0.6.1 took 87 to 89. All of these are medians of 36 requests, from a build before the last fixes.
 - Screenshots, menus and panels start 0.3 seconds later than in 0.6.1. That is the time in which a second tap on Enter does nothing.

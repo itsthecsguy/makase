@@ -545,6 +545,8 @@ impl Words<'_> {
             && !named(front.clone(), "everything everyone everybody all anything every any")
             && (named(front.clone(), SOUND) && named(behind.clone(), MIC)
                 || named(front.clone(), MIC) && named(behind.clone(), SOUND)
+                || named(front.clone(), "wifi") && named(behind.clone(), "bluetooth")
+                || named(front.clone(), "bluetooth") && named(behind.clone(), "wifi")
                 || named(front.clone(), "close quit exit kill open start launch minimize minimise hide") && an_app(front) && an_app(behind))
     }
 
@@ -1363,6 +1365,12 @@ pub fn surely_cannot(request: &str) -> Option<&'static str> {
         all: &said.words,
         part: &said.part,
     };
+    // "At three the nurse comes, tell me five minutes before" came out as at three.
+    let back = |at: usize| words.at(at) == "before" && at > 1 && is_one(words.at(at - 1), "minute min hour") && is_count(words.at(at - 2));
+    let ends = |at: usize| at + 1 == said.words.len() || is_one(words.at(at + 1), "that it then please") && at + 2 == said.words.len();
+    if (0..said.words.len()).any(|at| back(at) && ends(at)) && words.has("remind tell warn") {
+        return Some(COUNTS_BACK);
+    }
     if reminds_at(&said).is_some() {
         return None;
     }
@@ -1990,7 +1998,12 @@ mod tests {
         all_say(WHICH_APP, &["close the window thats frozen", "close the window with the recipe"]);
         all_say(SPARES, &["close everything that isnt firefox"]);
         // What stays as it is has nothing to do with the order.
-        for request in ["mute the sound but not the mic", "mute my mic but keep the sound on", "close spotify but not firefox"] {
+        for request in [
+            "mute the sound but not the mic",
+            "mute my mic but keep the sound on",
+            "turn off the wifi but not bluetooth",
+            "close spotify but not firefox",
+        ] {
             assert_ne!(cannot(request, false).as_deref(), Some(SPARES), "{request}");
         }
         assert!(!outweighs(WAITS, "open.search", true) && outweighs(WAITS, "sound.mute", true));
@@ -2149,6 +2162,8 @@ mod tests {
         all_say(ICONS, &["put a shortcut to my bank on the desktop", "put a clock on my desktop"]);
         all_say(LID, &["shut the lid without it going to sleep"]);
         all_say(COUNTS_BACK, &["at three the nurse comes, remind me five minutes before"]);
+        assert_eq!(surely_cannot("quarter past three the nurse comes, tell me five minutes before"), Some(COUNTS_BACK));
+        assert_eq!(surely_cannot("remind me to eat before 3"), None);
         all_say(OTHER_WINDOW, &["close the one behind this", "close the window on workspace 4"]);
         all_say(ONE_SENDER, &["never show me notifications from teams again"]);
         all_say(ONE_SOUND, &["only mute discord, not the rest"]);

@@ -153,7 +153,7 @@ cargo test          # no model needed
 Version 0.7.0. Early, and tested as far as one person can test it.
 
 - **0.7.0 has not run on a laptop yet**, and no computer with a graphics chip has shown the window that came with 0.6.0. It ran on Omarchy 4.6.3 in a virtual machine, and a build from before the last fixes on 4.5.0. A script opened the box with its key, typed into it, applied changes and undid them. [The design notes](docs/design.md#070-in-virtual-machines) list what it did there.
-- Of 600 everyday requests written for 0.7.0, it gets 562 right, and for 1 it shows a wrong plan without a warning. That one does not run on the first Enter. All 600 were looked at while 0.7.0 was made, so expect less for your own words. Before anybody had read the second half, 251 of its 300 were right and 8 were wrong without a warning.
+- Of 600 everyday requests written for 0.7.0, it gets 563 right, and for 1 it shows a wrong plan without a warning. That one does not run on the first Enter. All 600 were looked at while 0.7.0 was made, so expect less for your own words. Before anybody had read the second half, 251 of its 300 were right and 8 were wrong without a warning.
 - Install, the model download, plans, apply, undo and remove ran on a laptop with older releases, on Omarchy 4.5.0 and 4.6.1. 0.5.1 has a tag and never went out as an update, so an installed 0.5.0 goes straight to a later release.
 - No person has typed into the box of 0.5 or a later release on a computer of their own yet.
 

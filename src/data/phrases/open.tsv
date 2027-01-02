@@ -276,6 +276,7 @@ open.app	may	[play|watch|do|read|listen to] something [on|in|with] {app}
 open.app	may	<open> {app} in (a|the|my) (new|separate) [terminal|console|terminal window]
 open.max	may	{app} maximized
 open.folder	say	see <my> {folder} (folder|directory)
+open.folder	say	[can i see|get me to|bring me to] <my> {folder} (folder|directory)
 open.folder	say	where [can|do|could|might|would|should] i [find|see|look at|look for] <my> {folder} (folder|directory)
 open.folder	say	[open|show|show me|see|list] the [contents|content|files] [of|in] <my> {folder} (folder|directory)
 open.folder	may	[what's|what is|what do i have|what have i got|anything new] in <my> {folder} (folder|directory)

@@ -106,7 +106,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 39,700 phrases, and with up to 400 ways to about 431,000. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.0 ms on average on an x86-64 server and 1.6 ms on an ARM one, and 9 and 13 ms for the slowest.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 40,000 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.9 ms on average on an x86-64 server and 1.2 ms on an ARM one, and 14 and 9 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -1300,19 +1300,20 @@ Times in three virtual machines, in turn with 0.6.1. Medians in milliseconds, 0.
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 274 | 272 |
-| Right, with a warning | 7 | 9 |
+| Right | 276 | 272 |
+| Right, with a warning | 6 | 9 |
 | Wrong, with a warning | 2 | 5 |
 | Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 17 | 13 |
+| No plan where one was wanted | 16 | 13 |
 
-- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 2 in half a and 3 in half b. So 5 and 6 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
-- Of those without a plan, 13 and 7 ask for something Makase does not do yet, such as the trash. One in half a is "move this window to the left". On the stand-in desktop it is on the left already, and Makase says so.
+- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 5 and 6 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
+- Of those without a plan, 12 and 7 ask for something Makase does not do yet, such as the trash. One in half a is "move this window to the left". On the stand-in desktop it is on the left already, and Makase says so.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
-- These are the numbers of an x86-64 server. On aarch64 one plan of half b has no warning where it has one here, so it is 273 and 8, and the rest is the same. This build has not been counted on an Apple CPU.
+- "What graphics card do I have" in half a got a second right answer too. It opens the page about this computer, until a later version has a card that tells it.
+- These are the numbers of an x86-64 server. This build has not been counted on an aarch64 server or an Apple CPU.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
@@ -1322,9 +1323,11 @@ A third new set of 300 was scored on the build after that. It had 241 right, 23 
 
 A fourth new set of 300 was scored on the build after that. It had 213 right, 22 of them with a warning, 8 wrong with a warning, 6 wrong without one and 73 without a plan. The first Enter ran none of the wrong ones. Its misses were repaired by rule too, together with those of 1,200 practice requests, and the set is used up.
 
-Two more new sets of 300 were scored on the build after that. One had 269 right, 6 wrong with a warning, 1 wrong without one and 24 without a plan. The other had 247, 8, 5 and 40. The first Enter ran none of the wrong ones. Their misses were repaired by rule too, so both are used up, and the last build needs a count on another one.
+Two more new sets of 300 were scored on the build after that. One had 269 right, 6 wrong with a warning, 1 wrong without one and 24 without a plan. The other had 247, 8, 5 and 40. The first Enter ran none of the wrong ones. Their misses were repaired by rule too, so both are used up.
 
-The cards answer 432 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+Another new set of 300 was scored on the build after that. It had 253 right, 16 of them with a warning, 4 wrong with a warning, 3 wrong without one and 40 without a plan. The first Enter ran one of the wrong ones. "Open word" opened LibreOffice Writer and did not say that Word is not there. Its misses were repaired by rule too, so it is used up, and the last build needs a count on another one.
+
+The cards answer 462 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 

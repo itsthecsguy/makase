@@ -496,7 +496,9 @@ pub fn labeled(request: &str) -> Option<(u32, String)> {
         .iter()
         .take_while(|word| ["please", "pls", "for", "the", "my", "called", "named", "labeled", "labelled", "about", "on", "its"].contains(word))
         .count();
-    let text = close_edge(&typed[end + skip..].join(" ")).to_string();
+    // "For the cake please" is about the cake.
+    let last = said.iter().rposition(|word| !["please", "pls", "thanks"].contains(&word.as_str())).map_or(0, |at| at + 1);
+    let text = close_edge(&typed[(end + skip).min(last)..last].join(" ")).to_string();
     let why = ["please", "pls", "thanks", "now", "i", "im", "ive", "quick"].contains(&rest.get(skip).copied().unwrap_or(""));
     (!text.is_empty() && !why && rest.len() - skip < 7 && !text.contains([',', '.', ';', '?'])).then_some((minutes, text))
 }
