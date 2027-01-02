@@ -1,0 +1,91 @@
+use the arcade icons	icons.arcade
+switch the icon pack to papercraft	icons.paper
+give me the original app icons	icons.original
+change the icon theme	icons.pick
+i want different icons for my apps	icons.pick
+which icon set am i using	ask.icons
+pixel art icons please	icons.arcade
+go back to the normal app icons	icons.original
+glassy bar	bar.glassy
+blur behind the top bar	bar.glassy
+frosted glass effect on the windows	glass.frosted
+make the dock glassy	dock.glassy
+make the dock see through	dock.clear
+dock background back to automatic	dock.auto
+only show the dock when no window is open	dock.empty
+hide the dock when an app is open	dock.empty
+put the bar back to how it came	bar.usual
+reset the top bar layout	bar.usual
+show the battery percentage in the bar	percent.on
+take the weather off the bar	widget.off omarchy.weather
+put the weather back in the bar	widget.on omarchy.weather
+add a media player widget to the bar	widget.on omarchy.media
+remove the bluetooth icon from the top bar	widget.off omarchy.bluetooth
+show what song is playing in the bar	widget.on omarchy.media
+add a microphone button to the bar	widget.on omarchy.microphone
+get rid of the workspace numbers in the bar	widget.off omarchy.workspaces
+always show the status icons in the bar	signs.on
+move the clock to the right side of the bar	widget.right omarchy.clock
+what widgets can i put on the bar	ask.widgets
+corners like the theme wants them	corners.theme
+set the border color back to the theme	borders.usual
+turn blur on	blur.on
+add a shadow to windows	shadow.on
+dim the windows i'm not using	dim.on
+keep a lone window square	square.on
+stop a single window from being square	square.off
+previous wallpaper	wall.before
+go back to the last background	wall.before
+open the folder with my wallpapers	wall.folder
+how many wallpapers does this theme have	ask.pictures
+switch to the next theme	theme.next
+go back to the theme i had before	theme.last
+previous theme	theme.last
+get more themes	theme.more
+install a font	font.more
+next keyboard layout	layout.next
+switch keyboard language	layout.next
+swap to the other keyboard layout	layout.next
+go back to the previous keyboard layout	layout.back
+what keyboard languages do i have	ask.layouts
+choose my keyboard layouts	layout.pick
+add another keyboard layout	layout.pick
+i want to type in japanese	write.japanese
+set up chinese input	write.chinese
+turn on pinyin	write.chinese
+type korean	write.korean
+open input methods	method.pick
+open the mouse settings	input.edit
+touchpad settings	input.edit
+where do i adjust the mouse sensitivity	input.edit
+f keys should be f keys without holding fn	fkeys.first
+make the top row media keys again	fkeys.media
+make the function keys work first	fkeys.first
+what does a three finger swipe do	ask.gestures
+restart the trackpad	touchpad.again
+my touchpad is stuck	touchpad.again
+turn the keyboard backlight all the way up	keylight.set 100
+keyboard backlight to 30%	keylight.set 30
+turn the keyboard lights on	keylight.on
+turn the keyboard light up	keylight.up
+keyboard backlight off	keylight.off
+how bright is the keyboard	ask.keylight
+open the last notification	alerts.open
+click the newest notification	alerts.open
+control notifications with the keyboard	alerts.keys
+move through notifications without the mouse	alerts.keys
+dismiss the last notification	alerts.drop
+where do silenced notifications go	ask.held
+do i still get alarms in do not disturb	ask.held
+how long are old notifications kept	ask.kept
+customize my shortcuts	keys.edit
+edit my keybindings	keys.edit
+hide the bar	bar.hide
+move the bar to the bottom	bar.place bottom
+hide the dock	dock.hide
+turn off my touchpad	touchpad.off
+change the layout	ws.layout
+show my keyboard shortcuts	keys.show
+switch to another theme	theme.any
+next wallpaper	wall.next
+clear my notifications	alerts.clear

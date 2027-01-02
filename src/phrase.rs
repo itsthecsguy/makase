@@ -25,7 +25,7 @@ use crate::fast;
 use crate::request;
 use crate::sift::{self, Asked, Bits, Sieve};
 use crate::slot::{self, Took};
-use crate::{clock, days, facts, screen, timers};
+use crate::{clock, days, facts, screen, style, timers};
 use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
@@ -632,6 +632,9 @@ impl Reader<'_, '_> {
             let is_known = apps::folder_named(&[value]).is_some();
             return is_known.then(|| &*String::from(value).leak()).ok_or(format!("{{{name}}} does not take {value}"));
         }
+        if self.card.slots[self.slot(name)?].1 == Slot::Widget {
+            return style::known(value).map(|(id, _)| id).ok_or(format!("{{{name}}} does not take {value}"));
+        }
         let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
             return Err(format!("{{{name}}} takes no number"));
         };
@@ -691,7 +694,8 @@ pub struct Said<'a> {
 /// The value that a phrase fills a slot with. A folder has a name of its own.
 fn given(slot: Slot, value: &str) -> Value {
     let folder = || apps::folder_named(&[value]).filter(|_| slot == Slot::Folder);
-    folder().unwrap_or_else(|| Value {
+    let widget = || style::known(value).map(|(id, says)| Value { id: id.into(), says: says.into() });
+    folder().or_else(widget).unwrap_or_else(|| Value {
         id: value.to_string(),
         says: timers::called(value).to_string(),
     })
@@ -1219,6 +1223,7 @@ fn choices(slot: Slot) -> Vec<Cow<'static, str>> {
         Slot::Turn => some(screen::TURNS),
         Slot::City => some(facts::SAMPLES),
         Slot::When => some(days::SAMPLES),
+        Slot::Widget => some(style::SAMPLES),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string().into(), max.to_string().into()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::File | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.

@@ -17,6 +17,7 @@ use crate::policy::{self, Revert, Rule};
 use crate::renames::Rename;
 use crate::screen;
 use crate::settings::{self, Edit, Kind, LineEdit, Setting, Store};
+use crate::style;
 use crate::switch::{self, Switch};
 use crate::system::{finish_left, words, App, Output, Paths, System};
 use crate::timers;
@@ -1539,7 +1540,9 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
         }
         is_changed |= leave_what_was_set_since(&entry, &mut ways, sys, paths);
         for way in &mut ways {
-            let changed = screen::changed_since(&way.back, sys).or_else(|| outside::changed_since(&way.back, sys));
+            let changed = screen::changed_since(&way.back, sys)
+                .or_else(|| outside::changed_since(&way.back, sys))
+                .or_else(|| style::changed_since(&way.back, sys, paths));
             if let Some(says) = changed.or_else(|| timers::is_gone(&way.back, sys)) {
                 *way = Back::Nothing { says }.into();
                 is_changed = true;

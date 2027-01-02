@@ -19,6 +19,7 @@ use serde_json::json;
 mod open;
 mod outside;
 mod questions;
+mod style;
 mod timed;
 mod today;
 mod values;
@@ -69,6 +70,7 @@ pub enum Owner {
     Screen,
     Timer,
     Fact,
+    Style,
     #[cfg(test)]
     Test,
 }
@@ -84,6 +86,7 @@ impl Owner {
             Owner::Screen => "screen",
             Owner::Timer => "timer",
             Owner::Fact => "fact",
+            Owner::Style => "style",
             #[cfg(test)]
             Owner::Test => "test",
         }
@@ -98,6 +101,7 @@ impl Owner {
             Owner::Screen,
             Owner::Timer,
             Owner::Fact,
+            Owner::Style,
             #[cfg(test)]
             Owner::Test,
         ];
@@ -239,6 +243,8 @@ pub enum Slot {
     Sum,
     /// A day, a time of day, or how long from now.
     When,
+    /// Something that can stand on the bar, such as the weather.
+    Widget,
 }
 
 /// A filled slot.
@@ -335,6 +341,7 @@ pub static TABLES: &[&[Card]] = &[
     values::CARDS,
     timed::CARDS,
     questions::CARDS,
+    style::CARDS,
     #[cfg(test)]
     crate::deed::test::CARDS,
 ];
@@ -348,6 +355,7 @@ pub static PHRASES: &[&str] = &[
     include_str!("data/phrases/values.tsv"),
     include_str!("data/phrases/timed.tsv"),
     include_str!("data/phrases/questions.tsv"),
+    include_str!("data/phrases/style.tsv"),
     #[cfg(test)]
     crate::deed::test::PHRASES,
 ];
@@ -597,6 +605,7 @@ pub mod tests {
             Owner::Screen,
             Owner::Timer,
             Owner::Fact,
+            Owner::Style,
             Owner::Test,
         ] {
             assert_eq!(Owner::named(owner.name()), Some(owner));

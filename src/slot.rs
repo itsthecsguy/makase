@@ -3,7 +3,7 @@
 use crate::apps;
 use crate::cards::{Here, Slot, Value};
 use crate::request;
-use crate::{days, facts, fast, screen, sums, timers};
+use crate::{days, facts, fast, screen, style, sums, timers};
 
 pub enum Took {
     No,
@@ -302,6 +302,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         Slot::City => facts::city(words),
         Slot::Sum => sums::sum(words),
         Slot::When => days::when(words),
+        Slot::Widget => style::widget(words),
     }
 }
 

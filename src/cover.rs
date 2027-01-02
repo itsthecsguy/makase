@@ -106,6 +106,7 @@ pub const THINGS: &[(&str, &[&str])] = &[
     ),
     ("wallpaper", &["wallpaper", "background", "backdrop", "background picture", "background image"]),
     ("font", &["font", "typeface"]),
+    ("icons", &["icon", "icons", "icon set", "icon pack", "icon theme"]),
     ("text", &["text", "text size", "font size", "font", "letters", "writing"]),
     ("cursor", &["cursor", "pointer", "mouse"]),
     (

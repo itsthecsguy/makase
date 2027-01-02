@@ -1288,11 +1288,7 @@ keylight.up	say	<make> <my> [keyboard|keys|keyboard light|keyboard backlight] (<
 keylight.up	say	brighten <my> [keyboard|keyboard light|keyboard backlight]
 keylight.up	say	<keylight> up
 keylight.up	say	brighter <keylight>
-keylight.up	may	[light up|illuminate] <my> [keyboard|keys]
 keylight.up	may	i [can't|cannot] see [the keys|my keys|the keyboard|my keyboard]
-keylight.up	say	<on> <my> [keyboard light|keyboard lights|keyboard backlight|key lights]
-keylight.up	say	[keyboard light|keyboard lights|keyboard backlight] on
-keylight.up	say	[light up|lighten] <my> [keyboard|keys]
 keylight.up	say	[more|brighter] light on <my> [keyboard|keys]
 keylight.up	may	<my> [keyboard|keys|<keylight>] [is|are] <far> too [dark|dim]
 keylight.up	may	i can't see what i'm typing

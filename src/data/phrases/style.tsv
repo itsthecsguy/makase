@@ -1,0 +1,867 @@
+# Phrases for the looks, the bar, the keyboard and the notifications. Columns: card, kind, phrase.
+want	list	[use|switch to|change to|go with|put on|try|give me|i want|i'd like|i would like|set|apply|pick|choose|let me have]
+iconset	list	[icons|app icons|icon set|icon theme|icon pack|icon style]
+clear	list	[see-through|transparent|translucent]
+glassy	list	[glassy|frosted|frosted glass|blurry|glass-like]
+bar	list	[bar|top-bar|menu-bar|status-bar|task-bar|waybar]
+usual	list	[default|usual|normal|original|standard|factory]
+when-alone	list	[when no window is open|when no windows are open|when nothing is open|when there are no windows|when there is no window|on an empty desktop|on an empty workspace|on empty workspaces|when the desktop is empty|when the workspace is empty]
+when-busy	list	[when a window is open|when an app is open|when windows are open|when apps are open|when something is open|when i open a window|when i open an app|once a window is open|once an app is open|as soon as a window opens|when there is a window|when there are windows|when a window opens|when an app opens]
+percent	list	[battery percentage|battery percent|battery level|battery number|charge percentage|battery charge|percentage of the battery|percent of the battery|percentage|battery percentage number]
+signs	list	[status icons|status signs|indicators|status indicators|indicator icons|signs]
+onbar	list	[on the <bar>|in the <bar>|to the <bar>|into the <bar>|on my <bar>|in my <bar>|to my <bar>|up in the <bar>|up on the <bar>]
+frombar	list	[off the <bar>|from the <bar>|out of the <bar>|in the <bar>|on the <bar>|off my <bar>|from my <bar>|in my <bar>|on my <bar>]
+thing	list	[widget|icon|module|button|sign|indicator|display|applet|thingy]
+ofbar	list	[of the <bar>|of my <bar>|on the <bar>|in the <bar>|on my <bar>|in my <bar>]
+paper	list	[wallpaper|background|desktop background|background image|background picture|desktop picture|background pic|background photo|desktop wallpaper|desktop image|wallpaper picture|wall-paper]
+papers	list	[wallpapers|backgrounds|background images|background pictures|desktop pictures|background photos|desktop wallpapers|desktop backgrounds]
+before	list	[previous|prior|last]
+others	list	[other windows|windows i'm not using|windows i am not using|windows i don't use|inactive windows|unfocused windows|windows in the background|background windows|windows that are not in use|windows that aren't active|windows that are not active|windows without focus]
+alone	list	[single window|lone window|window on its own|window by itself|window that is alone|only window]
+kb	list	[keyboard|keyboard layout|keyboard language|typing language|input language|language of the keyboard|key layout]
+kbs	list	[keyboard layouts|keyboard languages|typing languages|input languages]
+method	list	[input method|input methods|input method editor|ime|imes]
+toprow	list	[function keys|f keys|f-keys|fn keys|top row|function row|f1 to f12|top row of keys]
+pad	list	[touchpad|trackpad|touch-pad|track-pad|track pad|touch pad]
+keylight	list	[keyboard light|keyboard lights|keyboard backlight|keyboard brightness|key lights|key light|backlight of the keyboard|light of the keyboard|light under the keys|backlight keyboard]
+popup	list	[notification|popup|pop-up|alert|toast|banner|bubble]
+alerts	list	[notifications|alerts|popups|pop-ups|pop-up notifications|toasts|banners|notification popups|notification bubbles]
+held	list	[held|silenced|muted|blocked|hidden|missed|suppressed]
+dnd	list	[do not disturb|dnd|do not disturb mode|quiet mode|silent mode]
+binds	list	[shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|shortcut keys|key combos|key combinations]
+edit	list	[edit|customize|customise|change|modify|configure|tweak|adjust|set up|define|remap|rebind]
+japanese	list	[japanese|hiragana|katakana|kanji|romaji]
+korean	list	[korean|hangul]
+chinese	list	[chinese|pinyin|mandarin|simplified chinese]
+write	list	[type|write|type in|write in|type with]
+swipes	list	[swipes|gestures|touchpad gestures|trackpad gestures|touchpad swipes|trackpad swipes|finger gestures|three finger swipes|swipe gestures]
+
+icons.arcade	say	<want> (the) arcade <iconset>
+icons.arcade	say	(the) arcade <iconset>
+icons.arcade	say	[change|switch|set] <my> <iconset> to (the) arcade (set|pack|ones|icons)
+icons.arcade	say	<want> (the) [pixel|pixel art|pixelated|pixelated|8-bit|8 bit|retro|retro game] <iconset>
+icons.arcade	say	(the) [pixel|pixel art|pixelated|8-bit|8 bit] <iconset>
+icons.arcade	say	<make> <my> <iconset> [pixelated|pixel art|look like pixel art|look like an old game|retro]
+icons.arcade	say	icons [drawn in pixels|made of pixels|in pixel art|in pixels]
+icons.arcade	say	[change|switch|set] <my> <iconset> to [pixel art|pixels|pixel icons]
+icons.arcade	may	[retro|old school] <iconset>
+icons.arcade	may	icons like [in an old game|in old games|an arcade game]
+icons.paper	say	<want> (the) [papercraft|paper craft|paper] <iconset>
+icons.paper	say	(the) [papercraft|paper craft|paper] <iconset>
+icons.paper	say	[change|switch|set] <my> <iconset> to (the) [papercraft|paper craft|paper] (set|pack|ones|icons)
+icons.paper	say	<want> icons [that match the theme|that match my theme|that fit the theme|in the theme colors|in the colors of the theme|in the theme's colors]
+icons.paper	say	<make> <my> <iconset> match <my> (current) theme
+icons.paper	say	<make> <my> <iconset> [fit|suit|go with] <my> (current) theme
+icons.paper	say	icons [in the colors of the theme|in theme colors|that match the theme|like cut paper|made of paper]
+icons.paper	say	<my> <iconset> should [match|fit|go with] <my> theme
+icons.paper	say	<make> <my> <iconset> [look like paper|look like cut paper|the color of the theme|the colors of the theme]
+icons.paper	say	color <my> <iconset> like the theme
+icons.paper	may	themed <iconset>
+icons.original	say	<want> (the|my) [original|normal|default|usual|regular|standard|real|own|ordinary|old|stock] [icons|app icons|icon set|icon theme|icon pack] (for my apps|for the apps|for every app|for all apps|back|again)
+icons.original	say	[go|switch|change] back to (the|my) [original|normal|default|usual|regular|standard|real|ordinary|old|stock] [icons|app icons|icon set|icon theme|icon pack]
+icons.original	say	[restore|bring back|reset|get back] (the|my) (original|normal|default|usual|regular|standard|real|ordinary|old|stock) [app icons|icon set|icon theme|icon pack]
+icons.original	say	[restore|bring back|get back] (the|my) [original|normal|default|usual|regular|standard|real|ordinary|old|stock] icons
+icons.original	say	[change|switch|set|reset] <my> <iconset> (back) to [the original|the originals|the original ones|original|normal|default|the default|the normal ones|the usual ones|how they were]
+icons.original	say	[every|each] app [with|should have|has] its own icon
+icons.original	say	show [every|each] app with its own icon
+icons.original	say	(the) [original|normal|default|standard|stock] [icons|app icons|icon set]
+icons.original	say	no icon [theme|set|pack]
+icons.original	say	<off> (the|my) icon [theme|set|pack]
+icons.original	say	<off> (the|my) [arcade|papercraft|paper|pixel] icons
+icons.original	say	[get rid of|remove|i don't want|no more] (the|these|those) [arcade|papercraft|pixel|pixelated|paper] icons (anymore)
+icons.pick	say	[change|switch|swap|pick|choose|select] (the|my|a|another|a different|a new) <iconset>
+icons.pick	say	[change|switch|swap] how (the|my) (app) icons look
+icons.pick	say	[show|show me|list|open] (the|all|all the|my) [icon sets|icon themes|icon packs|icon styles|icon picker]
+icons.pick	say	[what|which] [icon sets|icon themes|icon packs|icon styles] [are there|do i have|can i use|are installed|can i pick|can i choose|have i got]
+icons.pick	say	[i want|i'd like|give me|use|try|get me|i need] [different|other|new|nicer|prettier|better] (app|application) icons (for my apps|for the apps|for my programs)
+icons.pick	say	[i want|i'd like|give me|use|try] [a different|another|a new] [icon set|icon theme|icon pack|icon style]
+icons.pick	say	<make> <my> [icons|app icons] look different
+icons.pick	say	[open|show] the [icon settings|list of icon sets|list of icons|icons menu|icon menu]
+icons.pick	say	let me [pick|choose|change] (the|my|a|other) <iconset>
+icons.pick	say	[icon sets|icon themes|icon packs|icon settings]
+icons.pick	say	[different|other] (app) icons (please)
+icons.pick	may	i [don't like|hate|am tired of] (the|my|these) (app) icons
+icons.pick	may	can i [change|switch] (the|my) (app) icons
+icons.pick	may	[icons|app icons]
+dock.glassy	say	<make> <my> dock (<bit>) <glassy>
+dock.glassy	say	(a) <glassy> dock
+dock.glassy	say	[i want|give me|i'd like|use] a <glassy> dock
+dock.glassy	say	<my> dock [should|needs to] be <glassy>
+dock.glassy	say	dock <glassy>
+dock.glassy	say	[add|put|i want|give me|give] (a|some) [glass|blur|frosted glass] (effect) [to|on|behind] <my> dock
+dock.glassy	say	blur [behind|under] <my> dock
+dock.glassy	say	blur (what is|what's) [behind|under] <my> dock
+dock.glassy	say	blur <my> dock
+dock.glassy	say	<on> (the) [blur|glass|glass effect] [behind|on|for|under] <my> dock
+dock.glassy	say	[turn|switch|set] <my> dock to <glassy>
+dock.glassy	say	give <my> dock a [glass|glassy|frosted|blurred] [look|background]
+dock.glassy	say	<make> <my> dock [look like glass|glass]
+dock.glassy	say	<make> <my> dock background <glassy>
+dock.clear	say	<make> <my> dock (<bit>) <clear>
+dock.clear	say	(a) <clear> dock
+dock.clear	say	dock <clear>
+dock.clear	say	[i want|give me|i'd like|use] a <clear> dock
+dock.clear	say	<my> dock [should|needs to] be <clear>
+dock.clear	say	[remove|take away|get rid of|hide|drop] the background [of|from|behind] <my> dock
+dock.clear	say	[remove|take away|get rid of|hide|drop] <my> [dock background|dock's background|docks background]
+dock.clear	say	no background [behind|for|on|in] <my> dock
+dock.clear	say	dock without (a) background
+dock.clear	say	[let me see|i want to see] through <my> dock
+dock.clear	say	[let me see|i want to see] <my> [wallpaper|background] [through|behind] <my> dock
+dock.clear	say	turn <my> dock <clear>
+dock.clear	say	i don't [want|need|like] [a|the] background [on|behind|for|of] <my> dock
+dock.clear	say	<make> <my> dock background <clear>
+dock.clear	may	<make> <my> dock clear
+dock.auto	say	<make> <my> dock [solid|opaque] (again)
+dock.auto	say	[solid|opaque] dock
+dock.auto	say	dock [solid|opaque]
+dock.auto	say	give <my> dock [a background|a solid background|its background back|the background back|its usual background|its normal background]
+dock.auto	say	[reset|restore] <my> [dock background|background of the dock|look of the dock|dock look]
+dock.auto	say	[set|put|change|turn|switch] <my> [dock background|background of the dock] (back) to [automatic|auto|normal|the default|default|the usual one|how it was]
+dock.auto	say	[put|bring back] the background [back on|behind|on|of|for] <my> dock
+dock.auto	say	<make> <my> dock [not transparent|not see-through|not glassy]
+dock.auto	say	i don't [want|like] a [<clear>|<glassy>] dock (anymore)
+dock.auto	say	<off> the [blur|glass|glass effect|transparency] [behind|on|of|for] <my> dock
+dock.auto	say	[dock background|background of the dock] [automatic|auto|back to automatic|back to normal|back to default]
+dock.auto	say	stop <my> dock [being|from being] [<clear>|<glassy>]
+dock.auto	say	<my> dock [should not|shouldn't] be [<clear>|<glassy>]
+dock.auto	say	<make> <my> dock look [normal|like it did before|the way it was] (again)
+dock.empty	say	only [show|display|have|keep] <my> dock <when-alone>
+dock.empty	say	[show|display] <my> dock only <when-alone>
+dock.empty	say	[show|display] <my> dock <when-alone>
+dock.empty	say	<my> dock only <when-alone>
+dock.empty	say	<my> dock should (only) [show|show up|be there|appear|be visible] (only) <when-alone>
+dock.empty	say	i (only) want (to see) <my> dock (only) <when-alone>
+dock.empty	say	hide <my> dock <when-busy>
+dock.empty	say	<make> <my> dock [hide|go away|disappear|vanish] <when-busy>
+dock.empty	say	<my> dock should [hide|go away|disappear|vanish] <when-busy>
+dock.empty	say	[let|have] <my> dock [hide|go away|disappear] <when-busy>
+dock.empty	say	[no dock|dock away|dock hidden|dock gone] <when-busy>
+dock.empty	say	i don't want (to see) <my> dock <when-busy>
+dock.empty	say	[don't|do not] show <my> dock <when-busy>
+dock.empty	say	[get rid of|remove|take away] <my> dock <when-busy>
+bar.glassy	say	<make> <my> <bar> (<bit>) <glassy>
+bar.glassy	say	(a) <glassy> <bar>
+bar.glassy	say	[i want|give me|i'd like|use] a <glassy> <bar>
+bar.glassy	say	<my> <bar> [should|needs to] be <glassy>
+bar.glassy	say	<bar> <glassy>
+bar.glassy	say	[add|put|i want|give me|give] (a|some) [glass|blur|frosted glass] (effect) [to|on|behind|in] <my> <bar>
+bar.glassy	say	blur [behind|under] <my> <bar>
+bar.glassy	say	blur (what is|what's) [behind|under] <my> <bar>
+bar.glassy	say	blur <my> <bar>
+bar.glassy	say	<on> (the) [blur|glass|glass effect] [behind|on|for|under|of] <my> <bar>
+bar.glassy	say	[turn|switch|set] <my> <bar> to <glassy>
+bar.glassy	say	give <my> <bar> a [glass|glassy|frosted|blurred] [look|background]
+bar.glassy	say	<make> <my> <bar> [look like glass|glass]
+bar.glassy	say	<make> the background of <my> <bar> <glassy>
+bar.usual	say	put <my> <bar> back (to) [how it came|how it was at first|the way it came|the way omarchy ships it|how omarchy ships it|like it was when new|to the defaults|to default|to normal]
+bar.usual	say	[reset|restore] <my> [<bar>|<bar> layout|layout of the <bar>|<bar> settings|<bar> widgets] (to default|to the defaults|to the default|to normal|to how it came|to the original)
+bar.usual	say	[reset|restore] everything [in|on] <my> <bar>
+bar.usual	say	[set|change|switch|go|bring] <my> <bar> back to [the default|default|the defaults|normal|factory settings|how it came|how omarchy ships it|the original|the original one]
+bar.usual	say	[go|switch|change] back to the <usual> <bar>
+bar.usual	say	[use|give me|i want|bring back] the [default|original|standard|stock|factory] <bar> (back|again)
+bar.usual	say	[default|stock|factory] <bar>
+bar.usual	say	undo all (my) changes to <my> <bar>
+bar.usual	say	undo everything i did to <my> <bar>
+bar.usual	say	<make> <my> <bar> [look normal|normal|how it was at first] again
+bar.usual	say	<bar> (back) to [default|defaults|the defaults|factory settings]
+bar.usual	say	i [messed up|broke|ruined|screwed up] <my> <bar> [reset it|put it back|fix it|restore it]
+bar.usual	may	i [messed up|broke|ruined|screwed up] <my> <bar>
+bar.usual	may	start over with <my> <bar>
+percent.on	say	[show|show me|display|add|put|i want|i want to see|bring back|have] (the|my|a) <percent> [in|on|to|into] <my> <bar>
+percent.on	say	[show|display|add|put|i want to see|bring back] (the|my|a) <percent> (number) next to <my> battery (icon) (in the <bar>)
+percent.on	say	[always show|permanently show|keep showing] (the|my) <percent> (in the <bar>|on the <bar>)
+percent.on	say	show <my> battery as a [percentage|percent|number] (in the <bar>|on the <bar>)
+percent.on	say	show <my> battery in percent (in the <bar>|on the <bar>)
+percent.on	say	<on> (the|my) [battery percentage|battery percent] (in the <bar>|on the <bar>)
+percent.on	say	[turn|switch] (the|my) [battery percentage|battery percent] on
+percent.on	say	(the|my) [battery percentage|battery percent] [on|visible|always on]
+percent.on	say	show how full <my> battery is [in|on] <my> <bar>
+percent.on	say	show how much battery [i have left|is left|i have] [in|on] <my> <bar>
+percent.on	say	(i want) a number next to <my> battery (icon)
+percent.on	say	<make> <my> battery (icon) show [the percentage|a percentage|the percent|a number]
+percent.on	say	<my> battery (icon) should show [the percentage|a percentage|the percent|a number]
+percent.on	say	<my> <bar> should show (the|my) <percent>
+percent.off	say	[hide|remove|take away|get rid of|drop] (the|my) <percent> [in|on|from] <my> <bar>
+percent.off	say	[hide|remove|take away|get rid of|drop] (the|my) [battery percentage|battery percent|battery number]
+percent.off	say	[hide|remove|take away|get rid of] the [percentage|percent|number] [next to|beside|by] <my> battery (icon) (in the <bar>)
+percent.off	say	[don't|do not|stop] [show|showing] (me) (the|my) [battery percentage|battery percent|battery number] (in the <bar>|on the <bar>) (anymore)
+percent.off	say	<off> (the|my) [battery percentage|battery percent] (in the <bar>|on the <bar>)
+percent.off	say	[turn|switch] (the|my) [battery percentage|battery percent] off
+percent.off	say	(the|my) [battery percentage|battery percent] [off|hidden|away]
+percent.off	say	no [battery percentage|battery percent|percentage] (in the <bar>|on the <bar>|next to the battery)
+percent.off	say	[only show|show only|just show|i only want] the battery icon (in the <bar>)
+percent.off	say	i don't [want|need|want to see|need to see] (the|my) [battery percentage|battery percent|battery number] (in the <bar>|on the <bar>) (anymore)
+percent.off	say	just the battery icon (in the <bar>) (without the number|without the percentage|no number|no percentage)
+percent.off	say	<my> battery [without|with no] [number|percentage|a number|the percentage]
+percent.off	say	take (the|my) [battery percentage|battery percent|battery number] [off|out of|away from] <my> <bar>
+percent.off	say	<my> <bar> [should not|shouldn't] show (the|my) [battery percentage|battery percent]
+signs.on	say	always show (the|all|all the|my) <signs> (<onbar>)
+signs.on	say	[always|permanently] [show|keep] (the|all|all the|my) <signs> [visible|on|shown] (<onbar>)
+signs.on	say	[show|display] (the|all|all the|my) <signs> (<onbar>) [all the time|always|permanently|even when they are off|even if they are off]
+signs.on	say	keep (the|all|all the|my) <signs> (<onbar>) [visible|on|shown|in view]
+signs.on	say	<make> (the|all|all the|my) <signs> (<onbar>) [stay|always show|stay visible|permanent|always visible]
+signs.on	say	(the|all|all the|my) <signs> (<onbar>) should always [show|be visible|be there|stay]
+signs.on	say	[don't|do not|never|stop] [hide|hiding] (the|my) <signs> (<onbar>)
+signs.on	say	(the|my) <signs> always [on|visible|shown]
+signs.on	say	i [always want to see|want to always see] (the|all|all the|my) <signs>
+signs.on	say	i want to see (the|all|all the|my) <signs> all the time
+signs.on	say	<bar> with all (the) <signs>
+signs.on	say	[show|display] (the) [recording|dictation|do not disturb|night light] [sign|icon|indicator] (<onbar>) [all the time|always]
+signs.on	say	always show (the) [recording|dictation|do not disturb|night light] [sign|icon|indicator] (<onbar>)
+signs.off	say	[only show|show] (the|my) <signs> (<onbar>) (only) [when they are on|when something is on|when they are active|when needed|when they're on|when they're active]
+signs.off	say	[don't|do not|stop] always [show|showing] (the|my) <signs> (<onbar>)
+signs.off	say	stop showing (the|my) <signs> (<onbar>) [all the time|always]
+signs.off	say	[don't|do not] show (the|my) <signs> (<onbar>) [all the time|always]
+signs.off	say	hide (the|my) <signs> (<onbar>) when [they are off|nothing is on|they're off|they are not on|not in use|not needed]
+signs.off	say	hide (the) [unused|inactive] <signs> (<onbar>)
+signs.off	say	(the|my) <signs> only when [they are on|needed|something is on|they're on]
+signs.off	say	(the|my) <signs> should only [show|be there|be visible] when [they are on|needed|something is on|they're on]
+signs.off	say	i don't [want|need] to see (the|my) <signs> all the time
+signs.off	say	i only want to see (the|my) <signs> when [they are on|something is on|they're on]
+signs.off	say	let (the|my) <signs> hide (again)
+signs.off	say	<make> (the|my) <signs> hide when [they are off|not needed|nothing is on]
+widget.on	say	[show|show me|put|add|i want|i want to see|bring back|i'd like|have|place|include|stick|display|get me|give me|pin|insert] (the|a|an|my) {widget} (<thing>) <onbar>
+widget.on	say	[show|show me|put|add|i want|i want to see|bring back|i'd like|have|place|stick|display|include] (the|a|an|my) {widget} (<thing>) back <onbar>
+widget.on	say	put (the|a|an|my) {widget} (<thing>) back <onbar>
+widget.on	say	[add|enable|bring back] (the|a|an|my) {widget} [widget|module|applet] (<onbar>)
+widget.on	say	<on> (the|a|an|my) {widget} [widget|module|applet] (<onbar>)
+widget.on	say	<on> (the|my) {widget} (<thing>) <onbar>
+widget.on	say	<my> <bar> should [show|have] (the|a|an|my) {widget} (<thing>)
+widget.on	say	<make> <my> <bar> show (the|a|an|my) {widget} (<thing>)
+widget.on	say	[i want|give me|i'd like] a <bar> with (the|a|an|my) {widget} (<thing>)
+widget.on	say	[show|display|put] what (music|song) is {widget=omarchy.media} playing <onbar>
+widget.on	say	[show|display|put] what (music|song) is {widget=omarchy.media} playing <onbar>
+widget.on	say	[show|display|put] (the) [name|title] of the song {widget=omarchy.media} (that is playing) <onbar>
+widget.on	say	[show|display|put] the song {widget=omarchy.media} [that is playing|i'm listening to|that's playing] <onbar>
+widget.on	say	[show|display] what's {widget=omarchy.media} playing <onbar>
+widget.on	say	(the) {widget} (<thing>) <onbar> (again)
+widget.on	say	add a button for (the|my) {widget} <onbar>
+widget.on	may	[add|show|i want] (the|a|an) {widget} [icon|button|indicator]
+widget.off	say	[hide|remove|get rid of|take|drop|lose|delete|kick|throw|pull|ditch|kill|clear|disable] (the|a|an|my|that|this) {widget} (<thing>) <frombar>
+widget.off	say	<off> (the|my) {widget} (<thing>) <frombar>
+widget.off	say	[hide|remove|get rid of|drop|disable] (the|a|an|my|that|this) {widget} [widget|module|applet] (<frombar>)
+widget.off	say	i don't [want|need|want to see|need to see|like|use] (the|a|an|my|that|this) {widget} (<thing>) <frombar> (anymore)
+widget.off	say	[don't|do not|stop] [show|showing] (me) (the|a|an|my) {widget} (<thing>) <frombar> (anymore)
+widget.off	say	no {widget} (<thing>) <frombar>
+widget.off	say	no more {widget} (<thing>) <frombar>
+widget.off	say	<bar> without (the|a|an|my) {widget} (<thing>)
+widget.off	say	<my> <bar> [should not|shouldn't|doesn't need to] [show|have] (the|a|an|my) {widget} (<thing>)
+widget.off	say	take (the|my|that|this) {widget} (<thing>) <frombar> (please)
+widget.off	say	[take|get|throw] (the|my|that|this) {widget} (<thing>) out of <my> <bar>
+widget.off	say	(the|my) {widget} (<thing>) [should|can] [go|go away|leave] <frombar>
+widget.off	say	(the|my) {widget} (<thing>) off the <bar>
+widget.off	say	<make> (the|my) {widget} (<thing>) [disappear|go away|vanish] <frombar>
+widget.off	may	[hide|remove|get rid of] (the|that|this) {widget} [icon|button|indicator]
+widget.left	say	[move|put|place|shift|stick|set|slide|bring] (the|my) {widget} (<thing>) [to|on|at|over to] the [left|left side|left end|left hand side] (<ofbar>)
+widget.left	say	[move|put|place|shift|stick|set|slide|bring] (the|my) {widget} (<thing>) (<onbar>) [to|on|at|over to] the [left|left side|left end]
+widget.left	say	i want (the|my) {widget} (<thing>) on the [left|left side] (<ofbar>)
+widget.left	say	(the|my) {widget} (<thing>) [should be|goes|belongs] on the [left|left side] (<ofbar>)
+widget.left	say	(the|my) {widget} (<thing>) on the [left|left side] <ofbar>
+widget.left	say	[move|put|shift] (the|my) {widget} (<thing>) left <ofbar>
+widget.left	say	have (the|my) {widget} (<thing>) on the [left|left side] (<ofbar>)
+widget.left	say	show (the|my) {widget} (<thing>) on the [left|left side] <ofbar>
+widget.left	say	[move|put|place] (the|my) {widget} [next to|beside|by] the [menu button|omarchy logo|workspaces]
+widget.left	say	[move|put] (the|my) {widget} (<thing>) all the way (to the) left
+widget.left	say	[move|put] (the|my) {widget} (<thing>) to the [beginning|start] <ofbar>
+widget.left	say	<make> (the|my) {widget} (<thing>) [sit|be|stay] on the [left|left side] (<ofbar>)
+widget.left	say	[left align|align left] (the|my) {widget} (<thing>) <ofbar>
+widget.left	may	[move|put|shift] (the|my) {widget} (<thing>) left
+widget.middle	say	[move|put|place|shift|stick|set|slide|bring] (the|my) {widget} (<thing>) [to|in|at|into] the [middle|center|centre] (<ofbar>)
+widget.middle	say	[move|put|place|shift|stick|set|slide|bring] (the|my) {widget} (<thing>) (<onbar>) [to|in|at|into] the [middle|center|centre]
+widget.middle	say	i want (the|my) {widget} (<thing>) in the [middle|center|centre] (<ofbar>)
+widget.middle	say	(the|my) {widget} (<thing>) [should be|goes|belongs] in the [middle|center|centre] (<ofbar>)
+widget.middle	say	(the|my) {widget} (<thing>) in the [middle|center|centre] <ofbar>
+widget.middle	say	[center|centre] (the|my) {widget} (<thing>) (<ofbar>)
+widget.middle	say	have (the|my) {widget} (<thing>) in the [middle|center|centre] (<ofbar>)
+widget.middle	say	show (the|my) {widget} (<thing>) in the [middle|center|centre] <ofbar>
+widget.middle	say	[move|put|place] (the|my) {widget} (<thing>) back (to|in) the [middle|center|centre] (<ofbar>)
+widget.middle	say	<make> (the|my) {widget} (<thing>) [sit|be|stay] in the [middle|center|centre] (<ofbar>)
+widget.middle	say	[center align|centre align|align center] (the|my) {widget} (<thing>) <ofbar>
+widget.middle	say	[get|have] (the|my) {widget} (<thing>) [centered|centred] (<ofbar>)
+widget.middle	say	<make> (the|my) {widget} (<thing>) [centered|centred] (<ofbar>)
+widget.right	say	[move|put|place|shift|stick|set|slide|bring] (the|my) {widget} (<thing>) [to|on|at|over to] the [right|right side|right end|right hand side] (<ofbar>)
+widget.right	say	[move|put|place|shift|stick|set|slide|bring] (the|my) {widget} (<thing>) (<onbar>) [to|on|at|over to] the [right|right side|right end]
+widget.right	say	i want (the|my) {widget} (<thing>) on the [right|right side] (<ofbar>)
+widget.right	say	(the|my) {widget} (<thing>) [should be|goes|belongs] on the [right|right side] (<ofbar>)
+widget.right	say	(the|my) {widget} (<thing>) on the [right|right side] <ofbar>
+widget.right	say	[move|put|shift] (the|my) {widget} (<thing>) right <ofbar>
+widget.right	say	have (the|my) {widget} (<thing>) on the [right|right side] (<ofbar>)
+widget.right	say	show (the|my) {widget} (<thing>) on the [right|right side] <ofbar>
+widget.right	say	[move|put|place] (the|my) {widget} [next to|beside|by] the [power button|battery|volume]
+widget.right	say	[move|put] (the|my) {widget} (<thing>) all the way (to the) right
+widget.right	say	[move|put] (the|my) {widget} (<thing>) to the end <ofbar>
+widget.right	say	<make> (the|my) {widget} (<thing>) [sit|be|stay] on the [right|right side] (<ofbar>)
+widget.right	say	[right align|align right] (the|my) {widget} (<thing>) <ofbar>
+widget.right	may	[move|put|shift] (the|my) {widget} (<thing>) right
+glass.frosted	say	<make> <my> windows (<bit>) <glassy>
+glass.frosted	say	<make> all (my|the) windows <glassy>
+glass.frosted	say	<glassy> windows
+glass.frosted	say	[i want|give me|i'd like|use] <glassy> windows
+glass.frosted	say	windows should be <glassy>
+glass.frosted	say	<glassy> (effect|look) [on|for] (the|my|all) windows
+glass.frosted	say	[add|put|i want|give me|give] (a|some|the) [glass|frosted glass] effect [to|on|for] (the|my|all) windows
+glass.frosted	say	<on> (the) [glass|glass effect|frosted glass|frosted glass effect] (on|for) (the|my|all) (windows)
+glass.frosted	say	give (the|my|all) windows a [glass|glassy|frosted] look
+glass.frosted	say	<make> (the|my|all) windows look like [glass|frosted glass]
+glass.frosted	say	windows like [glass|frosted glass]
+glass.frosted	say	[turn|switch|set] (the|my|all) windows to [glassy|glass|frosted glass]
+glass.frosted	say	(the) [glass|frosted glass] [look|effect] (please)
+glass.frosted	say	glassy window [look|transparency]
+corners.theme	say	[let|have] the theme [decide|choose|set|pick] (on|about) (the|my) [corners|window corners]
+corners.theme	say	[corners|window corners] [like the theme wants them|like the theme wants|the way the theme wants them|as the theme wants them|from the theme|like the theme|set by the theme]
+corners.theme	say	[use|go back to|switch back to|give me] the theme's (own) (window) corners
+corners.theme	say	[use|go back to|switch back to|give me] the (window) corners of the theme
+corners.theme	say	[reset|restore] (the|my) [corners|window corners|corner rounding|rounding] (to the theme|to default|to normal|to what the theme wants)
+corners.theme	say	[set|put|change|switch] (the|my) [corners|window corners] (back) to [the theme|the theme's|what the theme has|what the theme wants|default|the default|normal]
+corners.theme	say	[corners|window corners] [back to normal|back to default|to default|back to the theme]
+corners.theme	say	<make> (the|my) [corners|window corners] [match|follow|fit] the theme
+corners.theme	say	(the|my) [corners|window corners] should [match|follow|fit|come from] the theme
+corners.theme	say	[default|normal|usual] [window corners|corners] (again|back)
+corners.theme	say	[stop overriding|don't override] the theme's corners
+corners.theme	say	[round|rounded] corners only if the theme [has them|wants them]
+corners.theme	say	corners [by|per|following] theme
+blur.on	say	<on> (the) (window|background) blur
+blur.on	say	[turn|switch] (the) (window|background) blur (back) on
+blur.on	say	(window|background) blur on
+blur.on	say	blur [behind|under] (the|my|all) windows
+blur.on	say	blur (what is|what's|everything|the wallpaper|the background|things) [behind|under] (the|my|all) windows
+blur.on	say	[add|i want|give me|put|show|bring back] (a|some|the) blur [behind|under|to|on|for] (the|my|all) windows
+blur.on	say	<make> (the|my) windows blur (what is|what's) behind (them)
+blur.on	say	<on> (the) blur [behind|under|for|on|of] (the|my|all) windows
+blur.on	say	[add|i want|give me|bring back] (a|some|the|more) (window|background) blur (effect)
+blur.on	say	<on> (the) blur effect
+blur.on	say	[blur|blurred] [background behind windows|backdrop]
+blur.on	say	<make> (the) [wallpaper|background] [blurry|blurred] behind (the|my) windows
+blur.on	say	(the|my) windows should blur (what is|what's) behind them
+blur.off	say	<off> (the) (window|background) blur
+blur.off	say	[turn|switch] (the) (window|background) blur off
+blur.off	say	(window|background) blur off
+blur.off	say	no (window|background) blur
+blur.off	say	no blur [behind|under|for|on] (the|my|all) windows
+blur.off	say	[remove|get rid of|take away|drop|lose|kill|stop] (the|all|all the|any) (window|background) blur (effect)
+blur.off	say	<off> (the) blur [behind|under|for|on|of] (the|my|all) windows
+blur.off	say	[remove|get rid of|take away] (the) blur [behind|under|from|on] (the|my|all) windows
+blur.off	say	i don't (want|like|need) (the|any) (window|background) blur (anymore)
+blur.off	say	[stop|don't|do not] [blurring|blur] (the|my|what is behind|what's behind) (background|wallpaper|windows|the windows)
+blur.off	say	<off> (the) blur effect
+blur.off	say	without (the|any) blur
+blur.off	say	(the|my) windows [should not|shouldn't] blur (what is|what's) behind them
+shadow.on	say	<on> (the|my) [shadows|shadow|window shadows|window shadow|drop shadows|drop shadow]
+shadow.on	say	[turn|switch] (the|my) [shadows|shadow|window shadows|window shadow|drop shadows] (back) on
+shadow.on	say	[shadows|window shadows|shadow|window shadow|drop shadows] on
+shadow.on	say	[add|i want|give me|put|show|bring back] (a|some|the) [shadows|shadow|drop shadow|drop shadows] [to|on|under|behind|around|for] (the|my|all) windows
+shadow.on	say	give (the|my|all) windows (a|some) [shadow|shadows|drop shadow|drop shadows]
+shadow.on	say	[add|i want|bring back|show] (a|some|the) [window shadows|window shadow|drop shadows|drop shadow]
+shadow.on	say	windows with (a) [shadow|shadows]
+shadow.on	say	[shadows|shadow] [under|behind|around] (the|my|all) windows
+shadow.on	say	<make> (the|my) windows [cast a shadow|have a shadow|have shadows|cast shadows]
+shadow.on	say	(the|my) windows should [cast a shadow|have a shadow|have shadows|cast shadows]
+shadow.on	say	<on> (the) [shadows|shadow] [under|behind|around|of|for] (the|my|all) windows
+shadow.on	say	let (the|my) windows [cast a shadow|cast shadows|have shadows]
+shadow.off	say	<off> (the|my) [shadows|shadow|window shadows|window shadow|drop shadows|drop shadow]
+shadow.off	say	[turn|switch] (the|my) [shadows|shadow|window shadows|window shadow|drop shadows] off
+shadow.off	say	[shadows|window shadows|shadow|window shadow|drop shadows] off
+shadow.off	say	no [shadows|shadow|window shadows|window shadow|drop shadows|drop shadow]
+shadow.off	say	[remove|get rid of|take away|drop|hide|lose|kill] (the|all|all the|any|my) [shadows|shadow|window shadows|window shadow|drop shadows|drop shadow]
+shadow.off	say	[remove|get rid of|take away|drop|hide] (the) [shadow|shadows] [under|behind|around|from|of|on] (the|my|all) windows
+shadow.off	say	windows without (a|any) [shadow|shadows]
+shadow.off	say	i don't (want|like|need) (the|any) (window) [shadows|shadow] (anymore)
+shadow.off	say	<off> (the) [shadows|shadow] [under|behind|around|of|for] (the|my|all) windows
+shadow.off	say	<make> (the|my) windows [flat|cast no shadow|have no shadow|have no shadows]
+shadow.off	say	(the|my) windows [should not|shouldn't] [cast a shadow|have a shadow|have shadows|cast shadows]
+shadow.off	say	flat windows
+dim.on	say	[dim|darken|grey out|gray out|fade] (the|all|all the|my) <others>
+dim.on	say	<make> (the|all|all the|my) <others> (<bit>) [darker|dimmer|dark|dim]
+dim.on	say	<on> (the) dimming [of|for] (the|all|all the|my) <others>
+dim.on	say	(the|all|all the|my) <others> [should be|should get|should look] (<bit>) [darker|dimmer|dark|dim|dimmed]
+dim.on	say	[dim|darken] everything (except|but) (the|my) [window i'm using|active window|current window|focused window|window i use]
+dim.on	say	[dim|darken] [what i'm not using|what i am not using|everything i'm not using|windows when i'm not using them|windows when they are not in use]
+dim.on	say	[only|keep only] the [active window|current window|window i'm using|focused window] bright
+dim.on	say	<make> the [active window|current window|window i'm using|focused window] stand out
+dim.on	say	[dim|darken] inactive
+dim.on	say	dim (the) [rest|others|other ones] (of the windows)
+dim.on	say	<on> [dim inactive|inactive dimming|window dimming]
+dim.on	say	[inactive|unfocused] windows [darker|dimmed|dark]
+dim.off	say	[don't|do not|stop] [dim|dimming|darken|darkening|grey out|greying out|fading] (the|all|all the|my) <others> (anymore)
+dim.off	say	<off> (the) dimming (of|for) (the|all|all the|my) (<others>)
+dim.off	say	<off> [dim inactive|inactive dimming|window dimming]
+dim.off	say	no dimming
+dim.off	say	no [dimmed|darkened|grey] (inactive) windows
+dim.off	say	<make> all (my|the) windows [equally bright|the same brightness|as bright]
+dim.off	say	all windows should be [equally bright|the same brightness|as bright]
+dim.off	say	(the|all|all the|my) <others> [should not be|shouldn't be|should not get] (<bit>) [darker|dimmer|dark|dim|dimmed]
+dim.off	say	[window dimming|inactive dimming] off
+dim.off	say	i don't (want|like) (the|my) <others> [dimmed|darkened|to be dimmed|dark|darker]
+dim.off	say	<make> (the|all|all the|my) <others> bright again
+dim.off	say	why are (the|my) other windows [dark|darker|dimmed]
+borders.usual	say	[set|put|change|turn|switch|reset] (the|my) [border color|border colour|color of the border|color of the borders|window border color|window border|window borders|borders] (back) to [the theme|the theme color|the theme's color|the color of the theme|default|the default|normal|the usual color|what the theme has]
+borders.usual	say	reset (the|my) [border color|border colour|window border color|color of the border|color of the borders]
+borders.usual	say	[border color|border colour|borders|window borders] [from the theme|like the theme|back to normal|back to default|in the color of the theme|in the theme color]
+borders.usual	say	<make> (the|my) [border|borders|window borders|window border] [match|follow|fit] the theme (again)
+borders.usual	say	(the|my) [border|borders|window borders|window border] should [match|follow|fit|have the color of] the theme
+borders.usual	say	[use|give me|go back to|i want] the theme's border color
+borders.usual	say	[use|give me|go back to|i want] the [theme color|color of the theme|usual color|normal color|default color] for (the|my) [border|borders|window borders]
+borders.usual	say	[go|switch|change] back to the [default|normal|usual|original] [border color|border colour|borders|window borders]
+borders.usual	say	[default|normal|usual|original] [border color|border colour]
+borders.usual	say	[restore|bring back] the (default|normal|usual|original) [border color|border colour]
+borders.usual	say	[undo|remove|get rid of] my (own) border color
+borders.usual	say	i don't want my own border color (anymore)
+square.on	say	[keep|make|leave|have] (a|the|my|every) <alone> square
+square.on	say	(a|the|my|every) <alone> should be square
+square.on	say	(a|the|my|every) <alone> [stays|is] square
+square.on	say	<make> (a|the|my) [window|window square] when it is [alone|the only one|on its own] square
+square.on	say	[don't|do not] [stretch|let] (a|the|my) <alone> (fill|take|over|to) (the|my) (whole|full|entire) (screen|width)
+square.on	say	[don't|do not] (let) (a|the|my) <alone> [stretch|fill|be as wide as] (over) (the|my) (whole|full|entire) [screen|width]
+square.on	say	<on> [square windows|square window aspect|the square window|single window square|one window square]
+square.on	say	[square window aspect|single window square] on
+square.on	say	when (there is only one window|only one window is open|a window is alone) [make it|keep it|it should be] square
+square.on	say	[keep|make] one window square
+square.on	say	a square window (when it's alone|when it is alone|when it's the only one|when it is the only one|if it's alone)
+square.on	say	[keep|make] windows square when [they are|they're] [alone|on their own|the only one]
+square.on	say	[limit|narrow] (a|the|my) <alone> to a square
+square.off	say	[stop|don't|do not] [keeping|keep|making|make|leaving|leave] (a|the|my) <alone> square
+square.off	say	stop (a|the|my|one) <alone> from being square
+square.off	say	(a|the|my|every) <alone> [should not|shouldn't] be square
+square.off	say	let (a|the|my|one) <alone> [fill|fill up|take up|use|stretch over] (the|my) (whole|full|entire) [screen|width]
+square.off	say	(a|the|my|every) <alone> should [fill|fill up|take up|use|stretch over] (the|my) (whole|full|entire) [screen|width]
+square.off	say	<off> [square windows|square window aspect|the square window|single window square|one window square]
+square.off	say	[square window aspect|single window square] off
+square.off	say	no (more) square windows
+square.off	say	when (there is only one window|only one window is open|a window is alone) [let it|it should] fill (the|my) (whole|full|entire) screen
+square.off	say	one window should [fill|take up|use] the (whole|full|entire) [screen|width]
+square.off	say	let one window [fill|take up|use] the (whole|full|entire) [screen|width]
+square.off	say	i don't want (a|the|my) <alone> (to be) square (anymore)
+wall.before	say	(the) [previous|prior] <paper>
+wall.before	say	[go|switch|change] back to (the|my) [<before>|old|earlier] <paper>
+wall.before	say	[go|switch|change] back (to) (a|one) <paper>
+wall.before	say	[show|use|give me|put back|bring back|i want|restore|get] (the|my) [<before>|old|earlier] <paper> (back|again)
+wall.before	say	[show|use|give me|put back|bring back|i want] the <paper> [before|i had before|from before|i just had|that was there before|before this one]
+wall.before	say	<paper> [back|before|backwards]
+wall.before	say	[set|change|switch|put] <my> <paper> (back) to [the one before|the previous one|the last one|what it was|how it was|what it was before]
+wall.before	say	i want my [old|previous|last] <paper> back
+wall.before	say	i [liked|preferred] the [previous|last|old] <paper> (better|more)
+wall.before	say	(the) <paper> [i had before|from before|before this one]
+wall.before	say	[go back|back] one <paper>
+wall.before	say	[cycle|go|step] backwards through (the|my) <papers>
+wall.before	say	put [the old|my old|the previous|the last] <paper> back
+wall.folder	say	[open|open up|show|show me|go to|take me to|bring up] (the|my) [folder|directory] [with|for|of|where i put] (my|the|all|all my) (own) <papers>
+wall.folder	say	[open|open up|show|show me|go to|take me to|bring up] (the|my) [<papers>|<paper>|wallpaper] [folder|directory]
+wall.folder	say	where are (my|the) <papers> (kept|stored|saved)
+wall.folder	say	where do (my|the) <papers> go
+wall.folder	say	where do i put (my|my own|own|new|more) <papers>
+wall.folder	say	how do i add (a|my|my own|own|new|more|another) [<papers>|<paper>]
+wall.folder	say	[add|use|put in|install] (a|my|my own|own|new|more|some|another) [<papers>|pictures as <papers>|pictures as <paper>|photos as <papers>|photos as <paper>|images as <papers>]
+wall.folder	say	i want to add (a|my|my own|own|new|more|some|another) [<papers>|<paper>|pictures as <papers>|photos as <papers>]
+wall.folder	say	[use|add|set] [my own picture|a picture of mine|one of my own pictures|one of my pictures|one of my photos|my own photo|my own pictures|my own photos|my own image] [as|as a|as the|as my|for the|for my] [<paper>|<papers>]
+wall.folder	say	[<papers>|wallpaper] folder
+wall.folder	say	let me add (a|my|my own|own|new|more|some) [<papers>|<paper>]
+wall.folder	may	(can i) use my own [<paper>|<papers>]
+theme.next	say	(the) next theme
+theme.next	say	[go|switch|change|move|skip] to the next theme
+theme.next	say	[use|try|show|show me|give me|apply|set] the next theme
+theme.next	say	[change|switch|set] <my> theme to the next (one|theme)
+theme.next	say	theme next
+theme.next	say	next theme in the list
+theme.next	say	[cycle|go|step] (forward) through (the|my|all) themes
+theme.next	say	[cycle|rotate|advance] <my> theme
+theme.next	say	[go|move] one theme [forward|further|on|ahead]
+theme.next	say	the theme after this (one)
+theme.next	say	[show|try|use] the theme after this (one)
+theme.next	say	[go|move|skip] on to the next theme
+theme.next	say	one theme [further|forward]
+theme.next	say	[next color scheme|next colour scheme]
+theme.before	say	[show|use|try|give me|apply] the theme [before this one in the list|above this one|above this one in the list|before this one]
+theme.before	say	(the) [prior|previous] theme in the list
+theme.before	say	[go|move|step] one theme [back|backwards]
+theme.before	say	one theme back
+theme.before	say	[cycle|go|step] backwards through (the|my|all) themes
+theme.before	say	cycle themes backwards
+theme.before	say	the theme before this one (in the list)
+theme.before	say	theme before this one
+theme.before	say	[step|move] back a theme
+theme.before	say	theme list backwards
+theme.before	say	[use|show] the one before this theme
+theme.before	say	[go|switch] to the theme [before this one|above this one] (in the list)
+theme.last	say	[go|switch|change] back to (the|my) [<before>|old|earlier|other] [theme|color scheme]
+theme.last	say	[go|switch|change] back to the [theme|color scheme] [i had|i had before|from before|i used before|i used|before|i just had|before this one|that was there before]
+theme.last	say	(the) [previous|last] [theme|color scheme]
+theme.last	say	[use|give me|put back|bring back|i want|restore|get|apply] (the|my) [<before>|old|earlier] [theme|color scheme] (back|again)
+theme.last	say	[use|give me|put back|bring back|i want|restore|get|apply] the [theme|color scheme] [i had|i had before|from before|i used before|i just had|that was there before]
+theme.last	say	i want my [old|previous|last] [theme|color scheme|colors] back
+theme.last	say	put [the old|my old|the previous|the last] theme back
+theme.last	say	[set|change|switch|put] <my> theme (back) to [the one before|the previous one|the last one|what it was|how it was|what it was before|the one i had|the one i had before]
+theme.last	say	i [liked|preferred] the [previous|last|old] [theme|look] (better|more)
+theme.last	say	theme back
+theme.last	say	the theme i had before
+theme.last	say	go back a theme
+theme.last	say	undo the theme (change)
+theme.last	may	go back to my old look
+theme.more	say	[get|find|download|show me|show|i want|give me|add|install|look for|browse|see] [more|new|other|extra|additional|some more|some new] themes
+theme.more	say	where (can|do) i [get|find|download] (more|new|other|extra|some|some more) themes
+theme.more	say	are there [more|other|any other|any more] themes
+theme.more	say	[get|find|download|install|add] [a new|another|an extra|a] theme (from the internet|from the web|from github|online)
+theme.more	say	[browse|look at|look through|see|show me] (the) themes (from) [online|on the web|other people made|from other people|from the community]
+theme.more	say	[community|extra|more] themes
+theme.more	say	how do i [get|install|add|download] (a|more|new|another|other) [theme|themes]
+theme.more	say	[open|show] the [page|website|site|list] [with|of|for] (more|extra|new|other|community) themes
+theme.more	say	themes [from the internet|online|from other people|on the web]
+theme.more	say	i want [more|extra|new] themes to [choose from|pick from]
+theme.more	say	theme [store|website|gallery]
+font.more	say	install (a|another|a new|a different|an extra|some|more|new|other) [font|fonts|typeface|typefaces]
+font.more	say	[get|find|download|add|i want|i need|give me] [more|new|other|extra|additional|some more|some new] [fonts|typefaces]
+font.more	say	[get|download|add|find] [a new|another|an extra|a] [font|typeface]
+font.more	say	where (can|do) i [get|find|download] (more|new|other|extra|some|some more) [fonts|typefaces]
+font.more	say	how do i [get|install|add|download] (a|more|new|another|other) [font|fonts]
+font.more	say	are there [more|other|any other|any more] fonts
+font.more	say	[which|what] fonts can i [install|download|get|add]
+font.more	say	[open|show] the [fonts to install|fonts i can install|list of fonts to install|font installer|font store]
+font.more	say	let me [install|add|download] (a|another|a new|more|some) [font|fonts]
+font.more	say	i want to [install|add|download] (a|another|a new|more|some) [font|fonts]
+font.more	say	more fonts
+font.more	say	font [installer|store]
+layout.next	say	(the) next <kb>
+layout.next	say	[go|switch|change|move|skip|swap|flip|toggle] to the [next|other|second] <kb>
+layout.next	say	[use|try|give me] the [next|other|second] <kb>
+layout.next	say	[switch|change|toggle|swap|cycle|flip] (the|my) [<kb>|<kbs>]
+layout.next	say	[switch|change|toggle|swap|cycle|flip] between (the|my) (two|both) [<kbs>|languages i type in]
+layout.next	say	<kb> next
+layout.next	say	[cycle|go|step] through (the|my) <kbs>
+layout.next	say	change (the) language (of|for|on) [my keyboard|the keyboard|my keys]
+layout.next	say	change (the) language [i type in|i'm typing in|i am typing in]
+layout.next	say	switch (the) language [i type in|i'm typing in|i am typing in]
+layout.next	say	[type|write] in (my|the) other language
+layout.next	say	[switch|change|set] (the|my) keyboard to (the|my) other [language|layout]
+layout.next	say	[other|second] <kb>
+layout.next	say	<my> keyboard types (in) the wrong [language|layout|letters|characters]
+layout.next	say	<my> keyboard is in the wrong [language|layout]
+layout.next	may	[other|next] (typing) language
+layout.next	may	[y and z are swapped|my y and z are swapped|the y and z keys are swapped]
+layout.back	say	(the) [previous|prior|last] <kb>
+layout.back	say	[go|switch|change|flip|swap] back to (the|my) [previous|prior|last|old|first|usual|normal|original] <kb>
+layout.back	say	[go|switch|change] back (to) (a|one) [keyboard layout|keyboard language]
+layout.back	say	[go|switch|change] to (the|my) [previous|prior|first] <kb>
+layout.back	say	[use|give me|bring back|put back|i want|restore] (the|my) [previous|prior|last|old|first|usual|normal|original] <kb> (back|again)
+layout.back	say	[switch|change|put|set] (the|my) keyboard back (to [how it was|what it was|the one before|the old layout|the old language|normal])
+layout.back	say	<kb> [back|before]
+layout.back	say	[go|switch|change] back to the <kb> [i had|i had before|before|from before]
+layout.back	say	the <kb> [i had before|from before|before this one]
+layout.back	say	[cycle|go|step] backwards through (the|my) <kbs>
+layout.back	say	i want my [old|previous|usual] <kb> back
+layout.back	say	[type|write] in my [first|usual|normal] language again
+layout.back	say	<my> [keyboard layout|keyboard language] should go back
+layout.pick	say	[choose|pick|select|set up|manage|configure|edit|set] (the|my|which) <kbs>
+layout.pick	say	add (a|another|a second|a new|more|some) [<kb>|<kbs>] (to my computer|to my keyboard)
+layout.pick	say	i want to add (a|another|a second|a new|more) [<kb>|<kbs>]
+layout.pick	say	[remove|delete|drop|take away] (a|one|one of my) [<kb>|<kbs>]
+layout.pick	say	[open|show|show me] (the|my|all|all the) [keyboard settings|keyboard options|keyboard layout settings|keyboard language settings|keyboard setup|keyboard menu]
+layout.pick	say	[keyboard settings|keyboard options|keyboard setup|keyboard preferences]
+layout.pick	say	[list|show|show me] (the|all|all the) [available|possible] <kbs>
+layout.pick	say	[which|what] <kbs> [are there|can i use|can i add|can i pick|can i choose|are available]
+layout.pick	say	how do i [add|set up|choose|change|switch|remove] (a|another|my|the|a second) <kb>
+layout.pick	say	i [need|want] (a|another|a second) [keyboard layout|keyboard language|second keyboard layout]
+layout.pick	say	let me [choose|pick|add|change] (a|another|my|the) [<kb>|<kbs>]
+layout.pick	say	i [want to|need to|have to] type in (another|a second|a different|two|more than one|several) [language|languages]
+layout.pick	say	set up (a|another|a second|my|the) <kb>
+method.pick	say	[open|show|show me|choose|pick|select|set up|manage|configure|change|edit|add|remove] (the|my|an|a|another|which) (list of) <method>
+method.pick	say	<method> (settings|menu|options|setup)
+method.pick	say	[which|what] <method> [are there|do i have|can i use|can i add|are available|are installed]
+method.pick	say	how do i [add|set up|choose|change|install|remove] (an|my|the|another) <method>
+method.pick	say	[install|i need|i want|i'd like|get me] (an|another|the) <method>
+method.pick	say	let me [choose|pick|add|change|set up] (an|another|my|the) <method>
+method.pick	say	[set up|i need|i want|add|install] (an) [asian|east asian|cjk] (language|keyboard|languages) (input|typing|support)
+method.pick	say	[type|write] in [an asian language|asian languages|asian characters]
+method.pick	say	[set up|configure] fcitx (5)
+method.pick	say	[fcitx|fcitx5|fcitx 5] (settings|setup)
+method.pick	say	[set up|add] typing for (an|another) asian language
+method.pick	say	i want to [set up|add|change] (an|my|the|another) <method>
+input.edit	say	[open|show|show me|go to|take me to|bring up|edit|change] (the|my) [mouse|mouse and touchpad|touchpad|trackpad|touch-pad|track-pad|pointer|cursor|scroll|scrolling|input|mouse and keyboard|keyboard and mouse] [settings|options|preferences|config|configuration|setup|settings file]
+input.edit	say	[mouse|touchpad|trackpad|touch-pad|track-pad|pointer|input|scroll|mouse and touchpad|keyboard and mouse] [settings|options|preferences|config|configuration|setup]
+input.edit	say	[open|edit|show|show me|change] (the|my) [input lua|input config|input config file|input file|input configuration]
+input.edit	say	where (can|do) i [change|adjust|find|set|tweak] (the|my) [mouse|touchpad|trackpad|touch-pad|track-pad|pointer|input|scroll|scrolling|mouse and touchpad] (speed|sensitivity|settings|options|behavior)
+input.edit	say	where (can|do) i [change|adjust|find|set|tweak] (the|my) [sensitivity|speed] of (the|my) [mouse|touchpad|trackpad|pointer]
+input.edit	say	where are (the|my) [mouse|touchpad|trackpad|touch-pad|track-pad|pointer|input|scroll|mouse and touchpad] [settings|options|preferences]
+input.edit	say	[settings|options|preferences] for (the|my) [mouse|touchpad|trackpad|pointer|input|mouse and touchpad]
+input.edit	say	[open|show|show me] the [settings|options|config|file] [for|of] (the|my) [mouse|touchpad|trackpad|pointer|input|mouse and touchpad]
+input.edit	say	how do i [configure|set up|customize|adjust] (the|my) [mouse|touchpad|trackpad|pointer]
+input.edit	say	[configure|set up|customize] (the|my) [mouse|touchpad|trackpad|pointer|mouse and touchpad]
+input.edit	say	let me [configure|set up|customize|adjust] (the|my) [mouse|touchpad|trackpad|pointer]
+input.edit	say	i want to [configure|set up|customize|adjust] (the|my) [mouse|touchpad|trackpad|pointer]
+input.edit	say	[edit|open] the file [for|with] (the|my) [mouse|touchpad|trackpad|input|keyboard and mouse] (settings)
+keys.edit	say	<edit> (the|my|some) (own|omarchy|hyprland) <binds>
+keys.edit	say	let me <edit> (the|my|some) (own|omarchy|hyprland) <binds>
+keys.edit	say	[i want to|i'd like to|i need to|how do i|how can i|can i|where do i|where can i] <edit> (the|my|a|some) (own|omarchy|hyprland) [<binds>|shortcut|keyboard shortcut|hotkey]
+keys.edit	say	[open|show|show me] (the|my) [bindings lua|bindings file|keybindings file|key-bindings file|shortcuts file|binding config|keybinding config|shortcut settings|keyboard shortcut settings|hotkey settings]
+keys.edit	say	[open|edit|show] the file [with|for|of] (the|my) (own) <binds>
+keys.edit	say	[edit|open] bindings lua
+keys.edit	say	[shortcut|keyboard shortcut|hotkey|keybinding|key-binding] [settings|config|editor|configuration|preferences]
+keys.edit	say	[add|make|create] (my own|own|custom|new|some|more) <binds>
+keys.edit	say	where are (my|the) (own) <binds> [defined|set|stored|configured|saved]
+keys.edit	say	<edit> which keys do what
+keys.edit	say	<edit> what (the|my) keys do
+keys.edit	say	[custom|own] <binds>
+keys.edit	may	<binds> settings
+write.japanese	say	[i want to|i need to|let me|i'd like to|i have to|how do i|how can i|can i|help me] <write> <japanese> (characters|letters|text)
+write.japanese	say	[write|type|type in|write in] <japanese> (characters|letters|text)
+write.japanese	say	[set up|add|install|enable|turn on|activate|i need|i want|get me|give me|use] (a|the) <japanese> (input|typing|keyboard|input method|ime|support|keyboard input|text input|language input|writing)
+write.japanese	say	<japanese> [input|typing|keyboard|input method|ime|keyboard input]
+write.japanese	say	<on> <japanese> (input|typing)
+write.japanese	say	[set up|add|install|use|turn on] mozc
+write.japanese	say	mozc
+write.japanese	say	[set up|make|get] <my> [keyboard|computer] (ready) [for|to type|to write] <japanese>
+write.japanese	say	[switch|change|set] <my> keyboard to [japanese|hiragana|kana]
+write.japanese	say	<make> <my> keyboard [type|write] (in) <japanese>
+write.japanese	say	i can't [type|write] (in) <japanese>
+write.japanese	say	add [japanese|hiragana] to (the|my) [input methods|keyboard|keyboard languages]
+write.japanese	say	[japanese|hiragana] keyboard (please|layout)
+write.korean	say	[i want to|i need to|let me|i'd like to|i have to|how do i|how can i|can i|help me] <write> <korean> (characters|letters|text)
+write.korean	say	[write|type|type in|write in] <korean> (characters|letters|text)
+write.korean	say	[set up|add|install|enable|turn on|activate|i need|i want|get me|give me|use] (a|the) <korean> (input|typing|keyboard|input method|ime|support|keyboard input|text input|language input|writing)
+write.korean	say	<korean> [input|typing|keyboard|input method|ime|keyboard input]
+write.korean	say	<on> <korean> (input|typing)
+write.korean	say	[set up|make|get] <my> [keyboard|computer] (ready) [for|to type|to write] <korean>
+write.korean	say	[switch|change|set] <my> keyboard to <korean>
+write.korean	say	<make> <my> keyboard [type|write] (in) <korean>
+write.korean	say	i can't [type|write] (in) <korean>
+write.korean	say	add <korean> to (the|my) [input methods|keyboard|keyboard languages]
+write.korean	say	<korean> keyboard (please|layout)
+write.korean	say	[set up|add|install|use] (the) hangul [engine|input method|ime]
+write.chinese	say	[i want to|i need to|let me|i'd like to|i have to|how do i|how can i|can i|help me] <write> <chinese> (characters|letters|text)
+write.chinese	say	[write|type|type in|write in] <chinese> (characters|letters|text)
+write.chinese	say	[set up|add|install|enable|turn on|activate|i need|i want|get me|give me|use] (a|the) <chinese> (input|typing|keyboard|input method|ime|support|keyboard input|text input|language input|writing)
+write.chinese	say	<chinese> [input|typing|keyboard|input method|ime|keyboard input]
+write.chinese	say	<on> <chinese> (input|typing)
+write.chinese	say	[set up|make|get] <my> [keyboard|computer] (ready) [for|to type|to write] <chinese>
+write.chinese	say	[switch|change|set] <my> keyboard to <chinese>
+write.chinese	say	<make> <my> keyboard [type|write] (in) <chinese>
+write.chinese	say	i can't [type|write] (in) <chinese>
+write.chinese	say	add <chinese> to (the|my) [input methods|keyboard|keyboard languages]
+write.chinese	say	<chinese> keyboard (please|layout)
+write.chinese	say	[set up|add|install|use] (the) pinyin [engine|input method|ime]
+write.zhuyin	say	[i want to|i need to|let me|i'd like to|how do i|can i] <write> (with|in) [zhuyin|bopomofo|traditional chinese]
+write.zhuyin	say	[write|type] (with|in) [zhuyin|bopomofo|traditional chinese]
+write.zhuyin	say	[set up|add|install|enable|turn on|activate|i need|i want|use] (the) [zhuyin|bopomofo|traditional chinese|chewing] (input|typing|keyboard|input method|ime|support)
+write.zhuyin	say	[zhuyin|bopomofo|traditional chinese|chewing] [input|typing|keyboard|input method|ime]
+write.zhuyin	say	[zhuyin|bopomofo]
+write.zhuyin	say	[switch|change|set] <my> keyboard to [zhuyin|bopomofo|traditional chinese]
+write.zhuyin	say	[type|write] chinese (with|in) [zhuyin|bopomofo]
+write.zhuyin	say	chinese (input|typing) (with|in) [zhuyin|bopomofo]
+write.zhuyin	say	[set up|add|install] chinese (input|typing) (with|in) [zhuyin|bopomofo]
+write.zhuyin	say	add [zhuyin|bopomofo] to (the|my) [input methods|keyboard]
+write.zhuyin	say	i can't (type|write) (with|in) [zhuyin|bopomofo]
+write.zhuyin	say	<make> <my> keyboard [type|write] (in) [zhuyin|bopomofo]
+write.zhuyin	say	[taiwanese|taiwan] (chinese) [input|keyboard|input method]
+write.cangjie	say	[i want to|i need to|let me|i'd like to|how do i|can i] <write> (with|in) [cangjie|changjie]
+write.cangjie	say	[write|type] (with|in) [cangjie|changjie]
+write.cangjie	say	[set up|add|install|enable|turn on|activate|i need|i want|use] (the) [cangjie|changjie|cangjie5] (input|typing|keyboard|input method|ime|support)
+write.cangjie	say	[cangjie|changjie|cangjie5] [input|typing|keyboard|input method|ime]
+write.cangjie	say	[cangjie|changjie|cangjie5]
+write.cangjie	say	[switch|change|set] <my> keyboard to [cangjie|changjie]
+write.cangjie	say	[type|write] chinese (with|in) [cangjie|changjie]
+write.cangjie	say	chinese (input|typing) (with|in) [cangjie|changjie]
+write.cangjie	say	[set up|add|install] chinese (input|typing) (with|in) [cangjie|changjie]
+write.cangjie	say	add [cangjie|changjie] to (the|my) [input methods|keyboard]
+write.cangjie	say	i can't (type|write) (with|in) [cangjie|changjie]
+write.cangjie	say	<make> <my> keyboard [type|write] (in) [cangjie|changjie]
+fkeys.first	say	<make> <my> <toprow> [work|be f keys|be function keys|send f keys|type f keys|act as f keys|act as function keys] (first|without fn|without holding fn|without the fn key|without pressing fn)
+fkeys.first	say	<make> <my> [function keys|f keys|f-keys|f1 to f12] [go first|work first|come first|the default|primary]
+fkeys.first	say	<my> [f keys|f-keys|function keys|top row] should (be|act as|work as|work like) [f keys|f-keys|function keys] (without fn|without holding fn|without pressing fn|first)
+fkeys.first	say	[f keys|f-keys|function keys|f1 to f12] first
+fkeys.first	say	[use|i want|i need|give me|let me use] (the|my) [f keys|f-keys|function keys|f1 to f12] (without fn|without holding fn|without pressing fn|without the fn key)
+fkeys.first	say	[f keys|f-keys|function keys] without [fn|holding fn|pressing fn|the fn key]
+fkeys.first	say	i don't want to [hold|press|hold down] (the) fn (key) [for f keys|for the f keys|for function keys|to use the function keys|for f1 to f12|for f5]
+fkeys.first	say	[switch|set|change|turn] <my> [top row|function row|function keys] to [f keys|f-keys|function keys|f1 to f12]
+fkeys.first	say	<on> fn lock
+fkeys.first	say	[fn lock|function lock] on
+fkeys.first	say	[swap|flip|reverse|invert] the fn key
+fkeys.first	say	<my> top row should (send|be|type) f1 to f12
+fkeys.first	say	f5 should be f5 (without fn|without holding fn|and not brightness|and not volume)
+fkeys.first	may	i have to [hold|press] fn (for|to use) (the) [f keys|function keys]
+fkeys.media	say	<make> <my> <toprow> [media keys|be media keys|send media keys|act as media keys|control the volume|control volume and brightness] (again|first|without fn|without holding fn)
+fkeys.media	say	[media keys|multimedia keys|volume and brightness keys] first
+fkeys.media	say	[use|i want|i need|give me|let me use] (the|my) [media keys|multimedia keys|volume keys|brightness keys] (without fn|without holding fn|without pressing fn|without the fn key)
+fkeys.media	say	[media keys|multimedia keys|volume keys|brightness keys] without [fn|holding fn|pressing fn|the fn key]
+fkeys.media	say	[switch|set|change|turn] <my> [top row|function row|function keys] (back) to [media keys|multimedia keys|volume and brightness]
+fkeys.media	say	i don't want to [hold|press|hold down] (the) fn (key) for (the) [volume|brightness|media keys|volume keys|brightness keys]
+fkeys.media	say	<off> fn lock
+fkeys.media	say	[fn lock|function lock] off
+fkeys.media	say	<my> [top row|function row|function keys] should [be|send|act as] [media keys|multimedia keys|volume and brightness keys] (again)
+fkeys.media	say	<my> [top row|function row|function keys] should (change|control) [the volume|the brightness|volume and brightness] (again)
+fkeys.media	say	<make> <my> [media keys|multimedia keys] [go first|work first|come first|the default|primary]
+fkeys.media	say	<make> <my> [media keys|multimedia keys|volume keys|brightness keys] work without (holding|pressing) fn
+fkeys.media	may	i have to [hold|press] fn (for|to change) (the) [volume|brightness|media keys]
+touchpad.again	say	[restart|reset|reload|reconnect|reboot|revive|reinitialize] <my> <pad>
+touchpad.again	say	[restart|reset|reload] the driver [of|for] <my> <pad>
+touchpad.again	say	[restart|reset|reload] <my> <pad> driver
+touchpad.again	say	<my> <pad> [is stuck|is frozen|froze|hangs|got stuck|has frozen|is dead|stopped responding|does not respond|doesn't respond|isn't responding|is not responding|acts up|is acting up|is glitching|went crazy]
+touchpad.again	say	<my> <pad> [is stuck|is frozen|froze|stopped responding|stopped working|isn't working|is not working|doesn't work] [restart it|reset it|fix it|reload it]
+touchpad.again	say	<my> <pad> [stopped working|doesn't work|isn't working|is not working|won't work|does nothing] after (sleep|suspend|waking up|closing the lid)
+touchpad.again	say	[fix|repair|unfreeze|unstick] <my> <pad>
+touchpad.again	say	<pad> [restart|reset]
+touchpad.again	say	turn <my> <pad> off and (back) on again
+touchpad.again	say	<my> <pad> needs a restart
+touchpad.again	say	[give|i need] <my> <pad> [a restart|a reset|to restart]
+touchpad.again	say	<my> (cursor|pointer) [is stuck|froze|is frozen] [restart|reset] <my> <pad>
+keylight.set	say	[set|put|change|turn] <my> <keylight> [to|at] {n}
+keylight.set	say	<keylight> (to|at) {n}
+keylight.set	say	<make> <my> <keylight> {n}
+keylight.set	say	[turn|dim|lower|raise|bring] <my> <keylight> (up|down) to {n}
+keylight.set	say	[turn|put|set|crank|bring] <my> <keylight> (all the way|fully) up {n=100}
+keylight.set	say	turn <my> <keylight> (up) [all the way up|to the max|to maximum|to the maximum|as high as it goes|as bright as it goes|fully on|to full|all the way] {n=100}
+keylight.set	say	[turn up|crank up|max out|maximize] <my> <keylight> (all the way|fully|to the max) {n=100}
+keylight.set	say	<make> <my> [<keylight>|keyboard|keys] [as bright as possible|as bright as it gets|fully bright|full brightness|the brightest] {n=100}
+keylight.set	say	[full|maximum|max|brightest] <keylight> {n=100}
+keylight.set	say	<keylight> [all the way up|full|on full|at maximum|to the max|max|at max] {n=100}
+keylight.set	say	[set|put|turn] <my> <keylight> to [full|maximum|max|the max|the maximum|the highest] {n=100}
+keylight.set	say	[set|put|turn|dim] <my> <keylight> (down) to [half|halfway|the middle|medium] {n=50}
+keylight.set	say	[half|medium] <keylight> {n=50}
+keylight.set	say	[set|put|turn] <my> <keylight> to [zero|nothing] {n=0}
+keylight.on	say	<on> <my> <keylight>
+keylight.on	say	[turn|switch] <my> <keylight> (back) on (again)
+keylight.on	say	<keylight> (back) on
+keylight.on	say	[light up|illuminate|lighten] <my> [keyboard|keys]
+keylight.on	say	<make> <my> [keyboard|keys] [light up|glow|shine|lit]
+keylight.on	say	[i want|i need|give me|bring back] (the|my) [keyboard light|keyboard lights|keyboard backlight|key lights] (back|on|again)
+keylight.on	say	<my> [keyboard|keys] should [light up|glow|shine|be lit]
+keylight.on	say	let <my> [keyboard|keys] [light up|glow|shine]
+keylight.on	say	<on> the [light|lights] [in|of|under|behind|on] <my> [keyboard|keys]
+keylight.on	say	turn <my> keyboard light on
+keylight.on	say	<my> [keyboard|keys] [is not|isn't|are not|aren't] [lit|glowing|lighting up]
+keylight.on	say	light [under|behind] <my> [keys|keyboard] on
+keylight.on	say	backlight on for <my> [keyboard|keys]
+keylight.on	may	<my> [keyboard light|keyboard backlight] is off
+alerts.open	say	open [the|my] [last|latest|newest|most recent|new] <popup>
+alerts.open	say	[open|click|click on|press|tap|activate|follow|go to] [the|my] [last|latest|newest|most recent|new] <popup>
+alerts.open	say	[open|click|click on|press|tap|activate|follow] [that|this] <popup>
+alerts.open	say	[open|go to|take me to|jump to] the app [that sent|behind|of|for] [the|that|this] (last|latest) <popup>
+alerts.open	say	[open|take me to|go to|jump to] (what) the (last|latest) <popup> (is about|was about|came from)
+alerts.open	say	[go|jump] to where the (last|latest) <popup> came from
+alerts.open	say	[act on|do what] the (last|latest) <popup> (says)
+alerts.open	say	[open|click] the <popup> [that just came in|that just popped up|i just got|on the screen|in the corner]
+alerts.open	say	[open|click|click on] the <popup>
+alerts.open	say	[open|see|show me] the message [behind|of] the (last|latest) <popup>
+alerts.open	say	[invoke|trigger] the (last|latest) <popup> (action)
+alerts.open	say	[accept|answer] the (last|latest) <popup>
+alerts.keys	say	[control|handle|use|go through|walk through|move through|navigate|manage|browse|work through|step through|deal with] (the|my|these) <alerts> [with the keyboard|with my keyboard|with the keys|with keys|by keyboard|from the keyboard|without the mouse|without a mouse|using the keyboard|using the keys|with the arrow keys]
+alerts.keys	say	[control|navigate] (the|my) <alerts> by key
+alerts.keys	say	(the|my) <alerts> [with the keyboard|with the keys|by keyboard|without the mouse]
+alerts.keys	say	[put|move|give] the keyboard [on|to|in] (the|my) <alerts>
+alerts.keys	say	[focus|focus on|select|jump to] (the|my) <alerts>
+alerts.keys	say	[move|put|set] (the) focus [to|on] (the|my) <alerts>
+alerts.keys	say	[use|i want to use] the [keyboard|arrow keys|keys] [for|on|in|with] (the|my) <alerts>
+alerts.keys	say	i want to [control|handle|go through|navigate] (the|my) <alerts> [with the keyboard|without the mouse|with the keys]
+alerts.keys	say	[reach|get to] (the|my) <alerts> [with the keyboard|without the mouse|with the keys]
+alerts.keys	say	[dismiss|answer|open|click] (the|my) <alerts> [with the keyboard|without the mouse|with the keys]
+alerts.keys	say	keyboard [mode|control] for (the|my) <alerts>
+alerts.keys	say	notification keyboard [mode|control]
+alerts.keys	say	let me [control|handle|go through|navigate|pick from] (the|my) <alerts> [with the keyboard|without the mouse|with the keys]
+alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] [the|my] [last|latest|newest|most recent|new] <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] [that|this] <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] the <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove|swipe away] [one|a|a single|just one|only one] <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove] [just|only] the [last|latest|newest|top] (<popup>|one)
+alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of] the <popup> [that just came in|that just popped up|i just got|on the screen|in the corner|up there|at the top right]
+alerts.drop	say	i [saw|read|have seen|have read] (that|the) <popup>
+alerts.drop	say	<make> [that|this|the] (last) <popup> [go away|disappear]
+alerts.drop	say	get [that|this|the] (last) <popup> [out of the way|out of my way|out of my face|off my screen|off the screen]
+alerts.drop	say	[that|this|the] (last) <popup> can go (away)
+alerts.drop	say	[that|this|the] <popup> [is in the way|is in my way|won't go away|does not go away|doesn't go away|is still there]
+alerts.drop	say	<popup> away
+ask.icons	say	[what|which] <iconset> [am i using|do i use|is this|is on|is in use|is set|is active|have i got|are these]
+ask.icons	say	what (is|are) (the|my) (current|active) [icon set|icon theme|icon pack|icon style]
+ask.icons	say	what's (the|my) (current|active) [icon set|icon theme|icon pack|icon style]
+ask.icons	say	(the|my) current [icon set|icon theme|icon pack]
+ask.icons	say	[what|which] [icon set|icon theme|icon pack] is (this|on|active|set)
+ask.icons	say	what is (the name of) [this|my|the] [icon set|icon theme|icon pack] (called)
+ask.icons	say	[tell|show] me [the|my] current [icon set|icon theme|icon pack]
+ask.icons	say	[am i using|do i use|are these] the [arcade|papercraft|original|default] icons
+ask.icons	say	what icons are [these|on|in use]
+ask.icons	say	name of (the|my|this) [icon set|icon theme|icon pack]
+ask.icons	say	where do (the|my|these) icons come from
+ask.icons	say	what [kind|sort|style] of icons [do i have|are these|am i using]
+ask.layouts	say	[what|which] <kbs> [do i have|are set up|are set|are active|am i using|do i use|are on|have i got|are installed|are enabled]
+ask.layouts	say	how many <kbs> [do i have|are set up|are there|have i got]
+ask.layouts	say	[list|show|show me|tell me] my <kbs>
+ask.layouts	say	what are my <kbs>
+ask.layouts	say	[what|which] languages can i type in
+ask.layouts	say	[what|which] languages [is my keyboard|are on my keyboard|does my keyboard have|does my keyboard know] (set up for|set to)
+ask.layouts	say	do i have (more than one|several|two|a second|another|other) [<kb>|<kbs>]
+ask.layouts	say	is there (more than one|a second|another) <kb> (set up)
+ask.layouts	say	<kbs> i have
+ask.layouts	say	my <kbs>
+ask.layouts	say	[what|which] <kbs> can i switch between
+ask.layouts	say	[what|which] other <kbs> do i have
+ask.gestures	say	what (do|does) (the|a|my) <swipes> do
+ask.gestures	say	what does (a|the) [three|four|two|3|4|2] finger [swipe|gesture] do
+ask.gestures	say	what does (a|the) swipe with [three|four|3|4] fingers do
+ask.gestures	say	what happens when i swipe (with [three|four|two|3|4|2] fingers) (on the touchpad|on the trackpad|left|right|up|down)
+ask.gestures	say	[what|which] <swipes> [are there|do i have|can i use|does the touchpad have|does the trackpad have|does omarchy have|work|exist]
+ask.gestures	say	[show|show me|list|explain|tell me] (the|all|all the|my) <swipes>
+ask.gestures	say	how do (the|my) <swipes> work
+ask.gestures	say	how do i use (the|my) <swipes>
+ask.gestures	say	what can i do with (the|my) (<swipes>|three fingers|the touchpad|the trackpad)
+ask.gestures	say	what can i do with [three fingers|four fingers] (on the touchpad|on the trackpad)
+ask.gestures	say	how do i swipe (between workspaces|to another workspace|to the next workspace)
+ask.gestures	say	can i swipe between workspaces
+ask.gestures	say	does [the touchpad|my touchpad|the trackpad|omarchy] have [swipes|gestures]
+ask.kept	say	how long (are|do) (old|past|my|the|old) [<alerts>|popups] [kept|saved|stored|remembered|stay|last|stay around|stay in the history] (for)
+ask.kept	say	how long [does it|does omarchy|do you|does the computer] [keep|save|store|remember] (old|past|my|the) <alerts>
+ask.kept	say	how long is (the|my) notification history (kept|saved|stored)
+ask.kept	say	how far back does (the|my) notification history go
+ask.kept	say	how far back do (the|my|old|past) <alerts> go
+ask.kept	say	when (are|do) (old|past|my|the) <alerts> [deleted|removed|disappear|go away|expire|cleared|thrown away|get deleted]
+ask.kept	say	are (old|past|my|the) <alerts> [kept|saved|stored|remembered|deleted] (forever|somewhere|after a while)
+ask.kept	say	do (old|past|my|the) <alerts> [disappear|expire|go away|stay] (after a while|forever|for good)
+ask.kept	say	for how long are (old|past|my|the) <alerts> [kept|saved|stored|remembered]
+ask.kept	say	can i [still see|see|find|read] [old <alerts>|yesterday's <alerts>|<alerts> from yesterday|<alerts> from last week]
+ask.kept	say	how old can (the|my) <alerts> be
+ask.kept	say	how many days of <alerts> [are kept|are saved|do i have]
+ask.held	say	where do (the|my) <held> <alerts> go
+ask.held	say	where do (the|my) <alerts> go [when they are silenced|when do not disturb is on|when dnd is on|in do not disturb|while do not disturb is on|during do not disturb|when they are muted]
+ask.held	say	what happens to (the|my) (<held>) <alerts> [when they are silenced|when <dnd> is on|in <dnd>|while <dnd> is on|during <dnd>|when they are muted]
+ask.held	say	what happens to (the|my) <held> <alerts>
+ask.held	say	does <dnd> [delete|remove|lose|throw away|drop|block] (the|my|new|any) [<alerts>|messages]
+ask.held	say	does <dnd> [keep|save|store|collect] (the|my|new|any) [<alerts>|messages]
+ask.held	say	[do|will|can] i [still get|still see|still hear|miss|lose] (the|my|any|new) [<alerts>|messages|alarms|timers|reminders] [in|during|when|while] <dnd> (is on)
+ask.held	say	are (the|my) <alerts> [lost|deleted|saved|kept|gone] [in|during|when|while] <dnd> (is on)
+ask.held	say	[do|will] (my|the) [alarms|alarm|timers|timer|reminders|reminder] [still ring|still go off|still work|still show|ring|go off|work|show up] [in|during|when|while|with] <dnd> (is on|on)
+ask.held	say	what does <dnd> do
+ask.held	say	what is <dnd>
+ask.held	say	what gets through [in|during|when|while] <dnd> (is on)
+ask.held	say	how does <dnd> work
+ask.keylight	say	how bright (is|are) (the|my) [<keylight>|keyboard|keys]
+ask.keylight	say	what is (the|my) [keyboard brightness|brightness of the keyboard|level of the keyboard light] (set to|at)
+ask.keylight	say	what's (the|my) [keyboard brightness|brightness of the keyboard]
+ask.keylight	say	is (the|my) [keyboard light|keyboard backlight|keyboard] [on|off|lit]
+ask.keylight	say	are (the|my) [keyboard lights|key lights|keys] [on|off|lit]
+ask.keylight	say	(the|my) [keyboard light|keyboard backlight|keyboard brightness] level
+ask.keylight	say	[what|which] [level|brightness] is (the|my) <keylight> (at|on|set to)
+ask.keylight	say	does (my|this|the) [keyboard|computer|laptop] have a (keyboard) [light|backlight]
+ask.keylight	say	do i have a (keyboard light|keyboard backlight|backlit keyboard)
+ask.keylight	say	is (my|this|the) keyboard backlit
+ask.keylight	say	how high is (the|my) <keylight>
+ask.keylight	say	[tell|show] me (the|my) keyboard brightness
+ask.pictures	say	how many <papers> [are there|do i have|does this theme have|does the theme have|does my theme have|come with this theme|are in this theme|can i choose from|have i got]
+ask.pictures	say	how many [different|other] <papers> (are there|do i have|does this theme have)
+ask.pictures	say	number of <papers>
+ask.pictures	say	how many [pictures|images] [does this theme have|does the theme have|come with this theme|are in this theme|come with the theme]
+ask.pictures	say	are there [other|more|any other|any more] <papers> (for|in|with) (this|the|my) theme
+ask.pictures	say	does (this|the|my) theme have [other|more|several|any other] <papers>
+ask.pictures	say	how many <papers> are in (this|the|my) theme
+ask.pictures	say	is there [another|more than one|only one] <paper> (for|in|with) (this|the|my) theme
+ask.pictures	say	how many <papers> can i [use|pick|switch between|cycle through]
+ask.pictures	say	count (the|my) <papers>
+ask.pictures	say	do i have [other|more|any other] <papers>
+ask.pictures	say	how many <papers> come with (this|the|my) theme
+ask.widgets	say	[what|which] [widgets|modules|applets] [are there|can i use|can i add|can i put on the <bar>|can i put in the <bar>|do i have|are on the <bar>|are in the <bar>|does the <bar> have|are on|exist]
+ask.widgets	say	what can i [put|add|have|show] [on|in|to] (the|my) <bar>
+ask.widgets	say	what (is|are) [on|in] (the|my) <bar>
+ask.widgets	say	what's [on|in] (the|my) <bar>
+ask.widgets	say	[list|show|show me|tell me] (the|all|all the|my) [widgets|modules|applets|bar widgets] (on the <bar>|in the <bar>|for the <bar>|i can add)
+ask.widgets	say	what (else) (can|could) (the|my) <bar> show
+ask.widgets	say	what do (the|all the|all those|these|those) [icons|signs|symbols|things] [on|in|at] (the|my) <bar> mean
+ask.widgets	say	what are (the|all the|all those|these|those) [icons|signs|symbols|things] [on|in|at] (the|my) <bar>
+ask.widgets	say	[explain|describe] (the|my) <bar>
+ask.widgets	say	what does (the|my) <bar> show
+ask.widgets	say	[bar widgets|widgets]
+ask.widgets	say	which [icons|things] are [on|in] (the|my) <bar>

@@ -1,6 +1,6 @@
 //! What Makase does itself, where Omarchy has no command for it.
 //!
-//! A deed is a card with `How::Do`. Seven modules carry them out, and this one
+//! A deed is a card with `How::Do`. Eight modules carry them out, and this one
 //! only passes the calls on by the card's owner. Each module has the same six
 //! functions. `plan` and `tell` only read how things are, and a session calls
 //! nothing else. `way_back` reads what `back` will need, right before `run`
@@ -10,7 +10,7 @@ use crate::cards::{self, Card, Effect, Enter, How, Owner};
 use crate::hypr::WindowId;
 use crate::journal::Back;
 use crate::system::{Paths, System};
-use crate::{apps, facts, media, outside, screen, timers, window};
+use crate::{apps, facts, media, outside, screen, style, timers, window};
 
 /// How a deed reads before it runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -95,6 +95,7 @@ macro_rules! pass_on {
             Owner::Screen => screen::$name($($given),*),
             Owner::Timer => timers::$name($($given),*),
             Owner::Fact => facts::$name($($given),*),
+            Owner::Style => style::$name($($given),*),
             #[cfg(test)]
             Owner::Test => test::$name($($given),*),
         }

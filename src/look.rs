@@ -15,6 +15,8 @@ pub enum Pick {
     Dark,
     Light,
     AnyTheme,
+    /// The one before Makase changed it.
+    LastTheme,
     /// A theme people call by this color.
     Colored(Hue),
     TextBigger,
@@ -78,6 +80,9 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
     let argv = match pick {
         Pick::Dark => set_theme(theme(Mode::Dark, here)?),
         Pick::Light => set_theme(theme(Mode::Light, here)?),
+        Pick::LastTheme => {
+            changed_back(here, &[&["theme", "set"]]).ok_or("Makase has not changed the theme, so it does not know the one before. To pick one, type: show me the themes")?
+        }
         Pick::AnyTheme => set_theme(any_theme(here)?),
         Pick::Colored(hue) => set_theme(colored(hue, here)?),
         Pick::GapsWider => return Ok(gaps("up")),

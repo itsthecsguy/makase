@@ -204,6 +204,14 @@ TOLD = {
     "ask.input": ["microphone in use"],
     "ask.devices": ["bluetooth"],
     "ask.updates": ["update", "up to date"],
+    "ask.icons": ["icon set"],
+    "ask.layouts": ["keyboard layout"],
+    "ask.gestures": ["three fingers"],
+    "ask.kept": ["for a day"],
+    "ask.held": ["deletes nothing"],
+    "ask.keylight": ["keyboard light"],
+    "ask.pictures": ["background"],
+    "ask.widgets": ["the bar has"],
     # This desktop kept none.
     "ask.notification": ["kept no notification"],
 }
@@ -264,6 +272,7 @@ PROGRAMS = {
     "omarchy-shell": """
 case "$*" in
   "notifications isDnd") way off on ;;
+  "notifications count") way 1 0 ;;
   "nightlight status") way disabled enabled ;;
   "media status")
     way '{"hasPlayer":true,"playing":true,"identity":"Spotify","title":"Blue in Green","artist":"Miles Davis","album":"Kind of Blue"}' \\
@@ -322,6 +331,22 @@ case "$*" in
 esac
 """,
     "omarchy-audio-output-set-default": "",
+    # place: looks
+    "omarchy-icons-current": "way original arcade\n",
+    "omarchy-icons-list": "printf 'Original\\nArcade\\nPapercraft\\n'\n",
+    "omarchy-dock": """
+case "$*" in
+  background) way auto glassy ;;
+  visibility) way always first-app ;;
+esac
+""",
+    "omarchy-bar": """
+case "$*" in
+  "get omarchy.power showPercentage" | "get omarchy.indicators alwaysShow") way false true ;;
+esac
+""",
+    "omarchy-device-keyboard-toprow": "way mediakeys fnkeys\n",
+    "brightnessctl": "way 'kbd_backlight,leds,0,0%,4' 'kbd_backlight,leds,4,100%,4'\n",
     #
     # place: timed-and-power
     "systemd-run": "",
@@ -393,6 +418,18 @@ SINKS = [
     {"index": 52, "name": "bluez_output.one", "description": "Sony WH-1000XM4", "ports": [], "properties": {"device.form_factor": "headphone", "device.bus": "bluetooth"}},
 ]
 
+# What stands on the bar, as Omarchy ships it.
+BAR = {
+    part: [{"id": f"omarchy.{name}"} for name in names.split()]
+    for part, names in [
+        ("left", "menu workspaces"),
+        ("centerBegin", "indicators"),
+        ("center", "clock"),
+        ("centerEnd", "elsewhen weather system-update"),
+        ("right", "tray camera keyboard-layout agents bluetooth mv7plus audio network monitor power"),
+    ]
+}
+
 # What can hear.
 SOURCES = [
     {"index": 60, "name": "alsa_input.inside", "description": "Built-in Microphone", "ports": [], "properties": {"device.form_factor": "internal"}},
@@ -456,7 +493,7 @@ class Hyprland(threading.Thread):
             elif option.split(":")[-1] in ("border_size", "rounding", "repeat_rate", "repeat_delay", "cursor_size"):
                 value = {"int": 4, "set": True}
             elif option.endswith("kb_layout"):
-                value = {"str": "us", "set": True}
+                value = {"str": "us,de" if is_b else "us", "set": True}
             elif option.endswith(("kb_variant", "kb_options", "layout")):
                 value = {"str": "", "set": True}
             return json.dumps({"option": option, **value})
@@ -513,6 +550,8 @@ def desktop(work, themes=None, fonts=None):
     omarchy = home / ".local/share/omarchy"
     (omarchy / "default/omarchy").mkdir(parents=True)
     shutil.copy(root / "tests/fixtures/menu-4.6.1.jsonc", omarchy / "default/omarchy/omarchy-menu.jsonc")
+    (omarchy / "config/omarchy").mkdir(parents=True)
+    (omarchy / "config/omarchy/shell.json").write_text(json.dumps({"bar": {"position": "top", "layout": BAR}}))
     for name in themes:
         folder = omarchy / "themes" / name.lower().replace(" ", "-")
         folder.mkdir(parents=True, exist_ok=True)
@@ -522,6 +561,10 @@ def desktop(work, themes=None, fonts=None):
     current = home / ".local/state/omarchy/current"
     current.mkdir(parents=True)
     (current / "theme.name").write_text("tokyo-night\n")
+    (current / "theme/backgrounds").mkdir(parents=True)
+    for name in ["1-sunset.jpg", "2-city.jpg", "3-hills.jpg"]:
+        (current / "theme/backgrounds" / name).write_text("")
+    (current / "background").symlink_to(current / "theme/backgrounds/1-sunset.jpg")
 
     (home / ".local/share/applications").mkdir()
     for name, title in APPS.items():
