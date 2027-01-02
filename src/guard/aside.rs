@@ -74,9 +74,11 @@ fn is_awake_in_person(all: &[String]) -> bool {
     let sleeps = |at: usize| all.get(at).is_some_and(|word| one_of(word, "awake sleep asleep fall stay"));
     let is_who = |at: usize| one_of(&all[at], "me myself us") && sleeps(at + 1);
     // "I can't stay awake" and "I want to stay awake".
-    let is_i = |at: usize| one_of(&all[at], "i we") && all.get(at + 1).is_some_and(|word| one_of(word, "want need have must can't cant cannot should could gotta")) && {
-        let next = at + 2 + usize::from(all.get(at + 2).is_some_and(|word| word == "to"));
-        sleeps(next)
+    let is_i = |at: usize| {
+        one_of(&all[at], "i we") && all.get(at + 1).is_some_and(|word| one_of(word, "want need have must can't cant cannot should could gotta")) && {
+            let next = at + 2 + usize::from(all.get(at + 2).is_some_and(|word| word == "to"));
+            sleeps(next)
+        }
     };
     (0..all.len()).any(|at| is_who(at) || is_i(at))
 }
