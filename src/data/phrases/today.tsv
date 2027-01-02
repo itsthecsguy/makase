@@ -2223,3 +2223,70 @@ record.start	say	[make|take|do|shoot|film|record|start|get|create|capture|i want
 record.start	say	[start|begin] [filming|capturing|recording] (<my> <screen>) (<withsound>)
 record.start	say	[screen recording|screen record|screencast] <withsound>
 record.start	say	[make|take|do|start|i want|i need] (a|the) [screen video|screen recording|screencast|screen capture video] (<withsound>)
+
+# Questions that a list or a panel answers. How a thing is, src/state.rs tells.
+ticker	list	[timer|timers|alarm|alarms|reminder|reminders|countdown]
+that-one	list	(the|my|this|that) (first|last|next|other|current|second)
+cooking	list	[noodles|pasta|rice|egg|eggs|oven|pizza|bread|cake|cookies|potatoes|chicken|roast|soup|food|dinner|lunch|tea|coffee|dough|stew|washing|laundry|washing machine|dryer|nap|break]
+goes-off	list	[goes off|ends|is over|is done|is up|runs out|rings|finishes|beeps]
+going-off	list	[go off|going off|end|ending|ring|finish|run out|stop|beep|over|done|up|finished]
+while-away	list	[overnight|today|tonight|last night|this morning|this afternoon|earlier|recently|just now|before|since this morning|in the meantime|while i was away|while i was out|while i was gone|while i was asleep|while i was busy|while i was working|while i was in a meeting|while i was on a call|while i was offline|while i was at lunch|while i was having lunch|when i was away|when i was out|when i was gone|when i was asleep|when i was busy|when i was working|when i was in a meeting|when i was on a call|when i was offline|when i was at lunch|when i was having lunch|during lunch|during my lunch|during the meeting|during my meeting|during the call|during my call|during the night|during my break|during the break|during the day]
+news	list	[notifications|notification|messages|message|alerts|alert|popups|popup|pop-ups|pings|notices]
+earpiece	list	[headphones|headset|earphones|earbuds|ear-buds|buds|airpods|speaker|bluetooth speaker|bluetooth keyboard|bluetooth mouse|controller|gamepad|hearing aids|hearing aid]
+juice	list	[juice|power|charge|battery]
+spot	list	[where is|where's|wheres|where are|show me|open|i can't find|i'm looking for|take me to|get me to|go to]
+knob	list	[thing|place|page|menu|panel|screen|setting|settings|spot|list|window]
+adjust	list	[change|set|pick|choose|adjust|see|switch|find|manage|fix|control|turn on]
+reminders.show	may	[how long|how much|how much time|how much longer|how many minutes|how many more minutes|what time] (is|are|do i have|have i got|is there) (still) [left|to go|remaining] (on|for|with|of) <that-one> <ticker>
+reminders.show	may	[how long|how much time|how much longer|how many minutes|how many more minutes] (is it|do i have|have i got|is left|are left|left) [until|till|til|before] <that-one> <ticker> (<goes-off>)
+reminders.show	may	[how long|how much time|how much longer|how many minutes|how many more minutes] (is|are|do i have|have i got) (still) [left|to go|remaining] [on|for|with|until|till] (the|my) <cooking> (<goes-off>|are done|are ready|is ready)
+reminders.show	may	how [much longer|much more time|long] do (the|my) <cooking> (still) [need|have]
+reminders.show	may	how [much longer|much more time|long] does (the|my) <cooking> (still) [need|have]
+reminders.show	may	how [long|much|much time|many minutes] (is) (still) [left|to go|remaining] on the [first|last|next|other|second|reading|cooking|homework|work|study|focus|short|long] one
+reminders.show	may	[when|at what time|what time] [does|do|will|is|are] <that-one> <ticker> (going to|supposed to|set to) <going-off>
+reminders.show	may	[is|are] <that-one> <ticker> (still) [running|on|set|going|ticking|active|counting] (yet|already|still)
+reminders.show	may	[did i|have i|do i] (already) [set|have|make|made|got] (a|an|any|the|my) <ticker> (running|set|on)
+reminders.show	may	[did i|have i|do i|is there] (already) (set|have|make|made|got) (a|an|any|the|my) [reminder|timer|alarm] [for|about] (the|my) [<cooking>|dentist|doctor|meeting|call|appointment|school|rent|bins|bin|medicine|tablets|pills|bill|bills|bus|train|interview]
+reminders.show	may	[which|what] [reminders|timers|alarms] [i have|i've got|i have got|i set|i have set|have i got|did i set|i have running]
+reminders.show	may	what (am i|are you) [meant|supposed|going|due] to [be reminded|remind me] (of|about) (today|tonight|now|this week)
+alerts.show	may	[did i|have i] [miss|missed|get|gotten|got|have|had|receive|received] (any|some|a|new|any new) <news> (<while-away>)
+alerts.show	may	[did i|have i] [miss|missed] [anything|something|much] (<while-away>)
+alerts.show	may	what (did i|have i) [miss|missed] (<while-away>)
+alerts.show	may	[did|has|have] [anything|something|any <news>] [pop up|popped up|come up|came up|come in|came in|come|arrive|arrived|show up|shown up] (<while-away>)
+alerts.show	may	(let me see|show me|show|see|i want to see|tell me) [what|which] (<news>) i (have|'ve) [missed|got|had] (<while-away>)
+alerts.show	may	(let me see|show me|show|i want to see) [the|my|any|all|all the|all my] <news> i (have|'ve) [missed|got] <while-away>
+panel.sound	may	[which|what] [speaker|speakers|output|sound output|audio output|sound device|audio device] [is|are] (currently|now) [being used|used now|in use|playing|active|on|chosen|picked|selected]
+panel.sound	may	[is|does|do] <my> [sound|audio|music] (still) [coming|going|playing|come|go|play] (out) (of|from|through|to|on|over) (the|my) [headphones|headset|earphones|earbuds|airpods|speakers|tv|monitor|laptop speakers] (or) (the|my) (headphones|headset|speakers|tv|laptop)
+panel.bluetooth	may	[is|are] (my|the|these|this) <earpiece> (still|even|already) [connected|paired|linked|hooked up] (to this|to <my> <computer>|properly|yet)
+panel.bluetooth	may	[did|have|has] (my|the) <earpiece> [connect|connected|disconnect|disconnected|pair|paired]
+panel.bluetooth	may	[what|which] (bluetooth) [things|devices|gadgets] are (currently) [connected|paired|linked] (over bluetooth|to bluetooth|via bluetooth)
+panel.power	may	[do i|should i|will i|must i] (need to|have to|better) [plug|charge] (this|it|my|the) (thing|<computer>) (in) (soon|now|yet|tonight|today|already)
+panel.power	may	(is there|is there still|have i got|do i have|got) (any|enough|much) <juice> left (in|on) (this|the|my|it) (thing|<computer>)
+panel.wifi	may	how [strong|good|bad|weak|stable] is (the|my|this) (<net>) [signal|reception|connection]
+panel.wifi	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> (a|another|the|my|this|your) [<net>|<net> network|<net> connection]
+panel.sound	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [sound|audio|speakers|speaker|microphone|sound output|sound device|output]
+panel.bluetooth	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) [<adjust>|connect|pair] <my> [<blue>|bluetooth devices|<blue> settings]
+panel.bluetooth	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) [connect|pair] (my|the|new|a) [headphones|headset|earbuds|earphones|speaker|mouse|keyboard|controller]
+panel.screen	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [resolution|refresh rate|second screen|screens|monitors|displays|external screen]
+panel.power	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [power mode|power profile|battery settings|power settings]
+theme.pick	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [<looks>|theme|themes]
+wall.pick	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> <paper>
+font.pick	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [font|fonts]
+theme.pick	may	[what|which] (other|else) [themes|looks|styles|color schemes|colour schemes|designs] (do i have|have i got|are there|could i use|can i use|can i have|can i get|can i pick|can i choose|are installed|is there|do you have|i have|there are)
+theme.pick	may	(what|which) other [colors|colours] [can i have|could i have|can i use|can i pick|can i choose|are there|do you have]
+font.pick	may	[what|which] other fonts [do i have|have i got|are there|could i use|can i use|can i have|can i pick|can i choose|are installed]
+wall.pick	may	[what|which] (other) [wallpapers|backgrounds] [do i have|have i got|are there|could i use|can i use|can i have|can i pick|can i choose|are installed]
+panel.wifi	may	<spot> (the|a|that) <knob> [for|of] <my> [<wf>|network|<wf> network]
+panel.sound	may	<spot> (the|a|that) <knob> [for|of] <my> [sound|audio|speakers|microphone|sound output]
+panel.bluetooth	may	<spot> (the|a|that) <knob> [for|of] <my> <blue>
+panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [resolution|refresh rate|screens|monitors|second screen]
+nth	list	[1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|13th|14th|15th|16th|17th|18th|19th|20th|21st|22nd|23rd|24th|25th|26th|27th|28th|29th|30th|31st|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1|2|3|4|5|6|7|8|9|10]
+month	list	[january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec]
+weekday	list	[what|which] [day|weekday|week day|day of the week]
+panel.calendar	may	[what|which] (calendar) week (number) [is it|is this|are we in|do we have|is it now|have we got|are we on] (now|today|at the moment)
+panel.calendar	may	[what's|what is|whats] the week number (now|today|this week)
+panel.calendar	may	<weekday> is (the) <nth>
+panel.calendar	may	<weekday> is (the) <nth> (of) <month>
+panel.calendar	may	<weekday> is <month> (the) <nth>
+panel.calendar	may	<weekday> [does|will] (the) <nth> (of) (<month>) [fall on|be|land on]
+panel.clipboard	may	what did i copy [before this|before that|before this one|before that one|just before|before the last one|first]
