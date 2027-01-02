@@ -957,7 +957,7 @@ pub fn held(request: &str, read: Read) -> Read {
         return searched(request, all, reading);
     }
     // "Can I have the video on the whole screen" is about how large it plays.
-    const MAKES: &str = "record recording recorded filming capture capturing take make shoot start begin screencast";
+    const MAKES: &str = "record recording recorded film filming filmed capture capturing take make shoot start begin screencast";
     let is_large = all
         .windows(3)
         .any(|three| three[0] == "on" && one_of(&three[1], "the my whole full entire") && one_of(&three[2], "whole full entire screen"));

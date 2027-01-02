@@ -4616,6 +4616,11 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     if let Some(reading) = without_what_stays(phrases, parts, here) {
         return Read::One(reading);
     }
+    // "Suspend but keep the wifi on".
+    let ends = |part: &String| matches!(one(phrases, part, here), Read::One(reading) if puts_out(&reading));
+    if parts.iter().any(|part| is_to_stay(part)) && parts.iter().any(ends) {
+        return Read::No;
+    }
     // "Sound off but leave the screen" says it in fewer words.
     let (stay, others): (Vec<String>, Vec<String>) = parts.iter().cloned().partition(|part| leaves_it(part));
     if !stay.is_empty() && !parts.iter().any(|part| is_to_stay(part)) {
@@ -4799,6 +4804,12 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     }
 }
 
+/// A computer that sleeps or is off keeps nothing going.
+fn puts_out(reading: &Reading) -> bool {
+    let is_system = |action: &Action| matches!(action, Action::Cmd { argv } if argv.iter().any(|word| word.contains("system.")));
+    reading.actions.iter().any(is_system)
+}
+
 /// "Turn the screen off but leave the music on" without what stays as it is. `None`
 /// if the order would touch that, because then it makes an exception.
 fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> {
@@ -4826,11 +4837,7 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
                 .iter()
                 .any(|word| stay.contains(word))
         };
-        // A computer that sleeps or is off keeps nothing going.
-        let ends = reading
-            .actions
-            .iter()
-            .any(|action| matches!(action, Action::Cmd { argv } if argv.iter().any(|word| word.contains("system."))));
+        let ends = puts_out(&reading);
         // "Close Firefox but keep Spotify" ends one of two apps.
         let is_app = |stay: &String| {
             stay.split(' ')
@@ -7413,6 +7420,7 @@ open.search	may	look for {text}
             ("turn wifi off but keep bluetooth on", "Turn Wi-Fi off"),
             ("mute the mic but leave the speakers on", "Mute the microphone"),
             ("mute the sound but leave the mic on", "Mute the sound"),
+            ("suspend but keep the wifi on", "no"),
             ("turn bluetooth off and leave the wifi on", "Turn Bluetooth off"),
             ("hide the bar but keep the dock", "Hide the bar"),
             ("mute the sound but keep the music playing", "no"),
