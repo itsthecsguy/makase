@@ -67,6 +67,7 @@ pub const CARDS: &[Card] = &[
         opens("open.terminal_in", "Open a terminal in the {folder} folder", "Opened a terminal.", &["app", "folder"]),
     ),
     with(SITE, opens("open.site", "Open {site}", "Opened {site}.", &["site"])),
+    with(SITE, opens("open.site_new", "Open {site} in a new window", "Opened {site}.", &["site", "window"])),
     with(SITE, opens("open.site_full", "Open {site} full screen", "Opened {site}.", &["site", "window"])),
     read(with(ADDRESS, opens("open.address", "Open {address}", "Opened {address}.", &["site"]))),
     read(with(TEXT, opens("open.search", "Search the web for {text}", "Searched the web for {text}.", &["search"]))),

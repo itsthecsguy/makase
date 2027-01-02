@@ -266,7 +266,7 @@ fn core(name: &str, makers: &[&str]) -> Option<String> {
 }
 
 /// Names of apps that are words of their own. `music` alone asks for no app.
-const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail \
+const PLAIN: &str = "agent books boxes browser calendar camera characters clock clocks code connections console contacts disks documents editor files fonts help logs mail map \
     maps messages music news notes passwords photos pictures plain screenshot settings software sound tasks terminal text videos weather web windows word zoom classroom indeed maths math pdf pdfs peacock presentations reverb scratch splice sums";
 
 /// Programs for the terminal whose name is no other word, so it is an order on
@@ -796,6 +796,7 @@ const SITES: &[(&str, &str)] = &[
     ("hn", "hackernews"),
     ("insta", "instagram"),
     ("keep", "googlekeep"),
+    ("map", "googlemaps"),
     ("maps", "googlemaps"),
     ("meet", "googlemeet"),
     ("microsoftteams", "teams"),
@@ -1557,6 +1558,23 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         "open.apps" => summon("apps", paths),
         "open.store" => summon("install", paths),
         "open.site" if is_id(with) => open_app(with, paths),
+        "open.site_new" => {
+            let site = Deed {
+                card: cards::find("open.site").ok_or("no such card")?,
+                with: deed.with,
+                on: deed.on,
+            };
+            let mut work = work(&site, sys, paths)?;
+            // A web app has a window of its own anyway. Every browser takes this word.
+            if let Job::Start {
+                line, new: New::Browser { tab }, ..
+            } = &mut work.job
+            {
+                line.insert(1, "--new-window".into());
+                *tab = false;
+            }
+            work
+        }
         "open.site_full" => {
             let site = Deed {
                 card: cards::find("open.site").ok_or("no such card")?,
@@ -3943,6 +3961,17 @@ mod tests {
         std::fs::create_dir_all(kit.paths.home.join("Projects")).unwrap();
         let start = kit.plan("open.terminal_in", &["~/Projects"]).unwrap();
         assert_eq!((start.says, start.detail.as_str()), (vec!["Projects".to_string()], "xdg-terminal-exec --dir=~/Projects"));
+    }
+
+    #[test]
+    fn a_site_opens_in_a_new_window_when_it_is_asked_for() {
+        all_open(&[
+            ("open google scholar in a new window", "open.site_new", "https://scholar.google.com"),
+            ("open google scholar in a new tab", "open.site", "https://scholar.google.com"),
+            ("i would like to look at the map", "open.site", "https://maps.google.com"),
+        ]);
+        let plan = Kit::new().plan("open.site_new", &["https://scholar.google.com"]).unwrap();
+        assert_eq!(plan.detail, "omarchy-launch-browser --new-window https://scholar.google.com");
     }
 
     #[test]

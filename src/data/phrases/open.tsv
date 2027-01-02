@@ -8,7 +8,8 @@ window	list	(window|app|application|program)
 term	list	[terminal|terminal emulator|console|command line|command prompt|shell window]
 web	list	[browser|web browser|internet browser]
 private	list	[private|incognito]
-in browser	list	[<web>|a new window|a new one|a new browser window|a separate window|another tab|my <web>|the <web>|a <web>|a new tab|a new browser tab|a browser tab|a browser window]
+in browser	list	[<web>|another tab|my <web>|the <web>|a <web>|a new tab|a new browser tab|a browser tab|a browser window]
+new window	list	[a new window|a new one|a new browser window|a separate window|another window|its own window|a separate browser window]
 to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me to|take me back to|bring me to]
 full	list	[full-screen|full-screen mode|the whole screen]
 maxed	list	[maximized|full width|maximised]
@@ -164,11 +165,13 @@ open.address	say	[open|open up|visit|load|browse to|go on|pull up|show me|take m
 open.address	say	open the [site|website|page|web page] {address}
 open.address	may	{address}
 open.address	say	[open|open up|visit|load|pull up|show me|bring up|go to] {address} in <in browser>
+open.address	may	[open|open up|visit|load|pull up|show me|bring up|go to] {address} in <new window>
 open.address	say	[go on|bring up|get me|get me to|i want to go to|i want to visit|i want to see] {address}
 open.address	say	go to the [site|website|page] {address}
 open.site	say	[open|open up|visit|load|launch|start|browse to|go on|go to|pull up|take me to|show me] <my> {site} (site|website|page)
 open.site	say	open the [site|website] {site}
 open.site	say	[open|open up|visit|load|launch|pull up|show me|bring up|go to] <my> {site} (site|website|page) in <in browser>
+open.site_new	say	[open|open up|visit|load|launch|pull up|show me|bring up|go to|put] <my> {site} (site|website|page) in <new window>
 # Google Maps and its like. Not with {app}, as "google slack" is a search.
 open.site	may	google {site}
 open.site	may	{site} [site|website]
@@ -448,3 +451,4 @@ open.site	may	show me how the {site} is (today|tomorrow|tonight|this weekend|thi
 open.search	may	[find me|find|help me find|go find|i want to find|i need to find|i'm looking for|im looking for|i am looking for] {text}
 open.search	may	[look up|read|find|i want to read|i want to look up|i need to look up|look for] [something|stuff|info|a page|an article|some articles|articles] [about|on] {text}
 open.search	may	<open> (a|an|some|any) (free) [online|web] {text}
+open.site	may	[i want to|i need to|i'd like to|i would like to|let me|can i] [look at|have a look at|see|read|check|visit] (the|my|a) {site}
