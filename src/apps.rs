@@ -1796,10 +1796,14 @@ fn is_no_search(words: &[&str]) -> bool {
         "help",
         "again",
         "stuff",
+        "nothing",
     ];
     const VERBS: &[&str] = &["close", "open", "move", "put", "make", "play", "delete", "send", "print", "bring", "show", "copy"];
     let (Some(first), Some(last)) = (words.first(), words.last()) else { return false };
-    let is_short = words.len() < 4 && (THINGS.contains(last) || ["the", "my"].contains(first) && OWN.contains(last));
+    // "Install windows" and "guitar tabs" are for the web.
+    let is_one = ["the", "my", "a", "an", "this", "that", "another"].contains(first) && (2..4).contains(&words.len());
+    let is_wanted = words.iter().any(|word| ["best", "cheapest", "top", "good", "new", "cheap"].contains(word));
+    let is_short = is_one && !is_wanted && (THINGS.contains(last) || ["the", "my"].contains(first) && OWN.contains(last));
     let goes_on = words
         .windows(3)
         .any(|three| three[0] == "and" && VERBS.contains(&three[1]) && ["it", "them", "that"].contains(&three[2]));
@@ -4017,6 +4021,9 @@ mod tests {
             "cheap flights to rome",
             "the best mouse for games",
             "my chemical romance",
+            "the best mouse",
+            "install windows",
+            "wonderwall guitar tabs",
         ] {
             assert!(!why("open.search", yes), "{yes}");
         }
