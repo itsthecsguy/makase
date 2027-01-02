@@ -978,18 +978,25 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
             screen_back(&Before { screens, ..Before::default() })
         }
         "cursor.bigger" | "cursor.smaller" | "cursor.set" => deed_back(CURSOR, json!(cursor(sys)?)),
-        "sound.output" | "sound.input" => {
-            let kind = Kind::of(deed.card.id);
-            match default_of(kind, sys)? {
-                // Without a microphone the sound server names what an output plays.
-                name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => {
-                    deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": deed.with.first() }))
-                }
-                _ => Back::None,
-            }
+        "sound.output" | "sound.input" => device_back(Kind::of(deed.card.id), deed.with.first(), sys)?,
+        _ => Back::None,
+    })
+}
+
+/// Back to the device in use. `to` is the one that comes, when that is known.
+fn device_back(kind: Kind, to: Option<&String>, sys: &dyn System) -> Result<Back, String> {
+    Ok(match default_of(kind, sys)? {
+        // Without a microphone the sound server names what an output plays.
+        name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => {
+            deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": to }))
         }
         _ => Back::None,
     })
+}
+
+/// The way back from Omarchy's step to the next sound output.
+pub fn sound_back(sys: &dyn System) -> Option<Back> {
+    device_back(Kind::Out, None, sys).ok().filter(|back| *back != Back::None)
 }
 
 pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {

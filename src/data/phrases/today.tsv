@@ -679,7 +679,7 @@ dock.hide	say	<make> <my> dock [auto-hide|hide|hide itself|hide by itself|hide a
 dock.hide	say	<on> [dock auto-hide|auto-hide for the dock]
 dock.hide	say	let <my> dock hide
 dock.hide	say	dock auto-hide
-dock.off	may	[remove|get rid of] <my> dock
+dock.off	may	[remove|get rid of] <my> dock (at the bottom|at the top|on the left|on the right|on the side)
 dock.off	may	<off> <my> dock
 dock.hide	say	<make> <my> dock [disappear|go away|invisible]
 dock.off	say	i don't [want|need] <my> dock (anymore)
@@ -719,6 +719,7 @@ dock.show	say	put <my> dock back
 dock.show	say	(i want) <my> dock back
 dock.show	say	<make> <my> dock visible
 dock.show	say	<make> <my> dock visible again
+dock.show	say	<make> <my> dock [come back|appear|show|show up|reappear] (again)
 dock.show	say	[don't|do not|never] hide <my> dock (anymore)
 dock.show	say	i want [to see my|to see the] dock (all the time)
 dock.show	say	i want [to see my|to see the] dock again

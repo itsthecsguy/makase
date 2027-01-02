@@ -1089,6 +1089,26 @@ fn remind_at(at: u64, text: Option<&str>, sys: &dyn System, paths: &Paths) -> Re
     Ok(new)
 }
 
+/// The way back for a reminder that `runs` has set, or `None` for another command.
+/// Omarchy puts the minutes and the unix time in the name of its timer.
+pub fn set_since(runs: &[String], since: u64, sys: &dyn System) -> Option<Back> {
+    let [what, minutes, ..] = runs else { return None };
+    let minutes: u32 = minutes.parse().ok().filter(|_| what == "reminder")?;
+    let start = format!("omarchy-reminder-{minutes}m-");
+    let set_at = |unit: &str| unit.strip_prefix(&start)?.parse::<u64>().ok().filter(|at| *at >= since);
+    let all = timers(&format!("{start}*"), sys).ok()?;
+    let (_, unit) = all.into_iter().filter_map(|(unit, _)| Some((set_at(&unit)?, unit))).max()?;
+    Some(timer_back("wake", json!({ "unit": unit })))
+}
+
+/// The sentence for a reminder or an alarm that undo would take out, when it came
+/// by now or somebody took it out.
+pub fn is_gone(back: &Back, sys: &dyn System) -> Option<String> {
+    let Back::Deed { owner, what, was, .. } = back else { return None };
+    let unit = was["unit"].as_str().filter(|_| owner == Owner::Timer.name() && what == "wake")?;
+    ends_at(unit, sys).ok()?.is_none().then(|| "That reminder is not set any more".into())
+}
+
 fn wake(when: &When, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     let new = remind_at(when.at, Some(WAKE), sys, paths)?;
     Ok(Done {

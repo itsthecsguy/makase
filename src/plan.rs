@@ -356,6 +356,7 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? >= 4.0,
             "Everything is as big as it gets already",
         ),
+        "hyprland monitor internal mirror on" => cannot_mirror(sys)?,
         // It closes itself again at once.
         "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
         // Omarchy waits 2 seconds for an adapter that is not there.
@@ -363,6 +364,25 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
         _ => return None,
     };
     is_so.then_some(says)
+}
+
+/// Omarchy shows the built-in screen on the others. Without either it fails, and
+/// says so only in a note beside the box.
+fn cannot_mirror(sys: &dyn System) -> Option<(bool, &'static str)> {
+    let names: Vec<String> = screens_of(&sys.hypr("j/monitors all").ok()?)?;
+    let is_own = |name: &String| ["eDP-", "LVDS-", "DSI-"].iter().any(|start| name.starts_with(start));
+    Some(if names.iter().all(is_own) {
+        (true, "No other screen is connected, so there is nothing to mirror to")
+    } else {
+        let says = "Omarchy can only mirror the built-in screen of a laptop, and this computer has none";
+        (!names.iter().any(is_own), says)
+    })
+}
+
+fn screens_of(said: &str) -> Option<Vec<String>> {
+    let all = serde_json::from_str::<Vec<serde_json::Value>>(said).ok()?;
+    let names: Option<Vec<String>> = all.iter().map(|one| Some(one["name"].as_str()?.to_string())).collect();
+    names.filter(|names| !names.is_empty())
 }
 
 /// How many changes the user would count. The gaps between windows and at the
@@ -720,6 +740,18 @@ mod tests {
         assert_eq!(said("shell shell toggle omarchy.power"), "omarchy shell shell toggle omarchy.power");
         sys.no_battery.set(true);
         assert!(said("shell shell toggle omarchy.power").starts_with("This computer has no battery"));
+        let mirror = "hyprland monitor internal mirror on";
+        let runs = format!("omarchy {mirror}");
+        for (screens, says) in [
+            (r#"[{"name":"eDP-1"}]"#, "No other screen is connected"),
+            (r#"[{"name":"DP-1"},{"name":"HDMI-A-1"}]"#, "Omarchy can only mirror the built-in screen"),
+            (r#"[{"name":"DP-1"},{"name":"eDP-1"}]"#, &runs),
+            // Nobody knows, so Omarchy is asked.
+            ("", &runs),
+        ] {
+            sys.reply("hypr j/monitors all", screens);
+            assert!(said(mirror).starts_with(says), "{screens} {}", said(mirror));
+        }
     }
 
     #[test]

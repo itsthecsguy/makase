@@ -31,6 +31,7 @@ pub enum Follow {
 }
 
 const BACK: &str = "To reverse the last change, type undo.";
+const ONE_BY_ONE: &str = "Undo takes back one change at a time. Type undo, and then undo again for the one before it.";
 const STAYS: &str = "It stays that way. To reverse it, type undo.";
 const ONE_WAY: &str = "The last change has no other way. To reverse it, type undo.";
 const SCREEN_STAYS: &str = "A change of the screen stays only when you keep it within 15 seconds. After that, ask for it again.";
@@ -100,6 +101,9 @@ pub fn back(text: &str) -> Option<&'static str> {
     if one.is_some_and(|what| what.split(' ').count() <= 3) {
         return Some(BACK);
     }
+    if let Some(says) = is_undoing(&line).or_else(|| is_the_old_one(&line)) {
+        return Some(says);
+    }
     let rest = ["put", "change", "set", "turn", "bring"]
         .iter()
         .find_map(|verb| line.strip_prefix(&format!("{verb} ")))
@@ -123,6 +127,53 @@ pub fn back(text: &str) -> Option<&'static str> {
         "back to how it was before",
     ];
     (was.contains(&rest) || line == "change it back").then_some(BACK)
+}
+
+/// What a change can be about. "Undo the line I typed" is about another program.
+#[rustfmt::skip]
+const CHANGED: &[&str] = &[
+    "theme", "font", "wallpaper", "background", "color", "colors", "colour", "colours", "volume", "brightness", "resolution", "scale", "scaling",
+    "size", "gaps", "gap", "border", "borders", "corners", "cursor", "pointer", "dock", "bar", "screen", "text", "sound", "output", "setting", "settings",
+];
+
+/// "Can you undo the last change you made". Every word has to be one of these, as
+/// undo in another program is nothing that Makase does.
+fn is_undoing(line: &str) -> Option<&'static str> {
+    const ASKS: &[&str] = &["can you ", "could you ", "would you ", "how do i ", "how can i ", "how to ", "i want to ", "i'd like to ", "let's ", "lets "];
+    const LAST: &[&str] = &["last", "latest", "previous", "recent", "most", "thing", "things", "change", "changes", "one", "action", "step", "steps"];
+    const WORDS: &[&str] = &["the", "my", "that", "this", "it", "these", "those", "what", "whatever", "you", "i", "we", "just", "did", "made", "changed", "have", "of", "again", "now"];
+    const MANY: &[&str] = &["two", "2", "three", "3", "four", "4", "both", "all", "everything", "few", "couple", "a"];
+    let line = ASKS.iter().find_map(|asks| line.strip_prefix(asks)).unwrap_or(line);
+    let rest: Vec<&str> = match line.strip_prefix("take ") {
+        Some(rest) => rest.strip_suffix(" back")?.split(' ').collect(),
+        None => ["undo ", "revert ", "reverse "].iter().find_map(|verb| line.strip_prefix(verb))?.split(' ').collect(),
+    };
+    let is_in = |lists: &[&[&str]], word: &&str| lists.iter().any(|list| list.contains(word));
+    // "Undo the border" may be for the border itself, and names no change.
+    let says_which = rest.iter().any(|word| is_in(&[LAST, &["that", "this", "it", "what", "whatever", "everything", "all", "both"]], word));
+    let all_known = rest.iter().all(|word| is_in(&[LAST, WORDS, MANY, CHANGED], word));
+    let many = rest.iter().any(|word| is_in(&[MANY], word));
+    (says_which && all_known).then_some(if many { ONE_BY_ONE } else { BACK })
+}
+
+/// "Go back to the font I had before", "bring back the old wallpaper". Undo knows
+/// what there was, and nothing else does.
+fn is_the_old_one(line: &str) -> Option<&'static str> {
+    const AGAIN: &[&str] = &[
+        "go back to ", "switch back to ", "change back to ", "bring back ", "give me back ", "give me ", "restore ", "put back ", "i want ", "return to ", "back to ",
+    ];
+    let mut rest: Vec<&str> = AGAIN.iter().find_map(|again| line.strip_prefix(again))?.split(' ').collect();
+    if rest.last() == Some(&"back") {
+        rest.pop();
+    }
+    let is_thing = |words: &[&str]| (1..=2).contains(&words.len()) && words.iter().all(|word| CHANGED.contains(word));
+    let is_old = match &rest[..] {
+        ["the" | "my", "old" | "previous" | "last" | "earlier" | "former", thing @ ..] => is_thing(thing),
+        ["the", thing @ .., "i" | "we", "had"] | ["the", thing @ .., "i" | "we", "had", "before" | "earlier"] => is_thing(thing),
+        ["the", thing @ .., "from", "before"] => is_thing(thing),
+        _ => false,
+    };
+    is_old.then_some(BACK)
 }
 
 /// True for words that only say the last change was not wanted.
@@ -1265,8 +1316,21 @@ mod tests {
             "revert that change",
             "undo the font change",
             "undo the screen size change",
+            "take that back",
+            "can you undo the font change",
+            "could you take back what you just did",
+            "how do I undo that",
+            "please revert the latest change you made",
+            "undo my last action",
+            "bring back the old theme",
+            "go back to the font i had before",
+            "i want my old wallpaper back",
+            "switch back to the previous text size",
         ] {
             assert_eq!(back(text), Some(BACK), "{text}");
+        }
+        for text in ["undo the last two things", "undo everything", "can you undo all my changes", "revert the last 3 changes"] {
+            assert_eq!(back(text), Some(ONE_BY_ONE), "{text}");
         }
         for text in [
             "hide the bar, then put it back how it was",
@@ -1275,6 +1339,15 @@ mod tests {
             "how was it",
             "make it how i like it",
             "undo border",
+            "undo the last thing i did in gimp",
+            "undo what i typed",
+            "take the dock back",
+            "take me back",
+            "go back to the last song",
+            "go back to the window i had before",
+            "bring back the last window",
+            "i want the old version of firefox",
+            "i want the last screen",
             "undo the bar at the bottom and change the theme",
         ] {
             assert_eq!(back(text), None, "{text}");
