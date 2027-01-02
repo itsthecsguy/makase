@@ -245,7 +245,7 @@ fn day_in(read: &[String], at: usize) -> Option<(Day, usize)> {
         ("tonight", ..) => (Some(false), Some("night"), 1),
         ("today", ..) => (Some(false), None, 1),
         ("this", next @ ("morning" | "afternoon" | "evening"), _) => (Some(false), part(next), 2),
-        ("in", "the", next @ ("morning" | "afternoon" | "evening")) => (None, part(next), 3),
+        ("in", "the", next @ ("morning" | "afternoon" | "evening" | "night")) => (None, part(next), 3),
         ("at", "night", _) => (None, Some("night"), 2),
         _ => return None,
     };
@@ -411,8 +411,9 @@ fn in_minutes(request: &str, now: (u32, u32), real: &dyn Fn(u32) -> u32) -> Stri
         _ => false,
     });
     // Which Monday, and every day, are more than a reminder can hold.
-    let another_day =
-        (1..read.len()).any(|at| DAYS.contains(&word(at)) && ["on", "next", "this", "every"].contains(&word(at - 1))) || read.iter().any(|word| word == "every" || word == "daily");
+    let another_day = (1..read.len()).any(|at| DAYS.contains(&word(at)) && ["on", "next", "this", "every"].contains(&word(at - 1)))
+        || read.iter().any(|word| word == "every" || word == "daily")
+        || !dates(&read).is_empty();
     if says_how_long || another_day {
         return request.to_string();
     }
@@ -505,10 +506,26 @@ fn clock(read: &[String], at: usize, mut day: Day, led: bool) -> Option<Clock> {
     }
     let mut at = at + used;
     // "A reminder for 20 minutes" is no reminder for 20:00.
-    if half != Half::Am && half != Half::Pm && ["min", "sec", "hour", "hr"].iter().any(|unit| word(at).starts_with(unit)) {
+    // "At 18 hours" is how the clock is read in other languages.
+    let is_hours = led
+        && minute == 0
+        && at > used
+        && word(at - used - 1) == "at"
+        && ["hours", "hour", "hrs", "h"].contains(&word(at))
+        && !["before", "after", "later", "earlier"].contains(&word(at + 1));
+    if half != Half::Am && half != Half::Pm && !is_hours && ["min", "sec", "hour", "hr"].iter().any(|unit| word(at).starts_with(unit)) {
         return None;
     }
+    // "At 7 and a half".
+    let halves: [&[&str]; 3] = [&["and", "a", "half"], &["and", "half"], &["and", "thirty"]];
+    if let Some(more) = halves
+        .iter()
+        .find(|more| led && minute == 0 && around.is_none() && more.iter().enumerate().all(|(ahead, one)| word(at + ahead) == *one))
+    {
+        (minute, sure, at) = (30, true, at + more.len());
+    }
     match word(at) {
+        _ if is_hours => (half, sure, at) = (if hour > 12 { Half::Full } else { half }, true, at + 1),
         "am" | "a.m" if half == Half::Unsaid => (half, sure, at) = (Half::Am, true, at + 1),
         "pm" | "p.m" if half == Half::Unsaid => (half, sure, at) = (Half::Pm, true, at + 1),
         "o'clock" | "oclock" => (sure, at) = (true, at + 1),
@@ -576,9 +593,136 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     let sleeps = || read.iter().any(|word| ["sleep", "bed", "night", "nap", "midnight"].contains(&word.as_str()));
     let is_odd = said.half == Half::Unsaid && day == Day::default() && (1..6).contains(&hour) && (6..22).contains(&(now.0 / 60)) && !sleeps();
     let minutes = if is_odd { minutes + DAY / 2 } else { minutes };
-    // Half a minute and more counts as past, so the wait is not too long.
-    let minutes = if now.1 >= 30 && minutes > 1 { minutes - 1 } else { minutes };
+    // Counted from the minute that has begun, so that the reminder comes in the minute
+    // that was asked for, and never in the one before.
     Some((said.end, minutes, both.is_some()))
+}
+
+/// A day that is named in a request, such as "on friday" and "the 14th of january".
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Date {
+    /// Its words, with the part of the day behind it.
+    pub start: usize,
+    pub end: usize,
+    /// So many days from today.
+    pub ahead: u32,
+    /// The part of the day, when it is said and has no hour.
+    pub part: Option<&'static str>,
+    /// "In 3 days" is at this time of day, and "on friday" is not.
+    pub counts: bool,
+}
+
+impl Date {
+    /// The time of day when none was said, in minutes since midnight. The plan shows it.
+    pub fn usual(&self, now: u32) -> u32 {
+        match self.part {
+            Some("morning") => 9 * 60,
+            Some("afternoon") => 15 * 60,
+            Some("evening") => 19 * 60,
+            Some(_) => 21 * 60,
+            None if self.counts => now,
+            None => 9 * 60,
+        }
+    }
+
+    /// From when on an hour counts that has no am or pm: "at 2" on Friday is 14:00. Who
+    /// wants to get up has early ones as well.
+    pub fn from(&self, gets_up: bool) -> u32 {
+        match self.part {
+            Some("morning") => 0,
+            Some(_) => 12 * 60 - 1,
+            None if gets_up => 5 * 60 - 1,
+            None => 7 * 60 - 1,
+        }
+    }
+}
+
+/// The day that starts at word `start`. Only another day than today and tomorrow, which
+/// have a place of their own in this file.
+pub fn date_at(read: &[String], start: usize) -> Option<Date> {
+    const WEEKDAYS: &[&str] = &["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    const SHORT: &[&str] = &["mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun"];
+    const UNITS: &[&str] = &["day", "days", "week", "weeks", "fortnight", "month", "months", "week's", "days'", "weeks'"];
+    let word = |at: usize| read.get(at).map_or("", String::as_str);
+    let before = |back: usize| start.checked_sub(back).map_or("", word);
+    let on = word(start) == "on";
+    // "Book a table for friday" says what to do, and "a reminder for friday" says when.
+    let led = on || word(start) == "for" && (start == 0 || ["reminder", "alarm", "timer", "me", "one"].contains(&before(1)));
+    let first = start + usize::from(led);
+    let (end, ahead, counts) = (first + 1..=read.len().min(first + 5)).rev().find_map(|end| {
+        let words: Vec<&str> = read[first..end].iter().map(String::as_str).collect();
+        let counts = words.iter().any(|word| UNITS.contains(word));
+        let fits = match words[..] {
+            [day] => WEEKDAYS.contains(&day) || on && SHORT.contains(&day) || led && ["christmas", "halloween"].contains(&day),
+            ["next", "week"] => return (!led).then_some((end, 7, true)),
+            ["next" | "this" | "coming", day] => WEEKDAYS.contains(&day) || SHORT.contains(&day) || ["month", "weekend"].contains(&day),
+            ["the", "weekend"] => led || before(1) == "at" || before(1) == "over",
+            ["the", _] => on || led,
+            ["last" | "for" | "after" | "since", ..] | ["today" | "yesterday" | "tomorrow", ..] => false,
+            // "May 5" and "the 5th of may", and no month alone.
+            _ => words.iter().any(|word| word.starts_with(|c: char| c.is_ascii_digit())) || counts || words.contains(&"tomorrow") || words.contains(&"next"),
+        };
+        let counts = counts && !words.contains(&"tomorrow");
+        let ahead = fits.then(|| crate::days::ahead(&words)).flatten().filter(|ahead| *ahead <= 400)?;
+        Some((end, ahead, counts))
+    })?;
+    if ["every", "each", "last", "by", "until", "since", "before", "after"].contains(&before(1)) {
+        return None;
+    }
+    let (part, more) = match (word(end), word(end + 1), word(end + 2)) {
+        ("morning", ..) => (Some("morning"), 1),
+        ("afternoon", ..) => (Some("afternoon"), 1),
+        ("evening", ..) => (Some("evening"), 1),
+        ("night", ..) => (Some("night"), 1),
+        ("in", "the", "morning") => (Some("morning"), 3),
+        ("in", "the", "afternoon") => (Some("afternoon"), 3),
+        ("in", "the", "evening") => (Some("evening"), 3),
+        _ => (None, 0),
+    };
+    let end = end + more;
+    // "The friday report", "monday mornings" and "the tuesday call" name a thing.
+    let goes_on = [
+        "", "at", "to", "about", "that", "by", "around", "noon", "midday", "remind", "reminder", "for", "@", "and", "i", "please", "wake", "tell", "of",
+    ];
+    let fits = led || counts || goes_on.contains(&word(end)) || time_in(word(end)).is_some() || ["half", "quarter"].contains(&word(end));
+    let is_thing = !on && ["the", "my", "a", "this", "our", "of"].contains(&before(1));
+    (fits && !is_thing).then_some(Date { start, end, ahead, part, counts })
+}
+
+/// All of them.
+pub fn dates(read: &[String]) -> Vec<Date> {
+    let mut all = Vec::new();
+    let mut at = 0;
+    while at < read.len() {
+        match date_at(read, at) {
+            Some(date) => {
+                at = date.end;
+                all.push(date);
+            }
+            None => at += 1,
+        }
+    }
+    all
+}
+
+/// Minutes from `now` until a day and a time of day that are all of `words`: "friday at
+/// 7" and "7 am on the 14th of january".
+pub fn wait_for_a_day(words: &[&str], now: u32, gets_up: bool) -> Option<u32> {
+    let read: Vec<String> = words.iter().map(|word| plain(word)).collect();
+    let [date] = dates(&read)[..] else { return None };
+    if date.start > 0 && date.end < read.len() {
+        return None;
+    }
+    let rest: Vec<&str> = read[..date.start].iter().chain(&read[date.end..]).map(String::as_str).collect();
+    let minute = match rest[..] {
+        [] if date.part.is_some() => date.usual(now),
+        [] => return None,
+        _ => {
+            let from = date.from(gets_up);
+            (from + wait_for(&rest, (from, 0))?) % DAY
+        }
+    };
+    (date.ahead * DAY + minute).checked_sub(now).filter(|wait| *wait > 0)
 }
 
 #[cfg(test)]
@@ -739,8 +883,8 @@ mod tests {
         ] {
             assert_eq!(at(typed), wanted, "{typed}");
         }
-        // The seconds that have gone by come off.
-        assert_eq!(minutes_in("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 133 minutes to go");
+        // In 134 minutes it is 17:00:45, and in 133 it is not five yet.
+        assert_eq!(minutes_in("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 134 minutes to go");
         assert_eq!(minutes_in("remind me at 14:47 to go", (14 * 60 + 46, 45)), "remind me in 1 minute to go");
     }
 

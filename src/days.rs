@@ -163,6 +163,23 @@ fn told(when: &When, wall: i64, later: impl Fn(i64) -> Option<i64>) -> String {
     }
 }
 
+/// The date so many days from today, as in "Monday, 4 January 2027".
+pub fn date_in_days(ahead: u32) -> Option<String> {
+    Some(date_of(clock::wall(crate::journal::now())?.div_euclid(DAY) + i64::from(ahead)))
+}
+
+/// How many days it is until the day that these words are from end to end, such as
+/// "friday", "the 14th of january" or "in 3 days". `None` for one that has been.
+pub fn ahead(words: &[&str]) -> Option<u32> {
+    let today = clock::wall(crate::journal::now())?.div_euclid(DAY);
+    let at = match span(words, today) {
+        Some(When::Day(at, _)) => at,
+        Some(_) => return None,
+        None => day(words, today)?.0,
+    };
+    u32::try_from(at - today).ok()
+}
+
 /// "14:05 on Friday, 1 January 2027", for what the clock on the wall shows.
 pub fn moment(wall: i64) -> String {
     format!("{} on {}", time(wall), date_of(wall.div_euclid(DAY)))

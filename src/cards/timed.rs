@@ -7,6 +7,7 @@ const TIMER: How = How::Do(Owner::Timer);
 const LENGTH: &[(&str, Slot)] = &[("length", Slot::Length)];
 const CLOCK: &[(&str, Slot)] = &[("clock", Slot::Clock)];
 const MORE: &[(&str, Slot)] = &[("more", Slot::More)];
+const CLOCK_TEXT: &[(&str, Slot)] = &[("clock", Slot::Clock), ("what", Slot::Text)];
 const WHICH: &[(&str, Slot)] = &[("which", Slot::Reminder)];
 const MORE_WHICH: &[(&str, Slot)] = &[("more", Slot::More), ("which", Slot::Reminder)];
 const LENGTH_WHICH: &[(&str, Slot)] = &[("length", Slot::Length), ("which", Slot::Reminder)];
@@ -50,6 +51,7 @@ pub const CARDS: &[Card] = &[
     with(CLOCK, Card { things: POWER, ..tells("power.no_at", "Whether that can wait until {clock}") }),
     with(LENGTH, Card { things: POWER, ..tells("power.no_in", "Whether that can wait {length}") }),
     with(CLOCK, card("wake.at", "Wake you up at {clock}", "A reminder wakes you at {clock}. Keep the computer on and awake.", TIMER, Way::Set, &["reminder"])),
+    with(CLOCK_TEXT, Card { at_most: Enter::Read, ..card("remind.on", "Remind me at {clock}: {what}", "The reminder is set for {clock}.", TIMER, Way::Set, REMINDER) }),
     with(WHICH, one("timer.stop", "Cancel {which}", "Canceled {which}.", Way::Off)),
     one("timer.stop_all", "Cancel every timer", "Canceled every timer.", Way::Close),
     with(MORE_WHICH, one("timer.more", "Add {more} to {which}", "Added {more} to {which}.", Way::Up)),

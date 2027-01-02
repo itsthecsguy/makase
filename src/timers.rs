@@ -26,8 +26,10 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-/// A day, in minutes. Nothing here goes on for longer.
+/// A day, in minutes. A length is no longer than that.
 const DAY: u32 = 24 * 60;
+/// A reminder can wait for so many days.
+const FAR: u32 = 400;
 
 /// Ways to say a length and a time, for the checks.
 pub const LENGTHS: &[&str] = &["10 minutes", "an hour"];
@@ -81,6 +83,8 @@ pub const ONLY: &str = "the only one";
 /// The same for "the alarm" and "the reminder", which a shutdown is not.
 pub const ALARM: &str = "the alarm";
 pub const REMINDER: &str = "the reminder";
+/// "No alarm tomorrow" is for an alarm and for no other reminder.
+pub const WAKING: &str = "the wake-up alarm";
 
 /// The words for one of the reminders that are set. Which one it is shows when the
 /// plan is made, because this is asked for every few words at each key.
@@ -133,6 +137,10 @@ pub fn which(words: &[&str]) -> Took {
         "keep",
         "leave",
         "but",
+        // "Change the time zone to Paris and set an alarm for 7".
+        "set",
+        "zone",
+        "timezone",
         // "How much is left on the disk".
         "disk",
         "drive",
@@ -191,7 +199,11 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
             });
         }
     }
-    let wait = |words: &[&str]| clock::wait_for(words, (time, second)).or_else(|| clock::ends_the_day(words).then(|| DAY - time));
+    let wait = |words: &[&str]| {
+        clock::wait_for(words, (time, second))
+            .or_else(|| clock::ends_the_day(words).then(|| DAY - time))
+            .or_else(|| clock::wait_for_a_day(words, time, wakes))
+    };
     // One that says "pm", "tonight" or "19:00" says more than waking does. At
     // noon and in the small hours people get up from a nap.
     // So is "an alarm for 6 tomorrow", and the end of a quiet night.
@@ -251,7 +263,8 @@ fn shown(minutes: u32) -> String {
     match minutes / DAY {
         0 => time,
         1 => format!("{time} tomorrow"),
-        _ => format!("{time} the day after tomorrow"),
+        2 => format!("{time} the day after tomorrow"),
+        days => crate::days::date_in_days(days).map_or_else(|| format!("{time} in {days} days"), |date| format!("{time} on {date}")),
     }
 }
 
@@ -290,8 +303,7 @@ fn when(deed: &Deed) -> Result<Option<When>, String> {
             shown: format!("<in {}>", spoken_minutes((value / 60) as u32)),
         }));
     }
-    // The last night of "tomorrow" ends on the day after it.
-    if value > now + 3 * day {
+    if value > now + u64::from(FAR + 2) * day {
         return Err(wrong());
     }
     let says = shown(minutes_to(value).ok_or("The time of day is not known.")?);
@@ -310,7 +322,7 @@ fn minutes_to(at: u64) -> Option<u32> {
     Some(time + u32::try_from(minutes).ok()?)
 }
 
-fn day_and_time(at: u64) -> String {
+pub fn day_and_time(at: u64) -> String {
     minutes_to(at).map_or("a time that is not known".into(), shown)
 }
 
@@ -420,6 +432,27 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 ..Planned::default()
             })
         }
+        "remind.on" => {
+            let (at, text) = far(deed)?;
+            let says = vec![day_and_time(at), clean(text)];
+            if at <= journal::now() {
+                return already(says, PASSED);
+            }
+            Ok(Planned {
+                detail: shown_timer("omarchy-reminder", &format!("<{}>", says[0]), &["omarchy-notification-send", &format!("\"{}\"", says[1])]),
+                says,
+                about: Some(format!(
+                    "It stays set over a restart. If the computer is off at that time, it comes at the next login.{}",
+                    if depends(text) {
+                        " It comes in any case, because Makase cannot check the condition."
+                    } else {
+                        ""
+                    }
+                )),
+                at_most: Some(Enter::Read),
+                ..Planned::default()
+            })
+        }
         "plane.on" => {
             let was = Radios::now(sys, paths)?;
             if was == Radios::default() {
@@ -473,7 +506,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
             says: "The shutdown was called off. Ask again if you want one.".into(),
         },
         // Which reminder it is shows once it is there, and `run` gives that.
-        "wake.at" => timer_back("wake", json!({ "unit": null })),
+        "wake.at" | "remind.on" => timer_back("wake", json!({ "unit": null })),
         "plane.on" => {
             let was = Radios::now(sys, paths)?;
             timer_back("plane", json!({ "on": true, "these": was, "kept": Radios::kept(was, paths) }))
@@ -519,7 +552,14 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             shut_down_at(at, sys, paths).map_err(|why| or_else(why, start_again(Some(was), sys, paths)))?;
         }
         "power.keep" | "power.keep_in" | "power.keep_at" => stop(SHUTDOWN, sys, paths)?,
-        "wake.at" => return wake(&when(deed)?.ok_or(PASSED)?, sys, paths),
+        "wake.at" => return wake(when(deed)?.ok_or(PASSED)?.at, WAKE, sys, paths),
+        "remind.on" => {
+            let (at, text) = far(deed)?;
+            if at <= journal::now() {
+                return Err(PASSED.into());
+            }
+            return wake(at, text, sys, paths);
+        }
         "plane.on" => {
             let was = Radios::now(sys, paths)?;
             let kept = Radios::kept(was, paths);
@@ -946,6 +986,9 @@ pub struct Kept {
     at: u64,
     /// When the systemd of this login started. Another one has none of its timers.
     since: u64,
+    /// What a reminder on another day says. Such a one is set again after a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
 }
 
 impl Kept {
@@ -968,10 +1011,19 @@ impl Kept {
     }
 
     fn note(unit: &str, at: u64, sys: &dyn System, paths: &Paths) {
+        Kept::note_with(unit, at, None, sys, paths);
+    }
+
+    fn note_with(unit: &str, at: u64, text: Option<&str>, sys: &dyn System, paths: &Paths) {
         let Some(since) = login(sys) else { return };
         let mut all = Kept::all(paths);
         all.retain(|one| one.unit != unit);
-        all.push(Kept { unit: unit.into(), at, since });
+        all.push(Kept {
+            unit: unit.into(),
+            at,
+            since,
+            text: text.map(String::from),
+        });
         Kept::write(&all, paths);
     }
 
@@ -1006,6 +1058,10 @@ fn lost_timers(sys: &dyn System, paths: &Paths) -> Vec<Lost> {
             if one.at < journal::now() || ends_at(&one.unit, sys).is_ok_and(|at| at.is_none()) {
                 Kept::forget(&one.unit, paths);
             }
+            continue;
+        }
+        // `set_far_again` is for these.
+        if one.text.is_some() {
             continue;
         }
         if one.at <= login {
@@ -1078,8 +1134,15 @@ fn minutes_until(at: u64, now: u64) -> u64 {
 /// Sets a reminder and gives the name of its timer. Omarchy takes minutes, and does
 /// not say what it called it.
 fn remind_at(at: u64, text: Option<&str>, sys: &dyn System, paths: &Paths) -> Result<String, String> {
+    let now = journal::now();
+    if at > now + u64::from(DAY) * 60 {
+        let text = text.unwrap_or("Reminder");
+        let new = remind_later(at, text, sys, paths)?;
+        Kept::note_with(&new, at, Some(text), sys, paths);
+        return Ok(new);
+    }
     let before = reminders(sys)?;
-    let minutes = minutes_until(at, journal::now()).to_string();
+    let minutes = minutes_until(at, now).to_string();
     let args: Vec<&str> = ["reminder", &minutes].into_iter().chain(text).collect();
     done(sys.run("omarchy", &words(&args)), "The reminder was not set")?;
     let new = reminders(sys)?.into_iter().find(|unit| !before.contains(unit)).ok_or("The reminder was not set.")?;
@@ -1089,8 +1152,68 @@ fn remind_at(at: u64, text: Option<&str>, sys: &dyn System, paths: &Paths) -> Re
     Ok(new)
 }
 
-fn wake(when: &When, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
-    let new = remind_at(when.at, Some(WAKE), sys, paths)?;
+/// The time and the text of a reminder on another day, which may come from a saved plan.
+fn far<'a>(deed: &Deed<'a>) -> Result<(u64, &'a str), String> {
+    let [at, text] = deed.with else {
+        return Err(format!("`{}` takes a time and a text", deed.card.id));
+    };
+    let latest = journal::now() + u64::from(FAR + 2) * u64::from(DAY) * 60;
+    let at: u64 = at.parse().ok().filter(|at| *at <= latest).ok_or(format!("`{at}` is no time for that"))?;
+    let fits = !text.trim().is_empty() && text.chars().count() <= 120 && !text.chars().any(char::is_control);
+    fits.then_some((at, text.as_str())).ok_or("That text does not fit a reminder.".into())
+}
+
+/// What goes off when a reminder on another day comes. Omarchy's own reminder runs the
+/// same, so Omarchy lists this one and clears it like its own. The text is in the file,
+/// because systemd would read a `$` in a command itself.
+const RINGS: &str =
+    r#"omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$(cat "$1")"; rm -f "$1"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true"#;
+
+/// Where Omarchy keeps what each reminder says.
+fn messages(paths: &Paths) -> PathBuf {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| !cfg!(test)).map(PathBuf::from);
+    let none = || if cfg!(test) { paths.state_dir.clone() } else { "/tmp".into() };
+    runtime.unwrap_or_else(none).join("omarchy-reminders")
+}
+
+/// Sets a reminder that is more than a day away. Omarchy counts minutes, and that count
+/// stands still while the computer sleeps, so this one waits for a time on the clock.
+fn remind_later(at: u64, text: &str, sys: &dyn System, paths: &Paths) -> Result<String, String> {
+    let now = journal::now();
+    let taken = reminders(sys)?;
+    // The name has the time it was set, and two may be set in one second.
+    let unit = (0..60)
+        .map(|more| format!("omarchy-reminder-{}m-{}", minutes_until(at, now), now + more))
+        .find(|unit| !taken.contains(unit));
+    let unit = unit.ok_or("The reminder was not set.")?;
+    let file = messages(paths).join(format!("{unit}.message"));
+    let written = std::fs::create_dir_all(messages(paths)).and_then(|()| std::fs::write(&file, text));
+    written.map_err(|why| format!("The reminder was not set: {why}."))?;
+    start(&unit, at - at % 60, &[], &["bash", "-c", RINGS, "bash", &file.to_string_lossy()], sys).inspect_err(|_| {
+        let _ = std::fs::remove_file(&file);
+    })?;
+    Ok(unit)
+}
+
+/// Sets the reminders again that a restart or a logout took away. One whose time has
+/// passed by now comes in a minute. Setup runs this at every login.
+pub fn set_far_again(sys: &dyn System, paths: &Paths) {
+    let all = Kept::all(paths);
+    if all.iter().all(|one| one.text.is_none()) {
+        return;
+    }
+    let Some(login) = login(sys) else { return };
+    for one in all.iter().filter(|one| one.since != login) {
+        let Some(text) = &one.text else { continue };
+        let at = one.at.max(journal::now() + 60);
+        if remind_at(at, Some(text), sys, paths).is_ok_and(|new| new != one.unit) {
+            Kept::forget(&one.unit, paths);
+        }
+    }
+}
+
+fn wake(at: u64, text: &str, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
+    let new = remind_at(at, Some(text), sys, paths)?;
     Ok(Done {
         back: Some(timer_back("wake", json!({ "unit": new }))),
         ..Done::default()
@@ -1247,6 +1370,7 @@ fn fitting(deed: &Deed, all: &[Reminder]) -> Result<Vec<Reminder>, String> {
         // More time is mostly for the pasta. Without such a timer it is for what there is.
         ONLY if reminders.is_empty() || ["timer.stop", "timer.left_of"].contains(&deed.card.id) => all.to_vec(),
         ONLY | REMINDER => reminders,
+        WAKING => some(&|one| one.text() == Some(WAKE)),
         ALARM if deed.card.id == "timer.left_of" => some(&|one| one.text() == Some(WAKE)),
         // Each reminder is an alarm to somebody who set no other.
         ALARM => Some(some(&|one| one.text() == Some(WAKE))).filter(|alarms| !alarms.is_empty()).unwrap_or(reminders),
@@ -1264,7 +1388,7 @@ fn none_fits(deed: &Deed, all: &[Reminder]) -> String {
     let said = deed.with.last().map_or("", String::as_str);
     let what = match said {
         _ if all.is_empty() => return NONE_SET.into(),
-        ALARM => "No alarm is set.".into(),
+        ALARM | WAKING => "No alarm is set.".into(),
         ONLY | REMINDER => "No reminder is set.".into(),
         unit if is_unit(unit) => "That one is not set any more.".into(),
         _ => format!("No reminder for \"{}\" is set.", clean(said)),
@@ -1467,8 +1591,13 @@ fn moved_to(deed: &Deed, one: &Reminder) -> Result<Option<u64>, String> {
             if one.at < now + 90 { "a minute".into() } else { spoken_seconds(one.at - now) }
         ));
     }
-    if at > now + u64::from(DAY) * 60 {
-        return Err("That can be 24 hours away at most.".into());
+    let (most, far) = if is_reminder(&one.unit) {
+        (FAR, "That can be 400 days away at most.")
+    } else {
+        (1, "That can be 24 hours away at most.")
+    };
+    if at > now + u64::from(most * DAY) * 60 {
+        return Err(far.into());
     }
     Ok(Some(at))
 }
@@ -1536,6 +1665,11 @@ fn change_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done,
     })
 }
 
+/// Whether a text to be reminded of has a condition in it.
+fn depends(text: &str) -> bool {
+    text.split(' ').any(|word| ["if", "unless"].contains(&word))
+}
+
 /// "It comes at 15:10.", for the command that sets a reminder. The wait alone does not
 /// say which 3 o'clock was understood.
 pub fn comes_at(argv: &[String]) -> Option<String> {
@@ -1543,7 +1677,7 @@ pub fn comes_at(argv: &[String]) -> Option<String> {
     let minutes: u64 = minutes.parse().ok().filter(|_| reminder == "reminder")?;
     let time = day_and_time(journal::now() + minutes * 60);
     // Nothing here can look whether that is so.
-    let depends = text.iter().flat_map(|text| text.split(' ')).any(|word| ["if", "unless"].contains(&word));
+    let depends = text.iter().any(|text| depends(text));
     // "Email Jonas when it goes off" is only a text here.
     let sends = |text: &String| ["email", "mail", "message", "send", "post", "text", "reply"].contains(&text.split(' ').next().unwrap_or_default().to_lowercase().as_str());
     Some(match depends {
@@ -2096,7 +2230,8 @@ mod tests {
         assert!(already("timer.stop", &["laundry"]).starts_with("No reminder for \"laundry\" is set. Set: \"pasta\" at "));
         assert!(already("timer.more", &["300", ONLY]).starts_with("2 timers fit: \"pasta\" at "));
         assert!(already("timer.shorter", &["900", "10 minute"]).contains("already"));
-        assert_eq!(already("timer.more", &["86400", "sauce"]), "That can be 24 hours away at most.");
+        // More than a day away is no reason to refuse it.
+        assert_eq!(desk.plan("timer.more", &["86400", "sauce"]).already, None);
     }
 
     #[test]
@@ -2475,9 +2610,40 @@ mod tests {
     }
 
     #[test]
+    fn a_reminder_on_another_day_stays_over_a_restart() {
+        let desk = desk();
+        let at = journal::now() / 60 * 60 + 3 * 86_400;
+        desk.apply("remind.on", &[&at.to_string(), "pay 50% of $RENT"]).unwrap();
+        let timer = desk.set_by();
+        assert!(timer.contains(&format!("--on-calendar=@{at}")) && !timer.contains("RENT"), "{timer}");
+        let name = desk.timers.borrow().keys().next().unwrap().clone();
+        assert!(is_reminder(&name), "{name}");
+        let said = std::fs::read_to_string(messages(&desk.paths).join(format!("{name}.message")));
+        assert_eq!(said.unwrap(), "pay 50% of $RENT");
+        // In the same login it is there, and nothing is done.
+        set_far_again(&desk, &desk.paths);
+        assert_eq!(desk.timers.borrow().len(), 1);
+        // A restart takes the timer away.
+        desk.timers.borrow_mut().clear();
+        desk.login.set(2000);
+        assert_eq!(lost(&desk, &desk.paths).len(), 0);
+        set_far_again(&desk, &desk.paths);
+        assert_eq!(desk.timers.borrow().values().copied().collect::<Vec<_>>(), [at]);
+        assert_eq!(Kept::all(&desk.paths).iter().map(|one| (one.since, one.at)).collect::<Vec<_>>(), [(2000, at)]);
+        // One whose time came while the computer was off comes now.
+        desk.timers.borrow_mut().clear();
+        desk.login.set(3000);
+        let old: Vec<Kept> = Kept::all(&desk.paths).into_iter().map(|one| Kept { at: 2500, ..one }).collect();
+        Kept::write(&old, &desk.paths);
+        set_far_again(&desk, &desk.paths);
+        assert!(desk.ran("omarchy reminder 1 pay 50% of $RENT"));
+        assert_eq!(Kept::all(&desk.paths), []);
+    }
+
+    #[test]
     fn a_value_from_a_changed_file_is_refused() {
         let desk = desk();
-        let far = (journal::now() + 4 * 86_400).to_string();
+        let far = (journal::now() + 500 * 86_400).to_string();
         for (card, with) in [
             ("quiet.for", "59"),
             ("quiet.for", "61"),

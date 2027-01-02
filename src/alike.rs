@@ -358,6 +358,8 @@ pub mod tests {
             "quiet.left",
             "quiet.off_at",
             "timer.left_of",
+            // `remind` makes it, from a request with a day in it.
+            "remind.on",
         ];
         for card in deck().into_iter().filter(|card| !twins.contains(&card.id)) {
             let own = lines.iter().filter(|(id, _)| *id == card.id).count();

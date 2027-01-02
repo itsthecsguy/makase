@@ -148,6 +148,9 @@ fn main() {
         // What the box sends when a change that goes back by itself may stay.
         Some("keep") if args.len() == 2 => keep(&args[1], &sys),
         Some("setup") => setup::run(&args[1..], &sys, || {
+            if let Ok(paths) = Paths::from_env() {
+                timers::set_far_again(&sys, &paths);
+            }
             let _ = prime(&sys);
         }),
         Some("updates") if args.len() <= 2 => setup::updates(args.get(1).map(String::as_str), &sys),
@@ -389,7 +392,7 @@ fn read_cards(request: &str, here: &Here) -> Read {
     }
     match read {
         // "Set an alarm for 515" is not one in 515 minutes.
-        Read::One(reading) if cover::has_a_stray(request, &reading.actions) => Read::One(Reading {
+        Read::One(reading) if cover::has_a_stray(request, &reading.actions) && !remind::fits_whole(request, &reading.actions) => Read::One(Reading {
             evidence: Evidence::Guess,
             ..reading
         }),

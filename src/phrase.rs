@@ -623,7 +623,7 @@ impl Reader<'_, '_> {
         }
         // "Add 5 minutes" names none, and "the one I just set" is the last.
         if self.card.slots[self.slot(name)?].1 == Slot::Reminder {
-            return [timers::ONLY, timers::ALARM, timers::REMINDER, "last", "next"]
+            return [timers::ONLY, timers::ALARM, timers::REMINDER, timers::WAKING, "last", "next"]
                 .into_iter()
                 .find(|one| *one == value)
                 .ok_or(format!("{{{name}}} does not take {value}"));
@@ -1327,7 +1327,8 @@ mod tests {
             let (name, _) = list(line).unwrap_or_else(|| panic!("{line}"));
             assert!(made(&[], &format!("x <{name}>")).is_ok(), "{name}");
         }
-        for card in cards::all() {
+        // `remind` makes that one, because its day can stand anywhere.
+        for card in cards::all().filter(|card| card.id != "remind.on") {
             let said = all().iter().filter(|phrase| phrase.card.id == card.id && phrase.kind == Kind::Say).count();
             assert!(said >= 2, "{} has {said} lines with say", card.id);
         }
