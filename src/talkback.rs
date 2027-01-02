@@ -32,6 +32,7 @@ impl Open {
     pub fn question(&self) -> &'static str {
         match (self.card.id, self.card.slots[self.empty].1) {
             ("power.later", Slot::Length) => "In how many minutes or hours?",
+            ("timer.longer" | "timer.shorter" | "quiet.longer_by", Slot::Length) => "By how many minutes?",
             (_, Slot::Length) => "For how long?",
             (_, Slot::Clock) => "At what time?",
             (_, Slot::Turn) => "Which way?",
