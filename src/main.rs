@@ -1064,7 +1064,12 @@ fn tell(event: serde_json::Value) {
 /// `unread` is for an Enter that came before the plan, so nobody may have read it.
 fn apply_plan(id: &str, unread: bool, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
-    tell(applied(id, unread, sys, &paths, &Sources::from_env(&paths))?);
+    let event = applied(id, unread, sys, &paths, &Sources::from_env(&paths))?;
+    let is_done = event["event"] == "applied" && event["undoable"] == true;
+    tell(event);
+    if is_done {
+        apply::note_value(id, sys, &paths);
+    }
     Ok(())
 }
 

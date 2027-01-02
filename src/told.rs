@@ -119,7 +119,7 @@ fn wait(also_heard: bool, paths: &Paths) -> Option<Value> {
             let age = now().saturating_sub(news.at);
             let is_for = if news.heard { also_heard && age < HEARD } else { age < UNHEARD };
             // Two may ask at once, and one of them gets it.
-            return Some(event).filter(|_| is_for && std::fs::remove_file(file(paths)).is_ok());
+            return (is_for && std::fs::remove_file(file(paths)).is_ok()).then_some(event);
         }
         if std::time::Instant::now() > until || !Path::new("/proc").join(news.pid.to_string()).exists() {
             return None;

@@ -414,6 +414,7 @@ mod tests {
             setup: false,
             window: None,
             failed: 0,
+            became: None,
         };
         journal::record_applied(&kit.paths, entry, &[]).unwrap();
     }

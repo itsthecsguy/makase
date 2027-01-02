@@ -515,7 +515,11 @@ impl System for RealSystem {
     }
 
     fn has_battery(&self) -> bool {
+        // Omarchy's own answer counts when the kernel lists none.
         battery_in(Path::new("/sys/class"))
+            || self
+                .ask("omarchy", &words(&["battery", "status", "--shell"]))
+                .is_ok_and(|out| out.ok && out.stdout.contains("percentage\t"))
     }
 
     fn hypr(&self, request: &str) -> io::Result<String> {
