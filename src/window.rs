@@ -64,6 +64,7 @@ const OF_SIDES: &[(&str, &str)] = &[
     ("side.wider", "window.wider"),
     ("side.narrower", "window.narrower"),
     ("side.to_ws", "window.to_ws"),
+    ("side.to_screen", "window.to_screen"),
 ];
 
 /// What a deed does, whichever window it is about.
@@ -558,7 +559,7 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         "window.here" if window.workspace == spot(sys)?.workspace => "This window is on this workspace already.",
         "window.to_scratch" if window.workspace_name == SCRATCHPAD => "This window is on the scratchpad already.",
         "window.to_screen" | "window.to_side" if hypr::monitors(sys)?.len() < 2 => "There is only one screen.",
-        "window.to_side" => match screen_at(last(deed), sys)? {
+        "window.to_side" => match screen_at(last(deed), window, sys)? {
             None => "There is no screen on that side.",
             Some(screen) if screen.id == window.monitor => "This window is on that screen already.",
             Some(_) => return Ok(None),
@@ -756,7 +757,7 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
             vec![turn("move", &format!("monitor=\"{}\",follow=false,", to.name), id, move |now| now.monitor == to.id)?]
         }
         "window.to_side" => {
-            let to = screen_at(last(deed), sys)?.ok_or("There is no screen on that side.")?;
+            let to = screen_at(last(deed), window, sys)?.ok_or("There is no screen on that side.")?;
             if !is_plain(&to.name) {
                 return Err("that is not the name of a screen".into());
             }
@@ -988,10 +989,13 @@ fn last<'a>(deed: &Deed<'a>) -> &'a str {
 }
 
 /// The screen that is farthest to a side. `None` if the screens are in a line the
-/// other way.
-fn screen_at(side: &str, sys: &dyn System) -> Result<Option<Monitor>, String> {
+/// other way. It is the other one if Hyprland does not say where they are.
+fn screen_at(side: &str, window: &Window, sys: &dyn System) -> Result<Option<Monitor>, String> {
     let axis = usize::from(["top", "bottom"].contains(&side));
     let mut screens = hypr::monitors(sys)?;
+    if screens.iter().all(|screen| screen.at == screens[0].at) {
+        return next_screen(window, sys).map(Some);
+    }
     screens.sort_by_key(|screen| screen.at[axis]);
     let is_flat = screens.first().map(|screen| screen.at[axis]) == screens.last().map(|screen| screen.at[axis]);
     let found = if ["left", "top"].contains(&side) { screens.into_iter().next() } else { screens.pop() };

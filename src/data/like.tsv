@@ -2063,3 +2063,11 @@ app.to_side	i want my notes on the left monitor
 app.to_side	the chat belongs on the right screen
 app.to_side	firefox to the left screen
 app.to_side	throw slack over to the right hand monitor
+side.to_screen	move the left window to the other screen
+side.to_screen	right one to the second monitor
+side.to_screen	put the window on the left on my other monitor
+side.to_screen	send the right window to the tv
+side.to_screen	the left one belongs on the big screen
+side.to_screen	throw the right one over to the other display
+side.to_screen	get the left window across to the external monitor
+side.to_screen	top window to the other screen

@@ -85,7 +85,7 @@ fn sides(words: &[String]) -> Vec<(usize, usize, bool)> {
             "left" => true,
             "right" => false,
             // "News on one side and my letter on the other".
-            "one" if words.get(at + 1).is_some_and(|next| next == "side") => true,
+            "one" if words.get(at + 1).is_some_and(|next| ["side", "half"].contains(&next.as_str())) => true,
             "other" if found.len() == 1 && at > 0 && words[at - 1] == "the" => false,
             _ => continue,
         };
@@ -180,6 +180,7 @@ mod tests {
             ("put my notes on the right half, and firefox on the left half of the screen please", "firefox", "notes"),
             ("Could I have the news on one side and my letter on the other", "news", "letter"),
             ("on the left the terminal and on the right my browser", "terminal", "browser"),
+            ("have firefox on one half and obsidian on the other half", "firefox", "obsidian"),
             ("left spotify, right obsidian", "spotify", "obsidian"),
             ("put zoom and the notes side by side", "zoom", "notes"),
             ("spotify and discord next to each other", "spotify", "discord"),

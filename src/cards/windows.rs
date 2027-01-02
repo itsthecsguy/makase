@@ -201,6 +201,15 @@ pub const CARDS: &[Card] = &[
         ..of_side("side.to_ws", Way::Set, "Move the {side} window to workspace {n}", "The {side} window is on workspace {n}.")
     },
     Card {
+        things: &["window", "monitor", "screen"],
+        ..of_side(
+            "side.to_screen",
+            Way::Next,
+            "Move the {side} window to the other screen",
+            "The {side} window is on the other screen.",
+        )
+    },
+    Card {
         things: &["window", "workspace"],
         ..end("here.close", "Close every window on this workspace", "Closed the windows of this workspace.")
     },

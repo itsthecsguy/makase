@@ -1639,8 +1639,8 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     })
 }
 
-/// Two things that should stand beside each other. What is open comes to this
-/// workspace, and the rest is opened from left to right.
+/// Two things that should stand beside each other. Two apps that are both open come
+/// to this workspace, and everything else is opened from left to right.
 fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     let pair::Pair { left, right, on_screens } = pair::of(request)?;
     let opens = |reading: &Reading| reading.card.is_some_and(|card| (is_an_opening(card) || card.id == "panel.calendar") && !has_text(card));
@@ -1669,11 +1669,11 @@ fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Readin
         vec![format!("move {left} to the left screen"), format!("move {right} to the right screen")]
     } else if places[0].is_some() && places.iter().all(|place| *place == now) {
         vec![format!("move {left} to the left"), format!("move {right} to the right")]
+    } else if places.iter().all(Option::is_some) {
+        let all = [(&left, places[0]), (&right, places[1])];
+        all.into_iter().filter(|(_, place)| *place != now).map(|(name, _)| format!("bring {name} here")).collect()
     } else {
-        let all = [(&left, one, places[0]), (&right, other, places[1])];
-        let (there, new): (Vec<_>, Vec<_>) = all.into_iter().partition(|(.., place)| place.is_some());
-        let comes = there.into_iter().filter(|(.., place)| *place != now).map(|(name, ..)| format!("bring {name} here"));
-        comes.chain(new.into_iter().map(|(_, order, _)| order)).collect()
+        vec![one, other]
     };
     let reading = match &orders[..] {
         [only] => part_read(phrases, only, here),
@@ -5782,6 +5782,9 @@ open.search	may	look for {text}
     #[test]
     fn two_things_go_side_by_side() {
         say_all(&[
+            ("minimize the right one", "Minimize the right window"),
+            ("right window a little narrower", "Make the right window narrower"),
+            ("shrink the left one", "Make the left window smaller"),
             ("docs on the left youtube on the right", "Open Google Docs\nOpen YouTube"),
             ("youtube on the left half and docs on the right half", "Open YouTube\nOpen Google Docs"),
             (
@@ -5789,6 +5792,10 @@ open.search	may	look for {text}
                 "Open the Videos folder\nOpen the Pictures folder",
             ),
             ("email on the left and calendar on the right please", "Open Gmail\nOpen the calendar panel"),
+            ("this desktop is a mess, close everything on it", "Close every window on this workspace"),
+            ("send the right window to the other screen", "Move the right window to the other screen"),
+            ("the right one is too small", "Make the right window bigger"),
+            ("i want the call window to stay on top", "Keep this window on top"),
             ("browser left terminal right", "Open the browser\nOpen the terminal"),
             ("don't put firefox and the terminal side by side", "no"),
             ("bar on the left and dock on the right", "Move the bar to the left\nMove the dock to the right"),
