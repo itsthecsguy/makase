@@ -136,8 +136,10 @@ pub fn front(words: &[&str]) -> usize {
     };
     // The soft words may stand between any two: "I would really like it".
     let take = |from: usize, list: &[&str]| -> Option<usize> {
-        let ways = list.iter().filter_map(|one| {
-            let mut at = soft(from);
+        let start = soft(from);
+        let first = words.get(start)?;
+        let ways = list.iter().filter(|one| one.starts_with(first)).filter_map(|one| {
+            let mut at = start;
             for word in one.split(' ') {
                 at = soft(at);
                 if words.get(at) != Some(&word) {

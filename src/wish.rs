@@ -374,7 +374,7 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     if let Some(color) = color(&words) {
         return Some(color);
     }
-    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str, word: &str| list.split_ascii_whitespace().any(|one| one == word);
     let any = |lists: &[&str], word: &str| lists.iter().any(|list| has(list, word));
     let fits = |rule: &Rule| {
         rule.has.iter().all(|lists| words.iter().any(|word| any(lists, word)))
@@ -524,7 +524,7 @@ fn color(words: &[&str]) -> Option<&'static str> {
     ];
     const MAY: &str =
         "vibe vibes feel mood am fond love favorite favourite nice great lovely good cool color colour tones something anything more mostly dominant pick choose find show change another new different";
-    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str, word: &str| list.split_ascii_whitespace().any(|one| one == word);
     let hue = |word: &str| COLORS.iter().find(|(_, list)| has(list, word)).map(|(id, _)| *id);
     let mut hues: Vec<&str> = words.iter().filter_map(|word| hue(word)).collect();
     hues.dedup();
