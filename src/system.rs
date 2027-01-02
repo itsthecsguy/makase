@@ -150,6 +150,10 @@ impl System for Told<'_> {
         self.sys.has_bluetooth()
     }
 
+    fn has_battery(&self) -> bool {
+        self.sys.has_battery()
+    }
+
     fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
         self.sys.launch(program, args)
     }
@@ -1854,6 +1858,11 @@ mod tests {
         assert!(told.is_fresh());
         sys.reply("pactl get-default-sink", "two\n");
         assert_eq!(ask(), "two\n");
+        // What a computer does not have is told too, and is not taken for granted.
+        assert!(told.has_battery() && told.has_bluetooth());
+        sys.no_battery.set(true);
+        sys.no_bluetooth.set(true);
+        assert!(!told.has_battery() && !told.has_bluetooth());
     }
 
     #[test]

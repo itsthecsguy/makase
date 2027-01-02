@@ -356,9 +356,9 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? >= 4.0,
             "Everything is as big as it gets already",
         ),
-        // Omarchy waits 2 seconds for an adapter that is not there.
         // It closes itself again at once.
         "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
+        // Omarchy waits 2 seconds for an adapter that is not there.
         "bluetooth power on" => (sys.has_bluetooth() && switch::flag(sys, &["bluetooth", "power", "is-on"])?, "Bluetooth is on already"),
         _ => return None,
     };
