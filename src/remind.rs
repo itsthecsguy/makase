@@ -65,7 +65,18 @@ const HEADS: &[&str] = &[
     "make sure i remember",
     "help me remember",
 ];
-const RINGS: &[&str] = &["timer", "countdown", "reminder", "alarm", "pomodoro", "count down"];
+const RINGS: &[&str] = &[
+    "timer",
+    "countdown",
+    "reminder",
+    "alarm",
+    "pomodoro",
+    "count down",
+    "stopwatch",
+    "focus session",
+    "work session",
+    "study session",
+];
 /// In front of a timer.
 const SETS: &[&str] = &[
     "set", "set up", "set me", "start", "start me", "make", "make me", "create", "add", "give me", "i need", "i want", "i'd like", "put on", "put", "run", "begin", "do", "get me",
@@ -136,6 +147,7 @@ const NO_NAME: &[&str] = &[
 ];
 const RANGE: &str = "A reminder can be from 1 minute to 24 hours away, in whole minutes.";
 const OTHERS: &str = "Makase can only remind you, on this computer. Start with \"remind me\".";
+const ONCE: &str = "A reminder comes once. Makase cannot repeat it or keep to a schedule.";
 /// The length of a pomodoro.
 const POMODORO: f64 = 25.0;
 
@@ -306,13 +318,18 @@ impl Reader<'_> {
                 .filter(|_| words.is_one(end, &["before", "ahead", "prior"]))
             {
                 let (until, end) = self.clock(time).or_else(|| self.behind_at(time))?;
-                return (until > minutes).then_some((until - minutes, end));
+                return Some(((until - minutes).max(0.0), end));
             }
             let from_now = words.eat(end, &["from now"]);
             if has_lead || bare || from_now.is_some() {
                 return Some((minutes, from_now.unwrap_or(end)));
             }
             return None;
+        }
+        // "Ping me 5 before 12".
+        let early = words.at(at).parse::<f64>().ok().filter(|_| words.is_one(at + 1, &["before"]));
+        if let Some((early, (until, end))) = early.zip(self.behind_at(at + 2)) {
+            return Some(((until - early).max(0.0), end));
         }
         if let Some((minutes, end)) = words.number(at).filter(|_| has_lead && ["in", "after", "for"].contains(&lead)) {
             return Some((minutes, end));
@@ -598,11 +615,14 @@ impl Reader<'_> {
                     end,
                     &["before", "before that", "before it", "earlier", "ahead", "in advance", "beforehand", "early", "before then"],
                 )?;
-                Some(early).filter(|early| end == words.len() && *early < minutes)?
+                Some(early).filter(|_| end == words.len())?
             }
             None => return None,
         };
-        Some(Set { minutes: minutes - early, text })
+        Some(Set {
+            minutes: (minutes - early).max(0.0),
+            text,
+        })
     }
 
     /// Where a time starts between `start` and `end` that reaches the end.
@@ -824,8 +844,12 @@ impl Reader<'_> {
 }
 
 fn read_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Vec<Set>> {
-    let words = Words::of(request).bare();
-    if words.len() == 0 || words.len() > 40 || words.read.iter().any(|word| AGAIN.contains(&word.as_str())) {
+    let words = Words::of(request);
+    if words.read.iter().any(|word| AGAIN.contains(&word.as_str())) {
+        return None;
+    }
+    let words = words.bare();
+    if words.len() == 0 || words.len() > 40 {
         return None;
     }
     let reader = Reader { words: &words, now, passing };
@@ -853,10 +877,16 @@ fn has_an_order(text: &str, here: &Here) -> bool {
 fn is_for_another(request: &str) -> bool {
     let words: Vec<&str> = request.split_whitespace().skip_while(|word| word.eq_ignore_ascii_case("please")).collect();
     let [first, who, _, ..] = words[..] else { return false };
+    // "Remind my brother to call", and "remind my at 5" is a slip.
+    let is_kin = || {
+        ["my", "our", "the", "his"].contains(&who.to_lowercase().as_str())
+            && words.get(3).is_some_and(|word| ["to", "about", "that", "at", "in"].contains(word))
+            && !NO_TEXT.contains(&words[2])
+    };
     let is_name = || who.starts_with(char::is_uppercase) && who.chars().skip(1).all(char::is_lowercase) && who.len() > 2;
     let small = who.to_lowercase();
     let says_more = LINKS.contains(&small.as_str()) || NO_TEXT.contains(&small.as_str()) || ["me", "us", "myself", "tomorrow", "tonight"].contains(&small.as_str());
-    first.eq_ignore_ascii_case("remind") && !says_more && (is_name() || ["him", "her", "them", "everyone", "everybody"].contains(&small.as_str()))
+    first.eq_ignore_ascii_case("remind") && !says_more && (is_name() || is_kin() || ["him", "her", "them", "everyone", "everybody"].contains(&small.as_str()))
 }
 
 /// A question with no word for a reminder in it. What time or length it has is a part
@@ -941,6 +971,11 @@ pub fn read(request: &str, here: &Here) -> Read {
         return Read::Out(OTHERS.into());
     }
     let Some(now) = clock::now() else { return Read::No };
+    // "In an hour every day" is no reminder in an hour.
+    let front = |word: &&str| request.split_once(word).filter(|(front, _)| read_at(front.trim_end(), now, &clock::passing).is_some());
+    if [" every ", " each ", " daily", " weekly", " hourly"].iter().any(|word| front(word).is_some()) && !request.contains(" to ") {
+        return Read::Out(ONCE.into());
+    }
     let Some(sets) = read_at(request, now, &clock::passing) else {
         return later(request, now, here).map_or(Read::No, Read::Out);
     };
@@ -1079,6 +1114,9 @@ mod tests {
             ("the dough needs 45 minutes, tell me when it's done", "45 dough"),
             ("let me sleep for 30 minutes then wake me", "30 wake up"),
             ("shout when 8 minutes are over", "8"),
+            ("start a 25 minute focus session", "25"),
+            ("ping me 5 before 5", "129"),
+            ("i have a call at 3, remind me 20 minutes before", "0 call"),
         ] {
             assert_eq!(said(request), wanted, "{request}");
         }
@@ -1113,7 +1151,7 @@ mod tests {
         ] {
             assert_eq!(said(request), wanted, "{request}");
         }
-        for request in ["remind Petra at 5 to send the file", "please remind her to eat at 5"] {
+        for request in ["remind Petra at 5 to send the file", "please remind her to eat at 5", "remind my brother to call at 5"] {
             assert!(is_for_another(request), "{request}");
         }
         for request in ["remind me at 5", "Remind Me at 5", "remind to eat at 5", "remind At 5 to eat"] {
@@ -1217,6 +1255,7 @@ mod tests {
         assert_eq!(actions("remind me in 10 minutes to call Sam and mute the sound"), 0);
         assert_eq!(actions("remind me in 10 minutes to eat and in 20 minutes remind me to drink"), 2);
         assert_eq!(actions("timer for 30 seconds"), 99);
+        assert!(matches!(read("remind me in an hour every day", &kit.here()), Read::Out(why) if why == ONCE));
         assert_eq!(actions("remind me in 3 days to renew the pass"), 99);
     }
 }

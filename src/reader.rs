@@ -800,8 +800,8 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     if !is_vague || !is_quiet(&one(phrases, &before, here)) {
         return Read::No;
     }
-    // "For 30" is as many minutes.
-    if is_number {
+    // "For 30" is as many minutes, and "for 2" may be hours.
+    if is_number && rest.parse::<f64>().is_ok_and(|n| n >= 5.0) {
         return match one(phrases, &format!("{before} for {rest} minutes"), here) {
             Read::One(reading) => Read::One(Reading {
                 evidence: Evidence::Likely,

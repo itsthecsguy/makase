@@ -37,6 +37,8 @@ pub const CARDS: &[Card] = &[
     with(CLOCK, card("quiet.for_until", "Do not disturb until {clock}", "Do not disturb is on until {clock}.", TIMER, Way::On, QUIET)),
     with(CLOCK, Card { things: QUIET, ..tells("quiet.at", "Whether do not disturb can wait until {clock}") }),
     with(CLOCK, Card { things: QUIET, ..tells("quiet.off_at", "Whether do not disturb can end at {clock}") }),
+    Card { things: QUIET, ..tells("quiet.left", "How long do not disturb stays on") },
+    Card { things: POWER, ..tells("power.when", "When the computer shuts down") },
     with(MORE, Card { at_most: Enter::Read, ..card("quiet.longer", "Do not disturb for {more} more", "Do not disturb goes on for {more} more.", TIMER, Way::On, QUIET) }),
     with(LENGTH, Card { effect: Effect::Loses, ..card("power.later", "Shut down in {length}", "The computer shuts down in {length}. To stop that, type: don't shut down", TIMER, Way::Off, POWER) }),
     with(CLOCK, Card { effect: Effect::Loses, ..card("power.later_at", "Shut down at {clock}", "The computer shuts down at {clock}. To stop that, type: don't shut down", TIMER, Way::Off, POWER) }),

@@ -715,6 +715,13 @@ fn changes_a_reminder(words: &[String]) -> bool {
         "reschedule",
     ];
     let first = words.iter().position(|word| !is_one(word, "please can could you would"));
+    // "Make the laundry reminder half an hour later" and "start the timer again".
+    let is_ring = |at: usize| is_one(&words[at], "the my that this") && words[at + 1..].iter().take(3).any(|word| is_one(word, "reminder timer alarm countdown"));
+    let is_made = first.is_some_and(|at| is_one(&words[at], "make let start set give"));
+    let is_moved = words.iter().any(|word| is_one(word, "later earlier longer shorter sooner again"));
+    if is_made && is_moved && (1..words.len().min(4)).any(is_ring) && !words.iter().any(|word| is_one(word, "to about that")) {
+        return true;
+    }
     let Some(at) = first.filter(|at| CHANGES.contains(&words[*at].as_str())) else {
         return false;
     };
@@ -766,11 +773,14 @@ mod tests {
                 "extend the timer by 5 minutes",
                 "move my reminder to 6pm",
                 "please postpone the alarm",
+                "make the laundry reminder half an hour later",
+                "start the pasta timer again",
             ],
         );
         for request in [
             "add a reminder in 5 minutes",
             "set the timer to 5 minutes",
+            "set my timer for 10 minutes",
             "add a timer for 10 minutes",
             "remind me in 5 minutes to move my alarm",
             "move the window to workspace 5",

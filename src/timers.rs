@@ -535,7 +535,7 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
     }
 }
 
-pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
+pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
     let text = match deed.card.id {
         "timer.left" => match &all_set(sys)?[..] {
             [] => NONE_SET.into(),
@@ -547,6 +547,15 @@ pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, Strin
         },
         "quiet.at" => "Makase cannot turn do not disturb on at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
         "quiet.off_at" => "Makase cannot turn do not disturb off at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
+        "quiet.left" => match Hush::now(sys, paths)? {
+            Hush { on: false, .. } => "Do not disturb is off.".into(),
+            Hush { until: Some(until), .. } => format!("Do not disturb is on until {}.", day_and_time(until)),
+            _ => "Do not disturb is on. It has no end, so it stays on until you turn it off.".into(),
+        },
+        "power.when" => match ends_at(SHUTDOWN, sys)? {
+            Some(at) => format!("The computer shuts down at {}. To stop that, type: don't shut down", day_and_time(at)),
+            None => "No shutdown is set.".into(),
+        },
         "power.no_at" | "power.no_in" => "Makase can only shut the computer down at a later time. It cannot lock, restart or suspend it then. Type: shut down in 20 minutes".into(),
         "timer.pause" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
         _ => return unknown(deed),
@@ -1460,6 +1469,15 @@ mod tests {
             self.plan(card, with).about.unwrap_or_default()
         }
 
+        fn told(&self, card: &str, with: &[&str]) -> String {
+            let deed = Deed {
+                card: crate::cards::find(card).unwrap(),
+                with: &words(with),
+                on: None,
+            };
+            tell(&deed, self, &self.paths).unwrap().text
+        }
+
         fn already(&self, card: &str) -> String {
             self.plan(card, &[]).already.expect("there is something to do")
         }
@@ -1598,19 +1616,7 @@ mod tests {
     #[test]
     fn what_is_left_is_told() {
         let desk = desk();
-        let told = |card: &str, with: &[&str]| {
-            tell(
-                &deed::Deed {
-                    card: crate::cards::find(card).unwrap(),
-                    with: &words(with),
-                    on: None,
-                },
-                &desk,
-                &desk.paths,
-            )
-            .unwrap()
-            .text
-        };
+        let told = |card: &str, with: &[&str]| desk.told(card, with);
         assert_eq!(told("timer.left", &[]), NONE_SET);
         remind(&desk, "10", "pasta");
         remind(&desk, "20", "");
@@ -1626,7 +1632,9 @@ mod tests {
     #[test]
     fn a_longer_quiet_goes_on_from_its_end() {
         let desk = desk();
+        assert_eq!(desk.told("quiet.left", &[]), "Do not disturb is off.");
         desk.apply("quiet.for", &["600"]).unwrap();
+        assert!(desk.told("quiet.left", &[]).starts_with("Do not disturb is on until "));
         let way = desk.apply("quiet.longer", &["1200"]).unwrap();
         assert_eq!(desk.left(QUIET), Some(1800));
         desk.undo(way).unwrap();
@@ -1786,7 +1794,9 @@ mod tests {
     fn a_shutdown_is_put_off() {
         let desk = desk();
         assert_eq!(desk.plan("power.longer", &["1200"]).already.as_deref(), Some("No shutdown is set."));
+        assert_eq!(desk.told("power.when", &[]), "No shutdown is set.");
         desk.apply("power.later", &["2400"]).unwrap();
+        assert!(desk.told("power.when", &[]).starts_with("The computer shuts down at "));
         assert!(desk.about("power.longer", &["1200"]).contains(", and not at "));
         assert_eq!(desk.plan("power.longer", &["86400"]).already.as_deref(), Some("A shutdown can be 24 hours away at most."));
         let way = desk.apply("power.longer", &["1200"]).unwrap();
