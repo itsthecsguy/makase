@@ -5,6 +5,7 @@
 //! before anything else reads the request. The plan shows the wait, which
 //! tells the user which 8 o'clock was understood.
 
+use crate::guard;
 use crate::hints::{close_edge, open_edge};
 
 const DAY: u32 = 24 * 60;
