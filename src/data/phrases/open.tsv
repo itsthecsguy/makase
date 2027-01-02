@@ -458,7 +458,7 @@ open.site_new	say	[open|launch|start] <my> {site} [as|using] <new window>
 open.site_new	may	<my> {site} in <new window>
 
 # What keeps the computer busy, warm or loud is in the list of what runs.
-hogs	list	[eating|eats|eat|using|uses|use|hogging|hogs|taking|takes|taking up|takes up|using up|draining|drains|filling|slowing down|slows down|slowing|slows|clogging up|clogging]
+hogs	list	[eating|eats|eat|using|uses|use|hogging|hogs|taking|takes|taking up|takes up|using up|draining|drains|slowing down|slows down|slowing|slows|clogging up|clogging]
 what-is	list	[what is|what's|whats|what]
 chip	list	[cpu|processor|memory|ram|battery|power|<computer>|system|thing|computer power]
 show-it	list	(show me|show it|show me that|show)
