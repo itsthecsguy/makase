@@ -35,6 +35,7 @@ const fn read(card: Card) -> Card {
 
 pub const CARDS: &[Card] = &[
     opens("open.terminal", "Open the terminal", "Opened the terminal.", &["app"]),
+    opens("open.terminal_full", "Open the terminal full screen", "Opened the terminal.", &["app", "window"]),
     opens("open.browser", "Open the browser", "Opened the browser.", &["app"]),
     opens("open.files", "Open the file manager", "Opened the file manager.", &["app", "file"]),
     opens("open.editor", "Open the editor", "Opened the editor.", &["app", "text"]),
