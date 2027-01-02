@@ -263,10 +263,11 @@ timer.stop	may	take [the|my|that|this] reminder [away|off|out] {which=the remind
 timer.stop	may	take (the|my) {which} <ring> [away|off|out]
 timer.stop	may	[i don't need|i no longer need|don't need|no longer need] [the|my|that|a|this] <tick> (anymore|any more|any longer) {which=the only one}
 timer.stop	may	[i don't need|i no longer need|don't need|no longer need] [the|my|that|an|this] alarm (anymore|any more|any longer) {which=the alarm}
-timer.stop	may	[don't|do not|no need to] wake me (up) (anymore|any more|after all|tomorrow) {which=the alarm}
+timer.stop	may	[don't|do not|no need to] wake me (up) (anymore|any more|after all|tomorrow) {which=the wake-up alarm}
 timer.stop	may	[don't|do not] wake me (up) {which}
 timer.stop	may	no alarm (tomorrow|tonight|today) {which=the wake-up alarm}
 timer.stop	may	[i don't need|don't need|no need for] [the|my|an] alarm [tomorrow|tomorrow morning|of tomorrow|for tomorrow] {which=the wake-up alarm}
+timer.stop	say	<end-it> tomorrow's alarm {which=the wake-up alarm}
 timer.stop	say	<end-it> (the|my) alarm (for|of) [tomorrow|tomorrow morning|tonight] {which=the wake-up alarm}
 timer.stop	may	(the|my) alarm (for|of) [tomorrow|tomorrow morning|tonight] [take it away|take it off|cancel it|delete it|remove it|stop it|turn it off|i don't need it] {which=the wake-up alarm}
 timer.stop	may	<the-ring> [take it away|take it off|cancel it|delete it|remove it|stop it|turn it off|i don't need it anymore] {which=the only one}
@@ -388,6 +389,7 @@ timer.left	say	[show|list|see|check|view] (me) (my|the|all|all my|all the) (pend
 timer.left	say	list (my|the|all|all my|all the) <rings>
 timer.left	may	<rings>
 timer.left	may	what [is|have i|have i got|do i have] [set|scheduled|planned|timed] (right now|now|today|tonight)
+timer.left	may	what is [set|scheduled|planned] for [today|tonight|tomorrow]
 timer.left	may	what have i got [set|scheduled|planned|timed] (right now|now|today|tonight)
 timer.left	may	(is|is there|do i have|have i got) anything [set|scheduled|planned|timed] (right now|now|today|tonight)
 timer.left	may	what [was|is] [that|the|my] timer (at|on|for)

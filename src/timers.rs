@@ -137,6 +137,10 @@ pub fn which(words: &[&str]) -> Took {
         "keep",
         "leave",
         "but",
+        // "Change the time zone to Paris and set an alarm for 7".
+        "set",
+        "zone",
+        "timezone",
         // "How much is left on the disk".
         "disk",
         "drive",
@@ -1152,9 +1156,11 @@ fn far<'a>(deed: &Deed<'a>) -> Result<(u64, &'a str), String> {
     fits.then_some((at, text.as_str())).ok_or("That text does not fit a reminder.".into())
 }
 
-/// What goes off when a reminder on another day comes. It is what Omarchy's own reminder
-/// runs, so that Omarchy lists it and clears it like its own.
-const RINGS: &str = r#"omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; rm -f "$2"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true"#;
+/// What goes off when a reminder on another day comes. Omarchy's own reminder runs the
+/// same, so Omarchy lists this one and clears it like its own. The text is in the file,
+/// because systemd would read a `$` in a command itself.
+const RINGS: &str =
+    r#"omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$(cat "$1")"; rm -f "$1"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true"#;
 
 /// Where Omarchy keeps what each reminder says.
 fn messages(paths: &Paths) -> PathBuf {
@@ -1176,10 +1182,7 @@ fn remind_later(at: u64, text: &str, sys: &dyn System, paths: &Paths) -> Result<
     let file = messages(paths).join(format!("{unit}.message"));
     let written = std::fs::create_dir_all(messages(paths)).and_then(|()| std::fs::write(&file, text));
     written.map_err(|why| format!("The reminder was not set: {why}."))?;
-    // systemd reads a `$` and a `%` in a command itself.
-    let plain = |word: &str| word.replace('%', "%%").replace('$', "$$");
-    let (script, text, file) = (plain(RINGS), plain(text), file.to_string_lossy().into_owned());
-    start(&unit, at - at % 60, &[], &["bash", "-c", &script, "bash", &text, &plain(&file)], sys).inspect_err(|_| {
+    start(&unit, at - at % 60, &[], &["bash", "-c", RINGS, "bash", &file.to_string_lossy()], sys).inspect_err(|_| {
         let _ = std::fs::remove_file(&file);
     })?;
     Ok(unit)
@@ -2600,7 +2603,7 @@ mod tests {
         let at = journal::now() / 60 * 60 + 3 * 86_400;
         desk.apply("remind.on", &[&at.to_string(), "pay 50% of $RENT"]).unwrap();
         let timer = desk.set_by();
-        assert!(timer.contains(&format!("--on-calendar=@{at}")) && timer.contains("pay 50%% of $$RENT"), "{timer}");
+        assert!(timer.contains(&format!("--on-calendar=@{at}")) && !timer.contains("RENT"), "{timer}");
         let name = desk.timers.borrow().keys().next().unwrap().clone();
         assert!(is_reminder(&name), "{name}");
         let said = std::fs::read_to_string(messages(&desk.paths).join(format!("{name}.message")));

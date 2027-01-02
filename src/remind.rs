@@ -1031,7 +1031,7 @@ fn dated(request: &str, now: (u32, u32)) -> Option<Set> {
         };
         // "For tomorrow" and "about tomorrow's call".
         let start = at - usize::from(at > 0 && words.at(at - 1) == "for" && at > 1 && (words.is_one(at - 2, &["reminder", "alarm", "me"])));
-        let ends = words.ends(end) || words.is_one(end, LINKS) || words.head(end).is_some() || words.is_one(end, &["please"]);
+        let ends = words.ends(end) || words.is_one(end, LINKS) || words.head(end).is_some() || words.is_one(end, &["please", "at", "by", "around"]);
         // "Tonight" is 8 o'clock here, and at nine the box asks.
         let part = part.map(|part| if part == "morning" || part == "afternoon" || part == "night" { part } else { "evening" });
         ends.then_some(clock::Date {
@@ -1076,7 +1076,8 @@ fn dated(request: &str, now: (u32, u32)) -> Option<Set> {
     let times = |from: usize, to: usize| (from..to).any(|at| reader.when(at, false).is_some());
     let minute = match one(&rest, from) {
         // "At 5 about the meeting on friday" is at 5 today.
-        Some(_) if is_soon => return None,
+        // `all_at` has these, if the text names no day of its own.
+        Some(_) if is_soon && !words.read.iter().any(|word| AGAIN.contains(&word.as_str())) => return None,
         Some(set) => {
             let link = (0..rest.len()).find(|at| rest.is_one(*at, &["to", "about", "that"])).unwrap_or(rest.len());
             if date.start > link && times(0, link) {
@@ -1182,6 +1183,10 @@ fn order_for_later(request: &str, now: (u32, u32)) -> Option<String> {
         return None;
     }
     let is_measured = (0..words.len()).any(|at| words.is_one(at, MEASURED));
+    // "Show the clock in 24h" is a way to show the time.
+    if words.read.iter().any(|word| word == "clock") && words.read.iter().any(|word| ["24h", "12h", "24", "12"].contains(&word.as_str())) {
+        return None;
+    }
     let is_when = |start: usize, end: usize| {
         let part = words.part(start, end);
         if is_measured && part.len() == 2 && part.at(1).bytes().all(|byte| byte.is_ascii_digit()) {
@@ -1337,17 +1342,26 @@ fn note_at(request: &str, now: (u32, u32), here: &Here) -> Option<Reading> {
         now,
         passing: &clock::passing,
     };
-    let (minutes, end) = reader
-        .when(0, true)
-        .or_else(|| reader.behind_at(0))
-        .filter(|_| !words.is_one(0, &["for", "of", "to", "from", "with", "on", "within"]))?;
+    // "At 9 take the pills" has the hour alone.
+    let alone = || {
+        let time = words.part(0, words.len().min(2));
+        let minutes = Reader { words: &time, ..reader }.when(0, false).filter(|(_, end)| *end == 2)?.0;
+        (words.at(0) == "at" && words.len() > 3).then_some((minutes, 2))
+    };
+    let found = reader.when(0, true).or_else(|| reader.behind_at(0)).or_else(alone);
+    let (minutes, end) = found.filter(|_| !words.is_one(0, &["for", "of", "to", "from", "with", "on", "within"]))?;
     let text = words.text(end, words.len());
     let count = words.len() - end;
     // These go on away from the computer more often than on it.
     const AWAY: &[&str] = &["call", "feed", "move", "take", "pick", "bring", "get", "check", "start"];
+    // "6pm football".
+    let is_clock = words.at(0).contains(':') || words.at(0).ends_with('m') && words.at(0).starts_with(|c: char| c.is_ascii_digit());
     let calls = (0..words.len()).any(|at| words.head(at).is_some());
-    let is_note =
-        !calls && (2..=6).contains(&count) && !words.is_one(end, NO_TEXT) && (words.is_one(end, AWAY) || !words.is_one(end, NO_NAME)) && !request.trim_end().ends_with('?');
+    let is_note = !calls
+        && (if is_clock { 1..=6 } else { 2..=6 }).contains(&count)
+        && !words.is_one(end, NO_TEXT)
+        && (words.is_one(end, AWAY) || !words.is_one(end, NO_NAME))
+        && !request.trim_end().ends_with('?');
     let is_ours = || {
         let is_away = words.is_one(end, AWAY);
         !is_away && (reader::starts_an_order(words.at(end)) || cover::cannot(&text, true).is_some()) || !cover::names_nothing(&text) || reader::read(&text, here) != Read::No
@@ -1761,6 +1775,7 @@ mod tests {
             ("reminder for tomorrow: rent", "1 09:00 rent"),
             // These have a time of today or tomorrow, come more than once, or name a thing.
             ("remind me tomorrow at 9 to buy stamps", "no"),
+            ("remind me tomorrow at 3pm to call about the friday delivery", "1 15:00 call about the friday delivery"),
             ("remind me in 20 minutes to book friday", "no"),
             ("remind me at 5 about the meeting on friday", "no"),
             ("remind me at 5 about the friday meeting", "no"),
@@ -1802,6 +1817,8 @@ mod tests {
         for (request, text) in [
             ("at half past six feed the cat", "feed the cat"),
             ("5pm call mum", "call mum"),
+            ("at 9 take the pills", "take the pills"),
+            ("6pm football", "football"),
             ("15 minutes from now: move the car", "move the car"),
             ("in 20 minutes i must leave, warn me", "leave"),
             ("in an hour i have to get the bread out, tell me", "get the bread out"),

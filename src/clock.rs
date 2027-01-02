@@ -245,7 +245,7 @@ fn day_in(read: &[String], at: usize) -> Option<(Day, usize)> {
         ("tonight", ..) => (Some(false), Some("night"), 1),
         ("today", ..) => (Some(false), None, 1),
         ("this", next @ ("morning" | "afternoon" | "evening"), _) => (Some(false), part(next), 2),
-        ("in", "the", next @ ("morning" | "afternoon" | "evening")) => (None, part(next), 3),
+        ("in", "the", next @ ("morning" | "afternoon" | "evening" | "night")) => (None, part(next), 3),
         ("at", "night", _) => (None, Some("night"), 2),
         _ => return None,
     };
