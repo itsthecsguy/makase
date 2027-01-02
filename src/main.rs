@@ -319,7 +319,10 @@ fn read_cards(request: &str, here: &Here) -> Read {
     let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
-        if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here) {
+        // "Find the recipe I saved on Sunday" asks for no day.
+        let is_a_day = |told: &Read| matches!(told, Read::One(reading) if reading.card.is_some_and(|card| card.id == "ask.day"));
+        let finds_out = request.to_lowercase().contains("find out");
+        if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here).filter(|told| finds_out || !is_a_day(told)) {
             return told;
         }
     }
@@ -1429,6 +1432,8 @@ mod tests {
             ("right window is too narrow", "side.wider"),
             ("i was about to mute the sound", "no"),
             ("call it a day", "no"),
+            ("find the recipe i saved on sunday", "open.search"),
+            ("10 minutes and another for 20", "? reminder 10 + reminder 20"),
             ("message Sam in 20 minutes", "no"),
             ("i'm in class for an hour, mute notifications", "quiet.for"),
             ("mute the mic but not the sound", "audio input muted on"),
