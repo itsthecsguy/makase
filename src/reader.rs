@@ -10,8 +10,10 @@ use crate::deed::{self, Deed};
 use crate::gist;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
+use crate::hypr;
 use crate::lists::{self, Sources};
 use crate::opening;
+use crate::pair;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
@@ -763,6 +765,9 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     match corrected(phrases, &request, here) {
         Read::No => {}
         read => return read,
+    }
+    if let Some(reading) = side_by_side(phrases, &request, here) {
+        return Read::One(reading);
     }
     match several(phrases, &parts(&request), here) {
         Read::No => {}
@@ -1626,6 +1631,44 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
             Read::One(reading) => Some(reading),
             _ => None,
         },
+        orders => listed(phrases, orders, here),
+    };
+    reading.map(|reading| Reading {
+        evidence: Evidence::Likely,
+        ..reading
+    })
+}
+
+/// Two things that should stand beside each other. What is open comes to this
+/// workspace, and the rest is opened from left to right.
+fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    let pair::Pair { left, right } = pair::of(request)?;
+    let opens = |reading: &Reading| reading.card.is_some_and(|card| is_an_opening(card) && !has_text(card));
+    let order = |name: &str| {
+        let orders = [format!("open {name}"), format!("open my {name}")];
+        orders.into_iter().find_map(|order| match held(phrases, &order, here, Kind::May) {
+            Read::One(reading) if opens(&reading) => Some((order, reading)),
+            _ => None,
+        })
+    };
+    // The workspace of its window, if it has one.
+    let place = |reading: &Reading| match &reading.values[..] {
+        [app] => apps::window_of(&app.id, here.sys, here.paths).ok()?.ok().map(|window| window.workspace),
+        _ => None,
+    };
+    let now = hypr::workspace(here.sys).ok();
+    let (one, other) = (order(&left)?, order(&right)?);
+    let places = [place(&one.1), place(&other.1)];
+    let orders: Vec<String> = if places[0].is_some() && places.iter().all(|place| *place == now) {
+        vec![format!("move {left} to the left"), format!("move {right} to the right")]
+    } else {
+        let all = [(&left, one.0, places[0]), (&right, other.0, places[1])];
+        let (there, new): (Vec<_>, Vec<_>) = all.into_iter().partition(|(.., place)| place.is_some());
+        let comes = there.into_iter().filter(|(.., place)| *place != now).map(|(name, ..)| format!("bring {name} here"));
+        comes.chain(new.into_iter().map(|(_, order, _)| order)).collect()
+    };
+    let reading = match &orders[..] {
+        [only] => part_read(phrases, only, here),
         orders => listed(phrases, orders, here),
     };
     reading.map(|reading| Reading {

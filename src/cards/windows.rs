@@ -10,6 +10,8 @@ const SCREEN: &[&str] = &["monitor", "screen"];
 /// Omarchy has ten workspaces on each screen.
 const APP: &[(&str, Slot)] = &[("app", Slot::App)];
 const APP_NUMBER: &[(&str, Slot)] = &[("app", Slot::App), ("n", Slot::Number { min: 1, max: 10 })];
+const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
+const SIDE_NUMBER: &[(&str, Slot)] = &[("side", Slot::Side), ("n", Slot::Number { min: 1, max: 10 })];
 const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
 /// A change to one window that undo reverses.
@@ -53,6 +55,14 @@ const fn of_app(id: &'static str, way: Way, title: &'static str, done: &'static 
     Card {
         things: &["window", "app"],
         slots: APP,
+        ..window(id, way, title, done)
+    }
+}
+
+/// A change to the window on one side of the workspace.
+const fn of_side(id: &'static str, way: Way, title: &'static str, done: &'static str) -> Card {
+    Card {
+        slots: SIDE,
         ..window(id, way, title, done)
     }
 }
@@ -161,6 +171,33 @@ pub const CARDS: &[Card] = &[
     of_app("app.smaller", Way::Down, "Make the window of {app} smaller", "{app} is smaller."),
     of_app("app.left", Way::Left, "Swap {app} with the window on the left", "{app} moved to the left."),
     of_app("app.right", Way::Right, "Swap {app} with the window on the right", "{app} moved to the right."),
+    Card {
+        slots: SIDE,
+        ..end("side.close", "Close the {side} window", "Closed the {side} window.")
+    },
+    Card {
+        things: COVERS,
+        ..of_side("side.full", Way::On, "Make the {side} window full screen", "The {side} window is full screen.")
+    },
+    of_side("side.min", Way::Off, "Minimize the {side} window", "Minimized the {side} window."),
+    of_side("side.bigger", Way::Up, "Make the {side} window bigger", "The {side} window is bigger."),
+    of_side("side.smaller", Way::Down, "Make the {side} window smaller", "The {side} window is smaller."),
+    of_side("side.wider", Way::Up, "Make the {side} window wider", "The {side} window is wider."),
+    of_side("side.narrower", Way::Down, "Make the {side} window narrower", "The {side} window is narrower."),
+    Card {
+        things: &["window", "workspace"],
+        slots: SIDE_NUMBER,
+        ..of_side("side.to_ws", Way::Set, "Move the {side} window to workspace {n}", "The {side} window is on workspace {n}.")
+    },
+    Card {
+        things: &["window", "workspace"],
+        ..end("here.close", "Close every window on this workspace", "Closed the windows of this workspace.")
+    },
+    Card {
+        how: How::Cmd("hyprland window close all"),
+        leaves: Leaves::Stays,
+        ..end("all.close", "Close every window", "Closed every window.")
+    },
     to_window("window.last", Way::Back, "Go to the window from before", "This is the window from before."),
     to_window("window.next", Way::Next, "Go to the next window", "This is the next window."),
     to_window("window.at_left", Way::Left, "Go to the window on the left", "This is the window on the left."),
