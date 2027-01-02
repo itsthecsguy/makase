@@ -863,7 +863,7 @@ fn turns_the_split(deed: &Deed) -> bool {
 
 fn turn_split(id: &WindowId, sys: &dyn System) -> Result<(), String> {
     hypr::at(&again(id, sys)?.id)?;
-    let places = |sys: &dyn System| -> Result<Vec<([i64; 2], [i64; 2])>, String> { Ok(tiles(sys)?.iter().map(|tile| (tile.at, tile.size)).collect()) };
+    let places = |sys: &dyn System| tiles(sys).map(|tiles| tiles.iter().map(|tile| (tile.at, tile.size)).collect::<Vec<_>>());
     if !is_active(id, sys)? {
         return Err("Another window is in use now, and only its split can be turned.".into());
     }

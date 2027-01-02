@@ -2413,7 +2413,7 @@ open.search	may	look for {text}
     fn a_short_form_is_written_out() {
         all_are(&[
             ("lock ur screen", "lock Likely"),
-            ("lemme go to ws 4", "no"),
+            ("lemme go to ws 4", "ws.go=4 Likely"),
             ("go to ws 4", "ws.go=4 Likely"),
             ("unmute the vol", "no"),
             ("turn up the vol pls", "sound.up Likely"),

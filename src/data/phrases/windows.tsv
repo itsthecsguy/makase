@@ -904,5 +904,5 @@ window.restore	may	[pop|bring|put|open|get] [it|this|that] back up (again|please
 ws.empty	may	[win d|windows d|super d]
 app.here	may	[bring|pull|move|drag|grab|fetch|get] <my> {app} <win> (back|over) [to|onto] this screen
 focus.app	may	[unhide|un-hide|unminimize|unminimise|un-minimize|restore] <my> {app} <win>
-focus.app	may	<go> to the <workspace> [where {app} is|{app} is on|with {app} (on it)|that has {app} (on it)]
+focus.app	may	<go> to the <workspace> [where {app} is|{app} is on|with {app}|that has {app}] (on it)
 window.to_scratch	may	[stash|hide|tuck|drop|stick|keep] <w> (away) [in|on|onto|into] (the|my) [scratchpad|scratch pad|scratch workspace]

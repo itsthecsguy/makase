@@ -114,6 +114,9 @@ fn is_number(group: &Group) -> bool {
     matches!(&group[..], [word] if word[..] == ["#"])
 }
 
+/// A card and the values for its slots.
+type Meant = (&'static str, Vec<Value>);
+
 /// The card that is meant, if the whole request is about a window.
 pub fn read(words: &[&str], here: &Here) -> Option<Reading> {
     /// Nobody needs more words for one of these.
@@ -128,7 +131,7 @@ pub fn read(words: &[&str], here: &Here) -> Option<Reading> {
     let has_this = all.this.iter().any(|word| places(word, &rest).next().is_some());
     // How many words the best one needs, and what it is. Two that need as many
     // leave it open which one is meant.
-    let mut best: Option<(usize, Option<(&str, Vec<Value>)>)> = None;
+    let mut best: Option<(usize, Option<Meant>)> = None;
     for gist in &all.gists {
         let card = match (&app, gist.about) {
             (Some(_), About::Nobody) => continue,
@@ -291,6 +294,9 @@ mod tests {
             ("if this window is frozen close it", "-"),
             ("every window should be full screen", "-"),
             ("clean up my desktop", "-"),
+            ("make the left screen the main one", "-"),
+            ("close the full screen app", "-"),
+            ("put that dock on the left", "-"),
             ("this window is not full screen", "-"),
             ("this does not stay on top", "-"),
             ("make it bigger and smaller", "-"),
