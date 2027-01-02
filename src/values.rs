@@ -91,10 +91,14 @@ pub fn plainly(request: &str, here: &Here) -> Option<String> {
 /// "Quieter please, the baby sleeps": a plain order beside a reason that names
 /// somebody or something of the desktop.
 fn alone(clauses: &[Clause]) -> Option<String> {
-    const STEPS: &str = "dim brighten mute louder quieter softer brighter darker dimmer bigger smaller larger wider thicker thinner up down off";
+    const STEPS: &str = "dim brighten louder quieter softer brighter darker dimmer bigger smaller larger wider thicker thinner up down off";
     const ABOUT: &str = "it volume sound music brightness screen display text letters font gaps borders border cursor pointer";
     let (told, orders): (Vec<&Clause>, Vec<&Clause>) = clauses.iter().partition(|clause| is_remark(clause) && !any(STEPS, clause));
     let [order] = orders[..] else { return None };
+    // "It needs to come back in an hour" is a second order.
+    if told.iter().any(|clause| any("back again hour hours minute minutes second seconds soon", clause)) {
+        return None;
+    }
     (!told.is_empty() && any(STEPS, order) && only(order, &[STEPS, ABOUT, VERBS])).then(|| order.join(" "))
 }
 
@@ -1210,6 +1214,8 @@ mod tests {
             ("text back to its usual size", "text size back to normal"),
             ("quieter please, the baby sleeps", "quieter please"),
             ("turn it down, the baby sleeps", "turn it down"),
+            ("turn it down, it needs to come back in an hour", "none"),
+            ("mute the sound, it needs to come back in an hour", "none"),
             ("the baby sleeps", "none"),
             ("dim it, my wife is sleeping", "dim it"),
             ("turn it down to a quarter", "turn it down to 25%"),
