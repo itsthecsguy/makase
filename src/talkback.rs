@@ -22,6 +22,8 @@ pub struct Open {
     pub values: Vec<Value>,
     /// The place of the slot that is empty.
     pub empty: usize,
+    /// The request itself. It may name the day, and the user may type on behind it.
+    pub said: String,
 }
 
 impl Open {
@@ -60,6 +62,7 @@ pub fn needs(phrases: &[Phrase], request: &str, here: &Here) -> Read {
                     card: phrase.card,
                     values: fit.values,
                     empty,
+                    said: request.to_string(),
                 })),
                 Some(Fits::Out(why)) => return Read::Out(why),
                 None => {}
@@ -78,55 +81,154 @@ pub fn needs(phrases: &[Phrase], request: &str, here: &Here) -> Read {
 /// The card of `open` with the words of this request in its empty slot. `None`
 /// for a request that is no answer to the question.
 pub fn goes_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read> {
+    let open = open.filter(|open| behind(request, open).is_none())?;
+    answered(request, open, here)
+}
+
+/// The same for an answer that stands behind the question: "shut down later 10
+/// minutes". The box leaves the words there. The cards read all of it first.
+pub fn typed_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read> {
+    let open = open?;
+    answered(&behind(request, open)?, open, here)
+}
+
+/// What stands behind the words of the question, if the request starts with them.
+fn behind(request: &str, open: &Open) -> Option<String> {
+    let (said, words) = (reader::words_of(&open.said), reader::words_of(request));
+    let is_same = |(one, other): (&&str, &&str)| phrase::plain(one) == phrase::plain(other);
+    (words.len() > said.len() && said.iter().zip(&words).all(is_same)).then(|| words[said.len()..].join(" "))
+}
+
+fn answered(request: &str, open: &Open, here: &Here) -> Option<Read> {
     /// "Turn it to the left", "in 10 minutes", "make it 60".
     const LEADS: &[&str] = &[
         "no", "to", "the", "at", "in", "on", "for", "by", "until", "till", "turn", "rotate", "flip", "make", "set", "it",
     ];
-    let open = open.filter(|_| !slash::is(request))?;
     let (_, slot) = open.card.slots[open.empty];
     // A text takes everything, and nobody could go on to something else.
-    if slot == Slot::Text {
+    if slot == Slot::Text || slash::is(request) {
         return None;
     }
     let words = reader::words_of(request);
     let words = reader::bare(&words)[0].words;
+    let other = other_card(open.card.id).and_then(cards::find);
     let leads = words.iter().take_while(|word| LEADS.contains(&phrase::plain(word).as_str())).count();
     for at in 0..=leads.min(words.len().saturating_sub(1)) {
-        for words in ways_to_say(open.card, slot, &words[at..]) {
-            let values = match slot::take(slot, &words, here) {
-                Took::No => continue,
-                Took::Yes(value) => vec![value],
-                Took::Which(values) => values,
-                Took::Out => return Some(Read::Out(slot::range(slot, open.card.things))),
-                Took::Says(why) => return Some(Read::Out(why)),
-            };
-            return Some(filled(open, values, here));
+        let words = &words[at..];
+        let first = words.first().map(|word| phrase::plain(word)).unwrap_or_default();
+        // "At 10" is no answer of 10 minutes, and "in 10" none of 10 o'clock.
+        let is_other = match slot {
+            Slot::Length => ["at", "until", "till", "by"].contains(&first.as_str()),
+            Slot::Clock => ["in", "for"].contains(&first.as_str()),
+            _ => false,
+        };
+        // "At what time?" and "60" is a slip, and not an hour.
+        let is_number = |words: &[&str]| matches!(words, [word] if word.parse::<f64>().is_ok());
+        let other = other.filter(|_| is_other || slot != Slot::Clock || !is_number(words));
+        let cards = [Some(open.card).filter(|card| !is_other || card.id == "wake.at"), other];
+        for card in cards.into_iter().flatten() {
+            let slot = card.slots[if card.id == open.card.id { open.empty } else { 0 }].1;
+            for words in ways_to_say(card, slot, &words[usize::from(is_other && card.id != "wake.at")..], &open.said) {
+                let values = match slot::take(slot, &words, here) {
+                    Took::No => continue,
+                    Took::Yes(value) => vec![value],
+                    Took::Which(values) => values,
+                    Took::Out => return Some(Read::Out(slot::range(slot, card.things))),
+                    Took::Says(why) => return Some(Read::Out(why)),
+                };
+                return Some(filled(card, open, values, here));
+            }
+        }
+        if is_other {
+            return None;
         }
     }
     None
 }
 
+/// The card that does the same with a length for a time of day, or the other way
+/// around. "For how long?" can get "until 5", and "at what time?" "in an hour".
+fn other_card(id: &str) -> Option<&'static str> {
+    const PAIRS: &[(&str, &str)] = &[("quiet.for", "quiet.for_until"), ("power.later", "power.later_at")];
+    PAIRS.iter().find_map(|&(one, other)| match id {
+        _ if id == one => Some(other),
+        _ if id == other => Some(one),
+        _ => None,
+    })
+}
+
+/// The day that a question about the time names already, as `clock` reads it
+/// behind a time. "Shut down tomorrow" and "11pm" is not today.
+fn day_in(said: &str) -> Option<&'static str> {
+    const DAYS: &[(&str, &str)] = &[
+        ("tomorrow morning", "tomorrow morning"),
+        ("early tomorrow", "tomorrow morning"),
+        ("tomorrow afternoon", "tomorrow afternoon"),
+        ("tomorrow evening", "tomorrow evening"),
+        ("tomorrow night", "tomorrow night"),
+        ("tomorrow", "tomorrow"),
+        ("tonight", "tonight"),
+        ("this morning", "this morning"),
+        ("this afternoon", "this afternoon"),
+        ("this evening", "this evening"),
+        ("in the morning", "in the morning"),
+    ];
+    let said: Vec<String> = said.split(' ').map(phrase::plain).collect();
+    let said = format!(" {} ", said.join(" "));
+    DAYS.iter().find(|(day, _)| said.contains(&format!(" {day} "))).map(|(_, day)| *day)
+}
+
 /// The answer as it was typed, and with what the question makes clear.
-fn ways_to_say<'a>(card: &Card, slot: Slot, words: &[&'a str]) -> Vec<Vec<&'a str>> {
-    let is_number = matches!(words, [word] if word.parse::<f64>().is_ok());
-    let more: Vec<Vec<&str>> = match slot {
-        // "7" is 7 in the morning for somebody who wants to wake up.
-        Slot::Clock if card.id == "wake.at" => return vec![[&["me", "up", "at"], words].concat(), words.to_vec(), [&["at"], words].concat()],
-        Slot::Clock => vec![[&["at"], words].concat()],
-        Slot::Length if is_number => vec![[words, &["minutes"]].concat()],
-        Slot::Rate if is_number => vec![[words, &["hz"]].concat()],
-        _ => Vec::new(),
+fn ways_to_say<'a>(card: &Card, slot: Slot, words: &[&'a str], said: &str) -> Vec<Vec<&'a str>> {
+    let is_number = matches!(words, [word] if word.parse::<f64>().is_ok() || slot::number_word(&word.to_lowercase()).is_some());
+    let typed = || words.to_vec();
+    match slot {
+        Slot::Clock => times_to_say(card, words, said),
+        Slot::Length if is_number => vec![typed(), [words, &["minutes"]].concat()],
+        // Alone "max", "90" and "normal" could be about anything.
+        Slot::Rate => vec![typed(), [&["rate"], words].concat()],
+        Slot::Size => vec![typed(), [&["resolution"], words].concat()],
+        Slot::Turn => vec![typed(), [&["screen"], words].concat()],
+        _ => vec![typed()],
+    }
+}
+
+fn times_to_say<'a>(card: &Card, words: &[&'a str], said: &str) -> Vec<Vec<&'a str>> {
+    let names_a_day = words.iter().any(|word| ["tomorrow", "today", "tonight", "this"].contains(&phrase::plain(word).as_str()));
+    let wakes = card.id == "wake.at";
+    let days: &[&[&str]] = match day_in(said).filter(|_| !names_a_day) {
+        None => &[&[]],
+        // Nobody gets up at 18:00 for a "6".
+        Some("tomorrow") if wakes => &[&["tomorrow", "morning"], &["tomorrow"]],
+        Some("tomorrow") => &[&["tomorrow"]],
+        Some("tomorrow morning") => &[&["tomorrow", "morning"], &["tomorrow"]],
+        Some("tomorrow afternoon") => &[&["tomorrow", "afternoon"], &["tomorrow"]],
+        Some("tomorrow evening") => &[&["tomorrow", "evening"], &["tomorrow"]],
+        Some("tomorrow night") => &[&["tomorrow", "night"], &["tomorrow"]],
+        Some("tonight") => &[&["tonight"], &[]],
+        Some("this morning") => &[&["this", "morning"], &[]],
+        Some("this afternoon") => &[&["this", "afternoon"], &[]],
+        Some("this evening") => &[&["this", "evening"], &[]],
+        Some(_) => &[&["in", "the", "morning"], &[]],
     };
-    [vec![words.to_vec()], more].concat()
+    // "7" is 7 in the morning for somebody who wants to wake up.
+    let fronts: &[&[&str]] = if wakes {
+        &[&["me", "up", "at"], &["me", "up"], &["me", "up", "in"], &[], &["at"]]
+    } else {
+        &[&[], &["at"]]
+    };
+    let ways = days.iter().flat_map(|day| fronts.iter().map(move |front| [*front, words, *day].concat()));
+    let more = [&["me", "up"], words, &["minutes"]].concat();
+    ways.chain((wakes && words.len() == 2).then_some(more)).collect()
 }
 
 /// The card with each of these values in its empty slot. The user said only half
 /// of it, so the plan is to be read first.
-fn filled(open: &Open, values: Vec<Value>, here: &Here) -> Read {
+fn filled(card: &'static Card, open: &Open, values: Vec<Value>, here: &Here) -> Read {
     let act = |value: Value| {
-        let mut all = open.values.clone();
-        all.insert(open.empty, value);
-        cards::act(open.card, all, Evidence::Likely, here)
+        let mut all = if card.id == open.card.id { open.values.clone() } else { Vec::new() };
+        all.insert(open.empty.min(all.len()), value);
+        cards::act(card, all, Evidence::Likely, here)
     };
     let mut readings = Vec::new();
     for value in values {
@@ -405,6 +507,7 @@ mod tests {
             card: Box::leak(Box::new(card)),
             values: Vec::new(),
             empty: 0,
+            said: "do it".into(),
         }
     }
 
@@ -448,6 +551,71 @@ mod tests {
         }
         assert_eq!(goes_on("anything", Some(&self::open("any.text", Slot::Text)), &kit.here()), None);
         assert_eq!(goes_on("left", None, &kit.here()), None);
+    }
+
+    /// The questions of the cards that ship, and what people say next.
+    #[test]
+    fn an_answer_keeps_what_the_question_said() {
+        let kit = Kit::new();
+        let says = |question: &str, request: &str| {
+            let Read::Needs(open) = reader::read(question, &kit.here()) else { panic!("{question}") };
+            let read = goes_on(request, Some(&open), &kit.here()).or_else(|| typed_on(request, Some(&open), &kit.here()));
+            match read {
+                Some(Read::One(reading)) => format!("{} {}", reading.card.unwrap().id, reading.values[0].says),
+                Some(Read::Which(readings)) => format!("{} of them", readings.len()),
+                Some(Read::Out(why)) => why,
+                _ => "no".into(),
+            }
+        };
+        for (question, request, wanted) in [
+            // The day stands in the question alone.
+            ("shut down tomorrow", "11pm", "power.later_at 23:00 tomorrow"),
+            ("shut down tomorrow", "at 11pm", "power.later_at 23:00 tomorrow"),
+            ("shut down tomorrow evening", "8", "power.later_at 20:00 tomorrow"),
+            ("shut down tomorrow evening", "at 9 in the morning", "power.later_at 09:00 tomorrow"),
+            ("do not disturb until tomorrow", "9", "quiet.for_until 09:00 tomorrow"),
+            ("do not disturb until tomorrow", "until 9", "quiet.for_until 09:00 tomorrow"),
+            ("wake me tomorrow", "6", "wake.at 06:00 tomorrow"),
+            ("wake me tomorrow", "7:30", "wake.at 07:30 tomorrow"),
+            ("wake me up early tomorrow", "at 5", "wake.at 05:00 tomorrow"),
+            ("set an alarm for tomorrow", "tomorrow at 8", "wake.at 08:00 tomorrow"),
+            // A length for a time, and a time for a length.
+            ("do not disturb for a while", "10", "quiet.for 10 minutes"),
+            ("do not disturb for a while", "two", "quiet.for 2 minutes"),
+            ("do not disturb for a while", "an hour", "quiet.for 1 hour"),
+            ("shut down later", "in 2 hours", "power.later 2 hours"),
+            ("shut down later", "30 hours", "That can be from 1 minute to 24 hours."),
+            ("shut down later", "tomorrow at 7 am", "power.later_at 07:00 tomorrow"),
+            ("shut down tonight", "in 20 minutes", "power.later 20 minutes"),
+            ("shut down tonight", "in 20", "power.later 20 minutes"),
+            ("shut down tonight", "60", "no"),
+            // Behind the question, where the box leaves the words.
+            ("shut down later", "shut down later 10 minutes", "power.later 10 minutes"),
+            ("Shut down later", "shut down later, in 10 minutes", "power.later 10 minutes"),
+            ("wake me tomorrow", "wake me tomorrow at 6", "wake.at 06:00 tomorrow"),
+            ("shut down later", "shut down later and open firefox", "no"),
+            ("rotate the screen", "left", "screen.turn to the left"),
+            ("rotate the screen", "90", "screen.turn to the left"),
+            ("rotate the screen", "back to normal", "screen.turn upright"),
+            ("rotate the screen", "portrait", "2 of them"),
+            ("rotate the screen", "no", "no"),
+            ("rotate the screen", "off", "no"),
+            ("rotate the screen", "make it bigger", "no"),
+        ] {
+            assert_eq!(says(question, request), wanted, "{question}: {request}");
+        }
+        // Which one it is depends on the time of day, and not on which kind.
+        for (question, request, card, time) in [
+            ("shut down later", "at 10", "power.later_at", ":00"),
+            ("do not disturb for a while", "until 5", "quiet.for_until", ":00"),
+            ("shut down tonight", "11", "power.later_at", "23:00"),
+            ("wake me up", "7", "wake.at", "07:00"),
+            ("wake me up", "in 20 minutes", "wake.at", ":"),
+            ("wake me up", "20 minutes", "wake.at", ":"),
+        ] {
+            let said = says(question, request);
+            assert!(said.starts_with(card) && said.contains(time), "{question}: {request}: {said}");
+        }
     }
 
     #[test]

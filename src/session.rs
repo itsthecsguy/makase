@@ -795,7 +795,10 @@ impl<'a> Desk<'a> {
         let is_open = |asking: &Asking| asking.since.elapsed() < ASKS_FOR && asking.after.as_deref() == last;
         let asking = self.asking.take().filter(is_open);
         let here = self.known.here();
-        let before = last.and_then(|last| applied(&mut self.planned, last));
+        let open = asking.as_ref().map(|asking| &asking.open);
+        // The question is newer than the last change, so "left" is about that.
+        let mut read = talkback::goes_on(request, open, &here);
+        let before = last.filter(|_| read.is_none()).and_then(|last| applied(&mut self.planned, last));
         let on = match before.and_then(|actions| follow::follow(request, actions)) {
             Some(Follow::Actions(actions)) => {
                 let basis = if follow::turns(&actions) { Basis::LIKELY } else { Basis::WHOLE };
@@ -804,23 +807,26 @@ impl<'a> Desk<'a> {
             Some(Follow::Say(text)) => Some(crate::answer::answer(text)),
             None => None,
         };
-        if let Some(event) = on {
-            return Ok(Some((event, By::Follow, Vec::new())));
-        }
-        if let Some((event, rows)) = talkback::answers(request, &here) {
-            return Ok(Some((event, By::Follow, rows)));
-        }
-        let goes_on = talkback::goes_on(request, asking.as_ref().map(|asking| &asking.open), &here);
-        // Each version of an answer that is still typed looks at the question, and
-        // only one that is asked with Enter uses it up.
-        self.asking = asking.filter(|_| typing);
-        let read = match goes_on {
-            Some(read) => read,
-            None => match crate::by_words(request, &here)? {
-                Some(event) => return Ok(Some((event, By::Words, Vec::new()))),
-                None => crate::read_cards(request, &here),
-            },
+        let others = match (on, &read) {
+            (Some(event), _) => Some((event, By::Follow, Vec::new())),
+            (None, None) => talkback::answers(request, &here).map(|(event, rows)| (event, By::Follow, rows)),
+            (None, Some(_)) => None,
         };
+        let others = match others {
+            None if read.is_none() => crate::by_words(request, &here)?.map(|event| (event, By::Words, Vec::new())),
+            others => others,
+        };
+        if read.is_none() && others.is_none() {
+            read = Some(match crate::read_cards(request, &here) {
+                Read::No => talkback::typed_on(request, open, &here).unwrap_or(Read::No),
+                read => read,
+            });
+        }
+        // Each version of an answer that is still typed looks at the question, and
+        // only one that is asked with Enter uses it up. One that is out of range
+        // can be put right.
+        self.asking = asking.filter(|_| typing || matches!(read, Some(Read::Out(_))));
+        let Some(read) = read else { return Ok(others) };
         // The box does not ask again when Enter comes on a question it has by then.
         if let Read::Needs(open) = &read {
             self.asking = Some(Asking {
@@ -2090,6 +2096,32 @@ mod tests {
         desk.asking.as_mut().unwrap().since = Instant::now().checked_sub(ASKS_FOR).unwrap();
         let late = desk.without_model(&asks_for(10, "left", 0), &mut |_| Behind::Nothing).unwrap();
         assert!(!turns(late.map(|(event, ..)| event)));
+    }
+
+    /// "Left" could be the bar, which was moved before the question.
+    #[test]
+    fn the_question_is_newer_than_the_last_change() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let bar = Action::Cmd {
+            argv: ["bar", "position", "top"].map(String::from).to_vec(),
+        };
+        desk.planned.push(("1f".into(), vec![bar]));
+        let mut say = |text: &'static str| {
+            let asked = Asked {
+                after: Some("1f"),
+                ..asks_for(1, text, 0)
+            };
+            desk.without_model(&asked, &mut |_| Behind::Nothing).unwrap().map(|(event, ..)| event).unwrap_or_default()
+        };
+        say("turn the test switch");
+        assert_eq!(say("left")["card"], "test.turn");
+        assert_eq!(say("left")["detail"], "omarchy bar position left");
+        // Typed on behind the question, which is still in the box.
+        say("turn the test switch");
+        assert_eq!(say("turn the test switch twice")["card"], Value::Null);
+        say("turn the test switch");
+        assert_eq!(say("turn the test switch: left")["card"], "test.turn");
     }
 
     /// The weather can take 8 seconds.
