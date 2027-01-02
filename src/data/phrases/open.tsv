@@ -13,7 +13,7 @@ to	list	[go to|go back to|switch to|switch back to|jump to|jump back to|take me 
 full	list	[full-screen|full-screen mode|the whole screen]
 maxed	list	[maximized|full width|maximised]
 floats	list	[floating|in a floating window|as a floating window]
-turn it	list	[and make it|and then make it|then make it|and put it in|and put it|and set it to|and switch it to|and have it|and get it|and|in|on|as]
+turn it	list	[and go to|and put it on|and make it|and then make it|then make it|and put it in|and put it|and set it to|and switch it to|and have it|and get it|and|in|on|as]
 open.terminal	say	<at> <a> <term> <window>
 open.terminal	say	open <a> shell
 open.terminal	may	[terminal|new terminal|console|command line]
@@ -248,7 +248,7 @@ open.app	say	have {app} open
 open.app	say	have {app} [start|started|running|opened]
 open.app	may	[launch|load|boot|run|start|open] {app} (up) [real quick|quickly|quick|for a sec|for a second|once more]
 open.app	may	[do i have|have i got] {app}
-open.site	may	[put on|watch|watch something on|watch a movie on|watch a show on|watch some|listen to] {site}
+open.site	may	[put on|watch|watch something on|watch a movie on|watch a film on|watch a series on|watch an episode on|watch tv on|watch a show on|watch some|listen to] {site}
 open.site	may	[open|launch|start] <my> {site} again
 open.site	may	[check|read] <my> {site} [messages|feed|page|notifications|timeline|inbox]
 open.site	say	have {site} open
@@ -297,9 +297,9 @@ seek	list	[search|look|find|search up|look up|check|look for|search for]
 open.videos	say	<seek> [in|on|at|inside] (the) youtube (for|about) {text}
 open.videos	say	[find me|show me|put|put me|play|play me|watch] [in|on] youtube {text}
 open.videos	may	[i want|i want to|i need|i need to|let me|i wanna] [see|watch|look at|find] (a|some|the) [video|videos|clip|clips] (about|of|on|with|from) {text}
-open.videos	say	[go to|open|open up|enter] youtube and [search|search for|look for|look up|find|play|put|watch|put on] {text}
+open.videos	say	[go to|go in|go on|open|open up|start|launch|enter|enter in|enter on|enter to] youtube and [search|search for|look for|look up|find|play|put|watch|put on] {text}
 open.search	say	<seek> [in|on|with|using|at] (the) [google|web|internet|net|browser|duckduckgo|bing] (for|about) {text}
-open.search	say	[use|open|open up|go to] google (to|and) [find|search|search for|look for|look up] {text}
+open.search	say	[use|open|open up|go to|go in|go on|enter|enter in|enter to] google (to|and) [find|search|search for|look for|look up] {text}
 open.search	say	[make|do|run|start] (a|an) (quick) [search|google search|web search|internet search] (in google|on google|on the web|online|on the internet) [for|about|of|on] {text}
 open.search	may	[search me|search for me|google me|google for|google for me|look up for me|find for me online|web search about] {text}
 open.search	may	[i want to|i need to|let me|can i|i wanna] [google|search for|look up|search the web for|search online for|search google for|search] {text}
@@ -321,13 +321,12 @@ open.site	may	<wants> (the|my) {site} (site|website|page|web|app)
 open.site	say	[open|open up|visit|load|launch|go to|show me] (the) [page|web page|webpage|site|website|homepage|web|web site] (of|from|for|called) (the) {site}
 open.site	say	[open|open up|visit|load|launch|go to] only {site}
 open.site	say	[only|just] [open|launch|go to|visit] (the|my) {site}
-open.site	say	[open|open up|visit|load|launch|go to] (the|my) {site} (site|website|page) (here|now|online|on the web|on the internet)
+open.site	say	[open|open up|visit|load|launch|go to] (the|my) {site} (site|website|page) [here|now|on the web|on the internet]
 open.site	may	[enter|enter in|enter to|enter on|go in|go into|put me|put|put me on|log me into] (the|my) {site}
 open.site	may	[see if|check if|look if|do|have] [i have|i've got|i got|there is|there are|i get] (any|a|some) (new|unread) {site}
 open.site	may	[what's|what is|what are|show me|read|see|check|give me|tell me] (on) [the|my|the new|my new|my unread|the latest|today's] {site} (today|now|right now)
 open.site	may	[what's|what is|anything] new on {site}
 open.site	may	(latest|today's) {site} (today)
-open.site	may	[run|do|make|start] (a|an) (internet|wifi|network) {site} (test)
 open.app	may	[see if|check if|look if|do|have] [i have|i've got|i got|there is|there are|i get] (any|a|some) (new|unread) {app} (messages|chats|message)
 open.address	say	[open|visit|load|go to|show me] (the) [page|web page|webpage|site|website|link|address|url|web|web site] (of) {address}
 open.address	say	[only|just] [open|go to|visit] {address}
@@ -386,3 +385,11 @@ focus.app	say	[return|come back|go over|switch over|hop|hop over|move] (back) to
 focus.app	say	[take|bring|get] me (back|over) to (the|my) {app} (window|app)
 focus.app	say	[take|bring|put|pull] (the|my) {app} (window) (to|on|in) [the front|the top|front|the foreground|focus]
 focus.app	may	[change|pass] (me) to (the|my) {app} (window|app)
+open.full	say	[open|launch|start|run] [a|an] {app} <turn it> <full>
+open.max	say	[open|launch|start|run] [a|an] {app} <turn it> <maxed>
+open.float	say	[open|launch|start|run] [a|an] {app} <turn it> <floats>
+open.float	say	[open|launch|start|run] [a|an] {app} [and|then|and then] [float it|let it float|make it float]
+open.site	may	[i want to|i wanna|let me|i'd like to] [watch|see] (something|a movie|a film|a series|a show|an episode|tv) on {site}
+open.app	may	[i want to|i need to|i wanna|let me|i'd like to] [chat|talk|text|message|call|write] [on|in|with|over|through] {app}
+open.app	may	[open|show me|check|see] (the|my) [notes|chats|messages|playlist|playlists|library] [in|on|with] {app}
+open.app	may	[listen to|play] (my|some|the) [music|songs|playlist|playlists] [in|on|with|from] {app}

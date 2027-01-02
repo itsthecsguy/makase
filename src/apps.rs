@@ -1067,8 +1067,9 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
         ["folder" | "directory", name @ ..] | [name @ .., "folder" | "directory" | "dir"] => name.join(" "),
         _ => return None,
     };
-    // Downloads may be elsewhere than in the home folder.
-    if folder_named(&[name.as_str()]).is_some() {
+    // Downloads may be elsewhere than in the home folder. A path says where.
+    let is_path = matches!(words, [path] if path.starts_with("~/"));
+    if !is_path && folder_named(&[name.as_str()]).is_some() {
         return None;
     }
     // As it is written there, or nearly so. A path has to be right.
