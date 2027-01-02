@@ -112,8 +112,13 @@ class Box:
         self.key(key, "\r", down=False)
 
     @property
-    def said(self):
+    def sent(self):
         return [json.loads(line) for line in plain(self.session.property("sent")) or []]
+
+    @property
+    def said(self):
+        """All but the word that each session starts with."""
+        return [line for line in self.sent if line["op"] != "waits"]
 
     @property
     def asked(self):
@@ -739,7 +744,7 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(self.box.asked[-1]["text"], "keep it")
 
     def test_a_box_opened_again_can_still_keep_a_change_of_the_screen(self):
-        self.assertEqual([line for line in self.box.said if line["op"] == "waits"], [{"op": "waits", "seq": 0}])
+        self.assertEqual(self.box.sent, [{"op": "waits", "seq": 0}])
         self.box.call("handleSession", json.dumps({"event": "waits", "id": "ab12", "left": 9, "seq": 0}))
         self.assertEqual((self.see("backId"), self.see("backIn"), self.see("sessionFailed")), ("ab12", 9, False))
         self.box.type("keep it")
