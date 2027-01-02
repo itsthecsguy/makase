@@ -433,7 +433,8 @@ mod tests {
         assert!(says(&number, "40").contains('9'), "the range");
         let clock = open("any.clock", Slot::Clock);
         for request in ["at 7 am", "7 am", "7:00 am"] {
-            assert_eq!(says(&clock, request), "Do it 07:00", "{request}");
+            // It may name the day too.
+            assert!(says(&clock, request).starts_with("Do it 07:00"), "{request}");
         }
         assert!(says(&open("wake.at", Slot::Clock), "7").starts_with("Do it "));
         for (open, request) in [

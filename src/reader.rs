@@ -1690,6 +1690,8 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
         "swap",
         "respectively",
     ];
+    /// "But keep the Wi-Fi" asks for no change, and "off and on again" is one order.
+    const STAYS: &[&str] = &["keep", "leave", "on", "off", "back", "again"];
     const SHARED: &[&[&str]] = &[
         &["turn", "off"],
         &["turn", "on"],
@@ -1739,6 +1741,9 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
             continue;
         }
         let first = words.iter().map(String::as_str).find(|word| !POLITE.contains(word)).unwrap_or_default();
+        if STAYS.contains(&first) {
+            return None;
+        }
         let has_verb = [ORDERS, MORE, VERBS].iter().any(|list| list.contains(&first)) || part.contains(|c: char| c.is_ascii_digit());
         let shared = before.iter().map(|word| phrase::plain(word)).collect::<Vec<_>>();
         let shared = SHARED
@@ -3135,6 +3140,9 @@ open.search	may	look for {text}
             // The end may be for both.
             "the blur and bluetooth off",
             "search the web for cats and order a pizza",
+            // What stays as it is, and one order in two halves.
+            "turn off bluetooth but keep the gaps",
+            "turn the computer off and on again",
             // An answer and a change.
             "what is the test word and set the gaps to 12",
         ] {
