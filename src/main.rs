@@ -183,13 +183,18 @@ fn main() {
 }
 
 /// The plan for "set the resolution to 1080p" opens the panel of the screen and
-/// no more. So it says that the number is not in it.
+/// no more, and "make this half the width" takes one step. So both say what is
+/// not in them.
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
     let words: Vec<&str> = request.split_whitespace().collect();
-    let number = words.iter().position(|word| word.starts_with(|c: char| c.is_ascii_digit()));
-    if let (Some("panel.screen"), Some(number)) = (event["card"].as_str(), number) {
-        let from = number.saturating_sub(usize::from(number > 0 && words[number - 1].eq_ignore_ascii_case("to")));
-        Doubt::Left(words[from..].join(" ")).write(&mut event);
+    let is_left = |word: &&str| match event["card"].as_str() {
+        Some("panel.screen") => word.starts_with(|c: char| c.is_ascii_digit()),
+        Some("window.narrower" | "window.wider" | "window.smaller" | "window.bigger") => ["half", "double", "twice", "third", "quarter"].contains(&word.to_lowercase().as_str()),
+        _ => false,
+    };
+    if let (Some("proposal"), Some(left)) = (event["event"].as_str(), words.iter().position(is_left)) {
+        let has_to = left > 0 && words[left - 1].eq_ignore_ascii_case("to");
+        Doubt::Left(words[left - usize::from(has_to)..].join(" ")).write(&mut event);
     }
     event
 }
@@ -1182,6 +1187,9 @@ mod tests {
         let plan = json!({ "event": "proposal", "card": "panel.screen", "once": true });
         assert_eq!(left_to_do("set the resolution to 1080p", plan.clone())["left"], "to 1080p");
         assert_eq!(left_to_do("change my resolution", plan.clone()), plan);
+        let step = json!({ "event": "proposal", "card": "window.narrower", "once": true });
+        assert_eq!(left_to_do("make this half the width", step.clone())["left"], "half the width");
+        assert_eq!(left_to_do("make this less wide", step.clone()), step);
         let other = json!({ "event": "proposal", "card": "sound.set" });
         assert_eq!(left_to_do("volume to 20", other.clone()), other);
     }

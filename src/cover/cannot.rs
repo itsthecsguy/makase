@@ -692,6 +692,11 @@ fn reminds_at(said: &Said) -> Option<usize> {
     said.words.iter().position(asks).or_else(notes)
 }
 
+/// Why no new reminder comes of a request to change one.
+pub fn stays_as_set(request: &str) -> Option<&'static str> {
+    changes_a_reminder(&Said::new(request).words).then_some(SET)
+}
+
 /// "Add 5 minutes to the timer" and "move my reminder to 6". It is about one that is
 /// there, and a new one would ring beside it.
 fn changes_a_reminder(words: &[String]) -> bool {

@@ -615,6 +615,19 @@ mod tests {
     }
 
     #[test]
+    fn no_plan_outlives_the_box_it_was_for() {
+        let paths = temp_paths();
+        let folder = paths.pending("1a").parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&folder).unwrap();
+        for id in ["1a", "2b"] {
+            std::fs::write(paths.pending(id), "{}").unwrap();
+        }
+        drop_all(&paths);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+        drop_all(&temp_paths());
+    }
+
+    #[test]
     fn what_is_that_way_already_is_not_turned_around_by_undo() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
         let catalog = Catalog::from_json(OMARCHY_4_5).unwrap();

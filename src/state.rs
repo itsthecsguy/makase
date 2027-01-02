@@ -109,6 +109,8 @@ pub fn plain(text: &str) -> String {
             "hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "and", "please", "makase", "omarchy", "wait", "quick", "question", "yo", "hmm", "sorry", "excuse", "btw",
         ]
         .contains(&out[0].as_str())
+        // "Makase version" is about Makase.
+        && !(out[0] == "makase" && out[1] == "version")
     {
         // "Excuse me" is two words.
         let more = usize::from(out[0] == "excuse" && out[1] == "me" && out.len() > 2);
@@ -2844,6 +2846,17 @@ mod tests {
     }
 
     #[test]
+    fn what_was_set_can_be_asked_about() {
+        for (question, wanted) in [
+            ("makase version", concat!("This is Makase ", env!("CARGO_PKG_VERSION"), ".")),
+            ("what version of makase is this", concat!("This is Makase ", env!("CARGO_PKG_VERSION"), ".")),
+            ("am i on a vpn", "No VPN is connected."),
+        ] {
+            assert_eq!(reply(question).as_deref(), Some(wanted), "{question}");
+        }
+    }
+
+    #[test]
     fn a_desktop_that_does_not_answer_is_not_made_up() {
         let (sys, paths, lists) = (FakeSystem::default(), temp_paths(), Lists::default());
         let desk = Desktop {
@@ -2853,9 +2866,9 @@ mod tests {
         };
         for (topic, _) in NAMED {
             // These read how a command ends, and a stand-in ends well.
-            // What is said of updates is always true.
+            // What is said of updates and of this version is always true.
             // The switches have a test of their own.
-            if !matches!(topic, Bluetooth | Animations | Switched(_) | Gaps | Recording | Updates) {
+            if !matches!(topic, Bluetooth | Animations | Switched(_) | Gaps | Recording | Updates | Makase | Vpn) {
                 assert_eq!(desk.tells(*topic), None, "{topic:?}");
             }
             assert!(!Desktop::called(*topic).is_empty());

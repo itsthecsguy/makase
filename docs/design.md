@@ -186,9 +186,11 @@ Apps come from their desktop files, as in Omarchy's own list. 275 common nicknam
 
 The size, the rate and the turn of the screen come from what Hyprland says the screen in use can do. A value it does not have gets the list of those it has.
 
-A wrong one can leave the user with nothing to read, so the change goes back by itself. Before anything changes, Makase starts the systemd timer `makase-screen`, which runs `hyprctl eval` with the old values after 15 seconds. Without the timer nothing changes. Then the box asks "Keep this?". Enter runs `makase keep <id>`, which stops the timer and saves the change. Escape goes back at once. No settings file has the new value before that, so a reload of Hyprland brings the old one back too. After a change that failed the timer stays for its 15 seconds.
+A wrong one can leave the user with nothing to read, so the change goes back by itself. Before anything changes, Makase starts the systemd timer `makase-screen`, which runs `hyprctl eval` with the old values after 15 seconds. Without the timer nothing changes. Then the box asks "Keep this?". Enter on an empty line, "yes" or "keep it" runs `makase keep <id>`, which stops the timer and saves the change. Escape goes back at once. Who types something else still reads that the screen goes back, and in how many seconds. No settings file has the new value before that, so a reload of Hyprland brings the old one back too. After a change that failed the timer stays for its 15 seconds.
 
 - On Omarchy 4.6 `keep` writes Omarchy's own file for the monitors. On 4.5 it writes a marked line in `monitors.lua`.
+- While a change can still go back, no other change of the size, the rate, the turn or the scale runs. The old values would take that one back as well.
+- When nobody kept a change, or somebody set the screen another way since, undo says so and changes nothing. The next undo is for the change before it.
 - Such a change is never part of a list. A size and a rate go together, as in "1080p at 60 Hz".
 - The size of the cursor is a marked line in `looknfeel.lua`, and undo puts the old size back.
 - "Play music on the TV" switches the output that fits the name, and reads back which one is in use. If two fit, the box asks which one.
@@ -199,8 +201,11 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 "Do not disturb for an hour", "shut down in 20 minutes" and "wake me at 7" are `src/timers.rs`. The first two are systemd user timers named `makase-quiet` and `makase-shutdown`, and the last is an Omarchy reminder. They wait for a time of day, because a count of seconds stands still while the computer sleeps. A restart or a logout ends them.
 
 - `makase-shutdown` does nothing when it is more than 60 seconds late. Whoever woke the computer up is at work then. Undo and "don't shut down" stop it.
-- `makase-quiet` does nothing when somebody has turned do not disturb off or on since. When a restart took the timer away, the next session says once that do not disturb is still on.
-- `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those.
+- `makase-quiet` does nothing when somebody has turned do not disturb off or on since. When a restart took the timer away, the next session says once that do not disturb is still on. It counts as said when the sentence is on its way to the box, and not before.
+- Undo of "turn off do not disturb" brings its end back as well, if that is still to come.
+- Both timers and the clock times in the box follow a change to summer time and back. "For an hour" is an hour, and "until 7" is 7 on the clock.
+- `makase setup --remove` calls off a shutdown that is set, and turns do not disturb off if it was to end by itself. It says both.
+- `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those. Once all of them are on again by hand, the note is gone.
 - The plan for the trash says how many files go, and comes back changed if that number did.
 - A reminder can be hidden by the screensaver, and the computer has to be awake. So "wake me" is a weak alarm, and the plan says so.
 
@@ -218,6 +223,8 @@ makase session
 One JSON object per line goes in and one event per line comes out. The events are the ones `ask` prints, with the request's `seq` added. With `"rows":3` in the request, a `matches` event with the same number comes before the answer. See [rows while typing](#rows-while-typing). The box counts its requests and drops any answer whose number is not the last one it sent, so an answer to text that has since been edited never reaches the screen. A request with a newer one already waiting behind it is not worked out at all, and one that is overtaken stops where it is. Both get `{"event":"skipped"}`.
 
 - `{"op":"pick","seq":4,"of":3,"row":1}` asks for the plan of a row, by its place in the rows that came last. `missed` tells the session about a request for [the list of failed requests](#the-list-of-failed-requests), and `go` and `drop` are for [the plan while typing](#the-plan-while-typing).
+- `"asks":true` in an event says that the next request may be the answer.
+- A plan waits in the state folder until Enter. It may hold what somebody typed, so it goes with the next answer that is no plan, and when a session starts.
 - A session only plans. It has no op that applies or undoes, and it refuses the typed undo phrasings. `makase apply` and `makase undo` stay processes of their own, started by Enter, because they must outlive the box.
 - A line may be 16 KB long. A longer one gets an error event and the session reads on from the next line.
 - The session ends on `quit`, when its input closes, or after 120 seconds with nothing to read. The box sends `quit` after 60 seconds without a request, which gives the model's memory back, and starts a new session with the next request.
@@ -363,7 +370,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 399 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 416 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -474,7 +481,7 @@ A plan from the cards gets a warning in one case only, when a step of a list can
 
 `src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting. What is only said around a question does not count, such as "at the moment" or the remark in "I'm about to join a call, is my mic muted".
 
-A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, and where screenshots go. Open windows are told by app and workspace, without their titles, because a title may be private.
+A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, where screenshots go, how much of the disk is free, how much memory is in use and what the IP address is. The address is the one a way out of this network would start from, read with `ip route get`, which sends nothing. Open windows are told by app and workspace, without their titles, because a title may be private.
 
 Words of a topic also turn up by chance. "What's 17 times 23" and "what time is it in Tokyo" were told the time here until 0.6.1. Now the time is only the answer when every word of the question is in a list, such as "what's today's date" or "what time is it on my laptop". A word nobody thought of gets a needless refusal. Since 0.8.0 a card answers a sum and the time in another place. The number of notifications gets the sentence that Makase only answers questions about how the desktop is set.
 
@@ -525,13 +532,13 @@ The list is `misses.jsonl`, with mode 0600. It holds 200 requests, and none olde
 
 ### Going on from the last change
 
-While the box shows what came of a change, the next request may go on from it. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. The session forgets its plans when it leaves. A follow-up that turns something on or off has to be on screen for 400 ms, because "it" may not be what the user thinks of. "Put it back how it was" is answered with "To reverse the last change, type undo."
+While the box shows what came of a change, the next request may go on from it. After a timer, "make it 2 hours" and "cancel it" are about that timer. After a change of the bar or the dock, "hide it" is about that and not about the window. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. The session forgets its plans when it leaves. A follow-up that turns something on or off has to be on screen for 400 ms, because "it" may not be what the user thinks of. "Put it back how it was" is answered with "To reverse the last change, type undo."
 
 "That's not what I wanted" names the last change and says to type undo. "My computer is slow", "there is no sound", and words about a printer, the firewall or a phone get rows with the places to look. `src/talkback.rs` has all of these. They change nothing by themselves.
 
 ### The answer to a question
 
-After a question such as "Which way?" the next request may be the answer, for one request and 60 seconds. The box selects its words, so the answer takes their place. An answer typed behind them works too, as in "shut down later 10 minutes".
+After a question such as "Which way?" the next request may be the answer, for one request and 60 seconds. "Which one?" takes a word of one of its rows, such as "left" or "the bath speaker", and "the second one". "In how many minutes?" takes a length or a time of day. The box selects its words, so the answer takes their place. An answer typed behind them works too, as in "shut down later 10 minutes".
 
 - The day in the question counts for the answer. "Shut down tomorrow" and then "11pm" is tomorrow at 11pm.
 - An answer out of range keeps the question open, so "30 hours" can be followed by "20 hours".
@@ -1293,25 +1300,27 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 277 | 270 |
+| Right | 277 | 272 |
 | Right, with a warning | 5 | 8 |
-| Wrong, with a warning | 1 | 2 |
+| Wrong, with a warning | 2 | 3 |
 | Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 17 | 19 |
+| No plan where one was wanted | 16 | 16 |
 
 - Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 4 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
-- Of those without a plan, 14 and 12 ask for something Makase does not do yet, such as the weather or the trash.
+- Of those without a plan, 13 and 9 ask for something Makase does not do yet, such as the weather or the trash.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
-- Three requests of half b got a second right answer after the plans were read. Without that it has 274 right and 4 wrong without a warning. The head of the file says which ones and why.
+- Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
 - These are the numbers of an x86-64 server. This build has not been counted on an Apple CPU or on aarch64.
 
-0.8.0 so far, with the questions, the timers, the values of the screen and the lists merged, was counted on x86-64. Half a has 261 right, 30 right with a warning, 1 wrong with one and none without. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 254 right, 34 right with a warning, 3 wrong with one and none without, and 9 without a plan. The first Enter runs none of the wrong ones.
+0.8.0 was counted on x86-64 after the repairs of its review. Half a has 286 right, 6 right with a warning and none wrong. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 278 right, 10 right with a warning, 2 wrong with one and none without, and 10 without a plan. The first Enter runs none of the wrong ones.
 
-A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up, and the next count needs another one.
+A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
-The cards answer 399 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well, and the last build needs a count on another one.
+
+The cards answer 416 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 

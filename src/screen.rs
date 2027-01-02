@@ -1718,6 +1718,27 @@ mod tests {
         assert_eq!(desk.shows(), WENT_BACK);
     }
 
+    /// Undo is then for the change before it, and takes nothing away.
+    #[test]
+    fn one_that_nobody_kept_is_over() {
+        for new in [true, false] {
+            let (desk, paths) = (desk(), if new { paths() } else { temp_paths() });
+            let (_, way) = does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
+            let is_over = || is_over(std::slice::from_ref(&way), &desk, &paths).is_some();
+            assert!(!is_over(), "it can still be kept");
+            desk.goes_off();
+            assert!(is_over());
+            let why = crate::apply::undo(&desk, &paths).unwrap_err();
+            assert!(why.contains("Type undo once more"), "{why}");
+            assert!(journal::last_change(&paths).is_none(), "the one before it is next");
+        }
+        let (desk, paths) = (desk(), paths());
+        let (_, way) = does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
+        keep("a", &desk, &paths).unwrap();
+        desk.goes_off();
+        assert_eq!(is_over(&[way], &desk, &paths), None, "it was kept");
+    }
+
     #[test]
     fn a_second_change_waits_for_the_first() {
         let (desk, paths) = (desk(), paths());

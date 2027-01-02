@@ -31,7 +31,7 @@ super shift y opens youtube
 remind me in 10 min to call mom
 ```
 
-Makase reads most everyday requests by itself, from about 26,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
+Makase reads most everyday requests by itself, from about 38,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
 Nothing you type is sent to Makase or anyone else, with two exceptions you ask for yourself. "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" does it at YouTube. The plan shows the address first. The other exception is the weather. It comes from wttr.in, through Omarchy's own command, and Makase asks only after you press Enter. If Omarchy's settings have no place, that command first asks geo.omarchy.org where the computer is.
 
@@ -155,7 +155,7 @@ cargo test          # no model needed
 Version 0.7.0. Early, and tested as far as one person can test it.
 
 - **0.7.0 has not run on a laptop yet**, and no computer with a graphics chip has shown the window that came with 0.6.0. A build of 0.7.0 from before its last fixes ran on Omarchy 4.6.3 and 4.5.0 in virtual machines, where a script opened the box with its key, typed into it, applied changes and undid them. [The design notes](docs/design.md#070-in-virtual-machines) list what it did there.
-- Of 600 everyday requests written for 0.7.0, it gets 559 right, and for 1 it shows a wrong plan without a warning. That one does not run on the first Enter. All 600 were looked at while 0.7.0 was made, so expect less for your own words. Before anybody had read the second half, 251 of its 300 were right and 8 were wrong without a warning.
+- Of 600 everyday requests written for 0.7.0, it gets 562 right, and for 1 it shows a wrong plan without a warning. That one does not run on the first Enter. All 600 were looked at while 0.7.0 was made, so expect less for your own words. Before anybody had read the second half, 251 of its 300 were right and 8 were wrong without a warning.
 - Install, the model download, plans, apply, undo and remove ran on a laptop with older releases, on Omarchy 4.5.0 and 4.6.1. 0.5.1 has a tag and never went out as an update, so an installed 0.5.0 goes straight to a later release.
 - No person has typed into the box of 0.5 or a later release on a computer of their own yet.
 

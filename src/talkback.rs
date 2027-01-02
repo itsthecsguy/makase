@@ -718,6 +718,54 @@ mod tests {
     }
 
     #[test]
+    fn which_one_can_be_said_in_words() {
+        let kit = Kit::new();
+        let which = |question: &str| match reader::read(question, &kit.here()) {
+            Read::Which(readings) => readings,
+            other => panic!("{question}: {other:?}"),
+        };
+        let turns = which("turn the display sideways");
+        let says = |read: Option<Reading>| {
+            read.map_or("none".into(), |reading| {
+                assert_eq!(reading.evidence, Evidence::Likely, "it is read before it runs");
+                reading.values[0].says.clone()
+            })
+        };
+        for (answer, wanted) in [
+            ("left", "to the left"),
+            ("to the left please", "to the left"),
+            ("the right one", "to the right"),
+            ("the first one", "to the left"),
+            ("second", "to the right"),
+            ("2", "to the right"),
+            ("the last one", "to the right"),
+            ("3", "none"),
+            ("screen", "none"),
+            ("the", "none"),
+            ("move the bar to the left", "none"),
+            ("/theme 1", "none"),
+        ] {
+            assert_eq!(says(chosen(answer, &turns)), wanted, "{answer}");
+        }
+        assert_eq!(says(chosen_behind("turn the display sideways, left", "turn the display sideways", &turns)), "to the left");
+        assert_eq!(says(chosen_behind("turn the sound left", "turn the display sideways", &turns)), "none");
+    }
+
+    #[test]
+    fn a_time_goes_behind_the_reminder_that_lacks_one() {
+        for (answer, whole) in [
+            ("20", Some("remind me to call Sam in 20 minutes")),
+            ("in 20 minutes", Some("remind me to call Sam in 20 minutes")),
+            ("in an hour", Some("remind me to call Sam in an hour")),
+            ("at 5 pm", Some("remind me to call Sam at 5 pm")),
+            ("make the bar red", None),
+            ("open firefox", None),
+        ] {
+            assert_eq!(with_its_time("remind me to call Sam.", answer).as_deref(), whole, "{answer}");
+        }
+    }
+
+    #[test]
     fn a_regret_names_the_last_change() {
         let kit = Kit::new();
         let says = |request: &str| {

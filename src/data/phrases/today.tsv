@@ -1987,9 +1987,10 @@ share.file	say	(let me|i want to) [share|send] (a|some) [file|files]
 share.file	say	[transfer|copy|get|move] [a|some|this|the|my|these] [file|files|photo|photos|picture|pictures] to <other> [phone|iphone|android|tablet|ipad|other computer|other laptop]
 share.file	may	[file sharing|share files|airdrop|send to <other> phone]
 awake.off	say	<my> [<screen>|<computer>] [may|can] [switch off|switch itself off|turn itself off|lock itself] [again|by itself|on its own|by itself again|on its own again|now]
-awake.off	say	let <my> [<screen>|<computer>] [turn off|switch off|lock] (by itself|on its own)
+awake.off	say	let <my> [<screen>|<computer>] [turn off|switch off|lock] [by itself|on its own]
 awake.off	say	let <my> [<screen>|<computer>] [turn off|switch off|lock] (by itself|on its own) again
 shot.area	say	[grab|get|take|snap|copy|cut] (me) (a|one) [bit|part|piece|section|corner|area|region] of <my> <screen>
+shot.area	may	let me [grab|get|take|snap|copy|cut] (me) (a|one) [bit|part|piece|section|corner|area|region] of <my> <screen>
 shot.area	say	[grab|get|snap|snip|capture|cut out] (a) [part|piece|bit|area|region] of (what's on|what is on) <my> <screen>
 hue	list	[color|colour|orange|red|blue|green|yellow|purple|pink|brown|gray|grey|shade]
 pick.color	may	[what|which] [hex|hex code|color code|rgb|rgb value|color value] is [this|that|it] (<hue>)

@@ -582,6 +582,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let in_doubt = doubt.is_some();
     let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
     if !says_nothing(actions) && !in_doubt && !is_fallback {
+        if let Some(why) = cover::stays_as_set(text).filter(|_| actions.iter().any(request::is_reminder)) {
+            return Some(why.into());
+        }
         let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
         if is_elsewhere {
             return Some(cover::INSIDE.into());
@@ -905,7 +908,11 @@ impl Desk<'_> {
             }
             Asked::What => {
                 // "How do I know which GPU I have" has the order of no question.
-                if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
+                let asked = state::plain(request);
+                let what = ["how do i know ", "how can i know ", "how do i tell ", "how can i tell "]
+                    .iter()
+                    .find_map(|start| asked.strip_prefix(start));
+                if let Some(read) = self.told_by(&format!("know {}", what.unwrap_or(&asked))) {
                     if let Some(event) = self.by_card(&read)? {
                         return Ok((event, Timing::default()));
                     }
@@ -1362,6 +1369,7 @@ mod tests {
             ("let people reach me again", "reminder 100 reach", 0.3),
             ("give vlc its own volume", "menu summon install.package", 0.99),
             ("add a calculator widget", "menu summon install.package", 0.99),
+            ("add 5 minutes to the timer", "reminder 5", 0.99),
         ] {
             assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
         }

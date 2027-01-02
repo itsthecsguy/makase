@@ -907,7 +907,7 @@ impl<'a> Desk<'a> {
         if let Some(event) = self.slowly(&read, look) {
             return Ok(event?.map(|event| (event, By::Cards, Vec::new())));
         }
-        Ok(from_card(&read, false, &here)?.map(|(event, rows)| (event, By::Cards, rows)))
+        Ok(from_card(&read, false, &here)?.map(|(event, rows)| (crate::left_to_do(request, event), By::Cards, rows)))
     }
 
     /// The event for an answer that is private or takes long, and `None` for any

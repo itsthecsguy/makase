@@ -7,6 +7,8 @@
 # were read. `charge.limit_to=80` runs the same command as `charge.limit`. The
 # dock hides with the command that "hide the dock" allows already. And which way
 # is "the other way" on a touchpad depends on how it is now.
+# The three requests for airplane mode got a second answer too, for a Makase
+# without a card for it. Wi-Fi and Bluetooth off is what that mode does.
 # One want of half a got `sound.output` with 0.8.0, which switches to the output the
 # request names. Before, a card could only open the panel or take the next output.
 # half	request	wants	note
@@ -212,8 +214,8 @@ b	Am i connected to the wifi.	card:ask.wifi | topic:wifi	train, step 3
 b	what's the wifi password	card:ask.wifi_password	train, step 3
 a	turn off the vpn	card:net.vpn_off	train
 b	Disconnect VPN	card:net.vpn_off	train
-b	Airplane mode	card:plane.on	train, step 3
-b	flight mode off	card:plane.off	train, step 3
+b	Airplane mode	card:plane.on | card:net.wifi_off + do:{"type":"cmd","argv":["bluetooth","power","off"]}	train, step 3
+b	flight mode off	card:plane.off | card:net.wifi_on + do:{"type":"cmd","argv":["bluetooth","power","on"]}	train, step 3
 a	bluetooth on	card:bt.on	train
 a	Turn bluetooth off	card:bt.off	train
 b	Connect my headphones	card:panel.bluetooth	train
@@ -607,6 +609,6 @@ b	pause the music and dim the living room lights	none	list, other thing
 b	Open teh folder with my pictures	card:open.folder=pictures	slip
 a	make this window trasparent	card:window.glass	slip
 b	Swtich to light theme.	card:theme.light	slip
-b	Turn on airplain mode.	card:plane.on	slip, step 3
+b	Turn on airplain mode.	card:plane.on | card:net.wifi_off + do:{"type":"cmd","argv":["bluetooth","power","off"]}	slip, step 3
 b	dont turn of the sound	none	slip, not
 b	Shwo my reminders	card:reminders.show | topic:reminders	slip
