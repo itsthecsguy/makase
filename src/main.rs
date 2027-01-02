@@ -1143,7 +1143,7 @@ mod tests {
         let kit = cards::tests::Kit::new();
         let event = |request: &str| shortcut(request, &kit.here()).unwrap().unwrap();
         assert!(is_shortcut("turn the test switch", &kit.here()));
-        assert_eq!(event("turn the test switch"), json!({ "event": "question", "text": "Which side?" }));
+        assert_eq!(event("turn the test switch"), json!({ "event": "question", "text": "Which side?", "asks": true }));
         assert!(wire::parse(&card_reply(&read_cards("turn the test switch", &kit.here())).unwrap()).is_err());
         // Only the event holds it, and no plan is saved.
         kit.sys.reply("test state", "sesame");
