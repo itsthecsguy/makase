@@ -566,7 +566,8 @@ impl Words<'_> {
             // "Mute everyone else" and "mute that one guy" have a word for all as well.
             let somebody = (at + 1..self.all.len())
                 .take_while(|other| self.part[*other] == self.part[at] && !is_one(self.at(*other), ENDS_A_NAME))
-                .any(|at| is_one(self.at(at), SOMEBODY));
+                // "Mute this please someone's calling" tells why.
+                .any(|at| is_one(self.at(at), SOMEBODY) && !is_one(self.at(at + 1), "is calling ringing at asleep sleeping"));
             !object.is_empty() && !named || somebody || object.into_iter().any(|at| self.is_app(at) || is_one(self.at(at), "tab"))
         });
         // "Open Zoom, sound on the headphones" has them in two parts.
@@ -689,6 +690,14 @@ impl Words<'_> {
     }
 
     /// Work on what a picture or a document shows, and not on its window.
+    /// "Put on some lofi" names a kind of music, and no program to install.
+    fn puts_music_on(&self) -> bool {
+        const KINDS: &str = "jazz lofi lo-fi techno house metal rock punk pop disco funk soul blues reggae rap hiphop hip-hop trap dubstep ambient classical folk country \
+             indie grunge salsa opera edm trance dnb synthwave chillout kpop k-pop bossa";
+        let kind = |verb: usize| self.at(verb + 1) == "on" && (verb + 2..self.all.len()).any(|at| is_one(self.at(at), KINDS));
+        self.verbs("put throw stick chuck").next().is_some_and(kind) && !self.has("youtube yt spotify theme wallpaper background font")
+    }
+
     fn edits(&self) -> bool {
         const VERBS: &str = "make turn change set put add remove crop blur adjust increase decrease raise lower sharpen brighten darken edit fix rotate flip insert replace format align sort merge \
              split invert highlight trim cut bump reduce take give straighten colour color";
@@ -1002,6 +1011,9 @@ impl Words<'_> {
                 || names(verb, "album") && (verb..end).any(|at| self.at(at) == "by")
         };
         if self.verbs("play").any(picks) && !self.has("youtube yt") {
+            return Some(PLAYS);
+        }
+        if self.puts_music_on() {
             return Some(PLAYS);
         }
         let plays = |verb: usize| {
@@ -1345,6 +1357,7 @@ pub fn surely_cannot(request: &str) -> Option<&'static str> {
         .or_else(|| words.is_fixed())
         .or_else(|| words.edits().then_some(EDITS))
         .or_else(|| words.runs().then_some(RUNS))
+        .or_else(|| words.puts_music_on().then_some(PLAYS))
 }
 
 /// "Lock the screen in 20 minutes" is for once, and no time to lock after.
@@ -1599,7 +1612,7 @@ mod tests {
         all_say(BUYS, &["order a pizza"]);
         all_say(DOWNLOADS, &["download cs2"]);
         all_say(BLOCKS, &["block instagram for 2 hrs", "block ads"]);
-        all_say(PLAYS, &["play some jazz", "like this song"]);
+        all_say(PLAYS, &["play some jazz", "put on some lofi", "like this song"]);
         all_say(RECORDS, &["record my voice"]);
         all_say(FILES, &["delete the pdfs in downloads", "save my document", "make a new folder called recipes"]);
         all_say(PRINTS, &["print this page", "scan the letter on the printer", "print my ticket, two copies"]);
@@ -1811,6 +1824,7 @@ mod tests {
         }
         assert!(surely_cannot("rounded corners just on the laptop display").is_some());
         assert!(surely_cannot("remind me to run the tests").is_none());
+        assert_eq!(surely_cannot("put on some lofi"), Some(PLAYS));
     }
 
     /// The word is for a part of the wish and not for something to wait for.

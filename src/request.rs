@@ -23,8 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// The longest reminder, in minutes. As in the `reminder` rule.
-const LONGEST: f64 = 1440.0;
+const LONGEST: f64 = crate::policy::LONGEST_REMINDER as f64;
 /// One of `talk::QUESTIONS`.
 const WHEN: &str = "In how many minutes?";
 /// Two of `talk::REASONS`.
@@ -696,7 +695,7 @@ impl Request {
         };
         for (argv, time) in timed.iter_mut().zip(when) {
             if time.minutes.fract() != 0.0 || !(1.0..=LONGEST).contains(&time.minutes) {
-                return Err("Makase can only set a reminder for the next 24 hours, in whole minutes".into());
+                return Err("Makase can only set a reminder for the next 48 hours, in whole minutes".into());
             }
             argv[1] = format!("{}", time.minutes);
         }
@@ -1530,7 +1529,7 @@ mod tests {
             .collect();
         match read(typed).settle(actions, &[]) {
             Err(why) => {
-                assert!(why.contains("24 hours"), "{why}");
+                assert!(why.contains("48 hours"), "{why}");
                 vec!["refused".into()]
             }
             Ok(actions) => actions
@@ -1858,8 +1857,8 @@ mod tests {
     #[test]
     fn a_time_a_reminder_cannot_have_is_refused() {
         for typed in [
-            "remind me in 30 hours to call",
-            "remind me in 2000 minutes to call",
+            "remind me in 50 hours to call",
+            "remind me in 3000 minutes to call",
             "remind me in 0 minutes to call",
             "remind me in 10 seconds to call",
             "remind me in 90 seconds to call",
@@ -1869,6 +1868,7 @@ mod tests {
             assert_eq!(reminders(typed, &[&["30", "call"]]), ["refused"], "{typed}");
         }
         assert_eq!(reminders("remind me in 24 hours to call", &[&["24", "call"]]), ["1440 call"]);
+        assert_eq!(reminders("remind me in 1803 minutes to call", &[&["1803", "call"]]), ["1803 call"]);
         assert_eq!(reminders("remind me in 60 seconds to call", &[&["60", "call"]]), ["1 call"]);
     }
 

@@ -9,8 +9,7 @@ use crate::cover;
 use crate::hints::{close_edge, open_edge};
 use crate::phrase::plain;
 
-/// The longest reminder, in minutes.
-const LONGEST: u32 = 24 * 60;
+const LONGEST: u32 = crate::policy::LONGEST_REMINDER as u32;
 
 /// One word as it is compared. "Twelve" is 12 here too.
 fn small(word: &str) -> String {
@@ -61,6 +60,8 @@ fn says_how_long(said: &[String]) -> bool {
 pub fn in_digits(request: &str) -> String {
     let told = as_tell(request);
     let request = told.as_deref().unwrap_or(request);
+    let turned = when_it_is(request);
+    let request = turned.as_deref().unwrap_or(request);
     let typed: Vec<&str> = request.split(' ').collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
     if !is_for_later(&typed, &said) || request.starts_with('/') {
@@ -93,6 +94,23 @@ fn as_tell(request: &str) -> Option<String> {
         _ => None,
     })?;
     Some([&typed[..from], &["remind", "me"], &typed[from + long..]].concat().join(" "))
+}
+
+/// "Tell me when it's 5 o'clock" as "tell me at 5 o'clock".
+fn when_it_is(request: &str) -> Option<String> {
+    let typed: Vec<&str> = request.split(' ').collect();
+    let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
+    let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    let (at, long) = (0..words.len()).find_map(|at| match words[at..] {
+        ["when", "its", ..] => Some((at, 2)),
+        ["when", "it", "is", ..] => Some((at, 3)),
+        _ => None,
+    })?;
+    let next = *words.get(at + long)?;
+    let is_time = is_clock(next)
+        || ["noon", "midnight"].contains(&next)
+        || number(next).is_some_and(|hour| hour < 25) && !words.get(at + long + 1).is_some_and(|unit| is_unit(unit) || unit.starts_with("deg"));
+    (at > 0 && is_time).then(|| [&typed[..at], &["at"], &typed[at + long..]].concat().join(" "))
 }
 
 /// True for what rings later: a reminder, an alarm, "wake me" and "tell me at 5".
@@ -431,6 +449,58 @@ pub fn unsaid(request: &str) -> Option<(u32, String)> {
     ((rings || is_note) && text.split(' ').count() < 8 && cover::names_nothing(&text)).then_some((minutes, text))
 }
 
+/// "Set a timer for half an hour, tyre sealant", "timer 20 min bread" and "start a 90
+/// min timer for the dough": how long, and what stands beside it as the text. The
+/// model copies the whole request or has no answer. `None` for a timer without a name.
+pub fn labeled(request: &str) -> Option<(u32, String)> {
+    const SETS: &[&str] = &[
+        "set", "start", "put", "give", "make", "add", "create", "run", "need", "want", "begin", "get", "do", "please", "pls", "can", "could", "you", "i", "me", "on", "a", "an",
+        "the", "another", "new", "up", "ok", "hey", "so", "and", "now", "quick", "us",
+    ];
+    const NAMES: &[&str] = &["timer", "timers", "alarm", "countdown", "reminder"];
+    // Any of these makes more of it than a name.
+    const MORE: &[&str] = &[
+        "extend", "shorten", "pause", "resume", "reset", "restart", "change", "delete", "remove", "clear", "check", "show", "snooze", "skip", "end", "move", "push", "kill",
+        "first", "last", "other", "second", "both", "two", "running", "current", "every", "each", "when", "if", "until", "till", "before", "after", "then", "and", "or", "not",
+        "dont", "no", "cancel", "stop", "to", "from", "longer", "more", "left", "turn", "open", "mute", "play", "close", "lock", "remind", "at", "by", "tomorrow", "twice",
+        "again", "instead", "wait",
+    ];
+    let typed: Vec<&str> = request.split(' ').filter(|word| !word.is_empty()).collect();
+    let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
+    let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    let name = words.iter().position(|word| NAMES.contains(word))?;
+    let (at, minutes, long) = (0..words.len()).find_map(|at| length(&words, at).map(|(minutes, long)| (at, minutes, long)))?;
+    // The two stand side by side: "timer for 20 minutes" or "20 minute timer".
+    let (start, end) = if at > name { (name, at + long) } else { (at, name + 1) };
+    let between = if at > name { &words[name + 1..at] } else { &words[at + long..name] };
+    let rest = &words[end..];
+    // "Pasta timer 9 minutes" has the name in front.
+    let front = words[..start].iter().take_while(|word| SETS.contains(word)).count();
+    if rest.is_empty() && at > name && (1..4).contains(&(start - front)) && between.iter().all(|word| ["for", "of", "in", "on"].contains(word)) {
+        let called = &words[front..start];
+        let is_name = called
+            .iter()
+            .all(|word| !MORE.contains(word) && !SETS.contains(word) && !["this", "that", "my", "is", "much", "how", "long"].contains(word) && word.len() > 2);
+        return (is_name && cover::names_nothing(&called.join(" "))).then(|| (minutes, close_edge(&typed[front..start].join(" ")).to_string()));
+    }
+    if !words[..start].iter().all(|word| SETS.contains(word))
+        || !between.iter().all(|word| ["for", "of", "in", "on", "with", "about"].contains(word))
+        || rest.is_empty()
+        || rest
+            .iter()
+            .any(|word| MORE.contains(word) || word.starts_with(|c: char| c.is_ascii_digit()) || is_unit(word) || NAMES.contains(word))
+    {
+        return None;
+    }
+    let skip = rest
+        .iter()
+        .take_while(|word| ["please", "pls", "for", "the", "my", "called", "named", "labeled", "labelled", "about", "on", "its"].contains(word))
+        .count();
+    let text = close_edge(&typed[end + skip..].join(" ")).to_string();
+    let why = ["please", "pls", "thanks", "now", "i", "im", "ive", "quick"].contains(&rest.get(skip).copied().unwrap_or(""));
+    (!text.is_empty() && !why && rest.len() - skip < 7 && !text.contains([',', '.', ';', '?'])).then_some((minutes, text))
+}
+
 /// Where a time of day is in these words, and how many minutes away.
 fn by_the_clock(typed: &[&str], said: &[String]) -> Option<(usize, usize, u32)> {
     let all = with_hours(typed, said);
@@ -453,6 +523,8 @@ mod tests {
     fn a_time_in_words_gets_digits() {
         for (typed, wanted) in [
             ("remind me at half past 1 to send it", "remind me at 1:30 to send it"),
+            ("tell me when it's 5 o'clock", "remind me at 5 o'clock"),
+            ("tell me when it is 30 degrees", "tell me when it is 30 degrees"),
             ("remind me at half 6 about parents evening", "remind me at 6:30 about parents evening"),
             ("at half past three in afternoon remind me to call", "at 3:30 in the afternoon remind me to call"),
             ("remind me tomorrow morning at ten to call", "remind me tomorrow morning at 10 to call"),
@@ -494,6 +566,34 @@ mod tests {
             ("the nurse comes at 3, tell me five minutes before", "the nurse comes at 3, remind me five minutes before"),
         ] {
             assert_eq!(in_digits(typed), wanted);
+        }
+    }
+
+    #[test]
+    fn a_timer_with_a_name_keeps_it() {
+        for (typed, minutes, text) in [
+            ("set a timer for half an hour, tyre sealant", 30, "tyre sealant"),
+            ("start a 90 min timer for the bulk ferment", 90, "bulk ferment"),
+            ("5 min timer, tea", 5, "tea"),
+            ("timer 20 min bread", 20, "bread"),
+            ("pasta timer 9 min", 9, "pasta"),
+            ("timer: 30 minutes, nap", 30, "nap"),
+        ] {
+            assert_eq!(labeled(typed), Some((minutes, text.to_string())), "{typed}");
+        }
+        for typed in [
+            "set a timer for 10 minutes",
+            "extend my timer 10 minutes",
+            "extend timer 10 minutes",
+            "last timer 10 minutes",
+            "timer 10 minutes and mute the sound",
+            "timer 5 minutes and another for 10",
+            "cancel the 10 minute timer for the eggs",
+            "set a timer for 10 minutes please",
+            "set a timer for 10 minutes, i need a break",
+            "timer 7 mins eggs, and turn the sound up",
+        ] {
+            assert_eq!(labeled(typed), None, "{typed}");
         }
     }
 
