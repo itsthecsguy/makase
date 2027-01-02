@@ -982,6 +982,7 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
             || guard::reminds_again(text, &understood.actions)
             || guard::wants_to_wake(text)
             || guard::mutes_at(text, &understood.actions)
+            || guard::keeps_who_awake(text, &understood.actions)
         {
             return Some(Doubt::Guess);
         }

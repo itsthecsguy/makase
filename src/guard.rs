@@ -23,7 +23,7 @@ mod left;
 mod meant;
 mod web;
 
-pub use aside::no_install;
+pub use aside::{keeps_who_awake, no_install};
 pub use left::{left_by, reminds_again};
 pub use meant::{clears_more, in_full, is_about_one_reminder, skipped_part, BOTH_WAYS, ONE_REMINDER, TOLD};
 

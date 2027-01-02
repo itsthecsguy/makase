@@ -1503,7 +1503,7 @@ It ran on Omarchy 4.6.3 and 4.5.0, about 40 minutes on each, and every check but
 - "Make it 8" moved an alarm, "make it 30" and "half an hour later" a reminder, and undo went back through each step. A screen that was turned was kept, or turned back by itself, after the box was closed and opened again.
 - The microphone moved to another one and back, between three that were made up.
 - Cancelling the one timer that is set worked for a shutdown, do not disturb, an alarm and a reminder, and undo set each again. A shutdown that an older Makase knows nothing of was skipped.
-- Letters that came 30 ms after the key were all there. Within half a second of a change of the screen they are still lost on 4.5.0.
+- Letters that came 30 ms after the key were all there. Within about a second of a change of the screen they are still lost on 4.5.0.
 - Two faults showed there. The power panel had a plan on a computer without a battery. "Wake me at 7" a second time, after somebody took the first alarm out by hand, said that no timer is set. Both are repaired.
 
 ### Undo and the last cards of 0.7.0

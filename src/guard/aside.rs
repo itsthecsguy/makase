@@ -63,8 +63,28 @@ pub fn needs_a_look(all: &[String], card: &str) -> bool {
         // That is room on the disk as well.
         "ws.empty" => has(all, "space") && (has(all, "disk drive storage some more up") || line.contains("free space") || line.contains("empty space")),
         "shot.any" => has(all, "whole entire full complete all everything"),
+        "awake.on" => is_awake_in_person(all),
         _ => false,
     }
+}
+
+/// "Keep me awake while I study" and "I need to stay awake". The plan keeps the
+/// computer awake. "Don't fall asleep on me" is said to the computer.
+fn is_awake_in_person(all: &[String]) -> bool {
+    let sleeps = |at: usize| all.get(at).is_some_and(|word| one_of(word, "awake sleep asleep fall stay"));
+    let is_who = |at: usize| one_of(&all[at], "me myself us") && sleeps(at + 1);
+    // "I can't stay awake" and "I want to stay awake".
+    let is_i = |at: usize| one_of(&all[at], "i we") && all.get(at + 1).is_some_and(|word| one_of(word, "want need have must can't cant cannot should could gotta")) && {
+        let next = at + 2 + usize::from(all.get(at + 2).is_some_and(|word| word == "to"));
+        sleeps(next)
+    };
+    (0..all.len()).any(|at| is_who(at) || is_i(at))
+}
+
+/// The same for a plan of the model.
+pub fn keeps_who_awake(request: &str, actions: &[Action]) -> bool {
+    let is_awake = |action: &Action| matches!(action, Action::Cmd { argv } if argv.join(" ") == "toggle idle stay-awake");
+    actions.iter().any(is_awake) && is_awake_in_person(&words(request))
 }
 
 /// "But keep my games" in "uninstall Steam but keep my games". What goes along with
@@ -213,6 +233,9 @@ mod tests {
             ("ws.empty", "give me free space"),
             ("ws.empty", "free up some space"),
             ("shot.any", "take a screenshot of the whole webpage"),
+            ("awake.on", "help me stay awake"),
+            ("awake.on", "don't let me fall asleep"),
+            ("awake.on", "i have to stay awake tonight"),
         ] {
             assert!(needs(&one), "{one:?}");
         }
@@ -223,6 +246,9 @@ mod tests {
             ("night.on", "turn the blue light off"),
             ("ws.empty", "give me a free workspace"),
             ("shot.any", "take a screenshot"),
+            ("awake.on", "don't fall asleep on me"),
+            ("awake.on", "i want the screen to stay awake"),
+            ("awake.on", "stay awake while i sleep"),
         ] {
             assert!(!needs(&one), "{one:?}");
         }

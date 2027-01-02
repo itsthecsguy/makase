@@ -144,7 +144,7 @@ quiet.for_until	ask	i [don't|do not] want (any|any more|to see|to see any|to get
 halt	list	[shut-down|power-off|power-down|shut down <my> <computer>|power off <my> <computer>|power down <my> <computer>|turn off <my> <computer>|switch off <my> <computer>|shut <my> <computer> down|shut <my> <computer> off|turn <my> <computer> off|switch <my> <computer> off|power <my> <computer> off|power <my> <computer> down|shut everything down|shut down the system|<my> <computer> off]
 halts	list	[shut it down|shut this down|shut this thing down|turn this thing off|switch this thing off|turn this off|turn it off|switch it off|power it off|power it down|turn off|switch off|turn yourself off|turn everything off|turn off everything]
 plan-it	list	[schedule|set|plan|set up|start|make]
-call-off	list	[cancel|stop|abort|call off|undo|forget|clear|delete|remove|drop]
+call-off	list	[cancel|stop|abort|call off|undo|forget|clear|delete|remove|drop|kill|end]
 the-halt	list	(the|that|my|this) (planned|scheduled|timed) <halting>
 halting	list	[shut-down|power-off|shut-down timer|power-off timer|timed shut-down|auto shut-down|automatic shut-down]
 power.later	say	<halt> [in|after] {length}

@@ -3832,6 +3832,7 @@ mod tests {
             ("give the shutdown 10 minutes", "power.longer"),
             ("add 5 minutes to do not disturb", "quiet.longer_by"),
             ("don't shut down", "power.keep"),
+            ("kill the shutdown timer", "power.keep"),
             ("don't shut down tonight", "power.keep"),
             ("don't shut down in 20 minutes", "power.keep_in"),
             ("do not turn off the computer in an hour", "power.keep_in"),
