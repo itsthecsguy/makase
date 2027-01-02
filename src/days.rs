@@ -61,6 +61,14 @@ enum When {
     Clock(i64),
     /// The week of the year that this is.
     Week,
+    /// From one day to another.
+    Between(i64, i64),
+    /// How many days a month has.
+    Month(i64, u32),
+    /// How many days a year has.
+    Year(i64),
+    /// So many minutes after a time of day, which is in minutes since midnight.
+    Later(i64, i64),
 }
 
 /// "march 31", "next friday", "in 50 minutes", "half past nine". The id is the text
@@ -125,6 +133,21 @@ fn told(when: &When, wall: i64, later: impl Fn(i64) -> Option<i64>) -> String {
             let (week, year) = week(today);
             format!("It is week {week} of {year}. {}.", date_of(today))
         }
+        When::Between(from, to) => format!("From {} to {} it is {}.", date_of(*from), date_of(*to), days(to - from)),
+        When::Month(year, month) => format!("{} {year} has {} days.", MONTHS[*month as usize - 1], length_of_month(*year, *month)),
+        When::Year(year) => match length_of_month(*year, 2) {
+            29 => format!("{year} has 366 days. It is a leap year."),
+            _ => format!("{year} has 365 days. It is no leap year."),
+        },
+        When::Later(minutes, from) => {
+            let at = from + minutes;
+            let day = match at / (24 * 60) {
+                0 => "",
+                1 => " on the next day",
+                _ => " two days later",
+            };
+            format!("{} after {} is {}{day}.", spoken_minutes(*minutes as u32), time(from * 60), time(at * 60))
+        }
         When::After(minutes) => {
             let at = later(*minutes).unwrap_or(wall + minutes * 60);
             let on = if at.div_euclid(DAY) == today {
@@ -172,6 +195,16 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
     let today = wall.div_euclid(DAY);
     if let Some(at) = span(words, today) {
         return Some(at);
+    }
+    // "12 hours 30 minutes after 19:15"
+    if let Some(at) = words.iter().position(|word| *word == "after").filter(|at| *at > 0) {
+        let minutes = length_of(&words[..at].join(" "))?.round() as i64;
+        let now = wall.rem_euclid(DAY);
+        let from = now / 60 + i64::from(clock::wait_for(&words[at + 1..], ((now / 60) as u32, (now % 60) as u32))?);
+        return (1..=48 * 60).contains(&minutes).then_some(When::Later(minutes, from % (24 * 60)));
+    }
+    if let Some(found) = counted_days(words, today) {
+        return Some(found);
     }
     match words {
         ["week", "number"] | ["calendar", "week"] => return Some(When::Week),
@@ -245,6 +278,44 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
     // A number alone is an hour, as in "until 5".
     let wait = clock::wait_for(words, ((second / 60) as u32, (second % 60) as u32))?;
     Some(When::Clock(i64::from(wait)))
+}
+
+/// "Many days between 3 march and 20 april", "many days in february" and "many days
+/// in 2028", as they stand behind "how".
+fn counted_days(words: &[&str], today: i64) -> Option<When> {
+    let rest = words.strip_prefix(&["many"])?;
+    let rest = rest.strip_prefix(&["days"]).or_else(|| rest.strip_prefix(&["weeks"]))?;
+    let rest = rest.strip_prefix(&["are"]).or_else(|| rest.strip_prefix(&["is"])).unwrap_or(rest);
+    let rest = rest.strip_prefix(&["there"]).or_else(|| rest.strip_prefix(&["it"])).unwrap_or(rest);
+    let year_of = |word: &str| word.parse::<i64>().ok().filter(|year| word.len() == 4 && (1583..=9999).contains(year));
+    match rest {
+        ["between" | "from", all @ ..] => {
+            let at = all.iter().position(|word| ["and", "to", "till", "until"].contains(word))?;
+            let (from, _) = day(&all[..at], today)?;
+            let (mut to, _) = day(&all[at + 1..], today)?;
+            // "From 20 december to 3 january" ends in the year after.
+            if to < from {
+                let (year, month, date) = date(to);
+                let has_year = all.iter().any(|word| year_of(word).is_some());
+                to = number_of(year + 1, month, date).filter(|_| !has_year)?;
+            }
+            Some(When::Between(from, to))
+        }
+        ["in" | "does" | "has", month, ref more @ ..] => {
+            let more = more.strip_suffix(&["have"]).unwrap_or(more);
+            if let (Some(year), []) = (year_of(month), more) {
+                return Some(When::Year(year));
+            }
+            let (now, this_month, _) = date(today);
+            let month = month_of(month)?;
+            match more {
+                [] => Some(When::Month(now + i64::from(month < this_month), month)),
+                [year] => Some(When::Month(year_of(year)?, month)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// What stands behind "week" in "what week number is it".
@@ -536,6 +607,21 @@ mod tests {
             ("21:30", "It is 1 hour 20 minutes until 21:30."),
             ("5", "It is 8 hours 50 minutes until 05:00 tomorrow."),
             ("noon", "It is 15 hours 50 minutes until 12:00 tomorrow."),
+            (
+                "many days between 3 march and 20 april",
+                "From Wednesday, 3 March 2027 to Tuesday, 20 April 2027 it is 48 days or 6 weeks and 6 days.",
+            ),
+            (
+                "many days from 20 december to 3 january",
+                "From Monday, 20 December 2027 to Monday, 3 January 2028 it is 14 days or 2 weeks.",
+            ),
+            ("many days in february", "February 2027 has 28 days."),
+            ("many days in february 2028", "February 2028 has 29 days."),
+            ("many days does april have", "April 2027 has 30 days."),
+            ("many days in 2028", "2028 has 366 days. It is a leap year."),
+            ("many days in 2100", "2100 has 365 days. It is no leap year."),
+            ("12 hours 30 minutes after 19:15", "12 hours 30 minutes after 19:15 is 07:45 on the next day."),
+            ("2 hours 15 minutes after 14:10", "2 hours 15 minutes after 14:10 is 16:25."),
         ] {
             assert_eq!(says(text), wanted, "{text}");
         }

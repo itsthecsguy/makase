@@ -2428,7 +2428,8 @@ mod tests {
     fn a_question_can_be_dropped_and_an_answer_can_go_on() {
         let kit = Kit::new();
         for (zone, time) in [("Europe/London", "03:01"), ("Asia/Tokyo", "12:01")] {
-            kit.sys.reply(&format!("env TZ={zone} date +%H:%M on %A %z"), &format!("{time} on Friday +0000\n"));
+            kit.sys
+                .reply(&format!("env TZ={zone} date +%H:%M on %A, %-d %B %z"), &format!("{time} on Friday, 1 January +0000\n"));
         }
         let mut desk = desk(&kit);
         let typed = |text: &'static str| Asked {

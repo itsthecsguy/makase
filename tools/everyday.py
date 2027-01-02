@@ -159,7 +159,7 @@ TOPICS = {
     "battery": ["battery"],
     "bluetooth": ["bluetooth"],
     "brightness": ["brightness"],
-    "date": ["it is ", "today is"],
+    "date": ["it is ", "today is "],
     "dnd": ["disturb"],
     "font": ["font is"],
     "keys": ["super", "print"],

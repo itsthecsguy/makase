@@ -9,6 +9,7 @@ mod alike;
 mod answer;
 mod apply;
 mod apps;
+mod asks;
 mod bind;
 mod cache;
 mod cards;
@@ -296,6 +297,16 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)).or_else(|| cover::comes_after(request).map(String::from)) {
         return Read::Out(why);
     }
+    // The numbers of a little story would be taken for the minutes of a timer.
+    if let Some(way) = asks::counted(request) {
+        if let read @ Read::One(_) = reader::read(&way, here) {
+            return read;
+        }
+    }
+    // "The night light, is it on" was taken for the order to turn it on.
+    if asks::of_a_thing(request).is_some() {
+        return asked_otherwise(request, here);
+    }
     let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
     let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
     // "Find out my IP address" is no search when a card has the answer.
@@ -354,7 +365,29 @@ fn read_cards(request: &str, here: &Here) -> Read {
             evidence: Evidence::Guess,
             ..reading
         }),
+        Read::No => asked_otherwise(request, here),
         read => read,
+    }
+}
+
+/// The answer of a card to the same question in other words. See `asks`. Only what
+/// tells something or shows it counts, and not on the first Enter.
+fn asked_otherwise(request: &str, here: &Here) -> Read {
+    let shows = |reading: &Reading| {
+        reading
+            .card
+            .is_some_and(|card| matches!(card.how, How::Tell(_)) || ["open.activity", "open.folder", "open.shot"].contains(&card.id))
+    };
+    let read = asks::otherwise(request)
+        .iter()
+        .map(|way| reader::read(way, here))
+        .find(|read| matches!(read, Read::One(reading) if shows(reading)));
+    match read {
+        Some(Read::One(reading)) => Read::One(Reading {
+            evidence: reading.evidence.min(Evidence::Likely),
+            ..reading
+        }),
+        _ => Read::No,
     }
 }
 
