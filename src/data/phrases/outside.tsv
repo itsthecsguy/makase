@@ -351,7 +351,7 @@ media.back	may	(what|wait what|sorry what|huh what) (did|was|is) [he say|she say
 tuneful	list	[<song>|piece of music|music|piece|melody]
 by	list	[artist|singer|band|group|musician|composer|rapper|performer]
 media.what	say	(i wonder) what (this|that|the) <tuneful> is (called|named)
-media.what	may	[who's|who is] [singing|playing|performing|on] (this|that) (<song>) (now|right now|here)
+media.what	may	[who's|who is] [singing|playing|performing|on this|on that] (this|that) (<song>) (now|right now|here)
 media.what	say	(tell me|hey) [what's|what is|what was] [this|that|the|the current] [<tuneful>] (called|named|please|name|playing|on|i'm hearing|i'm listening to|that's playing|that is playing|playing now|playing right now|right now|now)
 media.what	say	(tell me|hey) [what's|whats|what is|what was] [this|that|the|the current] [<tuneful>] [again]
 media.what	say	(what's|what is|tell me|show me|give me|say|find out|get me|i need|can i have|can i get) (the) [name|title|<by>] (of|for|behind|on|name of) (this|the|that|the current|the current song) [<tuneful>|album]

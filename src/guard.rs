@@ -909,6 +909,13 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
     Some(why.into())
 }
 
+/// The bar or the dock goes for one picture, and nothing brings it back.
+fn hides_for_a_picture(all: &[String], actions: &[Action]) -> bool {
+    let takes = actions.iter().any(|action| runs(action, "capture screenshot"));
+    let hides = |action: &Action| ["toggle bar hidden", "dock visibility hidden"].iter().any(|hides| runs(action, hides));
+    takes && all.iter().any(|word| one_of(word, "without no minus except excluding")) && actions.iter().any(hides)
+}
+
 /// Two steps that set the same thing to something else. Only the last one stays.
 fn sets_it_twice(actions: &[Action]) -> bool {
     let same = |one: &Action, other: &Action| matches!((one, other), (Action::Set { key, to }, Action::Set { key: again, to: then }) if key == again && to != then);
@@ -949,7 +956,8 @@ pub fn held(request: &str, read: Read) -> Read {
         return Read::No;
     }
     // "Volume 30 on the headphones and 50 on the speakers" sets one thing twice.
-    if asks_why(all) || sets_it_twice(&reading.actions) {
+    // "A screenshot without the bar" leaves the bar hidden.
+    if asks_why(all) || sets_it_twice(&reading.actions) || hides_for_a_picture(all, &reading.actions) {
         return guess(reading);
     }
     let done: Vec<&str> = reading
@@ -1624,6 +1632,9 @@ mod tests {
         };
         assert!(sets_it_twice(&[volume("30%"), volume("50%")]));
         assert!(!sets_it_twice(&[volume("30%"), cmd("system lock")]));
+        let both = [cmd("toggle bar hidden"), cmd("capture screenshot")];
+        assert!(hides_for_a_picture(&words("take a screenshot without the bar"), &both));
+        assert!(!hides_for_a_picture(&words("hide the bar and take a screenshot"), &both));
     }
 
     #[test]

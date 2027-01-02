@@ -71,6 +71,7 @@ impl Request {
             self.settle_site(action);
         }
         self.settle_reminders(&mut actions)?;
+        self.fill_message(&mut actions);
         for (at, action) in actions.iter().enumerate() {
             let others: Vec<&Action> = actions[..at].iter().chain(&actions[at + 1..]).collect();
             self.check_choice(action, &others)?;
@@ -543,6 +544,91 @@ impl Request {
         }
     }
 
+    /// The model copies the message of a reminder, and it drops a word of a long one
+    /// at times: "bring my gym" for "bring my gym shoes". The words next to it that
+    /// say no time belong to it.
+    fn fill_message(&self, actions: &mut [Action]) {
+        // A small word more or less says the same.
+        const SMALL: &[&str] = &[
+            "the", "a", "an", "my", "our", "your", "i", "we", "have", "has", "need", "needs", "got", "should", "must", "gotta", "want", "to", "that", "it", "it's", "its", "is",
+            "are", "there", "there's", "about", "of", "for", "and", "please", "pls", "thanks", "thx", "ok", "okay", "me", "i'm", "im", "will", "be", "so", "just",
+        ];
+        const ASKS: &[&str] = &[
+            "remind",
+            "reminder",
+            "reminders",
+            "timer",
+            "alarm",
+            "me",
+            "tell",
+            "ping",
+            "set",
+            "ring",
+            "note",
+            "wake",
+            "please",
+            "pls",
+            "thanks",
+            "thx",
+            "then",
+            "minutes",
+            "minute",
+            "min",
+            "mins",
+            "hours",
+            "hour",
+            "hrs",
+            "hr",
+            "h",
+            "m",
+            "am",
+            "pm",
+            "seconds",
+            "noon",
+            "midnight",
+            "o'clock",
+            "clock",
+            "time",
+            "now",
+            "called",
+            "saying",
+            "says",
+            "about",
+        ];
+        let mut all: Vec<&mut Vec<String>> = actions
+            .iter_mut()
+            .filter_map(|action| match action {
+                Action::Cmd { argv } if argv.len() == 3 && argv[0] == "reminder" => Some(argv),
+                _ => None,
+            })
+            .collect();
+        let [argv] = all.as_mut_slice() else { return };
+        let Some((start, end)) = self.place_of(&argv[2]) else { return };
+        let words: Vec<&str> = self.text.split(' ').collect();
+        let Some((first, last)) = spans(&self.text).into_iter().find(|(from, to)| *from <= start && start < *to) else {
+            return;
+        };
+        let (said, _) = times(&self.text);
+        let bare = |at: usize| close_edge(open_edge(words[at]));
+        let asks = |at: usize| ASKS.contains(&bare(at)) || said.iter().any(|time| (time.start..time.end).contains(&at)) || is_when(&words[at..]);
+        // "To" begins the message behind "remind me" and behind a time.
+        let begins = |at: usize| ["to", "that"].contains(&bare(at)) && (at == first || asks(at - 1) || is_when(&words[at - 1..]));
+        let from = (first..start)
+            .rev()
+            .take_while(|&at| !asks(at) && !begins(at) && !words[at].ends_with([':', '.']))
+            .last()
+            .unwrap_or(start);
+        let to = (end..last)
+            .take_while(|&at| !asks(at) && !words[at - 1].ends_with(['.', ':', '!', '?']))
+            .last()
+            .map_or(end, |at| at + 1);
+        let adds = |mut range: std::ops::Range<usize>| range.any(|at| !SMALL.contains(&bare(at)));
+        let (from, to) = (if adds(from..start) { from } else { start }, if adds(end..to) { to } else { end });
+        if (from, to) != (start, end) {
+            argv[2] = words[from..to].join(" ");
+        }
+    }
+
     /// Which words of the request `text` is a run of.
     fn place_of(&self, text: &str) -> Option<(usize, usize)> {
         let read: Vec<&str> = self.text.split(' ').collect();
@@ -599,6 +685,52 @@ impl Request {
         }
         Ok(())
     }
+}
+
+/// Whether these words name a time or a day, such as "at 5", "in the morning" and
+/// "tomorrow", and no part of what somebody wants to be reminded of.
+fn is_when(words: &[&str]) -> bool {
+    const DAY: &[&str] = &["tomorrow", "tonight", "today", "tmrw", "tmr", "later", "again", "every", "daily"];
+    const LEADS: &[&str] = &["at", "in", "by", "on", "for", "after", "before", "around", "about", "until", "till", "this", "from"];
+    const TIMES: &[&str] = &[
+        "noon",
+        "midnight",
+        "half",
+        "quarter",
+        "morning",
+        "afternoon",
+        "evening",
+        "night",
+        "a",
+        "an",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "fifteen",
+        "twenty",
+        "thirty",
+        "forty",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    let digit = |word: &str| word.starts_with(|c: char| c.is_ascii_digit());
+    let word = |at: usize| words.get(at).map_or("", |word| close_edge(open_edge(word)));
+    let next = if word(1) == "the" { word(2) } else { word(1) };
+    digit(word(0)) || DAY.contains(&word(0)) || LEADS.contains(&word(0)) && (digit(next) || TIMES.contains(&next) || DAY.contains(&next))
 }
 
 /// What the model says when it has no idea.
@@ -1721,6 +1853,36 @@ mod tests {
         }
         assert_eq!(reminders("remind me in 24 hours to call", &[&["24", "call"]]), ["1440 call"]);
         assert_eq!(reminders("remind me in 60 seconds to call", &[&["60", "call"]]), ["1 call"]);
+    }
+
+    #[test]
+    fn a_word_the_model_dropped_comes_back() {
+        for (typed, model, wanted) in [
+            ("remind me in 20 minutes to bring my gym shoes", "bring my gym", "bring my gym shoes"),
+            ("remind me in 20 minutes school run", "run", "school run"),
+            (
+                "remind me in 20 minutes to water the plants in the hallway",
+                "water the plants",
+                "water the plants in the hallway",
+            ),
+            (
+                "the glue needs to come off the clamps in 40 minutes, remind me",
+                "off the clamps",
+                "the glue needs to come off the clamps",
+            ),
+            ("my break is over in 15 minutes, tell me", "over", "my break is over"),
+            ("remind me to call the dentist in 20 minutes please", "dentist", "call the dentist"),
+            // These are whole.
+            ("remind me to call mom in 20 minutes", "call mom", "call mom"),
+            ("remind me in 20 minutes that i have to call mom", "call mom", "call mom"),
+            ("remind me about the meeting in 20 minutes", "meeting", "meeting"),
+            ("remind me to call mom at noon in 20 minutes", "call mom", "call mom"),
+            ("remind me in 20 minutes to eat and dim the screen", "eat", "eat"),
+            ("in 20 minutes tell me to eat", "eat", "eat"),
+        ] {
+            let got = reminders(typed, &[&["20", model]]);
+            assert_eq!(got[0].split_once(' ').map(|(_, text)| text), Some(wanted), "{typed}");
+        }
     }
 
     #[test]

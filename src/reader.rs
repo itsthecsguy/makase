@@ -878,6 +878,8 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
+        // "The white balance is wrong" is no theme.
+        "theme.set" if reading.values.first().is_some_and(|theme| names_something_else(&words, &theme.id)) => Read::No,
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
         "open.search" if !words.iter().any(|word| ["web", "internet", "online", "google"].contains(word)) => {
             let text = reading.values.first().map_or("", |value| value.id.as_str());
@@ -904,6 +906,32 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         },
         _ => Read::One(reading),
     }
+}
+
+/// "The white noise is annoying": the name of the theme is only what kind of noise.
+fn names_something_else(words: &[&str], theme: &str) -> bool {
+    const LOOK: &[&str] = &[
+        "theme",
+        "look",
+        "looks",
+        "one",
+        "background",
+        "wallpaper",
+        "screen",
+        "desktop",
+        "mode",
+        "style",
+        "colors",
+        "colours",
+        "color",
+        "colour",
+        "design",
+        "skin",
+    ];
+    let theme = theme.to_lowercase();
+    words
+        .windows(3)
+        .any(|three| three[0] == theme && !LOOK.contains(&three[1]) && ["is", "are", "was", "looks", "keeps"].contains(&three[2]))
 }
 
 /// "Find a recipe for pancakes and open Spotify" is a search and an order.
@@ -6027,6 +6055,10 @@ fn is_another_it(part: &str, before: &Reading, new: &Reading) -> bool {
     const GONE: &[&str] = &["window.close", "window.kill", "window.min", "window.to_ws", "window.to_screen"];
     let (Some(card), Some(new)) = (before.card, new.card) else { return false };
     let thing = card.things.first().copied().unwrap_or_default();
+    // The app that was moved may not be the window in use.
+    if card.id.starts_with("app.") && new.id.starts_with("window.") {
+        return with_thing(part, thing).is_some();
+    }
     // "Open Spotify and mute it" is not about all of the sound.
     if new.id == "sound.mute" && ["window", "app", "site", "recording"].contains(&thing) {
         return with_thing(part, thing).is_some();
@@ -6103,6 +6135,12 @@ fn there(part: &str, before: &Reading) -> Option<String> {
 fn of_it(phrases: &[Phrase], part: &str, before: &Part, here: &Here) -> Option<String> {
     let card = before.reading.card?;
     let thing = card.things.first()?;
+    // "Move Spotify to workspace 4 and make it full screen" is about Spotify.
+    if card.id.starts_with("app.") {
+        let full = with_thing(part, &before.reading.values.first()?.says)?;
+        let about = |reading: &Reading| reading.card.is_some_and(|card| card.things.contains(&"app"));
+        return matches!(held(phrases, &full, here, Kind::Say), Read::One(reading) if about(&reading)).then_some(full);
+    }
     if ["window", "app", "workspace", "site", "folder"].contains(thing) {
         return None;
     }
