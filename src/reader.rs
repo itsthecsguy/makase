@@ -21,6 +21,7 @@ use crate::slot;
 use crate::sums;
 use crate::system::{Paths, System};
 use crate::talkback;
+use crate::values;
 use crate::wish;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -691,7 +692,25 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     }
     match one(phrases, &request, here) {
         Read::No => {}
+        // A panel is for what no card of its own sets, see `valued`.
+        Read::One(reading) if reading.evidence == Evidence::Likely && is_value_panel(&reading) => {
+            return valued(phrases, &request, here).unwrap_or(Read::One(reading));
+        }
+        // "Back to normal size" is about the window only when that fills the screen.
+        Read::One(reading) if reading.evidence == Evidence::Likely && reading.card.is_some_and(|card| card.id == "window.unfull") => {
+            return valued(phrases, &request, here).unwrap_or(Read::One(reading));
+        }
+        // "The headphones instead of the speakers" is no name of an output.
+        Read::Out(why) => {
+            return match valued(phrases, &request, here) {
+                Some(Read::One(reading)) => Read::One(reading),
+                _ => Read::Out(why),
+            };
+        }
         read => return read,
+    }
+    if let Some(read) = valued(phrases, &request, here) {
+        return read;
     }
     if let Some(read @ (Read::One(_) | Read::Out(_))) = with_hz_apart(&request).map(|request| one(phrases, &request, here)) {
         return read;
@@ -744,6 +763,31 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     match others(phrases, &request, here) {
         Read::No => talkback::needs(phrases, &request, here),
         read => read,
+    }
+}
+
+fn is_value_panel(reading: &Reading) -> bool {
+    reading.card.is_some_and(|card| ["panel.screen", "panel.sound"].contains(&card.id))
+}
+
+/// A request about a value in an unusual order of words, see `values`. A question
+/// about what it leaves open keeps the request as it was typed.
+fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
+    let request = written_out(request).unwrap_or_else(|| request.into());
+    let order = values::plainly(&request, here)?;
+    let read = match one(phrases, &order, here) {
+        Read::One(reading) if is_value_panel(&reading) => return None,
+        Read::One(reading) => Read::One(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }),
+        Read::No => talkback::needs(phrases, &order, here),
+        read => read,
+    };
+    match read {
+        Read::No => None,
+        Read::Needs(open) => Some(Read::Needs(talkback::Open { said: request, ..open })),
+        read => Some(read),
     }
 }
 
@@ -1300,6 +1344,7 @@ fn contrasted(request: &str) -> Option<String> {
         "all",
         "every",
         "everything",
+        "everywhere",
         "any",
         "do",
         "does",
@@ -5076,6 +5121,18 @@ open.search	may	look for {text}
             };
             assert_eq!(title, *wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn a_normal_size_is_one_of_the_window_only_when_that_fills_the_screen() {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy display text size", "text size: 14 px\n");
+        let card = |request: &str| match read(request, &kit.here()) {
+            Read::One(reading) => reading.card.map(|card| card.id),
+            other => panic!("{request}: {other:?}"),
+        };
+        assert_eq!(card("back to normal size"), Some("size.usual"));
+        assert_eq!(card("leave full screen"), Some("window.unfull"));
     }
 
     #[test]

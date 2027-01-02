@@ -279,6 +279,13 @@ pub fn size(words: &[&str], sys: &dyn System) -> Took {
     }
 }
 
+/// Whether these words are a size, with or without a rate. It asks nobody.
+pub fn is_size(words: &[String]) -> bool {
+    let text = words.join(" ");
+    let size = with_rate(&text).map_or(text.as_str(), |(size, _)| size);
+    Size::of(size).is_some()
+}
+
 /// The rates of a size for the user, the slowest first.
 fn rates_of(screen: &Screen, size: [u32; 2]) -> String {
     let mut all: Vec<String> = screen.rates(size).into_iter().rev().map(hz).collect();
@@ -305,7 +312,7 @@ fn with_rate(text: &str) -> Option<(&str, f64)> {
 const UNITS: &[&str] = &["hertz", "hz", "fps"];
 
 fn a_rate(text: &str) -> Option<f64> {
-    number(text).filter(|rate| (10.0..1000.0).contains(rate))
+    number(text).filter(|rate| (10.0..=1000.0).contains(rate))
 }
 
 /// The first of these that `text` starts with, taken off.
@@ -451,7 +458,11 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     let text = placed.unwrap_or(text);
     let article = without(text, ARTICLES);
     let text = article.unwrap_or(text);
-    let asked: Vec<&str> = text.split_whitespace().filter(|word| !FILLER.contains(word)).collect();
+    let mut asked: Vec<&str> = text.split_whitespace().filter(|word| !FILLER.contains(word)).collect();
+    // The output of a screen calls itself by its plug, and nobody else does.
+    if asked.iter().any(|word| SHOWS.contains(word)) {
+        asked.retain(|word| !ALOUD.contains(word));
+    }
     let has = |list: &[&str]| asked.iter().any(|word| list.contains(word));
     let plays = has(EARS) || has(ALOUD);
     if !(plays || has(MAKERS) || about && has(PLUGS)) {
@@ -497,6 +508,8 @@ fn without_purpose(text: &str) -> Option<&str> {
 const PLACES: &[&str] = &["on ", "through ", "from ", "over ", "out of ", "to ", "via ", "onto "];
 const ARTICLES: &[&str] = &["the ", "my ", "this ", "our "];
 const FILLER: &[&str] = &["sound", "audio", "output", "device", "connected", "pair", "of"];
+/// What has speakers of its own and a picture.
+const SHOWS: &[&str] = &["tv", "television", "projector", "monitor", "hdmi", "displayport"];
 const EARS: &[&str] = &["headphones", "headphone", "headset", "earphones", "earbuds", "earbud", "buds", "airpods"];
 const ALOUD: &[&str] = &["speakers", "speaker", "soundbar", "loudspeakers", "loudspeaker"];
 /// What the sound goes through. Each may be about something else as well.
@@ -510,6 +523,16 @@ const MAKERS: &[&str] = &[
     "sony", "bose", "jbl", "sennheiser", "jabra", "beats", "sonos", "marshall", "logitech", "razer", "steelseries", "hyperx", "corsair", "focusrite",
     "scarlett", "anker", "soundcore", "audeze", "beyerdynamic", "akg", "harman", "edifier", "creative",
 ];
+
+/// True for a word that can name an output: a kind of device, or a maker.
+pub fn is_output(word: &str) -> bool {
+    word == "builtin" || [EARS, ALOUD, PLUGS, MAKERS].iter().any(|list| list.contains(&word))
+}
+
+/// True for a word that names one and nothing else.
+pub fn is_speaker(word: &str) -> bool {
+    EARS.contains(&word) || ALOUD.contains(&word)
+}
 
 /// A way for the sound to come out.
 struct Sink {
@@ -1266,6 +1289,8 @@ fn cursor_to(deed: &Deed, now: u32) -> Result<Option<u32>, String> {
     })
 }
 
+/// What Omarchy sets.
+pub const CURSOR_USUAL: i64 = 24;
 pub const CURSOR_MIN: i64 = 12;
 pub const CURSOR_MAX: i64 = 128;
 
