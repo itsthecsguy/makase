@@ -794,7 +794,7 @@ impl Desk<'_> {
     }
 
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
-        let request = in_minutes(&crate::reader::written_out(asked).unwrap_or_else(|| asked.into()));
+        let request = in_minutes(&crate::reader::tidied(asked));
         match self.understand(&request) {
             Ok(understood) => {
                 let timing = understood.timing;

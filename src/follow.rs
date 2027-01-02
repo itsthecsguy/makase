@@ -23,11 +23,52 @@ const BACK: &str = "To reverse the last change, type undo.";
 /// It needs no plan before it, as the change may be from another day.
 pub fn back(text: &str) -> Option<&'static str> {
     // "That was not what I wanted. Put it back as it was."
-    let text = match text.trim_end_matches(['.', '!', '?']).rsplit_once(['.', '!', '?', ',']) {
-        Some((before, last)) if is_a_regret(before) => last,
-        _ => text,
+    let (text, regrets) = match text.trim_end_matches(['.', '!', '?']).rsplit_once(['.', '!', '?', ',']) {
+        Some((before, last)) if is_a_regret(before) => (last, true),
+        _ => (text, false),
     };
     let line = bare(text).join(" ");
+    // The box takes "undo that" itself. Here are the ways to say it with more words.
+    const UNDOES: &[&str] = &[
+        "undo that",
+        "undo it",
+        "undo this",
+        "undo what you did",
+        "undo what you just did",
+        "undo what i just did",
+        "revert that",
+        "never mind",
+        "nevermind",
+        "nvm",
+        "forget it",
+        "forget that",
+        "forget about it",
+        "that's not what i wanted",
+        "thats not what i wanted",
+        "that is not what i wanted",
+        "that's not what i meant",
+        "thats not what i meant",
+        "that wasn't what i wanted",
+        "that wasnt what i wanted",
+        "that was not what i wanted",
+        "not what i wanted",
+        "not what i meant",
+        "i didn't want that",
+        "i didnt want that",
+        "i didn't mean that",
+        "i didnt mean that",
+        "that was wrong",
+        "that was a mistake",
+        "go back to how it was",
+        "go back to how it was before",
+        "go back to the way it was",
+        "go back to what it was",
+        "can you undo that",
+        "could you undo that",
+    ];
+    if UNDOES.contains(&line.as_str()) || regrets && ["go back", "put it back", "turn it back", "set it back", "undo"].contains(&line.as_str()) {
+        return Some(BACK);
+    }
     let rest = ["put", "change", "set", "turn", "bring"]
         .iter()
         .find_map(|verb| line.strip_prefix(&format!("{verb} ")))
@@ -78,7 +119,9 @@ fn is_a_regret(text: &str) -> bool {
 }
 
 /// Words in front of what is meant, and behind it.
-const LEADS: &[&str] = &["no", "ok", "okay", "but", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes"];
+const LEADS: &[&str] = &[
+    "no", "ok", "okay", "but", "oops", "whoops", "oh", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes",
+];
 const TAILS: &[&str] = &["please", "instead", "then", "now", "rather"];
 
 fn bare(text: &str) -> Vec<String> {
@@ -332,7 +375,15 @@ mod tests {
         ] {
             assert_eq!(back(text), Some(BACK), "{text}");
         }
-        for text in ["That was not what I wanted. Put it back as it was.", "oops, put it back how it was"] {
+        for text in [
+            "That was not what I wanted. Put it back as it was.",
+            "oops, put it back how it was",
+            "no, undo that",
+            "actually never mind",
+            "oops wrong one, go back",
+            "that's not what i wanted",
+            "go back to how it was",
+        ] {
             assert_eq!(back(text), Some(BACK), "{text}");
         }
         for text in [
