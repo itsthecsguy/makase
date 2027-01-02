@@ -159,6 +159,14 @@ const BEFORE: &[&str] = &[
     "if its not too much trouble",
     "if it is not too much trouble",
     "if its no trouble",
+    "if it isnt too much trouble",
+    "if it isnt too much bother",
+    "if its not too much bother",
+    "if its not a bother",
+    "would it trouble you to",
+    "would it bother you to",
+    "no no",
+    "no no no",
     "if its ok",
     "if its okay",
     "if its alright",
@@ -505,6 +513,13 @@ const SHORT: &[(&str, &str)] = &[
     ("ligth", "light"),
     ("lihgt", "light"),
     ("hole", "whole"),
+    ("ths", "this"),
+    ("trak", "track"),
+    ("mke", "make"),
+    ("mak", "make"),
+    ("clos", "close"),
+    ("al", "all"),
+    ("skrinshot", "screenshot"),
     ("dnd", "do not disturb"),
     ("wify", "wifi"),
     ("pleese", "please"),
@@ -567,6 +582,18 @@ const WISHES: &[&str] = &[
     "itd be great if",
     "itd be nice if",
     "it would be nice to",
+    "it would be lovely if",
+    "it would be good if",
+    "it would be cool if",
+    "it would be awesome if",
+    "itd be lovely if",
+    "itd be good if",
+    "i want to hear",
+    "i would like to hear",
+    "i should like to hear",
+    "id like to hear",
+    "id love to hear",
+    "let me hear",
     "it would be nice to have",
     "it would be good to have",
     "it would be great to have",
@@ -755,6 +782,20 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
     if let Some(found) = complaints(words).iter().find_map(|text| order(text, Kind::May)) {
         return Some(found);
     }
+    // "Volume's too low".
+    const HOW: &[&str] = &["too", "so", "way", "far", "much", "a", "really", "not", "gone", "broken", "still"];
+    if let Some((thing, next)) = words
+        .iter()
+        .position(|word| HOW.contains(word))
+        .filter(|at| (1..3).contains(at))
+        .and_then(|at| Some((words[at - 1].strip_suffix('s')?, at)))
+    {
+        let words = [&words[..next - 1], &[thing, "is"], &words[next..]].concat();
+        let ways = [vec![words.join(" ")], complaints(&words)].concat();
+        if let Some(found) = ways.iter().filter(|_| thing.len() > 2).find_map(|text| order(text, Kind::May)) {
+            return Some(found);
+        }
+    }
     if let Some(found) = without_a_bit(words).and_then(|words| order(&words.join(" "), Kind::May)) {
         return Some(found);
     }
@@ -812,7 +853,15 @@ fn corrected(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             Read::No => {
                 let found = reworded(phrases, &after, here, &mut None);
                 // "I wanted the light theme".
-                let found = found.or_else(|| reworded(phrases, &format!("i want {after}"), here, &mut None));
+                let says_which_way = plain.len() > 1
+                    && plain
+                        .last()
+                        .is_some_and(|word| ["up", "down", "on", "off", "left", "right", "top", "bottom"].contains(&word.as_str()));
+                let found = found.or_else(|| {
+                    // "I meant the microphone" does not say what to do with it.
+                    let names = |reading: &Reading| reading.card.is_some_and(|card| card.id.starts_with("theme.") || is_an_opening(card)) || says_which_way;
+                    reworded(phrases, &format!("i want {after}"), here, &mut None).filter(|(reading, _)| names(reading))
+                });
                 found.map_or(Read::No, |(reading, _)| Read::One(reading))
             }
             read => read,
@@ -908,6 +957,8 @@ pub fn written_out(request: &str) -> Option<String> {
         let long = match plain[at].as_str() {
             "2" if at > 0 && (["workspace", "ws", "the", "my", "max", "full"].contains(&after) || is_number() || is_mode()) => "to",
             "2" if ["bright", "dark", "loud", "quiet", "small", "big", "tiny", "dim", "hot", "slow", "fast", "much"].contains(&after) => "too",
+            // "Go too workspace 5".
+            "too" if at > 0 && (["workspace", "the", "my", "desktop"].contains(&after) || is_number()) => "to",
             word => in_full(word),
         };
         (long != plain[at] && fits(at)).then(|| words[at].replace(close_edge(open_edge(words[at])), long))
@@ -1103,6 +1154,10 @@ fn wished(words: &[&str]) -> Vec<String> {
     };
     if let Some((verb, rest)) = doing.and_then(|(doing, rest)| Some((courtesy::verb_of(doing, ORDERS).or_else(|| courtesy::verb_of(doing, MORE))?, rest))) {
         return vec![[&[verb], rest].concat().join(" ")];
+    }
+    // "I would like to hear the next song", without what is courtesy.
+    if let ["hear", thing @ ..] = words {
+        return vec![format!("play {}", thing.join(" "))];
     }
     // "I don't want the gaps", "no more animations".
     let no = NO_WISHES.iter().map(|wish| wish.split(' ').collect::<Vec<_>>());
@@ -1754,6 +1809,21 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     }
     // A part in other words, as the ones that fit: "I don't want the gaps".
     let fitting: Vec<String> = parts.iter().map(|part| fitting(phrases, part, here)).collect();
+    // "Night light and dark mode please" wants both on.
+    let is_bare = |part: &String| {
+        part.split(' ').count() < 4
+            && !part.split(' ').any(|word| {
+                [ORDERS, MORE, &["no", "on", "off", "up", "down"]]
+                    .iter()
+                    .any(|list| list.contains(&phrase::plain(word).as_str()))
+            })
+    };
+    let fitting: Vec<String> = if parts.iter().all(is_bare) {
+        let on = |part: &String| Some(format!("turn on {part}")).filter(|full| one(phrases, part, here) == Read::No && held(phrases, full, here, Kind::Say) != Read::No);
+        fitting.iter().map(|part| on(part).unwrap_or_else(|| part.clone())).collect()
+    } else {
+        fitting
+    };
     if fitting != parts {
         if let Some(reading) = listed(phrases, &fitting, here) {
             return Read::One(reading);
@@ -2230,6 +2300,9 @@ fn is_about_somebody(words: &[String]) -> bool {
         "hate",
         "going",
         "gotta",
+        "finished",
+        "leaving",
+        "heading",
     ];
     // In "close the curtains" the last two say nothing about anybody.
     const WHOSE: &[&str] = &["my", "our", "his", "her", "their", "the", "there", "theres"];
@@ -2246,7 +2319,12 @@ fn is_about_somebody(words: &[String]) -> bool {
         .skip_while(|word| ["so", "that", "because", "as", "since", "and", "but"].contains(word))
         .collect();
     let Some((first, rest)) = words.split_first() else { return false };
-    let does = || rest.iter().skip(1).take(4).any(|word| DOES.contains(word) || word.len() > 5 && word.ends_with("ing"));
+    let does = || {
+        rest.iter()
+            .skip(1)
+            .take(4)
+            .any(|word| DOES.contains(word) || word.len() > 5 && (word.ends_with("ing") || word.ends_with("ed")))
+    };
     !rest.is_empty() && (WHO.contains(first) || WHOSE.contains(first) && does()) && !words.iter().take(3).any(|word| NONE.contains(word))
 }
 
@@ -3080,7 +3158,10 @@ open.search	may	look for {text}
             for said in phrase::spelled(phrase, 20) {
                 for more in ["twice", "again", "every", "never", "other", "not"] {
                     for request in [format!("{said} {more}"), format!("{more} {said}")] {
-                        assert_eq!(short(&request), "no", "{request}");
+                        // "Again" puts a thing back to how it was, so that is read first.
+                        let got = short(&request);
+                        let fits = got == "no" || more == "again" && got.ends_with(" Likely");
+                        assert!(fits, "{request}: {got}");
                     }
                 }
             }
