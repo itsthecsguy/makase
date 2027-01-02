@@ -246,6 +246,9 @@ class BoxTest(unittest.TestCase):
                 with self.subTest(tier=tier, how=how.__name__):
                     self.enters_at_once(lambda: how(tier, seen=0))
                     self.assertEqual(self.box.ran, [])
+                    if how == self.previewed:
+                        # It was seen all the same.
+                        self.assertEqual(self.see("hint"), "Enter once more to go ahead, Esc to cancel.")
                     QTest.qWait(READ)
                     self.box.enter()
                     if (tier, how) == ("confirm", self.requested):
