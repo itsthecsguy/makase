@@ -400,9 +400,31 @@ fn is_either(part: &str) -> bool {
     read(part) == Some(Earlier) && shows && ![WHOSE, PAST, PLACE_KEPT].iter().any(|list| exact(&said, list))
 }
 
+/// Whether the only "not" is the one in "do not disturb", with no word that
+/// turns it off or around.
+fn names_the_mode_alone(request: &str) -> bool {
+    const AROUND: &[&str] = &[
+        "toggle", "flip", "switch", "invert", "change", "off", "stop", "end", "disable", "no", "not", "dont", "don't", "allow", "leave", "quit", "exit",
+    ];
+    let text = plain(request).join(" ");
+    let rest = text.replacen("do not disturb", "", 1);
+    rest != text && !rest.split(' ').any(|word| AROUND.contains(&word))
+}
+
 /// `actions` with "show notifications" read by how do not disturb is now.
 pub fn settled(request: &str, mut actions: Vec<Action>, sys: &dyn System) -> Vec<Action> {
     let quiet = |action: &Action| matches!(action, Action::Cmd { argv } if argv.join(" ").starts_with("toggle notification silencing"));
+    // "Put do not disturb" flipped it, and so turned it off where it was on.
+    if names_the_mode_alone(request) {
+        let flips = Switch::DoNotDisturb.toggle();
+        for action in &mut actions {
+            if matches!(action, Action::Cmd { argv } if *argv == flips) {
+                *action = Action::Cmd {
+                    argv: Switch::DoNotDisturb.spelled(true),
+                };
+            }
+        }
+    }
     let history = Earlier.action();
     let Some(at) = actions.iter().position(|action| *action == history) else {
         return actions;
@@ -1152,5 +1174,21 @@ mod tests {
         std::fs::write(plugin.join("Service.qml"), "IpcHandler { function dismissAll(): string { return \"ok\" } }").unwrap();
         assert!(is_here("dismissAll", &paths));
         assert!(!is_here("showHistory", &paths));
+    }
+
+    #[test]
+    fn naming_the_mode_turns_it_on() {
+        let sys = crate::system::fake::FakeSystem::default();
+        let flips = || {
+            vec![Action::Cmd {
+                argv: Switch::DoNotDisturb.toggle(),
+            }]
+        };
+        let on = vec![Action::Cmd {
+            argv: Switch::DoNotDisturb.spelled(true),
+        }];
+        assert_eq!(settled("put do not disturb and mute the mic", flips(), &sys), on);
+        assert_eq!(settled("toggle do not disturb", flips(), &sys), flips());
+        assert_eq!(settled("do not disturb off", flips(), &sys), flips());
     }
 }

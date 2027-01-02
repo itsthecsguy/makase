@@ -645,7 +645,7 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
     } else {
-        if understood.lost || understood.strays || only_complains(text, &understood.actions) {
+        if understood.lost || understood.strays || only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions) {
             return Some(Doubt::Guess);
         }
         let copied = understood.actions.iter().all(|action| copies(text, action));

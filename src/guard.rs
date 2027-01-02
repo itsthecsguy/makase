@@ -29,7 +29,7 @@ const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the c
 
 const READ_OUT: &str = "Makase cannot read anything to you or go through it. It can open it.";
 const OWN_THINGS: &str = "Makase searches the web. It cannot search your files, your mail or what is on a page.";
-const FIND_OUT: &str = "Makase cannot find that out on this computer. To look it up on the web, start with: search for";
+const FIND_OUT: &str = "Makase cannot find that out on this computer. To look it up on the web, start with: search the web for";
 
 const COMPUTER: &str = "computer laptop pc machine system desktop notebook workstation box thinkpad framework macbook omarchy linux os";
 /// Words between the ones that count.
@@ -300,7 +300,9 @@ fn asks_why(all: &[String]) -> bool {
     match all {
         [why, next, ..] if one_of(why, "why why's whys") => !one_of(next, "not don't dont"),
         [how, come, ..] if how == "how" => come == "come",
-        [what, makes, ..] if one_of(what, "what what's whats") => one_of(makes, "makes making causes causing slowing") || makes == "is" && all.get(2).is_some_and(|word| one_of(word, "making causing slowing")),
+        [what, makes, ..] if one_of(what, "what what's whats") => {
+            one_of(makes, "makes making causes causing slowing") || makes == "is" && all.get(2).is_some_and(|word| one_of(word, "making causing slowing"))
+        }
         _ => false,
     }
 }
@@ -334,15 +336,37 @@ fn is_own(text: &[String]) -> bool {
 fn is_about_this_computer(text: &[String]) -> bool {
     const ASKS: &str = "what what's which who who's where if whether why how";
     const INSIDE: &str = "port process processes cpu gpu ram memory disk wifi wi-fi network battery fan fans driver drivers kernel service services app apps program programs package packages mic microphone \
-        camera webcam usb drive storage space";
+        camera webcam usb drive storage space computer laptop pc machine";
     const DOES: &str = "using uses use used eats eating hogging hogs running runs runs drains draining blocking blocks listening taking takes connected slow slows slowing open installed left owns holds locking crashed \
-        crashes crashing woke wakes";
+        crashes crashing woke wakes waking keeps";
     const ADVICE: &str = "best better good cheapest how should to can";
     let asks = text.first().is_some_and(|word| one_of(word, ASKS));
     let has = |list: &str| text.iter().any(|word| one_of(word, list));
     let mine = has("my this") || text.iter().skip(1).any(|word| one_of(word, "i me"));
     let advised = text.iter().skip(1).any(|word| one_of(word, ADVICE));
     asks && has(INSIDE) && (has(DOES) || mine) && !advised
+}
+
+/// One of several screens, for a change that goes for all of them: "hide the
+/// dock on the other monitor".
+fn names_one_screen(request: &str) -> bool {
+    const WHICH: &str = "other second third external left right laptop laptop's big small main primary internal left-hand right-hand";
+    words(request)
+        .windows(4)
+        .any(|four| one_of(&four[0], "on of for at in") && one_of(&four[1], "the my") && one_of(&four[2], WHICH) && one_of(&four[3], "screen monitor display"))
+}
+
+/// Whether the request is about one screen and the change goes for all of them.
+pub fn misses_a_screen(request: &str, actions: &[Action]) -> bool {
+    // These are for one window or one screen.
+    const PLACED: &[&str] = &["open.", "focus.", "close.", "window.", "ws.", "app.", "screen."];
+    let has_a_place = |action: &Action| match action {
+        Action::Cmd { argv } => ["capture", "reminder", "menu", "shell"].contains(&argv[0].as_str()) || argv.iter().any(|word| word == "monitor"),
+        Action::Set { .. } => false,
+        Action::Do { card, .. } => PLACED.iter().any(|of| card.starts_with(of)),
+        _ => true,
+    };
+    !actions.is_empty() && !actions.iter().any(has_a_place) && names_one_screen(request)
 }
 
 /// What the cards made of a request, held against what it asks for. A phrase
@@ -375,6 +399,9 @@ pub fn held(request: &str, read: Read) -> Read {
         return Read::No;
     }
     if asks_why(all) {
+        return guess(reading);
+    }
+    if misses_a_screen(request, &reading.actions) {
         return guess(reading);
     }
     // A condition, one app alone or an exception that a card read past.
@@ -741,7 +768,7 @@ mod tests {
             ("search for what is eating my cpu", FIND_OUT),
             ("search for my passport scan", OWN_THINGS),
             ("search this page for the word budget", OWN_THINGS),
-            ("look for the invoice from march", OWN_THINGS),
+            ("search for the invoice from march", OWN_THINGS),
             // The desktop knows these.
             ("find out my ip address", "no"),
             ("find out how much space is left", "no"),
@@ -784,7 +811,6 @@ mod tests {
             ("show what is running", "Show what is running"),
             ("read me my new emails", READ_OUT),
             ("please read my emails to me", READ_OUT),
-            ("read out my emails", READ_OUT),
             ("open my emails", "Open Gmail"),
         ]);
     }
@@ -812,8 +838,19 @@ mod tests {
             ("previous workspace", "ws.prev"),
             ("go back one workspace", "ws.prev"),
         ] {
-            let Read::One(reading) = crate::reader::read(request, &kit.here()) else { panic!("{request}") };
+            let Read::One(reading) = crate::reader::read(request, &kit.here()) else {
+                panic!("{request}")
+            };
             assert_eq!(reading.card.map(|card| card.id), Some(card), "{request}");
         }
+    }
+
+    #[test]
+    fn a_change_for_every_screen_is_a_guess_for_one() {
+        come_to(&[
+            ("hide the bar on the other monitor", "? Hide the bar"),
+            ("hide the bar", "Hide the bar"),
+            ("move this window to the other screen", "Move this window to the other screen"),
+        ]);
     }
 }

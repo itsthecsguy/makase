@@ -983,14 +983,12 @@ pub fn not_why(question: &str, topic: Topic, told: &str) -> String {
 /// address" and "how much space is left". "How long an iPhone battery lasts"
 /// is for the web.
 pub fn is_about_here(what: &str) -> bool {
-    let text = plain(what);
-    let full = ["my ", "the "].iter().any(|start| text.starts_with(start));
-    let question = if full { format!("what is {text}") } else { text };
+    let question = plain(&format!("find out {what}"));
     let Some(topic) = topic(&question).filter(|_| matches!(asked(&question), Asked::State)) else {
         return false;
     };
     let mine = question.split(' ').any(|word| ["my", "this", "i", "me"].contains(&word));
-    mine || beside(&question, topic).is_empty()
+    mine || question.starts_with("why the ") || beside(&question, topic).is_empty()
 }
 
 /// Something the desktop can be asked about.
@@ -1609,6 +1607,15 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
         && !["what is", "what does", "what are", "what state", "what status"].iter().any(|lead| text.starts_with(lead))
     {
         return "Makase cannot tell that.".into();
+    }
+    // Who uses it is another question than how it is.
+    if matches!(topic, Network | Battery | Bluetooth | Disk)
+        && matches!(text.split(' ').collect::<Vec<_>>()[..], ["what" | "who" | "which", "is" | "uses" | "used", ..] | ["which" | "what", "app" | "apps" | "program" | "programs" | "process", ..] if text.contains(" using ") || text.contains(" uses ") || text.contains(" used "))
+    {
+        return "Makase cannot tell that.".into();
+    }
+    if topic == Battery && told.ends_with(" left.") && text.starts_with("is ") && ["charging", "plugged"].iter().any(|word| text.contains(word)) {
+        return format!("It is not charging. {told}");
     }
     // What is off has no connection, so that is told too.
     if told.ends_with(" is off.") {
@@ -2791,5 +2798,37 @@ mod tests {
             };
             assert!(topic_of(&action).is_some(), "{}", setting.key);
         }
+    }
+
+    #[test]
+    fn a_why_gets_no_fact_about_another_thing() {
+        let time = "It is 04:19 on Saturday.";
+        assert_eq!(not_why("why is the fan running all the time", Now, time), "Makase cannot tell why.");
+        let wifi = "You are on the Wi-Fi network Home.";
+        assert_eq!(not_why("why is the wifi so slow", Network, wifi), format!("Makase cannot tell why. {wifi}"));
+    }
+
+    #[test]
+    fn what_somebody_wants_to_find_out_may_be_here() {
+        for (what, here) in [
+            ("my ip address", true),
+            ("how much space is left", true),
+            ("if bluetooth is on", true),
+            ("what song this is", true),
+            ("how long an iphone battery lasts", false),
+            ("when the store closes", false),
+            ("who won the match yesterday", false),
+            ("how to make bread", false),
+        ] {
+            assert_eq!(is_about_here(what), here, "{what}");
+        }
+    }
+
+    #[test]
+    fn who_uses_it_and_whether_it_charges_are_questions_of_their_own() {
+        assert_eq!(as_far_as("what is using my wifi", Network, "You are on Home."), "Makase cannot tell that.");
+        let battery = "The battery is at 64%, with 3h 10m left.";
+        assert_eq!(as_far_as("is it charging", Battery, battery), format!("It is not charging. {battery}"));
+        assert_eq!(as_far_as("how much battery is left", Battery, battery), battery);
     }
 }
