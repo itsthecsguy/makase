@@ -318,7 +318,7 @@ theme.any	say	[use|pick|choose|try|give me|switch to] any theme
 theme.any	may	surprise me
 theme.any	may	surprise me with a (new|different) theme
 theme.any	say	[pick|choose|find] a theme [at random|randomly]
-theme.any	may	[next|another|a different|a new|some other] theme
+theme.any	may	[another|a different|a new|some other] theme
 theme.any	may	[try|show me|give me|i want|switch to] [another|a different|a new|some other] theme
 theme.any	may	i'm [bored|tired|sick] of this theme
 theme.any	may	i don't like this theme
@@ -2102,12 +2102,12 @@ alerts.clear	say	[close|clear|dismiss|remove|delete|clean|clean up|hide|get rid 
 alerts.clear	say	[close|clean|clean up|wipe|sweep away|throw away] (all|all the|the|these|those|my) [popups|pop-ups|toasts|banners|bubbles|notifications|alerts]
 alerts.clear	say	(the|these|those) <popups> <incorner> [close them|remove them|clear them|get rid of them|away|go away|close it|remove it|take them away]
 alerts.clear	may	[take|get] (all|all the|the|these|those|that) <popups> [away|off <my> <screen>|out of <my> way|out of the way]
-alerts.show	say	[show|show me|bring back|bring up|open|read|let me see|i want to see|see|get back|give me|display|repeat] (the|that|my|this) (last|latest|previous) <popup> (that|which) <just> <went>
+alerts.show	say	[show|show me|bring back|bring up|read|let me see|i want to see|see|get back|give me|display|repeat] (the|that|my|this) (last|latest|previous) <popup> (that|which) <just> <went>
 alerts.show	say	what was (the|that) <popup> (that|which) <just> <went>
 # What it said is `ask.notification`.
 alerts.show	may	what [did|does] (the|that|the last) [notification|popup|pop-up|message|alert|toast|banner] want
 alerts.show	may	what [did|does] (the|that|the last) [message|toast|banner] [say|tell]
-alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [last|latest|previous|missed] [notification|popup|pop-up|message|alert|toast|banner] (<imissed>)
+alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|put back] (the|that|my) [last|latest|previous|missed] [notification|popup|pop-up|message|alert|toast|banner] (<imissed>)
 alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [notification|popup|pop-up|message|alert|toast|banner] <imissed>
 alerts.show	may	(i) [missed|just missed|didn't see|did not see|closed|lost] (the|that|a) (last) [notification|popup|pop-up|message|alert|toast|banner] (show it again|show it|show me|what was it|what did it say|bring it back|show it to me|show me again)
 alerts.show	may	show (me) again the (last) [notification|notifications|popup|message|alert]
@@ -2426,7 +2426,7 @@ panel.calendar	may	<weekday> [does|will] (the) <nth> (of) (<month>) [fall on|be|
 panel.clipboard	may	what did i copy [before this|before that|before this one|before that one|just before|before the last one|first]
 quiet.on	may	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging|annoying|spamming|pestering] me with (all|all the|the|all these|these|those|your|so many) [<alerts>|messages|bubbles] (<forawhile>)
 quiet.on	may	[can you|could you|please] stop [these|those|the] [bubbles|messages|popups|banners] (in|at|on) (the) [top|bottom|upper] [right|left] (corner)
-alerts.clear	may	[dismiss|close|hide|clear] [this|that|the|it's] (last) [notification|popup|message|alert|banner]
+alerts.clear	may	[dismiss|close|hide|clear] [this|that|the|it's] [notification|popup|message|alert|banner]
 theme.dark	may	not (so|too|this|that|as) white (please|on my eyes)
 theme.light	may	not (so|too|this|that|as) [dark|black] theme (please)
 media.pause	may	[too loud|so loud|way too loud|it's too loud|it's loud] [pause it|pause this|stop it playing|pause]

@@ -1,0 +1,601 @@
+# More of like.tsv, for the looks, the bar, the keyboard and the notifications.
+icons.arcade	little game style pictures for my programs
+icons.arcade	icons like from the eighties
+icons.arcade	blocky icons for everything
+icons.arcade	make the app pictures look like a video game
+icons.arcade	8 bit app pictures
+icons.arcade	i want old computer game icons
+icons.arcade	chunky pixels on my icons
+icons.arcade	the gamer icons please
+icons.paper	icons that go with my colors
+icons.paper	app pictures in the same colors as the desktop
+icons.paper	make all app logos one style
+icons.paper	craft paper look for the apps
+icons.paper	matching icons everywhere
+icons.paper	icons that suit the rest
+icons.paper	cut out paper pictures for apps
+icons.paper	one color icons
+icons.original	give every program its real logo
+icons.original	i can't recognize the apps with these icons
+icons.original	bring back the brand logos
+icons.original	no fancy icons, just the real ones
+icons.original	the apps should look like they normally do
+icons.original	chrome should have the chrome logo again
+icons.original	stop changing my app logos
+icons.original	real program pictures
+icons.pick	where do i change what the app pictures look like
+icons.pick	other pictures for the programs
+icons.pick	restyle the app logos
+icons.pick	my app symbols are ugly
+icons.pick	which looks are there for the icons
+icons.pick	nicer symbols for my programs
+icons.pick	look through icon styles
+icons.pick	a fresh set of app pictures
+icons.more	fetch extra icon styles
+icons.more	icons somebody else made
+icons.more	put a new icon style on here
+icons.more	download app pictures
+icons.more	i found an icon pack online
+icons.more	extra symbols for the apps
+icons.more	get the papirus icons
+icons.more	an icon pack from github
+dock.glassy	blurred glass look at the bottom where the apps are
+dock.glassy	the app strip should look like glass
+dock.glassy	frost the dock
+dock.glassy	a milky dock
+dock.glassy	see a blur through the dock
+dock.glassy	like a mac dock with glass
+dock.glassy	make the app bar frosted
+dock.glassy	glass behind my pinned apps
+dock.clear	no box around the docked apps
+dock.clear	only the icons in the dock, no panel
+dock.clear	let the wallpaper show behind the dock
+dock.clear	the dock should have no color
+dock.clear	invisible dock panel but keep the icons
+dock.clear	float the dock icons without a plate
+dock.clear	the grey box behind the dock should go
+dock.clear	empty look for the dock
+dock.auto	the dock should look standard
+dock.auto	put the plate behind the dock again
+dock.auto	dock as it normally looks
+dock.auto	the dock looks odd, back to how it came
+dock.auto	undo the glass of the dock
+dock.auto	a proper dock background please
+dock.auto	usual look for the dock
+dock.auto	the dock can have its color back
+dock.empty	show my apps strip only on the bare desktop
+dock.empty	the dock should make room once i start something
+dock.empty	dock away as soon as i work
+dock.empty	when i have nothing open show the dock
+dock.empty	dock on the empty desktop only
+dock.empty	the dock can leave when firefox is up
+dock.empty	give the space of the dock to my windows
+dock.empty	dock for the empty screen
+bar.glassy	blurred top strip
+bar.glassy	frost the top bar
+bar.glassy	a milky menu bar
+bar.glassy	the strip with the clock should look like glass
+bar.glassy	glass look up there
+bar.glassy	blur through the panel at the top
+bar.glassy	the top line like frosted glass
+bar.glassy	make the clock strip frosted
+bar.usual	the bar is a mess, start again
+bar.usual	i moved everything around up there, fix it
+bar.usual	bar as on a fresh install
+bar.usual	the clock bar like on day one
+bar.usual	all icons in the bar where they belong
+bar.usual	throw away my bar changes
+bar.usual	factory bar
+bar.usual	somebody rearranged my bar
+percent.on	i want to read exactly how full the battery is up there
+percent.on	a number for the battery
+percent.on	battery in numbers at the top
+percent.on	the battery picture tells me nothing, show the number
+percent.on	how many percent next to the battery sign
+percent.on	exact charge in the top bar
+percent.on	put the charge number up there
+percent.on	battery digits please
+percent.off	the battery number is distracting
+percent.off	just the picture of the battery
+percent.off	i don't care about the exact percent
+percent.off	battery without digits
+percent.off	no number by the battery
+percent.off	the percent makes me nervous
+percent.off	less clutter by the battery
+percent.off	battery sign alone
+signs.on	i want all the little signs up there
+signs.on	show the bell and the moon always
+signs.on	don't let the small icons vanish
+signs.on	all symbols up there all the time
+signs.on	the small status symbols should stay put
+signs.on	i never see the recording sign
+signs.on	little icons by the clock always
+signs.on	keep the bell visible
+signs.off	only show the bell when it is on
+signs.off	less symbols up there
+signs.off	hide the little signs i don't need
+signs.off	the moon only when night light is on
+signs.off	small icons by the clock only when they matter
+signs.off	too many symbols by the clock
+signs.off	tidy the small signs
+signs.off	signs only when something happens
+widget.on	i want the temperature up there
+widget.on	have the song name at the top
+widget.on	the top bar needs a mic button
+widget.on	put the forecast next to the clock
+widget.on	see the track in the top line
+widget.on	world clock in the top strip please
+widget.on	add something to the top bar
+widget.on	name of the open window up there
+widget.off	i don't need the forecast up there
+widget.off	too much in the top bar, lose the weather
+widget.off	the agents thing at the top can go
+widget.off	drop the logo up there
+widget.off	clean the top strip of the network icon
+widget.off	i never use the volume thing at the top
+widget.off	kick the tray out
+widget.off	get the world clock out of there
+widget.left	clock over to the left up there
+widget.left	the time belongs in the left corner
+widget.left	put the battery on the other end, left
+widget.left	weather at the far left
+widget.left	clock in the top left corner
+widget.left	tray to the left end
+widget.left	have the time top left
+widget.left	start of the bar is for the clock
+widget.middle	time in the center up there
+widget.middle	battery right in the middle
+widget.middle	clock centered at the top
+widget.middle	the weather in the center of the strip
+widget.middle	tray to the center
+widget.middle	volume into the middle up there
+widget.middle	have the time top center
+widget.middle	center of the bar is for the clock
+widget.right	clock to the top right like on a mac
+widget.right	time in the right corner
+widget.right	put the weather at the far right
+widget.right	workspaces on the other end, right
+widget.right	clock in the top right corner
+widget.right	have the time top right
+widget.right	end of the bar is for the clock
+widget.right	the time where windows has it
+glass.frosted	windows like milk glass
+glass.frosted	blurry see through windows
+glass.frosted	my windows should look like ice
+glass.frosted	frost all windows
+glass.frosted	a soft blur through every window
+glass.frosted	the aero look
+glass.frosted	glass terminal and windows
+glass.frosted	milky windows
+corners.theme	corners how the theme was made
+corners.theme	whatever corners the theme comes with
+corners.theme	no own opinion on corners
+corners.theme	let the design pick round or square
+corners.theme	corners back to automatic
+corners.theme	theme knows best for the corners
+corners.theme	corners along with the theme
+corners.theme	auto corners
+blur.on	soften what shines through
+blur.on	i can read the stuff behind, smear it
+blur.on	make the back unsharp
+blur.on	out of focus behind my windows
+blur.on	the background should be fuzzy behind apps
+blur.on	smear what is behind
+blur.on	fuzzy backdrop
+blur.on	unsharp background behind the terminal
+blur.off	i want a clear view through the window
+blur.off	sharp background behind windows
+blur.off	the blur eats my battery
+blur.off	stop the fuzzy look
+blur.off	no fuzzy backdrop
+blur.off	nothing should be unsharp
+blur.off	crisp see through windows
+blur.off	the smear behind windows has to go
+shadow.on	windows look flat, give them some depth
+shadow.on	a dark edge under windows
+shadow.on	lift the windows off the background
+shadow.on	some depth around windows
+shadow.on	soft dark glow around windows
+shadow.on	i like it when windows cast something
+shadow.on	windows should stand out from the wallpaper with a shade
+shadow.on	shade under the windows
+shadow.off	no dark glow around windows
+shadow.off	i like it flat
+shadow.off	flat look without the shade
+shadow.off	the dark edges around windows bother me
+shadow.off	less depth please
+shadow.off	lose the shade under windows
+shadow.off	plain windows without a shade
+shadow.off	the glow around windows should go
+dim.on	make it obvious which window i'm in
+dim.on	the one i type in should be brightest
+dim.on	others a bit darker so i can focus
+dim.on	spotlight the window i use
+dim.on	fade what i don't use
+dim.on	everything else darker
+dim.on	i lose track of the active one, darken the rest
+dim.on	only the current one at full brightness
+dim.off	why is the other one darker
+dim.off	both windows should be equally light
+dim.off	no spotlight on the active one
+dim.off	the second window is too dark when i switch
+dim.off	i compare two windows, same light for both
+dim.off	stop making the rest dark
+dim.off	don't fade what i don't use
+dim.off	even light for all windows
+borders.usual	the frame in the color it had from the start
+borders.usual	frame color from the theme
+borders.usual	window frames back to standard
+borders.usual	outline color like the theme
+borders.usual	my own frame color was a bad idea
+borders.usual	normal outline color
+borders.usual	frames that go with the theme
+borders.usual	standard color around windows
+square.on	one app alone is far too wide
+square.on	a single browser should not be that wide
+square.on	don't spread one window over my wide monitor
+square.on	ultrawide and only one window, keep it in the middle
+square.on	only one window, make it narrower
+square.on	a lone terminal in the middle please
+square.on	not so wide when it's the only one
+square.on	square when alone
+square.off	one app should fill everything
+square.off	why is my only window so narrow
+square.off	use all the space for one window
+square.off	black space left and right of my only window
+square.off	a lone window over the whole width
+square.off	i want the full width with one app
+square.off	why doesn't my browser fill the screen alone
+square.off	stretch the only window
+wall.before	the picture before this was nicer
+wall.before	one picture back
+wall.before	not this background, the one before
+wall.before	skipped too far, last picture
+wall.before	the photo from a second ago
+wall.before	back a picture
+wall.before	i clicked past a nice background
+wall.before	earlier picture please
+wall.folder	where can i drop my holiday photos for the desktop
+wall.folder	my photo should be a choice for the background
+wall.folder	put family pictures in the background choices
+wall.folder	where do the desktop pictures live
+wall.folder	folder for desktop pictures
+wall.folder	i downloaded a nice picture for the desktop
+wall.folder	add a photo to the background list
+wall.folder	where to save desktop pictures
+theme.next	step to the following theme
+theme.next	one further in the themes
+theme.next	the one after this theme
+theme.next	let me flip through the looks
+theme.next	next look please
+theme.next	following color scheme
+theme.next	move along the theme list
+theme.next	try the looks one by one
+theme.before	one back in the theme list
+theme.before	the theme i just skipped in the list
+theme.before	up one in the themes
+theme.before	step back through the looks
+theme.before	one look back in the list
+theme.before	flip back through the themes
+theme.before	the one above in the theme list
+theme.before	previous one in the list of themes
+theme.last	the look from before was better
+theme.last	i want yesterday's colors
+theme.last	what i had before this theme
+theme.last	the old colors please
+theme.last	this theme is worse than the last
+theme.last	back to my other colors
+theme.last	the theme before you changed it
+theme.last	return to the earlier look
+theme.more	themes from the internet
+theme.more	i've seen all the themes, are there others
+theme.more	where do people get their themes
+theme.more	a theme from the community
+theme.more	find a theme that is not on here
+theme.more	other people's themes
+theme.more	show the themes i don't have
+theme.more	the website with the themes
+font.more	i need a typeface that is not on here
+font.more	letters i don't have yet
+font.more	add a coding font
+font.more	get me the iosevka letters
+font.more	my font is not in the list
+font.more	a typeface from the store
+font.more	put another typeface on this machine
+font.more	fonts i don't have
+layout.next	my keys type the wrong letters, other language please
+layout.next	switch from german to english on the keys
+layout.next	i need the english keys
+layout.next	flip the language of my keys
+layout.next	z and y are swapped
+layout.next	the other language for typing
+layout.next	now i want to write in german
+layout.next	go to my second layout
+layout.back	back to the english keys
+layout.back	the layout from a moment ago
+layout.back	the keys as they were before the switch
+layout.back	i switched the typing language by accident
+layout.back	return to my first layout
+layout.back	other way round with the layouts
+layout.back	undo the language switch of the keys
+layout.back	back one layout
+layout.pick	i moved to spain and need the n with the squiggle
+layout.pick	teach my keyboard swedish
+layout.pick	my keyboard has other letters than the screen
+layout.pick	set what language my keyboard is
+layout.pick	i bought a french keyboard
+layout.pick	typing in two languages, where do i set that
+layout.pick	choose between qwerty and dvorak
+layout.pick	which letters my keys make
+method.pick	i write in thai sometimes
+method.pick	vietnamese with accents
+method.pick	how do i get asian characters
+method.pick	typing that needs more than letters
+method.pick	characters that are not on my keys
+method.pick	set up unikey
+method.pick	write in a language with thousands of characters
+method.pick	input for asian languages
+input.edit	how do i make my mouse behave
+input.edit	all options for the trackpad
+input.edit	where are the mouse options
+input.edit	tune the pointer by hand
+input.edit	every setting for mouse and keys
+input.edit	the config for the trackpad
+input.edit	where is the scroll speed set
+input.edit	options of my pointer
+keys.edit	i want super f to do something else
+keys.edit	change what the keys do
+keys.edit	assign my own key
+keys.edit	where do i set up a shortcut
+keys.edit	make a key open my app
+keys.edit	set a different key for the terminal
+keys.edit	put a command on a key
+keys.edit	my own key combination
+keys.tmux	how do i detach in tmux
+keys.tmux	what was the tmux prefix
+keys.tmux	tmux keys on one page
+keys.tmux	help with terminal panes in tmux
+keys.tmux	tmux reminder sheet
+keys.tmux	how to make a new tmux window
+keys.tmux	how do i move between tmux panes
+keys.tmux	what do i press in tmux
+keys.herdr	how do i move around in herdr
+keys.herdr	what was the herdr prefix
+keys.herdr	herdr keys on one page
+keys.herdr	herdr reminder sheet
+keys.herdr	what do i press in herdr
+keys.herdr	how to make a pane in herdr
+keys.herdr	how do i switch agents in herdr
+keys.herdr	herdr controls
+brand.saver	let it say gone for lunch on the screensaver
+brand.saver	my name when the computer is idle
+brand.saver	company name on the idle screen
+brand.saver	write something else on the idle screen
+brand.saver	the floating words when i am away
+brand.saver	personal message when nobody is here
+brand.saver	own words in the animation when idle
+brand.saver	what it says when i walk away
+brand.picture	my dog on the idle screen
+brand.picture	a photo when the computer is idle
+brand.picture	company logo on the idle screen
+brand.picture	picture when i am away
+brand.picture	the animation when idle should be my drawing
+brand.picture	turn my drawing into the idle screen
+brand.picture	use a png for the idle animation
+brand.picture	family photo when nobody is here
+brand.about	my own logo where it shows the computer info
+brand.about	the drawing in the system info
+brand.about	other art in the about thing
+brand.about	ascii art of the about window
+brand.about	own picture in the system info window
+brand.about	the logo next to the specs
+brand.about	company logo in the system info
+brand.about	change the drawing beside my specs
+clock.day	is it tuesday, i want that by the clock
+clock.day	name the day up there
+clock.day	i forget what day it is, put it by the clock
+clock.day	monday or tuesday next to the time
+clock.day	day name in the top bar
+clock.day	the clock should tell me the day as well
+clock.day	see thursday in the bar
+clock.day	weekdays at the top
+click.two	like on a macbook, two fingers for the menu
+click.two	right click the mac way
+click.two	two fingers down should open the menu
+click.two	context menu with two fingers
+click.two	i come from a mac, right click like there
+click.two	press with two fingers for the other button
+click.two	secondary click with two fingers
+click.two	two fingers on the pad for the context menu
+click.edge	right click like on my old windows laptop
+click.edge	the corner of the pad for the menu
+click.edge	context menu from the corner of the pad
+click.edge	no mac style right click
+click.edge	bottom corner is the other button
+click.edge	secondary click in the corner
+click.edge	lower right of the pad for the context menu
+click.edge	old style touchpad buttons
+write.japanese	send a message to my friend in tokyo in their letters
+write.japanese	i study japanese and need the letters
+write.japanese	kana on this keyboard
+write.japanese	i need the characters for my japanese class
+write.japanese	mozc for typing
+write.japanese	turn romaji into kanji
+write.japanese	japanese letters on my keyboard
+write.japanese	write a mail in japanese
+write.korean	i study korean and need the letters
+write.korean	message my grandma in korean
+write.korean	hangul on this keyboard
+write.korean	korean letters on my keyboard
+write.korean	write a mail in korean
+write.korean	characters for my korean class
+write.korean	answer my friend in seoul in korean
+write.korean	k-drama fan, want to type korean
+write.chinese	i study chinese and need the characters
+write.chinese	message my family in chinese
+write.chinese	chinese characters on my keyboard
+write.chinese	write a mail in chinese
+write.chinese	turn pinyin into characters
+write.chinese	characters for my mandarin class
+write.chinese	answer my friend in beijing in chinese
+write.chinese	hanzi on this keyboard
+write.zhuyin	bopomofo symbols on my keyboard
+write.zhuyin	i learned typing in taipei
+write.zhuyin	taiwan style chinese typing
+write.zhuyin	the phonetic symbols from taiwan
+write.zhuyin	chewing for typing
+write.zhuyin	traditional characters by sound
+write.zhuyin	write to taiwan in their way
+write.zhuyin	my keys have bopomofo printed on them
+write.cangjie	hong kong style typing
+write.cangjie	chinese by shape and not by sound
+write.cangjie	i learned typing in hong kong
+write.cangjie	my keys have cangjie printed on them
+write.cangjie	characters by their parts
+write.cangjie	cangjie five
+write.cangjie	typing chinese by strokes and parts
+write.cangjie	shape based chinese typing
+fkeys.first	f5 should reload the page and not dim the screen
+fkeys.first	i need f2 to rename without fn
+fkeys.first	my function keys change the volume instead
+fkeys.first	programming needs f keys directly
+fkeys.first	f11 without the extra key
+fkeys.first	why does f1 mute the sound
+fkeys.first	the upper keys should be f1 and so on
+fkeys.first	excel needs f2 directly
+fkeys.media	the volume key does nothing without fn
+fkeys.media	i want the brightness buttons back at the top
+fkeys.media	upper keys for sound and light again
+fkeys.media	the top keys should do what is printed on them
+fkeys.media	loudness on f3 directly
+fkeys.media	no fn for the volume please
+fkeys.media	play and pause on the top keys
+fkeys.media	the keys with the sun should work directly
+touchpad.again	the pad went numb
+touchpad.again	the mouse pad under my hands doesn't react
+touchpad.again	my cursor only moves with a mouse since i closed the lid
+touchpad.again	two finger scroll died after sleep
+touchpad.again	wake up the pad
+touchpad.again	kick the pad back to life
+touchpad.again	the pad lags since this morning
+touchpad.again	pad needs a fresh start
+keylight.set	glowing keys at half
+keylight.set	keys only a little lit, 20 percent
+keylight.set	the keys as bright as they go
+keylight.set	full light under my fingers
+keylight.set	keys at a third
+keylight.set	all the light the keys have
+keylight.set	the glow of the keys to 70
+keylight.set	half light for the keys
+keylight.on	i can't see the letters in the dark
+keylight.on	it's dark here, light the keys
+keylight.on	make my keys glow
+keylight.on	glowing keys please
+keylight.on	the letters should shine
+keylight.on	light under my fingers
+keylight.on	the keys went dark, bring the light back
+keylight.on	lamp for the keys
+alerts.open	what the message in the corner is about, go there
+alerts.open	take me to that message
+alerts.open	jump to whoever just wrote
+alerts.open	open what just popped up
+alerts.open	go to the thing it told me about
+alerts.open	bring me to the app that beeped
+alerts.open	follow the bubble
+alerts.open	answer the thing in the corner
+alerts.keys	my mouse is broken, how do i answer the popups
+alerts.keys	pick a popup by key
+alerts.keys	arrow through the popups
+alerts.keys	reach the bubbles without a mouse
+alerts.keys	popups by keyboard
+alerts.keys	no mouse here but a message in the corner
+alerts.keys	tab to the message in the corner
+alerts.keys	move to the bubbles with keys
+alerts.drop	just that one message away
+alerts.drop	read it, next
+alerts.drop	only the top bubble away
+alerts.drop	one bubble less
+alerts.drop	the newest can go, leave the others
+alerts.drop	swipe the top one away
+alerts.drop	only the last message away
+alerts.drop	away with the latest bubble
+ask.icons	what are these app pictures called
+ask.icons	name of this icon look
+ask.icons	are these the pixel icons
+ask.icons	which style are my app logos
+ask.icons	what do you call these icons
+ask.icons	the look of the icons, what is it
+ask.icons	is this the paper style
+ask.icons	did i change the icons
+ask.layouts	is german on my keyboard too
+ask.layouts	what can i switch my keys to
+ask.layouts	which letters are set up
+ask.layouts	do i have english and german
+ask.layouts	between what does super i switch
+ask.layouts	typing languages on this machine
+ask.layouts	how many languages for the keys
+ask.layouts	did i add french
+ask.gestures	what can my fingers do on the pad
+ask.gestures	tricks with the touchpad
+ask.gestures	finger moves for the pad
+ask.gestures	does swiping up do something
+ask.gestures	is there a swipe for workspaces
+ask.gestures	why did the screen slide when i used three fingers
+ask.gestures	moves with four fingers
+ask.gestures	teach me the pad
+ask.no_gestures	i keep sliding to another desktop by accident
+ask.no_gestures	three fingers should do nothing
+ask.no_gestures	stop the sliding when i rest my fingers
+ask.no_gestures	no finger tricks please
+ask.no_gestures	my palm switches the desktop
+ask.no_gestures	swiping drives me mad
+ask.no_gestures	only moving and clicking on the pad
+ask.no_gestures	the screen slides away when i touch the pad
+ask.caps	i hit caps and nothing happens
+ask.caps	the key above shift
+ask.caps	how do i write a whole sentence in capitals
+ask.caps	what is the key left of a for
+ask.caps	capitals stay on, how do i stop that
+ask.caps	the big letters key
+ask.caps	how do i get an accent with compose
+ask.caps	where is my compose key
+ask.kept	can i still see a message from monday
+ask.kept	does it forget the old bubbles
+ask.kept	how far back can i scroll in the messages
+ask.kept	old popups, are they gone for good
+ask.kept	will the message be there tomorrow
+ask.kept	how many days of popups
+ask.kept	is there an archive of popups
+ask.kept	messages from last week
+ask.held	do i lose messages when it is quiet
+ask.held	will my timer ring when it is quiet
+ask.held	what comes through when i silence everything
+ask.held	are the quiet ones gone
+ask.held	do calls still show when silenced
+ask.held	does the mute of messages throw them away
+ask.held	can i read them after the meeting
+ask.held	is an alarm louder than the quiet mode
+ask.keylight	are my keys glowing
+ask.keylight	level of the glow
+ask.keylight	can these keys light up
+ask.keylight	how much light do the keys have
+ask.keylight	is there light under the keys
+ask.keylight	do my keys glow
+ask.keylight	strength of the key glow
+ask.keylight	is the glow on full
+ask.pictures	how many desktop pictures come with this
+ask.pictures	is there just this one picture
+ask.pictures	other pictures for the desktop in this theme
+ask.pictures	number of pictures in the theme
+ask.pictures	how much choice for the background
+ask.pictures	does it have more than one picture
+ask.pictures	what else is there for the desktop picture
+ask.pictures	count the desktop pictures
+ask.widgets	what are all those little symbols
+ask.widgets	what could go up there
+ask.widgets	explain the top line
+ask.widgets	which bits make up the bar
+ask.widgets	what is the second icon from the right
+ask.widgets	things for the top bar
+ask.widgets	what can the top strip show
+ask.widgets	meaning of the symbols by the clock

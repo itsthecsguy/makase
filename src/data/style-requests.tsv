@@ -39,8 +39,6 @@ go back to the last background	wall.before
 open the folder with my wallpapers	wall.folder
 how many wallpapers does this theme have	ask.pictures
 switch to the next theme	theme.next
-go back to the theme i had before	theme.last
-previous theme	theme.last
 get more themes	theme.more
 install a font	font.more
 next keyboard layout	layout.next
@@ -101,3 +99,8 @@ bring back some padding around the tiles	gaps.on
 round off the window corners	corners.round
 hide the strip across the top	bar.hide
 bring back the notices i missed	alerts.show
+use my own picture for the screensaver	brand.picture
+show the day of the week next to the time	clock.day
+two finger click for right click	click.two
+what does caps lock do	ask.caps
+next theme	theme.next

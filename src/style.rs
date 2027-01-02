@@ -530,7 +530,8 @@ const MENUS: &[(&str, &str)] = &[
     ("icons.pick", "appearance.icons"),
     ("icons.more", "install.style.icons"),
     ("font.more", "install.style.font"),
-    ("brand.saver", "appearance.branding.screensaver"),
+    ("brand.saver", "appearance.branding.screensaver.text"),
+    ("brand.picture", "appearance.branding.screensaver.image"),
     ("brand.about", "appearance.branding.about"),
     ("keys.herdr", "learn.herdr-keybindings"),
 ];
@@ -711,6 +712,7 @@ const GESTURES: &str = "Three fingers to the left or right go to the previous or
                         Four fingers to the left or right take the window along, and down makes it full screen.";
 const NO_GESTURES: &str = "Makase has no switch for the swipes. To turn them off, open ~/.config/hypr/hyprland.lua and take the two dashes away in front of \
                            omarchy_default_gestures = false.";
+const CAPS: &str = "Caps Lock is a normal Caps Lock. Together with Shift it is the compose key, for characters such as \u{e9}.";
 const KEPT: &str = "Omarchy keeps notifications for a day. To see the last few again, type: show my notifications";
 const HELD: &str = "Do not disturb deletes nothing. It holds notifications back and keeps them for a day, and \"show my notifications\" brings the last few up. \
                     Emergency alerts, codes you asked for and Omarchy's own notices still show.";
@@ -745,6 +747,13 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "ask.gestures" => GESTURES.into(),
         "ask.no_gestures" if !gestures(paths) => "This Omarchy has no touchpad swipes to turn off.".into(),
         "ask.no_gestures" => NO_GESTURES.into(),
+        "ask.caps" => {
+            let now = crate::settings::find("keyboard.caps_lock").and_then(|caps| crate::settings::now(caps, sys, paths));
+            match now.as_deref() {
+                None | Some("default") => CAPS.into(),
+                Some(now) => format!("Caps Lock is set to {now}."),
+            }
+        }
         "ask.kept" => KEPT.into(),
         "ask.held" => HELD.into(),
         "ask.keylight" => match keylight(sys) {

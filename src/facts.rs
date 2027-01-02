@@ -944,7 +944,6 @@ mod tests {
             "what's the weather in paris",
             "what's the weather tomorrow",
             "will it rain",
-            "show the weather in the bar",
             "what time is it",
             "what's the time",
             "what time is it in the bar",

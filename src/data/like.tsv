@@ -319,7 +319,7 @@ motion.on	fancy effects please
 motion.on	enable movement
 glass.on	transparent windows
 glass.on	i like see-through windows
-glass.on	make all windows a bit glassy
+glass.frosted	make all windows a bit glassy
 glass.on	let the background shine through
 glass.on	translucent windows everywhere
 glass.on	glass look

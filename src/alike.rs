@@ -1,7 +1,7 @@
 //! Which cards a request is like, by the words they share.
 //!
 //! Each card is known by its title, its phrases and the everyday lines of
-//! `src/data/like.tsv` and `like-0.8.tsv`. A word that few cards have says more
+//! `src/data/like.tsv`, `like-0.8.tsv` and `like-looks.tsv`. A word that few cards have says more
 //! than one that many have. What this finds is shown as a row, or `pick` puts it
 //! in front of the model. It never decides anything by itself.
 
@@ -13,7 +13,7 @@ use crate::request;
 use std::collections::HashMap;
 use std::ops::Range;
 
-const LIKE: &[&str] = &[include_str!("data/like.tsv"), include_str!("data/like-0.8.tsv")];
+const LIKE: &[&str] = &[include_str!("data/like.tsv"), include_str!("data/like-0.8.tsv"), include_str!("data/like-looks.tsv")];
 
 /// What a word weighs that no card has.
 const NEW_WORD: f32 = 2.0;

@@ -18,7 +18,7 @@ papers	list	[wallpapers|backgrounds|background images|background pictures|deskto
 before	list	[previous|prior|last]
 others	list	[other windows|windows i'm not using|windows i am not using|windows i don't use|inactive windows|unfocused windows|windows in the background|background windows|windows that are not in use|windows that aren't active|windows that are not active|windows without focus]
 alone	list	[single window|lone window|window on its own|window by itself|window that is alone|only window]
-kb	list	[keyboard|keyboard layout|keyboard language|typing language|input language|language of the keyboard|key layout]
+kb	list	[keyboard layout|keyboard language|typing language|input language|language of the keyboard|key layout]
 kbs	list	[keyboard layouts|keyboard languages|typing languages|input languages]
 method	list	[input method|input methods|input method editor|ime|imes]
 toprow	list	[function keys|f keys|f-keys|fn keys|top row|function row|f1 to f12|top row of keys]
@@ -179,7 +179,9 @@ bar.glassy	say	give <my> <bar> a [glass|glassy|frosted|blurred] [look|background
 bar.glassy	say	<make> <my> <bar> [look like glass|glass]
 bar.glassy	say	<make> the background of <my> <bar> <glassy>
 bar.usual	say	put <my> <bar> back (to) [how it came|how it was at first|the way it came|the way omarchy ships it|how omarchy ships it|like it was when new|to the defaults|to default|to normal]
-bar.usual	say	[reset|restore] <my> [<bar>|<bar> layout|layout of the <bar>|<bar> settings|<bar> widgets] (to default|to the defaults|to the default|to normal|to how it came|to the original)
+bar.usual	say	[reset|restore] <my> [<bar> layout|layout of the <bar>|<bar> settings|<bar> widgets] (to default|to the defaults|to the default|to normal|to how it came|to the original)
+bar.usual	say	reset <my> <bar>
+bar.usual	say	[reset|restore] <my> <bar> [to default|to the defaults|to the default|to normal|to how it came|to the original]
 bar.usual	say	[reset|restore] everything [in|on] <my> <bar>
 bar.usual	say	[set|change|switch|go|bring] <my> <bar> back to [the default|default|the defaults|normal|factory settings|how it came|how omarchy ships it|the original|the original one]
 bar.usual	say	[go|switch|change] back to the <usual> <bar>
@@ -285,7 +287,6 @@ widget.left	say	(the|my) {widget} (<thing>) on the [left|left side] <ofbar>
 widget.left	say	[move|put|shift] (the|my) {widget} (<thing>) left <ofbar>
 widget.left	say	have (the|my) {widget} (<thing>) on the [left|left side] (<ofbar>)
 widget.left	say	show (the|my) {widget} (<thing>) on the [left|left side] <ofbar>
-widget.left	say	[move|put|place] (the|my) {widget} [next to|beside|by] the [menu button|omarchy logo|workspaces]
 widget.left	say	[move|put] (the|my) {widget} (<thing>) all the way (to the) left
 widget.left	say	[move|put] (the|my) {widget} (<thing>) to the [beginning|start] <ofbar>
 widget.left	say	<make> (the|my) {widget} (<thing>) [sit|be|stay] on the [left|left side] (<ofbar>)
@@ -312,7 +313,6 @@ widget.right	say	(the|my) {widget} (<thing>) on the [right|right side] <ofbar>
 widget.right	say	[move|put|shift] (the|my) {widget} (<thing>) right <ofbar>
 widget.right	say	have (the|my) {widget} (<thing>) on the [right|right side] (<ofbar>)
 widget.right	say	show (the|my) {widget} (<thing>) on the [right|right side] <ofbar>
-widget.right	say	[move|put|place] (the|my) {widget} [next to|beside|by] the [power button|battery|volume]
 widget.right	say	[move|put] (the|my) {widget} (<thing>) all the way (to the) right
 widget.right	say	[move|put] (the|my) {widget} (<thing>) to the end <ofbar>
 widget.right	say	<make> (the|my) {widget} (<thing>) [sit|be|stay] on the [right|right side] (<ofbar>)
@@ -477,7 +477,7 @@ wall.folder	say	where do i put (my|my own|own|new|more) <papers>
 wall.folder	say	how do i add (a|my|my own|own|new|more|another) [<papers>|<paper>]
 wall.folder	say	[add|use|put in|install] (a|my|my own|own|new|more|some|another) [<papers>|pictures as <papers>|pictures as <paper>|photos as <papers>|photos as <paper>|images as <papers>]
 wall.folder	say	i want to add (a|my|my own|own|new|more|some|another) [<papers>|<paper>|pictures as <papers>|photos as <papers>]
-wall.folder	say	[use|add|set] [my own picture|a picture of mine|one of my own pictures|one of my pictures|one of my photos|my own photo|my own pictures|my own photos|my own image] [as|as a|as the|as my|for the|for my] [<paper>|<papers>]
+wall.folder	say	add [my own picture|a picture of mine|my own photo|my own pictures|my own photos|my own image] [as|as a|as the|as my|for the|for my|to my|to the] [<paper>|<papers>]
 wall.folder	say	[<papers>|wallpaper] folder
 wall.folder	say	let me add (a|my|my own|own|new|more|some) [<papers>|<paper>]
 wall.folder	may	(can i) use my own [<paper>|<papers>]
@@ -566,7 +566,7 @@ layout.back	say	[go|switch|change|flip|swap] back to (the|my) [previous|prior|la
 layout.back	say	[go|switch|change] back (to) (a|one) [keyboard layout|keyboard language]
 layout.back	say	[go|switch|change] to (the|my) [previous|prior|first] <kb>
 layout.back	say	[use|give me|bring back|put back|i want|restore] (the|my) [previous|prior|last|old|first|usual|normal|original] <kb> (back|again)
-layout.back	say	[switch|change|put|set] (the|my) keyboard back (to [how it was|what it was|the one before|the old layout|the old language|normal])
+layout.back	say	[switch|change|put|set] (the|my) keyboard back to [how it was|what it was|the one before|the old layout|the old language|normal]
 layout.back	say	<kb> [back|before]
 layout.back	say	[go|switch|change] back to the <kb> [i had|i had before|before|from before]
 layout.back	say	the <kb> [i had before|from before|before this one]
@@ -637,19 +637,32 @@ keys.herdr	say	help (me) with herdr
 keys.herdr	say	(a|the) cheat sheet for herdr
 keys.herdr	say	teach me herdr
 keys.herdr	say	(the) keys [for|of] herdr
-brand.saver	say	<edit> (the|my) [text|words|picture|image|logo|look] [of|on|in|for] (the|my) screensaver
-brand.saver	say	<edit> (the|my) screensaver (text|words|picture|image|logo|look)
-brand.saver	say	[put|show|write|have|display] (my|our|the|a) (own|company|family) [name|logo|text|words|picture|initials|message|nickname] [on|in] (the|my) screensaver
-brand.saver	say	[use|set] (my|our|a|the) (own|company) [logo|text|picture|image|photo] [as|for|on] (the|my) screensaver
-brand.saver	say	<make> (the|my) screensaver [say|show|display] (something else|something different|my name|my logo|my own text|a picture)
-brand.saver	say	[screensaver|screen saver] [text|logo|branding|picture|image]
-brand.saver	say	[reset|restore] (the|my) screensaver [text|logo|picture|image|look]
-brand.saver	say	i want (my|our|a) (own) [name|logo|text|picture] on (the|my) screensaver
-brand.saver	say	let me <edit> (the|my) [screensaver|screensaver text|screensaver picture]
-brand.saver	say	[can i|how do i|how can i|where do i] <edit> (the|my) [screensaver|screensaver text|screensaver picture|screensaver logo|text of the screensaver]
-brand.saver	say	(the|my) screensaver should [say|show] (something else|my name|my logo|my own text)
-brand.saver	say	[open|show] the screensaver [branding|text|menu]
-brand.saver	say	[personalize|brand] (the|my) screensaver
+brand.saver	say	<edit> (the|my) [text|words|name|logo|message] [of|on|in|for] (the|my) screensaver
+brand.saver	say	<edit> (the|my) screensaver [text|words|name|logo|message]
+brand.saver	say	<edit> what (the|my) screensaver says
+brand.saver	say	[put|show|write|have|display] (my|our|the|a) (own|company|family) [name|logo|text|words|initials|message|nickname] [on|in] (the|my) screensaver
+brand.saver	say	[use|set] (my|our|a|the) (own|company) [name|text|words|message] [as|for|on] (the|my) screensaver
+brand.saver	say	<make> (the|my) screensaver [say|show|display] (something else|something different|my name|my own text)
+brand.saver	say	screensaver [text|words|message]
+brand.saver	say	i want (my|our|a) (own) [name|text|message] on (the|my) screensaver
+brand.saver	say	let me <edit> (the|my) [screensaver text|text of the screensaver]
+brand.saver	say	[can i|how do i|how can i|where do i] <edit> (the|my) [screensaver text|screensaver logo|text of the screensaver]
+brand.saver	say	(the|my) screensaver should say (something else|my name|my own text)
+brand.saver	say	[different|other|new|own] (text|words) [on|for] (the|my) screensaver
+
+brand.picture	say	<edit> (the|my) [picture|image|photo] [of|on|in|for] (the|my) screensaver
+brand.picture	say	<edit> (the|my) screensaver [picture|image|photo]
+brand.picture	say	[put|show|have|display] (my|our|the|a) (own|company|family) [picture|image|photo] [on|in] (the|my) screensaver
+brand.picture	say	[use|set] (my|our|a|the) (own|company) [logo|picture|image|photo] [as|for|on] (the|my) screensaver
+brand.picture	say	<make> (the|my) screensaver (show|display) a [picture|photo|image]
+brand.picture	say	turn (a|my|this) [picture|photo|image|logo] into (a|the|my) screensaver
+brand.picture	say	<make> (a|the|my) screensaver [from|out of] (a|my) [picture|photo|image|logo]
+brand.picture	say	screensaver [picture|image|photo]
+brand.picture	say	screensaver from (a|an|my) [picture|image|photo]
+brand.picture	say	i want (my|our|a) (own) [picture|image|photo] on (the|my) screensaver
+brand.picture	say	[can i|how do i|how can i] [use|have] (my|a) (own) [picture|image|photo] [as|for|on] (the|my) screensaver
+brand.picture	say	let me <edit> (the|my) screensaver picture
+
 brand.about	say	<edit> (the|my) [logo|text|picture|image|look] [of|on|in|for] (the|my) about [window|screen|page|box]
 brand.about	say	<edit> (the|my) about [logo|text|picture|image|window|screen|page]
 brand.about	say	[put|show|write|have|display] (my|our|the|a) (own|company) [name|logo|text|picture|image] [on|in] (the|my) about [window|screen|page|box]
@@ -662,6 +675,44 @@ brand.about	say	let me <edit> (the|my) about [logo|text|picture|window|screen|pa
 brand.about	say	[can i|how do i|how can i|where do i] <edit> (the|my) about [logo|text|picture|window|screen|page]
 brand.about	say	[open|show] the about branding
 brand.about	say	[personalize|brand] (the|my) about [window|screen|page]
+clock.day	say	[show|display|add|put|i want|i want to see] (the|a) [weekday|day of the week|name of the day|day name|week day] [in|on|to|next to|beside|with|by|before] (the|my) [clock|time|time in the bar|clock in the bar|bar clock|<bar>]
+clock.day	say	[show|display|add] (the) [weekday|day of the week|name of the day] (too) (in the clock)
+clock.day	say	<make> (the|my) clock show (the) [weekday|day of the week|day|name of the day]
+clock.day	say	(the|my) clock should show (the) [weekday|day of the week|day|name of the day]
+clock.day	say	(the|a|my) clock with (the) [weekday|day of the week|day name|name of the day]
+clock.day	say	[weekday|day of the week] [in|on] (the|my) [clock|<bar>]
+clock.day	say	[weekday|day of the week] [next to|beside] the [time|clock]
+clock.day	say	[show|display] [the time and the weekday|the weekday and the time|the day of the week and the time|the time and the day of the week] [in|on] (the|my) <bar>
+clock.day	say	[put|have] [the time and the weekday|the weekday and the time|the day of the week and the time] [in|on] (the|my) <bar>
+clock.day	say	i want to see what day it is [in|on|next to] (the|my) [clock|<bar>|time]
+clock.day	say	show what day it is [in|on|next to] (the|my) [clock|<bar>|time]
+clock.day	say	<on> (the) weekday in (the|my) clock
+
+click.two	say	[two finger|two-finger|2 finger] [click|press|tap] [for|as|does|should|should do|is|to|means] (a|the) [right click|right-click]
+click.two	say	[click|press|clicking|pressing] with two fingers [for|as|does|should|should do|is|to] (a|the) (do a) [right click|right-click]
+click.two	say	right click [with|using] two fingers (on <my> <pad>)
+click.two	say	i want to right click with two fingers (on <my> <pad>)
+click.two	say	let me right click with two fingers (on <my> <pad>)
+click.two	say	<make> (a) [two finger|two-finger|2 finger] [click|press] (a) right click
+click.two	say	<on> [two finger|two-finger|2 finger] [click|right click|clicking]
+click.two	say	right click should be (a|with) two (fingers|finger click)
+click.two	say	[two finger|two-finger|2 finger] right click (on <my> <pad>)
+click.two	say	use two fingers [to right click|for right click|for right clicks|for the right button]
+click.two	say	how do i right click with two fingers
+click.two	say	<make> <my> <pad> right click with two fingers
+click.edge	say	right click [in|with|at] the [corner|bottom right|bottom right corner|lower right corner] (of <my> <pad>)
+click.edge	say	<off> [two finger|two-finger|2 finger] [click|right click|clicking]
+click.edge	say	<make> the [corner|bottom right|bottom right corner|lower right corner] of <my> <pad> (the|a|do a) right click
+click.edge	say	[press|click] the [corner|bottom right|bottom right corner|lower right corner] of <my> <pad> [for|to] right click
+click.edge	say	i want to right click [in|at|with] the [corner|bottom right|bottom right corner|lower right corner] (of <my> <pad>)
+click.edge	say	let me right click [in|at|with] the [corner|bottom right|bottom right corner|lower right corner] (of <my> <pad>)
+click.edge	say	no [two finger|two-finger|2 finger] [click|right click|clicking]
+click.edge	say	[stop|don't] right clicking with two fingers
+click.edge	say	right click should be [in|at] the [corner|bottom right|bottom right corner] (of <my> <pad>)
+click.edge	say	use the [corner|bottom right|bottom right corner] of <my> <pad> [to right click|for right click|for right clicks]
+click.edge	say	right button [in|at] the [corner|bottom right|bottom right corner] of <my> <pad>
+click.edge	say	[two finger|two-finger|2 finger] [click|right click|clicking] off
+
 keys.edit	say	<edit> (the|my|some) (own|omarchy|hyprland) <binds>
 keys.edit	say	let me <edit> (the|my|some) (own|omarchy|hyprland) <binds>
 keys.edit	say	[i want to|i'd like to|i need to|how do i|how can i|can i|where do i|where can i] <edit> (the|my|a|some) (own|omarchy|hyprland) [<binds>|shortcut|keyboard shortcut|hotkey]
@@ -829,18 +880,19 @@ alerts.keys	say	[dismiss|answer|open|click] (the|my) <alerts> [with the keyboard
 alerts.keys	say	keyboard [mode|control] for (the|my) <alerts>
 alerts.keys	say	notification keyboard [mode|control]
 alerts.keys	say	let me [control|handle|go through|navigate|pick from] (the|my) <alerts> [with the keyboard|without the mouse|with the keys]
-alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] [the|my] [last|latest|newest|most recent|new] <popup>
-alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] [that|this] <popup>
-alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] the <popup>
-alerts.drop	say	[dismiss|close|hide|clear|remove|swipe away] [one|a|a single|just one|only one] <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of|swipe away|drop] [the|my] [last|latest|newest|most recent] <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove|swipe away] [one|a single|just one|only one] <popup>
 alerts.drop	say	[dismiss|close|hide|clear|remove] [just|only] the [last|latest|newest|top] (<popup>|one)
-alerts.drop	say	[dismiss|close|hide|clear|remove|get rid of] the <popup> [that just came in|that just popped up|i just got|on the screen|in the corner|up there|at the top right]
-alerts.drop	say	i [saw|read|have seen|have read] (that|the) <popup>
-alerts.drop	say	<make> [that|this|the] (last) <popup> [go away|disappear]
-alerts.drop	say	get [that|this|the] (last) <popup> [out of the way|out of my way|out of my face|off my screen|off the screen]
-alerts.drop	say	[that|this|the] (last) <popup> can go (away)
-alerts.drop	say	[that|this|the] <popup> [is in the way|is in my way|won't go away|does not go away|doesn't go away|is still there]
-alerts.drop	say	<popup> away
+alerts.drop	say	[dismiss|close|hide|clear|remove|swipe away] [the top|only this|just this|only that|just that] <popup>
+alerts.drop	say	i [saw|read|have seen|have read] (the) [last|latest|newest] <popup>
+alerts.drop	say	<make> the [last|latest|newest] <popup> [go away|disappear]
+alerts.drop	say	get the [last|latest|newest] <popup> [out of the way|out of my way|out of my face|off my screen|off the screen]
+alerts.drop	say	the [last|latest|newest] <popup> can go (away)
+alerts.drop	say	take the [last|latest|newest] <popup> away
+alerts.drop	say	i'm done with the [last|latest|newest] <popup>
+alerts.drop	say	[dismiss|close|hide|clear|remove] the <popup> that [came last|came in last|is on top]
+alerts.drop	say	[dismiss|close|hide|clear] the [last|latest|newest] <popup> (but|and) [keep|leave] the [others|rest]
+
 ask.icons	say	[what|which] <iconset> [am i using|do i use|is this|is on|is in use|is set|is active|have i got|are these]
 ask.icons	say	what (is|are) (the|my) (current|active) [icon set|icon theme|icon pack|icon style]
 ask.icons	say	what's (the|my) (current|active) [icon set|icon theme|icon pack|icon style]
@@ -868,7 +920,8 @@ ask.layouts	say	[what|which] other <kbs> do i have
 ask.gestures	say	what (do|does) (the|a|my) <swipes> do
 ask.gestures	say	what does (a|the) [three|four|two|3|4|2] finger [swipe|gesture] do
 ask.gestures	say	what does (a|the) swipe with [three|four|3|4] fingers do
-ask.gestures	say	what happens when i swipe (with [three|four|two|3|4|2] fingers) (on the touchpad|on the trackpad|left|right|up|down)
+ask.gestures	say	what happens when i swipe (on the touchpad|on the trackpad|left|right|up|down)
+ask.gestures	say	what happens when i swipe with [three|four|two|3|4|2] fingers (on the touchpad|on the trackpad|left|right|up|down)
 ask.gestures	say	[what|which] <swipes> [are there|do i have|can i use|does the touchpad have|does the trackpad have|does omarchy have|work|exist]
 ask.gestures	say	[show|show me|list|explain|tell me] (the|all|all the|my) <swipes>
 ask.gestures	say	how do (the|my) <swipes> work
@@ -891,6 +944,19 @@ ask.no_gestures	say	[don't|do not|stop] [change|changing|switch|switching] works
 ask.no_gestures	say	i keep [swiping|changing workspaces] by [accident|mistake]
 ask.no_gestures	say	[stop|disable] [swiping|swipe] (between workspaces|with three fingers|on the touchpad|on the trackpad)
 ask.no_gestures	say	can i [turn off|disable] (the|my) <swipes>
+ask.caps	say	what (does|do) (the|my) [caps lock|caps|capslock|caps key|caps lock key] (key) do
+ask.caps	say	what is (the|my) [caps lock|caps|capslock|caps lock key] (key) [set to|for|doing|used for]
+ask.caps	say	what happens when i press caps (lock)
+ask.caps	say	what does caps lock do (here|on this computer|in omarchy)
+ask.caps	say	what is caps lock
+ask.caps	say	why does (the|my) caps lock (key) [not work|do nothing|not do anything]
+ask.caps	say	why is caps lock not working
+ask.caps	say	how do i type in all caps
+ask.caps	say	how do i <on> caps lock
+ask.caps	say	where (is|did) (the|my) caps lock (go)
+ask.caps	say	is caps lock [remapped|changed|a different key|another key]
+ask.caps	say	what did omarchy do with caps lock
+
 ask.kept	say	how long (are|do) (old|past|my|the|old) [<alerts>|popups] [kept|saved|stored|remembered|stay|last|stay around|stay in the history] (for)
 ask.kept	say	how long [does it|does omarchy|do you|does the computer] [keep|save|store|remember] (old|past|my|the) <alerts>
 ask.kept	say	how long is (the|my) notification history (kept|saved|stored)
