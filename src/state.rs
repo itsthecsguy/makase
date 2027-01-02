@@ -985,6 +985,8 @@ pub fn not_why(question: &str, topic: Topic, told: &str) -> String {
     let more = beside(&text, topic).join(" ");
     match topic {
         Now => WHY.into(),
+        // "Why is the fan so loud".
+        Volume | Brightness if !more.is_empty() => WHY.into(),
         _ if crate::cover::names_nothing(&more) => format!("{WHY} {told}"),
         _ => WHY.into(),
     }
@@ -999,7 +1001,9 @@ pub fn is_about_here(what: &str) -> bool {
         return false;
     };
     let mine = question.split(' ').any(|word| ["my", "this", "i", "me"].contains(&word));
-    mine || question.starts_with("why the ") || beside(&question, topic).is_empty()
+    let more = !beside(&question, topic).is_empty();
+    // "Why the fan is so loud" is about no volume.
+    !more || (mine || question.starts_with("why the ")) && !matches!(topic, Volume | Brightness)
 }
 
 /// Something the desktop can be asked about.
@@ -1642,7 +1646,8 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     }
     if more.is_empty() {
         told.into()
-    } else if matches!(topic, Windows | Updates) {
+    } else if matches!(topic, Windows | Updates | Volume | Brightness) {
+        // "How loud is a jet engine" is about no volume here.
         // "Is the shop open" is about no window, and Firefox not about Omarchy.
         "Makase cannot tell that.".into()
     } else if crate::cover::names_nothing(&more.join(" ")) {
