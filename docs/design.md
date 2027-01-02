@@ -595,10 +595,13 @@ Words of a topic also turn up by chance. "What's 17 times 23" and "what time is 
 
 For the other topics, `TELLS` in `src/state.rs` has the words that the answer covers. When the question has one more, such as "how old is the battery", the answer starts with "Makase cannot tell all of that". When that word names another thing, as in "is my headset connected", there is no answer. A question about the Wi-Fi password in words that no card reads gets the words that do.
 
-24 cards ask about more than settings. They tell the weather, the disk, the memory, the graphics chip, the processor and its heat, how long the computer has been on, its name, the kernel, the address, the Wi-Fi network and its password. Others tell the sound output, the microphone, the Bluetooth devices, the screens, whether updates are ready, the last notification, the time in a city, the time zone, days and sums. `src/facts.rs` has the answers.
+26 cards ask about more than settings. They tell the weather, the disk, the memory, the graphics chip, the processor and its heat, how long the computer has been on, its name, its maker and model, the kernel, the address, the Wi-Fi network and its password. Others tell the sound output, the microphone, the Bluetooth devices, the screens, whether updates are ready, the last notification, the time in a city, the time zone, days and sums. `src/facts.rs` has the answers.
 
 - A fact about this computer does not answer a question about something else. "Is my car charged" gets "Makase cannot tell that."
 - Updates are looked for by `omarchy-update-available`, which asks the servers of Arch and Omarchy. So that question waits for Enter as well.
+- Several questions in one, such as "what time is it and is the wifi on", get one answer after the other. If one of them has no answer, the request goes on as a whole.
+- `src/asks.rs` puts a question in English order first, so "how late it is in Moscow" reads as "how late is it in Moscow".
+- A question for the password of a person or a site gets a refusal, not the Wi-Fi password.
 - `src/days.rs` counts days and hours, and `src/units.rs` reads units.
 - The weather, the password and the last notification wait for Enter, and the box says so first. The weather comes from wttr.in through Omarchy's own command. If Omarchy's settings have no place, that command first asks geo.omarchy.org where the computer is.
 - The password and the notification go with the next key or when the box closes. A test runs a session and then looks for both in every file it left.

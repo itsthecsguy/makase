@@ -6,8 +6,9 @@
 //! understood keeps it a question without an answer.
 
 use crate::clock;
+use crate::facts;
 use crate::request::{length_of, spoken_minutes};
-use crate::slot::number_word;
+use crate::slot::{number_word, Took};
 use crate::state;
 use crate::units;
 
@@ -77,6 +78,35 @@ pub fn counted(request: &str) -> Option<String> {
         .collect();
     let words: Vec<&str> = sums.iter().map(String::as_str).filter(|word| *word != "about").collect();
     ends().or_else(|| leaps(&words)).or_else(|| sum_of(&words).map(|sum| format!("what is {sum}")))
+}
+
+/// "1249 plus VAT at 20%" and "80 with 19 percent tax" as "1249 + 20%".
+fn with_tax(words: &[&str]) -> Option<String> {
+    let words = words.strip_prefix(&["what", "is"]).or_else(|| words.strip_prefix(&["how", "much", "is"])).unwrap_or(words);
+    let (number, rest) = words.split_first().filter(|(number, _)| is_number(number))?;
+    let rest = rest
+        .strip_prefix(&["plus"])
+        .or_else(|| rest.strip_prefix(&["with"]))
+        .or_else(|| rest.strip_prefix(&["and"]))?;
+    let is_tax = |word: &&&str| is_in("vat tax tip sales service moms", word);
+    let (share, at) = (0..rest.len()).find_map(|at| Some((share(&rest[at..])?, at)))?;
+    let more: Vec<&&str> = rest[..at].iter().chain(&rest[at + share.1..]).collect();
+    let is_plain = more.iter().any(is_tax) && more.iter().all(|word| is_in("vat tax tip sales service moms at of the a", word));
+    is_plain.then(|| format!("{number} + {}", share.0))
+}
+
+/// "What do I get if I split 84 by 6" as "84 / 6".
+fn done_with(words: &[&str]) -> Option<String> {
+    let at = (1..words.len()).find(|at| words[*at] == "i" && is_in("if when", words[at - 1]))?;
+    let is_asked = words[..at].starts_with(&["what", "do", "i"]) || words[..at].starts_with(&["what", "is", "it"]) || words[..at].starts_with(&["what", "happens"]);
+    let sum = match words[at + 1..] {
+        ["split" | "divide", one, "by" | "into" | "between" | "among", two, ..] => [one, "/", two],
+        ["multiply" | "times", one, "by" | "with" | "and", two] => [one, "*", two],
+        ["add", one, "to" | "and" | "plus", two] => [one, "+", two],
+        ["take" | "subtract", one, "from", two] => [two, "-", one],
+        _ => return None,
+    };
+    (is_asked && is_number(sum[0]) && is_number(sum[2])).then(|| sum.join(" "))
 }
 
 /// A number without its currency. "20 percent" and "20%" stay two words.
@@ -186,11 +216,35 @@ fn sum_of(words: &[&str]) -> Option<String> {
     items(story, asked.is_some())
         .or_else(|| cheaper(story, asked.is_some()))
         .or_else(|| between(story))
+        .or_else(|| added(words))
+        .or_else(|| done_with(words))
+        .or_else(|| with_tax(words))
         .or_else(|| for_each(words))
         .or_else(|| turned_round(words))
         .or_else(|| checked(words))
         .or_else(|| grown(words))
         .or_else(|| each_hour(words))
+}
+
+/// "Add up 12, 30 and 45" and "the sum of 4, 5 and 6".
+fn added(words: &[&str]) -> Option<String> {
+    const ADDS: &[&[&str]] = &[
+        &["add", "up"],
+        &["add"],
+        &["add", "together"],
+        &["sum"],
+        &["sum", "of"],
+        &["sum", "up"],
+        &["the", "sum", "of"],
+        &["total", "of"],
+        &["the", "total", "of"],
+    ];
+    let words = words.strip_prefix(&["what", "is"]).unwrap_or(words);
+    let words = words.strip_suffix(&["together"]).or_else(|| words.strip_suffix(&["up"])).unwrap_or(words);
+    let rest = ADDS.iter().filter_map(|lead| words.strip_prefix(*lead)).min_by_key(|rest| rest.len())?;
+    let (numbers, marks): (Vec<&str>, Vec<&str>) = rest.iter().partition(|word| is_number(word));
+    let is_list = marks.iter().all(|mark| is_in(", and plus to", mark)) && is_number(rest.first()?) && is_number(rest.last()?);
+    (numbers.len() > 1 && !marks.is_empty() && is_list).then(|| numbers.join(" + "))
 }
 
 /// Up to so many words that are no number and no mark.
@@ -612,7 +666,23 @@ pub fn otherwise(request: &str) -> Vec<String> {
             out.push(text);
         }
     };
+    if let Some(named) = there(&words) {
+        add(&named.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    if let Some(meant) = time_for_me(&words) {
+        add(&meant.split(' ').collect::<Vec<_>>());
+    }
+    // "I wonder what time it is in Bangkok" without what stands in front.
+    let plain = state::plain(request);
+    let plain: Vec<&str> = plain.split(' ').collect();
+    if plain.len() + 1 < words.len() && OPENS.contains(&plain[0]) && !OPENS.contains(&words[0]) {
+        add(&plain);
+    }
     let asked = without_talk(&words);
+    let turned = in_english(asked, request.trim_end().ends_with('?'));
+    let turned: Vec<&str> = turned.iter().flatten().map(String::as_str).collect();
+    let asked = if turned.is_empty() { asked } else { &turned };
+    add(&turned);
     let Some(usual) = in_order(asked) else {
         // "15 stone in kg, for the form".
         if let Some(mark) = words.iter().position(|word| *word == ",").filter(|at| words.len() - at > 2 && is_number(words[0])) {
@@ -631,6 +701,82 @@ pub fn otherwise(request: &str) -> Vec<String> {
     add(&usual);
     add(&without_fillers(&usual));
     out
+}
+
+/// "My sister lives in Auckland, what time is it there" with the city in the question.
+fn there(words: &[&str]) -> Option<Vec<String>> {
+    let mark = words.iter().position(|word| *word == ",")?;
+    let (before, rest) = (&words[..mark], &words[mark + 1..]);
+    let rest = rest.strip_prefix(&["so"]).or_else(|| rest.strip_prefix(&["and"])).unwrap_or(rest);
+    let at = rest.iter().position(|word| *word == "there").filter(|_| rest.contains(&"time") || rest[0] == "is")?;
+    let city = (0..before.len()).filter(|at| is_in("in to from at", before[*at])).find_map(|at| {
+        let all = &before[at + 1..];
+        (1..=all.len().min(4)).rev().map(|most| &all[..most]).find(|city| matches!(facts::city(city), Took::Yes(_)))
+    })?;
+    Some(owned(&join(&[&rest[..at], &["in"], city, &rest[at + 1..]])))
+}
+
+/// "My meeting is at 4pm New York time, when is that for me". The time of day stands in
+/// front of the city.
+fn time_for_me(words: &[&str]) -> Option<String> {
+    let text = words.join(" ");
+    if !["for me", "here", "my time", "for us", "our time"].iter().any(|end| text.ends_with(end)) || !words.iter().any(|word| is_in("what when which", word)) {
+        return None;
+    }
+    let end = words
+        .iter()
+        .position(|word| *word == "time")
+        .filter(|end| *end > 1 && !is_in("what which the my", words[end - 1]))?;
+    (1..end).rev().take(4).find_map(|at| {
+        let (time, city) = (words[at - 1], &words[at..end]);
+        let is_time = time.starts_with(|c: char| c.is_ascii_digit()) || ["noon", "midnight", "am", "pm"].contains(&time);
+        let time = if ["am", "pm"].contains(&time) {
+            format!("{}{time}", words.get(at.checked_sub(2)?)?)
+        } else {
+            time.into()
+        };
+        (is_time && matches!(facts::city(city), Took::Yes(_))).then(|| format!("what time is {time} in {} here", city.join(" ")))
+    })
+}
+
+/// The questions of "what time is it, and how much battery is left" and of "battery and
+/// wifi status", each on its own. Who answers has to know all of them.
+pub fn several(request: &str) -> Option<Vec<String>> {
+    if request.len() > LONGEST || request.starts_with('/') {
+        return None;
+    }
+    let words = words_of(request);
+    let words: Vec<&str> = words.iter().map(String::as_str).filter(|word| !is_in("please pls thanks", word)).collect();
+    let mut parts: Vec<Vec<&str>> = words
+        .split(|word| is_in(", and & also plus", word))
+        .filter(|part| !part.is_empty())
+        .map(<[&str]>::to_vec)
+        .collect();
+    if !(2..=3).contains(&parts.len()) || parts.iter().any(|part| part.len() > 9) {
+        return None;
+    }
+    // "The theme and the font" have the "what is" of the first, and "battery and wifi
+    // status" the last word of the last.
+    let lead: Option<[&str; 2]> = match parts[0][..] {
+        [what @ ("what" | "which"), is @ ("is" | "are"), ..] => Some([what, is]),
+        ["tell", "me", ..] | ["show", "me", ..] => Some(["what", "is"]),
+        _ => None,
+    };
+    let last = parts
+        .last()
+        .and_then(|part| part.last().copied())
+        .filter(|word| is_in("status level percentage state", word));
+    for part in &mut parts {
+        if part.len() > 2 && matches!(part[..2], ["tell" | "show", "me"]) {
+            part.drain(..2);
+        }
+        if let Some(lead) = lead.filter(|_| !OPENS.contains(&part[0])) {
+            part.splice(..0, lead);
+        } else if let Some(last) = last.filter(|last| part.len() <= 2 && part.last() != Some(last)) {
+            part.push(last);
+        }
+    }
+    Some(parts.iter().map(|part| part.join(" ")).collect())
 }
 
 /// What is said around the question: "what day is it, I lost track after nights" and
@@ -678,6 +824,100 @@ fn owned(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| word.to_string()).collect()
 }
 
+fn join<'a>(parts: &[&[&'a str]]) -> Vec<&'a str> {
+    parts.concat()
+}
+
+/// The question in the order that English has for it. Who learned it as a second
+/// language keeps the one of the first: "what hour is now" and "where go the
+/// screenshots". `None` if it is in order. `asks` is for a question mark behind it.
+fn in_english(words: &[&str], asks: bool) -> Option<Vec<String>> {
+    const COMPUTERS: &str = "computer laptop pc machine notebook desktop system";
+    const DOES: &str = "has have got";
+    let named = |word: &str| is_in("the my this that our", word);
+    // "This box" and "my rig" are the computer.
+    let mut said: Vec<&str> = words.to_vec();
+    for at in 1..said.len() {
+        if is_in("this my", said[at - 1]) && is_in("box rig tower workstation device unit", said[at]) {
+            said[at] = "computer";
+        }
+    }
+    // "144hz" is a number and what it counts.
+    let rates: Vec<(usize, &str)> = said
+        .iter()
+        .enumerate()
+        .filter_map(|(at, word)| Some((at, word.strip_suffix("hz").filter(|number| is_number(number))?)))
+        .collect();
+    for (at, number) in rates.into_iter().rev() {
+        said.splice(at..=at, [number, "hz"]);
+    }
+    for at in 1..said.len() {
+        let is_time = is_in("what which", said[at - 1]) || at > 2 && said[at - 1] == "the" && is_in("is tell know me", said[at - 2]);
+        if said[at] == "hour" && is_time {
+            said[at] = "time";
+        }
+    }
+    let out: Vec<&str> = match said[..] {
+        // "What time is in Mexico City" and "which day is now".
+        [what @ ("what" | "which"), thing @ ("time" | "day" | "date"), "is", ref rest @ ..]
+            if rest.first().is_some_and(|word| is_in("now in over here right at currently there", word)) =>
+        {
+            join(&[&[if thing == "time" { "what" } else { what }, thing, "is", "it"], rest])
+        }
+        // "What is now the time in Lima" and "how is the time there".
+        ["what" | "how", "is", "now", "the", ref rest @ ..] if !rest.is_empty() => join(&[&["what", "is", "the"], rest]),
+        ["how", "is", "the", "time", ref rest @ ..] => join(&[&["what", "is", "the", "time"], rest]),
+        ["which", "time", ref rest @ ..] if !rest.is_empty() && said != words => join(&[&["what", "time"], rest]),
+        ["which", "time", "is", "it", ref rest @ ..] => join(&[&["what", "time", "is", "it"], rest]),
+        ["what" | "which", "time", "is", "there", "in", ref city @ ..] if !city.is_empty() => join(&[&["what", "time", "is", "it", "in"], city]),
+        ["what", "time", "is"] | ["what", "time", "we", "have"] => vec!["what", "time", "is", "it"],
+        // "How late it is in Moscow" and "the screen is how bright".
+        ["how", much, "it", "is", ref rest @ ..] => join(&[&["how", much, "is", "it"], rest]),
+        [ref thing @ .., is @ ("is" | "are"), "how", much] if (1..=3).contains(&thing.len()) && !OPENS.contains(&thing[0]) => join(&[&["how", much, is], thing]),
+        // "What's 30 days from now".
+        ["what", "is", number, long @ ("day" | "days" | "week" | "weeks" | "month" | "months"), "from", "now"] => vec!["what", "day", "is", number, long, "from", "now"],
+        // "How many is 15 kilometers in miles".
+        ["how", "many", "is", number, ref rest @ ..] if is_number(number) => join(&[&["how", "much", "is", number], rest]),
+        // "How many days has February".
+        ["how", "many", days @ ("days" | "weeks"), "has" | "does", ref month @ ..]
+            if (1..=4).contains(&month.len()) && !is_in(COMPUTERS, month.last().unwrap_or(&"")) && !is_in("it this", month[0]) =>
+        {
+            let month: Vec<&str> = month.iter().filter(|word| !is_in("have this year", word)).copied().collect();
+            join(&[&["how", "many", days, "in"], &month])
+        }
+        // "What time have we" and "what time do we have".
+        ["what" | "which", "time", "have" | "do", "we" | "you" | "i", ref rest @ ..] if rest.len() <= 2 && rest.iter().all(|word| is_in("have got now", word)) => {
+            vec!["what", "time", "is", "it"]
+        }
+        // "Where go the screenshots" and "where are saved my recordings".
+        ["where", "go" | "goes" | "stay" | "stays" | "land" | "lands", ref thing @ ..] if thing.len() > 1 && named(thing[0]) => join(&[&["where", "do"], thing, &["go"]]),
+        ["where", is @ ("is" | "are"), how @ ("saved" | "stored" | "kept" | "going"), ref thing @ ..] if thing.len() > 1 && named(thing[0]) => {
+            join(&[&["where", is], thing, &[how]])
+        }
+        // "How is called this theme".
+        ["how", is @ ("is" | "are"), "called" | "named", ref thing @ ..] if thing.len() > 1 => join(&[&["what", is], thing, &["called"]]),
+        ["how", is @ ("is" | "are"), ref thing @ .., "called" | "named"] if !thing.is_empty() => join(&[&["what", is], thing, &["called"]]),
+        ["how", "is", "the", "name", ref rest @ ..] if !rest.is_empty() => join(&[&["what", "is", "the", "name"], rest]),
+        // "How much memory has this computer" and "which processor has my laptop".
+        ["what" | "which" | "how", ref thing @ .., has, the, computer] if (1..=3).contains(&thing.len()) && is_in(DOES, has) && named(the) && is_in(COMPUTERS, computer) => {
+            join(&[&[said[0]], thing, &["does", the, computer, "have"]])
+        }
+        // "How much space have i left" and "which gpu have i".
+        ["what" | "which" | "how", ref thing @ .., "have", "i"] if (1..=3).contains(&thing.len()) => join(&[&[said[0]], thing, &["do", "i", "have"]]),
+        ["how", "much" | "many", ref thing @ .., "have", "i", last] if (1..=3).contains(&thing.len()) => join(&[&said[..2], thing, &["do", "i", "have", last]]),
+        // "The computer is updated?" With the mark it asks.
+        [ref thing @ .., is @ ("is" | "are"), how] if asks && (1..=3).contains(&thing.len()) && !OPENS.contains(&thing[0]) && (is_state(how) || is_in(BEING, how)) => {
+            let thing: Vec<&str> = if named(thing[0]) { thing.to_vec() } else { join(&[&["the"], thing]) };
+            join(&[&[is], &thing, &[how]])
+        }
+        _ => said.clone(),
+    };
+    (out != words).then(|| owned(&out))
+}
+
+/// More that a thing can be. Without a question mark it tells how something is.
+const BEING: &str = "on off open running working online offline low ready active loud high hidden enabled disabled locked outdated hot";
+
 /// The question in the order and the words that the cards know. `None` if nothing of
 /// it is known to be otherwise.
 fn in_order(words: &[&str]) -> Option<Vec<String>> {
@@ -705,6 +945,14 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
     if words[0] == "where" && is_mine && has("photos photographs pictures pics") && matches!(words[1], "are" | "did" | "have") {
         return made("open my pictures folder".into());
     }
+    // "I copied a number before, where is it".
+    if has("copied") && ["where is it", "where did it go", "want it back", "need it back"].iter().any(|asks| text.contains(asks)) {
+        return made("open the clipboard history".into());
+    }
+    // "What is this computer, what kind is it".
+    if let ["what", "is", "this", "computer" | "laptop" | "pc" | "machine", ..] = words {
+        return made("what computer is this".into());
+    }
     // "My neighbour says I am on the wrong wifi, which one am I on".
     if has("wifi wi-fi network") && words.ends_with(&["which", "one", "am", "i", "on"]) {
         return made("which wifi am i on".into());
@@ -718,8 +966,8 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
             return made("is my disk full".into());
         }
     }
-    // "How much place is free on the disk"
-    if words.starts_with(&["how", "much", "place"]) && has("free left") {
+    // "How much place is free on the disk" and "how much free place have I".
+    if words.starts_with(&["how", "much"]) && has("place") && has("free left") {
         return Some(words.iter().map(|word| if *word == "place" { "space".into() } else { word.to_string() }).collect());
     }
     // "How much longer do the eggs need" asks for the timer of the eggs.
@@ -783,7 +1031,7 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
     let asked = part.iter().position(|word| *word == "or").map_or(part, |or| &part[..or]);
     if let [thing @ .., is, how] = asked {
         let is_asked = asked.len() < part.len() || first < words.len();
-        if is_asked && IS.contains(is) && (1..=2).contains(&thing.len()) && !OPENS.contains(&thing[0]) && is_state(how) {
+        if is_asked && IS.contains(is) && (1..=3).contains(&thing.len()) && !OPENS.contains(&thing[0]) && (is_state(how) || is_in(BEING, how)) {
             return made(format!("{is} {} {}", with_the(thing), how));
         }
     }
@@ -870,8 +1118,53 @@ mod tests {
             ("is 15 percent of 80 12", "15 percent of 80"),
             ("dinner was 84 and we are 3, how much each", "84 / 3"),
             ("whats 1.5 litres over 8 hours in ml an hour", "1500 / 8"),
+            ("add up 12, 30 and 45", "12 + 30 + 45"),
+            ("the sum of 4, 5 and 6", "4 + 5 + 6"),
+            ("What is 1,249 plus VAT at 20%?", "1249 + 20%"),
+            ("80 with 19 percent tax", "80 + 19%"),
+            ("what do i get if i split 84 by 6", "84 / 6"),
         ] {
             assert_eq!(counted(request), Some(format!("what is {wanted}")), "{request}");
+        }
+    }
+
+    #[test]
+    fn the_order_of_another_language_is_put_right() {
+        for (request, wanted) in [
+            ("what is the hour now", "what is the time now"),
+            ("what time is in mexico city", "what time is it in mexico city"),
+            ("what hour is", "what time is it"),
+            ("how late it is in moscow", "how late is it in moscow"),
+            ("where go the screenshots", "where do the screenshots go"),
+            ("where are saved my recordings", "where are my recordings saved"),
+            ("how is called this theme", "what is this theme called"),
+            ("how much memory has this computer", "how much memory does this computer have"),
+            ("how many memory have i", "how many memory do i have"),
+            ("the computer is updated?", "is the computer updated"),
+            ("bluetooth is on?", "is the bluetooth on"),
+            ("how long has this box been up", "how long has this computer been up"),
+            ("is my screen at 144hz", "is my screen at 144 hz"),
+            ("my sister lives in auckland, what time is it there", "what time is it in auckland"),
+            ("my meeting is at 4pm new york time, when is that for me", "what time is 4pm in new york here"),
+            ("the night light is on or no", "is the night light on"),
+        ] {
+            assert!(otherwise(request).iter().any(|way| way == wanted), "{request}: {:?}", otherwise(request));
+        }
+        for request in ["the computer is updated", "bluetooth on", "where is firefox", "turn the night light on"] {
+            assert_eq!(otherwise(request), [] as [&str; 0], "{request}");
+        }
+    }
+
+    #[test]
+    fn two_questions_in_one_are_taken_apart() {
+        for (request, wanted) in [
+            ("what time is it, and how much battery is left", Some(vec!["what time is it", "how much battery is left"])),
+            ("battery and wifi status please", Some(vec!["battery status", "wifi status"])),
+            ("what is the theme and the font", Some(vec!["what is the theme", "what is the font"])),
+            ("what time is it", None),
+        ] {
+            let wanted = wanted.map(|parts| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>());
+            assert_eq!(several(request), wanted, "{request}");
         }
     }
 

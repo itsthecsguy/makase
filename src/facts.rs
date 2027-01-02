@@ -71,7 +71,10 @@ const ZONES: &str = "/usr/share/zoneinfo";
 pub fn city(words: &[&str]) -> Took {
     // "London and Tokyo" are both told.
     if let Some(at) = words.iter().position(|word| *word == "and") {
-        return match (city(&words[..at]), city(&words[at + 1..])) {
+        // "In Los Angeles and in London".
+        let rest = &words[at + 1..];
+        let rest = rest.strip_prefix(&["in"]).or_else(|| rest.strip_prefix(&["over", "in"])).unwrap_or(rest);
+        return match (city(&words[..at]), city(rest)) {
             (Took::Yes(one), Took::Yes(other)) if !one.id.contains(',') && !other.id.contains(',') => Took::Yes(Filled {
                 id: format!("{},{}", one.id, other.id),
                 says: format!("{} and {}", one.says, other.says),
@@ -199,6 +202,8 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "ask.uptime" => uptime(sys, journal::now())?,
         "ask.processor" => processor(sys)?,
         "ask.name" => name(sys)?,
+        "ask.model" => model(sys)?,
+        "ask.parts" => inside(sys)?,
         "ask.kernel" => kernel(sys)?,
         "ask.zone" => zone(sys)?,
         "ask.output" => sound_goes(sys)?,
@@ -375,6 +380,64 @@ fn processor(sys: &dyn System) -> Result<String, String> {
         Some(cores) if cores != threads => format!("{name} has {cores} cores and {threads} threads."),
         _ => format!("{name} has {threads} cores."),
     })
+}
+
+/// What the maker wrote into the computer. The files differ: Lenovo has the name in the
+/// version and a number in the name, and a computer without a BIOS has only the last.
+fn model(sys: &dyn System) -> Result<String, String> {
+    const PLACE: &str = "/sys/class/dmi/id";
+    const NO_NAME: &[&str] = &[
+        "",
+        "none",
+        "default string",
+        "to be filled by o.e.m.",
+        "system product name",
+        "system version",
+        "system manufacturer",
+        "not specified",
+        "invalid",
+        "unknown",
+    ];
+    let files = ["sys_vendor", "product_name", "product_version"].map(|file| format!("{PLACE}/{file}"));
+    let args: Vec<String> = ["-a", "-s", "-H", ""]
+        .map(String::from)
+        .into_iter()
+        .chain(files)
+        .chain(["/proc/device-tree/model".into()])
+        .collect();
+    // It fails for the files that are not there, and reads the others.
+    let said = sys.ask("grep", &args).map(|out| out.stdout).unwrap_or_default();
+    let file = |name: &str| {
+        let line = said.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))?;
+        let line = shortened(line, 60);
+        (!NO_NAME.contains(&line.to_lowercase().as_str())).then_some(line)
+    };
+    let dmi = |name: &str| file(&format!("{PLACE}/{name}"));
+    let maker = dmi("sys_vendor");
+    let is_lenovo = maker.as_ref().is_some_and(|maker| maker.eq_ignore_ascii_case("lenovo"));
+    let name = if is_lenovo {
+        dmi("product_version").or_else(|| dmi("product_name"))
+    } else {
+        dmi("product_name")
+    };
+    let name = name.or_else(|| file("/proc/device-tree/model"));
+    let a = |name: &str| if name.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
+    Ok(match (maker, name) {
+        (Some(maker), Some(name)) if !name.to_lowercase().starts_with(&maker.to_lowercase()) => format!("This computer is {} {name} from {maker}.", a(&name)),
+        (_, Some(name)) => format!("This computer is {} {name}.", a(&name)),
+        (Some(maker), None) => format!("This computer is from {maker}. It does not say which model."),
+        (None, None) => "This computer does not say which model it is.".into(),
+    })
+}
+
+/// What is in the computer, in one answer. What cannot be read is left out.
+fn inside(sys: &dyn System) -> Result<String, String> {
+    let all = [model(sys), processor(sys), memory(sys), graphics(sys)];
+    let all: Vec<String> = all.into_iter().filter_map(Result::ok).collect();
+    if all.is_empty() {
+        return Err("Makase could not read what is in this computer.".into());
+    }
+    Ok(all.join(" "))
 }
 
 fn name(sys: &dyn System) -> Result<String, String> {
@@ -1013,6 +1076,23 @@ mod tests {
         assert_eq!(heat(&both), "The processor is at 55 \u{b0}C, which is 130 \u{b0}F. The graphics chip is at 41 \u{b0}C.");
         assert!(heat(&sensor(2, "coretemp", "97000")).ends_with(" That is hot."));
         assert_eq!(heat(&sensor(2, "nvme", "38000")), "This computer has no sensor that says how hot it is.");
+    }
+
+    #[test]
+    fn the_computer_has_the_name_its_maker_gave_it() {
+        const ASKS: &str = "grep -a -s -H  /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/product_version /proc/device-tree/model";
+        const DMI: &str = "/sys/class/dmi/id";
+        let of = |said: &str| {
+            let kit = Kit::new();
+            kit.sys.reply(ASKS, said);
+            text(&kit, "ask.model")
+        };
+        let lenovo = format!("{DMI}/sys_vendor:LENOVO\n{DMI}/product_name:21CBCTO1WW\n{DMI}/product_version:ThinkPad X1 Carbon Gen 10\n");
+        assert_eq!(of(&lenovo), "This computer is a ThinkPad X1 Carbon Gen 10 from LENOVO.");
+        let board = format!("{DMI}/sys_vendor:ASUS\n{DMI}/product_name:System Product Name\n{DMI}/product_version:System Version\n");
+        assert_eq!(of(&board), "This computer is from ASUS. It does not say which model.");
+        assert_eq!(of("/proc/device-tree/model:Apple MacBook Air (M2)\u{0}\n"), "This computer is an Apple MacBook Air (M2).");
+        assert_eq!(of(""), "This computer does not say which model it is.");
     }
 
     #[test]

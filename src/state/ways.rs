@@ -35,7 +35,7 @@ const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: 
 }
 
 /// Words that say nothing about what it is.
-const IDLE: &str = "through a an the my this that these those some any to of in on at for from with by it its is are be do does did i you me we one ones and or just \
+const IDLE: &str = "can could through a an the my this that these those some any to of in on at for from with by it its is are be do does did i you me we one ones and or just \
     here there again back now quickly quick fast easily actually really properly go get make use using used have new different other another currently current \
     works work happen keyboard keys key shortcut shortcuts hotkey button please thing things something stuff between around screen window windows app apps program programs \
     when want way best omarchy computer laptop machine pc system desktop your up open opens bring press hit trigger triggers";
@@ -69,7 +69,7 @@ const WAYS: &[Way] = &[
     ),
     way(
         "alt tab, to another window, to different window, between window, between app, to another app, switch windows, switch window, switch apps, switch app, switch \
-         programs, switch program, change windows, cycle windows, next window, to other window, switches windows, switches apps, toggle windows, toggle apps, \
+         programs, switch program, change windows, change app, cycle windows, next window, to other window, switches windows, switches apps, toggle windows, toggle apps, \
          cycle apps, cycles windows, flip windows",
         "focus cursor",
         "",
@@ -111,8 +111,8 @@ const WAYS: &[Way] = &[
     way(
         "switch workspaces, switch workspace, change workspace, change workspaces, next workspace, switch desktops, switch desktop, change desktops, virtual \
          desktops, other workspace, another workspace, different workspace, between workspaces, between desktops, multiple desktops, switches workspaces, \
-         another desktop, switches workspace",
-        "switch change move jump virtual desktop desktops workspace workspaces multiple next",
+         another desktop, switches workspace, other desktop, next desktop, different desktop, previous workspace",
+        "previous switch change move jump virtual desktop desktops workspace workspaces multiple next",
         "",
         &["Switch to workspace 1", "Next workspace"],
     ),
@@ -132,7 +132,7 @@ const WAYS: &[Way] = &[
     way(
         "close window, close windows, close app, close apps, close program, quit app, quit program, exit app, exit program, quit application, close \
          application, closes window, window go away, window disappear, window gone, rid window, rid app, shut window, close something, close this, closes app, closes apps, closes windows",
-        "application active focused exit quit away disappear gone rid shut",
+        "hang hangs hanging frozen freezes stuck crashed responding respond not isn't doesn't won't application active focused exit quit away disappear gone rid shut",
         "",
         &["Close window"],
     ),
@@ -255,7 +255,7 @@ const WAYS: &[Way] = &[
         "",
         &["File manager"],
     )
-    .not("different another change"),
+    .not("different another change backup back"),
     way(
         "command line, terminal, console, shell, command prompt",
         "start launch launches emulator line find second two command",
@@ -311,6 +311,13 @@ const WAYS: &[Way] = &[
         "Remove is in the Omarchy menu",
         &["Omarchy menu"],
     ),
+    way(
+        "free up space, free space, more space, make space, clear space, save space, clean up disk, more storage, free up storage",
+        "free up more make clear save clean some disk drive storage space hard",
+        "To remove apps you do not need, open the Omarchy menu",
+        &["Omarchy menu"],
+    )
+    .not("window desktop workspace screen"),
     way(
         "dark mode, dark theme, light mode, light theme, dark look, light look",
         "turn on enable switch change activate enter off disable set theme mode",
@@ -371,14 +378,14 @@ const WAYS: &[Way] = &[
         &[],
     ),
     way(
-        "change volume, adjust volume, control volume, turn volume, volume up, volume down, raise volume, lower volume, increase volume, decrease volume, volume keys, change sound, turn sound up, turn sound down",
-        "change adjust control turn raise lower increase decrease up down higher louder quieter sound volume set",
+        "change volume, adjust volume, control volume, turn volume, volume up, volume down, raise volume, lower volume, increase volume, decrease volume, volume keys, change sound, turn sound up, turn sound down, louder, quieter, more sound, more volume, less sound, less volume",
+        "more less softer music change adjust control turn raise lower increase decrease up down higher louder quieter sound volume set",
         "The volume keys do that. Or type how loud, such as: volume 40",
         &[],
     ),
     way(
-        "change brightness, adjust brightness, control brightness, turn brightness, brightness up, brightness down, raise brightness, lower brightness, increase brightness, decrease brightness, brightness keys",
-        "change adjust control turn raise lower increase decrease up down higher set level",
+        "change brightness, adjust brightness, control brightness, turn brightness, brightness up, brightness down, raise brightness, lower brightness, increase brightness, decrease brightness, brightness keys, screen brighter, screen dimmer, screen darker, more light screen, less light screen, screen less bright, screen more bright",
+        "more less bright brighter dimmer darker light change adjust control turn raise lower increase decrease up down higher set level",
         "The brightness keys do that. Or type how bright, such as: brightness 40",
         &[],
     ),
@@ -422,7 +429,7 @@ const SAME: &[(&str, &str)] = &[
     ("start starts launch launches run runs opens", "open"),
     ("windows", "window"),
     ("workspaces", "workspace"),
-    ("desktops", "desktop"),
+    ("desktops desk desks", "desktop"),
     ("screens", "screen"),
     ("monitors display displays", "monitor"),
     ("wallpapers background backgrounds", "wallpaper"),
@@ -504,10 +511,21 @@ pub fn known(what: &str, listing: &str) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join(". "))
 }
 
-/// "Locks the screen" as the order it is, for a card. `None` if the first word
-/// is no such verb.
+/// The verbs of the table, for "the key for splitting windows".
+const VERBS: &str = "split close lock copy paste switch take record open move swap resize mute zoom minimize maximize pause play skip change make put float show hide restart \
+    search find group drag cut undo dictate type see use turn clear set start stop pick";
+
+/// "Locks the screen" and "locking the screen" as the order it is, for a card. `None`
+/// if the first word is no such verb.
 pub fn as_order(what: &str) -> Option<String> {
     let (verb, rest) = what.split_once(' ')?;
+    if let Some(stem) = verb.strip_suffix("ing") {
+        // "Closing" lost an e, and "splitting" has one letter twice.
+        let is_it = |known: &&str| {
+            *known == stem || known.strip_suffix('e') == Some(stem) || stem.len() == known.len() + 1 && stem.starts_with(known) && stem.ends_with(&known[known.len() - 1..])
+        };
+        return VERBS.split_whitespace().find(is_it).map(|verb| format!("{verb} {rest}"));
+    }
     let verb = match verb {
         "switches" | "launches" | "pushes" | "searches" => verb.strip_suffix("es")?,
         _ if verb.ends_with("ss") || verb.len() < 4 => return None,
@@ -533,6 +551,7 @@ mod tests {
             ("get out of full screen", "The same key goes in and out: SUPER + F"),
             ("switch between windows", "Focus on next window: ALT + TAB. Focus on previous window: SHIFT ALT + TAB"),
             ("turn off the computer", "Shut down is in the system menu: SUPER + ESCAPE"),
+            ("free up some disk space", "To remove apps you do not need, open the Omarchy menu: SUPER + SPACE"),
             ("uninstall a program", "Remove is in the Omarchy menu: SUPER + SPACE"),
             ("undo that", "Type undo. That takes back the last change Makase made."),
             ("close everything", "Close all windows: CTRL ALT + DELETE"),
@@ -599,6 +618,10 @@ mod tests {
         for (what, order) in [
             ("locks the screen", Some("lock the screen")),
             ("switches themes", Some("switch themes")),
+            ("splitting windows", Some("split windows")),
+            ("closing a window", Some("close a window")),
+            ("muting the mic", Some("mute the mic")),
+            ("string theory", None),
             ("the bar", None),
             ("sound", None),
             ("dismiss it", None),

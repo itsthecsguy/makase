@@ -365,3 +365,44 @@ ask.devices	say	is <my> bluetooth [connected|paired|linked]
 ask.city	say	<what> the [date|time|day] in {city} (today|now|right now|currently)
 ask.city	say	(<what>) (the) [time and date|date and time] in {city} (today|now|right now|currently)
 ask.sum	say	how [tall|high|long|far|heavy|hot|warm|cold|big|wide|deep|fast] is {sum}
+# What the computer is, and what is in it.
+kind	list	[kind of|sort of|type of|make of|model of|brand of]
+ask.model	say	[what|which] (<kind>) <computer> [is this|do i have|have i got|is it|am i on|am i using|am i sitting at]
+ask.model	say	[what|which] [model|make|brand|make and model] [is|of] <my> <computer> (is this|is it)
+ask.model	say	<what> <my> (<computer>) [model|make|brand|make and model|model name|model number]
+ask.model	say	<what> the [model|make|brand|model name|model number] of <my> [<computer>|thing]
+ask.model	may	<my> <computer> [model|brand|make]
+ask.model	say	[what|which] model [is this|do i have]
+ask.model	say	who [made|makes|built] <my> <computer>
+ask.model	may	is this [a|an] [thinkpad|macbook|dell|framework|lenovo|hp|asus|acer|xps|surface|framework laptop]
+spec	list	[specs|spec|specifications|hardware|components]
+ask.parts	say	(<what>) (<tell>) <my> (<computer>) <spec>
+ask.parts	say	[what are|what're] <my> (<computer>) <spec>
+ask.parts	say	[what are|what's|what is] the <spec> [of|in|for|on] <my> [<computer>|thing]
+ask.parts	say	[what|which] <spec> [do i have|does this have|does it have|does this computer have|does my computer have|does my laptop have|does this laptop have|is in this|is in here|is in this computer|is in this laptop]
+ask.parts	say	[what's|what is] (in|inside) <my> [<computer>|machine]
+ask.parts	say	[tell me about|show me info about|info on|info about|information about] this [<computer>|thing]
+ask.parts	may	how good is <my> [<computer>|hardware]
+# More ways to ask for the time elsewhere, since people were asked.
+ask.city	say	what time is it here and <there> {city}
+ask.city	say	<what> the time here and <there> {city}
+ask.city	say	what time is it <there> {city} and [at home|for me]
+ask.city	may	is it (still|already|yet) [past|after|before|gone] [midnight|noon|lunch|lunchtime|dinner|dinnertime|bedtime|office hours|working hours|closing time] <there> {city} (already|yet|still|now|right now)
+ask.city	say	is {city} [ahead|behind|ahead of|behind] (of) (us|me|here)
+ask.city	say	(<what>) (the) [hour|current hour] <there> {city} (now|right now)
+ask.time_here	say	[when|if] <its> {when} in {city} <what> the time here
+ask.time_there	say	[when|if] <its> {when} here <what> the time <there> {city}
+ask.weather	say	is it (still) [warm|cold|hot|windy|chilly|freezing|icy|wet|cloudy|nice|humid|foggy|cool|stormy|raining|snowing|sunny] [outside|out|out there] [today|now|right now|at the moment]
+ask.weather	may	[how's|how is] it [outside|out|out there] (today|now|right now)
+ask.wifi	say	<what> <my> [signal|connection|wi-fi signal|reception|wi-fi] like (here|in here|now)
+ask.uptime	may	has [this|it|<my> <computer>] been on [for long|long|all night|all day|all week|the whole time|since yesterday]
+ask.screens	may	how [big|large|wide] is <my> [screen|monitor|display]
+ask.time_here	say	what time is {when} {city} [here|for me|in my time]
+ask.time_here	may	{when} {city} (time) [in my time|my time|for me|here|in local time]
+ask.time_here	may	{when} in {city} [in my time|my time|for me|in local time]
+ask.weather	say	<what> the (current) temp [outside|out|out there] (now|today|right now)
+ask.weather	may	do i need [a jacket|a coat|an umbrella|a sweater|sunglasses|a hat|a scarf|gloves] [today|now|right now] (outside)
+ask.city	may	is it [day or night|night or day|morning or evening|light or dark] <there> {city} (now|right now)
+ask.city	say	(i) need the (current|local|exact) time <there> {city} (now|right now|for a call|for a meeting)
+ask.city	may	is {city} [ahead or behind|behind or ahead] (of) (us|me|here)
+ask.uptime	say	how long [this|it|<my> <computer>] has been [on|up|running]

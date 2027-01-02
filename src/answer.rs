@@ -4,7 +4,7 @@
 use crate::action::Action;
 use crate::cards::{self, Basis, Card, Evidence, Here, How, Owner, Read, Reading};
 use crate::cover::{self, Left};
-use crate::find::{Index, Row};
+use crate::find::{self, Index, Place, Row};
 use crate::fit;
 use crate::grammar::{Lists, StaticGrammar};
 use crate::model::{Model, Timing};
@@ -17,7 +17,7 @@ use crate::state::{self, Asked, Desktop, Topic};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, asks, bind, clock, facts, fast, guard, pick, reader, remind, slash};
+use crate::{about, asks, bind, clock, facts, fast, guard, menu, pick, reader, remind, slash};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -1054,6 +1054,9 @@ impl Desk<'_> {
             let event = answer("Makase does not know exchange rates. They are not on this computer.");
             return Ok((event, Timing::default(), By::Desktop));
         }
+        if let Some(event) = self.each(request)? {
+            return Ok((event, Timing::default(), By::Desktop));
+        }
         if let Some(way) = asks::by_topic(request) {
             return self.question(&way, Asked::State).map(|(event, timing)| (event, timing, By::Desktop));
         }
@@ -1061,6 +1064,44 @@ impl Desk<'_> {
             Asked::Change => self.change(request),
             question => self.question(request, question).map(|(event, timing)| (event, timing, By::Desktop)),
         }
+    }
+
+    /// The answers to several questions in one request. `None` unless there is one to
+    /// each of them, because half an answer looks like a whole one.
+    fn each(&mut self, request: &str) -> Result<Option<Value>, String> {
+        let Some(parts) = asks::several(request) else { return Ok(None) };
+        let mut told: Vec<String> = Vec::new();
+        for part in &parts {
+            let read = crate::read_cards(part, &self.here);
+            let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
+            let event = match &read {
+                // What waits for Enter is asked for on its own.
+                read if facts::on_enter(read).is_some() => None,
+                Read::One(reading) if tells(reading) => crate::by_card(read.clone(), &self.here)?,
+                Read::No if state::is_told(part) => Some(self.question(part, Asked::State)?.0),
+                _ => None,
+            };
+            let Some(text) = event.as_ref().and_then(|event| event["text"].as_str()) else {
+                return Ok(None);
+            };
+            if !told.iter().any(|one| one == text) {
+                told.push(text.into());
+            }
+        }
+        Ok(Some(answer(&told.join(" "))))
+    }
+
+    /// The menu in which somebody chooses what "where do I change" asks about.
+    fn place(&self, request: &str, what: &str) -> Option<Value> {
+        let id = state::menu_for(request, what)?;
+        let (opens, path) = find::around(id, &menu::entries(self.here.paths))?;
+        let row = Row {
+            open: Some(format!("menu:{opens}")),
+            ..Row::new(Place::Menu, path.join(" > "))
+        };
+        let mut event = answer(&format!("That is in the Omarchy menu, under {}.", path.join(" > ")));
+        event["found"] = json!([row]);
+        Some(event)
     }
 
     fn question(&mut self, request: &str, question: Asked) -> Result<(Value, Timing), String> {
@@ -1087,8 +1128,9 @@ impl Desk<'_> {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
             // "What's the wifi password here so I can share it" has its card after all.
+            Asked::Password if state::is_of_others(request) => Ok((answer("Makase only knows the password of the Wi-Fi you are on."), Timing::default())),
             Asked::Password => {
-                const WANTS: &[&str] = &["what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
+                const WANTS: &[&str] = &["which", "what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
                 let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word) || word == "wants");
                 let card = is_wanted.then(|| crate::read_cards("wifi password", &self.here));
                 let event = card.map(|read| self.by_card(&read)).transpose()?.flatten();
@@ -1132,6 +1174,9 @@ impl Desk<'_> {
                 };
                 if let Some(line) = if sets { None } else { self.keys_by_name(&what)? } {
                     return Ok((answer(&line), Timing::default()));
+                }
+                if let Some(event) = self.place(request, &what) {
+                    return Ok((event, Timing::default()));
                 }
                 let (event, timing) = match self.card_for(&what)? {
                     Some(event) => (event, Timing::default()),

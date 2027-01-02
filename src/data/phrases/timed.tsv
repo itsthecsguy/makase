@@ -398,7 +398,8 @@ timer.left	may	how long have i got on <the-ring>
 timer.left	may	how long have i got (left)
 timer.left_of	say	when [do|will|are|would] you (going to) wake me (up) (tomorrow) {which=the alarm}
 timer.left_of	say	(at|for) what time [do|will|are|would] you (going to) wake me (up) (tomorrow) {which=the alarm}
-timer.left_of	say	[when|what time|for when|for what time] is (my|the) (wake-up) alarm (set|set for|set to|for|at|due) {which=the alarm}
+timer.left_of	say	[when|what time|for when|for what time] is (my|the) (wake-up) alarm (set|set for|set to|for|at) {which=the alarm}
+timer.left_of	say	[what time|for when|for what time] is (my|the) (wake-up) alarm due {which=the alarm}
 timer.left_of	say	is (my|the|an|any) (wake-up) alarm [set|on] (for) (today|tomorrow|tomorrow morning) {which=the alarm}
 timer.left_of	say	do i have (an|any|my) (wake-up) alarm (set|on) (for) (today|tomorrow|tomorrow morning) {which=the alarm}
 timer.left_of	say	have i [set|got] (an|any|my) (wake-up) alarm (set) (for) (today|tomorrow|tomorrow morning) {which=the alarm}

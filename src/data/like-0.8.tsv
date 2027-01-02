@@ -584,3 +584,19 @@ laptop.on	use the screen of the laptop again
 laptop.on	the laptop itself stays black, light it up
 laptop.on	get the picture back on the laptop
 laptop.on	both screens please, the laptop one too
+ask.model	which laptop did i buy
+ask.model	what make and model is this machine
+ask.model	the name of my notebook
+ask.model	is this a thinkpad or a dell
+ask.model	who built this pc
+ask.model	what hardware model do i have
+ask.model	the brand of this laptop
+ask.model	what sort of machine am i typing on
+ask.parts	what is under the hood
+ask.parts	list the hardware in here
+ask.parts	give me the specifications
+ask.parts	what specs does my laptop have
+ask.parts	tell me all about this machine
+ask.parts	how powerful is this computer
+ask.parts	which components are inside
+ask.parts	what is this pc made of
