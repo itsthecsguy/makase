@@ -293,7 +293,7 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)) {
+    if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)).or_else(|| cover::comes_after(request).map(String::from)) {
         return Read::Out(why);
     }
     let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
@@ -335,8 +335,22 @@ fn read_cards(request: &str, here: &Here) -> Read {
     // "Skip the ad" reads like an order for this desktop and may be none. A plan for the
     // text says itself that the change is everywhere.
     let says_so = |reading: &Reading| reading.card.is_some_and(|card| card.id.ends_with("_all"));
-    match read {
+    let read = match read {
         Read::One(reading) if cover::may_be_elsewhere(request) && !says_so(&reading) => Read::One(Reading {
+            evidence: Evidence::Guess,
+            ..reading
+        }),
+        read => read,
+    };
+    // "If nobody calls remind me in 30 minutes" has the condition in its text.
+    if let Read::One(reading) = &read {
+        if let Some(why) = cover::no_new_reminder(request, &reading.actions) {
+            return Read::Out(why.into());
+        }
+    }
+    match read {
+        // "Set an alarm for 515" is not one in 515 minutes.
+        Read::One(reading) if cover::has_a_stray(request, &reading.actions) => Read::One(Reading {
             evidence: Evidence::Guess,
             ..reading
         }),
@@ -1495,6 +1509,8 @@ mod tests {
         let sure = |request: &str| matches!(read_cards(request, &kit.here()), Read::One(reading) if reading.evidence != Evidence::Guess);
         for request in [
             "i might close this window",
+            "set an alarm for 515",
+            "volume 20 and then youtube open",
             "i could close this window",
             "i would mute the sound",
             "i can't close this window",
@@ -1514,6 +1530,9 @@ mod tests {
         assert!(sure("mute the sound and shut down in 20 minutes"));
         // The panel is where the other part is picked, so the plan is one to read.
         assert!(!sure("output to headphones and volume 30"));
+        assert!(!sure("i have to leave at 5 remind me at 10 to"));
+        assert!(matches!(read_cards("if nobody calls remind me in 30 minutes", &kit.here()), Read::Out(_)));
+        assert!(matches!(read_cards("the download is complete then shut down", &kit.here()), Read::Out(_)));
         // Each has a sentence that says why not, and the cards only guessed.
         for request in [
             "mute the meeting",

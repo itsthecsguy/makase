@@ -12,9 +12,9 @@
 
 use super::*;
 
-const WAITS: &str = "Makase acts right away. It cannot wait for something to happen first.";
+pub(super) const WAITS: &str = "Makase acts right away. It cannot wait for something to happen first.";
 const REPEATS: &str = "Makase does a thing once, right away. It cannot repeat it or keep to a schedule.";
-const SET: &str = "Makase did not read how to change the reminder. Type for example: add 5 minutes to the timer, move the reminder to 6pm, or cancel the timer";
+pub(super) const SET: &str = "Makase did not read how to change the reminder. Type for example: add 5 minutes to the timer, move the reminder to 6pm, or cancel the timer";
 const LATER: &str = "Makase can remind you later, but it cannot do this at a later time.";
 const SPARES: &str = "Makase cannot make an exception. It can only do that for everything.";
 const ONE_SOUND: &str = "Makase changes the sound of the whole computer. It cannot do that for one app or one person.";
@@ -73,7 +73,7 @@ pub const INSIDE: &str = "Makase cannot work inside another app or on a page. It
 const CALENDAR: &str = "Makase cannot read or change a calendar.";
 const RECORDS: &str = "Makase records the screen. It cannot record sound alone.";
 const RESTARTS: &str = "Makase cannot restart one app. It can close it, and then open it again.";
-const FILES: &str = "Makase opens files and folders, but it cannot change, move or print them.";
+pub(super) const FILES: &str = "Makase opens files and folders, but it cannot change, move or print them.";
 
 /// Words in front of an order.
 const POLITE: &str =
@@ -240,7 +240,7 @@ impl Words<'_> {
         says("login startup boot") || says("log") && says("in") || computer.is_some_and(starts)
     }
 
-    fn waits_at(&self, at: usize) -> bool {
+    pub(super) fn waits_at(&self, at: usize) -> bool {
         // What somebody does at a moment, and not for a while: "when I open Steam".
         const EVENTS: &str = "plug unplug open dock undock walk leave close connect disconnect start get come finish press hold switch launch stop click arrive step hit tap go \
              quit exit join pick fall";
@@ -981,7 +981,7 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if changes_a_reminder(&said.words) {
         return Some(SET.into());
     }
-    if !timed && words.waits() {
+    if !timed && (words.waits() || words.waits_then()) {
         return Some(WAITS.into());
     }
     if !timed && words.repeats() {
@@ -1041,6 +1041,7 @@ pub fn surely_cannot(request: &str) -> Option<&'static str> {
     }
     words
         .is_for_one_place()
+        .or_else(|| words.waits_then().then_some(WAITS))
         .or_else(|| words.is_fixed())
         .or_else(|| words.edits().then_some(EDITS))
         .or_else(|| words.runs().then_some(RUNS))

@@ -606,6 +606,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     if cover::wants_nothing(text) || cover::takes_back(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
+    if let Some(why) = cover::no_new_reminder(text, actions).or_else(|| cover::no_package(text, actions)) {
+        return Some(why.into());
+    }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         if let Some(why) = cover::stays_as_set(text).filter(|_| actions.iter().any(request::is_reminder)) {
             return Some(why.into());

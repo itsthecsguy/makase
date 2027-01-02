@@ -8,6 +8,7 @@
 
 use crate::action::{Action, BindTarget};
 use crate::cards::{self, Card, How, Way};
+use crate::clock;
 use crate::hints::{close_edge, open_edge};
 use crate::phrase::plain;
 use crate::policy;
@@ -17,6 +18,7 @@ mod asked;
 mod back;
 mod cannot;
 mod elsewhere;
+mod rings;
 
 pub use back::takes_back;
 pub use cannot::{
@@ -24,6 +26,7 @@ pub use cannot::{
     stays_as_set, surely_cannot, wants_nothing, INSIDE,
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
+pub use rings::{comes_after, has_a_stray, no_new_reminder, no_package};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is
@@ -660,6 +663,7 @@ pub fn left_over(request: &str, actions: &[Action]) -> Left {
         odd: Some(said.odd_but(&does))
             .filter(|odd| !odd.is_empty())
             .or_else(|| another_it(request, &does).map(|part| vec![part]))
+            .or_else(|| rings::unexplained(request, actions, &does, clock::now().map(|now| now.0)).map(|word| vec![word]))
             .unwrap_or_else(|| asked::unasked(&said, &does)),
         numbers,
     }
@@ -2054,7 +2058,7 @@ mod tests {
             ("remind me in 5 minutes and in 10 minutes", &["reminder 5", "reminder 10"], ""),
             ("remind me in 20 minutes that the meeting starts in 10 minutes", &["reminder 20 meeting"], ""),
             ("remind me in 10 minutes about the daily standup", &["reminder 10 standup"], ""),
-            ("remind me in 10 minutes to check every window", &["reminder 10 check"], ""),
+            ("remind me in 10 minutes to check every window", &["reminder 10 check every window"], ""),
         ] {
             assert_eq!(odd(request, lines), wanted, "{request}: {lines:?}");
         }
