@@ -122,7 +122,7 @@ const WANTS: &[&str] = &[
 fn starts(words: &[&str], list: &[&str]) -> usize {
     let long = |one: &&str| one.split(' ').count();
     let fits = |one: &&&str| one.split(' ').enumerate().all(|(at, word)| words.get(at) == Some(&word));
-    list.iter().filter(fits).map(|one| long(one)).max().unwrap_or(0)
+    list.iter().filter(fits).map(long).max().unwrap_or(0)
 }
 
 /// How many words in front only ask nicely: "could you possibly", "I'd really
@@ -223,6 +223,8 @@ pub fn corrected(request: &str) -> Option<Corrected> {
         "no actually",
         "actually no",
         "wait actually",
+        "actually make it",
+        "actually make that",
     ];
     /// And these only behind a mark. "No gaps no borders" is a list.
     const MARKED: &[&str] = &["no", "nope", "wait", "sorry", "actually", "oops", "nah", "rather", "correction", "oh no"];
@@ -260,6 +262,10 @@ pub fn corrected(request: &str) -> Option<Corrected> {
         "i told you to",
         "i wanted",
         "i wanted you to",
+        "i wanted to",
+        "i meant to",
+        "oops i meant to",
+        "i was trying to",
         "i said to",
         "what i wanted was",
         "what i want is",

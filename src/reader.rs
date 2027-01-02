@@ -802,12 +802,10 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
     // "Bigger text".
     const MORE_OF: &[&str] = &["bigger", "smaller", "larger", "louder", "quieter", "brighter", "darker"];
     if let [more, thing @ ..] = words {
-        let fits = MORE_OF.contains(more) && (1..4).contains(&thing.len());
-        if let Some(found) = Some(format!("make the {} {more}", thing.join(" ")))
-            .filter(|_| fits)
-            .and_then(|text| order(&text, Kind::Say))
-        {
-            return Some(found);
+        if MORE_OF.contains(more) && (1..4).contains(&thing.len()) {
+            if let Some(found) = order(&format!("make the {} {more}", thing.join(" ")), Kind::Say) {
+                return Some(found);
+            }
         }
     }
     let wishes = wished(words);
@@ -1143,6 +1141,12 @@ fn complaints(words: &[&str]) -> Vec<String> {
         _ => None,
     };
     let words = asked.unwrap_or(words);
+    // "It's a little loud" and "the text is pretty small".
+    let (words, much) = match words {
+        [before @ .., "bit" | "little" | "pretty" | "really" | "very" | "quite" | "rather" | "super", quality] if !before.is_empty() => (before, Some(*quality)),
+        _ => (words, None),
+    };
+    let words = &much.map_or(words.to_vec(), |quality| [words, &["too", quality]].concat())[..];
     let [before @ .., how @ ("too" | "so"), quality] = words else {
         return if cut > 0 { vec![words.join(" ")] } else { Vec::new() };
     };
@@ -1220,7 +1224,7 @@ fn wished(words: &[&str]) -> Vec<String> {
     }
     // "Make the sound stop", "make the bar go away".
     for ends in [&["stop"][..], &["go", "away"], &["disappear"], &["shut", "up"], &["be", "quiet"]] {
-        if let Some([thing @ ..]) = words
+        if let Some(thing) = words
             .strip_prefix(&["make"])
             .and_then(|rest| rest.strip_suffix(ends))
             .filter(|thing| !thing.is_empty() && *thing != ["everything"])
@@ -2393,6 +2397,11 @@ fn is_about_somebody(words: &[String]) -> bool {
             .take(4)
             .any(|word| DOES.contains(word) || word.len() > 5 && (word.ends_with("ing") || word.ends_with("ed")))
     };
+    // "It needs to come back in an hour" says how long.
+    const TIMES: &[&str] = &["hour", "hours", "minute", "minutes", "min", "mins", "second", "seconds", "needs"];
+    if words.iter().any(|word| TIMES.contains(word)) {
+        return false;
+    }
     !rest.is_empty() && (WHO.contains(first) || WHOSE.contains(first) && does()) && !words.iter().take(3).any(|word| NONE.contains(word))
 }
 
@@ -2511,6 +2520,15 @@ fn listed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> 
     if parts.len() > MOST {
         return None;
     }
+    // "No sound" alone is a complaint. In "no sound, no notifications" it is a wish.
+    let wants_none = parts.len() > 1 && parts.iter().all(|part| part.to_lowercase().starts_with("no "));
+    let off = |part: &String| match part.to_lowercase().as_str() {
+        "no sound" | "no audio" => "mute the sound".into(),
+        "no wifi" | "no wi-fi" | "no internet" => "turn off wifi".into(),
+        _ => part.clone(),
+    };
+    let without: Vec<String> = if wants_none { parts.iter().map(off).collect() } else { parts.to_vec() };
+    let parts = &without[..];
     let shared = end_for_all(phrases, parts, here);
     let parts = shared.as_deref().unwrap_or(parts);
     let mut readings: Vec<Part> = Vec::new();
@@ -4164,6 +4182,14 @@ open.search	may	look for {text}
             ("no gaps, no animations", "Turn window gaps off\nTurn animations off"),
             ("mute everything but not spotify", "no"),
             ("open firefox, i mean close it", "no"),
+            // The first words still say when.
+            ("remind me to restart, i mean shut down", "no"),
+            ("in ten minutes, actually, lock the screen", "no"),
+            ("when the song ends, no wait, mute the sound", "no"),
+            // And these leave something out that Makase cannot leave out.
+            ("mute the sound but not the alarm", "no"),
+            ("mute everything but spotify", "no"),
+            ("i wanted to mute the mic", "Mute the microphone"),
             ("not that, i meant the microphone", "no"),
             ("do not disturb", "Turn do not disturb on"),
         ]);
@@ -4179,6 +4205,8 @@ open.search	may	look for {text}
             ("turn the volume and the brightness down", "Turn the volume down\nMake the screen darker"),
             ("start firefox as well as spotify", "Open Firefox\nOpen Spotify"),
             ("i don't want gaps or animations", "Turn window gaps off\nTurn animations off"),
+            ("bluetooth and wifi on please", "Turn Bluetooth on\nTurn Wi-Fi on"),
+            ("no sound and no notifications", "Mute the sound\nTurn do not disturb on"),
             // Here the slip is in the verb for both.
             ("turn of wify and blutooth", "Turn Wi-Fi off\nTurn Bluetooth off"),
             // One thing with two names is no list.
@@ -4195,6 +4223,12 @@ open.search	may	look for {text}
             ("i think it's too loud", "Turn the volume down"),
             ("it's a bit too loud for my taste, could you lower it", "Turn the volume down"),
             ("the volume's too low", "Turn the volume up"),
+            ("it's a little loud", "Turn the volume down"),
+            ("the screen is pretty dark", "Make the screen brighter"),
+            ("it would be nice if the bar was hidden", "Hide the bar"),
+            ("i don't want to hear the music anymore", "Pause the music"),
+            ("is the screen very bright", "no"),
+            ("it's not very loud", "no"),
             ("the screen is so beautiful", "no"),
             ("it isn't too loud", "no"),
             ("do you think the screen is too bright", "no"),
@@ -4207,6 +4241,8 @@ open.search	may	look for {text}
             ("turn off the wifi, i dont need it right now", "Turn Wi-Fi off"),
             ("pause the music for a sec, my mom's calling", "Pause the music"),
             ("love this song, turn it up", "Turn the volume up"),
+            ("mute the sound, it needs to come back in an hour", "no"),
+            ("turn on night light, i like it every evening", "no"),
             ("close the curtains", "no"),
             ("lock the front door, i'm going out", "no"),
             ("i don't want the wifi to turn off", "no"),
@@ -4222,6 +4258,7 @@ open.search	may	look for {text}
             ("no gaps no borders no rounding", "no gaps, no borders, no rounding"),
             ("neither gaps nor borders", "no gaps, no borders"),
             ("remind me to call mom, she's sick", "remind me to call mom, she's sick"),
+            ("remind me in 20 minutes to fill the hole", "remind me in 20 minutes to fill the hole"),
             ("use the Nord theme", "use the Nord theme"),
         ] {
             assert_eq!(tidied(request), wanted, "{request}");
