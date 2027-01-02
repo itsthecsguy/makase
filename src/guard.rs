@@ -20,7 +20,7 @@ mod left;
 mod meant;
 mod web;
 
-pub use left::left_by;
+pub use left::{left_by, reminds_again};
 pub use meant::{clears_more, in_full, skipped_part, ONE_REMINDER};
 
 const NO_COMMAND: &str = "Makase has no command for that.";
@@ -1585,6 +1585,7 @@ mod tests {
             ("find out who keeps mailing me", FIND_OUT),
             ("find out when my passport runs out", FIND_OUT),
             ("look up how many hours i worked last week", FIND_OUT),
+            ("find out which of my friends is online", "no"),
             ("find the file worksheet_past_tense", OWN_THINGS),
             ("find budget_2026_final.xlsx", OWN_THINGS),
             ("find the tab with the train times", OWN_THINGS),
@@ -1645,6 +1646,11 @@ mod tests {
             Some("and again at 7 to take the pills")
         );
         assert_eq!(reminds("remind me at 6 to eat and drink"), None);
+        let two = [cmd("reminder 648"), cmd("reminder 10 call")];
+        assert!(reminds_again("remind me at 9 and then again at 10 to call", &two));
+        assert!(!reminds_again("remind me at 3 to call mum and at 5 to eat", &two));
+        let detail = "omarchy reminder 300 call mum\nomarchy reminder 420 eat";
+        assert_eq!(left_by("remind me at 3 to call mum and at 5 to eat", None, detail), None);
         let panel = "omarchy shell shell toggle omarchy.clock";
         assert_eq!(left_by("put calendar and mail side by side", None, panel).as_deref(), Some("side by side"));
         assert_eq!(left_by("put calendar and mail side by side", None, "omarchy launch browser"), None);

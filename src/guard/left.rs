@@ -4,6 +4,7 @@
 //! "remind me at 6 and again at 7" reminds once. The box names the rest.
 
 use super::{has, one_of, words};
+use crate::action::Action;
 
 /// Every word as it was typed, with the plain one beside it.
 fn both(request: &str) -> (Vec<&str>, Vec<String>) {
@@ -61,6 +62,12 @@ pub fn second_time(request: &str) -> Option<String> {
     Some(shown(&typed[at..]))
 }
 
+/// The model makes two reminders of "at 9 and then again at 10", and took the 10
+/// for minutes.
+pub fn reminds_again(request: &str, actions: &[Action]) -> bool {
+    actions.len() > 1 && actions.iter().all(crate::request::is_reminder) && second_time(request).is_some_and(|left| left.contains("again"))
+}
+
 /// "Side by side" and "on the left", for a plan that opens a panel. A panel lies
 /// on top and takes no place beside a window.
 fn beside(request: &str, detail: &str) -> Option<String> {
@@ -83,8 +90,9 @@ fn beside(request: &str, detail: &str) -> Option<String> {
 /// What the plan of `card`, which runs what `detail` says, leaves out.
 pub fn left_by(request: &str, card: Option<&str>, detail: &str) -> Option<String> {
     let music = || which_music(request).filter(|_| card == Some("media.play"));
+    // "At 3 to call mum and at 5 to eat" has both in its plan.
     second_time(request)
-        .filter(|_| detail.contains("reminder"))
+        .filter(|_| detail.matches("omarchy reminder ").count() == 1)
         .or_else(music)
         .or_else(|| beside(request, detail))
 }

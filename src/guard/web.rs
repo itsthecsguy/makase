@@ -15,7 +15,9 @@ const HOUSE: &str = "Makase can search the web. It cannot find your files or thi
 /// Somebody who names the web wants the web, whatever they look for.
 fn names_the_web(all: &[String]) -> bool {
     const WEB: &str = "web internet online google googling net duckduckgo bing wikipedia reddit imdb stackoverflow amazon ebay etsy github archwiki";
-    all.iter().any(|word| one_of(word, WEB))
+    // "Who is online" says how somebody is.
+    let is_state = |at: usize| all[at] == "online" && at > 0 && one_of(&all[at - 1], "is are was were be am still");
+    (0..all.len()).any(|at| one_of(&all[at], WEB) && !is_state(at))
 }
 
 /// "Worksheet_past_tense" and "budget-2026.xlsx" are names of files.
