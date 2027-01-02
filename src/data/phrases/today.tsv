@@ -2254,7 +2254,7 @@ alerts.show	may	[did i|have i] [miss|missed] [anything|something|much] (<while-a
 alerts.show	may	what (did i|have i) [miss|missed] (<while-away>)
 alerts.show	may	[did|has|have] [anything|something|any <news>] [pop up|popped up|come up|came up|come in|came in|come|arrive|arrived|show up|shown up] (<while-away>)
 alerts.show	may	(let me see|show me|show|see|i want to see|tell me) [what|which] (<news>) i (have|'ve) [missed|got|had] (<while-away>)
-alerts.show	may	(let me see|show me|show|i want to see) [the|my|any|all|all the|all my] <news> i (have|'ve) [missed|got] (<while-away>)
+alerts.show	may	(let me see|show me|show|i want to see) [the|my|any|all|all the|all my] <news> i (have|'ve) [missed|got] <while-away>
 panel.sound	may	[which|what] [speaker|speakers|output|sound output|audio output|sound device|audio device] [is|are] (currently|now) [being used|used now|in use|playing|active|on|chosen|picked|selected]
 panel.sound	may	[is|does|do] <my> [sound|audio|music] (still) [coming|going|playing|come|go|play] (out) (of|from|through|to|on|over) (the|my) [headphones|headset|earphones|earbuds|airpods|speakers|tv|monitor|laptop speakers] (or) (the|my) (headphones|headset|speakers|tv|laptop)
 panel.bluetooth	may	[is|are] (my|the|these|this) <earpiece> (still|even|already) [connected|paired|linked|hooked up] (to this|to <my> <computer>|properly|yet)
@@ -2264,8 +2264,9 @@ panel.power	may	[do i|should i|will i|must i] (need to|have to|better) [plug|cha
 panel.power	may	(is there|is there still|have i got|do i have|got) (any|enough|much) <juice> left (in|on) (this|the|my|it) (thing|<computer>)
 panel.wifi	may	how [strong|good|bad|weak|stable] is (the|my|this) (<net>) [signal|reception|connection]
 panel.wifi	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> (a|another|the|my|this|your) [<net>|<net> network|<net> connection]
-panel.sound	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [sound|audio|speakers|speaker|microphone|sound output|sound device|output|headphones]
-panel.bluetooth	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) [<adjust>|connect|pair] <my> [<blue>|headphones|headset|earbuds|bluetooth devices]
+panel.sound	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [sound|audio|speakers|speaker|microphone|sound output|sound device|output]
+panel.bluetooth	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) [<adjust>|connect|pair] <my> [<blue>|bluetooth devices|<blue> settings]
+panel.bluetooth	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) [connect|pair] (my|the|new|a) [headphones|headset|earbuds|earphones|speaker|mouse|keyboard|controller]
 panel.screen	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [resolution|refresh rate|second screen|screens|monitors|displays|external screen]
 panel.power	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [power mode|power profile|battery settings|power settings]
 theme.pick	may	<spot> (the|a|that) <knob> (where|in which|to|that|for|with which) (i|you|lets me) (can) <adjust> <my> [<looks>|theme|themes]
@@ -2275,7 +2276,17 @@ theme.pick	may	[what|which] (other|else) [themes|looks|styles|color schemes|colo
 theme.pick	may	(what|which) other [colors|colours] [can i have|could i have|can i use|can i pick|can i choose|are there|do you have]
 font.pick	may	[what|which] other fonts [do i have|have i got|are there|could i use|can i use|can i have|can i pick|can i choose|are installed]
 wall.pick	may	[what|which] (other) [wallpapers|backgrounds] [do i have|have i got|are there|could i use|can i use|can i have|can i pick|can i choose|are installed]
-panel.wifi	may	<spot> (the|a|that) <knob> [for|of] <my> [<net>|<net> network]
+panel.wifi	may	<spot> (the|a|that) <knob> [for|of] <my> [<wf>|network|<wf> network]
 panel.sound	may	<spot> (the|a|that) <knob> [for|of] <my> [sound|audio|speakers|microphone|sound output]
 panel.bluetooth	may	<spot> (the|a|that) <knob> [for|of] <my> <blue>
 panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [resolution|refresh rate|screens|monitors|second screen]
+nth	list	[1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|13th|14th|15th|16th|17th|18th|19th|20th|21st|22nd|23rd|24th|25th|26th|27th|28th|29th|30th|31st|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1|2|3|4|5|6|7|8|9|10]
+month	list	[january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec]
+weekday	list	[what|which] [day|weekday|week day|day of the week]
+panel.calendar	may	[what|which] (calendar) week (number) [is it|is this|are we in|do we have|is it now|have we got|are we on] (now|today|at the moment)
+panel.calendar	may	[what's|what is|whats] the week number (now|today|this week)
+panel.calendar	may	<weekday> is (the) <nth>
+panel.calendar	may	<weekday> is (the) <nth> (of) <month>
+panel.calendar	may	<weekday> is <month> (the) <nth>
+panel.calendar	may	<weekday> [does|will] (the) <nth> (of) (<month>) [fall on|be|land on]
+panel.clipboard	may	what did i copy [before this|before that|before this one|before that one|just before|before the last one|first]

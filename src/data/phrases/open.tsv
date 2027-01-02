@@ -471,9 +471,14 @@ open.activity	may	why [is|are|does|do] <my> [fan|fans] (always|constantly|so|sti
 open.activity	may	is <my> [<computer>|cpu|processor|thing] (running|getting|too|very) [hot|warm|overheating|too hot|too warm] (again)
 open.activity	may	how [hot|warm] is <my> [<computer>|cpu|processor] (running|getting)
 open.activity	may	<what-is> <my> [<computer>|thing] (so) [busy with|doing] (right now|now|all the time|in the background)
-open.activity	may	[open|show me|start|bring up|i want|i need] (the|a|that) [thing|program|app|window|place|list|tool|screen] (that|which|where) (shows|tells|says|shows me|tells me|i see|i can see|you can see) <what-is> [<hogs>|running|going on|slow] (up) (all|so much) (of) (<my> [<chip>|memory]) (up|down)
+open.activity	may	[open|show me|start|bring up|i want|i need] (the|a|that) [thing|program|app|window|place|list|tool|screen] (that|which|where) (shows|tells|says|shows me|tells me|i see|i can see|you can see) <what-is> [<hogs>|running|going on|slow] (up) (all|so much) (of) (<my> <chip>) (up|down)
 # "Where is Firefox, bring it back" goes to it, and so does a question with a curse in it.
 gone	list	[where did|where has|where's|where is|wheres|where on earth is|where the hell is|where the heck is|where tf is|where the fuck is|where in the world is|where on earth did|where the hell did|where the heck did|where tf did]
 back-up	list	(bring it back|bring it back up|bring it up|bring it here|get it back|show me|show it|show it to me|find it|i can't find it|i can't see it|i need it|i want it back|i lost it|take me there|take me to it|go there)
 focus.app	may	<gone> <my> {app} (window|app) (go|gone|disappear to|disappeared to|end up|got to|get to|hiding|now) <back-up>
 focus.app	may	(the|my) {app} (window) [is gone|has gone|disappeared|has disappeared|vanished|is missing|went missing] (where did it go|where is it|where has it gone|where'd it go|bring it back|find it)
+lately	list	(today|now|right now|again|suddenly|all of a sudden|lately|these days|this morning|tonight|all the time|recently)
+open.activity	may	<lately> [why is|why's|why are|how come] [it|everything|this|this thing|my game|the game|things|<my> <computer>|<my> system] (is|are) (so|this|that|running so|going so|being so|getting so|suddenly so) [slow|laggy|hot|warm|sluggish|lagging|stuttering|freezing] <lately> <show-it>
+open.activity	may	<lately> why [does|is] (it|everything|this|this thing|my game|the game|<my> <computer>) (keep|keeps|always) [lagging|freezing|stuttering|slowing down|hanging|overheating|getting slow|getting hot|getting slower] <lately>
+open.activity	may	[why is|why's|how come] (it|everything|this|this thing|<my> <computer>) (so|this) [slow|laggy|hot] (show me) <what-is> <hogs> (it|everything|all|up)
+focus.app	may	[which|what] [workspace|desktop|space|desk] has (the|my) {app} (window) (on|in|open) (it)
