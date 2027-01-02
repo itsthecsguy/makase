@@ -15,9 +15,9 @@ let ctrl-a go to beginning of line
   and ctrl-e go to end of line          ->  CTRL + A presses HOME, CTRL + E presses END, in every app
 ```
 
-Makase reads most everyday requests with [cards](#cards), which are lists of phrases. A small model reads the rest. It runs on your CPU, inside the `makase` binary. Nothing is sent anywhere, except for a web search the user asks for, which goes to their browser.
+Makase reads most everyday requests with [cards](#cards), which are lists of phrases. A small model reads the rest. It runs on your CPU, inside the `makase` binary. Nothing the user types is sent anywhere, except for a web search they ask for, which goes to their browser. A question about the weather goes to wttr.in through Omarchy's own command, without the words of the request.
 
-Nothing of Makase stays running between uses. Setup runs when the plugin loads. It binds the key, fetches the model, reads the theme and font names into the model, looks once a day for a newer release and exits. After a change that opens or moves something, [a small helper](#who-gets-the-keyboard) can go on for up to 10 seconds. [An empty window](#the-window-it-opens-in) stays open for the box, in Omarchy's own shell.
+Nothing of Makase stays running between uses. Setup runs when the plugin loads. It binds the key, fetches the model, reads the theme and font names into the model, looks once a day for a newer release and exits. After a change that opens or moves something, [a small helper](#who-gets-the-keyboard) can go on for up to 10 seconds. [An empty window](#the-window-it-opens-in) stays open for the box, in Omarchy's own shell. While a [timer](#timers) is set, systemd has it and no process of Makase waits.
 
 ## Status
 
@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 38,000 phrases. `src/reader.rs` holds a request against them.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. All lines together spell out to about 39,000 phrases. `src/reader.rs` holds a request against them.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -119,7 +119,7 @@ window.float	say	[make|let|have] <it> float
 - Two parts about one window that take each other back, such as "minimize this and then bring it back", are left to the model. Full screen comes last in a list.
 - "Don't close it, just minimize it" minimizes. What is forbidden has to be about "it" or this window. "Don't open Firefox" alone is not for the cards.
 - If no phrase fits, the request is put into plainer words and held against the phrases once more. Short forms of a chat are written out, so "n" is "and" and "move this 2 workspace 4" is read, but the "n" of "super shift n" stays a key. "I want the bar hidden" becomes an order. Two sentences without a mark between them are taken apart when one is a remark and the other an order, as in "phone is ringing mute it". What is found that way always has to be read first.
-- A phrase with `ask` leaves one value empty, and the box asks for it. "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". These are looked at when nothing else fits. [The next request](#the-answer-to-a-question) may be the answer.
+- A phrase with `ask` leaves one value empty, and the box asks for it. "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". "Which size?", "How many Hz?", "At what time?" and "Which city?" come the same way. These are looked at when nothing else fits. [The next request](#the-answer-to-a-question) may be the answer.
 - What still fits no phrase is read by its words in any order. `src/gist.rs` does it for windows and `src/wish.rs` for the look. Every word has to be for the card or be one that says nothing, such as "please". One word more, and the model gets the request. Such a reading is never a clear order, so its plan has to be on screen before the first Enter.
 - "Put Spotify on workspace 5" moves its window there. When it is not open, Makase goes there and opens it.
 - "The window I opened before lunch" says which one. Makase cannot tell, so it does not take the end for a remark and change the window in use.
@@ -507,7 +507,7 @@ Ten cards ask about more than settings: the weather, the disk, the memory, the g
 - The password and the notification go with the next key or when the box closes. A test runs a session and then looks for both in every file it left.
 - With a VPN on, the answer for the address has both addresses.
 - `src/sums.rs` works with fractions and not with floating point. It says "about" before a decimal that does not end.
-- "What did the last notification say" still puts the last few back on screen, as in 0.7.0. "Tell me the last notification" has the text in the box.
+- "What did the last notification say" gets the text in the box. "Show my notifications" still puts the last few back on screen, as in 0.7.0.
 
 "How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. People and Omarchy often use other words for a thing, such as "copy" and "Universal copy". `src/state/ways.rs` has a table that joins them. An entry only fits when it has every word of the question, so "restart the wifi" is not answered with the system menu. After the table come the cards, which know a key for some of what they do, and then the names of the keys. Shutting down, restarting and logging out name the system menu instead of a plan, as long as the table has the words. Without a key it shows the plan, unless that plan is a guess. Then Makase says that it cannot tell how.
 
@@ -552,7 +552,7 @@ While the box shows what came of a change, the next request may go on from it. A
 
 ### The answer to a question
 
-After a question such as "Which way?" the next request may be the answer, for one request and 60 seconds. "Which one?" takes a word of one of its rows, such as "left" or "the bath speaker", and "the second one". "In how many minutes?" takes a length or a time of day. The box selects its words, so the answer takes their place. An answer typed behind them works too, as in "shut down later 10 minutes".
+After a question such as "Which way?" the next request may be the answer, for one request and 60 seconds. "Which one?" takes a word of one of its rows, such as "left" or "the bath speaker", and "the second one". "In how many minutes?" comes from the model, for a reminder without a time, and takes a length or a time of day. The other questions of the model take no answer yet. The box selects its words, so the answer takes their place. An answer typed behind them works too, as in "shut down later 10 minutes".
 
 - The day in the question counts for the answer. "Shut down tomorrow" and then "11pm" is tomorrow at 11pm.
 - An answer out of range keeps the question open, so "30 hours" can be followed by "20 hours".
@@ -723,7 +723,9 @@ Open and close: an installed app, the terminal, browser, file manager, editor or
 
 The music player: play, pause, next, previous, skip by seconds, and what is playing.
 
-Outside of Omarchy's commands: Wi-Fi on and off, disconnecting a VPN of the network settings, the screen off until a key is pressed, a charge limit for the battery where the kernel offers one, and dictation.
+Outside of Omarchy's commands: Wi-Fi on and off, disconnecting a VPN of the network settings, the screen off until a key is pressed, a charge limit for the battery where the kernel offers one, and dictation. Since 0.8.0 also the size, the rate and the turn of the screen in use, the size of the cursor, the sound output by name, do not disturb for a while, a shutdown later, a reminder to wake up, airplane mode and the trash.
+
+Questions, which change nothing: how the desktop is set, which key does something, what is open, and [the ten cards](#questions) for the weather, the disk, the memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums.
 
 Through `omarchy` commands: themes and fonts from the lists your machine reports, installing a theme from a repository address and removing one. A background by file or name, or the next one. Bar position and background. Dock position, auto-hide and pinned apps. Window corners, transparency, gaps on or off and the default layout. Display scaling, by step or exact. The laptop's own screen on, off or mirrored. Text size. Night light, screen and keyboard brightness, volume, microphone mute, audio output, Bluetooth, touchpad, touchscreen. Power profiles. Wi-Fi band and DNS. Stay-awake and do not disturb. Clearing the notifications, dismissing the last one and showing the last few again. Reminders. Screenshots. Default browser, terminal and editor. Lock, log out, restart and shut down. Restarting Wi-Fi, Bluetooth, audio or the shell.
 
@@ -755,7 +757,7 @@ One download runs at a time. Setup takes a lock on `makase.gguf.lock`. A second 
 
 Setup also brings the state directory of an older release up to date. Releases before 0.3 stored each request in the undo history and left the directory readable by other users. Setup takes the requests out and closes the directory, the history and the waiting plan to everyone but the user.
 
-`makase setup --remove` deletes the tagged binding line, the model, the command link and the state directory. `omarchy plugin remove` deletes the plugin folder.
+`makase setup --remove` deletes the tagged binding line, the model, the command link and the state directory. It stops the timers first, see [timers](#timers). `omarchy plugin remove` deletes the plugin folder.
 
 The plugin repository, [omarchy-makase](https://github.com/itsthecsguy/omarchy-makase), is built by `tools/publish-plugin.sh` from `plugin/`, the license and the binary of a release.
 
@@ -1322,13 +1324,15 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 | No plan where one was wanted | 16 | 16 |
 
 - Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 4 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
-- Of those without a plan, 13 and 9 ask for something Makase does not do yet, such as the weather or the trash.
+- Of those without a plan, 13 and 9 ask for something 0.7.0 does not do, such as the weather or the trash.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
 - These are the numbers of an x86-64 server. This build has not been counted on an Apple CPU or on aarch64.
 
-0.8.0 was counted on x86-64 after the repairs of its review. Half a has 286 right, 6 right with a warning and none wrong. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 278 right, 10 right with a warning, 2 wrong with one and none without, and 10 without a plan. The first Enter runs none of the wrong ones.
+<!-- NUMBERS-0.8.0: count both halves again on the released commit and put the numbers here. The ones below are from before the last repairs. -->
+
+0.8.0 was counted on x86-64 after the repairs of its review. It has changed since then, so the released build needs a count of its own. Half a has 286 right, 6 right with a warning and none wrong. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 278 right, 10 right with a warning, 2 wrong with one and none without, and 10 without a plan. The first Enter runs none of the wrong ones.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
@@ -1361,7 +1365,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 
 `makase undo` right after Makase was installed is tested against a fake only.
 
-1. The text box of 0.5, 0.6 or 0.7 with a person typing, on a computer of their own. In the virtual machines the keys were real key events and a script pressed them. `/settings` is 61 names in one wrapped paragraph there, and no person has said whether they can read it.
+1. The text box of 0.5 or a later release with a person typing, on a computer of their own. In the virtual machines the keys were real key events and a script pressed them. `/settings` is 61 names in one wrapped paragraph there, and no person has said whether they can read it.
 2. The updates to 0.4.0, 0.4.1 and 0.4.2 on a real desktop. The one from 0.3.2 straight to 0.4.3 ran there, with the download of the 0.4 model.
 3. The aarch64 build on an ARM Omarchy desktop. CI covers the binary and the model on ARM Linux. The text box, the key and the settings code are the same on both processor types, and nobody has run them on an ARM desktop.
 4. 0.4.2 on Omarchy A. `tools/omarchy-a-rehearsal.sh` runs it against stand-ins written from the port's scripts. Nobody has run this release on a device, and the port has not released the commands it needs. The text box, the key and setup were written for Hyprland and are untried on labwc. `/settings` lists the Hyprland settings there too, though that desktop has none of them.
@@ -1372,21 +1376,24 @@ The set has been read now, so the next change to what Makase plans needs a new o
 9. What `omarchy toggle bar on` does. It sets a flag named `bar-off`, so Makase only uses the plain toggle for now.
 10. Most changes on Omarchy 4.6. The ones listed above for 4.6.1, 4.6.2 and 4.6.3 were applied there. The command list and the menu of 4.6 are in `tests/fixtures`, the tests plan against both, and `makase doctor` passes on a 4.6.1 laptop. The author of the fix for the renamed commands applied and undid a dock change on 4.6.0, with a build of that fix. `makase doctor` lists any rule the installed release lacks, and Makase refuses those by name.
 11. The kept window on a computer with a graphics chip. Look there at the first letters typed after the key, at a game or a video in fullscreen with the box opened over it more than once, at variable refresh, at sleep, at a monitor pulled out, and at an input method such as fcitx5.
-12. 0.6.0, 0.6.1 or 0.7.0 on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0 or later.
+12. 0.6.0 or a later release on any laptop, on battery, or on a processor with fast and slow cores. No time in these notes is from such a machine with 0.6.0 or later.
 13. 0.6.0 on Omarchy 4.5 and with two monitors. The kept window and the volume had tests of their own there, before everything was put together.
 14. The notification requests on Omarchy 4.5, and on a shell that lacks the commands. The source of 4.5.0 has them, and the refusal is tested with a made-up shell.
 15. The code for processors with AVX-VNNI and no AVX-512, in 0.6.0 as it is released. None of GitHub's machines was one. Makase compares it with llama.cpp's own code at every start.
 16. What 0.7.0 does with a charge limit, dictation, a screen that is really off, and a second monitor that is not made up. The virtual machines have none of these.
 17. Centering a tiled window, and the cards for a see-through and a solid bar, on a real Omarchy. They came after the runs in the virtual machines.
-18. Another sealed test. Nobody has run 0.7.0 on requests that were written after it was done.
+18. Another sealed test. Nobody has run 0.7.0 or 0.8.0 on requests that were written after it was done.
+19. The merged build of 0.8.0 in the real box. Each part ran there on a build of its own.
+20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, and a sound output that is not made up.
 
 ## Not built yet
 
 - Cursor and icon themes, and a night light temperature. Makase hands these off.
-- A change of the screen on a real screen with more than one rate, or on a laptop with a second screen. 0.8.0 tried it in virtual machines only.
+- Turning something else than do not disturb on or off for a while, or at a time.
+- A forecast, the weather in another place, and sums with units.
 - Keybindings that run a shell command or type text.
 - Opening something at a time, or a change when something happens, such as "when I plug in my headphones".
-- Going on from a question. After "Which theme?" the user types the full request again.
+- An answer to most questions of the model. After "Which theme?" the user types the full request again. Only "In how many minutes?" and the questions of the cards take [an answer](#the-answer-to-a-question).
 - Trying a value with the arrow keys before it is applied.
 - An AUR package.
 - A build for x86-64 CPUs without AVX2.
