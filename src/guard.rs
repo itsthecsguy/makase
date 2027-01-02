@@ -1631,6 +1631,7 @@ mod tests {
             ("look up marias number", "? Search the web for marias number"),
             ("look up the lyrics of that song", web::SHOWN),
             ("google the error on my screen", web::SHOWN),
+            ("look up that actor", web::SHOWN),
             ("search for my airpods", web::HOUSE),
             ("find the charger", web::HOUSE),
             ("search for a letter of complaint", "Search the web for a letter of complaint"),
@@ -1702,6 +1703,8 @@ mod tests {
         assert_eq!(left_by("remind me at 3 to call mum and at 5 to eat", None, detail), None);
         for (request, left) in [
             ("remind me at 8 and 20 to take my pill", Some("one of 8 and 20")),
+            ("remind me in 569 minutes and 21 to take the drops", Some("and 21")),
+            ("remind me in 5 minutes and 30 seconds to eat", None),
             ("remind me in 1 hour and 30 minutes to eat", None),
             ("remind me at 5 and 2 people come", None),
         ] {

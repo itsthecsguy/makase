@@ -456,7 +456,12 @@ pub fn reminds_somebody_else(request: &str, actions: &[Action]) -> bool {
     let after = all.iter().take_while(|word| one_of(word, POLITE)).count();
     let named = match &all[after.min(all.len())..] {
         [remind, my, _, next, ..] if remind == "remind" && my == "my" => one_of(next, "to about that of"),
-        [remind, who, next, ..] => remind == "remind" && !one_of(who, NO_NAMES) && !who.starts_with(|c: char| c.is_ascii_digit()) && one_of(next, "to about that of"),
+        // "Remind pills at 6" is about pills, and "remind lisa at 6 about dinner" for Lisa.
+        [remind, who, next, rest @ ..] => {
+            let is_name = !one_of(who, NO_NAMES) && !who.starts_with(|c: char| c.is_ascii_digit());
+            let later = one_of(next, "at in tomorrow tonight") && has(&rest.to_vec(), "to about that");
+            remind == "remind" && is_name && (later || one_of(next, "to about that of"))
+        }
         _ => false,
     };
     named && actions.iter().any(sets_a_reminder)
@@ -853,7 +858,11 @@ mod tests {
         all_are(
             true,
             &|request| reminds_somebody_else(request, &reminds),
-            &["remind tom about the meeting at 3", "please remind my brother to call at 5"],
+            &[
+                "remind tom about the meeting at 3",
+                "remind lisa at 6 about dinner",
+                "please remind my brother to call at 5",
+            ],
         );
         all_are(
             false,
@@ -864,6 +873,7 @@ mod tests {
                 "remind in 5 minutes about tea",
                 "remind 20 minutes to eat",
                 "remind my at 5 to eat",
+                "remind pills at 6",
             ],
         );
         let plays = |request: &str| plays_a_film(&words(request));

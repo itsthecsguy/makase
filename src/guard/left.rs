@@ -59,6 +59,13 @@ fn two_times(plain: &[String]) -> Option<String> {
             .get(at)
             .is_none_or(|word| one_of(word, "to for that about am pm minute minutes min mins hour hours today tomorrow every please"))
     };
+    // The model reads "at 9 and 21" as "in 569 minutes and 21".
+    let behind = |at: usize| plain.get(at).is_none_or(|word| one_of(word, "to for that about please"));
+    let counted =
+        (3..plain.len()).find(|at| plain[*at] == "and" && number(at + 1) && behind(at + 2) && one_of(&plain[at - 1], "minutes minute") && number(at - 2) && plain[at - 3] == "in");
+    if let Some(at) = counted {
+        return Some(format!("and {}", plain[at + 1]));
+    }
     let at = (2..plain.len()).find(|at| one_of(&plain[*at], "and &") && number(at - 1) && number(at + 1) && one_of(&plain[at - 2], "at in for") && ends(at + 2))?;
     Some(format!("one of {} and {}", plain[at - 1], plain[at + 1]))
 }

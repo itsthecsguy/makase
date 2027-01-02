@@ -54,6 +54,7 @@ fn is_kept_here(text: &[String]) -> bool {
 fn points_at_the_screen(text: &[String]) -> bool {
     const THINGS: &str = "song track tune film movie video picture photo image page site website word sentence error message text person artist band singer show";
     let ends = matches!(text, [.., that, thing] if one_of(that, "that this these those") && one_of(thing, THINGS));
+    let ends = ends || matches!(text, [that, thing] if one_of(that, "that this these those") && !one_of(thing, "is was morning evening week month year please again"));
     let shown = matches!(text, [.., on, whose, place] if on == "on" && one_of(whose, "my the this") && one_of(place, "screen page display"));
     // "How to take a picture of the thing on my screen" is a question for the web.
     (ends || shown) && !text.first().is_some_and(|first| one_of(first, "how why what when where who which can is"))
