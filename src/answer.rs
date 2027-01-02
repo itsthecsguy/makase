@@ -839,7 +839,10 @@ impl Desk<'_> {
             }
         }
         // "How do I know which GPU I have" has the order of no question.
-        if matches!(question, Asked::What | Asked::State) && state::topic(request).is_none() {
+        // The cards have read the words as they were typed. Without a remark around the
+        // question one of them may fit after all.
+        let has_remark = request.split_whitespace().count() > state::plain(request).replace("what is", "whats").split(' ').count() + 1;
+        if matches!(question, Asked::What | Asked::State) && (has_remark || state::topic(request).is_none()) {
             if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
                 if let Some(event) = self.by_card(&read)? {
                     return Ok((event, Timing::default()));
@@ -849,7 +852,14 @@ impl Desk<'_> {
         match question {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
-            Asked::Password => Ok((answer(state::PASSWORD), Timing::default())),
+            // "What's the wifi password here so I can share it" has its card after all.
+            Asked::Password => {
+                const WANTS: &[&str] = &["what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
+                let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word) || word == "wants");
+                let card = is_wanted.then(|| crate::read_cards("wifi password", &self.here));
+                let event = card.map(|read| self.by_card(&read)).transpose()?.flatten();
+                Ok((event.unwrap_or_else(|| answer(state::PASSWORD)), Timing::default()))
+            }
             // A key may have been bound a moment ago, so this one is not kept.
             Asked::Key(chord) => match read_keys(self.here.sys) {
                 Some(keys) => Ok((answer(&state::key_does(&chord, &keys)), Timing::default())),
@@ -898,6 +908,10 @@ impl Desk<'_> {
                     // A guess at a change says nothing about how it is done.
                     // Nor is "search in this page" one for the web.
                     _ if event["card"] == "open.search" && names_a_place(&what) => (answer("Makase cannot tell how to do that."), timing),
+                    // "How do I fix a flat tire" got "Which side" for an answer.
+                    _ if event["event"] == "question" && event["text"].as_str().is_some_and(|text| text.starts_with("Not sure")) => {
+                        (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
+                    }
                     _ if event["unsure"] == "guess" || event["text"] == request::WHAT || event["reason"] == NO_IDEA => {
                         (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
                     }

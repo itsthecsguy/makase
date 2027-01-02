@@ -187,7 +187,20 @@ TOLD = {
     "ask.wifi": ["wi-fi network"],
     "ask.wifi_password": ["the password of"],
     "ask.city": ["in the time zone"],
+    "ask.time_here": ["in the time zone"],
+    "ask.time_there": ["in the time zone"],
     "ask.sum": [" is "],
+    "ask.day": ["that is", "is on", "until", "it is", "today is", "it was"],
+    "ask.zone": ["in the time zone"],
+    "ask.heat": ["\u00b0c"],
+    "ask.uptime": ["has been on for"],
+    "ask.processor": ["processor"],
+    "ask.name": ["is called"],
+    "ask.kernel": ["kernel is"],
+    "ask.output": ["sound comes out of"],
+    "ask.input": ["microphone in use"],
+    "ask.devices": ["bluetooth"],
+    "ask.updates": ["update", "up to date"],
     # This desktop kept none.
     "ask.notification": ["kept no notification"],
 }
@@ -229,7 +242,7 @@ case "$*" in
   "default browser") echo Firefox ;;
   "default terminal") echo foot ;;
   "default editor") echo nvim ;;
-  "reminder show --json") echo '{"count":2,"reminders":[]}' ;;
+  "reminder show --json") cat "$work/reminders" ;;
   "hw touchpad") echo "a touchpad" ;;
   "hw touchscreen") echo "a touchscreen" ;;
 esac
@@ -255,6 +268,8 @@ case "$*" in
   get-sink-volume*) echo 'Volume: front-left: 26214 /  40% / -23.88 dB' ;;
   get-default-sink) echo alsa_output.speaker ;;
   "-f json list sinks") cat "$work/sinks" ;;
+  get-default-source) echo alsa_input.mic ;;
+  "-f json list sources") echo '[{"name":"alsa_input.mic","description":"Built-in Microphone","ports":[]}]' ;;
 esac
 """,
     "nmcli": """
@@ -318,6 +333,42 @@ esac
 echo '               total        used        free      shared  buff/cache   available'
 echo 'Mem:     33360936960  9663676416  2147483648   536870912 21549776896 23622320128'
 """,
+    "cat": """
+case "$1" in
+  /proc/uptime) echo '19620.15 70000.00' ;;
+  *) exec /bin/cat "$@" ;;
+esac
+""",
+    "grep": """
+case "$*" in
+  *hwmon*) printf '%s\\n' /sys/class/hwmon/hwmon3/name:coretemp /sys/class/hwmon/hwmon3/temp1_input:54000 ;;
+  *) exec /usr/bin/grep "$@" ;;
+esac
+""",
+    "lscpu": """
+printf '%s\\n' 'CPU(s):                 12' 'Model name:             Intel(R) Core(TM) i7-1355U' 'Core(s) per socket:     10' 'Socket(s):              1'
+""",
+    "uname": """
+case "$1" in
+  -n) echo desk ;;
+  -r) echo 6.18.2-arch1-1 ;;
+  *) exec /usr/bin/uname "$@" ;;
+esac
+""",
+    "id": """
+case "$1" in
+  -un) echo sam ;;
+  *) exec /usr/bin/id "$@" ;;
+esac
+""",
+    "timedatectl": "echo Europe/Oslo\n",
+    "bluetoothctl": """
+case "$*" in
+  "devices Connected") echo 'Device 00:11:22:33:44:55 Sony WH-1000XM4' ;;
+  info*) printf 'Name: Sony WH-1000XM4\\n\\tBattery Percentage: 0x50 (80)\\n' ;;
+esac
+""",
+    "omarchy-update-available": "echo 'omarchy 4.6.2-1 -> 4.6.3-1'\n",
     "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
     "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
 }
@@ -328,6 +379,13 @@ SINKS = [
     {"index": 50, "name": "alsa_output.speaker", "description": "Built-in Speakers", "ports": [], "properties": {"device.form_factor": "internal"}},
     {"index": 51, "name": "alsa_output.hdmi", "description": "HDMI TV", "ports": [], "properties": {}},
     {"index": 52, "name": "bluez_output.one", "description": "Sony WH-1000XM4", "ports": [], "properties": {"device.form_factor": "headphone", "device.bus": "bluetooth"}},
+]
+
+
+# As `omarchy reminder show --json` prints them.
+REMINDERS = [
+    {"unit": "omarchy-reminder-20m-1", "minutes": 20, "message": "pasta", "label": "pasta", "remaining": "8m 0s", "remainingSeconds": 480, "atTime": "14:08"},
+    {"unit": "omarchy-reminder-50m-2", "minutes": 50, "message": "logo draft", "label": "logo draft", "remaining": "35m 0s", "remainingSeconds": 2100, "atTime": "14:35"},
 ]
 
 
@@ -433,6 +491,7 @@ def desktop(work, themes=None, fonts=None):
     (work / "fonts").write_text("".join(f"{name}\n" for name in fonts))
     (work / "monitors").write_text(json.dumps(monitors()))
     (work / "sinks").write_text(json.dumps(SINKS))
+    (work / "reminders").write_text(json.dumps({"count": len(REMINDERS), "reminders": REMINDERS}))
     head = f'#!/usr/bin/env bash\nroot="{root}" work="{work}"\nis_b() {{ [ "$(cat "$work/state")" = b ]; }}\nway() {{ if is_b; then echo "$2"; else echo "$1"; fi; }}\n'
     for name, lines in PROGRAMS.items():
         (fake / name).write_text(head + lines)

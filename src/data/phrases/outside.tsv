@@ -555,8 +555,6 @@ panel.sound	may	<my> [sound|audio|music] [isn't|is not|doesn't|does not|won't|wi
 panel.sound	may	[sound|audio|music] <via> (the|my) <out> <stead>
 panel.sound	may	<my> <out> [for the sound|for sound|for audio]
 panel.sound	may	<my> <worn> [instead|please]
-panel.sound	may	[which|what] [speaker|speakers|output|sound output|audio output|sound device|audio device|audio output device] (is|are|am) (it|this|that|the sound|the music|the audio|i|you|we) (is|are|am) (using|used|active|in use|selected|on|coming from|coming out of|playing on|playing through|playing from|set|set to) (now|right now|currently)
-panel.sound	may	[where is|where's|where does|where do] (the|my) [sound|audio|music] [coming from|come from|coming out|come out|going|go|playing|play|coming out of|come out of]
 panel.sound	may	[change|pick|choose|select|set|switch] (where|what|which) (the|my|speaker|speakers|device|output) [sound|audio|music] [comes out|comes from|comes out of|goes|plays|plays on|goes to|should come out|should go]
 sound.next	say	[change|switch|swap|toggle|cycle|rotate|flip] (the|my|to the next|to the other|to another|between|through) [sound output|audio output|audio device|sound device|output device|audio outputs|sound outputs|output devices|sound devices|audio devices|speaker output|playback device|audio sink] (please|to the next one|to the other one)
 sound.next	say	[next|other|different|another|switch] [sound output|audio output|audio device|sound device|output device|audio sink|playback device] (please)
