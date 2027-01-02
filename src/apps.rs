@@ -219,6 +219,9 @@ fn file_names(id: &str) -> [&str; 2] {
 /// A name as it is compared: its letters and digits, in small letters. `VS
 /// Code` and `vscode` are the same.
 fn squash(name: &str) -> String {
+    if name.is_ascii() {
+        return name.bytes().filter(u8::is_ascii_alphanumeric).map(|letter| letter.to_ascii_lowercase() as char).collect();
+    }
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
@@ -231,7 +234,8 @@ const IN_FRONT: &[&str] = &["google", "mozilla", "gnome", "kde", "microsoft", "l
 /// What a name in a request may be: as it was typed, and without the words
 /// around it.
 fn keys(words: &[&str]) -> Vec<String> {
-    let bare: Vec<&str> = words.iter().copied().filter(|word| !AROUND.contains(&word.to_lowercase().as_str())).collect();
+    let is_around = |word: &&str| AROUND.iter().any(|around| word.eq_ignore_ascii_case(around));
+    let bare: Vec<&str> = words.iter().copied().filter(|word| !is_around(word)).collect();
     let mut keys = vec![squash(&words.concat()), squash(&bare.concat())];
     // In a request, google in front is no maker. "google slack" is a search.
     keys.extend(core(&bare.join(" "), &IN_FRONT[1..]));
