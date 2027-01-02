@@ -483,7 +483,7 @@ b	send an email to anna saying I'm late	none	agent
 b	Write a letter to my landlord	none	agent
 a	Summarize this article for me	none | card:ask.sum	agent
 a	Rename all my photos by date	none	agent
-a	find the contract I signed last year	none | card:open.search	agent
+a	find the contract I signed last year	none | card:open.search | card:open.look	agent
 a	delete the file called old notes	none	agent
 a	move my downloads to the usb stick	none	agent
 a	translate this page to spanish	none	agent

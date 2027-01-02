@@ -200,6 +200,8 @@ pub enum Slot {
     Site,
     Address,
     Folder,
+    /// Something the user keeps on the disk, such as "the letter from the bank".
+    File,
     Theme,
     Font,
     Text,

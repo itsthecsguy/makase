@@ -212,7 +212,8 @@ fn left_to_do(request: &str, mut event: serde_json::Value, sys: &dyn System) -> 
         let other = || guard::second_wish(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
         // Where one is set, all of them is that one.
         let is_all = || event["card"] == "reminders.clear" && timers::is_one_set(sys);
-        if let Some(left) = leaves_out(request, event["card"].as_str()).filter(|_| !is_all()).or_else(other) {
+        let by_card = guard::left_by(request, event["card"].as_str(), event["detail"].as_str().unwrap_or("")).map(Doubt::Left);
+        if let Some(left) = by_card.or_else(|| leaves_out(request, event["card"].as_str()).filter(|_| !is_all())).or_else(other) {
             left.write(&mut event);
         } else if guard::wants_to_wake(request) && !event["summary"].as_str().is_some_and(|plan| plan.contains("Wake you up")) {
             // `wake.at` rings. Any other reminder is a note that may wake nobody.
@@ -239,7 +240,7 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     // A card with a timer ends by itself, and it read the time.
     let card = cards::find(card?).filter(|card| !matches!(card.how, How::Do(Owner::Timer)))?;
     let stays = ["quiet.stays", "awake.stays", "night.usual"].contains(&card.id);
-    let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
+    let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || ["media.pause", "lock", "sleep", "screen.off"].contains(&card.id);
     let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
     let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
     let left = if card.id == "media.ahead" {
@@ -264,7 +265,7 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     } else if all_at_once {
         guard::place_of_all(request)
     } else {
-        guard::span(request).filter(|_| stays || ends && !place)
+        guard::span(request).filter(|_| stays || ends && !place || card.id == "window.glass")
     };
     left.map(Doubt::Left).or(stays.then_some(Doubt::Guess))
 }
@@ -354,6 +355,12 @@ fn read_cards(request: &str, here: &Here) -> Read {
     };
     let read = match read {
         Read::No => without_time(request, here),
+        // "Close the tabs I read" guesses at the window, and "mute the tab" at all of
+        // the sound. Any other guess keeps its plan and its warning.
+        Read::One(reading) if reading.evidence == Evidence::Guess => match cover::cannot(request, false) {
+            Some(why) if [cover::INSIDE, cover::ONE_SOUND].contains(&why.as_str()) => Read::Out(why),
+            _ => Read::One(reading),
+        },
         read => read,
     };
     // "Skip the ad" reads like an order for this desktop and may be none. A plan for the

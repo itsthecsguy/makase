@@ -1038,6 +1038,7 @@ fn kept_summary(plan: &Plan) -> String {
         let says = card.slots.iter().find_map(|(_, slot)| match slot {
             Slot::Text => Some("something"),
             Slot::Address => Some("an address"),
+            Slot::File => Some("a file"),
             _ => None,
         })?;
         let value = cards::Value {

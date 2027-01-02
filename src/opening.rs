@@ -309,6 +309,9 @@ const PLACES: &[&str] = &["workspace", "desktop", "ws", "space"];
 /// when a word is left. `names` tells what "open" and some words open.
 pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&str) -> bool) -> Option<Vec<String>> {
     let words = words(request);
+    if let Some(orders) = told(request, &words, names) {
+        return Some(orders);
+    }
     // "Default editor vscode" sets one.
     if words.len() > MOST || words.iter().any(|word| word == "default") {
         return None;
@@ -379,11 +382,205 @@ pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&s
     None
 }
 
+/// One thing with a sentence around it: "where did my browser go, bring it back
+/// up", "open my bank, rabobank.nl", "what is the capital of Peru, look it up".
+fn told(request: &str, words: &[String], names: &dyn Fn(&str) -> Names) -> Option<Vec<String>> {
+    let parts: Vec<Vec<&str>> = words
+        .split(|word| word == ",")
+        .map(|part| part.iter().map(String::as_str).collect())
+        .filter(|part: &Vec<&str>| !part.is_empty())
+        .collect();
+    if words.len() > MOST || parts.is_empty() {
+        return None;
+    }
+    let one = looked_up(&parts)
+        .or_else(|| lost(&parts, names))
+        .or_else(|| at_an_address(request, &parts))
+        .or_else(|| said_again(&parts))
+        .or_else(|| on_the_web(&parts, names))?;
+    Some(vec![one])
+}
+
+/// What opens a thing, as the first word of an order.
+const OPENS: &[&str] = &["open", "show", "go", "get", "take", "bring", "visit", "pull", "load", "launch", "start", "put", "browse"];
+
+/// "What is the capital of Peru, look it up".
+fn looked_up(parts: &[Vec<&str>]) -> Option<String> {
+    const ASKS: &[&str] = &["what", "whats", "who", "whos", "when", "where", "how", "which", "why", "is", "are", "does", "did", "can"];
+    const OWN: &[&str] = &["my", "this", "here", "me", "have", "had", "left", "it"];
+    let [question, order] = parts else { return None };
+    let order: Vec<&str> = order
+        .iter()
+        .copied()
+        .filter(|word| !["can", "could", "you", "for", "me", "and", "just"].contains(word))
+        .collect();
+    let seeks = matches!(
+        order[..],
+        ["look" | "search", "it" | "that", "up"] | ["google" | "search", "it" | "that"] | ["look" | "search", "it" | "that", "up" | "on", "online" | "google"]
+    );
+    (seeks && question.len() > 2 && ASKS.contains(&question[0]) && !question.iter().any(|word| OWN.contains(word))).then(|| format!("search the web for {}", question.join(" ")))
+}
+
+/// "Where did my browser go, bring it back up" and "I lost the spreadsheet
+/// somewhere, find it". A window that is there comes to the front.
+fn lost(parts: &[Vec<&str>], names: &dyn Fn(&str) -> Names) -> Option<String> {
+    const LOST: &[&[&str]] = &[
+        &["where", "did"],
+        &["where", "has"],
+        &["where", "is"],
+        &["where", "are"],
+        &["wheres"],
+        &["where", "tf", "is"],
+        &["what", "happened", "to"],
+        &["i", "lost"],
+        &["ive", "lost"],
+        &["i", "have", "lost"],
+        &["i", "cant", "find"],
+        &["i", "cannot", "find"],
+        &["i", "cant", "see"],
+    ];
+    const BEHIND: &[&str] = &[
+        "go",
+        "gone",
+        "went",
+        "window",
+        "app",
+        "somewhere",
+        "now",
+        "disappear",
+        "disappeared",
+        "vanished",
+        "is",
+        "has",
+        "again",
+        "anymore",
+    ];
+    // The rest says no more than that it should come back, or how it was.
+    const TELLS: &[&str] = &["i", "it", "its", "ive", "they", "theyre", "we", "somebody", "someone"];
+    const ENDS: &[&str] = &[
+        "close",
+        "quit",
+        "kill",
+        "stop",
+        "remove",
+        "delete",
+        "uninstall",
+        "empty",
+        "hide",
+        "not",
+        "dont",
+        "never",
+        "move",
+        "send",
+    ];
+    const BACK: &[&str] = &[
+        "bring", "get", "find", "show", "give", "put", "pull", "open", "it", "them", "back", "up", "me", "again", "to", "the", "front", "can", "could", "you", "for", "and", "that",
+    ];
+    let [question, rest @ ..] = parts else { return None };
+    let fits = |part: &Vec<&str>| !part.iter().any(|word| ENDS.contains(word)) && (TELLS.contains(&part[0]) || part.iter().all(|word| BACK.contains(word)));
+    if rest.is_empty() || !rest.iter().all(fits) {
+        return None;
+    }
+    let is_gone = question.last().is_some_and(|last| ["gone", "vanished", "disappeared"].contains(last));
+    let start = LOST.iter().find(|start| question.starts_with(start)).map(|start| start.len()).or(is_gone.then_some(0))?;
+    let thing: Vec<&str> = question[start..]
+        .iter()
+        .copied()
+        .skip_while(|word| ["the", "my", "a", "all", "our"].contains(word))
+        .collect();
+    let end = thing.iter().rposition(|word| !BEHIND.contains(word))? + 1;
+    let name = thing[..end].join(" ");
+    // A second terminal is not the one that was lost.
+    if name.starts_with("terminal") || name == "console" {
+        return Some("go to the terminal window".into());
+    }
+    // "Open the browser" makes a second window, and the lost one is the first.
+    if KINDS.contains(&name.as_str()) {
+        return Some(format!("go to the {name}"));
+    }
+    match names(&name) {
+        Names::Runs => Some(format!("go to {name}")),
+        Names::Opens => Some(format!("open {name}")),
+        Names::Nothing => None,
+    }
+}
+
+/// "Get me to the page of the tax office, belastingdienst.nl". The address says
+/// all of it.
+fn at_an_address(request: &str, parts: &[Vec<&str>]) -> Option<String> {
+    const MORE: &[&str] = &["and", "then", "from", "in", "about", "with", "or", "not", "dont", "to-do", "send", "close"];
+    let mut found = request.split_whitespace().filter_map(|word| {
+        let bare = close_edge(open_edge(word));
+        crate::apps::address(bare).map(|_| bare)
+    });
+    let (address, None) = (found.next()?, found.next()) else { return None };
+    let small = address.to_lowercase();
+    let is_last = parts
+        .last()
+        .is_some_and(|last| last.first().is_some_and(|first| *first == small) && last.len() == 1 || parts.len() == 1 && last.last() == Some(&small.as_str()));
+    let first = &parts[0];
+    let plain = parts.len() <= 2 && OPENS.contains(&first[0]) && first.len() < 12 && !first.iter().any(|word| MORE.contains(word));
+    (is_last && plain).then(|| format!("open {address}"))
+}
+
+/// "Open my documents, the folder with the bills in it" says twice what to open.
+fn said_again(parts: &[Vec<&str>]) -> Option<String> {
+    let [order, again] = parts else { return None };
+    let kind = ["folder", "one", "site", "website", "page", "app", "program", "thing", "place"];
+    let is_same = matches!(again[..], ["the" | "that", what, "with" | "of" | "where" | "that" | "for" | "i", _, ..] if kind.contains(&what));
+    let ends = again
+        .iter()
+        .any(|word| VERBS.contains(word) && *word != "have" || LATER.contains(word) && *word != "where" || *word == "and");
+    (is_same && !ends && ["open", "show", "go"].contains(&order[0])).then(|| order.join(" "))
+}
+
+/// "Open a guitar tuner in the browser" and "show me cat videos".
+fn on_the_web(parts: &[Vec<&str>], names: &dyn Fn(&str) -> Names) -> Option<String> {
+    let [words] = parts else { return None };
+    const OWN: &[&str] = &[
+        "the",
+        "my",
+        "our",
+        "these",
+        "those",
+        "this",
+        "that",
+        "all",
+        "last",
+        "latest",
+        "new",
+        "and",
+        "your",
+        "downloaded",
+        "link",
+        "file",
+        "page",
+        "tab",
+        "window",
+    ];
+    let text = |words: &[&str]| (!words.is_empty() && words.len() < 8 && !words.iter().any(|word| OWN.contains(word))).then(|| words.join(" "));
+    if let ["show", "me", what @ .., "videos" | "clips"]
+    | ["watch" | "play" | "find", what @ .., "videos" | "clips"]
+    | ["i", "want", "to", "watch", what @ .., "videos" | "clips"] = &words[..]
+    {
+        let what = what.strip_prefix(&["some"]).or_else(|| what.strip_prefix(&["me"])).unwrap_or(what);
+        return text(what).map(|what| format!("search youtube for {what} {}", words[words.len() - 1]));
+    }
+    let ["open" | "start" | "launch", "a" | "an" | "the" | "some", what @ ..] = &words[..] else {
+        return None;
+    };
+    let what = match what {
+        [what @ .., "in" | "on", "the" | "my", "browser" | "web" | "internet"] | [what @ .., "online"] => what,
+        _ => return None,
+    };
+    text(what).filter(|what| names(what) == Names::Nothing).map(|what| format!("search the web for {what}"))
+}
+
 /// More words than this are no list of names.
 const MOST: usize = 30;
 /// Words that are too plain for the phrases to take them for an app. With
 /// nothing beside them there is not much else they could be.
-const ALONE: &[&str] = &["mail", "email", "code", "notes", "messages"];
+const ALONE: &[&str] = &["mail", "email", "code", "notes", "messages", "calendar"];
 
 /// What people want to do, and the kind of app for it: "I want to write a
 /// letter", "something to edit pictures with".
@@ -523,9 +720,20 @@ fn words(request: &str) -> Vec<String> {
         out.pop();
     }
     // Tiles are side by side anyway.
-    for end in [&["side", "by", "side"][..], &["next", "to", "each", "other"]] {
+    for end in [
+        &["side", "by", "side"][..],
+        &["next", "to", "each", "other"],
+        &["next", "to", "it"],
+        &["next", "to", "that"],
+        &["beside", "it"],
+    ] {
         if out.len() > end.len() && out.ends_with(&end.iter().map(|word| String::from(*word)).collect::<Vec<_>>()) {
             out.truncate(out.len() - end.len());
+            // "And put my notes next to it" opens them.
+            let puts = |at: usize| at > 0 && out[at] == "put" && ["and", "then", ","].contains(&out[at - 1].as_str());
+            if let Some(at) = (0..out.len()).rfind(|at| puts(*at)) {
+                out.remove(at);
+            }
         }
     }
     while out.last().is_some_and(|last| last == ",") {

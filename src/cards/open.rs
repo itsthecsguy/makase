@@ -6,6 +6,7 @@ const APP: &[(&str, Slot)] = &[("app", Slot::App)];
 const SITE: &[(&str, Slot)] = &[("site", Slot::Site)];
 const ADDRESS: &[(&str, Slot)] = &[("address", Slot::Address)];
 const FOLDER: &[(&str, Slot)] = &[("folder", Slot::Folder)];
+const FILE: &[(&str, Slot)] = &[("file", Slot::File)];
 const TEXT: &[(&str, Slot)] = &[("text", Slot::Text)];
 
 /// A card that opens something. Nothing is lost by it, and the box goes.
@@ -62,6 +63,11 @@ pub const CARDS: &[Card] = &[
         ..opens("open.store", "Open Omarchy's install menu", "Opened the install menu.", &["app"])
     },
     with(FOLDER, opens("open.folder", "Open the {folder} folder", "Opened the {folder} folder.", &["folder"])),
+    // Makase finds no files, and the plan says where the user can.
+    with(
+        FILE,
+        opens("open.look", "Open the file manager to look for {file}", "Opened the file manager.", &["file", "folder"]),
+    ),
     with(
         FOLDER,
         opens("open.terminal_in", "Open a terminal in the {folder} folder", "Opened a terminal.", &["app", "folder"]),

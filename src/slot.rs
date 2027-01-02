@@ -256,7 +256,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         }
         Slot::Text => {
             // "YouTube please" opens it.
-            let asks = matches!(words, [word] if ["please", "pls", "plz", "for"].contains(&word.to_lowercase().as_str()));
+            let asks = matches!(words, [word] if ["please", "pls", "plz", "for", "it", "them"].contains(&word.to_lowercase().as_str()));
             yes(name((!text.is_empty() && !asks && !is_about_here(words)).then_some(text)))
         }
         Slot::Theme => yes(name(fast::theme_named(&text, here.lists))),
@@ -284,6 +284,7 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             [word] => yes(apps::address(word)),
             _ => Took::No,
         },
+        Slot::File => yes(name(apps::is_kept(words).then_some(text))),
         Slot::Folder => yes(apps::folder_named(words)
             .or_else(|| apps::folder_at_home(words, here.paths))
             .or_else(|| apps::folder_named(&[slipped(&text, FOLDERS)?]))),

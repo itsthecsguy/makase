@@ -5,6 +5,7 @@
 use crate::action::Action;
 use crate::cards::Here;
 use crate::journal::{self, Undo};
+use crate::settings;
 use crate::system::{words, Paths, System};
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
@@ -89,6 +90,31 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::DockOff => return Err(crate::fit::NO_DOCK_OFF.into()),
     };
     Ok(vec![Action::Cmd { argv }])
+}
+
+/// The value of a wish such as `half`, as a percentage of what the sound or the
+/// light of the screen has now. A number stays as it is.
+pub fn level(card: &str, value: &str, here: &Here) -> Result<String, String> {
+    let (times, by) = match value {
+        "half" => (1, 2),
+        "third" => (1, 3),
+        "quarter" => (1, 4),
+        "double" => (2, 1),
+        "more" => (3, 2),
+        _ => return Ok(value.into()),
+    };
+    let is_sound = card.starts_with("sound.");
+    let now = if is_sound {
+        settings::find("audio.volume").and_then(|volume| settings::now(volume, here.sys, here.paths))
+    } else {
+        let out = here.sys.ask("omarchy", &words(&["brightness", "display"])).ok().filter(|out| out.ok);
+        out.map(|out| out.stdout.trim().to_string())
+    };
+    let now: i64 = now
+        .and_then(|now| now.trim_end_matches('%').parse().ok())
+        .ok_or(format!("Makase could not read how {} it is now.", if is_sound { "loud" } else { "bright" }))?;
+    // Half of 1 rounds up, so the screen never goes dark.
+    Ok(((now * times + by / 2) / by).clamp(i64::from(!is_sound), 100).to_string())
 }
 
 fn set_theme(name: &str) -> Vec<String> {
@@ -479,6 +505,22 @@ mod tests {
         let kit = desktop(STOCK, "Nord");
         kit.sys.reply("omarchy display text size", "text size: 12 (default) px\n");
         assert!(picked(Pick::UsualSize, &kit).starts_with("Makase has changed no size"));
+    }
+
+    #[test]
+    fn half_is_half_of_what_it_is_now() {
+        let kit = Kit::new();
+        kit.sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", "Volume: 0.65\n");
+        kit.sys.reply("omarchy brightness display", "60%\n");
+        let of = |card: &str, value: &str| level(card, value, &kit.here());
+        assert_eq!(of("sound.set", "half"), Ok("33".into()));
+        assert_eq!(of("sound.set", "double"), Ok("100".into()));
+        assert_eq!(of("light.set", "half"), Ok("30".into()));
+        assert_eq!(of("light.set", "quarter"), Ok("15".into()));
+        assert_eq!(of("light.set", "40"), Ok("40".into()));
+        // A screen that does not tell its light.
+        let kit = Kit::new();
+        assert!(level("light.set", "half", &kit.here()).is_err());
     }
 
     #[test]

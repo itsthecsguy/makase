@@ -152,6 +152,7 @@ Good to know:
 - The timers for do not disturb and for a shutdown end with a restart or a logout. If the computer sleeps when it should shut down, it does not shut down.
 - "Wake me at 7" is a reminder on the screen. The computer has to be on and awake, and the screensaver covers it.
 - Turning airplane mode off turns on only what was on before. That works if Makase turned it on.
+- Makase cannot search your files. "Find my tax letter" offers the file manager.
 - For anything in the Omarchy menu, such as installing an app or an update, Makase opens the entry and Omarchy's own flow takes over.
 - "That's not what I wanted" tells you what the last change was. "My computer is slow" and "there is no sound" show where to look.
 

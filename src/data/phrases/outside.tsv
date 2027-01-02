@@ -247,6 +247,8 @@ media.play	may	why [is the music paused|did the music stop|did you stop the musi
 media.play	may	restart (the|my) [music|tunes|playback]
 media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play]
 media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play] [again]
+media.play	say	[play|resume|continue|start|restart] <my> [<playing>|audio|sound|recording] (again|back) (from) where [i|we|it] [stopped|left off|were|was|paused]
+media.play	may	[play|resume|continue|start|go on|carry on] (again) from where [i|we|it] [stopped|left off|were|was|paused]
 
 media.next	say	[next|skip] <song> (now|already|please)
 media.next	say	skip (to|over|past|ahead to|forward to|on to|right to|straight to) (this|the|that|the next|this next|this whole|this damn) [<song>|music]
@@ -349,7 +351,7 @@ media.back	may	(what|wait what|sorry what|huh what) (did|was|is) [he say|she say
 tuneful	list	[<song>|piece of music|music|piece|melody]
 by	list	[artist|singer|band|group|musician|composer|rapper|performer]
 media.what	say	(i wonder) what (this|that|the) <tuneful> is (called|named)
-media.what	may	[who's|who is] [singing|playing|performing|on] (this|that) (<song>) (now|right now|here)
+media.what	may	[who's|who is] [singing|playing|performing|on this|on that] (this|that) (<song>) (now|right now|here)
 media.what	say	(tell me|hey) [what's|what is|what was] [this|that|the|the current] [<tuneful>] (called|named|please|name|playing|on|i'm hearing|i'm listening to|that's playing|that is playing|playing now|playing right now|right now|now)
 media.what	say	(tell me|hey) [what's|whats|what is|what was] [this|that|the|the current] [<tuneful>] [again]
 media.what	say	(what's|what is|tell me|show me|give me|say|find out|get me|i need|can i have|can i get) (the) [name|title|<by>] (of|for|behind|on|name of) (this|the|that|the current|the current song) [<tuneful>|album]
@@ -510,6 +512,7 @@ sound.set	say	(set|turn|put|bring) <my> [sound|volume|audio|music] (to|at) (abou
 sound.set	may	(turn|bring|lower|reduce|cut|drop) <my> [sound|volume|audio|music] (down|up) to (about|around) [half|the middle|halfway|half way|medium] {n=50}
 sound.set	say	[half|medium|mid|halfway] [sound|volume|audio] (please) {n=50}
 sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a quarter {n=25}
+sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a third {n=33}
 
 # The microphone
 micro	list	[microphone|mic|mike|micro|mic input|audio input|sound input|input]
@@ -632,7 +635,8 @@ net.wifi_on	say	<net> [on|back on|on again|back|up] (please)
 net.wifi_on	say	<net> [on|back on|on again|back|up] [again]
 net.wifi_on	may	[take me|get me|put me|bring me|go|get|i want to be|i want to go|i need to be|i need to go|i need to get|let me go|let me] back [online|on the wifi] (again|now)
 net.wifi_on	may	[get me|put me|i need to be|i want to be] online (again|now)
-net.wifi_on	may	[i need|i want|give me] (my|the) [internet|wifi] (back|again|back on|on|now)
+net.wifi_on	may	[i need|i want|give me] (my|the) wifi (back|again|back on|on|now)
+net.wifi_on	may	[i need|i want|give me] (my|the) internet [back|again|back on|on]
 net.vpn_off	say	[disconnect|disconnect from|leave|stop|close|end|exit|quit|kill|drop|cut|terminate|shut down|shut off|log out of|log off|get off|stop using|<off>|hang up] (the|my|this) <vpn> (now|please|for now)
 net.vpn_off	may	[disconnect|disconnect from|leave|stop|close|end|exit|quit|kill|drop|cut|terminate|shut down|shut off|log out of|log off|get off|stop using|<off>|hang up] (the|my|this) <vpn> [again]
 net.vpn_off	say	[turn|switch|shut|take] (the|my|this) <vpn> [off|down] (now|please|for now)

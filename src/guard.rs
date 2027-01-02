@@ -12,14 +12,17 @@ use crate::action::Action;
 use crate::cards::{Evidence, Read, Reading};
 use crate::cover;
 use crate::notices;
+use crate::pair;
 use crate::reader;
 use crate::request::{distance, parts};
-use crate::state;
 use crate::switch::plain;
 use std::sync::OnceLock;
 
+mod left;
 mod meant;
+mod web;
 
+pub use left::{left_by, reminds_again};
 pub use meant::{clears_more, in_full, is_about_one_reminder, skipped_part, BOTH_WAYS, ONE_REMINDER, TOLD};
 
 const NO_COMMAND: &str = "Makase has no command for that.";
@@ -42,6 +45,7 @@ const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the c
 
 const READ_OUT: &str = "Makase cannot read anything to you or go through it. It can open it.";
 const OWN_THINGS: &str = "Makase searches the web. It cannot search your files, your mail or what is on a page.";
+const LETTERS: &str = "A letter or sign that is on no key takes Caps Lock and then two keys, such as ' and e for é, unless you changed that. For the emoji picker, type: emoji";
 const FIND_OUT: &str = "Makase cannot find that out on this computer. To look it up on the web, start with: search the web for";
 
 const COMPUTER: &str = "computer laptop pc machine system desktop notebook workstation box thinkpad framework macbook omarchy linux os";
@@ -698,9 +702,9 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
 }
 
 /// What a request asks for beside the one thing in its plan, in its own words:
-/// the other one of two choices, or a second side.
+/// the other one of two choices, a second side or a second time.
 pub fn second_wish(request: &str) -> Option<String> {
-    other_choice(request).or_else(|| other_side(request))
+    other_choice(request).or_else(|| other_side(request)).or_else(|| left::second_time(request))
 }
 
 /// "And right" in "put the bar on the left and right". One thing is on one side,
@@ -915,6 +919,9 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
     };
     let is_read = !actions.is_empty();
     let opens = ["open.", "focus."].iter().any(|of| card.starts_with(of));
+    if (!is_read || card == "open.search") && web::asks_for_a_letter(&all) {
+        return Some(LETTERS.into());
+    }
     let why = if (!is_read || actions.iter().any(mutes)) && meant::mutes_other_people(request) {
         meant::OTHER_PEOPLE
     } else if (!is_read || card == "window.close") && meant::says_near(&all) || meant::only_names(request) {
@@ -923,6 +930,8 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
         SAID_NOT_TO
     } else if opens && meant::wants_it_gone(&all) {
         WHICH_WINDOW
+    } else if card == "window.unfull" && meant::is_no_full_screen(request) {
+        NOT_SURE
     } else if card.starts_with("media.") && meant::presses_a_button(&all) {
         cover::INSIDE
     } else {
@@ -931,6 +940,19 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
         return waits.or_else(both);
     };
     Some(why.into())
+}
+
+/// The bar or the dock goes for one picture, and nothing brings it back.
+fn hides_for_a_picture(all: &[String], actions: &[Action]) -> bool {
+    let takes = actions.iter().any(|action| runs(action, "capture screenshot"));
+    let hides = |action: &Action| ["toggle bar hidden", "dock visibility hidden"].iter().any(|hides| runs(action, hides));
+    takes && all.iter().any(|word| one_of(word, "without no minus except excluding")) && actions.iter().any(hides)
+}
+
+/// Two steps that set the same thing to something else. Only the last one stays.
+fn sets_it_twice(actions: &[Action]) -> bool {
+    let same = |one: &Action, other: &Action| matches!((one, other), (Action::Set { key, to }, Action::Set { key: again, to: then }) if key == again && to != then);
+    actions.iter().enumerate().any(|(at, one)| actions[..at].iter().any(|before| same(before, one)))
 }
 
 /// What the cards made of a request, held against what it asks for. A phrase
@@ -958,7 +980,7 @@ pub fn held(request: &str, read: Read) -> Read {
         return Read::Out(READ_OUT.into());
     }
     if reading.card.is_some_and(|card| card.id == "open.search") {
-        return searched(request, all, reading);
+        return web::searched(request, all, reading);
     }
     // "Can I have the video on the whole screen" is about how large it plays.
     const MAKES: &str = "record recording recorded film filming filmed capture capturing take make shoot start begin screencast";
@@ -970,10 +992,15 @@ pub fn held(request: &str, read: Read) -> Read {
     }
     // "Download the new Firefox" opened the downloads and Firefox.
     const FETCHES: &str = "download upload update upgrade uninstall delete send print rename share email copy move";
-    if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) {
+    // "Email on the left and calendar on the right" names two things to open.
+    if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) && pair::of(request).is_none() {
         return Read::No;
     }
-    if asks_why(all) {
+    // "Volume 30 on the headphones and 50 on the speakers" sets one thing twice.
+    // "A screenshot without the bar" leaves the bar hidden.
+    // The list of what runs is the answer to "why is this so slow".
+    let asks_why = asks_why(all) && reading.card.is_none_or(|card| card.id != "open.activity");
+    if asks_why || sets_it_twice(&reading.actions) || hides_for_a_picture(all, &reading.actions) {
         return guess(reading);
     }
     let done: Vec<&str> = reading
@@ -1021,45 +1048,13 @@ pub fn held(request: &str, read: Read) -> Read {
             return guess(reading);
         }
     }
-    Read::One(reading)
-}
-
-/// A search of the web, for a request that may be about this computer.
-fn searched(request: &str, all: &[String], reading: Reading) -> Read {
-    let Some(text) = reading.values.first().map(|value| value.id.clone()) else {
-        return Read::One(reading);
+    // The words say what is wrong, and the order was worked out from that.
+    let evidence = if meant::less_orange(request).is_some() {
+        reading.evidence.min(Evidence::Likely)
+    } else {
+        reading.evidence
     };
-    let said = words(&text);
-    let before = all.len().saturating_sub(said.len());
-    if all[..before].iter().any(|word| one_of(word, "web internet online google net duckduckgo")) {
-        return Read::One(reading);
-    }
-    if state::is_about_here(&text) {
-        // The desktop answers it.
-        return match state::asked(request) {
-            state::Asked::State => Read::No,
-            _ => Read::Out(FIND_OUT.into()),
-        };
-    }
-    if is_about_this_computer(&said) {
-        return Read::Out(FIND_OUT.into());
-    }
-    if is_own(&said) {
-        return Read::Out(OWN_THINGS.into());
-    }
-    // "Find my tax return" is for something they have, and so is "find my keys".
-    if said.len() > 1 && said[0] == "my" && all[..before].iter().any(|word| word == "find") {
-        return Read::Out("Makase can search the web. It cannot find your files or things around the house.".into());
-    }
-    // "Look up my grandma's birthday" may be about something of their own. "My
-    // Chemical Romance" is what somebody searches for.
-    if said.len() > 1 && said[0] == "my" && all[..before].iter().any(|word| word == "up") {
-        return Read::One(Reading {
-            evidence: Evidence::Guess,
-            ..reading
-        });
-    }
-    Read::One(reading)
+    Read::One(Reading { evidence, ..reading })
 }
 
 #[cfg(test)]
@@ -1623,23 +1618,118 @@ mod tests {
             ("find out what is using port 8080", FIND_OUT),
             ("find out which program is using the camera", FIND_OUT),
             ("search for what is eating my cpu", FIND_OUT),
-            ("search for my passport scan", OWN_THINGS),
+            ("search for my passport scan", "Open the file manager to look for my passport scan"),
             ("search this page for the word budget", OWN_THINGS),
             ("search in this tab for price", OWN_THINGS),
-            ("search for the invoice from march", OWN_THINGS),
+            ("search for the invoice from march", "Open the file manager to look for the invoice from march"),
             // The desktop knows these.
             ("find out my ip address", "no"),
             ("find out how much space is left", "no"),
             ("find out why the wifi is slow", "no"),
             ("look up which version of omarchy i have", "no"),
             // And these are for the web.
-            ("find out how tall the eiffel tower is", "Search the web for how tall the eiffel tower is"),
-            ("find out how long an iphone battery lasts", "Search the web for how long an iphone battery lasts"),
-            ("find out which app is best for notes", "Search the web for which app is best for notes"),
+            ("find out how tall the eiffel tower is", "? Search the web for how tall the eiffel tower is"),
+            ("find out how long an iphone battery lasts", "? Search the web for how long an iphone battery lasts"),
+            ("find out which app is best for notes", "? Search the web for which app is best for notes"),
             ("search for my chemical romance", "Search the web for my chemical romance"),
             ("google what is using port 3000", "Search the web for what is using port 3000"),
             ("search the web for my passport", "Search the web for my passport"),
             ("search for wifi routers", "Search the web for wifi routers"),
+            ("look up the opening hours of the library", "Search the web for the opening hours of the library"),
+            ("find me a banana bread recipe", "Search the web for a banana bread recipe"),
+            ("find a good podcast about history", "Search the web for a good podcast about history"),
+            ("search for songs that make me cry", "? Search the web for songs that make me cry"),
+            // Nobody named the web here.
+            ("find out when the next full moon is", "? Search the web for when the next full moon is"),
+            ("find the button to print", cover::INSIDE),
+            ("find out what is making that noise", "? Search the web for what is making that noise"),
+            ("find out how i can renew my passport", "? Search the web for how i can renew my passport"),
+            ("find out who keeps mailing me", FIND_OUT),
+            ("find out when my passport runs out", FIND_OUT),
+            ("look up how many hours i worked last week", FIND_OUT),
+            ("find out which of my friends is online", "no"),
+            ("find the file worksheet_past_tense", OWN_THINGS),
+            ("find budget_2026_final.xlsx", OWN_THINGS),
+            ("find the tab with the train times", cover::INSIDE),
+            (
+                "find the video we made at the birthday",
+                "Open the file manager to look for the video we made at the birthday",
+            ),
+            ("look up the phone number of my mother", OWN_THINGS),
+            ("where do i find the degree sign", LETTERS),
+            ("i need an é, where do i find special characters", LETTERS),
+        ]);
+    }
+
+    #[test]
+    fn a_screen_that_looks_wrong_is_no_full_screen() {
+        for yes in [
+            "the screen is all orange, put it back to normal",
+            "turn the orange thing off",
+            "everything went yellow, fix that please",
+        ] {
+            assert_eq!(in_full(yes).as_deref(), Some("turn the night light off"), "{yes}");
+        }
+        come_to(&[
+            ("my screen is black and white, make it normal", NOT_SURE),
+            ("it all looks washed out, make it normal", NOT_SURE),
+        ]);
+        for no in ["use the orange theme", "make the borders orange", "turn the orange light on", "i don't want an orange bar"] {
+            assert_eq!(in_full(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn one_thing_set_twice_is_a_guess() {
+        let volume = |to: &str| Action::Set {
+            key: "audio.volume".into(),
+            to: to.into(),
+        };
+        assert!(sets_it_twice(&[volume("30%"), volume("50%")]));
+        assert!(!sets_it_twice(&[volume("30%"), cmd("system lock")]));
+        let both = [cmd("toggle bar hidden"), cmd("capture screenshot")];
+        assert!(hides_for_a_picture(&words("take a screenshot without the bar"), &both));
+        assert!(!hides_for_a_picture(&words("hide the bar and take a screenshot"), &both));
+    }
+
+    #[test]
+    fn a_plan_names_what_it_leaves_out() {
+        let music = |request: &str| left_by(request, Some("media.play"), "");
+        for (request, left) in [
+            ("put the music on that i played last friday in the van", Some("that i played last friday in the van")),
+            ("play the song my daughter likes", Some("my daughter likes")),
+            ("play the music from my wedding.", Some("from my wedding")),
+            ("play the radio", Some("the radio")),
+            ("play some music", None),
+            ("play the music that was on before", None),
+            ("play what i was listening to", None),
+            ("put the music on, i am bored", None),
+            ("play the song from the start", None),
+        ] {
+            assert_eq!(music(request).as_deref(), left, "{request}");
+        }
+        let reminds = |request: &str| left_by(request, None, "omarchy reminder 60 pills");
+        assert_eq!(
+            reminds("remind me at 6 and again at 7 to take the pills").as_deref(),
+            Some("and again at 7 to take the pills")
+        );
+        assert_eq!(reminds("remind me at 6 to eat and drink"), None);
+        let two = [cmd("reminder 648"), cmd("reminder 10 call")];
+        assert!(reminds_again("remind me at 9 and then again at 10 to call", &two));
+        assert!(!reminds_again("remind me at 3 to call mum and at 5 to eat", &two));
+        let detail = "omarchy reminder 300 call mum\nomarchy reminder 420 eat";
+        assert_eq!(left_by("remind me at 3 to call mum and at 5 to eat", None, detail), None);
+        let panel = "omarchy shell shell toggle omarchy.clock";
+        assert_eq!(left_by("put calendar and mail side by side", None, panel).as_deref(), Some("side by side"));
+        assert_eq!(left_by("put calendar and mail side by side", None, "omarchy launch browser"), None);
+    }
+
+    #[test]
+    fn email_is_also_a_thing_with_a_side() {
+        come_to(&[
+            ("email on the left and calendar on the right please", "Open Gmail + Open Google Calendar"),
+            ("email and calendar side by side", "Open Gmail + Open Google Calendar"),
+            ("download the new firefox", "no"),
         ]);
     }
 
@@ -1664,8 +1754,8 @@ mod tests {
     #[test]
     fn a_question_is_no_order_to_open_or_change_something() {
         come_to(&[
-            ("why is my fan so loud", "? Show what is running"),
-            ("what makes my fan so loud", "? Show what is running"),
+            ("why is my fan so loud", "Show what is running"),
+            ("what makes my fan so loud", "Show what is running"),
             ("show what is running", "Show what is running"),
             ("read me my new emails", READ_OUT),
             ("please read my emails to me", READ_OUT),

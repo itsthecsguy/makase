@@ -662,4 +662,44 @@ pub mod tests {
         let index = Index::new(&temp_paths(), None);
         assert!(titles(&index, "sign a pdf")[0].contains("Signed"));
     }
+
+    /// What Makase cannot say itself, a list or a panel of this desktop shows.
+    #[test]
+    fn a_question_goes_where_its_answer_is() {
+        let kit = crate::cards::tests::Kit::new();
+        let card = |request: &str| match crate::reader::read(request, &kit.here()) {
+            crate::cards::Read::One(reading) => reading.card.map_or("", |card| card.id),
+            _ => "",
+        };
+        for (request, wanted) in [
+            ("how long till my timer goes off", "reminders.show"),
+            ("how much longer do the eggs need", "reminders.show"),
+            ("do i have a reminder for the dentist", "reminders.show"),
+            ("did i miss any messages during my call", "alerts.show"),
+            ("let me see what messages i missed", "alerts.show"),
+            ("which speaker is being used", "panel.sound"),
+            ("are my earbuds connected", "panel.bluetooth"),
+            ("do i need to plug this in soon", "panel.power"),
+            ("wheres the thing where i change the wifi", "panel.wifi"),
+            ("what other looks have i got", "theme.pick"),
+            ("what week number is it", "panel.calendar"),
+            ("what day is the 15th", "panel.calendar"),
+            ("why is this thing so slow today", "open.activity"),
+            ("whats making the fan spin", "open.activity"),
+            ("open the thing that shows what is using my computer up", "open.activity"),
+            // These are about something else.
+            ("how long should eggs cook", ""),
+            ("did i miss the bus", ""),
+            ("did i get any emails", ""),
+            ("what did i miss in class", ""),
+            ("is the printer connected", ""),
+            ("should i plug the tv in", ""),
+            ("how hot is it outside", ""),
+            ("what makes my code slow", ""),
+            ("what is filling up my computer", ""),
+            ("what other colors go with green", ""),
+        ] {
+            assert_eq!(card(request), wanted, "{request}");
+        }
+    }
 }

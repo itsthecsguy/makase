@@ -54,6 +54,7 @@ FILLED = {
     "site": "youtube",
     "address": "example.org",
     "folder": "downloads",
+    "file": "my tax letter",
     "theme": "tokyo night",
     "font": "hack nerd font",
     "text": "red shoes",

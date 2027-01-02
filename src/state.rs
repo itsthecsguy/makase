@@ -202,7 +202,7 @@ fn is_about_being_heard(text: &str) -> bool {
 /// can't hear me". Only a part that tells something is left out, never one that
 /// could be an order.
 fn without_remark(said: &[String], starts: &[usize]) -> Option<String> {
-    const TELLS: &str = "no i i'm im i've ive i'll my the it it's its this that that's they they're we he she everyone everybody nobody someone somebody people sorry just there";
+    const TELLS: &str = "need needs because cause no i i'm im i've ive i'll my the it it's its this that that's they they're we he she everyone everybody nobody someone somebody people sorry just there";
     const FIRM: &[&[&str]] = &[
         &["how", "do", "i"],
         &["how", "do", "you"],
@@ -432,7 +432,7 @@ fn is_key(chord: &str) -> bool {
 fn is_beyond(text: &str) -> bool {
     const NOW: &str = "or we are am what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
         do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
-        already yet really just still then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
+        already yet really just still even then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
     const AROUND: &str = "what is how much calculate compute work out the sum product by percent equals equal to = please pls tell me";
     let said: Vec<&str> = text.split(' ').collect();
@@ -1804,6 +1804,14 @@ pub fn topic(question: &str) -> Option<Topic> {
         ["is" | "are", .., "browser" | "terminal" | "editor", "open" | "running"] => return Some(Windows),
         _ => {}
     }
+    // Where the browser went is not which one is the default, and the name of the
+    // computer is not that of its network.
+    let has = |list: &[&str]| said.iter().any(|word| list.contains(word));
+    let is_gone = said[0] == "where" && has(&["browser", "terminal", "editor"]) && !has(&["change", "set", "default"]);
+    let is_named = has(&["called", "name", "named", "hostname"]) && has(&["computer", "laptop", "pc", "machine", "hostname"]) && !has(&["wifi"]);
+    if is_gone || is_named {
+        return None;
+    }
     if asks_if_it_fits(&text) {
         return Some(Disk);
     }
@@ -1985,7 +1993,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Animations, "window windows"),
     (Volume, "music song video movie tv high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
     (Bluetooth, "blue-tooth on"),
-    (Network, "high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception working works down up ok okay fine any here"),
+    (Network, "called high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception working works down up ok okay fine any here"),
     (Band, "ghz 5ghz 2.4ghz 2.4 5 6 wi-fi"),
     (Dns, "server servers provider"),
     (Awake, "sleep computer screen keep kept staying"),
@@ -1998,7 +2006,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
-        "can doing do another full unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+        "holding can doing do another full unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
          run runs unplugged more fully enough ok okay nearly almost empty soon when without charger need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
@@ -3021,6 +3029,20 @@ mod tests {
     }
 
     #[test]
+    fn what_is_called_something_else_is_no_network_and_no_default() {
+        for question in [
+            "where did my browser go",
+            "where is my terminal",
+            "what's my computer called on the network",
+            "what is the name of this laptop",
+        ] {
+            assert_eq!(topic(question), None, "{question}");
+        }
+        assert_eq!(topic("what's the name of the wifi this laptop is on"), Some(Network));
+        assert_eq!(topic("where do i change the default browser"), Some(Browser));
+    }
+
+    #[test]
     fn questions_get_true_answers() {
         let mut wrong = Vec::new();
         for (question, answer) in [
@@ -3086,6 +3108,20 @@ mod tests {
             (
                 "how long until it locks",
                 "The screen locks after 5 minutes, and the screensaver starts after 2 minutes 30 seconds.",
+            ),
+            ("what day is it even", "It is 14:05 on Thursday, 24 December 2026."),
+            ("what's the date today, need to label a take", "It is 14:05 on Thursday, 24 December 2026."),
+            ("is the internet working", "You are on the Wi-Fi network Home, with a signal of 70%."),
+            ("how's the battery doing", "The battery is at 82%, with 4h 10m left."),
+            ("how do i make a window go away", "Close window: SUPER + W or SUPER + Q"),
+            ("how do i get rid of a window", "Close window: SUPER + W or SUPER + Q"),
+            (
+                "how do i make two windows sit next to each other",
+                "Windows on one workspace share the screen by themselves. To turn the way they are split: SUPER + J",
+            ),
+            (
+                "how do i see everything big, like a magnifying glass",
+                "Zoom in: SUPER CTRL + Z. Reset zoom: SUPER CTRL ALT + Z",
             ),
             ("what time is it", "It is 14:05 on Thursday, 24 December 2026."),
             ("do i have any reminders set", "No timer or reminder is set."),

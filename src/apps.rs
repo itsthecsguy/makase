@@ -301,7 +301,7 @@ const ALONE: &[&str] = &[
     "superfile",
 ];
 /// Names of such programs that are everyday words, also behind a verb.
-const TOO_COMMON: &[&str] = &["alot", "serie", "television", "dust", "dive", "vit"];
+const TOO_COMMON: &[&str] = &["screen", "alot", "serie", "television", "dust", "dive", "vit"];
 
 /// The command of a program that runs in a terminal, by the name people use.
 fn in_terminal(name: &str) -> Option<&'static str> {
@@ -827,9 +827,11 @@ const SITES: &[(&str, &str)] = &[
 /// `bind::WEBAPP_ALIASES`, so these are for the cards alone.
 const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["adobe"], "Adobe", "https://adobe.com"),
+    (&["ah", "albertheijn"], "Albert Heijn", "https://ah.nl"),
     (&["aldi"], "ALDI", "https://aldi.com"),
     (&["aliexpress"], "AliExpress", "https://aliexpress.com"),
     (&["aljazeera"], "Al Jazeera", "https://aljazeera.com"),
+    (&["allegro"], "Allegro", "https://allegro.pl"),
     (&["allrecipes"], "Allrecipes", "https://allrecipes.com"),
     (&["ancestry"], "Ancestry", "https://ancestry.com"),
     (&["archwiki"], "Arch Wiki", "https://wiki.archlinux.org"),
@@ -851,8 +853,10 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["binance"], "Binance", "https://binance.com"),
     (&["bitwardenweb", "bitwardenvault"], "Bitwarden Web", "https://vault.bitwarden.com"),
     (&["bloomberg"], "Bloomberg", "https://bloomberg.com"),
+    (&["bol", "bolcom"], "bol", "https://bol.com"),
     (&["booking", "bookingcom"], "Booking.com", "https://booking.com"),
     (&["britannica", "encyclopediabritannica"], "Britannica", "https://britannica.com"),
+    (&["buienradar"], "Buienradar", "https://buienradar.nl"),
     (&["businessinsider"], "Business Insider", "https://businessinsider.com"),
     (&["buzzfeed"], "BuzzFeed", "https://buzzfeed.com"),
     (&["cambridgedictionary"], "Cambridge Dictionary", "https://dictionary.cambridge.org"),
@@ -861,6 +865,7 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["cnn"], "CNN", "https://cnn.com"),
     (&["codecademy"], "Codecademy", "https://codecademy.com"),
     (&["confluence"], "Confluence", "https://atlassian.net/wiki"),
+    (&["coolblue"], "Coolblue", "https://coolblue.nl"),
     (&["costco"], "Costco", "https://costco.com"),
     (&["craigslist"], "Craigslist", "https://craigslist.org"),
     (&["cratesio"], "crates.io", "https://crates.io"),
@@ -868,15 +873,23 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["currys"], "Currys", "https://currys.co.uk"),
     (&["dailymail"], "Daily Mail", "https://dailymail.co.uk"),
     (&["dazn"], "DAZN", "https://dazn.com"),
+    (&["decathlon"], "Decathlon", "https://decathlon.com"),
     (&["deepltranslate"], "DeepL", "https://deepl.com/translator"),
     (&["deliveroo"], "Deliveroo", "https://deliveroo.co.uk"),
     (&["deviantart"], "DeviantArt", "https://deviantart.com"),
     (&["devto"], "DEV", "https://dev.to"),
+    (
+        &["dictionary", "onlinedictionary", "englishdictionary", "dictionarycom"],
+        "Dictionary.com",
+        "https://dictionary.com",
+    ),
     (&["discogs"], "Discogs", "https://discogs.com"),
     (&["docusign"], "DocuSign", "https://docusign.com"),
     (&["doordash"], "DoorDash", "https://doordash.com"),
     (&["dribbble"], "Dribbble", "https://dribbble.com"),
+    (&["dropboxweb"], "Dropbox", "https://dropbox.com"),
     (&["edx"], "edX", "https://edx.org"),
+    (&["elpais"], "El País", "https://elpais.com"),
     (&["espn"], "ESPN", "https://espn.com"),
     (&["eurosport"], "Eurosport", "https://eurosport.com"),
     (&["eventbrite"], "Eventbrite", "https://eventbrite.com"),
@@ -917,6 +930,7 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["hubspot"], "HubSpot", "https://app.hubspot.com"),
     (&["huffpost"], "HuffPost", "https://huffpost.com"),
     (&["hyprlandwiki"], "Hyprland Wiki", "https://wiki.hypr.land"),
+    (&["idealo"], "idealo", "https://idealo.de"),
     (&["ign"], "IGN", "https://ign.com"),
     (&["ikea"], "IKEA", "https://ikea.com"),
     (&["imgur"], "Imgur", "https://imgur.com"),
@@ -932,12 +946,17 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["justeat"], "Just Eat", "https://just-eat.com"),
     (&["kahoot"], "Kahoot", "https://kahoot.com"),
     (&["kickstarter"], "Kickstarter", "https://kickstarter.com"),
+    (&["kleinanzeigen", "ebaykleinanzeigen"], "Kleinanzeigen", "https://kleinanzeigen.de"),
     (&["lastfm"], "Last.fm", "https://last.fm"),
+    (&["leboncoin"], "leboncoin", "https://leboncoin.fr"),
+    (&["lemonde"], "Le Monde", "https://lemonde.fr"),
     (&["lidl"], "Lidl", "https://lidl.com"),
     (&["lyft"], "Lyft", "https://lyft.com"),
     (&["mailchimp"], "Mailchimp", "https://mailchimp.com"),
     (&["marksandspencer"], "M&S", "https://marksandspencer.com"),
+    (&["marktplaats"], "Marktplaats", "https://marktplaats.nl"),
     (&["mayoclinic"], "Mayo Clinic", "https://mayoclinic.org"),
+    (&["mercadolibre"], "Mercado Libre", "https://mercadolibre.com"),
     (&["merriamwebster"], "Merriam-Webster", "https://merriam-webster.com"),
     (&["metoffice"], "Met Office", "https://metoffice.gov.uk"),
     (&["mondaycom"], "monday.com", "https://monday.com"),
@@ -953,6 +972,7 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["npr"], "NPR", "https://npr.org"),
     (&["nytimes", "newyorktimes", "thenewyorktimes", "nyt"], "The New York Times", "https://nytimes.com"),
     (&["office365", "microsoft365"], "Microsoft 365", "https://office.com"),
+    (&["olx"], "OLX", "https://olx.com"),
     (&["omarchywebsite", "omarchysite"], "Omarchy", "https://omarchy.org"),
     (&["openai"], "OpenAI", "https://openai.com"),
     (&["openstreetmap"], "OpenStreetMap", "https://openstreetmap.org"),
@@ -975,6 +995,7 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["researchgate"], "ResearchGate", "https://researchgate.net"),
     (&["reuters"], "Reuters", "https://reuters.com"),
     (&["reverb"], "Reverb", "https://reverb.com"),
+    (&["reverso"], "Reverso", "https://reverso.net"),
     (&["rightmove"], "Rightmove", "https://rightmove.co.uk"),
     (&["robinhood"], "Robinhood", "https://robinhood.com"),
     (&["roblox"], "Roblox", "https://roblox.com"),
@@ -994,11 +1015,13 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["skysports"], "Sky Sports", "https://skysports.com"),
     (&["snapchat"], "Snapchat", "https://snapchat.com"),
     (&["songkick"], "Songkick", "https://songkick.com"),
+    (&["spiegel", "derspiegel"], "DER SPIEGEL", "https://spiegel.de"),
     (&["splice"], "Splice", "https://splice.com"),
     (&["squarespace"], "Squarespace", "https://squarespace.com"),
     (&["steamdb"], "SteamDB", "https://steamdb.info"),
     (&["surveymonkey"], "SurveyMonkey", "https://surveymonkey.com"),
     (&["sweetwater"], "Sweetwater", "https://sweetwater.com"),
+    (&["tagesschau"], "tagesschau", "https://tagesschau.de"),
     (&["techcrunch"], "TechCrunch", "https://techcrunch.com"),
     (&["temu"], "Temu", "https://temu.com"),
     (&["tesco"], "Tesco", "https://tesco.com"),
@@ -1013,6 +1036,7 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["tinkercad"], "Tinkercad", "https://tinkercad.com"),
     (&["tradingview"], "TradingView", "https://tradingview.com"),
     (&["trainline", "thetrainline"], "Trainline", "https://thetrainline.com"),
+    (&["translator", "translation", "onlinetranslator"], "Google Translate", "https://translate.google.com"),
     (&["tripadvisor"], "Tripadvisor", "https://tripadvisor.com"),
     (&["trustpilot"], "Trustpilot", "https://trustpilot.com"),
     (&["turbotax"], "TurboTax", "https://turbotax.intuit.com"),
@@ -1048,6 +1072,7 @@ const MORE_SITES: &[(&[&str], &str, &str)] = &[
     (&["yahoofinance"], "Yahoo Finance", "https://finance.yahoo.com"),
     (&["yahoonews"], "Yahoo News", "https://news.yahoo.com"),
     (&["yelp"], "Yelp", "https://yelp.com"),
+    (&["zalando"], "Zalando", "https://zalando.com"),
     (&["zara"], "Zara", "https://zara.com"),
     (&["zendesk"], "Zendesk", "https://zendesk.com"),
     (&["zenodo"], "Zenodo", "https://zenodo.org"),
@@ -1555,6 +1580,17 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         // Omarchy 4.5 has only the second.
         "open.files" if has_command("omarchy-launch-files", paths) => Work::start(&["omarchy-launch-files"], New::Any),
         "open.files" => Work::start(&["omarchy-launch-nautilus"], New::Any),
+        "open.look" => {
+            let files = Deed {
+                card: cards::find("open.files").ok_or("no such card")?,
+                with: &[],
+                on: deed.on,
+            };
+            Work {
+                about: Some("Makase cannot search for files. The file manager can.".into()),
+                ..work(&files, sys, paths)?.says(shown(with))
+            }
+        }
         "open.editor" => Work::start(&["omarchy-launch-editor"], New::Any),
         "open.music" => Work::start(&["omarchy-launch-spotify"], New::Music),
         "open.private" => Work::start(&["omarchy-launch-browser", "--private"], New::Browser { tab: false }),
@@ -1748,6 +1784,178 @@ fn is_a_file(words: &[&str]) -> bool {
     };
     let is_paper = words.iter().take(4).enumerate().any(|(at, word)| PAPERS.contains(word) && ends(at));
     is_paper || (1..words.len()).any(|at| KEPT.contains(&words[at]) && words[at.saturating_sub(2)..at].contains(&"i"))
+}
+
+/// The most words that say which file is meant.
+pub const LONGEST_FILE: usize = 12;
+
+/// True for words that name something the user keeps on the disk: "the letter from
+/// the bank", "my cv", "that pdf about owls", "the essay I wrote". "A pdf reader"
+/// and "a letter template" are no files, and what should be done with one is for
+/// another card.
+pub fn is_kept(words: &[&str]) -> bool {
+    const PAPERS: &[&str] = &[
+        "file",
+        "files",
+        "folder",
+        "folders",
+        "document",
+        "documents",
+        "doc",
+        "docs",
+        "docx",
+        "pdf",
+        "pdfs",
+        "letter",
+        "letters",
+        "invoice",
+        "invoices",
+        "receipt",
+        "receipts",
+        "bill",
+        "bills",
+        "essay",
+        "essays",
+        "homework",
+        "report",
+        "reports",
+        "presentation",
+        "slides",
+        "powerpoint",
+        "spreadsheet",
+        "cv",
+        "resume",
+        "contract",
+        "contracts",
+        "scan",
+        "scans",
+        "worksheet",
+        "worksheets",
+        "lesson",
+        "lessons",
+        "assignment",
+        "assignments",
+        "thesis",
+        "draft",
+        "drafts",
+        "manuscript",
+        "budget",
+        "timesheet",
+        "payslip",
+        "payslips",
+        "zip",
+        "paperwork",
+        "papers",
+        "recordings",
+        "certificate",
+    ];
+    const MADE: &[&str] = &[
+        "saved",
+        "wrote",
+        "made",
+        "worked",
+        "scanned",
+        "edited",
+        "exported",
+        "recorded",
+        "signed",
+        "stored",
+        "kept",
+        "drew",
+        "finished",
+        "downloaded",
+    ];
+    // What comes behind the name of a thing, and not what makes another thing of it.
+    const GOES_ON: &[&str] = &[
+        "called", "named", "with", "from", "about", "for", "i", "i've", "ive", "we", "that", "where", "of", "on", "in", "to", "again", "please", "last",
+    ];
+    // A file does not get these from a file manager that only opens.
+    const DEEDS: &[&str] = &[
+        "it",
+        "its",
+        "find",
+        "open",
+        "show",
+        "need",
+        "want",
+        "should",
+        "workspace",
+        "them",
+        "bring",
+        "close",
+        "turn",
+        "mute",
+        "and",
+        "then",
+        "or",
+        "but",
+        "send",
+        "email",
+        "mail",
+        "print",
+        "delete",
+        "remove",
+        "rename",
+        "share",
+        "attach",
+        "attached",
+        "attachment",
+        "upload",
+        "copy",
+        "export",
+        "translate",
+        "fix",
+        "change",
+        "edit",
+        "template",
+        "online",
+        "web",
+        "google",
+        "window",
+        "tab",
+        "page",
+        "app",
+        "best",
+        "cell",
+        "line",
+        "paragraph",
+        "column",
+        "row",
+    ];
+    let small: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let small: Vec<&str> = small.iter().map(String::as_str).collect();
+    let small = match small[..] {
+        ["all", "of", ref rest @ ..] | ["all", ref rest @ ..] => rest,
+        _ => &small[..],
+    };
+    let [whose, rest @ ..] = small else { return false };
+    if rest.is_empty() || words.len() > LONGEST_FILE || small.iter().any(|word| DEEDS.contains(word)) {
+        return false;
+    }
+    // "My documents" and "the folder with my downloads" are folders everybody has.
+    const USUAL: &[&str] = &["downloads", "documents", "pictures", "photos", "videos", "music", "screenshots", "desktop"];
+    let is_usual = |at: usize| {
+        let stands_alone = at == 0 || ["the", "my", "all", "with", "of"].contains(&rest[at - 1]);
+        stands_alone && USUAL.contains(&rest[at]) && rest.get(at + 1).is_none_or(|next| !["from", "about"].contains(next))
+    };
+    if (0..rest.len().min(4)).any(is_usual) {
+        return false;
+    }
+    let i_did = (1..rest.len()).any(|at| MADE.contains(&rest[at]) && rest[at.saturating_sub(3)..at].iter().any(|word| ["i", "we", "i've", "ive"].contains(word)));
+    let ends = |at: usize| rest.get(at + 1).is_none_or(|next| GOES_ON.contains(next));
+    // "The page in the document" is not the document.
+    let names = rest
+        .iter()
+        .take(4)
+        .take_while(|word| !["in", "on", "of", "from", "with", "for", "to", "where", "i", "the", "my", "a"].contains(word))
+        .enumerate();
+    let is_paper = names.filter(|(_, word)| PAPERS.contains(word)).any(|(at, _)| ends(at));
+    match *whose {
+        "the" | "my" | "our" | "that" | "those" | "his" | "her" | "their" => is_paper || i_did && !rest.contains(&"song"),
+        // "A letter" is a new one, and "a file called taxes" is there.
+        "a" | "an" | "some" => is_paper && (i_did || rest.iter().any(|word| ["called", "named"].contains(word))),
+        _ => false,
+    }
 }
 
 /// A search for something of the desktop or of the house. The web has neither.
@@ -2707,7 +2915,8 @@ mod tests {
         assert_eq!(kit.read("firefox"), ("open.app".into(), words(&["firefox.desktop"])));
         assert_eq!(kit.read("open files"), ("open.files".into(), vec![]));
         assert_eq!(kit.read("start the files app").0, "open.files");
-        assert_eq!(reader::read("files", &kit.here()), Read::No);
+        // The file manager is what "files" alone can mean.
+        assert_eq!(kit.read("files").0, "open.files");
         // So does one that is not installed.
         assert!(Shelf::empty().needs_a_verb("org.gnome.DiskUtility.desktop"));
         assert!(!Shelf::empty().needs_a_verb("spotify.desktop"));
@@ -4045,5 +4254,90 @@ mod tests {
             assert!(why("open.videos", no), "{no}");
         }
         assert!(!why("open.videos", "is water wet"));
+    }
+
+    #[test]
+    fn what_somebody_keeps_is_for_the_file_manager() {
+        for yes in [
+            "the letter from the bank",
+            "my tax file",
+            "my cv",
+            "the essay i wrote",
+            "that pdf about owls",
+            "the folder with my lessons",
+            "a file called recipes",
+            "the presentation from last week",
+            "the recipe i saved",
+            "the q3 budget",
+        ] {
+            assert!(is_kept(&yes.split(' ').collect::<Vec<_>>()), "{yes}");
+        }
+        for no in [
+            "the file manager",
+            "a pdf reader",
+            "a letter template",
+            "the page in the document",
+            "the report and send it",
+            "the third attachment in the last mail",
+            "cheap flights",
+            "the restaurant",
+            "a new document",
+            "the document tab",
+            "the song i had",
+            "the folder with my downloads the samples",
+            "my documents folder on workspace 3",
+            "the spreadsheet somewhere find it",
+        ] {
+            assert!(!is_kept(&no.split(' ').collect::<Vec<_>>()), "{no}");
+        }
+        all_open(&[
+            ("find the presentation from last week", "open.look", "the presentation from last week"),
+            ("open the folder with my lessons", "open.look", "the folder with my lessons"),
+            ("open my documents", "open.folder", "documents"),
+            ("where is my tax file", "open.look", "my tax file"),
+            ("find the pdf i downloaded this morning", "open.download", ""),
+            ("open the usb stick", "open.files", ""),
+            ("files", "open.files", ""),
+            ("open the thing that shows what is using my computer up", "open.activity", ""),
+            ("i need somewhere to type a quick note", "open.editor", ""),
+            ("look for cheap flights to lisbon", "open.search", "cheap flights to lisbon"),
+            ("i need the internet", "open.browser", ""),
+        ]);
+        let plan = Kit::new().plan("open.look", &["my tax file"]).unwrap();
+        assert_eq!(plan.about.as_deref(), Some("Makase cannot search for files. The file manager can."));
+    }
+
+    #[test]
+    fn one_thing_with_a_sentence_around_it_opens() {
+        let kit = with_four();
+        for (request, order) in [
+            ("where did my spotify go, bring it back up", "focus.app spotify.desktop"),
+            ("i lost the browser somewhere, bring it back", "focus.app firefox.desktop"),
+            ("spotify has vanished, get it back", "focus.app spotify.desktop"),
+            ("i've lost the spreadsheet somewhere, find it", "focus.app libreoffice-calc.desktop"),
+            ("how do i make pancakes, google it", "open.search how do i make pancakes"),
+            ("find youtube", "open.site https://youtube.com"),
+            ("open a blank document", "open.app libreoffice-writer.desktop"),
+            ("where's the calculator, i had it open", "open.app org.gnome.Calculator.desktop"),
+            ("where are my photos, i had them yesterday", "open.folder pictures"),
+            ("open my bank, rabobank.nl", "open.address https://rabobank.nl"),
+            ("get me to the page of the tax office, belastingdienst.nl", "open.address https://belastingdienst.nl"),
+            ("open my documents, the folder with the bills in it", "open.folder documents"),
+            ("what is the capital of australia, look it up", "open.search what is the capital of australia"),
+            ("open a guitar tuner in the browser", "open.search guitar tuner"),
+            ("show me cat videos", "open.videos cat videos"),
+            ("i want to have spotify on here", "open.app spotify.desktop"),
+            ("where tf is my spotify window", "focus.app spotify.desktop"),
+            ("bring up the calculator", "open.app org.gnome.Calculator.desktop"),
+        ] {
+            assert_eq!(done(&kit, request), [order], "{request}");
+        }
+        assert_eq!(
+            done(&kit, "morning, get firefox up and put my notes next to it"),
+            ["open.app firefox.desktop", "open.app obsidian.desktop"]
+        );
+        for no in ["where is firefox, close it", "open the mail from anna at anna.nl", "where is my terminal, i had it open"] {
+            assert!(done(&kit, no).iter().all(|one| !one.starts_with("open.")), "{no}");
+        }
     }
 }

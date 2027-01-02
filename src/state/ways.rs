@@ -83,8 +83,8 @@ const WAYS: &[Way] = &[
     ),
     way(
         "split screen, side by side, next each other, windows same time, tile windows, snap windows, snap window, split window, half screen, two windows once, \
-         splitscreen, split windows",
-        "two 2 three put tile half halves each sides split view see show left right fit arrange have set place next time once same",
+         splitscreen, split windows, windows beside, windows both visible",
+        "two 2 three sit stand share beside both visible other put tile half halves each sides split view see show left right fit arrange have set place next time once same",
         "Windows on one workspace share the screen by themselves. To turn the way they are split",
         &["Toggle window split"],
     ),
@@ -131,8 +131,8 @@ const WAYS: &[Way] = &[
     ),
     way(
         "close window, close windows, close app, close apps, close program, quit app, quit program, exit app, exit program, quit application, close \
-         application, closes window, close something, close this, closes app, closes apps, closes windows",
-        "application active focused exit quit",
+         application, closes window, window go away, window disappear, window gone, rid window, rid app, shut window, close something, close this, closes app, closes apps, closes windows",
+        "application active focused exit quit away disappear gone rid shut",
         "",
         &["Close window"],
     ),
@@ -230,8 +230,8 @@ const WAYS: &[Way] = &[
         &["Switch input language"],
     ),
     way(
-        "zoom, magnify, magnifier, zoom in, zoom out, zooms in, zooms",
-        "reset out part",
+        "zoom, magnify, magnifier, magnifying glass, magnifying, zoom in, zoom out, zooms in, zooms",
+        "reset out part glass like see all bigger big everything",
         "",
         &["Zoom in", "Reset zoom"],
     ),
