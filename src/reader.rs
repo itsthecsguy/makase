@@ -855,6 +855,8 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             Some(Read::One(next)) => Read::One(next),
             _ => Read::One(reading),
         },
+        // "It's cold in here, make it warmer" is about the heating.
+        "night.on" | "night.off" if words.windows(2).any(|two| ["in here", "in this", "outside"].contains(&two.join(" ").as_str())) && is_cold_or_warm(&words) => Read::No,
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
         "open.search" if !words.iter().any(|word| ["web", "internet", "online", "google"].contains(word)) => {
             let text = reading.values.first().map_or("", |value| value.id.as_str());
@@ -865,6 +867,9 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             }
             if words.contains(&"find") && is_a_file(&text) {
                 return Read::Out(OWN.into());
+            }
+            if matches!(text[..], ["the" | "that" | "my", "button" | "tab" | "cell" | "paragraph" | "line" | "word", ..]) {
+                return Read::Out(cover::INSIDE.into());
             }
             if let Some(both) = with_an_order_behind(phrases, request, here) {
                 return Read::One(both);
@@ -912,6 +917,12 @@ fn one_workspace_on(words: &[&str]) -> Option<&'static str> {
     }
 }
 
+/// True if it says how warm the room is, and not the colors.
+fn is_cold_or_warm(words: &[&str]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    has(&["cold", "warm", "hot", "freezing", "chilly"]) && !has(&["screen", "display", "light", "colors", "colours", "tone", "eyes", "blue"])
+}
+
 /// What somebody says who wants a window to be large.
 const SIZES: &[&str] = &[
     "big",
@@ -947,7 +958,7 @@ const SIZES: &[&str] = &[
 
 /// "The music that I played last Friday" and "the song from yesterday".
 fn says_which_music(words: &[&str]) -> bool {
-    const HEARD: &[&str] = &["played", "heard", "listened", "liked", "had", "used"];
+    const HEARD: &[&str] = &["played", "heard", "listened", "liked", "had", "used", "watched", "saw"];
     const DAYS: &[&str] = &[
         "night",
         "week",
@@ -965,7 +976,7 @@ fn says_which_music(words: &[&str]) -> bool {
         "saturday",
         "sunday",
     ];
-    let heard = words.windows(2).any(|two| ["i", "we"].contains(&two[0]) && HEARD.contains(&two[1]));
+    let heard = words.windows(2).any(|two| two[0] != "the" && HEARD.contains(&two[1]));
     let then = words.contains(&"yesterday") || words.windows(2).any(|two| two[0] == "last" && DAYS.contains(&two[1]));
     then && (heard || words.contains(&"from") || words.contains(&"yesterday"))
 }
@@ -8165,6 +8176,7 @@ open.search	may	look for {text}
             ),
             // A sentence that only looks like one of these.
             ("it's freezing", "End this program by force Likely"),
+            ("it's cold in here make it warmer", "no"),
             ("mute the music and text nan dinner is at 6", "no"),
             ("mute the sound at the meeting at 3", "no"),
             ("remind me to write about the sun on my screen", "no"),
@@ -8176,6 +8188,8 @@ open.search	may	look for {text}
             "find the file worksheet_past_tense",
             "find out who keeps mailing me",
             "find the letter to the bank",
+            "find the button to send the mail",
+            "play the film we watched last night",
         ] {
             assert!(matches!(read(request, &kit.here()), Read::Out(_)), "{request}");
         }
