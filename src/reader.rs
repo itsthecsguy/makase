@@ -2443,7 +2443,11 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
 /// to this workspace, and everything else is opened from left to right.
 fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     let pair::Pair { left, right, on_screens } = pair::of(request)?;
-    let opens = |reading: &Reading| reading.card.is_some_and(|card| (is_an_opening(card) || card.id == "panel.calendar") && !has_text(card));
+    let opens = |reading: &Reading| {
+        reading
+            .card
+            .is_some_and(|card| (is_an_opening(card) || card.id == "panel.calendar") && !has_text(card) && card.id != "open.look")
+    };
     let order = |name: &str| {
         let orders = [format!("open {name}"), format!("open my {name}"), format!("show my {name}")];
         orders.into_iter().find_map(|order| match held(phrases, &order, here, Kind::May) {
@@ -7035,7 +7039,7 @@ open.search	may	look for {text}
             // These say which one, and a part left out would change another one.
             ("close the window i opened before lunch", "no"),
             ("close the app i have open", "no"),
-            ("open the folder i made yesterday", "no"),
+            ("open the folder i made yesterday", "Open the file manager to look for the folder i made yesterday"),
             ("go back", "no"),
             ("turn everything down", "no"),
         ]);

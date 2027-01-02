@@ -1883,6 +1883,20 @@ pub fn is_kept(words: &[&str]) -> bool {
     ];
     // A file does not get these from a file manager that only opens.
     const DEEDS: &[&str] = &[
+        "it",
+        "its",
+        "find",
+        "open",
+        "show",
+        "need",
+        "want",
+        "should",
+        "workspace",
+        "them",
+        "bring",
+        "close",
+        "turn",
+        "mute",
         "and",
         "then",
         "or",
@@ -1928,6 +1942,15 @@ pub fn is_kept(words: &[&str]) -> bool {
     };
     let [whose, rest @ ..] = small else { return false };
     if rest.is_empty() || words.len() > LONGEST_FILE || small.iter().any(|word| DEEDS.contains(word)) {
+        return false;
+    }
+    // "My documents" and "the folder with my downloads" are folders everybody has.
+    const USUAL: &[&str] = &["downloads", "documents", "pictures", "photos", "videos", "music", "screenshots", "desktop"];
+    let is_usual = |at: usize| {
+        let stands_alone = at == 0 || ["the", "my", "all", "with", "of"].contains(&rest[at - 1]);
+        stands_alone && USUAL.contains(&rest[at]) && rest.get(at + 1).is_none_or(|next| !["from", "about"].contains(next))
+    };
+    if (0..rest.len().min(4)).any(is_usual) {
         return false;
     }
     let i_did = (1..rest.len()).any(|at| MADE.contains(&rest[at]) && rest[at.saturating_sub(3)..at].iter().any(|word| ["i", "we", "i've", "ive"].contains(word)));
@@ -4274,6 +4297,9 @@ mod tests {
             "a new document",
             "the document tab",
             "the song i had",
+            "the folder with my downloads the samples",
+            "my documents folder on workspace 3",
+            "the spreadsheet somewhere find it",
         ] {
             assert!(!is_kept(&no.split(' ').collect::<Vec<_>>()), "{no}");
         }
@@ -4299,6 +4325,7 @@ mod tests {
         let kit = with_four();
         for (request, order) in [
             ("where did my spotify go, bring it back up", "focus.app spotify.desktop"),
+            ("i lost the browser somewhere, bring it back", "focus.app firefox.desktop"),
             ("where's the calculator, i had it open", "open.app org.gnome.Calculator.desktop"),
             ("where are my photos, i had them yesterday", "open.folder pictures"),
             ("open my bank, rabobank.nl", "open.address https://rabobank.nl"),

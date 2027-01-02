@@ -66,12 +66,7 @@ pub const CARDS: &[Card] = &[
     // Makase finds no files, and the plan says where the user can.
     with(
         FILE,
-        opens(
-            "open.look",
-            "Open the file manager, to look for {file} there",
-            "Opened the file manager.",
-            &["file", "folder"],
-        ),
+        opens("open.look", "Open the file manager to look for {file}", "Opened the file manager.", &["file", "folder"]),
     ),
     with(
         FOLDER,

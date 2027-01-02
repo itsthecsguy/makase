@@ -478,6 +478,10 @@ fn lost(parts: &[Vec<&str>], names: &dyn Fn(&str) -> Names) -> Option<String> {
     if name.starts_with("terminal") || name == "console" {
         return Some("go to the terminal window".into());
     }
+    // "Open the browser" makes a second window, and the lost one is the first.
+    if KINDS.contains(&name.as_str()) {
+        return Some(format!("go to the {name}"));
+    }
     match names(&name) {
         Names::Runs => Some(format!("go to {name}")),
         Names::Opens => Some(format!("open {name}")),
