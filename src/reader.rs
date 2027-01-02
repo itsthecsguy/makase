@@ -881,7 +881,9 @@ fn in_other_words(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read
                 return Some(guessed(reading));
             }
         }
-        if let Some(reading) = in_any_order(phrases, words, here) {
+        // "Output to headphones and volume 30" is two orders.
+        let is_list = words.iter().any(|word| ["and", "then"].contains(word)) && parts(request).len() > 1;
+        if let Some(reading) = in_any_order(phrases, words, here).filter(|_| !is_list) {
             return Some(reading);
         }
     }
@@ -1414,11 +1416,13 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
         }
     }
     let thing = |reading: &Reading| reading.card.and_then(|card| card.things.first());
+    // "Output to headphones, volume 30" is two orders.
+    let is_name = |value: &cards::Value| value.id.parse::<f64>().is_err();
     let (order, reading) = match &orders[..] {
         [(at, reading)] => (*at, reading.clone()),
         [(_, one), (at, other)] if one.card == other.card && one.actions == other.actions => (*at, other.clone()),
         // "Something lighter, maybe Catppuccin Latte" ends in the name of one.
-        [(_, one), (at, other)] if thing(one) == thing(other) && one.values.is_empty() && !other.values.is_empty() => (*at, other.clone()),
+        [(_, one), (at, other)] if thing(one) == thing(other) && one.values.is_empty() && other.values.iter().any(is_name) => (*at, other.clone()),
         _ => return None,
     };
     let card = reading.card?;
@@ -1597,7 +1601,7 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     const OPEN: &[&str] = &["i ", "further notice", "tomorrow"];
     let words = words_of(request);
     let words: Vec<String> = bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
-    let Some(at) = (1..words.len()).rev().find(|at| ["for", "until", "till", "til", "all"].contains(&words[*at].as_str())) else {
+    let Some(at) = (1..words.len()).rev().find(|at| ["for", "until", "till", "til", "all", "during"].contains(&words[*at].as_str())) else {
         return Read::No;
     };
     let (before, word, rest) = (words[..at].join(" "), words[at].as_str(), words[at + 1..].join(" "));
@@ -4712,9 +4716,10 @@ fn is_timed(phrases: &[Phrase], part: &str, here: &Here) -> bool {
 }
 
 pub fn has_a_time(reading: &Reading) -> bool {
-    reading
-        .card
-        .is_some_and(|card| card.slots.iter().any(|(_, slot)| [Slot::Length, Slot::Clock].contains(slot)))
+    let is_timed = |card: &cards::Card| card.slots.iter().any(|(_, slot)| [Slot::Length, Slot::Clock].contains(slot));
+    // A list has no card of its own.
+    let does = |action: &Action| matches!(action, Action::Do { card, .. } if cards::find(card).is_some_and(is_timed));
+    reading.card.is_some_and(is_timed) || reading.actions.iter().any(does)
 }
 
 /// The first part behind another one that is such an order.
