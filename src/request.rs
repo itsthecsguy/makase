@@ -610,10 +610,11 @@ impl Request {
         let (said, _) = times(&self.text);
         // "My shift ends in 2 hours, tell me" has it in front of the time.
         let led = |time: &Length| {
-            let at = time.start.checked_sub(1).filter(|at| time.after_in && *at > 0)?;
-            let behind = || words[time.end..].iter().map(|word| close_edge(open_edge(word)));
+            let (_, last) = spans(&self.text).into_iter().find(|(from, to)| *from <= time.start && time.start < *to)?;
+            let behind = || words[last..].iter().map(|word| close_edge(open_edge(word)));
             let tells = behind().any(|word| ["remind", "tell", "ping", "warn", "nudge", "alert"].contains(&word));
-            (tells && behind().all(|word| ASKS.contains(&word))).then_some((at, at))
+            let at = if time.start > 1 { time.start - 1 } else { time.end };
+            (time.after_in && tells && (at < time.start) == (time.end == last) && behind().all(|word| ASKS.contains(&word))).then_some((at, at))
         };
         let place = match argv.get(2) {
             Some(text) => self.place_of(text),
@@ -636,7 +637,7 @@ impl Request {
             .take_while(|&at| !asks(at) && !words[at - 1].ends_with(['.', ':', '!', '?']))
             .last()
             .map_or(end, |at| at + 1);
-        let adds = |mut range: std::ops::Range<usize>| range.any(|at| !SMALL.contains(&bare(at)));
+        let adds = |mut range: std::ops::Range<usize>| range.any(|at| !SMALL.contains(&bare(at).to_lowercase().as_str()));
         let (from, to) = (if adds(from..start) { from } else { start }, if adds(end..to) { to } else { end });
         if (from, to) != (start, end) {
             argv.truncate(2);
@@ -1891,6 +1892,7 @@ mod tests {
             ("remind me to call mom in 20 minutes", "call mom", "call mom"),
             ("remind me in 20 minutes that i have to call mom", "call mom", "call mom"),
             ("remind me about the meeting in 20 minutes", "meeting", "meeting"),
+            ("in 20 minutes I must take the cake out, remind me", "take the cake out", "take the cake out"),
             ("remind me to call mom at noon in 20 minutes", "call mom", "call mom"),
             ("remind me in 20 minutes to eat and dim the screen", "eat", "eat"),
             ("in 20 minutes tell me to eat", "eat", "eat"),
@@ -1905,6 +1907,7 @@ mod tests {
         for (typed, wanted) in [
             ("my shift ends in 20 minutes, tell me", "20 my shift ends"),
             ("the cake is done in 20 minutes, remind me please", "20 the cake is done"),
+            ("in 20 minutes the nurse comes, remind me", "20 the nurse comes"),
             ("set a timer for 20 minutes", "20"),
             ("give me a poke in 20 minutes please", "20"),
             ("remind me in 20 minutes", "20"),
