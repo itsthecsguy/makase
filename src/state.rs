@@ -985,6 +985,8 @@ pub fn not_why(question: &str, topic: Topic, told: &str) -> String {
     let more = beside(&text, topic).join(" ");
     match topic {
         Now => WHY.into(),
+        // "Why is the fan so loud".
+        Volume | Brightness if !["", "why"].contains(&more.as_str()) => WHY.into(),
         _ if crate::cover::names_nothing(&more) => format!("{WHY} {told}"),
         _ => WHY.into(),
     }
@@ -999,7 +1001,9 @@ pub fn is_about_here(what: &str) -> bool {
         return false;
     };
     let mine = question.split(' ').any(|word| ["my", "this", "i", "me"].contains(&word));
-    mine || question.starts_with("why the ") || beside(&question, topic).is_empty()
+    let more = beside(&question, topic).iter().any(|word| *word != "why");
+    // "Why the fan is so loud" is about no volume.
+    !more || (mine || question.starts_with("why the ")) && !matches!(topic, Volume | Brightness)
 }
 
 /// Something the desktop can be asked about.
@@ -1473,8 +1477,10 @@ pub fn topic(question: &str) -> Option<Topic> {
     // computer is not that of its network.
     let has = |list: &[&str]| said.iter().any(|word| list.contains(word));
     let is_gone = said[0] == "where" && has(&["browser", "terminal", "editor"]) && !has(&["change", "set", "default"]);
+    // "Where is my charger" is about no charge.
+    let is_lost = said[0] == "where" && has(&["charger", "cable"]);
     let is_named = has(&["called", "name", "named", "hostname"]) && has(&["computer", "laptop", "pc", "machine", "hostname"]) && !has(&["wifi"]);
-    if is_gone || is_named {
+    if is_gone || is_named || is_lost {
         return None;
     }
     // On its own it is a question, and in "what is my screen time" it is not.
@@ -1520,7 +1526,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Layout, "tiling tiled floating workspaces windows window new default"),
     (Gaps, "many big high window windows between edge screen size space wide large pixels px"),
     (Animations, "window windows"),
-    (Volume, "high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
+    (Volume, "high low level loud sound music audio speakers speaker percent percentage muted volume quiet"),
     (Bluetooth, "blue-tooth on"),
     (Network, "working works called high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception"),
     (Band, "ghz 5ghz 2.4ghz 2.4 5 6 wi-fi"),
@@ -1608,6 +1614,16 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
     text.split(' ').filter(|word| !is_known(word)).collect()
 }
 
+/// "Is the sound loud enough" and "is the volume too high for my ears".
+fn is_about_itself(text: &str) -> bool {
+    let ends = |rest: &str| rest.is_empty() || rest.starts_with(' ') && !rest.starts_with(" of ");
+    ["volume", "sound", "screen", "display", "brightness"].iter().any(|thing| {
+        ["is the ", "is my ", "how loud is the ", "how bright is the "]
+            .iter()
+            .any(|lead| text.strip_prefix(lead).and_then(|rest| rest.strip_prefix(thing)).is_some_and(ends))
+    })
+}
+
 /// What the desktop told, and that it is not all that was asked for when the
 /// question has words the sentence says nothing about.
 pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
@@ -1642,7 +1658,8 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     }
     if more.is_empty() {
         told.into()
-    } else if matches!(topic, Windows | Updates) {
+    } else if matches!(topic, Windows | Updates) || matches!(topic, Volume | Brightness) && !is_about_itself(&text) {
+        // "How loud is a jet engine" is about no volume here.
         // "Is the shop open" is about no window, and Firefox not about Omarchy.
         "Makase cannot tell that.".into()
     } else if crate::cover::names_nothing(&more.join(" ")) {
@@ -2886,6 +2903,18 @@ mod tests {
 
     #[test]
     fn who_uses_it_and_whether_it_charges_are_questions_of_their_own() {
+        // The volume of this computer is that of nothing else.
+        let volume = "The volume is 40%.";
+        for question in ["how loud is a jet engine", "is the fan always this loud", "what is the volume of a cylinder"] {
+            assert_eq!(as_far_as(question, Volume, volume), "Makase cannot tell that.", "{question}");
+        }
+        for question in ["is the sound loud enough", "is the volume too high for my ears"] {
+            assert_eq!(as_far_as(question, Volume, volume), format!("Makase cannot tell all of that. {volume}"), "{question}");
+        }
+        assert_eq!(as_far_as("how loud is the music", Volume, volume), volume);
+        assert_eq!(not_why("why is the fan so loud", Volume, volume), "Makase cannot tell why.");
+        assert_eq!(not_why("why is it so loud", Volume, volume), format!("Makase cannot tell why. {volume}"));
+        assert_eq!(topic("where is my charger"), None);
         assert_eq!(as_far_as("what is using my wifi", Network, "You are on Home."), "Makase cannot tell that.");
         let battery = "The battery is at 64%, with 3h 10m left.";
         assert_eq!(as_far_as("is it charging", Battery, battery), format!("It is not charging. {battery}"));

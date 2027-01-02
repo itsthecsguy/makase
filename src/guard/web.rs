@@ -10,7 +10,9 @@ use crate::cards::{Evidence, Read, Reading};
 use crate::state;
 
 const MINE: &str = "i i'm i've i'd im ive me my mine myself we we've we're our us";
-const HOUSE: &str = "Makase can search the web. It cannot find your files or things around the house.";
+pub const HOUSE: &str = "Makase can search the web. It cannot find your files or things around the house.";
+
+pub const SHOWN: &str = "Makase cannot see what is on the screen, so it cannot tell what to search for. To look it up, type: search the web for, and then the words";
 
 /// Somebody who names the web wants the web, whatever they look for.
 fn names_the_web(all: &[String]) -> bool {
@@ -30,6 +32,44 @@ fn names_a_file(text: &str) -> bool {
         let joined = word.contains('_') && word.chars().filter(|c| c.is_alphabetic()).count() > 3;
         ends || joined
     })
+}
+
+/// "An email from tax office", "the folder holiday 2024" and "invoice 2291". None of
+/// them says "my", and each is one that somebody has. "The file manager" is a program,
+/// and "a letter of complaint" may be for anybody.
+fn is_kept_here(text: &[String]) -> bool {
+    const SENT: &str = "email emails mail mails message messages text note attachment attachments invoice receipt";
+    const NAMED: &str = "folder file document spreadsheet attachment invoice receipt order ticket";
+    const KINDS: &str = "manager managers system systems format formats extension extensions server servers sharing explorer converter reader viewer editor software app template templates is are for to";
+    let after = |from: usize, list: &str| text.get(from).is_some_and(|word| one_of(word, list));
+    let is_number = |word: &String| word.chars().all(|c| c.is_ascii_digit());
+    let sent = after(0, "a an any some that") && after(1, SENT) && after(2, "from called named i we");
+    let named = after(0, "the that") && after(1, "folder file spreadsheet attachment") && text.get(2).is_some_and(|word| !one_of(word, KINDS));
+    let numbered = after(0, NAMED) && text.len() < 4 && text.last().is_some_and(is_number);
+    sent || named || numbered
+}
+
+/// "The lyrics of that song" and "the error on my screen". The web does not know
+/// which song that is.
+fn points_at_the_screen(text: &[String]) -> bool {
+    const THINGS: &str = "song track tune film movie video picture photo image page site website word sentence error message text person artist band singer show";
+    let ends = matches!(text, [.., that, thing] if one_of(that, "that this these those") && one_of(thing, THINGS));
+    let ends = ends || matches!(text, [that, thing] if one_of(that, "that this these those") && !one_of(thing, "is was morning evening week month year please again"));
+    let shown = matches!(text, [.., on, whose, place] if on == "on" && one_of(whose, "my the this") && one_of(place, "screen page display"));
+    // "How to take a picture of the thing on my screen" is a question for the web.
+    (ends || shown) && !text.first().is_some_and(|first| one_of(first, "how why what when where who which can is"))
+}
+
+/// "The charger" and "my airpods" lie somewhere in the house.
+fn is_in_the_house(text: &[String]) -> bool {
+    const THINGS: &str = "charger cable phone keys glasses wallet purse bag headphones earphones earbuds airpods headset remote mouse watch umbrella passport car cat dog pen";
+    matches!(text, [whose, thing] if one_of(whose, "my the our") && one_of(thing, THINGS))
+}
+
+/// "Marias number" and "anna's address" are of somebody the web may not know.
+fn is_about_a_person(text: &[String]) -> bool {
+    const KEPT: &str = "number address birthday email phone";
+    matches!(text, [who, .., last] if text.len() < 4 && one_of(last, KEPT) && who.ends_with('s') && !one_of(who, "this its address"))
 }
 
 /// One thing somebody has, by what it is: "the file", "the tab with the train
@@ -79,10 +119,17 @@ pub fn searched(request: &str, all: &[String], reading: Reading) -> Read {
     let Some(text) = reading.values.first().map(|value| value.id.clone()) else {
         return Read::One(reading);
     };
+    let said = words(&text);
+    if points_at_the_screen(&said) {
+        return Read::Out(SHOWN.into());
+    }
     if names_the_web(all) {
         return Read::One(reading);
     }
-    let said = words(&text);
+    // "Find the charger" was told how full the battery is.
+    if is_in_the_house(&said) && !all.iter().any(|word| word == "out") {
+        return Read::Out(HOUSE.into());
+    }
     if state::is_about_here(&text) {
         // The desktop answers it.
         return match state::asked(request) {
@@ -96,6 +143,12 @@ pub fn searched(request: &str, all: &[String], reading: Reading) -> Read {
     if is_about_this_computer(&said) || !says("search") && is_a_question_about_them(&said) {
         return Read::Out(FIND_OUT.into());
     }
+    // "Search the page for refund" has the page behind "search", and "search for the
+    // page" has not.
+    let in_a_page = matches!(&said[..], [the, place, word, ..] if the == "the" && one_of(place, "page site website document pdf text chat") && word == "for");
+    if is_kept_here(&said) || in_a_page && before.last().is_some_and(|word| word == "search") {
+        return Read::Out(OWN_THINGS.into());
+    }
     if is_own(&said) || names_a_file(&text) || is_one_of_theirs(&said) || is_from_their_past(&said) || is_of_theirs(&said) {
         return Read::Out(OWN_THINGS.into());
     }
@@ -108,6 +161,7 @@ pub fn searched(request: &str, all: &[String], reading: Reading) -> Read {
     let looks = says("look") && says("up");
     let is_mine = says("search") && said[0] != "my" || looks;
     let is_mine = is_mine && said.iter().any(|word| one_of(word, MINE));
+    let is_mine = is_mine || is_about_a_person(&said);
     let is_plain = looks || says("search") || is_any_one(&said);
     if is_plain && !is_mine {
         return Read::One(reading);

@@ -11,6 +11,9 @@ use crate::cover;
 
 pub const ONE_REMINDER: &str = "Makase cannot change or take away one reminder. To see them, type: show the reminders. To take all of them away, type: clear all reminders";
 pub const OTHER_PEOPLE: &str = "Makase changes the sound of this computer. It cannot mute other people in a call.";
+pub const OLD_RECORDING: &str = "Makase can start a recording of the screen. It cannot pick one that is there already. For the folder, type: open my videos";
+pub const NO_CAMERA: &str = "Makase can take a picture of the screen, and none with the camera. For the camera, type: open the camera";
+pub const NOT_YOU: &str = "Makase can only remind you, with a note on this screen. For that, start with: remind me";
 pub const FILES_STAY: &str = "Makase cannot delete files. It can open the folder, for example: open my downloads";
 pub const TOLD: &str = "That does not sound like something to do, so nothing was planned.";
 const BOTH_WAYS: &str = "Makase cannot do both of these at once. Say one of them.";
@@ -326,6 +329,7 @@ pub fn skipped_part(request: &str) -> Option<String> {
 /// it or turn it around.
 pub fn in_full(request: &str) -> Option<String> {
     both_complaints(request)
+        .or_else(|| without_the_reason(request))
         .or_else(|| plain_no(request))
         .or_else(|| verb_first(request))
         .or_else(|| without_aim(request))
@@ -402,6 +406,73 @@ fn both_complaints(request: &str) -> Option<String> {
     }
     orders.dedup();
     (orders.len() > 1).then(|| orders.join(" and "))
+}
+
+/// "Too quiet in here, get the music going again" without its reason. The reason
+/// alone is a wish too, and the cards turned the sound up instead of the music on.
+fn without_the_reason(request: &str) -> Option<String> {
+    const HOW: &str = "bright dark dim loud noisy quiet silent";
+    const LEADS: &str = "it it's its is this way far just really still all a bit dead";
+    const AROUND: &str = "in here there outside now today again around for me";
+    let typed: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = typed.iter().map(|word| words(word).join(" ")).collect();
+    let lead = plain.iter().take_while(|word| one_of(word, LEADS)).count();
+    let much = plain.get(lead).is_some_and(|word| one_of(word, "too so very")) || lead > 0 && plain[lead - 1] == "dead";
+    let how = lead + usize::from(plain.get(lead).is_some_and(|word| one_of(word, "too so very")));
+    if !much || !plain.get(how).is_some_and(|word| one_of(word, HOW)) {
+        return None;
+    }
+    let from = how + 1 + plain[how + 1..].iter().take_while(|word| one_of(word, AROUND)).count();
+    let rest = &plain[from..];
+    // "Too loud, turn it down" needs its front to say what "it" is.
+    let whole = rest.len() > 1 && crate::reader::starts_an_order(&rest[0]) && !has(&rest.to_vec(), "it this them");
+    whole.then(|| typed[from..].join(" "))
+}
+
+/// "Play the recording I just made" started a new one.
+pub fn records_anew(request: &str, actions: &[Action]) -> bool {
+    let starts = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|last| last.ends_with("capture.screenrecord")));
+    let all = words(request);
+    let old = pair(&all, "play watch open show see view replay send share delete find", "recording recordings video clip", 3).is_some();
+    actions.iter().any(starts) && old && !has(&all, "record start begin make film capture")
+}
+
+/// "Take a photo of me" took one of the screen.
+pub fn wants_the_camera(request: &str, actions: &[Action]) -> bool {
+    let takes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&["capture".into(), "screenshot".into()]));
+    const WHO: &str = "me us myself ourselves him her them";
+    const WHOSE: &str = "face room dog cat baby family kids son daughter desk hand hands plant food";
+    let all = words(request);
+    let of = |at: usize| all.get(at).is_some_and(|word| one_of(word, WHO)) || all.get(at + 1).is_some_and(|word| one_of(&all[at], "my the our") && one_of(word, WHOSE));
+    let who = (1..all.len()).any(|at| all[at] == "of" && one_of(&all[at - 1], "photo photos picture pictures pic pics shot") && of(at + 1));
+    actions.iter().any(takes) && (who || has(&all, "selfie selfies"))
+}
+
+/// "Remind tom about the meeting" wrote the user a note about Tom.
+pub fn reminds_somebody_else(request: &str, actions: &[Action]) -> bool {
+    const NO_NAMES: &str =
+        "me us myself ourselves my about to at in that of on when if for after before by every each tomorrow tonight today later again once the a an i it this again please im i'm";
+    let all = words(request);
+    let after = all.iter().take_while(|word| one_of(word, POLITE)).count();
+    let named = match &all[after.min(all.len())..] {
+        [remind, my, _, next, ..] if remind == "remind" && my == "my" => one_of(next, "to about that of"),
+        // "Remind pills at 6" is about pills, and "remind lisa at 6 about dinner" for Lisa.
+        [remind, who, next, rest @ ..] => {
+            let is_name = !one_of(who, NO_NAMES) && !who.starts_with(|c: char| c.is_ascii_digit());
+            let later = one_of(next, "at in tomorrow tonight") && has(&rest.to_vec(), "to about that");
+            remind == "remind" && is_name && (later || one_of(next, "to about that of"))
+        }
+        _ => false,
+    };
+    named && actions.iter().any(sets_a_reminder)
+}
+
+/// "Put on a film" went on with the song that was loaded.
+pub fn plays_a_film(all: &[String]) -> bool {
+    let all = all.to_vec();
+    // "Play the movie" may be about one that is paused.
+    let any = pair(&all, "a an some another", "film films movie movies show episode series cartoon", 1).is_some();
+    any && has(&all, "play put start watch")
 }
 
 /// "Do not ever let it sleep" as "do not let it sleep". With the word between, the
@@ -726,6 +797,88 @@ mod tests {
         assert!(presses_a_button(&words("on this video a like put")) && !presses_a_button(&words("i would like a dark theme")));
         assert_eq!(skipped_part("skip the intro").as_deref(), Some("the end of the intro"));
         assert_eq!(skipped_part("skip 10 seconds"), None);
+    }
+
+    #[test]
+    fn a_reason_in_front_is_no_order() {
+        for (request, order) in [
+            ("too quiet in here, get the music going again", "get the music going again"),
+            ("so quiet here put some music on", "put some music on"),
+            ("it's way too bright, close the browser", "close the browser"),
+            ("dead silent in here, play some music", "play some music"),
+        ] {
+            assert_eq!(in_full(request).as_deref(), Some(order), "{request}");
+        }
+        for request in [
+            "too loud, turn it down",
+            "too dark",
+            "it is so loud and bright",
+            "too dark for me",
+            "make it less loud, pause it",
+        ] {
+            assert_eq!(without_the_reason(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_thing_that_is_there_is_not_made_anew() {
+        let cmd = |line: &str| {
+            [Action::Cmd {
+                argv: line.split(' ').map(String::from).collect(),
+            }]
+        };
+        let records = cmd("menu summon trigger.capture.screenrecord");
+        all_are(
+            true,
+            &|request| records_anew(request, &records),
+            &["play the recording i just made", "show me that recording"],
+        );
+        all_are(
+            false,
+            &|request| records_anew(request, &records),
+            &[
+                "record my screen",
+                "start a recording",
+                "make a video of my screen",
+                "film what i do so she can watch the video",
+            ],
+        );
+        let takes = cmd("capture screenshot");
+        all_are(
+            true,
+            &|request| wants_the_camera(request, &takes),
+            &["take a photo of me", "take a picture of my face", "take a selfie"],
+        );
+        all_are(
+            false,
+            &|request| wants_the_camera(request, &takes),
+            &["take a picture of my screen", "take a photo of the window", "get a picture of this for me"],
+        );
+        let reminds = cmd("reminder 230 tom about the meeting");
+        all_are(
+            true,
+            &|request| reminds_somebody_else(request, &reminds),
+            &[
+                "remind tom about the meeting at 3",
+                "remind lisa at 6 about dinner",
+                "please remind my brother to call at 5",
+            ],
+        );
+        all_are(
+            false,
+            &|request| reminds_somebody_else(request, &reminds),
+            &[
+                "remind me about tom at 3",
+                "remind me to call my brother at 5",
+                "remind in 5 minutes about tea",
+                "remind 20 minutes to eat",
+                "remind my at 5 to eat",
+                "remind pills at 6",
+            ],
+        );
+        let plays = |request: &str| plays_a_film(&words(request));
+        all_are(true, &plays, &["put on a film", "play a movie", "start another episode"]);
+        all_are(false, &plays, &["play the movie", "put some music on", "play a song", "resume the film"]);
     }
 
     #[test]

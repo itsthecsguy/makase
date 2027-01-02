@@ -42,11 +42,80 @@ fn which_music(request: &str) -> Option<String> {
     (!goes && plain[at..].iter().any(|word| !one_of(word, LOADED))).then(|| shown(&typed[at..]))
 }
 
+/// "My playlist" in "put my playlist on".
+fn own_music(request: &str) -> Option<String> {
+    const LISTS: &str = "playlist playlists favourites favorites mix station album albums";
+    let (typed, plain) = both(request);
+    let from = plain.iter().position(|word| one_of(word, "my our"))?;
+    let to = (from + 1..plain.len().min(from + 4)).find(|at| one_of(&plain[*at], LISTS))?;
+    Some(shown(&typed[from..=to]))
+}
+
+/// "At 8 and 20" has two times, and a reminder comes once. "1 and a half" has one.
+fn two_times(plain: &[String]) -> Option<String> {
+    let number = |at: usize| plain.get(at).is_some_and(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_digit() || c == ':'));
+    let ends = |at: usize| {
+        plain
+            .get(at)
+            .is_none_or(|word| one_of(word, "to for that about am pm minute minutes min mins hour hours today tomorrow every please"))
+    };
+    // The model reads "at 9 and 21" as "in 569 minutes and 21".
+    let behind = |at: usize| plain.get(at).is_none_or(|word| one_of(word, "to for that about please"));
+    let counted =
+        (3..plain.len()).find(|at| plain[*at] == "and" && number(at + 1) && behind(at + 2) && one_of(&plain[at - 1], "minutes minute") && number(at - 2) && plain[at - 3] == "in");
+    if let Some(at) = counted {
+        return Some(format!("and {}", plain[at + 1]));
+    }
+    let at = (2..plain.len()).find(|at| one_of(&plain[*at], "and &") && number(at - 1) && number(at + 1) && one_of(&plain[at - 2], "at in for") && ends(at + 2))?;
+    Some(format!("one of {} and {}", plain[at - 1], plain[at + 1]))
+}
+
+/// Programs that people ask for by name, with what opens in their place. Somebody
+/// who gets Writer for Word has to read that it is not Word.
+const STAND_INS: &[(&str, &str, &str)] = &[
+    ("word", "Word", "writer"),
+    ("excel", "Excel", "calc"),
+    ("powerpoint", "PowerPoint", "impress"),
+    ("photoshop", "Photoshop", "gimp pinta krita"),
+    ("paint", "Paint", "gimp pinta krita"),
+    ("acrobat", "Acrobat", "evince"),
+];
+
+/// "Word itself" for a plan that opens LibreOffice Writer.
+fn stands_in(request: &str, detail: &str) -> Option<String> {
+    let all = words(request);
+    let detail = detail.to_lowercase();
+    // "A word document" and "a paint program" name a kind.
+    let is_kind = |at: usize| all.get(at + 1).is_some_and(|next| one_of(next, "document documents doc file processor program app"));
+    let named = |name: &str| (0..all.len()).any(|at| all[at] == name && !is_kind(at));
+    let (_, says, _) = STAND_INS
+        .iter()
+        .find(|(name, _, opens)| named(name) && opens.split(' ').any(|opens| detail.contains(opens)))?;
+    Some(format!("{says} itself"))
+}
+
+/// "Google scholar itself" for "search google scholar for". Makase puts such a name
+/// into a search of the web, and that finds little of what only the site has.
+fn place_of_search(request: &str) -> Option<String> {
+    // What these have, a search of the web finds too.
+    const FOUND: &str = "web internet net google duckduckgo bing wikipedia reddit imdb amazon ebay etsy github stackoverflow youtube archwiki online computer";
+    let (typed, plain) = both(request);
+    let from = plain.iter().position(|word| word == "search")? + 1;
+    let to = (from + 1..plain.len().min(from + 5)).find(|at| plain[*at] == "for")?;
+    let from = (from..to).find(|at| !one_of(&plain[*at], "the on in through my"))?;
+    let place = &plain[from..to];
+    let is_found = one_of(&place[place.len() - 1], FOUND) || place.join("") == "stackoverflow";
+    (!is_found).then(|| format!("{} itself", shown(&typed[from..to])))
+}
+
 /// "And again at 7" behind a reminder. Each one comes once.
 pub fn second_time(request: &str) -> Option<String> {
     let (typed, plain) = both(request);
     if !has(&plain, "remind reminder reminders timer alarm wake") {
         return None;
+    }
+    if let Some(two) = two_times(&plain) {
+        return Some(two);
     }
     let number = |at: usize| {
         plain
@@ -89,10 +158,13 @@ fn beside(request: &str, detail: &str) -> Option<String> {
 
 /// What the plan of `card`, which runs what `detail` says, leaves out.
 pub fn left_by(request: &str, card: Option<&str>, detail: &str) -> Option<String> {
-    let music = || which_music(request).filter(|_| card == Some("media.play"));
+    let music = || which_music(request).or_else(|| own_music(request)).filter(|_| card == Some("media.play"));
+    let searched = || place_of_search(request).filter(|_| card == Some("open.search"));
     // "At 3 to call mum and at 5 to eat" has both in its plan.
     second_time(request)
         .filter(|_| detail.matches("omarchy reminder ").count() == 1)
         .or_else(music)
+        .or_else(searched)
+        .or_else(|| stands_in(request, detail))
         .or_else(|| beside(request, detail))
 }
