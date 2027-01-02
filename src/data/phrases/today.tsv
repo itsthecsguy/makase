@@ -2313,6 +2313,9 @@ more-of	list	[other|another|better|stronger|free|open|different|more|any other|a
 panel.power	may	[plugged in|charging|on charge|on the charger|on mains|on battery] <or not>
 panel.power	may	[charger|charging cable|power cable|power cord] [in|on|plugged in|connected] (<or not>)
 panel.power	may	[charger|charging cable|power cable|power cord] in or out
+panel.power	may	is (the|my) [charger|charging cable|power cable|power cord|cable] (still|even) [in|plugged in|connected] (<or not>|properly|yet)
+panel.power	may	(is it|am i|are we) (running) [on battery|on mains|on the charger|plugged in|charging] or [plugged in|on battery|on mains|on the charger|not|charging]
+panel.power	may	[will|can|does] [<this one>|the battery|it|my battery] [make it|last|get|hold] [through|until|till|to] (the|my|a) (end of) (the|my) <outing>
 panel.power	may	<this one> [plugged in|charging|on charge|on the charger] (<or not>)
 panel.power	may	[did i|have i] (already|even|really) [plug|plugged] <this one> in (already|yet|properly|or not)
 panel.power	may	did i [remember|forget] to plug <this one> in
@@ -2329,6 +2332,7 @@ panel.bluetooth	may	[is|are] (my|the|this|these) [mouse|keyboard|<cordless>] (st
 what-of	list	[what is|what's|whats|which speaker is|what speaker is|what device is|where is]
 panel.sound	may	<what-of> (the|my|this|that|all the) [sound|audio|music|it] [coming|playing|going] (out) [of|from|through|on|to]
 panel.wifi	may	[is there|are there|do i have|do we have|have we got] <more-of> [<wf>|wifis|<wf> network|<wf> networks|network|networks|hotspot|hotspots|connection|connections] (here|around here|around|nearby|near me|in range|i can use|to use|to join|to connect to)
+panel.wifi	may	any [other|better|free|open] [<wf>|wifis|<wf> networks|<wf> network|networks|network|hotspots] (here|around here|around|nearby|near me|in range)
 panel.wifi	may	[am i|are we|is this|is it] (still|already|really|even) (on|using|connected to) (the|my|our) [hotspot|phone hotspot|phone's hotspot|mobile hotspot|guest wifi|guest network|home wifi|home network|work wifi|office wifi|school wifi|right wifi|right network|wrong wifi|wrong network] (or not|again)
 panel.wifi	may	(the|my|this) [<wf>|network|internet] is [connected|on|working|up] or [no|not|off|down]
 panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [<screen>|brightness|screen size|second monitor]
@@ -2343,6 +2347,7 @@ update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>
 update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
 update.system	may	(is there|are there|do i have|have i got|got) [something|anything|things] to [update|upgrade] (<waits-there>)
 update.system	may	(an|any|the) [update|updates] is there (any|some|one) (for) (<this pc here>)
+update.system	may	should i (do an|do the|run the|run an|install the|install an) [update|upgrade|updates] (now|today|again)
 update.system	may	[does|do] [<this pc here>|i|we] (still) need (to) (get|have|do|run|install) (an|any|some|the|a|new) [update|updates|updating|upgrade] (anything|something|now|again|today)
 update.system	may	[is|are] [<this pc here>|everything|it all|omarchy] (all|still|fully|completely|really) [up to date|up-to-date|updated|out of date|outdated] (or not|now|yet|still)
 update.system	may	[am i|are we|is this|is it] (still|really) (running|using|on) the [latest|newest|most recent] (version|release|one|omarchy|version of omarchy|omarchy version)
@@ -2362,6 +2367,7 @@ about.show	may	how long (already) [has|is|have] (this|my|the|it) (<computer>|thi
 about.show	may	when did i last [restart|reboot|turn this off|switch this off|shut this down|shut down] (this|my|the|it) (<computer>|thing)
 about.show	may	when was <this pc here> last [restarted|rebooted|turned off|switched off|shut down]
 about.show	may	what is the uptime
+about.show	may	how [much|long is the] uptime
 about.show	may	how [long|many days|many hours] (is it|has it been) since (the|my) last [restart|reboot|shutdown|boot]
 about.show	may	how many [days|hours|weeks] has <this pc here> been [on|running|up|switched on]
 about.show	may	[uptime|my uptime]
@@ -2370,12 +2376,14 @@ keys.show	may	(where can i|where do i|where could i|can i|how can i|i want to|i 
 keys.show	may	[show me|tell me|show] [which|what] [key|keys|button|buttons|shortcuts] [do|does] what (here|on here)
 keys.show	may	[is there|have you got|do you have|where is] (a|an|the) [list|overview|table|page|cheat-sheet] [of|with|for] (all|all of) (the|my) [<hotkeys>|buttons] (somewhere|anywhere|here|i can see|to look at|to print)
 keys.show	may	what do (all) [these|those|the|all the|all these] [keys|buttons|shortcuts|hotkeys] do (here|on here)
+keys.show	may	what does [each|every] [key|button|shortcut] do (here|on here)
 keys.show	may	what are all [the|these|those|my] [keys|buttons|shortcuts] (for|called|again)
 keys.show	may	i (always|keep|have) [forgot|forget|forgetting|forgotten] (all|all of) (the|my|these|those) <hotkeys> (where|how) (can|do) (i) (look them up|see them|find them)
 # What was copied, with the order at the end.
 panel.clipboard	may	what i (have|had|just) [copied|copy] (before|earlier|just now|last|last time|a moment ago|a while ago|yesterday) [show|show me|give me|give it back|get me|i need|i want|i need it|i need it back|i want it back|bring it back]
 panel.clipboard	may	i (have|had|just) copied [something|a thing|some text|some words|a link|a number|an address|it|this] (before|earlier|earlier today|a while ago|a minute ago|just now|yesterday|this morning) (and|but) (now) (i|where is it) (need|want|lost|can't find|cannot find|cant find) (it|that) (back|again|now)
 panel.clipboard	may	(where is|where's|where did|where has|i need|i want) (the|that) [thing|text|link|stuff|sentence|address|number] (that) i (have|just) copied (go|gone|before|earlier|just now|yesterday|back|again)
+panel.clipboard	may	(the|that) [thing|text|link|sentence|address|number] (that) i (have|just) copied (before|earlier|just now|yesterday|this morning|today) [i need it|i need it back|i need it again|i want it back|where is it|where did it go|show me|give it back]
 panel.clipboard	may	can i (still) [see|get|find|have] (back) [what|the thing|the text|things|something|stuff] i (have) copied (before|earlier|yesterday|this morning|last) (back|again)
 alerts.show	may	[anything|something] [new|happen|happened|i missed|come in] <while-away>
 alerts.show	may	[did|has|have] [anything|something|much] [happen|happened|change|changed] <while-away>
