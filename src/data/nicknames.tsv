@@ -124,3 +124,155 @@ zen	zen.desktop	Zen
 zen browser	zen.desktop	Zen
 zoom	Zoom.desktop	Zoom
 zoom	us.zoom.Zoom.desktop	Zoom
+notes	obsidian.desktop	Obsidian
+notes	typora.desktop	Typora
+notes	org.gnome.Notes.desktop	Notes
+notes app	obsidian.desktop	Obsidian
+note app	obsidian.desktop	Obsidian
+note taking app	obsidian.desktop	Obsidian
+notebook	obsidian.desktop	Obsidian
+spreadsheet	libreoffice-calc.desktop	LibreOffice Calc
+spreadsheets	libreoffice-calc.desktop	LibreOffice Calc
+spreadsheet app	libreoffice-calc.desktop	LibreOffice Calc
+ms excel	libreoffice-calc.desktop	LibreOffice Calc
+word processor	libreoffice-writer.desktop	LibreOffice Writer
+text document	libreoffice-writer.desktop	LibreOffice Writer
+word document	libreoffice-writer.desktop	LibreOffice Writer
+ms word	libreoffice-writer.desktop	LibreOffice Writer
+libre writer	libreoffice-writer.desktop	LibreOffice Writer
+office	libreoffice-startcenter.desktop	LibreOffice
+office	libreoffice-writer.desktop	LibreOffice Writer
+presentation	libreoffice-impress.desktop	LibreOffice Impress
+presentation app	libreoffice-impress.desktop	LibreOffice Impress
+slideshow	libreoffice-impress.desktop	LibreOffice Impress
+image editor	com.github.PintaProject.Pinta.desktop	Pinta
+image editor	gimp.desktop	GIMP
+image editor	org.gimp.GIMP.desktop	GIMP
+image editor	org.kde.krita.desktop	Krita
+photo editor	gimp.desktop	GIMP
+photo editor	org.gimp.GIMP.desktop	GIMP
+photo editor	com.github.PintaProject.Pinta.desktop	Pinta
+picture editor	com.github.PintaProject.Pinta.desktop	Pinta
+picture editor	gimp.desktop	GIMP
+photoshop	gimp.desktop	GIMP
+photoshop	org.gimp.GIMP.desktop	GIMP
+photoshop	com.github.PintaProject.Pinta.desktop	Pinta
+paint	com.github.PintaProject.Pinta.desktop	Pinta
+paint	gimp.desktop	GIMP
+drawing app	com.github.PintaProject.Pinta.desktop	Pinta
+drawing app	org.kde.krita.desktop	Krita
+video editor	org.kde.kdenlive.desktop	Kdenlive
+video editor	com.obsproject.Studio.desktop	OBS Studio
+video player	mpv.desktop	mpv
+video player	vlc.desktop	VLC
+movie player	mpv.desktop	mpv
+movie player	vlc.desktop	VLC
+pdf reader	org.gnome.Evince.desktop	Evince
+document viewer	org.gnome.Evince.desktop	Evince
+image viewer	imv.desktop	imv
+image viewer	org.gnome.Loupe.desktop	Image Viewer
+photo viewer	imv.desktop	imv
+photo viewer	org.gnome.Loupe.desktop	Image Viewer
+password manager	1password.desktop	1Password
+password manager	bitwarden.desktop	Bitwarden
+password manager	org.keepassxc.KeePassXC.desktop	KeePassXC
+password manager	proton-pass.desktop	Proton Pass
+camera	org.gnome.Snapshot.desktop	Camera
+camera	org.gnome.Cheese.desktop	Cheese
+camera app	org.gnome.Snapshot.desktop	Camera
+camera app	org.gnome.Cheese.desktop	Cheese
+webcam	org.gnome.Snapshot.desktop	Camera
+webcam	org.gnome.Cheese.desktop	Cheese
+torrent client	transmission-gtk.desktop	Transmission
+torrent client	org.qbittorrent.qBittorrent.desktop	qBittorrent
+ebook reader	calibre-gui.desktop	calibre
+code editor app	code.desktop	VSCode
+disk utility	org.gnome.DiskUtility.desktop	Disks
+disks	org.gnome.DiskUtility.desktop	Disks
+whats app	WhatsApp.desktop	WhatsApp
+anki	anki.desktop	Anki
+ardour	ardour.desktop	Ardour
+android studio	android-studio.desktop	Android Studio
+ark	org.kde.ark.desktop	Ark
+arduino	arduino-ide.desktop	Arduino IDE
+atom	atom.desktop	Atom
+balena etcher	balena-etcher.desktop	balenaEtcher
+beekeeper	beekeeper-studio.desktop	Beekeeper Studio
+betterbird	betterbird.desktop	Betterbird
+celluloid	io.github.celluloid_player.Celluloid.desktop	Celluloid
+clion	jetbrains-clion.desktop	CLion
+datagrip	jetbrains-datagrip.desktop	DataGrip
+davinci resolve	com.blackmagicdesign.resolve.desktop	DaVinci Resolve
+davinci	com.blackmagicdesign.resolve.desktop	DaVinci Resolve
+dbeaver	io.dbeaver.DBeaverCommunity.desktop	DBeaver
+dbeaver	dbeaver.desktop	DBeaver
+docker desktop	docker-desktop.desktop	Docker Desktop
+dolphin	org.kde.dolphin.desktop	Dolphin
+eclipse	eclipse.desktop	Eclipse
+filezilla	filezilla.desktop	FileZilla
+flameshot	org.flameshot.Flameshot.desktop	Flameshot
+foliate	com.github.johnfactotum.Foliate.desktop	Foliate
+freecad	org.freecad.FreeCAD.desktop	FreeCAD
+geany	geany.desktop	Geany
+geary	org.gnome.Geary.desktop	Geary
+gedit	org.gnome.gedit.desktop	gedit
+godot	org.godotengine.Godot.desktop	Godot
+goland	jetbrains-goland.desktop	GoLand
+gparted	gparted.desktop	GParted
+helium	helium.desktop	Helium
+hexchat	io.github.Hexchat.desktop	HexChat
+insomnia	insomnia.desktop	Insomnia
+joplin	joplin.desktop	Joplin
+joplin	net.cozic.joplin_desktop.desktop	Joplin
+kicad	org.kicad.kicad.desktop	KiCad
+kodi	kodi.desktop	Kodi
+konsole	org.kde.konsole.desktop	Konsole
+lightroom	org.darktable.darktable.desktop	darktable
+logseq	logseq.desktop	Logseq
+mattermost	mattermost-desktop.desktop	Mattermost
+mullvad	mullvad-vpn.desktop	Mullvad VPN
+musescore	org.musescore.MuseScore.desktop	MuseScore
+okular	org.kde.okular.desktop	Okular
+onlyoffice	org.onlyoffice.desktopeditors.desktop	ONLYOFFICE
+opera	opera.desktop	Opera
+postman	postman.desktop	Postman
+prusaslicer	com.prusa3d.PrusaSlicer.desktop	PrusaSlicer
+pycharm	jetbrains-pycharm.desktop	PyCharm
+pycharm	pycharm.desktop	PyCharm
+qbittorrent	org.qbittorrent.qBittorrent.desktop	qBittorrent
+reaper	cockos-reaper.desktop	REAPER
+rhythmbox	org.gnome.Rhythmbox3.desktop	Rhythmbox
+rider	jetbrains-rider.desktop	Rider
+rustdesk	rustdesk.desktop	RustDesk
+skype	skypeforlinux.desktop	Skype
+steam app	steam.desktop	Steam
+strawberry	org.strawberrymusicplayer.strawberry.desktop	Strawberry
+syncthing	syncthing-ui.desktop	Syncthing
+teams	teams-for-linux.desktop	Microsoft Teams
+microsoft teams	teams-for-linux.desktop	Microsoft Teams
+ms teams	teams-for-linux.desktop	Microsoft Teams
+teamspeak	teamspeak.desktop	TeamSpeak
+teamspeak	teamspeak3.desktop	TeamSpeak
+teamviewer	com.teamviewer.TeamViewer.desktop	TeamViewer
+thunar	thunar.desktop	Thunar
+tor browser	torbrowser.desktop	Tor Browser
+tor	torbrowser.desktop	Tor Browser
+virtualbox	virtualbox.desktop	VirtualBox
+virt manager	virt-manager.desktop	Virtual Machine Manager
+waydroid	Waydroid.desktop	Waydroid
+webstorm	jetbrains-webstorm.desktop	WebStorm
+wezterm	org.wezfurlong.wezterm.desktop	WezTerm
+wireshark	org.wireshark.Wireshark.desktop	Wireshark
+zotero	zotero.desktop	Zotero
+messages	signal-desktop.desktop	Signal
+messages	signal.desktop	Signal
+messages	WhatsApp.desktop	WhatsApp
+messages	org.telegram.desktop.desktop	Telegram
+messaging app	signal-desktop.desktop	Signal
+messaging app	signal.desktop	Signal
+messaging app	WhatsApp.desktop	WhatsApp
+chat app	signal-desktop.desktop	Signal
+chat app	signal.desktop	Signal
+chat app	WhatsApp.desktop	WhatsApp
+writer	libreoffice-writer.desktop	LibreOffice Writer
+file archiver	org.gnome.FileRoller.desktop	File Roller

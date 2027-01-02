@@ -409,7 +409,7 @@ pub fn settle_webapp(action: Action, said_terminal: bool, app_dirs: &[std::path:
 /// Linux: the description says so, and the command is in the package. `TUIS`
 /// in `hints.rs` has the ones the training rows know, and a name on neither
 /// list is taken for a desktop app.
-fn terminal_program(name: &str) -> Option<&'static str> {
+pub fn terminal_program(name: &str) -> Option<&'static str> {
     let trained = crate::hints::TUIS.iter().find(|known| **known == name).copied();
     trained.or_else(|| {
         include_str!("terminal.txt").lines().find_map(|line| {

@@ -40,6 +40,7 @@ mod menu;
 mod misses;
 mod model;
 mod notices;
+mod opening;
 mod outside;
 mod phrase;
 mod plan;

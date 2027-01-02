@@ -396,7 +396,7 @@ a	show teh clipboard	card:panel.clipboard	slip
 a	Go to gihtub.	card:open.site=https://github.com	slip
 b	mute the sound and lock the screen	card:sound.mute + card:lock	list
 b	Dark mode and night light on	card:theme.dark + card:night.on	list
-a	Open Firefox and make it full screen	card:open.app=firefox.desktop + card:window.full	list
+a	Open Firefox and make it full screen	card:open.app=firefox.desktop + card:window.full | card:open.full=firefox.desktop	list
 b	pause the music and mute my mic	card:media.pause + card:mic.mute	list, call
 b	Turn off bluetooth and wifi	card:bt.off + card:net.wifi_off	list
 b	brightness 40 and volume 20	card:light.set=40 + card:sound.set=20	list

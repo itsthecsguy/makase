@@ -10,12 +10,14 @@ use crate::deed::{self, Deed};
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
+use crate::opening;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
 use crate::slot;
 use crate::system::{Paths, System};
 use serde_json::{json, Value};
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// What people say before a request and after it, and mean nothing by. In the
@@ -687,7 +689,101 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             ..reading
         });
     }
+    if let Some(reading) = opened(phrases, &request, here) {
+        return Read::One(reading);
+    }
     others(phrases, &request, here)
+}
+
+/// Several things to open, or one with more said around it, see `opening`.
+fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    let words: Vec<&str> = request.split(' ').collect();
+    let said = bare(&words)[0].words;
+    let start = words.len() - words.iter().skip_while(|word| !said.first().is_some_and(|first| first == *word)).count();
+    let bare = words[start..].join(" ");
+    // "Ff" is Firefox here, and not to skip a part.
+    let seen = RefCell::new(HashMap::<String, opening::Names>::new());
+    let look = |name: &str| match held(phrases, &format!("open {name}"), here, Kind::May) {
+        Read::One(reading) if reading.card.is_some_and(|card| (is_an_opening(card) || card.id.starts_with("panel.")) && !has_text(card)) => match &reading.values[..] {
+            [app] if apps::is_open(&app.id, here) => opening::Names::Runs,
+            _ => opening::Names::Opens,
+        },
+        _ => opening::Names::Nothing,
+    };
+    let names = |name: &str| *seen.borrow_mut().entry(name.into()).or_insert_with(|| look(name));
+    let is_order = |text: &str| one(phrases, text, here) != Read::No;
+    let in_named = in_browser(&bare, here);
+    let bare = in_named.as_deref().unwrap_or(&bare);
+    if let Some(Read::One(reading)) = in_named.as_deref().map(|text| one(phrases, text, here)) {
+        return Some(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        });
+    }
+    let orders = opening::orders(bare, &names, &is_order).or_else(|| opening::orders(&written_out(bare)?, &names, &is_order))?;
+    let reading = match &orders[..] {
+        // Three terminals are three windows.
+        [first, rest @ ..] if !rest.is_empty() && rest.iter().all(|other| other == first) => match one(phrases, first, here) {
+            Read::One(one) => Some(Reading {
+                card: None,
+                values: Vec::new(),
+                actions: orders.iter().flat_map(|_| one.actions.clone()).collect(),
+                title: vec![one.title.as_str(); orders.len()].join("\n"),
+                done: one.done,
+                evidence: Evidence::Likely,
+            }),
+            _ => None,
+        },
+        [only] => match one(phrases, only, here) {
+            Read::One(reading) => Some(reading),
+            _ => None,
+        },
+        orders => listed(phrases, orders, here),
+    };
+    reading.map(|reading| Reading {
+        evidence: Evidence::Likely,
+        ..reading
+    })
+}
+
+/// "Open YouTube in Firefox" and "a private Firefox window" without the browser,
+/// if that is the one that opens anyway.
+fn in_browser(request: &str, here: &Here) -> Option<String> {
+    let words: Vec<&str> = request.split(' ').collect();
+    let is_browser = |word: &str| match (slot::take(Slot::App, &[word], here), slot::take(Slot::App, &["browser"], here)) {
+        (slot::Took::Yes(app), slot::Took::Yes(browser)) => app.id == browser.id,
+        _ => false,
+    };
+    let at = words.iter().rposition(|word| is_browser(word))?;
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    if plain.iter().any(|word| ["private", "incognito"].contains(&word.as_str())) {
+        const AROUND: &[&str] = &[
+            "open",
+            "start",
+            "launch",
+            "a",
+            "an",
+            "new",
+            "in",
+            "with",
+            "window",
+            "mode",
+            "tab",
+            "the",
+            "my",
+            "private",
+            "incognito",
+            "i",
+            "need",
+            "want",
+            "give",
+            "me",
+        ];
+        let is_all = (0..words.len()).all(|other| other == at || AROUND.contains(&plain[other].as_str()));
+        return is_all.then(|| "open a private window".into());
+    }
+    let is_end = at + 1 == words.len() && at > 1 && ["in", "with", "on", "using"].contains(&plain[at - 1].as_str());
+    is_end.then(|| words[..at - 1].join(" "))
 }
 
 /// The request in other words that mean the same, and what the cards make of
@@ -1399,6 +1495,14 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
     let words = &words[start..end];
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(word))).collect();
     let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // "Wikipedia Alan Turing" and "stack overflow borrow checker".
+    const PAGES: &[&[&str]] = &[&["wikipedia"], &["imdb"], &["stackoverflow"], &["stack", "overflow"], &["arch", "wiki"], &["archwiki"]];
+    if let Some(page) = PAGES.iter().find(|page| plain.starts_with(page) && plain.len() > page.len()) {
+        const SITE: &[&str] = &["page", "site", "website", "app", "please", "for", "is", "and", "or", "in", "on", "not", "open"];
+        let text = words[page.len()..].join(" ");
+        let is_text = !SITE.contains(&plain[page.len()]) && request::parts(&text).len() == 1;
+        return is_text.then(|| ("the web", format!("{text} {}", page.join(" "))));
+    }
     // "Open youtube and search for jazz" is one search, and not one of the web.
     if let ["open", "youtube", "and", rest @ ..] | ["go", "to", "youtube", "and", rest @ ..] = &plain[..] {
         let verb = FINDS
