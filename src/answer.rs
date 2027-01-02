@@ -639,6 +639,23 @@ fn is_for_another_wish(text: &str, argv: &[String]) -> bool {
     lacks || pins_nothing || entry.is_some_and(|entry| !names_entry(entry))
 }
 
+/// "Bluetooth goes off all the time stop it" came out as Bluetooth off, and "it never
+/// goes to sleep" as staying awake. Both plan what the request complains about.
+fn is_the_trouble(text: &str, actions: &[Action]) -> bool {
+    let said = plain(text);
+    let said: Vec<&str> = said.iter().map(String::as_str).collect();
+    let has = |list: &[&str]| said.iter().any(|word| list.contains(word));
+    let ends_in = |list: &[&str]| {
+        actions
+            .iter()
+            .any(|action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|last| list.contains(&last.as_str()))))
+    };
+    let wants_an_end = matches!(said[..], [.., "stop", "it" | "that" | "this"]);
+    let goes_off = has(&["goes", "turns", "switches", "shuts", "keeps"]) && has(&["off"]);
+    let never_sleeps = said.windows(2).any(|pair| pair[0] == "never" && ["goes", "sleeps", "falls"].contains(&pair[1]));
+    wants_an_end && goes_off && ends_in(&["off", "mute"]) || never_sleeps && ends_in(&["stay-awake"])
+}
+
 /// Why there is no plan, for a request that asks for something Makase cannot do
 /// or that the model only guessed at. `None` leaves the reply as it is.
 fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option<String> {
@@ -649,6 +666,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     // The model was sure of Retro 82 for "you don't need to change the theme".
     if cover::wants_nothing(text) || cover::takes_back(text) {
         return Some(guard::SAID_NOT_TO.into());
+    }
+    if is_the_trouble(text, actions) {
+        return Some(NO_IDEA.into());
     }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
@@ -1276,6 +1296,9 @@ mod tests {
             ("bring the window with the council minutes to the front", "reminder 30 council", 0.8),
             ("don't stop the recording", "menu summon trigger.capture.screenrecord.stop", 0.8),
             ("warm the soup", "toggle idle stay-awake", 0.8),
+            ("bluetooth goes off all the time stop it", "bluetooth power off", 1.0),
+            ("my mic turns itself off all the time stop that", "audio input mute", 0.8),
+            ("the computer never sleeps", "toggle idle stay-awake", 1.0),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),
             ("let people reach me again", "reminder 100 reach", 0.3),
             ("give vlc its own volume", "menu summon install.package", 0.99),
@@ -1324,6 +1347,8 @@ mod tests {
             ("turn on the night light", "toggle nightlight on", 0.7),
             // A word more than the plan has a use for.
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
+            ("never let it sleep", "toggle idle stay-awake", 1.0),
+            ("bluetooth keeps turning on, switch it off", "bluetooth power off", 1.0),
             ("get me docker", "menu summon install.package", 0.7),
             ("my friend said i should update it", "menu summon update.omarchy", 0.8),
             ("my eyes hurt, warm the screen up", "toggle nightlight on", 0.8),
