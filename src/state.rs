@@ -333,8 +333,13 @@ fn without_manners(text: &str) -> Option<String> {
         return None;
     }
     let words: Vec<&str> = rest.split(' ').collect();
-    // "Remind me what to buy" is a reminder.
-    if text.contains("remind me") && words[0] != "how" {
+    // "Remind me what to buy" is a reminder, and so is "remind me how to cook rice
+    // in 20 minutes".
+    let is_way = words[0] == "how" && ["to", "do", "can"].contains(words.get(1).unwrap_or(&""));
+    let is_later = words
+        .iter()
+        .any(|word| word.starts_with(|c: char| c.is_ascii_digit()) || ["minute", "minutes", "hour", "hours", "tomorrow", "tonight", "later", "noon", "midnight"].contains(word));
+    if text.contains("remind me") && (!is_way || is_later) {
         return None;
     }
     // The card shows them, and here it would only be how many there are.
@@ -347,6 +352,7 @@ fn without_manners(text: &str) -> Option<String> {
     }
     match words[..] {
         ["if" | "whether", "its" | "it's", _, ..] => Some(format!("is it {}", words[2..].join(" "))),
+        ["if" | "whether", "i'm" | "im", _, ..] => Some(format!("am i {}", words[2..].join(" "))),
         ["what" | "which" | "who" | "whose" | "where" | "how" | "why", _, ..] | ["when", "does" | "is" | "do" | "will" | "did", _, ..] => Some(rest.into()),
         ["whether" | "if", _, ..] => {
             let at = words.iter().position(|word| IS.contains(word))?;
@@ -428,16 +434,21 @@ fn is_beyond(text: &str) -> bool {
     }
     let asks = ["what", "which", "how", "who", "when", "do", "is"].contains(&said[0]);
     let known: Vec<&str> = NOW.split_whitespace().collect();
-    asks && match topic(text) {
-        // "What's today's date" is about today.
-        Some(Now) => !said
-            .iter()
-            .map(|word| word.trim_end_matches("'s"))
-            .all(|word| known.contains(&word) || is_slip(word, &known)),
-        // Whether they are silenced is no answer to how many there are.
-        Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
-        _ => false,
-    }
+    // "How do I change the time zone" wants no clock read out.
+    let is_way = said[0] == "how" && ["do", "to", "can", "could", "should", "would", "does"].contains(said.get(1).unwrap_or(&""));
+    asks && !is_way
+        && match topic(text) {
+            // "What's on today" is about a calendar.
+            Some(Now) if text.starts_with("what is on ") => true,
+            // "What's today's date" is about today.
+            Some(Now) => !said
+                .iter()
+                .map(|word| word.trim_end_matches("'s"))
+                .all(|word| known.contains(&word) || is_slip(word, &known)),
+            // Whether they are silenced is no answer to how many there are.
+            Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
+            _ => false,
+        }
 }
 
 /// "What's the wifi password", "wifi pw?" and "I forgot the network password".
@@ -571,6 +582,9 @@ pub fn asked(typed: &str) -> Asked {
         "where do i",
         "where can i",
     ];
+    if let Some(what) = after(text, &["what do i press for", "what do i hit for", "what should i press for"]).filter(|what| !what.is_empty()) {
+        return Asked::KeysFor(what.into());
+    }
     // "What is the proper way to shut down"
     let long = after(text, &["what is"])
         .and_then(|rest| rest.split_once(" way to "))
@@ -598,13 +612,15 @@ pub fn asked(typed: &str) -> Asked {
             "much many long far big small large tall heavy deep hard little loud quiet old new bright dark fast slow strong weak high low full hot warm cold good bad soon often dim late is are was do does did \
             can could would should will am about come the my your wide thick transparent charged busy";
         let first = rest.split(' ').next().unwrap_or("");
-        if rest.contains(' ') && !MEASURES.split_whitespace().any(|word| word == first) || ["screenshot", "lock"].contains(&rest) {
+        // "How round are the corners" asks for a measure, whatever the word is.
+        let is_measure = ["is", "are", "was", "does", "do", "did"].contains(&rest.split(' ').nth(1).unwrap_or(""));
+        if rest.contains(' ') && !is_measure && !MEASURES.split_whitespace().any(|word| word == first) || ["screenshot", "lock"].contains(&rest) {
             return Asked::HowTo(after(rest, &["2"]).unwrap_or(rest).to_string());
         }
     }
     // Nobody wants a French keyboard with "can you understand French".
-    if after(text, &["can you", "could you", "do you"])
-        .is_some_and(|rest| ["understand", "speak", "think", "feel", "hear", "like", "know"].contains(&rest.split(' ').next().unwrap_or("")))
+    if after(text, &["can you", "could you", "do you"]).is_some_and(|rest| ["understand", "speak", "think", "feel", "hear", "know"].contains(&rest.split(' ').next().unwrap_or("")))
+        || text.starts_with("do you like ")
     {
         return Asked::What;
     }
@@ -637,7 +653,11 @@ pub fn asked(typed: &str) -> Asked {
         "any" => matches!(topic(text), Some(Reminders | Updates | Windows | Music)),
         // "Will you" was an order already.
         "will" => ["i", "my", "the", "it", "this", "that", "there"].contains(&second),
-        "can" => ["people", "they", "anyone", "anybody", "others", "everyone", "he", "she", "someone", "somebody"].contains(&second),
+        // "Can someone turn the music off" is an order.
+        "can" => {
+            ["people", "they", "anyone", "anybody", "others", "everyone", "he", "she", "someone", "somebody"].contains(&second)
+                && ["hear", "see", "listen", "watch", "record"].contains(&text.split(' ').nth(2).unwrap_or(""))
+        }
         "do" => ["i", "you", "my", "we"].contains(&second),
         "have" => second == "i",
         // "When I type, hide the pointer" is an order.
@@ -661,7 +681,10 @@ pub fn asked(typed: &str) -> Asked {
             "my current",
         ],
     );
-    if told.is_some_and(|rest| topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
+    // "Tell me when I'm offline" is a wish for later, and "tell me when the screen
+    // locks" is none.
+    let is_later = |rest: &str| rest.starts_with("when ") && !rest.ends_with(" is") && topic(rest) != Some(IdleTimes);
+    if told.is_some_and(|rest| !is_later(rest) && topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
         return Asked::State;
     }
     // "Shortcut for Discord" wants a new one, as there is none, and "keybinding for"
@@ -699,11 +722,19 @@ pub fn asked(typed: &str) -> Asked {
     if let Some(rest) = after(text, &["where is", "where are"]).filter(|rest| topic(text).is_none() && ways::has(rest)) {
         return Asked::KeysFor(rest.to_string());
     }
-    if let Some(rest) = after(text, &["what opens", "what launches", "what closes", "what starts"]).filter(|rest| !rest.is_empty()) {
+    if let Some(rest) = after(text, &["what opens", "what launches", "what starts"]).filter(|rest| !rest.is_empty()) {
         return Asked::KeysFor(rest.to_string());
     }
+    // Here the verb says which key it is.
+    if let Some(rest) = after(text, &["what"]).filter(|rest| rest.starts_with("closes ")) {
+        return Asked::KeysFor(rest.to_string());
+    }
+    // "What if I turn off the wifi" is not about how it is now.
+    if after(text, &["what if", "what happens if"]).is_some() {
+        return Asked::What;
+    }
     // What a thing is or does. It has no value to tell.
-    if first == "what" && (["a", "an"].contains(&text.split(' ').nth(2).unwrap_or("")) || text.ends_with(" do") || text.ends_with(" mean")) {
+    if first == "what" && (text.split(' ').skip(1).take(2).any(|word| ["a", "an"].contains(&word)) || text.ends_with(" do") || text.ends_with(" mean")) {
         return Asked::What;
     }
     Asked::State
@@ -732,6 +763,10 @@ fn key_named(text: &str) -> Option<&str> {
         "keyboard shortcut to",
     ];
     const BEHIND: &[&str] = &[" keyboard shortcut", " shortcut", " shortcuts", " hotkey", " keybinding", " keybind"];
+    let is_wish = text.split(' ').any(|word| ["want", "need", "new", "different", "another", "own"].contains(&word));
+    if is_wish {
+        return None;
+    }
     let is_free = |what: &&str| !what.is_empty() && !MAKES.contains(&what.split(' ').next().unwrap_or("")) && what.split(' ').count() <= 5;
     let front = after(text, FRONT).filter(|what| !what.is_empty());
     front.or_else(|| BEHIND.iter().find_map(|end| text.strip_suffix(end)).filter(is_free))
@@ -743,13 +778,22 @@ fn key_named(text: &str) -> Option<&str> {
 fn asks_without_a_verb(text: &str) -> bool {
     const HOW: &str = "status level percentage percent left remaining current life name number version reading strength signal";
     const ORDERS: &str = "on off up down in to set saver mode limit bar change need want use off all full 12 24";
+    if ["show me the time", "show me the date"].contains(&text) {
+        return true;
+    }
     let Some(topic) = topic(text) else { return false };
     let said: Vec<&str> = text.split(' ').collect();
+    // "Mic on or off", and not "turn the mic on or off".
+    if text.ends_with(" on or off") && !["turn", "switch", "toggle", "set"].contains(&said[0]) {
+        return beside(text, topic).is_empty();
+    }
     let has = |list: &str| said.iter().any(|word| list.split(' ').any(|one| one == *word));
     let shows = ["show", "see", "check", "view"].contains(&said[0]);
     let is_told = has(HOW) && !(shows && has("percentage")) || matches!(topic, Battery | Now | Version) && !said.contains(&"show");
     let is_set = said.iter().any(|word| word.chars().any(|c| c.is_ascii_digit()));
-    is_told && !is_set && !has(ORDERS) && beside(text, topic).is_empty()
+    // Whether it is on is not its name.
+    let is_its_name = has("name") && matches!(topic, Switched(_) | Bluetooth);
+    is_told && !is_its_name && !is_set && !has(ORDERS) && beside(text, topic).is_empty()
 }
 
 /// The keys for something, by what people call it, by the order of a card that
@@ -792,6 +836,8 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
         "file explorer" | "files" | "file browser" => "file manager",
         "wallpaper" | "change wallpaper" | "change the wallpaper" | "wallpaper switcher" => "background switcher",
         "wifi" | "wi-fi" => "network",
+        "mutes the sound" | "mutes the audio" | "mutes the volume" | "mutes sound" => "mute",
+        "mutes the mic" | "mutes the microphone" | "mutes my mic" | "mutes my microphone" => "mute microphone",
         other => other,
     };
     let idle = |word: &String| IDLE.iter().any(|idle| stem(idle) == *word);
@@ -827,7 +873,8 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
     // "Change my password" is not done by opening Passwords, and no panel of the
     // bar brings the bar back.
     const MAKES: &[&str] = &[
-        "change", "add", "create", "remove", "delete", "reset", "rename", "edit", "make", "install", "fix", "get", "bring", "move", "turn", "disable", "enable",
+        "change", "add", "create", "remove", "delete", "reset", "rename", "edit", "make", "install", "fix", "get", "bring", "move", "turn", "disable", "enable", "set", "put",
+        "stop",
     ];
     let first = split(what).first().cloned().unwrap_or_default();
     let is_place = told(does).len() == 1 && !["menu", "switcher"].iter().any(|word| does.to_lowercase().contains(word)) || does.starts_with("Bar panel");
@@ -835,6 +882,20 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
     const ACTS: &[&str] = &["swap", "expand", "shrink", "dismiss", "cycle", "clear", "resize", "close", "former", "scroll", "reveal"];
     let acts = split(does).first().cloned().unwrap_or_default();
     let is_other = ACTS.contains(&acts.as_str()) && !said.contains(&stem(&acts));
+    // "Reset everything" and "close the menu" have a verb that was found, and a
+    // thing that was not. The key to mute is for all the sound, not for one app.
+    let things = || {
+        split(what)
+            .into_iter()
+            .skip(1)
+            .filter(|word| !["it", "this", "that", "the", "a"].contains(&word.as_str()))
+            .count()
+    };
+    let is_only_the_verb = extra > 0 && need.len() == 1 && need[0] == stem(&first) && things() > 0;
+    let is_all_sound = does == "Mute" && split(what).iter().any(|word| ["app", "apps", "one", "tab"].contains(&word.as_str()));
+    if is_only_the_verb || is_all_sound {
+        return None;
+    }
     if extra > 1 || is_other || (is_place || extra > 0) && MAKES.contains(&first.as_str()) && !split(does).contains(&first) {
         return None;
     }
@@ -968,7 +1029,20 @@ const NAMED: &[(Topic, &[&str])] = &[
     (BarBackground, &["bar background", "bar transparent", "bar glassy", "bar opaque"]),
     (Background, &["wallpaper", "background", "picture desktop", "image desktop", "photo desktop"]),
     (Switched(Switch::Bar), &["bar hidden", "bar shown", "bar visible", "bar showing", "bar on", "bar off"]),
-    (BarPosition, &["bar", "which side bar", "what side bar", "which edge bar", "where bar on"]),
+    (
+        BarPosition,
+        &[
+            "bar",
+            "which side bar",
+            "what side bar",
+            "which edge bar",
+            "where bar on",
+            "bar on left",
+            "bar on right",
+            "bar on top",
+            "bar on bottom",
+        ],
+    ),
     (
         DockVisibility,
         &[
@@ -984,7 +1058,19 @@ const NAMED: &[(Topic, &[&str])] = &[
     ),
     (
         DockPosition,
-        &["where dock", "dock position", "dock side", "dock left", "dock right", "dock bottom", "dock top"],
+        &[
+            "where dock",
+            "dock position",
+            "dock on left",
+            "dock on right",
+            "dock on top",
+            "dock on bottom",
+            "dock side",
+            "dock left",
+            "dock right",
+            "dock bottom",
+            "dock top",
+        ],
     ),
     (Corners, &["corner", "corners radius", "rounding", "windows rounded", "window corners"]),
     (Transparency, &["transparency", "windows transparent", "window transparent", "windows opaque"]),
@@ -1051,7 +1137,10 @@ const NAMED: &[(Topic, &[&str])] = &[
             "when screensaver",
             "how long screensaver",
             "screen turn off",
-            "screen dark",
+            "screen go dark",
+            "screen goes dark",
+            "screen going dark",
+            "screen turn dark",
             "screen black",
             "screen blank",
             "screen sleep",
@@ -1069,6 +1158,7 @@ const NAMED: &[(Topic, &[&str])] = &[
             "network",
             "internet",
             "online",
+            "offline",
             "ssid",
             "ethernet",
             "ethernet plugged in",
@@ -1101,7 +1191,7 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Setting("misc.vrr"), &["vrr", "variable refresh", "adaptive sync", "freesync", "variable refresh rate"]),
     (Setting("general.allow_tearing"), &["tearing"]),
     (Setting("cursor.zoom_factor"), &["screen zoom", "zoom"]),
-    (Brightness, &["brightness", "screen bright", "bright"]),
+    (Brightness, &["brightness", "screen bright", "screen dark", "screen dim", "bright"]),
     (
         Power,
         &[
@@ -1136,7 +1226,20 @@ const NAMED: &[(Topic, &[&str])] = &[
             "unplugged",
         ],
     ),
-    (Version, &["omarchy version", "version omarchy", "version", "what omarchy", "which omarchy"]),
+    (
+        Version,
+        &[
+            "omarchy version",
+            "version omarchy",
+            "version",
+            "what omarchy",
+            "which omarchy",
+            "desktop environment",
+            "which linux",
+            "what linux",
+            "distro",
+        ],
+    ),
     (Browser, &["default browser", "browser default", "browser"]),
     (Terminal, &["default terminal", "terminal"]),
     (Editor, &["default editor", "editor"]),
@@ -1165,6 +1268,11 @@ const NAMED: &[(Topic, &[&str])] = &[
         Music,
         &[
             "music playing",
+            "music on",
+            "music off",
+            "this music",
+            "song name",
+            "current song",
             "song playing",
             "anything playing",
             "what playing",
@@ -1218,6 +1326,9 @@ const NAMED: &[(Topic, &[&str])] = &[
         Recording,
         &[
             "i recording",
+            "we recording",
+            "it recording",
+            "recording stop",
             "screen recorded",
             "screen recording",
             "recording started",
@@ -1273,7 +1384,7 @@ const NAMED: &[(Topic, &[&str])] = &[
             "which month",
             "which year",
             "which day",
-            "is today",
+            "what is today",
             "the time",
             "the date",
         ],
@@ -1291,6 +1402,15 @@ pub fn topic(question: &str) -> Option<Topic> {
         let said: Vec<&str> = text.split(' ').collect();
         matches!(said[..], ["is" | "are", .., _, "open" | "running"]).then_some(Windows)
     };
+    // Which one is the default says nothing about whether it is open, and the
+    // workspace you are on nothing about where an app is.
+    let said: Vec<&str> = text.split(' ').collect();
+    match said[..] {
+        ["which" | "what", "workspace" | "desktop", "is", one, .., "on" | "in"] if !["this", "it"].contains(&one) => return Some(Windows),
+        ["which" | "what", "workspace" | "desktop", "has", _, ..] => return Some(Windows),
+        ["is" | "are", .., "browser" | "terminal" | "editor", "open" | "running"] => return Some(Windows),
+        _ => {}
+    }
     // On its own it is a question, and in "what is my screen time" it is not.
     if ["time", "date"].contains(&text.as_str()) {
         return Some(Now);
@@ -1308,7 +1428,7 @@ pub fn topic(question: &str) -> Option<Topic> {
 const ANY: &str =
     "thing stuff anything something many two three even myself rocking what which how is are was were am do does did has have had can could should would will be being been \
     the a an my your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
-    now right currently current moment today still already really actually exactly just even ever anyway here again so \
+    i'm now right currently current moment today still already really actually exactly just even ever anyway here again so \
     set setting settings using use used uses active activated enabled disabled running turned switched \
     computer laptop pc machine desktop system omarchy makase \
     please pls thanks thank tell show know see check say says find out let want need \
@@ -1353,7 +1473,7 @@ const TELLS: &[(Topic, &str)] = &[
          run runs unplugged more",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
-    (Version, "installed release number"),
+    (Version, "installed release number desktop environment linux distro"),
     (Browser, "default main web opens link links click when pages sites"),
     (Terminal, "default main emulator"),
     (Editor, "default main text code"),
@@ -1444,8 +1564,8 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     }
     if more.is_empty() {
         told.into()
-    } else if topic == Windows {
-        // "Is the shop open" is about no window.
+    } else if matches!(topic, Windows | Updates) {
+        // "Is the shop open" is about no window, and Firefox not about Omarchy.
         "Makase cannot tell that.".into()
     } else if crate::cover::names_nothing(&more.join(" ")) {
         format!("Makase cannot tell all of that. {told}")
@@ -1457,6 +1577,14 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
 
 fn topic_by(text: &str) -> Option<Topic> {
     let said: Vec<&str> = text.split(' ').collect();
+    // A timer is no time, and Docker no dock.
+    let stem = |word: &str| {
+        if ["timer", "timers", "docker"].contains(&word) {
+            word.trim_end_matches('s').to_string()
+        } else {
+            stem(word)
+        }
+    };
     let stems: Vec<String> = split(text).iter().map(|word| stem(word)).collect();
     // `themes` is another question than `theme`, so an entry that has the
     // very words goes first.
@@ -2048,6 +2176,23 @@ mod tests {
             ("what does super+return do?", "SUPER + RETURN: Terminal."),
             ("is super+ctrl+y taken", "SUPER + CTRL + Y does nothing yet."),
             ("what key opens the browser", "Browser: SUPER SHIFT + RETURN or SUPER SHIFT + B"),
+            ("what closes a window", "Close window: SUPER + W or SUPER + Q"),
+            ("which key mutes the sound", "Mute: XF86AudioMute"),
+            ("how do i reset the zoom", "Zoom in: SUPER CTRL + Z. Reset zoom: SUPER CTRL ALT + Z"),
+            ("how do i check my battery", "Show battery remaining: SUPER CTRL ALT + B"),
+            ("which desktop environment is this", "This is Omarchy 4.6.2-1."),
+            ("is the bar on the left", "The bar is at the top."),
+            ("is the dock on the left", "The dock is at the bottom."),
+            ("mic on or off", "The microphone is muted."),
+            (
+                "tell me when the screen locks",
+                "The screen locks after 5 minutes, and the screensaver starts after 2 minutes 30 seconds.",
+            ),
+            ("show me the time", "It is 14:05 on Thursday, 24 December 2026."),
+            ("what do i press for a screenshot", "Screenshot: PRINT or SUPER CTRL ALT + C"),
+            ("tell me if i'm muted", "The microphone is muted."),
+            ("how do i know which theme i'm on", "The theme is Tokyo Night."),
+            ("how do i group windows", "Toggle window grouping: SUPER + G"),
             ("which key is the app launcher", "Apps: SUPER ALT + SPACE"),
             ("what opens youtube", "YouTube: SUPER SHIFT + Y"),
             ("what shortcut takes a screenshot", "Screenshot: PRINT or SUPER CTRL ALT + C"),
@@ -2209,6 +2354,17 @@ mod tests {
             "show me the themes",
             "i want to see how many windows are open in the bar",
             "the sound is too loud",
+            "can someone turn off the music",
+            "can anyone turn the brightness down",
+            "could you like mute the sound",
+            "remind me how much i owe bob in 10 minutes",
+            "remind me how to cook rice in 20 minutes",
+            "i want a terminal shortcut",
+            "mic name",
+            "bluetooth name",
+            "time left",
+            "turn the mic on or off",
+            "tell me when i'm offline",
         ] {
             assert_eq!(asked(request), Asked::Change, "{request}");
         }
@@ -2223,6 +2379,12 @@ mod tests {
             "add a calendar",
             "turn the music off",
             "fix my email",
+            "reset everything",
+            "close the menu",
+            "set the clock",
+            "put the terminal on the left",
+            "stop using the clipboard",
+            "mute just one app",
         ] {
             assert_eq!(keys_for(what, KEYS), None, "{what}");
         }
@@ -2257,6 +2419,11 @@ mod tests {
             ("what's open on workspace 3", told),
             ("is firefox open", told),
             ("is the shop still open", "Makase cannot tell that."),
+            ("is docker running", "Makase cannot tell that."),
+            ("is the browser open", "Makase cannot tell that."),
+            ("which workspace is firefox on", told),
+            ("which workspace is the terminal on", "Makase cannot tell that."),
+            ("which workspace is active", now),
             ("which workspace am i on", now),
             ("how many workspaces are in use", now),
         ] {
@@ -2264,7 +2431,9 @@ mod tests {
             assert_eq!(as_far_as(question, topic, &desk.tells(topic).unwrap()), answer, "{question}");
         }
         sys.fail("omarchy capture screenrecording --status", "");
-        assert_eq!(desk.tells(topic("am i recording").unwrap()).unwrap(), "The screen is not being recorded.");
+        for question in ["am i recording", "is it recording", "did the recording stop"] {
+            assert_eq!(desk.tells(topic(question).unwrap()).unwrap(), "The screen is not being recorded.", "{question}");
+        }
         sys.reply("hypr j/clients", "[]");
         assert_eq!(desk.tells(Windows).unwrap(), "No windows are open.");
     }
@@ -2281,6 +2450,7 @@ mod tests {
             "what time is the match",
             "what day is christmas",
             "what time is it tokyo",
+            "what's on today",
             "what's 17 times 23",
             "what is 17 x 23?",
             "17 times 23",
@@ -2420,7 +2590,14 @@ mod tests {
 
     #[test]
     fn what_the_words_do_not_settle_is_left_open() {
-        for question in ["what's my ip address", "who wrote linux", "what is a workspace"] {
+        for question in [
+            "what's my ip address",
+            "who wrote linux",
+            "what is a workspace",
+            "explain to me what a workspace is",
+            "why is my laptop so slow today",
+            "what if i turn off the wifi",
+        ] {
             assert_eq!(reply(question), None, "{question}");
         }
     }
