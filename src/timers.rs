@@ -1023,11 +1023,17 @@ fn reminders(sys: &dyn System) -> Result<Vec<String>, String> {
     Ok(all.filter(|unit| is_reminder(unit)).collect())
 }
 
+/// Omarchy counts whole minutes from now. This many end within the minute of the
+/// clock that `at` is in, so an alarm for 7:00 never comes and never shows as 6:59.
+fn minutes_until(at: u64, now: u64) -> u64 {
+    (at - at % 60).saturating_sub(now).div_ceil(60).max(1)
+}
+
 /// Sets a reminder and gives the name of its timer. Omarchy takes minutes, and does
 /// not say what it called it.
 fn remind_at(at: u64, text: Option<&str>, sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let before = reminders(sys)?;
-    let minutes = ((at.saturating_sub(journal::now()) + 30) / 60).max(1).to_string();
+    let minutes = minutes_until(at, journal::now()).to_string();
     let args: Vec<&str> = ["reminder", &minutes].into_iter().chain(text).collect();
     done(sys.run("omarchy", &words(&args)), "The reminder was not set")?;
     let new = reminders(sys)?.into_iter().find(|unit| !before.contains(unit)).ok_or("The reminder was not set.")?;
@@ -1451,7 +1457,7 @@ fn plan_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned
             Some(at) if one.unit == SHUTDOWN => shown_timer(SHUTDOWN, &format!("<{}>", day_and_time(at)), SHUTDOWN_RUNS),
             Some(at) if one.unit == QUIET => shown_timer(QUIET, &format!("<{}>", day_and_time(at)), QUIET_RUNS),
             Some(at) if fixed => format!("omarchy reminder <minutes until {}>{text}\n{stops}", day_and_time(at)),
-            Some(at) => format!("omarchy reminder {}{text}\n{stops}", (at - journal::now()) / 60),
+            Some(at) => format!("omarchy reminder {}{text}\n{stops}", minutes_until(at, journal::now())),
         },
         about: Some(match to {
             None => format!("This is {}.", one.shown()),
@@ -2406,8 +2412,8 @@ mod tests {
         let desk = desk();
         let other = "omarchy-reminder-5m-99".to_string();
         desk.timers.borrow_mut().insert(other.clone(), journal::now() + 300);
-        // Omarchy takes whole minutes, so this is rounded.
-        let at = (journal::now() + 30 * 60 + 11).to_string();
+        // A minute of the clock. Less than 30 whole minutes are left, and Omarchy gets 30.
+        let at = ((journal::now() / 60 + 30) * 60).to_string();
         let planned = desk.plan("wake.at", &[&at]);
         assert_eq!(planned.detail, format!("omarchy reminder <minutes until {}> \"Wake up\"", planned.says[0]));
         assert!(planned.about.unwrap().ends_with("so the computer has to be on and awake. The screensaver covers it."));
@@ -2696,6 +2702,22 @@ mod tests {
         }
         // More time is for the pasta.
         assert!(matches!(crate::read_cards("add 5 minutes to the timer", &kit.here()), Read::One(reading) if reading.title == "Add 5 minutes to \"pasta\""));
+    }
+
+    #[test]
+    fn an_alarm_comes_in_the_minute_it_is_set_for() {
+        let seven = (24 + 7) * 3600;
+        for before in [60, 61, 89, 90, 91, 119, 3600, 79_757] {
+            let comes = seven - before + 60 * minutes_until(seven, seven - before);
+            assert_eq!(comes / 60, seven / 60, "{before} seconds before");
+        }
+        // A length keeps its length, and what undo sets again keeps its minute.
+        for second in 0..60 {
+            assert_eq!(minutes_until(6000 + second + 300, 6000 + second), 5);
+            let comes = 6000 + second + 60 * minutes_until(9027, 6000 + second);
+            assert_eq!(comes / 60, 9027 / 60);
+        }
+        assert_eq!(minutes_until(100, 130), 1);
     }
 
     #[test]
