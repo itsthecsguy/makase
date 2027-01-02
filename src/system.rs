@@ -2,7 +2,7 @@
 //! fake and nothing is ever handed to a shell.
 
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -96,6 +96,8 @@ pub trait System {
 /// changed or started while a request is read and planned.
 pub struct Told<'a> {
     sys: &'a dyn System,
+    /// When it was last empty.
+    since: Cell<Instant>,
     asked: RefCell<HashMap<Vec<String>, Output>>,
     hypr: RefCell<HashMap<String, String>>,
 }
@@ -104,13 +106,21 @@ impl<'a> Told<'a> {
     pub fn new(sys: &'a dyn System) -> Told<'a> {
         Told {
             sys,
+            since: Cell::new(Instant::now()),
             asked: RefCell::default(),
             hypr: RefCell::default(),
         }
     }
 
+    /// Whether it is from a moment ago. A list of outputs takes longer than some
+    /// take for a key, so the letters of one request share it that long.
+    pub fn is_fresh(&self) -> bool {
+        self.since.get().elapsed() < Duration::from_secs(1)
+    }
+
     /// The next request sees what has changed since.
     pub fn forget(&self) {
+        self.since.set(Instant::now());
         self.asked.borrow_mut().clear();
         self.hypr.borrow_mut().clear();
     }
@@ -1757,7 +1767,11 @@ mod tests {
             told.run("pactl", &words(&["get-default-sink"])).unwrap();
         }
         assert_eq!(sys.calls.borrow().len(), 3);
+        assert!(told.is_fresh());
+        told.since.set(Instant::now() - Duration::from_secs(2));
+        assert!(!told.is_fresh());
         told.forget();
+        assert!(told.is_fresh());
         sys.reply("pactl get-default-sink", "two\n");
         assert_eq!(ask(), "two\n");
     }

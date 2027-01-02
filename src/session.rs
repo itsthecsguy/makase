@@ -635,8 +635,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// What the desktop has, as it was at the last look.
 struct Known<'a> {
     sys: &'a dyn System,
-    /// What it said since the request came.
+    /// What it said since the request came, or its first letters a moment ago.
     told: Told<'a>,
+    /// The words that was for.
+    told_for: String,
     paths: Paths,
     sources: Sources,
     mark: Option<String>,
@@ -653,6 +655,7 @@ impl<'a> Known<'a> {
         Ok(Known {
             sys,
             told: Told::new(sys),
+            told_for: String::new(),
             mark: mark_for(&read.lists, mark),
             sources,
             looked: Instant::now(),
@@ -673,11 +676,20 @@ impl<'a> Known<'a> {
         }
     }
 
+    /// Forgets what the desktop said, unless these are more letters of the same
+    /// request and it was only a moment ago.
+    fn look_again(&mut self, asked: &Asked) {
+        let goes_on = asked.typing.is_some() && !self.told_for.is_empty() && (asked.text.starts_with(&self.told_for) || self.told_for.starts_with(asked.text));
+        if !goes_on || !self.told.is_fresh() {
+            self.told.forget();
+        }
+        self.told_for = asked.text.into();
+    }
+
     /// Reads again what has changed since the last look: a theme, a font, an app
     /// or an Omarchy update. An unreadable mark means asking Omarchy, as `ask`
     /// does. True when Omarchy was not asked.
     fn refresh(&mut self) -> Result<bool, String> {
-        self.told.forget();
         if self.looked.elapsed() < LOOK_AGAIN {
             return Ok(true);
         }
@@ -1185,6 +1197,7 @@ impl Answers for Desk<'_> {
         let started = Instant::now();
         // These were for other words.
         self.shown = None;
+        self.known.look_again(asked);
         let kept = self.known.refresh()?;
         let listed = Instant::now();
         // "In 20 minutes" behind "remind me to call Sam" and "In how many minutes?" is
@@ -1210,6 +1223,7 @@ impl Answers for Desk<'_> {
     }
 
     fn pick(&mut self, seq: u64, of: u64, row: usize, look: &mut Look) -> Result<Option<Value>, String> {
+        self.known.told.forget();
         self.known.refresh()?;
         let Some(row) = self.shown.as_ref().filter(|shown| shown.seq == of).and_then(|shown| shown.rows.get(row)) else {
             return Ok(None);
@@ -1901,6 +1915,21 @@ mod tests {
             assert_eq!(event.unwrap()["summary"], "Play sound on LG TV");
             assert_eq!(asked(), times);
         }
+        // So do its letters, but not those of another one.
+        let start = Instant::now();
+        let mut pace = typing::Pace::new();
+        let mut typed = |seq: u64, text: &str| {
+            let typing = Some(pace.key(start, text.len()));
+            answer(&mut desk, &Asked { typing, ..asks_for(seq, text, 3) }).0.ok();
+            asked()
+        };
+        typed(3, "mute");
+        assert_eq!([typed(4, "play music on the tv"), typed(5, "play music on the tv and mute")], [3, 3]);
+        typed(6, "mute");
+        assert_eq!(typed(7, "play music on the tv"), 4);
+        let before = asked();
+        answer(&mut desk, &asks_for(8, "play music on the tv", 3)).0.unwrap();
+        assert_eq!(asked(), before + 1, "a request that is not typed looks anew");
     }
 
     /// Drawing them takes the CPU from the model.
