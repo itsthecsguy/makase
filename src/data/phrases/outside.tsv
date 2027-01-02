@@ -755,11 +755,12 @@ media.pause	say	make [stop|pause] <my> <airs>
 media.pause	may	(the|my) [music|song|video|movie] [pause it|stop it|make it stop|pause that|stop that|put it on pause]
 media.next	may	put (on) (the|a|another) [next|other|different|following] [one|song|track]
 media.next	may	put (on) another (one|song|track)
-media.prev	say	put (on) (again|back) (the|that|my) <former> [song|track|tune|one] (again|back|once more|one more time)
-media.prev	say	[put|play|give me|i want] (on) (again) the [song|track|tune] [from before|from earlier|i had before|i heard before|that just played|that was on|that just finished|before] (again)
-media.prev	say	again the <former> [song|track|tune]
+media.prev	may	put (on) (again|back) (the|that|my) <former> [song|track|tune|one] (again|back|once more|one more time)
+media.prev	may	[put|play|give me|i want] (on) (again) the [song|track|tune] [from before|from earlier|i had before|i heard before|that just played|that was on|that just finished|before] (again)
+media.prev	may	again the <former> [song|track|tune]
 ofsound	list	[of <my> sound|from <my> sound|of <my> audio|from <my> audio|on <my> sound|from <my> speakers|on <my> speakers|from <my> <computer>]
-sound.unmute	say	[quit|take off|take away|lift|undo|remove|stop|end|cancel|exit|leave|drop|clear] (the|my|this) [mute|muting|silence] (<ofsound>)
+sound.unmute	say	[take off|drop] [the|my|this] [mute|muting|silence] (<ofsound>)
+sound.unmute	say	[quit|take away|lift|undo|remove|stop|end|cancel|exit|leave|clear] (the|my|this) [mute|muting|silence] (<ofsound>)
 sound.unmute	say	[put|take|get] <my> [sound|audio|speakers|<computer>] (back) out of [mute|silence|silent mode]
 sound.unmute	may	[i hear nothing|i don't hear anything|i can't hear anything|i do not hear anything|i hear no sound|there is no sound|there's no sound] [unmute|unmute it|turn it on|turn it back on|turn the sound on|is it muted|put the sound on|is it on mute|is the sound off]
 sound.up	may	(i hear nothing|i can't hear anything|i don't hear anything|nothing comes out|i hear no sound|there is no sound) <my> <level> [is|must be|could be|might be|seems to be|seems] (maybe|probably|perhaps|almost|nearly|near|at about|on) (at) [zero|0|the bottom|the minimum] (bring it up|turn it up|raise it|put it up|make it louder|up please|louder)

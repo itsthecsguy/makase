@@ -4677,7 +4677,7 @@ open.search	may	look for {text}
             ("make this window bigger", "window.bigger Whole"),
             ("make it bigger", "window.bigger Likely"),
             // These ask for something else, or for more.
-            ("don't bother me for 20 minutes", "no"),
+            ("don't bother me for 20 minutes", "quiet.stays Whole"),
             ("turn notifications off for spotify", "no"),
             ("make the mouse bigger", "no"),
             ("scroll down", "no"),

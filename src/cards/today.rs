@@ -180,7 +180,7 @@ pub const CARDS: &[Card] = &[
     // For "no notifications for an hour". The switch keeps no time, so the plan says it.
     reads("quiet.stays", "Turn do not disturb on. It stays on until you turn it off", "Do not disturb is on until you turn it off.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]),
     free("alerts.clear", "Clear the notifications", "Cleared the notifications.", How::Cmd("shell notifications dismissAll"), Way::Close, &["notification"]),
-    Card { effect: Effect::Free, ..card("alerts.show", "Show the last notifications", "Showed the last notifications.", How::Cmd("shell notifications showHistory"), Way::Show, &["notification"]) },
+    opens("alerts.show", "Show the last notifications", "Showed the last notifications.", How::Cmd("shell notifications showHistory"), Way::Show, &["notification"]),
     card("pointer.faster", "Make the mouse faster", "The mouse is faster.", How::Set("input.sensitivity", "up"), Way::Up, &["cursor"]),
     card("pointer.slower", "Make the mouse slower", "The mouse is slower.", How::Set("input.sensitivity", "down"), Way::Down, &["cursor"]),
     // Which way that is depends on how it is now, so the plan is read first.
@@ -326,6 +326,68 @@ mod tests {
                 assert!(planned.contains(&card.id), "{} is never planned", card.id);
             }
         }
+    }
+
+    /// Each request and the card it reaches, with its values: `night.usual=4000`.
+    fn all_are(wanted: &[(&str, &str)]) {
+        let mut kit = cards::tests::Kit::new();
+        kit.lists.themes = vec!["Catppuccin Latte".into(), "Nord".into()];
+        kit.sys.reply("omarchy display text size", "text size: 12 px\n");
+        let card = |request: &str| match crate::reader::read(request, &kit.here()) {
+            cards::Read::One(reading) => {
+                let values = reading.values.iter().map(|value| value.id.as_str()).collect::<Vec<_>>().join(",");
+                let id = reading.card.map_or("list", |card| card.id);
+                [id, &values].join("=").trim_end_matches('=').to_string()
+            }
+            _ => "none".into(),
+        };
+        let read = |(request, want): &(&str, &str)| (card(request) != *want).then(|| format!("{request}: {}, not {want}", card(request)));
+        let wrong: Vec<String> = wanted.iter().filter_map(read).collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn a_switch_says_that_it_keeps_no_time() {
+        all_are(&[
+            ("notifications off for an hour", "quiet.stays"),
+            ("do not disturb until 5", "quiet.stays"),
+            ("no popups for the next 20 minutes", "quiet.stays"),
+            ("dnd on for 2 hours", "quiet.stays"),
+            ("notifications off", "quiet.on"),
+            ("keep the screen awake for 3 hours", "awake.stays"),
+            ("keep the screen awake", "awake.on"),
+            ("night light at 4000", "night.usual=4000"),
+            ("set the color temperature to 3500 kelvin", "night.usual=3500"),
+        ]);
+    }
+
+    #[test]
+    fn what_popped_up_goes_away_or_comes_back() {
+        all_are(&[
+            ("close the popups in the corner", "alerts.clear"),
+            ("the messages in the corner, remove them", "alerts.clear"),
+            ("show me the message that just went away", "alerts.show"),
+            ("i missed the last notification, show it again", "alerts.show"),
+            ("show the message from bob", "none"),
+            ("round the corners", "corners.round"),
+        ]);
+    }
+
+    #[test]
+    fn the_words_in_a_terminal_are_text_too() {
+        all_are(&[
+            ("text bigger in the terminal", "text.bigger"),
+            ("font size in the terminal is tiny, bump it", "text.bigger"),
+            ("the clock is too small to read", "text.bigger"),
+            ("the letters in the menus are huge", "text.smaller"),
+            ("solid background behind the terminal", "glass.off"),
+            ("make the terminal a little transparent", "glass.on"),
+            ("theme with the most contrast", "theme.pick"),
+            ("something lighter, maybe catppuccin latte", "theme.set=Catppuccin Latte"),
+            ("kill the gaps, i want every pixel", "gaps.off"),
+            ("everything is so small on this new monitor", "scale.up"),
+            ("turn off the little animation when windows open", "motion.off"),
+        ]);
     }
 
     #[test]

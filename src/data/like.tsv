@@ -1918,3 +1918,44 @@ open.site_full	open twitch as big as it goes
 open.site_full	show the website with nothing around it
 open.site_full	put a page on all of the screen
 open.site_full	browse a site with no bar
+quiet.stays	no popups for the next hour
+quiet.stays	do not disturb until the meeting is over
+quiet.stays	silence the alerts for 20 minutes
+quiet.stays	dnd for an hour
+quiet.stays	hold my messages till noon
+quiet.stays	let nobody bother me for two hours
+quiet.stays	focus time for half an hour
+quiet.stays	notifications off until tonight
+quiet.stays	quiet please until 5
+awake.stays	keep the screen on for an hour
+awake.stays	don't sleep for the next two hours
+awake.stays	stay awake until the download is over
+awake.stays	no screen timeout for 30 minutes
+awake.stays	leave the display on till midnight
+awake.stays	don't lock for an hour
+awake.stays	keep the laptop awake until tonight
+awake.stays	caffeine for 2 hours
+alerts.clear	clear the notifications
+alerts.clear	close the popups in the corner
+alerts.clear	wipe all the alerts
+alerts.clear	get the messages off my screen
+alerts.clear	dismiss everything that popped up
+alerts.clear	clean up the banners
+alerts.clear	throw away the old notifications
+alerts.clear	the bubbles in the corner can go
+alerts.show	show me the message that went away
+alerts.show	i missed a notification
+alerts.show	bring back the last alert
+alerts.show	the popup was gone too fast
+alerts.show	let me read the old notifications
+alerts.show	open the notification history
+alerts.show	which messages came in while i was away
+night.usual	night light at 4000
+night.usual	warm the screen to 3500 kelvin
+night.usual	color temperature 3000
+night.usual	set the night light to 4500 k
+night.usual	blue light filter at 3400
+night.usual	screen temperature to 5000
+night.usual	nightlight 3000k please
+night.usual	make the screen 2700 kelvin
+alerts.show	i closed the notification before i read it
