@@ -526,12 +526,42 @@ fn doubt_of_left(left: &Left) -> Option<Doubt> {
     }
 }
 
+/// Plans the model falls back to, each with what a request for it says. Without
+/// such a word they were right in none of the labeled requests. Where it says
+/// `true` only a plan in doubt counts.
+const FALLBACKS: &[(&str, &[&str], bool)] = &[
+    ("trigger.capture.screenrecord", &["rec", "film", "captur", "clip", "cast", "video", "footage"], false),
+    (
+        "remove.package",
+        &[
+            "unins", "remov", "delet", "rid", "throw", "kick", "purg", "drop", "wipe", "trash", "ditch", "nuke", "get", "take",
+        ],
+        false,
+    ),
+    (
+        "mute-toggle",
+        &["mut", "silen", "quiet", "off", "shut", "kill", "hush", "noise", "stop", "no ", "turn of"],
+        true,
+    ),
+];
+
+/// Whether this is such a plan and no word of the request asks for it.
+fn falls_back(text: &str, action: &Action, in_doubt: bool) -> bool {
+    let Action::Cmd { argv } = action else { return false };
+    let text = text.to_lowercase();
+    let says = |asks: &[&str]| asks.iter().any(|ask| text.contains(ask)) || plain(&text).iter().any(|word| request::is_slip(word, &["record", "recording", "remove", "uninstall"]));
+    let does = |name: &str| argv.last().is_some_and(|last| last.starts_with(name));
+    FALLBACKS.iter().any(|(name, asks, needs_doubt)| does(name) && (in_doubt || !needs_doubt) && !says(asks))
+}
+
 /// Why there is no plan, for a request that asks for something Makase cannot do
 /// or that the model only guessed at. `None` leaves the reply as it is.
 fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option<String> {
     let actions = &understood.actions;
     let guessed = is_unsure(&understood.timing);
-    if !says_nothing(actions) && doubt.is_none() {
+    let in_doubt = doubt.is_some();
+    let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
+    if !says_nothing(actions) && !in_doubt && !is_fallback {
         let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
         if is_elsewhere {
             return Some(cover::INSIDE.into());
@@ -541,7 +571,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let widget = plain(text).into_iter().find(|word| ["widget", "widgets"].contains(&word.as_str()));
         return widget.filter(|_| actions.iter().any(is_package)).map(|word| format!("Makase has nothing for \"{word}\"."));
     }
-    let is_timed = !guessed && cover::is_timed(actions);
+    // A setting such as "keep the pointer still when windows change" is about the
+    // condition, and the model being unsure of it changes nothing there.
+    let are_settings = actions.iter().all(|action| matches!(action, Action::Set { .. }));
+    let is_timed = (!guessed || are_settings) && cover::is_timed(actions);
     if let Some(why) = cover::cannot(text, is_timed) {
         // "Take a screenshot and mail it to Lena" gets its first half, and the
         // box names the other.
@@ -558,7 +591,7 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     // The list of packages is what the model falls back to for "add milk to my
     // shopping list". It says so itself when it is not sure.
     let said = plain(text);
-    let falls_back = |action: &Action| {
+    let lists_packages = |action: &Action| {
         let named = ["install", "uninstall", "remove", "package", "app", "program", "software"];
         matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| ["install.package", "remove.package"].contains(&route.as_str())))
             && !said.iter().any(|word| named.contains(&word.as_str()))
@@ -570,13 +603,20 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let makes_up_a_time = |action: &Action| {
         matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit())) && !cover::names_a_time(text)
     };
-    if actions.iter().any(|action| falls_back(action) || makes_up_a_time(action)) {
+    if is_fallback || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
         return Some(NO_IDEA.into());
     }
     // The model had something else in mind, and a word of the request is for
     // nothing in its plan. Such a plan was wrong far more often than right.
     let asks_for_it = || {
         let left = cover::left_over(text, actions);
+        // "Keep awake until the download is done" asks for it in front, and the
+        // rest says how long.
+        let lower = text.to_lowercase();
+        let front = [" until ", " till ", " while "].iter().find_map(|word| lower.split_once(word)).map(|(front, _)| front);
+        if lower.starts_with("note to self") || front.is_some_and(|front| cover::left_over(front, actions).is_empty()) {
+            return true;
+        }
         // The parts of a list are read on their own, and the sureness is of the whole.
         let is_list = actions.len() > 1 && matches!(doubt, Some(Doubt::Left(_)));
         let is_near = (understood.timing.sureness >= NEAR || is_list) && doubt != Some(&Doubt::Not);
@@ -1020,6 +1060,9 @@ mod tests {
             ("mute notifications except discord", "toggle notification silencing on", 1.0),
             ("lock the front door", "system lock", 0.99),
             ("hang up", "reminder 10 hang-up", 0.99),
+            ("turn off ads", "menu summon remove.package", 0.99),
+            ("use the webcam mic", "menu summon trigger.capture.screenrecord.webcam", 0.99),
+            ("hdmi sound please", "audio output volume mute-toggle", 0.99),
             ("let people reach me again", "reminder 100 reach", 0.3),
             ("give vlc its own volume", "menu summon install.package", 0.99),
             ("add a calculator widget", "menu summon install.package", 0.99),
@@ -1042,6 +1085,11 @@ mod tests {
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
             ("get me docker", "menu summon install.package", 0.7),
             ("poke me in 15", "reminder 15 poke", 0.7),
+            ("note to self, buy bread, 20 min", "reminder 20 bread", 0.7),
+            ("shout at me in 10 min", "reminder 10 shout", 0.7),
+            ("keep awake until the download is done", "toggle idle stay-awake", 0.5),
+            ("reord my screen", "menu summon trigger.capture.screenrecord", 0.99),
+            ("no sound", "audio output volume mute-toggle", 0.7),
             ("remid me to call mom tonight", "reminder 60 call", 0.9),
             ("shh, mute it", "audio output muted on", 0.7),
             ("trun on the nigth light", "toggle nightlight", 0.86),

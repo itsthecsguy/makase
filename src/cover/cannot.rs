@@ -55,7 +55,7 @@ const HEARD: &str = "sound audio volume speaker loudspeaker music song track tun
      ping alert popup headphone headset earbud output input noise beep video movie film podcast thing stuff whole lot now again here entire so my mine media player one * everyone dnd quiet";
 
 /// Words that ask for a reminder.
-const REMINDS: &str = "remind reminder timer alarm wake nudge countdown";
+const REMINDS: &str = "remind reminder timer alarm wake nudge countdown poke beep shout yell buzz";
 
 fn is_one(word: &str, list: &str) -> bool {
     list.split_whitespace().any(|one| one == word || word.strip_suffix('s') == Some(one))
@@ -519,6 +519,8 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     let said = Said::new(request);
     // What a reminder says belongs to the user.
     let reminds = said.words.iter().position(|word| is_one(word, REMINDS) || request::is_slip(word, &["remind", "reminder"]));
+    // "Note to self, buy bread".
+    let reminds = reminds.or_else(|| said.words.windows(2).position(|two| two[0] == "note" && two[1] == "to"));
     let text = reminds.and_then(|at| (at..said.words.len()).find(|at| ["to", "that", "about"].contains(&said.words[*at].as_str())));
     let end = match text {
         // "Every monday" behind the text still says how often.
