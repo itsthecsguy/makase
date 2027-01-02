@@ -1190,6 +1190,7 @@ fn fitting(deed: &Deed, all: &[Reminder]) -> Result<Vec<Reminder>, String> {
         // More time is mostly for the pasta. Without such a timer it is for what there is.
         ONLY if reminders.is_empty() || ["timer.stop", "timer.left_of"].contains(&deed.card.id) => all.to_vec(),
         ONLY | REMINDER => reminders,
+        ALARM if deed.card.id == "timer.left_of" => some(&|one| one.text() == Some(WAKE)),
         // Each reminder is an alarm to somebody who set no other.
         ALARM => Some(some(&|one| one.text() == Some(WAKE))).filter(|alarms| !alarms.is_empty()).unwrap_or(reminders),
         unit if is_unit(unit) => some(&|one| one.unit == unit),
@@ -2017,6 +2018,7 @@ mod tests {
             "{all}"
         );
         assert!(told("timer.left_of", &["the pasta"]).starts_with("\"pasta\" comes in 10 minutes, at "));
+        assert!(told("timer.left_of", &[ALARM]).starts_with("No alarm is set. Set: \"pasta\" at "));
         assert!(told("timer.left_of", &["eggs"]).starts_with("No reminder for \"eggs\" is set."));
     }
 

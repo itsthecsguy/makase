@@ -249,8 +249,6 @@ quiet.off	say	<call-off> (the|my|that|this) <dnd> [timer|countdown]
 timer.stop	may	<end-it> (the|my|that) <ring> i [made|set|started] {which=the only one}
 timer.stop	may	(i'm|i am) done with {which} <ring>
 timer.stop	may	(i'm|i am) done with <the-ring> {which=the only one}
-timer.stop	may	never mind <the-ring> {which=the only one}
-timer.stop	may	nevermind <the-ring> {which=the only one}
 timer.stop	say	<end-it> {which} <ring> i [set|made|just set]
 timer.stop	may	[i don't need|no longer need|i no longer need|don't need] {which} <ring> (anymore|any more|any longer)
 timer.stop	may	no more {which} <ring>

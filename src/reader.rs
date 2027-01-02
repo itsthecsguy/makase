@@ -6316,7 +6316,7 @@ open.search	may	look for {text}
             ("reminder in 12 minutes", "no"),
             ("15 minute reminder to unclog the sink", "no"),
             ("set a reminder for 40 minutes: polish the shoes", "no"),
-            ("change the timer to 5 minutes", "Set a reminder to 5 minutes from now"),
+            ("change the timer to 5 minutes", "Set the timer to 5 minutes from now"),
         ]);
     }
 
