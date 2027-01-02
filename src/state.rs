@@ -650,8 +650,9 @@ pub fn asked(typed: &str) -> Asked {
     if told.is_some_and(|rest| topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
         return Asked::State;
     }
-    // "Shortcut for Discord" wants a new one, as there is none.
-    let is_there = |what: &&str| ways::has(what) || typed.trim_end().ends_with('?') && !what.contains('+');
+    // "Shortcut for Discord" wants a new one, as there is none, and "keybinding for"
+    // is what people say who make one.
+    let is_there = |what: &&str| ways::has(what) && !text.starts_with("keybind") || typed.trim_end().ends_with('?') && !what.contains('+');
     if let Some(what) = key_named(text).filter(is_there).filter(|_| !opens) {
         return Asked::KeysFor(what.into());
     }
@@ -2149,6 +2150,7 @@ mod tests {
             ("could you please tell me whether the night light is on at the moment", "The night light is off."),
             ("where are the keyboard shortcuts", "Keybindings: SUPER + K"),
             ("idk how to copy and paste on here", "Universal copy: SUPER + C. Universal paste: SUPER + V"),
+            ("how do i lock the screen", "Lock the screen: SUPER CTRL + L"),
             ("how screenshot", "Screenshot: PRINT or SUPER CTRL ALT + C"),
             ("remind me how to close a window", "Close window: SUPER + W or SUPER + Q"),
             ("what do i press to close a window", "Close window: SUPER + W or SUPER + Q"),
@@ -2186,6 +2188,7 @@ mod tests {
             "remind me what to buy in 10 minutes",
             "show me what is on my reminder list",
             "shortcut for discord",
+            "keybinding for the theme menu",
             "hotkey to open github",
             "get rid of the super+k keybinding",
             "show me the themes",
@@ -2402,7 +2405,7 @@ mod tests {
 
     #[test]
     fn what_the_words_do_not_settle_is_left_open() {
-        for question in ["what's my ip address", "how do i lock the screen", "who wrote linux", "what is a workspace"] {
+        for question in ["what's my ip address", "who wrote linux", "what is a workspace"] {
             assert_eq!(reply(question), None, "{question}");
         }
     }
