@@ -474,7 +474,7 @@ wall.next	may	i'm <tired> <my> <paper>
 wall.next	may	i'm <tired> <my> <paper> (give me|show me|try|pick|i want|put up|find me) <another>
 wall.next	may	i [hate|don't like|can't stand] [this|my|the|that] <paper>
 wall.next	may	i [hate|don't like|can't stand] [this|my|the|that] <paper> (give me|show me|try|pick|i want|put up|find me) <another>
-wall.next	say	[have|see|get|may i have|might i have|can i have|could i have|can i get|i'd like|i would like|put|put up|try|pick] [a new|a different|another|some other] [<paper>|picture behind my windows|picture in the background]
+wall.next	say	[have|see|get|may i have|might i have|can i have|could i have|can i get|i'd like|i would like|put|put up|try] [a new|a different|another|some other] [<paper>|picture behind my windows|picture in the background]
 wall.next	say	[put up|use|put|show] a different [picture|image|photo] (in the background|on the desktop|on my desktop|behind my windows)
 wall.next	may	surprise me with a [new|different] <paper>
 
@@ -1898,7 +1898,8 @@ quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|
 quiet.off	say	[allow|unmute|unsilence|unblock|resume|unpause|restore|bring back|re-enable|enable] (the|my|all|all my) <alerts> again
 quiet.off	say	[start showing|show me|show|give me] (the|my|all|all my) <alerts> again
 quiet.off	say	[bring|get] (the|my) <alerts> back
-quiet.off	say	let (the|my|all) <alerts> (come) through (again)
+quiet.off	say	let (the|my|all) <alerts> (come) through
+quiet.off	say	let (the|my|all) <alerts> (come) through again
 quiet.off	say	[i want|i need|i'd like|i would like] (to) (get|see|have|receive) (the|my) <alerts> [back|again|back on|on|on again]
 quiet.off	may	you [can|may] [show|send|give] (me) (the|my) <alerts> (again|now)
 quiet.off	may	you [can|may] [bother|disturb|interrupt|bug|notify|ping] me (again|now)
