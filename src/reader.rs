@@ -6280,11 +6280,18 @@ fn is_remark(part: &str) -> bool {
     if words.iter().any(|word| word == "changed") && words.iter().any(|word| word == "mind") || takes_it_back(part) {
         return false;
     }
+    // Nobody left in "bar left, gaps 5".
+    if matches!(
+        words.iter().map(String::as_str).collect::<Vec<_>>()[..],
+        [.., "bar" | "taskbar" | "panel" | "dock" | "window", "left"]
+    ) {
+        return false;
+    }
     if needs_room(&words) {
         return true;
     }
     // "I need a break" wants nothing that is here.
-    if words.join(" ").starts_with("i need ") && words.len() < 6 && cover::names_nothing(part) && !has_an_order(&words) {
+    if words.join(" ").starts_with("i need ") && words.len() < 6 && cover::names_nothing(part) && !has_an_order(&words) && !words.last().is_some_and(|word| apps::is_known(word)) {
         return ["a", "an", "some", "to", "more", "the", "my", "it"].contains(&words[2].as_str());
     }
     // "I like this song" is no wish, and neither is "I don't need it".
@@ -7438,7 +7445,7 @@ fn is_about_one(one: &Reading, other: &Reading) -> bool {
 }
 
 /// What a command or a setting changes, without what it is changed to.
-pub fn place(action: &Action) -> Option<&[String]> {
+fn place(action: &Action) -> Option<&[String]> {
     match action {
         // This one ends in what is restarted, and two reminders are no two values of one.
         Action::Cmd { argv } if ["restart", "reminder"].contains(&argv[0].as_str()) => None,
@@ -8423,6 +8430,10 @@ open.search	may	look for {text}
         for (request, wanted) in [
             ("close all of it and lock", "close everything and lock"),
             ("mute spotify and close all of it", "mute spotify and close all of it"),
+            // Nobody left here, and an app is no break.
+            ("bar left, gaps 5", "bar left, gaps 5"),
+            ("i need the calculator, gaps 5", "i need the calculator, gaps 5"),
+            ("i need a break, gaps 5", "gaps 5"),
         ] {
             assert_eq!(tidied(request), wanted, "{request}");
         }
