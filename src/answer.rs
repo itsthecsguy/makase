@@ -120,6 +120,17 @@ fn agrees(pieces: &[Piece], understood: &Result<Understood, Failed>) -> bool {
     pieces.iter().all(|piece| !matches!(piece, Piece::Card(reading) if !reading.actions.iter().all(has)))
 }
 
+/// What a card reads in a part and the model's plan has nothing about.
+fn passed_over(pieces: &[Piece], understood: &Result<Understood, Failed>) -> Vec<Reading> {
+    let Ok(understood) = understood else { return Vec::new() };
+    let is_there = |action: &Action| reader::place(action).is_none_or(|place| understood.actions.iter().filter_map(reader::place).any(|there| there == place));
+    let lost = pieces.iter().filter_map(|piece| match piece {
+        Piece::Card(reading) if !reading.actions.is_empty() && !reading.actions.iter().any(is_there) => Some(reading.clone()),
+        _ => None,
+    });
+    lost.collect()
+}
+
 /// What becomes of a card that the model picked. A guess shows nothing private and
 /// asks nobody on the internet. The user takes the row.
 fn of_a_guess(reading: Reading) -> Read {
@@ -1311,7 +1322,9 @@ impl Desk<'_> {
         // What it reads in one piece it reads best. Where it is not sure, leaves
         // something out or wants another thing than a card, the cards take their parts.
         let is_clear = is_clear(&request, &understood);
+        let mut lost = Vec::new();
         if let Some(pieces) = pieces.filter(|pieces| !is_clear || !agrees(pieces, &understood)) {
+            lost = passed_over(&pieces, &understood);
             if let Some((event, timing)) = self.mixed(asked, pieces)? {
                 if !is_clear || !event["unsure"].is_string() {
                     return Ok((event, timing, By::Model));
@@ -1327,7 +1340,26 @@ impl Desk<'_> {
                 // "Remind me to save and shut down at 5" may be one thing or two.
                 let reminds = understood.actions.iter().any(request::is_reminder);
                 let swallowed = reminds.then(|| reader::timed_part(asked, &self.here)).flatten();
+                // In "bar left, dock bottom, gaps 5" the model can read past the first.
+                let whole = Reading {
+                    card: None,
+                    values: Vec::new(),
+                    actions: understood.actions.clone(),
+                    title: String::new(),
+                    done: String::new(),
+                    evidence: Evidence::Likely,
+                };
+                let all = Some(lost).filter(|lost| is_clear && !lost.is_empty());
+                let all = all.and_then(|lost| reader::together([lost, vec![whole]].concat()));
+                let is_more = all.is_some();
+                let understood = match all {
+                    Some(actions) => Understood { actions, ..understood },
+                    None => understood,
+                };
                 let mut event = self.planned(&request, understood)?;
+                if is_more && event["event"] == "proposal" && !event["unsure"].is_string() {
+                    Doubt::Guess.write(&mut event);
+                }
                 if let Some(part) = swallowed.filter(|_| event["event"] == "proposal" && !event["unsure"].is_string()) {
                     Doubt::Left(part).write(&mut event);
                 }

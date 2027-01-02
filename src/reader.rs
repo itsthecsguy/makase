@@ -7438,7 +7438,7 @@ fn is_about_one(one: &Reading, other: &Reading) -> bool {
 }
 
 /// What a command or a setting changes, without what it is changed to.
-fn place(action: &Action) -> Option<&[String]> {
+pub fn place(action: &Action) -> Option<&[String]> {
     match action {
         // This one ends in what is restarted, and two reminders are no two values of one.
         Action::Cmd { argv } if ["restart", "reminder"].contains(&argv[0].as_str()) => None,

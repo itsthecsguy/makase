@@ -955,6 +955,9 @@ fn same_for(said: &[String], last: &[Action]) -> Option<String> {
         Action::Cmd { argv } if [Switch::Speakers, Switch::Microphone].iter().any(|one| *argv == one.spelled(true)) => "mute".to_string(),
         Action::Cmd { argv } if [Switch::Speakers, Switch::Microphone].iter().any(|one| *argv == one.spelled(false)) => "unmute".to_string(),
         _ if opens.is_some() => opens?.to_string(),
+        // The bar and the dock are hidden, and "turn off" is more than that for the dock.
+        Action::Cmd { argv } if *argv == Switch::Bar.spelled(false) || argv.ends_with(&["visibility".into(), "hidden".into()]) => "hide".to_string(),
+        Action::Cmd { argv } if *argv == Switch::Bar.spelled(true) || argv.ends_with(&["visibility".into(), "always".into()]) => "show".to_string(),
         _ => format!("turn {}", way?),
     };
     (!thing.iter().any(|word| NONE.contains(word) || crate::reader::starts_an_order(word))).then(|| format!("{verb} {}", thing.join(" ")))
@@ -979,6 +982,20 @@ pub fn named(text: &str, last: &[Action]) -> Option<String> {
     let whole = if is_and { [vec!["and".to_string()], said.clone()].concat() } else { said };
     if let Some(order) = same_for(&whole, last) {
         return Some(order);
+    }
+    // "Another one" behind a theme that was set by its name.
+    const OTHER: &[&str] = &[
+        "another",
+        "another one",
+        "a different one",
+        "different one",
+        "try another",
+        "try another one",
+        "next one",
+        "the next one",
+    ];
+    if matches!(last, [Action::Cmd { argv }] if argv.starts_with(&["theme".into(), "set".into()])) && OTHER.contains(&bare(text).join(" ").as_str()) {
+        return Some("another theme".into());
     }
     let thing = thing(last)?;
     let said = bare(text);
@@ -1058,7 +1075,9 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
         .to_lowercase()
         .split(|c: char| !c.is_alphabetic())
         .any(|word| ["no", "instead", "rather", "actually"].contains(&word));
-    if !corrects && timers::wakes(&said.iter().map(String::as_str).collect::<Vec<_>>()) {
+    // "Up a bit" is no time to get up.
+    let is_a_step = said.iter().all(|word| ["up", "a", "bit", "little"].contains(&word.as_str()));
+    if !corrects && !is_a_step && timers::wakes(&said.iter().map(String::as_str).collect::<Vec<_>>()) {
         return None;
     }
     let next = timed(&said, last).or_else(|| reminded(&said, last)).or_else(|| deeds(&said, last));
@@ -1114,6 +1133,8 @@ fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
             let next = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|word| word == "next"));
             return last.iter().all(next).then(|| Follow::Actions(last.to_vec()));
         }
+        "up" | "up a bit" | "up a little" | "a bit up" | "a little up" | "bit up" => return all(last, |action| beyond(action, true)),
+        "down" | "down a bit" | "down a little" | "a bit down" | "a little down" | "bit down" => return all(last, |action| beyond(action, false)),
         "bigger" | "larger" | "wider" | "thicker" | "a bit bigger" | "a bit larger" | "a little bigger" | "a bit wider" | "a bit thicker" => {
             return all(last, |action| beyond(action, true))
         }
@@ -1310,6 +1331,8 @@ mod tests {
             (cmd("audio input muted on"), "unmute it again", cmd("audio input muted off")),
             (cmd("hyprland window gaps off"), "bring them back", cmd("hyprland window gaps on")),
             (set("general.gaps_in", "10"), "none", set("general.gaps_in", "0")),
+            (set("general.gaps_in", "10"), "down a bit", set("general.gaps_in", "down")),
+            (cmd("brightness display 40%"), "up a bit", cmd("brightness display 50%")),
         ] {
             assert_eq!(follow(text, &[last]), Some(Follow::Actions(vec![next])), "{text}");
         }
@@ -1641,7 +1664,9 @@ mod tests {
             (cmd("audio output muted on"), "the mic as well", Some("mute the mic")),
             (cmd("audio input muted off"), "do the same with the sound", Some("unmute the sound")),
             (cmd("toggle nightlight on"), "also bluetooth", Some("turn on bluetooth")),
-            (cmd("toggle bar hidden"), "the dock too", Some("turn off the dock")),
+            (cmd("toggle bar hidden"), "the dock too", Some("hide the dock")),
+            (cmd("dock visibility hidden"), "and the bar too", Some("hide the bar")),
+            (cmd("theme set Nord"), "try another one", Some("another theme")),
             (wifi(), "bluetooth", None),
             (wifi(), "turn up the volume too", None),
             (cmd("theme set Nord"), "the wallpaper too", None),
