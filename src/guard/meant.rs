@@ -470,7 +470,11 @@ fn same_way_too(request: &str) -> Option<String> {
     // "On" may also say where: "the bar on the left".
     let is_way =
         front.ends_with(&format!(" {way}")) || pair(&words(front), TURN, &way, 4).is_some() || front.split([',', ' ']).filter(|word| *word == way).count() == 1 && way == "off";
-    (is_way && THINGS.contains(&last)).then(|| format!("{front} and turn {way} the {last}"))
+    (is_way && THINGS.contains(&last)).then(|| {
+        // No phrase has "the do not disturb".
+        let the = if ["do not disturb", "dnd"].contains(&last) { "" } else { "the " };
+        format!("{front} and turn {way} {the}{last}")
+    })
 }
 
 /// "Sound off but leave the screen". The cards left, that is closed, a program of
@@ -705,7 +709,7 @@ mod tests {
                 "turn wifi off while i track and turn off the night light",
             ),
             ("bluetooth off and also the night light", "bluetooth off and turn off the night light"),
-            ("turn on the night light, same for do not disturb", "turn on the night light and turn on the do not disturb"),
+            ("turn on the night light, same for do not disturb", "turn on the night light and turn on do not disturb"),
             ("sound off but leave the screen", "sound off"),
             ("it's too loud and too bright in here", "turn the sound down and make the screen darker"),
             ("mute it no pause it", "pause it"),

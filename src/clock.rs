@@ -7,6 +7,7 @@
 
 use crate::guard;
 use crate::hints::{close_edge, open_edge};
+use crate::timer;
 
 const DAY: u32 = 24 * 60;
 
@@ -175,9 +176,8 @@ fn in_full(word: &str) -> String {
 }
 
 /// What asks to be told something at a time. "Tell me" does, and "tell Sam" does not.
-fn reminds(read: &[String]) -> bool {
-    let calls = ["wake", "tell", "ping", "nudge", "ring", "buzz", "warn", "alert"];
-    read.iter().any(|word| word.starts_with("remind") || word == "alarm") || read.windows(2).any(|pair| calls.contains(&pair[0].as_str()) && pair[1] == "me")
+fn reminds(request: &str, read: &[String]) -> bool {
+    read.iter().any(|word| word.starts_with("remind") || word == "alarm") || timer::calls(request)
 }
 
 /// A reminder with the time as the clock shows it: "half past three" as 3:30,
@@ -187,7 +187,7 @@ fn in_digits(request: &str) -> Option<String> {
     const PAST: &[(&str, u32)] = &[("five", 5), ("ten", 10), ("quarter", 15), ("twenty", 20), ("half", 30)];
     let typed: Vec<&str> = request.split(' ').collect();
     let read: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
-    if request.starts_with('/') || !reminds(&read) {
+    if request.starts_with('/') || !reminds(request, &read) {
         return None;
     }
     let word = |at: usize| read.get(at).map_or("", String::as_str);
@@ -374,6 +374,10 @@ fn another(read: &[String]) -> Option<String> {
     let at = rest
         .windows(2)
         .position(|pair| pair[0].bytes().all(|byte| byte.is_ascii_digit()) && (pair[1].starts_with("min") || pair[1].starts_with("hour")))?;
+    // "1 hour and a half" is longer than the hour.
+    if rest.get(at + 2) == Some(&"and") {
+        return None;
+    }
     let (number, unit) = (rest[at], rest[at + 1]);
     let about = [&rest[..at], rest[at + 2..].strip_prefix(&["for"]).unwrap_or(&rest[at + 2..])].concat();
     let about: Vec<&str> = about.into_iter().filter(|word| !["the", "in", "a"].contains(word) && !word.is_empty()).collect();
@@ -420,7 +424,7 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
     if let Some(again) = another(&read) {
         return again;
     }
-    if !reminds(&read) || request.starts_with('/') {
+    if !reminds(request, &read) || request.starts_with('/') {
         return request.to_string();
     }
     let unit = |word: &str| ["min", "sec", "hour", "hr"].iter().any(|unit| word.starts_with(unit));

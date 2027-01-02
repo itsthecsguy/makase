@@ -61,7 +61,7 @@ fn says_how_long(said: &[String]) -> bool {
 pub fn in_digits(request: &str) -> String {
     let typed: Vec<&str> = request.split(' ').collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
-    if !is_for_later(&said) || request.starts_with('/') {
+    if !is_for_later(&typed, &said) || request.starts_with('/') {
         return request.into();
     }
     // The time is a number of minutes already, and any other is in the text.
@@ -76,10 +76,38 @@ pub fn in_digits(request: &str) -> String {
 const TELLS: &[&str] = &["tell", "ping", "warn", "nudge", "alert", "say", "buzz"];
 
 /// True for what rings later: a reminder, an alarm, "wake me" and "tell me at 5".
-fn is_for_later(said: &[String]) -> bool {
-    let tells = |pair: &[String]| TELLS.contains(&pair[0].as_str()) && pair[1] == "me";
-    let at = said.iter().any(|word| word == "at") || says_how_long(said);
-    said.iter().any(|word| word.starts_with("remind") || word == "alarm") || said.windows(2).any(|pair| pair == ["wake", "me"] || at && tells(pair))
+fn is_for_later(typed: &[&str], said: &[String]) -> bool {
+    said.iter().any(|word| word.starts_with("remind") || word == "alarm") || call(typed, said).is_some()
+}
+
+/// Where "wake me" or "tell me" stands, if it asks for one thing at one time. In
+/// "don't wake me at 7", "shut down at 10 and wake me at 7" and "wake me if it
+/// rains" it is no reminder.
+fn call(typed: &[&str], said: &[String]) -> Option<usize> {
+    const LEADS: &[&str] = &[
+        "please", "pls", "can", "could", "would", "will", "you", "hey", "hi", "ok", "okay", "and", "then", "also", "just", "so", "i", "want", "need", "to", "have", "kindly",
+    ];
+    const ELSE: &[&str] = &["if", "when", "unless", "until", "till", "not", "dont", "every", "each", "week", "month", "days"];
+    let is_time = says_how_long(said) || said.iter().any(|word| word == "at");
+    let at = said
+        .windows(2)
+        .position(|pair| pair[1] == "me" && (pair[0] == "wake" || is_time && TELLS.contains(&pair[0].as_str())))?;
+    let (front, rest) = (&said[..at], &said[at + 2..]);
+    let is_led = front.iter().all(|word| LEADS.contains(&word.as_str()))
+        // "In 25 minutes tell me" and "the nurse comes at 3, tell me at 2".
+        || front.first().is_some_and(|word| ["in", "at", "after", "tomorrow", "tonight"].contains(&word.as_str()))
+        || typed[at - 1].ends_with([',', '.', ';', '!']) && !front.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
+    let is_odd = rest.iter().any(|word| ELSE.contains(&word.as_str())) || rest.windows(2).any(|pair| pair == ["day", "after"]);
+    // "Wake me at 7, no, at 8".
+    let is_anew = (at..typed.len()).any(|at| said[at] == "no" && typed[at - 1].ends_with(','));
+    (is_led && !is_odd && !is_anew).then_some(at)
+}
+
+/// True for a request with such a "wake me" or "tell me" in it.
+pub fn calls(request: &str) -> bool {
+    let typed: Vec<&str> = request.split(' ').collect();
+    let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
+    call(&typed, &said).is_some()
 }
 
 /// The words with each time of day in digits.
@@ -167,15 +195,23 @@ fn as_a_reminder(words: &[String]) -> Option<String> {
         return Some(words.join(" "));
     }
     let is = |at: usize, one: &[&str]| said.get(at).is_some_and(|word| one.contains(&word.as_str()));
-    if let Some(at) = (0..said.len()).find(|at| is(*at, &["wake"]) && is(at + 1, &["me"])) {
+    let typed: Vec<&str> = words.iter().map(String::as_str).collect();
+    let called = call(&typed, &said);
+    if let Some(at) = called.filter(|at| is(*at, &["wake"])) {
         let rest = at + 2 + usize::from(is(at + 2, &["up"]));
-        let after = words[rest..].join(" ");
+        // "Wake me in 20 minutes, I'm just resting my eyes".
+        const TELLS_WHY: &[&str] = &["i", "im", "ive", "i'm", "i've", "its", "it's", "just", "because", "cause"];
+        let end = (rest + 1..said.len())
+            .find(|at| typed[at - 1].ends_with([',', '.', ';']) && is(*at, TELLS_WHY))
+            .unwrap_or(said.len());
+        let after = words[rest..end].join(" ").trim_end_matches([',', '.', ';']).to_string();
+        let after = after.strip_prefix("after ").map_or(after.clone(), |time| format!("in {time}"));
         // "Wake me at 7 for work" says what for, and the text is that.
-        let says_why = said[rest..].iter().any(|word| ["for", "to", "because", "so"].contains(&word.as_str()));
+        let says_why = said[rest..end].iter().any(|word| ["for", "to", "because", "so"].contains(&word.as_str()));
         let text = if says_why { "" } else { " to wake up" };
         return Some([&words[..at], &["remind me".into(), format!("{after}{text}")]].concat().join(" "));
     }
-    if let Some(at) = (0..said.len()).find(|at| is(*at, TELLS) && is(at + 1, &["me"])) {
+    if let Some(at) = called {
         return Some([&words[..at], &["remind".into()], &words[at + 1..]].concat().join(" "));
     }
     // "Cancel the alarm" sets none.
@@ -396,6 +432,15 @@ mod tests {
             ("ping me in 20 minutes to check the run", "remind me in 20 minutes to check the run"),
             ("in 25 minutes say me that the tea is ready", "in 25 minutes remind me that the tea is ready"),
             ("tell me how long it takes", "tell me how long it takes"),
+            ("nap, wake me after 30 minutes", "nap, remind me in 30 minutes to wake up"),
+            ("wake me in 20 minutes, im just resting my eyes", "remind me in 20 minutes to wake up"),
+            ("could you wake me at 7", "could you remind me at 7 to wake up"),
+            ("don't wake me at 7", "don't wake me at 7"),
+            ("wake me if it rains at 7", "wake me if it rains at 7"),
+            ("wake me the day after tomorrow at 7", "wake me the day after tomorrow at 7"),
+            ("wake me at 7, no, at 8", "wake me at 7, no, at 8"),
+            ("shut down at 22:00 and wake me at 7", "shut down at 22:00 and wake me at 7"),
+            ("my note says wake me at 7", "my note says wake me at 7"),
         ] {
             assert_eq!(in_digits(typed), wanted);
         }

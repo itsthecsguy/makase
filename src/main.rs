@@ -219,6 +219,11 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
         let first = request.split_whitespace().next().unwrap_or("").to_lowercase();
         let asks = asks.contains(&first.as_str()).then_some(Doubt::Guess);
         return left.map(|place| Doubt::Left((*place).into())).or(asks);
+    } else if card.id.starts_with("theme.") {
+        // "Do we have a pink theme" asks whether there is one.
+        let asks = ["do we have", "do i have", "have we got", "is there", "are there"];
+        let small = request.to_lowercase();
+        return asks.iter().any(|start| small.starts_with(start)).then_some(Doubt::Guess);
     } else if card.id == "reminders.clear" {
         // The plan is for every one of them.
         return guard::clears_more(request).then(|| Doubt::Left("only that one".into()));
@@ -1239,6 +1244,8 @@ mod tests {
             ("cancel the timer", "reminder clear"),
             ("mute everything", "audio output muted on"),
             ("close", "window.close"),
+            ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
+            ("right window is too narrow", "side.wider"),
             ("i was about to mute the sound", "? audio output muted on"),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
