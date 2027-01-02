@@ -357,6 +357,10 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             "Everything is as big as it gets already",
         ),
         "hyprland monitor internal mirror on" => cannot_mirror(sys)?,
+        "hyprland monitor internal mirror off" => (
+            !switch::flag(sys, &["hyprland", "toggle", "enabled", "internal-monitor-mirror"])?,
+            "Mirroring is off already",
+        ),
         // It closes itself again at once.
         "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
         // Omarchy waits 2 seconds for an adapter that is not there.
@@ -752,6 +756,14 @@ mod tests {
             sys.reply("hypr j/monitors all", screens);
             assert!(said(mirror).starts_with(says), "{screens} {}", said(mirror));
         }
+        // Undo would turn it on.
+        let (extend, flag) = ("hyprland monitor internal mirror off", "omarchy hyprland toggle enabled internal-monitor-mirror");
+        sys.reply(flag, "no such flag");
+        assert_eq!(said(extend), format!("omarchy {extend}"));
+        sys.reply(flag, "");
+        assert_eq!(said(extend), format!("omarchy {extend}"));
+        sys.fail(flag, "");
+        assert_eq!(said(extend), "Mirroring is off already.");
     }
 
     #[test]

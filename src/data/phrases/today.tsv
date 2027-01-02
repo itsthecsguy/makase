@@ -719,7 +719,8 @@ dock.show	say	put <my> dock back
 dock.show	say	(i want) <my> dock back
 dock.show	say	<make> <my> dock visible
 dock.show	say	<make> <my> dock visible again
-dock.show	say	<make> <my> dock [come back|appear|show|show up|reappear] (again)
+dock.show	say	<make> <my> dock [come back|appear|show|show up|reappear]
+dock.show	say	<make> <my> dock [come back|appear|show|show up|reappear] again
 dock.show	say	[don't|do not|never] hide <my> dock (anymore)
 dock.show	say	i want [to see my|to see the] dock (all the time)
 dock.show	say	i want [to see my|to see the] dock again

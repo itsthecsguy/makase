@@ -45,7 +45,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 320 of them. 236 were in the first builds of 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. 11 more came with the later repairs of 0.7.0, and no run of each of them is recorded here. Of the 73 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 320 of them. 236 were in the first builds of 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. 11 more came with the later repairs of 0.7.0. Each of them ran [on 4.6.3 and 4.5.0](#undo-and-the-last-cards-of-070). Of the 73 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -182,7 +182,7 @@ The title of a window comes from an app or a web page. The box shows it on a lin
 
 `src/pair.rs` reads two things side by side, as in "notes on the left, browser on the right". If both are open, they are moved. Otherwise Makase opens both, the left one first, and the layout decides where they land. Nothing checks that afterwards. "Calendar" in a pair is Google Calendar, because the calendar panel cannot stand beside a window.
 
-"Show my screen on the projector too" and "stop mirroring" run `omarchy hyprland monitor internal mirror`. Both take two Enters, as a screen can go dark. With no second screen, or on a computer with no screen of its own, the box says so before Enter. Nobody has tried them with a real second screen. Makase does not make tabs of windows and puts none in a corner. It says so, with the key where there is one.
+"Show my screen on the projector too" and "stop mirroring" run `omarchy hyprland monitor internal mirror`. Both take two Enters, as a screen can go dark. With no second screen, or on a computer with no screen of its own, the box says so before Enter. "Stop mirroring" when nothing is mirrored gets "Mirroring is off already." Nobody has tried them with a real second screen. Makase does not make tabs of windows and puts none in a corner. It says so, with the key where there is one.
 
 Undo puts a window back to its size, place, screen, workspace and mode. It cannot tell whether the user moved the window in the meantime. If a window was closed since, undo says so once, and the rest of that change can still be undone.
 
@@ -1481,6 +1481,16 @@ It ran on Omarchy 4.6.3 and 4.5.0, about 40 minutes on each, and every check but
 - Cancelling the one timer that is set worked for a shutdown, do not disturb, an alarm and a reminder, and undo set each again. A shutdown that an older Makase knows nothing of was skipped.
 - Letters that came 30 ms after the key were all there. Within half a second of a change of the screen they are still lost on 4.5.0.
 - Two faults showed there. The power panel had a plan on a computer without a battery. "Wake me at 7" a second time, after somebody took the first alarm out by hand, said that no timer is set. Both are repaired.
+
+### Undo and the last cards of 0.7.0
+
+The real box ran on Omarchy 4.6.3 and 4.5.0 again, with a script that pressed the keys.
+
+- "Remind me in 20 minutes to stretch", "timers for 5, 10 and 15 minutes" and "ping me in 40" were set, and undo took each of them out. An older reminder stayed. When the new one was stopped by hand first, undo said that it is not set any more.
+- Seven panels and lists were opened. Undo closed each one that was open. For one that was closed by hand it opened nothing.
+- "Switch the sound output" and "next sound output" moved the sound to the other of two outputs that were made up, and undo moved it back.
+- "Mirror my screen" was refused before Enter, because that machine has no screen of its own. Nobody has tried it on a laptop with a second screen.
+- The 11 cards from the later repairs of 0.7.0 did what they say. Undo put the windows back to the same place and size. "The next workspace" and "the previous one" count from the workspace in use, also for a window that is on another one.
 
 ## The everyday requests
 
