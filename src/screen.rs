@@ -987,9 +987,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
 fn device_back(kind: Kind, to: Option<&String>, sys: &dyn System) -> Result<Back, String> {
     Ok(match default_of(kind, sys)? {
         // Without a microphone the sound server names what an output plays.
-        name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => {
-            deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": to }))
-        }
+        name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": to })),
         _ => Back::None,
     })
 }

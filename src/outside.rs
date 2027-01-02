@@ -138,7 +138,8 @@ pub fn panel_back(runs: &[String]) -> Option<Back> {
 }
 
 fn is_panel(name: &str) -> bool {
-    name.strip_prefix("omarchy.").is_some_and(|name| !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase()))
+    name.strip_prefix("omarchy.")
+        .is_some_and(|name| !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase()))
 }
 
 /// For how many milliseconds Omarchy does not mute or unmute a second time.

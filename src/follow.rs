@@ -116,7 +116,7 @@ pub fn back(text: &str) -> Option<&'static str> {
     let rest = ["it ", "that ", "this ", "everything ", "things "]
         .iter()
         .find_map(|what| rest.strip_prefix(what))
-        .unwrap_or(rest);
+        .unwrap_or_else(|| behind_its_name(rest));
     let was = [
         "back how it was",
         "back to how it was",
@@ -144,28 +144,69 @@ const CHANGED: &[&str] = &[
 /// "Can you undo the last change you made". Every word has to be one of these, as
 /// undo in another program is nothing that Makase does.
 fn is_undoing(line: &str) -> Option<&'static str> {
-    const ASKS: &[&str] = &["can you ", "could you ", "would you ", "how do i ", "how can i ", "how to ", "i want to ", "i'd like to ", "let's ", "lets "];
-    const LAST: &[&str] = &["last", "latest", "previous", "recent", "most", "thing", "things", "change", "changes", "one", "action", "step", "steps"];
-    const WORDS: &[&str] = &["the", "my", "that", "this", "it", "these", "those", "what", "whatever", "you", "i", "we", "just", "did", "made", "changed", "have", "of", "again", "now"];
+    const ASKS: &[&str] = &[
+        "can you ",
+        "could you ",
+        "would you ",
+        "how do i ",
+        "how can i ",
+        "how to ",
+        "i want to ",
+        "i'd like to ",
+        "let's ",
+        "lets ",
+    ];
+    const LAST: &[&str] = &[
+        "last", "latest", "previous", "recent", "most", "thing", "things", "change", "changes", "one", "action", "step", "steps",
+    ];
+    const WORDS: &[&str] = &[
+        "the", "my", "that", "this", "it", "these", "those", "what", "whatever", "you", "i", "we", "just", "did", "made", "changed", "have", "of", "again", "now", "today", "to",
+        "about",
+    ];
     const MANY: &[&str] = &["two", "2", "three", "3", "four", "4", "both", "all", "everything", "few", "couple", "a"];
     let line = ASKS.iter().find_map(|asks| line.strip_prefix(asks)).unwrap_or(line);
     let rest: Vec<&str> = match line.strip_prefix("take ") {
         Some(rest) => rest.strip_prefix("back ").or_else(|| rest.strip_suffix(" back"))?.split(' ').collect(),
+        // "Cancel that" may be about a timer that is set.
+        None if line.ends_with(" change") && line.starts_with("cancel ") => line.split(' ').skip(1).collect(),
         None => ["undo ", "revert ", "reverse "].iter().find_map(|verb| line.strip_prefix(verb))?.split(' ').collect(),
     };
+    // What was set last is what "undo the reminder" means.
+    if let ["the" | "my" | "that", "reminder" | "timer" | "alarm"] = rest[..] {
+        return Some(BACK);
+    }
     let is_in = |lists: &[&[&str]], word: &&str| lists.iter().any(|list| list.contains(word));
     // "Undo the border" may be for the border itself, and names no change.
-    let says_which = rest.iter().any(|word| is_in(&[LAST, &["that", "this", "it", "what", "whatever", "everything", "all", "both"]], word));
+    let says_which = rest
+        .iter()
+        .any(|word| is_in(&[LAST, &["that", "this", "it", "what", "whatever", "everything", "all", "both"]], word));
     let all_known = rest.iter().all(|word| is_in(&[LAST, WORDS, MANY, CHANGED], word));
     let many = rest.iter().any(|word| is_in(&[MANY], word));
     (says_which && all_known).then_some(if many { ONE_BY_ONE } else { BACK })
+}
+
+/// "The screen back to how it was" without what it names, if a change can be about that.
+fn behind_its_name(line: &str) -> &str {
+    let rest = ["the ", "my "].iter().find_map(|the| line.strip_prefix(the)).unwrap_or(line);
+    rest.split_once(' ').filter(|(name, _)| CHANGED.contains(name)).map_or(line, |(_, rest)| rest)
 }
 
 /// "Go back to the font I had before", "bring back the old wallpaper". Undo knows
 /// what there was, and nothing else does.
 fn is_the_old_one(line: &str) -> Option<&'static str> {
     const AGAIN: &[&str] = &[
-        "go back to ", "switch back to ", "change back to ", "bring back ", "give me back ", "give me ", "restore ", "put back ", "i want ", "return to ", "back to ",
+        "go back to ",
+        "revert to ",
+        "switch back to ",
+        "change back to ",
+        "bring back ",
+        "give me back ",
+        "give me ",
+        "restore ",
+        "put back ",
+        "i want ",
+        "return to ",
+        "back to ",
     ];
     let mut rest: Vec<&str> = AGAIN.iter().find_map(|again| line.strip_prefix(again))?.split(' ').collect();
     if rest.last() == Some(&"back") {
@@ -211,7 +252,7 @@ fn is_a_regret(text: &str) -> bool {
 const LEADS: &[&str] = &[
     "no", "ok", "okay", "but", "oops", "whoops", "oh", "actually", "and", "now", "hmm", "wait", "please", "even", "just", "then", "yes",
 ];
-const TAILS: &[&str] = &["please", "instead", "then", "now", "rather"];
+const TAILS: &[&str] = &["please", "pls", "plz", "thanks", "instead", "then", "now", "rather"];
 
 fn bare(text: &str) -> Vec<String> {
     let text = text.to_lowercase().replace('\u{2019}', "'");
@@ -1333,13 +1374,25 @@ mod tests {
             "go back to the font i had before",
             "i want my old wallpaper back",
             "switch back to the previous text size",
+            "undo the theme change pls",
+            "cancel the last change",
+            "undo my last change to the bar",
+            "undo that reminder",
+            "screen back to how it was",
+            "put the dock back how it was",
         ] {
             assert_eq!(back(text), Some(BACK), "{text}");
         }
         for text in ["keep this resolution", "please keep the new screen size"] {
             assert_eq!(back(text), Some(SCREEN_STAYS), "{text}");
         }
-        for text in ["undo the last two things", "undo everything", "can you undo all my changes", "revert the last 3 changes"] {
+        for text in [
+            "undo the last two things",
+            "undo everything",
+            "undo everything you did today",
+            "can you undo all my changes",
+            "revert the last 3 changes",
+        ] {
             assert_eq!(back(text), Some(ONE_BY_ONE), "{text}");
         }
         for text in [
@@ -1351,6 +1404,8 @@ mod tests {
             "undo border",
             "undo the last thing i did in gimp",
             "undo what i typed",
+            "cancel the last reminder",
+            "how was the screen back then",
             "take the dock back",
             "take me back",
             "go back to the last song",

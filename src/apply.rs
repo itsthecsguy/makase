@@ -2022,7 +2022,10 @@ mod tests {
     #[test]
     fn a_reminder_that_was_just_set_goes_out_again() {
         let set = |ids: &[u64]| {
-            let rows: Vec<_> = ids.iter().map(|id| serde_json::json!({ "unit": format!("omarchy-reminder-20m-{id}.timer"), "next": (id + 1200) * 1_000_000 })).collect();
+            let rows: Vec<_> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "unit": format!("omarchy-reminder-20m-{id}.timer"), "next": (id + 1200) * 1_000_000 }))
+                .collect();
             serde_json::to_string(&rows).unwrap()
         };
         let list = |like: &str| format!("systemctl --user list-timers --all --output=json {like}.timer");
@@ -2054,7 +2057,11 @@ mod tests {
     #[test]
     fn undo_closes_a_panel_and_never_opens_it() {
         let (sys, paths) = (FakeSystem::default(), temp_paths());
-        assert!(apply(&plan_45("p1", &[cmd("shell shell toggle omarchy.network")], &sys, &paths), &sys, &paths).unwrap().undoable);
+        assert!(
+            apply(&plan_45("p1", &[cmd("shell shell toggle omarchy.network")], &sys, &paths), &sys, &paths)
+                .unwrap()
+                .undoable
+        );
         undo(&sys, &paths).unwrap();
         assert_eq!(last_call(&sys), "omarchy shell shell hide omarchy.network");
         assert_eq!(times(&sys, "omarchy shell shell toggle omarchy.network"), 1);
