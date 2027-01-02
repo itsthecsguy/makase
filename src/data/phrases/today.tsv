@@ -2185,7 +2185,7 @@ glass.on	say	(i want|i need|give me) (a|the) <clear> [terminal|terminals|termina
 glass.on	may	(i want to|let me|i want|i'd like to) see (the|my) [wallpaper|background|desktop|picture] [through|behind] <my> [windows|terminal]
 
 # Power
-load	list	[i'm compiling|compiling|big compile|big compile coming|rendering|i'm rendering|i'm gaming|gaming|i will play a game|i'm going to play|game time|heavy work|heavy work coming|big build|big build coming|building|training a model|video export|exporting a video|for the build|for the game|for the render|for compiling|for gaming]
+load	list	[i'm compiling|compiling|big compile|big compile coming|rendering|i'm rendering|i'm gaming|gaming|i will play a game|i'm going to play|game time|heavy work|heavy work coming|big build|big build coming|building|training a model|video export|exporting a video|for the build|for the game|for this game|for my game|for a game|for the render|for compiling|for gaming]
 power.fast	say	[performance|high performance|full performance|max performance|maximum performance] (mode|profile|power) (on|please) <load>
 power.fast	may	[full power|full speed|max speed|maximum speed|top speed|max power|maximum power|all the power|all power|turbo|boost] (please|now|mode) (<load>)
 power.fast	may	(give it|give me|use|i need|i want|run with|put) (all|all the|the most|the maximum|everything|as much) [power|speed|performance] (possible|you can|you have|you've got|there is|as possible|as you can|it has)

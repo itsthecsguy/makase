@@ -1655,6 +1655,7 @@ mod tests {
             ("wake me in 20 minutes", "wake.at"),
             ("wake me up", "needs wake.at"),
             ("no notifications until tomorrow", "needs quiet.for_until"),
+            ("do not disturb during my exam", "needs quiet.for"),
             ("turn on airplane mode", "plane.on"),
             ("put the laptop in flight mode", "plane.on"),
             ("airplane mode off", "plane.off"),
