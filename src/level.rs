@@ -174,6 +174,10 @@ fn asked(request: &str) -> Option<(Thing, Amount)> {
     if words.len() < 2 || words.len() > 18 || wish::is_question(&words) {
         return None;
     }
+    // "Some music, volume 30" wants music as well.
+    if words.windows(2).any(|two| two[0] == "some" && ["music", "song", "noise"].contains(&two[1])) {
+        return None;
+    }
     let (thing, own) = thing(&said)?;
     let lists = [own, UP, DOWN, CUTS, TOO_MUCH, TOO_LITTLE, PARTS, MAY, STEPS];
     let known = |word: &&str| is_number(word) || wish::is_idle(word) || lists.iter().any(|list| has(list, word));
@@ -624,6 +628,7 @@ mod tests {
             "bigger text please im 71",
             "turn the sound down at 10",
             "make it 10 bigger",
+            "i need some music, volume 30",
         ] {
             assert_eq!(comes_to(request), "none", "{request}");
         }

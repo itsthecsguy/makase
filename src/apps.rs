@@ -4347,7 +4347,7 @@ mod tests {
         }
         assert_eq!(
             done(&kit, "morning, get firefox up and put my notes next to it"),
-            ["open.app firefox.desktop", "open.app obsidian.desktop"]
+            ["app.here firefox.desktop", "open.app obsidian.desktop"]
         );
         for no in ["where is firefox, close it", "open the mail from anna at anna.nl", "where is my terminal, i had it open"] {
             assert!(done(&kit, no).iter().all(|one| !one.starts_with("open.")), "{no}");

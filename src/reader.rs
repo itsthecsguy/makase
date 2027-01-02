@@ -2932,6 +2932,12 @@ fn without_shows(part: &str) -> String {
         "song", "songs", "track", "music", "video", "videos", "movie", "movies", "film", "podcast", "photo", "photos", "picture", "pictures", "book", "mail", "mails", "game",
         "message", "messages", "file", "files", "chat", "call", "document", "page",
     ];
+    // "I need some music" asks for it, and "I need to watch a movie" says why.
+    if let [_, "need" | "want", next, ..] = part.to_lowercase().split(' ').collect::<Vec<_>>()[..] {
+        if next != "to" {
+            return part.into();
+        }
+    }
     let words = part.split(' ').filter(|word| !SHOWS.contains(&phrase::plain(close_edge(word)).as_str()));
     words.collect::<Vec<_>>().join(" ")
 }
@@ -3638,7 +3644,7 @@ fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Readin
         let all = [(&left, places[0], one), (&right, places[1], other)];
         let order = |(name, place, open): (&String, Option<i64>, String)| match place {
             None => Some(open),
-            Some(_) if place == now => None,
+            // The plan says that this one is here already.
             Some(_) => Some(format!("bring {name} here")),
         };
         all.into_iter().filter_map(order).collect()
@@ -9287,8 +9293,13 @@ open.search	may	look for {text}
             // One is open, and no second window of it opens.
             (vec![window(p, [10, 40], 1)], 3, "Bring Painter to this workspace\nOpen Catcher".to_string()),
             (vec![window(c, [10, 40], 1)], 3, "Bring Catcher to this workspace\nOpen Painter".to_string()),
-            (vec![window(p, [10, 40], 3)], 3, "Open Catcher".to_string()),
-            (vec![window(p, [10, 40], 1), window(c, [10, 40], 3)], 3, "Bring Painter to this workspace".to_string()),
+            // The plan says of one that is here that it is.
+            (vec![window(p, [10, 40], 3)], 3, "Bring Painter to this workspace\nOpen Catcher".to_string()),
+            (
+                vec![window(p, [10, 40], 1), window(c, [10, 40], 3)],
+                3,
+                "Bring Catcher to this workspace\nBring Painter to this workspace".to_string(),
+            ),
             (vec![], 3, "Open Catcher\nOpen Painter".to_string()),
         ] {
             kit.sys.reply("hypr j/clients", &serde_json::to_string(&windows).unwrap());

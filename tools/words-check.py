@@ -280,6 +280,9 @@ def phrases(binary):
             if line["out"]:
                 # It cannot run on this desktop, such as text that is as big as it gets.
                 skipped += 1
+            elif (card, line["card"]) == ("open.app", "focus.app"):
+                # It is open on this desktop, and "show me my firefox" goes to it.
+                skipped += 1
             elif line["card"] != card or line["evidence"] != "whole":
                 wrong.append(f"{request!r} is said for {card} and reads as {short(line) if answers(line) else 'nothing'}")
             else:
