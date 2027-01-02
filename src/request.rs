@@ -1260,7 +1260,7 @@ impl Reader<'_> {
 /// The minutes of a text that is one length of time and nothing else, such as
 /// "an hour and a half".
 pub fn length_of(text: &str) -> Option<f64> {
-    let apart = hours_apart(text);
+    let apart = hours_apart(text).or_else(|| share_of_an_hour(text));
     let tokens = tokens(apart.as_deref().unwrap_or(text));
     let mut reader = Reader { tokens: &tokens, at: 0 };
     let minutes = reader.length()?;
@@ -1276,6 +1276,18 @@ fn hours_apart(text: &str) -> Option<String> {
     let is_number = |text: &str| !text.is_empty() && text.len() < 3 && text.bytes().all(|byte| byte.is_ascii_digit());
     let fits = is_number(hours) && minutes.len() == 2 && is_number(minutes) && ["h", "hr", "hrs", "hour", "hours"].contains(&unit);
     fits.then(|| format!("{hours} hours {minutes} minutes"))
+}
+
+/// "3/4 of an hour" and "1/2 hour" in minutes.
+fn share_of_an_hour(text: &str) -> Option<String> {
+    let (share, rest) = text.split_once(' ')?;
+    let minutes = match share {
+        "1/4" | "\u{bc}" => 15,
+        "1/2" | "\u{bd}" => 30,
+        "3/4" | "\u{be}" => 45,
+        _ => return None,
+    };
+    ["of an hour", "an hour", "hour"].contains(&rest).then(|| format!("{minutes} minutes"))
 }
 
 /// Every length of time in the request that says one thing only, and the

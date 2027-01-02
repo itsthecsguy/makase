@@ -39,6 +39,13 @@ pub fn length(words: &[&str]) -> Took {
     let is = |at: usize, word: &str| words.get(at).is_some_and(|said| said.eq_ignore_ascii_case(word));
     let (next, words) = if is(0, "the") && is(1, "next") { (true, &words[2..]) } else { (false, words) };
     let text = words.join(" ");
+    // "Shut down in 45" and "dnd for 90" are minutes. "For 2" may be hours.
+    let least = if is(0, "in") { 1 } else { 5 };
+    let counted = |n: &&str| n.len() < 4 && n.parse::<u32>().is_ok_and(|n| n >= least);
+    let text = match words {
+        [lead, n] if ["in", "for"].iter().any(|one| lead.eq_ignore_ascii_case(one)) && counted(n) => format!("{n} minutes"),
+        _ => text,
+    };
     let one = || length_of(&format!("1 {text}")).filter(|_| next && words.len() == 1);
     let Some(minutes) = length_of(&text).or_else(one) else { return Took::No };
     if !(1.0..=f64::from(DAY)).contains(&minutes) {
@@ -81,6 +88,10 @@ pub fn which(words: &[&str]) -> Took {
         "each",
         "both",
         "no",
+        "me",
+        "i",
+        "we",
+        "you",
         "reminder",
         "reminders",
         "timer",
@@ -112,7 +123,14 @@ pub fn which(words: &[&str]) -> Took {
     ];
     const LEADS: &[&str] = &["the", "my", "that", "this", "about", "for", "to", "of", "called", "named"];
     let words: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
-    let rest = &words[words.iter().take_while(|word| LEADS.contains(&word.as_str())).count()..];
+    let mut rest = &words[words.iter().take_while(|word| LEADS.contains(&word.as_str())).count()..];
+    // "The pasta one" and "the pasta anymore".
+    while let [before @ .., last] = rest {
+        if before.is_empty() || !["one", "anymore"].contains(&last.as_str()) {
+            break;
+        }
+        rest = before;
+    }
     if rest.is_empty() || rest.iter().any(|word| OTHER.contains(&word.as_str())) {
         return Took::No;
     }
@@ -501,6 +519,7 @@ pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, Strin
             Ok(one) => left(&[one]),
             Err(why) => why,
         },
+        "quiet.at" => "Makase cannot turn do not disturb on or off at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
         "timer.pause" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
         _ => return unknown(deed),
     };
@@ -1044,9 +1063,15 @@ fn change_reminder(deed: &Deed, sys: &dyn System) -> Result<Done, String> {
 /// "It comes at 15:10.", for the command that sets a reminder. The wait alone does not
 /// say which 3 o'clock was understood.
 pub fn comes_at(argv: &[String]) -> Option<String> {
-    let [reminder, minutes, ..] = argv else { return None };
+    let [reminder, minutes, text @ ..] = argv else { return None };
     let minutes: u64 = minutes.parse().ok().filter(|_| reminder == "reminder")?;
-    Some(format!("It comes at {}.", day_and_time(journal::now() + minutes * 60)))
+    let time = day_and_time(journal::now() + minutes * 60);
+    // Nothing here can look whether that is so.
+    let depends = text.iter().flat_map(|text| text.split(' ')).any(|word| ["if", "unless"].contains(&word));
+    Some(match depends {
+        true => format!("It comes at {time} in any case, because Makase cannot check the condition."),
+        false => format!("It comes at {time}."),
+    })
 }
 
 // Airplane mode
