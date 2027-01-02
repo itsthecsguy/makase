@@ -303,7 +303,7 @@ fn graphics(sys: &dyn System) -> Result<String, String> {
 }
 
 /// Every sensor has a folder here, and none has a number higher than this in practice.
-const SENSORS: usize = 20;
+const SENSORS: usize = 64;
 
 /// What the sensors of the kernel say. Each has a name, and its first number is the
 /// warmest spot of what it is for, in thousandths of a degree.
@@ -489,10 +489,17 @@ fn sound_goes(sys: &dyn System) -> Result<String, String> {
 }
 
 fn sound_comes(sys: &dyn System) -> Result<String, String> {
-    let name = sound_end("source", sys).ok_or("Makase could not read which microphone is in use.")?;
+    const NONE: &str = "No microphone is connected.";
+    let Some(name) = sound_end("source", sys) else {
+        // Each output has an input that hears what it plays, and that is none.
+        let all = read("env", &["LC_ALL=C", "pactl", "-f", "json", "list", "sources"], sys);
+        let all = all.and_then(|all| serde_json::from_str::<Vec<Value>>(&all).ok());
+        let is_none = all.is_some_and(|all| all.iter().all(|one| one["name"].as_str().is_some_and(|name| name.ends_with(".monitor"))));
+        return is_none.then(|| NONE.into()).ok_or_else(|| "Makase could not read which microphone is in use.".into());
+    };
     // Without a microphone it is what the speakers play.
     if name.starts_with("Monitor of ") {
-        return Ok("No microphone is connected.".into());
+        return Ok(NONE.into());
     }
     let muted = if Switch::Microphone.is_on(sys) == Some(true) { " It is muted." } else { "" };
     Ok(format!("The microphone in use is {name}.{muted}"))
@@ -1071,6 +1078,7 @@ mod tests {
         let both = board + &sensor(1, "amdgpu", "41000") + &sensor(12, "k10temp", "54625");
         assert_eq!(heat(&both), "The processor is at 55 \u{b0}C, which is 130 \u{b0}F. The graphics chip is at 41 \u{b0}C.");
         assert!(heat(&sensor(2, "coretemp", "97000")).ends_with(" That is hot."));
+        assert!(heat(&sensor(33, "coretemp", "54000")).starts_with("The processor is at 54"));
         assert_eq!(heat(&sensor(2, "nvme", "38000")), "This computer has no sensor that says how hot it is.");
     }
 
@@ -1123,6 +1131,18 @@ mod tests {
             .reply("pactl get-default-source", "mic\n")
             .reply(sources, r#"[{"name":"mic","description":"Webcam","ports":[]}]"#);
         assert_eq!(text(&kit, "ask.input"), "The microphone in use is Webcam.");
+        // The sound server names one that is not in its list.
+        for (all, says) in [
+            (
+                r#"[{"name":"card.monitor","description":"Monitor of Built-in Audio","ports":[]}]"#,
+                "No microphone is connected.",
+            ),
+            ("[]", "No microphone is connected."),
+            (r#"[{"name":"other","description":"Other","ports":[]}]"#, "error: "),
+        ] {
+            kit.sys.reply(sources, all);
+            assert!(text(&kit, "ask.input").starts_with(says), "{all}");
+        }
         kit.sys.reply(sources, r#"[{"name":"mic","description":"Monitor of TV","ports":[]}]"#);
         assert_eq!(text(&kit, "ask.input"), "No microphone is connected.");
     }

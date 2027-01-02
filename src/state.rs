@@ -21,6 +21,7 @@ use crate::look;
 use crate::media::clean;
 use crate::outside;
 use crate::request::{is_near, is_no_word, is_slip};
+use crate::screen;
 use crate::settings;
 use crate::slot::Took;
 use crate::switch::{flag, Switch};
@@ -2281,8 +2282,7 @@ const SAME: &str = "shows the same";
 /// short list.
 fn mirrors(sys: &dyn System) -> Vec<String> {
     let all = sys.hypr("j/monitors all").ok().and_then(|said| serde_json::from_str::<Vec<serde_json::Value>>(&said).ok());
-    let is_one = |screen: &serde_json::Value| screen["disabled"] != true && screen["mirrorOf"].as_str().is_some_and(|of| !["", "none"].contains(&of));
-    let name = |screen: serde_json::Value| is_one(&screen).then(|| Some(clean(screen["name"].as_str()?)))?;
+    let name = |screen: serde_json::Value| screen::is_mirrored(&screen).then(|| Some(clean(screen["name"].as_str()?)))?;
     all.unwrap_or_default().into_iter().filter_map(name).collect()
 }
 
@@ -3082,6 +3082,21 @@ mod tests {
         assert_eq!(mirrors(&sys), ["HDMI-A-1"]);
         assert_eq!(no_other_screen("eDP-1 is 1920 by 1080 at 60 Hz. HDMI-A-1 shows the same."), "");
         assert_eq!(no_other_screen("eDP-1 is 1920 by 1080 at 60 Hz."), " No other screen is on.");
+    }
+
+    #[test]
+    fn a_mirrored_screen_is_told_beside_the_others() {
+        let (sys, paths, lists) = desktop();
+        let all = r#"[{"name":"eDP-1","mirrorOf":"none"},{"name":"DP-1","mirrorOf":"0"},{"name":"DP-2","mirrorOf":"0","disabled":true}]"#;
+        sys.reply("hypr j/monitors all", all);
+        let desktop = Desktop {
+            sys: &sys,
+            paths: &paths,
+            lists: &lists,
+        };
+        let told = desktop.tells(Resolution).unwrap();
+        assert_eq!(told, "eDP-1 is 2880 by 1800 at 120 Hz. DP-1 shows the same.");
+        assert_eq!(as_far_as("is the projector connected", Resolution, &told), told);
     }
 
     #[test]

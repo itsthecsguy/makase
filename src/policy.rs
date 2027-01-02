@@ -61,6 +61,13 @@ pub enum Revert {
     SelfInverse,
     /// Run again with the paired value. A missing value counts as `toggle`.
     Swap(&'static [(&'static str, &'static str)]),
+    /// Run again with the value it had. Omarchy keeps a flag for it, and each of
+    /// these is the value that the flag stands for when it is there and when not.
+    Flag {
+        flag: &'static str,
+        there: &'static str,
+        gone: &'static str,
+    },
     /// The command prints its current value when run with no value.
     ProbeSelf,
     /// As `ProbeSelf`, but the value is the first word after this label on
@@ -90,6 +97,19 @@ pub struct Rule {
 const SIDES: &[&str] = &["top", "bottom", "left", "right"];
 const SWITCH: Arg = Arg::OneOf(&["toggle", "on", "off"]);
 const ON_OFF: Revert = Revert::Swap(&[("on", "off"), ("off", "on"), ("toggle", "toggle")]);
+/// The flag of the laptop screen is there while that screen is off.
+const LAPTOP: Revert = Revert::Flag {
+    flag: "internal-monitor-disable",
+    there: "off",
+    gone: "on",
+};
+const MIRROR: Revert = Revert::Flag {
+    flag: MIRRORED,
+    there: "on",
+    gone: "off",
+};
+/// The flag that is there while Omarchy mirrors the laptop screen.
+pub const MIRRORED: &str = "internal-monitor-mirror";
 const UP_DOWN: Revert = Revert::Swap(&[("up", "down"), ("down", "up")]);
 
 macro_rules! rule {
@@ -255,7 +275,7 @@ pub static RULES: &[Rule] = &[
         &[Arg::OneOf(&["on", "off", "toggle"])],
         1,
         Confirm,
-        ON_OFF,
+        LAPTOP,
         "Laptop screen: {}"
     ),
     rule!(
@@ -263,7 +283,7 @@ pub static RULES: &[Rule] = &[
         &[Arg::OneOf(&["on", "off", "toggle"])],
         1,
         Confirm,
-        ON_OFF,
+        MIRROR,
         "Mirror the laptop screen: {}"
     ),
     rule!(&["toggle", "animations"], &[SWITCH], 0, Apply, ON_OFF, "Animations: {}"),

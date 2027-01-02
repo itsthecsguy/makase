@@ -334,12 +334,20 @@ pub fn is_half(action: &Action) -> bool {
 /// turns these around without a look at how it was, so a second "turn on
 /// Bluetooth" would leave it off after an undo. `None` also when nobody can say.
 fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
+    if let ["hyprland", "monitor", "internal", "mirror", to] = argv.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        return screen::why_no_mirror(to, sys);
+    }
+    if let ["hyprland", "monitor", "scaling", to] = argv.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        let now = || sys.ask("omarchy", &argv[..3]).ok().filter(|out| out.ok)?.stdout.trim().parse::<f64>().ok();
+        if to.parse::<f64>().is_ok_and(|to| now() == Some(to)) {
+            return Some("The screen has that scale already");
+        }
+    }
     let stays_awake = || {
         let out = sys.ask("omarchy", &words(&["toggle", "idle", "status"])).ok().filter(|out| out.ok)?;
         serde_json::from_str::<serde_json::Value>(&out.stdout).ok()?["enabled"].as_bool()
     };
     let is_still = || switch::flag(sys, &["hyprland", "toggle", "enabled", "no-animations"]);
-    let is_mirrored = || switch::flag(sys, &["hyprland", "toggle", "enabled", "internal-monitor-mirror"]);
     let prints = |line: &[&str]| sys.ask("omarchy", &words(line)).ok().filter(|out| out.ok).map(|out| out.stdout.trim().to_string());
     let said = argv.iter().map(String::as_str).collect::<Vec<_>>().join(" ");
     let (is_so, says) = match said.as_str() {
@@ -357,9 +365,6 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? >= 4.0,
             "Everything is as big as it gets already",
         ),
-        "hyprland monitor internal mirror on" if is_mirrored() == Some(true) => (true, "The screens show the same already"),
-        "hyprland monitor internal mirror on" => cannot_mirror(sys)?,
-        "hyprland monitor internal mirror off" => (!is_mirrored()?, "Mirroring is off already"),
         // It closes itself again at once.
         "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
         // Omarchy waits 2 seconds for an adapter that is not there.
@@ -367,25 +372,6 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
         _ => return None,
     };
     is_so.then_some(says)
-}
-
-/// Omarchy shows the built-in screen on the others. Without either it fails, and
-/// says so only in a note beside the box.
-fn cannot_mirror(sys: &dyn System) -> Option<(bool, &'static str)> {
-    let names: Vec<String> = screens_of(&sys.hypr("j/monitors all").ok()?)?;
-    let is_own = |name: &String| ["eDP-", "LVDS-", "DSI-"].iter().any(|start| name.starts_with(start));
-    Some(if names.iter().all(is_own) {
-        (true, "No other screen is connected, so there is nothing to mirror to")
-    } else {
-        let says = "Omarchy can only mirror the built-in screen of a laptop, and this computer has none";
-        (!names.iter().any(is_own), says)
-    })
-}
-
-fn screens_of(said: &str) -> Option<Vec<String>> {
-    let all = serde_json::from_str::<Vec<serde_json::Value>>(said).ok()?;
-    let names: Option<Vec<String>> = all.iter().map(|one| Some(one["name"].as_str()?.to_string())).collect();
-    names.filter(|names| !names.is_empty())
 }
 
 /// How many changes the user would count. The gaps between windows and at the
@@ -739,35 +725,61 @@ mod tests {
         sys.reply("omarchy hyprland monitor scaling", "1\n");
         sys.reply("omarchy bar background", "none\n");
         assert_eq!(said("hyprland monitor scaling down"), "Everything is as small as it gets already.");
+        assert_eq!(said("hyprland monitor scaling 1"), "The screen has that scale already.");
+        assert_eq!(said("hyprland monitor scaling 1.25"), "omarchy hyprland monitor scaling 1.25");
         assert_eq!(said("bar background none"), "The bar is see-through already.");
         // Bluetooth is never said to be off already, as an adapter that is slow looks the same.
         assert_eq!(said("bluetooth power off"), "omarchy bluetooth power off");
+        for (to, flag, screens, says) in [
+            ("on", false, r#"[{"name":"eDP-1"}]"#, "No other screen is connected"),
+            ("on", false, r#"[{"name":"DP-1"},{"name":"HDMI-A-1"}]"#, "Omarchy can only mirror the built-in screen"),
+            ("on", false, r#"[{"name":"DP-1"}]"#, "Omarchy can only mirror the built-in screen"),
+            ("on", false, r#"[{"name":"DP-1","disabled":true},{"name":"eDP-1"}]"#, "The other screen is off"),
+            ("on", false, r#"[{"name":"DP-1","mirrorOf":"none"},{"name":"eDP-1","mirrorOf":"none"}]"#, "omarchy hyprland"),
+            (
+                "on",
+                true,
+                r#"[{"name":"DP-1","mirrorOf":"0"},{"name":"eDP-1","mirrorOf":"none"}]"#,
+                "Mirroring is on already",
+            ),
+            (
+                "on",
+                true,
+                r#"[{"name":"DP-1","mirrorOf":"0"},{"name":"DP-2"},{"name":"eDP-1"}]"#,
+                "Mirroring is on already",
+            ),
+            // Nobody knows, so Omarchy is asked.
+            ("on", false, "", "omarchy hyprland"),
+            ("off", true, r#"[{"name":"DP-1","mirrorOf":"0"},{"name":"eDP-1","mirrorOf":"none"}]"#, "omarchy hyprland"),
+            (
+                "off",
+                false,
+                r#"[{"name":"DP-1","mirrorOf":"none"},{"name":"eDP-1","mirrorOf":"none"}]"#,
+                "Mirroring is off already",
+            ),
+            (
+                "off",
+                false,
+                r#"[{"name":"DP-1","mirrorOf":"1"},{"name":"DP-2"}]"#,
+                "Omarchy did not turn this mirroring on",
+            ),
+        ] {
+            let sys = FakeSystem::default();
+            let line = "omarchy hyprland toggle enabled internal-monitor-mirror";
+            if flag {
+                sys.reply(line, "");
+            } else {
+                sys.fail(line, "");
+            }
+            sys.reply("hypr j/monitors all", screens);
+            let argv = words(&["hyprland", "monitor", "internal", "mirror", to]);
+            let said = already(&argv, &sys).unwrap_or("omarchy hyprland");
+            assert!(said.starts_with(says), "{to} {screens}: {said}");
+        }
         // That panel closes itself at once on a computer without a battery.
         assert_eq!(said("shell shell toggle omarchy.power"), "omarchy shell shell toggle omarchy.power");
         sys.no_battery.set(true);
         assert!(said("shell shell toggle omarchy.power").starts_with("This computer has no battery"));
-        let (extend, flag) = ("hyprland monitor internal mirror off", "omarchy hyprland toggle enabled internal-monitor-mirror");
-        sys.fail(flag, "");
-        let mirror = "hyprland monitor internal mirror on";
-        let runs = format!("omarchy {mirror}");
-        for (screens, says) in [
-            (r#"[{"name":"eDP-1"}]"#, "No other screen is connected"),
-            (r#"[{"name":"DP-1"},{"name":"HDMI-A-1"}]"#, "Omarchy can only mirror the built-in screen"),
-            (r#"[{"name":"DP-1"},{"name":"eDP-1"}]"#, &runs),
-            // Nobody knows, so Omarchy is asked.
-            ("", &runs),
-        ] {
-            sys.reply("hypr j/monitors all", screens);
-            assert!(said(mirror).starts_with(says), "{screens} {}", said(mirror));
-        }
-        // Undo would turn it on.
-        sys.reply(flag, "no such flag");
-        assert_eq!(said(extend), format!("omarchy {extend}"));
-        sys.reply(flag, "");
-        assert_eq!(said(extend), format!("omarchy {extend}"));
-        assert_eq!(said(mirror), "The screens show the same already.");
-        sys.fail(flag, "");
-        assert_eq!(said(extend), "Mirroring is off already.");
     }
 
     #[test]
