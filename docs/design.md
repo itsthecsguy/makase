@@ -45,7 +45,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 320 of them. 236 were in the first builds of 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. 11 more came with the later repairs of 0.7.0, and no run of each of them is recorded here. Of the 73 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 329 of them. 236 were in the first builds of 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. 11 more came with the later repairs of 0.7.0, and no run of each of them is recorded here. Of the 82 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -98,7 +98,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 320 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 329 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs`, `src/outside.rs`, `src/screen.rs`, `src/timers.rs` and `src/facts.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 49,300 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 49,800 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -208,6 +208,10 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - Such a change is never part of a list. A size and a rate go together, as in "1080p at 60 Hz".
 - The size of the cursor is a marked line in `looknfeel.lua`, and undo puts the old size back.
 - `src/values.rs` reads a request about such a value by its words in any order, as in "too bright, go down to 40". It writes the plain order that a phrase already has, and it needs to know every word.
+- `src/level.rs` reads by how much something should change: "turn up the volume 20", "a bit quieter, maybe 10 less", "half the gaps". The volume and the gaps go up or down by that much. For the rest the plan has the value it comes to, worked out from the one there is now. A number right behind the way is by so much. One behind "to" or a comma is how it should be, as in "too loud, 15". When that is no way down from here, it is by so much as well. "Turn up the volume 80" at 40% can only be to 80%.
+- "Mic to 80" and "lower my mic" set the level of the microphone with `wpctl`, and Makase reads it back. A step is 10%. Omarchy has no command for it, so the card does it itself.
+- The size of the text as a percentage is one of its usual size, 12. "Text at 125 percent" is 15.
+- The light of the keyboard only goes by steps, and a request with a number gets a sentence that says so.
 - "Mirror my screen" and "extend it" use Omarchy's command for the laptop screen.
 - The size of the text is for every window. When the request names one app, the plan says that the change is everywhere.
 - "Play music on the TV" switches the output that fits the name, and reads back which one is in use. If two fit, the box asks which one.
@@ -681,7 +685,7 @@ Omarchy turns nine things on and off with one command that goes the other way ea
 
 Undo of such a switch looks too, since 0.7.0. If the user has set it back by hand, undo leaves it that way. A Makase from before 0.7.0 reads the same journal and flips the switch as it always did.
 
-Since 0.8.0 the same goes for values: the theme, the bar, the dock, the text size, the font, the background, the sound output, the microphone and the cursor. After a change the journal notes what the value became. If somebody has set it to something else since, undo leaves it alone, says so, and the next undo is for the change before it. An exact volume and the window gaps do not do this yet. Undo of these goes back to the old value, whatever was set by hand since. Undo of a volume step goes back by what the step moved, which is less than a whole step at the top of the range.
+Since 0.8.0 the same goes for values: the theme, the bar, the dock, the text size, the font, the background, the sound output, the microphone, the cursor, an exact volume and the window gaps. After a change the journal notes what the value became. If somebody has set it to something else since, undo leaves it alone, says so, and the next undo is for the change before it. For the gaps Hyprland is asked, because a line in the file, a key or the theme may have set them. In a change with more parts, only the part that was set since stays. The journal has the volume and the gaps in a record of their own, and older releases skip it. Undo of a volume step goes back by what the step moved, which is less than a whole step at the top of the range.
 
 ### Slash commands
 
@@ -1170,7 +1174,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 320 cards, in seven tables
+src/cards/       the 329 cards, in seven tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/sift.rs      which phrases are worth a try for a request
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
@@ -1192,6 +1196,7 @@ src/apps.rs      finds, opens and closes apps, sites and folders
 src/media.rs     the music player
 src/outside.rs   Wi-Fi, VPN, screen off, the charge limit and dictation
 src/screen.rs    size, rate and turn of the screen, the cursor, the sound output, the microphone
+src/level.rs     by how much the sound, the microphone, the light, the text or the gaps should change
 src/values.rs    a request about a value of the screen, the text or the sound, by its words in any order
 src/timers.rs    what happens later or for a while, a change of a reminder, airplane mode and the trash
 src/remind.rs    a new reminder or timer, read without the model
@@ -1474,7 +1479,7 @@ It ran on Omarchy 4.6.3 and 4.5.0, about 40 minutes on each, and every check but
 
 - Fifty moves of the bar through Makase, and as many by hand, left the box open and the settings of the user as they were.
 - After a new font the box came back after 3.3 to 4.5 seconds and said that it was done, and so after the undo. Escape while the font changes keeps the box away on 4.6.3. On 4.5.0 it comes back all the same.
-- A theme, a text size, a sound output, a cursor size and a place of the bar that were set by hand after Makase's change stayed as they were, and undo said so. An exact volume and the window gaps go back to the old value.
+- A theme, a text size, a sound output, a cursor size and a place of the bar that were set by hand after Makase's change stayed as they were, and undo said so. An exact volume and the window gaps went back to the old value in that build.
 - "Make it 8" moved an alarm, "make it 30" and "half an hour later" a reminder, and undo went back through each step. A screen that was turned was kept, or turned back by itself, after the box was closed and opened again.
 - The microphone moved to another one and back, between three that were made up.
 - Cancelling the one timer that is set worked for a shutdown, do not disturb, an alarm and a reminder, and undo set each again. A shutdown that an older Makase knows nothing of was skipped.
@@ -1571,7 +1576,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 17. "Keep the screen awake for 3 hours" on a real Omarchy. It is the one card of 0.7.0 that no virtual machine could show.
 18. Another sealed test. Nobody has run 0.7.0 or 0.8.0 on requests that were written after it was done.
 19. The rate of the screen in the merged build of 0.8.0. It ran on a build of its own.
-20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, a sound output that is not made up, and another microphone.
+20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, a sound output that is not made up, another microphone, and the level of a microphone.
 
 ## Not built yet
 

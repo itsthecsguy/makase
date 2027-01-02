@@ -19,6 +19,8 @@ pub const CARDS: &[Card] = &[
     with(SECONDS, card("media.back", "Go back {n} seconds", "Went back {n} seconds.", MEDIA, Way::Back, &["music", "song"])),
     card("media.start", "Start from the beginning", "Started from the beginning.", MEDIA, Way::Back, &["music", "song"]),
     Card { at_most: Enter::Now, ..free("media.what", "What is playing", "", How::Tell(Owner::Media), Way::Show, &["music", "song"]) },
+    with(&[("n", Slot::Percent { min: 0, max: 100 })], card("mic.set", "Set the microphone to {n}%", "The microphone is at {n}%.", OUTSIDE, Way::Set, &["microphone"])),
+    Card { at_most: Enter::Now, ..free("ask.mic_level", "How loud the microphone is", "", How::Tell(Owner::Outside), Way::Show, &["microphone"]) },
     cuts("net.wifi_off", "Turn Wi-Fi off", "Wi-Fi is off.", OUTSIDE, Way::Off, &["wifi"]),
     card("net.wifi_on", "Turn Wi-Fi on", "Wi-Fi is on.", OUTSIDE, Way::On, &["wifi"]),
     cuts("net.vpn_off", "Disconnect the VPN", "Disconnected the VPN.", OUTSIDE, Way::Off, &["vpn"]),
@@ -114,8 +116,8 @@ mod tests {
             ("play the sound through the speakers instead", "panel.sound"),
             ("which speaker is it using", "ask.output"),
             // By that much, and not to it.
-            ("volume down 10", "none"),
-            ("volume up 20", "none"),
+            ("volume down 10", "sound.less 10"),
+            ("volume up 20", "sound.more 20"),
             ("turn the volume up by half", "none"),
             ("volume at about half", "sound.set 50"),
             // It asks how things are.

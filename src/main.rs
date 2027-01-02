@@ -36,6 +36,7 @@ mod guard;
 mod hints;
 mod hypr;
 mod journal;
+mod level;
 mod lists;
 mod look;
 mod lua;

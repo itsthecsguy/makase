@@ -964,7 +964,7 @@ fn config_line(key: &str, value: &str) -> String {
     format!("hl.config({{ {out} }})")
 }
 
-fn mark(key: &str) -> String {
+pub fn mark(key: &str) -> String {
     format!("-- makase:set:{key}")
 }
 

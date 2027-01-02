@@ -93,8 +93,10 @@ pub fn range(slot: Slot, things: &[&str]) -> String {
     const NAMES: &[(&str, &str)] = &[
         ("workspace", "Workspaces go"),
         ("sound", "The volume goes"),
+        ("microphone", "The microphone goes"),
         ("brightness", "The brightness goes"),
         ("text", "The text size goes"),
+        ("gaps", "The window gaps go"),
     ];
     let named = NAMES.iter().find(|(thing, _)| things.contains(thing));
     format!("{} from {min}{unit} to {max}{unit}.", named.map_or("Give a number", |(_, name)| name))

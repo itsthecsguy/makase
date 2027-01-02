@@ -14,6 +14,7 @@ use crate::grammar::Lists;
 use crate::guard;
 use crate::hints::{close_edge, open_edge};
 use crate::hypr;
+use crate::level;
 use crate::lists::{self, Sources};
 use crate::look;
 use crate::opening;
@@ -5021,7 +5022,28 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
             return Read::Out(why);
         }
     }
-    Read::No
+    by_how_much(phrases, request, here, kind)
+}
+
+/// "Turn up the volume 20", "mic to 80" and "half the gaps". See `level`.
+fn by_how_much(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
+    let (id, value) = match level::read(request, here) {
+        None => return Read::No,
+        Some(level::Level::Out(why)) => return Read::Out(why),
+        Some(level::Level::Near(order)) => {
+            return match held(phrases, order, here, kind) {
+                Read::One(reading) => Read::One(guessed(reading)),
+                read => read,
+            }
+        }
+        Some(level::Level::Card(id, value)) => (id, value),
+    };
+    let values = value.into_iter().map(|value| cards::Value { id: value.clone(), says: value });
+    match cards::find(id).map(|card| cards::act(card, values.collect(), Evidence::Likely, here)) {
+        Some(Ok(reading)) => Read::One(reading),
+        Some(Err(why)) => Read::Out(why),
+        None => Read::No,
+    }
 }
 
 /// "It's freezing in here" is about the room. Without the last two words it is
@@ -8899,27 +8921,27 @@ open.search	may	look for {text}
             Some(told.collect::<Vec<_>>().join(" + "))
         };
         for (request, wanted) in [
-            ("flip the test switch and set the gaps to 12", "[test.flip] + set the gaps to 12"),
-            ("Set the gaps to 12, then flip the test switch please", "Set the gaps to 12 + [test.flip]"),
+            ("flip the test switch and set the border to 3", "[test.flip] + set the border to 3"),
+            ("Set the border to 3, then flip the test switch please", "Set the border to 3 + [test.flip]"),
             ("flip the test switch and order a pizza", "[test.flip] + order a pizza"),
-            ("gaps 12 and flip the test switch", "gaps 12 + [test.flip]"),
+            ("border 3 and flip the test switch", "border 3 + [test.flip]"),
             ("turn off bluetooth and blur", "[bt.off] + turn off blur"),
             ("thanks. flip the test switch. set the border to 3", "[test.flip] + set the border to 3"),
             ("it's so late, flip the test switch and set the border to 3", "[test.flip] + set the border to 3"),
             // A card that reads a "not" or an "until" knows what it is for.
-            ("do not disturb for an hour and set the gaps to 12", "[quiet.for] + set the gaps to 12"),
-            ("do not disturb until 5 and set the gaps to 12", "[quiet.for_until] + set the gaps to 12"),
-            ("do not disturb until half past 3 and set the gaps to 12", "[quiet.for_until] + set the gaps to 12"),
-            ("set the gaps to 12 and do not disturb until 5", "set the gaps to 12 + [quiet.for_until]"),
+            ("do not disturb for an hour and set the border to 3", "[quiet.for] + set the border to 3"),
+            ("do not disturb until 5 and set the border to 3", "[quiet.for_until] + set the border to 3"),
+            ("do not disturb until half past 3 and set the border to 3", "[quiet.for_until] + set the border to 3"),
+            ("set the border to 3 and do not disturb until 5", "set the border to 3 + [quiet.for_until]"),
             // An answer and a change, and a change that lacks its value.
-            ("what is the test word and set the gaps to 12", "(what is the test word) + set the gaps to 12"),
+            ("what is the test word and set the border to 3", "(what is the test word) + set the border to 3"),
             ("flip the test switch, what time is it in tokyo", "[test.flip] + (what time is it in tokyo)"),
             ("flip the test switch and tell me the test word", "[test.flip] + (tell me the test word)"),
-            ("turn the test switch and set the gaps to 12", "(turn the test switch) + set the gaps to 12"),
-            ("do not disturb for a while and set the gaps to 12", "(do not disturb for a while) + set the gaps to 12"),
+            ("turn the test switch and set the border to 3", "(turn the test switch) + set the border to 3"),
+            ("do not disturb for a while and set the border to 3", "(do not disturb for a while) + set the border to 3"),
             (
-                "set the gaps to 12 and flip the test switch until then",
-                "set the gaps to 12 + (flip the test switch until)",
+                "set the border to 3 and flip the test switch until then",
+                "set the border to 3 + (flip the test switch until)",
             ),
         ] {
             assert_eq!(pieces(request).as_deref(), Some(wanted), "{request}");
@@ -8927,12 +8949,12 @@ open.search	may	look for {text}
         for request in [
             // One of a kind, and one thing.
             "flip the test switch and mute the sound",
-            "set the gaps to 12 and order a pizza",
+            "set the border to 3 and order a pizza",
             "flip the test switch",
             // A part that is about another one, or says when or what not.
             "flip the test switch and make it 12 wide",
-            "flip the test switch when the battery is low and set the gaps to 12",
-            "don't flip the test switch and set the gaps to 12",
+            "flip the test switch when the battery is low and set the border to 3",
+            "don't flip the test switch and set the border to 3",
             "flip the test switch and set the border to another one",
             // The end may be for both.
             "the blur and bluetooth off",
@@ -9159,7 +9181,6 @@ open.search	may	look for {text}
             "make the volume 50 and read me the news",
             "mute the sound, order a pizza",
             "rounded corners, glassy windows",
-            "turn the volume up by 20%",
             "another layout",
             "lock the screen, send mom a message",
             "turn the wifi off, the neighbours one",

@@ -25,6 +25,8 @@ pub enum Pick {
     UsualScale,
     GapsWider,
     GapsNarrower,
+    GapsHalf,
+    GapsDouble,
     /// Omarchy 4.6 has more ways to show a dock than the switch of 4.5.
     DockShown,
     DockHidden,
@@ -80,6 +82,8 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::Colored(hue) => set_theme(colored(hue, here)?),
         Pick::GapsWider => return Ok(gaps("up")),
         Pick::GapsNarrower => return Ok(gaps("down")),
+        Pick::GapsHalf => return Ok(gaps("down 50%")),
+        Pick::GapsDouble => return Ok(gaps("up 100%")),
         Pick::TextBigger => text_size(1, here)?,
         Pick::TextSmaller => text_size(-1, here)?,
         Pick::UsualSize => usual_size(here)?,
@@ -103,6 +107,13 @@ pub fn level(card: &str, value: &str, here: &Here) -> Result<String, String> {
         "more" => (3, 2),
         _ => return Ok(value.into()),
     };
+    let now = level_now(card, here)?;
+    // Half of 1 rounds up, so the screen never goes dark.
+    Ok(((now * times + by / 2) / by).clamp(i64::from(!card.starts_with("sound.")), 100).to_string())
+}
+
+/// How loud or how bright it is now, in percent.
+pub fn level_now(card: &str, here: &Here) -> Result<i64, String> {
     let is_sound = card.starts_with("sound.");
     let now = if is_sound {
         settings::find("audio.volume").and_then(|volume| settings::now(volume, here.sys, here.paths))
@@ -110,11 +121,8 @@ pub fn level(card: &str, value: &str, here: &Here) -> Result<String, String> {
         let out = here.sys.ask("omarchy", &words(&["brightness", "display"])).ok().filter(|out| out.ok);
         out.map(|out| out.stdout.trim().to_string())
     };
-    let now: i64 = now
-        .and_then(|now| now.trim_end_matches('%').parse().ok())
-        .ok_or(format!("Makase could not read how {} it is now.", if is_sound { "loud" } else { "bright" }))?;
-    // Half of 1 rounds up, so the screen never goes dark.
-    Ok(((now * times + by / 2) / by).clamp(i64::from(!is_sound), 100).to_string())
+    now.and_then(|now| now.trim_end_matches('%').parse().ok())
+        .ok_or(format!("Makase could not read how {} it is now.", if is_sound { "loud" } else { "bright" }))
 }
 
 fn set_theme(name: &str) -> Vec<String> {
@@ -486,6 +494,7 @@ mod tests {
             did: Vec::new(),
             failed: 0,
             became: None,
+            held: Vec::new(),
         };
         journal::record_applied(&kit.paths, entry, &[]).unwrap();
     }

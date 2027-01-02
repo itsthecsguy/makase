@@ -137,6 +137,10 @@ pub struct Entry {
     /// its value. `None` when nobody noted it.
     #[serde(skip)]
     pub became: Option<Undo>,
+    /// What each setting was after the change, for an exact volume and the gaps.
+    /// Empty when nobody noted it.
+    #[serde(skip)]
+    pub held: Vec<(String, String)>,
 }
 
 impl Entry {
@@ -155,6 +159,7 @@ impl Entry {
             did: Vec::new(),
             failed: 0,
             became: None,
+            held: Vec::new(),
         }
     }
 
@@ -188,6 +193,11 @@ enum Record {
     Became {
         id: String,
         undo: Undo,
+    },
+    /// See `Entry::held`. It comes when `Became` does.
+    Held {
+        id: String,
+        now: Vec<(String, String)>,
     },
 }
 
@@ -228,6 +238,10 @@ pub fn record_became(paths: &Paths, id: &str, undo: Undo) -> Result<(), String> 
     append(paths, &[Record::Became { id: id.into(), undo }])
 }
 
+pub fn record_held(paths: &Paths, id: &str, now: Vec<(String, String)>) -> Result<(), String> {
+    append(paths, &[Record::Held { id: id.into(), now }])
+}
+
 pub fn record_undone(paths: &Paths, id: &str) -> Result<(), String> {
     record_tried(paths, id, 0, &[])
 }
@@ -257,6 +271,7 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
                 applied.push(e);
             }
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
+            Ok(Record::Held { id, now }) => applied.iter_mut().filter(|e| e.id == id).for_each(|e| e.held = now.clone()),
             Ok(Record::Became { id, undo }) => applied.iter_mut().filter(|e| e.id == id).for_each(|e| e.became = Some(undo.clone())),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
@@ -288,7 +303,7 @@ pub fn newest(paths: &Paths) -> Option<Entry> {
         match serde_json::from_slice::<Record>(line) {
             Ok(Record::Applied(entry)) => return Some(entry).filter(|entry| !entry.setup && !gone.contains(&entry.id)),
             Ok(Record::Undone { id } | Record::PartUndone { id, .. }) => gone.push(id),
-            Ok(Record::Became { .. }) | Err(_) => {}
+            Ok(Record::Became { .. } | Record::Held { .. }) | Err(_) => {}
         }
     }
     None
@@ -391,6 +406,7 @@ mod tests {
             did: Vec::new(),
             failed: 0,
             became: None,
+            held: Vec::new(),
         }
     }
 

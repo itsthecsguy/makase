@@ -1391,12 +1391,74 @@ fn back_to_now(ways: &[Way], sys: &dyn System, paths: &Paths) -> Option<Undo> {
     (now != Undo::None).then_some(now)
 }
 
+/// A setting that undo puts back by its value, where in the change it is, and the
+/// value it had if that can be told.
+struct Held {
+    key: &'static str,
+    at: std::ops::RangeInclusive<usize>,
+    was: Option<String>,
+}
+
+/// An exact volume and the gaps of the windows, which undo puts back whatever they
+/// are by then.
+fn held(undo: &[Undo]) -> Vec<Held> {
+    let to_zero = words(&["audio", "output", "volume", "-100"]);
+    let one = |at: usize| match &undo[at] {
+        Undo::Run { argv } if *argv == to_zero => {
+            let level = match at.checked_sub(1).map(|at| &undo[at]) {
+                Some(Undo::Run { argv: then }) => settings::volume_set_by(argv, then),
+                _ => None,
+            };
+            Some(Held {
+                key: "audio.volume",
+                at: at - usize::from(level.is_some())..=at,
+                was: Some(format!("{}%", level.unwrap_or(0))),
+            })
+        }
+        Undo::Line(edit) => {
+            let key = ["general.gaps_in", "general.gaps_out"].into_iter().find(|key| edit.marker == settings::mark(key))?;
+            Some(Held { key, at: at..=at, was: None })
+        }
+        _ => None,
+    };
+    (0..undo.len()).filter_map(one).collect()
+}
+
+/// Takes out of `ways` what is no longer as the change left it, and says so. Back at
+/// the old volume there is nothing to lose. True if there was any.
+///
+/// A gap may be set in another line of the file, by a key or by the theme. Hyprland
+/// tells the one that counts.
+fn leave_what_was_set_since(entry: &Entry, ways: &mut [Way], sys: &dyn System, paths: &Paths) -> bool {
+    let mut is_changed = false;
+    for held in held(&entry.undo) {
+        let left = entry.held.iter().find(|(key, _)| key == held.key).map(|(_, left)| left);
+        let now = left.and_then(|_| settings::now(settings::find(held.key)?, sys, paths));
+        let (Some(left), Some(now)) = (left, now) else { continue };
+        if *left == now || held.was.is_some_and(|was| was == now) {
+            continue;
+        }
+        let says = match held.key {
+            "audio.volume" => "The volume was changed since, so it stays as it is",
+            _ => "The gaps were changed since, so they stay as they are",
+        };
+        ways[held.at].fill(Back::Nothing { says: says.into() }.into());
+        is_changed = true;
+    }
+    is_changed
+}
+
 /// Notes the value a change has led to, so that undo can tell whether somebody
 /// set another one since. The box has its answer by then, and nobody waits.
 pub fn note_value(id: &str, sys: &dyn System, paths: &Paths) {
     let Some(entry) = journal::changes(paths).pop().filter(|entry| entry.id == id) else {
         return;
     };
+    let now = |held: Held| Some((held.key.to_string(), settings::now(settings::find(held.key)?, sys, paths)?));
+    let now: Vec<_> = held(&entry.undo).into_iter().filter_map(now).collect();
+    if !now.is_empty() {
+        let _ = journal::record_held(paths, id, now);
+    }
     if let Some(now) = back_to_now(&entry.ways(), sys, paths).filter(|now| *now != entry.undo[0]) {
         let _ = journal::record_became(paths, id, now);
     }
@@ -1405,6 +1467,7 @@ pub fn note_value(id: &str, sys: &dyn System, paths: &Paths) {
 /// Why parts of a change are still there after undo, one sentence each.
 fn what_stays(ways: &[Way]) -> Vec<&str> {
     let mut all: Vec<&str> = ways.iter().filter_map(Way::says).collect();
+    all.dedup();
     if ways.iter().any(|way| !way.goes_back() && way.says().is_none()) {
         all.push("One part of it has no automatic undo");
     }
@@ -1443,8 +1506,9 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
                 is_changed = true;
             }
         }
+        is_changed |= leave_what_was_set_since(&entry, &mut ways, sys, paths);
         for way in &mut ways {
-            if let Some(says) = screen::changed_since(&way.back, sys) {
+            if let Some(says) = screen::changed_since(&way.back, sys).or_else(|| outside::changed_since(&way.back, sys)) {
                 *way = Back::Nothing { says }.into();
                 is_changed = true;
             }
@@ -2069,6 +2133,51 @@ mod tests {
                 }
                 assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
             }
+        }
+    }
+
+    #[test]
+    fn a_volume_that_was_set_by_hand_since_stays() {
+        const ASKS: &str = "wpctl get-volume @DEFAULT_AUDIO_SINK@";
+        for (now, is_noted, goes_back) in [("0.40", true, true), ("0.65", true, true), ("0.90", true, false), ("0.90", false, true)] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            sys.reply(ASKS, "Volume: 0.65\n");
+            apply(&plan_45("v1", &[set("audio.volume", "40%")], &sys, &paths), &sys, &paths).unwrap();
+            sys.reply(ASKS, "Volume: 0.40\n");
+            if is_noted {
+                note_value("v1", &sys, &paths);
+            }
+            sys.reply(ASKS, &format!("Volume: {now}\n"));
+            let said = undo(&sys, &paths);
+            assert_eq!((said.is_ok(), sys.ran("omarchy audio output volume +65")), (goes_back, goes_back), "{now}");
+            if !goes_back {
+                let why = "The volume was changed since, so it stays as it is. Type undo once more for the change before it";
+                assert_eq!(said.unwrap_err(), why);
+            }
+            assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+        }
+    }
+
+    #[test]
+    fn gaps_that_were_set_by_hand_since_stay() {
+        let asks = |gap: &str| format!("hyprctl getoption general:gaps_{gap} -j");
+        let says = |n: i64| format!("{{\"css\":\"{n} {n} {n} {n}\",\"set\":true}}");
+        for (inner, outer, stays) in [(12, 12, 0), (20, 20, 2), (12, 30, 1)] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            let file = paths.hypr_dir.join("looknfeel.lua");
+            std::fs::create_dir_all(&paths.hypr_dir).unwrap();
+            std::fs::write(&file, "-- mine\n").unwrap();
+            sys.reply(&asks("in"), &says(5)).reply(&asks("out"), &says(5));
+            let both = [set("general.gaps_in", "12"), set("general.gaps_out", "12")];
+            apply(&plan_45("g1", &both, &sys, &paths), &sys, &paths).unwrap();
+            sys.reply(&asks("in"), &says(12)).reply(&asks("out"), &says(12));
+            note_value("g1", &sys, &paths);
+            sys.reply(&asks("in"), &says(inner)).reply(&asks("out"), &says(outer));
+            let said = undo(&sys, &paths);
+            let text = said.as_ref().map_or_else(Clone::clone, Clone::clone);
+            assert_eq!(text.contains("The gaps were changed since, so they stay as they are"), stays > 0, "{text}");
+            assert_eq!(said.is_ok(), stays < 2, "{text}");
+            assert_eq!(read(file).matches("makase:set").count(), stays, "{text}");
         }
     }
 
