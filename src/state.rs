@@ -2086,7 +2086,7 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
 /// word in it asks for more.
 pub fn is_told(question: &str) -> bool {
     let text = plain(question);
-    topic(&text).is_some_and(|topic| beside(&text, topic).is_empty() && asks_for(&text, topic).is_none()) && matches!(asked(question), Asked::State)
+    topic(&text).is_some_and(|topic| beside(&text, topic).is_empty()) && matches!(asked(question), Asked::State)
 }
 
 /// The one word a question is about by its form: the car of "is my car charged", the

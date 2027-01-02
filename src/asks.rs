@@ -64,7 +64,12 @@ pub fn counted(request: &str) -> Option<String> {
     }
     let words = words_of(request);
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    let ends = || ends_at(&words).map(|(minutes, from)| format!("what time is {} after {from}", spoken_minutes(minutes)));
+    let ends = || {
+        ends_at(&words).map(|(minutes, from)| match from.as_str() {
+            "" => format!("what time is it in {}", spoken_minutes(minutes)),
+            from => format!("what time is {} after {from}", spoken_minutes(minutes)),
+        })
+    };
     let sums: Vec<String> = words
         .iter()
         .enumerate()
@@ -181,6 +186,7 @@ fn sum_of(words: &[&str]) -> Option<String> {
     items(story, asked.is_some())
         .or_else(|| cheaper(story, asked.is_some()))
         .or_else(|| between(story))
+        .or_else(|| for_each(words))
         .or_else(|| turned_round(words))
         .or_else(|| checked(words))
         .or_else(|| grown(words))
@@ -383,6 +389,35 @@ fn between(words: &[&str]) -> Option<String> {
     }
 }
 
+/// "Dinner was 84 and we are 3", behind which stands "how much each".
+fn for_each(words: &[&str]) -> Option<String> {
+    const EACH: &[&str] = &[
+        "how much each",
+        "how much is that each",
+        "what does each pay",
+        "how much per person",
+        "how much does everybody pay",
+        "how much does everyone pay",
+        "what does everyone pay",
+    ];
+    let story = told(words, EACH)?;
+    let first = story.iter().position(|word| is_number(word)).filter(|at| (1..=5).contains(at))?;
+    let rest = story[first + 1..].strip_prefix(&[","]).unwrap_or(&story[first + 1..]);
+    let rest = rest.strip_prefix(&["and"]).unwrap_or(rest);
+    match rest {
+        ["we", "are" | "were", count]
+        | ["we", "are" | "were", count, "people"]
+        | ["there", "are" | "were", count, "of", "us"]
+        | ["for" | "between", count, "people"]
+        | ["there", "are" | "were", count, "people"]
+            if ["is", "was", "costs", "cost"].contains(&story[first - 1]) && is_number(count) =>
+        {
+            Some(format!("{} / {count}", story[first]))
+        }
+        _ => None,
+    }
+}
+
 /// "37 times 48 how much is" and "from 1250 the 19 percent what is".
 fn turned_round(words: &[&str]) -> Option<String> {
     let rest = [&["how", "much", "is"][..], &["what", "is"], &["how", "much", "makes"], &["how", "much"]]
@@ -493,9 +528,32 @@ fn ends_at(words: &[&str]) -> Option<(u32, String)> {
         "what time is it done",
         "what time is it ready",
         "what time can i go home",
+        "when am i there",
+        "when are we there",
+        "when will i be there",
+        "when do i get there",
+        "when do we get there",
+        "when do i arrive",
+        "when do we arrive",
+        "when does it arrive",
+        "what time do i get there",
+        "what time do i arrive",
+        "what time does it arrive",
+        "what time will i be there",
     ];
-    const STARTS: &str = "if i start it starts is at we begin began started when from my the shift and , meeting film movie show class now";
+    const STARTS: &str =
+        "if i start it starts is at we begin began started when from my the shift and , meeting film movie show class leave leaves drive set off train bus flight plane go a";
     let story = told(words, ASKS)?;
+    // "I leave now and it takes 50 minutes" starts at no time that is said.
+    let now = story
+        .iter()
+        .position(|word| *word == "now")
+        .filter(|at| story[..*at].iter().all(|word| is_in(STARTS, word)));
+    if let Some(at) = now {
+        let rest = &story[at + 1..];
+        let skip = rest.iter().take_while(|word| is_in("and , i we do work it takes lasts drive need", word)).count();
+        return Some((length_of(&rest[skip..].join(" "))?.round() as u32, String::new()));
+    }
     let at = story
         .iter()
         .position(|word| word.starts_with(|c: char| c.is_ascii_digit()) || ["noon", "midnight", "half", "quarter"].contains(word))?;
@@ -552,6 +610,12 @@ pub fn otherwise(request: &str) -> Vec<String> {
     };
     let asked = without_talk(&words);
     let Some(usual) = in_order(asked) else {
+        // "15 stone in kg, for the form".
+        if let Some(mark) = words.iter().position(|word| *word == ",").filter(|at| words.len() - at > 2 && is_number(words[0])) {
+            if is_in("for it i my", words[mark + 1]) {
+                add(&words[..mark]);
+            }
+        }
         let bare = without_fillers(asked);
         if (bare.len() < words.len() || asked.len() < words.len()) && asked.first().is_some_and(|word| OPENS.contains(word)) {
             add(asked);
@@ -778,6 +842,7 @@ mod tests {
             ("i work 6 hours at 14.50 an hour, what does that make", "6 * 14.50"),
             ("120 euros shared between 5 people", "120 / 5"),
             ("is 15 percent of 80 12", "15 percent of 80"),
+            ("dinner was 84 and we are 3, how much each", "84 / 3"),
             ("whats 1.5 litres over 8 hours in ml an hour", "1500 / 8"),
         ] {
             assert_eq!(counted(request), Some(format!("what is {wanted}")), "{request}");
@@ -806,6 +871,11 @@ mod tests {
                 "what time is 12 hours 30 minutes after 19:15",
             ),
             ("its 14:10 and i have 3 calls of 45 min, when am i done", "what time is 2 hours 15 minutes after 14:10"),
+            ("if i leave now and it takes 50 minutes when am i there", "what time is it in 50 minutes"),
+            (
+                "the train leaves at 17:10 and takes 95 minutes, when does it arrive",
+                "what time is 1 hour 35 minutes after 17:10",
+            ),
             ("the film starts at 20:30 and takes 2 hours, when is it over", "what time is 2 hours after 20:30"),
         ] {
             assert_eq!(counted(request).as_deref(), Some(wanted), "{request}");
@@ -864,6 +934,7 @@ mod tests {
             ("what's the time in sydney and what date", "what is the time in sydney"),
             ("my neighbour says I am on the wrong wifi, which one am I on", "which wifi am i on"),
             ("what day is it even", "what day is it"),
+            ("15 stone in kg, for the form", "15 stone in kg"),
             ("the battery, how full is it", "how full is the battery"),
             ("where did that screen shot go", "where is my last screenshot"),
             ("where is the picture i just took of my screen", "where is my last screenshot"),

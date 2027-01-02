@@ -360,6 +360,8 @@ ask.updates	say	is there [a newer|a new|another] [version|release] of omarchy (o
 ask.day	say	[what|which] [weekday|day of the week|day of week] {when}
 ask.disk	may	how [full|empty] is <my> [<computer>|disk|drive]
 ask.day	say	(<what>) the [date|weekday] of {when}
+ask.input	say	is <my> <mic> the [webcam|headset|built-in|laptop|right|usb|external] (one|mic|microphone)
+ask.devices	say	is <my> bluetooth [connected|paired|linked]
 ask.city	say	<what> the [date|time|day] in {city} (today|now|right now|currently)
 ask.city	say	(<what>) (the) [time and date|date and time] in {city} (today|now|right now|currently)
 ask.sum	say	how [tall|high|long|far|heavy|hot|warm|cold|big|wide|deep|fast] is {sum}
