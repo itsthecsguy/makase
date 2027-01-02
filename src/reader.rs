@@ -405,7 +405,8 @@ fn look(request: &str, here: &Here) -> Read {
         .map(|word| phrase::plain(close_edge(open_edge(word))))
         .filter(|word| !word.is_empty())
         .collect();
-    let Some(said) = wish::read(&words.iter().map(String::as_str).collect::<Vec<_>>()) else {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let Some(said) = wish::read(&words).or_else(|| wish_behind_a_remark(&request)) else {
         return Read::No;
     };
     let (id, value) = said.split_once('=').unwrap_or((said, ""));
@@ -418,6 +419,18 @@ fn look(request: &str, here: &Here) -> Read {
         Some(Err(why)) => Read::Out(why),
         None => Read::No,
     }
+}
+
+/// "I have lost my glasses, give me big letters".
+fn wish_behind_a_remark(request: &str) -> Option<&'static str> {
+    let parts = parts(request);
+    let tells = |part: &&String| is_remark(part) && cover::names_nothing(part);
+    let orders: Vec<&String> = parts.iter().filter(|part| !tells(part)).collect();
+    if orders.is_empty() || orders.len() == parts.len() {
+        return None;
+    }
+    let words: Vec<String> = orders.iter().flat_map(|part| part.split(' ')).map(phrase::plain).collect();
+    wish::read(&words.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 fn has_text(card: &cards::Card) -> bool {
@@ -830,6 +843,21 @@ fn parts(request: &str) -> Vec<String> {
         }
         let bare = word.trim_end_matches(['.', '!', '?']);
         words.push(if bare.len() < word.len() && !bare.is_empty() { format!("{bare},") } else { word.into() });
+    }
+    // "Gaps, borders and round corners should all go".
+    for go in [
+        &["should", "all", "go"][..],
+        &["should", "go"],
+        &["should", "all", "be", "gone"],
+        &["should", "be", "gone"],
+        &["should", "all", "be", "off"],
+    ] {
+        let end: Vec<String> = words.iter().rev().take(go.len()).rev().map(|word| phrase::plain(close_edge(word))).collect();
+        if words.len() > go.len() && end == go {
+            words.truncate(words.len() - go.len());
+            words.push("off".into());
+            break;
+        }
     }
     // "Gaps, borders, rounding all off".
     if let [.., all, end] = &words[..] {
@@ -1488,7 +1516,11 @@ fn end_for_all(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Vec<
     let (thing, end) = last.rsplit_once(' ')?;
     // "Mute the sound and turn bluetooth off" has a verb for each.
     let is_bare = |part: &str| held(phrases, part, here, Kind::Say) == Read::No;
-    let fits = ["on", "off", "up", "down"].contains(&end.to_lowercase().as_str()) && is_bare(thing) && held(phrases, last, here, Kind::Say) != Read::No;
+    // "Round corners" alone asks for them, and "gaps and round corners off" does not.
+    let is_look = |part: &str| {
+        end.eq_ignore_ascii_case("off") && matches!(held(phrases, part, here, Kind::Say), Read::One(reading) if reading.card.is_some_and(|card| card.id == "corners.round"))
+    };
+    let fits = ["on", "off", "up", "down"].contains(&end.to_lowercase().as_str()) && (is_bare(thing) || is_look(thing)) && held(phrases, last, here, Kind::Say) != Read::No;
     if !fits {
         return None;
     }

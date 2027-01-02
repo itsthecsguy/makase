@@ -692,6 +692,8 @@ dock.hide	say	without <my> dock
 dock.hide	say	no more dock
 dock.hide	may	i don't [use|like] <my> dock
 dock.hide	may	[ditch|drop] <my> dock
+dock.hide	say	i only [want|need|want to see|need to see] <my> dock [when i need it|when i use it|sometimes]
+dock.hide	say	(only) show <my> dock only when i need it
 dock.show	say	[show|unhide|pin|bring back] <my> dock
 dock.show	say	[keep|leave] <my> dock [in view|visible|open|on screen|on the screen|shown]
 dock.show	say	<make> <my> dock stay (visible|in view|open)
@@ -1073,6 +1075,7 @@ night.off	may	[remove|lose|stop|kill|no more] (the|this|that) <warmth> [tint|lig
 night.off	may	[put|set|change|bring] <my> [colors|colours|<screen> colors|<screen> colours] back to normal
 night.off	say	<night> off [i need|i want] [real|true|normal|accurate] [colors|colours]
 night.off	say	<off> [redshift|flux|hyprsunset|eye comfort|eye comfort mode|eye saver|comfort view]
+night.off	may	why are [the|my|all the|all my] [colors|colours] (so|all) <warmth> (fix it|fix that|stop that)
 light.up	say	<make> <my> <screen> (<step>) brighter
 light.up	say	turn up <my> [brightness|screen brightness|display brightness] (<step>)
 light.up	say	turn <my> [brightness|screen brightness|display brightness] up (<step>)
@@ -1350,6 +1353,7 @@ restart	may	turn it off and (back) on again
 restart	may	i [need|want|have] to [restart|reboot]
 restart	say	[restart|reboot] <my> [<computer>|system] completely
 restart	say	[power cycle|re-start|re-boot] <my> <computer>
+restart	may	[do|give me|i need|i want] (a|another|one) (full|quick) restart (of <my> <computer>)
 shutdown	say	[shut-down|power-off|power-down|turn off|switch off] <my> <computer>
 shutdown	say	[turn|shut|power|switch] <my> <computer> [off|down]
 shutdown	say	[shut-down|power-off] the system
@@ -1442,6 +1446,7 @@ power.save	may	<my> battery [is low|is dying|is almost empty|is nearly empty|is 
 power.save	say	[battery|power] [saver|saving|save] (mode) [on|please]
 power.save	say	make the battery last
 power.save	may	[low battery|battery low|low power]
+power.save	say	be [sparing|careful|gentle|economical] with <my> [battery|power|charge]
 power.balanced	say	[use|switch to|change to|go to|<on>] (the) balanced <mode>
 power.balanced	say	balanced <mode>
 power.balanced	say	use balanced power
@@ -1481,6 +1486,7 @@ power.fast	may	[turbo|boost|beast|sport|sports|max|power|fast|speed|overdrive|ma
 power.fast	may	<my> <computer> is (so|really|very|super|too) [slow|laggy|sluggish] [give me full power|full power|speed it up|make it faster|max performance]
 power.fast	say	[all the power|as fast as possible|as fast as it goes|as fast as you can]
 power.fast	say	<on> [turbo|turbo mode|boost|boost mode|full power|max performance|full performance]
+power.fast	say	[go|run|run at|run on] [full|max|maximum] [power|performance|speed]
 
 # Pictures of the screen
 shot	list	[screen-shot|screen capture|screen grab]
@@ -1838,6 +1844,7 @@ quiet.on	say	<on> [quiet|focus|silent|meeting|presentation|study|concentration|d
 quiet.on	may	[i'm|i am] [in a meeting|presenting|on a call|in a call|busy|working|studying|trying to focus|trying to work|streaming] [no <alerts>|no <alerts> please|mute <alerts>|silence <alerts>|<alerts> off|no popups|no interruptions|keep the popups away|keep popups away|don't bother me|don't disturb me|hide <alerts>|stop the popups|don't show <alerts>]
 quiet.on	may	[i need|i want|i have|i'm trying|time] to [focus|concentrate|work|study] [no <alerts>|mute <alerts>|silence <alerts>|<alerts> off|no popups|no interruptions|no distractions|don't bother me|don't disturb me|hide <alerts>|turn off <alerts>|block <alerts>]
 quiet.on	may	[nobody|no one|nothing] should [bother|disturb|interrupt|distract] me (<forawhile>)
+quiet.on	say	hold [back|off] (the|my|all|any) <alerts> (<forawhile>)
 quiet.off	say	<off> do not disturb (mode)
 quiet.off	say	do not disturb (mode) off
 quiet.off	say	[turn|switch] (the|my) [notifications|alerts] (back) on

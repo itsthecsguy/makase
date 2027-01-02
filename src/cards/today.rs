@@ -359,6 +359,8 @@ mod tests {
     fn a_wish_without_a_number_takes_one_step() {
         for (request, title) in [
             ("The writing is too small for me to read.", "Make the text bigger"),
+            ("I have lost my glasses, give me big letters", "Make the text bigger"),
+            ("i only want to see the dock when i need it", "Hide the dock until you need it"),
             ("zoom the text in a little", "Make the text bigger"),
             ("the text takes up too much room, make it smaller", "Make the text smaller"),
             ("The display is a little dim. Could you brighten it?", "Make the screen brighter"),
@@ -418,6 +420,7 @@ mod tests {
             "no gaps, borders or rounding",
             "no gaps no borders no round corners",
             "no gaps, no borders and no rounding",
+            "Gaps, borders and round corners should all go.",
         ] {
             assert_eq!(planned(request), ALL, "{request}");
         }

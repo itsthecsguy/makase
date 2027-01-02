@@ -13,11 +13,16 @@ const IDLE: &str = "a an the my your our this that these those it its is are be 
     to of on in at for from with by as so would could can will should might may want wanna need wish prefer rather have has get give let make set put \
     turn switch go do use try bit little touch tad notch step slightly somewhat much way far too very really quite pretty super even some any one \
     again here there ok okay hey hi ugh omg lol ow wow man dude bro yo um well yeah yes oh ah aah argh god because cause cuz since quick quickly \
-    computer laptop pc machine lot thing things kind sort over right rn bc asap time all whole entire been feels looks \
+    computer laptop pc machine lot holy crap shit damn jeez wtf thats thing things kind sort over right rn bc asap time all whole entire been feels looks \
     seems fix adjust mind possible perhaps maybe";
 
 /// What people give as a reason beside a wish. It is taken out first.
 const REASONS: &[&str] = &[
+    "the sun is out",
+    "i am old",
+    "im old",
+    "i am an old man",
+    "i am an old woman",
     "my eyes are tired",
     "my eyes are fried",
     "my eyes are sore",
@@ -93,6 +98,11 @@ const TOGETHER: &[(&str, &str)] = &[
     ("dont wanna see", "no"),
     ("no more", "no"),
     ("no longer need", "no"),
+    ("cant read", "bigger"),
+    ("cannot read", "bigger"),
+    ("barely read", "bigger"),
+    ("cant see my screen", "brighter screen"),
+    ("cant see the screen", "brighter screen"),
     ("rid of", "rid"),
     ("shut up", "silence"),
     ("all the way", "entirely"),
@@ -219,11 +229,13 @@ const RULES: &[Rule] = &[
     rule("night.on", &[&["warm warmer amber"], &[SCREEN, "color colour colors colours tint tone light tones"]], &[SCREEN, "more"]),
     rule("night.on", &[&["nightlight", "redshift"], &["on enable start"]], &[]),
     rule("night.off", &[&["orange yellow yellowish warm red reddish amber"], &["tint filter glow tone shade"], &[OFF]], &[SCREEN, "color colour light"]),
-    rule("night.off", &[&["cooler colder normal regular"], &[SCREEN, "colors colours color colour"]], &[SCREEN, "back"]),
+    rule("night.off", &[&["cooler colder normal regular ordinary usual original"], &[SCREEN, "colors colours color colour"]], &[SCREEN, "back bring restore"]),
     rule("night.off", &[&["nightlight", "redshift"], &[OFF, "end"]], &[]),
-    rule("theme.dark", &[&["dark darker"], &[THEME, ALL]], &[PLACES, "back"]),
-    rule("theme.light", &[&["light lighter bright brighter"], &[THEME]], &[ALL, PLACES, "back"]),
+    rule("theme.dark", &[&["dark darker"], &[THEME, ALL]], &[PLACES, "back bring"]),
+    rule("theme.light", &[&["light lighter bright brighter"], &[THEME]], &[ALL, PLACES, "back bring"]),
     rule("theme.light", &[&["light lighter"], &["everything desktop"]], &[PLACES, "back"]),
+    rule("theme.light", &[&["dark"], &["theme"], &["off no without"]], &[]),
+    rule("theme.dark", &[&["light bright"], &["theme"], &["off no without"]], &[]),
     rule("theme.any", &[&["theme themes skin look"], &[ANOTHER]], &[PLACES, ALL, "no up pick choose something"]),
     rule("theme.any", &[&["surprise"], &["theme themes look"]], &["another new different"]),
     rule("wall.next", &[&["wallpaper wallpapers background backgrounds"], &[ANOTHER]], &["desktop picture image photo no up pick something behind windows"]),
@@ -254,7 +266,7 @@ const RULES: &[Rule] = &[
     rule("dock.hide", &[&["dock"], &[OFF]], &[PLACES, "itself automatically auto"]),
     rule("dock.show", &[&["dock"], &[ON]], &["visible always"]),
     rule("quiet.on", &[&[ALERTS], &[QUIET]], &["moment while see any showing sending giving"]),
-    rule("quiet.off", &[&[ALERTS], &["on back resume allow unmute enable unblock"]], &["through"]),
+    rule("quiet.off", &[&[ALERTS], &["on back resume allow unmute enable unblock"]], &["through in"]),
     rule("shot.any", &[&["screenshot screengrab"]], &["take grab snap"]),
     rule("shot.area", &[&["screenshot grab capture snip"], &["part piece area region section corner selection"]], &["take select", SCREEN]),
     rule("shot.screen", &[&["screenshot"], &["everything", SCREEN]], &["take grab capture"]),
@@ -319,7 +331,7 @@ fn turned<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
     const MUCH: &[&str] = &[
         "too", "so", "very", "really", "way", "far", "rather", "quite", "pretty", "super", "much", "bit", "little", "a", "such",
     ];
-    const IS: &[&str] = &["is", "are", "looks", "its", "seems", "feels"];
+    const IS: &[&str] = &["is", "are", "looks", "its", "thats", "seems", "feels"];
     const COMPARES: &[&str] = &[
         "bigger",
         "larger",
@@ -401,7 +413,8 @@ fn color(words: &[&str]) -> Option<&'static str> {
         ("theme.black", "black"),
         ("theme.gray", "gray grey"),
     ];
-    const MAY: &str = "am fond love favorite favourite color colour tones something anything more mostly dominant pick choose find show change another new different";
+    const MAY: &str =
+        "vibe vibes feel mood am fond love favorite favourite color colour tones something anything more mostly dominant pick choose find show change another new different";
     let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
     let hue = |word: &str| COLORS.iter().find(|(_, list)| has(list, word)).map(|(id, _)| *id);
     let mut hues: Vec<&str> = words.iter().filter_map(|word| hue(word)).collect();
@@ -445,6 +458,11 @@ mod tests {
             ("i am fond of pink is there a theme in pink", "theme.pink"),
             ("a touch more space between the windows", "gaps.wider"),
             ("i dont like round corners", "corners.sharp"),
+            ("holy crap thats bright turn it down", "light.down"),
+            ("cant read the text its super small", "text.bigger"),
+            ("dark theme off", "theme.light"),
+            ("bring back light mode", "theme.light"),
+            ("orange vibes for my theme", "theme.orange"),
             ("windows with soft corners", "corners.round"),
             ("shush the notifications im in class", "quiet.on"),
         ] {
