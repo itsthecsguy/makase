@@ -111,6 +111,8 @@ check "and its background download brings the new model" arrives "$model_b"
 check "the stamp names it" grep -q "$(sha_of "$model_b")" "$model.sha256"
 check "nothing half-written is left" no_leftovers
 check "requests are answered by the new model" answers
+check "no card reads what this asks for" by_model "have the bar sit along the bottom edge"
+check "nor the other request" by_model "have the night light come on"
 check "the background service has nothing left to do" "$makase" setup --auto --json
 
 echo "What the background service leaves ready for the first request"
@@ -166,27 +168,27 @@ session() {
   # One line too many, so the count of the answers is wrong.
   wait $! || echo "the session ended with $?"
 }
-replies="$({ line 1 "make the window borders 4 pixels wide"; line 2 "use the night light from now on"; line 3 "have the bar sit along the bottom edge"; echo '{"op":"quit"}'; } | session)"
+replies="$({ line 1 "make the window borders 4 pixels wide"; line 2 "have the night light come on"; line 3 "have the bar sit along the bottom edge"; echo '{"op":"quit"}'; } | session)"
 check "every request gets one answer" test "$(wc -l <<< "$replies")" = 3
 check "each a plan" test "$(grep -c '"event":"proposal"' <<< "$replies")" = 3
 check "in order, with the number it came with" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^1 2 3 $'"
 check "the fixed part of the prompt is read once for all of them" bash -c "test \"\$(grep -c 'cached)' '$work/session.err')\" = 3 && ! grep -q '(0 cached)' '$work/session.err'"
 check "and Omarchy is not asked again" test "$(grep -c 'lists .*(kept)' "$work/session.err")" = 3
-{ line 1 "make the window borders 4 pixels wide"; line 2 "use the night light from now on"; line 3 "have the bar sit along the bottom edge"; } > "$work/burst"
+{ line 1 "make the window borders 4 pixels wide"; line 2 "have the night light come on"; line 3 "have the bar sit along the bottom edge"; } > "$work/burst"
 burst="$("$makase" session < "$work/burst" 2> /dev/null)"
 check "of three that wait together only the newest is worked out" test "$(grep -o '"event":"[a-z]*"' <<< "$burst" | cut -d'"' -f4 | tr '\n' ' ')" = "skipped skipped proposal "
 id="$(tail -n 1 <<< "$burst" | plan_id)"
 check "the last plan is the one that can be applied" bash -c "'$makase' apply '$id' | grep -q '\"event\":\"applied\"'"
 cp "$HOME/.config/hypr/bindings.lua" "$work/bindings.session"
 cp "$state/journal.jsonl" "$work/journal.session"
-replies="$({ line 4 "undo that"; line 5 "undo"; echo 'not json'; line 6 "use the night light from now on"; } | session)"
+replies="$({ line 4 "undo that"; line 5 "undo"; echo 'not json'; line 6 "have the night light come on"; } | session)"
 check "undo sent to a session is refused" test "$(grep -c '"event":"error"' <<< "$replies")" = 3
 check "and undoes nothing" cmp -s "$state/journal.jsonl" "$work/journal.session"
 check "the session carries on after it, and ends with its input" grep -q '"event":"proposal".*"seq":6' <<< "$replies"
 check "a session that hears nothing leaves on its own" timeout 10 "$makase" session --idle-secs 1 < <(sleep 30)
 hidden() { # the session's command line, read while a request is in it
   local seen
-  { line 7 "use the night light from now on"; sleep 2; } | "$makase" session > /dev/null 2>&1 &
+  { line 7 "have the night light come on"; sleep 2; } | "$makase" session > /dev/null 2>&1 &
   sleep 1
   seen="$(pgrep -af "$makase session")"
   wait
@@ -210,7 +212,7 @@ named "what is the tokyo night theme?"
 check "a question about one is answered, not planned" grep -q '"event":"question"' "$work/named.out"
 MAKASE_FAST=off named "tokyo night"
 check "with MAKASE_FAST=off even a theme by its name goes to the model" bash -c "! grep -q '^prompt 0 tokens' '$work/named.err'"
-replies="$({ line 8 "tokyo night"; line 9 "use the night light from now on"; echo '{"op":"quit"}'; } | session)"
+replies="$({ line 8 "tokyo night"; line 9 "have the night light come on"; echo '{"op":"quit"}'; } | session)"
 check "a session answers it in its place" bash -c "sed -n 's/.*\"seq\":\([0-9]*\).*/\1/p' <<< '$replies' | tr '\n' ' ' | grep -q '^8 9 $'"
 check "without the model, and the next request with it" bash -c "test \"\$(grep -c '^prompt 0 tokens' '$work/session.err')\" = 1 && test \"\$(grep -c '^prompt ' '$work/session.err')\" = 2"
 
