@@ -84,8 +84,16 @@ pub fn needs(phrases: &[Phrase], request: &str, here: &Here) -> Read {
 /// one. Without this "an app" would be the window in use.
 pub fn unnamed(request: &str) -> Option<Open> {
     const SAYS: &[(&str, &[&str], &[&str])] = &[
-        ("open.app", &["open", "start", "launch", "run"], &["an app", "a app", "some app", "an application", "a program"]),
-        ("close.app", &["close", "quit", "exit", "end"], &["an app", "a app", "some app", "an application", "a program", "1 of my apps", "1 of the apps"]),
+        (
+            "open.app",
+            &["open", "start", "launch", "run"],
+            &["an app", "a app", "some app", "an application", "a program"],
+        ),
+        (
+            "close.app",
+            &["close", "quit", "exit", "end"],
+            &["an app", "a app", "some app", "an application", "a program", "1 of my apps", "1 of the apps"],
+        ),
         (
             "ws.go",
             &["switch", "switch to", "change", "change to", "go to", "pick", "choose"],
@@ -125,7 +133,9 @@ fn is_a_value(words: &[&str]) -> bool {
 /// no answer to it.
 pub fn completed(answer: &str, said: &str, here: &Here) -> Option<Completed> {
     const LEADS: &[&str] = &["to", "the", "make", "set", "it", "at", "use"];
-    const WAYS: &[&str] = &["up", "down", "on", "off", "mute", "higher", "lower", "louder", "quieter", "bigger", "smaller", "brighter", "darker"];
+    const WAYS: &[&str] = &[
+        "up", "down", "on", "off", "mute", "higher", "lower", "louder", "quieter", "bigger", "smaller", "brighter", "darker",
+    ];
     const VERBS: &[&str] = &["set", "change", "switch", "adjust", "turn", "make", "use", "pick", "choose", "the", "my"];
     if slash::is(answer) {
         return None;
@@ -149,8 +159,13 @@ pub fn completed(answer: &str, said: &str, here: &Here) -> Option<Completed> {
     let names = reader::words_of(said);
     let thing = names[names.iter().take_while(|word| VERBS.contains(&phrase::plain(word).as_str())).count()..].join(" ");
     let to = format!("{said} to {value}");
-    let way = WAYS.contains(&value.to_lowercase().as_str()).then(|| [format!("{thing} {value}"), format!("{value} the {thing}"), format!("make the {thing} {value}")]);
-    let ways = way.into_iter().flatten().chain([to.clone(), format!("{said} {value}"), format!("{thing} {value}"), format!("{} {value}", names[0])]);
+    let way = WAYS
+        .contains(&value.to_lowercase().as_str())
+        .then(|| [format!("{thing} {value}"), format!("{value} the {thing}"), format!("make the {thing} {value}")]);
+    let ways = way
+        .into_iter()
+        .flatten()
+        .chain([to.clone(), format!("{said} {value}"), format!("{thing} {value}"), format!("{} {value}", names[0])]);
     let found = ways.filter(|_| !thing.is_empty()).find_map(|text| match reader::read(&text, here) {
         Read::One(reading) if !reading.actions.is_empty() => Some(Read::One(Reading {
             evidence: Evidence::Likely,
@@ -676,6 +691,32 @@ mod tests {
         // With the side it is an order, and with more words it is nothing.
         assert!(matches!(read("turn the test switch to the left"), Read::One(reading) if reading.card.unwrap().id == "test.turn"));
         assert_eq!(read("turn the test switch twice"), Read::No);
+    }
+
+    #[test]
+    fn an_answer_completes_what_the_model_asked_about() {
+        let kit = Kit::new();
+        let said = |said: &str, answer: &str| match completed(answer, said, &kit.here()) {
+            Some(Completed::Read(Read::One(reading))) => reading.title,
+            Some(Completed::Read(other)) => format!("{other:?}"),
+            Some(Completed::Asks(text)) => format!("model: {text}"),
+            None => "no".into(),
+        };
+        for (request, answer, wanted) in [
+            ("set the volume", "40", "Set the volume to 40%"),
+            ("set the volume", "up", "Turn the volume up"),
+            ("set the brightness", "60 percent", "Set the brightness to 60%"),
+            ("set the brightness", "make it 60%", "Set the brightness to 60%"),
+            ("make the corner size", "14", "model: make the corner size to 14"),
+            ("restart it", "the wifi", "Restart Wi-Fi"),
+            // These are requests of their own.
+            ("set the volume", "mute the sound", "no"),
+            ("set the volume", "dark mode", "no"),
+            ("set the volume", "what is the weather like today", "no"),
+            ("set the volume", "/help", "no"),
+        ] {
+            assert_eq!(said(request, answer), wanted, "{request}, {answer}");
+        }
     }
 
     fn open(card: &str, slot: Slot) -> Open {

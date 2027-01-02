@@ -1235,7 +1235,9 @@ fn in_time<'a, 'b>(words: &'b [&'a str]) -> Option<&'b [&'a str]> {
     let rest = &words[at + 1..];
     let is_time = |word: &&str| TIMES.contains(word) || word.contains(|c: char| c.is_ascii_digit());
     let is_doing = || rest[0] == "you" || courtesy::verb_of(rest[0], ORDERS).or_else(|| courtesy::verb_of(rest[0], MORE)).is_some();
-    let has_when = words[..at].iter().any(|word| WHEN.contains(word) || ["only", "just", "dont", "not", "minutes", "minute", "hour", "hours"].contains(word));
+    let has_when = words[..at]
+        .iter()
+        .any(|word| WHEN.contains(word) || ["only", "just", "dont", "not", "minutes", "minute", "hour", "hours"].contains(word));
     (rest.len() > 1 && !has_when && !rest.iter().any(is_time) && !is_doing()).then(|| &words[..at])
 }
 
@@ -2274,7 +2276,11 @@ fn each_timed(request: &str) -> Option<String> {
         let words: Vec<&str> = part.split(' ').collect();
         let small: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
         let named = small.iter().take_while(|word| ONE.contains(&word.as_str())).count();
-        let named = if small.get(named).is_some_and(|word| ["for", "in", "of"].contains(&word.as_str())) { named } else { 0 };
+        let named = if small.get(named).is_some_and(|word| ["for", "in", "of"].contains(&word.as_str())) {
+            named
+        } else {
+            0
+        };
         let is_led = named > 0 || small[0] == "in";
         let rest = &words[if is_led { named + 1 } else { 0 }..];
         let digits = rest.first().filter(|word| word.bytes().all(|byte| byte.is_ascii_digit()));
@@ -2425,7 +2431,9 @@ fn is_weather(words: &[&str]) -> bool {
     const FEELS: &[&str] = &["freezing", "cold", "hot", "warm", "boiling", "chilly", "stuffy", "roasting"];
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
     let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
-    let is_place = [&["in", "here"][..], &["outside"], &["in", "this", "room"], &["today"]].iter().any(|end| plain.ends_with(end));
+    let is_place = [&["in", "here"][..], &["outside"], &["in", "this", "room"], &["today"]]
+        .iter()
+        .any(|end| plain.ends_with(end));
     is_place && plain.len() < 8 && ["its", "it", "im", "i", "so", "too"].contains(&plain[0]) && plain.iter().any(|word| FEELS.contains(word))
 }
 
@@ -2794,7 +2802,9 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
     // These end or silence more than the thing they are named for.
     const WIDE: &[&str] = &["power.later", "close.", "plane.", "quiet.", "lock", "sound.mute"];
     for order in &orders {
-        let Read::One(Reading { card: Some(card), .. }) = one(phrases, order, here) else { return None };
+        let Read::One(Reading { card: Some(card), .. }) = one(phrases, order, here) else {
+            return None;
+        };
         let is_wide = WIDE.iter().any(|wide| card.id.starts_with(wide));
         if is_wide || !stays.iter().all(|stay| cover::names_another(stay, card)) {
             return None;
@@ -2817,7 +2827,11 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
 /// True for "keep the music playing", "leave the wifi on" and "the music stays on".
 fn is_to_stay(part: &str) -> bool {
     const STATES: &[&str] = &["on", "playing", "running", "going", "alone"];
-    let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !["but", "just", "please", "still", "should", "can"].contains(&word.as_str())).collect();
+    let words: Vec<String> = part
+        .split(' ')
+        .map(phrase::plain)
+        .filter(|word| !["but", "just", "please", "still", "should", "can"].contains(&word.as_str()))
+        .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match &words[..] {
         ["keep" | "leave" | "let", thing @ .., state] => !thing.is_empty() && STATES.contains(state),
@@ -2847,7 +2861,11 @@ fn told_to_stop(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Rea
         [thing @ .., "goes" | "gets" | "turns", how] if !thing.is_empty() => Some(format!("{} keeps going {how}", thing.join(" "))),
         _ => None,
     };
-    [Some(wrong), keeps].into_iter().flatten().filter(|wrong| !has_an_order(&wrong.split(' ').map(phrase::plain).collect::<Vec<_>>())).find_map(|wrong| repeated(phrases, &wrong, order, here))
+    [Some(wrong), keeps]
+        .into_iter()
+        .flatten()
+        .filter(|wrong| !has_an_order(&wrong.split(' ').map(phrase::plain).collect::<Vec<_>>()))
+        .find_map(|wrong| repeated(phrases, &wrong, order, here))
 }
 
 /// The words of a part that a card knows, for one that no card fits as it is.
@@ -3300,11 +3318,30 @@ fn wants_for(who: &str, words: &[String]) -> bool {
     const WHOSE: &[&str] = &["my", "our", "his", "her", "the"];
     const WANTS: &[&str] = &["want", "wants", "need", "needs", "like", "likes", "love", "loves", "hate", "hates"];
     const MORE: &[&str] = &[
-        "other", "another", "different", "instead", "only", "1", "else", "off", "on", "up", "down", "back", "too", "also", "not", "never", "dont", "new", "next",
+        "other",
+        "another",
+        "different",
+        "instead",
+        "only",
+        "1",
+        "else",
+        "off",
+        "on",
+        "up",
+        "down",
+        "back",
+        "too",
+        "also",
+        "not",
+        "never",
+        "dont",
+        "new",
+        "next",
     ];
     let at = usize::from(!WHO.contains(&who));
     let wants = (WHO.contains(&who) || WHOSE.contains(&who)) && words.get(at + 1).is_some_and(|word| WANTS.contains(&word.as_str()));
-    let is_more = |word: &String| MORE.contains(&word.as_str()) || WHEN.contains(&word.as_str()) || word.len() > 4 && word.ends_with("er") || word.contains(|c: char| c.is_ascii_digit());
+    let is_more =
+        |word: &String| MORE.contains(&word.as_str()) || WHEN.contains(&word.as_str()) || word.len() > 4 && word.ends_with("er") || word.contains(|c: char| c.is_ascii_digit());
     wants && words.len() < 9 && !has_an_order(words) && !words.iter().any(is_more)
 }
 
@@ -3878,7 +3915,10 @@ fn with_frame(phrases: &[Phrase], words: &[String], before: &[String], here: &He
     let plain = |words: &[String]| words.iter().map(|word| phrase::plain(word)).collect::<Vec<_>>();
     let (small, said) = (plain(words), plain(before));
     let line = small.join(" ");
-    let more = [" too", " as well", " also"].into_iter().find(|more| line.ends_with(more)).map_or(0, |more| more.split(' ').count() - 1);
+    let more = [" too", " as well", " also"]
+        .into_iter()
+        .find(|more| line.ends_with(more))
+        .map_or(0, |more| more.split(' ').count() - 1);
     let thing = &words[..words.len() - more];
     let (verb, rest) = said.split_first()?;
     let end = rest.last().filter(|end| rest.len() > 1 && ["on", "off", "up", "down"].contains(&end.as_str()))?;
@@ -4178,7 +4218,11 @@ fn in_turn(readings: Vec<Reading>) -> Option<Vec<Reading>> {
     // "Take a screenshot and open my pictures" has the folder in the picture, if that
     // comes first.
     let is_shot = |reading: &Reading| reading.card.is_some_and(|card| card.id.starts_with("shot."));
-    let shots = readings.iter().take_while(|reading| is_shot(reading) || stays(reading)).filter(|reading| is_shot(reading)).count();
+    let shots = readings
+        .iter()
+        .take_while(|reading| is_shot(reading) || stays(reading))
+        .filter(|reading| is_shot(reading))
+        .count();
     let (mut all, mut rest): (Vec<Reading>, Vec<Reading>) = readings.into_iter().partition(stays);
     if shots == 1 && rest.len() > 1 {
         all.push(rest.remove(0));
@@ -5069,6 +5113,99 @@ open.search	may	look for {text}
         }
     }
 
+    /// What a list and the words around it come to with all phrases.
+    fn shipped_are(wanted: &[(&str, &str)]) {
+        for (request, wanted) in wanted {
+            assert_eq!(shipped(request), *wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn why_it_is_in_a_hurry_or_wanted_is_no_part_of_the_order() {
+        shipped_are(&[
+            ("lock the computer before little fingers get to it", "Lock the screen"),
+            ("mute it before the baby wakes up", "Mute the sound"),
+            ("lock the screen before 5", "no"),
+            ("lock the screen before closing firefox", "no"),
+            ("lock the screen before tomorrow", "no"),
+            ("previous song, they want it again", "Song before this one"),
+            ("next song, they want it louder", "no"),
+            ("skip this one, heard it a thousand times", "Next song"),
+            ("pause and lock, lunch time", "Pause the music + Lock the screen"),
+            ("ugh the glare, brightness up", "Make the screen brighter"),
+            ("turn it down, they are sleeping", "Turn the volume down"),
+            ("its freezing in here and the screen is too bright", "Make the screen darker"),
+        ]);
+    }
+
+    #[test]
+    fn what_stays_as_it_is_is_no_exception() {
+        shipped_are(&[
+            ("lights out on the screen but leave the music on", "Turn the screen off"),
+            ("screen off but keep the music playing", "Turn the screen off"),
+            ("turn wifi off but keep bluetooth on", "Turn Wi-Fi off"),
+            ("mute the sound but keep the music playing", "no"),
+            ("turn on dark mode but keep the wallpaper on", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_thing_alone_gets_the_order_around_the_one_before() {
+        shipped_are(&[
+            ("turn the wifi off and bluetooth too", "Turn Wi-Fi off + Turn Bluetooth off"),
+            ("turn bluetooth on and the wifi as well", "Turn Bluetooth on + Turn Wi-Fi on"),
+            ("turn bluetooth off and then on", "Restart Bluetooth"),
+            ("turn the screen off and on", "no"),
+            ("lock it and turn off the screen", "Lock the screen + Turn the screen off"),
+            ("turn off the screen and lock", "Lock the screen + Turn the screen off"),
+            ("take a screenshot and open the pictures folder", "Take a screenshot + Open the Pictures folder"),
+        ]);
+    }
+
+    #[test]
+    fn stop_that_is_about_what_is_wrong() {
+        shipped_are(&[
+            ("the screen goes dark every time i read something long, stop that", "Keep the screen awake"),
+            ("the sound cuts out every time i call, fix it", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_kind_of_thing_is_asked_about() {
+        for (request, asks) in [
+            ("close an app", "Which app?"),
+            ("open an app please", "Which app?"),
+            ("switch workspaces", "Which workspace?"),
+        ] {
+            let kit = Kit::new();
+            match read(request, &kit.here()) {
+                Read::Needs(open) => assert_eq!(open.question(), asks, "{request}"),
+                other => panic!("{request}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn every_time_has_a_reminder_of_its_own() {
+        for (request, wanted) in [
+            (
+                "remind me in 10 minutes to call mum and in an hour to leave",
+                "remind me in 10 minutes to call mum and remind me in an hour to leave",
+            ),
+            ("set a timer for 5 minutes and one for 15", "set a timer for 5 minutes and set a timer for 15 minutes"),
+            ("timer 3 min tea, 10 min eggs", "timer 3 min tea and set a timer for 10 min for eggs"),
+            (
+                "remind me in 10 minutes to buy 2 apples and 3 for tom",
+                "remind me in 10 minutes to buy 2 apples and 3 for tom",
+            ),
+            ("remind me in 10 minutes to save and lock", "remind me in 10 minutes to save and lock"),
+            ("close all of it and lock", "close everything and lock"),
+            ("mute spotify and close all of it", "mute spotify and close all of it"),
+        ] {
+            assert_eq!(tidied(request), wanted, "{request}");
+        }
+    }
+
     #[test]
     fn a_reason_is_no_second_order() {
         for (request, wanted) in [
@@ -5204,7 +5341,8 @@ open.search	may	look for {text}
         };
         assert_eq!(titles("open firefox and minimize this window"), "Minimize this window\nOpen Firefox");
         assert_eq!(titles("open firefox and minimize it"), "no");
-        assert_eq!(titles("take a screenshot and lock the screen"), "no");
+        // Each of them has the screen when its turn comes.
+        assert_eq!(titles("take a screenshot and lock the screen"), "Take a screenshot\nLock the screen");
         assert_eq!(titles("take a screenshot and open the last screenshot"), "no");
     }
 

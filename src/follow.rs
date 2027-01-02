@@ -6,7 +6,8 @@
 //! else is a request like any other.
 
 use crate::action::Action;
-use crate::cards::Value;
+use crate::cards::{self, Value, Way};
+use crate::journal;
 use crate::policy;
 use crate::settings::{self, Kind};
 use crate::slot::Took;
@@ -248,6 +249,13 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
         return Some(Follow::Card(ends, Vec::new()));
     }
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    if let Some(minutes) = by_more(&words).and_then(|more| Some(more + minutes_of(last)?)) {
+        // An end that would be over by then is none to plan.
+        return match timers::length(&[&minutes.max(0).to_string(), "minutes"]) {
+            Took::Yes(value) => Some(Follow::Card(long, vec![value])),
+            _ => Some(Follow::Say("That can be from 1 minute to 24 hours.")),
+        };
+    }
     let leads = words
         .iter()
         .take_while(|word| ["make", "it", "that", "set", "to", "change", "only", "for", "in", "about"].contains(word))
@@ -270,9 +278,103 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
     }
 }
 
+/// How many minutes more these words ask for, or less: "10 minutes longer", "add
+/// half an hour", "15 more minutes", "5 minutes less".
+fn by_more(words: &[&str]) -> Option<i64> {
+    const MORE: &[&str] = &["more", "longer", "later", "another", "extra", "add", "extend", "delay", "postpone", "push"];
+    const LESS: &[&str] = &["less", "shorter", "earlier", "sooner"];
+    const SMALL: &[&str] = &["make", "it", "that", "by", "give", "me", "to", "for", "back", "on", "the", "timer"];
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    let (more, less) = (has(MORE), has(LESS));
+    let rest: Vec<&str> = words.iter().copied().filter(|word| ![MORE, LESS, SMALL].iter().any(|list| list.contains(word))).collect();
+    let is_number = matches!(rest[..], [digits] if digits.bytes().all(|byte| byte.is_ascii_digit()));
+    let rest = if is_number { vec![rest[0], "minutes"] } else { rest };
+    let Took::Yes(value) = timers::length(&rest) else { return None };
+    let minutes = value.id.parse::<i64>().ok()? / 60;
+    (more != less).then_some(if less { -minutes } else { minutes })
+}
+
+/// How many minutes a timer has from now that was just set.
+fn minutes_of(action: &Action) -> Option<i64> {
+    let Action::Do { card, with, .. } = action else { return None };
+    let value = with.first()?.parse::<i64>().ok()?;
+    let is_end = card.ends_with("_until") || card.ends_with("_at");
+    let seconds = if is_end { value - journal::now() as i64 } else { value };
+    Some((seconds + 30) / 60)
+}
+
+/// "Bluetooth too" and "same for the mic" after something was turned off, as "turn
+/// off bluetooth".
+fn same_for(said: &[String], last: &[Action]) -> Option<String> {
+    const FRONT: &[&[&str]] = &[
+        &["do", "the", "same", "with"],
+        &["do", "the", "same", "for"],
+        &["do", "the", "same", "to"],
+        &["the", "same", "for"],
+        &["the", "same", "with"],
+        &["same", "for"],
+        &["same", "with"],
+        &["same", "thing", "for"],
+        &["same", "thing", "with"],
+        &["also"],
+    ];
+    const BACK: &[&[&str]] = &[&["too"], &["as", "well"], &["also"]];
+    let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    let front = FRONT.iter().filter(|front| words.starts_with(front)).map(|front| front.len()).max().unwrap_or(0);
+    let back = BACK.iter().find(|back| words.ends_with(back)).map_or(0, |back| back.len());
+    let thing = words.get(front..words.len() - back).filter(|thing| front + back > 0 && (1..4).contains(&thing.len()))?;
+    // "It too" and "that one too" name nothing, and a verb makes it another order.
+    const NONE: &[&str] = &[
+        "it",
+        "that",
+        "this",
+        "them",
+        "one",
+        "everything",
+        "turn",
+        "switch",
+        "on",
+        "off",
+        "up",
+        "down",
+        "make",
+        "open",
+        "close",
+        "mute",
+        "unmute",
+        "hide",
+        "show",
+    ];
+    let [last] = last else { return None };
+    let way = match last {
+        Action::Cmd { argv } => match switch::of(argv) {
+            Some((switch, _)) if *argv == switch.spelled(true) => Some("on"),
+            Some((switch, _)) if *argv == switch.spelled(false) => Some("off"),
+            _ => value(last).filter(|value| turned(value).is_some()),
+        },
+        Action::Set { .. } => value(last).filter(|value| turned(value).is_some()),
+        Action::Do { card, .. } => cards::find(card).and_then(|card| match card.way {
+            Way::On => Some("on"),
+            Way::Off => Some("off"),
+            _ => None,
+        }),
+        _ => None,
+    };
+    let verb = match last {
+        // To mute is to turn a switch on, and it takes the sound away.
+        Action::Cmd { argv } if [Switch::Speakers, Switch::Microphone].iter().any(|one| *argv == one.spelled(true)) => "mute".to_string(),
+        Action::Cmd { argv } if [Switch::Speakers, Switch::Microphone].iter().any(|one| *argv == one.spelled(false)) => "unmute".to_string(),
+        _ => format!("turn {}", way?),
+    };
+    (!thing.iter().any(|word| NONE.contains(word))).then(|| format!("{verb} {}", thing.join(" ")))
+}
+
 /// "Hide it" and "make it transparent" after a change of the bar, with the bar named.
 /// The words alone are about the window in use.
 pub fn named(text: &str, last: &[Action]) -> Option<String> {
+    if let Some(order) = same_for(&bare(text), last) {
+        return Some(order);
+    }
     let [Action::Cmd { argv }] = last else { return None };
     let thing = match argv[0].as_str() {
         "bar" => "the bar",
@@ -382,6 +484,12 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
     ];
     let rest: Vec<&str> = said.iter().map(String::as_str).filter(|word| !small.contains(word)).collect();
     match rest[..] {
+        // "No, 4" after going to a workspace.
+        [word] if matches!(last, [Action::Do { card, .. }] if card == "ws.go") => {
+            let number = word.parse::<u32>().ok().filter(|number| (1..=10).contains(number))?.to_string();
+            let value = Value { id: number.clone(), says: number };
+            Some(Follow::Card("ws.go", vec![value]))
+        }
         [word] if word.starts_with(|c: char| c.is_ascii_digit()) => all(last, |action| numbered(action, word)),
         [side] if SIDES.contains(&side) => all(last, |action| {
             SIDES.contains(&value(action)?).then_some(())?;
@@ -493,6 +601,15 @@ mod tests {
             (later(), "call it off", "power.keep"),
             (on(), "for an hour", "quiet.for 3600"),
             (on(), "turn it off", "quiet.off"),
+            (quiet(), "make it 10 minutes longer", "quiet.for 4200"),
+            (quiet(), "add half an hour", "quiet.for 5400"),
+            (quiet(), "15 more minutes", "quiet.for 4500"),
+            (quiet(), "another 20 minutes", "quiet.for 4800"),
+            (quiet(), "20 minutes less", "quiet.for 2400"),
+            (later(), "10 minutes later", "power.later 1800"),
+            (later(), "push it back by 5 minutes", "power.later 1500"),
+            (deed("power.later_at", &(journal::now() + 1200).to_string()), "add 10 minutes", "power.later 1800"),
+            (later(), "30 minutes less", "Some(Say(\"That can be from 1 minute to 24 hours.\"))"),
         ] {
             assert_eq!(next(text, last), want, "{text}");
         }
@@ -511,6 +628,42 @@ mod tests {
         assert_eq!(named("hide it", &[cmd("dock position left")]).as_deref(), Some("hide the dock"));
         assert_eq!(named("hide it", &[cmd("theme set Nord")]), None);
         assert_eq!(named("hide the window", &[cmd("bar position left")]), None);
+    }
+
+    #[test]
+    fn the_same_is_done_to_another_thing() {
+        let wifi = || Action::Do {
+            card: "net.wifi_off".into(),
+            with: Vec::new(),
+            on: None,
+        };
+        for (last, text, want) in [
+            (wifi(), "bluetooth too", Some("turn off bluetooth")),
+            (wifi(), "and the same for bluetooth", Some("turn off bluetooth")),
+            (cmd("audio output muted on"), "the mic as well", Some("mute the mic")),
+            (cmd("audio input muted off"), "do the same with the sound", Some("unmute the sound")),
+            (cmd("toggle nightlight on"), "also bluetooth", Some("turn on bluetooth")),
+            (cmd("toggle bar hidden"), "the dock too", Some("turn off the dock")),
+            (wifi(), "bluetooth", None),
+            (wifi(), "turn up the volume too", None),
+            (cmd("theme set Nord"), "the wallpaper too", None),
+        ] {
+            assert_eq!(named(text, &[last]).as_deref(), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn another_number_is_another_workspace() {
+        let go = |to: &str| Action::Do {
+            card: "ws.go".into(),
+            with: vec![to.into()],
+            on: None,
+        };
+        let four = Follow::Card("ws.go", vec![Value { id: "4".into(), says: "4".into() }]);
+        for text in ["no, 4", "make it 4", "4"] {
+            assert_eq!(follow(text, &[go("3")]).as_ref(), Some(&four), "{text}");
+        }
+        assert_eq!(follow("make it 40", &[go("3")]), None);
     }
 
     #[test]

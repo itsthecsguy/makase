@@ -1109,7 +1109,8 @@ impl<'a> Desk<'a> {
                     // An answer ends with a full stop, and "what would you like to change?"
                     // is about nothing.
                     let text = event["text"].as_str().unwrap_or_default();
-                    let is_more = event["event"] == "question" && event["kind"].is_null() && event["rows"].is_null() && text.ends_with('?') && !text.ends_with(crate::request::WHAT);
+                    let is_more =
+                        event["event"] == "question" && event["kind"].is_null() && event["rows"].is_null() && text.ends_with('?') && !text.ends_with(crate::request::WHAT);
                     is_more.then(|| Asks::More(asked.text.into()))
                 });
                 if let Some(asks) = asks {
