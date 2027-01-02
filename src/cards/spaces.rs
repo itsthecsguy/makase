@@ -7,6 +7,7 @@ const SPACE: How = How::Do(Owner::Space);
 const TELLS: How = How::Tell(Owner::Space);
 const MONITOR: &[(&str, Slot)] = &[("screen", Slot::Screen)];
 const WHERE: &[&str] = &["workspace", "monitor", "screen"];
+const SCREENS: &[&str] = &["screen", "monitor"];
 const LAYOUT: &[&str] = &["workspace", "window"];
 const LIGHT: &[&str] = &["brightness", "screen", "monitor"];
 const SIZE: &[&str] = &["screen", "monitor", "text"];
@@ -32,6 +33,8 @@ pub const CARDS: &[Card] = &[
     with(&[("side", Slot::Side)], card("space.to_side", "Move this workspace to the {side} screen", "The workspace is on the {side} screen.", SPACE, Way::Set, WHERE)),
     with(MONITOR, card("space.to_named", "Move this workspace to {screen}", "The workspace is on {screen}.", SPACE, Way::Set, WHERE)),
     with(&[("n", Slot::Number { min: 1, max: 10 })], reads("space.other_to_screen", "Move workspace {n} to the other screen", "Workspace {n} is on the other screen.", SPACE, Way::Next, WHERE)),
+    with(&[("screen", Slot::Screen), ("side", Slot::Side)], reads("place.side", "Put {screen} on the {side} of the other screen", "{screen} is on the {side} of the other screen.", SPACE, Way::Set, SCREENS)),
+    reads("place.swap", "Swap the places of the two screens", "The two screens have swapped places.", SPACE, Way::Next, SCREENS),
     card("layout.tile", "Tile the windows on this workspace", "The windows here are tiled.", SPACE, Way::Set, LAYOUT),
     card("layout.scroll", "Put the windows on this workspace in a strip that scrolls", "The windows here are in a strip that scrolls.", SPACE, Way::Set, LAYOUT),
     card("layout.float", "Let every window on this workspace float", "The windows here float.", SPACE, Way::Set, LAYOUT),
@@ -50,7 +53,7 @@ pub const CARDS: &[Card] = &[
     asks("layout.usual", "Say which layout new workspaces get", LAYOUT),
     with(MONITOR, asks("screen.light", "Say how bright {screen} is", LIGHT)),
     with(MONITOR, asks("screen.scale", "Say which scale {screen} has", SIZE)),
-    with(MONITOR, asks("screen.turned", "Say which way {screen} is turned", &["screen", "monitor"])),
-    with(MONITOR, asks("screen.picture", "Say which resolution {screen} has", &["screen", "monitor"])),
+    with(MONITOR, asks("screen.turned", "Say which way {screen} is turned", SCREENS)),
+    with(MONITOR, asks("screen.picture", "Say which resolution {screen} has", SCREENS)),
     with(MONITOR, asks("screen.shows", "Say which workspace is on {screen}", WHERE)),
 ];

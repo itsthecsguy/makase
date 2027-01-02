@@ -33,10 +33,10 @@ floats	list	[float|float freely|be floating|be free floating|overlap|move freely
 tiles	list	[tiling|tiled|tile|dwindle]
 rolls	list	[scrolling|scroll|scrollable|scrolled|niri style|niri-style|niri]
 floaty	list	[floating|free floating|free-floating|float|freeform|stacking]
-layout.tile	say	[make|set|put|switch|change|turn] <this space> (back) (to|in|into|on) (the) <tiles> (layout|mode|again)
-layout.tile	say	tile <windows> (<on here>) (again)
+layout.tile	say	[make|set|put|switch|change|turn] <this space> (back) (to|in|into|on) (the) <tiles> (layout|mode)
+layout.tile	say	tile <windows> <on here>
 layout.tile	say	<use> (the) [tiling|tiled|dwindle] [layout|mode] <on here>
-layout.tile	say	[make|let|have] <windows> [tile|tiled] <on here> (again)
+layout.tile	say	[make|let|have] <windows> [tile|tiled] <on here>
 layout.tile	may	<use> (the) [tiling|tiled|dwindle] [layout|mode] (again)
 layout.tile	may	[go|switch|change|get me] back to (the) [tiling|tiled|dwindle] (layout|mode) (<on here>)
 layout.tile	may	(the) [tiling|tiled|dwindle] [layout|mode] (<on here>) (please|again)
@@ -68,12 +68,11 @@ layout.float	may	[let me|i want to] [drag|move|place] <windows> [freely|around f
 layout.float	may	<this space> [should float|should be floating]
 layout.back	say	[go|switch|change|cycle|flip] back (to the) [previous|last|prior|former] [layout|window layout|workspace layout|tiling layout]
 layout.back	say	[go|switch|change|cycle|flip] to the [previous|last|prior|former] [layout|window layout|workspace layout|tiling layout]
-layout.back	say	cycle the (workspace|window) layout (back|backwards|the other way)
+layout.back	say	cycle the (workspace|window) layout [back|backwards|the other way]
 layout.back	may	[previous|last|prior] (workspace|window) layout (please|again)
-layout.back	may	(go|switch|change) back to the [layout i had|layout i had before|layout from before|old layout|other layout]
 # The one of every workspace without a layout of its own.
-new spaces	list	[(all|all my|every|all the) new [workspaces|workspace|desktops|desktop]]
-by default	list	[by default|as default|as the default|as my default|for new [workspaces|desktops]|for all new [workspaces|desktops]|for every new [workspace|desktop]|on new [workspaces|desktops]|on all new [workspaces|desktops]|for all [workspaces|desktops]|for every [workspace|desktop]|on all [workspaces|desktops]|on every [workspace|desktop]|everywhere|from now on]
+spaces	list	[workspaces|desktops]
+by default	list	[by default|as default|as the default|as my default|for new <spaces>|for all new <spaces>|for every new <space>|on new <spaces>|on all new <spaces>|for all <spaces>|for every <space>|on all <spaces>|on every <space>|everywhere|from now on]
 the usual	list	[the|my] [default|standard|usual] (window|workspace|tiling) layout (for workspaces|for new workspaces|of workspaces)
 layout.usual_tile	say	[make|set] <the usual> (to|as) [tiling|tiled|dwindle]
 layout.usual_tile	say	[make|set] [tiling|tiled|dwindle] (layout) (as) <the usual>
@@ -105,7 +104,8 @@ layout.usual	say	[what|which] (window|tiling|workspace) layout is (the|my) [defa
 # The scale. "Bigger" and "smaller" are in today.tsv.
 scaling	list	[scale|scaling|display scale|display scaling|monitor scale|monitor scaling|screen scale|screen scaling|ui scale|ui scaling|dpi scaling|scale factor]
 scale.set	say	[set|change|put|switch|turn|bring|make|adjust] (the|my) <scaling> (back|up|down) (to|at) {scale}
-scale.set	say	[scale|set|put|change|bring] <my> <screen> (back|up|down) (to|at) {scale} (scale|scaling)
+scale.set	say	scale <my> <screen> (back|up|down) (to|at) {scale}
+scale.set	say	[set|put|change|bring] <my> <screen> (back|up|down) (to|at) {scale} [scale|scaling]
 scale.set	say	[set|change|put|adjust] the <scaling> (of|on|for) <my> <screen> (to|at) {scale}
 scale.set	say	[set|change|put|adjust] <my> <screen> <scaling> (to|at) {scale}
 scale.set	say	<scaling> (back|up|down) (to|at|of) {scale} (please)
@@ -120,7 +120,8 @@ scale.up	say	[increase|raise|turn up|bump up|bump|step up|up] (the|my) <scaling>
 scale.up	may	<scaling> [up|higher|one step up|a step up|a notch up]
 scale.up	may	[bring|turn|put|take] (the|my) <scaling> up (one step|a step|a notch|a bit|one notch|by one)
 scale.up	may	[everything|it all|stuff] (on <my> <screen>) is (too|so|way too|really|very) [small|tiny|little]
-scale.up	may	[make|blow up] [things|stuff|everything|it all] (on <my> <screen>) (bigger|larger)
+scale.up	may	[make|blow up] [things|stuff|everything|it all] on <my> <screen> (bigger|larger)
+scale.up	may	make [things|stuff|everything|it all] [bigger|larger] on <my> <screen>
 scale.up	may	zoom in (the|my) (whole|entire) [screen|display|monitor|desktop] (a bit|a notch|one step)
 scale.up	may	zoom (the|my) (whole|entire) [screen|display|monitor|desktop] in (a bit|a notch|one step)
 scale.down	say	[decrease|lower|reduce|turn down|bump down|step down|drop] (the|my) <scaling> (one step|a step|a notch|a bit|by one step|one notch)
@@ -128,13 +129,13 @@ scale.down	may	<scaling> [down|lower|one step down|a step down|a notch down]
 scale.down	may	[bring|turn|put|take] (the|my) <scaling> down (one step|a step|a notch|a bit|one notch|by one)
 scale.down	may	[everything|it all|stuff] (on <my> <screen>) is (too|so|way too|really|very) [big|large|huge|giant]
 scale.down	may	make [things|stuff|everything|it all] (on <my> <screen>) [smaller|tinier]
+scale.down	may	make [things|stuff|everything|it all] [smaller|tinier] on <my> <screen>
 scale.down	may	zoom out (the|my) (whole|entire) [screen|display|monitor|desktop] (a bit|a notch|one step)
 scale.down	may	zoom (the|my) (whole|entire) [screen|display|monitor|desktop] out (a bit|a notch|one step)
 # One screen.
 screen.light	say	how [bright|dark|dim] is {screen} (right now|now|at the moment|set)
 screen.light	say	[what's|what is|tell me|show me|check] the (current) [brightness|brightness level] [of|on|for] {screen} (right now|now)
 screen.light	say	[what|which] brightness is {screen} (at|on|set to) (right now|now)
-screen.light	may	{screen} brightness (level)
 screen.scale	say	[what's|what is|tell me|show me|check] the (current) [scale|scaling|scale factor] [of|on|for] {screen} (right now|now)
 screen.scale	say	[what|which] [scale|scaling] [is|does] {screen} (at|on|set to|have|use|using) (right now|now)
 screen.scale	say	how is {screen} scaled (right now|now)
@@ -152,17 +153,17 @@ screen.shows	say	[what's|what is] (open|showing|shown) on {screen} (right now|no
 pad	list	[scratchpad|scratch pad|scratch workspace|scratch space|scratch area|scratch desktop|special workspace|scratchpad workspace]
 hide	list	[hide|close|put away|dismiss|get rid of|send away|tuck away|shut|leave|exit|drop]
 call	list	[open|show|show me|bring up|pull up|go to|reveal|display|take me to|bring back|let me see|summon|pop up|pop open|call up|get|see|open up|switch to|jump to|view]
-scratch.show	say	<call> (the|my) <pad> (again|please)
+scratch.show	say	<call> (the|my) <pad> (please)
 scratch.show	may	(the|my) <pad> (please)
 scratch.show	may	[what's|what is|what do i have|what have i got] (kept|parked|hidden) [on|in] (the|my) <pad>
 scratch.show	may	[show me|see|look at] what [is|i keep|i have|i put|i hid|i stashed] [on|in] (the|my) <pad>
 scratch.show	say	bring (the|my) <pad> [up|back|back up|to the front|into view]
 scratch.show	may	show me (what|the window|the windows) i [stashed|stashed away|tucked away]
-scratch.hide	say	<hide> (the|my) <pad> (again|please)
-scratch.hide	say	[put|send] (the|my) <pad> away (again)
+scratch.hide	say	<hide> (the|my) <pad> (please)
+scratch.hide	say	[put|send] (the|my) <pad> away
 scratch.hide	may	<pad> [away|off]
 scratch.hide	say	make (the|my) <pad> [go away|disappear]
-ws.scratch	say	[toggle|flip|show or hide|show/hide] (the|my) <pad>
+ws.scratch	say	[toggle|flip|show or hide] (the|my) <pad>
 window.to_scratch	may	[move|send|put|throw|stash|hide|tuck|drop|stick|keep|toss|park|shove|dump] [this|it|that|this window|the window|this app|the current window] (away|off|over) [in|on|onto|into|to] (the|my|a) <pad> (for later|for now)
 app.to_scratch	say	[move|send|put|throw|stash|hide|tuck|drop|stick|keep|toss|park|shove] {app} (away|off|over) [in|on|onto|into|to] (the|my) <pad>
 app.to_scratch	may	{app} [to|on|onto|into|in] (the|my) <pad>
@@ -173,22 +174,23 @@ window.from_scratch	may	remove <taken> from (the|my) [<pad>|<console>]
 window.from_scratch	may	[un-scratchpad|unscratch] (this|it|this window)
 # The console that drops down from the top.
 drops	list	[quake|quake-style|drop-down|dropdown|drop down|pull-down|pulldown|pull down|drop|slide-down|sliding|top-down|guake|yakuake]
-console	list	[<drops> [terminal|console|term|window|shell|panel]|qconsole]
-comes	list	[that] [drops|slides|comes|pulls|rolls|falls] [down|in|down from the top|in from the top|from the top|from above|down from above]
-console.show	say	<call> [the|my|a] [<console>|quake] (again|please)
-console.show	say	<call> <console> (again|please)
+term	list	[terminal|console|term|window|shell|panel]
+console	list	[<drops> <term>|qconsole|quake|quake mode]
+moves	list	[drops|slides|comes|pulls|rolls|falls]
+comes	list	[that <moves> down|that <moves> in|that <moves> down from the top|that <moves> in from the top|that <moves> from the top|that <moves> from above|that <moves> down from above]
+console.show	say	<call> [the|my|a] <console> (please)
+console.show	say	<call> <console> (please)
 console.show	say	bring [down|up] (the|my) <console>
 console.show	say	bring (the|my) <console> [down|up|back]
 console.show	may	(the|my) <console> (please)
 console.show	say	[drop|pull|roll|slide] down (the|my|a) [terminal|console|quake terminal|quake console|term]
 console.show	say	[drop|pull|roll|slide] (the|my|a) [terminal|console|quake terminal|quake console|term] down
 console.show	say	(<call>|i want|i need|give me|open|where is|where's) [the|a|my|that] [terminal|console|window|shell] <comes>
-console.hide	say	<hide> (the|my) <console> (again|please)
-console.hide	say	<hide> the quake (again|please)
+console.hide	say	<hide> (the|my) <console> (please)
 console.hide	say	[put|send|slide|roll|pull] (the|my) <console> [away|back up|up]
 console.hide	may	<console> [away|off|up]
 console.hide	say	<hide> [the|my|that] [terminal|console|window|shell] <comes>
-console.toggle	say	[toggle|flip|show or hide|switch] (the|my) [<console>|quake]
+console.toggle	say	[toggle|flip|show or hide|switch] (the|my) <console>
 window.to_console	say	[move|send|put|throw|drop|stick|stash|park|open] [this|it|that|this window|the window|this app|the current window] (down|over) [in|on|onto|into|to] (the|my) <console>
 window.to_console	may	make this (window|app) (my|the|a) <console>
 # A window and the screen above or below.
@@ -197,3 +199,41 @@ window.to_side	may	[move|send|put|throw|take|shift|bring|push] [this|it|this win
 window.to_side	may	[move|send|put|throw|take|shift|bring|push] [this|it|this window|the window] (one|a) [screen|monitor|display] [down|downwards] {side=bottom}
 window.to_side	may	[move|send|put|throw|take|shift|bring|push] [this|it|this window|the window] down (one|a) [screen|monitor|display] {side=bottom}
 window.to_side	may	[move|send|put|throw|take|shift|bring|push] [this|it|this window|the window] (one|a) [screen|monitor|display] (over) to the {side}
+# Where the two screens are beside each other.
+both screens	list	(the|my) (two|2|both) [screens|monitors|displays]
+of other	list	of [the|my] [laptop|laptop screen|laptop display|other screen|other monitor|other display|other one|other|main screen|main monitor|first screen|first monitor|desktop|big screen|big monitor]
+ref	list	[the|my] [laptop|laptop screen|laptop display|other screen|other monitor|other display|other one|other|main screen|main monitor|first screen|first monitor|big screen|big monitor]
+arrange	list	[put|place|move|arrange|set|position|have]
+place.side	say	<arrange> {screen} [on|to] the {side} (side) <of other>
+place.side	may	<arrange> {screen} [on|to] the {side} (side)
+place.side	may	<arrange> {screen} {side} <of other>
+place.side	say	<arrange> {screen} [above|over|on top of] <ref> {side=top}
+place.side	say	<arrange> {screen} [below|under|underneath|beneath] <ref> {side=bottom}
+place.side	may	{screen} [is|sits|stands|should be|needs to be|is standing|is sitting] (physically|really|actually) [on|to] the {side} (side) (<of other>)
+place.side	may	{screen} [is|sits|stands|should be|needs to be] (physically|really|actually) [above|over|on top of] <ref> {side=top}
+place.side	may	{screen} [is|sits|stands|should be|needs to be] (physically|really|actually) [below|under|underneath] <ref> {side=bottom}
+place.swap	say	swap <both screens> (around|over)
+place.swap	say	[swap|switch|flip|exchange|reverse] the [positions|position|order|places|sides|arrangement] of <both screens>
+place.swap	say	[switch|flip] <both screens> around
+place.swap	may	<both screens> are [swapped|the wrong way around|the wrong way round|in the wrong order|reversed|mixed up|on the wrong sides|backwards]
+place.swap	may	(my|the) left and right [screens|monitors|displays] are [swapped|the wrong way around|the wrong way round|reversed|mixed up|backwards]
+place.swap	may	swap (my|the) left and right [screens|monitors|displays]
+place.swap	may	[the|my] [mouse|cursor|pointer] goes the wrong way between <both screens>
+# As bright and as dark as it gets, and back to upright.
+most	list	[possible|it gets|it'll get|it will get|it can be|it can get|it goes|it'll go|it will go|it can go|you can|you can go|you can make it|humanly possible|it allows]
+turned	list	[rotation|orientation|rotate]
+light.set	may	(as|so) bright as <most> (please) {n=100}
+light.set	may	(<make>|i want|i need) (<my> [<screen>|display]|it|this|everything) (to be) as bright as <most> (please) {n=100}
+light.set	may	(as|so) [dim|dark|low] as <most> (please) {n=1}
+light.set	may	(<make>|i want|i need) (<my> [<screen>|display]|it|this|everything) (to be) as [dim|dark|low] as <most> (please) {n=1}
+light.set	may	(i want|set|put) (<my> <screen>) [at|on|to] [full|max|maximum|full power|the highest|the brightest] [brightness|setting|level] (please) {n=100}
+light.set	may	(i want|set|put) (<my> <screen>) [at|on|to] [lowest|min|minimum|the lowest|the dimmest|the darkest] [brightness|setting|level] (please) {n=1}
+light.set	may	(<make>|set|put|turn) (<my> <screen> [to|on]) the brightest (setting|level|it can be|it goes) {n=100}
+light.set	may	(<make>|set|put|turn) (<my> <screen> [to|on]) the [dimmest|darkest] (setting|level|it can be|it goes) {n=1}
+screen.turn	say	[reset|undo|clear|remove|cancel] <my> (<screen>) <turned> (of <my> <screen>|on <my> <screen>) {turn=landscape}
+screen.turn	may	[return|set|turn|put|bring] <my> <screen> (back) to [zero|no|normal|its normal|the normal|the default|default] <turned> {turn=landscape}
+screen.turn	may	[turn|put|rotate] <my> <screen> back [upright|to normal|the way it was|the right way|the right way up] {turn=landscape}
+screen.turn	may	(no <turned>|unrotate|un-rotate|stop rotating) (on|for) <my> <screen> {turn=landscape}
+ws.layout	say	[switch up|change up|shake up|mix up|swap|alter] (the|my|this) (<space>|<space>'s|workspace's|desktop's) (window|tiling) layout
+ws.layout	say	[switch up|change up|shake up|mix up|alter] the layout (of|on) <this space>
+ws.layout	say	[switch|change|cycle|toggle] (the|this|my) [desktop|desktop's|workspace's] (window|tiling) layout

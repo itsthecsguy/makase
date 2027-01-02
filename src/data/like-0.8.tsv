@@ -600,3 +600,301 @@ ask.parts	tell me all about this machine
 ask.parts	how powerful is this computer
 ask.parts	which components are inside
 ask.parts	what is this pc made of
+scratch.show	what did i hide on the scratch workspace
+scratch.show	get me the special workspace
+scratch.hide	scratch space away
+scratch.hide	i am done with the scratchpad
+console.show	quake terminal
+console.show	the terminal that slides down
+console.show	drop down console please
+console.show	terminal from the top of the screen
+console.hide	close the drop down terminal
+console.hide	roll the quake console up
+console.toggle	toggle the dropdown terminal
+window.to_console	put this in the quake console
+window.from_scratch	take it off the scratchpad
+window.from_scratch	bring this back from the scratch workspace
+app.to_scratch	park spotify on the scratchpad
+app.to_scratch	hide the music player in the scratchpad
+window.to_named	this window on the hdmi screen
+window.to_named	put it on the laptop display
+app.to_named	firefox on the dp-1 monitor
+screen.go	go to the laptop display
+screen.go	over to the hdmi monitor
+space.to_screen	the whole workspace on the other monitor
+space.to_screen	everything here to the second screen
+space.to_screen	swap this desktop to the next display
+space.to_side	this workspace one screen to the left
+space.to_side	workspace to the right monitor
+space.to_named	this workspace on the laptop screen
+space.to_named	move the desktop to hdmi
+space.other_to_screen	workspace 3 on the other monitor
+space.other_to_screen	send desktop 2 to the second screen
+layout.tile	tiles on this workspace
+layout.tile	back to tiling here
+layout.tile	snap the windows into a grid again
+layout.scroll	windows in a row i can scroll
+layout.scroll	niri layout here
+layout.scroll	a strip of windows
+layout.float	all windows here float
+layout.float	no tiling on this desktop
+layout.float	let me drag the windows around
+layout.back	the layout before this one
+layout.back	previous layout
+layout.usual_tile	tiling as the default layout
+layout.usual_scroll	scrolling layout on all new workspaces
+layout.usual_float	floating windows by default
+layout.which	is this workspace tiling or floating
+layout.which	what layout is this
+layout.usual	which layout do new desktops get
+bright.up	make the external monitor brighter
+bright.up	second screen is too dark
+bright.down	dim only the laptop screen
+bright.down	the hdmi monitor is too bright
+bright.set	laptop screen at 40 percent brightness
+bright.set	dp-1 to full brightness
+scale.set	scale of the screen 150 percent
+scale.set	display scaling 1.25
+scale.set	everything at double size
+scaled.up	make things on the second monitor bigger
+scaled.down	smaller things on the tv
+scaled.set	scale the external monitor to 1.5
+screen.light	how bright is the other monitor
+screen.scale	scaling of the external screen
+screen.turned	is the second monitor in portrait
+screen.picture	resolution of the hdmi screen
+screen.shows	which workspace is on the other monitor
+place.side	my second monitor is on the left of the laptop
+place.side	the external screen should be above the laptop
+place.side	arrange the monitors, hdmi to the right
+place.swap	left and right monitor are swapped
+place.swap	change the order of the screens
+place.swap	the mouse leaves on the wrong side of the screen
+window.to_console	this window into the dropdown terminal
+window.to_console	drop this window in the quake terminal
+window.to_console	keep this in the console at the top
+window.to_console	park this window in the drop down terminal
+window.to_console	send the app to the quake console
+window.to_console	make this the quake console
+window.to_console	let this window drop down from the top
+window.from_scratch	get this out of the scratchpad
+window.from_scratch	pull the window off the scratchpad
+window.from_scratch	back from the scratch space
+window.from_scratch	no longer on the scratchpad
+window.from_scratch	take the window out of the quake console
+window.from_scratch	get my window back from the scratchpad
+console.toggle	show or hide the quake console
+console.toggle	flip the drop down console
+console.toggle	quake terminal on or off
+console.toggle	the slide down terminal in or out
+console.toggle	toggle quake
+console.toggle	switch the pulldown terminal
+console.toggle	dropdown console on and off
+console.hide	hide the terminal at the top
+console.hide	get rid of the dropdown terminal
+console.hide	put the quake console away
+console.hide	the slide down terminal can go
+console.hide	close quake
+console.hide	dismiss the drop down console
+console.show	show me the quake terminal
+console.show	open the dropdown terminal
+console.show	pull down the console
+console.show	i need the drop down terminal
+scratch.hide	put the scratchpad away
+scratch.hide	get the scratchpad out of the way
+scratch.hide	dismiss the scratch workspace
+scratch.hide	leave the scratchpad
+scratch.hide	scratchpad off my screen
+app.to_scratch	put slack on the scratchpad
+app.to_scratch	stash signal away on the scratchpad
+app.to_scratch	keep obsidian in the scratch workspace
+app.to_scratch	throw the browser on the scratch pad
+app.to_scratch	music player onto the scratchpad
+app.to_scratch	send the chat to the special workspace
+window.to_named	put this on dp-1
+window.to_named	send this window to the external screen
+window.to_named	move the window to the tv screen
+window.to_named	throw this over to hdmi-a-1
+window.to_named	this should be on the laptop screen
+window.to_named	window to the projector screen
+app.to_named	put spotify on the laptop screen
+app.to_named	send the browser to hdmi
+app.to_named	move slack over to the external monitor
+app.to_named	signal should be on the tv
+app.to_named	throw firefox on dp-2
+app.to_named	obsidian to the laptop display
+app.to_named	chat on the big monitor
+screen.go	jump to dp-1
+screen.go	focus the laptop screen
+screen.go	switch to the external display
+screen.go	take me to the tv screen
+screen.go	i want to work on the hdmi screen
+screen.go	select the laptop monitor
+space.to_screen	all of this on the other screen
+space.to_screen	move my desktop over to the second display
+space.to_screen	throw this workspace on the other display
+space.to_screen	transfer the workspace to the other monitor
+space.to_screen	bring this desktop to the other screen
+space.to_side	move this desktop one monitor to the right
+space.to_side	put the workspace on the left monitor
+space.to_side	shift the workspace to the screen on the right
+space.to_side	workspace one display up
+space.to_side	this desktop belongs on the left screen
+space.to_side	everything here to the right screen
+space.to_named	put this workspace on dp-1
+space.to_named	whole desktop to the external monitor
+space.to_named	this workspace should be on the tv
+space.to_named	send everything here to the laptop screen
+space.to_named	workspace over to hdmi-a-1
+space.to_named	bring this desktop to the laptop display
+space.other_to_screen	put workspace 1 on the second monitor
+space.other_to_screen	desktop 4 belongs on the other display
+space.other_to_screen	workspace 5 to the next screen
+space.other_to_screen	move desktop 2 over
+space.other_to_screen	throw workspace 6 on the other screen
+space.other_to_screen	i want workspace 2 on the external monitor
+place.side	the left monitor is really on the right
+place.side	put the hdmi screen under the laptop
+place.side	my external display stands on the right
+place.side	move the second screen to the left side
+place.side	set the monitor above the laptop
+place.swap	my monitors are the wrong way around
+place.swap	swap the two displays
+place.swap	turn the monitor order around
+place.swap	screens are in the wrong order
+place.swap	left monitor should be right and right should be left
+layout.tile	stop the floating here
+layout.tile	put the windows side by side without gaps in the grid
+layout.tile	dwindle layout on this workspace
+layout.tile	arrange this desktop in tiles
+layout.tile	windows should tile here
+layout.scroll	scrolling layout for this workspace
+layout.scroll	i want to scroll through my windows sideways
+layout.scroll	line the windows up in one long row
+layout.scroll	make this desktop scroll
+layout.scroll	paperwm style here
+layout.float	free floating windows here
+layout.float	floating layout on this workspace
+layout.float	windows should overlap here like on windows
+layout.float	stop tiling this workspace
+layout.float	move windows freely on this desktop
+layout.back	layout back
+layout.back	go one layout back
+layout.back	cycle the layout backwards
+layout.back	the layout from before
+layout.back	undo the layout switch
+layout.back	other way round through the layouts
+layout.usual_tile	new workspaces should tile
+layout.usual_tile	make dwindle the default
+layout.usual_tile	tile windows everywhere
+layout.usual_tile	default workspace layout tiling
+layout.usual_tile	every new desktop in tiles
+layout.usual_tile	tiles by default please
+layout.usual_tile	set new desktops to tiling
+layout.usual_scroll	make scrolling the default
+layout.usual_scroll	new workspaces should scroll
+layout.usual_scroll	default layout scrolling
+layout.usual_scroll	scroll windows on every desktop
+layout.usual_scroll	niri style by default
+layout.usual_scroll	set new desktops to scrolling
+layout.usual_scroll	every new workspace as a strip
+layout.usual_float	make floating the default
+layout.usual_float	new workspaces should float
+layout.usual_float	default layout floating
+layout.usual_float	float windows on every desktop
+layout.usual_float	no tiling on new workspaces
+layout.usual_float	set new desktops to floating
+layout.usual_float	windows float everywhere by default
+layout.which	how are the windows laid out here
+layout.which	am i on the scrolling layout
+layout.which	which tiling mode is on
+layout.which	is this desktop floating
+layout.which	name of the current layout
+layout.which	tell me the layout
+layout.usual	what is the default layout
+layout.usual	how do new workspaces start
+layout.usual	the standard workspace layout
+layout.usual	what layout is normal here
+layout.usual	default tiling mode
+layout.usual	do new desktops tile or float
+layout.usual	layout of a fresh workspace
+bright.up	turn up the brightness of the other monitor
+bright.up	brighten the laptop panel
+bright.up	more light on the hdmi screen
+bright.up	the external display is too dim
+bright.up	raise the brightness on dp-1
+bright.up	other screen brighter please
+bright.down	turn down the brightness of the second monitor
+bright.down	the tv is blinding me
+bright.down	less light on the external display
+bright.down	darken the other screen
+bright.down	lower the brightness on dp-1
+bright.down	other monitor darker please
+bright.set	external monitor to 60 percent brightness
+bright.set	set the other screen to half brightness
+bright.set	hdmi screen at 30
+bright.set	dim the laptop display to 10 percent
+bright.set	second monitor brightness 80
+bright.set	tv at the lowest brightness
+scale.set	set the screen scaling to 2
+scale.set	scale factor 1.6
+scale.set	scale back to 100 percent
+scale.set	hidpi scaling 2x
+scale.set	ui scale of 125 percent
+scaled.up	everything on the external monitor is tiny
+scaled.up	scale the other screen up
+scaled.up	bigger text and icons on dp-1
+scaled.up	increase the scaling of the hdmi screen
+scaled.up	enlarge everything on the laptop display
+scaled.up	things are too small on the projector
+scaled.up	zoom in on the other monitor
+scaled.down	everything on the external monitor is huge
+scaled.down	scale the other screen down
+scaled.down	make things on dp-1 smaller
+scaled.down	decrease the scaling of the hdmi screen
+scaled.down	the second monitor shows too little
+scaled.down	zoom out on the other monitor
+scaled.down	too big on the laptop display
+scaled.set	external monitor at 125 percent scale
+scaled.set	set the laptop screen scale to 2
+scaled.set	other monitor scaling 1.25
+scaled.set	dp-1 scale 1
+scaled.set	hdmi screen at 150 percent scaling
+scaled.set	use scale 2 on the tv
+scaled.set	scale factor 1.6 for the second screen
+screen.light	brightness of the laptop screen
+screen.light	what brightness is dp-1 at
+screen.light	how dim is the second screen
+screen.light	is the external monitor at full brightness
+screen.light	tell me how bright the tv is
+screen.light	brightness level of the hdmi screen
+screen.light	how much light does the other display give
+screen.scale	what scale is dp-1
+screen.scale	how is the laptop screen scaled
+screen.scale	scale factor of the hdmi monitor
+screen.scale	is the other screen scaled up
+screen.scale	which scaling does the second monitor use
+screen.scale	tell me the scale of the tv
+screen.scale	current scale on the laptop display
+screen.turned	which way is dp-1 turned
+screen.turned	is the laptop screen rotated
+screen.turned	orientation of the other monitor
+screen.turned	is the hdmi screen upside down
+screen.turned	rotation of the external display
+screen.turned	is my screen in landscape
+screen.turned	how is the second screen turned
+screen.picture	what resolution does the external monitor have
+screen.picture	refresh rate of the laptop screen
+screen.picture	how many hertz on dp-1
+screen.picture	how sharp is the other screen
+screen.picture	size in pixels of the second monitor
+screen.picture	what mode does the tv run in
+screen.picture	hz of the external display
+screen.shows	what is on the other screen
+screen.shows	which desktop is on the laptop screen
+screen.shows	what does the second monitor show
+screen.shows	is anything open on the external display
+screen.shows	workspace on dp-1
+screen.shows	what is the tv showing
+screen.shows	which workspace does the hdmi screen have
+scratch.show	let me look at the scratchpad

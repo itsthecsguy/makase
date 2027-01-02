@@ -54,7 +54,7 @@ pub fn is_exception(why: &str) -> bool {
 }
 
 const LOCKS: &str = "Makase can lock the screen and nothing else.";
-const ARRANGES: &str = "Makase cannot change where a screen is beside another one.";
+const ARRANGES: &str = "Makase can put a screen on one side of the other one. Type for example: put the external screen on the left of the laptop";
 const WORKSPACES: &str = "Makase cannot rename, swap or remove a workspace.";
 const KEYBOARD: &str = "Makase cannot turn a keyboard off.";
 const ONE_SIDE: &str = "Makase changes the sound of both sides. It cannot do that for one side alone.";
@@ -736,7 +736,7 @@ impl Words<'_> {
         }
         if names("swap put move place arrange", SCREENS)
             && (self.has("left right above below beside order") || ends("swap", SCREENS))
-            && !self.has("bar dock window brightness sleep")
+            && !self.has("bar dock window workspace desktop everything brightness sleep")
         {
             return Some(ARRANGES);
         }

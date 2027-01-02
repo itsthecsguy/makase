@@ -206,6 +206,13 @@ TOLD = {
     "ask.updates": ["update", "up to date"],
     # This desktop kept none.
     "ask.notification": ["kept no notification"],
+    "layout.which": ["are tiled"],
+    "layout.usual": ["new workspaces use"],
+    "screen.light": ["brightness"],
+    "screen.scale": ["has the scale"],
+    "screen.turned": ["is not turned"],
+    "screen.picture": ["2560 by 1440"],
+    "screen.shows": ["shows workspace"],
 }
 
 OMARCHY = r"""
@@ -228,7 +235,7 @@ case "$*" in
   "hyprland corners") way sharp rounded ;;
   "hyprland window transparency") way opaque transparent ;;
   "hyprland workspace layout default") echo dwindle ;;
-  "hyprland monitor scaling") echo 1.25 ;;
+  "hyprland monitor scaling"*) echo 1.25 ;;
   "audio output sink") echo alsa_output.speaker ;;
   "toggle nightlight --status") way '{"enabled":false}' '{"enabled":true}' ;;
   "toggle idle status") way '{"enabled":false}' '{"enabled":true}' ;;
@@ -238,7 +245,7 @@ case "$*" in
   "network status") printf 'wifi\tHome\t70\n' ;;
   "network band") echo auto ;;
   "dns") echo DHCP ;;
-  "brightness display") echo 50% ;;
+  "brightness display"*) echo 50% ;;
   "battery status --shell") printf 'percentage\t64%%\nstate\tdischarging\ntime\t3h 10m\n' ;;
   "battery limit status") way off on ;;
   "capture screenrecording --status") is_b ;;
@@ -383,6 +390,10 @@ esac
     "omarchy-update-available": "echo 'omarchy 4.6.2-1 -> 4.6.3-1'\n",
     "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
     "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
+    # place: workspaces-and-screens
+    "omarchy-hyprland-workspace-layout-current": "echo dwindle\n",
+    "omarchy-hyprland-workspace-layout-default": "echo dwindle\n",
+    "omarchy-brightness-display": "echo 50\n",
 }
 
 

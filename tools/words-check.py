@@ -66,6 +66,8 @@ FILLED = {
     "size": "1920x1080",
     "rate": "60",
     "turn": "left",
+    "screen": "the external monitor",
+    "scale": "1.5",
     "output": "headphones",
     "input": "usb mic",
     "city": "tokyo",

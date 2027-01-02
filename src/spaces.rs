@@ -22,6 +22,7 @@ const SCALE: &str = "omarchy-hyprland-monitor-scaling";
 const LAYOUT: &str = "omarchy-hyprland-workspace-layout-current";
 const USUAL_LAYOUT: &str = "omarchy-hyprland-workspace-layout-default";
 const SET_LAYOUT: &str = "omarchy-hyprland-workspace-layout-toggle";
+const ARRANGE: &str = "omarchy-hyprland-monitor-layout";
 const ONLY_ONE: &str = "There is only one screen.";
 const UNREADABLE: &str = "the journal does not say how it was";
 
@@ -30,6 +31,7 @@ const PLACE: &str = "place";
 const MODE: &str = "mode";
 const BRIGHT: &str = "bright";
 const SIZE: &str = "size";
+const ORDER: &str = "order";
 
 /// The layouts as Omarchy calls them, and what people read.
 const LAYOUTS: &[(&str, &str)] = &[("dwindle", "tiled"), ("scrolling", "in a strip that scrolls"), ("floating", "floating")];
@@ -229,6 +231,95 @@ fn bring_back(place: &Place, sys: &dyn System) -> Result<(), String> {
     }
 }
 
+// Where the two screens are beside each other.
+
+/// A screen and where its left top corner is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Corner {
+    screen: String,
+    at: [i64; 2],
+}
+
+fn corner(screen: &Monitor, at: [i64; 2]) -> Corner {
+    Corner { screen: screen.name.clone(), at }
+}
+
+/// How much room a screen takes, in the points of Hyprland.
+fn room(screen: &Monitor) -> [i64; 2] {
+    let size = screen.size.map(|length| (length as f64 / screen.scale.max(0.1)).round() as i64);
+    if screen.turn % 2 == 1 {
+        [size[1], size[0]]
+    } else {
+        size
+    }
+}
+
+/// Where both screens go, or why nothing moves.
+fn order(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<[Corner; 2], String>, String> {
+    let has = |program: &str| paths.bins().any(|bin| bin.join(program).exists());
+    if has(LIGHT) && !has(ARRANGE) {
+        return Ok(Err("This Omarchy cannot move a screen beside another one. That came with Omarchy 4.6.".into()));
+    }
+    let all = hypr::monitors(sys)?;
+    let [one, two] = &all[..] else {
+        let why = if all.len() < 2 {
+            ONLY_ONE
+        } else {
+            "More than two screens are here. Type: open the display panel, and drag them there"
+        };
+        return Ok(Err(why.into()));
+    };
+    if !all.iter().all(|screen| window::is_plain(&screen.name)) {
+        return Err("that is not the name of a screen".into());
+    }
+    let is_one = |screen: &Monitor| deed.card.id == "place.side" && screen.name == first(deed);
+    let (moves, stays, side) = match deed.card.id {
+        "place.side" if is_one(one) => (one, two, last(deed)),
+        "place.side" if is_one(two) => (two, one, last(deed)),
+        "place.side" => return Err(format!("{} is not connected.", if window::is_plain(first(deed)) { first(deed) } else { "That screen" })),
+        _ if one.at[0] + room(one)[0] <= two.at[0] => (one, two, "right"),
+        _ if two.at[0] + room(two)[0] <= one.at[0] => (one, two, "left"),
+        _ if one.at[1] < two.at[1] => (one, two, "bottom"),
+        _ => (one, two, "top"),
+    };
+    let (size, other) = (room(moves), room(stays));
+    let (moved, stayed) = match side {
+        "left" => ([0, 0], [size[0], 0]),
+        "right" => ([other[0], 0], [0, 0]),
+        "top" => ([0, 0], [0, size[1]]),
+        "bottom" => ([0, other[1]], [0, 0]),
+        _ => return Err("that is no side of a screen".into()),
+    };
+    let apart = [moves.at[0] - stays.at[0], moves.at[1] - stays.at[1]];
+    let is_there = match side {
+        "left" => apart[0] <= -size[0],
+        "right" => apart[0] >= other[0],
+        "top" => apart[1] <= -size[1],
+        _ => apart[1] >= other[1],
+    };
+    if is_there {
+        return Ok(Err(format!("{} is there already.", moves.name)));
+    }
+    Ok(Ok([corner(moves, moved), corner(stays, stayed)]))
+}
+
+fn arguments(corners: &[Corner; 2]) -> Vec<String> {
+    corners.iter().map(|one| format!("{}={}x{}", one.screen, one.at[0], one.at[1])).collect()
+}
+
+fn arrange(corners: &[Corner; 2], sys: &dyn System) -> Result<(), String> {
+    for one in corners {
+        named_screen(&one.screen, sys)?;
+    }
+    let out = sys.run(ARRANGE, &arguments(corners)).map_err(|why| format!("could not run `{ARRANGE}`: {why}"))?;
+    // Hyprland may move both by the same way, so only how they are beside each
+    // other counts.
+    let apart = |at: [[i64; 2]; 2]| [at[0][0] - at[1][0], at[0][1] - at[1][1]];
+    let now = || Ok(apart([named_screen(&corners[0].screen, sys)?.at, named_screen(&corners[1].screen, sys)?.at]));
+    let is_so = out.ok && hypr::wait(now, |now| *now == apart([corners[0].at, corners[1].at]))?;
+    is_so.then_some(()).ok_or("Omarchy did not move the screens.".into())
+}
+
 // The layout of the workspace in use.
 
 /// The layout a card is for. `None` for the one before.
@@ -414,6 +505,15 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             },
         });
     }
+    if id.starts_with("place.") {
+        return Ok(match order(deed, sys, paths)? {
+            Err(why) => Planned { already: Some(why), ..planned },
+            Ok(corners) => Planned {
+                detail: format!("{ARRANGE} {}", arguments(&corners).join(" ")),
+                ..planned
+            },
+        });
+    }
     plan_for_one(deed, sys, paths)
 }
 
@@ -426,6 +526,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
             now: 0,
             view: None,
         }),
+        _ if id.starts_with("place.") => deed_back(ORDER, json!(hypr::monitors(sys)?.iter().map(|screen| corner(screen, screen.at)).collect::<Vec<_>>())),
         _ if id.starts_with("layout.") => deed_back(MODE, json!({ "layout": layout(LAYOUT, sys)? })),
         _ if is_light(deed) => brightness(first(deed), sys).map_or(Back::None, |now| deed_back(BRIGHT, json!({ "screen": first(deed), "level": now.max(1) }))),
         _ => deed_back(SIZE, json!({ "screen": first(deed), "scale": named_screen(first(deed), sys)?.scale })),
@@ -435,6 +536,13 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
 pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
     match deed.card.id {
         id if id.starts_with("space.") => moved(deed, sys),
+        id if id.starts_with("place.") => match order(deed, sys, paths)? {
+            Ok(corners) => arrange(&corners, sys).map(|()| Done::default()),
+            Err(why) => Ok(Done {
+                note: Some(why),
+                ..Done::default()
+            }),
+        },
         "layout.back" => {
             let before = layout(LAYOUT, sys)?;
             let out = sys.run(SET_LAYOUT, &words(&["back"])).map_err(|why| format!("could not run `{SET_LAYOUT}`: {why}"))?;
@@ -457,7 +565,7 @@ fn deed_back(what: &str, was: Json) -> Back {
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    [PLACE, MODE, BRIGHT, SIZE].contains(&what)
+    [PLACE, MODE, BRIGHT, SIZE, ORDER].contains(&what)
 }
 
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Json, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -465,6 +573,10 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Json, sys: &dyn System, _p
     let screen = || named_screen(was["screen"].as_str().ok_or(UNREADABLE)?, sys);
     match what {
         PLACE => bring_back(&serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?, sys),
+        ORDER => {
+            let corners: [Corner; 2] = serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?;
+            arrange(&corners, sys)
+        }
         MODE => lay_out(was["layout"].as_str().and_then(is_layout).ok_or(UNREADABLE)?, sys),
         BRIGHT => {
             let level = was["level"].as_u64().filter(|level| (1..=100).contains(level)).ok_or(UNREADABLE)?;
@@ -551,8 +663,8 @@ mod tests {
         /// The screen in use.
         on: Cell<usize>,
         shows: RefCell<[i64; 2]>,
-        /// Workspace 3 and the screen it is on.
         layout: RefCell<String>,
+        at: RefCell<[[i64; 2]; 2]>,
         light: Cell<u32>,
         scale: Cell<f64>,
         /// Omarchy 4.5 knows no name of a layout.
@@ -568,6 +680,7 @@ mod tests {
                 on: Cell::new(0),
                 shows: RefCell::new([2, 11]),
                 layout: RefCell::new("dwindle".into()),
+                at: RefCell::new([[0, 0], [1920, 0]]),
                 light: Cell::new(50),
                 scale: Cell::new(1.5),
                 is_old: false,
@@ -608,7 +721,7 @@ mod tests {
             }
             let screen = |n: usize| {
                 json!({ "id": n, "name": NAMES[n], "focused": n == self.on.get(), "activeWorkspace": { "id": shows[n] },
-                    "width": 1920, "height": 1200, "scale": if n == 1 { self.scale.get() } else { 1.0 }, "transform": n, "refreshRate": 59.95, "x": 1920 * n, "y": 0 })
+                    "width": 1920, "height": 1200, "scale": if n == 1 { self.scale.get() } else { 1.0 }, "transform": n, "refreshRate": 59.95, "x": self.at.borrow()[n][0], "y": self.at.borrow()[n][1] })
             };
             Ok(match request {
                 "j/monitors" => json!([screen(0), screen(1)]).to_string(),
@@ -620,11 +733,19 @@ mod tests {
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
             let now = self.layout.borrow().clone();
             match (program, &args[..]) {
+                ("systemctl", _) => return Ok(Output::default()),
                 (LAYOUT | USUAL_LAYOUT, []) => return self.says(&now),
                 (LIGHT, ["--monitor", "DP-2" | "eDP-1"]) => return self.says(&self.light.get().to_string()),
                 _ => self.log.borrow_mut().push(format!("{program} {}", args.join(" "))),
             }
             match args[..] {
+                [one, two] => {
+                    for arg in [one, two] {
+                        let (name, at) = arg.split_once('=').unwrap();
+                        let (x, y) = at.split_once('x').unwrap();
+                        self.at.borrow_mut()[NAMES.iter().position(|one| *one == name).unwrap()] = [x.parse().unwrap(), y.parse().unwrap()];
+                    }
+                }
                 [] => {
                     let at = LAYOUTS.iter().position(|(name, _)| *name == now).unwrap();
                     *self.layout.borrow_mut() = LAYOUTS[(at + 1) % LAYOUTS.len()].0.into();
@@ -681,7 +802,8 @@ mod tests {
     }
 
     fn told(card: &str, with: &[&str], desk: &Desk) -> String {
-        tell(&Deed::of(card, &words(with), None).unwrap(), desk, &paths()).unwrap().text
+        let (with, card) = (words(with), crate::cards::find(card).unwrap());
+        tell(&Deed { card, with: &with, on: None }, desk, &paths()).unwrap().text
     }
 
     #[test]
@@ -706,6 +828,25 @@ mod tests {
         assert_eq!((desk.on.get(), desk.shows.borrow()[1]), (1, 13));
         undo(&way, &desk).unwrap();
         assert_eq!((desk.on.get(), desk.shows.borrow()[0]), (0, 2));
+    }
+
+    #[test]
+    fn a_screen_goes_to_a_side_of_the_other_and_back() {
+        // The second one is turned, so 1200 by 1920, and everything on it is 1.5 as big.
+        for (card, with, apart) in [
+            ("place.side", vec!["DP-2", "left"], [-800, 0]),
+            ("place.side", vec!["DP-2", "top"], [0, -1280]),
+            ("place.side", vec!["eDP-1", "top"], [0, 1200]),
+            ("place.swap", vec![], [-800, 0]),
+        ] {
+            let desk = Desk::new();
+            let way = apply(card, &with, &desk);
+            let [one, two] = *desk.at.borrow();
+            assert_eq!([two[0] - one[0], two[1] - one[1]], apart, "{card} {with:?}");
+            undo(&way, &desk).unwrap();
+            assert_eq!(*desk.at.borrow(), [[0, 0], [1920, 0]]);
+        }
+        assert_eq!(already("place.side", &["DP-2", "right"], &Desk::new()), "DP-2 is there already.");
     }
 
     #[test]
@@ -754,6 +895,7 @@ mod tests {
             (BRIGHT, json!({ "screen": "DP-2", "level": 300 })),
             (SIZE, json!({ "screen": "--help", "scale": 1.5 })),
             (SIZE, json!({ "screen": "DP-2", "scale": 9 })),
+            (ORDER, json!([{ "screen": "DP-9", "at": [0, 0] }, { "screen": "DP-2", "at": [0, 0] }])),
         ] {
             assert!(back(what, None, &was, &desk, &paths()).is_err(), "{what} {was}");
         }

@@ -463,7 +463,7 @@ fn names_one_screen(request: &str) -> bool {
 /// Whether the request is about one screen and the change goes for all of them.
 pub fn misses_a_screen(request: &str, actions: &[Action]) -> bool {
     // These are for one window or one screen.
-    const PLACED: &[&str] = &["open.", "focus.", "close.", "window.", "ws.", "app.", "screen."];
+    const PLACED: &[&str] = &["open.", "focus.", "close.", "window.", "ws.", "app.", "screen.", "space.", "place.", "bright.", "scaled."];
     let has_a_place = |action: &Action| match action {
         Action::Cmd { argv } => ["capture", "reminder", "menu", "shell"].contains(&argv[0].as_str()) || argv.iter().any(|word| word == "monitor"),
         Action::Set { .. } => false,

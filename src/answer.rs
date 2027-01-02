@@ -614,8 +614,10 @@ pub fn doubt(text: &str, understood: &Understood) -> Option<Doubt> {
 
 /// What the model gives to doubt, and the doubt that counts for its plan.
 fn doubts(text: &str, understood: &Understood) -> (Option<Doubt>, Option<Doubt>) {
-    // The light of a screen that is named, and the plan is for the one in use.
-    let dims = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["brightness", "display"])));
+    // The light or the scale of a screen that is named, and the plan is for the one
+    // in use.
+    let of_this = [&["brightness", "display"][..], &["hyprland", "monitor", "scaling"]];
+    let dims = |action: &Action| matches!(action, Action::Cmd { argv } if of_this.iter().any(|command| argv.starts_with(&words(command))));
     if let Some(screen) = cover::other_screen(text).filter(|_| understood.actions.iter().any(dims)) {
         let own = doubt_of_model(text, understood).filter(|doubt| *doubt == Doubt::Guess);
         return (own, Some(Doubt::Left(screen)));

@@ -218,7 +218,12 @@ pub fn elsewhere(words: &[&str], sys: &dyn System) -> Option<(String, Which)> {
     if !words.iter().any(|word| is_change(word)) {
         return None;
     }
-    let rest = [&words[..place.start], &["my", "screen"], &words[place.end..]].concat().join(" ");
+    // "Make only the other monitor darker".
+    let start = match place.start.checked_sub(1).map(|at| words[at]) {
+        Some("only" | "just") => place.start - 1,
+        _ => place.start,
+    };
+    let rest = [&words[..start], &["my", "screen"], &words[place.end..]].concat().join(" ");
     Some((rest, found(called, &all(sys)?)))
 }
 
