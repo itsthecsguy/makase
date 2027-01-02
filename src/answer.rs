@@ -564,6 +564,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let guessed = is_unsure(&understood.timing);
     let in_doubt = doubt.is_some();
     let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
+    // The model was sure of Retro 82 for "you don't need to change the theme".
+    if cover::wants_nothing(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
         if is_elsewhere {
@@ -571,6 +575,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         }
         if cover::is_once_later(text) && cover::is_timed(actions) {
             return cover::cannot(text, false);
+        }
+        if let Some(why) = cover::surely_cannot(text) {
+            return Some(why.into());
         }
         // "Add a calculator widget" came out as the list of packages.
         let is_package = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route == "install.package"));
@@ -593,6 +600,13 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let rest = |part: &String| text.to_lowercase().replacen(&part.to_lowercase(), "", 1);
         let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
         return (!is_named).then_some(why);
+    }
+    // A question back is no answer to "please don't restart now".
+    let asks_back = actions.iter().any(|action| matches!(action, Action::Ask { .. }));
+    // "I don't like this wallpaper" and "I don't need the bar" do ask for something.
+    let complains = ["i don't ", "i dont ", "i do not "].iter().any(|start| text.to_lowercase().contains(start));
+    if asks_back && !complains && cover::only_forbids(text) {
+        return Some(guard::SAID_NOT_TO.into());
     }
     if says_nothing(actions) {
         return None;
