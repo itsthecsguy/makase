@@ -97,7 +97,15 @@ pub fn unnamed(request: &str) -> Option<Open> {
         (
             "ws.go",
             &["switch", "switch to", "change", "change to", "go to", "pick", "choose"],
-            &["workspace", "workspaces", "a workspace", "the workspace", "my workspace", "a different workspace"],
+            &[
+                "workspace",
+                "workspaces",
+                "a workspace",
+                "the workspace",
+                "my workspace",
+                "a different workspace",
+                "another workspace",
+            ],
         ),
     ];
     let words = reader::words_of(request);
@@ -174,7 +182,12 @@ pub fn completed(answer: &str, said: &str, here: &Here) -> Option<Completed> {
         Read::Out(why) if is_value => Some(Read::Out(why)),
         _ => None,
     });
-    found.map(Completed::Read).or_else(|| is_value.then_some(Completed::Asks(to)))
+    // "German" alone is nothing that a card knows either.
+    const OTHER: &[&str] = &[
+        "undo", "help", "what", "why", "how", "when", "where", "who", "which", "is", "are", "ok", "okay", "yes", "hi", "hello", "thanks",
+    ];
+    let is_name = || words.len() < 3 && !reader::starts_an_order(words[0]) && !OTHER.contains(&phrase::plain(words[0]).as_str()) && reader::read(answer, here) == Read::No;
+    found.map(Completed::Read).or_else(|| (is_value || is_name()).then_some(Completed::Asks(to)))
 }
 
 /// What an answer makes of the request before it.
@@ -188,7 +201,61 @@ pub enum Completed {
 /// for a request that is no answer to the question.
 pub fn goes_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read> {
     let open = open.filter(|open| behind(request, open).is_none())?;
-    answered(request, open, here)
+    answered(request, open, here).or_else(|| is_vague(request, open).then(|| Read::Needs(open.clone())))
+}
+
+/// True for an answer that does not say enough, such as "until lunch" and "the other
+/// way". Makase asks once more, because alone these would be about something else.
+fn is_vague(request: &str, open: &Open) -> bool {
+    let words = reader::words_of(request);
+    let words: Vec<String> = reader::bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
+    match open.card.slots[open.empty].1 {
+        Slot::Length | Slot::Clock => (2..5).contains(&words.len()) && ["until", "till", "til"].contains(&words[0].as_str()),
+        Slot::Turn | Slot::Side => {
+            ["the other way", "other way", "the other way around", "the other way round", "the other side", "other side"].contains(&words.join(" ").as_str())
+        }
+        _ => false,
+    }
+}
+
+/// True for words that only take the request back that Makase asked about.
+pub fn drops_it(request: &str) -> bool {
+    const SAYS: &[&str] = &[
+        "never mind",
+        "nevermind",
+        "nvm",
+        "forget it",
+        "forget that",
+        "forget about it",
+        "cancel",
+        "cancel that",
+        "cancel it",
+        "nothing",
+        "no",
+        "nope",
+        "no thanks",
+        "nah",
+        "leave it",
+    ];
+    let words = reader::words_of(request);
+    SAYS.contains(&words.iter().map(|word| phrase::plain(word)).collect::<Vec<_>>().join(" ").as_str())
+}
+
+/// "And in Tokyo" and "what about Tokyo" after the time in London.
+pub fn asks_on(request: &str, told: &Open, here: &Here) -> Option<Read> {
+    const LEADS: &[&[&str]] = &[
+        &["and", "what", "about"],
+        &["and", "how", "about"],
+        &["what", "about"],
+        &["how", "about"],
+        &["and"],
+        &["in"],
+    ];
+    let words = reader::words_of(request);
+    let small: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    let small: Vec<&str> = small.iter().map(String::as_str).collect();
+    let lead = LEADS.iter().find(|lead| small.starts_with(lead) && small.len() > lead.len())?;
+    answered(&words[lead.len()..].join(" "), told, here)
 }
 
 /// The same for an answer that stands behind the question: "shut down later 10
@@ -709,6 +776,8 @@ mod tests {
             ("set the brightness", "make it 60%", "Set the brightness to 60%"),
             ("make the corner size", "14", "model: make the corner size to 14"),
             ("restart it", "the wifi", "Restart Wi-Fi"),
+            ("change the keyboard layout", "german", "model: change the keyboard layout to german"),
+            ("set the volume", "undo", "no"),
             // These are requests of their own.
             ("set the volume", "mute the sound", "no"),
             ("set the volume", "dark mode", "no"),

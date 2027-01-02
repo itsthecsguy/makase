@@ -63,7 +63,7 @@
 use crate::action::Action;
 use crate::answer::{By, Near};
 use crate::apps::Shelf;
-use crate::cards::{self, Basis, Evidence, Here, Read, Reading};
+use crate::cards::{self, Basis, Evidence, Here, Read, Reading, Slot};
 use crate::catalog::Catalog;
 use crate::facts;
 use crate::find::{self, Row};
@@ -722,6 +722,8 @@ enum Asks {
     When(String),
     /// What the model found missing in these words.
     More(String),
+    /// Nothing, but "and in Tokyo" can go on from the answer.
+    Told(Open),
 }
 
 impl Asks {
@@ -735,6 +737,18 @@ impl Asks {
             Read::Which(readings) => Some(Asks::Which(request.into(), readings.clone())),
             _ => None,
         }
+    }
+
+    /// What can go on from the answer of a card: another city.
+    fn after(read: &Read, request: &str) -> Option<Asks> {
+        let Read::One(Reading { card: Some(card), .. }) = read else { return None };
+        let empty = card.slots.iter().position(|(_, slot)| *slot == Slot::City)?;
+        Some(Asks::Told(Open {
+            card,
+            values: Vec::new(),
+            empty,
+            said: request.into(),
+        }))
     }
 
     fn open(&self) -> Option<&Open> {
@@ -852,6 +866,12 @@ impl<'a> Desk<'a> {
         if let Some(Asks::Which(_, readings)) = asking.as_ref().map(|asking| &asking.asks) {
             read = talkback::chosen(request, readings).map(Read::One);
         }
+        if let Some(Asks::Told(told)) = asking.as_ref().map(|asking| &asking.asks) {
+            read = talkback::asks_on(request, told, &here);
+        } else if asking.is_some() && talkback::drops_it(request) {
+            self.asking = asking.filter(|_| typing);
+            return Ok(Some((crate::answer::answer("Nothing was changed."), By::Follow, Vec::new())));
+        }
         if let Some(Asks::More(said)) = asking.as_ref().map(|asking| &asking.asks) {
             if let Some(Completed::Read(done)) = talkback::completed(request, said, &here) {
                 read = Some(done);
@@ -905,7 +925,7 @@ impl<'a> Desk<'a> {
         self.asking = asking.filter(|_| typing || matches!(read, Some(Read::Out(_))));
         let Some(read) = read else { return Ok(others) };
         // The box does not ask again when Enter comes on a question it has by then.
-        if let Some(asks) = Asks::of(&read, request) {
+        if let Some(asks) = Asks::of(&read, request).or_else(|| Asks::after(&read, request)) {
             self.asking = Some(Asking::new(asks, last));
         }
         if let Some(event) = facts::on_enter(&read).filter(|_| typing) {
@@ -2211,6 +2231,37 @@ mod tests {
         desk.asking.as_mut().unwrap().since = Instant::now().checked_sub(ASKS_FOR).unwrap();
         let late = desk.without_model(&asks_for(10, "left", 0), &mut |_| Behind::Nothing).unwrap();
         assert!(!turns(late.map(|(event, ..)| event)));
+    }
+
+    #[test]
+    fn a_question_can_be_dropped_and_an_answer_can_go_on() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let typed = |text: &'static str| Asked {
+            typing: Some(Pace::new().key(Instant::now(), text.len())),
+            ..asks_for(1, text, 0)
+        };
+        let mut say = |desk: &mut Desk, asked: &Asked| {
+            desk.mind = Mind::Gone;
+            desk.without_model(asked, &mut |_| Behind::Nothing).unwrap().map(|(event, ..)| event).unwrap_or_default()
+        };
+        // "No" can be on the way to "north".
+        say(&mut desk, &asks_for(1, "turn the test switch", 0));
+        assert_eq!(say(&mut desk, &typed("no"))["text"], "Nothing was changed.");
+        assert!(desk.asking.is_some());
+        assert_eq!(say(&mut desk, &asks_for(2, "never mind", 0))["text"], "Nothing was changed.");
+        assert!(desk.asking.is_none());
+        // It asks once more when the answer does not say which.
+        say(&mut desk, &asks_for(3, "turn the test switch", 0));
+        assert_eq!(say(&mut desk, &asks_for(4, "the other way", 0))["text"], "Which side?");
+        assert_eq!(say(&mut desk, &asks_for(5, "left", 0))["card"], "test.turn");
+        // What the model asked about.
+        desk.asking = Some(Asking::new(Asks::More("set the volume".into()), None));
+        assert_eq!(say(&mut desk, &asks_for(6, "40", 0))["summary"], "Volume: 40%");
+        // The time in another place goes on to the next place, and a name alone does not.
+        assert!(say(&mut desk, &asks_for(7, "what time is it in london", 0))["text"].as_str().unwrap().contains("London"));
+        assert!(say(&mut desk, &asks_for(8, "and in tokyo", 0))["text"].as_str().unwrap().contains("Tokyo"));
+        assert!(!say(&mut desk, &asks_for(9, "tokyo night", 0)).to_string().contains("Asia/Tokyo"));
     }
 
     /// "Left" could be the bar, which was moved before the question.
