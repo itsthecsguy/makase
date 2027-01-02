@@ -136,7 +136,8 @@ ask.day	say	what time [is it|will it be|would it be|was it|is|will be|does it ge
 ask.day	say	when is {when} (this year)
 ask.day	say	what's the [day|date|time] {when}
 ask.day	say	what [will|was] the [date|time] (be) {when}
-ask.day	may	[is|was] {when} [a|on a] [monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday|weekend|workday]
+ask.day	may	is {when} [a|on a] [monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday|weekend|workday]
+ask.day	may	{when} [a|on a] [monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday|weekend|workday]
 ask.day	may	is {when} [monday|tuesday|wednesday|thursday|friday|saturday|sunday]
 # The time zone of this computer.
 ask.zone	say	[what|which] time-zone [am i in|is this|do i have|are we in|is set|is it|is this computer in|is <my> <computer> in|is <my> <computer> on|is <my> <computer> set to]
@@ -347,6 +348,7 @@ ask.day	say	if i [sleep|work|talk|nap|play|study|drive|walk|read|wait|cook|run] 
 ask.city	say	what time is it [at|for|with] [my|our] <kin> in {city} (now|right now)
 ask.weather	may	do i need [a raincoat|a scarf|a hat|boots|sunscreen|warm clothes|an extra layer] (now|outside|today)
 ask.weather	may	is the sun [out|shining] (now|today)
-ask.day	say	[what|which] [date|day] was {when}
+# No "was" in front of {when}: the slot has it, and counts back for it.
+ask.uptime	may	how long have i had (this|it|<my> <computer>) on
 ask.city	may	is it (still|already) [lunchtime|dinnertime|bedtime|noon|midnight|office hours|working hours|time to sleep] in {city} (yet|already|now)
 ask.weather	may	is it [warm|cold|hot|dry|nice] enough [outside|for shorts|for a walk|for a t-shirt|to sit outside|to go outside|to swim] (now|today)

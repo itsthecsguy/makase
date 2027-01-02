@@ -128,6 +128,7 @@ fn with_its_sign(text: &str) -> Option<String> {
     let (_, between, sign) = LEADS.iter().find(|(lead, ..)| text.starts_with(lead))?;
     let rest = LEADS.iter().find_map(|(lead, ..)| text.strip_prefix(lead))?;
     // "Split 90 4 ways".
+    let rest = rest.trim_end_matches(" people");
     let rest = rest
         .strip_suffix(" ways")
         .and_then(|rest| rest.rsplit_once(' '))
@@ -632,6 +633,7 @@ mod tests {
             ("tip of 18% on 50", "9"),
             ("12 dozen", "144"),
             ("9 cubed", "729"),
+            ("split 60 between 3 people", "20"),
             ("250 less 30 percent", "175"),
             ("three quarters of 88", "66"),
             ("two thirds of 90", "60"),

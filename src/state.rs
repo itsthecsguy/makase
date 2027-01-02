@@ -1908,7 +1908,7 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
 /// Words that any question may have, and that ask for nothing more.
 const ANY: &str =
     "thing stuff anything something many two three even myself rocking what which how is are was were am do does did has have had can could should would will be being been \
-    the a an my its your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
+    the a an my its yet your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
     i'm now right currently current moment today still already really actually exactly just even ever anyway here again so \
     set setting settings using use used uses active activated enabled disabled running turned switched \
     computer laptop pc machine desktop system omarchy makase \
@@ -1950,7 +1950,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
-        "cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+        "can unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
          run runs unplugged more fully enough ok okay nearly almost empty soon when without charger need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),

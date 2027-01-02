@@ -191,6 +191,10 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
         }
         // "How long ago was december 1" asks for the one that has been.
         ["since", rest @ ..] | ["ago" | "it", "was", rest @ ..] | ["was", "it", rest @ ..] | ["was", rest @ ..] => {
+            // "What date was 3 weeks ago".
+            if rest.last() == Some(&"ago") {
+                return span(rest, today);
+            }
             let (at, name) = day(rest, today)?;
             let (year, month, date) = date(at);
             let back = match () {
@@ -539,6 +543,7 @@ mod tests {
 
     #[test]
     fn what_has_been_and_what_is_left_is_told_apart() {
+        assert_eq!(says("was 3 weeks ago"), says("3 weeks ago"));
         assert_eq!(says("my trip on june 3"), says("june 3"));
         assert_eq!(says("many days are left this month"), says("the end of the month"));
         for text in ["many days since december 1", "long has it been since december 1", "since december 1", "was december 1"] {
