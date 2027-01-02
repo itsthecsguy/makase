@@ -1245,6 +1245,8 @@ light.set	say	[crank|turn|raise|turn up|crank up|put] <my> <lum> [all the way up
 light.set	say	[brighten|turn up] <my> <screen> [all the way|completely|to the maximum|as far as possible|as much as possible|as far as it goes] {n=100}
 light.set	say	[full|max|maximum] <lum> please {n=100}
 light.set	say	<my> <lum> [to half|at half|halfway|in the middle|half way] {n=50}
+light.set	say	(set|put|turn|bring) <my> <lum> [down to|to|at] a quarter {n=25}
+light.set	say	(set|put|turn|bring) <my> <lum> [down to|to|at] a third {n=33}
 light.set	say	[set|put|turn] <my> <lum> [to half|at half|halfway|in the middle|half way] {n=50}
 keylight	list	[keyboard light|keyboard lights|keyboard backlight|keyboard brightness|key lights|key light]
 keylight.up	say	turn up <my> <keylight> (<step>)

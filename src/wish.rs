@@ -728,7 +728,7 @@ fn said(words: &[&str]) -> Option<&'static str> {
 
 /// "Half of what it is now" and "twice as bright": the sound or the light of the
 /// screen, by how much. The value says what to do with the one it has now.
-/// `words` are as for `read`. "Volume to half" is 50%, and a phrase reads it.
+/// `words` are as for `read`. "Volume to half" is 50% and "to a quarter" is 25%, and phrases read those.
 pub fn measured(words: &[&str]) -> Option<&'static str> {
     const PARTS: &str = "half halve halves halved double doubled twice third quarter";
     const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough everything more less";
@@ -736,7 +736,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
     const LIGHTS: &str = "brightness screen display monitor bright brighter dim dimmer dark darker backlight";
     let part = words.iter().position(|word| has_word(PARTS, word))?;
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
-    let pair = |first: &str, then: &str| words.windows(2).any(|pair| has_word(first, pair[0]) && has_word(then, pair[1]));
+    let pair = |first: &str, then: &str| words[part.saturating_sub(1)..].windows(2).any(|pair| has_word(first, pair[0]) && has_word(then, pair[1]));
     let known = |word: &&str| [PARTS, MAY, SOUNDS, LIGHTS, IDLE].iter().any(|list| has_word(list, word));
     let (sound, light) = (has(SOUNDS), has(LIGHTS));
     // "Is it at half", "don't double it" and "the top half of the screen".
@@ -762,8 +762,6 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         "half" if before == "by" && has("up raise increase louder brighter") => "more",
         "half" if of_now || ["in", "by"].contains(&before) || after == "as" || !to && ["the", "my", "this"].contains(&after) => "half",
         "halve" | "halved" | "halves" => "half",
-        "third" if to && !of_now => "33",
-        "quarter" if to && !of_now => "25",
         "third" if of_now => "third",
         "quarter" if of_now => "quarter",
         _ => return None,
@@ -774,17 +772,13 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         (true, "more") => "sound.set=more",
         (true, "third") => "sound.set=third",
         (true, "quarter") => "sound.set=quarter",
-        (true, "33") => "sound.set=33",
-        (true, "50") => "sound.set=50",
-        (true, _) => "sound.set=25",
+        (true, _) => "sound.set=50",
         (false, "half") => "light.set=half",
         (false, "double") => "light.set=double",
         (false, "more") => "light.set=more",
         (false, "third") => "light.set=third",
         (false, "quarter") => "light.set=quarter",
-        (false, "33") => "light.set=33",
-        (false, "50") => "light.set=50",
-        (false, _) => "light.set=25",
+        (false, _) => "light.set=50",
     })
 }
 
@@ -1358,7 +1352,8 @@ mod tests {
             ("a quarter of the volume is enough", "sound.set=quarter"),
             ("the volume should be half of this", "sound.set=half"),
             ("make it a bit more than half the volume", "sound.set=50"),
-            ("volume to a third", "sound.set=33"),
+            ("put the brightness of my monitor at half", "none"),
+            ("volume to a third", "none"),
             // 50%, which the phrases know.
             ("volume to half", "none"),
             ("half volume", "none"),

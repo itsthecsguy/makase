@@ -512,6 +512,7 @@ sound.set	say	(set|turn|put|bring) <my> [sound|volume|audio|music] (to|at) (abou
 sound.set	may	(turn|bring|lower|reduce|cut|drop) <my> [sound|volume|audio|music] (down|up) to (about|around) [half|the middle|halfway|half way|medium] {n=50}
 sound.set	say	[half|medium|mid|halfway] [sound|volume|audio] (please) {n=50}
 sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a quarter {n=25}
+sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a third {n=33}
 
 # The microphone
 micro	list	[microphone|mic|mike|micro|mic input|audio input|sound input|input]
