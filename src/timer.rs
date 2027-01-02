@@ -59,6 +59,8 @@ fn says_how_long(said: &[String]) -> bool {
 /// "remind me at 3:30". "Wake me at 7" is a reminder too. Anything else stays as it
 /// is.
 pub fn in_digits(request: &str) -> String {
+    let told = as_tell(request);
+    let request = told.as_deref().unwrap_or(request);
     let typed: Vec<&str> = request.split(' ').collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
     if !is_for_later(&typed, &said) || request.starts_with('/') {
@@ -73,7 +75,25 @@ pub fn in_digits(request: &str) -> String {
 }
 
 /// What asks to be told, with "me" behind it. Many learners say "say me".
-const TELLS: &[&str] = &["tell", "ping", "warn", "nudge", "alert", "say", "buzz"];
+const TELLS: &[&str] = &["tell", "ping", "warn", "nudge", "alert", "say", "buzz", "poke", "prod", "notify"];
+
+/// "Give me a shout in 45 minutes" as "remind me in 45 minutes", and "don't let me
+/// forget to call at 5" as "remind me to call at 5".
+fn as_tell(request: &str) -> Option<String> {
+    const CALLS: &[&str] = &["shout", "nudge", "poke", "ping", "buzz", "prod", "warning", "headsup", "beep"];
+    let typed: Vec<&str> = request.split(' ').collect();
+    let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
+    let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    let polite = |from: usize| words[..from].iter().all(|word| ["please", "pls", "hey", "ok", "can", "could", "you"].contains(word));
+    let (from, long) = (0..words.len()).filter(|at| polite(*at)).find_map(|at| match words[at..] {
+        ["give", "me", "a", "heads", "up", ..] => Some((at, 5)),
+        ["give", "me", "a", call, ..] if CALLS.contains(&call) => Some((at, 4)),
+        ["dont", "let", "me", "forget", "to" | "about" | "that" | "the" | "my", ..] => Some((at, 4)),
+        ["do", "not", "let", "me", "forget", "to" | "about" | "that" | "the" | "my", ..] => Some((at, 5)),
+        _ => None,
+    })?;
+    Some([&typed[..from], &["remind", "me"], &typed[from + long..]].concat().join(" "))
+}
 
 /// True for what rings later: a reminder, an alarm, "wake me" and "tell me at 5".
 fn is_for_later(typed: &[&str], said: &[String]) -> bool {
@@ -88,19 +108,27 @@ fn call(typed: &[&str], said: &[String]) -> Option<usize> {
         "please", "pls", "can", "could", "would", "will", "you", "hey", "hi", "ok", "okay", "and", "then", "also", "just", "so", "i", "want", "need", "to", "have", "kindly",
     ];
     const ELSE: &[&str] = &["if", "when", "unless", "until", "till", "not", "dont", "every", "each", "week", "month", "days"];
-    let is_time = says_how_long(said) || said.iter().any(|word| word == "at");
+    // "The nurse comes at 3, tell me five minutes before".
+    let is_ahead = |at: usize| {
+        let long = matches!(said.get(at).map(String::as_str), Some("half" | "a" | "an")) || said.get(at).is_some_and(|word| number(word).is_some());
+        let unit = (at + 1..said.len().min(at + 4)).find(|at| is_unit(&said[*at]));
+        long && unit.and_then(|unit| said.get(unit + 1)).is_some_and(|word| clock::AHEAD.contains(&word.as_str()))
+    };
+    let is_time = says_how_long(said) || said.iter().any(|word| word == "at") || (0..said.len()).any(is_ahead);
     let at = said
         .windows(2)
         .position(|pair| pair[1] == "me" && (pair[0] == "wake" || is_time && TELLS.contains(&pair[0].as_str())))?;
     let (front, rest) = (&said[..at], &said[at + 2..]);
     // "Tell me a joke at 5" wants something told.
     let names = said[at] != "wake"
+        && !is_ahead(at + 2)
         && rest
             .first()
             .is_some_and(|word| !["at", "in", "by", "around", "to", "that", "about", "after", "tomorrow", "tonight", "when", "please"].contains(&word.as_str()));
     let is_led = front.iter().all(|word| LEADS.contains(&word.as_str()))
         // "In 25 minutes tell me" and "the nurse comes at 3, tell me at 2".
         || front.first().is_some_and(|word| ["in", "at", "after", "tomorrow", "tonight"].contains(&word.as_str()))
+        || is_ahead(at + 2) && typed[at - 1].ends_with([',', '.', ';', '!'])
         || typed[at - 1].ends_with([',', '.', ';', '!']) && !front.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
     let is_odd = rest.iter().any(|word| ELSE.contains(&word.as_str())) || rest.windows(2).any(|pair| pair == ["day", "after"]);
     // "Wake me at 7, no, at 8".
@@ -312,6 +340,8 @@ pub fn unsaid(request: &str) -> Option<(u32, String)> {
         "nudge",
         "alarm",
         "remember",
+        "warn",
+        "heads",
     ];
     const AROUND: &[&str] = &[
         "in",
@@ -359,6 +389,10 @@ pub fn unsaid(request: &str) -> Option<(u32, String)> {
         "with",
         "also",
         "remember",
+        "warn",
+        "heads",
+        "starts",
+        "begins",
     ];
     let typed: Vec<&str> = request.split(' ').filter(|word| !word.is_empty()).collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
@@ -449,6 +483,12 @@ mod tests {
             ("shut down at 22:00 and wake me at 7", "shut down at 22:00 and wake me at 7"),
             ("my note says wake me at 7", "my note says wake me at 7"),
             ("tell me a joke at 5", "tell me a joke at 5"),
+            ("poke me in 20 minutes about the laundry", "remind me in 20 minutes about the laundry"),
+            ("give me a shout in 45 minutes, the glue is dry", "remind me in 45 minutes, the glue is dry"),
+            ("don't let me forget to call dad at 7", "remind me to call dad at 7"),
+            ("don't let me sleep", "don't let me sleep"),
+            ("give me a beep", "remind me"),
+            ("the nurse comes at 3, tell me five minutes before", "the nurse comes at 3, remind me five minutes before"),
         ] {
             assert_eq!(in_digits(typed), wanted);
         }
@@ -464,6 +504,8 @@ mod tests {
             ("15 minutes reading, start the clock", 15, "reading"),
             ("in 25 minutes say me that the tea is ready", 0, ""),
             ("half an hour for the cake and then ring", 30, "cake"),
+            ("my class starts in ten minutes, warn me then", 10, "my class"),
+            ("my meeting starts in 15 minutes, give me a heads up", 15, "my meeting"),
         ] {
             let wanted = (minutes > 0).then(|| (minutes, text.to_string()));
             assert_eq!(unsaid(typed), wanted, "{typed}");

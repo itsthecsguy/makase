@@ -14,6 +14,7 @@ use crate::guard;
 use crate::hints::{close_edge, open_edge};
 use crate::hypr;
 use crate::lists::{self, Sources};
+use crate::look;
 use crate::opening;
 use crate::pair;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
@@ -2763,10 +2764,26 @@ fn look(request: &str, here: &Here) -> Read {
     let Some(said) = wish::read(&words).or_else(|| wish_behind_a_remark(&request)) else {
         return Read::No;
     };
+    wished_for(said, here)
+}
+
+/// "Half of what it is now". It comes before the phrases, as "half the volume" is
+/// none of them and "half volume" is 50%.
+fn measured(words: &[&str], here: &Here) -> Option<Read> {
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    wish::measured(&plain.iter().map(String::as_str).collect::<Vec<_>>()).map(|said| wished_for(said, here))
+}
+
+/// The card of a wish, with its value.
+fn wished_for(said: &str, here: &Here) -> Read {
     let (id, value) = said.split_once('=').unwrap_or((said, ""));
+    let value = match look::level(id, value, here) {
+        Ok(value) => value,
+        Err(why) => return Read::Out(why),
+    };
     let values = Some(value).filter(|value| !value.is_empty()).into_iter().map(|value| cards::Value {
-        id: value.into(),
-        says: value.into(),
+        id: value.clone(),
+        says: value,
     });
     match cards::find(id).map(|card| cards::act(card, values.collect(), Evidence::Likely, here)) {
         Some(Ok(reading)) => Read::One(reading),
@@ -3931,6 +3948,9 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
     let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
     if let Some(request) = toggled(&words, here) {
         return held(phrases, request, here, kind);
+    }
+    if let Some(read) = measured(&words, here) {
+        return read;
     }
     // "Dark mode?" may ask how it is. "Can you go dark?" does not.
     let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');

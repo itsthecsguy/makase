@@ -389,6 +389,38 @@ fn another(read: &[String]) -> Option<String> {
     }
 }
 
+/// What stands behind a length of time that is taken off: "ten minutes before".
+pub const AHEAD: &[&str] = &["before", "early", "earlier", "beforehand", "ahead", "prior"];
+
+/// "The dentist is at 3, remind me half an hour before": the minutes to take off,
+/// and the request without them. `None` for anything else.
+fn ahead(typed: &[&str], read: &[String]) -> Option<(u32, String)> {
+    let word = |at: usize| read.get(at).map_or("", String::as_str);
+    let at = (1..read.len()).find(|at| AHEAD.contains(&word(*at)))?;
+    let unit = match word(at - 1) {
+        one if one.starts_with("min") => 1,
+        one if one.starts_with("hour") => 60,
+        _ => return None,
+    };
+    let from = at.checked_sub(2)?;
+    let (from, minutes) = match (from.checked_sub(1).map_or("", word), word(from)) {
+        ("half", "an" | "a") => (from - 1, 30),
+        (_, "half") => (from, 30),
+        (_, "a" | "an") => (from, unit),
+        (_, count) => {
+            let count: u32 = crate::slot::number_word(count).unwrap_or(count).parse().ok()?;
+            (from, count.checked_mul(unit)?)
+        }
+    };
+    // "Tell me in 10 minutes" says when, and "10 minutes before the train at 6"
+    // what it is for.
+    let rest = at + 1 + usize::from(["that", "it", "then"].contains(&word(at + 1)));
+    let about: &[&str] = if rest == at + 1 && ["the", "my", "a", "our"].contains(&word(rest)) { &["about"] } else { &[] };
+    let is_end = typed[at].ends_with([',', '.', ';', '!']);
+    let whole = rest >= read.len() || is_end || !about.is_empty() || ["to", "that", "about"].contains(&word(rest));
+    (whole && minutes > 0).then(|| (minutes, [&typed[..from], about, &typed[rest.min(typed.len())..]].concat().join(" ")))
+}
+
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
@@ -426,6 +458,14 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
     }
     if !reminds(request, &read) || request.starts_with('/') {
         return request.to_string();
+    }
+    if let Some((less, short)) = ahead(&typed, &read) {
+        let out = as_minutes(&short, now);
+        let words: Vec<&str> = out.split(' ').collect();
+        let at = (0..words.len().saturating_sub(2)).find(|at| words[*at] == "in" && words[at + 2].starts_with("minute"));
+        // Without a time of day there is nothing to take it off.
+        let left = at.filter(|_| out != short).and_then(|at| Some((at, words[at + 1].parse::<u32>().ok()?.checked_sub(less).filter(|left| *left > 0)?)));
+        return left.map_or_else(|| request.to_string(), |(at, left)| [&words[..=at], &[left.to_string().as_str()], &words[at + 2..]].concat().join(" "));
     }
     let unit = |word: &str| ["min", "sec", "hour", "hr"].iter().any(|unit| word.starts_with(unit));
     let number = |word: &str| word.starts_with(|c: char| c.is_ascii_digit()) || ["a", "an", "one", "two", "five", "ten", "half"].contains(&word);

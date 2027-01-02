@@ -247,6 +247,8 @@ media.play	may	why [is the music paused|did the music stop|did you stop the musi
 media.play	may	restart (the|my) [music|tunes|playback]
 media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play]
 media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play] [again]
+media.play	say	[play|resume|continue|start|restart] <my> [<playing>|audio|sound|recording] (again|back) (from) where [i|we|it] [stopped|left off|were|was|paused]
+media.play	may	[play|resume|continue|start|go on|carry on] (again) from where [i|we|it] [stopped|left off|were|was|paused]
 
 media.next	say	[next|skip] <song> (now|already|please)
 media.next	say	skip (to|over|past|ahead to|forward to|on to|right to|straight to) (this|the|that|the next|this next|this whole|this damn) [<song>|music]
