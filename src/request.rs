@@ -562,6 +562,9 @@ impl Request {
             "me",
             "tell",
             "ping",
+            "warn",
+            "nudge",
+            "alert",
             "set",
             "ring",
             "note",
@@ -598,17 +601,28 @@ impl Request {
         let mut all: Vec<&mut Vec<String>> = actions
             .iter_mut()
             .filter_map(|action| match action {
-                Action::Cmd { argv } if argv.len() == 3 && argv[0] == "reminder" => Some(argv),
+                Action::Cmd { argv } if argv[0] == "reminder" && argv.get(1).is_some_and(|n| n.parse::<u32>().is_ok()) => Some(argv),
                 _ => None,
             })
             .collect();
         let [argv] = all.as_mut_slice() else { return };
-        let Some((start, end)) = self.place_of(&argv[2]) else { return };
         let words: Vec<&str> = self.text.split(' ').collect();
+        let (said, _) = times(&self.text);
+        // "My shift ends in 2 hours, tell me" has it in front of the time.
+        let led = |time: &Length| {
+            let at = time.start.checked_sub(1).filter(|at| time.after_in && *at > 0)?;
+            let behind = || words[time.end..].iter().map(|word| close_edge(open_edge(word)));
+            let tells = behind().any(|word| ["remind", "tell", "ping", "warn", "nudge", "alert"].contains(&word));
+            (tells && behind().all(|word| ASKS.contains(&word))).then_some((at, at))
+        };
+        let place = match argv.get(2) {
+            Some(text) => self.place_of(text),
+            None => said.first().filter(|_| said.len() == 1).and_then(led),
+        };
+        let Some((start, end)) = place else { return };
         let Some((first, last)) = spans(&self.text).into_iter().find(|(from, to)| *from <= start && start < *to) else {
             return;
         };
-        let (said, _) = times(&self.text);
         let bare = |at: usize| close_edge(open_edge(words[at]));
         let asks = |at: usize| ASKS.contains(&bare(at)) || said.iter().any(|time| (time.start..time.end).contains(&at)) || is_when(&words[at..]);
         // "To" begins the message behind "remind me" and behind a time.
@@ -625,7 +639,8 @@ impl Request {
         let adds = |mut range: std::ops::Range<usize>| range.any(|at| !SMALL.contains(&bare(at)));
         let (from, to) = (if adds(from..start) { from } else { start }, if adds(end..to) { to } else { end });
         if (from, to) != (start, end) {
-            argv[2] = words[from..to].join(" ");
+            argv.truncate(2);
+            argv.push(words[from..to].join(" "));
         }
     }
 
@@ -1882,6 +1897,21 @@ mod tests {
         ] {
             let got = reminders(typed, &[&["20", model]]);
             assert_eq!(got[0].split_once(' ').map(|(_, text)| text), Some(wanted), "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_message_in_front_of_the_time_is_found() {
+        for (typed, wanted) in [
+            ("my shift ends in 20 minutes, tell me", "20 my shift ends"),
+            ("the cake is done in 20 minutes, remind me please", "20 the cake is done"),
+            ("set a timer for 20 minutes", "20"),
+            ("give me a poke in 20 minutes please", "20"),
+            ("remind me in 20 minutes", "20"),
+            ("can you please remind me in 20 minutes", "20"),
+            ("set a reminder in 20 minutes please", "20"),
+        ] {
+            assert_eq!(reminders(typed, &[&["20"]]), [wanted], "{typed}");
         }
     }
 

@@ -602,7 +602,7 @@ const NEEDS: &[(&str, &[&str])] = &[
         "menu summon install.",
         &["install", "get ", "download", "set up", "setup", "add", "need", "want", "have ", "instal"],
     ),
-    ("menu summon update.", &["updat", "upgrad", "latest", "newest", "version", "refresh", "password"]),
+    ("menu summon update.", &["updat", "upgrad", "latest", "newest", "version", "refresh", "password", "clock"]),
     (
         "toggle nightlight on",
         &["night", "warm", "eye", "blue", "orange", "yellow", "amber", "red", "sleep", "evening", "late"],

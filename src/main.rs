@@ -269,10 +269,11 @@ fn read_cards(request: &str, here: &Here) -> Read {
     let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
     match guard::held(request, read) {
         Read::No => without_time(request, here),
-        // A guess is held against what Makase cannot do: "close the tabs I read".
+        // "Close the tabs I read" guesses at the window, and "mute the tab" at all of
+        // the sound. Any other guess keeps its plan and its warning.
         Read::One(reading) if reading.evidence == Evidence::Guess => match cover::cannot(request, false) {
-            Some(why) => Read::Out(why),
-            None => Read::One(reading),
+            Some(why) if [cover::INSIDE, cover::ONE_SOUND].contains(&why.as_str()) => Read::Out(why),
+            _ => Read::One(reading),
         },
         read => read,
     }
