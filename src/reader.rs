@@ -2768,7 +2768,7 @@ fn look(request: &str, here: &Here) -> Read {
         .filter(|word| !word.is_empty())
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    if let Some(reading) = theme_named(&words, here) {
+    if let Some(reading) = theme_named(&words, here).filter(|_| !wish::is_too_light(&words)) {
         return Read::One(reading);
     }
     if let Some(stays) = until(&words, here) {

@@ -128,6 +128,8 @@ fn call(typed: &[&str], said: &[String]) -> Option<usize> {
     let is_led = front.iter().all(|word| LEADS.contains(&word.as_str()))
         // "In 25 minutes tell me" and "the nurse comes at 3, tell me at 2".
         || front.first().is_some_and(|word| ["in", "at", "after", "tomorrow", "tonight"].contains(&word.as_str()))
+        // "My break is over in 15 minutes, tell me".
+        || says_how_long(front) && typed[at - 1].ends_with(',') && rest.iter().all(|word| ["then", "please", "pls", "ok"].contains(&word.as_str()))
         || is_ahead(at + 2) && typed[at - 1].ends_with([',', '.', ';', '!'])
         || typed[at - 1].ends_with([',', '.', ';', '!']) && !front.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
     let is_odd = rest.iter().any(|word| ELSE.contains(&word.as_str())) || rest.windows(2).any(|pair| pair == ["day", "after"]);
@@ -488,6 +490,7 @@ mod tests {
             ("don't let me forget to call dad at 7", "remind me to call dad at 7"),
             ("don't let me sleep", "don't let me sleep"),
             ("give me a beep", "remind me"),
+            ("my break is over in 15 minutes, tell me", "my break is over in 15 minutes, remind me"),
             ("the nurse comes at 3, tell me five minutes before", "the nurse comes at 3, remind me five minutes before"),
         ] {
             assert_eq!(in_digits(typed), wanted);

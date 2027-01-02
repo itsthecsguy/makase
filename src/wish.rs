@@ -451,9 +451,9 @@ const RULES: &[Rule] = &[
     rule("panel.bluetooth", &[&["bluetooth bt"], &[OUTS, "keyboard mouse controller gamepad"], &["on connect pair need want hook use"]], &["up to for"]),
     rule("panel.bluetooth", &[&["connect disconnect pair unpair reconnect"], &[OUTS, "controller gamepad"]], &["from bluetooth"]),
     // A slip makes "of" out of "off".
-    rule("wifi.restart", &[&["wifi internet wireless"], &["off of"], &["on"], &["again then back"]], &["and n"]),
-    rule("bluetooth.restart", &[&["bluetooth bt"], &["off of"], &["on"], &["again then back"]], &["and n"]),
-    rule("sound.restart", &[&["sound audio"], &["off of"], &["on"], &["again then back"]], &["and n"]),
+    rule("wifi.restart", &[&["wifi internet wireless"], &["off of"], &["on"], &["again then back and n"]], &["straight is stuck broken slow stopped working"]),
+    rule("bluetooth.restart", &[&["bluetooth bt"], &["off of"], &["on"], &["again then back and n"]], &["straight is stuck broken slow stopped working"]),
+    rule("sound.restart", &[&["sound audio"], &["off of"], &["on"], &["again then back and n"]], &["straight is stuck broken slow stopped working"]),
     rule("quiet.on", &[&[MESSAGES], &["popping appearing covering blocking"], &["stop no keep keeps block"]], &["up in corner game video them em window"]),
     rule("quiet.on", &[&["stop"], &["pinging notifying"]], &[]),
     rule("quiet.on", &[&[ALERTS], &["shut"]], &["up"]),
@@ -639,6 +639,9 @@ fn said(words: &[&str]) -> Option<&'static str> {
         words if is_question(words) => return None,
         words => words,
     };
+    if is_too_light(words) {
+        return Some("theme.dark");
+    }
     if let Some(found) = in_the_sun(words).or_else(|| tinted(words)) {
         return Some(found);
     }
@@ -782,12 +785,23 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
     })
 }
 
+/// "The white background is too much for my eyes". White is a theme too, and this
+/// asks for anything but that.
+pub fn is_too_light(words: &[&str]) -> bool {
+    const LIGHT: &str = "white light bright";
+    const LOOK: &str = "theme background mode colors colours look";
+    const HURTS: &str = "too hurts hurt hurting burns burning blinds blinding kills killing";
+    let has = |list: &str| words.iter().any(|word| has_word(list, word));
+    let known = |word: &&str| [LIGHT, LOOK, HURTS, IDLE, "eyes stop"].iter().any(|list| has_word(list, word));
+    has(LIGHT) && has(LOOK) && has(HURTS) && words.iter().all(known)
+}
+
 /// "I can't see a thing with the sun coming in" and "I am outside and can't read
 /// the screen" ask for more light, and not for bigger letters.
 fn in_the_sun(words: &[&str]) -> Option<&'static str> {
     const SUN: &str = "sun sunlight sunshine sunny outside outdoors";
     const NOT: &str = "cant cannot barely hardly hard difficult";
-    const MAY: &str = "and see read make out anything thing nothing shines shining hits on coming comes in through window sitting sit glare screen display monitor outside bright working garden balcony";
+    const MAY: &str = "and see read make out anything thing nothing shines shining hits on coming comes in through window sitting sit glare screen display monitor outside bright working garden balcony right";
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
     let known = |word: &&str| [SUN, NOT, MAY, IDLE].iter().any(|list| has_word(list, word));
     (has(SUN) && has(NOT) && has("see read") && has("screen display monitor anything thing nothing") && words.iter().all(known)).then_some("light.up")
@@ -797,7 +811,7 @@ fn in_the_sun(words: &[&str]) -> Option<&'static str> {
 /// a red glow, take it away". The night light does that.
 fn tinted(words: &[&str]) -> Option<&'static str> {
     const TINTS: &str = "orange yellow yellowish red reddish amber brown brownish";
-    const WHERE: &str = "screen display monitor picture everything colors colours";
+    const WHERE: &str = "screen display monitor picture color colour everything colors colours";
     const SAYS: &str = "is its are looks look looking went gone turned has got";
     const WHY: &str = "why all so back normal again tint glow tone shade filter away off remove rid out stop bring restore return turned went looking strange weird wrong suddenly and usual regular white take no";
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
@@ -1194,6 +1208,10 @@ mod tests {
             ("my screen has a red glow take it away", "night.off"),
             ("everything on this screen looks yellow make it normal again", "night.off"),
             ("turn the orange thing off", "night.off"),
+            ("get that yellow colour off my screen", "night.off"),
+            ("the white background is too much for my eyes", "theme.dark"),
+            ("switch the wifi off and straight back on", "wifi.restart"),
+            ("bluetooth is stuck turn it off and on", "bluetooth.restart"),
             ("the picture on my screen is yellow", "night.off"),
             ("no orange screen please", "night.off"),
             ("i cant stand these colours any longer", "theme.pick"),
@@ -1324,6 +1342,8 @@ mod tests {
             "the sun is out",
             "i cant see the sun",
             "turn the wifi off again",
+            "turn the wifi off and bluetooth on",
+            "i like the white background",
             "turn the sound on again",
             "different colors in the terminal",
             "send the audio to my brother",

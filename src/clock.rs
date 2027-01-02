@@ -325,6 +325,11 @@ pub fn cannot(request: &str) -> Option<String> {
             return Some(format!("What time {day}? Type it with the time, such as: remind me {day} at {hour}"));
         }
     }
+    // "Set two timers, 5 and 10 minutes" came out as one.
+    let several = pair(&["two", "three", "2", "3", "both"], &["timers", "reminders", "alarms"]);
+    if several && ["set", "start", "make", "give", "add", "two", "three", "2", "3"].contains(&words[0]) {
+        return Some("Makase sets them one by one. Type it like this: timer 5 minutes and timer 10 minutes".into());
+    }
     if now().is_some_and(|now| lacks_its_time(request, now)) {
         return Some("Makase does not know when that is. Type it with the time, such as: remind me at 2:50".into());
     }
@@ -909,6 +914,7 @@ mod tests {
             ("make the timer 10 minutes longer", "Makase cannot change"),
             ("remind me 10 minutes before the call", "Makase does not know when that is"),
             ("remind me an hour before the match", "Makase does not know when that is"),
+            ("set two timers, 5 and 10 minutes", "Makase sets them one by one"),
             ("scrap the label reminder", "Makase cannot change or take away"),
             ("the dentist reminder take away", "Makase cannot change or take away"),
             ("dentist is done, take that reminder off", "Makase cannot change or take away"),
