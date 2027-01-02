@@ -1,0 +1,1887 @@
+open my mail
+check my email
+go to my email please
+i want to read my mail
+new email
+write an email
+compose a new message in my mail
+i have to send an email to someone
+start a fresh mail
+show me my calendar for this week
+open my calendar in the browser
+what's on my schedule, open the calendar
+pull up my agenda
+open my password manager
+i need a password, open the vault
+where are my passwords
+open 1password
+open the omarchy manual
+where can i read how omarchy works
+show me the documentation
+i need the user guide
+help me learn omarchy
+open the hyprland wiki
+take me to the omarchy discord
+join the omarchy community
+open the main menu
+show the omarchy menu
+bring up the start menu
+open the install menu
+show me the remove menu
+open the system menu
+open the power menu
+show me the appearance menu
+open the update menu
+open the capture menu
+open the toggle menu
+show the hardware menu
+open the share menu
+open the setup menu
+show me all my programs
+which programs can i start
+open the app grid
+launch the app launcher
+install a web app
+turn this site into an app
+add chatgpt.com as an app
+make a web app out of notion.so
+remove a web app
+delete one of my web apps
+install some software
+i want to install a package
+install something from the aur
+install vlc
+install firefox
+install zed
+install visual studio code
+install steam
+get me chrome
+can you put slack on this computer
+download and install gimp
+uninstall spotify
+remove the chrome browser
+i want to get rid of a program
+delete an app i don't use
+uninstall something
+install a terminal app
+remove all the preinstalled apps
+install windows
+install the google chrome browser
+i need a second browser, install brave
+open my files
+browse my files
+file manager please
+let me look through my files
+open the home folder
+show my downloads
+go to my documents folder
+open the folder /etc
+show me /var/log in the file manager
+open ~/Projects
+open files in the folder my terminal is in
+open the file manager here
+show this folder in the file manager
+open the current directory of the terminal in files
+open a terminal here
+open a terminal in the same folder
+open my trash
+open /home
+browse to /usr/share
+open the editor
+start the text editor
+i want to write some text
+let me edit a file
+i need to type something up
+open neovim
+edit my bashrc
+open my hyprland config
+edit the hyprland config file
+open the omarchy config folder
+open my dotfiles
+make zed my default editor
+use vs code as the default editor
+set firefox as my default browser
+switch my default browser to chrome
+make brave the main browser
+i want links to open in firefox
+change the default terminal to kitty
+use alacritty as my terminal from now on
+what is my default browser
+which editor is the default
+what terminal do i use by default
+change the default editor
+pick another default browser
+choose my default apps
+open tmux
+open a terminal with tmux
+start herdr
+open lazydocker
+show my docker containers
+open the calculator
+i need a calculator
+open obsidian
+open my notes
+open whatsapp
+message someone on whatsapp
+open google messages
+text someone from my computer
+open google photos
+show me a map
+open google maps
+open chatgpt
+ask chatgpt something
+open grok
+open x
+write a tweet
+post something on x
+open youtube
+open github
+open signal
+open the music player in the terminal
+open omawrite
+open chrome just this once
+use chromium for now
+open a private window
+open the browser
+new browser window
+what version of firefox do i have
+which version of chromium is installed
+list app versions
+is vlc installed
+do i have steam
+what is installed on this computer
+reinstall the omarchy apps
+update all my apps
+open the last thing i copied
+what did i copy before
+find what i copied this morning
+open my clipboard
+abre mi correo
+öffne den browser
+ouvre mes fichiers
+open hey
+open basecamp
+open localsend
+start zoom
+open dropbox
+open the plugins menu
+add a plugin
+take me to my inbox
+workspace ten pls
+convert ~/Videos/trip.mov to 720p mp4
+show files where my terminal is
+let me pick a power mode
+use cloudflare for dns
+take off the orange tint
+show the scratch space
+make scrolling the default layout
+mute my speakers
+open up obsidian
+where is the weather widget looking
+how do i start a scrolling shot in the picker
+pull up the tmux cheat sheet
+skip this tune
+leave full screen mode
+scren's too dark, brighten it
+what should i have for lunch
+can you keep a secret
+put the bar on top and dock at the bottom
+let me talk again, mic on
+swap this with the one below
+i want sound back
+what other themes are installed
+pop this out so it follows me
+scan bluetooth for 15 seconds
+let me change keyboard shortcuts
+water the garden for me
+use firefox by default and kitty for terminals
+how much disk space and ram are free
+make ghostty my main terminal
+book my usual table for tonight
+take me to youtube
+power down the computer
+change my wallpaper to the next one
+wifi off then suspend
+use brave as my default browser
+move this whole desktop one screen left
+abre el navegador y la calculadora
+start bluetooth then scan for devices
+what wireless network am i on
+hide the bar and remove gaps
+restart the sound service
+what update channel am i on
+mouse sensitivity 0.35
+switch off wi fi please
+what version of omarchy is this
+i need to edit some text
+let me pick a smiley
+open an incognito window
+switch off wifi but turn bluetooth on
+which edge is the bar set to
+let my notifications through again
+make it stop raining
+how full is my disk
+i need a scrolling screenshot
+do you get bored
+let's use firefox this time
+can you read my mind
+temporizador de tres minutos
+light up the keys a bit more
+make the display warmer tonight
+tell me the time and battery percent
+let me pick a new theme
+get wifi turned on
+flip the direction of the split
+widen this window by 100 pixels
+desktop text size 16 please
+let me browse my files
+let me go through alerts with the keys
+which keys open wifi settings
+use 125% scaling here
+disable touchscreen and enable trackpad
+show time zone choices
+stash this window in scratchpad
+how long are old alerts kept
+as bright as it'll go please
+go to workspace 4
+run the normal system update
+move this to workspace 6 then take me to 4
+start a silent screen recording with alerts blocked
+cancel all timers i've set
+which wifi networks have i saved
+put my laptop to sleep
+what song's playing now
+bring back some padding around the tiles
+keep it awake while i present
+make my laptop weigh less
+after 35 minutes tell me to switch loads
+when does it normally lock if i walk off
+clear the alerts on screen
+show me the main desktop menu
+open files and a terminal
+keep playing my music
+which keys show clipboard history
+read that qr on my display
+change this computer's name to deskbox
+mirror my laptop on the external display
+how do i float and pin with one shortcut
+open the desktop handbook
+where do screenshots normally go
+sample a color on the screen
+what did my cat just say
+list versions of the apps in my launcher
+take a picture of the screen
+what bluetooth devices are paired
+reload the bluetooth service
+can you open /tmp in files
+select the pane on my left
+connect my bluetooth device called BluePods
+send this to 3 and stay here
+find my missing left sock
+dock on the right please
+i wish it was friday
+check for updates and show my current version
+clear visible notifications and show pending timers
+show a qr for guests to join my wifi
+switch to another open window
+get the clock synced again
+set key repeat to 40 per second
+switch to gruvbox and make the windows rounded
+what day of the week is it
+ping me about laundry in 45 mins
+disable the trackpad for typing
+set my usual editor to neovim
+is the cpu busy right now
+what processor is in here
+remove the space between windows
+take a shot of one window
+open wikipedia.org in my browser
+copy the words in this image
+bring up my passwrod manager
+can you put nord on as my theme
+stop the screen reacting to touch
+mute the mic and hide alerts
+what's my local ip on wifi
+just one notch louder, 1%
+dim this monitor by 10 points
+what's the key combo for quiet notifications
+restart wireless networking
+wie ist das wetter hier
+use balanced mode on battery
+dim the keys please
+volume to 35 percent please
+what keys move a window to desktop 5
+put this window on the right hand screen
+bring back the notices i missed
+pour me a coffee
+google maps please
+next tab in this window group
+switch which player the media keys control
+close just this one
+launch spotify for me
+how much time is left on my timer
+give me a command prompt
+turn my chair around
+rotate the display 90 degrees
+let me arrange my monitors
+make it a bit louder
+night light on and brightness to 30
+is stay awake enabled
+restart this pc
+which layout is this desktop using
+hide this down in the dock
+go back a song
+set brightness to 65%
+start the screen saver now
+bring down the quake terminal
+baisse la luminosité
+put the mic on mute and output at 60%
+keep firefox audio at 20%
+make this take the whole screen
+show me mouse settings
+get my top panel back
+do i have a wired link
+make the webcam bubble small
+test my internet speed
+my trackpad needs turning back on
+print money for me
+where can i adjust mouse sensitivity
+who will win the lottery
+remind me to check the glue in 1 hr 20
+make this window float then put it on monitor right
+raise sound by 7 points
+hide the dock until i touch the edge
+check for updates without installing
+cut my mic please
+go back to locking automatically
+give me large text at 18 and 125% scaling
+move the status bar to the bottom
+tell me a bedtime story
+get this tab out of the group
+which font is selected
+catch the spider in my room
+get me a calculater
+what theme am i using
+how do i lock it from the keyboard
+round off the window corners
+open youtube with sound muted
+how bright is this screen set
+go back to the desktop i was using
+let me mix sound per app
+shut bluetooth off
+dust off the keyboard
+what percent of ram is in use
+show nearby wifi netwroks
+can you do my pushups for me
+pause the song
+next song and a bit louder
+let this window float
+hey how's it going
+let me pair my earbuds
+sign me out of the desktop
+taste this soup for salt
+show me the system info screen
+take the bins out
+set the weather city to lisbon
+go to desktop 5 then open a browser
+does do not disturb delete incoming messages
+disconnect from this hotspot
+is bluetooth on right now
+show me the backgrounds i can use
+let me set a reminder
+benchmark my drive
+bring up connection settings
+use catppuccin colors please
+take me one desktop forward
+start a blank email
+go walk the dog
+set a timer for 5 and another for 20 minutes
+go back to automatic wifi band selection
+return DP-2 to zero rotation
+switch to my next keyboard layout
+put more ram sticks in this machine
+hide that last popup please
+keep awake and turn off touchpad
+switch to stable updates
+lock up after you pause the song
+browse ~/Pictures for me
+lock this computer please
+DP-1 to 40% brightness
+show charge percent in the bar
+how do i bring up the terminal with keys
+bring up my week on the calendar
+show me a list of shortcuts
+show icon packs i can switch to
+no more popups for now
+pick up my groceries
+make everything bigger on this screen
+what is my desktop text size
+what's on the other side of my closed door
+reset the desktop font size
+what can i launch here, show the apps
+find something i copied earlier
+make the neighbors quieter
+what time is it here
+join saved wifi StudioGuest
+hide the strip across the top
+save how wide this is
+record the desktop sound with my screen
+dim my screen and brighten my keyboard
+start a 25 min timer
+cap charging at 80%
+what shortcut hides the bar
+select tab 3 in this group
+take this window with me to workspace two
+take me back to childhood
+put the width back how i saved it
+how do i get a screenshot without print screen
+in an hour nudge me to stretch
+switch up this desktop's layout
+make the top panel glassy
+which browser is my default
+tell me in two minutes that tea is done
+record my screen silently
+turn the sound down some
+let me choose a different typeface
+let me choose a recording mode
+guarantee i get the job
+is my charge limit on
+open github.com and my downloads
+tuck me in
+remind me in 8 minutes to drain pasta
+start bluetooth please
+how much battery have i got left
+tile this floating thing again
+finish recording now
+try the tokyo night theme
+internet browser please
+montre la météo et l'heure
+use europe/paris for my timezone
+choose where sound comes out
+what's using the most memory
+use a 24 hour clock with no date
+let me snip a rectangle
+flip the do not disturb switch
+show the downloads folder
+stick to 5 ghz on this network
+stop the window animations
+show my outstanding reminders
+good morning, it is still dark in here and the screen is blinding me, can you make it softer
+the letters are too small again i cant read a thing
+what day is it today please
+I would like to read the news, the bbc is the one I always look at
+my glasses are upstairs, could you make everyting on the screen bigger
+do I need an umbrella today
+where do i write my emails, open that for me would you
+how much battery is left in this thing, I dont have the cable here
+open the calender and the calculator for me please, I want to do my bills
+I can hardly hear the man on the radio, turn him up
+put the brightness to 70 please, that was nice yesterday
+there is a page hiding behind the other one and i want to see them both next to each other
+the kettle is on, tell me in 4 minutes
+I have to take my tablets at 9 tonight and I always forget, can you remind me
+somebody is at the door, stop the music a moment
+all right he is gone, you can carry on with the music
+my grandson sent me a link to youtube, i just want youtube open
+what is 38.50 plus 12.75 plus 9.20
+the sun is on the window and I cant see the screen at all
+these little messages keep popping up in the corner and they make me nervous
+where did my photographs go, I had them in the pictures folder
+I want to save a picture of what is on my screen now so I can show it to my daughter
+this yellow colour is strange, the whites are not white any more, can you put it back to normal
+too loud!! my ears
+the sound is completely gone, I think I pressed something
+close this window please, I am finished reading
+I am going to have my lunch, lock it so the cat doesnt type anything
+White background with black letters is easier for my eyes, can you do that
+what time is it, I cant read that tiny clock
+I need something to write a letter in
+the video is so small, can you make it fill the whole screen
+take me to wikipedia, I want to look up something about roses
+I dont like this picture on the back, give me another one
+how long is it until half past four
+my neighbour says I am on the wrong wifi, which one am I on
+set the sound to about half
+15 percent of 84 please, its for the tip
+turn that blue light off in the evening thing on, my eyes burn
+wake me in twenty minutes, im just resting my eyes
+My things are all on top of each other here, give me a clean empty desk to work on
+take me back to the first desk, where the browser was
+can you put this window on desk number 3, it is in my way
+I closed the browser by mistake, can you get it back
+the next song please, this one is dreadful
+what was that song before, play that one again
+what is this song called, it is lovely
+open my downloads, the man from the bank said the paper would be in there
+I have a video call in a minute and they can't hear me, I think my microphone is off
+make it quiet for the phone call, and no messages popping up either
+turn the sound down to 20 and the screen to 40, my husband is sleeping
+I am done for today, switch the computer off please
+It has been acting funny all morning, maybe it just needs to start again
+I want to put it to sleep, not off, just sleep
+how do I see everything big, like a magnifying glass
+where can I change the wifi, we have a new box since yesterday
+my headphones are on but the sound still comes out of the computer
+I would like to look at the map to see where the hospital is
+remind me tomorrow morning at ten to call the plumber
+in an hour I must take the cake out of the oven, dont let me forget
+what did I ask you to remind me of
+never mind the plumber, he has already been, take that reminder away
+Tha internet is so slow today, am I even connected
+can you open the thing where i listen to music
+how many days till christmas
+if the train is at 14:35 and it takes 50 minutes when am I there
+how do you spell necessary
+how much is 70 fahrenheit in celcius
+I got 3 boxes at 6.95 each, what does that come to
+write down somewhere that the code for the garage door is under the blue pot
+the keyboard is so dark I cannot see the keys in the evening
+a little bit brighter please, just a little
+no that was too much, a bit less
+it was better before, put it back how it was
+open the newspaper, the guardian, and make the letters bigger
+close the calculator, I have my answer
+my screen goes black every time I am reading a long article, it should stay on
+everything went grey and dim, can you give me the full light
+the window is gone! I only clicked somewhere, where is it
+I want the email on the left and the calendar on the right
+open the settings for the bluetooth, my hearing aids should be in there
+turn the bluetooth on please
+there is no more room on this desk, throw all these windows away
+can this computer be a bit prettier, something with green maybe
+which theme do I have now
+Put on the dark one again, the one with the black background, it is evening
+im looking for a file, a recipe for apple cake, I saved it last week
+where is the trash, I think I threw something away
+I want to see what is filling up my computer, they say the disk is full
+is there an update for the computer or is it all good
+show me how the weather is this weekend
+turn the music off and read me nothing, I just want it quiet
+thats the third time it beeps, make it stop beeping for an hour
+I can have the messages back now, the visit has gone
+I would like to film what I do on the screen so my sister can see how it works
+I am finished filming, you can stop
+just take a picture of this one window, not the hole screen
+what can you do for me exactly
+start a timer for the eggs, six and a half minutes
+how much longer do the eggs need
+the eggs are done, stop that clock
+how loud is it set now
+could you be so kind and open the folder with my documents
+I want to play that card game, solitaire, if there is one
+can you pick the colour from this picture, I want the same blue for my knitting chart
+open the browser on a new desk so my letter stays where it is
+the writing in the black window is tiny, can you make it larger
+I hear the film but it comes from the television, I want it from the speakers here
+turn of the screen, I will listen to the concert with my eyes closed
+what is the 14th of march for a day, is it a sunday
+quarter past three the nurse comes, tell me five minutes before
+make the sound a bit softer, open my photos and put them on the whole screen
+I have 1200 and the rent is 745 and the electricity 88, what do I have left
+read my new emails and tell me if the doctor has written
+send my daughter a message that I will be late on sunday
+my grandson moved out, take him out of my address book
+when the washing machine is done tell me
+if it starts raining make a noise so I can get the washing in
+do not turn off the computer, I only went to the kitchen
+don't touch the sound, it is fine now
+make it louder, no wait, leave it, it is good like this
+open the browser. oh no, never mind, I will do it later
+turn the brightness up and print this letter twice
+open my email and delete all the advertising
+pay the electricity bill for me, it is in the downloads
+my telephone is ringing somewhere in the house, can you make it stop
+I forgot my password for the bank, what was it
+buy me the same slippers as last time
+close everything when I have fallen asleep
+turn the sound down when my daughter calls
+write to the landlord that the heating is broken, in the letter I have open
+scroll down for me, my hand hurts
+click on the blue button there, I cant hit it
+make the letters in my letter bold, the top line only
+call the doctor and make me an appointment for thursday
+I did not ask you to restart anything, please dont
+shut down the computer, no not yet, I still have to save my letter
+switch the lamp on in the living room, it is getting dark
+when the battery is nearly empty turn the screen darker by itself
+delete the old photos from two thousand nineteen, I have them on paper anyway
+turn up the heating, and the music too
+accept the cookies for me, that box is always in front
+translate this letter from the insurance, I dont understand a word
+please leave the messages on, my son said I should never switch them off
+I was going to ask for a dark screen but my eyes are all right, so nothing
+unsubscribe me from the garden newsletter and open the bbc
+what did the doctor say in his last mail
+make the window bigger, no smaller, oh just leave it alone
+start the video at the part where she puts in the butter
+put a new photo of my garden on my facebook
+once the film is over switch the computer off
+open discord n steam
+yo put spotify on
+vol 40
+brightness up a bit its so dark in here
+how long til 6pm
+dm the group chat that im online
+wifi off then on again its being dumb
+whats my battery at
+discord on workspace 3 pls
+take me to ws 2
+did i miss any notifs
+clear all the notifs
+open my downloads
+delete all the old junk in my downloads
+close this
+dnd on its ranked time
+dont let the screen turn off while im playing
+performance mode
+nightlight off it makes the colors weird
+sound thru my headset not the speakers
+mute my mic
+mic back on
+join the voice channel
+invite the squad to my lobby
+make this fullscreen
+timer 12 min
+how much left on the timer
+cancel the timer
+take a screnshot
+if someone pings me turn the music down
+dont mute discord
+ss just a part of the screen i wanna show my kd
+clip the last 30 secs of my game
+record my screen
+stop recording
+upload the recording to youtube
+opne discrod
+whats 17% of 240
+3/8 as a decimal
+timer 25 min for homework
+remind me at 7:30 to hand in the bio thing
+calculator
+docs on the left youtube on the right
+how many days til feb 14
+what day is march 3
+write the intro of my english essay in docs
+whats due tmrw on google classroom
+do the math questions in this pdf for me
+5 foot 7 in cm
+450*12+30
+music but quiet
+dont open youtube i gotta focus
+no notifs for an hour
+remind me in 45 min to take a break
+what reminders do i have
+delete the bio reminder
+google how do volcanoes form
+text is so tiny make it bigger
+this theme is way too bright gimme a dark one
+tokyo night theme
+next wallpaper
+what theme is this
+nah put the old theme back
+make a theme out of my minecraft skin
+what themes do i hv
+get rid of the gaps between the windows
+hide the bar up top
+lemme pick a diff background
+open whatsapp
+emoji thingy
+reply lol same to the last msg
+call my mom
+show me what i copied before
+chuck this window on ws 4
+mute that one annoying guy in the call
+set my discord to invisible
+open insta
+twitch reddit and discord
+bt on
+when my earbuds connect set vol to 30
+make this window float
+swap these two windows
+next song
+this song sucks
+whats this song called
+vol up 15
+mute everything my moms coming
+ok unmute
+its way too loud
+i cant hear a thing
+is my sound muted
+add this song to my gym playlist
+like this song
+open minecarft
+how much space i got left
+whats eating my cpu
+close steam
+close steam if the download is done
+shut down when the game finished downloading
+close discord steam and spotify
+brightnss 60
+keyboard lights on
+dont turn off the pc
+shut down no wait dont im still talking to someone
+restart. nvm
+open discord and say hi to the boys
+vol 20 and skip the ad on youtube
+brightness down and leave the voice chat
+log me out of insta
+change my steam password
+put my phone on silent
+find my phone
+buy the 10 dollar vbucks
+vol 30 no wait 50
+open steam actually no epic games
+my eyes hurt make the screen warmer
+lock it brb food
+remind me tmrw at 8 to birng my gym shoes
+30 min timer pizza in the oven
+5 more min on the pizza
+put it to sleep
+turn the pc off gn
+restart pls
+log me out
+pause the music n lock
+mute, dnd on and brightness 20
+what wifi am i on
+whats my ip
+dnd off
+what was that last notif
+pause yt
+how loud is it rn
+put steam on 5 and take me there
+where did my discord window go
+close everything
+open my screenshots folder
+is there an update
+split 47.50 between 4 ppl
+voluem 25
+whats the time in tokyo
+wake me up in 20 min
+open settings
+spotify and discord next to each other
+which ws am i on
+how hot is it outside
+dont close my game just mute it
+turn off the wifi only if my sister is on it
+accept the friend request on steam
+turn the music off when my timer runs out
+10 min timer and pause my game
+the browser please to open
+of the screen the light is too strong, make it 40
+how much battery is still there
+what day we have today
+to my boss write a mail that i come later today
+on workspace 2 bring me
+there the terminal start please
+wifi is conected or no?
+bluetooth switch on, my headphone i want to use
+the folder with downloads show me
+music make play again
+too loud, a little bit less
+gmail open for me
+the last message in whatsapp answer with ok
+the files and the browser and the terminal, all three open
+this window to the left put
+full screen make this one
+in the browser the third tab close
+this window i dont need more, close
+to workspace 4 this window send
+volume on 30 percent put
+the microphone off make, somebody is in the room
+now microphone can be on again
+when the battery goes under 20, the screen make darker
+in 25 minutes say me that the tea is ready
+at half past 3 in afternoon remind me the dentist to call
+37 times 48 how much is
+from 1250 the 19 percent what is
+notifications please silent, i have to concentrate
+the computer not shut down, i am still working
+a screenshot of only one part i need
+of whole screen a picture take
+github.com in the browser open
+the code editor where is? open it
+how late is it
+in the document the first line make bold
+next song please
+this song i dont like, jump over
+before this one was a good song, go back to it
+what song is this that plays now
+stop music, telephone is ringing
+restart the computer... wait no, nothing
+my eyes hurt, make more warm the screen
+night light away please
+theme i want to change, show me which ones there are
+something dark for theme put, tokyo night for example
+other picture for the background give me
+in spotify the playlist for running put
+brightness full
+screen bit darker and sound bit lower
+volume 20 and then youtube open
+the floating make this window, not tiled
+window more big in the width
+this window with the other change place
+focus to the right window give
+the theme don't touch, i like how it is
+the window before, go back to there
+wich workspace i am in
+the calculator bring up
+i go to eat, lock the computer please
+browser open and there my mail from the client answer
+timer of 10 minuts for the noodles
+how much is left on the timer
+the timer stop, noodles are ready
+one more timer, 1 hour and half
+which reminders i have
+to my phone send this picture
+the dentist reminder take away
+tomorow at 9 remind me to pay the rent
+every thing what made noise make quiet
+sound back please
+is the sound muted now?
+if it starts to rain, tell me that i close the window
+on headphone the sound change, not the speaker
+which wifi i am using
+bluetooth off, battery i want to save
+the screen record begin
+recording is enough, finish it
+open firefox, ah no, leave it
+the color of one point on the screen i want to know
+pictures folder open and one workspace free for it take
+wikipedia open please
+the translate site of google i need
+how many is 15 kilometer in miles
+72 fahrenheit in celsius is what
+a train ticket to vienna for friday buy
+how much place is free on the disk
+the memory is full? computer goes slow
+what program eats the processor, show me
+how long already the computer is running
+the version of omarchy which one is
+update is there some for the system?
+don't close the browser
+the bar on top hide
+between windows the space take away
+the letters in terminal too small are, font change i want
+download is finished then computer shut down
+sleep he should not go while i read, keep awake the screen
+ok now can sleep again normal
+emoji picker open
+what i copied before show me
+the keys list i forgot, show the shortcuts
+keyboard layout to other language switch
+volume to 80, no no forget it
+volume to 70, no, 40 is better
+open the files, sorry i mean the terminal
+signal and spotify open please
+brightness 60, volume 25, notifications off
+10 percent more loud
+take screenshot and to my sister send it
+brighter it must be, the sun comes in
+keyboard light on
+all windows on this workspace close
+on workspace 5 put this window and go with it
+to the spreadsheet one new row add with 450
+window split direction change, up and down i want
+the last notification again show
+all notifications remove from the screen
+notifications can come again
+never restart without that i say it
+a reminder in 2 hours: wash machine empty
+how many days until 24 december
+what week day is the 3 of march
+pause the video
+on this video a like put
+dark is now outside, for night make the screen good
+a light theme for the day please
+on my phone the alarm for 6 put
+only when music is playing make it quieter, otherwise nothing
+settings of sound where can i open
+weather today how is it
+the dark theme put and in word the font make bigger
+the web site of news from bbc, open
+my bank password change
+calculator open and the result write in my excel
+a note i want to write, obsidian open
+the wifi not turn off, i download something
+from the calendar the meeting of tomorrow delete
+all windows close, hmm no, better not do it
+volume down and the phone also on silent
+as soon as comes a mail from the boss, make a sound
+the photo from last week in instagram take away
+every time i plug the headphone, volume 30 put
+not mute the sound please, i wait for a call
+for me one pizza with mushroom order
+in the terminal write git push and enter
+the monitor turn off, no wait, i still read
+in the downloads the three oldest files delete
+the computer restart please
+for today finish, computer shut down
+morning, open google calendar and slack
+what time is it
+how much battery is left
+screen is way too dark
+volume 40
+open zoom
+browser on the left half, slack on the right
+mute slack notifications but let the calendar ones through
+8 min timer
+remind me at 9:25 standup starts
+join the standup call
+do not disturb on
+im about to share my screen so no popups please
+mute my mic
+is my mic muted?
+unmute me
+turn my camera off in zoom
+start sharing my screen in the meet call
+make this full screen
+everything is too small for the people on the call, make the text bigger
+hide the top bar
+keep the screen awake im presenting
+timer 10 minutes for the demo
+how long left on the timer
+give it 5 more minutes
+mute everybody else in the call
+when the call ends turn notifications back on
+cancel the timer
+stop the demo timer and turn notifcations back on
+close this one
+whats the date today
+send this window to workspace 3
+go to workspace 2
+set my slack status to away
+play
+pause the music and mute the sound, somebody is calling
+dont mute me
+reply to the last slack message that im in a call
+skip this song
+whats playing
+bit quieter
+sound through the headphones pls
+which output is the sound going to
+back to the laptop speakers
+open jira
+make a jira ticket for the login bug
+open figma, notion and the calender
+how many minutes are 6 meetings of 25 min
+15% of 48000
+screenshot
+i need a picture of just part of the screen
+screenshot this window and email it to the client
+open my downloads
+record the screen for the bug report
+stop recording
+what color is that button, i need the hex
+if the battery drops below 20 tell me
+what did that last notification say
+clear all the notifications
+is do not disturb still on?
+25 minute focus timer and no notifications
+set a timer for 10 min, actually forget it
+two timers, 5 min for the intro and 20 for the discussion
+what timers are running
+45 min timer called workshop
+move my 3pm to 4pm
+its 14:10 and i have 3 calls of 45 min, when am i done
+who is in the call right now
+switch to slack
+put zoom and the notes side by side
+make the left one wider
+swap these two windows
+keep this little window on top of everything while i present
+wheres my zoom window
+move slack to 4 and go there
+take me back to the workspace i was just on
+empty workspace please
+open the deck and go to slide 12
+switch to a light theme, you cant see anything on the projector
+switch to the light theme and make my slides dark too
+what theme am i on
+dark theme again
+set the theme to nord
+next wallpaper
+night light on, my eyes hurt
+the colours in the deck look orange, turn off that night thing
+brightness 70
+brightness all the way up and night light off
+dim the screen, no wait dont
+lock it, getting lunch
+remind me in 35 min to eat before the next one
+remind me at half past 1 to send the agenda
+what reminders have i got
+drop the agenda reminder
+turn the display off
+dont shut down just lock it
+dont lock the screen im still reading
+text my team from my phone that im running late
+set volume 50 no make it 35
+open teams, sorry i mean google meet
+connect my bluetooth headset
+am i on wifi
+the call is stuttering, give me full power
+im not plugged in, save some battery
+ring my phone i cant find it
+mute everything
+sound back on at 30
+vol up 10
+turn the volume up whenever the speaker gets quiet
+how loud is it right now
+mute the mic and set the sound to 15
+turn the volume up and ask in the chat if they can hear me
+open gmail and archive everything from last week
+open docs.google.com
+google how to write a project charter
+open a private browser window
+summarise the meeting notes from this morning
+open notion and write down the action items
+3.5 days at 7.5 hours each
+what is 1250 / 8
+how many days until january 29
+what day is the 15th
+let me know when somebody pings me in slack
+timer for an hour and a half
+same again but 10 minutes
+when the music stops start a 5 minute timer
+tell me at quarter to 4 that i have to leave for the dentist
+remind me tomorrow at 9 to chase the invoice
+make that 10 instead
+accept all the invites for tomorrow
+what did i miss in the standup channel
+if im still in a call at 5 push my reminders back half an hour
+book a meeting room for 2pm
+export the slides as pdf
+open spotify and turn the volume down to 25
+play my focus playlist on spotify
+never show calendar popups while im in zoom
+undo that
+a bit more
+how full is my disk
+open the sound settings
+open a terminal
+where do i see the keyboard shortcuts
+close everything, hang on not yet
+close all the windows, im done for today
+dont restart yet
+restart the computer
+put the laptop to sleep
+shut down. actually no leave it on
+shut it down, see you tomorrow
+morning, put some music on
+whats the date today, need to label a take
+open spotify and turn it down to like 30
+its way too bright in here at this hour, dim the screen a bit
+did i miss any notifications overnight
+how much battery is left
+open my browser and the file manager next to each other
+read me the new comments on my soundcloud track
+remind me at 11 to call the studio about the piano
+is it connected to wifi
+open my Music folder
+next song
+ugh not this one, go back to the one before
+like this song so i can find it later
+what song is this
+add this one to my practice playlist
+right, recording time. shut the notifications up
+open reaper
+put reaper on workspace 3 and take me there
+full screen please
+arm track 2 and hit record
+mute the speakers the mic is picking them up
+is my mic muted? im getting nothing
+unmute the mic
+mic level to 65
+which mic is it using right now
+switch the input to the usb mic
+still clipping, mic down 10
+open the sound settings i want to see the inputs
+turn on phantom power for channel 1
+set the buffer to 128 samples in reaper
+keep the screen awake, i cant touch the mouse while im singing
+timer for 4 minutes
+how long left on that timer
+cancel the timer
+start recording as soon as you hear me play
+dont mute the mic
+swtich to headphones
+play the sound throgh the speakers not the headphones
+what output am i on, speakers or the headset?
+conect my bluetooth headphones
+turn bluetooth off it always adds latency
+open spotify, no wait, leave it
+volume 40, no make it 35
+how loud is it right now
+set the volume to exactly half
+louder
+bit quieter, the cymbals are killing me
+everything off soundwise, mic and speakers both
+ok sound back on
+if the mic starts clipping turn it down for me
+close spotify its eating my cpu
+what is hogging the memory
+how much disk space do i have left, these wavs are huge
+whats 3 minutes 42 plus 4 minutes 15
+whats 60000 divided by 128
+48000 * 24 * 2 / 8 * 60
+how many mb is 2.4 gb
+normalise take3.wav to -14 lufs
+cut the first 3 seconds off the last take
+delete all the bad takes from yesterday
+open the folder with my downloads, the sample pack should be there
+unzip the sample pack and drop it into reaper
+open youtube and search for how to mic an acoustic guitar
+search the web for sm57 vs sm58 on a guitar cab
+go to thomann.de
+open reverb.com and bandcamp
+buy the audio interface thats in my basket
+look up what open back headphones are good for mixing
+find me the manual for the scarlett 2i2
+open the focusrite site and install the new firmware on the interface
+put the browser on the left and reaper on the right
+swap those two around
+make this window a bit wider
+float this window and put it in the middle
+close this
+bring back the window i was on before
+move this to the second workspace but keep me here
+go to workspace 2
+which windows do i have open
+close everything except reaper, actually no dont close anything
+close all the browser windows
+open a calculator, a terminal and my recordings folder
+set the metronome to 92 and give me a two bar count in
+open an online metronome
+open a guitar tuner in the browser
+tune the low e down to d for me
+remind me in 45 min to rest my voice
+and another one at half past 6, change the strings on the strat
+what remidners do i have
+scrap the 6.30 reminder
+remind me to drink some water every time i finish a take
+tea break, pause the music and lock the screen
+pause it
+25 min practice timer please, and no notifications while it runs
+dont turn notifications back on yet
+ok you can let notifications through again
+tell me when the upload to bandcamp is done
+take a screenshto of my plugin window for the forum
+screenshot just a part of the screen, i want the eq curve
+record my screen, i want to show someone the routing
+stop the screen recording
+post that screenshot in the discord mixing channel
+where did that screenshot go
+message the drummer on whatsapp that im running 10 late
+email the rough mix to the band
+video lesson in five, open zoom, sound on the headphones, mic on
+turn the volume up on my phone so i hear it ring
+mute just the student in the call, not me
+my teacher cant hear me
+i cant hear him, hes super quiet
+the camera, is there an app to check how i look
+lesson over, kill zoom
+turn the music off. hang on, no, keep it playing
+the fan is so loud on the recording, put it in power saver
+what power mode am i in
+full performance mode, loads of plugins today
+shut down once the export is finished
+when the song ends turn the volume down to 20
+its getting dark, warmer screen please
+night light off again i need to judge the cover art colours
+brigthness 40 percent
+something darker for the theme, its 11 at night
+whats my theme called
+put the tokyo night one on
+change the wallpaper
+next background, this one is ugly
+bigger font in the terminal
+hide the top bar for a clean video shot
+show the bar again
+export the session as mp3 and open the folder
+do not disturb on and bounce the mix to wav
+open soundcloud and upload last nights demo
+make the vocal track a bit louder in the mix
+what time is it in tokyo, collab call later
+how long has this thing been on
+headphones at 25, its late and my ears are tired
+open spotify, play something and put it on the big speakers
+wake me from this mixing hole in an hour and a half
+mute it, somebodys at the door
+is anything still playing?
+restart the computer. no forget it, i havent saved
+put it to sleep
+im done for tonight, turn it all off
+log me out
+lock the screen but save my reaper project first
+if nobody touches anything for an hour switch the speakers off
+open obsidian, lyrics idea
+write down a note: bridge needs a low harmony
+type the lyrics from my notes into the google doc
+open my emails pls
+too bright, turn the screen down a bit
+what day is it ive lost track after nights
+mute it everyone is still asleep
+hows the battery doing
+text my sister that im home
+remind me at 2 to take the chicken out the freezer
+is it going to rain today
+make the screen less blue my eyes are killing me
+set a timer for 90 minutes im having a nap
+wake me up if the doorbell rings
+keep the screen on while i lie down i want the music to carry on
+lock it the kids are up
+check if ive been paid yet
+turn the sound back on
+put the volume on 40
+open youtube and the weather
+open the folder with my downloads
+where are all my photos, show me the pictures folder
+print my payslip
+opne the calculater
+whats 37.5 times 18.20
+if i start at 7.15 tonight and do 12 and a half hours when do i finish
+whats 15 percent of 86
+log into my bank for me
+take me to the bbc news
+reply to the school and say yes he can go on the trip
+i need the internet
+delete all the junk in my email
+make the writing bigger i cant see a thing
+what time is it in manila
+email on the left and calendar on the right please
+dont open anything yet im still thinking
+put this window on number 3
+go back to the first desktop
+go to 2
+make this fill the whole screen
+swap these two windows round
+close this
+close everything apart from my email
+close all of it, its a mess
+get rid of that message in the corner
+stop the pop ups for a bit im trying to concentrate
+ok let the messages come through again
+what did that message say it went too fast
+put spotify on
+next song, heard this one all week
+pause
+carry on with the music
+turn it right up its dancing time
+whats this song called
+go back to the song before
+its way too loud
+open minecraft for the little one
+remind me in 20 mins to get him off the computer
+if hes still playing at 6 shut the game down
+block youtube so the kids cant get on it
+take a picture of the screen
+i only want a picture of a bit of the screen so i can show the teacher
+send the picture i just took to the teacher
+film whats on my screen so i can show mum how to do it
+stop filming
+change the backgruond picture im sick of this one
+can everything be a bit darker looking, like the black version
+what other looks have i got
+something with pink in it would be nice for the colours
+hide the bar at the top
+wheres my bar gone, bring it back
+is the internet working
+i want to connect my headphones
+turn bluetooth on
+sound is coming out the telly, put it back to the computer
+turn my microphone off
+timer 12 minutes pasta
+and another one 25 mins for the garlic bread
+how long left on the pasta
+cancel the pasta timer
+order us a pizza
+turn the oven off in ten minutes
+open something i can type a letter in
+write my reflection for work, about 500 words
+save this and call it reflection
+find where it says infection in this document
+open my documents and the calculator
+put them side by side
+join my teams meeting
+open zoom
+scroll down a bit
+shut the computer down
+restart it, its being so slow
+whats making it so slow
+turn it off when the film finishes
+shut down, actually no leave it on
+log me out so he can go on
+turn the brightness up to 80
+brightness down 20 and sound off
+mute it, dim the screen and stop the notifications
+remind me tomorow at 9 to ring the dentist
+remind me at half 6 about parents evening and open my calender
+what reminders have i got
+scrap the dentist reminder
+remind me to take my tablets when i get home
+how much space is left on this thing
+how many days till the 14th of february
+whats 1.5 litres over 8 hours in ml an hour
+split 64.50 between 3
+how many stone is 70 kilos
+look up my shifts for next week and tell me if im on sunday
+open netflix
+films on, turn the lights down on the screen and sound to 70
+skip the intro
+stop the screen going off every five mintues were watching a film
+you can let it sleep like normal again
+ring mum on whatsapp
+open whatsapp
+open whatsapp and my email and the calendar
+open my email and send the rota to my sister
+close the browser
+open spotify and play my sleep playlist on my phone
+wheres the thing where i change the wifi
+turn the wifi off and on again its being funny
+open netflix no hang on not netflix leave it
+dont turn the sound off
+mute it unless mum rings
+turn the brightness up, no sorry i meant nothing forget it
+set the volume to half
+how loud is it at the moment
+open maps i need to see how long the drive is
+google how long do you boil an egg
+find me a slow cooker recipe for beef stew
+the screens gone tiny, make it normal size again
+put the big window back how it was
+move this one over to the left
+go to my email its open somewhere
+any updates waiting?
+update my antivirus and scan the emails for viruses
+put the computer to sleep
+turn the orange off the screen it looks weird now
+when the battery gets to 20 tell me
+change my password on facebook
+timer for 5 mins then ill get up i promise
+set an alarm for 6.15 in the morning
+dont lock it, just make it quiet when i close the lid
+post happy birthday on my friends facebook and open the photos folder
+dont remind me about the dentist anymore if i already rang them
+pick a colour off the screen for me i want that green for the poster
+copy the words out of this picture on the screen
+undo what i just typed
+volume down and next song
+night night, lock it and turn the screen off
+what time is it
+timer 8 min for the eggs
+its blinding in here turn the screen down a bit
+remind me at 8:15 swimming bag by the door
+open gmail and the calendar
+text the other parents were running 10 min late
+bit of music please, quiet tho
+reply to the school email and say yes to the trip
+how much battery have i got
+sshh mute it shes asleep
+what day is it even
+remind me in 20 min to take the bread out the freezer
+tell me when the washing machine is done
+whats 24 divided by 5
+how long till 8:40
+volume to 30
+dont play anything yet
+forget the egg timer
+wifis being weird show me the wifi settings
+will it rain at pick up
+open khanacademy.org for him
+make the writing bigger he cant read it from there
+screenshot this and send it to grandma on whatsapp
+make this fill the whole screen
+7 x 8 is 56 right?
+whats three quarters of 240
+if he opens a game close it
+block youtube til 4
+15 minutes reading, start the clock
+and another one for piano 30 min
+how long left on the reading one
+ok youtube away now, homework
+close all the tabs except the homework one
+look up volcanoes on wikipedia
+google how to draw a dinosaur easy
+how many cm in 5 inches
+print the spelling list twice
+open downlods the form is in there somewhere
+fill in the trip form with our address
+next workspace
+stick this on workspace 3
+back to 1
+open the terminal no wait the files
+no popups for a bit ive got a call
+ok notifications can come back
+mute the mic the baby is screaming
+can they hear me or is the mic off
+mic back on
+lock it back in a sec
+lock it if i walk off
+kids coming, hide this window quick
+open google meet
+join the 10 oclock meeting for me
+mute the football parents group chat
+stop the video a sec
+carry on playing
+not this song AGAIN next
+go back one i liked that
+what song is this
+turn it up a bit
+too loud!!
+remind me 2:45 school run
+remind me tomorow at 9 to ring the dentist
+what am i meant to be reminded about today
+dentist is done, take that reminder off
+make the school run one 2:30 instead
+pasta, 11 minutes
+give it 2 more mins
+when the pasta timer goes turn the music down
+6 oz in grams
+whats half of 375
+350 f in celsius quick
+find me a banana bread recipe
+add bananas and milk to the shopping list
+order more nappies same as last time
+open amazon and the calculator
+netflix pls
+netflix full screen and sound at 50
+dont let the screen go off theyre watching a film
+ok it can sleep like normal again
+turn it off after this episode
+put netflix on but only if he finished his homework
+skip the intro
+she wants a different picture on the background
+next one
+do we have a pink theme
+put the tokyo night colours back on
+which theme is this
+dont change the wallpaper he keeps asking
+something lighter i cant see in the sun
+delete all his games
+record the screen hes doing his dance game
+stop recording
+open my pictures
+open the videos folder and the pictures one next to each other
+take a picture of the screen
+screenshot just this bit not the whole thing
+post the birthday photo on facebook
+take the red eye out of this photo
+pay the school dinner money
+86.40 between 4 of us
+12.50 times 3 plus 4.99
+15% of 62
+200 take away 137.65
+how many days til 24 december
+what day is the 14th
+open google docs, put spotify on and sound down to 20
+pause it, mute and lock
+change my password on the school website
+bluetooth on i want my headphones
+play it thru the headphones not the speakers
+read me the messages on my phone
+is this thing nearly full
+why is it so slow show me whats hogging it
+does it need an update
+am i even on the wifi
+turn the wifi off
+restart it
+restart no dont im in the middle of something
+shut down once the download is finished
+ring my phone i cant find it
+close this
+shut the browser and spotify
+swap these two round
+this one a bit wider
+let this window float on top
+where did my browser go
+whats open right now
+scroll down to the bottom of this page for me
+brightness 40 and that warm evening light on
+normal colours again its daytime
+sound off but leave the screen
+turn the oven off
+open the calendar and add parents evening thursday 6pm
+read me my last email
+open spotify and make a playlist for the party
+mute it actually no leave it
+remind me when dad gets home
+mute the music and text nan dinner is at 6
+open bbc weather, bbc news and my mail
+open the text editor i need to write a list before i forget
+10 min timer, screen time is nearly over
+stop all the timers
+20 past 7 bath time give me a shout
+whats the volume on
+all the windows on here closed please
+get rid of that message in the corner
+undo that
+computer to sleep, not me sadly
+turn it off, night
+open firefox on the big screen and a terminal on the laptop screen
+brightness to 70
+is the wifi on
+arxiv and hugging face please
+anything new from the reviewers in my inbox?
+how much battery have i got left
+open my documents folder on workspace 3
+go to 1
+remind me at 10:45 that group meeting starts at 11
+this dark theme is hopeless with the sun in here, give me a light one
+what meetings do i have today
+opne obsidian
+too loud
+carry on with the music
+what time is it in tokyo
+im reading, no popups please
+put the two windows side by side
+make this one fill the screen
+my eyes hurt, warmer screen
+25 min timer
+how long left on the timer
+whats 384 * 1024 / 8
+17% of 2350
+highlight the abstract in this pdf
+scroll down to the related work section
+go to workspace 6 when the download is done
+throw this window over to the other screen
+next song
+whats this song called
+open google scholar in a new window
+screenshot, just a part of the screen
+open the folder with my screenshots
+copy the bibtex for this paper from the page
+close this
+three terminals on workspace 4
+how full is my disk
+how much memory is in use
+which workspace is firefox on
+move all the terminals to 5
+when the training run finishes play a sound
+tell me if the gpu goes over 80 degrees
+rerun the eval script with batch size 16
+dont let the laptop fall asleep, ive got a job running
+ssh into the cluster and check the queue for me
+back to the workspace i was just on
+open downloads and btop next to each other
+vscode on 2, browser on 3, spotify on 9
+make the left window a bit wider
+float this and keep it on top
+swap these two windwos
+stack them top and bottom instead
+overleaf
+fix the compile error in my overleaf
+rename fig3_final_v2.pdf to fig3.pdf
+delete the old checkpoints from downloads
+mute my mic and open zoom
+share my screen in the meeting
+am i muted
+ok mic back on
+sound through the headphones
+sound back to the monitor speakers
+volume 40 and pause the music
+mute everyone else on the call
+let the group know im 5 minutes late
+record the screen
+stop recording
+i need to pair my headset
+put my phone on silent
+hide the top bar for the demo
+bar back please
+everything is tiny on this monitor, make it bigger
+dont close firefox
+mute the sound, no wait, leave it on
+close all the windows, actually dont
+volume 80, no sorry, 30
+if the battery drops under 20 dim the screen
+shut down once the upload is through
+shut down the computer hmm no not yet
+open slack and answer the last message with on it
+pause the music and book me a room for 3pm
+take a screenshot and post it in the lab channel
+remind me at 4 to leave and text home that ill be late
+keep notifications on, i dont want silent mode
+every time i open a pdf put it on the left screen
+get me a ticket for the 18:12 train
+translate this paragraph into german
+summarise the paper thats open
+make the font in vscode 14, only there
+plot the loss curve from runs.csv
+open a terminal on 7, no, 8
+ping me in 20 minutes to check the run
+remind me tomorrow at 9 to send the review
+what reminders do i have
+forget the review reminder
+actually make the timer 30 minutes
+how many days until june 1
+what day of the week is 14 march
+45 miles in km
+tea, 4 minutes
+stop the timer
+10 more minutes on the timer
+whats my ip address
+im bored of this wallpaper
+which theme is this
+try tokyo night
+catppuccin and then the next wallpaper
+get rid of the gaps between the windows
+gaps back
+i can see the wallpaper through my editor, stop that
+turn it up a little
+bit more
+mute
+not this song, the one before
+clear all those notifications
+what did that last notification say
+stick this in the scratchpad
+close everything on this workspace
+take this window to an empty workspace
+move workspace 4 to the other monitor
+group these into tabs
+look up entropy regularization on google
+search youtube for hyprland tips
+what colour is that, i need the hex
+grab the text out of this bit of the screen
+something i copied earlier, show me the list
+night light off agian
+coffee, lock it
+sleep
+restart the computer
+turn off the laptop screen and leave the big one on
+keyboard light up
+battery saver
+full power please, im about to compile something
+any updates for the system?
+how do i make a window float
+close the three terminals but keep the browser
+firefox to the left screen, obsidian to the right
+brightness down 10 and volume 25
+wheres my spotify
+notifications on again
+what is the date in 3 weeks
+dark theme, night light on and volume 15
+unmute and volume 60
+what windows do i have open
+3.5 hours in minutes
+log me out
+thats me done for today, turn it off
+remind me every weekday at 17:30 to push my notes
+open the second search result in a new tab
+leave the music alone, dont pause it
+can you bring my inbox up please
+i'd like to check whether i got mail
+fire up the email thing
+let me write to my landlord by email
+new message to send by email
+open a mail i can fill in
+what does my week look like
+show me what meetings i've got this week
+open up the calendar for next week
+where do i put an appointment
+get my logins up
+open the thing where my passwords are saved
+i can't remember my netflix password
+bring up bitwarden
+is there some kind of guide for this desktop
+open the user manual of omarchy please
+i'm new here, show me how this works
+where's the help
+open the docs for omarchy
+i want to ask other omarchy users something
+pop open the discord for omarchy
+bring me the menu with shut down and restart
+open the menu where i can remove things
+show me the style menu
+get the update menu up
+where do i turn stuff on and off, open that menu
+open the capture options
+open the omarchy settings menu
+show everything i've got installed
+let me see what apps there are
+bring up the list with all the applications
+what can i run on this thing
+put vlc on my machine please
+i'd like to have gimp
+can you get audacity for me
+install the brave browser
+set up dropbox
+install discord and obsidian
+get minecraft on here
+install an app
+how do i add more programs
+where can i get new software
+find me an app to edit videos
+look for a package called htop
+browse aur packages
+take slack off my computer
+i don't want spotify anymore, uninstall it
+delete firefox from this laptop
+remove the steam app completely
+how do i uninstall an app
+throw out the bloatware
+bring back the apps omarchy came with
+make youtube its own app
+save this website as an app
+add a website to my launcher
+i made a web app by mistake, remove it
+add htop to my launcher as an app
+i need windows for one program, set it up
+open my stuff
+where are all my files
+look in my pictures
+open the videos folder in the file manager
+take me to /etc/pacman.d
+open up /var
+show the files in ~/Music
+open the folder i'm in right now
+file manager at my terminal's location
+new terminal, same directory
+another shell right here in this folder
+open the projects folder
+open a terminal in downloads
+bring up nautilus
+let me jot down some text
+give me a blank document to type in
+open up my code editor
+start nvim
+i want to change my hyprland config
+open bashrc
+edit my key bindings file
+open the monitor config file
+where are the config files
+set zen as my browser from now on
+i prefer chromium, make it the default
+links should go to brave from now on
+stop using chrome as the default, use firefox
+my default terminal should be alacritty
+switch over to kitty for good
+i want ghostty to open when i press super enter
+make vim my editor for everything
+text files should open in zed
+choose which browser is the default
+which browser opens my links
+just use chromium today
+open it in firefox instead
+launch chrome this once
+get a tmux window going
+attach to tmux
+are any docker containers running
+open docker
+is blender on this computer
+have i got libreoffice
+do i already have vs code
+did i ever install gimp
+how new is my firefox
+show me version numbers for my apps
+what version is obsidian
+tweet something
+i want to post on x
+open up the web version of whatsapp
+text my sister on google messages
+play some netflix
+open google drive
+take me to hacker news
+go to nytimes.com
+open a new incognito window
+open two browser windows
+get the clipboard history
+i copied a link a while ago, where is it
+paste something from before
+open the last file i downloaded
+show me the newest screenshot
+empty the downloads folder
+delete the file i just downloaded
+rename my documents folder
+make a new folder called taxes
+find the pdf with my contract
+send this file to my phone
+share a folder with my laptop
+plug in manager, open plugins
+get a plugin for omarchy
+change what opens pdfs
+make vlc the default video player
+set thunderbird as my mail app
+mail please
+anything new in my mailbox
+i gotta email my teacher
+get a mail started
+what's planned for next week in my calendar
+i'd like to look at my week
+add a meeting to my calendar
+calendar in a browser window please
+passwords please
+need the password for a website
+open keepassxc
+manual
+how does this desktop work
+omarchy help
+take me to the omarchy manual
+is there an omarchy discord
+get the system menu
+options to shut down
+the remove menu please
+pull up the menu for updates
+show the learn menu
+open the trigger menu
+default apps menu
+let's see my apps
+list of programs please
+all my apps on one screen
+could you install krita
+i want to download telegram
+get rid of obsidian
+uninstall vs code
+remove an app
+i need some new apps
+install something to read comics
+add a package
+what's in the aur
+install windows on here
+uninstall all the apps that came with this
+give me the standard apps back
+turn gmail into an app
+new web app
+delete a web app
+make a launcher entry for a terminal program
+is there a vm with windows
+file explorer
+open downloads in the file manager
+show what's in /usr
+open folder /opt
+open ~/Documents
+files in the same place as my terminal
+open this folder in files
+duplicate this terminal
+terminal please, same folder as this one
+start writing something
+open a blank note
+open my editor
+edit my hyprland settings file
+change the input config
+tweak the waybar config
+edit the look and feel file
+open the autostart file
+make firefox default
+firefox as default browser
+i want brave as my browser
+can chromium be my main browser
+default terminal foot
+i'd rather use kitty as my terminal
+change my editor to zed
+use helix instead of neovim by default
+open everything with vs code from now on
+what's my default editor
+use chrome for this
+only this once open brave
+firefox today please
+tmux please
+show running containers
+lazydocker
+is spotify on here
+did slack get installed
+check if steam is installed
+which version is firefox
+versions of everything installed
+new post for x
+write on twitter
+what did i copy earlier
+get back what i copied
+open the thing i copied before
