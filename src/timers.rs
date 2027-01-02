@@ -203,6 +203,13 @@ pub fn clock_near(words: &[&str], old: u64) -> Took {
     times.min_by_key(|(at, _)| at.abs_diff(old)).map_or(Took::No, |(_, time)| Took::Yes(time))
 }
 
+/// The name of a reminder by when it comes, such as "7:00 am", as `named` reads it.
+pub fn by_its_time(at: u64) -> Option<String> {
+    let minutes = minutes_to(at)? % DAY;
+    let (hour, half) = (minutes / 60, if minutes < DAY / 2 { "am" } else { "pm" });
+    Some(format!("{}:{:02} {half}", (hour + 11) % 12 + 1, minutes % 60))
+}
+
 /// What stands behind "me up", "wake up" or "get me up" in a slot. `None` if it
 /// does not start with one of these. "Get 5" and "be at 5" are none.
 fn waking<'a, 'b>(words: &'b [&'a str]) -> Option<&'b [&'a str]> {
@@ -1616,6 +1623,24 @@ mod tests {
             }
         }
         assert!(matches!(clock_near(&["nord"], 0), Took::No));
+    }
+
+    #[test]
+    fn a_reminder_is_found_by_its_time() {
+        let now = journal::now();
+        for hours in 1..24 {
+            let one = |unit: &str, at: u64| Reminder {
+                unit: unit.into(),
+                message: "Wake up".into(),
+                minutes: 7,
+                at,
+            };
+            let at = (now / 60 + hours * 60) * 60;
+            let all = [one("a", now + 300), one("b", at + 20), one("c", at + 1200)];
+            let name = by_its_time(at).unwrap();
+            let found: Vec<String> = named(&name, &all).into_iter().map(|one| one.unit).collect();
+            assert_eq!(found, ["b"], "{name}");
+        }
     }
 
     /// The reminders that are set, as minutes until each and its text.

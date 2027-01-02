@@ -555,7 +555,18 @@ The list is `misses.jsonl`, with mode 0600. It holds 200 requests, and none olde
 
 ### Going on from the last change
 
-While the box shows what came of a change, the next request may go on from it. After a timer, "make it 2 hours" and "cancel it" are about that timer. After a change of the bar or the dock, "hide it" is about that and not about the window. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. The session forgets its plans when it leaves. A follow-up that turns something on or off has to be on screen for 400 ms, because "it" may not be what the user thinks of. "Put it back how it was" is answered with "To reverse the last change, type undo."
+While the box shows what came of a change, the next request may go on from it. After a timer, "make it 2 hours" and "cancel it" are about that timer. After a change of the bar or the dock, "hide it" is about that and not about the window. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. A follow-up that turns something on or off has to be on screen for 400 ms, because "it" may not be what the user thinks of. "Put it back how it was" is answered with "To reverse the last change, type undo."
+
+- After a change of the cursor, "more", "a bit less" and "make it 32" go on with its size.
+- After the sound output, "the other one" is the output that is left. With several left, the box asks which. "No, the bath speaker" takes one by name.
+- After an alarm or a reminder, "make it 8", "half an hour later" and "cancel it" change that one. An alarm is found by its time, and a reminder is the one that was set last. "8" alone is the 8 o'clock nearest to the old time. Such a plan says which one it is about, and has to be read.
+- After a size or a rate of the screen, "more" and "a bit less" take the next one of the screen, and "make it 1440p" that one. After a turn, "the other way" turns it the opposite way.
+- "The other way" after a change that has none gets a sentence, and no plan for the window. "Cancel it" says to type undo, and "keep it" says that it stays.
+- "It" after a change of the bar or the dock is never the window in the same box. When no card fits, the box says that Makase cannot do that with the bar.
+
+A box that is opened again goes on from the last change too, for 5 minutes. The journal keeps the actions of a change for that, under `did`. It keeps none of a reminder's text, an app, an address or a window there, and none of a list. A change that was undone is none to go on from, nor is the one before it. Such a plan has to be on screen before Enter applies it, and "hide it" is about the window again. A session that was started again after a pause reads the plan that the box names from there as well.
+
+When a change of the screen still waits to be kept, the box that is opened again says so and takes "keep it". It asks each new session with `{"op":"waits","seq":0}`, and gets an event only when something waits.
 
 "That's not what I wanted" names the last change and says to type undo. "My computer is slow", "there is no sound", and words about a printer, the firewall or a phone get rows with the places to look. `src/talkback.rs` has all of these. They change nothing by themselves.
 

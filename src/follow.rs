@@ -332,9 +332,13 @@ fn reminded(said: &[String], last: &[Action]) -> Option<Follow> {
     if old.is_some_and(|old| old <= now) {
         return None;
     }
+    // An alarm is the one at its time. Somebody may have taken it out by hand, and
+    // the last one is another then.
+    // "In 20 minutes" comes in the middle of a minute, and no clock shows that.
+    let name = old.filter(|old| old % 60 == 0).and_then(timers::by_its_time).unwrap_or(LAST.into());
     let which = || Value {
-        id: LAST.into(),
-        says: LAST.into(),
+        id: name.clone(),
+        says: name.clone(),
     };
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
     let small = ["it", "that", "this", "off", "the", "alarm", "reminder"];
@@ -993,8 +997,9 @@ mod tests {
     #[test]
     fn an_alarm_and_a_reminder_go_on() {
         // It comes an hour from now, whatever that is on the clock.
-        let hour = journal::now() + 3600;
+        let hour = (journal::now() / 60 + 60) * 60;
         let wake = || deed("wake.at", &[&hour.to_string()]);
+        let at = timers::by_its_time(hour).unwrap();
         for (last, text, want) in [
             (wake(), "cancel it", "timer.stop last"),
             (wake(), "turn it off", "timer.stop last"),
@@ -1009,7 +1014,9 @@ mod tests {
             (cmd("reminder 20 tea"), "cancel it", "timer.stop last"),
             (deed("timer.reset", &["1800", "last"]), "make it 40", "timer.reset 2400 last"),
             (deed("wake.at", &["1000"]), "cancel it", BACK),
+            (deed("wake.at", &[&(hour + 7).to_string()]), "cancel it", "timer.stop last"),
         ] {
+            let want = if last == wake() { want.replace(" last", &format!(" {at}")) } else { want.into() };
             assert_eq!(then(text, last), want, "{text}");
         }
         for (last, text) in [
@@ -1019,7 +1026,7 @@ mod tests {
             (cmd("reminder 137 tea"), "make it 8"),
         ] {
             let said = then(text, last);
-            assert!(said.starts_with("timer.move ") && said.ends_with(" last"), "{text}: {said}");
+            assert!(said.starts_with("timer.move ") && [" last", &at].iter().any(|end| said.ends_with(end)), "{text}: {said}");
         }
         for text in ["turn it up", "cancel my meeting", "make it 99"] {
             assert_eq!(then(text, wake()), "None", "{text}");
