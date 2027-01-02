@@ -41,6 +41,7 @@ const WHICH_APP: &str = "Makase cannot tell which window that is. Say the name o
 const OTHER_SCREEN: &str = "Makase can turn off every screen, or the one of the laptop. It cannot turn off one other screen.";
 const PLAYS: &str = "Makase can pause the music and go on with it, but it cannot pick what plays.";
 pub const INSIDE: &str = "Makase cannot work inside another app or on a page. It changes the desktop around it.";
+const CALENDAR: &str = "Makase cannot read or change a calendar.";
 const RECORDS: &str = "Makase records the screen. It cannot record sound alone.";
 const FILES: &str = "Makase opens files and folders, but it cannot change, move or print them.";
 
@@ -77,7 +78,10 @@ const ORDERS: &str = "turn switch make set mute unmute lower raise pause play st
 /// Words that ask for a reminder.
 const REMINDS: &str = "remind reminder timer alarm wake nudge countdown poke beep shout yell buzz";
 
-fn is_one(word: &str, list: &str) -> bool {
+/// How a part starts that says how something is or why.
+const TOLD: &str = "the my this that it its there theres he she they we im ive i id youre people nobody somebody someone because since cause cuz as otherwise before";
+
+pub(super) fn is_one(word: &str, list: &str) -> bool {
     list.split_whitespace().any(|one| one == word || word.strip_suffix('s') == Some(one))
 }
 
@@ -98,17 +102,17 @@ fn is_clock(word: &str, next: &str) -> bool {
 }
 
 /// The words of a request, one list for each of its parts.
-struct Words<'a> {
-    all: &'a [String],
-    part: &'a [usize],
+pub(super) struct Words<'a> {
+    pub(super) all: &'a [String],
+    pub(super) part: &'a [usize],
 }
 
 impl Words<'_> {
-    fn at(&self, at: usize) -> &str {
+    pub(super) fn at(&self, at: usize) -> &str {
         self.all.get(at).map_or("", String::as_str)
     }
 
-    fn before(&self, at: usize) -> &str {
+    pub(super) fn before(&self, at: usize) -> &str {
         at.checked_sub(1).map_or("", |at| self.at(at))
     }
 
@@ -117,7 +121,7 @@ impl Words<'_> {
     }
 
     /// Where each part starts, behind its polite words, and where it ends.
-    fn starts(&self) -> Vec<(usize, usize)> {
+    pub(super) fn starts(&self) -> Vec<(usize, usize)> {
         let mut all = Vec::new();
         let mut at = 0;
         while at < self.all.len() {
@@ -130,6 +134,11 @@ impl Words<'_> {
             at = end;
         }
         all
+    }
+
+    /// Whether the part that starts there says how something is or why.
+    pub(super) fn is_told(&self, start: usize) -> bool {
+        is_one(self.at(start), TOLD) || self.before(start) == "so"
     }
 
     /// Whether what goes with the word there is an order. "The screen goes dark
@@ -358,7 +367,7 @@ impl Words<'_> {
 
     /// The object of a verb: the words behind it, up to the next small word that
     /// starts something new.
-    fn object(&self, verb: usize) -> std::ops::Range<usize> {
+    pub(super) fn object(&self, verb: usize) -> std::ops::Range<usize> {
         const ENDS: &str = "to on in at for from with while when because so as if until till since during and or but then of off into onto by after before im ive its i through";
         let skip = |at: usize| is_one(self.at(at), "on off up down the a an my our this that these those all every new old your some please pls");
         let start = (verb + 1..self.all.len()).find(|at| !skip(*at)).unwrap_or(self.all.len());
@@ -606,6 +615,13 @@ impl Words<'_> {
                 return Some(SIGNS_IN);
             }
         }
+        // "Log Petra out" is no end of this session.
+        if first("log sign").is_some_and(|verb| {
+            let end = (verb + 1..end).find(|at| is_one(self.at(*at), "in out off"));
+            end.is_some_and(|end| end > verb + 1 && (verb + 1..end).all(|at| !is_one(self.at(at), "me us myself the my this me from computer session of")))
+        }) {
+            return Some(SIGNS_IN);
+        }
         // "Tell Sarah I am late" and "let my neighbour know".
         let tells = first("tell").is_some_and(|verb| !is_one(self.at(verb + 1), "me us makase it") && verb + 2 < end);
         let lets = (1..end.saturating_sub(1)).any(|at| self.at(at) == "let" && !is_one(self.at(at + 1), "me us") && (at + 2..at + 5).any(|at| self.at(at) == "know"));
@@ -639,6 +655,32 @@ impl Words<'_> {
             return Some(INSIDE);
         }
         if first("delete cancel close change switch create remove add pay").is_some_and(|verb| names(verb, "account subscription bill")) {
+            return Some(ACCOUNTS);
+        }
+        let moves = |verb: usize| any("window workspace monitor screen reminder", verb);
+        if first("cancel move reschedule postpone delay push schedule accept decline confirm shift add put create").is_some_and(|verb| {
+            !moves(verb)
+                && (names(verb, "appointment meeting lunch dinner breakfast interview event birthday standup invite invitation")
+                    || any("calendar", verb) && any("to in on into", verb))
+        }) {
+            return Some(CALENDAR);
+        }
+        // "Next slide", "go back one page" and "jump to chapter 4".
+        if first("next previous go jump turn start advance flip back").is_some_and(|verb| !moves(verb) && any("slide slideshow page chapter paragraph", verb)) {
+            return Some(INSIDE);
+        }
+        let in_a_call = first("raise").is_some_and(|verb| names(verb, "hand"))
+            || first("hang").is_some_and(|verb| self.at(verb + 1) == "up")
+            || first("kick admit invite").is_some_and(|verb| !bare(verb))
+            || first("end leave").is_some_and(|verb| names(verb, "call meeting"));
+        let in_a_game = first("save win give let finish beat restart").is_some_and(|verb| any("game round level life lives", verb) && !moves(verb));
+        let in_a_text = first("fix correct check finish rewrite sign")
+            .is_some_and(|verb| names(verb, "typo spelling grammar essay text paragraph contract document proposal letter homework"))
+            || first("search").is_some_and(|verb| names(verb, "note email mail message chat"));
+        if in_a_call || in_a_game || in_a_text {
+            return Some(INSIDE);
+        }
+        if first("transfer wire pay").is_some_and(|verb| any("euro euros dollar dollars pound money bucks", verb)) {
             return Some(ACCOUNTS);
         }
         if first("buy order book purchase").is_some_and(|verb| !bare(verb) && !names(verb, PLACES)) {
@@ -872,6 +914,20 @@ pub fn is_once_later(request: &str) -> bool {
     starts && is_in && words.is_for_later() && !words.has("idle inactive inactivity away nothing nobody always")
 }
 
+/// "Keep the screen on unless I walk away", "stay awake only if it is plugged in".
+/// A length of time behind it is one the idle settings know.
+pub fn has_an_exception(request: &str) -> bool {
+    let said = Said::new(request);
+    let words = &said.words;
+    let only = |two: &[String]| two[0] == "only" && is_one(&two[1], "if when while");
+    let has_a_span = words.iter().any(|word| is_one(word, "second minute min hour"));
+    // "Unless I say otherwise" ends with the next request.
+    let says_so = words
+        .windows(3)
+        .any(|three| three[0] == "unless" && is_one(&three[1], "i we") && is_one(&three[2], "say tell ask need want"));
+    !has_a_span && !says_so && (words.iter().any(|word| word == "unless") || words.windows(2).any(only))
+}
+
 /// Another program than the ones Linux has, which a request asks to install.
 pub fn not_on_linux(request: &str) -> Option<String> {
     const NOT: &[(&str, &str)] = &[
@@ -968,7 +1024,7 @@ pub fn wants_nothing(request: &str) -> bool {
 }
 
 /// Where the request asks for a reminder. "Note to self, buy bread" does, too.
-fn reminds_at(said: &Said) -> Option<usize> {
+pub(super) fn reminds_at(said: &Said) -> Option<usize> {
     let asks = |word: &String| is_one(word, REMINDS) || request::is_slip(word, &["remind", "reminder"]);
     let notes = || said.words.windows(2).position(|two| two[0] == "note" && two[1] == "to");
     said.words.iter().position(asks).or_else(notes)

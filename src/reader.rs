@@ -1721,6 +1721,7 @@ fn called(request: &str) -> String {
     let named: Vec<&str> = request.split(' ').collect();
     let called = named[request::greeting(&request).max(courtesy::called(&named))..].iter().copied();
     let called: Vec<&str> = called.map(|word| if is_yt(word) { "youtube" } else { word }).collect();
+    let called = without_this_computer(called);
     let called = with_everything(&called.join(" ")).unwrap_or_else(|| called.join(" "));
     let called = without_a_slip_in_quiet(&called.split(' ').collect::<Vec<_>>());
     spelled_as_meant(&called.split(' ').collect::<Vec<_>>())
@@ -1754,6 +1755,22 @@ fn with_everything(request: &str) -> Option<String> {
     let is_end = !matches!(plain.get(at + 1 + long), Some(&("down" | "off" | "up")));
     let mark = if words[at + long].ends_with(',') { "," } else { "" };
     is_end.then(|| [&words[..at], &["close", &format!("everything{mark}")], rest].concat().join(" "))
+}
+
+/// "Turn the volume on the laptop down" is for the volume. Taken apart behind "on"
+/// it was an order to shut the laptop down.
+fn without_this_computer(mut words: Vec<&str>) -> Vec<&str> {
+    let small: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(word))).collect();
+    let is = |at: usize, list: &[&str]| small.get(at).is_some_and(|word| list.contains(&word.as_str()));
+    let place = (3..small.len()).find(|at| {
+        is(*at, &["on", "of"]) && is(at + 1, &["the", "my", "this"]) && is(at + 2, &["computer", "laptop", "pc", "machine", "notebook"]) && is(at + 3, &["up", "down", "off", "on"])
+    });
+    let turns = |at: usize| (0..at).any(|at| is(at, &["turn", "switch", "put"]));
+    // The screen of the laptop is one of several.
+    if let Some(at) = place.filter(|at| turns(*at) && !is(at - 1, &["screen", "display", "monitor"])) {
+        words.drain(at..at + 3);
+    }
+    words
 }
 
 /// "Make my laptop go in flight mode" in the words the phrases have.

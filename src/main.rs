@@ -251,11 +251,20 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    let read = reader::read(request, here);
+    // "Skip the ad" reads like an order for this desktop and may be none.
+    if let Some(why) = cover::elsewhere(request) {
+        return Read::Out(why);
+    }
+    let mut read = reader::read(request, here);
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
         if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here) {
             return told;
+        }
+    }
+    if let Read::One(reading) = &mut read {
+        if cover::may_be_elsewhere(request) {
+            reading.evidence = Evidence::Guess;
         }
     }
     let read = match guard::held(request, read) {
@@ -335,7 +344,8 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             _ => {
                 let basis = Basis { picked, ..reading.basis() };
                 let mut event = planned(&reading.actions, &basis, here.catalog, here.sys)?;
-                if reading.evidence == Evidence::Guess && event["event"] == "proposal" {
+                // A row that somebody took is no guess any more.
+                if reading.evidence == Evidence::Guess && !picked && event["event"] == "proposal" {
                     Doubt::Guess.write(&mut event);
                 }
                 rows(&mut event);
