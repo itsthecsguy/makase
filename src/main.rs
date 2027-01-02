@@ -219,8 +219,19 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    match reader::read(request, here) {
+    if let Some(why) = cover::elsewhere(request) {
+        return Read::Out(why);
+    }
+    let read = match reader::read(request, here) {
         Read::No => remind::read(request, here),
+        read => read,
+    };
+    // "Skip the ad" reads like an order for this desktop and may be none.
+    match read {
+        Read::One(reading) if cover::may_be_elsewhere(request) => Read::One(cards::Reading {
+            evidence: cards::Evidence::Guess,
+            ..reading
+        }),
         read => read,
     }
 }
@@ -289,6 +300,9 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             _ => {
                 let basis = Basis { picked, ..reading.basis() };
                 let mut event = planned(&reading.actions, &basis, here.catalog, here.sys)?;
+                if reading.evidence == cards::Evidence::Guess && !picked && event["event"] == "proposal" {
+                    answer::Doubt::Guess.write(&mut event);
+                }
                 rows(&mut event);
                 event
             }

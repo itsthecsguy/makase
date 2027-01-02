@@ -40,6 +40,9 @@ fn names_a_place(what: &str) -> bool {
 /// The reply when the model is not sure of the one it has.
 const NO_IDEA: &str = "Makase is not sure what you meant, so nothing was planned.";
 
+/// In front of a question of a model that was not sure.
+const NOT_SURE: &str = "Not sure what you meant.";
+
 /// Why a request has no actions.
 pub enum Failed {
     /// The model could not run.
@@ -558,6 +561,12 @@ const FALLBACKS: &[(&str, &[&str], bool)] = &[
         ],
         false,
     ),
+    // "Change the channel" is for a TV.
+    (
+        "update.channel",
+        &["update", "omarchy", "release", "dev", "stable", "edge", "rc", "branch", "version"],
+        false,
+    ),
     (
         "mute-toggle",
         &["mut", "silen", "quiet", "off", "shut", "kill", "hush", "noise", "stop", "no ", "turn of"],
@@ -577,6 +586,9 @@ fn falls_back(text: &str, action: &Action, in_doubt: bool) -> bool {
 /// Why there is no plan, for a request that asks for something Makase cannot do
 /// or that the model only guessed at. `None` leaves the reply as it is.
 fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option<String> {
+    if let Some(why) = cover::elsewhere(text) {
+        return Some(why);
+    }
     let actions = &understood.actions;
     let guessed = is_unsure(&understood.timing);
     let in_doubt = doubt.is_some();
@@ -603,7 +615,12 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     // A setting such as "keep the pointer still when windows change" is about the
     // condition, and the model being unsure of it changes nothing there.
     let are_settings = actions.iter().all(|action| matches!(action, Action::Set { .. }));
-    let is_timed = (!guessed || are_settings) && cover::is_timed(actions) && !cover::is_once_later(text);
+    // "Stay awake unless I walk away" wants somebody to look whether I do.
+    let keeps_awake = actions
+        .iter()
+        .any(|action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["toggle", "idle"]))));
+    let has_an_end = keeps_awake && cover::has_an_exception(text);
+    let is_timed = (!guessed || are_settings) && cover::is_timed(actions) && !cover::is_once_later(text) && !has_an_end;
     if let Some(why) = cover::not_on_linux(text) {
         return Some(why);
     }
@@ -636,7 +653,36 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit()))
             && (!cover::names_a_time(text) || remind::is_about_something_else(text))
     };
-    if is_fallback || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
+    // "Battery ok for a 2 hour movie?" asks, and the time in it is for no reminder.
+    let asks = text.trim_end().ends_with('?') && !cover::asks_for_a_reminder(text) && actions.iter().any(request::is_reminder);
+    // "Move lunch with Tom to friday" came out as a key for a program called so.
+    let has_a_key = || {
+        const KEYS: &[&str] = &[
+            "super",
+            "ctrl",
+            "control",
+            "alt",
+            "shift",
+            "key",
+            "keys",
+            "keybind",
+            "keybinding",
+            "shortcut",
+            "hotkey",
+            "bind",
+            "map",
+            "press",
+            "button",
+            "combo",
+            "win",
+        ];
+        text.contains('+')
+            || said
+                .iter()
+                .any(|word| KEYS.contains(&word.as_str()) || word.starts_with('f') && word[1..].parse::<u8>().is_ok())
+    };
+    let binds = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && !has_a_key();
+    if is_fallback || asks || binds || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
         return Some(NO_IDEA.into());
     }
     // The model had something else in mind, and a word of the request is for
@@ -661,6 +707,8 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
 fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     if says_nothing(&understood.actions) {
         None
+    } else if cover::elsewhere(text).is_some() || cover::may_be_elsewhere(text) {
+        Some(Doubt::Guess)
     } else if negated(text, &understood.actions) {
         Some(Doubt::Not)
     } else if let Some(part) = &understood.left {
@@ -910,10 +958,11 @@ impl Desk<'_> {
                     // Nor is "search in this page" one for the web.
                     _ if event["card"] == "open.search" && names_a_place(&what) => (answer("Makase cannot tell how to do that."), timing),
                     // "How do I fix a flat tire" got "Which side" for an answer.
-                    _ if event["event"] == "question" && event["text"].as_str().is_some_and(|text| text.starts_with("Not sure")) => {
-                        (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
-                    }
-                    _ if event["unsure"] == "guess" || event["text"] == request::WHAT || event["reason"] == NO_IDEA => {
+                    _ if event["unsure"] == "guess"
+                        || event["text"] == request::WHAT
+                        || event["reason"] == NO_IDEA
+                        || event["text"].as_str().is_some_and(|text| text.starts_with(NOT_SURE)) =>
+                    {
                         (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
                     }
                     _ => (event, timing),
@@ -1271,7 +1320,7 @@ impl Desk<'_> {
         if unsure && kind == "handoff" {
             event["reason"] = NO_IDEA.into();
         } else if unsure && kind == "question" && event["text"] != request::WHAT {
-            event["text"] = format!("Not sure what you meant. {}", event["text"].as_str().unwrap_or("")).into();
+            event["text"] = format!("{NOT_SURE} {}", event["text"].as_str().unwrap_or("")).into();
         }
         // With no idea at all the question back is no help on its own.
         let blank = kind == "question" && event["text"] == request::WHAT;
@@ -1391,6 +1440,12 @@ mod tests {
             ("give vlc its own volume", "menu summon install.package", 0.99),
             ("add a calculator widget", "menu summon install.package", 0.99),
             ("add 5 minutes to the timer", "reminder 5", 0.99),
+            ("battery ok for a 2 hour movie?", "reminder 120 battery", 0.6),
+            ("change the channel", "menu summon update.channel.dev", 0.99),
+            ("keep the screen on unless i walk away", "toggle idle stay-awake", 1.0),
+            ("stay awake but only if it is plugged in", "toggle idle stay-awake", 0.8),
+            ("mute everyone in the meeting", "audio output volume mute-toggle", 1.0),
+            ("turn off my wifes laptop", "system shutdown", 1.0),
         ] {
             assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
         }
@@ -1413,6 +1468,7 @@ mod tests {
             ("note to self, buy bread, 20 min", "reminder 20 bread", 0.7),
             ("shout at me in 10 min", "reminder 10 shout", 0.7),
             ("keep awake until the download is done", "toggle idle stay-awake", 0.5),
+            ("keep the screen on unless i say otherwise", "toggle idle stay-awake", 1.0),
             ("reord my screen", "menu summon trigger.capture.screenrecord", 0.99),
             ("no sound", "audio output volume mute-toggle", 0.7),
             ("remid me to call mom tonight", "reminder 60 call", 0.9),
