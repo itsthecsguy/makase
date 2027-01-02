@@ -93,6 +93,8 @@ plane.on	say	[switch|change] to <plane>
 plane.on	may	<plane>
 plane.on	may	[i'm|i am] [on a plane|on the plane|boarding|about to fly|flying]
 plane.on	may	<off> [all|all the] [radios|wireless|wireless connections|connections]
+# As a list, "no wifi" would start it again.
+plane.on	may	no wi-fi (and) no bluetooth
 plane.off	say	<off> <my> <plane>
 plane.off	say	[turn|switch] <my> <plane> (back) off
 plane.off	say	<plane> off

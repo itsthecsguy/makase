@@ -1225,7 +1225,8 @@ panel.screen	say	[change|adjust] <my> [<screen>|screens|monitors|displays] <pane
 panel.screen	say	[set up|set-up] <my> [monitors|screens|displays|second monitor|second screen|external monitor|external screen]
 panel.screen	say	[<screen>|screens|monitors|displays] setup
 panel.screen	say	[where are|where do i find|where can i find|where can i change] <my> [<screen>|screens|monitors|displays] settings
-panel.screen	may	[change|set|pick|choose|adjust|fix|switch] <my> (screen|display|monitor) [resolution|refresh rate|screen resolution]
+# "Change the resolution" gets a question from src/data/phrases/values.tsv.
+panel.screen	may	[pick|choose|fix|switch] <my> (screen|display|monitor) [resolution|refresh rate|screen resolution]
 panel.screen	may	<my> [second|external|other|new] [screen|monitor|display] [isn't|is not|doesn't|won't|does not] [showing|show|show up|showing up|showing anything|detected|found|working|work|turn on|connect|connected|recognized|showing a picture]
 panel.screen	may	[connect|hook up|add|detect|find|set up] (to) (my|the|a|an|another) [second|external|other|new] [screen|monitor|display]
 panel.screen	may	[connect|hook up] (to) (my|the|a) [monitor|projector|tv]

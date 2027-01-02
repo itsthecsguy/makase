@@ -1568,6 +1568,7 @@ mod tests {
             ("turn on airplane mode", "plane.on"),
             ("put the laptop in flight mode", "plane.on"),
             ("airplane mode off", "plane.off"),
+            ("no wifi and no bluetooth", "plane.on likely"),
             ("leave airplane mode", "plane.off"),
             ("empty the trash", "trash.empty"),
             ("empty my recycle bin", "trash.empty"),

@@ -1272,7 +1272,7 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 - Three requests of half b got a second right answer after the plans were read. Without that it has 274 right and 4 wrong without a warning. The head of the file says which ones and why.
 - These are the numbers of an Apple CPU. The last fixes were not counted on another one. The build before them had 242, 35, 3, 1 and 19 in half b on x86-64 and on aarch64. In half a it had the same as here on x86-64, and 249, 32, 4, 0 and 15 on aarch64.
 
-0.8.0 so far, with the questions, the timers and the values of the screen merged, has 260 right in half a, 31 right with a warning, 1 wrong with one and none without. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Nobody counted half b.
+0.8.0 so far, with the questions, the timers and the values of the screen merged, was counted on x86-64. Half a has 260 right, 31 right with a warning, 1 wrong with one and none without. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 254 right, 34 right with a warning, 3 wrong with one and none without, and 9 without a plan. The first Enter runs none of the wrong ones.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up, and the next count needs another one.
 

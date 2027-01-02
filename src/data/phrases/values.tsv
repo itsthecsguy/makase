@@ -27,7 +27,7 @@ screen.size	ask	[higher|lower|another|different] <res>
 
 # How often it draws the picture
 hz	list	[hz|hertz]
-often	list	[refresh rate|refresh-rate|screen refresh rate|refresh]
+often	list	[refresh rate|refresh-rate|screen refresh rate|display refresh rate|monitor refresh rate|refresh]
 screen.rate	say	[set|change|switch|put] <my> <often> (to) {rate} (<hz>)
 screen.rate	may	[set|put|turn|raise|increase|lower|reduce|drop|bump] <my> <often> (up|down) (to) {rate} (<hz>)
 screen.rate	say	[set|change] the refresh rate of <my> <screen> to {rate} (<hz>)
