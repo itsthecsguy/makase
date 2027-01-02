@@ -64,6 +64,7 @@ mod system;
 mod talk;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
+mod timer;
 mod turn;
 mod typing;
 mod window;
