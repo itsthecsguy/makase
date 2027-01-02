@@ -24,7 +24,7 @@ pub use cannot::{
     wants_nothing, INSIDE,
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere};
-pub use rings::{no_new_reminder, no_package};
+pub use rings::{has_a_stray, no_new_reminder, no_package};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is
@@ -2056,7 +2056,7 @@ mod tests {
             ("remind me in 5 minutes and in 10 minutes", &["reminder 5", "reminder 10"], ""),
             ("remind me in 20 minutes that the meeting starts in 10 minutes", &["reminder 20 meeting"], ""),
             ("remind me in 10 minutes about the daily standup", &["reminder 10 standup"], ""),
-            ("remind me in 10 minutes to check every window", &["reminder 10 check"], ""),
+            ("remind me in 10 minutes to check every window", &["reminder 10 check every window"], ""),
         ] {
             assert_eq!(odd(request, lines), wanted, "{request}: {lines:?}");
         }

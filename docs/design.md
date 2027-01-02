@@ -478,6 +478,22 @@ Four more things get a warning.
 - The request wants a reminder more than once, such as "every hour". A reminder comes once.
 - The screen should go dark and the plan keeps it on.
 
+`src/cover/rings.rs` looks at plans with a name, a text or a time of the user in them, because any word may be in those. The model makes a new reminder of anything that has the word in it, so a new reminder is not planned when
+
+- the request ends or changes one that is set, such as "scrap the label reminder",
+- it names no time at all,
+- it has a condition in front, such as "if it rains remind me to close the window in 10 minutes".
+
+A plan is a guess when
+
+- the request says tomorrow in a word with a slip, and the reminder comes today,
+- a clock was read as minutes, as in "set an alarm for 515", or "10 minutes before" something as 10 minutes from now,
+- a word beside the time is not in the text of the reminder. "Remind me the dentist to call" had the text "call",
+- every reminder would go for "get rid of the alarm for work",
+- an app or a search got a word of the desktop or of the order for its name, as in "sound off but leave the screen".
+
+The last check and the one for the time also look at plans from a list or a timer that needed no model. "Delete the old checkpoints from downloads" gets a sentence about files and not the list of packages.
+
 The word lists in `src/cover/asked.rs` need an entry for a new command or setting. Without one a right plan can get a needless warning. On 212 plain requests that its author wrote before seeing a result, the check put a warning on about 1 in 12 plans of the model, most of them needless. `tests/everyday/tuning.tsv` has those requests and the ones that were meant to go wrong. Only the author of the rule judged them, and the rows marked `unread` nobody has judged.
 
 A plan from the cards gets a warning too, when the card did not take in all that was asked:

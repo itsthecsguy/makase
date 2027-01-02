@@ -272,6 +272,11 @@ fn read_cards(request: &str, here: &Here) -> Read {
     };
     match read {
         Read::No => without_time(request, here),
+        // "Set an alarm for 515" is not one in 515 minutes.
+        Read::One(reading) if cover::has_a_stray(request, &reading.actions) => Read::One(Reading {
+            evidence: Evidence::Guess,
+            ..reading
+        }),
         read => read,
     }
 }
@@ -1348,6 +1353,8 @@ mod tests {
         let sure = |request: &str| matches!(read_cards(request, &kit.here()), Read::One(reading) if reading.evidence != Evidence::Guess);
         for request in [
             "i might close this window",
+            "set an alarm for 515",
+            "volume 20 and then youtube open",
             "i could close this window",
             "i would mute the sound",
             "i can't close this window",

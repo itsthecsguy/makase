@@ -36,9 +36,9 @@ fn is_when(word: &str) -> bool {
     word.contains(|c: char| c.is_ascii_digit())
         || word.split('-').any(is_part)
         || is_one(word, TOMORROW)
-        || request::is_slip(
-            word,
-            &["minutes", "minute", "hour", "hours", "quarter", "tomorrow", "tonight", "twenty", "thirty", "fifteen"],
+        // "Minuts" is in the list of words the model knows.
+        || word.len() > 4 && ["minutes", "minute"].iter().any(|right| request::is_near(word, right))
+        || request::is_slip(word, &["hour", "hours", "quarter", "tomorrow", "tonight", "twenty", "thirty", "fifteen"],
         )
 }
 
@@ -87,14 +87,25 @@ pub fn no_new_reminder(request: &str, actions: &[Action]) -> Option<&'static str
     if !ends.is_empty() && !others.iter().any(sets) {
         return Some(SET);
     }
+    // "Post happy birthday" has no word for a reminder, and is refused for that.
+    let asks = reminds_at(&said)?;
+    let is_if = |at: usize| is_one(words.at(at), "if unless") && !is_one(words.before(at), "as even see know");
+    let waits = |at: usize| is_if(at) || words.waits_at(at) && !said.words[..asks].iter().any(|word| is_when(word));
+    if (0..asks).any(waits) {
+        return Some(WAITS);
+    }
     if !said.words.iter().any(|word| is_when(word)) {
         let is_set = |at: usize| is_one(words.at(at), "the my that this") && (at + 1..at + 5).any(|at| is_one(words.at(at), RINGS));
         return Some(if (0..said.words.len()).any(is_set) { SET } else { NO_TIME });
     }
-    let asks = reminds_at(&said)?;
-    let is_if = |at: usize| is_one(words.at(at), "if unless") && !is_one(words.before(at), "as even see know");
-    let waits = |at: usize| is_if(at) || words.waits_at(at) && !said.words[..asks].iter().any(|word| is_when(word));
-    (0..asks).any(waits).then_some(WAITS)
+    None
+}
+
+/// The same for a plan that no model wrote. What reads a list and what reads a timer
+/// each look at their own words.
+pub fn has_a_stray(request: &str, actions: &[Action]) -> bool {
+    let does: Vec<Does> = actions.iter().filter_map(Does::of).collect();
+    unexplained(request, actions, &does, clock::now().map(|now| now.0)).is_some()
 }
 
 /// Why a request to delete files does not end in the list of packages to remove.
@@ -131,7 +142,7 @@ impl Said {
         let in_text = |word: &str| made.iter().any(|(_, text)| text.iter().any(|one| one == word));
         let word = |at: usize| self.words.get(at).map_or("", String::as_str);
         let is_today = |minutes: f64| now.is_some_and(|now| now >= 4 * 60 && f64::from(now) + minutes < 24.0 * 60.0);
-        let is_unit = |word: &str| is_one(word, "minute min m second sec hour hr h") || request::is_slip(word, &["minutes", "minute", "hour", "hours"]);
+        let is_unit = |word: &str| is_one(word, "minute min m second sec hour hr h") || ["minutes", "minute"].iter().any(|right| request::is_near(word, right));
         let lost = |at: usize| {
             let said = word(at);
             // "Remind me tomorow at 9" came out as today at 9.
@@ -311,9 +322,11 @@ mod tests {
         for request in [
             "if it rains remind me to close the window in 10 minutes",
             "if im still in a call at 5 push my reminders back half an hour",
+            "when the pasta timer goes turn the music down",
         ] {
             assert_eq!(no_new_reminder(request, &made), Some(WAITS), "{request}");
         }
+        assert_eq!(no_new_reminder("post happy birthday on the wall of my friend", &made), None);
         assert_eq!(no_new_reminder("remind me in 10 minutes to ask if it rains", &made), None);
     }
 
@@ -352,6 +365,7 @@ mod tests {
         }
         for (request, text) in [
             ("remind me in 20 minutes to birng my shoes", "bring my shoes"),
+            ("remind me in 20 minuts to stretch", "stretch"),
             ("can you give me a shout in 20 mins please", ""),
             ("the kettle is on, tell me in 20 minutes", ""),
             ("set a timer for 20 min im having a nap", "im having a nap"),
