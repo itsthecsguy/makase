@@ -33,7 +33,7 @@ about	list	[an hour or so|an hour or two|a few hours|the next few hours]
 quiet.for	say	<dnds> (mode) (on) (<busy>) for {length}
 quiet.for	say	[<on>|put|set|start|use] <dnds> (mode) (<busy>) for {length}
 quiet.for	say	[turn|switch|put] <dnds> (mode) on (<busy>) for {length}
-quiet.for	say	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) for {length}
+quiet.for	may	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) for {length}
 quiet.for	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) for {length}
 quiet.for	say	[turn|switch] (the|my|all|these) <alerts> off (<busy>) for {length}
 quiet.for	say	(the|my|all) <alerts> off (<busy>) for {length}
@@ -42,7 +42,7 @@ quiet.for	say	i [don't|do not] want (any|any more|to see|to see any|to get|to ge
 quiet.for	say	<dnds> (mode) (on) (<busy>) {length}
 quiet.for	say	[<on>|put|set|start|use] <dnds> (mode) (<busy>) {length}
 quiet.for	say	[turn|switch|put] <dnds> (mode) on (<busy>) {length}
-quiet.for	say	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) {length}
+quiet.for	may	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) {length}
 quiet.for	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) {length}
 quiet.for	say	[turn|switch] (the|my|all|these) <alerts> off (<busy>) {length}
 quiet.for	say	(the|my|all) <alerts> off (<busy>) {length}
@@ -60,7 +60,7 @@ quiet.for	ask	i [don't|do not] want (any|any more|to see|to see any|to get|to ge
 quiet.for_until	say	<dnds> (mode) (on) (<busy>) [<until>|up to] {clock}
 quiet.for_until	say	[<on>|put|set|start|use] <dnds> (mode) (<busy>) [<until>|up to] {clock}
 quiet.for_until	say	[turn|switch|put] <dnds> (mode) on (<busy>) [<until>|up to] {clock}
-quiet.for_until	say	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) [<until>|up to] {clock}
+quiet.for_until	may	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) (<busy>) [<until>|up to] {clock}
 quiet.for_until	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> (<busy>) [<until>|up to] {clock}
 quiet.for_until	say	[turn|switch] (the|my|all|these) <alerts> off (<busy>) [<until>|up to] {clock}
 quiet.for_until	say	(the|my|all) <alerts> off (<busy>) [<until>|up to] {clock}

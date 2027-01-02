@@ -2827,8 +2827,9 @@ mod tests {
         }
         assert!(kit.plan("open.site", &["https://example.com"]).is_err());
         assert_eq!(kit.read("show me the news").0, "open.site");
-        assert_eq!(kit.read("check the weather").0, "open.site");
-        assert_eq!(kit.read("weather").0, "No");
+        // The box tells the weather itself.
+        assert_eq!(kit.read("check the weather").0, "ask.weather");
+        assert_eq!(kit.read("weather").0, "ask.weather");
     }
 
     #[test]

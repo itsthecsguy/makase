@@ -2065,7 +2065,9 @@ alerts.clear	say	(the|these|those) <popups> <incorner> [close them|remove them|c
 alerts.clear	may	[take|get] (all|all the|the|these|those|that) <popups> [away|off <my> <screen>|out of <my> way|out of the way]
 alerts.show	say	[show|show me|bring back|bring up|open|read|let me see|i want to see|see|get back|give me|display|repeat] (the|that|my|this) (last|latest|previous) <popup> (that|which) <just> <went>
 alerts.show	say	what was (the|that) <popup> (that|which) <just> <went>
-alerts.show	may	what [did|does] (the|that|the last) [notification|popup|pop-up|message|alert|toast|banner] [say|tell|want]
+# What it said is `ask.notification`.
+alerts.show	may	what [did|does] (the|that|the last) [notification|popup|pop-up|message|alert|toast|banner] want
+alerts.show	may	what [did|does] (the|that|the last) [message|toast|banner] [say|tell]
 alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [last|latest|previous|missed] [notification|popup|pop-up|message|alert|toast|banner] (<imissed>)
 alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [notification|popup|pop-up|message|alert|toast|banner] <imissed>
 alerts.show	may	(i) [missed|just missed|didn't see|did not see|closed|lost] (the|that|a) (last) [notification|popup|pop-up|message|alert|toast|banner] (show it again|show it|show me|what was it|what did it say|bring it back|show it to me|show me again)

@@ -1133,6 +1133,8 @@ fn in_any_order(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Readi
     let fits = |card: &cards::Card| {
         let has_slot = |is: fn(&Slot) -> bool| card.slots.iter().any(|(_, slot)| is(slot));
         !(is_thing && is_of_an_app(card))
+            // The 5 in "make sure I get 5" is no time.
+            && !has_slot(|slot| matches!(slot, Slot::Clock))
             && (opens || !is_an_opening(card))
             // "Mute Discord" is not about the microphone.
             && (!names_app || has_slot(|slot| matches!(slot, Slot::App | Slot::Site)))
