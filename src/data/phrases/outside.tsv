@@ -271,7 +271,7 @@ media.next	may	[skip|pass on|next|skip past|get past] [this one|it|this] (now|al
 media.next	say	[next|skip to the next|go to the next|play the next] [podcast|show|radio|album|playlist] [episode|song|track]
 media.next	may	[go next|go to next|play next|next up]
 media.next	may	on to the next (one|<song>)
-media.next	may	[forward|one] <song> (forward|ahead|further|on)
+media.next	may	one <song> (forward|ahead|further|on)
 media.next	may	[go|skip|jump|move] [1|a|one] (<song>) [ahead|forward|on|further]
 media.next	may	[hit|press|push|click] (the) [next|skip] (button)
 media.next	say	what [comes|song comes|plays] next play it

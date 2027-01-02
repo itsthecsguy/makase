@@ -294,6 +294,9 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
+    if let Some(why) = cover::counts_back(request) {
+        return Read::Out(why.into());
+    }
     let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
     let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
     match guard::held(request, read) {

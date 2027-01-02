@@ -1357,6 +1357,23 @@ pub fn outweighs(why: &str, card: &str, is_guess: bool) -> bool {
     is_guess && !asks_when && [INSIDE, NOTES, ONE_SOUND, PLAYS, WAITS, REPEATS, SPARES].contains(&why)
 }
 
+/// "At three the nurse comes, tell me five minutes before" came out as at three, and
+/// "remind me 10 minutes before 5" as in 10 minutes.
+pub fn counts_back(request: &str) -> Option<&'static str> {
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    let length = |at: usize| at > 1 && is_one(words.at(at - 1), "minute min hour hr") && is_count(words.at(at - 2));
+    let ends = |at: usize| {
+        let next = words.at(at + 1);
+        next.is_empty() || next == "noon" || next.starts_with(|c: char| c.is_ascii_digit()) || is_one(next, "that it then please") && words.at(at + 2).is_empty()
+    };
+    let back = (0..said.words.len()).any(|at| words.at(at) == "before" && length(at) && ends(at));
+    (back && words.has("remind tell warn ping wake alarm timer")).then_some(COUNTS_BACK)
+}
+
 /// The same for a plan that nothing speaks against. A few wishes are clear enough
 /// to stop that, too: "rounded corners just on the laptop display".
 pub fn surely_cannot(request: &str) -> Option<&'static str> {
@@ -1365,11 +1382,8 @@ pub fn surely_cannot(request: &str) -> Option<&'static str> {
         all: &said.words,
         part: &said.part,
     };
-    // "At three the nurse comes, tell me five minutes before" came out as at three.
-    let back = |at: usize| words.at(at) == "before" && at > 1 && is_one(words.at(at - 1), "minute min hour") && is_count(words.at(at - 2));
-    let ends = |at: usize| at + 1 == said.words.len() || is_one(words.at(at + 1), "that it then please") && at + 2 == said.words.len();
-    if (0..said.words.len()).any(|at| back(at) && ends(at)) && words.has("remind tell warn") {
-        return Some(COUNTS_BACK);
+    if let Some(why) = counts_back(request) {
+        return Some(why);
     }
     if reminds_at(&said).is_some() {
         return None;
@@ -2164,6 +2178,10 @@ mod tests {
         all_say(COUNTS_BACK, &["at three the nurse comes, remind me five minutes before"]);
         assert_eq!(surely_cannot("quarter past three the nurse comes, tell me five minutes before"), Some(COUNTS_BACK));
         assert_eq!(surely_cannot("remind me to eat before 3"), None);
+        for request in ["remind me 10 minutes before 5", "my train goes at 6, tell me half an hour before"] {
+            assert_eq!(counts_back(request), Some(COUNTS_BACK), "{request}");
+        }
+        assert_eq!(counts_back("remind me in 10 minutes to eat before 5"), None);
         all_say(OTHER_WINDOW, &["close the one behind this", "close the window on workspace 4"]);
         all_say(ONE_SENDER, &["never show me notifications from teams again"]);
         all_say(ONE_SOUND, &["only mute discord, not the rest"]);
