@@ -2262,7 +2262,8 @@ pub fn tidied(request: &str) -> String {
     if has_text {
         return text;
     }
-    let (remarks, orders): (Vec<String>, Vec<String>) = parts(&text).into_iter().partition(|part| is_remark(part) || is_all_courtesy(part));
+    let all = parts(&text);
+    let (remarks, orders): (Vec<String>, Vec<String>) = all.iter().cloned().partition(|part| is_remark(part) || is_all_courtesy(part) && !is_other_side(part, &all));
     if remarks.is_empty() || orders.is_empty() || orders.iter().any(|order| points(order)) {
         return text;
     }
@@ -3247,6 +3248,14 @@ fn is_all_courtesy(part: &str) -> bool {
     BEFORE.iter().chain(BEHIND).chain(ALONE).any(|said| left.iter().eq(said.split(' ')))
 }
 
+/// In "move the bar to the left and right" the "right" is the other side and no
+/// courtesy.
+fn is_other_side(part: &str, parts: &[String]) -> bool {
+    const SIDES: &[&str] = &["left", "top", "bottom", "up", "down"];
+    let names_one = |other: &String| other.split(' ').any(|word| SIDES.contains(&phrase::plain(word).as_str()));
+    phrase::plain(part) == "right" && parts.iter().any(names_one)
+}
+
 /// A card that fits.
 struct Found {
     card: &'static cards::Card,
@@ -3390,14 +3399,7 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         return Read::No;
     }
     // "Thank you. Please stop the music."
-    // In "move the bar to the left and right" the "right" is the other side.
-    let is_side = |part: &&String| {
-        phrase::plain(part) == "right"
-            && parts
-                .iter()
-                .any(|other| other.split(' ').any(|word| ["left", "top", "bottom", "up", "down"].contains(&phrase::plain(word).as_str())))
-    };
-    if parts.iter().any(|part| is_side(&part)) {
+    if parts.iter().any(|part| is_other_side(part, parts)) {
         return Read::No;
     }
     let without: Vec<String> = parts.iter().filter(|part| !is_all_courtesy(part)).cloned().collect();
