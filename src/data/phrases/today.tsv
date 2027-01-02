@@ -1353,6 +1353,7 @@ restart	may	turn it off and (back) on again
 restart	may	i [need|want|have] to [restart|reboot]
 restart	say	[restart|reboot] <my> [<computer>|system] completely
 restart	say	[power cycle|re-start|re-boot] <my> <computer>
+restart	may	restart please
 restart	may	[do|give me|i need|i want] (a|another|one) (full|quick) restart (of <my> <computer>)
 shutdown	say	[shut-down|power-off|power-down|turn off|switch off] <my> <computer>
 shutdown	say	[turn|shut|power|switch] <my> <computer> [off|down]

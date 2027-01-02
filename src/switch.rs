@@ -246,8 +246,13 @@ impl Switch {
             return None;
         }
         if self == DoNotDisturb {
-            // The name has a "not" in it, which negates nothing.
-            let named = has(part, QUIET);
+            // The name has a "not" in it, which negates nothing. In "notifications
+            // disturb me, turn them off" it is no name.
+            let negated = |at: usize| part[at] == "disturb" && at.checked_sub(1).is_some_and(|at| ["not", "don't", "dont"].contains(&part[at].as_str()));
+            let is_name = has(part, &["dnd", "silencing"]) || (0..part.len()).any(negated);
+            let alerts = ["notification", "notifications", "alert", "alerts", "popup", "popups"];
+            let tells = !is_name && part.windows(2).any(|pair| alerts.contains(&pair[0].as_str()) && pair[1] == "disturb");
+            let named = has(part, QUIET) && !tells;
             let rest: Vec<String> = match part.iter().position(|word| word == "disturb") {
                 Some(at) if at >= 2 && part[at - 1] == "not" => [&part[..at - 2], &part[at..]].concat(),
                 // "Turn off don't disturb".
@@ -582,6 +587,9 @@ mod tests {
                     "when dnd is not on keep it on",
                     "if dnd is not on turn it on",
                     "dnd is not working so turn it on again",
+                    "notifications disturb me please switch them off",
+                    "the alerts disturb me turn them off",
+                    "turn on dnd so no notifications disturb me",
                 ],
                 &[
                     "turn off do not disturb",

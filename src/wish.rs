@@ -180,7 +180,7 @@ const SCREEN: &str = "screen display monitor";
 const OFF: &str = "off no remove rid kill lose drop hide without disable away ditch out stop delete skip gone none";
 const ON: &str = "on back show enable bring restore return";
 const WINDOWS: &str = "windows window";
-const THEME: &str = "theme themes look style skin colors colours palette";
+const THEME: &str = "theme themes look style skin colors colours palette appearance";
 const ALL: &str = "everything all desktop";
 const ANOTHER: &str = "another other new different change swap shuffle random next surprise replace rotate cycle refresh else boring ugly awful hideous tired sick bored hate";
 const ROUND: &str = "round rounded rounding rounder soft softer curved";
@@ -224,19 +224,19 @@ const RULES: &[Rule] = &[
     rule("light.set=1", &[&[SCREEN, LUM], &["darker darken dim dimmer", LESS], &["entirely"]], &[]),
     rule("light.set=1", &[&["dimmest darkest lowest minimum"], &[SCREEN, LUM, "setting"]], &[LUM, SCREEN, "level"]),
     rule("light.set=100", &[&[SCREEN, LUM], &["brighter bright brighten", MORE], &["entirely"]], &[]),
-    rule("light.set=100", &[&["brightest"], &[SCREEN, LUM, "setting"]], &[LUM, "level"]),
+    rule("light.set=100", &[&["brightest highest maximum max"], &[SCREEN, LUM, "setting"]], &[LUM, "level"]),
     rule("night.on", &[&["blue"], &["less reduce cut kill down remove no rid off block lower tone without"]], &[SCREEN, "light"]),
     rule("night.on", &[&["warm warmer amber"], &[SCREEN, "color colour colors colours tint tone light tones"]], &[SCREEN, "more"]),
     rule("night.on", &[&["nightlight", "redshift"], &["on enable start"]], &[]),
     rule("night.off", &[&["orange yellow yellowish warm red reddish amber"], &["tint filter glow tone shade"], &[OFF]], &[SCREEN, "color colour light"]),
     rule("night.off", &[&["cooler colder normal regular ordinary usual original"], &[SCREEN, "colors colours color colour"]], &[SCREEN, "back bring restore"]),
     rule("night.off", &[&["nightlight", "redshift"], &[OFF, "end"]], &[]),
-    rule("theme.dark", &[&["dark darker"], &[THEME, ALL]], &[PLACES, "back bring"]),
-    rule("theme.light", &[&["light lighter bright brighter"], &[THEME]], &[ALL, PLACES, "back bring"]),
+    rule("theme.dark", &[&["dark darker"], &[THEME, ALL]], &[PLACES, "back bring change"]),
+    rule("theme.light", &[&["light lighter bright brighter"], &[THEME]], &[ALL, PLACES, "back bring change"]),
     rule("theme.light", &[&["light lighter"], &["everything desktop"]], &[PLACES, "back"]),
     rule("theme.light", &[&["dark"], &["theme"], &["off no without"]], &[]),
     rule("theme.dark", &[&["light bright"], &["theme"], &["off no without"]], &[]),
-    rule("theme.any", &[&["theme themes skin look"], &[ANOTHER]], &[PLACES, ALL, "no up pick choose something"]),
+    rule("theme.any", &[&["theme themes skin look"], &[ANOTHER]], &[PLACES, ALL, "no up pick choose something out see show"]),
     rule("theme.any", &[&["surprise"], &["theme themes look"]], &["another new different"]),
     rule("wall.next", &[&["wallpaper wallpapers background backgrounds"], &[ANOTHER]], &["desktop picture image photo no up pick something behind windows"]),
     rule("wall.next", &[&["picture image photo"], &["behind desktop"], &["another other new different next random"]], &["windows up"]),
@@ -461,6 +461,9 @@ mod tests {
             ("holy crap thats bright turn it down", "light.down"),
             ("cant read the text its super small", "text.bigger"),
             ("dark theme off", "theme.light"),
+            ("would you change the appearance to dark", "theme.dark"),
+            ("highest brightness", "light.set=100"),
+            ("i should like to see a different colour scheme", "theme.any"),
             ("bring back light mode", "theme.light"),
             ("orange vibes for my theme", "theme.orange"),
             ("windows with soft corners", "corners.round"),
