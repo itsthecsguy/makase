@@ -1,0 +1,2 @@
+cargo=["lint", "tests"]
+model=["words-0", "words-1", "words-2", "words-3", "words-4", "words-5", "half-a", "half-b", "model", "ask"]
