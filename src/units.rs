@@ -100,6 +100,20 @@ fn amount(words: &[&str]) -> Option<(f64, Unit)> {
     }
 }
 
+/// So much of one unit in another: 1.5 liters in ml is 1500.
+pub fn turned(count: f64, from: &str, to: &str) -> Option<f64> {
+    let (from, (other, _, size)) = (unit(from)?, unit(to)?);
+    (from.0 == other).then(|| among(from, size, count))
+}
+
+fn among((kind, name, size): Unit, other_size: f64, count: f64) -> f64 {
+    match (kind, name) {
+        (Heat, "\u{b0}C") => count * 1.8 + 32.0,
+        (Heat, _) => (count - 32.0) / 1.8,
+        _ => count * size / other_size,
+    }
+}
+
 /// "5 miles is 8.047 km." `None` for what is no such question.
 pub fn answer(text: &str) -> Option<String> {
     let text = text.to_lowercase().replace("leap year", "leapyear").replace('\u{2019}', "'");
@@ -128,11 +142,7 @@ pub fn answer(text: &str) -> Option<String> {
     if kind != other || name == other_name {
         return None;
     }
-    let result = match (kind, name) {
-        (Heat, "\u{b0}C") => count * 1.8 + 32.0,
-        (Heat, _) => (count - 32.0) / 1.8,
-        _ => count * size / other_size,
-    };
+    let result = among((kind, name, size), other_size, count);
     let name = match name {
         _ if count != 1.0 => name,
         "feet" => "foot",

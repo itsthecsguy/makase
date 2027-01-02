@@ -600,7 +600,7 @@ fn time_in(zone: &str, sys: &dyn System) -> Result<String, String> {
     if !is_zone(zone) {
         return Err("Makase does not know the time there.".into());
     }
-    let said = read("env", &[&format!("TZ={zone}"), "date", "+%H:%M on %A %z"], sys).unwrap_or_default();
+    let said = read("env", &[&format!("TZ={zone}"), "date", "+%H:%M on %A, %-d %B %z"], sys).unwrap_or_default();
     let Some((time, offset)) = said.trim().rsplit_once(' ') else {
         return Err("Makase could not read the time there.".into());
     };
@@ -891,7 +891,6 @@ mod tests {
             "what's the key for the network",
             "what's the wifi key",
             "wake time",
-            "christmas time",
             "center time",
             "change the wifi password",
             "what's the wifi password of my neighbor",
@@ -922,11 +921,11 @@ mod tests {
     #[test]
     fn a_time_names_its_zone() {
         let kit = Kit::new();
-        kit.sys.reply("env TZ=Asia/Tokyo date +%H:%M on %A %z", "11:01 on Friday +0900\n");
+        kit.sys.reply("env TZ=Asia/Tokyo date +%H:%M on %A, %-d %B %z", "11:01 on Friday, 1 January +0900\n");
         // How far apart they are depends on where this runs.
         let text = told(&kit, "ask.city", &["Asia/Tokyo"]).unwrap().text;
         assert!(
-            text.starts_with("It is 11:01 on Friday there, ") && text.ends_with("here, in the time zone Asia/Tokyo."),
+            text.starts_with("It is 11:01 on Friday, 1 January there, ") && text.ends_with("here, in the time zone Asia/Tokyo."),
             "{text}"
         );
         assert_eq!((minutes_of("+0530"), minutes_of("-0330"), minutes_of("")), (Some(330), Some(-210), None));

@@ -9,6 +9,7 @@ mod alike;
 mod answer;
 mod apply;
 mod apps;
+mod asks;
 mod bind;
 mod cache;
 mod cards;
@@ -257,6 +258,12 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if let Some(why) = cover::elsewhere(request) {
         return Read::Out(why);
     }
+    // The numbers of a little story would be taken for the minutes of a timer.
+    if let Some(way) = asks::counted(request) {
+        if let read @ Read::One(_) = reader::read(&way, here) {
+            return read;
+        }
+    }
     let read = reader::read(request, here);
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
@@ -273,8 +280,32 @@ fn read_cards(request: &str, here: &Here) -> Read {
         read => read,
     };
     match read {
-        Read::No => without_time(request, here),
+        Read::No => match without_time(request, here) {
+            Read::No => asked_otherwise(request, here),
+            read => read,
+        },
         read => read,
+    }
+}
+
+/// The answer of a card to the same question in other words. See `asks`. Only what
+/// tells something or shows it counts, and not on the first Enter.
+fn asked_otherwise(request: &str, here: &Here) -> Read {
+    let shows = |reading: &Reading| {
+        reading
+            .card
+            .is_some_and(|card| matches!(card.how, How::Tell(_)) || ["open.activity", "open.folder", "open.shot"].contains(&card.id))
+    };
+    let read = asks::otherwise(request)
+        .iter()
+        .map(|way| reader::read(way, here))
+        .find(|read| matches!(read, Read::One(reading) if shows(reading)));
+    match read {
+        Some(Read::One(reading)) => Read::One(Reading {
+            evidence: reading.evidence.min(Evidence::Likely),
+            ..reading
+        }),
+        _ => Read::No,
     }
 }
 

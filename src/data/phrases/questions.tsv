@@ -352,3 +352,10 @@ ask.weather	may	is the sun [out|shining] (now|today)
 ask.uptime	may	how long have i had (this|it|<my> <computer>) on
 ask.city	may	is it (still|already) [lunchtime|dinnertime|bedtime|noon|midnight|office hours|working hours|time to sleep] in {city} (yet|already|now)
 ask.weather	may	is it [warm|cold|hot|dry|nice] enough [outside|for shorts|for a walk|for a t-shirt|to sit outside|to go outside|to swim] (now|today)
+# More words for the same, since people were asked.
+ask.updates	may	updates
+ask.updates	may	[omarchy|system] updates
+ask.updates	say	[has|did] omarchy [got|get|have|has] a [newer|new] version (out|available)
+ask.updates	say	is there [a newer|a new|another] [version|release] of omarchy (out|available)
+ask.day	say	[what|which] [weekday|day of the week|day of week] {when}
+ask.disk	may	how [full|empty] is (it|<my> [<computer>|disk|drive])
