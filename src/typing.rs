@@ -33,7 +33,7 @@ const HELD: &str = "super shift ctrl alt";
 const TWO: &str = "am in ip it no on pm px ui uk up us";
 
 fn is_in(list: &str, word: &str) -> bool {
-    list.split(' ').any(|other| other == word)
+    crate::request::in_list(list, word)
 }
 
 /// The words of the training phrases, the most frequent first. `train/common.py`

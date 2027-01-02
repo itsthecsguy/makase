@@ -4,6 +4,8 @@
 use crate::action::{Action, BindTarget};
 use crate::lua::{self, Token};
 use crate::policy::{self, clean_word, LAUNCHERS, MENUS, PANELS};
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 const MODIFIERS: &[&str] = &["SUPER", "SHIFT", "CTRL", "ALT"];
 
@@ -412,10 +414,10 @@ pub fn settle_webapp(action: Action, said_terminal: bool, app_dirs: &[std::path:
 pub fn terminal_program(name: &str) -> Option<&'static str> {
     let trained = crate::hints::TUIS.iter().find(|known| **known == name).copied();
     trained.or_else(|| {
-        include_str!("terminal.txt").lines().find_map(|line| {
-            let (known, command) = line.split_once(' ').unwrap_or((line, line));
-            (known == name).then_some(command)
-        })
+        static ALL: OnceLock<HashMap<&str, &str>> = OnceLock::new();
+        // Of two lines for one name the first counts.
+        let lines = || include_str!("terminal.txt").lines().rev().map(|line| line.split_once(' ').unwrap_or((line, line)));
+        ALL.get_or_init(|| lines().collect()).get(name).copied()
     })
 }
 

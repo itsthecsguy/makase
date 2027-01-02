@@ -262,7 +262,7 @@ const SOLID: &str = "solid opaque";
 
 /// True for a word that may stand beside any wish and changes none.
 pub fn is_idle(word: &str) -> bool {
-    IDLE.split_whitespace().any(|idle| idle == word)
+    crate::request::in_list(IDLE, word)
 }
 
 const SOUND: &str = "volume sound audio speakers headphones";
@@ -514,7 +514,7 @@ fn says_why(words: &[&str]) -> bool {
     const FOR: &str =
         "a an my the our this next demo meeting presentation lecture class call video shot recording stream game movie film bug report training photo poster teacher mum \
         mom dad sister brother kids client boss him her them me moment now session exam talk lesson clean work screenshot";
-    let more = |words: &[&str]| words.iter().any(|word| MORE_THAN_WHY.split_whitespace().any(|one| one == *word));
+    let more = |words: &[&str]| words.iter().any(|word| crate::request::in_list(MORE_THAN_WHY, word));
     // "Make it 40" and "it 40" name a value. "It's 11" and "I'm on 9%" do not.
     let is_value = |at: usize| words[at].starts_with(|c: char| c.is_ascii_digit()) && !["its", "im", "the", "on"].contains(&words[at.saturating_sub(1)]);
     if (0..words.len()).any(is_value) {
@@ -524,7 +524,7 @@ fn says_why(words: &[&str]) -> bool {
         // "So I can show it to mum".
         ["so", "i" | "he" | "she" | "we" | "they" | "my", rest @ ..] | ["because" | "cause" | "cos" | "cuz" | "coz" | "since" | "as", rest @ ..] => rest.len() > 1 && !more(rest),
         ["to", "show", rest @ ..] => !rest.is_empty() && !more(rest),
-        ["for", rest @ ..] => !rest.is_empty() && rest.iter().all(|word| FOR.split_whitespace().any(|one| one == *word)),
+        ["for", rest @ ..] => !rest.is_empty() && rest.iter().all(|word| crate::request::in_list(FOR, word)),
         // "It is" and "I'm" start a sentence. "The song I like" does not end at "I".
         ["it" | "its" | "im" | "ive" | "id" | "ill" | "hes" | "shes" | "were" | "theyre" | "theres" | "someones" | "somebodys" | "cant" | "cannot", rest @ ..] => {
             !rest.is_empty() && !more(rest)
@@ -570,7 +570,7 @@ fn asks_which(words: &[&str]) -> Option<&'static str> {
         ("pick.color", "hex", "color colour code button point pixel exact screen"),
         ("media.what", "tune song track", "music playing name called band by"),
     ];
-    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str, word: &str| crate::request::in_list(list, word);
     if asks_about_a_timer(words) {
         return Some("reminders.show");
     }
@@ -589,7 +589,7 @@ fn asks_about_a_timer(words: &[&str]) -> bool {
         reminder reminders alarm alarms countdown there of in set running going it to go now ok hey";
     // One that is set for food is called by it.
     const COOKED: &str = "egg eggs pasta pizza rice potato potatoes bread cake noodles tea roast chicken cookies biscuits oven nap break laundry washing soup beans pie";
-    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str, word: &str| crate::request::in_list(list, word);
     let any = |list: &[&str]| words.iter().any(|word| list.contains(word));
     let named = any(&["timer", "timers", "reminder", "reminders", "alarm", "alarms", "countdown"]);
     let food = words.iter().any(|word| has(COOKED, word));
@@ -700,14 +700,14 @@ fn said(words: &[&str]) -> Option<&'static str> {
 }
 
 fn has_word(list: &str, word: &str) -> bool {
-    list.split_whitespace().any(|one| one == word)
+    crate::request::in_list(list, word)
 }
 
 /// True if the words beside the name of a theme only ask for one.
 pub fn is_about_a_theme(words: &[&str]) -> bool {
     const MAY: &str =
         "on or whatever like similar something anything 1 darker dark lighter light brighter example instance that for try back again one change switch which whichever";
-    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str, word: &str| crate::request::in_list(list, word);
     let asks = words
         .iter()
         .any(|word| has(THEME, word) || has("something one 1 similar whatever switch try use put want", word));
@@ -719,7 +719,7 @@ pub fn is_about_a_theme(words: &[&str]) -> bool {
 fn inked(words: &[&str]) -> Option<&'static str> {
     const PAGE: &str = "background screen everything page desktop";
     const MAY: &str = "on with and easier like";
-    let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str, word: &str| crate::request::in_list(list, word);
     let at = |color: &str| words.iter().position(|word| *word == color);
     let (black, white) = (at("black")?, at("white")?);
     if !words
@@ -776,7 +776,7 @@ fn powered(words: &[&str]) -> Option<&'static str> {
     const NIGHT: &[&str] = &["night", "goodnight", "gn", "bed", "nighty", "bye", "goodbye"];
     const MAY: &str = "good off down shut shutdown power it all everything im going to bed done finished finish home see you tomorrow then and ya reboot restart again sleep off";
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
-    let known = |word: &&str| [IDLE, MAY].iter().any(|list| list.split_whitespace().any(|one| one == *word)) || NIGHT.contains(word);
+    let known = |word: &&str| [IDLE, MAY].iter().any(|list| crate::request::in_list(list, word)) || NIGHT.contains(word);
     // "Restart it" may be for Wi-Fi or the sound, and a question follows.
     if !(2..=12).contains(&words.len()) || !words.iter().all(known) || has(&["rather", "can", "should"]) && has(&["i"]) {
         return None;

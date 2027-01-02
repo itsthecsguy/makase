@@ -161,7 +161,7 @@ impl Shelf {
         if !request::is_no_word(typed) || self.slipped(&[typed]).is_some() || site_slipped(&[typed]).is_some() {
             return None;
         }
-        let mut near = nicknames().filter(|(name, id, _)| name.len() >= 5 && !name.contains(' ') && self.get(id).is_none() && request::is_near(typed, name));
+        let mut near = nicknames().filter(|(name, id, _)| name.len() >= 5 && request::is_near(typed, name) && !name.contains(' ') && self.get(id).is_none());
         let (_, id, says) = near.next()?;
         near.all(|(.., other)| other == says).then(|| value(id, says))
     }
@@ -344,11 +344,18 @@ struct Known {
     any: HashMap<String, Nickname>,
 }
 
+/// The name, the app's file and the name to show, as `nicknames.tsv` has them.
 fn nicknames() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
-    include_str!("data/nicknames.tsv").lines().filter(|line| !line.starts_with('#')).filter_map(|line| {
-        let mut fields = line.split('\t');
-        Some((fields.next()?, fields.next()?, fields.next()?))
-    })
+    static ALL: OnceLock<Vec<(&str, &str, &str)>> = OnceLock::new();
+    let read = || {
+        let lines = include_str!("data/nicknames.tsv").lines().filter(|line| !line.starts_with('#'));
+        let fields = lines.filter_map(|line| {
+            let mut fields = line.split('\t');
+            Some((fields.next()?, fields.next()?, fields.next()?))
+        });
+        fields.collect()
+    };
+    ALL.get_or_init(read).iter().copied()
 }
 
 fn known() -> &'static Known {

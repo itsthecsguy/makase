@@ -68,7 +68,7 @@ pub fn takes_back(request: &str) -> bool {
         return false;
     }
     let said = Said::new(&request.replace("...", ", ").replace('\u{2026}', ", ").replace(" - ", ", "));
-    let is_one = |word: &str, list: &str| list.split_whitespace().any(|one| one == word);
+    let is_one = |word: &str, list: &str| crate::request::in_list(list, word);
     let polite = said.words.iter().take_while(|word| is_one(word, "please pls can could would you hey ok okay")).count();
     let has_text = said.words.get(polite).is_some_and(|first| is_one(first, TEXTS));
     let all = &said.words;
@@ -109,7 +109,7 @@ pub fn takes_back(request: &str) -> bool {
 fn gives_an_order(words: &[String]) -> bool {
     const ORDERS: &str =
         "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put restart move change go use give meant mean want instead said";
-    let has = |word: &str, list: &str| list.split(' ').any(|one| one == word);
+    let has = |word: &str, list: &str| crate::request::in_list(list, word);
     words
         .iter()
         .enumerate()

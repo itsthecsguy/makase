@@ -941,6 +941,20 @@ pub fn is_no_word(word: &str) -> bool {
     plain && (is_misspelt(word) || word.len() >= 4 && !known_words().contains_key(word) && !is_real(word))
 }
 
+/// True if `word` is one of the words in `list`, which a space stands between. The
+/// rules ask this thousands of times for a long request, so it looks at each letter of
+/// the list once and cuts nothing out.
+pub fn in_list(list: &str, word: &str) -> bool {
+    let (all, word) = (list.as_bytes(), word.as_bytes());
+    let Some(first) = word.first() else { return false };
+    if word.contains(&b' ') {
+        return false;
+    }
+    let is_end = |at: usize| all.get(at).is_none_or(u8::is_ascii_whitespace);
+    let last = (all.len() + 1).saturating_sub(word.len());
+    (0..last).any(|at| all[at] == *first && (at == 0 || is_end(at - 1)) && is_end(at + word.len()) && all[at..].starts_with(word))
+}
+
 /// Whether one slip makes `word` of `right`. In a short word only two swapped
 /// letters are one, as a letter more or less makes another word of it. The ones
 /// that make no word are in the list above.
@@ -1437,6 +1451,18 @@ mod tests {
 
     fn minutes(typed: &str) -> Vec<f64> {
         times(&read(typed).text).0.iter().map(|time| time.minutes).collect()
+    }
+
+    #[test]
+    fn a_word_is_in_a_list_only_as_a_whole() {
+        let list = "mute unmute the up";
+        for word in list.split(' ') {
+            assert!(in_list(list, word), "{word}");
+        }
+        for word in ["", "mut", "ute", "unmute the", "u", "p", "upper", "the up upper list"] {
+            assert!(!in_list(list, word), "{word}");
+        }
+        assert!(!in_list("", "up"));
     }
 
     #[test]

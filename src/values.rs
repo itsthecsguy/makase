@@ -39,7 +39,7 @@ const SIZED: &str = "big bigger large larger huge giant great small smaller tiny
 type Clause = Vec<String>;
 
 fn has(list: &str, word: &str) -> bool {
-    list.split_whitespace().any(|one| one == word)
+    crate::request::in_list(list, word)
 }
 
 fn any(list: &str, words: &[String]) -> bool {
