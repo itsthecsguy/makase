@@ -493,7 +493,7 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     let said = Said::new(request);
     // What a reminder says belongs to the user.
     const REMINDS: &str = "remind reminder timer alarm wake nudge countdown";
-    let reminds = said.words.iter().position(|word| is_one(word, REMINDS));
+    let reminds = said.words.iter().position(|word| is_one(word, REMINDS) || request::is_slip(word, &["remind", "reminder"]));
     let text = reminds.and_then(|at| (at..said.words.len()).find(|at| ["to", "that", "about"].contains(&said.words[*at].as_str())));
     let end = match text {
         // "Every monday" behind the text still says how often.
@@ -696,6 +696,7 @@ mod tests {
             "remind me to call mom when i get home",
             "remind me in 20 minutes to send the email",
             "ping me in 10 minutes",
+            "in 25 minutes rwmind me to flip the steak",
             "super+m mutes discord",
             "mute everything",
             "mute the mic",

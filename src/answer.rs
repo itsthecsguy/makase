@@ -551,10 +551,13 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     }
     // The list of packages is what the model falls back to for "add milk to my
     // shopping list". It says so itself when it is not sure.
+    let said = plain(text);
     let falls_back = |action: &Action| {
         let named = ["install", "uninstall", "remove", "package", "app", "program", "software"];
         matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| ["install.package", "remove.package"].contains(&route.as_str())))
-            && !plain(text).iter().any(|word| named.contains(&word.as_str()))
+            && !said.iter().any(|word| named.contains(&word.as_str()))
+            // "Get me docker", and not "get rid of it".
+            && !said.windows(2).any(|two| two[0] == "get" && two[1] != "rid")
     };
     // The model had something else in mind, and a word of the request is for
     // nothing in its plan. Such a plan was wrong far more often than right.
@@ -1022,6 +1025,7 @@ mod tests {
             ("turn on the night light", "toggle nightlight on", 0.7),
             // A word more than the plan has a use for.
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
+            ("get me docker", "menu summon install.package", 0.7),
             ("shh, mute it", "audio output muted on", 0.7),
             ("trun on the nigth light", "toggle nightlight", 0.86),
             ("pair a new bluetooth mouse", "shell shell toggle omarchy.bluetooth", 0.88),
