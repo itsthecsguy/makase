@@ -721,7 +721,7 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     let words: Vec<&str> = request.split(' ').collect();
     let said = bare(&words)[0].words;
     let start = words.len() - words.iter().skip_while(|word| !said.first().is_some_and(|first| first == *word)).count();
-    let bare = words[start..].join(" ");
+    let bare = words[start..start + said.len()].join(" ");
     // "Ff" is Firefox here, and not to skip a part.
     let seen = RefCell::new(HashMap::<String, opening::Names>::new());
     let look = |name: &str| match held(phrases, &format!("open {name}"), here, Kind::May) {
@@ -735,26 +735,37 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     let is_order = |text: &str| one(phrases, text, here) != Read::No;
     let in_named = in_browser(&bare, here);
     let bare = in_named.as_deref().unwrap_or(&bare);
-    if let Some(Read::One(reading)) = in_named.as_deref().map(|text| one(phrases, text, here)) {
-        return Some(Reading {
-            evidence: Evidence::Likely,
-            ..reading
-        });
+    // "Turn off dark mode in Firefox" is not about the whole desktop.
+    let opens = |reading: &Reading| reading.card.is_some_and(is_an_opening);
+    match in_named.as_deref().map(|text| one(phrases, text, here)) {
+        Some(Read::One(reading)) if opens(&reading) => {
+            return Some(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            })
+        }
+        _ => {}
     }
     let orders = opening::orders(bare, &names, &is_order).or_else(|| opening::orders(&written_out(bare)?, &names, &is_order))?;
     let reading = match &orders[..] {
-        // Three terminals are three windows.
-        [first, rest @ ..] if !rest.is_empty() && rest.iter().all(|other| other == first) => match one(phrases, first, here) {
-            Read::One(one) => Some(Reading {
+        // Three terminals are three windows, and a list has each thing once.
+        all if all.len() <= MOST && (1..all.len()).any(|at| all[..at].contains(&all[at])) => {
+            let read = |order: &String| match one(phrases, order, here) {
+                Read::One(reading) if !reading.actions.is_empty() => Some(reading),
+                _ => None,
+            };
+            let all = all.iter().map(read).collect::<Option<Vec<Reading>>>()?;
+            let mut done: Vec<&str> = all.iter().map(|one| one.done.as_str()).collect();
+            done.dedup();
+            Some(Reading {
                 card: None,
                 values: Vec::new(),
-                actions: orders.iter().flat_map(|_| one.actions.clone()).collect(),
-                title: vec![one.title.as_str(); orders.len()].join("\n"),
-                done: one.done,
+                title: all.iter().map(|one| one.title.as_str()).collect::<Vec<_>>().join("\n"),
+                done: done.join(" "),
+                actions: all.iter().flat_map(|one| one.actions.clone()).collect(),
                 evidence: Evidence::Likely,
-            }),
-            _ => None,
-        },
+            })
+        }
         [only] => match one(phrases, only, here) {
             Read::One(reading) => Some(reading),
             _ => None,
@@ -2271,6 +2282,13 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     let (remarks, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_remark(part) || aimed.contains(part) || is_aside(part));
     if remarks.is_empty() || orders.is_empty() {
         return Read::No;
+    }
+    if let ([remark], [order]) = (&remarks[..], &orders[..]) {
+        // In "Firefox and Spotify are slow" both are slow, and none is asked for.
+        let is_name = held(phrases, order, here, Kind::Say) == Read::No && !order.contains(' ');
+        if is_name && remark.split(' ').next().is_some_and(|word| apps::is_known(&phrase::plain(word))) {
+            return Read::No;
+        }
     }
     if let [order] = &orders[..] {
         if let Some(reading) = remarks.iter().find_map(|remark| repeated(phrases, remark, order, here)) {

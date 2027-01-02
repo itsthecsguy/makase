@@ -2114,9 +2114,15 @@ mod tests {
         }
         assert_eq!(done(&kit, "open my browser and my notes"), ["open.browser", "open.app obsidian.desktop"]);
         assert_eq!(done(&kit, "open two terminals"), ["open.terminal", "open.terminal"]);
+        assert_eq!(done(&kit, "open two terminals and firefox"), ["open.terminal", "open.terminal", "open.app firefox.desktop"]);
+        assert_eq!(done(&kit, "the calculator please"), ["open.app org.gnome.Calculator.desktop"]);
         assert_eq!(done(&kit, "open spotify on another workspace"), ["ws.empty", "open.app spotify.desktop"]);
         assert_eq!(done(&kit, "open a new workspace and start obsidian there"), ["ws.empty", "open.app obsidian.desktop"]);
-        // A kind beside a name is a part of it.
+        // A kind beside a name is a part of it, if the app is one.
+        assert_eq!(
+            done(&kit, "open spotify firefox terminal"),
+            ["open.app spotify.desktop", "open.app firefox.desktop", "open.terminal"]
+        );
         assert_eq!(
             done(&kit, "i need the firefox browser and obsidian"),
             ["open.app firefox.desktop", "open.app obsidian.desktop"]
@@ -2143,6 +2149,12 @@ mod tests {
             "keep the calculator open",
             "i need a browser open firefox",
             "i need firefox for my homework and lock the screen",
+            "firefox settings",
+            "open firefox downloads",
+            "firefox and spotify are slow",
+            "turn up spotify",
+            "spotify up",
+            "move the terminal to workspace 3",
         ] {
             let all = done(&kit, request);
             assert!(!all.iter().any(|one| one.starts_with("open.")), "{request}: {all:?}");
@@ -2176,6 +2188,11 @@ mod tests {
         let kit = with_four();
         assert_eq!(done(&kit, "open youtube in firefox"), ["open.site https://youtube.com"]);
         assert_eq!(done(&kit, "open a private firefox window"), ["open.private"]);
+        assert_eq!(done(&kit, "firefox incognito please"), ["open.private"]);
+        // What is not opened there would change the whole desktop.
+        for request in ["mute the sound in firefox", "make the text bigger in firefox", "lower the brightness in firefox"] {
+            assert!(done(&kit, request).is_empty(), "{request}");
+        }
         // With two of them and none set, nobody knows which one would open it.
         let both = with_apps(&[], &[FIREFOX, ("chromium.desktop", "Name=Chromium\nExec=chromium")]);
         assert!(done(&both, "open a private firefox window").is_empty());
@@ -2185,7 +2202,13 @@ mod tests {
     #[test]
     fn an_app_gets_a_workspace() {
         let kit = with_four();
-        for request in ["put spotify on workspace 5", "move spotify to workspace five", "open spotify and move it to workspace 5"] {
+        for request in [
+            "put spotify on workspace 5",
+            "move spotify to workspace five",
+            "open spotify and move it to workspace 5",
+            "open spotify then put it on workspace 5",
+            "pull spotify over to desktop 5",
+        ] {
             assert_eq!(done(&kit, request), ["app.to_ws spotify.desktop 5"], "{request}");
         }
         // One without a window opens there.
@@ -2193,6 +2216,10 @@ mod tests {
         assert_eq!(
             done(&kit, "firefox on workspace 2 and spotify on 4"),
             ["app.to_ws firefox.desktop 2", "app.to_ws spotify.desktop 4"]
+        );
+        assert_eq!(
+            done(&kit, "move firefox and spotify to workspace 5"),
+            ["app.to_ws firefox.desktop 5", "app.to_ws spotify.desktop 5"]
         );
         // Two cannot, as the workspace in use changes for each.
         assert!(done(&kit, "obsidian on workspace 2 and calculator on 4").is_empty());
