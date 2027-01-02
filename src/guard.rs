@@ -9,13 +9,21 @@
 
 use crate::about;
 use crate::action::Action;
+use crate::cards::{Evidence, Read, Reading};
+use crate::cover;
 use crate::notices;
+use crate::reader;
 use crate::request::{distance, parts};
+use crate::state;
 use crate::switch::plain;
 
 const NO_COMMAND: &str = "Makase has no command for that.";
 pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close this window, an app by its name or every window, but not some of them. For every window, type: close all windows";
+const ONE_SCREEN: &str = "Makase cannot do that for one screen or one workspace. It can only do it for all of them.";
+const ONE_MIC: &str = "Makase turns the microphone on or off for every app. It cannot do that for one app alone.";
+const OTHER_WINDOW: &str = "Makase does that for the window in use or for an app by its name. Go to the other window first, for example: go to the window on the left";
+const WHICH_WINDOW: &str = "Makase is not sure what to close or hide. For the window in use, type: close this window";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
@@ -23,6 +31,10 @@ const TURN_OFF: &str = "Turn what off?";
 const TURN_ON: &str = "Turn what on?";
 /// One of `talk::QUESTIONS`.
 const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the computer?";
+
+const READ_OUT: &str = "Makase cannot read anything to you or go through it. It can open it.";
+const OWN_THINGS: &str = "Makase searches the web. It cannot search your files, your mail or what is on a page.";
+const FIND_OUT: &str = "Makase cannot find that out on this computer. To look it up on the web, start with: search the web for";
 
 const COMPUTER: &str = "computer laptop pc machine system desktop notebook workstation box thinkpad framework macbook omarchy linux os";
 /// Words between the ones that count.
@@ -192,6 +204,30 @@ fn runs(action: &Action, command: &str) -> bool {
     matches!(action, Action::Cmd { argv } if argv.iter().map(String::as_str).eq(command.split(' ')))
 }
 
+/// "No gaps, but only on the external monitor". Omarchy has nothing for one
+/// screen, so the command would change every one of them.
+fn for_one_screen(all: &Words) -> bool {
+    const BETWEEN: &str = "the my this that other external second left right big small laptop new main first current";
+    let only = all.iter().position(|word| one_of(word, "only just"));
+    let place = all.iter().enumerate().position(|(at, word)| {
+        let next = all[at + 1..].iter().find(|word| !one_of(word, BETWEEN));
+        one_of(word, "on for in") && next.is_some_and(|word| one_of(word, "monitor screen display workspace desktop tv projector"))
+    });
+    matches!((only, place), (Some(only), Some(place)) if only + 1 == place || only > place)
+}
+
+/// True for a change of the look that is the same on every screen.
+fn is_everywhere(action: &Action) -> bool {
+    match action {
+        Action::Cmd { argv } => matches!(
+            argv.iter().map(String::as_str).collect::<Vec<_>>()[..],
+            ["hyprland", "window", "gaps", ..] | ["hyprland", "corners", ..] | ["toggle", "animations", ..] | ["theme", ..]
+        ),
+        Action::Set { key, .. } => ["general.", "decoration.", "animations."].iter().any(|start| key.starts_with(start)),
+        _ => false,
+    }
+}
+
 /// What the user gets instead of `actions`, or `None` when they fit `text`.
 pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     let handoff = |reason: &str| Some(Action::Handoff { reason: reason.into() });
@@ -207,6 +243,10 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     }
     if bare("on") {
         return ask(TURN_ON);
+    }
+
+    if for_one_screen(&all) && actions.iter().any(is_everywhere) {
+        return handoff(ONE_SCREEN);
     }
 
     // Each finds the place in a part that asks for the action.
@@ -284,6 +324,278 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     None
 }
 
+/// Words in front of an order.
+const POLITE: &str = "please pls plz can could would will you u hey hi ok okay makase just now i i'd id want wanna need like to let let's lets me and then quickly kindly";
+
+/// "Why is my fan so loud" and "what makes it slow". "Why not lock the screen"
+/// is an order.
+fn asks_why(all: &[String]) -> bool {
+    match all {
+        [why, next, ..] if one_of(why, "why why's whys") => !one_of(next, "not don't dont"),
+        [how, come, ..] if how == "how" => come == "come",
+        [what, makes, ..] if one_of(what, "what what's whats") => {
+            one_of(makes, "makes making causes causing slowing") || makes == "is" && all.get(2).is_some_and(|word| one_of(word, "making causing slowing"))
+        }
+        _ => false,
+    }
+}
+
+/// "Read me my mail", "read it aloud" and "sum up this page". "Read my mail" is
+/// what somebody does on their own.
+fn wants_a_reader(all: &[String]) -> bool {
+    match all {
+        [read, out, ..] if one_of(read, "read reread") && one_of(out, "me out aloud us") => true,
+        [read, .., last] if one_of(read, "read reread") && one_of(last, "aloud loud loudly me") => true,
+        [sum, up, ..] if sum == "sum" => up == "up",
+        [verb, _, ..] => one_of(verb, "summarize summarise translate transcribe recite narrate proofread"),
+        _ => false,
+    }
+}
+
+/// What the search would go through is on this computer and not on the web.
+fn is_own(text: &[String]) -> bool {
+    const KEPT: &str = "file files folder folders document documents doc docs pdf pdfs photo photos picture pictures image images scan scans resume cv invoice invoices receipt receipts mail mails \
+        email emails message messages note notes contact contacts calendar chat chats download downloads screenshot screenshots recording recordings passport contract spreadsheet presentation";
+    const OPEN: &str = "page tab site website document file pdf window text folder email mail";
+    let text = match text {
+        [place, rest @ ..] if one_of(place, "in on through inside") => rest,
+        _ => text,
+    };
+    match text {
+        [this, thing, ..] if one_of(this, "this current open") => one_of(thing, OPEN),
+        [whose, rest @ ..] if one_of(whose, "my our") => rest.iter().take(3).any(|word| one_of(word, KEPT)),
+        [the, thing, who, ..] if the == "the" => one_of(thing, KEPT) && one_of(who, "i that from with called named for"),
+        _ => false,
+    }
+}
+
+/// A question about what runs here: "which process is using port 3000".
+fn is_about_this_computer(text: &[String]) -> bool {
+    const ASKS: &str = "what what's which who who's where if whether why how";
+    const INSIDE: &str = "port process processes cpu gpu ram memory disk wifi wi-fi network battery fan fans driver drivers kernel service services app apps program programs package packages mic microphone \
+        camera webcam usb drive storage space computer laptop pc machine";
+    const DOES: &str = "using uses use used eats eating hogging hogs running runs runs drains draining blocking blocks listening taking takes connected slow slows slowing open installed left owns holds locking crashed \
+        crashes crashing woke wakes waking keeps";
+    const ADVICE: &str = "best better good cheapest how should to can";
+    let asks = text.first().is_some_and(|word| one_of(word, ASKS));
+    let has = |list: &str| text.iter().any(|word| one_of(word, list));
+    let mine = has("my this") || text.iter().skip(1).any(|word| one_of(word, "i me"));
+    let advised = text.iter().skip(1).any(|word| one_of(word, ADVICE));
+    asks && has(INSIDE) && (has(DOES) || mine) && !advised
+}
+
+/// One of several screens, for a change that goes for all of them: "hide the
+/// dock on the other monitor".
+fn names_one_screen(request: &str) -> bool {
+    const WHICH: &str = "other second third external left right laptop laptop's big small main primary internal left-hand right-hand";
+    words(request)
+        .windows(4)
+        .any(|four| one_of(&four[0], "on of for at in") && one_of(&four[1], "the my") && one_of(&four[2], WHICH) && one_of(&four[3], "screen monitor display"))
+}
+
+/// Whether the request is about one screen and the change goes for all of them.
+pub fn misses_a_screen(request: &str, actions: &[Action]) -> bool {
+    // These are for one window or one screen.
+    const PLACED: &[&str] = &["open.", "focus.", "close.", "window.", "ws.", "app.", "screen."];
+    let has_a_place = |action: &Action| match action {
+        Action::Cmd { argv } => ["capture", "reminder", "menu", "shell"].contains(&argv[0].as_str()) || argv.iter().any(|word| word == "monitor"),
+        Action::Set { .. } => false,
+        Action::Do { card, .. } => PLACED.iter().any(|of| card.starts_with(of)),
+        _ => true,
+    };
+    !actions.is_empty() && !actions.iter().any(has_a_place) && names_one_screen(request)
+}
+
+/// "Mute the sound, nah" and "open Firefox, never mind". Who takes an order back
+/// in the same line wants nothing done. A change of mind has an order behind the
+/// "no", and a question may end with one.
+pub fn is_taken_back(request: &str) -> bool {
+    const NOES: &str = "no nah nope naw";
+    const AROUND: &str = "oh hmm hm wait actually oops ah um uh ok okay sorry please pls thanks thank you";
+    const BACK: &[&str] = &[
+        "never mind",
+        "nevermind",
+        "nvm",
+        "cancel",
+        "cancel that",
+        "cancel it",
+        "forget it",
+        "forget that",
+        "forget about it",
+        "scratch that",
+    ];
+    // A name or a text may end like this.
+    const TEXTS: &str = "search google find look play remind write type say call name remember note translate";
+    const NAMES: &str = "or yes say says said called named saying";
+    let request = request.trim();
+    if request.ends_with('?') || request.contains(['"', '“']) {
+        return false;
+    }
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let run = plain.iter().rev().take_while(|word| word.is_empty() || one_of(word, NOES) || one_of(word, AROUND)).count();
+    // What is left in front has to be an order.
+    let is_apart = |at: usize| at > 0 && (all[at - 1].ends_with([',', '.', ';', '!', '…', ':', '-', '–', '—']) || plain[at].is_empty());
+    let has_text = plain.iter().find(|word| !one_of(word, POLITE)).is_none_or(|first| one_of(first, TEXTS));
+    let start = plain.len() - run;
+    if start > 0 && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
+        // "Turn on light mode oh no" needs no comma.
+        return !has_text || (start..plain.len()).any(is_apart);
+    }
+    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim()))
+}
+
+/// "For a minute" in a request, as it was typed. What Makase turns off stays off.
+pub fn span(request: &str) -> Option<String> {
+    const UNITS: &str = "second seconds sec secs moment moments minute minutes min mins bit while hour hours";
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let from = plain.iter().position(|word| word == "for")?;
+    let to = (from + 1..plain.len().min(from + 6)).find(|at| one_of(&plain[*at], UNITS))?;
+    Some(all[from..=to].join(" ").trim_end_matches([',', '.', '!', '?']).to_string())
+}
+
+/// "Mute the mic in Discord" is about one app. "I am in Zoom" says why.
+fn is_for_one_app(all: &[String]) -> bool {
+    let is_app = |word: &String| crate::apps::is_known(word) || one_of(word, "zoom teams slack discord meet skype webex");
+    all.windows(3)
+        .any(|three| one_of(&three[1], "in inside for") && is_app(&three[2]) && !one_of(&three[0], "im i'm am are we're is he's she's they're already live"))
+}
+
+/// "The door is open, close it" is about no window. An app by its name is not
+/// looked at here, as its card closes that app.
+fn is_about_no_window(all: &[String]) -> bool {
+    const WINDOWS: &str = "window windows app apps application program popup popups page tab dialog message thing screen one video site website file document terminal browser editor player game movie folder \
+        picture photo image pdf tool settings panel menu";
+    const WHICH: &str = "the my this that our damn stupid annoying old new current last other big small whole little";
+    let end = all.iter().rposition(|word| !one_of(word, "please pls thanks now ok okay for me"));
+    let Some(end) = end.filter(|end| *end > 3) else { return false };
+    let orders = one_of(&all[end - 1], "close hide kill quit minimize minimise shut end") && one_of(&all[end], "it that them this");
+    let is = all.iter().position(|word| one_of(word, "is are was keeps has looks seems isn't wont won't"));
+    let Some(is) = is.filter(|is| *is > 1 && *is < end - 1) else { return false };
+    let about = &all[..is];
+    let names = || about.iter().all(|word| one_of(word, WHICH) || one_of(word, WINDOWS)) || about.iter().any(|word| crate::apps::is_known(word));
+    orders && one_of(&about[0], "the my this that our his her") && !names()
+}
+
+/// "Move the window on the left to workspace 3". The cards move the window in use.
+fn moves_another(all: &[String]) -> bool {
+    let window = all
+        .windows(4)
+        .position(|four| one_of(&four[0], "window one app") && one_of(&four[1], "on at") && four[2] == "the" && one_of(&four[3], "left right top bottom"));
+    let is_verb = |word: &String| one_of(word, "move send put bring throw pass take push shift get");
+    window.is_some_and(|at| all[..at].iter().any(is_verb) && all[at + 4..].iter().any(|word| one_of(word, "to on over here onto")))
+}
+
+/// "I just muted the mic" and "I might close this window" tell something. "I
+/// would like" and "I just want" ask.
+fn is_told(all: &[String]) -> bool {
+    const DONE: &str = "muted unmuted closed paused stopped turned opened locked switched changed hid moved disabled enabled";
+    const ASKS: &str = "like love want prefer need rather use appreciate be have wish enjoy";
+    let [who, rest @ ..] = all else { return false };
+    if !one_of(who, "i we he she they i've we've somebody someone") {
+        return false;
+    }
+    let skipped = rest.iter().take_while(|word| one_of(word, "just have had has already also both")).count();
+    let Some(verb) = rest.get(skipped) else { return false };
+    let tells = one_of(verb, "always usually often sometimes never might may would could") && rest.get(skipped + 1).is_some_and(|next| !one_of(next, ASKS));
+    one_of(verb, DONE) || tells
+}
+
+/// What the cards made of a request, held against what it asks for. A phrase
+/// may take in words that want something else, and then the plan is a guess,
+/// or there is none and a sentence says why.
+pub fn held(request: &str, read: Read) -> Read {
+    let Read::One(reading) = read else { return read };
+    if reading.actions.is_empty() {
+        return Read::One(reading);
+    }
+    let all = words(request);
+    let start = all.iter().take_while(|word| one_of(word, POLITE)).count();
+    let all = &all[start.min(all.len().saturating_sub(1))..];
+    let opens = |action: &Action| matches!(action, Action::Do { card, .. } if card.starts_with("open.") || card == "focus.app");
+    let guess = |reading: Reading| {
+        Read::One(Reading {
+            evidence: Evidence::Guess,
+            ..reading
+        })
+    };
+    if reading.actions.iter().all(opens) && wants_a_reader(all) {
+        return Read::Out(READ_OUT.into());
+    }
+    if reading.card.is_some_and(|card| card.id == "open.search") {
+        return searched(request, all, reading);
+    }
+    // "Download the new Firefox" opened the downloads and Firefox.
+    const FETCHES: &str = "download upload update upgrade uninstall delete send print rename share email copy move";
+    if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) {
+        return Read::No;
+    }
+    if asks_why(all) {
+        return guess(reading);
+    }
+    let done: Vec<&str> = reading
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Do { card, .. } => Some(card.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mutes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&["audio".into(), "input".into(), "muted".into()]));
+    if reading.actions.iter().any(mutes) && is_for_one_app(all) {
+        return Read::Out(ONE_MIC.into());
+    }
+    if done.iter().any(|card| ["window.close", "window.min", "window.kill"].contains(card)) && is_about_no_window(all) {
+        return Read::Out(WHICH_WINDOW.into());
+    }
+    if done.iter().any(|card| card.starts_with("window.")) && moves_another(all) {
+        return Read::Out(OTHER_WINDOW.into());
+    }
+    // "Move this to workspace 3 and Spotify too" moves both.
+    let goes_along = all.last().is_some_and(|last| one_of(last, "too also well")) && !all.iter().any(|word| one_of(word, "open start launch run"));
+    if goes_along && done.iter().any(|card| card.starts_with("window.to_")) && done.contains(&"open.app") {
+        return guess(reading);
+    }
+    if is_told(all) {
+        return guess(reading);
+    }
+    if misses_a_screen(request, &reading.actions) {
+        return guess(reading);
+    }
+    // A condition, one app alone or an exception that a card read past.
+    if reading.evidence == Evidence::Likely && !reading.actions.iter().any(opens) && cover::cannot(request, reader::has_a_time(&reading)).is_some() {
+        return guess(reading);
+    }
+    Read::One(reading)
+}
+
+/// A search of the web, for a request that may be about this computer.
+fn searched(request: &str, all: &[String], reading: Reading) -> Read {
+    let Some(text) = reading.values.first().map(|value| value.id.clone()) else {
+        return Read::One(reading);
+    };
+    let said = words(&text);
+    let before = all.len().saturating_sub(said.len());
+    if all[..before].iter().any(|word| one_of(word, "web internet online google net duckduckgo")) {
+        return Read::One(reading);
+    }
+    if state::is_about_here(&text) {
+        // The desktop answers it.
+        return match state::asked(request) {
+            state::Asked::State => Read::No,
+            _ => Read::Out(FIND_OUT.into()),
+        };
+    }
+    if is_about_this_computer(&said) {
+        return Read::Out(FIND_OUT.into());
+    }
+    if is_own(&said) {
+        return Read::Out(OWN_THINGS.into());
+    }
+    Read::One(reading)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,6 +618,107 @@ mod tests {
     fn all(action: &Action, wanted: &str, requests: &[&str]) {
         for text in requests {
             assert_eq!(said(text, action), wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_order_can_be_taken_back_in_the_same_line() {
+        for yes in [
+            "mute the sound, nah",
+            "mute the sound, no",
+            "mute the sound, actually no",
+            "pause the music, no thanks",
+            "turn on light mode oh no",
+            "close this window, no no",
+            "open firefox. never mind",
+            "hide the bar, cancel that",
+            "go to workspace 3 - no",
+            "search for cheap flights, nah",
+        ] {
+            assert!(is_taken_back(yes), "{yes}");
+        }
+        for no in [
+            "no",
+            "no thanks",
+            "never mind",
+            "mute the sound",
+            "mute the sound, no, pause the music",
+            "no gaps",
+            "is the mic muted, no?",
+            "search for hell no",
+            "play never mind",
+            "cancel the reminder",
+            "open firefox please, thank you",
+            "remind me in 5 minutes to say no",
+            "is the wifi on, yes or no",
+        ] {
+            assert!(!is_taken_back(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_card_is_held_against_who_and_what_it_is_about() {
+        let all = |request: &str| words(request);
+        for (request, is) in [
+            ("mute the mic in discord", true),
+            ("turn off the microphone in zoom", true),
+            ("mute the mic, i'm in zoom", false),
+            ("mute the mic for now", false),
+        ] {
+            assert_eq!(is_for_one_app(&all(request)), is, "{request}");
+        }
+        for (request, is) in [
+            ("the door is open, close it", true),
+            ("the kitchen window is open, close it", true),
+            ("my brother is annoying, close it please", true),
+            ("this window is annoying, close it", false),
+            ("the damn popup is in the way, hide it", false),
+            ("firefox is slow, close it", false),
+            ("this is annoying, close it", false),
+        ] {
+            assert_eq!(is_about_no_window(&all(request)), is, "{request}");
+        }
+        for (request, is) in [
+            ("move the window on the left to workspace 3", true),
+            ("send the window on the right to the other screen", true),
+            ("move this window to the left", false),
+            ("go to the window on the left", false),
+        ] {
+            assert_eq!(moves_another(&all(request)), is, "{request}");
+        }
+        for (request, is) in [
+            ("i just muted the mic", true),
+            ("i have muted the mic", true),
+            ("we muted the sound", true),
+            ("i might close this window", true),
+            ("i always mute the sound", true),
+            ("i would like to mute the sound", false),
+            ("i just want the sound off", false),
+            ("i could use some music", false),
+            ("i have to mute the sound", false),
+        ] {
+            assert_eq!(is_told(&all(request)), is, "{request}");
+        }
+        assert_eq!(span("mute the sound for a minute, please").as_deref(), Some("for a minute"));
+        assert_eq!(span("no popups for the next 20 minutes").as_deref(), Some("for the next 20 minutes"));
+        assert_eq!(span("search for a while loop"), Some("for a while".into()));
+        assert_eq!(span("dark mode for the evening"), None);
+    }
+
+    #[test]
+    fn the_look_of_one_screen_is_not_the_look_of_all() {
+        let gaps = [Action::Cmd {
+            argv: ["hyprland", "window", "gaps", "off"].map(String::from).to_vec(),
+        }];
+        for no in [
+            "no gaps, but only on the external monitor",
+            "turn off the gaps on this workspace only",
+            "gaps off just for the tv",
+        ] {
+            assert_eq!(check(no, &gaps), Some(Action::Handoff { reason: ONE_SCREEN.into() }), "{no}");
+        }
+        for yes in ["turn off the gaps", "no gaps, i only have a small screen", "just turn off the gaps on my screen"] {
+            assert_eq!(check(yes, &gaps), None, "{yes}");
         }
     }
 
@@ -584,5 +997,126 @@ mod tests {
         all(&cmd("bluetooth power off"), TURN_OFF, &["off", "turn it off", "okay turn it off now"]);
         all(&cmd("toggle nightlight"), TURN_ON, &["on", "turn it on", "turn that back on"]);
         all(&cmd("toggle nightlight"), "ok", &["night light on", "turn on the night light", "warm"]);
+    }
+
+    /// What the cards made of a request and what is left of it here.
+    fn by_cards(request: &str) -> String {
+        let kit = crate::cards::tests::Kit::new();
+        match held(request, crate::reader::read(request, &kit.here())) {
+            Read::No => "no".into(),
+            Read::Out(why) => why,
+            Read::One(reading) => {
+                let guess = if reading.evidence == Evidence::Guess { "? " } else { "" };
+                format!("{guess}{}", reading.title.replace('\n', " + "))
+            }
+            other => format!("{other:?}"),
+        }
+    }
+
+    fn come_to(wanted: &[(&str, &str)]) {
+        for (request, wanted) in wanted {
+            assert_eq!(by_cards(request), *wanted, "{request}");
+        }
+    }
+
+    #[test]
+    fn what_is_on_this_computer_is_not_searched_on_the_web() {
+        come_to(&[
+            ("find out which process is using port 3000", FIND_OUT),
+            ("find out what is using port 8080", FIND_OUT),
+            ("find out which program is using the camera", FIND_OUT),
+            ("search for what is eating my cpu", FIND_OUT),
+            ("search for my passport scan", OWN_THINGS),
+            ("search this page for the word budget", OWN_THINGS),
+            ("search in this tab for price", OWN_THINGS),
+            ("search for the invoice from march", OWN_THINGS),
+            // The desktop knows these.
+            ("find out my ip address", "no"),
+            ("find out how much space is left", "no"),
+            ("find out why the wifi is slow", "no"),
+            ("look up which version of omarchy i have", "no"),
+            // And these are for the web.
+            ("find out how tall the eiffel tower is", "Search the web for how tall the eiffel tower is"),
+            ("find out how long an iphone battery lasts", "Search the web for how long an iphone battery lasts"),
+            ("find out which app is best for notes", "Search the web for which app is best for notes"),
+            ("search for my chemical romance", "Search the web for my chemical romance"),
+            ("google what is using port 3000", "Search the web for what is using port 3000"),
+            ("search the web for my passport", "Search the web for my passport"),
+            ("search for wifi routers", "Search the web for wifi routers"),
+        ]);
+    }
+
+    #[test]
+    fn a_place_to_search_is_no_part_of_the_search() {
+        come_to(&[
+            ("search in google cheap flights to lisbon", "Search the web for cheap flights to lisbon"),
+            ("search in youtube how to cook feijoada", "Search YouTube for how to cook feijoada"),
+            ("search on youtube guitar lessons", "Search YouTube for guitar lessons"),
+            ("find in google how tall is the eiffel tower", "Search the web for how tall is the eiffel tower"),
+            ("search in the web for cheap hotels", "Search the web for cheap hotels"),
+            ("find lofi beats in youtube", "Search YouTube for lofi beats"),
+            ("look in wikipedia for the roman empire", "Search the web for the roman empire wikipedia"),
+            ("search in reddit best budget laptop", "Search the web for best budget laptop reddit"),
+            ("look for running shoes in amazon", "Search the web for running shoes in amazon"),
+            // A place of another kind stays.
+            ("search for jobs in lisbon", "Search the web for jobs in lisbon"),
+            ("search for restaurants on the beach", "Search the web for restaurants on the beach"),
+        ]);
+    }
+
+    #[test]
+    fn a_question_is_no_order_to_open_or_change_something() {
+        come_to(&[
+            ("why is my fan so loud", "? Show what is running"),
+            ("what makes my fan so loud", "? Show what is running"),
+            ("show what is running", "Show what is running"),
+            ("read me my new emails", READ_OUT),
+            ("please read my emails to me", READ_OUT),
+            ("open my emails", "Open Gmail"),
+        ]);
+    }
+
+    #[test]
+    fn a_part_that_looks_forbidden_is_not_left_out() {
+        come_to(&[
+            ("volume at 30, next song and dont disturb", "Set the volume to 30% + Next song + Turn do not disturb on"),
+            ("mute, lock and don't disturb", "Mute the sound + Turn do not disturb on + Lock the screen"),
+            ("no disturb please", "Turn do not disturb on"),
+            ("dont disturb me", "Turn do not disturb on"),
+            ("next song and dont mute", "Next song"),
+        ]);
+    }
+
+    #[test]
+    fn back_to_the_previous_workspace_is_the_one_from_before() {
+        let kit = crate::cards::tests::Kit::new();
+        for (request, card) in [
+            ("jump back to the previous workspace", "ws.last"),
+            ("go back to the previous desktop", "ws.last"),
+            ("return to the previous workspace", "ws.last"),
+            ("back to my previous workspace", "ws.last"),
+            ("go to the previous workspace", "ws.prev"),
+            ("previous workspace", "ws.prev"),
+            ("the workspace before this one", "ws.prev"),
+            ("go back one workspace", "ws.prev"),
+        ] {
+            let Read::One(reading) = crate::reader::read(request, &kit.here()) else {
+                panic!("{request}")
+            };
+            assert_eq!(reading.card.map(|card| card.id), Some(card), "{request}");
+        }
+    }
+
+    #[test]
+    fn a_change_for_every_screen_is_a_guess_for_one() {
+        for (request, line, misses) in [
+            ("hide the dock on the other monitor", "dock visibility hidden", true),
+            ("night light on the left screen", "toggle nightlight on", true),
+            ("hide the dock", "dock visibility hidden", false),
+            ("hide the dock on my screen", "dock visibility hidden", false),
+            ("turn off the picture on the laptop screen", "hyprland monitor internal off", false),
+        ] {
+            assert_eq!(misses_a_screen(request, &[cmd(line)]), misses, "{request}");
+        }
     }
 }

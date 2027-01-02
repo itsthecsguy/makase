@@ -129,6 +129,29 @@ const TOGETHER: &[(&str, &str)] = &[
     ("come back", "back"),
     ("came back", "back"),
     ("every kind of", ""),
+    ("night light", "nightlight"),
+    ("night shift", "nightlight"),
+    // What people say who learn the language.
+    ("more big", "bigger"),
+    ("more large", "bigger"),
+    ("more small", "smaller"),
+    ("more low", "lower"),
+    ("more high", "higher"),
+    ("more loud", "louder"),
+    ("more quiet", "quieter"),
+    ("more dark", "darker"),
+    ("more bright", "brighter"),
+    ("more clear", "brighter"),
+    ("more warm", "warmer"),
+    ("more wide", "wider"),
+    ("more thick", "thicker"),
+    ("more thin", "thinner"),
+    ("more round", "rounder"),
+    ("as possible", "entirely"),
+    ("as it goes", "entirely"),
+    ("as it gets", "entirely"),
+    ("as it can", "entirely"),
+    ("as you can", "entirely"),
     ("theme that is", "theme"),
     ("theme thats", "theme"),
 ];
@@ -140,7 +163,12 @@ const OTHER_WAY: &[(&str, &str)] = &[
     ("light", "darker"),
     ("harsh", "darker"),
     ("strong", "darker"),
-    ("high", "darker"),
+    ("high", "lower"),
+    ("low", "higher"),
+    ("loud", "quieter"),
+    ("noisy", "quieter"),
+    ("quiet", "louder"),
+    ("faint", "louder"),
     ("dark", "brighter"),
     ("dim", "brighter"),
     ("big", "smaller"),
@@ -196,6 +224,12 @@ const SPACE: &str = "space spaces spacing room padding margin margins gap gaps";
 const BETWEEN: &str = "between around empty extra wasted";
 const CLEAR: &str = "transparent seethrough translucent transparency";
 const SOLID: &str = "solid opaque";
+
+const SOUND: &str = "volume sound audio speakers headphones";
+const LOUDER: &str = "louder higher up raise increase boost crank pump";
+const QUIETER: &str = "quieter lower down decrease reduce softer less";
+const MIC: &str = "microphone mic";
+const MUSIC: &str = "music song track";
 
 /// A card, and what a wish for it has: a word of each list in the first part.
 /// It may have any of the words in the second part too.
@@ -271,6 +305,27 @@ const RULES: &[Rule] = &[
     rule("bar.show", &[&["bar topbar taskbar waybar"], &[ON]], &["visible"]),
     rule("dock.hide", &[&["dock"], &[OFF]], &[PLACES, "itself automatically auto"]),
     rule("dock.show", &[&["dock"], &[ON]], &["visible always"]),
+    rule("sound.up", &[&[SOUND, MUSIC], &[LOUDER]], &["more"]),
+    rule("sound.up", &[&["volume sound"], &["more"]], &[]),
+    rule("sound.down", &[&[SOUND, MUSIC], &[QUIETER]], &[]),
+    rule("sound.up", &[&["louder"]], &[]),
+    rule("sound.down", &[&["quieter"]], &[]),
+    rule("sound.set=100", &[&["loud loudest louder"], &["entirely"]], &[SOUND, MUSIC]),
+    rule("sound.set=100", &[&["volume sound"], &["max maximum highest loudest"]], &["level"]),
+    rule("sound.mute", &[&["sound audio speakers"], &["off without no away"]], &["take"]),
+    rule("sound.unmute", &[&["mute"], &["off remove quit stop end undo lift without no cancel leave"]], &[SOUND, "take"]),
+    rule("mic.mute", &[&[MIC], &["off mute silence silent"]], &[]),
+    rule("mic.unmute", &[&[MIC], &["on unmute"]], &["back"]),
+    rule("media.pause", &[&["music song playback"], &["pause stop halt"]], &["playing"]),
+    rule("media.next", &[&["song track"], &["next skip following"]], &[]),
+    rule("media.prev", &[&["song track"], &["previous before earlier last"]], &["again back play hear listen"]),
+    rule("power.fast", &[&["performance speed"], &["max maximum full high highest top"]], &["mode profile power"]),
+    rule("power.save", &[&["battery power energy"], &["save saver saving preserve spare"]], &["mode profile"]),
+    rule("power.balanced", &[&["balanced"], &["power mode profile performance"]], &[]),
+    rule("awake.on", &[&[SCREEN], &["keeps"], &["black dark blank asleep dimming sleeping locking off"]], &["going turning falling after few minutes stop itself"]),
+    rule("record.start", &[&["record recording filming film"], &[SCREEN]], &["video sound audio voice start"]),
+    rule("record.start", &[&["video movie"], &["of"], &[SCREEN]], &["sound audio voice start record film"]),
+    rule("dictation", &[&["voice"], &["type write typing writing"]], &["words text"]),
     rule("quiet.on", &[&[ALERTS], &[QUIET]], &["moment while see any showing sending giving"]),
     rule("quiet.off", &[&[ALERTS], &["on back resume allow unmute enable unblock"]], &["through in"]),
     rule("shot.any", &[&["screenshot screengrab"]], &["take grab snap"]),
@@ -282,6 +337,11 @@ const RULES: &[Rule] = &[
 /// `phrase::plain` gives them, with the short forms of a chat written out.
 pub fn read(words: &[&str]) -> Option<&'static str> {
     if words.len() > 20 {
+        return None;
+    }
+    // "You don't need to change the theme" asks for nothing.
+    let may_leave_it = words.iter().any(|word| ["need", "have", "bother", "leave", "keep", "necessary"].contains(word));
+    if may_leave_it && crate::cover::wants_nothing(&words.join(" ")) {
         return None;
     }
     // "Why is the text so small, make it bigger" ends in an order.
@@ -531,6 +591,25 @@ mod tests {
             ("lowest brightness", "light.set=1"),
             ("make my windows a little more see-through", "glass.on"),
             ("windows a bit less transparent", "glass.off"),
+            ("make more low the volume", "sound.down"),
+            ("the sound is way too loud", "sound.down"),
+            ("the volume is so low", "sound.up"),
+            ("more high the sound please", "sound.up"),
+            ("play it as loud as it goes", "none"),
+            ("as loud as it goes please", "sound.set=100"),
+            ("take the sound off", "sound.mute"),
+            ("undo the mute of the speakers", "sound.unmute"),
+            ("the microphone off please", "mic.mute"),
+            ("more quiet please", "sound.down"),
+            ("this is a bit too quiet", "sound.up"),
+            ("make stop the music", "media.pause"),
+            ("put again the last song", "media.prev"),
+            ("put me the following song", "media.next"),
+            ("make more dark the screen", "light.down"),
+            ("the screen keeps going dark after a few minutes", "awake.on"),
+            ("i want to make a video of the screen with sound", "record.start"),
+            ("type the words with my voice", "dictation"),
+            ("put the laptop on max performance", "power.fast"),
             ("a dark green theme", "theme.green"),
             ("i want a theme that is green", "theme.green"),
         ] {
@@ -544,6 +623,8 @@ mod tests {
             "make the text bigger in firefox",
             "make the text bigger at night",
             "dont make the text bigger",
+            "you dont need to change the theme",
+            "no need to make the text bigger",
             "never dim the screen",
             "dim the screen when i leave",
             "dim the screen at night",
@@ -592,6 +673,19 @@ mod tests {
             "brighter colors",
             "snooze this alert",
             "remove the border of this window",
+            "dont stop the music",
+            "the volume at 10",
+            "more music",
+            "stop the music at 10",
+            "turn the sound off in firefox",
+            "the last song of the album",
+            "stop the recording of the screen",
+            "send the video to the screen",
+            "the microphone is on",
+            "the sound is off",
+            "there is no sound",
+            "mouse at max speed",
+            "the music when i lock the screen",
         ] {
             assert_eq!(card(request), "none", "{request}");
         }

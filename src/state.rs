@@ -279,6 +279,7 @@ fn without_manners(text: &str) -> Option<String> {
         "check for me",
         "see",
         "find out",
+        "look up",
         "may i ask",
         "might i ask",
         "can i ask",
@@ -367,7 +368,7 @@ fn without_manners(text: &str) -> Option<String> {
             Some([&[words[at]], &words[1..at], &words[at + 1..]].concat().join(" "))
         }
         // "Do you know the time"
-        ["the" | "my", _, ..] if ["know", "ask"].iter().any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) => Some(format!("what is {rest}")),
+        ["the" | "my", _, ..] if ["know", "ask", "out"].iter().any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) => Some(format!("what is {rest}")),
         _ => None,
     }
 }
@@ -1030,6 +1031,31 @@ pub fn asks_why(question: &str) -> bool {
     plain(question).starts_with("why ")
 }
 
+/// The answer to a "why". How the thing is now helps only if the question is
+/// about that and no other: "why is the fan on all the time" got the time.
+pub fn not_why(question: &str, topic: Topic, told: &str) -> String {
+    const WHY: &str = "Makase cannot tell why.";
+    let text = plain(question);
+    let more = beside(&text, topic).join(" ");
+    match topic {
+        Now => WHY.into(),
+        _ if crate::cover::names_nothing(&more) => format!("{WHY} {told}"),
+        _ => WHY.into(),
+    }
+}
+
+/// Whether what somebody wants to find out is how this desktop is: "my ip
+/// address" and "how much space is left". "How long an iPhone battery lasts"
+/// is for the web.
+pub fn is_about_here(what: &str) -> bool {
+    let question = plain(&format!("find out {what}"));
+    let Some(topic) = topic(&question).filter(|_| matches!(asked(&question), Asked::State)) else {
+        return false;
+    };
+    let mine = question.split(' ').any(|word| ["my", "this", "i", "me"].contains(&word));
+    mine || question.starts_with("why the ") || beside(&question, topic).is_empty()
+}
+
 /// Something the desktop can be asked about.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Topic {
@@ -1679,6 +1705,15 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     // "When does do not disturb end", and nothing ends it.
     if topic == Switched(Switch::DoNotDisturb) && told.ends_with(" is on.") && text.split(' ').any(|word| ["when", "long", "until", "end", "ends"].contains(&word)) {
         return format!("{} It has no end, so it stays on until you turn it off.", told);
+    }
+    // Who uses it is another question than how it is.
+    if matches!(topic, Network | Battery | Bluetooth | Disk)
+        && matches!(text.split(' ').collect::<Vec<_>>()[..], ["what" | "who" | "which", "is" | "uses" | "used", ..] | ["which" | "what", "app" | "apps" | "program" | "programs" | "process", ..] if text.contains(" using ") || text.contains(" uses ") || text.contains(" used "))
+    {
+        return "Makase cannot tell that.".into();
+    }
+    if topic == Battery && told.ends_with(" left.") && text.starts_with("is ") && ["charging", "plugged"].iter().any(|word| text.contains(word)) {
+        return format!("It is not charging. {told}");
     }
     // What is off has no connection, so that is told too.
     if told.ends_with(" is off.") {
@@ -2956,5 +2991,37 @@ mod tests {
             };
             assert!(topic_of(&action).is_some(), "{}", setting.key);
         }
+    }
+
+    #[test]
+    fn a_why_gets_no_fact_about_another_thing() {
+        let time = "It is 04:19 on Saturday.";
+        assert_eq!(not_why("why is the fan running all the time", Now, time), "Makase cannot tell why.");
+        let wifi = "You are on the Wi-Fi network Home.";
+        assert_eq!(not_why("why is the wifi so slow", Network, wifi), format!("Makase cannot tell why. {wifi}"));
+    }
+
+    #[test]
+    fn what_somebody_wants_to_find_out_may_be_here() {
+        for (what, here) in [
+            ("my ip address", true),
+            ("how much space is left", true),
+            ("if bluetooth is on", true),
+            ("what song this is", true),
+            ("how long an iphone battery lasts", false),
+            ("when the store closes", false),
+            ("who won the match yesterday", false),
+            ("how to make bread", false),
+        ] {
+            assert_eq!(is_about_here(what), here, "{what}");
+        }
+    }
+
+    #[test]
+    fn who_uses_it_and_whether_it_charges_are_questions_of_their_own() {
+        assert_eq!(as_far_as("what is using my wifi", Network, "You are on Home."), "Makase cannot tell that.");
+        let battery = "The battery is at 64%, with 3h 10m left.";
+        assert_eq!(as_far_as("is it charging", Battery, battery), format!("It is not charging. {battery}"));
+        assert_eq!(as_far_as("how much battery is left", Battery, battery), battery);
     }
 }

@@ -200,6 +200,8 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             // pinned, is in no journal. It goes back here.
             if let Some(way) = way {
                 let _ = put_back(&window.id, &way, swapped, sys);
+            } else if window.full > 0 && turns_the_split(deed) {
+                let _ = fill(&window.id, window.full).and_then(|turn| make(&turn, &window.id, sys));
             }
             Err(why)
         }
@@ -727,7 +729,9 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
                 }
             }
         }
-        "window.restore" | "window.here" => {
+        // With the keyboard in another window, Omarchy lets that one take over the
+        // full screen as soon as the box is gone.
+        "window.restore" | "window.here" | "window.full" | "window.max" => {
             turns(deed, window, sys, paths)?.iter().try_for_each(|turn| make(turn, id, sys))?;
             bring_to_front(id, sys)
         }
@@ -1087,6 +1091,9 @@ struct Was {
     /// gets the keyboard then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     front: bool,
+    /// The window that had the keyboard, when the deed gives it to this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    keyboard: Option<WindowId>,
 }
 
 /// The other window of a swap.
@@ -1118,6 +1125,9 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
         "window.full" | "window.unfull" | "window.max" => Was {
             // Only if the pin has to come off for it.
             pinned: window.pinned.then_some(true),
+            keyboard: hypr::active(sys)?
+                .filter(|now| card != "window.unfull" && now.id != window.id && now.workspace == window.workspace)
+                .map(|now| now.id),
             ..full
         },
         // A size and a place mean nothing without it.
@@ -1186,6 +1196,12 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
     }
     if was.front {
         bring_to_front(id, sys)?;
+    }
+    if let Some(keyboard) = &was.keyboard {
+        // It may be gone by now, and the user may have moved on.
+        if is_active(id, sys)? && hypr::again(keyboard, sys)?.is_some() {
+            bring_to_front(keyboard, sys)?;
+        }
     }
     was.view.as_ref().map_or(Ok(()), |view| go_back(view, sys))
 }
@@ -2658,6 +2674,26 @@ mod tests {
     }
 
     #[test]
+    fn an_app_that_fills_the_screen_gets_the_keyboard() {
+        for (card, full) in [("app.full", 2), ("app.max", 1)] {
+            let desk = Desk::new();
+            // Another window on this workspace is in use. It would take over.
+            desk.left.set(true);
+            let way = apply(card, &["firefox.desktop"], &desk).unwrap();
+            assert_eq!((desk.win("0xa").full, desk.started.borrow().len()), (full, 1), "{card}");
+            assert_eq!(desk.started.borrow()[0], "makase focus-new firefox 0xb");
+            desk.left.set(false);
+            undo(&way, &desk).unwrap();
+            assert_eq!(desk.win("0xa").full, 0);
+            // And the other one goes on with the keyboard.
+            assert!(desk.started.borrow()[1].ends_with(" 0xa"), "{:?}", desk.started.borrow());
+        }
+        let desk = Desk::new();
+        apply("window.full", &[], &desk).unwrap();
+        assert!(desk.started.borrow().is_empty());
+    }
+
+    #[test]
     fn a_window_that_left_gets_the_keyboard_back() {
         const TO_IT: &[&str] = &["makase focus-new firefox 0xb"];
         for (card, with) in [("window.to_ws", &["3"][..]), ("window.to_screen", &[]), ("window.min", &[])] {
@@ -3099,6 +3135,10 @@ mod tests {
             ("put this window on the other monitor", "window.to_screen"),
             ("go to the next workspace", "ws.next"),
             ("switch to workspace 2", "ws.go"),
+            ("go to the previous workspace", "ws.prev"),
+            // Back is where the person was, and no number.
+            ("jump back to the previous workspace", "ws.last"),
+            ("pass this window to workspace number two", "window.to_ws"),
             // All of them, and not this one.
             ("make windows transparent", "glass.on"),
         ] {

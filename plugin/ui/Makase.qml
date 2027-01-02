@@ -778,8 +778,11 @@ Item {
       root.pressed = true
       if (root.held.length > 0) root.showRows(root.held, 0, true)
       root.held = []
-      if (first) root.hint = strings.t("hint.again")
-      if (first || unread && !root.once) return
+      // An Enter that came too early was seen, so the box says what it waits for.
+      if (first || unread && !root.once) {
+        root.hint = strings.t("hint.again")
+        return
+      }
       root.applyPlan(unread)
     } else if (root.isUndo(text)) {
       root.forgetPreview()

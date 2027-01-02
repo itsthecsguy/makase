@@ -129,6 +129,8 @@ pub const CARDS: &[Card] = &[
     card("glass.off", "Make windows solid", "Windows are solid.", How::Cmd("hyprland window transparency opaque"), Way::Off, &["window"]),
     card("night.on", "Turn the night light on", "The night light is on.", How::Switch(Switch::NightLight, true), Way::On, &["nightlight"]),
     card("night.off", "Turn the night light off", "The night light is off.", How::Switch(Switch::NightLight, false), Way::Off, &["nightlight"]),
+    // For "night light at 4000". Omarchy has one warmth for it.
+    with(&[("n", Slot::Number { min: 1000, max: 10000 })], Card { at_most: Enter::Twice, ..card("night.usual", "Turn the night light on at its usual warmth, not at {n}", "The night light is on at its usual warmth.", How::Switch(Switch::NightLight, true), Way::On, &["nightlight"]) }),
     // Undo cannot put the brightness back on a screen that does not tell its own.
     reads("light.up", "Make the screen brighter", "The screen is brighter.", How::Cmd("brightness display +10%"), Way::Up, &["brightness", "screen"]),
     reads("light.down", "Make the screen darker", "The screen is darker.", How::Cmd("brightness display 10%-"), Way::Down, &["brightness", "screen"]),
@@ -138,6 +140,7 @@ pub const CARDS: &[Card] = &[
     free("keylight.off", "Turn the keyboard light off", "The keyboard light is off.", How::Cmd("brightness keyboard off"), Way::Off, &["keylight"]),
     card("awake.on", "Keep the screen awake", "The screen stays awake.", How::Cmd("toggle idle stay-awake"), Way::On, &["sleep", "screen"]),
     card("awake.off", "Let the screen sleep", "The screen may sleep again.", How::Cmd("toggle idle allow-idle"), Way::Off, &["sleep", "screen"]),
+    Card { at_most: Enter::Twice, ..card("awake.stays", "Keep the screen awake. It stays awake until you turn that off", "The screen stays awake until you turn that off.", How::Cmd("toggle idle stay-awake"), Way::On, &["sleep", "screen"]) },
     opens("saver.start", "Start the screensaver", "Started the screensaver.", How::Cmd("launch screensaver"), Way::Open, &["screensaver"]),
     opens("lock", "Lock the screen", "Locked the screen.", How::Cmd("system lock"), Way::Close, &["lock", "screen"]),
     Card { at_most: Enter::Twice, ..opens("sleep", "Put the computer to sleep", "Put the computer to sleep.", How::Cmd("menu summon system.suspend"), Way::Off, &["sleep", "computer"]) },
@@ -174,6 +177,10 @@ pub const CARDS: &[Card] = &[
     // others that mean it.
     card("quiet.on", "Turn do not disturb on", "Do not disturb is on.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]),
     card("quiet.off", "Turn do not disturb off", "Do not disturb is off.", How::Switch(Switch::DoNotDisturb, false), Way::Off, &["quiet", "notification"]),
+    // For "no notifications for an hour". The switch keeps no time. The plan says so and waits for a second Enter.
+    Card { at_most: Enter::Twice, ..card("quiet.stays", "Turn do not disturb on. It stays on until you turn it off", "Do not disturb is on until you turn it off.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]) },
+    free("alerts.clear", "Clear the notifications", "Cleared the notifications.", How::Cmd("shell notifications dismissAll"), Way::Close, &["notification"]),
+    opens("alerts.show", "Show the last notifications", "Showed the last notifications.", How::Cmd("shell notifications showHistory"), Way::Show, &["notification"]),
     card("pointer.faster", "Make the mouse faster", "The mouse is faster.", How::Set("input.sensitivity", "up"), Way::Up, &["cursor"]),
     card("pointer.slower", "Make the mouse slower", "The mouse is slower.", How::Set("input.sensitivity", "down"), Way::Down, &["cursor"]),
     // Which way that is depends on how it is now, so the plan is read first.
@@ -319,6 +326,70 @@ mod tests {
                 assert!(planned.contains(&card.id), "{} is never planned", card.id);
             }
         }
+    }
+
+    /// Each request and the card it reaches, with its values: `night.usual=4000`.
+    fn all_are(wanted: &[(&str, &str)]) {
+        let mut kit = cards::tests::Kit::new();
+        kit.lists.themes = vec!["Catppuccin Latte".into(), "Nord".into()];
+        kit.sys.reply("omarchy display text size", "text size: 12 px\n");
+        let card = |request: &str| match crate::reader::read(request, &kit.here()) {
+            cards::Read::One(reading) => {
+                let values = reading.values.iter().map(|value| value.id.as_str()).collect::<Vec<_>>().join(",");
+                let id = reading.card.map_or("list", |card| card.id);
+                [id, &values].join("=").trim_end_matches('=').to_string()
+            }
+            _ => "none".into(),
+        };
+        let read = |(request, want): &(&str, &str)| (card(request) != *want).then(|| format!("{request}: {}, not {want}", card(request)));
+        let wrong: Vec<String> = wanted.iter().filter_map(read).collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn a_switch_says_that_it_keeps_no_time() {
+        all_are(&[
+            ("notifications off for an hour", "quiet.stays"),
+            ("do not disturb until 5", "quiet.stays"),
+            ("no popups for the next 20 minutes", "quiet.stays"),
+            ("dnd on for 2 hours", "quiet.stays"),
+            ("dnd on, pairing for the next hour", "quiet.stays"),
+            ("notifications off", "quiet.on"),
+            ("keep the screen awake for 3 hours", "awake.stays"),
+            ("keep the screen awake", "awake.on"),
+            ("night light at 4000", "night.usual=4000"),
+            ("warmer screen, 3500k", "night.usual=3500"),
+            ("set the color temperature to 3500 kelvin", "night.usual=3500"),
+        ]);
+    }
+
+    #[test]
+    fn what_popped_up_goes_away_or_comes_back() {
+        all_are(&[
+            ("close the popups in the corner", "alerts.clear"),
+            ("the messages in the corner, remove them", "alerts.clear"),
+            ("show me the message that just went away", "alerts.show"),
+            ("i missed the last notification, show it again", "alerts.show"),
+            ("show the message from bob", "none"),
+            ("round the corners", "corners.round"),
+        ]);
+    }
+
+    #[test]
+    fn the_words_in_a_terminal_are_text_too() {
+        all_are(&[
+            ("text bigger in the terminal", "text.bigger"),
+            ("font size in the terminal is tiny, bump it", "text.bigger"),
+            ("the clock is too small to read", "text.bigger"),
+            ("the letters in the menus are huge", "text.smaller"),
+            ("solid background behind the terminal", "glass.off"),
+            ("make the terminal a little transparent", "glass.on"),
+            ("theme with the most contrast", "theme.pick"),
+            ("something lighter, maybe catppuccin latte", "theme.set=Catppuccin Latte"),
+            ("kill the gaps, i want every pixel", "gaps.off"),
+            ("everything is so small on this new monitor", "scale.up"),
+            ("turn off the little animation when windows open", "motion.off"),
+        ]);
     }
 
     #[test]
