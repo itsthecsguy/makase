@@ -791,7 +791,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
         }
         "cursor.bigger" | "cursor.smaller" | "cursor.set" => deed_back(CURSOR, json!(cursor(sys)?)),
         "sound.output" => match default_sink(sys)? {
-            name if is_sink(&name) && name != NOTHING => deed_back(OUTPUT, json!({ "name": name })),
+            name if is_sink(&name) && name != NOTHING => deed_back(OUTPUT, json!({ "name": name, "to": deed.with.first() })),
             _ => Back::None,
         },
         _ => Back::None,
@@ -979,6 +979,33 @@ pub fn is_over(back: &[Back], sys: &dyn System, paths: &Paths) -> Option<&'stati
             .is_none_or(|screen| screen.is_like(after) && screen.has_scale_of(after))
     });
     (!is_kept && !is_there).then_some("The screen is not that way any more, so nothing changed. Type undo once more for the change before it.")
+}
+
+/// Why this part of a change is left alone: somebody set the value another way
+/// since, and undo would take that away. An output that is gone was not changed
+/// by anybody, the sound had to go somewhere. `None` too when nobody noted what
+/// the value became.
+pub fn changed_since(back: &Back, sys: &dyn System) -> Option<String> {
+    let Back::Deed { owner, what, was, .. } = back else { return None };
+    if owner != Owner::Screen.name() {
+        return None;
+    }
+    let (what, is_changed) = match what.as_str() {
+        OUTPUT => {
+            let (had, got) = (was["name"].as_str()?, was["to"].as_str()?);
+            let now = default_sink(sys).ok()?;
+            let is_there = sinks(sys).ok()?.iter().any(|sink| sink.name == got);
+            ("sound output", is_there && now != had && now != got)
+        }
+        CURSOR => {
+            let was: Cursor = serde_json::from_value(was.clone()).ok()?;
+            let got = was.to?;
+            let now = cursor(sys).ok()?;
+            ("size of the cursor", ![was.size, got].contains(&now.size) || ![was.apps, got].contains(&now.apps))
+        }
+        _ => return None,
+    };
+    is_changed.then(|| format!("The {what} was changed since, so it stays as it is"))
 }
 
 /// The old values come back from here, whether the box is open or not and whether
@@ -1220,6 +1247,9 @@ struct Cursor {
     theme: String,
     /// Makase's line in the user's file, before the change and after it.
     line: Option<Line>,
+    /// The size it got. A release before 0.8.1 does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to: Option<u32>,
 }
 
 fn cursor(sys: &dyn System) -> Result<Cursor, String> {
@@ -1243,6 +1273,7 @@ fn cursor(sys: &dyn System) -> Result<Cursor, String> {
         apps: apps.unwrap_or(now),
         theme,
         line: None,
+        to: None,
     })
 }
 
@@ -1289,6 +1320,7 @@ fn resize(now: &Cursor, to: u32, sys: &dyn System, paths: &Paths) -> Result<Done
             old,
             new: Some(new),
         }),
+        to: Some(to),
         ..now.clone()
     };
     if let Err(why) = show_cursor(to, to, &now.theme, sys) {
@@ -2137,6 +2169,21 @@ mod tests {
         assert_eq!(undo(&way, &desk, &paths), Ok(()));
         assert!(desk.default.borrow().starts_with("alsa_output.pci"));
         assert_eq!(undo(&way, &desk, &paths), Ok(()), "it is there already");
+        // Where it was and where it went are no change by hand.
+        let changed = |way: &Back| changed_since(way, &desk);
+        assert_eq!(changed(&way), None);
+        *desk.default.borrow_mut() = SONY.into();
+        assert_eq!(changed(&way), None);
+        *desk.default.borrow_mut() = "alsa_output.pci-0000_01_00.1.hdmi-stereo".into();
+        assert!(changed(&way).is_some_and(|why| why.contains("sound output was changed since")));
+        // A release before this one did not note where it went.
+        let Back::Deed { was, .. } = &way else { panic!("{way:?}") };
+        assert_eq!(changed(&deed_back(OUTPUT, json!({ "name": was["name"] }))), None);
+        // The headphones were put away, and nobody chose what came after them.
+        let all = desk.sinks.borrow().clone();
+        desk.sinks.borrow_mut().as_array_mut().unwrap().retain(|sink| sink["name"] != SONY);
+        assert_eq!(changed(&way), None);
+        *desk.sinks.borrow_mut() = all;
         // The command says nothing when it did nothing.
         desk.stuck.set(SET_SINK);
         assert_eq!(does("sound.output", SONY, "b", &desk, &paths).unwrap_err(), "The sound does not come from Sony WH-1000XM4.");
@@ -2168,6 +2215,12 @@ mod tests {
         // A name may have spaces in it. Another one is not put in its place.
         desk.settings.borrow_mut().insert("cursor-theme".into(), "'Capitaine Cursors'".into());
         let (_, third) = does("cursor.bigger", "", "x", &desk, &paths).unwrap();
+        assert_eq!(changed_since(&third, &desk), None);
+        for (at, by_hand) in [(&desk.settings, "cursor-size"), (&desk.given, "HYPRCURSOR_SIZE")] {
+            let set = at.borrow_mut().insert(by_hand.into(), "40".into()).unwrap();
+            assert!(changed_since(&third, &desk).is_some_and(|why| why.contains("size of the cursor")), "{by_hand}");
+            at.borrow_mut().insert(by_hand.into(), set);
+        }
         assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 32");
         undo(&third, &desk, &paths).unwrap();
         assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 24");

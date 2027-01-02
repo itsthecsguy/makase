@@ -674,15 +674,18 @@ dock.hide	say	<make> <my> dock [auto-hide|hide|hide itself|hide by itself|hide a
 dock.hide	say	<on> [dock auto-hide|auto-hide for the dock]
 dock.hide	say	let <my> dock hide
 dock.hide	say	dock auto-hide
-dock.hide	may	[remove|get rid of] <my> dock
-dock.hide	may	<off> <my> dock
+dock.off	may	[remove|get rid of] <my> dock
+dock.off	may	<off> <my> dock
 dock.hide	say	<make> <my> dock [disappear|go away|invisible]
-dock.hide	say	i don't [want|need|want to see|need to see] <my> dock (anymore)
+dock.off	say	i don't [want|need] <my> dock (anymore)
+dock.off	say	i don't want a dock
+dock.off	say	<off> <my> dock [completely|for good|entirely|altogether]
+dock.hide	say	i don't [want to see|need to see] <my> dock (anymore)
 dock.hide	say	dock [hidden|away]
 dock.hide	may	<my> dock is in the way
-dock.hide	may	[lose|kill|close] the dock
-dock.hide	say	(<my>) dock off
-dock.hide	may	no dock
+dock.off	may	[lose|kill|close] the dock
+dock.off	say	(<my>) dock off
+dock.off	may	no dock
 dock.hide	say	i don't want to see <my> dock all the time
 dock.hide	say	<my> dock should only [show|show up|appear|be there|be visible] when i need it
 dock.hide	say	only show <my> dock when i need it
@@ -691,10 +694,10 @@ dock.hide	say	take <my> dock [away|off the screen|off my screen]
 dock.hide	say	get <my> dock out of (the|my) way
 dock.hide	may	<my> dock takes up too much [space|room]
 dock.hide	say	<my> dock [should|needs to] [be hidden|go away|disappear|hide]
-dock.hide	say	without <my> dock
-dock.hide	say	no more dock
-dock.hide	may	i don't [use|like] <my> dock
-dock.hide	may	[ditch|drop] <my> dock
+dock.off	say	without <my> dock
+dock.off	say	no more dock
+dock.off	may	i don't [use|like] <my> dock
+dock.off	may	[ditch|drop] <my> dock
 dock.hide	say	i only [want|need|want to see|need to see] <my> dock [when i need it|when i use it|sometimes]
 dock.hide	say	(only) show <my> dock only when i need it
 dock.hide	say	(<my>) dock only [when i need it|when i use it|when needed|sometimes]

@@ -294,7 +294,26 @@ Item {
     root.opened = true
     root.sessionFailed = false
     root.startSession()
+    root.showNews(String(payloadJson || ""))
     Qt.callLater(function() { input.forceActiveFocus() })
+  }
+
+  // How a change ended that took the box away. The service passes it on after the
+  // shell was started again. Nobody opened this box, so what is typed into it may
+  // be meant for another window.
+  function showNews(line) {
+    const event = root.parse(line)
+    if (!event || ["applied", "undone", "question", "error"].indexOf(event.event) < 0) return
+    root.cameBack = true
+    root.handle(line)
+  }
+
+  // The shell loads this file to open it. On Omarchy 4.5 it also loads it anew when
+  // the bar or the dock changes, and then nobody opens the box that was there.
+  Timer {
+    interval: 100
+    running: true
+    onTriggered: if (!root.opened) news.running = true
   }
 
   // Loads the model while the request is being typed.
@@ -526,6 +545,7 @@ Item {
   onKeptChanged: Qt.callLater(function() { if (root.opened) input.forceActiveFocus() })
 
   function dismiss() {
+    if (root.changing && !root.hidden) unheard.running = true
     root.close()
     // The shell unloads this file on hide, which would kill a change that is
     // still running. The window is hidden now and the shell hears once it ends.
@@ -554,6 +574,7 @@ Item {
       // Escape still calls this one off, so it does not say "Applying" yet.
       root.headline = strings.t("thinking")
       root.queued = [args, busyText, say, doubt]
+      waitsFor.restart()
       return
     }
     // Undo reverses the last change that was made. If the one from before the
@@ -1045,6 +1066,24 @@ Item {
     }
   }
 
+  // Says something only if a change ended just now, or is about to.
+  Process {
+    id: news
+    command: [root.binary, "told", "--heard"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (!root.opened) root.open(line)
+        else if (root.phase === "input" && input.text === "") root.showNews(line)
+      }
+    }
+  }
+
+  // The user closed the box while a change ran, and wants to hear no more of it.
+  Process {
+    id: unheard
+    command: [root.binary, "told", "--drop"]
+  }
+
   // Started as the box opens and stopped as it closes. It plans and never
   // changes the desktop: apply and undo stay with the process above, which
   // outlives the box.
@@ -1098,6 +1137,18 @@ Item {
       root.movedAt = Date.now()
       root.phase = "busy"
       root.headline = root.slowly || strings.t("thinking")
+    }
+  }
+
+  // The change before is not through: it waits for someone to pick a part of the
+  // screen, for one. Without this the box would wait along and not say for what.
+  Timer {
+    id: waitsFor
+    interval: 1000
+    onTriggered: {
+      if (!root.queued || !proc.running || !root.changing) return
+      root.headline = strings.t("waits").arg(root.words)
+      root.hint = strings.t("waits.hint")
     }
   }
 

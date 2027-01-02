@@ -4,6 +4,8 @@
   "thinking": "Working it out",
   "applying": "Applying",
   "opening": "Opening",
+  "waits": "\"%1\" is not finished yet, and this waits for it.",
+  "waits.hint": "Esc to call this off and go back to that.",
   "replaces": "Replaces: %1",
   "doubt.guess": "Not sure that is what you meant. The closest plan is:",
   "doubt.not": "You said what not to do, which Makase can misread. The closest plan is:",

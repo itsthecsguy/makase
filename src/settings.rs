@@ -874,6 +874,19 @@ fn volume(change: String) -> Vec<String> {
     words(&["audio", "output", "volume", &change])
 }
 
+/// What takes back one step of Omarchy's own, `raise` or `lower`. Each goes by 5
+/// and stops at 0 and at 100. `None` for anything else, and when the level
+/// cannot be read.
+pub fn volume_step_back(step: &str, sys: &dyn System) -> Option<Vec<String>> {
+    let by = match step {
+        "raise" => 5,
+        "lower" => -5,
+        _ => return None,
+    };
+    let now = volume_now(sys)?;
+    Some(volume(format!("{:+}", now - (now + by).clamp(0, 100))))
+}
+
 /// Sets the volume to `level` without knowing where it is. The command only
 /// moves it by an amount. Down by 100 gets to 0 unless it was above 100, and
 /// up from there to the level.

@@ -110,6 +110,7 @@ pub const CARDS: &[Card] = &[
     card("bar.solid", "Give the bar a solid background", "The bar is solid.", How::Cmd("bar background opaque"), Way::Set, &["bar"]),
     with(SIDE, card("dock.place", "Move the dock to the {side}", "The dock is at the {side}.", How::Cmd("dock position {}"), Way::Set, &["dock"])),
     card("dock.hide", "Hide the dock until you need it", "The dock hides until you need it.", How::Look(Pick::DockHidden), Way::Off, &["dock"]),
+    card("dock.off", "Turn the dock off", "The dock is off.", How::Look(Pick::DockOff), Way::Off, &["dock"]),
     card("dock.show", "Keep the dock in view", "The dock stays in view.", How::Look(Pick::DockShown), Way::On, &["dock"]),
     card("gaps.off", "Turn window gaps off", "Window gaps are off.", How::Switch(Switch::Gaps, false), Way::Off, &["gaps"]),
     card("gaps.on", "Turn window gaps on", "Window gaps are on.", How::Switch(Switch::Gaps, true), Way::On, &["gaps"]),
@@ -294,7 +295,9 @@ mod tests {
             let plan = plan::build("abc", &reading.actions, &kit.catalog, &kit.sys, &kit.paths);
             (card, action.clone(), plan)
         };
-        CARDS.iter().map(read).collect()
+        // Omarchy 4.5 has nothing for this one, and the card says so.
+        let has = |card: &&Card| card.id != "dock.off" || kit.catalog.supports(&["dock", "visibility"]);
+        CARDS.iter().filter(has).map(read).collect()
     }
 
     #[test]
@@ -323,7 +326,8 @@ mod tests {
             }
             // And the other way it has.
             for card in CARDS {
-                assert!(planned.contains(&card.id), "{} is never planned", card.id);
+                let is_new = card.id == "dock.off" && menu == MENU_4_5;
+                assert!(planned.contains(&card.id) != is_new, "{} is never planned", card.id);
             }
         }
     }
@@ -450,7 +454,7 @@ mod tests {
             ("give my windows some breathing room", "Make the window gaps wider"),
             ("dock only when i need it", "Hide the dock until you need it"),
             ("nothing should pop up", "Turn do not disturb on"),
-            ("turn the bar and the dock off", "Hide the bar, Hide the dock until you need it"),
+            ("turn the bar and the dock off", "Hide the bar, Turn the dock off"),
             ("smaller gaps", "Make the window gaps narrower"),
             ("more space between my windows", "Put more space between the windows"),
             ("thicker borders", "Make the window borders thicker"),

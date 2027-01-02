@@ -71,6 +71,7 @@ mod talkback;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
 mod timers;
+mod told;
 mod turn;
 mod typing;
 mod window;
@@ -123,6 +124,12 @@ fn main() {
     let undoing = command == Some("undo") && args.len() == 1 || asked.as_deref().is_some_and(is_undo_request);
     if undoing || matches!(command, Some("apply" | "keep")) {
         finish_what_started();
+        // Someone at a terminal reads how it went there.
+        if let Ok(paths) = Paths::from_env() {
+            if !std::io::stdout().is_terminal() {
+                told::begin(&paths);
+            }
+        }
     }
     let result = match command {
         Some(_) if undoing => undo(&sys),
@@ -163,6 +170,12 @@ fn main() {
         // What a change leaves running until the box is gone.
         Some("focus-new") => apps::focus_new(&args[1..], &sys),
         Some("focus-screen") => window::focus_screen(&args[1..], &sys),
+        // How the last change ended, for a box that the change took away.
+        Some("told") => Paths::from_env().and_then(|paths| told::run(&args[1..], &paths)).map(|news| {
+            if let Some(event) = news {
+                tell(event);
+            }
+        }),
         Some("misses") => Paths::from_env().and_then(|paths| misses::run(&args[1..], &paths)).map(|said| println!("{said}")),
         Some("--version" | "-V") => {
             println!("makase {}", env!("CARGO_PKG_VERSION"));
@@ -1044,7 +1057,8 @@ fn finish_what_started() {
 /// finished change into a crash.
 fn tell(event: serde_json::Value) {
     use std::io::Write;
-    let _ = writeln!(std::io::stdout(), "{event}");
+    let heard = writeln!(std::io::stdout(), "{event}").is_ok();
+    told::end(&event, heard);
 }
 
 /// `unread` is for an Enter that came before the plan, so nobody may have read it.

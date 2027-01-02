@@ -182,6 +182,14 @@ fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> 
                     return had;
                 }
             }
+            // A step that hit the end of the range moved by less than the one back
+            // would. So the way back is what it moved.
+            if let Some(back) = Some(value)
+                .filter(|_| rule.prefix == ["audio", "output", "volume"])
+                .and_then(|value| settings::volume_step_back(value, sys))
+            {
+                return Undo::Run { argv: back };
+            }
             match pairs.iter().find(|(from, _)| from == value) {
                 Some((_, to)) => with_value(to),
                 None => Undo::None,
@@ -1395,12 +1403,26 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             }
             continue;
         }
-        let ways = entry.ways();
+        let mut ways = entry.ways();
+        let mut is_changed = false;
+        for way in &mut ways {
+            if let Some(says) = screen::changed_since(&way.back, sys) {
+                *way = Back::Nothing { says }.into();
+                is_changed = true;
+            }
+        }
         if !ways.iter().any(Way::goes_back) {
             // Step past it so the next undo reaches the change before.
             journal::record_undone(paths, &entry.id)?;
             let says = ways.iter().any(|way| way.says().is_some()).then(|| what_stays(&ways));
             let says = says.and_then(|all| all.into_iter().map(String::from).reduce(|said, more| and_then(&said, &more)));
+            let says = says.map(|says| {
+                if is_changed {
+                    and_then(&says, "Type undo once more for the change before it")
+                } else {
+                    says
+                }
+            });
             return Err(says.unwrap_or_else(|| format!("{} has no automatic undo", quoted(&entry.summary))));
         }
         if let Some(says) = screen::is_over(&entry.back, sys, paths) {
@@ -1919,6 +1941,64 @@ mod tests {
         apply(&plan_45("o4", &three, &sys, &paths), &sys, &paths).unwrap();
         let joint = format!("{RELOAD} ; j/getoption general:border_size ; j/getoption decoration:rounding");
         assert_eq!(times(&sys, &joint), 1);
+    }
+
+    #[test]
+    fn a_volume_step_at_an_end_goes_back_to_the_level_it_had() {
+        for (level, step, back) in [
+            ("0.98", "raise", "-2"),
+            ("1.00", "raise", "+0"),
+            ("1.20", "raise", "+20"),
+            ("0.03", "lower", "+3"),
+            ("0.00", "lower", "+0"),
+            ("0.50", "raise", "-5"),
+            ("0.50", "lower", "+5"),
+            // Nobody says how loud it is.
+            ("?", "raise", "lower"),
+        ] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", &format!("Volume: {level}\n"));
+            let plan = plan_45("v1", &[cmd(&format!("audio output volume {step}"))], &sys, &paths);
+            assert!(apply(&plan, &sys, &paths).unwrap().undoable);
+            undo(&sys, &paths).unwrap();
+            assert_eq!(last_call(&sys), format!("omarchy audio output volume {back}"), "{level} {step}");
+        }
+    }
+
+    #[test]
+    fn a_value_set_by_hand_since_stays() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let sink = |name: &str| serde_json::json!({ "index": 1, "name": name, "description": name, "ports": [], "active_port": null, "properties": {} });
+        let (one, two, three) = ("alsa_output.one", "alsa_output.two", "alsa_output.three");
+        sys.reply("env LC_ALL=C pactl -f json list sinks", &serde_json::json!([sink(one), sink(two), sink(three)]).to_string());
+        sys.reply("pactl get-default-sink", three);
+        let moved = || -> Way {
+            Back::Deed {
+                owner: "screen".into(),
+                what: "output".into(),
+                on: None,
+                was: serde_json::json!({ "name": one, "to": two }),
+            }
+            .into()
+        };
+        let flip = || {
+            Way::from(Undo::Run {
+                argv: words(&["toggle", "nightlight"]),
+            })
+        };
+        note_change("z1", vec![flip()], &paths);
+        note_change("z2", vec![moved()], &paths);
+        note_change("z3", vec![flip(), moved()], &paths);
+        // The rest of a list goes back.
+        assert_eq!(undo(&sys, &paths).unwrap(), "Change z3. The sound output was changed since, so it stays as it is");
+        assert_eq!(times(&sys, "omarchy toggle nightlight"), 1);
+        assert_eq!(
+            undo(&sys, &paths).unwrap_err(),
+            "The sound output was changed since, so it stays as it is. Type undo once more for the change before it"
+        );
+        assert_eq!(times(&sys, "omarchy toggle nightlight"), 1);
+        assert_eq!(undo(&sys, &paths).unwrap(), "Change z1");
+        assert!(!sys.calls.borrow().iter().any(|call| call.contains("set-default")));
     }
 
     #[test]

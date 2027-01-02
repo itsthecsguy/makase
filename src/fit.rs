@@ -93,6 +93,9 @@ fn touchpad_stops(text: &str) -> Option<bool> {
     (counts > 0).then_some(counts % 2 == 1)
 }
 
+/// Omarchy 4.5 has no word for it.
+pub const NO_DOCK_OFF: &str = "This Omarchy cannot turn the dock off. It can keep it out of sight until you point at the edge. For that, type: hide the dock";
+
 /// `actions` for this desktop. An error is a sentence for the user.
 pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Action>, String> {
     let fitted = |action: Action| -> Result<Action, String> {
@@ -120,7 +123,7 @@ pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Ac
             });
         }
         match way {
-            "off" => Err("This Omarchy cannot turn the dock off. It can keep it out of sight until you point at the edge. For that, type: hide the dock".into()),
+            "off" => Err(NO_DOCK_OFF.into()),
             "hidden" => Ok(Action::Cmd {
                 argv: words(&["dock", "autohide", "on"]),
             }),
