@@ -26,7 +26,7 @@ pub use cannot::{
     stays_as_set, surely_cannot, wants_nothing, INSIDE,
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
-pub use rings::{comes_after, has_a_stray, no_new_reminder, no_package};
+pub use rings::{comes_after, has_a_stray, no_new_reminder, no_package, no_such_thing};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is

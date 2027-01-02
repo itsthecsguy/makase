@@ -606,7 +606,7 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     if cover::wants_nothing(text) || cover::takes_back(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
-    if let Some(why) = cover::no_new_reminder(text, actions).or_else(|| cover::no_package(text, actions)) {
+    if let Some(why) = cover::no_new_reminder(text, actions).or_else(|| cover::no_package(text, actions)).or_else(|| cover::no_such_thing(text, actions)) {
         return Some(why.into());
     }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
@@ -1527,6 +1527,8 @@ mod tests {
             ("stay awake but only if it is plugged in", "toggle idle stay-awake", 0.8),
             ("mute everyone in the meeting", "audio output volume mute-toggle", 1.0),
             ("turn off my wifes laptop", "system shutdown", 1.0),
+            ("make the dock glassy", "dock pin glassy", 1.0),
+            ("change my region", "capture screenshot region", 1.0),
         ] {
             assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
         }
