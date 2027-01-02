@@ -206,6 +206,13 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
     let left = if card.id == "media.ahead" {
         guard::skipped_part(request)
+    } else if ["open.site", "open.address"].contains(&card.id) {
+        // The browser decides whether it opens a tab or a window.
+        let in_a_window = ["in a new window", "in a separate window", "in its own window", "in another window"];
+        return in_a_window
+            .iter()
+            .find(|place| request.to_lowercase().contains(*place))
+            .map(|place| Doubt::Left((*place).into()));
     } else if card.id == "reminders.clear" {
         // The plan is for every one of them.
         return guard::clears_more(request).then(|| Doubt::Left("only that one".into()));

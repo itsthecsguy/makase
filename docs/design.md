@@ -451,7 +451,9 @@ An order that is taken back in the same line, such as "mute the sound, nah" or "
 - An order that waits for something to be done, as in "the download is finished, then shut down".
 - Two sides for one thing, as in "the bar on the left and right".
 
-Three more are put into plainer words before the cards read them. "It's too bright and too quiet" is two orders. "Wifi off and the night light too" turns both off. "Sound off but leave the screen" only mutes.
+Some more are put into plainer words before the cards read them. "It's too bright and too quiet" is two orders. "Wifi off and the night light too" turns both off. "Sound off but leave the screen" only mutes. "Mute it no pause it" only pauses.
+
+Three plans say what they leave out. "Cancel the timer" clears every reminder, "skip the intro" jumps ahead by 30 seconds, and "in a new window" is up to the browser. A reminder for a request with no time in it asks for the minutes.
 
 An order can also be taken back with the reason behind it, as in "restart, no forget it, I haven't saved".
 

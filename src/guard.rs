@@ -32,6 +32,7 @@ const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal,
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
 const TURN_OFF: &str = "Turn what off?";
 const TURN_ON: &str = "Turn what on?";
+const HOW_LONG: &str = "In how many minutes?";
 /// One of `talk::QUESTIONS`.
 const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the computer?";
 
@@ -253,6 +254,17 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     }
     if meant::makes_another_reminder(text, actions) {
         return handoff(meant::ONE_REMINDER);
+    }
+    if meant::makes_up_the_time(text, actions) {
+        return ask(HOW_LONG);
+    }
+    if actions.iter().any(|action| !matches!(action, Action::Ask { .. } | Action::Handoff { .. })) {
+        if meant::only_names(text) {
+            return handoff(meant::TOLD);
+        }
+        if let Some(why) = meant::names_both_sides(&all, actions) {
+            return handoff(why);
+        }
     }
     let removes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route.starts_with("remove.")));
     if actions.iter().any(removes) && meant::deletes_files(text) {
@@ -577,7 +589,7 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
         cover::INSIDE
     } else {
         let waits = meant::first_waits(request).and_then(|order| cover::cannot(&order, false));
-        let both = || meant::names_both_sides(&all).filter(|_| actions.len() == 1).map(String::from);
+        let both = || meant::names_both_sides(&all, actions).map(String::from);
         return waits.or_else(both);
     };
     Some(why.into())
@@ -740,6 +752,14 @@ mod tests {
             "dim the screen, oh it's fine actually",
             "mute the sound, it's fine as it is",
             "pause the music, just kidding",
+            "shut down the computer, no not yet, I still have to save my letter",
+            "close everything, hang on not yet",
+            "all windows close, hmm no, better not do it",
+            "restart the computer... wait no, nothing",
+            "the monitor turn off, no wait, i still read",
+            "shut down the computer hmm no not yet",
+            "close everything no stop dont do that",
+            "shut down. no wait i need to save first",
             "open firefox. never mind",
             "hide the bar, cancel that",
             "go to workspace 3 - no",
@@ -762,6 +782,7 @@ mod tests {
             "remind me in 5 minutes to say no",
             "is the wifi on, yes or no",
             "volume 50 no wait dont, make it 30",
+            "open the terminal no wait i want the files",
             "close firefox, forget it, open spotify instead",
             "don't close it, just minimize it",
             "mute it, don't pause it",
@@ -770,6 +791,7 @@ mod tests {
             "remind me in 5 minutes to say no dont",
             "never mind the music, lock it",
             "oh never mind i was wrong",
+            "is the update done or not yet",
         ] {
             assert!(!is_taken_back(no), "{no}");
         }
