@@ -43,6 +43,7 @@ const TOGETHER: &[&[&str]] = &[
     &["next", "to", "eachother"],
     &["at", "the", "same", "time"],
     &["at", "once"],
+    &["together"],
     &["on", "one", "screen"],
     &["on", "the", "same", "screen"],
     &["on", "screen"],
