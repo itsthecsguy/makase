@@ -23,7 +23,7 @@ use crate::remind;
 use crate::request;
 use crate::slot;
 use crate::sums;
-use crate::system::{App, Output, Paths, System};
+use crate::system::{Paths, System, Told};
 use crate::talkback;
 use crate::timers;
 use crate::values;
@@ -31,7 +31,6 @@ use crate::wish;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::sync::OnceLock;
 
 /// What people say before a request and after it, and mean nothing by. In the
@@ -826,62 +825,6 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     read
 }
 
-/// The desktop as it was when a request first asked. The parts of a request ask
-/// the same many times, and each answer may take a process of its own. Nothing is
-/// changed or started while a request is read.
-struct Told<'a> {
-    sys: &'a dyn System,
-    asked: RefCell<HashMap<Vec<String>, Output>>,
-    hypr: RefCell<HashMap<String, String>>,
-}
-
-impl<'a> Told<'a> {
-    fn new(sys: &'a dyn System) -> Told<'a> {
-        Told {
-            sys,
-            asked: RefCell::default(),
-            hypr: RefCell::default(),
-        }
-    }
-}
-
-impl System for Told<'_> {
-    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        self.sys.run(program, args)
-    }
-
-    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
-        let line = [&[program.to_string()], args].concat();
-        if let Some(out) = self.asked.borrow().get(&line) {
-            return Ok(out.clone());
-        }
-        let out = self.sys.ask(program, args)?;
-        self.asked.borrow_mut().insert(line, out.clone());
-        Ok(out)
-    }
-
-    fn hypr(&self, request: &str) -> io::Result<String> {
-        if let Some(said) = self.hypr.borrow().get(request) {
-            return Ok(said.clone());
-        }
-        let said = self.sys.hypr(request)?;
-        self.hypr.borrow_mut().insert(request.into(), said.clone());
-        Ok(said)
-    }
-
-    fn has_bluetooth(&self) -> bool {
-        self.sys.has_bluetooth()
-    }
-
-    fn is_open(&self, app: &App) -> bool {
-        self.sys.is_open(app)
-    }
-
-    fn warmth(&self) -> Option<u32> {
-        self.sys.warmth()
-    }
-}
-
 /// Words between a "not" and its verb: "do not ever", "don't you dare", "never
 /// again just".
 const BETWEEN: &[&str] = &[
@@ -963,7 +906,8 @@ fn does_what_is_forbidden(phrases: &[Phrase], request: &str, reading: &Reading, 
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let is = |at: usize, list: &[&str]| plain.get(at).is_some_and(|word| list.contains(&word.as_str()));
     // "Why don't you lock the screen" asks for it.
-    let forbids = |at: &usize| is(*at, NOES) && !is(at + 1, &["disturb"]) && !(*at > 0 && is(at - 1, &["why", "if"]));
+    // "Not so loud" is a wish of its own, and "connected or not" asks.
+    let forbids = |at: &usize| is(*at, NOES) && !is(at + 1, &["disturb", "so", "too", "as", "that", "very"]) && !(*at > 0 && is(at - 1, &["why", "if", "or"]));
     (0..words.len()).filter(forbids).any(|no| {
         let start = (no + 1..words.len()).find(|at| !is(*at, BETWEEN)).unwrap_or(words.len());
         let end = (start..words.len())
@@ -1080,31 +1024,6 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             needs => needs,
         },
         read => read,
-    }
-}
-
-fn is_value_panel(reading: &Reading) -> bool {
-    reading.card.is_some_and(|card| ["panel.screen", "panel.sound"].contains(&card.id))
-}
-
-/// A request about a value in an unusual order of words, see `values`. A question
-/// about what it leaves open keeps the request as it was typed.
-fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
-    let request = written_out(request).unwrap_or_else(|| request.into());
-    let order = values::plainly(&request, here)?;
-    let read = match one(phrases, &order, here) {
-        Read::One(reading) if is_value_panel(&reading) => return None,
-        Read::One(reading) => Read::One(Reading {
-            evidence: Evidence::Likely,
-            ..reading
-        }),
-        Read::No => talkback::needs(phrases, &order, here),
-        read => read,
-    };
-    match read {
-        Read::No => None,
-        Read::Needs(open) => Some(Read::Needs(talkback::Open { said: request, ..open })),
-        read => Some(read),
     }
 }
 
@@ -2413,6 +2332,42 @@ fn without_a_slip_in_quiet(words: &[&str]) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
+fn is_value_panel(reading: &Reading) -> bool {
+    reading.card.is_some_and(|card| ["panel.screen", "panel.sound"].contains(&card.id))
+}
+
+/// A request about a value in an unusual order of words, see `values`. A question
+/// about what it leaves open keeps the request as it was typed.
+fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
+    let request = written_out(request).unwrap_or_else(|| request.into());
+    let Some(values::Order { text: order, guess }) = values::plainly(&request, here) else {
+        // "It's too bright and too quiet" is two orders, and none may get lost.
+        let Some((orders, guess)) = values::wishes(&request, here) else {
+            return values::half_told(&request).then_some(Read::No);
+        };
+        return listed(phrases, &orders, here).map(|reading| {
+            Read::One(Reading {
+                evidence: if guess { Evidence::Guess } else { Evidence::Likely },
+                ..reading
+            })
+        });
+    };
+    let read = match one(phrases, &order, here) {
+        Read::One(reading) if is_value_panel(&reading) => return None,
+        Read::One(reading) => Read::One(Reading {
+            evidence: if guess { Evidence::Guess } else { Evidence::Likely },
+            ..reading
+        }),
+        Read::No => talkback::needs(phrases, &order, here),
+        read => read,
+    };
+    match read {
+        Read::No => None,
+        Read::Needs(open) => Some(Read::Needs(talkback::Open { said: request, ..open })),
+        read => Some(read),
+    }
+}
+
 /// "60hz" as "60 hz", as the phrases have it. `None` if no word is one of these.
 fn with_hz_apart(request: &str) -> Option<String> {
     let apart = |word: &str| {
@@ -2467,6 +2422,8 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let is_vague = match word {
         "for" => is_number || VAGUE.contains(&rest) || rest.starts_with("the rest of ") || rest.starts_with("rest of "),
         "all" => ["day", "night", "morning", "afternoon", "evening"].contains(&rest),
+        // "Until 5 and set the gaps to 12" has an end, and then one more wish.
+        _ if ends_then_goes_on(&words[at + 1..]) => false,
         _ => !rest.is_empty() && !OPEN.iter().any(|open| rest.starts_with(open)),
     };
     let is_quiet = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "quiet.on"));
@@ -2491,6 +2448,13 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             said: request.to_string(),
         })
     })
+}
+
+/// A time of day with "and" or "then" behind it.
+fn ends_then_goes_on(words: &[String]) -> bool {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let and = words.iter().position(|word| ["and", "then"].contains(word)).filter(|and| *and > 0);
+    and.is_some_and(|and| matches!(timers::clock(&words[..and]), slot::Took::Yes(_)))
 }
 
 /// The request in one line, without the greeting in front of it.
@@ -4491,7 +4455,7 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         Slot::Text => 4,
         // The ones no other slot is taken for stand beside the themes.
         Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
-        Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::City | Slot::Sum | Slot::When => 3,
+        Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::Input | Slot::City | Slot::Sum | Slot::When => 3,
         Slot::Reminder => 4,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
@@ -4613,6 +4577,10 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     if parts.iter().any(|part| is_a_no(part)) {
         return without_noes(phrases, parts, here);
     }
+    // "Sound off but leave the screen" closes no app with the name Screen.
+    if parts.iter().any(|part| leaves_a_thing(part)) {
+        return without_what_stays(phrases, parts, here).map_or(Read::No, Read::One);
+    }
     if let Some(reading) = without_what_stays(phrases, parts, here) {
         return Read::One(reading);
     }
@@ -4661,8 +4629,16 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
                 said: text.split(' ').map(String::from).collect(),
             })
         };
-        if let Some(reading) = wrong.iter().map(part).collect::<Option<Vec<Part>>>().and_then(joined) {
-            return Read::One(reading);
+        let read: Vec<Option<Part>> = wrong.iter().map(part).collect();
+        let is_half = read.iter().any(Option::is_none);
+        let mut read: Vec<Part> = read.into_iter().flatten().collect();
+        // "The bar is too big and too bright" is half done by a darker screen.
+        let reading = match read.len() {
+            1 => read.pop().map(|one| one.reading),
+            _ => joined(read),
+        };
+        if let Some(reading) = reading {
+            return Read::One(if is_half { guessed(reading) } else { reading });
         }
     }
     if let Some(reading) = listed(phrases, parts, here) {
@@ -4820,7 +4796,7 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
         Read::One(reading) => reading.card.is_some_and(|card| KEPT_ON.contains(&card.id)),
         _ => false,
     };
-    let (stays, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_to_stay(part) && is_kept(part));
+    let (stays, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| leaves_a_thing(part) || is_to_stay(part) && is_kept(part));
     if stays.is_empty() || orders.is_empty() {
         return None;
     }
@@ -4872,6 +4848,30 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
 pub fn says_what_stays(request: &str) -> bool {
     let low = request.to_lowercase();
     low.contains(" but not ") || parts(request).iter().any(|part| is_to_stay(part) || is_a_no(part))
+}
+
+/// True for "leave the screen" and "keep the music", with nothing behind it.
+fn leaves_a_thing(part: &str) -> bool {
+    const THINGS: &[&str] = &[
+        "screen",
+        "display",
+        "sound",
+        "volume",
+        "music",
+        "brightness",
+        "bar",
+        "dock",
+        "text",
+        "wallpaper",
+        "theme",
+        "notifications",
+    ];
+    let words: Vec<String> = part
+        .split(' ')
+        .map(phrase::plain)
+        .filter(|word| !["but", "just", "please", "the", "my"].contains(&word.as_str()))
+        .collect();
+    matches!(&words[..], [verb, thing] if ["leave", "keep"].contains(&verb.as_str()) && THINGS.contains(&thing.as_str()))
 }
 
 /// True for "keep the music playing", "leave the wifi on" and "the music stays on".
@@ -4970,7 +4970,9 @@ fn fitting(phrases: &[Phrase], part: &str, here: &Here) -> String {
         return text;
     }
     let found = reworded(phrases, part, here, &mut None).map(|(_, text)| text);
-    found.filter(is_order).unwrap_or_else(|| part.into())
+    // "Swap to the headphones" in a list, see `values`.
+    let value = || values::plainly(part, here).filter(|order| !order.guess).map(|order| order.text);
+    found.filter(is_order).or_else(|| value().filter(is_order)).unwrap_or_else(|| part.into())
 }
 
 /// "Open Signal, then put it on workspace 4" goes there first, see `placed`.
@@ -7499,7 +7501,7 @@ open.search	may	look for {text}
             ("reminder in 12 minutes", "no"),
             ("15 minute reminder to unclog the sink", "no"),
             ("set a reminder for 40 minutes: polish the shoes", "no"),
-            ("change the timer to 5 minutes", "Set a reminder to 5 minutes from now"),
+            ("change the timer to 5 minutes", "Set the timer to 5 minutes from now"),
         ]);
     }
 
@@ -7832,6 +7834,19 @@ open.search	may	look for {text}
     }
 
     #[test]
+    fn no_complaint_gets_lost_and_what_is_left_alone_stays() {
+        let kit = Kit::new();
+        let title = |request: &str| match read(request, &kit.here()) {
+            Read::One(reading) => reading.title.replace('\n', " + "),
+            _ => "none".into(),
+        };
+        assert_eq!(title("it's too bright and too quiet"), "Make the screen darker + Turn the volume up");
+        assert_eq!(title("it's too small and too quiet"), "none");
+        assert_eq!(title("sound off but leave the screen"), "Mute the sound");
+        assert_eq!(title("turn off wifi and leave the music"), "Turn Wi-Fi off");
+    }
+
+    #[test]
     fn a_normal_size_is_one_of_the_window_only_when_that_fills_the_screen() {
         let kit = Kit::new();
         kit.sys.reply("omarchy display text size", "text size: 14 px\n");
@@ -8115,6 +8130,8 @@ open.search	may	look for {text}
             ("it's so late, flip the test switch and set the border to 3", "[test.flip] + set the border to 3"),
             // A card that reads a "not" or an "until" knows what it is for.
             ("do not disturb for an hour and set the gaps to 12", "[quiet.for] + set the gaps to 12"),
+            ("do not disturb until 5 and set the gaps to 12", "[quiet.for_until] + set the gaps to 12"),
+            ("do not disturb until half past 3 and set the gaps to 12", "[quiet.for_until] + set the gaps to 12"),
             ("set the gaps to 12 and do not disturb until 5", "set the gaps to 12 + [quiet.for_until]"),
             // An answer and a change, and a change that lacks its value.
             ("what is the test word and set the gaps to 12", "(what is the test word) + set the gaps to 12"),

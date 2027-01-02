@@ -50,12 +50,21 @@ OverlayWindow {
   function take(content) {
     const here = Hyprland.focusedMonitor
     if (box || !shown || covered || !here) return
-    const fits = !!strictReady && contentRevealed && !!screen && screen.name === here.name
+    const fits = ready && contentRevealed && !!screen && screen.name === here.name
     const again = last === here.name
     last = fits || again ? "" : here.name
     if (!fits && !again) return
-    if (!fits) remap()
+    if (!fits) anew()
     box = content
+  }
+
+  // Omarchy 4.5 has neither of these two. Its window is ready at the same point,
+  // and it is made anew when it was away.
+  readonly property bool ready: window.strictReady === undefined ? contentReady : window.strictReady
+  function anew() {
+    if (typeof window.remap === "function") return window.remap()
+    shown = false
+    shown = true
   }
 
   // A remap makes the new window before the old one is gone. Quickshell then goes
@@ -74,8 +83,7 @@ OverlayWindow {
     when: gap.running
   }
 
-  // Makes the window once the shell has settled and nothing is fullscreen. The
-  // OverlayWindow of Omarchy 4.5 cannot make it anew, and there it stays unmade.
+  // Makes the window once the shell has settled and nothing is fullscreen.
   onCoveredChanged: settle.restart()
   Connections {
     target: Hyprland
@@ -85,7 +93,7 @@ OverlayWindow {
     id: settle
     interval: 1000
     running: true
-    onTriggered: if (!off.loaded && !window.covered && Hyprland.focusedMonitor && typeof window.remap === "function") window.shown = true
+    onTriggered: if (!off.loaded && !window.covered && Hyprland.focusedMonitor) window.shown = true
   }
 
   // The layer and the keyboard change hands with the next frame. If none comes,
@@ -104,7 +112,7 @@ OverlayWindow {
     interval: 500
     onTriggered: {
       window.box = null
-      window.remap()
+      window.anew()
     }
   }
 }

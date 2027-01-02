@@ -441,6 +441,11 @@ fn known(word: &str) -> bool {
     !is_word || [SMALL, AMOUNT, AILS].iter().any(|list| one_of(word, list)) || STATES.contains(&word)
 }
 
+/// Whether the word holds a sentence together or says how much or when.
+pub(super) fn is_passed_over(word: &str) -> bool {
+    known(word) || one_of(word, ASIDE)
+}
+
 /// Whether the model has met the word. A build without it has no plans to check.
 fn has_met(word: &str) -> bool {
     #[cfg(any(feature = "llama", test))]
@@ -660,7 +665,7 @@ impl Said {
     /// The parts that only tell why: "turn off the laptop screen, I use the big
     /// one". One with a wish in it is no remark, and neither is the only part.
     /// "I mean the phone" and "it's the top one" tell which one is meant.
-    fn remarks(&self) -> Vec<usize> {
+    pub(super) fn remarks(&self) -> Vec<usize> {
         const TELLS_WHY: &[&str] = &[
             "i", "im", "ive", "because", "since", "so", "its", "theres", "we", "people", "nobody", "somebody", "someone", "everyone", "he", "she", "they",
         ];
@@ -842,7 +847,7 @@ pub(super) fn order_in_a_text(request: &str, does: &[Does]) -> Option<String> {
         return None;
     }
     let parts = parts_of(request);
-    let said: Vec<Said> = parts.iter().map(|part| Said::new(part)).collect();
+    let said: Vec<Said> = parts.iter().map(|part| Said::new(part).spelled()).collect();
     let asks = |said: &Said| said.things().iter().any(|named| named.things.contains(&"reminder")) || said.words.iter().any(|word| REMINDS.contains(&word.as_str()));
     let reminds = said.iter().position(asks)?;
     // "Remind me to pack in an hour. Bring the charger."

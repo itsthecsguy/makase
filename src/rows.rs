@@ -8,7 +8,9 @@ use crate::alike::{self, Alike};
 use crate::cards::{self, Card, Evidence, Here, Read, Reading, Slot, Value};
 use crate::desk::{self, Entry};
 use crate::find::{split, told, Doc, Index, Place, Row, ROWS};
+use crate::phrase;
 use crate::reader;
+use crate::request;
 use crate::slot::{self, Took};
 use crate::system::{Paths, RealSystem, System};
 use std::collections::HashSet;
@@ -71,7 +73,13 @@ impl Rows {
             // Without a thread the channel is closed, and all is read later.
             let _ = std::thread::Builder::new().spawn(read);
         }
-        let _ = std::thread::Builder::new().spawn(move || alike.send(Alike::load()));
+        let _ = std::thread::Builder::new().spawn(move || {
+            // The first request needs these before the rows.
+            phrase::get_ready();
+            request::get_ready();
+            let _ = alike.send(Alike::load());
+            crate::system::give_back();
+        });
         Rows {
             coming: Some(coming),
             patience: PATIENCE,
@@ -79,6 +87,22 @@ impl Rows {
             learning: Some(learning),
             alike: None,
         }
+    }
+
+    /// Whether `find` would wait for the keys of this desktop.
+    pub fn waits(&mut self) -> bool {
+        let Some(coming) = &self.coming else { return false };
+        match coming.try_recv() {
+            Ok(desktop) => (self.desktop, self.coming) = (desktop, None),
+            Err(TryRecvError::Disconnected) => self.coming = None,
+            Err(TryRecvError::Empty) => return !self.patience.is_zero(),
+        }
+        false
+    }
+
+    /// The next request need not wait for the keys as long by this much.
+    pub fn waited(&mut self, by: Duration) {
+        self.patience = self.patience.saturating_sub(by);
     }
 
     /// At most so many rows for a request, the best first, and never more than
@@ -323,6 +347,19 @@ pub mod tests {
     use crate::menu::tests::MENU_4_6;
 
     impl Rows {
+        /// Rows that wait for the keys until something is sent or the end is dropped.
+        fn without_keys() -> (mpsc::Sender<Option<Desktop>>, Rows) {
+            let (desktop, coming) = mpsc::channel();
+            let rows = Rows {
+                coming: Some(coming),
+                patience: PATIENCE,
+                desktop: None,
+                learning: None,
+                alike: Some(Alike::load()),
+            };
+            (desktop, rows)
+        }
+
         /// Rows that come to nothing until `until` ends, or for 20 s at most.
         pub fn held(until: Receiver<()>) -> Rows {
             let ((desktop, coming), (alike, learning)) = (mpsc::channel(), mpsc::channel());
@@ -383,6 +420,21 @@ pub mod tests {
 
     /// 100 requests as people write them, none of them in the words of a card.
     /// The list was there before the lines of `like.tsv` were.
+    #[test]
+    fn the_wait_for_the_keys_is_over_once_they_came_or_took_too_long() {
+        let (desktop, mut rows) = Rows::without_keys();
+        assert!(rows.waits());
+        rows.waited(PATIENCE / 2);
+        assert_eq!(rows.patience, PATIENCE / 2);
+        assert!(rows.waits());
+        rows.waited(PATIENCE);
+        assert!(!rows.waits());
+        drop(desktop);
+        let (desktop, mut rows) = Rows::without_keys();
+        desktop.send(None).unwrap();
+        assert!(!rows.waits() && rows.coming.is_none());
+    }
+
     #[test]
     fn the_right_card_is_near() {
         let (kit, mut rows) = (kit(RECORDS, "{}"), rows());

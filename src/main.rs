@@ -9,6 +9,7 @@ mod alike;
 mod answer;
 mod apply;
 mod apps;
+mod asks;
 mod bind;
 mod cache;
 mod cards;
@@ -73,6 +74,7 @@ mod talkback;
 #[cfg_attr(not(feature = "llama"), allow(dead_code))]
 mod threads;
 mod timers;
+mod told;
 mod turn;
 mod typing;
 mod units;
@@ -127,6 +129,12 @@ fn main() {
     let undoing = command == Some("undo") && args.len() == 1 || asked.as_deref().is_some_and(is_undo_request);
     if undoing || matches!(command, Some("apply" | "keep")) {
         finish_what_started();
+        // Someone at a terminal reads how it went there.
+        if let Ok(paths) = Paths::from_env() {
+            if !std::io::stdout().is_terminal() {
+                told::begin(&paths);
+            }
+        }
     }
     let result = match command {
         Some(_) if undoing => undo(&sys),
@@ -165,8 +173,16 @@ fn main() {
             return;
         }
         // What a change leaves running until the box is gone.
+        // What a timer asks before it shuts the computer down.
+        Some("ends") if args.len() == 2 => timers::ends(&args[1]),
         Some("focus-new") => apps::focus_new(&args[1..], &sys),
         Some("focus-screen") => window::focus_screen(&args[1..], &sys),
+        // How the last change ended, for a box that the change took away.
+        Some("told") => Paths::from_env().and_then(|paths| told::run(&args[1..], &paths)).map(|news| {
+            if let Some(event) = news {
+                tell(event);
+            }
+        }),
         Some("misses") => Paths::from_env().and_then(|paths| misses::run(&args[1..], &paths)).map(|said| println!("{said}")),
         Some("--version" | "-V") => {
             println!("makase {}", env!("CARGO_PKG_VERSION"));
@@ -280,8 +296,24 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)) {
+    if let Some(why) = cover::elsewhere(request)
+        .or_else(|| cover::partly_elsewhere(request))
+        .or_else(|| cover::comes_after(request).map(String::from))
+    {
         return Read::Out(why);
+    }
+    if timers::stays(request) {
+        return Read::Out(guard::SAID_NOT_TO.into());
+    }
+    // The numbers of a little story would be taken for the minutes of a timer.
+    if let Some(way) = asks::counted(request) {
+        if let read @ Read::One(_) = reader::read(&way, here) {
+            return read;
+        }
+    }
+    // "The night light, is it on" was taken for the order to turn it on.
+    if asks::of_a_thing(request).is_some() {
+        return asked_otherwise(request, here);
     }
     let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
     let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
@@ -327,12 +359,48 @@ fn read_cards(request: &str, here: &Here) -> Read {
     // "Skip the ad" reads like an order for this desktop and may be none. A plan for the
     // text says itself that the change is everywhere.
     let says_so = |reading: &Reading| reading.card.is_some_and(|card| card.id.ends_with("_all"));
-    match read {
+    let read = match read {
         Read::One(reading) if cover::may_be_elsewhere(request) && !says_so(&reading) => Read::One(Reading {
             evidence: Evidence::Guess,
             ..reading
         }),
         read => read,
+    };
+    // "If nobody calls remind me in 30 minutes" has the condition in its text.
+    if let Read::One(reading) = &read {
+        if let Some(why) = cover::no_new_reminder(request, &reading.actions) {
+            return Read::Out(why.into());
+        }
+    }
+    match read {
+        // "Set an alarm for 515" is not one in 515 minutes.
+        Read::One(reading) if cover::has_a_stray(request, &reading.actions) => Read::One(Reading {
+            evidence: Evidence::Guess,
+            ..reading
+        }),
+        Read::No => asked_otherwise(request, here),
+        read => timers::told_which(read, here),
+    }
+}
+
+/// The answer of a card to the same question in other words. See `asks`. Only what
+/// tells something or shows it counts, and not on the first Enter.
+fn asked_otherwise(request: &str, here: &Here) -> Read {
+    let shows = |reading: &Reading| {
+        reading
+            .card
+            .is_some_and(|card| matches!(card.how, How::Tell(_)) || ["open.activity", "open.folder", "open.shot"].contains(&card.id))
+    };
+    let read = asks::otherwise(request)
+        .iter()
+        .map(|way| reader::read(way, here))
+        .find(|read| matches!(read, Read::One(reading) if shows(reading)));
+    match read {
+        Some(Read::One(reading)) => Read::One(Reading {
+            evidence: reading.evidence.min(Evidence::Likely),
+            ..reading
+        }),
+        _ => Read::No,
     }
 }
 
@@ -1104,13 +1172,19 @@ fn finish_what_started() {
 /// finished change into a crash.
 fn tell(event: serde_json::Value) {
     use std::io::Write;
-    let _ = writeln!(std::io::stdout(), "{event}");
+    let heard = writeln!(std::io::stdout(), "{event}").is_ok();
+    told::end(&event, heard);
 }
 
 /// `unread` is for an Enter that came before the plan, so nobody may have read it.
 fn apply_plan(id: &str, unread: bool, sys: &dyn System) -> Result<(), String> {
     let paths = Paths::from_env()?;
-    tell(applied(id, unread, sys, &paths, &Sources::from_env(&paths))?);
+    let event = applied(id, unread, sys, &paths, &Sources::from_env(&paths))?;
+    let is_done = event["event"] == "applied" && event["undoable"] == true;
+    tell(event);
+    if is_done {
+        apply::note_value(id, sys, &paths);
+    }
     Ok(())
 }
 
@@ -1351,7 +1425,7 @@ mod tests {
             ("sound off but leave the screen", "audio output muted on"),
             ("do not ever let it sleep", "toggle idle stay-awake"),
             ("dont just mute it, pause it", "media.pause"),
-            ("cancel the timer", "reminder clear"),
+            ("cancel the timer", "timer.stop"),
             ("mute everything", "audio output muted on"),
             ("close", "window.close"),
             ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
@@ -1369,13 +1443,18 @@ mod tests {
             ("can i have the video on the whole screen", "no"),
             ("take a video on my whole screen", "menu summon trigger.capture.screenrecord"),
             ("10 minutes", "no"),
-            ("pasta, 11 minutes", "? reminder 11 pasta"),
+            ("pasta, 11 minutes", "reminder 11 pasta"),
+            ("for 5 minutes", "no"),
+            ("the bar is too big and too bright", "? brightness display 10%-"),
+            ("not so loud", "audio output volume lower"),
+            ("not so bright and not so loud", "brightness display 10%- + audio output volume lower"),
+            ("", "no"),
             ("ping me in 15 minutes", "reminder 15"),
             ("in 20 minutes tell me to check the oven", "reminder 20 check the oven"),
             ("set a timer for 10 minutes and another for 20", "reminder 10 + reminder 20"),
             ("timer 20 min then another 5 min", "reminder 20 + reminder 25"),
             ("airplane mode for an hour", "no"),
-            ("take that reminder away", guard::ONE_REMINDER),
+            ("take that reminder away", "timer.stop"),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
             ("scrap the dentist reminder", "timer.stop"),
@@ -1496,6 +1575,9 @@ mod tests {
             "i would like to mute the sound",
             "force this window to close",
             "i have muted myself by accident, unmute me",
+            // That is a clock, and no number of minutes.
+            "set an alarm for 515",
+            "volume 20 and then youtube open",
         ] {
             assert!(sure(request), "{request}");
         }
@@ -1504,6 +1586,9 @@ mod tests {
         assert!(sure("mute the sound and shut down in 20 minutes"));
         // The panel is where the other part is picked, so the plan is one to read.
         assert!(!sure("output to headphones and volume 30"));
+        assert!(!sure("i have to leave at 5 remind me at 10 to"));
+        assert!(matches!(read_cards("if nobody calls remind me in 30 minutes", &kit.here()), Read::Out(_)));
+        assert!(matches!(read_cards("the download is complete then shut down", &kit.here()), Read::Out(_)));
         // Each has a sentence that says why not, and the cards only guessed.
         for request in [
             "mute the meeting",

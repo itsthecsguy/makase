@@ -7,6 +7,7 @@ use crate::deed::{self, Deed, Done};
 use crate::desk;
 use crate::enter;
 use crate::files;
+use crate::follow;
 use crate::hypr;
 use crate::journal::{self, Back, Entry, Undo, Way, Window};
 use crate::lua;
@@ -180,6 +181,13 @@ fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> 
                 let had = omarchy(sys, &modern(&prefix)).map_or(Undo::None, |out| with_value(out.trim()));
                 if had != Undo::None {
                     return had;
+                }
+            }
+            // A step that hit the end of the range moved by less than the one back
+            // would. So the way back is what it moved.
+            if rule.prefix == ["audio", "output", "volume"] {
+                if let Some(argv) = settings::volume_step_back(value, sys) {
+                    return Undo::Run { argv };
                 }
             }
             match pairs.iter().find(|(from, _)| from == value) {
@@ -1244,6 +1252,7 @@ fn carry_out<'a>(plan: &'a Plan, mut ready: Vec<Ready<'a>>, noted: &RefCell<Vec<
     let note = note.or_else(|| plan.steps.iter().find_map(|step| not_in_effect(&step.action, &config.look, sys, paths)));
     let entry = Entry {
         window,
+        did: follow::kept(&plan.actions()),
         ..Entry::new(plan.id.clone(), &kept_summary(plan), ways)
     };
     Ok(Applied {
@@ -1364,6 +1373,34 @@ fn not_made(argv: &[String], sys: &dyn System) -> bool {
     may_install(argv) && omarchy(sys, &argv[..2]).is_ok_and(other)
 }
 
+/// The command that would bring back the value there is now, for a change that
+/// undo takes back by its value. It reads the value the way it was read before
+/// the change, so the two can be compared.
+fn back_to_now(ways: &[Way], sys: &dyn System, paths: &Paths) -> Option<Undo> {
+    let [Way {
+        undo: Undo::Run { argv },
+        back: Back::Same,
+    }] = ways
+    else {
+        return None;
+    };
+    let rule = policy::find(argv)?;
+    let reads = matches!(rule.revert, Revert::ProbeSelf | Revert::ProbeLabel(_) | Revert::Probe(_) | Revert::Background);
+    let now = reads.then(|| revert_for(rule, argv, None, sys, paths))?;
+    (now != Undo::None).then_some(now)
+}
+
+/// Notes the value a change has led to, so that undo can tell whether somebody
+/// set another one since. The box has its answer by then, and nobody waits.
+pub fn note_value(id: &str, sys: &dyn System, paths: &Paths) {
+    let Some(entry) = journal::changes(paths).pop().filter(|entry| entry.id == id) else {
+        return;
+    };
+    if let Some(now) = back_to_now(&entry.ways(), sys, paths).filter(|now| *now != entry.undo[0]) {
+        let _ = journal::record_became(paths, id, now);
+    }
+}
+
 /// Why parts of a change are still there after undo, one sentence each.
 fn what_stays(ways: &[Way]) -> Vec<&str> {
     let mut all: Vec<&str> = ways.iter().filter_map(Way::says).collect();
@@ -1395,12 +1432,34 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             }
             continue;
         }
-        let ways = entry.ways();
+        let mut ways = entry.ways();
+        let mut is_changed = false;
+        // At the old value there is nothing to lose, and undo says that it is done.
+        if let Some(became) = &entry.became {
+            if back_to_now(&ways, sys, paths).is_some_and(|now| now != *became && now != entry.undo[0]) {
+                let says = "That was changed since, so it stays as it is".into();
+                ways = vec![Back::Nothing { says }.into()];
+                is_changed = true;
+            }
+        }
+        for way in &mut ways {
+            if let Some(says) = screen::changed_since(&way.back, sys) {
+                *way = Back::Nothing { says }.into();
+                is_changed = true;
+            }
+        }
         if !ways.iter().any(Way::goes_back) {
             // Step past it so the next undo reaches the change before.
             journal::record_undone(paths, &entry.id)?;
             let says = ways.iter().any(|way| way.says().is_some()).then(|| what_stays(&ways));
             let says = says.and_then(|all| all.into_iter().map(String::from).reduce(|said, more| and_then(&said, &more)));
+            let says = says.map(|says| {
+                if is_changed {
+                    and_then(&says, "Type undo once more for the change before it")
+                } else {
+                    says
+                }
+            });
             return Err(says.unwrap_or_else(|| format!("{} has no automatic undo", quoted(&entry.summary))));
         }
         if let Some(says) = screen::is_over(&entry.back, sys, paths) {
@@ -1919,6 +1978,97 @@ mod tests {
         apply(&plan_45("o4", &three, &sys, &paths), &sys, &paths).unwrap();
         let joint = format!("{RELOAD} ; j/getoption general:border_size ; j/getoption decoration:rounding");
         assert_eq!(times(&sys, &joint), 1);
+    }
+
+    #[test]
+    fn a_volume_step_at_an_end_goes_back_to_the_level_it_had() {
+        for (level, step, back) in [
+            ("0.98", "raise", "-2"),
+            ("1.00", "raise", "+0"),
+            ("1.20", "raise", "+20"),
+            ("0.03", "lower", "+3"),
+            ("0.00", "lower", "+0"),
+            ("0.50", "raise", "-5"),
+            ("0.50", "lower", "+5"),
+            // Nobody says how loud it is.
+            ("?", "raise", "lower"),
+        ] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            sys.reply("wpctl get-volume @DEFAULT_AUDIO_SINK@", &format!("Volume: {level}\n"));
+            let plan = plan_45("v1", &[cmd(&format!("audio output volume {step}"))], &sys, &paths);
+            assert!(apply(&plan, &sys, &paths).unwrap().undoable);
+            undo(&sys, &paths).unwrap();
+            assert_eq!(last_call(&sys), format!("omarchy audio output volume {back}"), "{level} {step}");
+        }
+    }
+
+    #[test]
+    fn a_value_set_by_hand_since_stays() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        let sink = |name: &str| serde_json::json!({ "index": 1, "name": name, "description": name, "ports": [], "active_port": null, "properties": {} });
+        let (one, two, three) = ("alsa_output.one", "alsa_output.two", "alsa_output.three");
+        sys.reply("env LC_ALL=C pactl -f json list sinks", &serde_json::json!([sink(one), sink(two), sink(three)]).to_string());
+        sys.reply("pactl get-default-sink", three);
+        let moved = || -> Way {
+            Back::Deed {
+                owner: "screen".into(),
+                what: "output".into(),
+                on: None,
+                was: serde_json::json!({ "name": one, "to": two }),
+            }
+            .into()
+        };
+        let flip = || {
+            Way::from(Undo::Run {
+                argv: words(&["toggle", "nightlight"]),
+            })
+        };
+        note_change("z1", vec![flip()], &paths);
+        note_change("z2", vec![moved()], &paths);
+        note_change("z3", vec![flip(), moved()], &paths);
+        // The rest of a list goes back.
+        assert_eq!(undo(&sys, &paths).unwrap(), "Change z3. The sound output was changed since, so it stays as it is");
+        assert_eq!(times(&sys, "omarchy toggle nightlight"), 1);
+        assert_eq!(
+            undo(&sys, &paths).unwrap_err(),
+            "The sound output was changed since, so it stays as it is. Type undo once more for the change before it"
+        );
+        assert_eq!(times(&sys, "omarchy toggle nightlight"), 1);
+        assert_eq!(undo(&sys, &paths).unwrap(), "Change z1");
+        assert!(!sys.calls.borrow().iter().any(|call| call.contains("set-default")));
+    }
+
+    #[test]
+    fn a_value_that_a_command_set_stays_when_it_was_set_by_hand_since() {
+        for (change, asks, [old, new, hand], back) in [
+            ("theme set nord", "omarchy theme current", ["Old\n", "Nord\n", "Gruvbox\n"], "omarchy theme set Old"),
+            ("bar position left", "omarchy bar position", ["top\n", "left\n", "right\n"], "omarchy bar position top"),
+            (
+                "display text size 14",
+                "omarchy display text size",
+                ["text size: 12 (default) px\n", "text size: 14 px\n", "text size: 17 px\n"],
+                "omarchy display text size 12",
+            ),
+        ] {
+            for (now, is_noted, goes_back) in [(new, true, true), (old, true, true), (hand, true, false), (hand, false, true)] {
+                let (sys, paths) = (FakeSystem::default(), temp_paths());
+                sys.reply(asks, old);
+                apply(&plan_45("h1", &[cmd(change)], &sys, &paths), &sys, &paths).unwrap();
+                sys.reply(asks, new);
+                if is_noted {
+                    note_value("h1", &sys, &paths);
+                    note_value("another", &sys, &paths);
+                }
+                sys.reply(asks, now);
+                let said = undo(&sys, &paths);
+                assert_eq!((said.is_ok(), sys.ran(back)), (goes_back, goes_back), "{change} {now}");
+                if !goes_back {
+                    let why = "That was changed since, so it stays as it is. Type undo once more for the change before it";
+                    assert_eq!(said.unwrap_err(), why);
+                }
+                assert_eq!(undo(&sys, &paths).unwrap_err(), "there is nothing to undo");
+            }
+        }
     }
 
     #[test]

@@ -66,6 +66,37 @@ fn later_by(ahead: &dyn Fn(u64) -> i64, from: u64, minutes: u32) -> u64 {
     }
 }
 
+/// A word as the rest of this file reads it: in small letters, and with the short and
+/// the wrong ways to write "tomorrow" as that.
+pub fn plain(word: &str) -> String {
+    let small = word.to_lowercase();
+    if is_tomorrow(&small) {
+        return "tomorrow".into();
+    }
+    small
+}
+
+pub fn is_tomorrow(word: &str) -> bool {
+    const TOMORROW: &[&str] = &[
+        "tmrw",
+        "tmr",
+        "tmrrw",
+        "tmw",
+        "tomo",
+        "tomoz",
+        "2moro",
+        "2morrow",
+        "tomorow",
+        "tommorow",
+        "tommorrow",
+        "tomorro",
+        "tommorro",
+        "tomorrrow",
+        "tomorroww",
+    ];
+    word.starts_with(['t', '2']) && (word == "tomorrow" || TOMORROW.contains(&word))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Half {
     Am,
@@ -95,6 +126,11 @@ fn time_in(word: &str) -> Option<(u32, u32, Half, bool)> {
     let (hour, minute) = match digits.split_once([':', '.']) {
         Some((hour, minute)) if minute.len() == 2 => (hour, Some(minute)),
         Some(_) => return None,
+        // "630am" and "1130pm". Without the half it may be any number.
+        None if half != Half::Unsaid && (3..5).contains(&digits.len()) && digits.is_ascii() => {
+            let (hour, minute) = digits.split_at(digits.len() - 2);
+            (hour, Some(minute))
+        }
         None => (digits, None),
     };
     let number = |text: &str| {
@@ -120,9 +156,11 @@ fn hour_at(read: &[String], at: usize) -> Option<((u32, u32, Half, bool), usize)
     if digits(first, 4) {
         return time_in(&format!("{}:{}", &first[..2], &first[2..])).map(|(hour, minute, half, _)| ((hour, minute, half, false), 1));
     }
-    // "At 745", and not "call 745 people".
+    // "At 745", "wake me 515" and "515 pm" in two words, and not "call 745 people".
     let leads = at > 0 && ["at", "for", "by"].contains(&word(at - 1));
-    if digits(first, 3) && leads && first.ends_with(['0', '5']) {
+    let is_half = ["am", "pm"].contains(&word(at + 1));
+    let is_round = first.ends_with(['0', '5']) && (leads || word(at + 1).is_empty());
+    if digits(first, 3) && !first.starts_with('0') && (is_half || is_round) {
         return time_in(&format!("{}:{}", &first[..1], &first[1..])).map(|(hour, minute, half, _)| ((hour, minute, half, false), 1));
     }
     if let Some(hour) = crate::slot::number_word(first).and_then(|hour| hour.parse().ok()).filter(|hour| *hour < 13) {
@@ -251,7 +289,7 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
 /// Minutes from `now` until the time that these words are from end to end, such
 /// as "7 am", "half past 7" or "tomorrow at 7".
 pub fn wait_for(words: &[&str], now: (u32, u32)) -> Option<u32> {
-    let read: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let read: Vec<String> = words.iter().map(|word| plain(word)).collect();
     let (day, start) = day_in(&read, 0).unwrap_or_default();
     let start = start + usize::from(["at", "by", "@"].contains(&read.get(start)?.as_str()));
     let fits = |said: &Clock| said.end == read.len();
@@ -358,7 +396,7 @@ fn in_minutes(request: &str, now: (u32, u32), real: &dyn Fn(u32) -> u32) -> Stri
         "weekdays",
     ];
     let typed: Vec<&str> = request.split(' ').collect();
-    let read: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).trim_end_matches('?').to_lowercase()).collect();
+    let read: Vec<String> = typed.iter().map(|word| plain(close_edge(open_edge(word)).trim_end_matches('?'))).collect();
     let word = |at: usize| read.get(at).map_or("", String::as_str);
     if !read.iter().any(|word| word.starts_with("remind")) || request.starts_with('/') {
         return request.to_string();
@@ -578,6 +616,10 @@ mod tests {
         for (typed, wanted) in [
             ("remind me at 20:15 to call mom", "remind me in 329 minutes to call mom"),
             ("remind me at 5pm to leave", "remind me in 134 minutes to leave"),
+            ("remind me at 515 to leave", "remind me in 149 minutes to leave"),
+            ("remind me at 530pm to leave", "remind me in 164 minutes to leave"),
+            ("remind me tmrw at 9 to run", "remind me in 1094 minutes to run"),
+            ("remind me tomorow at 9 to run", "remind me in 1094 minutes to run"),
             ("Remind me at 5 PM to leave", "Remind me in 134 minutes to leave"),
             ("remind me to call Sam at 8:15 pm", "remind me to call Sam in 329 minutes"),
             ("remind me to stretch at 3", "remind me to stretch in 14 minutes"),

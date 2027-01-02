@@ -188,10 +188,9 @@ impl Words {
             // "At 5ish" is at 5, and the plan shows the time.
             let about = bare.strip_suffix("ish").filter(|time| time.ends_with(|c: char| c.is_ascii_digit()));
             words.typed.push(about.unwrap_or(word).into());
-            let small = about.unwrap_or(bare).to_lowercase().replace('\u{2019}', "'");
-            // "Tmrw" passed over, 8 o'clock was today.
-            let long = reader::in_full(&small);
-            words.read.push(if long == "tomorrow" { long.into() } else { small });
+            let small = clock::plain(about.unwrap_or(bare)).replace('\u{2019}', "'");
+            // "Set a remidner for 3pm".
+            words.read.push(if is_slip(&small, &["reminder"]) { "reminder".into() } else { small });
             words.stops.push(word.ends_with([',', '.', ';', ':', '!', '?', '-']));
         }
         words
@@ -365,7 +364,19 @@ impl Reader<'_> {
         }
         // "Reminder 17:45 gym".
         let is_time = |word: &str| word.contains(':') || word.starts_with(|c: char| c.is_ascii_digit()) && word.ends_with('m');
-        self.clock(start).or_else(|| self.behind_at(start).filter(|_| bare && is_time(lead)))
+        self.clock(start)
+            .or_else(|| self.behind_at(start).filter(|_| lead.contains(':') || bare && is_time(lead)))
+            .or_else(|| self.morning(start))
+    }
+
+    /// "Tomorrow morning" alone is 9. The plan shows the time. One that comes later in
+    /// the request is the better one.
+    fn morning(&self, start: usize) -> Option<(f64, usize)> {
+        const DAY: u32 = 24 * 60;
+        let end = self.words.eat(start, &["tomorrow morning"])?;
+        let minutes = DAY + 9 * 60 - self.now.0;
+        let is_said = (end..self.words.len()).any(|at| self.clock(at).is_some());
+        (!is_said).then(|| (f64::from((self.passing)(minutes)), end))
     }
 
     /// A time of day as if "at" stood in front of it.
@@ -509,6 +520,24 @@ impl Reader<'_> {
             minutes,
             text: words.text(start, end),
         })
+    }
+
+    /// "Pasta, 11 minutes" and "nap time, 40 minutes then beep".
+    fn named(&self) -> Option<Set> {
+        let words = self.words;
+        let at = (1..words.len().min(4)).find(|at| words.stops_before(*at))?;
+        let says_more = |word: &String| {
+            let word = word.as_str();
+            NO_NAME.contains(&word) || NO_TEXT.contains(&word) || reader::starts_an_order(word) || word.starts_with(|c: char| c.is_ascii_digit())
+        };
+        if words.read[..at].iter().any(says_more) {
+            return None;
+        }
+        let (minutes, end) = words.length(at)?;
+        let end = words
+            .eat(end, &["then beep", "then ring", "and beep", "and ring", "timer", "please", "then tell me"])
+            .unwrap_or(end);
+        (end == words.len()).then(|| Set { minutes, text: words.text(0, at) })
     }
 
     /// "Time me for 2 minutes" and "a 20 minute nap, wake me".
@@ -878,7 +907,7 @@ fn read_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Opti
     let sets = reader
         .several()
         .or_else(|| reader.each_with_a_time())
-        .or_else(|| reader.one().or_else(|| reader.titled()).map(|set| vec![set]))?;
+        .or_else(|| reader.one().or_else(|| reader.titled()).or_else(|| reader.named()).map(|set| vec![set]))?;
     // "20 min timer for the rice, 35 for the chicken" is no text with a number in it, and
     // "a second one" is no second.
     let counts = |set: &Set| set.text.contains(|c: char| c.is_ascii_digit());
@@ -1182,6 +1211,12 @@ mod tests {
     fn a_time_of_day_is_read_with_what_is_around_it() {
         for (request, wanted) in [
             ("remind me at 5pm to leave", "134 leave"),
+            ("set a remidner for 5pm to leave", "134 leave"),
+            ("remind me tmrw at 9 to run", "1094 run"),
+            ("remind me 3:45 school run", "59 school run"),
+            // 9 in the morning, unless the text has a time.
+            ("remind me tomorrow morning to send the invoice", "1094 send the invoice"),
+            ("remind me tomorrow morning at ten to run", "1154 run"),
             ("remind me at quarter to three to pick up Emil", "1439 pick up Emil"),
             ("remind me to call the bank at half past four", "104 call the bank"),
             ("remind me tomorrow at 9 to run", "1094 run"),
@@ -1252,6 +1287,9 @@ mod tests {
             ("set a timer for 50 minutes called logo draft", "50 logo draft"),
             ("set a timer for 12 minutes pasta", "12 pasta"),
             ("egg timer 6 minutes", "6 egg"),
+            ("pasta, 11 minutes", "11 pasta"),
+            ("nap time, 40 minutes then beep", "40 nap time"),
+            ("mute, 10 minutes", "no"),
             ("countdown 5 minutes", "5"),
             ("start a countdown of 3 minutes", "3"),
             ("half hour timer", "30"),

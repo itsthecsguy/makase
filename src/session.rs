@@ -21,6 +21,10 @@
 //! {"op":"quit"}
 //! ```
 //!
+//! `waits` asks whether a change of the screen waits to be kept, for a box that was
+//! opened after it was made. Only then is there an event, `waits`, with the plan's id
+//! and the seconds that are left.
+//!
 //! An `ask` may add `"after"`, the id of the plan the box applied last, so
 //! that "a bit more" can go on from it. See `follow`. With `"typing":true` it
 //! is a version of a request that is still being typed. `typing` says how long
@@ -63,19 +67,22 @@
 use crate::action::Action;
 use crate::answer::{By, Near};
 use crate::apps::Shelf;
-use crate::cards::{self, Basis, Evidence, Here, Read, Reading, Slot};
+use crate::cards::{self, Basis, Card, Evidence, Here, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
 use crate::facts;
 use crate::find::{self, Row};
 use crate::follow::{self, Follow};
 use crate::grammar::{Lists, StaticGrammar};
+use crate::journal;
 use crate::lists::{self, Sources};
 use crate::misses::{self, Why};
 use crate::model::{self, Model, Timing};
 use crate::pick;
 use crate::rows::Rows;
+use crate::screen;
 use crate::setup::{self, ModelState};
-use crate::system::{Paths, RealSystem, StopsReads, System};
+use crate::slot::{self, Took};
+use crate::system::{Paths, RealSystem, StopsReads, System, Told};
 use crate::talkback::{self, Completed, Open};
 use crate::timers;
 use crate::typing::{self, Key, Pace};
@@ -197,6 +204,12 @@ impl Behind {
     fn is_newer(&self) -> bool {
         matches!(self, Behind::Words(..))
     }
+
+    /// Whether the answer to `request` is of no use any more. A space behind it
+    /// asks for the same words again, and the reply to them is kept.
+    fn is_other_than(&self, request: &str) -> bool {
+        matches!(self, Behind::Words(words, _) if words != request)
+    }
 }
 
 /// Looks for what came in, and waits up to so long for it.
@@ -276,7 +289,7 @@ impl Lines<'_> {
         let end = Instant::now() + wait;
         while !self.ended && self.held.len() <= MAX_LINE {
             let mut lines = self.held.split_inclusive(|&b| b == b'\n').filter(|line| line.ends_with(b"\n"));
-            let counts = lines.any(|line| !says(line, Some("missed")));
+            let counts = lines.any(|line| !says(line, Some("missed")) && !says(line, Some("waits")));
             let left = if counts { Duration::ZERO } else { end.saturating_duration_since(Instant::now()) };
             if !self.read(left) {
                 break;
@@ -384,6 +397,10 @@ pub trait Answers {
     fn missed(&mut self, text: &str, why: Why, near: &[String]);
     /// Whether the box should send `missed`.
     fn wants_misses(&self) -> bool;
+    /// The change that goes back by itself soon, as an event for the box.
+    fn waits(&mut self) -> Option<Value> {
+        None
+    }
     /// A sentence to show beside the next answer. There is one at most once.
     fn also(&mut self) -> Option<String> {
         None
@@ -474,6 +491,15 @@ pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, desk: &
             Line::Text(line) if line.trim().is_empty() || [Some("drop"), Some("go")].iter().any(|op| says(line.as_bytes(), *op)) => continue,
             Line::Text(line) if says(line.as_bytes(), Some("missed")) => {
                 missed(&line, desk);
+                continue;
+            }
+            Line::Text(line) if says(line.as_bytes(), Some("waits")) => {
+                // With a number that no request has, as the box sent it.
+                if let Some(event) = desk.waits() {
+                    if !say(&with_seq(event, Some(0))) {
+                        return;
+                    }
+                }
                 continue;
             }
             // Typing goes on while a request is worked out. On a slow machine
@@ -635,6 +661,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// What the desktop has, as it was at the last look.
 struct Known<'a> {
     sys: &'a dyn System,
+    /// What it said since the request came, or its first letters a moment ago.
+    told: Told<'a>,
+    /// The words that was for.
+    told_for: String,
     paths: Paths,
     sources: Sources,
     mark: Option<String>,
@@ -650,6 +680,8 @@ impl<'a> Known<'a> {
         let read = lists::read_at(sys, &paths, mark.clone())?;
         Ok(Known {
             sys,
+            told: Told::new(sys),
+            told_for: String::new(),
             mark: mark_for(&read.lists, mark),
             sources,
             looked: Instant::now(),
@@ -665,9 +697,19 @@ impl<'a> Known<'a> {
             lists: &self.lists,
             catalog: &self.catalog,
             apps: &self.apps,
-            sys: self.sys,
+            sys: &self.told,
             paths: &self.paths,
         }
+    }
+
+    /// Forgets what the desktop said, unless these are more letters of the same
+    /// request and it was only a moment ago.
+    fn look_again(&mut self, asked: &Asked) {
+        let goes_on = asked.typing.is_some() && !self.told_for.is_empty() && (asked.text.starts_with(&self.told_for) || self.told_for.starts_with(asked.text));
+        if !goes_on || !self.told.is_fresh() {
+            self.told.forget();
+        }
+        self.told_for = asked.text.into();
     }
 
     /// Reads again what has changed since the last look: a theme, a font, an app
@@ -801,6 +843,36 @@ fn answer_slowly(read: &Read, paths: &Paths) -> Result<Option<Value>, String> {
     crate::from_card(read, false, &here)
 }
 
+fn at_most_likely(reading: Reading) -> Reading {
+    Reading {
+        evidence: reading.evidence.min(Evidence::Likely),
+        ..reading
+    }
+}
+
+/// Whether all that a request can mean is about windows.
+fn is_about_windows(read: &Read) -> bool {
+    let is_window = |reading: &Reading| reading.card.is_some_and(|card| card.id.starts_with("window.") || card.id.starts_with("app."));
+    match read {
+        Read::One(reading) => is_window(reading),
+        Read::Which(readings) => readings.iter().all(is_window),
+        _ => false,
+    }
+}
+
+/// What a card with one slot does with what the desktop has for it. `None` when the
+/// words are no value.
+fn took_for(card: &'static Card, took: Took, here: &Here) -> Option<Read> {
+    let act = |value| cards::act(card, vec![value], Evidence::Likely, here);
+    match took {
+        Took::Yes(value) => Some(act(value).map_or_else(Read::Out, Read::One)),
+        Took::Which(values) => values.into_iter().map(act).collect::<Result<Vec<_>, _>>().ok().map(Read::Which),
+        Took::Says(text) => Some(Read::Out(text)),
+        Took::Out => Some(Read::Out(slot::range(card.slots[0].1, card.things))),
+        Took::No => None,
+    }
+}
+
 /// Everything a request needs that outlasts it.
 struct Desk<'a> {
     known: Known<'a>,
@@ -814,12 +886,17 @@ struct Desk<'a> {
     /// `None` gives those answers at once, with the desktop of `known`.
     slow: Option<Slow>,
     /// What ended without Makase, once the thread that looks has found it.
-    lost: Option<JoinHandle<Option<timers::Lost>>>,
+    lost: Option<JoinHandle<Vec<timers::Lost>>>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
+    /// The plan among them that another box applied, a moment before this one opened.
+    earlier: Option<String>,
     /// How many milliseconds the model took for the last reply.
     reading: f64,
 }
+
+/// How long after a change a box that is opened again can go on from it.
+const GOES_ON_FOR: u64 = 5 * 60;
 
 impl<'a> Desk<'a> {
     fn open(sys: &'a dyn System, paths: Paths) -> Result<Self, String> {
@@ -851,8 +928,31 @@ impl<'a> Desk<'a> {
             slow: None,
             lost: None,
             planned: Vec::new(),
+            earlier: None,
             reading: 0.0,
         }
+    }
+
+    /// The id of the plan that was applied last. The box knows it while it stays
+    /// open. After that the journal says what was changed, and so it does in a session
+    /// that was started again.
+    fn last_plan(&mut self, after: Option<&str>) -> Option<String> {
+        if let Some(id) = after.filter(|id| self.planned.iter().any(|(other, _)| other == id)) {
+            return Some(id.into());
+        }
+        let last = journal::newest(&self.known.paths).filter(|last| !last.did.is_empty());
+        let last = last.filter(|last| match after {
+            Some(id) => last.id == id,
+            None => journal::now().saturating_sub(last.at) < GOES_ON_FOR,
+        });
+        let Some(last) = last else { return after.map(String::from) };
+        if after.is_none() {
+            self.earlier = Some(last.id.clone());
+        }
+        if !self.planned.iter().any(|(id, _)| *id == last.id) {
+            self.planned.push((last.id.clone(), last.did));
+        }
+        Some(last.id)
     }
 
     /// What there is for a request without the model.
@@ -878,26 +978,57 @@ impl<'a> Desk<'a> {
             }
         }
         let before = last.filter(|_| read.is_none()).and_then(|last| applied(&mut self.planned, last));
+        // Who opened the box again may have something else in mind by now. So "it" is the
+        // window there, and any plan is to be read.
+        let earlier = last.is_some() && last == self.earlier.as_deref();
         let next = before.and_then(|actions| follow::follow(request, actions));
-        if let (None, Some(text)) = (&next, before.and_then(|actions| follow::named(request, actions))) {
-            if let Read::One(reading) = crate::read_cards(&text, &here) {
-                let evidence = reading.evidence.min(Evidence::Likely);
-                read = Some(Read::One(Reading { evidence, ..reading }));
+        let mut other = None;
+        if let (None, false, Some(actions)) = (&next, earlier, before) {
+            if let Some(text) = follow::named(request, actions) {
+                match crate::read_cards(&text, &here) {
+                    Read::One(reading) => read = Some(Read::One(at_most_likely(reading))),
+                    Read::No if is_about_windows(&crate::read_cards(request, &here)) => {
+                        let thing = follow::thing(actions).unwrap_or("that");
+                        other = Some(format!("Makase cannot do that with {thing}. For the window, name it, as in \"close this window\"."));
+                    }
+                    Read::No => {}
+                    needs => read = Some(needs),
+                }
             }
         }
         let on = match next {
             Some(Follow::Actions(actions)) => {
-                let basis = if follow::turns(&actions) { Basis::LIKELY } else { Basis::WHOLE };
+                let basis = if earlier || follow::turns(&actions) { Basis::LIKELY } else { Basis::WHOLE };
                 Some(crate::outcome(&actions, &basis, here.catalog, here.sys)?)
             }
             Some(Follow::Card(card, values)) => {
                 // "It" is what turns off, and a time says all of it.
-                let evidence = if values.is_empty() { Evidence::Likely } else { Evidence::Whole };
-                read = cards::find(card).map(|card| cards::act(card, values, evidence, &here).map_or_else(Read::Out, Read::One));
+                let card = cards::find(card);
+                let is_step = card.is_some_and(|card| [Way::Up, Way::Down].contains(&card.way));
+                let evidence = if earlier || values.is_empty() && !is_step { Evidence::Likely } else { Evidence::Whole };
+                read = card.map(|card| cards::act(card, values, evidence, &here).map_or_else(Read::Out, Read::One));
+                None
+            }
+            Some(Follow::Words(card, words)) => {
+                read = cards::find(card).and_then(|card| {
+                    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                    let took = slot::take(card.slots[0].1, &words, &here);
+                    // "Close the headphones app" is an order of its own.
+                    let is_order = words.get(1).is_some_and(|word| crate::reader::starts_an_order(word));
+                    took_for(card, took, &here).filter(|read| !is_order || !matches!(read, Read::Out(_)))
+                });
+                None
+            }
+            Some(Follow::Others(name)) => {
+                read = cards::find("sound.output").and_then(|card| took_for(card, screen::other_outputs(&name, here.sys), &here));
+                None
+            }
+            Some(Follow::Next(card, up)) => {
+                read = cards::find(card).and_then(|found| took_for(found, screen::next_to(card, up, here.sys), &here));
                 None
             }
             Some(Follow::Say(text)) => Some(crate::answer::answer(text)),
-            None => None,
+            None => other.map(|text| crate::answer::answer(&text)),
         };
         let others = match (on, &read) {
             (Some(event), _) => Some((event, By::Follow, Vec::new())),
@@ -1086,12 +1217,16 @@ impl<'a> Desk<'a> {
     /// model. `at` is as in `with_model`.
     fn finish(&mut self, asked: &Asked, quick: Result<Option<Quick>, String>, at: [Instant; 2], kept: bool, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
         let takes_model = matches!(quick, Ok(None));
-        let mut rows = self.rows_for(asked, takes_model);
-        let has_rows = rows.is_some();
         let waits = |key: &Key| !key.wait(asked.text, &self.known.lists, self.reading).is_zero();
+        let at_once = takes_model && !asked.typing.as_ref().is_some_and(waits);
+        // The model need not wait for the keys of this desktop. They can come while
+        // it runs.
+        let late = at_once && asked.rows > 0 && self.rows.as_mut().is_some_and(Rows::waits);
+        let mut rows = if late { None } else { self.rows_for(asked, takes_model) };
+        let has_rows = rows.is_some();
         // The model starts at once, and the box would draw the rows meanwhile.
         // That takes the CPU from the model, and the plan comes later for it.
-        if !takes_model || asked.typing.as_ref().is_some_and(waits) {
+        if !at_once {
             tell_rows(&mut rows, &mut self.shown, tell);
         }
         let event = match quick? {
@@ -1111,9 +1246,19 @@ impl<'a> Desk<'a> {
                     if begun.elapsed() >= ROWS_WAIT {
                         tell_rows(&mut rows, &mut sent, tell);
                     }
-                    look(Duration::ZERO).is_newer()
+                    look(Duration::ZERO).is_other_than(asked.text)
                 };
-                let answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                let mut answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                if let (true, Ok((event, _))) = (late, &mut answer) {
+                    if let Some(all) = &mut self.rows {
+                        all.waited(begun.elapsed());
+                    }
+                    rows = self.rows_for(asked, true);
+                    // What the search found is for a box without rows.
+                    if let (Some(_), Some(event)) = (&rows, event.as_object_mut()) {
+                        event.shift_remove("found");
+                    }
+                }
                 // They are of no use once there are newer words.
                 if !matches!(&answer, Err(why) if why == model::STOPPED) {
                     tell_rows(&mut rows, &mut sent, tell);
@@ -1167,8 +1312,15 @@ impl Answers for Desk<'_> {
         let started = Instant::now();
         // These were for other words.
         self.shown = None;
+        self.known.look_again(asked);
         let kept = self.known.refresh()?;
         let listed = Instant::now();
+        let last = self.last_plan(asked.after);
+        let asked = &Asked {
+            typing: asked.typing.clone(),
+            after: last.as_deref(),
+            ..*asked
+        };
         // "In 20 minutes" behind "remind me to call Sam" and "In how many minutes?" is
         // the rest of that request.
         let whole = match &self.asking {
@@ -1192,6 +1344,7 @@ impl Answers for Desk<'_> {
     }
 
     fn pick(&mut self, seq: u64, of: u64, row: usize, look: &mut Look) -> Result<Option<Value>, String> {
+        self.known.told.forget();
         self.known.refresh()?;
         let Some(row) = self.shown.as_ref().filter(|shown| shown.seq == of).and_then(|shown| shown.rows.get(row)) else {
             return Ok(None);
@@ -1229,11 +1382,16 @@ impl Answers for Desk<'_> {
         misses::is_on(&self.known.paths)
     }
 
+    fn waits(&mut self) -> Option<Value> {
+        let (id, left) = screen::waiting(self.known.sys, &self.known.paths)?;
+        Some(json!({ "event": "waits", "id": id, "left": left }))
+    }
+
     fn also(&mut self) -> Option<String> {
         let found = self.lost.take_if(|thread| thread.is_finished())?;
-        let timers::Lost { says, set } = found.join().ok().flatten()?;
         // Not before it is on its way to the user. A box may close without an answer.
-        timers::forget_lost(set, &self.known.paths).then_some(says)
+        let lost = found.join().ok()?.into_iter().filter(|lost| timers::forget_lost(&lost.what, &self.known.paths));
+        Some(lost.map(|lost| lost.says).collect::<Vec<_>>().join("\n")).filter(|says| !says.is_empty())
     }
 }
 
@@ -1799,10 +1957,11 @@ mod tests {
         let mut newer = |_| {
             looks += 1;
             assert!(looks < 200, "a newer request does not end the wait");
-            if looks < 4 {
-                Behind::Nothing
-            } else {
-                Behind::Words("tokyo night".into(), Instant::now())
+            match looks {
+                1 => Behind::Nothing,
+                // The same one again does not.
+                2 | 3 => Behind::Words(FOR_MODEL.into(), Instant::now()),
+                _ => Behind::Words("tokyo night".into(), Instant::now()),
             }
         };
         let stopped = desk.ask(&asks_for(3, FOR_MODEL, 0), &mut newer, &mut |_| ());
@@ -1866,6 +2025,38 @@ mod tests {
         );
         // More than the box can show is never asked for.
         assert_eq!(told(Script::of(&[&line(99)]), &mut desk)[0]["rows"], find::ROWS);
+    }
+
+    /// Reading it, its rows and its plan look at the same outputs.
+    #[test]
+    fn a_request_asks_for_the_outputs_once() {
+        let kit = Kit::new();
+        let list = "env LC_ALL=C pactl -f json list sinks";
+        let sink = |name: &str, says: &str| json!({ "index": 1, "name": name, "description": says, "properties": {} });
+        kit.sys
+            .reply(list, &json!([sink("alsa_output.pci", "Speakers"), sink("alsa_output.hdmi", "LG TV")]).to_string());
+        let mut desk = desk(&kit);
+        let asked = || kit.sys.calls.borrow().iter().filter(|call| *call == list).count();
+        for (seq, times) in [(1, 1), (2, 2)] {
+            let (event, _) = answer(&mut desk, &asks_for(seq, "play music on the tv", 3));
+            assert_eq!(event.unwrap()["summary"], "Play sound on LG TV");
+            assert_eq!(asked(), times);
+        }
+        // So do its letters, but not those of another one.
+        let start = Instant::now();
+        let mut pace = typing::Pace::new();
+        let mut typed = |seq: u64, text: &str| {
+            let typing = Some(pace.key(start, text.len()));
+            answer(&mut desk, &Asked { typing, ..asks_for(seq, text, 3) }).0.ok();
+            asked()
+        };
+        typed(3, "mute");
+        assert_eq!([typed(4, "play music on the tv"), typed(5, "play music on the tv and mute")], [3, 3]);
+        typed(6, "mute");
+        assert_eq!(typed(7, "play music on the tv"), 4);
+        let before = asked();
+        answer(&mut desk, &asks_for(8, "play music on the tv", 3)).0.unwrap();
+        assert_eq!(asked(), before + 1, "a request that is not typed looks anew");
     }
 
     /// Drawing them takes the CPU from the model.
@@ -2237,7 +2428,8 @@ mod tests {
     fn a_question_can_be_dropped_and_an_answer_can_go_on() {
         let kit = Kit::new();
         for (zone, time) in [("Europe/London", "03:01"), ("Asia/Tokyo", "12:01")] {
-            kit.sys.reply(&format!("env TZ={zone} date +%H:%M on %A %z"), &format!("{time} on Friday +0000\n"));
+            kit.sys
+                .reply(&format!("env TZ={zone} date +%H:%M on %A, %-d %B %z"), &format!("{time} on Friday, 1 January +0000\n"));
         }
         let mut desk = desk(&kit);
         let typed = |text: &'static str| Asked {
@@ -2291,6 +2483,101 @@ mod tests {
         assert_eq!(say("turn the test switch twice")["card"], Value::Null);
         say("turn the test switch");
         assert_eq!(say("turn the test switch: left")["card"], "test.turn");
+    }
+
+    /// A session that was told of a change, or reads of one in the journal.
+    fn after(kit: &Kit, did: Action, text: &str, is_open: bool) -> Value {
+        let mut desk = desk(kit);
+        std::fs::create_dir_all(&kit.paths.state_dir).unwrap();
+        if is_open {
+            desk.planned.push(("1f".into(), vec![did]));
+        } else {
+            let entry = journal::Entry {
+                did: vec![did],
+                ..journal::Entry::new("1f".into(), "x", Vec::new())
+            };
+            journal::record_applied(&kit.paths, entry, &[]).unwrap();
+        }
+        let last = desk.last_plan(is_open.then_some("1f"));
+        let asked = Asked {
+            after: last.as_deref(),
+            ..asks_for(1, "", 0)
+        };
+        let asked = Asked { text, ..asked };
+        let event = desk.without_model(&asked, &mut |_| Behind::Nothing);
+        event.ok().flatten().map(|(event, ..)| event).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_box_that_is_opened_again_goes_on_from_the_last_change() {
+        let kit = Kit::new();
+        let volume = || Action::Cmd {
+            argv: ["audio", "output", "volume", "raise"].map(String::from).to_vec(),
+        };
+        let (open, again) = (after(&kit, volume(), "a bit more", true), after(&kit, volume(), "a bit more", false));
+        assert_eq!((&open["summary"], &open["once"]), (&again["summary"], &json!(true)));
+        // It is to be read there.
+        assert_ne!(again["once"], true);
+        journal::record_undone(&kit.paths, "1f").unwrap();
+        let mut desk = desk(&kit);
+        assert_eq!(desk.last_plan(None), None);
+        // A session that was started again knows the plan the box names.
+        let old = journal::Entry {
+            did: vec![volume()],
+            at: journal::now() - 2 * GOES_ON_FOR,
+            ..journal::Entry::new("2f".into(), "x", Vec::new())
+        };
+        journal::record_applied(&kit.paths, old, &[]).unwrap();
+        assert_eq!((desk.last_plan(None), desk.last_plan(Some("2f")).as_deref()), (None, Some("2f")));
+        assert_eq!(desk.earlier, None);
+    }
+
+    #[test]
+    fn it_is_never_the_window_after_a_change_of_the_bar() {
+        let kit = Kit::new();
+        let bar = || Action::Cmd {
+            argv: ["bar", "position", "bottom"].map(String::from).to_vec(),
+        };
+        for text in ["make it bigger", "put it on the tv", "center it"] {
+            let said = after(&kit, bar(), text, true);
+            assert!(
+                said["text"].as_str().is_some_and(|text| text.starts_with("Makase cannot do that with the bar.")),
+                "{text}: {said}"
+            );
+        }
+        assert_eq!(after(&kit, bar(), "make it see through", true)["card"], "bar.clear");
+        assert_eq!(after(&kit, bar(), "the other way", true)["detail"], "omarchy bar position top");
+        assert!(
+            after(&kit, bar(), "make it bigger", false)["text"].is_null(),
+            "it is the window in a box that was opened again"
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_screen_is_told_under_a_number_that_nothing_has() {
+        struct Waits;
+        impl Answers for Waits {
+            fn ask(&mut self, asked: &Asked, _look: &mut Look, _tell: &mut Tell) -> Result<Value, String> {
+                Ok(json!({ "event": "question", "text": asked.text }))
+            }
+            fn pick(&mut self, _seq: u64, _of: u64, _row: usize, _look: &mut Look) -> Result<Option<Value>, String> {
+                Ok(None)
+            }
+            fn missed(&mut self, _text: &str, _why: Why, _near: &[String]) {}
+            fn wants_misses(&self) -> bool {
+                false
+            }
+            fn waits(&mut self) -> Option<Value> {
+                Some(json!({ "event": "waits", "id": "a", "left": 9 }))
+            }
+        }
+        let line = "{\"op\":\"waits\",\"seq\":0}\n";
+        let events = told(Script::of(&[line, &ask(1, "one")]), &mut Waits);
+        assert_eq!(events[0], json!({ "event": "waits", "id": "a", "left": 9, "seq": 0 }));
+        assert_eq!((events.len(), &events[1]["text"]), (2, &json!("one")));
+        // Most of the time nothing waits, and nothing is said.
+        let (events, asked) = session(Script::of(&[line, &ask(1, "one")]));
+        assert_eq!((events.len(), asked), (1, vec!["one".to_string()]));
     }
 
     /// The weather can take 8 seconds.
@@ -2366,7 +2653,8 @@ mod tests {
         std::fs::write(kit.paths.state_dir.join("quiet.json"), r#"{"set":7}"#).unwrap();
         let found = |set: u64| {
             let says = || "Do not disturb is still on.".into();
-            let thread = std::thread::spawn(move || Some(timers::Lost { says: says(), set }));
+            let what = timers::Gone::Quiet(set);
+            let thread = std::thread::spawn(move || vec![timers::Lost { says: says(), what }]);
             while !thread.is_finished() {
                 std::thread::yield_now();
             }
@@ -2379,9 +2667,24 @@ mod tests {
         let events = told(Script::of(&["not json\n", &ask(1, CLEAR), &ask(2, CLEAR)]), &mut desk);
         let also: Vec<Option<&str>> = events.iter().map(|event| event.get("also").and_then(Value::as_str)).collect();
         assert_eq!(also, [None, Some("Do not disturb is still on."), None]);
+        // Each ends with words to type, so the next one starts on a line of its own.
+        let notes = json!([{ "unit": "a", "at": 9, "since": 1 }, { "unit": "b", "at": 9, "since": 1 }]);
+        std::fs::write(kit.paths.state_dir.join("timers.json"), notes.to_string()).unwrap();
+        let notes: Vec<timers::Kept> = serde_json::from_value(notes).unwrap();
+        let both = |says: &str, note: &timers::Kept| timers::Lost {
+            says: says.into(),
+            what: timers::Gone::Timer(note.clone()),
+        };
+        let both = vec![both("Type: one", &notes[0]), both("Type: two", &notes[1])];
+        let thread = std::thread::spawn(move || both);
+        while !thread.is_finished() {
+            std::thread::yield_now();
+        }
+        desk.lost = Some(thread);
+        assert_eq!(desk.also().as_deref(), Some("Type: one\nType: two"));
         // A session does not wait for it.
         let (let_go, held) = mpsc::channel::<()>();
-        desk.lost = Some(std::thread::spawn(move || held.recv().ok().map(|()| timers::Lost { says: String::new(), set: 0 })));
+        desk.lost = Some(std::thread::spawn(move || held.recv().map_or(Vec::new(), |()| Vec::new())));
         assert_eq!(desk.also(), None);
         drop(let_go);
     }

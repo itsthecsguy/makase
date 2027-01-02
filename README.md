@@ -34,7 +34,7 @@ remind me in 10 min to call mom
 
 [What you can ask](#what-you-can-ask) has the whole list, and [what it does not do](#what-it-does-not-do) the rest.
 
-Makase reads most everyday requests by itself, from about 47,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
+Makase reads most everyday requests by itself, from about 48,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
 Nothing you type is sent to Makase. Three kinds of request go out to somebody else, and all of them wait for your Enter.
 
@@ -119,7 +119,7 @@ Use your own words. "Help" in the box gives you a few to start with. These are e
 | Apps, sites and folders | "open firefox and spotify", "go to slack", "close spotify", "open github.com", "open my downloads", "open the last screenshot", "open a private window" |
 | The web | "search for red shoes", "search youtube for lofi" |
 | Music | "pause the music", "next song", "skip ahead 30 seconds", "what song is this" |
-| Sound | "volume 40", "mute the sound", "mute the microphone", "play music on the tv", "switch to my headphones" |
+| Sound | "volume 40", "mute the sound", "mute the microphone", "play music on the tv", "switch to my headphones", "use the usb mic" |
 | Looks | "tokyo night", "a green theme", "use a light theme", "next background", "set the font to hack nerd font", "make the text bigger", "round corners", "no gaps", "turn off animations" |
 | The bar and the dock | "move the bar to the left", "hide the bar", "make the bar transparent", "move the dock to the left", "hide the dock", "pin firefox to the dock" |
 | The screen | "set the resolution to 1080p", "1080p at 60 hz", "rotate the screen to the left", "make everything bigger", "brightness 50", "night light on", "turn the screen off", "turn off the laptop screen", "mirror my screen", "keep the screen awake" |

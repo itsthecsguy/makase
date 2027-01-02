@@ -173,6 +173,8 @@ COMMAND_LINES = [
     'root.run(["keep", root.backId],',
     "root.backId = root.keepId",
     'root.backId = ""',
+    # The id of a change that waited when the box closed. The binary made it.
+    'root.backId = String(event.id || "")',
     'if (args[0] !== "apply") root.backId = ""',
     # Three fixed words, whatever was typed around them.
     'root.run(["misses", "on"],',
@@ -191,6 +193,11 @@ COMMAND_LINES = [
     "if (root.queued) {",
     'if (root.queued[0][0] !== "undo" ||',
     "root.run(...root.queued)",
+    "if (!root.queued ||",
+    # News of a change that ended, and that nobody wants to hear it. Fixed words.
+    'command: [root.binary, "told"]',
+    'command: [root.binary, "told", "--heard"]',
+    'command: [root.binary, "told", "--drop"]',
     'proc.command = [root.binary, "setup", "--model-only", "--json"]',
     'command: [root.binary, "session"]',
     'command: [root.binary, "setup", "--auto", "--json"]',

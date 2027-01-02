@@ -229,6 +229,8 @@ pub enum Slot {
     Turn,
     /// Where the sound comes out.
     Output,
+    /// The microphone that is used.
+    Input,
     City,
     /// Numbers to work out. The only other slot that is not held to a few words.
     Sum,

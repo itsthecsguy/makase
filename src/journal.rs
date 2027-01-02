@@ -3,6 +3,7 @@
 //! It holds what was changed, and never the request itself. A reminder keeps its
 //! text in there, and a search or an address does not. Only the user can read it.
 
+use crate::action::Action;
 use crate::cards::Owner;
 use crate::deed;
 use crate::hypr::WindowId;
@@ -124,10 +125,18 @@ pub struct Entry {
     /// The change went on in a window, where the user can still call it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<Window>,
+    /// What was changed, for a box that is opened again and goes on from it. Only what
+    /// has no words of the user in it, see `follow::kept`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub did: Vec<Action>,
     /// How often undoing it has failed in a row: since it last got further, and
     /// since the last change made after it.
     #[serde(skip)]
     pub failed: usize,
+    /// What would bring back the value it got, in a change that undo takes back by
+    /// its value. `None` when nobody noted it.
+    #[serde(skip)]
+    pub became: Option<Undo>,
 }
 
 impl Entry {
@@ -143,7 +152,9 @@ impl Entry {
             back: if back.iter().all(|back| *back == Back::Same) { Vec::new() } else { back },
             setup: false,
             window: None,
+            did: Vec::new(),
             failed: 0,
+            became: None,
         }
     }
 
@@ -171,6 +182,12 @@ enum Record {
     PartUndone {
         id: String,
         left: usize,
+    },
+    /// See `Entry::became`. It comes a moment after the change, when the box has
+    /// its answer. A release before 0.8.0 skips this record.
+    Became {
+        id: String,
+        undo: Undo,
     },
 }
 
@@ -207,6 +224,10 @@ fn given_up(entries: &[Entry]) -> Vec<Record> {
     entries.iter().map(|entry| Record::Undone { id: entry.id.clone() }).collect()
 }
 
+pub fn record_became(paths: &Paths, id: &str, undo: Undo) -> Result<(), String> {
+    append(paths, &[Record::Became { id: id.into(), undo }])
+}
+
 pub fn record_undone(paths: &Paths, id: &str) -> Result<(), String> {
     record_tried(paths, id, 0, &[])
 }
@@ -236,6 +257,7 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
                 applied.push(e);
             }
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
+            Ok(Record::Became { id, undo }) => applied.iter_mut().filter(|e| e.id == id).for_each(|e| e.became = Some(undo.clone())),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
                     let times = failed.entry(id.clone()).or_default();
@@ -250,6 +272,26 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
     applied.retain(|e| !e.setup);
     applied.iter_mut().for_each(|e| e.failed = failed.get(&e.id).copied().unwrap_or(0));
     applied
+}
+
+/// The change made last, and none when it was undone, whatever was made before it. A
+/// box asks this at each key, so it reads the end of the file and no more.
+pub fn newest(paths: &Paths) -> Option<Entry> {
+    const END: u64 = 64 * 1024;
+    let mut file = std::fs::File::open(paths.journal()).ok()?;
+    let from = file.metadata().ok()?.len().saturating_sub(END);
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut text = Vec::new();
+    file.take(END).read_to_end(&mut text).ok()?;
+    let mut gone: Vec<String> = Vec::new();
+    for line in lines(&text).collect::<Vec<_>>().into_iter().rev() {
+        match serde_json::from_slice::<Record>(line) {
+            Ok(Record::Applied(entry)) => return Some(entry).filter(|entry| !entry.setup && !gone.contains(&entry.id)),
+            Ok(Record::Undone { id } | Record::PartUndone { id, .. }) => gone.push(id),
+            Ok(Record::Became { .. }) | Err(_) => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -346,7 +388,9 @@ mod tests {
             back: Vec::new(),
             setup: false,
             window: None,
+            did: Vec::new(),
             failed: 0,
+            became: None,
         }
     }
 
@@ -364,6 +408,35 @@ mod tests {
         assert_eq!(last_change(&paths).unwrap().id, "b");
         record_undone(&paths, "b").unwrap();
         assert_eq!(last_change(&paths).unwrap().id, "a");
+    }
+
+    #[test]
+    fn the_newest_change_is_none_once_it_is_undone() {
+        let paths = temp_paths();
+        assert!(newest(&paths).is_none());
+        for id in ["a", "b"] {
+            record_applied(&paths, entry(id), &[]).unwrap();
+            assert_eq!(newest(&paths).unwrap().id, id);
+        }
+        // The one before it was not made last.
+        record_undone(&paths, "b").unwrap();
+        assert!(newest(&paths).is_none());
+        // Only the end of a long journal is read.
+        let long = Entry {
+            summary: "x".repeat(40_000),
+            ..entry("long")
+        };
+        for _ in 0..3 {
+            record_applied(&paths, long.clone(), &[]).unwrap();
+        }
+        let did = vec![Action::Set {
+            key: "general.gaps_in".into(),
+            to: "5".into(),
+        }];
+        record_applied(&paths, Entry { did: did.clone(), ..entry("c") }, &[long]).unwrap();
+        assert_eq!(newest(&paths).unwrap().did, did);
+        record_applied(&paths, Entry { setup: true, ..entry("key") }, &[]).unwrap();
+        assert!(newest(&paths).is_none());
     }
 
     #[test]

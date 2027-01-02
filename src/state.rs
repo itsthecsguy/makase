@@ -20,7 +20,7 @@ use crate::hypr;
 use crate::look;
 use crate::media::clean;
 use crate::outside;
-use crate::request::{is_near, is_no_word, is_slip, spoken_minutes};
+use crate::request::{is_near, is_no_word, is_slip};
 use crate::settings;
 use crate::slot::Took;
 use crate::switch::{flag, Switch};
@@ -445,6 +445,18 @@ fn is_beyond(text: &str) -> bool {
         sides.len() > 1 && sides.iter().all(|side| is_number(side))
     };
     let operators = said.iter().any(|word| OPERATORS.contains(word)) && numbers > 1;
+    // "Is 440 hz an a" is about a tone. The screen has to be in it, or this computer.
+    let is_rate = said.windows(2).any(|pair| is_number(pair[0]) && is_in("hz hertz khz", pair[1]));
+    if is_rate
+        && !said.iter().any(|word| {
+            is_in(
+                "screen screens monitor monitors display displays refresh rate running run it this my tv projector on set",
+                word,
+            )
+        })
+    {
+        return true;
+    }
     if (operators || said.len() > 1 && said.iter().any(|word| joined(word)))
         && said.iter().all(|word| is_number(word) || joined(word) || OPERATORS.contains(word) || is_in(AROUND, word))
     {
@@ -1986,7 +1998,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
-        "can unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+        "can doing do another full unplug cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
          run runs unplugged more fully enough ok okay nearly almost empty soon when without charger need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
@@ -2081,6 +2093,13 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
         !asks_more(word) && (is_listed || is_number) && !(is_one && word == "this")
     };
     text.split(' ').filter(|word| !is_known(word)).collect()
+}
+
+/// Whether the desktop has the whole answer to a question: how something is, and no
+/// word in it asks for more.
+pub fn is_told(question: &str) -> bool {
+    let text = plain(question);
+    topic(&text).is_some_and(|topic| beside(&text, topic).is_empty()) && matches!(asked(question), Asked::State)
 }
 
 /// The one word a question is about by its form: the car of "is my car charged", the
@@ -2294,29 +2313,6 @@ fn list(all: &[String]) -> String {
         [one] => one.clone(),
         [before @ .., last] => format!("{} and {last}", before.join(", ")),
     }
-}
-
-/// The reminders with the time each has left, the next one first: "tea in 4 minutes
-/// at 14:09". `None` if Omarchy does not say when they are.
-fn waiting(said: &serde_json::Value) -> Option<String> {
-    let all = said["reminders"].as_array().filter(|all| !all.is_empty())?;
-    let one = |one: &serde_json::Value| {
-        let (left, at) = (one["remainingSeconds"].as_i64()?.max(0), clean(one["atTime"].as_str()?));
-        let label: String = clean(one["label"].as_str()?).chars().take(60).collect();
-        let left = match left {
-            0..60 => "less than a minute".into(),
-            left => spoken_minutes((left as u32).div_ceil(60)),
-        };
-        Some((one["remainingSeconds"].as_i64()?, format!("\"{label}\" in {left} at {at}")))
-    };
-    let mut all: Vec<(i64, String)> = all.iter().map(one).collect::<Option<_>>()?;
-    all.sort();
-    let more = all.len().saturating_sub(6);
-    let mut told: Vec<String> = all.into_iter().take(6).map(|(_, says)| says).collect();
-    if more > 0 {
-        told.push(format!("{more} more"));
-    }
-    Some(list(&told))
 }
 
 /// The open windows by workspace. Only the app is named, as a title may be private.
@@ -2579,16 +2575,7 @@ impl Desktop<'_> {
                     n => format!("{n} screens are on: {}.", all.join(", and ")),
                 }
             }
-            Reminders => {
-                let said = self.json("omarchy", "reminder show --json")?;
-                match (said["count"].as_u64()?, waiting(&said)) {
-                    (0, _) => "No reminders are set.".into(),
-                    (1, Some(one)) => format!("One reminder is set: {one}."),
-                    (n, Some(all)) => format!("{n} reminders are set: {all}."),
-                    (1, None) => "One reminder is set. To see it, type: show the reminders".into(),
-                    (n, None) => format!("{n} reminders are set. To see them, type: show the reminders"),
-                }
-            }
+            Reminders => timers::all_told(self.sys, self.paths).ok()?,
             ClockStyle => {
                 let format = self.says("bar get omarchy.clock format")?;
                 let hours = if format.contains("AP") || format.contains("ap") { "12-hour" } else { "24-hour" };
@@ -2793,6 +2780,7 @@ mod tests {
             ("omarchy dns", "DHCP\n"),
             ("omarchy hyprland monitor scaling", "1.25\n"),
             ("omarchy reminder show --json", "{\"count\":0,\"reminders\":[]}\n"),
+            ("systemctl --user list-timers --all --output=json makase-*.timer", "[]"),
             ("omarchy bar get omarchy.clock format", "dddd HH:mm\n"),
             ("omarchy hw touchpad", "elan-touchpad\n"),
             ("omarchy audio output sink", "alsa_output.pci\n"),
@@ -2965,16 +2953,6 @@ mod tests {
     }
 
     #[test]
-    fn reminders_are_told_with_the_time_they_have_left() {
-        let one = |label: &str, left: i64, at: &str| serde_json::json!({ "label": label, "remainingSeconds": left, "atTime": at });
-        let said = |all: Vec<serde_json::Value>| waiting(&serde_json::json!({ "count": all.len(), "reminders": all }));
-        let all = said(vec![one("logo", 2100, "14:35"), one("tea", 40, "14:01")]);
-        assert_eq!(all.as_deref(), Some("\"tea\" in less than a minute at 14:01 and \"logo\" in 35 minutes at 14:35"));
-        assert_eq!(said(Vec::new()), None);
-        assert!(said((0..9).map(|n| one("x", n * 60, "14:00")).collect()).unwrap().ends_with("and 3 more"));
-    }
-
-    #[test]
     fn the_weather_of_another_place_is_a_question() {
         for question in [
             "weather on mars",
@@ -3110,8 +3088,8 @@ mod tests {
                 "The screen locks after 5 minutes, and the screensaver starts after 2 minutes 30 seconds.",
             ),
             ("what time is it", "It is 14:05 on Thursday, 24 December 2026."),
-            ("do i have any reminders set", "No reminders are set."),
-            ("did i set a reminder", "No reminders are set."),
+            ("do i have any reminders set", "No timer or reminder is set."),
+            ("did i set a reminder", "No timer or reminder is set."),
             ("what's the default browser", "The default browser is chrome."),
             ("what's my scale set to", "The display scaling is 1.25."),
             ("is do not disturb on", "Do not disturb is off."),

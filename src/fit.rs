@@ -36,7 +36,10 @@ fn on_screen(part: &[String]) -> bool {
 /// what the model made of it.
 fn dock(text: &str, hides: bool) -> &'static str {
     let said = parts(text);
-    let about: Vec<Vec<String>> = said.iter().map(|part| plain(part)).filter(|part| has(part, &["dock"])).collect();
+    let said: Vec<Vec<String>> = said.iter().map(|part| plain(part)).collect();
+    // "Put the dock on the left and turn it off" names it once.
+    let is_about = |at: usize| has(&said[at], &["dock"]) || at > 0 && has(&said[at], &["it"]) && has(&said[at - 1], &["dock"]);
+    let about: Vec<Vec<String>> = (0..said.len()).filter(|at| is_about(*at)).map(|at| said[at].clone()).collect();
     // "Dock on the left, and hide the dock" says where it goes first.
     let side = |part: &Vec<String>| has(part, &["left", "right", "top", "bottom"]);
     let part = about.iter().find(|part| !side(part)).or(about.first()).cloned().unwrap_or_else(|| plain(text));
@@ -93,6 +96,9 @@ fn touchpad_stops(text: &str) -> Option<bool> {
     (counts > 0).then_some(counts % 2 == 1)
 }
 
+/// Omarchy 4.5 has no word for it.
+pub const NO_DOCK_OFF: &str = "This Omarchy cannot turn the dock off. It can keep it out of sight until you point at the edge. For that, type: hide the dock";
+
 /// `actions` for this desktop. An error is a sentence for the user.
 pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Action>, String> {
     let fitted = |action: Action| -> Result<Action, String> {
@@ -120,7 +126,7 @@ pub fn fit(text: &str, actions: Vec<Action>, catalog: &Catalog) -> Result<Vec<Ac
             });
         }
         match way {
-            "off" => Err("This Omarchy cannot turn the dock off. It can keep it out of sight until you point at the edge. For that, type: hide the dock".into()),
+            "off" => Err(NO_DOCK_OFF.into()),
             "hidden" => Ok(Action::Cmd {
                 argv: words(&["dock", "autohide", "on"]),
             }),
@@ -188,6 +194,9 @@ mod tests {
             ("turn off the dock", "off", "off", ""),
             ("disable the dock", "off", "off", ""),
             ("get rid of the dock", "on", "off", ""),
+            ("put the dock on the left and turn it off", "off", "off", ""),
+            ("move the dock to the left and hide it", "on", "hidden", "on"),
+            ("show the dock and turn it off later", "off", "always", "off"),
             // The "not" is about when, and the hiding stays.
             ("hide the dock when not in use", "on", "hidden", "on"),
             ("auto hide the dock if no window is open", "on", "hidden", "on"),

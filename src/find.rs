@@ -195,9 +195,19 @@ pub struct Doc {
     weight: f64,
 }
 
-pub struct Index {
-    docs: Vec<Doc>,
+/// What can be found.
+#[derive(Default)]
+struct Docs {
+    all: Vec<Doc>,
+    /// How many of them have a word.
     seen_in: HashMap<String, usize>,
+    /// Their lengths together.
+    length: f64,
+}
+
+/// The keys and menus of this desktop, and behind them the pages of the manual.
+pub struct Index {
+    own: Docs,
     average: f64,
 }
 
@@ -284,6 +294,41 @@ pub fn key_lines(listing: &str) -> impl Iterator<Item = (&str, &str)> {
     })
 }
 
+impl Docs {
+    fn of(all: Vec<Doc>) -> Docs {
+        let mut seen_in: HashMap<String, usize> = HashMap::new();
+        for word in all.iter().flat_map(|doc| doc.counts.keys()) {
+            match seen_in.get_mut(word) {
+                Some(seen) => *seen += 1,
+                None => _ = seen_in.insert(word.clone(), 1),
+            }
+        }
+        let length = all.iter().map(|doc| doc.length).sum();
+        Docs { all, seen_in, length }
+    }
+}
+
+/// The pages of the manual. They are the same on every desktop and nine tenths of
+/// the work of an index, so they are read once.
+fn pages() -> &'static Docs {
+    static ALL: std::sync::OnceLock<Docs> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let page = |(page, chapter, heading, words): (&str, &str, &str, &str)| {
+            Doc::new(
+                Row {
+                    open: Some(format!("manual:{page}")),
+                    ..Row::new(Place::Manual, if heading.is_empty() { chapter.to_string() } else { format!("{chapter} > {heading}") })
+                },
+                if heading.is_empty() { chapter } else { heading },
+                if heading.is_empty() { "" } else { chapter },
+                words,
+                1.0,
+            )
+        };
+        Docs::of(manual().map(page).collect())
+    })
+}
+
 impl Index {
     /// `keys` is what `omarchy menu keybindings` said, with `--print` or with
     /// `--records`.
@@ -315,31 +360,24 @@ impl Index {
                 ..Doc::new(row, &key.label, "", "", KEY_WEIGHT)
             });
         }
-        for (page, chapter, heading, words) in manual() {
-            docs.push(Doc::new(
-                Row {
-                    open: Some(format!("manual:{page}")),
-                    ..Row::new(Place::Manual, if heading.is_empty() { chapter.to_string() } else { format!("{chapter} > {heading}") })
-                },
-                if heading.is_empty() { chapter } else { heading },
-                if heading.is_empty() { "" } else { chapter },
-                words,
-                1.0,
-            ));
-        }
-        let mut seen_in: HashMap<String, usize> = HashMap::new();
-        for word in docs.iter().flat_map(|doc| doc.counts.keys()) {
-            *seen_in.entry(word.clone()).or_default() += 1;
-        }
-        let average = docs.iter().map(|doc| doc.length).sum::<f64>() / docs.len().max(1) as f64;
-        Index { docs, seen_in, average }
+        let own = Docs::of(docs);
+        // A length is a whole number, so the sum is the same in any order.
+        let average = (own.length + pages().length) / (own.all.len() + pages().all.len()).max(1) as f64;
+        Index { own, average }
+    }
+
+    fn docs(&self) -> impl Iterator<Item = &Doc> {
+        self.own.all.iter().chain(&pages().all)
     }
 
     /// How much a word tells. One that is everywhere tells little, and one
     /// that is nowhere is most often a name, such as `bibata`.
     fn worth(&self, word: &str) -> f64 {
-        let Some(seen) = self.seen_in.get(word) else { return 3.0 };
-        let (all, seen) = (self.docs.len() as f64, *seen as f64);
+        let seen = [&self.own, pages()].into_iter().filter_map(|docs| docs.seen_in.get(word)).sum::<usize>();
+        if seen == 0 {
+            return 3.0;
+        }
+        let (all, seen) = ((self.own.all.len() + pages().all.len()) as f64, seen as f64);
         (1.0 + (all - seen + 0.5) / (seen + 0.5)).ln()
     }
 
@@ -361,7 +399,7 @@ impl Index {
     /// a menu entry that is called just that comes first, also when its name
     /// says as little as `About`.
     pub fn near(&self, text: &str) -> Vec<&Doc> {
-        let called = self.docs.iter().filter(|doc| doc.own.is_some() && doc.is_called(text));
+        let called = self.docs().filter(|doc| doc.own.is_some() && doc.is_called(text));
         called.chain(self.first(text)).chain(self.ranked(text).into_iter().map(|(_, doc)| doc)).collect()
     }
 
@@ -369,7 +407,7 @@ impl Index {
     fn first(&self, text: &str) -> impl Iterator<Item = &Doc> {
         let said = split(text);
         let there = |place: &&str| {
-            self.docs.iter().find(|Doc { row, .. }| match place.strip_prefix("key:") {
+            self.docs().find(|Doc { row, .. }| match place.strip_prefix("key:") {
                 Some(does) => row.place == Place::Key && row.title == does,
                 None => row.open.as_deref() == Some(*place),
             })
@@ -404,7 +442,7 @@ impl Index {
             .collect();
         let total: f64 = said.iter().map(|word| self.worth(word)).sum();
         let mut found: Vec<(f64, &Doc)> = Vec::new();
-        for doc in &self.docs {
+        for doc in self.docs() {
             let (mut score, mut covered, mut titled) = (0.0, 0.0, 0.0);
             for (word, ways) in said.iter().zip(&wanted) {
                 let mut best = 0.0f64;
@@ -579,7 +617,7 @@ pub mod tests {
             // Read once. Reading it again for every entry takes many seconds.
             let menu = menu::entries(&paths);
             assert!(menu.len() > 200, "{}", menu.len());
-            for doc in &index.docs {
+            for doc in index.docs() {
                 let Some(open) = &doc.row.open else { continue };
                 let argv = opening_in(open, || menu.clone()).unwrap();
                 match argv[0].as_str() {

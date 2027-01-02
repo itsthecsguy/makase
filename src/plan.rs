@@ -356,6 +356,8 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? >= 4.0,
             "Everything is as big as it gets already",
         ),
+        // It closes itself again at once.
+        "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
         // Omarchy waits 2 seconds for an adapter that is not there.
         "bluetooth power on" => (sys.has_bluetooth() && switch::flag(sys, &["bluetooth", "power", "is-on"])?, "Bluetooth is on already"),
         _ => return None,
@@ -390,6 +392,14 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                     ..Step::new(Tier::Apply, says.into(), "nothing to run".into(), Action::Cmd { argv })
                 });
             }
+            // "Cleared every reminder" is no answer when there was none.
+            let clears = (argv == ["reminder", "clear"]).then(|| timers::cleared(sys)).flatten();
+            if let Some(Err(says)) = clears {
+                return Ok(Step {
+                    already: true,
+                    ..Step::new(Tier::Apply, says.into(), "nothing to run".into(), Action::Cmd { argv })
+                });
+            }
             let runs = spelled_here(&argv, catalog, paths)?;
             // The action keeps the words the rules know; the plan shows
             // the command that will run.
@@ -397,7 +407,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             Ok(Step {
                 renamed: catalog.renamed(&argv),
                 runs,
-                about: timers::comes_at(&argv),
+                about: clears.and_then(Result::ok).or_else(|| timers::comes_at(&argv)),
                 ..Step::new(policy::tier(rule, &argv), policy::summary(rule, &argv), detail, Action::Cmd { argv })
             })
         }
@@ -706,6 +716,10 @@ mod tests {
         assert_eq!(said("bar background none"), "The bar is see-through already.");
         // Bluetooth is never said to be off already, as an adapter that is slow looks the same.
         assert_eq!(said("bluetooth power off"), "omarchy bluetooth power off");
+        // That panel closes itself at once on a computer without a battery.
+        assert_eq!(said("shell shell toggle omarchy.power"), "omarchy shell shell toggle omarchy.power");
+        sys.no_battery.set(true);
+        assert!(said("shell shell toggle omarchy.power").starts_with("This computer has no battery"));
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! fake and nothing is ever handed to a shell.
 
 use serde::{Deserialize, Serialize};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -48,6 +50,11 @@ pub trait System {
         true
     }
 
+    /// Whether this computer runs on a battery of its own, or may.
+    fn has_battery(&self) -> bool {
+        true
+    }
+
     /// Like `run`, for a command that may open a window. When it does, it is not
     /// waited for any longer.
     fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
@@ -86,6 +93,115 @@ pub trait System {
     /// for it. It goes on when this process ends.
     fn detach(&self, _program: &str, _args: &[String]) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// The desktop as it was when a request first asked. The parts of a request ask
+/// the same many times, and each answer may take a process of its own. Nothing is
+/// changed or started while a request is read and planned.
+pub struct Told<'a> {
+    sys: &'a dyn System,
+    /// When it was last empty.
+    since: Cell<Instant>,
+    asked: RefCell<HashMap<Vec<String>, Output>>,
+    hypr: RefCell<HashMap<String, String>>,
+}
+
+impl<'a> Told<'a> {
+    pub fn new(sys: &'a dyn System) -> Told<'a> {
+        Told {
+            sys,
+            since: Cell::new(Instant::now()),
+            asked: RefCell::default(),
+            hypr: RefCell::default(),
+        }
+    }
+
+    /// Whether it is from a moment ago. A list of outputs takes longer than some
+    /// take for a key, so the letters of one request share it that long.
+    pub fn is_fresh(&self) -> bool {
+        self.since.get().elapsed() < Duration::from_secs(1)
+    }
+
+    /// The next request sees what has changed since.
+    pub fn forget(&self) {
+        self.since.set(Instant::now());
+        self.asked.borrow_mut().clear();
+        self.hypr.borrow_mut().clear();
+    }
+}
+
+impl System for Told<'_> {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.sys.run(program, args)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        let line = [&[program.to_string()], args].concat();
+        if let Some(out) = self.asked.borrow().get(&line) {
+            return Ok(out.clone());
+        }
+        let out = self.sys.ask(program, args)?;
+        self.asked.borrow_mut().insert(line, out.clone());
+        Ok(out)
+    }
+
+    fn has_bluetooth(&self) -> bool {
+        self.sys.has_bluetooth()
+    }
+
+    fn has_battery(&self) -> bool {
+        self.sys.has_battery()
+    }
+
+    fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.sys.launch(program, args)
+    }
+
+    fn is_open(&self, app: &App) -> bool {
+        self.sys.is_open(app)
+    }
+
+    fn hypr(&self, request: &str) -> io::Result<String> {
+        // The others change something.
+        if !["j/", "getprop "].iter().any(|start| request.starts_with(start)) {
+            return self.sys.hypr(request);
+        }
+        if let Some(said) = self.hypr.borrow().get(request) {
+            return Ok(said.clone());
+        }
+        let said = self.sys.hypr(request)?;
+        self.hypr.borrow_mut().insert(request.into(), said.clone());
+        Ok(said)
+    }
+
+    fn begin(&self, program: &str, args: &[String]) -> io::Result<Job> {
+        self.sys.begin(program, args)
+    }
+
+    fn news(&self) -> Option<News> {
+        self.sys.news()
+    }
+
+    fn warmth(&self) -> Option<u32> {
+        self.sys.warmth()
+    }
+
+    fn detach(&self, program: &str, args: &[String]) -> io::Result<()> {
+        self.sys.detach(program, args)
+    }
+}
+
+/// Gives the memory back that a thread has used and freed. glibc keeps it for
+/// that thread, which is over.
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: it only takes memory that nobody has.
+        unsafe { malloc_trim(0) };
     }
 }
 
@@ -266,11 +382,26 @@ fn warmth_at(socket: &Path, age: Duration) -> Option<u32> {
 
 /// Starts the script behind a command of Omarchy when it is sure which one that is.
 fn command_for(program: &str, args: &[String]) -> Command {
+    let beside = env("HOME").filter(|_| program == "omarchy").and_then(|home| beside_the_bar(args, Path::new(&home)));
     let script = if program == "omarchy" { script_here(args) } else { None };
     let (program, args) = script.as_ref().map_or((OsStr::new(program), args), |(script, n)| (script.as_os_str(), &args[*n..]));
     let mut command = Command::new(program);
     command.args(args);
+    if let Some(folder) = beside {
+        command.env("TMPDIR", folder);
+    }
     command
+}
+
+/// Where the commands of the bar and the dock should write their new
+/// `shell.json` before they move it into place. Omarchy 4.5 writes it in `/tmp`.
+/// That is another disk, so the move is a copy, and a shell that reads the file
+/// in the middle of it finds it empty. It then takes its defaults, closes the box
+/// with every plugin, and at times saves them over what the user had. In the same
+/// folder the move is done in one step. Omarchy 4.6 does it that way itself.
+fn beside_the_bar(args: &[String], home: &Path) -> Option<PathBuf> {
+    args.first().filter(|first| ["bar", "dock"].contains(&first.as_str()))?;
+    Some(home.join(".config/omarchy")).filter(|folder| folder.join("shell.json").is_file())
 }
 
 /// Its socket was asked once and never answered. A change asks up to four
@@ -509,6 +640,14 @@ impl System for RealSystem {
         bluetooth_in(Path::new("/sys/class"))
     }
 
+    fn has_battery(&self) -> bool {
+        // Omarchy's own answer counts when the kernel lists none.
+        battery_in(Path::new("/sys/class"))
+            || self
+                .ask("omarchy", &words(&["battery", "status", "--shell"]))
+                .is_ok_and(|out| out.ok && out.stdout.contains("percentage\t"))
+    }
+
     fn hypr(&self, request: &str) -> io::Result<String> {
         let socket = hyprland_socket().ok_or(io::ErrorKind::NotFound)?;
         say_to_hyprland(&socket, request, Duration::from_secs(2))
@@ -674,6 +813,17 @@ fn bluetooth_in(class: &Path) -> bool {
     };
     let other = |kind: String| kind.trim() != "bluetooth";
     !adapters.is_empty() || switches.iter().any(|switch| !std::fs::read_to_string(switch.path().join("type")).is_ok_and(other))
+}
+
+/// A mouse or a headset has a battery too. The kernel says `Device` for those.
+fn battery_in(class: &Path) -> bool {
+    let supplies = match std::fs::read_dir(class.join("power_supply")) {
+        Ok(supplies) => supplies.flatten(),
+        Err(why) => return why.kind() != io::ErrorKind::NotFound || !class.is_dir(),
+    };
+    let says = |supply: &Path, what: &str| std::fs::read_to_string(supply.join(what)).unwrap_or_default().trim().to_string();
+    let mut all = supplies.map(|supply| supply.path());
+    all.any(|supply| ["Battery", "UPS"].contains(&says(&supply, "type").as_str()) && says(&supply, "scope") != "Device")
 }
 
 /// The control group of a process. There is none to read once it has ended.
@@ -924,6 +1074,7 @@ pub mod fake {
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
         pub no_bluetooth: Cell<bool>,
+        pub no_battery: Cell<bool>,
         open: RefCell<Vec<App>>,
         /// The commands that were started with `launch`.
         pub launched: RefCell<Vec<String>>,
@@ -1023,6 +1174,10 @@ pub mod fake {
 
         fn has_bluetooth(&self) -> bool {
             !self.no_bluetooth.get()
+        }
+
+        fn has_battery(&self) -> bool {
+            !self.no_battery.get()
         }
 
         fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
@@ -1645,6 +1800,69 @@ mod tests {
         std::fs::remove_dir_all(&switches).unwrap();
         std::fs::write(&switches, "").unwrap();
         assert!(bluetooth_in(&class));
+    }
+
+    #[test]
+    fn the_bar_is_written_next_to_where_it_goes() {
+        let home = std::env::temp_dir().join(format!("makase-beside-{}", std::process::id()));
+        let folder = home.join(".config/omarchy");
+        let of = |line: &[&str]| beside_the_bar(&words(line), &home);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(of(&["bar", "position", "left"]), None, "there is nothing to replace");
+        std::fs::write(folder.join("shell.json"), "{}").unwrap();
+        assert_eq!(of(&["bar", "position", "left"]), Some(folder.clone()));
+        assert_eq!(of(&["dock", "autohide", "on"]), Some(folder));
+        assert_eq!((of(&["theme", "set", "nord"]), of(&[])), (None, None));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_mouse_is_no_battery_of_the_computer() {
+        let class = std::env::temp_dir().join(format!("makase-battery-{}", std::process::id()));
+        let supply = |name: &str, kind: &str, scope: &str| {
+            let at = class.join("power_supply").join(name);
+            std::fs::create_dir_all(&at).unwrap();
+            std::fs::write(at.join("type"), format!("{kind}\n")).unwrap();
+            if !scope.is_empty() {
+                std::fs::write(at.join("scope"), format!("{scope}\n")).unwrap();
+            }
+        };
+        assert!(battery_in(&class), "nothing there says what it has");
+        std::fs::create_dir_all(&class).unwrap();
+        assert!(!battery_in(&class));
+        supply("AC", "Mains", "");
+        supply("hidpp_battery_0", "Battery", "Device");
+        assert!(!battery_in(&class));
+        supply("BAT0", "Battery", "");
+        assert!(battery_in(&class));
+        std::fs::remove_dir_all(&class).unwrap();
+    }
+
+    #[test]
+    fn what_was_told_is_kept_until_it_is_forgotten() {
+        let sys = fake::FakeSystem::default();
+        sys.reply("pactl get-default-sink", "one\n");
+        let told = Told::new(&sys);
+        let ask = || told.ask("pactl", &words(&["get-default-sink"])).unwrap().stdout;
+        assert_eq!((ask(), ask()), ("one\n".into(), "one\n".into()));
+        assert_eq!(sys.calls.borrow().len(), 1);
+        // What may change something runs each time.
+        for _ in 0..2 {
+            told.run("pactl", &words(&["get-default-sink"])).unwrap();
+        }
+        assert_eq!(sys.calls.borrow().len(), 3);
+        assert!(told.is_fresh());
+        told.since.set(Instant::now() - Duration::from_secs(2));
+        assert!(!told.is_fresh());
+        told.forget();
+        assert!(told.is_fresh());
+        sys.reply("pactl get-default-sink", "two\n");
+        assert_eq!(ask(), "two\n");
+        // What a computer does not have is told too, and is not taken for granted.
+        assert!(told.has_battery() && told.has_bluetooth());
+        sys.no_battery.set(true);
+        sys.no_bluetooth.set(true);
+        assert!(!told.has_battery() && !told.has_bluetooth());
     }
 
     #[test]

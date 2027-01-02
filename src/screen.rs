@@ -1,7 +1,7 @@
 //! The screen, the cursor and where the sound comes out.
 //!
 //! The cards are in `src/cards/values.rs`, and they fill `Slot::Size`, `Rate`,
-//! `Turn` and `Output` with what this desktop has. A size, a rate or a turn that
+//! `Turn`, `Output` and `Input` with what this desktop has. A size, a rate or a turn that
 //! is wrong for the screen leaves the user with nothing to read. So it goes back
 //! by itself unless `makase keep` says that it may stay.
 //!
@@ -43,6 +43,7 @@ const SERVICE: &str = "makase-screen.service";
 const SCREEN: &str = "screen";
 const CURSOR: &str = "cursor";
 const OUTPUT: &str = "output";
+const INPUT: &str = "input";
 
 /// A screen as Hyprland has it now, with all that a change of it can move. It is
 /// in the journal like this too.
@@ -482,6 +483,8 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     let ends_there = asked
         .last()
         .is_some_and(|word| EARS.contains(word) || ALOUD.contains(word) || about && MAKERS.contains(word));
+    // "Move the sound to the interface" names one, whether it is there or not.
+    let ends_there = ends_there || placed.is_some() && !for_sound && asked.iter().all(|word| is_output(word));
     let ends_there = ends_there && !has(&["to", "on", "from", "with", "for", "as", "and", "or", "not"]);
     match fit[..] {
         [one] => Took::Yes(value(&one)),
@@ -496,6 +499,118 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     }
 }
 
+/// The sound outputs besides the one called `name`. With one left, "the other one" is
+/// that.
+pub fn other_outputs(name: &str, sys: &dyn System) -> Took {
+    let Ok(all) = sinks(sys) else { return Took::No };
+    let others = all.into_iter().filter(|sink| sink.name != name);
+    let mut others: Vec<Value> = others.map(|sink| Value { id: sink.name, says: sink.says }).collect();
+    match others.len() {
+        0 => Took::Says("There is no other sound output here.".into()),
+        1 => Took::Yes(others.remove(0)),
+        _ => Took::Which(others),
+    }
+}
+
+/// The size or the rate next to the one the screen has, for "more" and "a bit less".
+/// A size keeps the shape of the picture if one does.
+pub fn next_to(card: &str, up: bool, sys: &dyn System) -> Took {
+    let Some(screen) = in_use(sys) else { return Took::No };
+    let end = |what: &str| Took::Says(format!("This is the {what} that the screen can do."));
+    if card == "screen.rate" {
+        let (now, rates) = (rate_of(&screen.rate), screen.rates(screen.size));
+        let found = match up {
+            true => rates.iter().rfind(|rate| rate_of(rate) > now + 0.5),
+            false => rates.iter().find(|rate| rate_of(rate) < now - 0.5),
+        };
+        return match found {
+            Some(rate) => Took::Yes(Value {
+                id: rate.to_string(),
+                says: hz(rate),
+            }),
+            None => end(if up { "highest rate" } else { "lowest rate" }),
+        };
+    }
+    let dots = |size: &[u32; 2]| u64::from(size[0]) * u64::from(size[1]);
+    let all = screen.sizes();
+    let beside = |fits: &dyn Fn(&[u32; 2]) -> bool| match up {
+        true => all.iter().rfind(|size| dots(size) > dots(&screen.size) && fits(size)).copied(),
+        false => all.iter().find(|size| dots(size) < dots(&screen.size) && fits(size)).copied(),
+    };
+    let shape = |size: &[u32; 2]| f64::from(size[0]) / f64::from(size[1]);
+    let same = |size: &[u32; 2]| (shape(size) - shape(&screen.size)).abs() < 0.02;
+    match beside(&same).or_else(|| beside(&|_| true)) {
+        Some(size) => Took::Yes(Value {
+            id: spelled(size),
+            says: spelled(size),
+        }),
+        None => end(if up { "largest size" } else { "smallest size" }),
+    }
+}
+
+/// The change of the screen that goes back unless somebody keeps it, and how many
+/// seconds are left, for a box that was opened after it was made.
+pub fn waiting(sys: &dyn System, paths: &Paths) -> Option<(String, u32)> {
+    let last = journal::newest(paths)?;
+    let is_screen = |back: &Back| matches!(back, Back::Deed { owner, what, .. } if owner == Owner::Screen.name() && what == SCREEN);
+    // The timer started a moment before the change was noted.
+    let left = u64::from(KEEP).checked_sub(journal::now().saturating_sub(last.at) + 1).filter(|left| *left > 0)?;
+    (last.back.iter().any(is_screen) && is_active(TIMER, sys)).then_some((last.id, left as u32))
+}
+
+/// "The usb mic", "to the headset", "my headset as the microphone". The id is the
+/// name of a source. Asking for them costs as much as for the outputs, so one of
+/// the words has to be about a microphone, or the phrase is and leaves its "to".
+pub fn input(words: &[&str], sys: &dyn System) -> Took {
+    let text = words.join(" ").to_lowercase().replace('-', " ").replace("built in", "built");
+    let (text, as_one) = match text.split_once(" as ") {
+        Some((what, role)) if role.split(' ').all(|word| MICS.contains(&word) || ["the", "my", "a", "sound", "audio"].contains(&word)) => (what, true),
+        Some(_) => return Took::No,
+        None => (text.as_str(), false),
+    };
+    let placed = without(text, &["to ", "through ", "into ", "with ", "from ", "on ", "via "]);
+    let text = placed.unwrap_or(text);
+    let text = without(text, ARTICLES).unwrap_or(text);
+    let named = text.split(' ').any(|word| MICS.contains(&word));
+    let asked: Vec<&str> = text
+        .split_whitespace()
+        .filter(|word| !MICS.contains(word) && !FILLER.contains(word) && *word != "one")
+        .collect();
+    let known = |word: &&str| is_output(word) || OTHERS.contains(word) || ["webcam", "camera", "cam"].contains(word);
+    if !(named || as_one || placed.is_some()) || asked.is_empty() || !(named || asked.iter().any(known)) {
+        return Took::No;
+    }
+    let Ok(all) = sources(sys) else { return Took::No };
+    let mut fit: Vec<&Sink> = all.iter().filter(|source| asked.iter().all(|word| source.is(word))).collect();
+    // "The other mic" is clear where there are two.
+    if matches!(asked[..], [word] if OTHERS.contains(&word)) {
+        let Ok(now) = default_of(Kind::In, sys) else { return Took::No };
+        fit = all.iter().filter(|source| source.name != now).collect();
+        if fit.is_empty() {
+            return Took::Says("There is no other microphone here.".into());
+        }
+    }
+    let value = |source: &&Sink| Value {
+        id: source.name.clone(),
+        says: source.says.clone(),
+    };
+    match fit[..] {
+        [one] => Took::Yes(value(&one)),
+        // "The mic up" and "the mic for the call" name none.
+        [] if !asked.iter().all(known) => Took::No,
+        [] if all.is_empty() => Took::Says("There is no microphone here.".into()),
+        [] => {
+            let names: Vec<String> = all.iter().map(|source| source.says.clone()).collect();
+            let (verb, s) = if names.len() == 1 { ("is", "") } else { ("are", "s") };
+            Took::Says(format!("No microphone is called that. The microphone{s} here {verb} {}.", listed(&names)))
+        }
+        _ => Took::Which(fit.iter().map(value).collect()),
+    }
+}
+
+const MICS: &[&str] = &["mic", "mics", "microphone", "microphones", "input"];
+const OTHERS: &[&str] = &["other", "next", "second", "different"];
+
 /// What is used "for sound" or "as the audio output".
 fn without_purpose(text: &str) -> Option<&str> {
     let (what, purpose) = [" for ", " as "].iter().find_map(|join| text.rsplit_once(join))?;
@@ -505,7 +620,7 @@ fn without_purpose(text: &str) -> Option<&str> {
 }
 
 /// What stands in front of an output in a phrase about sound.
-const PLACES: &[&str] = &["on ", "through ", "from ", "over ", "out of ", "to ", "via ", "onto "];
+const PLACES: &[&str] = &["on ", "in ", "through ", "from ", "over ", "out of ", "to ", "via ", "onto "];
 const ARTICLES: &[&str] = &["the ", "my ", "this ", "our "];
 const FILLER: &[&str] = &["sound", "audio", "output", "device", "connected", "pair", "of"];
 /// What has speakers of its own and a picture.
@@ -547,12 +662,56 @@ struct Sink {
     bluetooth: bool,
 }
 
+/// Which way the sound goes. Omarchy has a command for each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Out,
+    In,
+}
+
+impl Kind {
+    fn of(card: &str) -> Kind {
+        if card == "sound.input" {
+            Kind::In
+        } else {
+            Kind::Out
+        }
+    }
+
+    /// As sentences have it.
+    fn says(self) -> &'static str {
+        match self {
+            Kind::Out => "sound output",
+            Kind::In => "microphone",
+        }
+    }
+}
+
+fn devices(kind: Kind, sys: &dyn System) -> Result<Vec<Sink>, String> {
+    match kind {
+        Kind::Out => sinks(sys),
+        Kind::In => sources(sys),
+    }
+}
+
+/// What the sound server has of one kind, as it tells it.
+fn sound_list(kind: &str, sys: &dyn System) -> Option<Vec<Json>> {
+    let out = sys.ask("env", &words(&["LC_ALL=C", "pactl", "-f", "json", "list", kind])).ok()?;
+    serde_json::from_str(&out.stdout).ok()
+}
+
+/// The microphones that something is plugged into. Each output has a source of
+/// its own too, which hears what plays there. That is no microphone.
+fn sources(sys: &dyn System) -> Result<Vec<Sink>, String> {
+    let all = sound_list("sources", sys).ok_or("The sound server did not say which microphones there are.")?;
+    let hears_an_output = |source: &Json| source["properties"]["device.class"] == "monitor" || source["name"].as_str().is_some_and(|name| name.ends_with(".monitor"));
+    Ok(all.iter().filter(|source| !hears_an_output(source)).filter_map(sink).collect())
+}
+
 /// The outputs that something is plugged into. Omarchy leaves the others out of
 /// its list too.
 fn sinks(sys: &dyn System) -> Result<Vec<Sink>, String> {
-    let silent = || "The sound server did not say which outputs there are.".to_string();
-    let out = sys.ask("env", &words(&["LC_ALL=C", "pactl", "-f", "json", "list", "sinks"])).map_err(|_| silent())?;
-    let all: Vec<Json> = serde_json::from_str(&out.stdout).map_err(|_| silent())?;
+    let all = sound_list("sinks", sys).ok_or("The sound server did not say which outputs there are.")?;
     let tuned = all.iter().any(|sink| sink["name"] == TUNING);
     let mut sinks: Vec<Sink> = all.iter().filter_map(sink).collect();
     if tuned {
@@ -614,6 +773,7 @@ impl Sink {
                 "usb" | "dock" | "dac" => self.says_any(&["usb"]),
                 "laptop" | "built" | "internal" => self.form == "internal" || self.says_any(&["built-in", "internal"]),
                 "jack" => self.says_any(&["analog"]),
+                "webcam" | "camera" | "cam" => self.form == "webcam" || self.says_any(&["webcam", "camera"]),
                 _ => false,
             }
     }
@@ -792,12 +952,17 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 ..Planned::default()
             })
         }
-        "sound.output" => {
-            let all = sinks(sys)?;
-            let sink = all.iter().find(|sink| sink.name == with).ok_or("That sound output is gone.")?;
+        "sound.output" | "sound.input" => {
+            let kind = Kind::of(deed.card.id);
+            let all = devices(kind, sys)?;
+            let sink = all.iter().find(|sink| sink.name == with).ok_or_else(|| format!("That {} is gone.", kind.says()))?;
+            let (set, comes) = match kind {
+                Kind::Out => (SET_SINK, "The sound comes from"),
+                Kind::In => (SET_SOURCE, "The microphone in use is"),
+            };
             Ok(Planned {
-                already: (default_sink(sys)? == sink.name).then(|| format!("The sound comes from {} already.", sink.says)),
-                detail: format!("{SET_SINK} {} {}", sink.node, sink.name),
+                already: (default_of(kind, sys)? == sink.name).then(|| format!("{comes} {} already.", sink.says)),
+                detail: format!("{set} {} {}", sink.node, sink.name),
                 says: vec![sink.says.clone()],
                 ..Planned::default()
             })
@@ -813,10 +978,16 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
             screen_back(&Before { screens, ..Before::default() })
         }
         "cursor.bigger" | "cursor.smaller" | "cursor.set" => deed_back(CURSOR, json!(cursor(sys)?)),
-        "sound.output" => match default_sink(sys)? {
-            name if is_sink(&name) && name != NOTHING => deed_back(OUTPUT, json!({ "name": name })),
-            _ => Back::None,
-        },
+        "sound.output" | "sound.input" => {
+            let kind = Kind::of(deed.card.id);
+            match default_of(kind, sys)? {
+                // Without a microphone the sound server names what an output plays.
+                name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => {
+                    deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": deed.with.first() }))
+                }
+                _ => Back::None,
+            }
+        }
         _ => Back::None,
     })
 }
@@ -829,9 +1000,9 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             let to = cursor_to(deed, now.size)?.ok_or("The cursor is at the end already.")?;
             resize(&now, to, sys, paths)
         }
-        "sound.output" => {
+        "sound.output" | "sound.input" => {
             let with = deed.with.first().map(String::as_str).unwrap_or_default();
-            play_on(with, sys)?;
+            switch_to(Kind::of(deed.card.id), with, sys)?;
             Ok(Done::default())
         }
         id => Err(format!("`{id}` is nothing for the screen")),
@@ -840,19 +1011,20 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, SCREEN | CURSOR | OUTPUT)
+    matches!(what, SCREEN | CURSOR | OUTPUT | INPUT)
 }
 
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Json, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     match what {
         SCREEN => put_back(&serde_json::from_value(was.clone()).map_err(|_| "How the screen was is not known.")?, sys, paths),
         CURSOR => cursor_back(&serde_json::from_value(was.clone()).map_err(|_| "How big the cursor was is not known.")?, sys, paths),
-        OUTPUT => {
+        OUTPUT | INPUT => {
+            let kind = if what == INPUT { Kind::In } else { Kind::Out };
             let name = was["name"].as_str().filter(|name| is_sink(name)).ok_or("Where the sound came from is not known.")?;
-            if default_sink(sys)? == name {
+            if default_of(kind, sys)? == name {
                 return Ok(());
             }
-            play_on(name, sys)
+            switch_to(kind, name, sys)
         }
         _ => Err("that is not something the screen can take back".into()),
     }
@@ -1002,6 +1174,34 @@ pub fn is_over(back: &[Back], sys: &dyn System, paths: &Paths) -> Option<&'stati
             .is_none_or(|screen| screen.is_like(after) && screen.has_scale_of(after))
     });
     (!is_kept && !is_there).then_some("The screen is not that way any more, so nothing changed. Type undo once more for the change before it.")
+}
+
+/// Why this part of a change is left alone: somebody set the value another way
+/// since, and undo would take that away. An output that is gone was not changed
+/// by anybody, the sound had to go somewhere. `None` too when nobody noted what
+/// the value became.
+pub fn changed_since(back: &Back, sys: &dyn System) -> Option<String> {
+    let Back::Deed { owner, what, was, .. } = back else { return None };
+    if owner != Owner::Screen.name() {
+        return None;
+    }
+    let (what, is_changed) = match what.as_str() {
+        OUTPUT | INPUT => {
+            let kind = if what == INPUT { Kind::In } else { Kind::Out };
+            let (had, got) = (was["name"].as_str()?, was["to"].as_str()?);
+            let now = default_of(kind, sys).ok()?;
+            let is_there = devices(kind, sys).ok()?.iter().any(|sink| sink.name == got);
+            (kind.says(), is_there && now != had && now != got)
+        }
+        CURSOR => {
+            let was: Cursor = serde_json::from_value(was.clone()).ok()?;
+            let got = was.to?;
+            let now = cursor(sys).ok()?;
+            ("size of the cursor", ![was.size, got].contains(&now.size) || ![was.apps, got].contains(&now.apps))
+        }
+        _ => return None,
+    };
+    is_changed.then(|| format!("The {what} was changed since, so it stays as it is"))
 }
 
 /// The old values come back from here, whether the box is open or not and whether
@@ -1243,6 +1443,9 @@ struct Cursor {
     theme: String,
     /// Makase's line in the user's file, before the change and after it.
     line: Option<Line>,
+    /// The size it got. A release before 0.8.0 does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to: Option<u32>,
 }
 
 fn cursor(sys: &dyn System) -> Result<Cursor, String> {
@@ -1266,6 +1469,7 @@ fn cursor(sys: &dyn System) -> Result<Cursor, String> {
         apps: apps.unwrap_or(now),
         theme,
         line: None,
+        to: None,
     })
 }
 
@@ -1314,6 +1518,7 @@ fn resize(now: &Cursor, to: u32, sys: &dyn System, paths: &Paths) -> Result<Done
             old,
             new: Some(new),
         }),
+        to: Some(to),
         ..now.clone()
     };
     if let Err(why) = show_cursor(to, to, &now.theme, sys) {
@@ -1348,25 +1553,34 @@ fn cursor_back(was: &Cursor, sys: &dyn System, paths: &Paths) -> Result<(), Stri
 }
 
 const SET_SINK: &str = "omarchy-audio-output-set-default";
+const SET_SOURCE: &str = "omarchy-audio-input-set-default";
 
-fn default_sink(sys: &dyn System) -> Result<String, String> {
-    match sys.ask("pactl", &words(&["get-default-sink"])) {
+/// The name of the output or the microphone in use.
+fn default_of(kind: Kind, sys: &dyn System) -> Result<String, String> {
+    let (ask, silent) = match kind {
+        Kind::Out => ("get-default-sink", "The sound server did not say where the sound comes out."),
+        Kind::In => ("get-default-source", "The sound server did not say which microphone is in use."),
+    };
+    match sys.ask("pactl", &words(&[ask])) {
         Ok(out) if out.ok => Ok(out.stdout.trim().into()),
-        _ => Err("The sound server did not say where the sound comes out.".into()),
+        _ => Err(silent.into()),
     }
 }
 
-/// Omarchy's command moves what plays now too. It says nothing of a name that is
-/// wrong, so the answer comes from the sound server.
-fn play_on(name: &str, sys: &dyn System) -> Result<(), String> {
-    let all = sinks(sys)?;
-    let sink = all.iter().find(|sink| sink.name == name).ok_or("That sound output is gone.")?;
-    done(SET_SINK, &words(&[&sink.node, &sink.name]), "The sound output did not change", sys)?;
-    if wait(Duration::from_secs(1), || Ok(default_sink(sys)? == name))? {
-        Ok(())
-    } else {
-        Err(format!("The sound does not come from {}.", sink.says))
+/// Omarchy's command moves what plays or records now too. It says nothing of a
+/// name that is wrong, so the answer comes from the sound server.
+fn switch_to(kind: Kind, name: &str, sys: &dyn System) -> Result<(), String> {
+    let all = devices(kind, sys)?;
+    let sink = all.iter().find(|sink| sink.name == name).ok_or_else(|| format!("That {} is gone.", kind.says()))?;
+    let set = if kind == Kind::In { SET_SOURCE } else { SET_SINK };
+    done(set, &words(&[&sink.node, &sink.name]), &format!("The {} did not change", kind.says()), sys)?;
+    if wait(Duration::from_secs(1), || Ok(default_of(kind, sys)? == name))? {
+        return Ok(());
     }
+    Err(match kind {
+        Kind::Out => format!("The sound does not come from {}.", sink.says),
+        Kind::In => format!("The microphone in use is not {}.", sink.says),
+    })
 }
 
 #[cfg(test)]
@@ -1395,6 +1609,8 @@ mod tests {
         cursor: RefCell<String>,
         sinks: RefCell<Json>,
         default: RefCell<String>,
+        sources: RefCell<Json>,
+        mic: RefCell<String>,
         /// A call with this in it says `ok` and does nothing.
         stuck: Cell<&'static str>,
         /// A call with this in it fails.
@@ -1451,6 +1667,39 @@ mod tests {
                 a_sink(53, "alsa_output.usb-Dock.analog", "Dock", json!({ "ports": [port("line", "Line", "not available")] })),
             ])),
             default: RefCell::new("alsa_output.pci-0000_00_1f.3.analog-stereo".into()),
+            sources: RefCell::new(json!([
+                a_sink(
+                    60,
+                    "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor",
+                    "Monitor of Built-in Audio Analog Stereo",
+                    json!({ "properties": { "device.class": "monitor" } })
+                ),
+                a_sink(
+                    61,
+                    "alsa_input.pci-0000_00_1f.3.analog-stereo",
+                    "Built-in Audio Analog Stereo",
+                    json!({ "properties": { "device.form_factor": "internal" } })
+                ),
+                a_sink(
+                    62,
+                    "alsa_input.usb-Blue_Yeti-00.analog-stereo",
+                    "Yeti Stereo Microphone",
+                    json!({ "properties": { "object.id": "70" } })
+                ),
+                a_sink(
+                    63,
+                    "alsa_input.usb-Logitech_C920-02.analog-stereo",
+                    "HD Pro Webcam C920",
+                    json!({ "properties": { "device.form_factor": "webcam" } })
+                ),
+                a_sink(
+                    64,
+                    "bluez_input.AA_BB.0",
+                    "Jabra Evolve",
+                    json!({ "properties": { "device.form_factor": "headset", "device.bus": "bluetooth" } })
+                ),
+            ])),
+            mic: RefCell::new("alsa_input.pci-0000_00_1f.3.analog-stereo".into()),
             stuck: Cell::new("nothing"),
             broken: Cell::new("nothing"),
             calls: RefCell::default(),
@@ -1566,7 +1815,13 @@ mod tests {
                     self.settings.borrow_mut().insert(name.to_string(), value.to_string());
                     ok(String::new())
                 }
+                ("env", ["LC_ALL=C", "pactl", .., "sources"]) => ok(self.sources.borrow().to_string()),
                 ("env", ["LC_ALL=C", "pactl", ..]) => ok(self.sinks.borrow().to_string()),
+                ("pactl", ["get-default-source"]) => ok(format!("{}\n", self.mic.borrow())),
+                (SET_SOURCE, [_, name]) => {
+                    *self.mic.borrow_mut() = name.to_string();
+                    ok(String::new())
+                }
                 ("pactl", ["get-default-sink"]) => ok(format!("{}\n", self.default.borrow())),
                 (SET_SINK, [_, name]) => {
                     *self.default.borrow_mut() = name.to_string();
@@ -2145,6 +2400,68 @@ mod tests {
     }
 
     #[test]
+    fn a_microphone_goes_by_what_it_is() {
+        let desk = desk();
+        const INSIDE: &str = "=alsa_input.pci-0000_00_1f.3.analog-stereo";
+        const YETI: &str = "=alsa_input.usb-Blue_Yeti-00.analog-stereo";
+        const CAM: &str = "=alsa_input.usb-Logitech_C920-02.analog-stereo";
+        const JABRA: &str = "=bluez_input.AA_BB.0";
+        for (words, is) in [
+            ("the headset mic", JABRA),
+            ("the headset", "no"),
+            ("to the headset", JABRA),
+            ("my headset as the microphone", JABRA),
+            ("the yeti mic", YETI),
+            ("the webcam microphone", CAM),
+            ("the built-in mic", INSIDE),
+            ("the laptop mic", INSIDE),
+            ("the usb mic", "=alsa_input.usb-Blue_Yeti-00.analog-stereo or alsa_input.usb-Logitech_C920-02.analog-stereo"),
+            (
+                "the tv mic",
+                "No microphone is called that. The microphones here are Built-in Audio Analog Stereo, Yeti Stereo Microphone, HD Pro Webcam C920 and Jabra Evolve.",
+            ),
+            ("the mic", "no"),
+            ("the mic up", "no"),
+            ("the headset as a hat", "no"),
+            ("to spotify", "no"),
+        ] {
+            assert_eq!(took(input(&split(words), &desk)), is, "{words}");
+        }
+        desk.calls.borrow_mut().clear();
+        assert_eq!(took(input(&["firefox"], &desk)), "no");
+        assert!(desk.calls.borrow().is_empty(), "the words come first");
+        desk.sources.borrow_mut().as_array_mut().unwrap().truncate(3);
+        assert_eq!(took(input(&["the", "other", "mic"], &desk)), YETI);
+        assert_eq!(took(input(&["the", "usb", "mic"], &desk)), YETI);
+        // What an output plays is no microphone.
+        desk.sources.borrow_mut().as_array_mut().unwrap().truncate(1);
+        assert_eq!(took(input(&["the", "usb", "mic"], &desk)), "There is no microphone here.");
+    }
+
+    #[test]
+    fn another_microphone_is_used_and_the_old_one_again() {
+        let (desk, paths) = (desk(), paths());
+        const YETI: &str = "alsa_input.usb-Blue_Yeti-00.analog-stereo";
+        let plan = planned("sound.input", YETI, &desk, &paths).unwrap();
+        assert_eq!(plan.detail, format!("{SET_SOURCE} 70 {YETI}"));
+        assert_eq!(plan.says, ["Yeti Stereo Microphone"]);
+        let (_, way) = does("sound.input", YETI, "a", &desk, &paths).unwrap();
+        assert_eq!(*desk.mic.borrow(), YETI);
+        assert_eq!(
+            planned("sound.input", YETI, &desk, &paths).unwrap().already.as_deref(),
+            Some("The microphone in use is Yeti Stereo Microphone already.")
+        );
+        assert_eq!(undo(&way, &desk, &paths), Ok(()));
+        assert!(desk.mic.borrow().starts_with("alsa_input.pci"));
+        desk.stuck.set(SET_SOURCE);
+        assert_eq!(
+            does("sound.input", YETI, "b", &desk, &paths).unwrap_err(),
+            "The microphone in use is not Yeti Stereo Microphone."
+        );
+        assert_eq!(planned("sound.input", "gone", &desk, &paths), Err("That microphone is gone.".into()));
+    }
+
+    #[test]
     fn the_sound_goes_to_another_output_and_back() {
         let (desk, paths) = (desk(), paths());
         const SONY: &str = "bluez_output.AA_BB.1";
@@ -2162,6 +2479,21 @@ mod tests {
         assert_eq!(undo(&way, &desk, &paths), Ok(()));
         assert!(desk.default.borrow().starts_with("alsa_output.pci"));
         assert_eq!(undo(&way, &desk, &paths), Ok(()), "it is there already");
+        // Where it was and where it went are no change by hand.
+        let changed = |way: &Back| changed_since(way, &desk);
+        assert_eq!(changed(&way), None);
+        *desk.default.borrow_mut() = SONY.into();
+        assert_eq!(changed(&way), None);
+        *desk.default.borrow_mut() = "alsa_output.pci-0000_01_00.1.hdmi-stereo".into();
+        assert!(changed(&way).is_some_and(|why| why.contains("sound output was changed since")));
+        // A release before this one did not note where it went.
+        let Back::Deed { was, .. } = &way else { panic!("{way:?}") };
+        assert_eq!(changed(&deed_back(OUTPUT, json!({ "name": was["name"] }))), None);
+        // The headphones were put away, and nobody chose what came after them.
+        let all = desk.sinks.borrow().clone();
+        desk.sinks.borrow_mut().as_array_mut().unwrap().retain(|sink| sink["name"] != SONY);
+        assert_eq!(changed(&way), None);
+        *desk.sinks.borrow_mut() = all;
         // The command says nothing when it did nothing.
         desk.stuck.set(SET_SINK);
         assert_eq!(does("sound.output", SONY, "b", &desk, &paths).unwrap_err(), "The sound does not come from Sony WH-1000XM4.");
@@ -2193,6 +2525,12 @@ mod tests {
         // A name may have spaces in it. Another one is not put in its place.
         desk.settings.borrow_mut().insert("cursor-theme".into(), "'Capitaine Cursors'".into());
         let (_, third) = does("cursor.bigger", "", "x", &desk, &paths).unwrap();
+        assert_eq!(changed_since(&third, &desk), None);
+        for (at, by_hand) in [(&desk.settings, "cursor-size"), (&desk.given, "HYPRCURSOR_SIZE")] {
+            let set = at.borrow_mut().insert(by_hand.into(), "40".into()).unwrap();
+            assert!(changed_since(&third, &desk).is_some_and(|why| why.contains("size of the cursor")), "{by_hand}");
+            at.borrow_mut().insert(by_hand.into(), set);
+        }
         assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 32");
         undo(&third, &desk, &paths).unwrap();
         assert_eq!(*desk.cursor.borrow(), "Capitaine Cursors 24");
@@ -2328,6 +2666,38 @@ mod tests {
             };
             assert!(!changes, "{request}");
         }
+    }
+
+    #[test]
+    fn the_other_output_is_one_that_is_not_in_use() {
+        let desk = desk();
+        let hdmi = "alsa_output.pci-0000_01_00.1.hdmi-stereo";
+        assert!(matches!(other_outputs(hdmi, &desk), Took::Which(others) if others.len() == 2 && others.iter().all(|other| other.id != hdmi)));
+        desk.sinks.borrow_mut().as_array_mut().unwrap().remove(0);
+        assert!(matches!(other_outputs(hdmi, &desk), Took::Yes(other) if other.says == "Sony WH-1000XM4"));
+        desk.sinks.borrow_mut().as_array_mut().unwrap().remove(1);
+        assert_eq!(took(other_outputs(hdmi, &desk)), "There is no other sound output here.");
+    }
+
+    #[test]
+    fn more_of_the_screen_is_the_next_size_or_rate() {
+        let desk = desk();
+        assert_eq!(took(next_to("screen.size", false, &desk)), "=1920x1080");
+        assert_eq!(took(next_to("screen.rate", false, &desk)), "=59.95");
+        assert_eq!(took(next_to("screen.rate", true, &desk)), "This is the highest rate that the screen can do.");
+        // None larger has the same shape.
+        assert_eq!(took(next_to("screen.size", true, &desk)), "=3440x1440");
+    }
+
+    #[test]
+    fn a_box_that_is_opened_again_hears_of_a_change_that_waits() {
+        let (desk, paths) = (desk(), paths());
+        assert_eq!(waiting(&desk, &paths), None);
+        let (_, way) = does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
+        let (id, left) = waiting(&desk, &paths).unwrap();
+        assert!(id == "a" && (1..KEEP).contains(&left), "{left}");
+        undo(&way, &desk, &paths).unwrap();
+        assert_eq!(waiting(&desk, &paths), None);
     }
 
     #[test]

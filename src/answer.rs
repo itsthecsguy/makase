@@ -13,11 +13,11 @@ use crate::plan::{changes, is_half};
 use crate::policy::Tier;
 use crate::reader::Piece;
 use crate::request::{self, Request};
-use crate::state::{self, Asked, Desktop};
+use crate::state::{self, Asked, Desktop, Topic};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock, facts, fast, guard, pick, reader, remind, slash};
+use crate::{about, asks, bind, clock, facts, fast, guard, pick, reader, remind, slash};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -606,6 +606,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     if cover::wants_nothing(text) || cover::takes_back(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
+    if let Some(why) = cover::no_new_reminder(text, actions).or_else(|| cover::no_package(text, actions)) {
+        return Some(why.into());
+    }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         if let Some(why) = cover::stays_as_set(text).filter(|_| actions.iter().any(request::is_reminder)) {
             return Some(why.into());
@@ -946,6 +949,13 @@ impl Desk<'_> {
     /// One request through the model and the planner. Returns the event that
     /// goes to the box. A plan is saved on the way, as the one on screen.
     pub fn answer(&mut self, request: &str) -> Result<(Value, Timing, By), String> {
+        if asks::is_exchange(request) {
+            let event = answer("Makase does not know exchange rates. They are not on this computer.");
+            return Ok((event, Timing::default(), By::Desktop));
+        }
+        if let Some(way) = asks::by_topic(request) {
+            return self.question(&way, Asked::State).map(|(event, timing)| (event, timing, By::Desktop));
+        }
         match state::asked(request) {
             Asked::Change => self.change(request),
             question => self.question(request, question).map(|(event, timing)| (event, timing, By::Desktop)),
@@ -1153,6 +1163,12 @@ impl Desk<'_> {
                 (known.iter().find_map(state::topic_of), timing)
             }
         };
+        // The card looks for them, which takes a moment.
+        if topic == Some(Topic::Updates) && state::is_told(request) && !state::plain(request).starts_with("what is new") {
+            if let Some(event) = self.by_card(&crate::read_cards("any updates", &self.here))? {
+                return Ok((event, timing));
+            }
+        }
         let desktop = Desktop {
             sys: self.here.sys,
             paths: self.here.paths,

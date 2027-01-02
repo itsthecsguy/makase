@@ -30,7 +30,7 @@ const MORE: &str = "a add an and are as at be bind by can change decrease delete
 /// The keys that are held down with another one, which can be a single letter.
 const HELD: &str = "super shift ctrl alt";
 /// The words of two letters that a request can end in.
-const TWO: &str = "am in ip it no on pm px ui uk up us";
+const TWO: &str = "am hz in ip it no on pc pm px tv ui uk up us";
 
 fn is_in(list: &str, word: &str) -> bool {
     crate::request::in_list(list, word)
@@ -234,6 +234,9 @@ mod tests {
         };
         let waits = |gap: u64, reading: f64| ["move the bar", "call zoltan", "move the ba"].map(|text| typed(gap).wait(text, &lists(), reading).as_millis());
         assert_eq!([waits(80, 40.0), waits(120, 40.0), waits(180, 40.0)], [[100, 100, 100], [0, 100, 100], [0, 0, 100]]);
+        // Words of two letters can be the last one too.
+        let short = |text: &str| typed(120).wait(text, &lists(), 40.0).as_millis();
+        assert_eq!(["play music on the tv", "60 hz", "play music on th"].map(short), [0, 0, 100]);
         // A model that takes longer than the next key is not asked early.
         assert_eq!([waits(180, 170.0), waits(180, 250.0)], [[0, 0, 100], [100, 100, 100]]);
         // Neither a pause nor the first letter of a word is slow typing.

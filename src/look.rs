@@ -27,6 +27,7 @@ pub enum Pick {
     /// Omarchy 4.6 has more ways to show a dock than the switch of 4.5.
     DockShown,
     DockHidden,
+    DockOff,
 }
 
 /// The colors people ask for a theme by.
@@ -84,6 +85,8 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::UsualScale => changed_back(here, &[SCALE]).ok_or("Makase has not changed the scale. To set one, type \"scale\" and a number from 1 to 4.")?,
         Pick::DockShown => dock(true, here),
         Pick::DockHidden => dock(false, here),
+        Pick::DockOff if here.catalog.supports(&["dock", "visibility"]) => words(&["dock", "visibility", "off"]),
+        Pick::DockOff => return Err(crate::fit::NO_DOCK_OFF.into()),
     };
     Ok(vec![Action::Cmd { argv }])
 }
@@ -318,7 +321,7 @@ const TEXT: &[&str] = &["display", "text", "size"];
 const SCALE: &[&str] = &["hyprland", "monitor", "scaling"];
 
 /// What takes back the last change that one of these commands made.
-fn changed_back(here: &Here, commands: &[&[&str]]) -> Option<Vec<String>> {
+pub fn changed_back(here: &Here, commands: &[&[&str]]) -> Option<Vec<String>> {
     let changes = journal::changes(here.paths);
     let mut undo = changes.iter().rev().flat_map(|entry| entry.undo.iter().rev());
     undo.find_map(|undo| match undo {
@@ -454,7 +457,9 @@ mod tests {
             back: Vec::new(),
             setup: false,
             window: None,
+            did: Vec::new(),
             failed: 0,
+            became: None,
         };
         journal::record_applied(&kit.paths, entry, &[]).unwrap();
     }
@@ -694,5 +699,8 @@ mod tests {
             (picked(Pick::DockShown, &kit), picked(Pick::DockHidden, &kit)),
             ("dock autohide off".into(), "dock autohide on".into())
         );
+        // Off is off, and not out of sight. Omarchy 4.5 has no way to do it.
+        assert!(picked(Pick::DockOff, &kit).ends_with("type: hide the dock"));
+        assert_eq!(picked(Pick::DockOff, &Kit::new()), "dock visibility off");
     }
 }
