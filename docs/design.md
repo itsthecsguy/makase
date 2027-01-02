@@ -426,13 +426,15 @@ A plan from the cards gets a warning in one case only, when a step of a list can
 
 ### Questions
 
-`src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting.
+`src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting. What is only said around a question does not count, such as "at the moment" or the remark in "I'm about to join a call, is my mic muted".
+
+A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, and where screenshots go. Open windows are told by app and workspace, without their titles, because a title may be private.
 
 Words of a topic also turn up by chance. "What's 17 times 23" and "what time is it in Tokyo" were told the time here until 0.6.1. Now the time is only the answer when every word of the question is in a list, such as "what's today's date" or "what time is it on my laptop". A word nobody thought of gets a needless refusal. A sum, another place and the number of notifications get the sentence that Makase only answers questions about how the desktop is set.
 
 For the other topics, `TELLS` in `src/state.rs` has the words that the answer covers. When the question has one more, such as "how old is the battery", the answer starts with "Makase cannot tell all of that". When that word names another thing, as in "is my headset connected", there is no answer. For the Wi-Fi password Makase shows the command that prints it, because the box is no place for a password.
 
-"How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. Without a key it shows the plan.
+"How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. People and Omarchy often use other words for a thing, such as "copy" and "Universal copy". `src/state/ways.rs` has a table that joins them. An entry only fits when it has every word of the question, so "restart the wifi" is not answered with the system menu. After the table come the cards, which know a key for some of what they do, and then the names of the keys. Shutting down, restarting and logging out name the system menu, so a question never ends in a plan for them. Without a key it shows the plan, unless that plan is a guess. Then Makase says that it cannot tell how.
 
 ### Where to look
 
@@ -942,6 +944,7 @@ src/about.rs     whether a plan is about what the request names
 src/notices.rs   requests about notifications, which the model does not know
 src/answer.rs    one request from the words to the event, and when a plan is a guess
 src/state.rs     questions, and how the desktop is now
+src/state/ways.rs  what people call the things that have a key
 src/find.rs      the search for where to look
 src/follow.rs    requests that go on from the last change
 src/switch.rs    things one command turns on and off

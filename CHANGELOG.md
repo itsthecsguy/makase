@@ -22,6 +22,7 @@ How the box works now:
 - **Reasons are only reasons.** "Mute the sound, my head hurts" only mutes. It works without the comma too, as in "the phone is ringing mute the music".
 - **"It" is what you named.** "Put the bar on the left and make it transparent" is about the bar, and "Spotify is annoying, close it" closes Spotify.
 - **Honest answers.** When you ask for more than Makase can look up, such as how old the battery is, it says so and tells you what it knows. For the Wi-Fi password it shows the command that prints it.
+- **More questions.** "What's open", "which workspace am I on", "how many screens are there", "am I recording", and "battery percentage" without a verb. "How do I copy and paste", "how do I switch between windows" and "which key locks the screen" name the key, as it is bound on your computer.
 - **Done sooner.** For the sound, the bar, the dock, the gaps and the corners, Makase says "done" once it sees the change, and no longer waits for the notice Omarchy shows after it. In a list, changes to different parts of the desktop run at the same time.
 - **A second tap on Enter does no harm.** A box that opens an app, a menu or a screenshot keeps the keyboard for 300 ms. Before, the second tap could paste from the clipboard history into the window below.
 - **A list of what did not work, if you want one.** `/misses on` keeps the requests that came to nothing in a file on your computer, at most 200 of them for 30 days. It is off until you turn it on, and it is never sent anywhere. `/misses` shows it and `/misses clear` deletes it.

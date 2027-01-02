@@ -323,6 +323,10 @@ fn without_manners(text: &str) -> Option<String> {
     if text.contains("remind me") && words[0] != "how" {
         return None;
     }
+    // The card shows them, and here it would only be how many there are.
+    if text.starts_with("show me") && words.iter().any(|word| word.starts_with("reminder")) {
+        return None;
+    }
     // "How do I see what is running" is about the way there.
     if text.starts_with("how ") && !matches!(words[..], ["if" | "whether" | "which" | "how", ..] | ["what", _, "i" | "my" | "this", ..]) {
         return None;
@@ -646,7 +650,9 @@ pub fn asked(typed: &str) -> Asked {
     if told.is_some_and(|rest| topic(rest).is_some()) || !opens && asks_without_a_verb(text) {
         return Asked::State;
     }
-    if let Some(what) = key_named(text).filter(|_| !opens) {
+    // "Shortcut for Discord" wants a new one, as there is none.
+    let is_there = |what: &&str| ways::has(what) || typed.trim_end().ends_with('?') && !what.contains('+');
+    if let Some(what) = key_named(text).filter(is_there).filter(|_| !opens) {
         return Asked::KeysFor(what.into());
     }
     // "Nord?" and "bar at the bottom?" are orders said softly. "Bluetooth
@@ -2178,6 +2184,10 @@ mod tests {
             "my mic is on, mute it",
             "turn off the wifi, is it off",
             "remind me what to buy in 10 minutes",
+            "show me what is on my reminder list",
+            "shortcut for discord",
+            "hotkey to open github",
+            "get rid of the super+k keybinding",
             "show me the themes",
             "i want to see how many windows are open in the bar",
             "the sound is too loud",

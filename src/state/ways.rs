@@ -33,6 +33,7 @@ const IDLE: &str = "through a an the my this that these those some any to of in 
 
 /// The first that fits counts.
 const WAYS: &[Way] = &[
+    way("lock, locks", "screen leave before locked", "Lock the screen", &["Lock system"]),
     way("copy paste", "text words selected selection", "", &["Universal copy", "Universal paste"]),
     way("copy", "text words selected selection copies", "", &["Universal copy"]),
     way("copies", "text words selected selection", "", &["Universal copy"]),
@@ -478,6 +479,7 @@ mod tests {
     fn what_people_call_a_thing_finds_its_key() {
         for (what, line) in [
             ("copy and paste", "Universal copy: SUPER + C. Universal paste: SUPER + V"),
+            ("lock the screen", "Lock the screen: SUPER CTRL + L"),
             ("paste", "Universal paste: SUPER + V"),
             ("make a window full screen", "Full screen: SUPER + F"),
             ("get out of full screen", "The same key goes in and out: SUPER + F"),
