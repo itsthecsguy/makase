@@ -667,6 +667,20 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     (guessed && !asks_for_it()).then(|| NO_IDEA.into())
 }
 
+/// True if all of it changes one thing. Of "bar left" and "bar right" the plan
+/// keeps one, and "brighter and darker" comes to nothing.
+fn is_one_thing(actions: &[Action]) -> bool {
+    let place = |action: &Action| match action {
+        Action::Cmd { argv } => argv.split_last().map(|(_, place)| place.to_vec()),
+        _ => None,
+    };
+    actions.len() == 1
+        || actions
+            .first()
+            .and_then(place)
+            .is_some_and(|first| actions.iter().all(|action| place(action).as_ref() == Some(&first)))
+}
+
 fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     if says_nothing(&understood.actions) {
         None
@@ -674,6 +688,8 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
         Some(Doubt::Not)
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
+    } else if let Some(part) = guard::second_wish(text).filter(|_| is_one_thing(&understood.actions)) {
+        Some(Doubt::Left(part))
     } else {
         let is_off = only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions);
         if understood.lost || understood.strays || is_off || guard::only_tells(text) || guard::wants_to_wake(text) || guard::mutes_at(text, &understood.actions) {
@@ -1339,6 +1355,14 @@ mod tests {
         };
         assert_eq!(doubt("lock", &read(0.5, 3)), Some(Doubt::Guess));
         assert_eq!(doubt("lock", &read(0.95, 3)), None);
+        let side = |side: &str| Action::Cmd {
+            argv: words(&["bar", "position", side]),
+        };
+        let both = Understood {
+            actions: vec![side("left"), side("right")],
+            ..read(0.95, 3)
+        };
+        assert_eq!(doubt("put the bar on the left and right", &both), Some(Doubt::Left("and right".into())));
         // No model was asked.
         assert_eq!(doubt("lock", &read(0.0, 0)), None);
     }

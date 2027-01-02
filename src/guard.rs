@@ -12,6 +12,7 @@ use crate::action::Action;
 use crate::cards::{Evidence, Read, Reading};
 use crate::cover;
 use crate::notices;
+use crate::reader;
 use crate::request::{distance, parts};
 use crate::state;
 use crate::switch::plain;
@@ -471,7 +472,250 @@ pub fn is_taken_back(request: &str) -> bool {
         // "Turn on light mode oh no" needs no comma.
         return !has_text || (start..plain.len()).any(is_apart);
     }
-    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim())) || meant::is_called_off(&plain, &is_apart, has_text) || cover::takes_back(request)
+    if (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim())) || meant::is_called_off(&plain, &is_apart, has_text) || cover::takes_back(request) {
+        return true;
+    }
+    // "Should I lock it or not" asks, and "I said don't" and "the one that is not" go on.
+    const ASKS: &str = "what what's which who where when why how is are am was should does did if";
+    const GOES_ON: &str = "i you we he she they it who that which if to why i'd you'd would could said says say called named";
+    let Some(first) = plain
+        .iter()
+        .position(|word| !one_of(word, POLITE) && !one_of(word, AROUND))
+        .filter(|first| !one_of(&plain[*first], ASKS))
+    else {
+        return false;
+    };
+    let orders = reader::starts_an_order(&plain[first]);
+    (first + 1..plain.len()).any(|at| {
+        // A mark with nothing around it is a word of no letters.
+        let end: Vec<&str> = plain[at..].iter().map(String::as_str).filter(|word| !word.is_empty()).collect();
+        let back = takes_back(&end);
+        let goes_on = || one_of(&plain[at - 1], GOES_ON);
+        match back {
+            Some(Back::Clear) => is_apart(at) || !has_text && !goes_on(),
+            Some(Back::Apart) => (is_apart(at) && orders || one_of(end[0], "or no actually wait") && !one_of(&plain[at - 1], "to into on in")) && !has_text,
+            None => false,
+        }
+    })
+}
+
+/// How clear it is that the words at the end of a request take it back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Back {
+    Clear,
+    /// Only behind a mark, and behind an order: "mute the sound, stop".
+    Apart,
+}
+
+/// "No don't", "I was only joking" and "it's fine as it is": words that are for
+/// taking an order back, and nothing beside them. "It's fine if it's bright" says
+/// more.
+pub fn takes_back(words: &[&str]) -> Option<Back> {
+    const CLEAR: &[&str] = &[
+        "dont",
+        "do not",
+        "dont do it",
+        "dont do that",
+        "dont do this",
+        "do not do it",
+        "do not do that",
+        "joking",
+        "kidding",
+        "jk",
+        "a joke",
+        "i joked",
+        "never mind",
+        "nevermind",
+        "nvm",
+        "forget it",
+        "forget that",
+        "forget about it",
+        "scratch that",
+        "strike that",
+        "cancel that",
+        "i take that back",
+        "i take it back",
+        "changed my mind",
+        "i changed my mind",
+        "i have changed my mind",
+        "ive changed my mind",
+        "on second thought no",
+        "on second thought dont",
+        "on second thoughts no",
+        "or not",
+        "maybe not",
+        "perhaps not",
+        "rather not",
+        "better not",
+        "id rather not",
+        "its fine",
+        "it is fine",
+        "its fine as it is",
+        "it is fine as it is",
+        "its fine as is",
+        "its fine like this",
+        "its fine like that",
+        "its fine the way it is",
+        "its good as it is",
+        "its ok as it is",
+        "its okay as it is",
+        "no need to",
+    ];
+    const APART: &[&str] = &[
+        "stop",
+        "stop it",
+        "stop that",
+        "wait",
+        "cancel",
+        "cancel it",
+        "leave it",
+        "leave it as it is",
+        "leave it as is",
+        "leave it alone",
+        "leave it be",
+        "leave it on",
+        "keep it",
+        "its ok",
+        "its okay",
+        "it is ok",
+        "it is okay",
+        "all good",
+        "its all good",
+        "no need",
+        "not really",
+        "you dont have to",
+        "you dont need to",
+        "dont bother",
+        "not now",
+    ];
+    const AROUND: &[&str] = &[
+        "no",
+        "nah",
+        "nope",
+        "oh",
+        "ah",
+        "um",
+        "uh",
+        "hmm",
+        "wait",
+        "actually",
+        "sorry",
+        "please",
+        "pls",
+        "lol",
+        "haha",
+        "ha",
+        "lmao",
+        "just",
+        "only",
+        "or",
+        "well",
+        "ok",
+        "okay",
+        "now",
+        "then",
+        "thanks",
+        "really",
+        "but",
+        "and",
+        "i was",
+        "i am",
+        "im",
+        "that was",
+        "thats",
+        "it was",
+        "maybe",
+        "on second thought",
+        "on second thoughts",
+        "i mean",
+        "again",
+    ];
+    let words: Vec<String> = words.iter().map(|word| word.replace(['\'', '’'], "")).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    // The best that the words up to each place come to. `None` is a place that
+    // nothing reaches.
+    let mut best: Vec<Option<Option<Back>>> = vec![None; words.len() + 1];
+    best[0] = Some(None);
+    let clearer = |one: Option<Back>, other: Option<Back>| match (one, other) {
+        (Some(Back::Clear), _) | (_, Some(Back::Clear)) => Some(Back::Clear),
+        (one, other) => one.or(other),
+    };
+    for at in 0..words.len() {
+        let Some(so_far) = best[at] else { continue };
+        for (list, is) in [(CLEAR, Some(Back::Clear)), (APART, Some(Back::Apart)), (AROUND, None)] {
+            for said in list {
+                let said: Vec<&str> = said.split(' ').collect();
+                if words[at..].starts_with(&said) {
+                    let end = &mut best[at + said.len()];
+                    *end = Some(clearer(end.flatten(), clearer(so_far, is)));
+                }
+            }
+        }
+    }
+    best[words.len()].flatten()
+}
+
+/// What a request asks for beside the one thing in its plan, in its own words:
+/// the other one of two choices, or a second side.
+pub fn second_wish(request: &str) -> Option<String> {
+    other_choice(request).or_else(|| other_side(request))
+}
+
+/// "And right" in "put the bar on the left and right". One thing is on one side,
+/// and "right" is no courtesy there. "From the left to the right" names one.
+fn other_side(request: &str) -> Option<String> {
+    const SIDES: &str = "left right top bottom";
+    const WAYS: &[&str] = &["brighter darker", "louder quieter", "bigger smaller", "up down"];
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let last = plain.iter().rposition(|word| !one_of(word, "please pls thanks"))?;
+    let small = plain[..last].iter().rev().take_while(|word| one_of(word, "to on at the")).count();
+    let before = (last - small).checked_sub(1)?;
+    let joined = one_of(&plain[before], "and then");
+    let side = if joined { before.checked_sub(1)? } else { before };
+    let both = |list: &str| one_of(&plain[last], list) && one_of(&plain[side], list);
+    let is_two = (both(SIDES) || WAYS.iter().any(|ways| both(ways))) && plain[last] != plain[side];
+    (is_two && (joined || all[side].ends_with(','))).then(|| all[side + 1..=last].join(" ").trim_end_matches(['.', '!', ',']).to_string())
+}
+
+/// "Or pause the music" in "mute the sound or pause the music". Makase does one
+/// thing of the two, so the box names the other. `None` for "or something" and
+/// for what should be gone: "no gaps or borders".
+fn other_choice(request: &str) -> Option<String> {
+    const TEXTS: &str = "search google find look remind reminder note write type say call name translate timer alarm whether";
+    const NOES: &str = "no not don't dont never without neither either";
+    const LOOSE: &str = "so something anything whatever whichever somewhere similar less more else not don't dont rather maybe any some other another the";
+    const PAIRS: &[(&str, &str)] = &[
+        ("up", "down"),
+        ("left", "right"),
+        ("top", "bottom"),
+        ("on", "off"),
+        ("dark", "light"),
+        ("louder", "quieter"),
+        ("brighter", "darker"),
+        ("bigger", "smaller"),
+    ];
+    if request.trim_end().ends_with('?') || request.contains(['"', '“']) {
+        return None;
+    }
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let at = (1..all.len().saturating_sub(1)).find(|at| plain[*at] == "or")?;
+    let (before, after) = (&plain[..at], &plain[at + 1..]);
+    if before.iter().any(|word| one_of(word, TEXTS) || one_of(word, NOES)) {
+        return None;
+    }
+    let has = |list: &[String], word: &str| list.iter().any(|other| other == word);
+    let is_pair = || {
+        PAIRS
+            .iter()
+            .any(|(one, other)| has(before, one) && after[0] == *other || has(before, other) && after[0] == *one)
+    };
+    let just = after.iter().position(|word| !one_of(word, "just only simply better even")).unwrap_or(0);
+    let is_order = reader::starts_an_order(&after[just]) && !(after.len() == 1 && after[0] == "so");
+    let is_number = after[0].starts_with(|c: char| c.is_ascii_digit()) && before.iter().any(|word| word.contains(|c: char| c.is_ascii_digit()));
+    let is_name = || !one_of(&after[0], LOOSE) && after.len() < 4 && (crate::apps::is_known(&after[0]) || !cover::names_nothing(&after.join(" ")));
+    (is_order || is_pair() || is_number || is_name()).then(|| all[at..].join(" ").trim_end_matches(['.', '!', ',']).to_string())
 }
 
 /// "For a minute" in a request, as it was typed. What Makase turns off stays off.
@@ -540,7 +784,49 @@ fn is_told(all: &[String]) -> bool {
 /// its order behind the comma.
 pub fn only_tells(request: &str) -> bool {
     let is_list = request.trim_end_matches(['.', '!', '?', ' ']).contains([',', '.', ';', '!']);
-    !is_list && is_told(&words(request))
+    !is_list && (is_told(&words(request)) || has_it_from_somebody(&words(request)))
+}
+
+/// "She told me to mute the mic", "the button says lock the screen" and "I was
+/// about to close it" have the words of an order, and it is the order of nobody
+/// who types here. "I told you to lock it" and "I want it to lock" ask.
+fn has_it_from_somebody(all: &[String]) -> bool {
+    const TELLS: &[&str] = &[
+        "called",
+        "named",
+        "titled",
+        "labeled",
+        "labelled",
+        "says",
+        "said",
+        "reads",
+        "told me to",
+        "asked me to",
+        "wants me to",
+        "want me to",
+        "tells me to",
+        "told us to",
+        "asked us to",
+        "was about to",
+        "was going to",
+        "were going to",
+        "were about to",
+        "used to",
+        "almost",
+        "nearly",
+        "forgot to",
+    ];
+    let line = all.iter().map(|word| word.replace('\'', "")).collect::<Vec<_>>();
+    let said = |at: usize| {
+        TELLS
+            .iter()
+            .find(|tells| line[at..].starts_with(&tells.split(' ').map(String::from).collect::<Vec<_>>()))
+            .map(|tells| (at, tells.split(' ').count()))
+    };
+    let Some((at, long)) = (1..line.len()).find_map(said) else { return false };
+    let mine = at == 1 && line[0] == "i" && line[at] == "said";
+    let asks = one_of(&line[0], "if when what which who where why how is are") || reader::starts_an_order(&line[0]);
+    !mine && !asks && line.get(at + long).is_some_and(|next| reader::starts_an_order(next))
 }
 
 /// "The terminal" in "bigger text in the terminal". Makase changes the text, and
@@ -783,6 +1069,22 @@ mod tests {
             "hide the bar, cancel that",
             "go to workspace 3 - no",
             "search for cheap flights, nah",
+            "mute the sound no don't",
+            "mute the sound no dont do it",
+            "open firefox, actually don't",
+            "airplane mode, joking",
+            "mute the sound jk",
+            "turn off bluetooth, i was joking",
+            "turn off bluetooth, strike that",
+            "turn off bluetooth never mind",
+            "open obsidian, i changed my mind",
+            "lock the screen, or rather not",
+            "volume 30 or actually leave it",
+            "mute the sound, stop",
+            "mute the sound, leave it on",
+            "dim the screen, oh it's fine actually",
+            "lock the screen it's fine actually",
+            "restart the computer, that was a joke",
         ] {
             assert!(is_taken_back(yes), "{yes}");
         }
@@ -802,7 +1104,6 @@ mod tests {
             "is the wifi on, yes or no",
             "volume 50 no wait dont, make it 30",
             "volume to 40, no, 50",
-            "mute the sound, leave it on",
             "close this, no, the other one",
             "open the terminal no wait i want the files",
             "close firefox, forget it, open spotify instead",
@@ -814,8 +1115,79 @@ mod tests {
             "never mind the music, lock it",
             "oh never mind i was wrong",
             "is the update done or not yet",
+            "should i restart or not",
+            "don't",
+            "please don't",
+            "stop",
+            "make it stop",
+            "put my song into wait",
+            "turn it up, it's fine if it's loud",
+            "search for i changed my mind",
+            "play just kidding",
+            "remind me in 5 minutes to cancel",
+            "turn off bluetooth, i don't need it",
+            "stop the music, it's ok we are done",
+            "turn the screen off if i don't",
+            "i said don't",
         ] {
             assert!(!is_taken_back(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn the_other_one_of_two_choices_is_named() {
+        for (request, other) in [
+            ("mute the sound or pause the music", "or pause the music"),
+            ("turn it up or down", "or down"),
+            ("volume 30 or 40", "or 40"),
+            ("open firefox or spotify.", "or spotify"),
+            ("mute the sound or just turn it down", "or just turn it down"),
+        ] {
+            assert_eq!(other_choice(request).as_deref(), Some(other), "{request}");
+        }
+        for request in [
+            "open a browser or something",
+            "no gaps or borders",
+            "turn it down 5 or so",
+            "is it on or off?",
+            "search for cats or dogs",
+            "remind me to eat or sleep",
+            "don't mute or pause it",
+            "mute the sound",
+        ] {
+            assert_eq!(other_choice(request), None, "{request}");
+        }
+        for (request, other) in [
+            ("put the bar on the left and right", Some("and right")),
+            ("move the bar to the bottom, right", Some("right")),
+            ("brighter and darker", Some("and darker")),
+            ("move the bar to the left and to the right please", Some("and to the right")),
+            ("move the bar from the left to the right", None),
+            ("put the bar on the right, right", None),
+            ("put it at the top left", None),
+        ] {
+            assert_eq!(second_wish(request).as_deref(), other, "{request}");
+        }
+    }
+
+    #[test]
+    fn words_of_somebody_else_are_told() {
+        for yes in [
+            "she told me to mute the mic",
+            "the button says lock the screen",
+            "i was about to close this window",
+            "my book is called shut down",
+        ] {
+            assert!(only_tells(yes), "{yes}");
+        }
+        for no in [
+            "i said mute the sound",
+            "i told you to lock the screen",
+            "i want you to mute it",
+            "open the app called play",
+            "mute the sound",
+        ] {
+            assert!(!only_tells(no), "{no}");
         }
     }
 
