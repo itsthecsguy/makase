@@ -906,7 +906,8 @@ fn does_what_is_forbidden(phrases: &[Phrase], request: &str, reading: &Reading, 
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let is = |at: usize, list: &[&str]| plain.get(at).is_some_and(|word| list.contains(&word.as_str()));
     // "Why don't you lock the screen" asks for it.
-    let forbids = |at: &usize| is(*at, NOES) && !is(at + 1, &["disturb"]) && !(*at > 0 && is(at - 1, &["why", "if"]));
+    // "Not so loud" is a wish of its own, and "connected or not" asks.
+    let forbids = |at: &usize| is(*at, NOES) && !is(at + 1, &["disturb", "so", "too", "as", "that", "very"]) && !(*at > 0 && is(at - 1, &["why", "if", "or"]));
     (0..words.len()).filter(forbids).any(|no| {
         let start = (no + 1..words.len()).find(|at| !is(*at, BETWEEN)).unwrap_or(words.len());
         let end = (start..words.len())
@@ -4628,8 +4629,16 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
                 said: text.split(' ').map(String::from).collect(),
             })
         };
-        if let Some(reading) = wrong.iter().map(part).collect::<Option<Vec<Part>>>().and_then(joined) {
-            return Read::One(reading);
+        let read: Vec<Option<Part>> = wrong.iter().map(part).collect();
+        let is_half = read.iter().any(Option::is_none);
+        let mut read: Vec<Part> = read.into_iter().flatten().collect();
+        // "The bar is too big and too bright" is half done by a darker screen.
+        let reading = match read.len() {
+            1 => read.pop().map(|one| one.reading),
+            _ => joined(read),
+        };
+        if let Some(reading) = reading {
+            return Read::One(if is_half { guessed(reading) } else { reading });
         }
     }
     if let Some(reading) = listed(phrases, parts, here) {

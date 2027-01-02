@@ -454,8 +454,9 @@ mod tests {
         for request in ["download is finished then computer shut down", "the upload is done, then lock the computer"] {
             assert_eq!(surely_cannot(request), Some(WAITS), "{request}");
         }
+        // Whoever says "I am done" is done by now.
         for request in ["mute the sound then lock the computer", "i am done then lock it"] {
-            assert_eq!(surely_cannot(request), (request.starts_with("i am")).then_some(WAITS), "{request}");
+            assert_eq!(surely_cannot(request), None, "{request}");
         }
     }
 }

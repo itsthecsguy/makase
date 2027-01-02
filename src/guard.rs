@@ -517,6 +517,10 @@ pub fn is_taken_back(request: &str) -> bool {
         return false;
     };
     let orders = reader::starts_an_order(&plain[first]);
+    // "Bluetooth is connected or not" asks as well.
+    if !orders && matches!(&plain[..], [.., or, not] if or == "or" && one_of(not, "not no")) {
+        return false;
+    }
     (first + 1..plain.len()).any(|at| {
         // A mark with nothing around it is a word of no letters.
         let end: Vec<&str> = plain[at..].iter().map(String::as_str).filter(|word| !word.is_empty()).collect();
@@ -1169,6 +1173,7 @@ mod tests {
             "oh never mind i was wrong",
             "is the update done or not yet",
             "should i restart or not",
+            "bluetooth is connected or not",
             "don't",
             "please don't",
             "stop",
