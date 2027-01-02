@@ -826,10 +826,14 @@ pub fn of_a_thing(request: &str) -> Option<String> {
 /// The first of the other ways that the desktop has a whole answer to. `None` if the
 /// question has one as it is.
 pub fn by_topic(request: &str) -> Option<String> {
+    // "My mic, is it muted" without the thing in front would be about the sound.
+    if let Some(way) = of_a_thing(request) {
+        return Some(way);
+    }
     if state::is_told(request) {
         return None;
     }
-    otherwise(request).into_iter().find(|way| state::is_told(way)).or_else(|| of_a_thing(request))
+    otherwise(request).into_iter().find(|way| state::is_told(way))
 }
 
 #[cfg(test)]
@@ -966,6 +970,7 @@ mod tests {
     fn a_thing_that_is_named_first_is_asked_about() {
         assert_eq!(of_a_thing("the night light, is it on").as_deref(), Some("is the night light on"));
         assert_eq!(of_a_thing("Bluetooth, is it on?").as_deref(), Some("is the bluetooth on"));
+        assert_eq!(by_topic("my mic, is it muted").as_deref(), Some("is my mic muted"));
         for request in ["lock the screen, is it late", "turn the night light on", "night light, on", "the bar, put it on top"] {
             assert_eq!(of_a_thing(request), None, "{request}");
         }
