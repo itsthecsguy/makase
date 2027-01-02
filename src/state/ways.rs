@@ -71,7 +71,7 @@ const WAYS: &[Way] = &[
         "alt tab, to another window, to different window, between window, between app, to another app, switch windows, switch window, switch apps, switch app, switch \
          programs, switch program, change windows, cycle windows, next window, to other window, switches windows, switches apps, toggle windows, toggle apps, \
          cycle apps, cycles windows, flip windows",
-        "focus cursor",
+        "focus cursor move jump hop",
         "",
         &["Focus on next window", "Focus on previous window"],
     ),
@@ -393,6 +393,13 @@ const WAYS: &[Way] = &[
         "numbers sums math maths calculate calculations something find",
         "",
         &["Calculator"],
+    ),
+    way(
+        "stop timer, cancel timer, close timer, clear timer, remove timer, delete timer, stop alarm, cancel alarm, clear alarm, remove alarm, delete alarm, \
+         cancel reminder, clear reminder, remove reminder, delete reminder, stop reminder",
+        "stop cancel close clear remove delete timer alarm reminder running turn off",
+        "To stop all of them, type: cancel the reminders. The key for it",
+        &["Clear reminders"],
     ),
     way(
         "set timer, set alarm, start timer, set reminder, make reminder, create reminder, add reminder, new reminder, timer, get reminder",

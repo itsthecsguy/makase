@@ -41,7 +41,7 @@ ask.memory	say	(see) [memory|ram] usage
 ask.memory	say	is <my> <ram> full
 ask.memory	say	am i [running out of|low on] <ram>
 ask.memory	say	free <ram>
-ask.graphics	say	[what|which] <gpu> [do i have|is this|is in this computer|is in here|does this computer have|does my computer have|does my laptop have|does this laptop have|have i got|is in this laptop]
+ask.graphics	say	[what|which] <gpu> [do i have|does it have|does this have|is this|is in this computer|is in here|does this computer have|does my computer have|does my laptop have|does this laptop have|have i got|is in this laptop]
 ask.graphics	say	<what> my <gpu>
 ask.graphics	say	<tell> my <gpu>
 ask.graphics	say	<what> the name of my <gpu>
@@ -156,7 +156,7 @@ ask.heat	may	am i overheating
 ask.uptime	say	<what> <my> (<computer>) uptime
 ask.uptime	say	(<tell>) (<my>) uptime
 ask.uptime	say	how long (has|have|is) <my> [<computer>|thing|system] [been on|been running|been up|been awake|on|running|up]
-ask.uptime	say	how long has it been [on|up|running]
+ask.uptime	say	how long has it been [on|up|running] (without a restart|without a reboot|without restarting)
 ask.uptime	say	how long has it been since (the|my) last [restart|reboot|shutdown]
 ask.uptime	say	since when is <my> [<computer>|thing|system] [on|running|up]
 ask.uptime	say	when did [i|we|it|<my> <computer>] last [restart|reboot|boot|start|turn on|boot up|start up] (<my>) (<computer>|thing|it|system)
@@ -329,3 +329,12 @@ ask.weather	may	is there [snow|rain|fog|ice] (outside|out there|now)
 ask.weather	may	how many degrees is it (outside|out|now|right now)
 ask.weather	may	do i need gloves (now|outside|today)
 ask.sum	may	what {sum}
+ask.updates	say	[do i have|have i got|is this] the [latest|newest] [version|omarchy|version of omarchy|omarchy version]
+ask.day	say	how <long> [between|from] [today|now] [and|to|till|until] {when}
+ask.day	say	if i [leave|start|go|begin|stop|drive off|set off|head out] {when} what time [is it|will it be|is that] (then)
+ask.weather	say	is it (still) [raining|snowing|sunny] [outside|out|out there] (now|right now)
+callto	list	[can i|can i still|should i|is it ok to|is it okay to|is it too late to|is it too early to|is it a good time to]
+ring	list	[call|phone|ring|text|message]
+kin	list	[mum|mom|mother|dad|father|parents|brother|sister|son|daughter|wife|husband|friend|friends|family|boss|team|client|office|colleague|aunt|uncle|cousin|grandma|grandpa]
+ask.city	may	<callto> <ring> {city} (now|right now|yet|already)
+ask.city	may	<callto> <ring> [my|the|our] <kin> in {city} (now|right now|yet|already)

@@ -67,7 +67,9 @@ pub fn answer(typed: &str) -> Option<String> {
 
 /// A sum without the marks that end a sentence.
 fn bare(text: &str) -> &str {
-    text.trim().trim_end_matches(['?', '!', '.', ',', ':', '=', ' '])
+    let text = text.trim().trim_end_matches(['?', '!', '.', ',', ':', '=', ' ']);
+    // Every sum comes out as a decimal.
+    text.strip_suffix(" as a decimal").unwrap_or(text)
 }
 
 /// The part and the whole of "40 as a percent of 250", "percent is 30 of 120" and
@@ -618,6 +620,7 @@ mod tests {
             ("take 20% off 85", "68"),
             ("tip of 18% on 50", "9"),
             ("12 dozen", "144"),
+            ("1/8 as a decimal", "0.125"),
             ("2 to the 8th", "256"),
             ("2 to the 8th power", "256"),
             ("quarter of 20", "5"),

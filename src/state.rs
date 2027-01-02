@@ -117,6 +117,10 @@ pub fn plain(text: &str) -> String {
         let more = usize::from(out[0] == "excuse" && out[1] == "me" && out.len() > 2);
         out.drain(..=more);
     }
+    // "At how many hertz does my screen run" and "on which workspace am i".
+    if out.len() > 3 && ["at", "on", "in", "from", "to", "for"].contains(&out[0].as_str()) && ["what", "which", "how"].contains(&out[1].as_str()) {
+        out.remove(0);
+    }
     let gone = first - out.len();
     let starts: Vec<usize> = starts.into_iter().filter_map(|at| at.checked_sub(gone)).filter(|at| (1..out.len()).contains(at)).collect();
     let text = without_remark(&out, &starts).unwrap_or_else(|| out.join(" "));
@@ -239,8 +243,13 @@ fn without_remark(said: &[String], starts: &[usize]) -> Option<String> {
         let soft = |at: &&usize| SOFT.contains(&said[**at].as_str()) && said.len() > **at + 1;
         starts.iter().find(soft).copied().or_else(|| (2..said.len()).find(firm)).filter(|at| !is_held(at))?
     } else {
-        // A remark behind the question.
-        let end = starts.iter().find(|at| tells(&said[**at..]))?;
+        // A remark behind the question. "A friend is asking" is one, too.
+        let is_why = |words: &[String]| {
+            let says = ["is", "are", "wants", "want", "needs", "asks", "asked"];
+            let who = ["a", "someone", "somebody", "his", "her", "our", "got", "need", "want"];
+            (2..=7).contains(&words.len()) && who.contains(&words[0].as_str()) && (words[0] == "need" || words[1..].iter().any(|word| says.contains(&word.as_str())))
+        };
+        let end = starts.iter().find(|at| tells(&said[**at..]) || is_why(&said[**at..]))?;
         return (SOFT.contains(&said[0].as_str()) && *end > 1).then(|| said[..*end].join(" "));
     };
     let question = said[at..].join(" ");
@@ -418,7 +427,7 @@ fn is_key(chord: &str) -> bool {
 /// A question that words of the topics turn up in by chance. "What's 17 times
 /// 23" and "what time is it in Tokyo" were both told the time here.
 fn is_beyond(text: &str) -> bool {
-    const NOW: &str = "or what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
+    const NOW: &str = "or we are am what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
         do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
         already really just still then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
@@ -556,7 +565,9 @@ pub fn asked(typed: &str) -> Asked {
     if is_about_a_password(text) {
         return Asked::Password;
     }
-    if asks_if_it_fits(text) {
+    // "Where can i find my recordings" is no way to do something.
+    let finds = after(text, &["where can i", "where do i"]).is_some_and(|rest| after(rest, &["find", "see", "look for"]).is_some());
+    if asks_if_it_fits(text) || finds && matches!(topic(text), Some(Recordings | Downloads | Screenshots)) {
         return Asked::State;
     }
     if is_beyond(text) {
@@ -1762,6 +1773,7 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     let starts = |lead: &[&str]| said.starts_with(lead);
     const SCREENS: &str = "screen screens monitor monitors display displays projector beamer tv television hdmi";
     const NETS: &str = "wifi wi-fi network internet online vpn ethernet lan server web wireless router cable power charger adapter";
+    const LOUD: &str = "volume sound brightness bright loud screen zoom";
     const GRAPHICS: &str = "gpu graphics card video nvidia geforce radeon arc";
     const LINKED: &str = "connected paired plugged detected linked recognized recognised hooked";
     // "How long left on the logo one" and "how long for the pasta". What has a charge
@@ -1810,6 +1822,22 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     // "Is it an amd or intel"
     if said.len() <= 8 && ["is", "do", "which", "what"].contains(&said[0]) && has("amd intel ryzen xeon arm") && !has(GRAPHICS) {
         return Some(Processor);
+    }
+    // "Is it at 100 percent yet" and "is it fully charged".
+    if matches!(said, ["is", "it" | "this", ..]) && said.len() <= 7 && has("percent charged charging") && !has(LOUD) {
+        return Some(Battery);
+    }
+    if matches!(said, ["how", "many", "gigs" | "gb" | "gigabytes", ..]) && has("left free remaining") && !has("ram memory") {
+        return Some(Disk);
+    }
+    // "Is the sound on the tv or on the laptop"
+    const PLACES: &str = "tv television laptop headphones headset speakers speaker earbuds airpods monitor hdmi projector beamer";
+    if said[0] == "is" && has("sound audio music") && has("on through from playing coming going") && has(PLACES) && !has("loud muted") {
+        return Some(Output);
+    }
+    // "Will my laptop go to sleep by itself"
+    if ["will", "does", "when", "can"].contains(&said[0]) && has("sleep lock suspend") && has("itself own automatically alone when") && !has("lid how") {
+        return Some(IdleTimes);
     }
     if starts(&["how", "many", "percent"]) && has("left remaining") && said.len() <= 8 {
         return Some(Battery);
@@ -1883,7 +1911,7 @@ const TELLS: &[(Topic, &str)] = &[
     (
         IdleTimes,
         "when long until till before after screen display lock locks locking sleep sleeps black blank blanks itself automatically auto turn turns go goes dark minutes minute seconds time timeout \
-         soon start starts kick kicks idle screensaver fast quickly take takes",
+         soon own alone suspend start starts kick kicks idle screensaver fast quickly take takes",
     ),
     (Brightness, "high low level screen display monitor bright brightness percent percentage dim dark"),
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
@@ -1943,7 +1971,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Switched(Switch::Bar), "screen top visible hidden shown taskbar"),
     (
         Switched(Switch::Microphone),
-        "muted unmuted live open hear hot mute listening recording able people they anyone anybody others everyone everybody someone somebody he she",
+        "working works muted unmuted live open hear hot mute listening recording able people they anyone anybody others everyone everybody someone somebody he she",
     ),
     (Switched(Switch::Speakers), "muted unmuted speakers speaker audio volume mute silent hear anything"),
     (Switched(Switch::NightLight), "mode shift filter warm screen light"),
@@ -2767,6 +2795,13 @@ mod tests {
             ("how long will the battery last", Some(Battery)),
             ("is it tuesday", Some(Now)),
             ("is it an amd or intel", Some(Processor)),
+            ("is it at 100 percent yet", Some(Battery)),
+            ("how many gigs are free", Some(Disk)),
+            ("how many gigs of ram are free", Some(Memory)),
+            ("is the sound on the tv or on the laptop", Some(Output)),
+            ("is the sound on", Some(Switched(Switch::Speakers))),
+            ("will my laptop go to sleep by itself", Some(IdleTimes)),
+            ("at how many hertz does my screen run", Some(Resolution)),
             ("where do my downloads end up", Some(Downloads)),
             ("how much time on the egg timer", Some(Reminders)),
             ("whats the percent", Some(Battery)),
@@ -2811,7 +2846,10 @@ mod tests {
     #[test]
     fn a_remark_before_a_comma_is_left_out() {
         assert_eq!(plain("laptop feels warm, what temp is it"), "what temp is it");
-        assert_eq!(asked("anything i need to remember"), Asked::State);
+        assert_eq!(plain("whats the code for the wifi, a friend is asking"), "what is the code for the wifi");
+        for question in ["anything i need to remember", "where can i find my recordings", "what day are we", "which day is it"] {
+            assert_eq!(asked(question), Asked::State, "{question}");
+        }
         assert!(plain("if the battery is low, what should i do").starts_with("if "));
         for question in ["will it be cold tonight", "how warm will it get today", "is it warmer tomorrow"] {
             assert!(asks_for_weather(question), "{question}");

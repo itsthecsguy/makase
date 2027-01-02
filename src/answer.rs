@@ -839,7 +839,10 @@ impl Desk<'_> {
             }
         }
         // "How do I know which GPU I have" has the order of no question.
-        if matches!(question, Asked::What | Asked::State) && state::topic(request).is_none() {
+        // The cards have read the words as they were typed. Without a remark around the
+        // question one of them may fit after all.
+        let has_remark = request.split_whitespace().count() > state::plain(request).replace("what is", "whats").split(' ').count() + 1;
+        if matches!(question, Asked::What | Asked::State) && (has_remark || state::topic(request).is_none()) {
             if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
                 if let Some(event) = self.by_card(&read)? {
                     return Ok((event, Timing::default()));
@@ -852,7 +855,7 @@ impl Desk<'_> {
             // "What's the wifi password here so I can share it" has its card after all.
             Asked::Password => {
                 const WANTS: &[&str] = &["what", "what's", "whats", "see", "show", "give", "tell", "need", "forgot", "get", "find", "have"];
-                let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word));
+                let is_wanted = request.to_lowercase().split_whitespace().any(|word| WANTS.contains(&word) || word == "wants");
                 let card = is_wanted.then(|| crate::read_cards("wifi password", &self.here));
                 let event = card.map(|read| self.by_card(&read)).transpose()?.flatten();
                 Ok((event.unwrap_or_else(|| answer(state::PASSWORD)), Timing::default()))

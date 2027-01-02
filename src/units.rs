@@ -102,7 +102,14 @@ fn amount(words: &[&str]) -> Option<(f64, Unit)> {
 
 /// "5 miles is 8.047 km." `None` for what is no such question.
 pub fn answer(text: &str) -> Option<String> {
-    let text = text.to_lowercase().replace("leap year", "leapyear");
+    let text = text.to_lowercase().replace("leap year", "leapyear").replace('\u{2019}', "'");
+    // `5'10` is 5 feet and 10 inches.
+    let text = match text.split_once('\'') {
+        Some((feet, rest)) if !feet.is_empty() && feet.bytes().all(|byte| byte.is_ascii_digit()) && rest.starts_with(|c: char| c.is_ascii_digit()) => {
+            format!("{feet} feet {}", rest.replace('"', ""))
+        }
+        _ => text,
+    };
     let words: Vec<&str> = text.split_whitespace().filter(|word| !["about", "roughly"].contains(word)).collect();
     // "Km is 5 miles" stands behind "how many", and "5 miles in km" on its own.
     let (from, to) = (1..words.len()).find_map(|at| {
@@ -159,6 +166,7 @@ mod tests {
             ("5 miles in km", "5 miles is 8.047 km."),
             ("5 feet 11 in cm", "5.917 feet is 180.3 cm."),
             ("1 hour 20 minutes in minutes", "1.333 hours is 80 minutes."),
+            ("5'11 in cm", "5.917 feet is 180.3 cm."),
             ("km is 5 miles", "5 miles is 8.047 km."),
             ("km are in 5 miles", "5 miles is 8.047 km."),
             ("minutes are in 3 days", "3 days is 4320 minutes."),
