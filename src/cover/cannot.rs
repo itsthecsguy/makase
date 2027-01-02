@@ -683,7 +683,11 @@ pub fn has_an_exception(request: &str) -> bool {
     let words = &said.words;
     let only = |two: &[String]| two[0] == "only" && is_one(&two[1], "if when while");
     let has_a_span = words.iter().any(|word| is_one(word, "second minute min hour"));
-    !has_a_span && (words.iter().any(|word| word == "unless") || words.windows(2).any(only))
+    // "Unless I say otherwise" ends with the next request.
+    let says_so = words
+        .windows(3)
+        .any(|three| three[0] == "unless" && is_one(&three[1], "i we") && is_one(&three[2], "say tell ask need want"));
+    !has_a_span && !says_so && (words.iter().any(|word| word == "unless") || words.windows(2).any(only))
 }
 
 /// Another program than the ones Linux has, which a request asks to install.

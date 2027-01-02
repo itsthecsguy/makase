@@ -1448,6 +1448,7 @@ mod tests {
             ("note to self, buy bread, 20 min", "reminder 20 bread", 0.7),
             ("shout at me in 10 min", "reminder 10 shout", 0.7),
             ("keep awake until the download is done", "toggle idle stay-awake", 0.5),
+            ("keep the screen on unless i say otherwise", "toggle idle stay-awake", 1.0),
             ("reord my screen", "menu summon trigger.capture.screenrecord", 0.99),
             ("no sound", "audio output volume mute-toggle", 0.7),
             ("remid me to call mom tonight", "reminder 60 call", 0.9),
