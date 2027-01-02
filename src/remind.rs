@@ -1072,7 +1072,7 @@ fn unsaid_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Op
     const AROUND: &str = "in and another 1 a an the for then beep ring buzz start clock give me shout tell let know ping please pls set its it's it done up now countdown alert say that to at about one of \
         nudge with also remember";
     let words = Words::of(request);
-    let is_one = |at: usize, list: &str| list.split(' ').any(|one| one == words.at(at));
+    let is_one = |at: usize, list: &str| crate::request::in_list(list, words.at(at));
     let any = |list: &str| (0..words.len()).any(|at| is_one(at, list));
     // "A 24 hour clock" is a way to show the time.
     if request.trim_end().ends_with('?') || any(OTHER) || any("clock") && any("12 24 12h 24h") {

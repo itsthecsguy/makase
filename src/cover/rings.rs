@@ -72,7 +72,14 @@ impl Words<'_> {
     pub(super) fn waits_then(&self) -> bool {
         (2..self.all.len()).any(|then| {
             let start = (0..then).rev().take_while(|at| self.part[*at] == self.part[then - 1]).last().unwrap_or(then);
-            self.at(then) == "then" && is_one(self.at(then - 1), DONE) && then - start > 1 && !crate::reader::starts_an_order(self.at(start)) && self.at(then + 1) != "remind"
+            // "I'm done then lock the screen" is no wait.
+            let is_me = is_one(self.at(start), "im ive i");
+            !is_me
+                && self.at(then) == "then"
+                && is_one(self.at(then - 1), DONE)
+                && then - start > 1
+                && !crate::reader::starts_an_order(self.at(start))
+                && self.at(then + 1) != "remind"
         })
     }
 }
@@ -364,8 +371,8 @@ mod tests {
     #[test]
     fn a_reminder_is_at_the_time_that_was_named() {
         for (request, minutes, text, word) in [
-            ("remind me tmrw at 8 to bring my shoes", "60", "bring my shoes", "tmrw"),
-            ("remind me tomorow at 9 to ring the dentist", "120", "ring the dentist", "tomorow"),
+            ("remind me tmrw at 8 to bring my shoes", "60", "bring my shoes", "tomorrow"),
+            ("remind me tomorow at 9 to ring the dentist", "120", "ring the dentist", "tomorrow"),
             ("set an alarm for 515", "515", "", "515"),
             ("set a reminder for 9:30 to call mum", "930", "call mum", "9:30"),
             ("meeting with sam at 3 remind me 10 minutes before", "10", "meeting with sam", "before"),

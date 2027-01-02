@@ -448,9 +448,12 @@ fn is_beyond(text: &str) -> bool {
     // "Is 440 hz an a" is about a tone. The screen has to be in it, or this computer.
     let is_rate = said.windows(2).any(|pair| is_number(pair[0]) && is_in("hz hertz khz", pair[1]));
     if is_rate
-        && !said
-            .iter()
-            .any(|word| is_in("screen screens monitor monitors display displays refresh rate running run it this my tv projector", word))
+        && !said.iter().any(|word| {
+            is_in(
+                "screen screens monitor monitors display displays refresh rate running run it this my tv projector on set",
+                word,
+            )
+        })
     {
         return true;
     }

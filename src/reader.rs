@@ -3928,11 +3928,16 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
             let text = words[to + usize::from(["for", "about"].contains(&plain[to]))..].join(" ");
             let found = match site.as_str() {
                 _ if text.is_empty() => None,
+                // "Get me on the youtube page" wants the site itself.
+                _ if ["site", "website", "page", "app"].contains(&text.as_str()) => None,
                 "youtube" => Some(("youtube", text)),
                 site if OWN.contains(&site) => Some(("the web", text)),
                 _ => Some(("the web", format!("{text} {}", words[from..to].join(" ")))),
             };
             return found.filter(|(_, text)| request::parts(text).len() == 1);
+        }
+        if plain.starts_with(&["get", "me"]) && from < plain.len() && named(&plain.len()) {
+            return None;
         }
     }
     if ["search", "check", "google"].contains(&plain[0]) {
@@ -7869,6 +7874,11 @@ open.search	may	look for {text}
             ("search for cats", "Search the web for cats"),
             ("yt", "Open YouTube"),
             ("youtube", "Open YouTube"),
+            ("get me on the youtube page", "Open YouTube"),
+            ("get me on the youtube", "Open YouTube"),
+            ("put the song to the top", "Start from the beginning"),
+            ("turn the music to the top", "Set the volume to 100%"),
+            ("shut down everything", "Shut down the computer"),
             // Alone it greets.
             ("hey", "no"),
         ]);

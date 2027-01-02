@@ -432,7 +432,7 @@ const COUNTS: &str =
      maximum min minimum all lowest highest top bottom zero no off none double twice reset default up down";
 
 fn one_of(word: &str, list: &str) -> bool {
-    list.split(' ').any(|one| one == word || word.strip_suffix('s') == Some(one))
+    crate::request::in_list(list, word) || word.strip_suffix('s').is_some_and(|one| crate::request::in_list(list, one))
 }
 
 fn known(word: &str) -> bool {

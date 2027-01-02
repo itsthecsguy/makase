@@ -16,6 +16,7 @@ use crate::reader;
 use crate::request::{distance, parts};
 use crate::state;
 use crate::switch::plain;
+use std::sync::OnceLock;
 
 mod meant;
 
@@ -56,7 +57,7 @@ fn words(part: &str) -> Words {
 }
 
 fn one_of(word: &str, list: &str) -> bool {
-    list.split(' ').any(|one| one == word)
+    crate::request::in_list(list, word)
 }
 
 /// One of `list`, with a typing slip forgiven in a longer word.
@@ -665,6 +666,11 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
         "i mean",
         "again",
     ];
+    static ALL: OnceLock<Vec<(Vec<&str>, Option<Back>)>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let lists = [(CLEAR, Some(Back::Clear)), (APART, Some(Back::Apart)), (AROUND, None)];
+        lists.iter().flat_map(|(list, is)| list.iter().map(|said| (said.split(' ').collect(), *is))).collect()
+    });
     let words: Vec<String> = words.iter().map(|word| word.replace(['\'', '’'], "")).collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     // The best that the words up to each place come to. `None` is a place that
@@ -677,13 +683,10 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
     };
     for at in 0..words.len() {
         let Some(so_far) = best[at] else { continue };
-        for (list, is) in [(CLEAR, Some(Back::Clear)), (APART, Some(Back::Apart)), (AROUND, None)] {
-            for said in list {
-                let said: Vec<&str> = said.split(' ').collect();
-                if words[at..].starts_with(&said) {
-                    let end = &mut best[at + said.len()];
-                    *end = Some(clearer(end.flatten(), clearer(so_far, is)));
-                }
+        for (said, is) in all {
+            if words[at..].starts_with(said) {
+                let end = &mut best[at + said.len()];
+                *end = Some(clearer(end.flatten(), clearer(so_far, *is)));
             }
         }
     }

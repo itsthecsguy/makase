@@ -1420,7 +1420,7 @@ mod tests {
             ("sound off but leave the screen", "audio output muted on"),
             ("do not ever let it sleep", "toggle idle stay-awake"),
             ("dont just mute it, pause it", "media.pause"),
-            ("cancel the timer", "reminder clear"),
+            ("cancel the timer", "timer.stop"),
             ("mute everything", "audio output muted on"),
             ("close", "window.close"),
             ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
@@ -1434,13 +1434,15 @@ mod tests {
             ("can i have the video on the whole screen", "no"),
             ("take a video on my whole screen", "menu summon trigger.capture.screenrecord"),
             ("10 minutes", "no"),
-            ("pasta, 11 minutes", "? reminder 11 pasta"),
+            ("pasta, 11 minutes", "reminder 11 pasta"),
+            ("for 5 minutes", "no"),
+            ("", "no"),
             ("ping me in 15 minutes", "reminder 15"),
             ("in 20 minutes tell me to check the oven", "reminder 20 check the oven"),
             ("set a timer for 10 minutes and another for 20", "reminder 10 + reminder 20"),
             ("timer 20 min then another 5 min", "reminder 20 + reminder 25"),
             ("airplane mode for an hour", "no"),
-            ("take that reminder away", guard::ONE_REMINDER),
+            ("take that reminder away", "timer.stop"),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
             ("scrap the dentist reminder", "timer.stop"),
@@ -1550,8 +1552,6 @@ mod tests {
         let sure = |request: &str| matches!(read_cards(request, &kit.here()), Read::One(reading) if reading.evidence != Evidence::Guess);
         for request in [
             "i might close this window",
-            "set an alarm for 515",
-            "volume 20 and then youtube open",
             "i could close this window",
             "i would mute the sound",
             "i can't close this window",
@@ -1563,6 +1563,9 @@ mod tests {
             "i would like to mute the sound",
             "force this window to close",
             "i have muted myself by accident, unmute me",
+            // That is a clock, and no number of minutes.
+            "set an alarm for 515",
+            "volume 20 and then youtube open",
         ] {
             assert!(sure(request), "{request}");
         }

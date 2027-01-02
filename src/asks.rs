@@ -602,6 +602,10 @@ pub fn otherwise(request: &str) -> Vec<String> {
     }
     let words = words_of(request);
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    // "For 5 minutes" without its time has no word left.
+    if words.is_empty() {
+        return out;
+    }
     let mut add = |words: &[&str]| {
         let text = words.iter().filter(|word| **word != ",").copied().collect::<Vec<_>>().join(" ");
         if words.len() > 1 && !out.contains(&text) {

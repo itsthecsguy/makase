@@ -118,7 +118,7 @@ const REMINDS: &str = "remind reminder timer alarm wake nudge countdown poke bee
 const TOLD: &str = "the my this that it its there theres he she they we im ive i id youre people nobody somebody someone because since cause cuz as otherwise before";
 
 pub(super) fn is_one(word: &str, list: &str) -> bool {
-    list.split_whitespace().any(|one| one == word || word.strip_suffix('s') == Some(one))
+    crate::request::in_list(list, word) || word.strip_suffix('s').is_some_and(|one| crate::request::in_list(list, one))
 }
 
 /// A number as people write it in front of a time.
@@ -324,7 +324,7 @@ impl Words<'_> {
             "at" | "after" | "before" | "from" => is_one(self.at(at + 1), SKY),
             "on" => is_one(self.at(at + 1), "weekdays weekends") || self.at(at + 1).ends_with("days") && is_one(self.at(at + 1), SPANS),
             "twice" | "times" => is_one(self.at(at + 1), "a an per") && is_one(self.at(at + 2), SPANS),
-            word => AGAIN.split(' ').any(|one| one == word),
+            word => crate::request::in_list(AGAIN, word),
         };
         let found = (0..self.all.len()).find(|at| again(*at));
         !self.stops() && found.is_some_and(|at| self.is_ordered(at))
@@ -435,7 +435,7 @@ impl Words<'_> {
         self.starts()
             .into_iter()
             .map(|(start, _)| start)
-            .filter(move |at| self.before(*at) != "i" && list.split_whitespace().any(|one| one == self.at(*at)))
+            .filter(move |at| self.before(*at) != "i" && crate::request::in_list(list, self.at(*at)))
     }
 
     /// One app or one person, for what goes for the whole computer.
