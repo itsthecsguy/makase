@@ -20,7 +20,7 @@ use crate::system::{Paths, System};
 use crate::wish;
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// What people say before a request and after it, and mean nothing by. In the
 /// form `phrase::plain` gives. "Again", "always", "never", "every", "all",
@@ -667,6 +667,13 @@ pub fn read(request: &str, here: &Here) -> Read {
 }
 
 fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    SEEN.set(Some(HashMap::new()));
+    let read = read_in_turn(phrases, request, here);
+    SEEN.set(None);
+    read
+}
+
+fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let request = request.split_whitespace().collect::<Vec<_>>().join(" ").replace(" per cent", "%");
     let is_yt = |word: &str| close_edge(open_edge(word)).eq_ignore_ascii_case("yt");
     let named: Vec<&str> = request.split(' ').collect();
@@ -1582,7 +1589,9 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         let told_first = at > 1 && [ORDERS, POLITE, MORE].iter().any(|list| list.contains(&small)) && is_remark(&before);
         let is = at + 2 < words.len() && IS.contains(&words[at + 1].to_lowercase().as_str());
         // "The song I liked yesterday" and "the window I just opened" say which one.
-        let says_which = THEY.contains(&small) && (words.len() - at < 4 || ["was", "were", "had", "just"].contains(&words[at + 1].to_lowercase().as_str()));
+        let says_which = THEY.contains(&small)
+            && !["am", "are", "cant", "can't", "cannot", "need", "hate", "gotta"].contains(&words.get(at + 1).map_or("", |word| word).to_lowercase().as_str())
+            && (words.len() - at < 4 || ["was", "were", "had", "just"].contains(&words[at + 1].to_lowercase().as_str()));
         let told_last = at + 1 < words.len() && (REMARKS.contains(&small) || is) && !says_which && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
         let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
@@ -1868,8 +1877,24 @@ fn one(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     held(phrases, request, here, Kind::May)
 }
 
+thread_local! {
+    /// What `held` found for the request at hand. A list is taken apart in many
+    /// ways, and most of its parts turn up in several of them.
+    static SEEN: RefCell<Option<HashMap<(String, bool), Read>>> = const { RefCell::new(None) };
+}
+
 /// The same with only the `say` phrases, or with both kinds for `May`.
 fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
+    let key = (request.to_string(), kind == Kind::May);
+    if let Some(read) = SEEN.with_borrow(|seen| seen.as_ref()?.get(&key).cloned()) {
+        return read;
+    }
+    let read = held_anew(phrases, request, here, kind);
+    SEEN.with_borrow_mut(|seen| seen.as_mut().map(|seen| seen.insert(key, read.clone())));
+    read
+}
+
+fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
     let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
     // "Dark mode?" may ask how it is. "Can you go dark?" does not.
     let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');
@@ -2716,9 +2741,14 @@ fn verb_before(order: &str) -> Option<&str> {
 /// without a verb takes the one from before. As "turn off notification sounds" is
 /// one thing, two things need an "and" somewhere, or a "the", or to be three.
 fn split(phrases: &[Phrase], words: &[&str], verb: Option<String>, is_list: bool, here: &Here) -> Option<Vec<String>> {
-    fn on(words: &[&str], verb: Option<String>, fits: &mut dyn FnMut(&str, bool) -> bool, bare: usize) -> Option<(Vec<String>, usize)> {
+    // `ends` has the words from which there was no way on, by how many were left.
+    type Ends = HashSet<(usize, Option<String>)>;
+    fn on(words: &[&str], verb: Option<String>, fits: &mut dyn FnMut(&str, bool) -> bool, bare: usize, ends: &mut Ends) -> Option<(Vec<String>, usize)> {
         if words.is_empty() {
             return Some((Vec::new(), bare));
+        }
+        if ends.contains(&(words.len(), verb.clone())) {
+            return None;
         }
         for end in (1..=words.len()).rev() {
             let text = words[..end].join(" ");
@@ -2730,11 +2760,12 @@ fn split(phrases: &[Phrase], words: &[&str], verb: Option<String>, is_list: bool
                     continue;
                 }
                 let next = verb_before(&way).map(String::from).or_else(|| verb.clone());
-                if let Some((rest, bare)) = on(&words[end..], next, fits, bare + more) {
+                if let Some((rest, bare)) = on(&words[end..], next, fits, bare + more, ends) {
                     return Some(([vec![way], rest].concat(), bare));
                 }
             }
         }
+        ends.insert((words.len(), verb));
         None
     }
     // "Firefox settings" is one thing, and no Firefox and its settings.
@@ -2754,7 +2785,7 @@ fn split(phrases: &[Phrase], words: &[&str], verb: Option<String>, is_list: bool
             .entry((text.into(), is_full))
             .or_insert_with(|| matches!(held(phrases, text, here, kind), Read::One(reading) if is_one(&reading)) || is_dark_already(phrases, text, here))
     };
-    let (found, bare) = on(words, verb, &mut fits, 0)?;
+    let (found, bare) = on(words, verb, &mut fits, 0, &mut Ends::new())?;
     (bare == 0 || is_list || found.len() > 2).then_some(found)
 }
 

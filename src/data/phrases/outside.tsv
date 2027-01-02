@@ -348,7 +348,7 @@ by	list	[artist|singer|band|group|musician|composer|rapper|performer]
 media.what	say	(i wonder) what (this|that|the) <tuneful> is (called|named)
 media.what	may	[who's|who is] [singing|playing|performing|on] (this|that) (<song>) (now|right now|here)
 media.what	say	(tell me|hey) [what's|what is|what was] [this|that|the|the current] [<tuneful>] (called|named|please|name|playing|on|i'm hearing|i'm listening to|that's playing|that is playing|playing now|playing right now|right now|now)
-media.what	say	(tell me|hey) [what's|what is|what was] [this|that|the|the current] [<tuneful>] [again]
+media.what	say	(tell me|hey) [what's|whats|what is|what was] [this|that|the|the current] [<tuneful>] [again]
 media.what	say	(what's|what is|tell me|show me|give me|say|find out|get me|i need|can i have|can i get) (the) [name|title|<by>] (of|for|behind|on|name of) (this|the|that|the current|the current song) [<tuneful>|album]
 media.what	say	(what's|what is|who's|who is|tell me|show me) the <by> [of this|of that|here|on this|on this song|on this track|playing|singing|singing this|of this song|playing this|right now]
 media.what	may	(what's|what is|who's|who is|tell me|show me) the [artist|singer|band] (please)
@@ -485,7 +485,7 @@ sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [dow
 
 # The microphone
 micro	list	[microphone|mic|mike|micro|mic input|audio input|sound input|input]
-talk	list	(in|on|for|during) (the|this|a|my) [call|meeting|zoom|teams|video call|phone call|conference|conference call|discord|chat|zoom call|class|lecture|interview|voice chat]
+talk	list	[in|on|for|during] (the|this|a|my) [call|meeting|zoom|teams|video call|phone call|conference|conference call|discord|chat|zoom call|class|lecture|interview|voice chat]
 quiet me	list	[mute|silence|cut|kill|stop|turn off|switch off|shut off|disable|deactivate|<off>|block]
 mic.mute	say	<quiet me> <my> [microphone|mic|mike|mic input|audio input] (<talk>|for now|for a sec|for a second|for a minute|for a moment|for a bit|a sec|quickly|real quick)
 mic.mute	may	<quiet me> <my> [microphone|mic|mike|mic input|audio input] [again]

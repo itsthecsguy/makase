@@ -753,7 +753,7 @@ app.min	may	[hide|put away|tuck away|stash|stow|min] <my> {app} <win> (for now|f
 app.min	may	[put|tuck|stash] <my> {app} <win> [away|aside|in the dock|down in the dock|into the dock|in the background] (for now|for later)
 app.min	may	[get|move|take] <my> {app} <win> out of [the way|my way|sight|my sight|my face|view]
 app.min	may	send <my> {app} <win> to the [dock|background]
-app.full	say	[make|put|have|let|get|run|show|set] <my> {app} <win> (go|be|in|into|to) <full>
+app.full	say	[make|put|have|let|get|show|set] <my> {app} <win> (go|be|in|into|to) <full>
 app.full	say	<full> <my> {app} <win>
 app.full	may	{app} <win> (in|to|on) <full>
 app.full	may	[go|switch] <full> [with|on|in|for] <my> {app}
