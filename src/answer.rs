@@ -672,7 +672,7 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
         Some(Doubt::Not)
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
-    } else if let (Some(part), 1) = (guard::other_choice(text), understood.actions.len()) {
+    } else if let (Some(part), 1) = (guard::second_wish(text), understood.actions.len()) {
         Some(Doubt::Left(part))
     } else {
         let is_off = only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions);

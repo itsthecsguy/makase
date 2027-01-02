@@ -625,10 +625,31 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
     best[words.len()].flatten()
 }
 
+/// What a request asks for beside the one thing in its plan, in its own words:
+/// the other one of two choices, or a second side.
+pub fn second_wish(request: &str) -> Option<String> {
+    other_choice(request).or_else(|| other_side(request))
+}
+
+/// "And right" in "put the bar on the left and right". One thing is on one side,
+/// and "right" is no courtesy there. "From the left to the right" names one.
+fn other_side(request: &str) -> Option<String> {
+    const SIDES: &str = "left right top bottom";
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let last = plain.iter().rposition(|word| !one_of(word, "please pls thanks"))?;
+    let small = plain[..last].iter().rev().take_while(|word| one_of(word, "to on at the")).count();
+    let before = (last - small).checked_sub(1)?;
+    let joined = one_of(&plain[before], "and then");
+    let side = if joined { before.checked_sub(1)? } else { before };
+    let is_two = one_of(&plain[last], SIDES) && one_of(&plain[side], SIDES) && plain[last] != plain[side];
+    (is_two && (joined || all[side].ends_with(','))).then(|| all[side + 1..=last].join(" ").trim_end_matches(['.', '!', ',']).to_string())
+}
+
 /// "Or pause the music" in "mute the sound or pause the music". Makase does one
 /// thing of the two, so the box names the other. `None` for "or something" and
 /// for what should be gone: "no gaps or borders".
-pub fn other_choice(request: &str) -> Option<String> {
+fn other_choice(request: &str) -> Option<String> {
     const TEXTS: &str = "search google find look remind reminder note write type say call name translate timer alarm whether";
     const NOES: &str = "no not don't dont never without neither either";
     const LOOSE: &str = "so something anything whatever whichever somewhere similar less more else not don't dont rather maybe any some other another the";
@@ -1003,6 +1024,16 @@ mod tests {
             "mute the sound",
         ] {
             assert_eq!(other_choice(request), None, "{request}");
+        }
+        for (request, other) in [
+            ("put the bar on the left and right", Some("and right")),
+            ("move the bar to the bottom, right", Some("right")),
+            ("move the bar to the left and to the right please", Some("and to the right")),
+            ("move the bar from the left to the right", None),
+            ("put the bar on the right, right", None),
+            ("put it at the top left", None),
+        ] {
+            assert_eq!(second_wish(request).as_deref(), other, "{request}");
         }
     }
 
