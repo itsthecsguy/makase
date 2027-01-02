@@ -2,7 +2,7 @@
 //! "that's not what I wanted".
 
 use crate::answer;
-use crate::cards::{self, Card, Evidence, Here, Read, Slot, Value};
+use crate::cards::{self, Card, Evidence, Here, Read, Reading, Slot, Value};
 use crate::find::{self, Place, Row};
 use crate::journal;
 use crate::menu;
@@ -11,6 +11,7 @@ use crate::reader;
 use crate::slash;
 use crate::slot::{self, Took};
 use crate::switch::Switch;
+use crate::timers;
 use serde_json::json;
 
 /// A card with one slot that the request does not fill, such as which way for
@@ -94,7 +95,11 @@ pub fn typed_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read>
 
 /// What stands behind the words of the question, if the request starts with them.
 fn behind(request: &str, open: &Open) -> Option<String> {
-    let (said, words) = (reader::words_of(&open.said), reader::words_of(request));
+    rest_of(request, &open.said)
+}
+
+fn rest_of(request: &str, said: &str) -> Option<String> {
+    let (said, words) = (reader::words_of(said), reader::words_of(request));
     let is_same = |(one, other): (&&str, &&str)| phrase::plain(one) == phrase::plain(other);
     (words.len() > said.len() && said.iter().zip(&words).all(is_same)).then(|| words[said.len()..].join(" "))
 }
@@ -150,6 +155,84 @@ fn answered(request: &str, open: &Open, here: &Here) -> Option<Read> {
         }
     }
     None
+}
+
+/// The one of `readings` that an answer to "which one?" names: "left", "the bath
+/// speaker", "the second one" or "in California". The user picked it in words that
+/// the rows do not have, so the plan is to be read first.
+pub fn chosen(request: &str, readings: &[Reading]) -> Option<Reading> {
+    const SMALL: &[&str] = &[
+        "the", "a", "on", "in", "to", "from", "at", "of", "with", "one", "1", "please", "it", "that", "my", "i", "mean", "meant", "no", "use", "pick", "take", "number", "and",
+    ];
+    const PLACES: &[(&str, usize)] = &[("first", 0), ("1st", 0), ("second", 1), ("2nd", 1), ("third", 2), ("3rd", 2), ("fourth", 3), ("4th", 3)];
+    if slash::is(request) {
+        return None;
+    }
+    let words = reader::words_of(request);
+    let typed = reader::bare(&words)[0].words;
+    let words: Vec<String> = typed.iter().map(|word| phrase::plain(word)).collect();
+    let told: Vec<&str> = words.iter().map(String::as_str).filter(|word| !SMALL.contains(word)).collect();
+    let picked = |reading: &Reading| Reading {
+        evidence: Evidence::Likely,
+        ..reading.clone()
+    };
+    let place = match told[..] {
+        // `plain` makes digits of "first" and "two".
+        [] if words.iter().any(|word| word == "1") => Some(0),
+        ["last"] => Some(readings.len() - 1),
+        [word] => word
+            .parse::<usize>()
+            .ok()
+            .map(|n| n.wrapping_sub(1))
+            .or_else(|| PLACES.iter().find(|(name, _)| *name == word).map(|(_, at)| *at)),
+        _ => None,
+    };
+    if let Some(reading) = place.and_then(|at| readings.get(at)) {
+        return Some(picked(reading));
+    }
+    let names = |reading: &Reading| {
+        let title: Vec<String> = reading.title.split(|c: char| !c.is_alphanumeric()).map(phrase::plain).collect();
+        told.iter().all(|word| title.iter().any(|said| said == word))
+    };
+    let mut named = readings.iter().filter(|reading| !told.is_empty() && names(reading));
+    if let (Some(one), None) = (named.next(), named.next()) {
+        return Some(picked(one));
+    }
+    // A country or a state has the time zone of its city.
+    let front = typed.iter().take_while(|word| ["in", "the", "one"].contains(&phrase::plain(word).as_str())).count();
+    let zones = match crate::facts::city(&typed[front..]) {
+        Took::Yes(zone) => vec![zone],
+        Took::Which(zones) => zones,
+        _ => Vec::new(),
+    };
+    let is_there = |reading: &&Reading| reading.values.iter().any(|value| zones.iter().any(|zone| zone.id == value.id));
+    let mut there = readings.iter().filter(is_there);
+    there.next().filter(|_| there.next().is_none()).map(picked)
+}
+
+/// The same for an answer that stands behind the request: "portrait mode left".
+pub fn chosen_behind(request: &str, said: &str, readings: &[Reading]) -> Option<Reading> {
+    chosen(&rest_of(request, said)?, readings)
+}
+
+/// A request for a reminder with the time that answers "In how many minutes?".
+/// `None` for words that are no time, which are a request of their own.
+pub fn with_its_time(said: &str, answer: &str) -> Option<String> {
+    let words = reader::words_of(answer);
+    let words = reader::bare(&words)[0].words;
+    let first = words.first().map(|word| phrase::plain(word))?;
+    let is_for = |list: &[&str]| list.contains(&first.as_str());
+    let rest = &words[usize::from(is_for(&["in", "for", "at", "by"])).min(words.len() - 1)..];
+    let is_number = matches!(rest, [word] if word.parse::<u32>().is_ok() || slot::number_word(&word.to_lowercase()).is_some());
+    let said = said.trim_end_matches(['.', '!', '?', ' ']);
+    let rest = rest.join(" ");
+    let long = if is_number { format!("{rest} minutes") } else { rest.clone() };
+    let long_words: Vec<&str> = long.split(' ').collect();
+    if !is_for(&["at", "by"]) && matches!(timers::length(&long_words), Took::Yes(_)) {
+        return Some(format!("{said} in {long}"));
+    }
+    let time: Vec<&str> = rest.split(' ').collect();
+    (!is_for(&["in"]) && matches!(timers::clock(&time), Took::Yes(_))).then(|| format!("{said} at {rest}"))
 }
 
 /// The card that does the same with a length for a time of day, or the other way

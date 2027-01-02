@@ -4,6 +4,7 @@ use crate::action::Action;
 use crate::apps::{self, Shelf};
 use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
+use crate::clock;
 use crate::courtesy;
 use crate::cover;
 use crate::deed::{self, Deed};
@@ -692,6 +693,21 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::No => {}
         read => return read,
     }
+    if let Some(read @ (Read::One(_) | Read::Out(_))) = with_hz_apart(&request).map(|request| one(phrases, &request, here)) {
+        return read;
+    }
+    if let Some(Read::One(reading)) = clock::in_digits(&request).map(|request| one(phrases, &request, here)) {
+        return Read::One(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        });
+    }
+    match for_how_long(phrases, &request, here) {
+        // "For a while and lock". `mixed` names the part that needs an end.
+        Read::No if parts(&request).iter().any(|part| matches!(for_how_long(phrases, part, here), Read::Needs(_))) => return Read::No,
+        Read::No => {}
+        read => return read,
+    }
     let request = for_each(&request).unwrap_or(request);
     match corrected(phrases, &request, here) {
         Read::No => {}
@@ -729,6 +745,79 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::No => talkback::needs(phrases, &request, here),
         read => read,
     }
+}
+
+/// "60hz" as "60 hz", as the phrases have it. `None` if no word is one of these.
+fn with_hz_apart(request: &str) -> Option<String> {
+    let apart = |word: &str| {
+        let number = close_edge(word).to_lowercase().strip_suffix("hz")?.to_string();
+        number.parse::<f64>().ok().map(|_| format!("{number} hz"))
+    };
+    let words: Vec<(&str, Option<String>)> = request.split(' ').map(|word| (word, apart(word))).collect();
+    let has_one = words.iter().any(|(_, apart)| apart.is_some());
+    has_one.then(|| words.into_iter().map(|(word, apart)| apart.unwrap_or(word.into())).collect::<Vec<_>>().join(" "))
+}
+
+/// "Do not disturb for a while" and "until Monday" say that it ends, and not when.
+/// Makase can end it, so it asks, and never turns it on without an end.
+fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    const VAGUE: &[&str] = &[
+        "a while",
+        "a little while",
+        "a bit",
+        "a little",
+        "a little bit",
+        "some time",
+        "a moment",
+        "a few minutes",
+        "a few hours",
+        "a couple hours",
+        "a couple of hours",
+        "the day",
+        "the night",
+        "the morning",
+        "the afternoon",
+        "the evening",
+        "today",
+        "tonight",
+    ];
+    // These name no end on purpose.
+    const OPEN: &[&str] = &["i ", "further notice"];
+    let words = words_of(request);
+    let words: Vec<String> = bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
+    let Some(at) = (1..words.len()).rev().find(|at| ["for", "until", "till", "til", "all"].contains(&words[*at].as_str())) else {
+        return Read::No;
+    };
+    let (before, word, rest) = (words[..at].join(" "), words[at].as_str(), words[at + 1..].join(" "));
+    let rest = rest.strip_prefix("just ").unwrap_or(&rest);
+    let is_number = word == "for" && rest.parse::<f64>().is_ok();
+    let is_vague = match word {
+        "for" => is_number || VAGUE.contains(&rest) || rest.starts_with("the rest of ") || rest.starts_with("rest of "),
+        "all" => ["day", "night", "morning", "afternoon", "evening"].contains(&rest),
+        _ => !rest.is_empty() && !OPEN.iter().any(|open| rest.starts_with(open)),
+    };
+    let is_quiet = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "quiet.on"));
+    if !is_vague || !is_quiet(&one(phrases, &before, here)) {
+        return Read::No;
+    }
+    // "For 30" is as many minutes.
+    if is_number {
+        return match one(phrases, &format!("{before} for {rest} minutes"), here) {
+            Read::One(reading) => Read::One(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            }),
+            read => read,
+        };
+    }
+    cards::find("quiet.for").map_or(Read::No, |card| {
+        Read::Needs(talkback::Open {
+            card,
+            values: Vec::new(),
+            empty: 0,
+            said: request.to_string(),
+        })
+    })
 }
 
 /// The request in one line, without the greeting in front of it.
@@ -973,9 +1062,10 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
     let words = plainer.as_deref().unwrap_or(words);
     // Nobody puts it back after "a while", so the user reads what the plan is.
     if let [before @ .., "for", "a", "while" | "bit" | "moment" | "second" | "sec" | "minute" | "min"] = words {
-        // "Go on for a minute" wants the music to stop behind it.
-        let plays = |found: &(Reading, String)| found.0.card.is_some_and(|card| card.id == "media.play");
-        if let Some(found) = order(&before.join(" "), Kind::May).filter(|found| !plays(found)) {
+        // "Go on for a minute" wants the music to stop behind it. Do not disturb can
+        // end by itself, see `for_how_long`.
+        let ends = |found: &(Reading, String)| found.0.card.is_some_and(|card| ["media.play", "quiet.on"].contains(&card.id));
+        if let Some(found) = order(&before.join(" "), Kind::May).filter(|found| !ends(found)) {
             return Some(found);
         }
     }
@@ -2165,6 +2255,12 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
                         Fits::Yes(fit) => add(&mut found, Found::new(phrase, fit, way.words.len(), asks)),
                     }
                 }
+            }
+            // The panel is for what no card of its own sets here, and "4k" on a screen
+            // without it is told and not looked up there.
+            let is_last = |one: &Found| one.evidence == Evidence::Likely && ["panel.screen", "panel.sound"].contains(&one.card.id);
+            if out.is_some() || !found.iter().all(is_last) {
+                found.retain(|one| !is_last(one));
             }
             if found.iter().any(|one| one.evidence == Evidence::Whole) {
                 return settle(found, here);
@@ -3674,7 +3770,9 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
             pieces.push(Piece::Left(part.clone()));
             continue;
         }
-        if is_bound(words) || points(part) {
+        // "Save it" is what a reminder is about, when the part behind has a time of its own.
+        let reminds = cover::asks_for_a_reminder(part) && parts.get(at + 1).is_some_and(|next| is_timed(phrases, next, here));
+        if (is_bound(words) || points(part)) && !reminds {
             return None;
         }
         if let Some((reading, full)) = card {
@@ -3686,12 +3784,12 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
             pieces.push(Piece::Card(reading));
             continue;
         }
-        if matches!(talkback::needs(phrases, part, here), Read::Needs(_)) {
+        if [for_how_long, talkback::needs].iter().any(|ask| matches!(ask(phrases, part, here), Read::Needs(_))) {
             before = part.split(' ').map(String::from).collect();
             pieces.push(Piece::Left(part.clone()));
             continue;
         }
-        if words.iter().any(|word| TURNS.contains(&word.as_str())) {
+        if !reminds && words.iter().any(|word| TURNS.contains(&word.as_str())) {
             return None;
         }
         let first = words.iter().map(String::as_str).find(|word| !POLITE.contains(word)).unwrap_or_default();
@@ -3715,6 +3813,23 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
     let count = |is: fn(&Piece) -> bool| pieces.iter().filter(|piece| is(piece)).count();
     let (cards, left) = (count(|piece| matches!(piece, Piece::Card(_))), count(|piece| matches!(piece, Piece::Left(_))));
     (cards + left > 0 && cards < pieces.len() && left < pieces.len()).then_some(pieces)
+}
+
+/// An order with a length or a time of day of its own, such as "do not disturb for
+/// an hour". Behind a reminder it is no part of what to remind of.
+fn is_timed(phrases: &[Phrase], part: &str, here: &Here) -> bool {
+    matches!(one(phrases, part, here), Read::One(reading) if has_a_time(&reading))
+}
+
+pub fn has_a_time(reading: &Reading) -> bool {
+    reading
+        .card
+        .is_some_and(|card| card.slots.iter().any(|(_, slot)| [Slot::Length, Slot::Clock].contains(slot)))
+}
+
+/// The first part behind another one that is such an order.
+pub fn timed_part(request: &str, here: &Here) -> Option<String> {
+    parts(&called(request)).into_iter().skip(1).find(|part| is_timed(phrase::all(), part, here))
 }
 
 /// The actions of all parts in the order they have to run. A reading without a
@@ -5093,7 +5208,7 @@ open.search	may	look for {text}
             // None of these is about a window.
             ("put spotify in the dock", "no"),
             ("put firefox in the dock", "no"),
-            ("make the cursor bigger", "no"),
+            ("make the cursor bigger", "Make the cursor bigger"),
             ("my cursor is stuck", "no"),
             ("restore my files", "no"),
             ("change my cursor", "no"),
@@ -5363,7 +5478,7 @@ open.search	may	look for {text}
         say_all(&[
             ("flight mode", "Turn airplane mode on"),
             ("airplane mode off please", "Turn airplane mode off"),
-            ("turn airplane mode on and open my documents", "no"),
+            ("turn airplane mode on and open my documents", "Turn airplane mode on\nOpen the Documents folder"),
             ("turn the keyboard light on", "Turn the keyboard light up"),
             ("keep this little window above the rest", "Keep this window on top"),
             ("open clipboard history like win+v", "Open the clipboard history"),

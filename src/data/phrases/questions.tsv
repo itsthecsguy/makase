@@ -65,7 +65,12 @@ ask.wifi_password	say	<tell> [my|the|this] <network> <code>
 ask.wifi_password	say	<tell> the <code> [of|for|to] [my|the|this] <network>
 ask.wifi_password	say	[i forgot|i need] [my|the] <network> <code>
 ask.wifi_password	say	[wi-fi|network] [password|passphrase|pw]
-ask.city	say	what time is it (now|right now) in {city}
+ask.city	say	what time is it (now|right now) [in|on] {city}
+ask.city	may	time [in|on] {city}
+ask.city	may	time {city}
+ask.city	may	[what|which] time zone is {city} (in)
+ask.city	say	<what> the date (today|now) in {city}
+ask.city	say	what date is it in {city}
 ask.city	say	<what> the (current|local) time (now|right now) in {city}
 ask.city	say	<tell> [the time|the current time|what time it is] in {city}
 ask.city	say	(current|local) time in {city}
@@ -91,3 +96,22 @@ ask.sum	say	[what's|what is|whats|calculate|compute|work out|solve] {sum}
 ask.sum	say	how much is {sum}
 ask.sum	say	what does {sum} [make|equal|come to|give]
 ask.sum	say	{sum} equals (what)
+# Shorter, and with the words people have for it.
+ask.disk	say	free space (left) (on <my> <drive>)
+ask.disk	say	how much free [space|storage|disk space] do i have (left)
+ask.disk	say	[is there|do i have] (any|enough|much|still) [space|room|disk space|storage] left (on <my> <drive>)
+ask.disk	may	[storage|disk space|disk usage|space left|storage left]
+ask.memory	may	[ram|memory]
+ask.memory	say	[free|available] <ram> (left)
+ask.graphics	may	[gpu|graphics card|video card]
+ask.graphics	say	[what|which] <gpu> is in [this thing|here|it|this|this pc|my pc|my computer|this machine]
+ask.graphics	say	do i have [a|an] (dedicated|discrete) [nvidia|amd|intel|radeon|geforce|dedicated|discrete] [<gpu>|card]
+ask.graphics	say	is my <gpu> [nvidia|amd|intel|an nvidia|an amd|an intel] (card|one)
+ask.address	may	ip
+ask.weather	say	<what> the weather (like) (right now) here
+ask.weather	may	is it [windy|warm|cold|hot|sunny|cloudy|raining|snowing] (now|right now|here)
+ask.weather	may	how [cold|warm|hot|windy] is it (now|right now|here)
+ask.weather	may	<what> the (current) temperature (now|right now|here)
+ask.weather	say	what temperature is it (outside|out|now|here)
+ask.weather	say	(current) temperature outside
+ask.weather	may	do i need [a jacket|a coat|an umbrella|a sweater|sunglasses] (now|outside)

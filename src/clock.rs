@@ -170,6 +170,67 @@ pub fn wait_for(words: &[&str], now: (u32, u32)) -> Option<u32> {
     })
 }
 
+/// "At six thirty" and "until nine" with the hour in digits: "at 6:30". `None` if
+/// there is none, and for a number of something, such as "in two hours".
+pub fn in_digits(request: &str) -> Option<String> {
+    const LEADS: &[&str] = &["at", "by", "until", "till", "til", "for", "to", "past", "me", "up"];
+    const MINUTES: &[(&str, &str)] = &[
+        ("five", "05"),
+        ("ten", "10"),
+        ("fifteen", "15"),
+        ("twenty", "20"),
+        ("thirty", "30"),
+        ("forty", "40"),
+        ("fifty", "50"),
+        ("10", "10"),
+        ("15", "15"),
+        ("20", "20"),
+        ("30", "30"),
+        ("40", "40"),
+        ("45", "45"),
+        ("50", "50"),
+    ];
+    let typed: Vec<&str> = request.split(' ').collect();
+    let bare: Vec<String> = typed.iter().map(|word| close_edge(word).to_lowercase()).collect();
+    let word = |at: usize| bare.get(at).map_or("", String::as_str);
+    // Behind an hour comes its day, its half or the next part, and no thing to count.
+    let ends = |at: usize| {
+        const AFTER: &[&str] = &[
+            "", "am", "pm", "a.m", "p.m", "o'clock", "oclock", "in", "tomorrow", "tonight", "today", "this", "to", "and", "then", "please", "sharp", "about", "that", "for",
+        ];
+        typed[at - 1].ends_with([',', '.', '!', '?']) || AFTER.contains(&word(at))
+    };
+    let mut out: Vec<String> = Vec::new();
+    let (mut at, mut is_any) = (0, false);
+    while at < typed.len() {
+        let said = Some(word(at)).filter(|_| at > 0 && LEADS.contains(&word(at - 1)));
+        let hour = said.and_then(|said| crate::slot::number_word(said).or_else(|| Some(said).filter(|said| said.len() < 3 && said.bytes().all(|byte| byte.is_ascii_digit()))));
+        let hour = hour.and_then(|hour| hour.parse::<u32>().ok()).filter(|hour| (1..=12).contains(hour));
+        let minute = MINUTES.iter().find(|(name, _)| *name == word(at + 1)).map(|(_, minute)| *minute);
+        let (minute, used) = match minute {
+            Some(tens @ ("20" | "30" | "40" | "50")) if word(at + 2) == "five" => (Some(format!("{}5", &tens[..1])), 3),
+            Some(minute) => (Some(minute.to_string()), 2),
+            None => (None, 1),
+        };
+        let edge = |last: usize| &typed[last][close_edge(typed[last]).len()..];
+        match (hour, minute) {
+            (Some(hour), Some(minute)) if ends(at + used) => {
+                out.push(format!("{hour}:{minute}{}", edge(at + used - 1)));
+                (at, is_any) = (at + used, true);
+            }
+            (Some(hour), None) if ends(at + 1) && word(at) != hour.to_string() => {
+                out.push(format!("{hour}{}", edge(at)));
+                (at, is_any) = (at + 1, true);
+            }
+            _ => {
+                out.push(typed[at].into());
+                at += 1;
+            }
+        }
+    }
+    is_any.then(|| out.join(" "))
+}
+
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {

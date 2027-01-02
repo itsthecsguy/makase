@@ -65,13 +65,49 @@ const ZONES: &str = "/usr/share/zoneinfo";
 ///
 /// Two cities with one name, such as Birmingham, are asked about.
 pub fn city(words: &[&str]) -> Took {
-    let found = cities().get(&folded(&words.join(" "))).map_or(&[][..], Vec::as_slice);
+    let name = folded(&words.join(" "));
+    let found = cities().get(&name).map_or(&[][..], Vec::as_slice);
     let value = |says: String, zone: &str| Filled { id: zone.into(), says };
+    if let Some((country, _, city)) = WIDE.iter().find(|(country, ..)| found.is_empty() && is_called(country, &name)) {
+        return Took::Says(format!("There are several time zones in {country}. Name a city, such as {city}."));
+    }
     match found {
-        [] => Took::No,
+        [] => in_country(words).map_or(Took::No, |(name, zone)| Took::Yes(value(name, &zone))),
         [(name, zone)] => Took::Yes(value(name.clone(), zone)),
         several => Took::Which(several.iter().map(|(name, zone)| value(format!("{name}, {zone}"), zone)).collect()),
     }
+}
+
+/// Countries with more than one time zone: the name, the start of its zones and a
+/// city for an example.
+const WIDE: &[(&str, &str, &str)] = &[
+    ("Australia", "Australia/", "Sydney"),
+    ("the USA", "America/", "New York"),
+    ("the US", "America/", "New York"),
+    ("America", "America/", "New York"),
+    ("the United States", "America/", "New York"),
+    ("Canada", "America/", "Toronto"),
+    ("Brazil", "America/", "Sao Paulo"),
+    ("Mexico", "America/", "Mexico City"),
+    ("Russia", "Europe/", "Moscow"),
+];
+
+/// A country is the same one with "the" in front and without.
+fn is_called(country: &str, name: &str) -> bool {
+    folded(country).trim_start_matches("the ") == name.trim_start_matches("the ")
+}
+
+/// "Paris France", "Chicago Illinois" and "Sydney Australia": a city, and behind it
+/// the country or the state it is in.
+fn in_country(words: &[&str]) -> Option<(String, String)> {
+    (1..words.len()).find_map(|at| {
+        let (city, place) = (folded(&words[..at].join(" ")), folded(&words[at..].join(" ")));
+        let places = cities().get(&place).map_or(&[][..], Vec::as_slice);
+        let wide = WIDE.iter().find(|(name, ..)| is_called(name, &place)).map(|(_, start, _)| *start);
+        let is_there = |zone: &str| places.iter().any(|(_, other)| other == zone) || wide.is_some_and(|start| zone.starts_with(start));
+        let mut found = cities().get(city.trim_end_matches(','))?.iter().filter(|(_, zone)| is_there(zone));
+        found.next().filter(|_| found.next().is_none()).cloned()
+    })
 }
 
 /// Each name as `folded` gives it, with the ways to write it and its zone.

@@ -63,7 +63,7 @@ power.keep_at	say	[don't|do not] <halt> (at) {clock}
 power.keep_at	say	<call-off> (the|that|my|this) (planned|scheduled|timed|set|pending) <halting> (at|for) {clock}
 power.keep_at	say	<call-off> (the|that|my|this) {clock} <halting>
 power.keep	may	(no) [don't|do not] [turn off|switch off|shut it down]
-power.keep	may	stay [on|running]
+power.keep	may	stay running
 power.keep	may	[keep it|leave it|leave <my> <computer>] [on|running]
 
 # Wake me. Words such as "me up" and "get up" are left to the slot, see

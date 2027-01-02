@@ -63,7 +63,7 @@
 use crate::action::Action;
 use crate::answer::{By, Near};
 use crate::apps::Shelf;
-use crate::cards::{self, Basis, Evidence, Here, Read};
+use crate::cards::{self, Basis, Evidence, Here, Read, Reading};
 use crate::catalog::Catalog;
 use crate::facts;
 use crate::find::{self, Row};
@@ -711,13 +711,60 @@ fn tell_rows(rows: &mut Option<Shown>, sent: &mut Option<Shown>, tell: &mut Tell
     }
 }
 
+/// What Makase can ask for.
+#[derive(Clone)]
+enum Asks {
+    /// The value that a card needs.
+    Value(Open),
+    /// One of these, for the words that fit all of them.
+    Which(String, Vec<Reading>),
+    /// When the reminder in these words is.
+    When(String),
+}
+
+impl Asks {
+    /// What a read of `request` asks for, if it asks.
+    fn of(read: &Read, request: &str) -> Option<Asks> {
+        match read {
+            Read::Needs(open) => Some(Asks::Value(Open {
+                said: request.into(),
+                ..open.clone()
+            })),
+            Read::Which(readings) => Some(Asks::Which(request.into(), readings.clone())),
+            _ => None,
+        }
+    }
+
+    fn open(&self) -> Option<&Open> {
+        match self {
+            Asks::Value(open) => Some(open),
+            _ => None,
+        }
+    }
+}
+
 /// A question of Makase's that the next request may answer.
 struct Asking {
-    open: Open,
+    asks: Asks,
     since: Instant,
     /// The plan that was applied last when it was asked. With another one since
     /// then it has its answer.
     after: Option<String>,
+}
+
+impl Asking {
+    fn new(asks: Asks, last: Option<&str>) -> Self {
+        Asking {
+            asks,
+            since: Instant::now(),
+            after: last.map(String::from),
+        }
+    }
+
+    /// Whether the next request may answer it. `last` is the plan applied last.
+    fn is_open(&self, last: Option<&str>) -> bool {
+        self.since.elapsed() < ASKS_FOR && self.after.as_deref() == last
+    }
 }
 
 /// After this long nobody has the question in mind.
@@ -793,12 +840,14 @@ impl<'a> Desk<'a> {
     /// What there is for a request without the model.
     fn without_model(&mut self, asked: &Asked, look: &mut Look) -> Result<Option<Quick>, String> {
         let (request, last, typing) = (asked.text, asked.after, asked.typing.is_some());
-        let is_open = |asking: &Asking| asking.since.elapsed() < ASKS_FOR && asking.after.as_deref() == last;
-        let asking = self.asking.take().filter(is_open);
+        let asking = self.asking.take().filter(|asking| asking.is_open(last));
         let here = self.known.here();
-        let open = asking.as_ref().map(|asking| &asking.open);
+        let open = asking.as_ref().and_then(|asking| asking.asks.open());
         // The question is newer than the last change, so "left" is about that.
         let mut read = talkback::goes_on(request, open, &here);
+        if let Some(Asks::Which(_, readings)) = asking.as_ref().map(|asking| &asking.asks) {
+            read = talkback::chosen(request, readings).map(Read::One);
+        }
         let before = last.filter(|_| read.is_none()).and_then(|last| applied(&mut self.planned, last));
         let on = match before.and_then(|actions| follow::follow(request, actions)) {
             Some(Follow::Actions(actions)) => {
@@ -819,7 +868,12 @@ impl<'a> Desk<'a> {
         };
         if read.is_none() && others.is_none() {
             read = Some(match crate::read_cards(request, &here) {
-                Read::No => talkback::typed_on(request, open, &here).unwrap_or(Read::No),
+                Read::No => talkback::typed_on(request, open, &here)
+                    .or_else(|| match asking.as_ref().map(|asking| &asking.asks) {
+                        Some(Asks::Which(said, readings)) => talkback::chosen_behind(request, said, readings).map(Read::One),
+                        _ => None,
+                    })
+                    .unwrap_or(Read::No),
                 read => read,
             });
         }
@@ -829,12 +883,8 @@ impl<'a> Desk<'a> {
         self.asking = asking.filter(|_| typing || matches!(read, Some(Read::Out(_))));
         let Some(read) = read else { return Ok(others) };
         // The box does not ask again when Enter comes on a question it has by then.
-        if let Read::Needs(open) = &read {
-            self.asking = Some(Asking {
-                open: open.clone(),
-                since: Instant::now(),
-                after: last.map(String::from),
-            });
+        if let Some(asks) = Asks::of(&read, request) {
+            self.asking = Some(Asking::new(asks, last));
         }
         if let Some(event) = facts::on_enter(&read).filter(|_| typing) {
             return Ok(Some((event, By::Cards, Vec::new())));
@@ -1025,6 +1075,15 @@ impl<'a> Desk<'a> {
                 }
                 self.shown = sent.or(self.shown.take());
                 let (mut event, rows) = answer?;
+                let asks = self.near.asks.take().and_then(|read| Asks::of(&read, asked.text));
+                let asks = asks.or_else(|| {
+                    let is_when = event["event"] == "question" && event["text"] == crate::request::WHEN;
+                    is_when.then(|| Asks::When(asked.text.into()))
+                });
+                if let Some(asks) = asks {
+                    event["asks"] = true.into();
+                    self.asking = Some(Asking::new(asks, asked.after));
+                }
                 if let Some(slow) = self.near.slow.take().and_then(|read| self.slowly(&read, look)) {
                     event = slow?.unwrap_or(event);
                 }
@@ -1057,7 +1116,21 @@ impl Answers for Desk<'_> {
         self.shown = None;
         let kept = self.known.refresh()?;
         let listed = Instant::now();
+        // "In 20 minutes" behind "remind me to call Sam" and "In how many minutes?" is
+        // the rest of that request.
+        let whole = match &self.asking {
+            Some(asking @ Asking { asks: Asks::When(said), .. }) if asking.is_open(asked.after) => talkback::with_its_time(said, asked.text),
+            _ => None,
+        };
+        let asked = &Asked {
+            text: whole.as_deref().unwrap_or(asked.text),
+            typing: asked.typing.clone(),
+            ..*asked
+        };
+        let waits = self.asking.take_if(|_| whole.is_some() && asked.typing.is_some());
         let quick = self.without_model(asked, look);
+        // Enter on it comes as one more request.
+        self.asking = waits.or(self.asking.take());
         self.finish(asked, quick, [started, listed], kept, look, tell)
     }
 

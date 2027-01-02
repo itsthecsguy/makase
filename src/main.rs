@@ -238,7 +238,9 @@ fn by_words(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
     if let Some(text) = follow::back(request) {
         return Ok(Some(answer::answer(text)));
     }
-    if let Some(actions) = notices::whole(request) {
+    // "What did the last notification say" has an answer, and a listing is none.
+    let is_told = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(|card| matches!(card.how, How::Tell(_))));
+    if let Some(actions) = notices::whole(request).filter(|_| !is_told(&read_cards(request, here))) {
         let actions = notices::settled(request, actions, sys);
         return planned(&actions, &Basis::WHOLE, catalog, sys).map(Some);
     }
@@ -283,6 +285,8 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
         Read::Which(_) => {
             let mut event = json!({ "event": "question", "text": "Which one?" });
             rows(&mut event);
+            // A name or "the second one" is an answer as well as a row.
+            event["asks"] = true.into();
             event
         }
         Read::Out(range) => answer::answer(range),
@@ -1147,7 +1151,7 @@ mod tests {
         };
         let event = by_card(Read::Which(vec![flip(), flip()]), &here).unwrap().unwrap();
         let row = json!({ "place": "do", "title": "Flip the test switch", "card": "test.flip" });
-        assert_eq!(event, json!({ "event": "question", "text": "Which one?", "rows": [row, row] }));
+        assert_eq!(event, json!({ "event": "question", "text": "Which one?", "rows": [row, row], "asks": true }));
         let event = by_card(Read::Out("Give a number from 1 to 10.".into()), &here).unwrap().unwrap();
         assert_eq!((event["event"].as_str(), event["text"].as_str()), (Some("question"), Some("Give a number from 1 to 10.")));
         assert_eq!(by_card(Read::No, &here), Ok(None));

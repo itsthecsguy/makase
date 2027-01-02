@@ -1830,7 +1830,7 @@ shot.any	may	[take|snap] a [picture|photo] of this
 shot.any	may	[screenie|screeny|screen-shoot|screen shotty|screen cap|screencap|screengrab|snap] (please)
 shot.any	may	[take|make|grab|do|get|snap] (a|another|one) [screenie|screeny|screen-shoot|screen cap|screencap|screengrab|snap]
 alerts	list	[notifications|notification|alerts|popups|pop-ups|pop-up notifications|pings|toasts|banners|notification popups|notification bubbles]
-forawhile	list	[for a while|for a bit|for now|for some time|right now|at the moment|while i work|while i'm working|while i'm busy|during my meeting|i'm in a meeting|i'm busy|i'm working|i'm on a call|i'm in a call|i'm presenting|i'm streaming|i'm recording|i'm studying|i'm focusing|while i'm presenting|while i present|while i study|while i'm on a call]
+forawhile	list	[for now|right now|at the moment|while i work|while i'm working|while i'm busy|during my meeting|i'm in a meeting|i'm busy|i'm working|i'm on a call|i'm in a call|i'm presenting|i'm streaming|i'm recording|i'm studying|i'm focusing|while i'm presenting|while i present|while i study|while i'm on a call]
 quiet.on	say	<on> do not disturb (mode)
 quiet.on	say	do not disturb (mode) on
 quiet.on	may	do not disturb (mode)
@@ -1842,8 +1842,8 @@ quiet.on	say	notifications off
 quiet.on	say	<off> (all|the|my|all my|all the) [notifications|alerts|popups]
 quiet.on	say	i [don't|do not] want (any|any more|to see|to see any|to get) [notifications|alerts|popups]
 quiet.on	say	[quiet|focus|silent] mode (on)
-quiet.on	may	[leave me alone|leave me be|let me focus|let me concentrate|let me work in peace] (for a while|for a bit|for now)
-quiet.on	may	[i need|i want|time] to [focus|concentrate] (for a while|for a bit)
+quiet.on	may	[leave me alone|leave me be|let me focus|let me concentrate|let me work in peace] (for now)
+quiet.on	may	[i need|i want|time] to [focus|concentrate]
 quiet.on	may	(the|these|my) [notifications|alerts|popups] are [annoying|distracting|annoying me|distracting me|driving me crazy|too much]
 quiet.on	may	i [do not|don't] [wish|want] to be [disturbed|bothered|interrupted|distracted]
 quiet.on	say	[silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush|shut off|hold back|turn off|switch off] (all|the|my|these|those|all my|all the|all these) <alerts> (<forawhile>)
@@ -2004,9 +2004,7 @@ light.up	may	screen up
 light.down	may	screen down
 panel.wifi	say	[forget|delete|remove] [this|that|the|a|my] [<wf>|<wf> network|network]
 panel.wifi	say	[connect|connect me|get on|switch] to (my|the) (phone's|phones|phone) hotspot
-panel.wifi	may	[show|show me] my [ip|ip address|local ip|local ip address]
 panel.screen	may	[set|change|switch|put|make] <my> [screen resolution|display resolution|monitor resolution|resolution|refresh rate|screen size] (of <my> <screen>) (to) [720p|1080p|1440p|4k|2k|full hd|60|120|144|165|240|60 hz|120 hz|144 hz|165 hz|240 hz|60hz|120hz|144hz|165hz|240hz]
-panel.screen	may	[lower|raise|increase|decrease|reduce] <my> (screen|display|monitor) [resolution|refresh rate]
 panel.screen	may	(project|show|display) (to|on) (the) [second screen|external screen|other screen|projector|tv] only
 panel.screen	may	[move|rotate|flip|turn] <my> [second|external|other] [screen|monitor] (to the left|to the right|around)
 panel.screen	may	make the [left|right|second|external|other|big] [screen|monitor|display] <my> [main|primary|first|default] (one|screen|monitor|display)

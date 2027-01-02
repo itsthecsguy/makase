@@ -41,7 +41,7 @@ screen.rate	say	[set|change|switch|put|turn|raise|increase|make] <my> refresh {r
 screen.rate	say	[set|change|switch|put|run|drive] <my> <screen> [to|at] {rate} <hz>
 screen.rate	say	<make> <my> <screen> (run|go) (at) {rate} <hz>
 screen.rate	say	[run|use|switch to|go to|change to] (at) {rate} <hz>
-screen.rate	say	{rate} <hz> (please|on my screen|on this screen|on my monitor)
+screen.rate	say	{rate} <hz> (mode|please|on my screen|on this screen|on my monitor)
 screen.rate	may	[set|change|switch|put|run|drive] <my> <screen> [to|at] {rate}
 screen.rate	may	<make> <my> <screen> (run|go) (at) {rate}
 screen.rate	may	run at {rate}

@@ -4,6 +4,9 @@
 Aarhus	Europe/Copenhagen
 Abu Dhabi	Asia/Dubai
 Abuja	Africa/Lagos
+AEDT	Australia/Sydney
+AEST	Australia/Sydney
+Alabama	America/Chicago
 Alaska	America/Anchorage
 Albuquerque	America/Denver
 Alexandria	Africa/Cairo
@@ -34,6 +37,7 @@ Boston	America/New_York
 Brasilia	America/Sao_Paulo
 Britain	Europe/London
 Brno	Europe/Prague
+BST	Europe/London
 Bulgaria	Europe/Sofia
 Busan	Asia/Seoul
 Calcutta	Asia/Kolkata
@@ -43,7 +47,11 @@ Canary Islands	Atlantic/Canary
 Canberra	Australia/Sydney
 Cape Town	Africa/Johannesburg
 Cardiff	Europe/London
+CDT	America/Chicago
 Cebu	Asia/Manila
+Central Time	America/Chicago
+CEST	Europe/Berlin
+CET	Europe/Berlin
 Charlotte	America/New_York
 Chengdu	Asia/Shanghai
 Chennai	Asia/Kolkata
@@ -55,9 +63,11 @@ Cleveland	America/New_York
 Cologne	Europe/Berlin
 Colombia	America/Bogota
 Colorado	America/Denver
+Connecticut	America/New_York
 Cordoba	Europe/Madrid
 Cork	Europe/Dublin
 Croatia	Europe/Zagreb
+CST	America/Chicago
 Cuba	America/Havana
 Dallas	America/Chicago
 DC	America/New_York
@@ -68,13 +78,20 @@ Doha	Asia/Qatar
 Dresden	Europe/Berlin
 Durban	Africa/Johannesburg
 Dusseldorf	Europe/Berlin
+East Coast	America/New_York
 Easter Island	Pacific/Easter
+Eastern	America/New_York
+Eastern Time	America/New_York
 Edinburgh	Europe/London
+EDT	America/New_York
 Egypt	Africa/Cairo
 England	Europe/London
+EST	America/New_York
+ET	America/New_York
 Ethiopia	Africa/Addis_Ababa
 Finland	Europe/Helsinki
 Florence	Europe/Rome
+Florida	America/New_York
 France	Europe/Paris
 Frankfurt	Europe/Berlin
 Fukuoka	Asia/Tokyo
@@ -98,13 +115,18 @@ Houston	America/Chicago
 Hungary	Europe/Budapest
 Hyderabad	Asia/Kolkata
 Iceland	Atlantic/Reykjavik
+Illinois	America/Chicago
 India	Asia/Kolkata
+Iowa	America/Chicago
 Iran	Asia/Tehran
 Ireland	Europe/Dublin
 Islamabad	Asia/Karachi
 Israel	Asia/Jerusalem
+IST	Asia/Kolkata
 Italy	Europe/Rome
 Japan	Asia/Tokyo
+JST	Asia/Tokyo
+Kansas	America/Chicago
 Kansas City	America/Chicago
 Kenya	Africa/Nairobi
 Kiev	Europe/Kyiv
@@ -112,49 +134,71 @@ Korea	Asia/Seoul
 Krakow	Europe/Warsaw
 Kyoto	Asia/Tokyo
 Köln	Europe/Berlin
+LA	America/Los_Angeles
 Lahore	Asia/Karachi
 Las Vegas	America/Los_Angeles
-LA	America/Los_Angeles
 Leipzig	Europe/Berlin
 Liverpool	Europe/London
+Louisiana	America/Chicago
 Lyon	Europe/Paris
+Maine	America/New_York
 Malaysia	Asia/Kuala_Lumpur
 Malmo	Europe/Stockholm
 Manchester	Europe/London
 Marrakesh	Africa/Casablanca
 Marseille	Europe/Paris
+Massachusetts	America/New_York
+MDT	America/Denver
 Mecca	Asia/Riyadh
 Medellin	America/Bogota
 Memphis	America/Chicago
 Miami	America/New_York
+Michigan	America/New_York
 Midway Island	Pacific/Midway
 Milan	Europe/Rome
 Milwaukee	America/Chicago
 Minneapolis	America/Chicago
+Minnesota	America/Chicago
+Missouri	America/Chicago
+Montana	America/Denver
 Montreal	America/Toronto
 Morocco	Africa/Casablanca
+Mountain Time	America/Denver
+MST	America/Denver
 Mumbai	Asia/Kolkata
 Munich	Europe/Berlin
 München	Europe/Berlin
 Nagoya	Asia/Tokyo
 Naples	Europe/Rome
 Nashville	America/Chicago
+Nebraska	America/Chicago
 Nepal	Asia/Kathmandu
 Netherlands	Europe/Amsterdam
+Nevada	America/Los_Angeles
 New Delhi	Asia/Kolkata
+New Jersey	America/New_York
+New Mexico	America/Denver
 New Orleans	America/Chicago
 New York City	America/New_York
+New York State	America/New_York
 New Zealand	Pacific/Auckland
 Nice	Europe/Paris
 Nigeria	Africa/Lagos
+North Carolina	America/New_York
 Norway	Europe/Oslo
 NYC	America/New_York
 Odessa	Europe/Kyiv
+Ohio	America/New_York
+Oklahoma	America/Chicago
+Oregon	America/Los_Angeles
 Orlando	America/New_York
 Osaka	Asia/Tokyo
 Ottawa	America/Toronto
 Oxford	Europe/London
+Pacific Time	America/Los_Angeles
 Pakistan	Asia/Karachi
+PDT	America/Los_Angeles
+Pennsylvania	America/New_York
 Peru	America/Lima
 Philadelphia	America/New_York
 Philippines	Asia/Manila
@@ -164,12 +208,14 @@ Poland	Europe/Warsaw
 Portland	America/Los_Angeles
 Porto	Europe/Lisbon
 Pretoria	Africa/Johannesburg
+PST	America/Los_Angeles
+PT	America/Los_Angeles
 Pune	Asia/Kolkata
 Quebec	America/Toronto
 Quito	America/Guayaquil
 Resolute Bay	America/Resolute
-Rio de Janeiro	America/Sao_Paulo
 Rio	America/Sao_Paulo
+Rio de Janeiro	America/Sao_Paulo
 Romania	Europe/Bucharest
 Rotterdam	Europe/Amsterdam
 Sacramento	America/Los_Angeles
@@ -192,6 +238,7 @@ Seville	Europe/Madrid
 SF	America/Los_Angeles
 Shenzhen	Asia/Shanghai
 South Africa	Africa/Johannesburg
+South Carolina	America/New_York
 South Korea	Asia/Seoul
 Sri Lanka	Asia/Colombo
 St Louis	America/Chicago
@@ -200,25 +247,36 @@ Sweden	Europe/Stockholm
 Switzerland	Europe/Zurich
 Taiwan	Asia/Taipei
 Tel Aviv	Asia/Jerusalem
+Tennessee	America/Chicago
+Texas	America/Chicago
 Thailand	Asia/Bangkok
+The East Coast	America/New_York
 The Hague	Europe/Amsterdam
+The West Coast	America/Los_Angeles
 Toulouse	Europe/Paris
 Tucson	America/Phoenix
 Turin	Europe/Rome
 Turkey	Europe/Istanbul
-Ukraine	Europe/Kyiv
 UK	Europe/London
+Ukraine	Europe/Kyiv
 Uruguay	America/Montevideo
+Utah	America/Denver
 UTC	Etc/UTC
 Utrecht	Europe/Amsterdam
 Valencia	Europe/Madrid
 Venezuela	America/Caracas
 Venice	Europe/Rome
+Vermont	America/New_York
 Vietnam	Asia/Ho_Chi_Minh
+Virginia	America/New_York
 Wake Island	Pacific/Wake
 Wales	Europe/London
-Washington DC	America/New_York
 Washington	America/New_York
+Washington DC	America/New_York
+Washington State	America/Los_Angeles
 Wellington	Pacific/Auckland
+West Coast	America/Los_Angeles
+Wisconsin	America/Chicago
 Wuhan	Asia/Shanghai
+Wyoming	America/Denver
 Yokohama	Asia/Tokyo

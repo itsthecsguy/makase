@@ -101,6 +101,7 @@ pub fn finished(text: &str, lists: &Lists) -> Option<String> {
 }
 
 /// One key of a request that is being typed.
+#[derive(Clone)]
 pub struct Key {
     pub at: Instant,
     /// The usual milliseconds from one letter to the next.

@@ -482,7 +482,8 @@ ws.last	say	back to (the|my) last <workspace>
 ws.last	may	back to the <workspace> i was (just) [on|in]
 ws.empty	say	<go> to [an|the next|the first|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	[open|show|show me|give me|find] [an|a] [empty|free|new|fresh|clean|blank] <workspace>
-ws.empty	may	[empty|free|new] <workspace>
+ws.empty	may	[empty|new] <workspace>
+ws.empty	may	free [workspace|desktop]
 ws.empty	may	move to [an|the next|the first|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	[i need|i want|create|make|start] [an|a] [empty|free|new|fresh|clean|blank] <workspace>
 ws.empty	say	<go> to an unused <workspace>

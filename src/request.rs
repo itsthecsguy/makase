@@ -26,7 +26,7 @@ use std::sync::OnceLock;
 /// The longest reminder, in minutes. As in the `reminder` rule.
 const LONGEST: f64 = 1440.0;
 /// One of `talk::QUESTIONS`.
-const WHEN: &str = "In how many minutes?";
+pub const WHEN: &str = "In how many minutes?";
 /// Two of `talk::REASONS`.
 const NO_BIND: &str = "Makase cannot bind that.";
 const TOO_MANY: &str = "Makase makes up to three changes at a time.";

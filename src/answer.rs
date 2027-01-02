@@ -2,7 +2,7 @@
 //! to a question, or where to find what Makase does not do.
 
 use crate::action::Action;
-use crate::cards::{self, Basis, Card, Evidence, Here, Read, Reading};
+use crate::cards::{self, Basis, Card, Evidence, Here, How, Owner, Read, Reading};
 use crate::cover::{self, Left};
 use crate::find::{Index, Row};
 use crate::fit;
@@ -362,6 +362,8 @@ pub fn read_ahead(request: &str, model: &Model, lists: &Lists, grammar: &StaticG
 
 /// The model knows minutes and no time of day.
 fn in_minutes(request: &str) -> String {
+    let digits = clock::in_digits(request).filter(|_| cover::asks_for_a_reminder(request));
+    let request = digits.as_deref().unwrap_or(request);
     clock::now().map_or_else(|| request.to_string(), |now| clock::as_minutes(request, now))
 }
 
@@ -679,6 +681,8 @@ pub struct Near {
     /// The session gives the answers that take long itself. It finds them in `slow`.
     pub leaves_slow: bool,
     pub slow: Option<Read>,
+    /// What the cards asked in the last answer. The session keeps it open.
+    pub asks: Option<Read>,
     reading: Option<std::thread::JoinHandle<Option<String>>>,
     keys: OnceCell<Option<String>>,
     index: OnceCell<Index>,
@@ -698,6 +702,7 @@ impl Near {
             typing: false,
             leaves_slow: false,
             slow: None,
+            asks: None,
             keys: OnceCell::new(),
             index: OnceCell::new(),
         }
@@ -855,7 +860,20 @@ impl Desk<'_> {
                 Ok((event, timing))
             }
             Asked::HowTo(what) => {
-                if let Some(line) = self.keys_by_name(&what)? {
+                // "How do I find out my IP address" wants the address.
+                if let Some(read) = self.told_by(&what) {
+                    if let Some(event) = self.by_card(&read)? {
+                        return Ok((event, Timing::default()));
+                    }
+                }
+                // No key does "set the resolution to 1080p", and a card does. Nor does one
+                // answer what the card asks for.
+                let sets = match crate::read_cards(&what, &self.here) {
+                    Read::One(reading) => !reading.values.is_empty() && reading.card.is_some_and(|card| matches!(card.how, How::Do(Owner::Screen | Owner::Timer))),
+                    Read::Needs(_) => true,
+                    _ => false,
+                };
+                if let Some(line) = if sets { None } else { self.keys_by_name(&what)? } {
                     return Ok((answer(&line), Timing::default()));
                 }
                 let (event, timing) = match self.card_for(&what)? {
@@ -911,11 +929,19 @@ impl Desk<'_> {
         // "Maximize a window" is about any, and the plan for it about this one.
         let this = format!("{what} ").replace(" a window ", " this window ").replace(" an app ", " this app ");
         let read = |text: &str| match crate::read_cards(text, &self.here) {
-            Read::One(reading) => Some(reading),
+            read @ (Read::One(_) | Read::Needs(_) | Read::Which(_)) => Some(read),
             _ => None,
         };
-        let Some(reading) = read(what).or_else(|| read(this.trim_end())) else {
-            return Ok(None);
+        let reading = match read(what).or_else(|| read(this.trim_end())) {
+            Some(Read::One(reading)) => reading,
+            // The answer to it is the next request.
+            Some(asks) => {
+                self.rows = crate::rows_for(&asks, &self.here);
+                let event = crate::by_card(asks.clone(), &self.here);
+                self.near.asks = Some(asks);
+                return event;
+            }
+            None => return Ok(None),
         };
         let reading = Reading {
             evidence: reading.evidence.min(Evidence::Likely),
@@ -935,6 +961,22 @@ impl Desk<'_> {
             }
         }
         Ok(Some(event))
+    }
+
+    /// The card that answers what somebody asks how to see: "find out my IP address".
+    fn told_by(&self, what: &str) -> Option<Read> {
+        const SEES: &[&str] = &["find out", "look up", "find", "see", "check", "know", "tell", "get", "view", "look at", "read"];
+        let rest = SEES.iter().find_map(|sees| what.strip_prefix(sees)?.strip_prefix(' '))?;
+        // "Which GPU I have" in the order of a question.
+        let asked = ["i have", "i am on", "i'm on"].iter().find_map(|end| {
+            let front = rest.strip_suffix(end)?;
+            Some(format!("{front}{}", if *end == "i have" { "do i have" } else { "am i on" }))
+        });
+        let ways = [asked.unwrap_or_else(|| rest.to_string()), format!("what is {rest}"), format!("show me {rest}")];
+        ways.iter().map(|way| crate::read_cards(way, &self.here)).find(|read| {
+            let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
+            matches!(read, Read::One(reading) if tells(reading))
+        })
     }
 
     /// An answer that is private or takes long waits for Enter, and then the
@@ -1022,7 +1064,14 @@ impl Desk<'_> {
         match understood {
             Ok(understood) => {
                 let timing = understood.timing;
-                Ok((self.planned(&request, understood)?, timing, By::Model))
+                // "Remind me to save and shut down at 5" may be one thing or two.
+                let reminds = understood.actions.iter().any(request::is_reminder);
+                let swallowed = Some(asked).filter(|_| reminds).and_then(|asked| reader::timed_part(asked, &self.here));
+                let mut event = self.planned(&request, understood)?;
+                if let Some(part) = swallowed.filter(|_| event["event"] == "proposal" && !event["unsure"].is_string()) {
+                    Doubt::Left(part).write(&mut event);
+                }
+                Ok((event, timing, By::Model))
             }
             Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
         }
@@ -1039,6 +1088,8 @@ impl Desk<'_> {
         };
         let (mut readings, mut left): (Vec<Reading>, Vec<String>) = (Vec::new(), Vec::new());
         let last = pieces.len() - 1;
+        let is_timed = |piece: &Piece| matches!(piece, Piece::Card(reading) if reader::has_a_time(reading));
+        let ends_there: Vec<bool> = pieces.iter().skip(1).map(is_timed).collect();
         for (at, piece) in pieces.into_iter().enumerate() {
             let (typed, part) = match piece {
                 Piece::Card(reading) => {
@@ -1061,8 +1112,11 @@ impl Desk<'_> {
                 }
             };
             timing.add(&understood.timing);
-            // The parts behind it may be what to remind of.
-            if at < last && understood.actions.iter().any(request::is_reminder) {
+            // The parts behind it may be what to remind of. An order with a time of its
+            // own is none, and then the reminder has all it needs in front of that.
+            let reminds = understood.actions.iter().any(request::is_reminder);
+            let waits = says_nothing(&understood.actions) && cover::asks_for_a_reminder(&typed);
+            if at < last && (waits || reminds && !ends_there[at]) {
                 return Ok(None);
             }
             let is_clear = !says_nothing(&understood.actions) && doubt(&typed, &understood).is_none();

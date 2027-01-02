@@ -289,4 +289,5 @@ open.site_full	may	put <my> {site} on (in) <full>
 open.site_full	may	{site} (in) full-screen
 open.site_full	say	<plays> <my> {site} [and|then|and then] [full-screen it|make it fill the screen|make it take up the whole screen|make it go full-screen|go full-screen|go to full-screen]
 open.activity	may	how much cpu (is|am i|do i have|have i) [in use|used|free|left|using|available|is free|is left|is in use|is used|is being used] (right now)
-open.activity	may	(what's|what is) my [cpu|memory|ram|processor] [usage|load]
+open.activity	may	(what's|what is) my [cpu|processor] [usage|load]
+open.activity	may	(what's|what is) my [memory|ram] load

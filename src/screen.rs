@@ -2231,7 +2231,12 @@ mod tests {
             "go to the fastest",
             "use my headphones as microphone",
         ] {
-            assert_eq!(reader::read(request, &kit.here()), Read::No, "{request}");
+            // An app with that name is none of these cards.
+            let changes = match reader::read(request, &kit.here()) {
+                Read::One(one) => one.card.is_some_and(|card| matches!(card.how, cards::How::Do(Owner::Screen))),
+                read => read != Read::No,
+            };
+            assert!(!changes, "{request}");
         }
     }
 

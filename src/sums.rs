@@ -53,7 +53,7 @@ fn bare(text: &str) -> &str {
 
 fn is_sum(words: &[&str]) -> bool {
     // This is asked for many runs of words, and most start with another word.
-    let starts = |word: &str| word.starts_with(|c: char| c.is_ascii_digit() || "(.-\u{2212}".contains(c)) || number_word(&word.to_lowercase()).is_some();
+    let starts = |word: &str| word.starts_with(|c: char| c.is_ascii_digit() || "(.-\u{2212}".contains(c)) || spelled(&word.to_lowercase()).is_some();
     words.first().is_some_and(|word| starts(word)) && !words.iter().any(|word| is_date_or_size(word)) && worked_out(bare(&words.join(" "))).is_some()
 }
 
@@ -83,6 +83,9 @@ enum Token {
     Over,
     Percent,
     Of,
+    /// "30% off 89".
+    Off,
+    Squared,
     Open,
     Close,
 }
@@ -102,8 +105,8 @@ fn worked_out(text: &str) -> Option<Result_> {
         return None;
     }
     let tokens = tokens(text)?;
-    let joins = |token: &Token| matches!(token, Token::Plus | Token::Minus | Token::Times | Token::Over | Token::Of);
-    let numbers = tokens.iter().filter(|token| matches!(token, Token::Number(_))).count();
+    let joins = |token: &Token| matches!(token, Token::Plus | Token::Minus | Token::Times | Token::Over | Token::Of | Token::Off | Token::Squared);
+    let numbers = tokens.iter().filter(|token| matches!(token, Token::Number(_) | Token::Squared)).count();
     if numbers < 2 || !tokens.iter().any(joins) {
         return None;
     }
@@ -116,6 +119,8 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
     let text = text.to_lowercase();
     let mut out = Vec::new();
     let mut rest = text.as_str();
+    // The word before is "twenty" or the like, and a small one may belong to it.
+    let mut is_tens = false;
     while let Some(first) = rest.chars().next() {
         let run = |is: &dyn Fn(char) -> bool| rest.find(|c: char| !is(c)).unwrap_or(rest.len());
         let length = if first.is_ascii_digit() || first == '.' {
@@ -130,16 +135,38 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 "times" | "x" => out.push(Token::Times),
                 "percent" => out.push(Token::Percent),
                 "of" => out.push(Token::Of),
+                "off" => out.push(Token::Off),
+                "squared" => out.push(Token::Squared),
+                // "A 20% tip on 54" is that part of it.
+                "tip" => {
+                    rest = rest[length..].strip_prefix(" on ")?;
+                    out.push(Token::Of);
+                    continue;
+                }
                 word @ ("divided" | "multiplied") => {
                     let by = rest[length..].strip_prefix(" by").filter(|rest| !rest.starts_with(char::is_alphabetic))?;
                     out.push(if word == "divided" { Token::Over } else { Token::Times });
                     rest = by;
                     continue;
                 }
-                word => out.push(Token::Number(number(number_word(word)?)?)),
+                word => {
+                    let number = spelled(word)?;
+                    let small = number.bottom == 1 && (1..10).contains(&number.top);
+                    match out.last_mut() {
+                        // "Twenty three" is one number.
+                        Some(Token::Number(tens)) if small && is_tens => tens.top += number.top,
+                        _ => out.push(Token::Number(number)),
+                    }
+                    is_tens = number.bottom == 1 && (20..100).contains(&number.top) && number.top % 10 == 0;
+                    rest = rest[length..].trim_start_matches(' ');
+                    // As in "twenty-three", and not in "twenty - three".
+                    rest = rest.strip_prefix('-').filter(|rest| is_tens && rest.starts_with(char::is_alphabetic)).unwrap_or(rest);
+                    continue;
+                }
             }
             length
         } else {
+            is_tens = false;
             match first {
                 '+' => out.push(Token::Plus),
                 '-' | '\u{2212}' | '\u{2013}' => out.push(Token::Minus),
@@ -156,6 +183,16 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
         rest = &rest[length..];
     }
     Some(out)
+}
+
+/// A number in words, and "half".
+fn spelled(word: &str) -> Option<Ratio> {
+    const TEENS: &[&str] = &["thirteen", "fourteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    const PARTS: &[(&str, i128)] = &[("half", 2), ("quarter", 4)];
+    let teen = TEENS.iter().position(|teen| *teen == word).map(|at| [13, 14, 16, 17, 18, 19][at]);
+    let whole = teen.or_else(|| number_word(word)?.parse().ok());
+    let part = PARTS.iter().find(|(name, _)| *name == word).map(|(_, bottom)| *bottom);
+    whole.map(|top| Ratio { top, bottom: 1 }).or(part.map(|bottom| Ratio { top: 1, bottom }))
 }
 
 /// `1,000.5`, `1.5` and `1,5`. Three digits behind a comma are thousands, as in
@@ -226,6 +263,9 @@ impl Reader<'_> {
                 both(left, self.one(deep)?, Ratio::times)
             } else if self.next_is(Token::Over) {
                 both(left, self.one(deep)?, Ratio::over)
+            } else if self.next_is(Token::Of) {
+                // "Half of 378" and "3/4 of 200".
+                both(left, self.one(deep)?, Ratio::times)
             } else {
                 return Some(left);
             };
@@ -252,14 +292,25 @@ impl Reader<'_> {
             self.at += 1;
             Ok(*number)
         };
+        if self.next_is(Token::Squared) {
+            return Some(both(value, value, Ratio::times));
+        }
         if !self.next_is(Token::Percent) {
             return Some(value);
         }
-        if !self.next_is(Token::Of) {
+        let is_off = self.next_is(Token::Off);
+        if !is_off && !self.next_is(Token::Of) {
             return None;
         }
         let of = self.one(deep + 1)?;
-        Some(both(value, of, |part, of| part.times(of)?.over(Ratio { top: 100, bottom: 1 })))
+        Some(both(value, of, |part, of| {
+            let part = part.times(of)?.over(Ratio { top: 100, bottom: 1 })?;
+            if is_off {
+                of.plus(part.turned())
+            } else {
+                Ok(part)
+            }
+        }))
     }
 }
 
@@ -399,6 +450,22 @@ mod tests {
             ("99999999999 * 99999999999", "9999999999800000000001"),
             ("999999999999999999 * 999999999999999999 * 999999999999999999", "TooBig"),
             ("7 * 6 = ?", "42"),
+            ("half of 378", "189"),
+            ("3/4 of 200", "150"),
+            ("a quarter of 20", "no"),
+            ("quarter of 20", "5"),
+            ("30 percent off 89", "62.3"),
+            ("30% off 89 + 1", "63.3"),
+            ("20% tip on 54.50", "10.9"),
+            ("5 squared", "25"),
+            ("2 * 5 squared", "50"),
+            ("nineteen plus twenty three", "42"),
+            ("twenty-three plus one", "24"),
+            ("twenty - three", "17"),
+            ("twenty 3 plus 1", "no"),
+            ("half past 7", "no"),
+            ("tip on 20", "no"),
+            ("20 off 30", "no"),
         ] {
             assert_eq!(result(text), wanted, "{text}");
         }
