@@ -1431,6 +1431,22 @@ open.look	i cannot find my essay
 open.look	open my cv
 open.look	find the presentation from last week
 open.look	where did i save the report
+open.look_for	search my computer for the insurance number
+open.look_for	find files with holiday in the name
+open.look_for	look through my folders for the lease
+open.look_for	find a document named minutes
+open.look_for	list all files that contain the word budget
+open.look_for	look on my disk for old backups
+open.look_for	find pdfs about gardening
+open.look_for	search this laptop for anything about school
+open.write	write down the wifi code
+open.write	note down what the doctor said
+open.write	make a note that the bin goes out on friday
+open.write	jot down a phone number
+open.write	take a note of the serial number
+open.write	write down the measurements of the door
+open.write	note to self buy new batteries
+open.write	scribble down the address
 open.editor	write some code
 open.editor	edit a text file
 open.editor	code editor

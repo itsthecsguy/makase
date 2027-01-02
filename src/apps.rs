@@ -1454,7 +1454,14 @@ fn folder_of_slot(with: &str, sys: &dyn System, paths: &Paths) -> Result<(String
         return Ok((says, path.ok_or(why)));
     }
     let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
-    Ok((name.to_string(), folder(with, sys, paths).ok_or_else(|| format!("There is no {name} folder here."))))
+    Ok((
+        name.to_string(),
+        folder(with, sys, paths).ok_or_else(|| match *name {
+            // It comes with the first file that is thrown away.
+            "Trash" => "The trash is empty. Nothing was thrown away yet.".into(),
+            _ => format!("There is no {name} folder here."),
+        }),
+    ))
 }
 
 /// Where a folder is, or `None` when it is not there.
@@ -1627,6 +1634,10 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
         }
         "open.editor" => Work::start(&["omarchy-launch-editor"], New::Any),
+        "open.write" => Work {
+            about: Some("Makase cannot write in it. The words are for you to type there.".into()),
+            ..Work::start(&["omarchy-launch-editor"], New::Any).says(shown(with))
+        },
         "open.music" => Work::start(&["omarchy-launch-spotify"], New::Music),
         "open.private" => Work::start(&["omarchy-launch-browser", "--private"], New::Browser { tab: false }),
         "open.activity" => Work::start(&["omarchy-launch-tui", "btop"], New::Any),
@@ -2137,7 +2148,7 @@ fn on_a_site(text: &str) -> Option<(&str, &'static str)> {
         _ => &words[at + 1..],
     };
     let name = squash(&named.concat());
-    if at == 0 || name.is_empty() {
+    if at == 0 || name.is_empty() || words[0] == "to" {
         return None;
     }
     let by_name = SEARCHES.iter().map(|(label, _)| *label).find(|label| squash(label) == name);
@@ -3145,7 +3156,7 @@ mod tests {
             ("need to do some math, calculator pls", "org.gnome.Calculator.desktop"),
             ("let me do some calculations", "org.gnome.Calculator.desktop"),
             ("i'd like to write a letter", "libreoffice-writer.desktop"),
-            ("something to edit pictures with", "gimp.desktop"),
+            ("something to edit pictures with", "com.github.PintaProject.Pinta.desktop"),
             ("open the password manager", "1password.desktop"),
             ("could i please have spotify", "spotify.desktop"),
             ("i need firefox for my homework", "firefox.desktop"),
@@ -3305,6 +3316,11 @@ mod tests {
             ("open the wikipedia page about bees", "open.search bees on wikipedia"),
             ("where is the picture i just took of the screen", "open.shot"),
             ("i need somewhere to type down an order", "open.editor"),
+            ("write down: order 2 chains", "open.write order 2 chains"),
+            ("i need to join a zoom call", "open.app Zoom.desktop"),
+            ("i want to code something", "open.app code.desktop"),
+            ("put on a film", "open.app mpv.desktop"),
+            ("lets see whats new on reddit", "open.site https://reddit.com"),
             ("i want on the internet", "open.browser"),
             ("get me into gmail", "open.site https://mail.google.com"),
             ("bring the calculator up", "open.app org.gnome.Calculator.desktop"),

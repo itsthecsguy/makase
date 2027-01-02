@@ -40,6 +40,8 @@ pub const CARDS: &[Card] = &[
     opens("open.browser", "Open the browser", "Opened the browser.", &["app"]),
     opens("open.files", "Open the file manager", "Opened the file manager.", &["app", "file"]),
     opens("open.editor", "Open the editor", "Opened the editor.", &["app", "text"]),
+    // The user types the words, and the plan says so.
+    with(TEXT, opens("open.write", "Open the editor to write down {text}", "Opened the editor.", &["app", "text"])),
     opens("open.music", "Open the music app", "Opened the music app.", &["app", "music"]),
     opens("open.private", "Open a private browser window", "Opened a private browser window.", &["app", "window"]),
     opens("open.activity", "Show what is running", "Opened the list of what is running.", &["app", "memory"]),

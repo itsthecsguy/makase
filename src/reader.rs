@@ -866,6 +866,10 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     const WHICH_MUSIC: &str = "Makase does not know what played before. To go on with what is loaded, type: play the music";
     let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let words: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // "Open Notion and write down the plan" wants it written there.
+    if reading.card.is_none() && reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.write")) {
+        return Read::No;
+    }
     match reading.card.map_or("", |card| card.id) {
         "ws.go" => match one_workspace_on(&words).map(|way| one(phrases, &format!("{way} workspace"), here)) {
             Some(Read::One(next)) => Read::One(next),
@@ -4420,6 +4424,8 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
                 _ if ["site", "website", "page", "app"].contains(&text.as_str()) => None,
                 "youtube" => Some(("youtube", text)),
                 site if OWN.contains(&site) => Some(("the web", text)),
+                // "Look at the map to see where the hospital is" looks at the map.
+                _ if text.starts_with("to ") => return None,
                 _ => Some(("the web", format!("{text} on {}", words[from..to].join(" ")))),
             };
             return found.filter(|(_, text)| request::parts(text).len() == 1);
@@ -7671,10 +7677,10 @@ open.search	may	look for {text}
             ("yt search for cats", "Search YouTube for cats"),
             ("search on youtube for cats", "Search YouTube for cats"),
             ("on youtube search for cats", "Search YouTube for cats"),
-            ("search the arch wiki for bluetooth", "Search the web for bluetooth arch wiki"),
+            ("search the arch wiki for bluetooth", "Search the web for bluetooth on arch wiki"),
             ("search google for cats", "Search the web for cats"),
             ("google for cats", "Search the web for cats"),
-            ("search duckduckgo for cats", "Search the web for cats"),
+            ("search duckduckgo for cats", "Search the web for cats on duckduckgo"),
             ("find usb cables on amazon", "Search the web for usb cables on amazon"),
             ("search for cats", "Search the web for cats"),
             ("yt", "Open YouTube"),

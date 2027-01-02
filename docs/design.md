@@ -96,7 +96,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 250 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 251 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs` and `src/outside.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -175,7 +175,7 @@ Undo puts a window back to its size, place, screen, workspace and mode. It canno
 
 ### Opening things
 
-Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 793 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. About 40 more sites, such as Google Scholar, Amazon and Wikipedia, get the words in their own search. For any other site Google gets them, and the plan says so. "Open word" opens LibreOffice Writer and says that Word is not on this computer. Makase cannot search for the user's own files. "Find the letter from the bank" opens the file manager, and the plan says that Makase does not search. "Search my files for" and the like go the same way.
+Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 1,052 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. About 40 more sites, such as Google Scholar, Amazon and Wikipedia, get the words in their own search. For any other site Google gets them, and the plan says so. "Open word" opens LibreOffice Writer and says that Word is not on this computer. Makase cannot search for the user's own files. "Find the letter from the bank" opens the file manager, and the plan says that Makase does not search. "Search my files for" and the like go the same way.
 
 "Find me a good soup recipe" is a search of the web too. A folder by its name is looked for in the home folder and one level below the folders of Omarchy, such as Documents and Music. If it is not there, Makase says so. "Open a terminal in my projects folder" starts the terminal there, and "open google scholar in a new window" gives the site a browser window of its own.
 
@@ -1018,7 +1018,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 250 cards, in four tables
+src/cards/       the 251 cards, in four tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards

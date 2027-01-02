@@ -1599,7 +1599,7 @@ mod tests {
             ("look up how many hours i worked last week", FIND_OUT),
             ("find out which of my friends is online", "no"),
             ("find the file worksheet_past_tense", OWN_THINGS),
-            ("find budget_2026_final.xlsx", OWN_THINGS),
+            ("find budget_2026_final.xlsx", "Open the file manager to look for budget_2026_final.xlsx"),
             ("find the tab with the train times", cover::INSIDE),
             (
                 "find the video we made at the birthday",
@@ -1692,8 +1692,8 @@ mod tests {
             ("find in google how tall is the eiffel tower", "Search the web for how tall is the eiffel tower"),
             ("search in the web for cheap hotels", "Search the web for cheap hotels"),
             ("find lofi beats in youtube", "Search YouTube for lofi beats"),
-            ("look in wikipedia for the roman empire", "Search the web for the roman empire wikipedia"),
-            ("search in reddit best budget laptop", "Search the web for best budget laptop reddit"),
+            ("look in wikipedia for the roman empire", "Search the web for the roman empire on wikipedia"),
+            ("search in reddit best budget laptop", "Search the web for best budget laptop on reddit"),
             ("look for running shoes in amazon", "Search the web for running shoes in amazon"),
             // A place of another kind stays.
             ("search for jobs in lisbon", "Search the web for jobs in lisbon"),

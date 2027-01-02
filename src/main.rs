@@ -207,7 +207,7 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
         event["text"] = format!("{closed} is not open. To take it off this computer, type: uninstall {closed}").into();
     }
     // "Open word" opens another program, and the user reads that first.
-    if let (Some("proposal"), None) = (event["event"].as_str(), event["about"].as_str()) {
+    if event["event"] == "proposal" && event["unsure"] == false && event["about"].is_null() {
         if let Some(about) = apps::stands_in(request, event["detail"].as_str().unwrap_or("")) {
             event["about"] = about.into();
             event["once"] = false.into();
