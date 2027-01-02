@@ -32,6 +32,8 @@ const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal,
 const SAVE_AS: &str = "Makase cannot save a setup yet.";
 const TURN_OFF: &str = "Turn what off?";
 const TURN_ON: &str = "Turn what on?";
+/// What `answer` says of a guess.
+const NOT_SURE: &str = "Makase is not sure what you meant, so nothing was planned.";
 const HOW_LONG: &str = "In how many minutes?";
 /// One of `talk::QUESTIONS`.
 const RESTART: &str = "Restart what: Wi-Fi, Bluetooth, audio, the shell or the computer?";
@@ -256,7 +258,8 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
         return handoff(meant::ONE_REMINDER);
     }
     if meant::makes_up_the_time(text, actions) {
-        return ask(HOW_LONG);
+        let asks = cover::asks_for_a_reminder(text);
+        return if asks { ask(HOW_LONG) } else { handoff(NOT_SURE) };
     }
     if actions.iter().any(|action| !matches!(action, Action::Ask { .. } | Action::Handoff { .. })) {
         if meant::only_names(text) {

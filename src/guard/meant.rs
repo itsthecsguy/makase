@@ -187,7 +187,7 @@ pub fn makes_another_reminder(request: &str, actions: &[Action]) -> bool {
 
 /// "Mute everyone else on the call". Makase has the sound of this computer.
 pub fn mutes_other_people(request: &str) -> bool {
-    const PEOPLE: &str = "everyone everybody people participants attendees them guy guys person";
+    const PEOPLE: &str = "everyone everybody people participants attendees them guy guys person colleague colleagues boss friend brother sister teacher student students";
     let all = words(request);
     let Some(verb) = all.iter().position(|word| one_of(word, "mute unmute silence")) else {
         return false;
@@ -324,6 +324,7 @@ pub fn skipped_part(request: &str) -> Option<String> {
 /// it or turn it around.
 pub fn in_full(request: &str) -> Option<String> {
     both_complaints(request)
+        .or_else(|| plain_no(request))
         .or_else(|| verb_first(request))
         .or_else(|| without_aim(request))
         .or_else(|| said_anew(request))
@@ -362,6 +363,21 @@ fn both_complaints(request: &str) -> Option<String> {
     }
     orders.dedup();
     (orders.len() > 1).then(|| orders.join(" and "))
+}
+
+/// "Do not ever let it sleep" as "do not let it sleep". With the word between, the
+/// cards read only what is behind it and let it sleep.
+fn plain_no(request: &str) -> Option<String> {
+    let typed: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = typed.iter().map(|word| words(word).join(" ")).collect();
+    let no = plain.iter().take_while(|word| one_of(word, "please pls hey ok okay")).count();
+    let behind = match &plain[no..] {
+        [does, not, ..] if does == "do" && not == "not" => no + 2,
+        [not, ..] if one_of(not, "don't dont never") => no + 1,
+        _ => return None,
+    };
+    let between = plain[behind..].iter().take_while(|word| one_of(word, "ever really just even actually")).count();
+    (between > 0 && behind + between < typed.len()).then(|| [&typed[..behind], &typed[behind + between..]].concat().join(" "))
 }
 
 /// "Volume 20 and then youtube open" with the last verb in front. The word was
@@ -424,6 +440,7 @@ fn same_way_too(request: &str) -> Option<String> {
         "screensaver",
     ];
     let small = request.trim_end_matches(['.', '!', ' ']).to_lowercase();
+    let small = [" please", " pls"].iter().find_map(|end| small.strip_suffix(end)).unwrap_or(&small);
     let cut = small
         .rfind(" and ")
         .map(|at| (at, at + 5))
@@ -679,6 +696,9 @@ mod tests {
             ("sound off but leave the screen", "sound off"),
             ("it's too loud and too bright in here", "turn the sound down and make the screen darker"),
             ("mute it no pause it", "pause it"),
+            ("do not ever let it sleep", "do not let it sleep"),
+            ("dont just mute it, pause it", "dont mute it, pause it"),
+            ("wifi off and bluetooth too please", "wifi off and turn off the bluetooth"),
             ("volume 20 and then youtube open", "volume 20 and then open youtube"),
             ("take me to wikipedia, I want to look up something about roses", "take me to wikipedia"),
             ("close this, no wait, minimize it", "minimize it"),

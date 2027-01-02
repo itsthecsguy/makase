@@ -1228,6 +1228,8 @@ mod tests {
             ("it's too quiet and too bright", "audio output volume raise + brightness display 10%-"),
             ("turn wifi off while i track and night light too", "net.wifi_off + toggle nightlight off"),
             ("sound off but leave the screen", "audio output muted on"),
+            ("do not ever let it sleep", "toggle idle stay-awake"),
+            ("dont just mute it, pause it", "media.pause"),
             ("cancel the timer", "reminder clear"),
             ("mute everything", "audio output muted on"),
             ("close", "window.close"),
