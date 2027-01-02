@@ -945,3 +945,8 @@ window.pin	may	[don't let|never let] <w> [go|get|be|fall|hide|end up] [behind|un
 window.unpin	may	[let|allow] <w> (to) [go|get|be|fall] (back) [behind|under|underneath|below] (the|any) [others|other windows|everything|windows] (again)
 window.to_ws	may	[quietly|silently] <move> <w> <to> <workspace> (number) {n}
 window.kill	may	(it is|it's|is|just) [not responding|unresponsive]
+window.last	may	<go> back to (my|the) other [window|app|program]
+window.max	may	[take up|fill up|use up|use] the [whole|entire] screen
+window.kill	may	[close|quit|end|kill|stop] [whatever|whichever] [window|app|program] is <hung>
+ws.last	may	<go> to the other <workspace>
+ws.last	may	[go back and forth|alternate] between (the|my) last (two|2) [workspaces|desktops]
