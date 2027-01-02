@@ -235,7 +235,7 @@ fn turn(clauses: &[Clause]) -> Option<String> {
         let is_turned = any(TURNED, clause) || any("stuck", clause) && any("portrait vertical", clause);
         // Only somebody who did it is a word of its own. The picture of a webcam is not ours.
         let who = at == 0
-            || clause[..at].iter().all(|word| wish::is_idle(word))
+            || only(&clause[..at], &["help now suddenly somehow and"])
             || any("turned rotated flipped tilted spun", clause) && !any("is are", clause)
             || any("laptop computer", &clause[..at]);
         on_screen(clause)
@@ -266,7 +266,7 @@ fn turn(clauses: &[Clause]) -> Option<String> {
         known && about && (orders(clause) || any("undo", clause) || any(BACK, clause) || any("back left right portrait vertical", clause))
     };
     // "The monitor stands upright now" is why the picture has to follow.
-    let stands = |clause: &Clause| any("stands standing mounted stood", clause) && any(SCREENS, clause);
+    let stands = |clause: &Clause| any("stands standing mounted stood laid put", clause) && any("i ive we is stands", clause) && !any(ROTATES, clause) && any(SCREENS, clause);
     let complaint = clauses.iter().any(|clause| complains(clause) || stands(clause));
     let (mut told, ends): (Vec<&Clause>, Vec<&Clause>) = clauses.iter().filter(|clause| !complains(clause) && is_order(clause)).partition(|clause| orders(clause));
     // "Flip the picture so it's the right way up" has its end in the second clause.
@@ -334,8 +334,14 @@ fn mirror(clauses: &[Clause]) -> Option<String> {
     let all: Clause = orders.iter().flat_map(|clause| clause.iter().cloned()).collect();
     // "I want my notes here and the slides there" says why.
     let places = |clause: &Clause| any("here", clause) && any("there", clause) && !any(ORDERS, clause);
+    // "Mirroring is on, I don't want that".
+    let unwanted = |clause: &Clause| any("dont", clause) && any("that it this", clause) && only(clause, &["dont"]);
     let short = |clause: &Clause| clause.len() < 4 && any("extend extended second extra", &all) && only(clause, &[SAME, MORE, "not dont no"]);
-    if orders.is_empty() || !clauses.iter().all(|clause| about(clause) || places(clause) || short(clause) || is_remark(clause)) {
+    if orders.is_empty()
+        || !clauses
+            .iter()
+            .all(|clause| about(clause) || places(clause) || short(clause) || unwanted(clause) || is_remark(clause))
+    {
         return None;
     }
     // To copy is mostly about a text or a file.
@@ -351,6 +357,9 @@ fn mirror(clauses: &[Clause]) -> Option<String> {
     // "I don't want the screen mirrored", "not a copy", "mirroring off".
     let refused = |list: &str| {
         clauses.iter().any(|clause| {
+            if unwanted(clause) {
+                return true;
+            }
             let at = clause.iter().position(|word| has(list, word));
             at.is_some_and(|at| any("not dont no stop instead", &clause[..at]) || any("off", clause))
         })
@@ -382,7 +391,11 @@ fn size(clauses: &[Clause]) -> Option<String> {
     let mut target: Option<&str> = None;
     for clause in clauses {
         // "I don't want 4k, use 1080p".
-        if clauses.len() > 1 && any("dont not", clause) && value(clause).is_some() && only(clause, &[RES, SCREENS, VERBS, "dont not 4k 1080p 1440p 720p 2k"]) {
+        if clauses.len() > 1
+            && any("dont not", clause)
+            && (value(clause).is_some() || any(RES, clause))
+            && only(clause, &[RES, SCREENS, VERBS, "dont not like 4k 1080p 1440p 720p 2k"])
+        {
             continue;
         }
         let mut left = clause.clone();
@@ -399,7 +412,12 @@ fn size(clauses: &[Clause]) -> Option<String> {
                 left.drain(from..to);
             }
         }
-        let about = here.is_some() || any(RES, clause) || named && (any("it", clause) || any(SEEN, clause));
+        // "Give me the native one".
+        let is_one = here.is_none() && named && (any(OWN, clause) || any(MOST, clause)) && left.last().is_some_and(|last| last == "1");
+        if is_one {
+            left.pop();
+        }
+        let about = is_one || here.is_some() || any(RES, clause) || named && (any("it", clause) || any(SEEN, clause));
         if !about {
             if is_remark(clause) {
                 continue;
@@ -417,7 +435,7 @@ fn size(clauses: &[Clause]) -> Option<String> {
                 OTHER,
                 SEEN,
                 WRONG,
-                "back can handle has size pixels hertz hz refresh rate everything picture again",
+                "back can handle has size pixels hertz hz refresh rate everything picture again got enough",
             ],
         ) {
             return None;
@@ -612,7 +630,15 @@ fn output(clauses: &[Clause]) -> Option<String> {
             let words = clause[at..at + long].join(" ");
             let before: Clause = clause[..at].iter().rev().filter(|word| !has("the my a this", word)).take(2).cloned().collect();
             let last = before.first().map_or("", String::as_str);
-            let refused = last == "not" || last == "of" && before.get(1).is_some_and(|word| word == "instead") || last == "than" || last == "without";
+            // "Not on the tv".
+            let apart = clause[..at]
+                .iter()
+                .rev()
+                .find(|word| !has("the my a this on to through over via onto", word))
+                .is_some_and(|word| word == "not");
+            // "The speakers off and the headphones on".
+            let off = clause.get(at + long).is_some_and(|word| word == "off");
+            let refused = apart || off || last == "not" || last == "of" && before.get(1).is_some_and(|word| word == "instead") || last == "than" || last == "without";
             // "Play it from the tv", and "take it off the tv".
             let from = last == "off" || never || last == "from";
             // "My headphones are connected" says where it should be.
@@ -698,7 +724,7 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
         let words: Clause = now.iter().chain(next).filter(|word| !is_number(word)).cloned().collect();
         if let ([to], true) = (
             &to[..],
-            any("is", now) && any("it", next) && only(&words, &[LIGHT, LOUD, VERBS, SCREENS, "percent"]) && !any("by", next),
+            any("is", now) && any("it want", next) && only(&words, &[LIGHT, LOUD, VERBS, SCREENS, "percent"]) && !any("by", next),
         ) {
             return now.iter().any(|word| is_number(word)).then(|| format!("set the {thing} to {to}"));
         }
@@ -822,6 +848,8 @@ mod tests {
             ("turn the screen the right way round", "rotate the screen upright"),
             ("unrotate the screen", "rotate the screen upright"),
             ("rotate back", "rotate the screen upright"),
+            ("i laid the monitor on its side, turn the picture left", "rotate the screen left"),
+            ("help the screen is on its head", "rotate the screen upright"),
             ("my screen is stuck in portrait", "rotate the screen upright"),
             ("the whole screen is flipped, please undo that", "rotate the screen upright"),
             ("screen to the normal position", "rotate the screen upright"),
@@ -869,6 +897,9 @@ mod tests {
             ("change the resolution of this video to 720p", "none"),
             ("export the clip at 1080p", "none"),
             ("go to youtube in 4k", "none"),
+            ("i dont like this resolution, give me the native one", "set the resolution to native"),
+            ("my resolution got messed up, fix it", "set the resolution to native"),
+            ("1440p at 60 would be enough", "none"),
             ("i dont want 4k, use 1080p", "set the resolution to 1080p"),
             ("i dont want 4k", "none"),
             ("drop the screen to 60 hz, im on battery", "set the refresh rate to 60"),
@@ -902,6 +933,10 @@ mod tests {
             ("the cursor is too big, make it smaller", "make the cursor smaller"),
             ("move the cursor to the left", "none"),
             ("make the mouse faster", "none"),
+            ("turn the laptop speakers off and the headphones on", "play the sound on the headphones"),
+            ("the sound should be on the headset and not on the tv", "play the sound on the headset"),
+            ("play it on the laptop speakers, not on the tv", "play the sound on the laptop speakers"),
+            ("turn the speakers off", "none"),
             ("change the cursor size from 24 to 48", "set the cursor size to 48"),
             ("keep the sound on the speakers", "play the sound on the speakers"),
             ("dont play the sound on the tv, use the headphones", "play the sound on the headphones"),
@@ -961,6 +996,8 @@ mod tests {
             ("i want the tv as a second desktop, not a copy", "extend the screen"),
             ("mirror my screen on the projector", "mirror the screen"),
             ("extend the timer by 5 minutes", "none"),
+            ("mirroring is on, i dont want that", "extend the screen"),
+            ("the window is big, i dont want that", "none"),
             ("i dont want the screen mirrored", "extend the screen"),
             ("dont extend, just mirror", "mirror the screen"),
             ("dont extend the screen", "none"),
@@ -983,6 +1020,7 @@ mod tests {
             ("back to normal size", "everything back to the usual size"),
             ("everything back to its usual size", "everything back to the usual size"),
             ("back to normal", "none"),
+            ("volume is at 30, i want 60", "set the volume to 60"),
             ("the volume is at 80, make it 40", "set the volume to 40"),
             ("the brightness is at 100, make it 50", "set the brightness to 50"),
             ("the volume is at 80", "none"),
