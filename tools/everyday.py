@@ -187,6 +187,8 @@ TOLD = {
     "ask.wifi": ["wi-fi network"],
     "ask.wifi_password": ["the password of"],
     "ask.city": ["in the time zone"],
+    "ask.time_here": ["in the time zone"],
+    "ask.time_there": ["in the time zone"],
     "ask.sum": [" is "],
     "ask.day": ["that is", "is on", "until", "it is", "today is", "it was"],
     "ask.zone": ["in the time zone"],

@@ -69,6 +69,16 @@ const ZONES: &str = "/usr/share/zoneinfo";
 ///
 /// Two cities with one name, such as Birmingham, are asked about.
 pub fn city(words: &[&str]) -> Took {
+    // "London and Tokyo" are both told.
+    if let Some(at) = words.iter().position(|word| *word == "and") {
+        return match (city(&words[..at]), city(&words[at + 1..])) {
+            (Took::Yes(one), Took::Yes(other)) if !one.id.contains(',') && !other.id.contains(',') => Took::Yes(Filled {
+                id: format!("{},{}", one.id, other.id),
+                says: format!("{} and {}", one.says, other.says),
+            }),
+            _ => Took::No,
+        };
+    }
     let name = folded(&words.join(" "));
     let found = cities().get(&name).map_or(&[][..], Vec::as_slice);
     let value = |says: String, zone: &str| Filled { id: zone.into(), says };
@@ -181,7 +191,9 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "ask.address" => address(sys)?,
         "ask.wifi" => wifi(sys, paths)?,
         "ask.wifi_password" => wifi_password(sys)?,
-        "ask.city" => time_in(given, sys)?,
+        // Two cities have a comma between them.
+        "ask.city" => given.split(',').map(|zone| time_in(zone, sys)).collect::<Result<Vec<_>, _>>()?.join(" "),
+        "ask.time_here" | "ask.time_there" => time_as(given, deed.with.get(1).map_or("", String::as_str), deed.card.id == "ask.time_here", sys)?,
         "ask.notification" => last_notification(paths, journal::now()),
         "ask.heat" => heat(sys)?,
         "ask.uptime" => uptime(sys, journal::now())?,
@@ -601,6 +613,35 @@ fn time_in(zone: &str, sys: &dyn System) -> Result<String, String> {
     Ok(format!("It is {time} there{apart}, in the time zone {zone}."))
 }
 
+/// "3pm in New York" as the time here, or the other way round. Both are of today.
+fn time_as(time: &str, zone: &str, is_there: bool, sys: &dyn System) -> Result<String, String> {
+    let at = days::time_of_day(time).ok_or("Makase takes only a time of day for that, such as 3pm.")?;
+    if !is_zone(zone) {
+        return Err("Makase does not know the time there.".into());
+    }
+    let said = read("env", &[&format!("TZ={zone}"), "date", "+%H:%M on %A %z"], sys).unwrap_or_default();
+    let there = said.trim().rsplit_once(' ').and_then(|(_, offset)| minutes_of(offset)).ok_or("Makase could not read the time there.")?;
+    Ok(time_apart(at, there - clock::ahead(journal::now()) / 60, zone, is_there))
+}
+
+/// `at` is in minutes since midnight, and `ahead` how far the clocks there are.
+fn time_apart(at: i64, ahead: i64, zone: &str, is_there: bool) -> String {
+    const DAY: i64 = 24 * 60;
+    let other = if is_there { at - ahead } else { at + ahead };
+    let day = match other.div_euclid(DAY) {
+        0 => "",
+        1.. => " on the next day",
+        _ => " on the day before",
+    };
+    let shown = |minutes: i64| format!("{:02}:{:02}", minutes.rem_euclid(DAY) / 60, minutes.rem_euclid(DAY) % 60);
+    let (at, other) = (shown(at), shown(other));
+    if is_there {
+        format!("When it is {at} in the time zone {zone}, it is {other}{day} here.")
+    } else {
+        format!("When it is {at} here, it is {other}{day} in the time zone {zone}.")
+    }
+}
+
 /// The minutes of `+0530`.
 fn minutes_of(offset: &str) -> Option<i64> {
     let digits = offset
@@ -789,6 +830,11 @@ mod tests {
             ("any updates waiting?", "ask.updates"),
             ("what timezone am i in", "ask.zone"),
             ("how many hours ahead is tokyo", "ask.city=Asia/Tokyo"),
+            ("what time is it in london and tokyo", "ask.city=Europe/London,Asia/Tokyo"),
+            ("what time is it in tokyo and here", "ask.city=Asia/Tokyo"),
+            ("whats 5pm in new york here", "ask.time_here=5pm"),
+            ("if its 3pm in tokyo what time is it here", "ask.time_here=3pm"),
+            ("when its noon here what time is it in london", "ask.time_there=noon"),
         ] {
             assert_eq!(card_of(request), wanted, "{request}");
             // What is asked before the cards leaves it to them.
@@ -874,6 +920,9 @@ mod tests {
             (from_utc(3600), from_utc(-12_600), from_utc(0)),
             ("1 hour ahead of UTC".into(), "3 hours 30 minutes behind UTC".into(), "the same as UTC".into())
         );
+        assert_eq!(time_apart(17 * 60, -360, "X/Y", true), "When it is 17:00 in the time zone X/Y, it is 23:00 here.");
+        assert_eq!(time_apart(60, 540, "X/Y", true), "When it is 01:00 in the time zone X/Y, it is 16:00 on the day before here.");
+        assert_eq!(time_apart(17 * 60, 540, "X/Y", false), "When it is 17:00 here, it is 02:00 on the next day in the time zone X/Y.");
         // `date` would say what time it is in UTC.
         assert!(told(&kit, "ask.city", &["Asia/Nowhere"]).is_err());
         assert!(!kit.sys.calls.borrow().iter().any(|call| call.contains("Nowhere")));

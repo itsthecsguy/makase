@@ -40,6 +40,7 @@ const UNITS: &[(Kind, &str, &str, f64)] = &[
     (Time, "day days", "days", 86_400.0),
     (Time, "week weeks", "weeks", 604_800.0),
     (Time, "year years", "years", 31_536_000.0),
+    (Time, "leapyear", "leap years", 31_622_400.0),
     (Volume, "ml milliliter milliliters millilitre millilitres", "ml", 0.001),
     (Volume, "l liter liters litre litres", "liters", 1.0),
     (Volume, "tsp teaspoon teaspoons", "teaspoons", 0.004_928_921_593_75),
@@ -101,7 +102,7 @@ fn amount(words: &[&str]) -> Option<(f64, Unit)> {
 
 /// "5 miles is 8.047 km." `None` for what is no such question.
 pub fn answer(text: &str) -> Option<String> {
-    let text = text.to_lowercase();
+    let text = text.to_lowercase().replace("leap year", "leapyear");
     let words: Vec<&str> = text.split_whitespace().filter(|word| !["about", "roughly"].contains(word)).collect();
     // "Km is 5 miles" stands behind "how many", and "5 miles in km" on its own.
     let (from, to) = (1..words.len()).find_map(|at| {
@@ -162,6 +163,7 @@ mod tests {
             ("km are in 5 miles", "5 miles is 8.047 km."),
             ("minutes are in 3 days", "3 days is 4320 minutes."),
             ("seconds are there in a day", "1 day is 86400 seconds."),
+            ("days in a leap year", "1 leap year is 366 days."),
             ("minutes in a week", "1 week is 10080 minutes."),
             ("20 c in fahrenheit", "20 \u{b0}C is 68 \u{b0}F."),
             ("350 degrees fahrenheit to celsius", "350 \u{b0}F is 176.7 \u{b0}C."),

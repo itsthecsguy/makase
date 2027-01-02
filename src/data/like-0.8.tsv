@@ -193,6 +193,14 @@ ask.sum	2 to the power of 10
 ask.sum	what does 19 plus 23 make
 window.max	maximize without losing the bar
 window.max	full size, and the bar stays in view
+ask.time_here	their call is at 4pm new york time, when is that for me
+ask.time_here	the game starts at 8pm in london, what is that here
+ask.time_here	turn 9am tokyo into my time
+ask.time_here	noon over in denver is when for us
+ask.time_there	i finish at 5pm, what will the clock say in sydney
+ask.time_there	how late is 10pm here for people in delhi
+ask.time_there	our noon is what in chicago
+ask.time_there	3pm my time as berlin time
 ask.day	how many sleeps until christmas
 ask.day	is there still time before noon
 ask.day	countdown to new year

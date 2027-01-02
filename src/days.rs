@@ -90,6 +90,16 @@ pub fn answer(typed: &str) -> Option<String> {
     Some(told(&found, wall, later))
 }
 
+/// The minutes since midnight of a time of day, such as "3pm". `None` for anything else.
+pub fn time_of_day(typed: &str) -> Option<i64> {
+    let words: Vec<&str> = typed.split_whitespace().collect();
+    let wall = clock::wall(crate::journal::now())?;
+    match read(&words, wall)? {
+        When::Clock(minutes) => Some((wall.div_euclid(60) + minutes).rem_euclid(DAY / 60)),
+        _ => None,
+    }
+}
+
 /// `wall` is what the clock here shows, in seconds since 1970 began here.
 fn told(when: &When, wall: i64, later: impl Fn(i64) -> Option<i64>) -> String {
     let today = wall.div_euclid(DAY);
@@ -170,6 +180,11 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
         // "Many days has it been since december 1", behind "how".
         ["long" | "many" | "much", ref rest @ ..] => {
             const BETWEEN: &str = "time days weeks months years hours is has it been";
+            // "How many days are left this month" counts to its end.
+            let left = rest.iter().position(|word| ["left", "remain", "remaining"].contains(word));
+            if let Some(span @ ["this" | "the", "month" | "year"]) = left.map(|at| &rest[at + 1..]) {
+                return read(&["in", span[0], span[1]], wall);
+            }
             let at = rest.iter().position(|word| *word == "since")?;
             let is_fine = rest[..at].iter().all(|word| BETWEEN.split(' ').any(|one| one == *word));
             return if is_fine { read(&rest[at..], wall) } else { None };
@@ -517,6 +532,7 @@ mod tests {
 
     #[test]
     fn what_has_been_and_what_is_left_is_told_apart() {
+        assert_eq!(says("many days are left this month"), says("the end of the month"));
         for text in ["many days since december 1", "long has it been since december 1", "since december 1", "was december 1"] {
             assert!(says(text).contains(" ago."), "{text}: {}", says(text));
         }

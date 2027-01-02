@@ -33,7 +33,8 @@ pub fn sum(words: &[&str]) -> Took {
     if !is_sum(words) && !(2..=8).contains(&words.len()) {
         return Took::No;
     }
-    if !is_sum(words) && units::answer(bare(&words.join(" "))).is_none() && under_a_root(bare(&words.join(" "))).is_none() {
+    let text = words.join(" ");
+    if !is_sum(words) && units::answer(bare(&text)).is_none() && under_a_root(bare(&text)).is_none() && share(bare(&text)).is_none() {
         return Took::No;
     }
     let typed = bare(&words.join(" ")).to_string();
@@ -53,6 +54,10 @@ pub fn answer(typed: &str) -> Option<String> {
             units::shown(number.sqrt())
         ));
     }
+    if let Some((part, all)) = share(typed) {
+        let about = part * 100.0 / all;
+        return Some(format!("{} is {} percent of {}.", units::shown(part), units::shown(about), units::shown(all)));
+    }
     Some(match worked_out(typed)? {
         Ok(result) => format!("{typed} is {}.", result.shown()),
         Err(Fault::Zero) => "Nothing can be divided by zero.".into(),
@@ -63,6 +68,21 @@ pub fn answer(typed: &str) -> Option<String> {
 /// A sum without the marks that end a sentence.
 fn bare(text: &str) -> &str {
     text.trim().trim_end_matches(['?', '!', '.', ',', ':', '=', ' '])
+}
+
+/// The part and the whole of "40 as a percent of 250", "percent is 30 of 120" and
+/// "percent of 120 is 30". The last two stand behind "what".
+fn share(text: &str) -> Option<(f64, f64)> {
+    let text = text.to_lowercase().replace("percentage", "percent").replace('%', " percent").replace("  ", " ");
+    let (part, all) = match text.strip_prefix("percent ") {
+        Some(rest) => match rest.strip_prefix("of ") {
+            Some(rest) => rest.split_once(" is ").map(|(all, part)| (part, all))?,
+            None => rest.strip_prefix("is ")?.split_once(" of ")?,
+        },
+        None => [" as a percent of ", " as percent of ", " in percent of ", " is what percent of "].iter().find_map(|between| text.split_once(between))?,
+    };
+    let number = |text: &str| text.trim().parse::<f64>().ok().filter(|number| number.is_finite() && *number >= 0.0 && *number < 1e15);
+    Some((number(part)?, number(all).filter(|all| *all > 0.0)?))
 }
 
 /// The number of "square root of 144". Most roots are no fraction.
@@ -80,6 +100,9 @@ const LEADS: &[(&str, &[&str], &str)] = &[
     ("divide ", &[" by ", " between "], "/"),
     ("multiply ", &[" by ", " with "], "*"),
     ("add ", &[" and ", " to "], "+"),
+    ("subtract ", &[" from "], "-"),
+    ("take ", &[" off ", " from ", " away from "], "-"),
+    ("tip of ", &[" on "], "of"),
     ("a ", &[" of "], "*"),
     ("the sum of ", &[" and "], "+"),
 ];
@@ -105,7 +128,15 @@ fn with_its_sign(text: &str) -> Option<String> {
         .strip_suffix(" ways")
         .and_then(|rest| rest.rsplit_once(' '))
         .map_or(rest.into(), |(all, ways)| format!("{all} by {ways}"));
-    between.iter().find_map(|word| rest.split_once(word)).map(|(one, other)| format!("{one} {sign} {other}"))
+    let (one, other) = between.iter().find_map(|word| rest.split_once(word))?;
+    // "Subtract 30 from 100" has the numbers the other way round, and "add 20
+    // percent to 85" means 20 percent of the 85.
+    let is_share = one.ends_with('%') || one.ends_with("percent");
+    Some(if *sign == "-" || *sign == "+" && is_share {
+        format!("{other} {sign} {one}")
+    } else {
+        format!("{one} {sign} {other}")
+    })
 }
 
 fn is_sum(words: &[&str]) -> bool {
@@ -207,6 +238,10 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 "of" => out.push(Token::Of),
                 "off" => out.push(Token::Off),
                 "squared" => out.push(Token::Squared),
+                "dozen" if matches!(out.last(), Some(Token::Number(_))) => {
+                    out.push(Token::Times);
+                    out.push(Token::Number(Ratio { top: 12, bottom: 1 }));
+                }
                 // "A 20% tip on 54" is that part of it.
                 "tip" | "tax" | "vat" | "fee" | "interest" | "commission" => {
                     // "120 plus 20 percent vat" says what the share is for.
@@ -219,8 +254,16 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                     continue;
                 }
                 "to" => {
-                    rest = rest[length..].strip_prefix(" the power of ")?;
                     out.push(Token::Power);
+                    if let Some(more) = rest[length..].strip_prefix(" the power of ") {
+                        rest = more;
+                        continue;
+                    }
+                    // "2 to the 8th".
+                    let power = rest[length..].strip_prefix(" the ")?.trim_end_matches(" power");
+                    let power = ["st", "nd", "rd", "th"].iter().find_map(|end| power.strip_suffix(end))?;
+                    out.push(Token::Number(number(power)?));
+                    rest = "";
                     continue;
                 }
                 word @ ("divided" | "multiplied") => {
@@ -569,6 +612,14 @@ mod tests {
             ("split 90 3 ways", "30"),
             ("add 340 and 89", "429"),
             ("a third of 90", "30"),
+            ("add 20 percent to 85", "102"),
+            ("subtract 15% from 200", "170"),
+            ("subtract 30 from 100", "70"),
+            ("take 20% off 85", "68"),
+            ("tip of 18% on 50", "9"),
+            ("12 dozen", "144"),
+            ("2 to the 8th", "256"),
+            ("2 to the 8th power", "256"),
             ("quarter of 20", "5"),
             ("30 percent off 89", "62.3"),
             ("30% off 89 + 1", "63.3"),
@@ -656,6 +707,14 @@ mod tests {
     }
 
     #[test]
+    fn a_part_is_told_in_percent() {
+        for text in ["40 as a percent of 250", "percent is 40 of 250", "percent of 250 is 40", "40 is what percent of 250"] {
+            assert_eq!(answer(text).as_deref(), Some("40 is 16 percent of 250."), "{text}");
+        }
+        assert_eq!((share("percent of 0 is 4"), share("percent is the battery of 5")), (None, None));
+    }
+
+    #[test]
     fn what_a_share_is_for_changes_nothing() {
         assert_eq!(worked_out("120 plus 20 percent vat"), worked_out("120 plus 20 percent"));
         assert!(worked_out("120 plus 20 percent vat").is_some());
@@ -665,7 +724,7 @@ mod tests {
     #[test]
     fn minutes_in_three_hours_are_a_sum() {
         let kit = Kit::new();
-        for text in ["how many minutes in 3 hours", "how many days in a year", "how many weeks are in a year"] {
+        for text in ["how many minutes in 3 hours", "how many days in a year", "what percent is 30 of 120", "what is 40 as a percent of 250", "how many weeks are in a year"] {
             let Read::One(reading) = reader::read(text, &kit.here()) else { panic!("{text}") };
             assert_eq!(reading.card.unwrap().id, "ask.sum", "{text}");
         }

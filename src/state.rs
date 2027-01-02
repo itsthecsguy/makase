@@ -113,9 +113,8 @@ pub fn plain(text: &str) -> String {
         // "Makase version" is about Makase.
         && !(out[0] == "makase" && out[1] == "version")
     {
-        // "Excuse me" is two words, and so is "good morning".
-        let pair = (out[0].as_str(), out[1].as_str());
-        let more = usize::from(matches!(pair, ("excuse", "me")) && out.len() > 2);
+        // "Excuse me" is two words.
+        let more = usize::from(out[0] == "excuse" && out[1] == "me" && out.len() > 2);
         out.drain(..=more);
     }
     let gone = first - out.len();
@@ -210,7 +209,15 @@ fn without_remark(said: &[String], starts: &[usize]) -> Option<String> {
     ];
     const SOFT: &[&str] = &["is", "are", "what", "which", "how", "where", "when", "why", "who", "does", "did", "do", "am"];
     let tells = |words: &[String]| words.first().is_some_and(|word| TELLS.split(' ').any(|one| one == word));
-    let at = if tells(said) {
+    // "Laptop feels warm, what temp is it". Words in front of a comma that say how
+    // something is.
+    let is_remark = starts.first().is_some_and(|end| {
+        let says = ["is", "are", "feels", "feel", "seems", "looks", "sounds", "keeps", "gets", "got"];
+        let waits = ["if", "when", "once", "while", "after", "as", "until", "make", "turn", "set", "remind"];
+        let (first, more) = (said[0].as_str(), &said[1..*end]);
+        more.iter().any(|word| says.contains(&word.as_str())) && !waits.contains(&first) && !SOFT.contains(&first)
+    });
+    let at = if tells(said) || is_remark {
         let firm = |at: &usize| FIRM.iter().any(|lead| said[*at..].iter().map(String::as_str).take(lead.len()).eq(lead.iter().copied()));
         // "I want to know what is my" is no remark but the question itself.
         let knows = [
@@ -489,7 +496,18 @@ pub fn asks_for_weather(question: &str) -> bool {
             let end = words.iter().rposition(|word| !days.contains(word)).map_or(0, |last| last + 1);
             at + 1 < end && !matches!(facts::city(&words[at + 1..end]), Took::No)
         });
-    (has(WEATHER) || is_elsewhere) && !has(&is_here)
+    // "Will it be cold tonight" and "how warm will it get today".
+    let is_ahead = has(&["cold", "colder", "warm", "warmer", "hot", "hotter", "cool", "cooler", "freezing", "chilly", "windy", "cloudy", "stormy", "foggy", "icy", "dry", "wet", "nice"])
+        && has(&[
+            "today", "tonight", "tomorrow", "later", "weekend", "week", "morning", "afternoon", "evening", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+            "sunday",
+        ])
+        && match words[..] {
+            ["will" | "is", "it", ..] => true,
+            ["how", _, "will" | "is", "it", ..] => true,
+            _ => false,
+        };
+    (has(WEATHER) || is_elsewhere || is_ahead) && !has(&is_here)
 }
 
 /// "Weather on mars" and "will it rain tomorrow" ask, with no word that opens a
@@ -537,6 +555,9 @@ pub fn asked(typed: &str) -> Asked {
     let text = text.as_str();
     if is_about_a_password(text) {
         return Asked::Password;
+    }
+    if asks_if_it_fits(text) {
+        return Asked::State;
     }
     if is_beyond(text) {
         return Asked::What;
@@ -721,7 +742,7 @@ pub fn asked(typed: &str) -> Asked {
         "is" | "are" | "does" | "did" | "what" | "which" | "why" | "who" | "whose" | "was" | "were" | "has" | "isn't" | "aren't" | "should" => true,
         "am" => second == "i",
         "got" => ["the", "any"].contains(&second),
-        "any" => matches!(topic(text), Some(Reminders | Updates | Windows | Music)),
+        "any" | "anything" => matches!(topic(text), Some(Reminders | Updates | Windows | Music)),
         // "Will you" was an order already.
         "will" => ["i", "my", "the", "it", "this", "that", "there"].contains(&second),
         // "Can someone turn the music off" is an order.
@@ -1112,6 +1133,7 @@ pub enum Topic {
     Input,
     Devices,
     Recordings,
+    Downloads,
 }
 
 use Topic::*;
@@ -1703,6 +1725,9 @@ pub fn topic(question: &str) -> Option<Topic> {
         ["is" | "are", .., "browser" | "terminal" | "editor", "open" | "running"] => return Some(Windows),
         _ => {}
     }
+    if asks_if_it_fits(&text) {
+        return Some(Disk);
+    }
     if let Some(topic) = topic_by_form(&said) {
         return Some(topic);
     }
@@ -1719,19 +1744,32 @@ pub fn topic(question: &str) -> Option<Topic> {
     })
 }
 
+/// "Can I fit 50 gigs on here", "will 100 gb fit" and "got enough space for a 40 gb
+/// game". The size is what makes it about the disk.
+fn asks_if_it_fits(text: &str) -> bool {
+    const SIZES: &[&str] = &["gb", "gbs", "gig", "gigs", "gigabyte", "gigabytes", "tb", "terabyte", "terabytes", "mb", "megabytes"];
+    let said: Vec<&str> = text.split(' ').collect();
+    let has = |list: &[&str]| said.iter().any(|word| list.contains(word));
+    let is_size = |word: &&str| SIZES.contains(&word.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.'));
+    let is_big = said.iter().any(is_size) || has(&["download", "backup", "game", "movie", "photos", "files"]);
+    let asks = ["can", "could", "will", "would", "does", "do", "is", "got", "enough", "have", "any"].contains(&said[0]);
+    asks && is_big && has(&["fit", "fits", "room", "space"]) && !has(&["memory", "ram", "screen", "window"])
+}
+
 /// Questions whose form says what they are about, with any name for the thing.
 fn topic_by_form(said: &[&str]) -> Option<Topic> {
     let has = |list: &str| said.iter().any(|word| list.split_whitespace().any(|one| one == *word));
     let starts = |lead: &[&str]| said.starts_with(lead);
     const SCREENS: &str = "screen screens monitor monitors display displays projector beamer tv television hdmi";
     const NETS: &str = "wifi wi-fi network internet online vpn ethernet lan server web wireless router cable power charger adapter";
+    const GRAPHICS: &str = "gpu graphics card video nvidia geforce radeon arc";
     const LINKED: &str = "connected paired plugged detected linked recognized recognised hooked";
     // "How long left on the logo one" and "how long for the pasta". What has a charge
     // or fills up is no timer.
     const LASTING: &str = "battery charge charging charged power juice disk space storage laptop computer plug unplugged full ram memory screen screensaver lock sleep idle \
         video song movie film track download update meeting ago restart reboot uptime";
     let is_long = starts(&["how", "long"]) || starts(&["how", "much", "time"]) || starts(&["how", "much", "longer"]) || starts(&["how", "many", "minutes"]);
-    if is_long && !has(LASTING) && (has("left remaining") || matches!(said, [_, _, "for" | "on", "the" | "my", ..]) && said.len() <= 7 || said == ["how", "much", "longer"]) {
+    if is_long && !has(LASTING) && (has("left remaining timer timers alarm reminder countdown") || matches!(said, [_, _, "for" | "on", "the" | "my", ..]) && said.len() <= 7 || said == ["how", "much", "longer"]) {
         return Some(Reminders);
     }
     // "Is it tuesday" is told with the date.
@@ -1769,6 +1807,10 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     if said.len() <= 8 && has("remember") && (has("anything something") || starts(&["what", "do", "i"])) {
         return Some(Reminders);
     }
+    // "Is it an amd or intel"
+    if said.len() <= 8 && ["is", "do", "which", "what"].contains(&said[0]) && has("amd intel ryzen xeon arm") && !has(GRAPHICS) {
+        return Some(Processor);
+    }
     if starts(&["how", "many", "percent"]) && has("left remaining") && said.len() <= 8 {
         return Some(Battery);
     }
@@ -1777,6 +1819,9 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     }
     if has("where") && has("recording recordings recorded screencast screencasts screenrecording screenrecordings") {
         return Some(Recordings);
+    }
+    if said[0] == "where" && has("downloads download downloaded") && !has("speed limit") {
+        return Some(Downloads);
     }
     let is_asked = ["is", "are", "did"].contains(&said[0]);
     if is_asked && has(LINKED) && !has(NETS) && said.len() <= 8 {
@@ -1880,6 +1925,7 @@ const TELLS: &[(Topic, &str)] = &[
     ),
     (Input, "mic microphone input audio sound device default listening listens listen picked selected recording record talking speaking into headset webcam"),
     (Devices, "connected paired bluetooth device devices headphones headset mouse keyboard still over by via hooked linked battery charge"),
+    (Downloads, "where saved save saves stored store go goes kept keep put folder end located download downloads downloaded file files browser chrome firefox stuff things"),
     (Recordings, "where saved save saves stored store go goes kept keep put folder end located screen recording recordings recorded record screencast screencasts video videos find files file"),
     (Music, "music song track tune artist album band singer sing sings singing sang play plays playing title listening hearing spotify who made by"),
     (Workspace, "number many open virtual desktop desktops"),
@@ -1940,6 +1986,26 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
     text.split(' ').filter(|word| !is_known(word)).collect()
 }
 
+/// The one word a question is about by its form: the car of "is my car charged", the
+/// people of "how many people are on my wifi" and the "who" of "who is on my wifi".
+fn asks_for<'a>(text: &'a str, topic: Topic) -> Option<&'a str> {
+    const BEFORE: &[&str] = &["my", "the", "our", "your", "his", "her", "their", "a", "an", "this", "that", "any", "still", "really"];
+    // What may follow the thing. "Is the office wifi down" has the wifi behind it.
+    const STATES: &str = "on off up down online offline connected charged charging charge full empty low high hot warm open locked lock working running ready free left muted \
+        loud bright dark plugged in out at still already now here there over";
+    let said: Vec<&str> = text.split(' ').collect();
+    match said[..] {
+        ["who" | "whose", ..] => (!matches!(topic, Name | Music | Recording | Switched(_))).then_some(said[0]),
+        ["how", "many", thing, ..] => Some(thing),
+        ["is" | "are" | "was" | "were" | "did" | "does" | "has" | "have" | "will" | "can", ref rest @ ..] => {
+            let at = rest.iter().position(|word| !BEFORE.contains(word))?;
+            let ends = rest.get(at + 1).is_none_or(|next| STATES.split_whitespace().any(|state| state == *next));
+            ends.then_some(rest[at])
+        }
+        _ => None,
+    }
+}
+
 /// A question without what the thing is wanted for, which stands at its end.
 fn without_purpose(text: &str) -> String {
     let words: Vec<&str> = text.split(' ').collect();
@@ -1955,6 +2021,10 @@ fn without_purpose(text: &str) -> String {
 /// question has words the sentence says nothing about.
 pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     let text = plain(question);
+    // How much is free says whether it fits.
+    if topic == Disk && asks_if_it_fits(&text) {
+        return told.into();
+    }
     // What it is for changes nothing: "is there space for the holiday photos".
     let text = match topic {
         Battery | Disk | Memory => without_purpose(&text),
@@ -1994,8 +2064,9 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     }
     if more.is_empty() {
         told.into()
-    } else if matches!(topic, Windows | Updates) {
-        // "Is the shop open" is about no window, and Firefox not about Omarchy.
+    } else if matches!(topic, Windows | Updates) || asks_for(&text, topic).is_some_and(|thing| more.contains(&thing)) {
+        // "Is the shop open" is about no window, and Firefox not about Omarchy. "Is my
+        // car charged" is not about the charge of this computer.
         "Makase cannot tell that.".into()
     } else if crate::cover::names_nothing(&more.join(" ")) {
         format!("Makase cannot tell all of that. {told}")
@@ -2466,6 +2537,10 @@ impl Desktop<'_> {
             Output => self.card("ask.output")?,
             Input => self.card("ask.input")?,
             Devices => self.card("ask.devices")?,
+            Downloads => {
+                let path = apps::folder("downloads", self.sys, self.paths)?;
+                format!("Downloads are in {}.", apps::short(&path, self.paths))
+            }
             Recordings => {
                 let path = apps::folder("videos", self.sys, self.paths)?;
                 format!("Screen recordings are in {}.", apps::short(&path, self.paths))
@@ -2552,6 +2627,7 @@ impl Desktop<'_> {
                 Input => "which microphone is in use",
                 Devices => "what is connected over Bluetooth",
                 Recordings => "where the recordings are",
+                Downloads => "where the downloads are",
                 Address => "the IP address",
                 _ => "that",
             }
@@ -2690,6 +2766,9 @@ mod tests {
             ("how long for the pasta", Some(Reminders)),
             ("how long will the battery last", Some(Battery)),
             ("is it tuesday", Some(Now)),
+            ("is it an amd or intel", Some(Processor)),
+            ("where do my downloads end up", Some(Downloads)),
+            ("how much time on the egg timer", Some(Reminders)),
             ("whats the percent", Some(Battery)),
             ("is there space for the holiday photos", Some(Disk)),
             ("where are my recordings saved", Some(Recordings)),
@@ -2707,6 +2786,39 @@ mod tests {
         assert_eq!(reply("is there space for the holiday photos"), None);
         assert_eq!(reply("battery ok for a 2 hour movie?").as_deref(), Some("The battery is at 82%, with 4h 10m left."));
         assert_eq!(reply("is the beamer connected").as_deref(), Some("eDP-1 is 2880 by 1800 at 120 Hz. No other screen is on."));
+    }
+
+    #[test]
+    fn a_fact_about_this_computer_is_no_answer_about_another_thing() {
+        for question in ["is my car charged", "is my sister online", "is my door locked", "who is on my wifi", "how many people are on my wifi"] {
+            assert_eq!(reply(question).as_deref(), Some("Makase cannot tell that."), "{question}");
+        }
+        for question in ["is the office wifi down", "is my battery draining fast", "is this thing charged"] {
+            assert!(reply(question).is_some_and(|told| !told.ends_with("cannot tell that.")), "{question}");
+        }
+    }
+
+    #[test]
+    fn what_is_to_fit_is_about_the_disk() {
+        for question in ["can i fit 50 gigs on here", "will 100 gb fit", "got enough space for a 40 gb game", "any room for a 20gb download?"] {
+            assert_eq!((asked(question), topic(question)), (Asked::State, Some(Disk)), "{question}");
+        }
+        for question in ["make the window fit", "will this window fit on the screen", "is there a space between windows"] {
+            assert!(!asks_if_it_fits(&plain(question)), "{question}");
+        }
+    }
+
+    #[test]
+    fn a_remark_before_a_comma_is_left_out() {
+        assert_eq!(plain("laptop feels warm, what temp is it"), "what temp is it");
+        assert_eq!(asked("anything i need to remember"), Asked::State);
+        assert!(plain("if the battery is low, what should i do").starts_with("if "));
+        for question in ["will it be cold tonight", "how warm will it get today", "is it warmer tomorrow"] {
+            assert!(asks_for_weather(question), "{question}");
+        }
+        for question in ["is the laptop hot today", "how hot is it in there", "is the night light warmer today"] {
+            assert!(!asks_for_weather(question), "{question}");
+        }
     }
 
     #[test]

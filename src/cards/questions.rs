@@ -21,6 +21,8 @@ pub const CARDS: &[Card] = &[
     asks("ask.wifi", "Which Wi-Fi network this is", &["wifi"]),
     asks("ask.wifi_password", "What the Wi-Fi password is", &["wifi", "password"]),
     with(&[("city", Slot::City)], asks("ask.city", "What time it is in {city}", &[])),
+    with(&[("when", Slot::When), ("city", Slot::City)], asks("ask.time_here", "What time {when} in {city} is here", &[])),
+    with(&[("when", Slot::When), ("city", Slot::City)], asks("ask.time_there", "What time {when} here is in {city}", &[])),
     with(&[("when", Slot::When)], asks("ask.day", "How far away {when} is", &[])),
     asks("ask.zone", "Which time zone this computer is in", &[]),
     asks("ask.heat", "How hot the computer is", &[]),

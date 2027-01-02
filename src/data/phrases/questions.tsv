@@ -306,3 +306,26 @@ ask.day	may	[days|weeks|months] {when}
 ask.uptime	say	how long since i (last) [turned|switched] [this|it|<my> <computer>] on
 ask.processor	say	[what|which] <cpu> is [inside|in] [this thing|this|it|here|<my> <computer>]
 ask.city	say	[copy|tell me|show me] what the time is in {city}
+# A time of day there as the one here, and the other way round.
+its	list	[it's|it is|its]
+ask.time_here	say	[when|if] <its> {when} in {city} (then) what time is it here
+ask.time_here	say	what time is it here [when|if] <its> {when} in {city}
+ask.time_here	say	what time is {when} in {city} [here|for me|my time|in my time]
+ask.time_here	say	<what> {when} in {city} [here|for me|my time|in my time]
+ask.time_here	say	what time is {when} {city} time [here|for me|in my time]
+ask.time_here	say	<what> {when} {city} time [here|for me|in my time]
+ask.time_here	say	(convert) {when} {city} time to [my time|local time|my local time|here]
+ask.time_there	say	[when|if] <its> {when} here (then) what time is it <there> {city}
+ask.time_there	say	what time is it <there> {city} [when|if] <its> {when} here
+ask.time_there	say	what time is {when} [here|my time] in {city}
+ask.time_there	say	<what> {when} [here|my time] in {city}
+ask.time_there	say	what time will it be <there> {city} [when|if] <its> {when} here
+# More that people said.
+ask.city	say	(what) time is it <there> {city} and here
+ask.city	say	(what|what's|what is) (the) time <there> {city} and here
+ask.updates	may	how do i [check for|see|look for] updates
+ask.weather	may	<what> the wind (like) (outside|now|today)
+ask.weather	may	is there [snow|rain|fog|ice] (outside|out there|now)
+ask.weather	may	how many degrees is it (outside|out|now|right now)
+ask.weather	may	do i need gloves (now|outside|today)
+ask.sum	may	what {sum}
