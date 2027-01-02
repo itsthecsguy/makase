@@ -28,8 +28,9 @@ pub fn is_another_network(all: &[String]) -> bool {
         let skipped = all[at + 1..].iter().take_while(|word| one_of(word, "the my our a that his her their this")).count();
         whose(at + 1 + skipped)
     };
-    let goes =
-        (0..all.len()).any(|at| one_of(&all[at], NETWORKS) && at > 0 && (whose(at - 1) || one_of(&all[at - 1], "his their")) || one_of(&all[at], "of at from") && behind(at));
+    let next_door = all.windows(2).any(|two| two[0] == "next" && two[1] == "door");
+    let goes = next_door
+        || (0..all.len()).any(|at| one_of(&all[at], NETWORKS) && at > 0 && (whose(at - 1) || one_of(&all[at - 1], "his their")) || one_of(&all[at], "of at from") && behind(at));
     goes && has(all, PASSWORDS) && has(all, NETWORKS) && !has(all, "change set reset join connect enter type remind new")
 }
 
@@ -55,13 +56,20 @@ pub fn needs_a_look(all: &[String], card: &str) -> bool {
     let loses = ["power.", "trash.", "window.close", "window.kill", "close.", "logout", "here.close"]
         .iter()
         .any(|of| card.starts_with(of));
+    let is_off = || has(all, "off") && !has(all, "on back not don't dont never");
     match card {
         _ if asks_how && loses => true,
         // "No alarm tomorrow" may be about one that is not set yet.
         "timer.stop" | "reminders.clear" => all.first().is_some_and(|first| first == "no") && has(all, "today tonight tomorrow weekend"),
-        "screen.turn" => has(all, "picture photo image pic") && !has(all, "screen display monitor everything"),
+        // "Rotate the picture" is said of a screen, too, and a photo is a file.
+        "screen.turn" => has(all, "photo image pic") && !has(all, "screen display monitor everything"),
+        "window.bigger" | "window.smaller" => has(all, "picture photo image pic") && !has(all, "window"),
+        // "Warm colors off".
+        "bt.on" | "net.wifi_on" => is_off(),
+        // A room has a light and a heater of its own.
+        "night.on" | "night.off" => card == "night.on" && is_off() || line.contains("in here"),
         // That is room on the disk as well.
-        "ws.empty" => line.contains("free space") || line.contains("empty space"),
+        "ws.empty" => has(all, "space") && (has(all, "disk drive storage some more up") || line.contains("free space") || line.contains("empty space")),
         "shot.any" => has(all, "whole entire full complete all everything"),
         _ => false,
     }
@@ -78,6 +86,17 @@ pub fn stays_behind(request: &str) -> Option<String> {
     }
     let at = (first + 2..plain.len().saturating_sub(2)).find(|at| one_of(&plain[*at], "but and") && one_of(&plain[at + 1], "keep leave save not"))?;
     Some(typed[at + 1..].join(" ").trim_end_matches(['.', '!', ',']).to_string())
+}
+
+/// "Of me" in "take a picture of me". Makase has no camera, and the screen was taken.
+pub fn in_the_picture(request: &str) -> Option<String> {
+    let typed: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = typed.iter().map(|word| words(word).join(" ")).collect();
+    let first = plain.iter().position(|word| !one_of(word, super::POLITE))?;
+    let is_picture = one_of(&plain[first], "take snap shoot make get") && has(&plain[first..], "picture photo selfie pic portrait");
+    let at = (first + 1..plain.len().saturating_sub(1)).find(|at| plain[*at] == "of" && one_of(&plain[at + 1], "me us myself him her them my"))?;
+    let is_here = has(&plain[at..], "screen screens desktop window windows display monitor monitors workspace browser terminal");
+    (is_picture && !is_here).then(|| typed[at..].join(" ").trim_end_matches(['.', '!', ',']).to_string())
 }
 
 /// "Flash the esp32" in "set the theme to nord and flash the esp32". The model made
@@ -165,6 +184,7 @@ mod tests {
                 "whats the neighbors wifi password",
                 "password for the internet from the cafe",
                 "his wifi password",
+                "what is the wifi password next door",
             ],
         );
         all_are(
@@ -197,8 +217,11 @@ mod tests {
             ("trash.empty", "how do i empty the trash"),
             ("power.later", "how can i shut down in 20 minutes"),
             ("timer.stop", "no alarm tomorrow"),
-            ("screen.turn", "rotate the picture to the left"),
+            ("screen.turn", "rotate the photo to the left"),
+            ("night.on", "warm colors off"),
+            ("night.on", "make it warmer in here"),
             ("ws.empty", "give me free space"),
+            ("ws.empty", "free up some space"),
             ("shot.any", "take a screenshot of the whole webpage"),
         ] {
             assert!(needs(&one), "{one:?}");
@@ -207,7 +230,8 @@ mod tests {
             ("trash.empty", "empty the trash"),
             ("sound.unmute", "how do i turn the sound on"),
             ("timer.stop", "no more alarm please"),
-            ("screen.turn", "rotate the picture on the screen"),
+            ("screen.turn", "rotate the picture clockwise"),
+            ("night.on", "turn the night light back on, not off"),
             ("ws.empty", "give me a free workspace"),
             ("shot.any", "take a screenshot"),
         ] {
@@ -222,6 +246,8 @@ mod tests {
         for request in ["uninstall steam", "remove the gaps and keep the borders", "mute the mic but keep the sound"] {
             assert!(stays_behind(request).is_none() || request.starts_with("remove"), "{request}");
         }
+        assert_eq!(in_the_picture("take a picture of me").as_deref(), Some("of me"));
+        assert_eq!(in_the_picture("take a picture of my screen"), None);
         let plan = |line: &str| Action::Cmd {
             argv: line.split(' ').map(String::from).collect(),
         };

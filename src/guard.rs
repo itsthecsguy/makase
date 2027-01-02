@@ -710,6 +710,7 @@ pub fn second_wish(request: &str) -> Option<String> {
         .or_else(|| other_side(request))
         .or_else(|| left::second_time(request))
         .or_else(|| aside::stays_behind(request))
+        .or_else(|| aside::in_the_picture(request))
 }
 
 /// "And right" in "put the bar on the left and right". One thing is on one side,

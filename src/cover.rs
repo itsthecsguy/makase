@@ -1509,7 +1509,13 @@ impl Said {
     fn is_a_network(&self, at: usize, does: &[Does]) -> bool {
         let is = |other: usize| self.words.get(other).is_some_and(|word| ["wifi", "wi-fi", "network"].contains(&word.as_str())) && self.part[other] == self.part[at];
         let named = is(at + 1) || at > 0 && is(at - 1) || at > 1 && is(at - 2);
-        named && does.iter().all(|does| does.line == "shell shell toggle omarchy.network")
+        // "Who is on the office wifi" asks for no panel to pick one.
+        let joins = || {
+            let verbs = ["connect", "join", "hook"];
+            let verb = |word: &String| verbs.contains(&word.as_str()) || request::is_slip(word, &verbs);
+            self.words.iter().any(verb) || ["get on", "get me on", "hop on", "log on", "put me on", "get us on"].iter().any(|run| self.has(run))
+        };
+        named && joins() && does.iter().all(|does| does.line == "shell shell toggle omarchy.network")
     }
 
     /// The first word, when a plan changes something that a request cannot mean
