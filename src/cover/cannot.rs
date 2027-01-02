@@ -526,6 +526,10 @@ impl Words<'_> {
         if self.has("speed login startup boot") || self.all.iter().any(|word| request::is_slip(word, &["speed"])) {
             return false;
         }
+        // Python is in the menu.
+        if self.all.iter().any(|word| word == "install") && self.has("python") {
+            return false;
+        }
         let of_code = |verb: usize| {
             self.object(verb)
                 .chain(verb + 1..verb + 2)
@@ -1285,6 +1289,7 @@ mod tests {
             "make the video full screen",
             "put this document on the other monitor",
             "install docker",
+            "install python",
             "run a speed test",
             "push this window to the left",
             "pull up the calendar",

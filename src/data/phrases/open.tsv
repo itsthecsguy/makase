@@ -313,7 +313,7 @@ open.app	say	[open|launch|start|run] (the|my) {app} (app|window) [in|as] [a new 
 open.app	say	[open|launch|start] [a new window|a second window|another window|new window|one more window] [of|for|with|in] (the|my) {app}
 open.app	say	[open|launch|start] [another|one more|a second|a new|a|an] {app} (window|instance) (here|next to this|next to this one|beside this one|beside it)
 open.app	may	[i want to|i need to|i wanna] [go|get|go back] [in|into|on|onto] (the|my) {app}
-open.app	may	[enter|enter in|enter to|go in|put me|put|call] (the|my) {app}
+open.app	may	[enter|enter in|enter to|go in|put me|put] (the|my) {app}
 open.app	may	[where is|where's] (the|my) {app} (app|application|program) [icon|button]
 open.app	may	[i need|i want|give me] (the|my) {app} [now|right now|open|opened|running]
 open.app	may	open (the|my) {app} [to work|to read|to write|to chat|to play|to look something up]

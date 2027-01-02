@@ -501,9 +501,24 @@ fn is_told(all: &[String]) -> bool {
     one_of(verb, DONE) || tells
 }
 
-/// The same for a plan of the model.
+/// The same for the whole request. "I muted myself by accident, unmute me" has
+/// its order behind the comma.
 pub fn only_tells(request: &str) -> bool {
-    is_told(&words(request))
+    let is_list = request.trim_end_matches(['.', '!', '?', ' ']).contains([',', '.', ';', '!']);
+    !is_list && is_told(&words(request))
+}
+
+/// "The terminal" in "bigger text in the terminal". Makase changes the text, and
+/// how windows let the background through, for everything at once.
+pub fn place_of_all(request: &str) -> Option<String> {
+    let all: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
+    let at = plain.iter().position(|word| one_of(word, "terminal terminals console bar"))?;
+    let from = (at.saturating_sub(2)..at).find(|from| {
+        let whose = plain[from + 1..at].iter().all(|word| one_of(word, "the my this"));
+        one_of(&plain[*from], "in on of inside for") && whose
+    });
+    Some(all[from.unwrap_or(at)..=at].join(" ").trim_end_matches([',', '.', '!', '?']).to_string())
 }
 
 /// "Mute the sound at 10" is about a time, and the model read a volume of 10%.
@@ -564,6 +579,10 @@ pub fn held(request: &str, read: Read) -> Read {
     if done.iter().any(|card| card.starts_with("window.")) && moves_another(all) {
         return Read::Out(OTHER_WINDOW.into());
     }
+    // A guess is worth less than a sentence that says why it cannot be done.
+    if reading.evidence == Evidence::Guess && cover::cannot(request, false).is_some() {
+        return Read::No;
+    }
     // "Move this to workspace 3 and Spotify too" moves both.
     let goes_along = all.last().is_some_and(|last| one_of(last, "too also well")) && !all.iter().any(|word| one_of(word, "open start launch run"));
     if goes_along && done.iter().any(|card| card.starts_with("window.to_")) && done.contains(&"open.app") {
@@ -572,7 +591,7 @@ pub fn held(request: &str, read: Read) -> Read {
     // "I can't close this window" may also be about one that should stay.
     let forces = done.contains(&"window.kill") && one_of(&all[0], "cannot can't cant") && !all.iter().any(|word| one_of(word, "kill force end quit"));
     // The "would" of "I would mute the sound" is among the polite words.
-    if forces || is_told(all) || is_told(&words(request)) {
+    if forces || only_tells(request) {
         return guess(reading);
     }
     if misses_a_screen(request, &reading.actions) {

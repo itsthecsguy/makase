@@ -1918,6 +1918,7 @@ rodent	list	[mouse|pointer|cursor|mouse pointer|mouse cursor]
 pace	list	[speed|sensitivity]
 pointer.faster	say	<make> <my> <rodent> (move|go) (<bit>) [faster|quicker|more sensitive]
 pointer.faster	say	(<bit>) faster <rodent>
+pointer.faster	say	<my> <rodent> (<bit>) [faster|quicker]
 pointer.faster	say	[increase|raise|turn up] <my> <rodent> <pace>
 pointer.faster	say	[turn] <my> <rodent> <pace> up
 pointer.faster	say	<rodent> <pace> up
@@ -1929,6 +1930,7 @@ pointer.faster	may	<my> <rodent> [is|moves|feels|goes] <far> too [slow|slowly|sl
 pointer.faster	may	<my> <rodent> [is|moves|feels|goes] [slow|slowly|sluggish]
 pointer.slower	say	<make> <my> <rodent> (move|go) (<bit>) [slower|less sensitive]
 pointer.slower	say	(<bit>) slower <rodent>
+pointer.slower	say	<my> <rodent> (<bit>) slower
 pointer.slower	say	[decrease|lower|reduce|turn down] <my> <rodent> <pace>
 pointer.slower	say	[turn] <my> <rodent> <pace> down
 pointer.slower	say	<rodent> <pace> down
