@@ -8808,7 +8808,7 @@ open.search	may	look for {text}
             ("put firefox in the dock", "no"),
             ("make the cursor bigger", "Make the cursor bigger"),
             // Cursor is an app as well, but "your cursor" is the arrow.
-            ("put your cursor to 30", "Set the cursor to 30"),
+            ("put your cursor to 5", r#"Out("Give a number from 12 to 128.")"#),
             ("my cursor is stuck", "no"),
             ("restore my files", "no"),
             ("change my cursor", "no"),

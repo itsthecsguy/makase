@@ -91,7 +91,7 @@ fn with_tax(words: &[&str]) -> Option<String> {
     let is_tax = |word: &&&str| is_in("vat tax tip sales service moms", word);
     let (share, at) = (0..rest.len()).find_map(|at| Some((share(&rest[at..])?, at)))?;
     let more: Vec<&&str> = rest[..at].iter().chain(&rest[at + share.1..]).collect();
-    let is_plain = more.iter().any(|word| is_tax(&word)) && more.iter().all(|word| is_tax(&word) || is_in("at of the a", word));
+    let is_plain = more.iter().any(|word| is_tax(word)) && more.iter().all(|word| is_tax(word) || is_in("at of the a", word));
     is_plain.then(|| format!("{number} + {}", share.0))
 }
 
