@@ -7,7 +7,7 @@ pings	list	[notifications|notification|alerts|pop-ups|pings|notifs|notification 
 still	list	[mute|silence|pause|snooze|stop|hide|block|hold|hold back|disable|turn off|switch off|shut off|no|no more]
 away	list	[off|quiet|muted|silent|silenced|away]
 hush	list	[<dnd>|<on> <my> <dnd>|turn <my> <dnd> on|switch <my> <dnd> on|set <my> <dnd>|put <dnd> on|start <dnd>|don't disturb|don't disturb me|do not disturb me|<still> <my> <pings>|<still> all <my> <pings>|turn <my> <pings> off|turn all <my> <pings> off|switch <my> <pings> off|<pings> off|don't show me <pings>|don't show <my> <pings>|don't show any <pings>|keep <my> <pings> <away>|stop showing <my> <pings>|stop showing me <pings>|i don't want <pings>|i don't want any <pings>]
-still-me	list	[silence everything|leave me alone|leave me in peace|be quiet|be silent|stay quiet|keep quiet|go quiet|quiet|silence|don't bother me|do not bother me|don't interrupt me|don't distract me|no interruptions|no distractions|give me peace|give me some peace|let me focus|let me concentrate|i need to focus|i want to focus|i need quiet|i need peace|focus]
+still-me	list	[silence everything|leave me alone|leave me in peace|be quiet|be silent|stay quiet|keep quiet|go quiet|quiet|silence|don't bother me|do not bother me|don't interrupt me|don't distract me|no interruptions|no distractions|give me peace|give me some peace|let me focus|let me concentrate|i need to focus|i want to focus|i have to focus|i need to concentrate|i want to concentrate|i have to concentrate|i need quiet|i need peace|focus]
 until	list	[until|till|til]
 busy	list	(i'm|i am|we're|we are|i'll be) (in) [a meeting|meeting|call|interview|an exam|exam|nap|napping|sleeping|eating|a movie|a film|meetings|a call|calls|on a call|on calls|class|a lecture|an interview|a workshop|busy|presenting|recording|streaming|teaching|working|studying|writing|reading]
 dnd-off	list	[turn off <my> <dnd>|turn <my> <dnd> off|switch off <my> <dnd>|switch <my> <dnd> off|<dnd> off|end <my> <dnd>]
@@ -23,6 +23,7 @@ quiet.for	may	<busy> for {length} <hush>
 quiet.for	may	<hush> <busy> for {length}
 quiet.for	may	<busy> for {length} <still-me>
 quiet.for	may	<hush> while <busy> for {length}
+quiet.for	may	<still-me> for {length} <hush>
 quiet.for	may	<hush> while i [nap|sleep|eat|work|read|study|rest|write|cook] for {length}
 quiet.at	say	<hush> [at|from] {clock}
 quiet.at	say	at {clock} <hush>
@@ -32,6 +33,8 @@ quiet.longer	say	<hush> for {more}
 quiet.longer	may	{more} of [<dnd>|quiet|silence|peace|focus]
 quiet.longer	may	[keep|leave] <my> <dnd> on for {more}
 quiet.longer	say	[extend|prolong] <my> <dnd> [by|for] {more}
+quiet.longer_by	say	[extend|prolong] <my> <dnd> [by|for] {length}
+quiet.longer_by	say	[make|let] <my> <dnd> {length} longer
 quiet.longer	say	[make|let] <my> <dnd> (last|go on) (for) {more}
 the-quiet	list	[<dnd>|quiet time|silence|quiet|focus time]
 quiet.left	say	when [does|will] <my> <the-quiet> [end|stop|be over|finish|run out|go off]
@@ -54,6 +57,7 @@ quiet.for_until	may	<busy> <until> {clock} <hush>
 quiet.for_until	may	<hush> <busy> <until> {clock}
 quiet.for_until	may	<busy> <until> {clock} <still-me>
 quiet.for_until	may	<hush> while <busy> <until> {clock}
+quiet.for_until	may	<still-me> <until> {clock} <hush>
 quiet.for_until	may	<until> {clock} <still-me>
 quiet.for_until	ask	<hush> <until> [tomorrow|tomorrow morning|tonight|this evening|later]
 quiet.for_until	ask	<hush> [tonight|this evening|this morning|this afternoon]
@@ -64,7 +68,7 @@ halts	list	[shut it down|shut this down|shut this thing down|turn this thing off
 plan-it	list	[schedule|set|plan|set up|start|make]
 call-off	list	[cancel|stop|abort|call off|undo|forget|clear|delete|remove|drop]
 the-halt	list	(the|that|my|this) (planned|scheduled|timed) <halting>
-halting	list	[shut-down|power-off|shut-down timer|power-off timer|timed shut-down]
+halting	list	[shut-down|power-off|shut-down timer|power-off timer|timed shut-down|auto shut-down|automatic shut-down]
 power.later	say	<halt> [in|after] {length}
 power.later	say	[in|after] {length} <halt>
 power.later	say	<halt> {length} from now
@@ -96,7 +100,7 @@ power.longer	may	[delay|postpone] <the-halt> {length}
 power.when	say	when [does|will|is] <my> <computer> (going to) [shut down|turn off|switch off|power off|shut off]
 power.when	say	is <my> <computer> (still) going to [shut down|turn off|switch off|power off|shut off] (soon|tonight|today|by itself)
 power.when	say	when is <my> <halting> (set for|due|planned)
-power.when	say	how long until <my> <computer> [shuts down|turns off|switches off|powers off]
+power.when	say	how long <until> <my> <computer> [shuts down|turns off|switches off|powers off]
 power.later_at	may	when the clock [hits|strikes|says|shows] {clock} <halt>
 power.keep	say	[don't|do not] <halt>
 power.keep	say	[don't|do not] <halt> [after all|anymore|any more|yet|tonight|today|later]
@@ -159,6 +163,8 @@ timer.stop	say	<end-it> (the|my|that) <ring> that [comes|rings|ends|is due|goes 
 reminders.clear	say	<end-it> both (of) (the|my|these|those) [reminders|timers|alarms]
 timer.stop	say	[turn|switch] <the-ring> off {which=the only one}
 timer.stop	may	<end-it> (the|my|that) <ring> i [made|set|started] {which=the only one}
+timer.stop	may	(i'm|i am) done with {which} <ring>
+timer.stop	may	(i'm|i am) done with <the-ring> {which=the only one}
 timer.stop	may	never mind <the-ring> {which=the only one}
 timer.stop	may	nevermind <the-ring> {which=the only one}
 timer.stop	say	<end-it> {which} <ring> i [set|made|just set]
@@ -172,6 +178,11 @@ timer.more	say	[add|give|put] {more} [to|on|for] {which} <ring>
 timer.more	may	(add|give me|give it|i need|i want|make it|just|set it) {more} {which=the only one}
 timer.more	may	(add|give) {more} [to|for] {which} (one)
 timer.more	may	give {which} {more}
+timer.more	may	(the|my) {which} <ring> {more}
+timer.more	may	<the-ring> {more} {which=the only one}
+timer.longer	may	add {length} to {which}
+timer.longer	ask	<put-off> <the-ring> {which=the only one}
+timer.longer	ask	<put-off> {which} <ring>
 timer.more	may	{which} [needs|need|takes|take] {more}
 timer.more	say	<the-ring> should be {more} {which=the only one}
 timer.longer	say	add {length} (on) [to|on] <the-ring> {which=the only one}
@@ -202,6 +213,7 @@ timer.shorter	say	make <the-ring> [shorter|earlier] by {length} {which=the only 
 timer.shorter	say	make {which} <ring> [shorter|earlier] by {length}
 timer.shorter	say	[shorten|reduce|cut] <the-ring> by {length} {which=the only one}
 timer.shorter	say	[shorten|reduce|cut] {which} <ring> by {length}
+timer.shorter	say	[move|bring|pull] {which} <ring> forward (by) {length}
 timer.shorter	say	[move|bring|pull] <the-ring> forward (by) {length} {which=the only one}
 timer.shorter	say	<the-ring> should be {length} [shorter|earlier|less] {which=the only one}
 timer.shorter	say	{which} <ring> should be {length} [shorter|earlier|less]
@@ -215,6 +227,8 @@ timer.move	may	make <the-ring> {clock} (instead) {which=the only one}
 timer.move	may	make {which} <ring> {clock} (instead)
 timer.reset	say	[change|adjust|switch|reset|make|shorten|extend] <the-ring> to {length} {which=the only one}
 timer.reset	say	[change|adjust|switch|reset|make|shorten|extend] {which} <ring> to {length}
+timer.reset	may	make [the|my|that] {which} <ring> {length} (instead)
+timer.reset	may	make it {length} instead {which=the only one}
 timer.reset	say	<the-ring> should be {length} {which=the only one}
 timer.reset	say	(the|my) {which} <ring> should be {length}
 timer.reset	may	make <the-ring> {length} (instead) {which=the only one}
@@ -223,16 +237,19 @@ timer.again	say	[restart|reset|redo|repeat] {which} <ring>
 timer.again	say	start {which} <ring> [over|again|from the start|from the beginning]
 timer.again	say	start <the-ring> [over|again|from the start|from the beginning] {which=the only one}
 timer.pause	say	[pause|hold|freeze|unpause|resume|continue] <the-ring>
+timer.pause_of	say	[pause|hold|freeze|unpause|resume|continue] {which} <ring>
+timer.pause_of	say	[pause|hold|freeze|unpause|resume|continue] the <ring> [for|about|called] {which}
+timer.pause_of	say	put {which} <ring> on hold
 timer.pause	say	[pause|hold|freeze|unpause|resume|continue] (the|my) [timers|reminders|alarms]
 left	list	[left|remaining|to go|still to go]
 timer.left	say	how <how-long> (do i have|is|is there|are|are there|have i got|does it have) <left> [on|in|of|for|with|until] <the-ring>
-timer.left	say	how <how-long> until <the-ring> [is done|is up|goes off|rings|ends|is over|runs out|finishes|is finished|comes]
+timer.left	say	how <how-long> <until> <the-ring> [is done|is up|goes off|rings|ends|is over|runs out|finishes|is finished|comes]
 timer.left	say	how <how-long> [does|will|is] <the-ring> [have|have left|have to go|still take|take|still going|still running]
 timer.left	say	(what's|what is) (the) (time) <left> [on|in|of|for] <the-ring>
 timer.left	say	time <left> [on|in|of|for] <the-ring>
 timer.left	say	when [does|will|is] <the-ring> [go off|ring|end|done|up|over|finish|run out|due|stop|come]
 timer.left	say	how <how-long> [does|will] <the-ring> (still) [have|have left|take|run|need]
-timer.left	say	how <how-long> (left) until <my> (next) <ring>
+timer.left	say	how <how-long> (left) <until> <my> (next) <ring>
 timer.left	say	when is <my> next <ring> (due|set for|coming)
 timer.left	say	[what's|what is] <my> next <ring>
 timer.left	say	(what|which) <ring> is next
@@ -249,12 +266,12 @@ timer.left	say	did <the-ring> [go off|ring|end|finish|come] (already|yet)
 timer.left	say	<the-ring> status
 how-long	list	[much time|long|much longer|many minutes|many more minutes|many seconds|much]
 timer.left_of	say	how <how-long> (do i have|is|is there|are|are there|have i got) <left> [on|in|of|for|with|until] {which} <ring>
-timer.left_of	say	how <how-long> until {which} <ring> [is done|is up|goes off|rings|ends|is over|runs out|comes]
+timer.left_of	say	how <how-long> <until> {which} <ring> [is done|is up|goes off|rings|ends|is over|runs out|comes]
 timer.left_of	say	(what's|what is) (the) (time) <left> [on|in|of|for] {which} <ring>
 timer.left_of	say	when [does|will|is] {which} <ring> [go off|ring|end|done|up|over|run out|due|come]
 timer.left_of	say	when [does|will|is] (the|my) <ring> [for|about|called] {which} [go off|ring|end|done|up|over|run out|due|come]
 timer.left_of	may	how <how-long> (do i have|is|is there|are|have i got) <left> [on|for] {which}
-timer.left_of	may	how <how-long> (is left) until {which} [is done|are done|is ready|are ready|is finished|is cooked|are cooked]
+timer.left_of	may	how <how-long> (is left) <until> {which} [is done|are done|is ready|are ready|is finished|is cooked|are cooked]
 timer.left_of	may	(what's|what is) (the) time <left> [on|for] {which}
 timer.left_of	may	how long for {which}
 timer.left_of	say	how [much longer|much more time|much time|long] on {which} <ring>
@@ -262,6 +279,7 @@ timer.left_of	say	when is {which} <ring>
 timer.left_of	say	[is|has] {which} <ring> [still running|still on|still going|done|done yet|up|up yet|over|over yet|finished|gone off|gone off yet]
 timer.left_of	say	how <how-long> [does|will] {which} <ring> (still) [have|have left|take|run|need]
 timer.left_of	may	when [is|are] {which} due
+timer.left_of	may	[when's|when is|when are] {which} [ready|done|cooked|over|finished]
 timer.left_of	may	when will {which} be [done|ready|cooked|over]
 timer.left_of	may	[is|are] {which} [done yet|ready yet]
 

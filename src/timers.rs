@@ -171,7 +171,9 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
     let wait = |words: &[&str]| clock::wait_for(words, (time, second)).or_else(|| clock::ends_the_day(words).then(|| DAY - time));
     // One that says "pm", "tonight" or "19:00" says more than waking does. At
     // noon and in the small hours people get up from a nap.
-    let early = || wait(&[words, &["in", "the", "morning"]].concat()).filter(|wait| wakes && (5..12).contains(&((time + wait) % DAY / 60)));
+    // So is "an alarm for 6 tomorrow", and the end of a quiet night.
+    let is_morning = wakes || words.iter().any(|word| word.eq_ignore_ascii_case("tomorrow"));
+    let early = || wait(&[words, &["in", "the", "morning"]].concat()).filter(|wait| is_morning && (5..12).contains(&((time + wait) % DAY / 60)));
     let Some(wait) = early().or_else(|| wait(words)) else { return Took::No };
     Took::Yes(Filled {
         id: clock::later(unix - u64::from(second), wait).to_string(),
@@ -290,7 +292,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 ..Planned::default()
             })
         }
-        "quiet.longer" => {
+        "quiet.longer" | "quiet.longer_by" => {
             let (was, seconds) = (Hush::now(sys, paths)?, seconds_of(deed)?);
             // Without an end to move it is as good as "for 20 minutes".
             let (at, shown) = match was.until {
@@ -409,7 +411,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
 
 pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
     Ok(match deed.card.id {
-        "quiet.for" | "quiet.for_until" | "quiet.longer" => timer_back("quiet", json!(Hush::now(sys, paths)?)),
+        "quiet.for" | "quiet.for_until" | "quiet.longer" | "quiet.longer_by" => timer_back("quiet", json!(Hush::now(sys, paths)?)),
         id if id.starts_with("timer.") => timer_back("reminder", json!({ "unit": null, "was": one_of(deed.with.last(), sys)?? })),
         "power.later" | "power.later_at" | "power.longer" => timer_back("shutdown", json!({ "until": ends_at(SHUTDOWN, sys)? })),
         "power.keep" | "power.keep_in" | "power.keep_at" => Back::Nothing {
@@ -437,7 +439,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             let (when, was) = (when(deed)?.ok_or(PASSED)?, Hush::now(sys, paths)?);
             hush_until(when.at, was.on, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
         }
-        "quiet.longer" => {
+        "quiet.longer" | "quiet.longer_by" => {
             let was = Hush::now(sys, paths)?;
             let at = was.until.unwrap_or_else(journal::now) + seconds_of(deed)?;
             hush_until(at, was.on, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
@@ -557,7 +559,7 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
             None => "No shutdown is set.".into(),
         },
         "power.no_at" | "power.no_in" => "Makase can only shut the computer down at a later time. It cannot lock, restart or suspend it then. Type: shut down in 20 minutes".into(),
-        "timer.pause" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
+        "timer.pause" | "timer.pause_of" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
         _ => return unknown(deed),
     };
     Ok(Told { text, secret: false })

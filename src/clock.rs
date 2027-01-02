@@ -497,7 +497,7 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     let bare = word(at).trim_start_matches('@');
     let named = matches!(bare, "noon" | "midday" | "midnight");
     // "look at 5 photos" is not a time, and "the 3pm call" says which call.
-    let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and"].contains(&word(at));
+    let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and", "sharp"].contains(&word(at));
     // "At 10 to 5 to leave", but not "at 10 to 5 people", and "8 to 9" is an hour.
     let to = Some(led || glued).filter(|led| *led).and_then(|led| clock(read, at, beside, led));
     let said = to.filter(|to| to.sure || ends(to.end)).or_else(|| clock(read, at, beside, false))?;

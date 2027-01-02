@@ -270,6 +270,8 @@ pub mod tests {
             "power.no_in",
             "power.longer",
             "power.when",
+            "quiet.longer_by",
+            "timer.pause_of",
             "quiet.left",
             "quiet.off_at",
             "timer.left_of",

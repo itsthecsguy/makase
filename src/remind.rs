@@ -76,6 +76,7 @@ const RINGS: &[&str] = &[
     "focus session",
     "work session",
     "study session",
+    "on the clock",
 ];
 /// In front of a timer.
 const SETS: &[&str] = &[
@@ -305,6 +306,12 @@ impl Reader<'_> {
     /// "In 20 minutes", "at 5", "5 minutes before 10:30" or "when it's noon", and where
     /// it ends. `bare` is for a place where a length stands alone: "timer 5 minutes".
     fn when(&self, start: usize, bare: bool) -> Option<(f64, usize)> {
+        let (minutes, end) = self.when_bare(start, bare)?;
+        let more = &["sharp", "on the dot", "at the latest", "exactly", "or so", "at most"];
+        Some((minutes, self.words.eat(end, more).unwrap_or(end)))
+    }
+
+    fn when_bare(&self, start: usize, bare: bool) -> Option<(f64, usize)> {
         let words = self.words;
         const LEADS: &[&str] = &["in", "after", "within", "for", "of", "to", "from", "with", "on"];
         const SOME: &[&str] = &["about", "around", "roughly", "approximately", "exactly", "just", "another", "like", "say", "the next"];
@@ -961,7 +968,9 @@ fn later(request: &str, now: (u32, u32), here: &Here) -> Option<String> {
     let starts = reader::starts_an_order(first) || ["do", "don't", "dnd", "no", "silence"].contains(&first.to_lowercase().as_str());
     // An answer is for now, and "the time at 7" is a question of its own.
     let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
-    let is_order = starts && matches!(reader::read(&order, here), Read::One(reading) if !tells(&reading));
+    // "Close everything" can ask a question of its own, and is no less an order.
+    let acts = ["close", "open", "play", "stop", "pause", "mute", "unmute", "restart"].contains(&first.to_lowercase().as_str()) && order.contains(' ');
+    let is_order = acts || starts && matches!(reader::read(&order, here), Read::One(reading) if !tells(&reading));
     is_order.then(|| format!("Makase can remind you later, but it cannot do this at a later time. To do it now, type: {order}"))
 }
 
@@ -1115,6 +1124,8 @@ mod tests {
             ("let me sleep for 30 minutes then wake me", "30 wake up"),
             ("shout when 8 minutes are over", "8"),
             ("start a 25 minute focus session", "25"),
+            ("put 8 minutes on the clock", "8"),
+            ("remind me at 5 sharp to join", "134 join"),
             ("ping me 5 before 5", "129"),
             ("i have a call at 3, remind me 20 minutes before", "0 call"),
         ] {

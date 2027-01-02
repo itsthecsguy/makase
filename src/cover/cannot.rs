@@ -713,6 +713,9 @@ fn changes_a_reminder(words: &[String]) -> bool {
         "add",
         "take",
         "reschedule",
+        "bring",
+        "snooze",
+        "pause",
     ];
     let first = words.iter().position(|word| !is_one(word, "please can could you would"));
     // "Make the laundry reminder half an hour later" and "start the timer again".
