@@ -707,6 +707,10 @@ const SHORT: &[(&str, &str)] = &[
     ("alrm", "alarm"),
     ("alram", "alarm"),
     ("aint", "isnt"),
+    ("scren", "screen"),
+    ("sceen", "screen"),
+    ("scrren", "screen"),
+    ("screeen", "screen"),
     ("adn", "and"),
     ("nad", "and"),
     ("plsae", "please"),
@@ -857,6 +861,10 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         },
         // "It's cold in here, make it warmer" is about the heating.
         "night.on" | "night.off" if words.windows(2).any(|two| ["in here", "in this", "outside"].contains(&two.join(" ").as_str())) && is_cold_or_warm(&words) => Read::No,
+        // "The one I was in before this" is a window.
+        "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
+            part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
+        }
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
         "open.search" if !words.iter().any(|word| ["web", "internet", "online", "google"].contains(word)) => {
             let text = reading.values.first().map_or("", |value| value.id.as_str());
@@ -1355,6 +1363,16 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::No => {}
         Read::One(reading) if is_a_text_before_more(&reading) => return Read::One(guessed(reading)),
         read => return read,
+    }
+    // A "scrren shot" is no list of two apps.
+    match written_out(&request).map(|long| one(phrases, &long, here)) {
+        Some(Read::One(reading)) if !reading.card.is_some_and(has_text) => {
+            return Read::One(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            })
+        }
+        _ => {}
     }
     // "Mute n lock" is a list too.
     if let Some(Read::One(reading)) = written_out(&request).map(|long| several(phrases, &parts(&long), here)) {
@@ -8166,6 +8184,8 @@ open.search	may	look for {text}
             ("take a picture of just this bit of the screen", "Take a screenshot of an area Guess"),
             ("show me all the apps that are on here", "Open the list of apps Guess"),
             ("don't turn off the wifi, just the bluetooth", "Turn Bluetooth off Guess"),
+            ("the one i was in before this", "Go to the window from before Guess"),
+            ("full scren", "Make this window full screen Likely"),
             ("back one workspace", "Go to the previous workspace Likely"),
             ("screen brighter, sound louder", "Make the screen brighter + Turn the volume up Likely"),
             ("make the sound a lot quieter", "Turn the volume down Guess"),
