@@ -204,12 +204,13 @@ gadget	list	[headphones|headset|earbuds|earphones|airpods|buds|mouse|keyboard|sp
 linked	list	[connected|paired|linked|hooked up|connected over bluetooth|connected by bluetooth|connected to bluetooth|connected to the computer|connected to the laptop|connected to my laptop|connected to this]
 ask.devices	say	[is|are] <my> <gadget> (still|even|actually|already) <linked> (now|right now|yet)
 ask.devices	say	did <my> <gadget> connect
-ask.devices	say	[what|which] (bluetooth) [devices|device|things|gadgets] [are|is|do i have] (currently) <linked> (now|right now)
-ask.devices	say	(<what>) (is) [connected|paired] [over|by|via|to|through|with|on] bluetooth
+hooked	list	[connected|linked|hooked up|connected over bluetooth|connected by bluetooth|connected to bluetooth|connected to the computer|connected to the laptop|connected to my laptop|connected to this]
+ask.devices	say	[what|which] (bluetooth) [devices|device|things|gadgets] [are|is|do i have] (currently) <hooked> (now|right now)
+ask.devices	say	(<what>) (is) connected [over|by|via|to|through|with|on] bluetooth
 ask.devices	say	<what> connected [over|by|via|to|through|with|on] (my|the) bluetooth
-ask.devices	say	(<tell>) (me) <my> [connected|paired] (bluetooth) devices
+ask.devices	say	(<tell>) (me) <my> connected (bluetooth) devices
 ask.devices	say	[is there anything|is anything|anything|is something] connected [over|by|via|to|through|with|on] (my|the) bluetooth
-ask.devices	say	how many [devices|bluetooth devices|things] are <linked>
+ask.devices	say	how many [devices|bluetooth devices|things] are <hooked>
 ask.devices	say	how much [battery|charge|power|juice] [do|does|is left in|is left on|is in|has|have] <my> <gadget> (have|got) (left)
 ask.devices	say	<what> <my> <gadget> [battery|charge|battery level] (at|level)
 ask.devices	say	<my> <gadget> [battery|charge|battery level]
@@ -300,7 +301,7 @@ ask.uptime	may	(when was) (the) last time [i|it|<my> <computer>] [rebooted|resta
 ask.uptime	may	did [i|it|<my> <computer>] [restart|reboot] (<my> <computer>) (today|yesterday|this week|last night|recently|overnight)
 ask.updates	may	when should i update (omarchy|<my> <computer>)
 ask.updates	say	(is there) anything new to [update|upgrade|install] for [omarchy|<my> <computer>|the system]
-ask.devices	say	<what> [paired|connected|linked] [to|with] <my> [<computer>|thing] (now|right now)
+ask.devices	say	<what> [connected|linked] [to|with] <my> [<computer>|thing] (now|right now)
 ask.day	may	[what's|what is] the {when}
 ask.devices	say	<what> plugged [into|in to] <my> [<computer>|thing]
 ask.output	say	am i on (the|my) [headset|headphones|speakers|earbuds]
@@ -406,3 +407,286 @@ ask.city	may	is it [day or night|night or day|morning or evening|light or dark] 
 ask.city	say	(i) need the (current|local|exact) time <there> {city} (now|right now|for a call|for a meeting)
 ask.city	may	is {city} [ahead or behind|behind or ahead] (of) (us|me|here)
 ask.uptime	say	how long [this|it|<my> <computer>] has been [on|up|running]
+# More states of this computer, and what Omarchy does by itself.
+knows	list	[saved|stored|remembered|known]
+i-have	list	[do i have|have i got|are there|does <my> <computer> have|does it have|does this have]
+ask.saved_wifi	say	[what|which] (<network>) networks [have i|did i|has it|has <my> <computer>] <knows>
+ask.saved_wifi	say	[what|which] <network> [have i|did i|has it|has <my> <computer>] [<knows>|save|joined before]
+ask.saved_wifi	say	[what|which] (<network>) networks [are <knows>|do i know|does it know|does <my> <computer> know|does <my> <computer> remember|does it remember|have i joined before|have i used before|have i been on]
+ask.saved_wifi	say	(<what>) (<tell>) (me) (all) <my> <knows> (<network>) networks
+ask.saved_wifi	say	(list|list all) <my> <knows> (<network>) [networks|connections|profiles]
+ask.saved_wifi	say	how many (<network>) networks [are <knows>|have i <knows>|do i know]
+ask.saved_wifi	say	which <network> networks do i have <knows>
+ask.saved_wifi	say	which <network> networks [does it|will it|do i] [join|connect to] [by itself|automatically]
+nearby	list	[near|nearby|around|around here|near me|in range|here|available|in reach|close by|there]
+ask.near_wifi	say	[what|which] (<network>) networks [are|can i see|can i join|can you see|do you see|does it see|can it see] (<nearby>)
+ask.near_wifi	say	[what|which] <network> is <nearby>
+ask.near_wifi	say	[is there|are there] (any|a|some) (<network>) [networks|wi-fi|wifi] <nearby>
+ask.near_wifi	say	(<tell>) (me) (the|all|all the) <nearby> (<network>) networks
+ask.near_wifi	say	(list|list all|show|show me) (the) <network> networks (<nearby>)
+ask.near_wifi	say	what other (<network>) networks are <nearby>
+wired	list	[network cable|ethernet|ethernet cable|lan|lan cable|ethernet connection|wired connection|wired link|wired network|cable connection|network cord]
+ask.cable	say	[is|are] <my> <wired> (even|still|actually|properly) [plugged in|connected|in|working|up|on|active|there|detected|linked] (now|right now)
+ask.cable	say	do i have [a|an|any] <wired> (now|right now|here|plugged in|connected)
+ask.cable	say	am i [on|using|plugged into|connected by|connected over|connected with|connected via|connected through] (a|an|the|my) [<wired>|cable|wire]
+ask.cable	say	is there [a|an] <wired> (now|plugged in|connected)
+ask.cable	say	[is|does] (the|my|this) <wired> [do anything|working]
+ask.cable	may	(<what>) (the) [ethernet|lan|wired|ethernet cable] [status|state]
+ask.cable	say	(am i) [wired|on a wire|on cable] or [on wi-fi|wireless|wi-fi]
+ask.cable	say	am i on [wi-fi or ethernet|ethernet or wi-fi|wi-fi or cable|cable or wi-fi|wi-fi or a cable|wired or wi-fi]
+ask.paired	say	[what|which] (bluetooth) [devices|device|things|gadgets] [are|is|have i|did i|do i have] (currently|already) [paired|pair|saved|known] (with this|with <my> <computer>|over bluetooth|to this)
+ask.paired	say	(<what>) (<tell>) (me) (list|list all) <my> [paired|known|saved] (bluetooth) [devices|gadgets|things]
+ask.paired	say	(list|list all) <my> bluetooth [devices|gadgets]
+ask.paired	say	<what> paired [over|by|via|to|with|on] [bluetooth|<my> <computer>] (now)
+ask.paired	say	[what|which] bluetooth [devices|gadgets|stuff|things] [do i have|does it know|does <my> <computer> know|have i got|does it remember]
+ask.paired	say	how many (bluetooth) devices [are paired|have i paired|do i have paired]
+ask.router	say	<what> [my|the] [router|gateway|default gateway|router's|gateway's] (ip|address|ip address)
+ask.router	say	<what> the [ip|address|ip address] of [my|the] [router|gateway|default gateway]
+ask.router	say	(<tell>) [my|the] [router|gateway|default gateway] [ip|address|ip address]
+ask.router	say	(my|the) [router ip|gateway ip|gateway address|router address|default gateway]
+ask.mac	say	<what> <my> (<computer>|<network>|wi-fi|wifi|ethernet|network card) [mac address|hardware address|physical address|mac]
+ask.mac	say	<what> the [mac address|hardware address|physical address] [of|for] <my> [<computer>|<network>|network card|ethernet]
+ask.mac	say	(<tell>) (<my>) [mac address|hardware address]
+ask.mac	say	[what|which] mac address [do i have|is this|does <my> <computer> have]
+ask.tailscale	say	is (my) tailscale [on|connected|up|running|working|active|down|off|installed]
+ask.tailscale	say	am i [on|connected to|using] (my) [tailscale|tailnet|the tailnet]
+ask.tailscale	say	(<what>) (my) tailscale status
+ssh	list	[ssh|sshd|ssh server|ssh access|remote login]
+ask.ssh	say	is <my> <ssh> [on|enabled|running|open|active|turned on|allowed|off|disabled|up]
+ask.ssh	say	can [i|someone|anyone|people|others|somebody|anybody] [ssh|log in remotely|sign in remotely|connect remotely] (in|into this|into <my> <computer>|to this|to <my> <computer>|here)
+ask.ssh	say	(<what>) <my> ssh [status|state]
+ask.ssh	say	does <my> <computer> [accept|allow|take] <ssh> (connections|logins)
+ask.firewall	say	is <my> firewall [on|enabled|running|active|up|turned on|off|disabled|working]
+ask.firewall	say	do i have (a|the|any) firewall (on|running|enabled|here|turned on)
+ask.firewall	say	is there a firewall (on|running|here|on this|on <my> <computer>)
+ask.firewall	say	(<what>) <my> firewall [status|state]
+ask.firewall	say	[does <my> <computer>|does omarchy|does this] have a firewall
+ask.firewall	say	am i [behind|protected by] a firewall
+ask.busy	say	how [busy|loaded|hard] is <my> <cpu> (working|running|now|right now|at the moment)
+ask.busy	say	is <my> <cpu> [busy|maxed out|under load|loaded|working hard|idle|overloaded|maxed|pegged] (now|right now|at the moment)
+ask.busy	say	<what> <my> <cpu> [usage|load|use|utilization|utilisation] (at|now|right now|like)
+ask.busy	say	how much (of) <my> [cpu|processor] is [used|in use|being used|busy|free] (now|right now|at the moment)
+ask.busy	say	how much [cpu|processor] (power|time) [am i using|is being used|is in use|is used|is it using]
+ask.busy	say	(<tell>) (<my>) <cpu> [usage|load|utilization|percentage] (now|right now|percent|percentage)
+ask.busy	say	[what|which] [percent|percentage] of <my> <cpu> is [used|in use|being used|busy]
+ask.busy	say	how [busy|hard] is <my> [<computer>|system] (working|running|now|right now)
+ask.busy	say	[what percent|what percentage|how many percent] is <my> <cpu> at
+ask.swap	say	how much swap (space|memory) [do i have|am i using|is used|is in use|is being used|is free|is left|is there]
+ask.swap	say	<what> <my> swap (usage|size|use)
+ask.swap	say	(<tell>) (<my>) swap [usage|use|size]
+ask.swap	say	[do i have|is there|have i got] (any|a) swap (space|file|memory)
+ask.swap	say	[is|am] [<my> <computer>|i|it] [using|in|into] (any|the) swap
+ask.memory	say	[what|which] [percent|percentage|share|part] of <my> <ram> is [used|in use|being used|free|taken|full|left] (now|right now)
+ask.memory	say	[what percent|what percentage|how many percent|what percentage of it] of <ram> [am i using|is it using|do i use]
+ask.memory	say	(<tell>) (<my>) <ram> [percentage|percent|in percent]
+ask.memory	say	how [full|busy] is <my> <ram>
+ask.disk	say	[what|which] [percent|percentage] of <my> <drive> is [used|in use|full|free|taken|left]
+ask.drives	say	[what|which] (usb|external|hard) [drives|disks|sticks|drive|disk] [are|do i have|is|have i got|are there] (connected|plugged in|attached|in|in here|in this|mounted|detected)
+ask.drives	say	how many (hard|usb|external) [drives|disks|ssds] [do i have|are there|are connected|are plugged in|does this have|does it have|does <my> <computer> have]
+ask.drives	say	is <my> [usb stick|usb drive|flash drive|thumb drive|external drive|external disk|memory stick|usb|sd card|external ssd|external hard drive] [connected|plugged in|detected|recognized|recognised|showing up|there|working|found|seen]
+ask.drives	say	(<tell>) (me) (list|list all) (<my>) [connected|plugged in|attached] [drives|disks]
+ask.drives	say	(list|list all) (my|the) [drives|disks]
+ask.drives	say	[does it|does <my> <computer>|can it|can <my> <computer>|did it] [see|detect|recognize|recognise|find] <my> [usb stick|usb drive|flash drive|external drive|memory stick|sd card|external disk]
+ask.encrypted	say	[is|are] <my> [<drive>|data|<computer>|files|home folder] (really|fully|actually|even) encrypted
+ask.encrypted	say	do i have (full) [disk|drive] encryption (on|enabled)
+ask.encrypted	say	is [disk encryption|drive encryption|full disk encryption|encryption|luks] [on|enabled|active|set up|used|in use|turned on]
+ask.encrypted	say	is everything [on here|on this|on <my> <computer>|on <my> <drive>|here] encrypted
+ask.encrypted	say	does <my> [<computer>|<drive>] [have|use] encryption
+ask.battery_health	say	<what> <my> battery [health|condition|wear|state of health|health like]
+ask.battery_health	say	how [healthy|worn|worn out|degraded|old|good] is <my> battery
+ask.battery_health	say	is <my> battery [healthy|worn|worn out|old|degraded|in good shape|in good condition|in good health|going bad|shot|still healthy|still good|bad|dying of age]
+ask.battery_health	say	how many [cycles|charge cycles|battery cycles|charging cycles] [does <my> battery have|has <my> battery had|has <my> battery been through|does it have|has it had|are on <my> battery|has <my> battery done|has <my> battery]
+ask.battery_health	say	how [many times|often] has <my> battery been [charged|recharged]
+ask.battery_health	say	(<tell>) (<my>) battery [health|condition|wear|cycles|cycle count|charge cycles]
+ask.battery_health	say	<what> <my> battery [cycle count|cycles]
+ask.battery_health	say	do i need a new battery
+ask.channel	say	[what|which] (update|release|omarchy|software) channel [am i on|is this|is it on|is omarchy on|is <my> <computer> on|am i using|do i use|is set|do i get updates from|does it use|is used|do my updates come from]
+ask.channel	say	<what> <my> (current) (update|release|omarchy) channel
+ask.channel	say	am i on (the) [stable|edge|rc|dev|beta|release candidate|development|testing] (channel|branch|version|one)
+ask.channel	say	is [this|omarchy|it|<my> <computer>] on (the) [stable|edge|rc|dev|beta] (channel|branch)
+ask.channel	say	(<tell>) (<my>) [update|release|omarchy] channel
+ask.channel	say	am i on [stable or edge|edge or stable]
+ask.updated	say	when did [i|we|it|<my> <computer>|omarchy] last [update|get updated|get an update|upgrade|get updates] (omarchy|<my> <computer>|it|the system|this|everything)
+ask.updated	say	when was [<my> <computer>|omarchy|this|the system|it|everything] last [updated|upgraded]
+ask.updated	say	when was <my> [last|latest|most recent] [update|upgrade|system update|omarchy update]
+ask.updated	say	how long [ago|is it|has it been] [did i last update|since i last updated|since the last update|since my last update|since i updated|was the last update|was my last update] (omarchy|this|it)
+ask.updated	say	(the) [last update|last updated|last time i updated] (omarchy|this|it)
+ask.updated	say	have i updated (omarchy|this|it|<my> <computer>) [recently|lately|today|this week|this month]
+ask.snapshots	say	[what|which] (system|omarchy|old) [snapshots|snapshot|restore points|restore point|backups of the system] [do i have|are there|have i got|can i go back to|can i restore|exist|can i roll back to|are available]
+ask.snapshots	say	[is there|do i have|have i got|are there] (a|any|some) (system|old|recent) [snapshots|snapshot|restore point|restore points] (to go back to|i can go back to|i can restore|here|left|to roll back to|to restore|i can roll back to)
+ask.snapshots	say	how many (system) [snapshots|restore points] [do i have|are there|have i got|exist]
+ask.snapshots	say	(list|list all|show|show me) (my|the|all) (system) [snapshots|restore points]
+ask.snapshots	say	when was <my> [last|latest|newest] (system) snapshot (taken|made)
+ask.snapshots	say	<what> <my> [last|latest|newest] (system) snapshot
+ask.snapshots	say	can i [go back to before the update|undo the last update|roll back the last update|undo the update|go back to an older version of omarchy|roll back omarchy]
+ask.language	say	[what|which] language is [<my> <computer>|the system|omarchy|the desktop|this|it|the menu] (set to|in|on|using)
+ask.language	say	<what> <my> [system|computer|desktop|display|omarchy|interface|menu] language
+ask.language	say	<what> the language of [<my> <computer>|the system|omarchy|the desktop]
+ask.language	say	[what|which] language [am i using|is set|do i have|is used|is this in]
+ask.hibernate	say	[can|does|will] [<my> <computer>|it|this|omarchy] hibernate
+ask.hibernate	say	is (hibernation|hibernate|hibernating) [on|enabled|set up|available|possible|working|turned on|off|supported] (here|on this|on <my> <computer>)
+ask.hibernate	say	[do i have|is there] [hibernation|hibernate] (set up|here|on this|on)
+ask.hibernate	say	can i [hibernate|use hibernation] (this|here|it|<my> <computer>)
+ask.hibernate	say	is hibernation [on|enabled|set up|available|possible|working|turned on|off|supported]
+shuts	list	[close|shut|fold down|put down]
+ask.lid	say	what happens [when|if|once|after] i <shuts> (<my>) [lid|<computer>|laptop lid|screen of my laptop|the lid of my laptop]
+ask.lid	say	what does [closing|shutting] (<my>) [lid|<computer>|laptop lid] do
+ask.lid	say	[does|will|would] [it|this|<my> <computer>] [sleep|suspend|go to sleep|lock|stay on|stay awake|keep running|turn off|shut down|keep going|go off] [when|if|once|after] i <shuts> (<my>) [lid|<computer>|laptop lid|it]
+ask.lid	say	what does <my> [lid|laptop lid|computer|laptop] do when (it's|it is|i) [closed|shut|close it|close the lid|shut it|shut the lid]
+ask.lid	say	can i [close|shut] (<my>) [lid|laptop|laptop lid] (and|without|with) [keep it running|it going to sleep|it sleeping|music still playing|keep the music going|leave it on|a monitor connected|an external monitor]
+ask.lid	say	(<what>) (the) lid [setting|settings|behavior|behaviour|action]
+ask.lid	may	[where|how] [can i|do i] [change|set|choose|configure] what [the lid does|closing the lid does|happens when i close the lid]
+fp	list	[fingerprint|fingerprints|fingerprint login|fingerprint unlock|finger print|fingerprint reader|fingerprint sensor|fingerprint scanner|touch id]
+ask.fingerprint	say	is <my> <fp> [set up|on|enabled|registered|enrolled|configured|working|active|saved|supported|stored]
+ask.fingerprint	say	[do i|does this|does <my> <computer>|does it] have (a|an|any|my) <fp> (set up|registered|saved|enrolled)
+ask.fingerprint	say	[is there|have i got] (a|any) <fp> (set up|here|on this|in this|in here|on <my> <computer>)
+ask.fingerprint	say	can i [unlock|log in|sign in|unlock this|unlock it|unlock <my> <computer>|log into this] with <my> [finger|fingerprint|thumb]
+ask.fingerprint	say	how many [fingerprints|fingers] [are|have i|do i have] [set up|saved|registered|enrolled|stored]
+ask.printers	say	[what|which] [printers|printer] [do i have|are there|are set up|is set up|have i got|are installed|is the default|is default|am i using|is this using|can i use|are connected|is connected|is selected]
+ask.printers	say	<what> <my> (default|current) printer
+ask.printers	say	[is there|do i have|have i got] (a|any) printer (set up|here|connected|installed)
+ask.printers	say	is <my> printer [set up|connected|installed|there|added|detected|found]
+ask.printers	say	(list|list all|show|show me) (my|the) printers
+ask.agent	say	[what|which] (ai|coding) (coding) [agent|assistant] [is|am i|do i] [<my> default|the default|default|using|set|use|set up|used|selected]
+ask.agent	say	<what> <my> (default) [ai|coding|ai coding] [agent|assistant|model]
+ask.agent	say	<what> <my> default [agent|assistant|ai]
+ask.agent	say	[what|which] ai (agent) [am i using|is set up|do i use|does omarchy use|is this using|is the default|does this use]
+ask.dictation	say	[what|which] (app|program|tool|backend|thing) (does|is) [dictation|voice typing] [use|using|set to|set up with]
+ask.dictation	say	[what|which] (dictation|voice typing|speech to text) [app|tool|program|backend|engine] [am i using|is set up|is the default|do i use|is used|is selected|is this|is set|do i have]
+ask.dictation	say	<what> <my> (default) [dictation|voice typing] (app|tool|program|backend|engine)
+ask.dictation	say	is [dictation|voice typing] [set up|installed|working|available|ready|on|enabled]
+ask.files_app	say	<what> <my> (default) [file manager|files app|file browser|file explorer]
+ask.files_app	say	[what|which] [file manager|file browser|file explorer|files app] [do i have|is this|am i using|is the default|does omarchy use|is my default|do i use|is set]
+ask.files_app	say	[what|which] (app|program) [opens|open] [folders|my folders|my files]
+ask.installed	say	is {name} installed (here|on here|on this|on <my> <computer>|already|yet)
+ask.installed	say	[do i|does this|does <my> <computer>] have {name} installed (already|yet)
+ask.installed	say	have i (already|got) [installed|install] {name} (already|yet)
+ask.installed	say	did i (already) install {name} (already|yet)
+ask.app_version	say	[what|which] version of {app} [is this|do i have|have i got|am i on|am i running|is installed|is it|am i using|is here|is on this|is running]
+ask.app_version	say	<what> the version of {app}
+ask.app_version	say	(<tell>) (the|my) {app} version
+ask.app_version	say	<what> <my> {app} version
+ask.app_version	say	[what|which] {app} version [is this|do i have|have i got|am i on|am i running|is installed|is it]
+ask.app_version	say	[what|which] version is {app} (on|at)
+conf	list	[config|configuration|settings|config file|config files|configuration files|dotfiles|configs|settings file|settings files|configuration file]
+owner	list	[omarchy|hyprland|the desktop|the window manager|omarchy's|hyprland's]
+ask.config	say	where [is|are] (the|my|all|all my) (<owner>) <conf> (kept|saved|stored|located|at)
+ask.config	say	where [is|are] the <conf> [of|for] <owner> (kept|saved|stored|located)
+ask.config	say	where (does|do) [omarchy|hyprland|the desktop] [keep|store|save|put|have] (its|the|my|all its|their) <conf>
+ask.config	say	where (can|do) i find (the|my) (<owner>) <conf>
+ask.config	say	[what|which] file [is|are|has|holds|do i edit for] (the|my|for the) (<owner>) [keybindings|keybinds|shortcuts|monitor settings|keyboard settings|mouse settings|bar settings|autostart|startup programs|window rules|bindings] (in|kept in|saved in|stored in|for)
+ask.config	say	where are (the|my) [keybindings|keybinds|shortcuts|key bindings|startup programs|autostart programs|bar settings] [kept|saved|stored|defined|configured|written down]
+ask.icons	say	[what|which] [icons|icon set|icon theme|icon pack] [am i using|is this|are these|is set|are set|is active|is on|is in use|are in use|do i use|is selected|do i have on|are used]
+ask.icons	say	<what> <my> (current) [icon set|icon theme|icon pack|icons]
+ask.icons	say	(<tell>) (me) (<my>) current [icon set|icon theme|icon pack|icons]
+ask.icon_sets	say	[what|which] (other) [icon sets|icon themes|icon packs] [do i have|are there|are installed|have i got|can i choose|can i use|are available|can i pick from|can i pick]
+ask.icon_sets	say	(list|list all|show me all|show me) (my|the) [icon sets|icon themes|icon packs]
+ask.icon_sets	say	how many [icon sets|icon themes|icon packs] [do i have|are there|are installed]
+here	list	[this workspace|this desktop|workspace|the workspace|this one|the current workspace|my workspace]
+laid	list	[layout|tiling layout|window layout|tiling mode|layout mode]
+ask.layout	say	[what|which] <laid> [is|does] <here> (on|in|using|use|have|set to|got)
+ask.layout	say	<what> the <laid> [of|on|for|here|in] (<here>)
+ask.layout	say	[what|which] <laid> [am i on|am i in|am i using|is this|is active|is on here|is this in|do i have here|is used here|is in use|is on]
+ask.layout	say	<what> <my> (current) (workspace|window|tiling) layout (here)
+ask.layout	say	is [this|<here>] [tiled|tiling|floating|scrolling|dwindle|in scrolling mode|in floating mode|in tiling mode|a scrolling one|a floating one]
+ask.layout	say	<what> <here> layout
+ask.turned	say	is <my> (laptop|other|second|external) <screen> [rotated|turned|upside down|sideways|flipped|in portrait|in landscape|upright|in portrait mode]
+ask.turned	say	[what|which] way (up|round|around) is <my> <screen> (turned|rotated|set)
+ask.turned	say	[what's|what is|how is] <my> <screen> [rotation|orientation|rotated|turned|oriented]
+ask.turned	say	<what> the [rotation|orientation] of <my> <screen>
+ask.turned	say	how (far|much) is <my> <screen> [rotated|turned]
+ask.screen_here	say	[what|which] <screen> [am i on|am i looking at|is this|am i using|is active|has focus|is focused|is in use|is the active one|is the cursor on|is this window on]
+ask.screen_here	say	<what> <my> [active|current|focused] <screen> (called)
+ask.screen_here	say	<what> this <screen> called
+ask.screen_here	say	<what> the name of this <screen>
+ask.window	say	[what|which] [window|app|program|application] [has focus|is focused|is active|am i in|am i on|is in front|is in use|has the focus|has the keyboard|is this|am i using|is selected|is on top]
+ask.window	say	<what> <my> [active|current|focused] [window|app|program]
+ask.window	say	is this [window|app] [floating|tiled|tiling|pinned|full screen|fullscreen|maximized|maximised|a floating one] (or tiled|or floating)
+ask.window	say	<what> this [window|app] [called|doing|set to]
+ask.window	say	<what> the [name|title] of this [window|app]
+pad	list	[scratchpad|scratch pad|the scratchpad|my scratchpad|scratchpad workspace]
+ask.scratchpad	say	<what> [in|on|inside] (the|my) [scratchpad|scratch pad]
+ask.scratchpad	say	is (there) [anything|something] [in|on|left in|hiding in|hidden in] (the|my) [scratchpad|scratch pad]
+ask.scratchpad	say	is (the|my) [scratchpad|scratch pad] empty
+ask.scratchpad	say	[what|which] [windows|apps|window|app] [are|is|do i have|did i put] [in|on] (the|my) [scratchpad|scratch pad]
+ask.scratchpad	say	what did i [put|leave|send] [in|on|to] (the|my) [scratchpad|scratch pad]
+ask.scratchpad	may	do i have anything in (the|my) [scratchpad|scratch pad]
+warm	list	[night light|nightlight|night mode|night shift|blue light filter]
+ask.night_times	say	when does <my> <warm> [start|come on|turn on|go on|kick in|switch on|begin|activate|go off|turn off|end|stop] (by itself|automatically)
+ask.night_times	say	[what|at what] time does <my> <warm> [start|come on|turn on|go on|kick in|switch on|begin|activate|go off|turn off|end|stop] (at)
+ask.night_times	say	does <my> <warm> [come on|turn on|start|switch on|go on|have a schedule|follow a schedule] (by itself|automatically|on its own)
+ask.night_times	say	is <my> <warm> [scheduled|on a schedule|set to a time|automatic|on a timer|timed]
+ask.night_times	say	<what> <my> <warm> [schedule|times|hours]
+ask.night_times	say	is there a schedule for <my> <warm>
+alert	list	[notifications|alerts|popups|messages|notification|alert]
+ask.alerts_kept	say	how long [are|do|does|is|will] (<my>|omarchy|it|old|my old|the old|past) (keep) (<my>|old|my old|the old|past) <alert> [kept|stay|stored|saved|last|stay in the history|stay around|remembered|kept around|around|for]
+ask.alerts_kept	say	how long does [omarchy|it] [keep|store|save|remember] (<my>|old|my old|the|past) [<alert>|notification history|the notification history]
+ask.alerts_kept	say	how long is the notification history (kept|stored|saved)
+ask.alerts_kept	say	when [are|do] (<my>|old|my old|the old|past) <alert> [deleted|cleared|removed|disappear|go away|expire|get deleted|thrown away|forgotten]
+ask.alerts_kept	say	how far back does (the|my) notification history go
+ask.alerts_kept	say	how long do i have to [read|see] (an|old|my old) <alert>
+hush	list	[do not disturb|dnd|silent mode|quiet mode|silencing notifications|silencing|silence mode|muting notifications|do-not-disturb]
+ask.quiet_keeps	say	[does|will|would] <hush> [delete|lose|drop|throw away|discard|remove|kill|erase|block|swallow|eat] (<my>|incoming|new|all|all my|any|the) <alert> (for good|forever|completely|that come in|i get)
+ask.quiet_keeps	say	what does <hush> do [with|to] (<my>|incoming|new|the|all) <alert>
+ask.quiet_keeps	say	what happens to (<my>|incoming|new|the|all|missed) <alert> [in|during|on|while in|while on|when i use|when i'm in|with] <hush> (on)
+ask.quiet_keeps	say	[do|will|would] i [lose|miss|still get|still see|still have] (<my>|incoming|new|all|any) <alert> [in|during|on|while in|while on|with|when i use] <hush> (on)
+ask.quiet_keeps	say	are (<my>|incoming|new|missed) <alert> [deleted|lost|kept|saved|gone|dropped|stored] [in|during|on|while in|while on|with|when i use] <hush> (on)
+ask.quiet_keeps	say	can i [see|read|get] (<my>|the) <alert> (i missed) [after|from] <hush> (later)
+ask.alerts	say	how many (missed|new|unread|old|recent) <alert> [did i miss|do i have|have i missed|are there|have i got|did i get|came in|have i had|are waiting|were there] (today|while i was away|so far)
+ask.alerts	say	did i (miss|get) (any|some) (new) [notifications|alerts|popups|messages] (today|while i was away)
+ask.alerts	say	[do i have|are there|have i got] (any|some) (missed|new|unread|waiting) [notifications|alerts|popups] (today|waiting)
+ask.alerts	say	have i [missed|got|had] (any|some) [notifications|alerts|popups] (today|while i was away)
+ask.alerts	may	any (new|missed|unread) [notifications|alerts|popups]
+pad-of	list	[touchpad|trackpad|track pad|touch pad]
+ask.gestures	say	[what|which] (<pad-of>|trackpad|swipe|finger) gestures [are there|do i have|can i use|work|does omarchy have|does it have|exist|are available|does this have]
+ask.gestures	say	(<what>) (are) (the|my) (<pad-of>|trackpad|swipe) gestures (here|on this|on omarchy|in omarchy)
+ask.gestures	say	what does (a) [swiping|swipe|dragging] (with|of) [three|four|3|4] fingers (up|down|left|right|sideways) do
+ask.gestures	say	what does a [three|four|3|4] finger swipe (up|down|left|right) do
+ask.gestures	say	what [can i do|do i do] with [three|four|3|4] fingers (on the <pad-of>)
+ask.gestures	say	what happens [when|if] i swipe (up|down|left|right) with [three|four|3|4] fingers (up|down|left|right)
+ask.gestures	say	how do (the|my) (<pad-of>|trackpad) gestures work
+ask.gestures	say	are there (any) (<pad-of>|trackpad|swipe) gestures
+# Where the weather is for. The question waits for Enter, see `ON_ENTER`.
+wx	list	[weather|weather widget|forecast|weather panel|weather app|weather thing|weather in the bar|weather icon]
+town	list	[city|place|location|town|area|spot]
+ask.weather_place	say	[what|which] <town> is <my> <wx> (for|from|set to|showing|using|looking at|set for|about|reading)
+ask.weather_place	say	where is <my> <wx> [looking|for|from|set to|set|pointing|coming from|reading|set for]
+ask.weather_place	say	where does <my> <wx> think (i am|i'm|we are|this is|i live)
+ask.weather_place	say	<what> <my> <wx> <town> (set to|now)
+ask.weather_place	say	<what> the <town> [of|for] <my> <wx>
+ask.weather_place	say	[what|which] <town> does <my> <wx> [use|show|have|think i'm in|look at|follow|come from]
+ask.weather_place	say	(<tell>) (<my>) weather [location|place|city]
+ask.weather_place	say	is <my> <wx> for [here|the right place|the right city|my city|my town|where i am]
+moves	list	[set|change|switch|put|move|pin|point|update|fix]
+weather.place	say	<moves> <my> <wx> <town> [to|for|as] {place}
+weather.place	say	<moves> the <town> [of|for] <my> <wx> [to|as] {place}
+weather.place	say	use {place} [for|as the <town> for|as the <town> of] <my> <wx>
+weather.place	say	[make|have] <my> <wx> [show|use|be for|be about|follow] {place}
+weather.place	say	<moves> {place} as <my> <wx> <town>
+weather.place	say	<my> <wx> <town> should be {place}
+weather.place	say	[weather location|weather city|weather place] {place}
+weather.place	say	<moves> <my> <wx> to (the) <town> (of) {place}
+weather.place	say	<my> <wx> is [for|showing] the wrong <town> (i'm in|i am in|i live in|it should be|make it) {place}
+weather.place	say	i want the <wx> [for|of|from] {place} in the bar
+weather.place	may	point <my> <wx> [at|to] {place}
+weather.place	may	<moves> <my> <wx> [for|to] {place}
+weather.place	ask	<moves> <my> <wx> <town>
+weather.place	ask	<moves> the <town> [of|for] <my> <wx>
+weather.place	ask	<my> <wx> [is for|shows|is showing|has] the wrong <town>
+weather.place	ask	[show|give] me the <wx> for (a|another) [different|other|another] <town>
+itself	list	[by itself|automatically|on its own|itself|from my location|from where i am]
+weather.here	say	[let|have|make] <my> <wx> [find|detect|pick|guess|figure out|work out] (the|my|its) <town> (<itself>)
+weather.here	say	[detect|find|guess] <my> <wx> <town> <itself>
+weather.here	say	[set|put|change|switch] <my> <wx> <town> (back) to [automatic|auto|auto detect|my location|my current location|where i am|here|this place|wherever i am]
+weather.here	say	use my (current|real) location for <my> <wx>
+weather.here	say	[make|have] <my> <wx> [follow me|use my location|use my current location|be for here|be for where i am|show where i am|show the weather here]
+weather.here	say	[clear|reset|remove|forget|unset] <my> <wx> <town>
+weather.here	say	[show|give] <my> <wx> for [where i am|my location|my current location]
+weather.here	say	stop using a fixed <town> for <my> <wx>
+# The same in the languages people also type here.
+ask.weather	say	wie ist das wetter (hier|heute|draussen|gerade|jetzt)
+ask.weather	say	wie wird das wetter heute
+ask.weather	say	que tiempo hace (hoy|aqui|ahora|fuera)
+ask.weather	say	como esta el (tiempo|clima) (hoy|aqui|ahora)
+ask.weather	say	quel temps fait-il (aujourd'hui|ici|dehors|maintenant)
+ask.weather	say	quelle est la meteo (aujourd'hui|ici)

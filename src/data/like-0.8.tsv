@@ -600,3 +600,347 @@ ask.parts	tell me all about this machine
 ask.parts	how powerful is this computer
 ask.parts	which components are inside
 ask.parts	what is this pc made of
+ask.saved_wifi	which wifi networks does my laptop know
+ask.saved_wifi	what networks have i used before
+ask.saved_wifi	show the wifi networks i saved
+ask.saved_wifi	how many wifi networks did i save
+ask.saved_wifi	the list of wifi networks i joined before
+ask.saved_wifi	which networks does it connect to by itself
+ask.saved_wifi	remembered wifi networks
+ask.saved_wifi	is the office wifi saved here
+ask.near_wifi	what wifi can i get here
+ask.near_wifi	which networks are in range
+ask.near_wifi	is there any wifi around here
+ask.near_wifi	what other wifi is there
+ask.near_wifi	list the networks nearby
+ask.near_wifi	does it find any wifi
+ask.near_wifi	which wifi can i join here
+ask.near_wifi	wifi networks close to me
+ask.cable	is the network cable working
+ask.cable	am i on a cable or on wifi
+ask.cable	is the lan cable in
+ask.cable	does the ethernet port work
+ask.cable	is the wired link up
+ask.cable	did it notice the network cable
+ask.cable	am i plugged into the router
+ask.cable	is my internet coming over the cable
+ask.paired	which bluetooth things does my laptop know
+ask.paired	what did i pair with this laptop
+ask.paired	paired bluetooth devices
+ask.paired	list what is paired
+ask.paired	are my old headphones still paired
+ask.paired	which headphones have i paired
+ask.paired	every bluetooth gadget i ever paired
+ask.paired	what is saved in bluetooth
+ask.router	where do i reach my router
+ask.router	the address of my router
+ask.router	what number is the router
+ask.router	what ip has the router
+ask.router	default gateway address
+ask.router	which address opens the router page
+ask.router	router login address
+ask.router	the ip of the box that gives me internet
+ask.mac	the hardware address of my wifi card
+ask.mac	i need the mac address for the school network
+ask.mac	what is the physical address of this laptop
+ask.mac	mac address please
+ask.mac	which mac does my network card have
+ask.mac	they ask for my mac address
+ask.mac	the address burned into the network card
+ask.mac	mac address of the ethernet port
+ask.tailscale	is my tailscale up
+ask.tailscale	am i on the tailnet
+ask.tailscale	tailscale connection state
+ask.tailscale	does tailscale work right now
+ask.tailscale	is tailscale signed in
+ask.tailscale	did tailscale connect
+ask.tailscale	can i reach my tailscale machines
+ask.tailscale	has tailscale stopped
+ask.ssh	can i get into this laptop from another computer
+ask.ssh	is remote login on
+ask.ssh	is the ssh server running
+ask.ssh	does this machine take ssh logins
+ask.ssh	can my friend ssh in here
+ask.ssh	is sshd active
+ask.ssh	did i turn ssh on
+ask.ssh	is ssh open on this box
+ask.firewall	am i protected by a firewall
+ask.firewall	does omarchy come with a firewall
+ask.firewall	is ufw running
+ask.firewall	is my firewall turned on
+ask.firewall	does this laptop block incoming connections
+ask.firewall	firewall state
+ask.firewall	did i switch the firewall off
+ask.firewall	is anything blocking incoming traffic
+ask.busy	is my processor maxed out
+ask.busy	how hard is the cpu working
+ask.busy	what's the cpu load
+ask.busy	cpu usage in percent
+ask.busy	is the processor doing much right now
+ask.busy	how loaded is this machine
+ask.busy	is the cpu idle
+ask.busy	how much of my processor is in use
+ask.swap	is it swapping
+ask.swap	how much swap is used
+ask.swap	how big is my swap
+ask.swap	does this laptop have swap
+ask.swap	is swap in use
+ask.swap	swap space left
+ask.swap	how much is in swap right now
+ask.swap	did it run into swap
+ask.drives	does it see my usb stick
+ask.drives	which disks are plugged in
+ask.drives	is my external drive there
+ask.drives	what drives are in this laptop
+ask.drives	did the usb drive show up
+ask.drives	how many disks are in here
+ask.drives	list the disks
+ask.drives	is the sd card recognized
+ask.encrypted	are my files safe if somebody steals the laptop
+ask.encrypted	is the drive encrypted
+ask.encrypted	do i have full disk encryption
+ask.encrypted	is luks on
+ask.encrypted	could a thief read my disk
+ask.encrypted	is my data encrypted
+ask.encrypted	did i encrypt this laptop
+ask.encrypted	is everything on here encrypted
+ask.battery_health	is my battery worn out
+ask.battery_health	how good is my battery still
+ask.battery_health	do i need a new battery
+ask.battery_health	battery wear
+ask.battery_health	how many charge cycles does it have
+ask.battery_health	has my battery gone bad
+ask.battery_health	how much does my battery still hold
+ask.battery_health	what condition is the battery in
+ask.channel	am i on the edge version
+ask.channel	which update channel is this
+ask.channel	do i get stable updates
+ask.channel	what channel is omarchy on
+ask.channel	am i getting beta updates
+ask.channel	release channel
+ask.channel	stable or edge here
+ask.channel	is this the rc channel
+ask.updated	when did i last update this
+ask.updated	how old is my last update
+ask.updated	when was the last system update
+ask.updated	have i updated lately
+ask.updated	how long since i updated
+ask.updated	the date of the last update
+ask.updated	did i update this week
+ask.updated	when did this laptop get its last update
+ask.snapshots	can i go back to before the update
+ask.snapshots	are there any restore points
+ask.snapshots	which snapshots exist
+ask.snapshots	is there a system snapshot
+ask.snapshots	when was the last snapshot
+ask.snapshots	how many snapshots are there
+ask.snapshots	do i have a backup of the system to go back to
+ask.snapshots	list of snapshots
+ask.language	what language is the menu in
+ask.language	which language is omarchy set to
+ask.language	system language right now
+ask.language	is this laptop set to english
+ask.language	the language of the desktop
+ask.language	which language does the system use
+ask.language	display language now
+ask.language	is omarchy in german
+ask.hibernate	does hibernation work here
+ask.hibernate	can this computer hibernate
+ask.hibernate	is hibernate set up
+ask.hibernate	can i hibernate this laptop
+ask.hibernate	do i have hibernation
+ask.hibernate	is hibernation turned on
+ask.hibernate	will it hibernate
+ask.hibernate	hibernation available or not
+ask.lid	what happens if i close my laptop
+ask.lid	does it sleep when i shut the lid
+ask.lid	can i close the lid and keep the music on
+ask.lid	what does closing the lid do
+ask.lid	will it stay on with the lid closed
+ask.lid	does shutting the laptop lock it
+ask.lid	lid closed what then
+ask.lid	is it safe to close the lid while it downloads
+ask.fingerprint	is my finger registered
+ask.fingerprint	can i unlock this with my finger
+ask.fingerprint	does this laptop have a fingerprint reader
+ask.fingerprint	how many fingers are saved
+ask.fingerprint	is fingerprint login on
+ask.fingerprint	did i set up my fingerprint
+ask.fingerprint	is there a fingerprint sensor
+ask.fingerprint	fingerprint state
+ask.printers	which printer is the default
+ask.printers	is my printer set up
+ask.printers	what printers do i have
+ask.printers	did it find the printer
+ask.printers	list the printers
+ask.printers	can i print from here
+ask.printers	which printer will it use
+ask.printers	is a printer connected
+ask.agent	which ai is the default here
+ask.agent	what coding agent is set
+ask.agent	which ai agent opens
+ask.agent	my default agent
+ask.agent	what ai does omarchy use
+ask.agent	which assistant is set up
+ask.agent	default ai right now
+ask.agent	the ai agent i picked
+ask.dictation	what does dictation run on
+ask.dictation	which voice typing app do i have
+ask.dictation	is dictation set up
+ask.dictation	what turns my voice into text here
+ask.dictation	is voice typing ready
+ask.dictation	which speech to text tool is this
+ask.dictation	dictation app right now
+ask.dictation	did i install dictation
+ask.files_app	which app opens my folders
+ask.files_app	what file manager is this
+ask.files_app	what is the file browser called
+ask.files_app	my default file manager
+ask.files_app	which program shows my files
+ask.files_app	what opens when i open a folder
+ask.files_app	name of the files app
+ask.files_app	is it nautilus
+ask.installed	is gimp on this computer
+ask.installed	do i have blender already
+ask.installed	did i install steam
+ask.installed	is vlc here
+ask.installed	is obs installed yet
+ask.installed	have i got inkscape
+ask.installed	is zoom on this laptop
+ask.installed	check whether krita is installed
+ask.app_version	which firefox is this
+ask.app_version	how new is my firefox
+ask.app_version	what version of blender do i run
+ask.app_version	the version number of chromium
+ask.app_version	is my obsidian the newest version
+ask.app_version	which version is gimp
+ask.app_version	firefox version number
+ask.app_version	how old is my version of spotify
+ask.config	where does hyprland keep its settings
+ask.config	which file holds my shortcuts
+ask.config	where are the dotfiles
+ask.config	the config folder of omarchy
+ask.config	where are my settings saved
+ask.config	which file do i edit for the monitors
+ask.config	path of the hyprland config
+ask.config	where does omarchy store its configuration
+ask.icons	which icons do i have on
+ask.icons	what icon theme is set
+ask.icons	the name of these icons
+ask.icons	icon pack in use
+ask.icons	what are these icons called
+ask.icons	current icon theme
+ask.icons	which icon set did i choose
+ask.icons	what icons am i looking at
+ask.icon_sets	which icon packs can i choose from
+ask.icon_sets	what other icons are there
+ask.icon_sets	list the icon themes
+ask.icon_sets	how many icon sets do i have
+ask.icon_sets	icon themes that are installed
+ask.icon_sets	are there more icon packs here
+ask.icon_sets	which icons could i switch to
+ask.icon_sets	all the icon sets
+ask.layout	is this workspace tiling or floating
+ask.layout	what layout am i in
+ask.layout	how are windows laid out here
+ask.layout	which layout does this workspace use
+ask.layout	is scrolling on for this workspace
+ask.layout	the tiling mode of this desktop
+ask.layout	current layout
+ask.layout	am i in the scrolling layout
+ask.turned	is the screen upside down
+ask.turned	which way is my monitor turned
+ask.turned	is my display in portrait
+ask.turned	how is the screen oriented
+ask.turned	screen orientation right now
+ask.turned	is the second monitor rotated
+ask.turned	did the screen turn
+ask.turned	is the monitor set to portrait
+ask.screen_here	which monitor am i looking at
+ask.screen_here	what is this screen called
+ask.screen_here	the name of this display
+ask.screen_here	which screen has the cursor
+ask.screen_here	what monitor is active
+ask.screen_here	name of my monitor
+ask.screen_here	on which display am i
+ask.screen_here	the screen i am on
+ask.window	which window am i in
+ask.window	what app is in front
+ask.window	is this window floating
+ask.window	what is this window called
+ask.window	which app gets my typing
+ask.window	the title of this window
+ask.window	is this window pinned
+ask.window	what has the focus
+ask.scratchpad	did i leave something in the scratchpad
+ask.scratchpad	what did i put in the scratchpad
+ask.scratchpad	is the scratchpad empty
+ask.scratchpad	which apps are in the scratchpad
+ask.scratchpad	what is hiding in the scratchpad
+ask.scratchpad	scratchpad contents
+ask.scratchpad	is my notes window in the scratchpad
+ask.scratchpad	anything in the scratchpad
+ask.night_times	when does the screen get warm
+ask.night_times	does night light come on by itself
+ask.night_times	what time does night light start
+ask.night_times	is night light on a schedule
+ask.night_times	when does the night light go off
+ask.night_times	night light hours
+ask.night_times	does it turn orange in the evening
+ask.night_times	the schedule of the night light
+ask.alerts_kept	how long do notifications stay in the history
+ask.alerts_kept	when are old notifications deleted
+ask.alerts_kept	for how long are alerts saved
+ask.alerts_kept	how far back do my notifications go
+ask.alerts_kept	do old notifications disappear
+ask.alerts_kept	how many days of notifications are kept
+ask.alerts_kept	when does the notification history clear itself
+ask.alerts_kept	are last week's notifications still there
+ask.quiet_keeps	do i lose messages in do not disturb
+ask.quiet_keeps	are notifications saved while it is silent
+ask.quiet_keeps	what happens to alerts in do not disturb
+ask.quiet_keeps	can i read notifications after do not disturb
+ask.quiet_keeps	does silent mode throw notifications away
+ask.quiet_keeps	will i still see what i missed in dnd
+ask.quiet_keeps	where do notifications go in do not disturb
+ask.quiet_keeps	does dnd delete anything
+ask.alerts	did i miss any notifications
+ask.alerts	how many alerts did i get
+ask.alerts	are there unread notifications
+ask.alerts	how many notifications today
+ask.alerts	anything new in notifications
+ask.alerts	do i have missed alerts
+ask.alerts	number of notifications waiting
+ask.alerts	did anything pop up while i was away
+ask.gestures	what can i do with three fingers
+ask.gestures	which touchpad gestures are there
+ask.gestures	what does a four finger swipe do
+ask.gestures	trackpad gestures list
+ask.gestures	how do gestures work on this touchpad
+ask.gestures	does swiping do anything here
+ask.gestures	gestures i can use
+ask.gestures	what happens if i swipe with three fingers
+ask.weather_place	which town is the weather for
+ask.weather_place	where does the weather think i live
+ask.weather_place	is the weather for the right city
+ask.weather_place	what city does the weather use
+ask.weather_place	the place of the weather
+ask.weather_place	which location is the forecast for
+ask.weather_place	is that the weather for here
+ask.weather_place	whose weather is this showing
+weather.place	the weather should be for lisbon
+weather.place	show the weather of oslo from now on
+weather.place	i moved to berlin so change the weather
+weather.place	make the weather widget use madrid
+weather.place	the forecast is for the wrong town
+weather.place	change the weather city to rome
+weather.place	weather for paris in the bar
+weather.place	set my weather location to tokyo
+weather.here	let the weather find my city by itself
+weather.here	go back to the weather of where i am
+weather.here	stop showing the weather of another city
+weather.here	weather for my own location again
+weather.here	reset the weather location
+weather.here	use my location for the weather
+weather.here	the weather should follow me
+weather.here	clear the city of the weather

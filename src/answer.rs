@@ -1243,8 +1243,14 @@ impl Desk<'_> {
 
     /// The menu in which somebody chooses what "where do I change" asks about.
     fn place(&self, request: &str, what: &str) -> Option<Value> {
-        let id = state::menu_for(request, what)?;
-        let (opens, path) = find::around(id, &menu::entries(self.here.paths))?;
+        self.in_menu(&[state::menu_for(request, what)?])
+    }
+
+    /// The first of these entries that the menu of this Omarchy has, with a row that
+    /// opens it.
+    fn in_menu(&self, ids: &[&str]) -> Option<Value> {
+        let entries = menu::entries(self.here.paths);
+        let (opens, path) = ids.iter().find_map(|id| find::around(id, &entries))?;
         let row = Row {
             open: Some(format!("menu:{opens}")),
             ..Row::new(Place::Menu, path.join(" > "))
@@ -1272,6 +1278,15 @@ impl Desk<'_> {
                 if let Some(event) = self.by_card(&read)? {
                     return Ok((event, Timing::default()));
                 }
+            }
+        }
+        // "Where do I change the mouse speed" asks for the place, and not for a speed.
+        if !matches!(question, Asked::Change | Asked::Password | Asked::Key(_)) {
+            if let Some(event) = state::menus_for(request).and_then(|ids| self.in_menu(ids)) {
+                return Ok((event, Timing::default()));
+            }
+            if let Some(line) = state::panel_for(request, self.near.keys(self.here.sys).unwrap_or("")) {
+                return Ok((answer(&line), Timing::default()));
             }
         }
         match question {
@@ -1345,7 +1360,8 @@ impl Desk<'_> {
                         || event["reason"] == NO_IDEA
                         || event["text"].as_str().is_some_and(|text| text.starts_with(NOT_SURE)) =>
                     {
-                        (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
+                        let place = state::menus_of(&what).and_then(|ids| self.in_menu(ids));
+                        (place.unwrap_or_else(|| self.found(&what, answer("Makase cannot tell how to do that."))), timing)
                     }
                     _ => (event, timing),
                 })
@@ -1353,7 +1369,7 @@ impl Desk<'_> {
             // One fact about the desktop is no answer to a whole story.
             // `wttr.in` is asked about here and now, and nothing else knows the weather.
             Asked::What | Asked::State if state::asks_for_weather(request) => {
-                let event = answer("Makase only knows the weather here and now. For that, type: weather");
+                let event = answer("Makase only knows the weather here and now. For that, type: weather. To set it to another city, type: set the weather place to Lisbon");
                 Ok((event, Timing::default()))
             }
             Asked::State if state::is_long(request) => {

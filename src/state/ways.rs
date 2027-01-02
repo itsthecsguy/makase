@@ -7,7 +7,7 @@
 
 use crate::find::key_lines;
 
-struct Way {
+pub(super) struct Way {
     /// The words for it, with a comma between entries. All words of one entry have
     /// to be there.
     needs: &'static str,
@@ -18,19 +18,19 @@ struct Way {
     says: &'static str,
     /// What Omarchy calls the keys. The ones that are there are named. None for
     /// what is typed here.
-    keys: &'static [&'static str],
+    pub(super) keys: &'static [&'static str],
     /// The words that make it about something else, though they say nothing in
     /// other entries. An app is not restarted with the system menu.
     not: &'static str,
 }
 
 impl Way {
-    const fn not(self, not: &'static str) -> Way {
+    pub(super) const fn not(self, not: &'static str) -> Way {
         Way { not, ..self }
     }
 }
 
-const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: &'static [&'static str]) -> Way {
+pub(super) const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: &'static [&'static str]) -> Way {
     Way { needs, with, says, keys, not: "" }
 }
 
@@ -42,6 +42,137 @@ const IDLE: &str = "can could through a an the my this that these those some any
 
 /// The first that fits counts.
 const WAYS: &[Way] = &[
+    way(
+        "float pin, pin window, pins window, window top, window stay, always top, picture in picture, pin app, pops window, pop out window, pop window out, keep window visible",
+        "float floats pin pins stay stays top always keep keeps every all workspace workspaces pop pops out small corner over other both visible picture",
+        "",
+        &["Pop window out (float & pin)"],
+    ),
+    way(
+        "scrolling screenshot, scroll screenshot, long screenshot, page screenshot, scrolled screenshot, scrolling capture, scroll capture, screenshot scrolls",
+        "scroll scrolls scrolling long whole full entire page web website webpage site take taking capture longer than",
+        "For a scrolling one, press S before you draw the region. The key for screenshots",
+        &["Screenshot"],
+    ),
+    way(
+        "screenshot without print, screenshot no print, screenshot missing print, screenshot don't print, screenshot isn't print, screenshot doesn't print, screenshot lacks print",
+        "print printscreen prtsc prtscn button have has without no missing don't doesn't isn't lacks when if keyboard take taking",
+        "",
+        &["Screenshot"],
+    ),
+    way(
+        "workspace layout, switch layout window, cycle layout, tiling layout, next layout, change layout, scrolling layout, change tiling, switch tiling, floating layout",
+        "switch change cycle next layout layouts tiling scrolling floating toggle mode",
+        "",
+        &["Cycle workspace layout"],
+    )
+    .not("keyboard input language typing"),
+    way("quake, quake console, drop down terminal, dropdown terminal, quick console, quick terminal", "toggle show hide drop down console terminal quick move send put", "", &["Toggle Quake console", "Move window to Quake console"]),
+    way(
+        "show reminders, see reminders, list reminders, view reminders, my reminders, check reminders, what reminders, upcoming reminders, active timers, see timers, show timers, list timers",
+        "show see list view check what all upcoming coming active running timers reminders find",
+        "",
+        &["Show reminders"],
+    ),
+    way("save window width, remember window width, save window size, save width", "save remember size width keep", "", &["Save window width", "Restore window width"]),
+    way("restore window width, restore width, saved width, saved window width, restore window size", "restore saved size width back bring", "", &["Restore window width"]),
+    way(
+        "window wider, widen window, expand window, grow window, enlarge window, window bigger, window larger, app wider",
+        "wider widen expand grow enlarge bigger larger little bit",
+        "",
+        &["Expand window left"],
+    ),
+    way(
+        "window narrower, shrink window, window smaller, narrow window, app narrower, window thinner",
+        "narrower narrow shrink smaller thinner little bit",
+        "",
+        &["Shrink window left"],
+    ),
+    way("window taller, window higher", "taller higher little bit", "", &["Expand window down"]),
+    way("window shorter, window lower", "shorter lower little bit", "", &["Shrink window up"]),
+    way("tmux shortcut, tmux keys, shortcut tmux list, tmux shortcuts", "list see show find look what all", "", &["Tmux keybindings", "Tmux"]),
+    way("herdr shortcut, herdr keys", "list see show find look what all", "", &["Herdr keybindings", "Herdr"]),
+    way(
+        "workspace other monitor, workspace monitor, workspace other screen, workspace second screen, workspace another screen, workspace next screen, desktop other monitor, workspace \
+         external screen",
+        "move moves send throw put push second external monitor screen next onto over whole entire",
+        "",
+        &["Move workspace to left monitor", "Move workspace to right monitor"],
+    )
+    .not("window app"),
+    way(
+        "window out group, take window group, remove window group, ungroup window, ungroup, leave group, window leave group, take out group",
+        "take out remove ungroup leave move moves pull drag tab",
+        "",
+        &["Move active window out of group"],
+    ),
+    way(
+        "next window group, between window group, switch window group, cycle group, switch tab group, next tab group, other window group, between tab group, flip group",
+        "next switch cycle flip tab tabs move jump grouped",
+        "",
+        &["Next window in group", "Previous window in group"],
+    ),
+    way("window into group, add window group, move window group, put window group, window group", "add into put move tab join", "", &["Toggle window grouping", "Move window to group on left"]),
+    way("show time, see time, what time, shows time, tell time, see clock, show clock", "show shows see tell what check clock without bar", "", &["Show time"]),
+    way("world clock, time zones, other time zones, time cities, world time", "world clock show see cities time zones", "", &["World clock"]),
+    way("webcam bigger, webcam larger, camera bigger, enlarge webcam, grow webcam, webcam size, resize webcam, overlay bigger", "overlay picture bigger larger size resize enlarge grow webcam camera recording during while", "", &["Make webcam overlay larger", "Make webcam overlay smaller"]),
+    way("webcam smaller, camera smaller, shrink webcam, overlay smaller", "overlay picture smaller shrink webcam camera recording during while", "", &["Make webcam overlay smaller"]),
+    way(
+        "former workspace, last workspace, previous workspace was, workspace came, workspace before, back workspace, last desktop",
+        "former last previous before was came go jump return switch where",
+        "",
+        &["Former workspace"],
+    ),
+    way(
+        "focus next monitor, focus other monitor, focus other screen, switch monitor, jump other monitor, cursor other monitor, next monitor, move focus monitor, switch screen, other monitor, focus second screen",
+        "focus switch jump cursor move second keyboard next external between",
+        "",
+        &["Focus on next monitor"],
+    )
+    .not("window app workspace input hdmi off"),
+    way("full width, window whole width, maximize window, maximize, window fill width", "whole width fill toggle maximize", "", &["Full width"]),
+    way("private browser, private window, incognito, private browsing, incognito window, private tab, browser privately", "browser browsing private mode tab web", "", &["Browser (private)"]),
+    way("transcode, convert video, compress video, shrink video, convert picture, convert image, video smaller", "compress smaller file video picture image photo format another", "", &["Transcode"]),
+    way("share file, share files, send file phone, localsend, share menu, send file computer, share something", "send phone file files folder clipboard menu another nearby", "", &["Share"]),
+    way("password manager, passwords, 1password, my passwords", "manager show see", "", &["Passwords"]).not("wifi change"),
+    way(
+        "monitor scaling, screen scaling, scale screen, everything bigger, scaling up, scaling down, ui bigger, scale monitor, all bigger screen, change scaling, interface bigger",
+        "scale scaling bigger smaller larger up down change interface ui text",
+        "",
+        &["Monitor scaling up", "Monitor scaling down"],
+    )
+    .not("window font terminal webcam"),
+    way("window transparent, window see through, window transparency, toggle transparency, window opaque", "toggle transparent transparency see opaque opacity turn off", "", &["Toggle transparency on a window"]),
+    way("laptop screen off, turn laptop screen, laptop display off, disable laptop screen, built-in screen off, only external monitor, laptop screen", "turn off on disable enable built-in only external toggle close", "", &["Toggle laptop display"])
+        .not("mirror brightness"),
+    way("open last notification, act notification, open notification, click notification, invoke notification, answer notification, go notification", "last latest newest click act invoke respond answer keyboard", "", &["Dismiss, invoke, or focus last notification"]),
+    way("control notifications, notifications keyboard, navigate notifications, notifications without mouse", "control navigate without mouse select", "", &["Control notifications with the keyboard"]),
+    way("record without audio, record no audio, record without sound, screen recording without sound, screen recording no sound, record silent, recording without audio, recording no sound", "record recording without no audio sound silent video microphone", "", &["Screenrecording with no audio"]),
+    way("open makase, summon makase, this box, makase, text box", "summon box show get called", "", &["Makase"]),
+    way(
+        "compose key, type accents, type special characters, accented letters, accents, umlauts, special characters, type umlaut, type accent, accented characters, foreign letters",
+        "type write enter insert special accented foreign letter letters character characters compose",
+        "Hold Shift and press Caps Lock, which is the compose key, then the two parts of the letter, such as ' and e.",
+        &[],
+    ),
+    way("next track, next song, skip song, skip track, next tune", "skip play music go", "", &["Next track"]),
+    way("previous track, previous song, last song, go back song, song before", "previous last before play music go back", "", &["Previous track"]),
+    way("pause music, play pause, pause song, stop music, resume music, play music, pause play", "pause play stop resume song video media", "", &["Play"]),
+    way(
+        "switch audio, switch speakers, switch sound output, change audio output, change sound output, audio output, sound output, switch headphones, cycle audio",
+        "switch change cycle output device headphones speakers sound audio toggle next",
+        "",
+        &["Switch audio output"],
+    ),
+    way("hide bar, show bar, top bar, bring back bar, toggle bar, hide top bar", "hide show toggle bring top menu status gone", "", &["Toggle top bar"]).not("dock background"),
+    way("window gaps, toggle gaps, remove gaps, gaps", "toggle remove turn off on space between", "", &["Toggle window gaps"]),
+    way("close notification, clear notifications, dismiss all notifications, clear all notifications", "all clear dismiss close once", "", &["Dismiss all notifications"]),
+    way("monitor settings, display settings, monitor setting, resolution setting, monitor panel, display panel, refresh rate setting, arrange monitors", "settings setting panel resolution refresh rate arrange change", "", &["Display"]),
+    way("sound settings, audio settings, sound setting, audio panel, sound panel, volume settings, microphone settings, speaker settings", "settings setting panel volume mic microphone speaker", "", &["Audio"]),
+    way("network settings, wifi settings, internet settings, network panel, wifi panel, wifi setting", "settings setting panel", "", &["Network"]),
+    way("bluetooth settings, bluetooth panel, bluetooth menu, pair bluetooth, connect bluetooth, pair headphones, pair device, connect headphones", "settings setting panel pair connect headphones speaker mouse keyboard controller device devices menu add", "", &["Bluetooth"]),
+    way("power settings, battery settings, power panel, battery panel, power profile, power mode, power saver", "settings setting panel profile mode saver change switch", "", &["Power"]),
+    way("weather panel, see weather, show weather, weather", "panel show see check forecast", "", &["Toggle weather"]),
     way("lock, locks", "screen leave before locked", "Lock the screen", &["Lock system"]).not("app window keyboard"),
     way("copy paste", "text words selected selection", "", &["Universal copy", "Universal paste"]),
     way("copy", "text words selected selection copies terminal console line lines link url address paragraph sentence", "", &["Universal copy"]),
@@ -461,9 +592,21 @@ fn has_all(said: &[String], entry: &str) -> bool {
 }
 
 fn find(what: &str) -> Option<&'static Way> {
-    let what = what.replace("fullscreen", "full screen").replace("shutdown", "shut down").replace("logout", "log out");
+    find_in(WAYS, "", what)
+}
+
+/// The number somebody named for a key that comes with one, as in "workspace 5".
+fn number(what: &str) -> Option<u8> {
+    let mut all = what.split(' ').filter_map(|word| word.parse().ok()).filter(|number| (1..=10).contains(number));
+    all.next().filter(|_| all.next().is_none())
+}
+
+/// The first of a table that fits, with more words that say nothing in it.
+pub(super) fn find_in(table: &'static [Way], idle: &str, what: &str) -> Option<&'static Way> {
+    let what = what.replace("fullscreen", "full screen").replace("shutdown", "shut down").replace("logout", "log out").replace("wi-fi", "wifi");
     // That one is no keyboard, and "lock the keyboard" is about one.
     let what = what.replace("keyboard shortcut", "shortcut").replace("keyboard key", "key");
+    let numbered = number(&what).map(|number| number.to_string());
     let said: Vec<String> = what
         .split([' ', '/', ',', '-'])
         .filter(|word| !word.is_empty())
@@ -475,9 +618,13 @@ fn find(what: &str) -> Option<&'static Way> {
             return false;
         }
         let named = |word: &str| way.needs.split(", ").any(|entry| has_all(&said, entry) && in_list(entry, word));
-        way.needs.split(", ").any(|entry| has_all(&said, entry)) && said.iter().all(|word| in_list(IDLE, word) || in_list(way.with, word) || named(word))
+        let counts = |word: &str| numbered.as_deref() == Some(word) && way.keys.iter().any(|key| key.ends_with(" 1"));
+        way.needs.split(", ").any(|entry| has_all(&said, entry))
+            && said
+                .iter()
+                .all(|word| in_list(IDLE, word) || in_list(idle, word) || in_list(way.with, word) || named(word) || counts(word))
     };
-    WAYS.iter().find(fits)
+    table.iter().find(fits)
 }
 
 /// Whether the table has it, whatever its keys are.
@@ -492,23 +639,53 @@ pub fn known(what: &str, listing: &str) -> Option<String> {
         return Some(format!("{}.", way.says));
     }
     let keys = |does: &str| {
-        let mut all: Vec<&str> = key_lines(listing)
-            .filter(|(keys, named)| *named == does && !keys.contains("XF86"))
-            .map(|(keys, _)| keys)
-            .collect();
+        let mut all: Vec<&str> = key_lines(listing).filter(|(_, named)| *named == does).map(|(keys, _)| keys).collect();
+        // A media key is only worth a word when there is no other.
+        if all.iter().any(|keys| !keys.contains("XF86")) {
+            all.retain(|keys| !keys.contains("XF86"));
+        }
         all.truncate(2);
-        (!all.is_empty()).then(|| all.join(" or ").replace(" / ", " or "))
+        (!all.is_empty()).then(|| in_words(&all.join(" or ").replace(" / ", " or ")))
     };
     let lines: Vec<String> = way
         .keys
         .iter()
         .filter_map(|does| {
-            let more = if does.ends_with(" 1") { ", and so on" } else { "" };
+            // "Workspace 5" has a key of its own.
+            let one = does.strip_suffix(" 1").zip(number(what)).map(|(does, number)| format!("{does} {number}"));
+            let more = if one.is_none() && does.ends_with(" 1") { ", and so on" } else { "" };
+            let does = one.as_deref().unwrap_or(does);
             let says = if way.says.is_empty() { does } else { way.says };
             Some(format!("{says}: {}{more}", keys(does)?))
         })
         .collect();
     (!lines.is_empty()).then(|| lines.join(". "))
+}
+
+/// The keys with a picture on them by what people call them. "XF86AudioNext" says
+/// nothing to who looks for it.
+pub fn in_words(keys: &str) -> String {
+    const NAMES: &[(&str, &str)] = &[
+        ("XF86AudioRaiseVolume", "the volume up key"),
+        ("XF86AudioLowerVolume", "the volume down key"),
+        ("XF86AudioMicMute", "the microphone key"),
+        ("XF86AudioMute", "the mute key"),
+        ("XF86AudioNext", "the next track key"),
+        ("XF86AudioPrev", "the previous track key"),
+        ("XF86AudioPlay", "the play key"),
+        ("XF86AudioPause", "the pause key"),
+        ("XF86MonBrightnessUp", "the brightness up key"),
+        ("XF86MonBrightnessDown", "the brightness down key"),
+        ("XF86KbdBrightnessUp", "the keyboard light up key"),
+        ("XF86KbdBrightnessDown", "the keyboard light down key"),
+        ("XF86KbdLightOnOff", "the keyboard light key"),
+        ("XF86TouchpadToggle", "the touchpad key"),
+        ("XF86Calculator", "the calculator key"),
+        ("XF86PowerOff", "the power key"),
+        ("XF86Eject", "the eject key"),
+        ("XF86Display", "the display key"),
+    ];
+    NAMES.iter().fold(keys.to_string(), |keys, (name, says)| keys.replace(name, says))
 }
 
 /// The verbs of the table, for "the key for splitting windows".

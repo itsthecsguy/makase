@@ -206,6 +206,47 @@ TOLD = {
     "ask.updates": ["update", "up to date"],
     # This desktop kept none.
     "ask.notification": ["kept no notification"],
+    "ask.saved_wifi": ["networks are saved"],
+    "ask.near_wifi": ["networks in range"],
+    "ask.cable": ["network cable is"],
+    "ask.paired": ["over bluetooth", "no bluetooth"],
+    "ask.router": ["the router is"],
+    "ask.mac": ["the mac address"],
+    "ask.tailscale": ["tailscale is"],
+    "ask.ssh": ["ssh is"],
+    "ask.firewall": ["the firewall is"],
+    "ask.busy": ["% busy"],
+    "ask.swap": ["of swap"],
+    "ask.drives": ["drives are connected"],
+    "ask.encrypted": ["the disk is encrypted"],
+    "ask.battery_health": ["when it was new", "no battery"],
+    "ask.channel": ["channel"],
+    "ask.updated": ["last updated on"],
+    "ask.snapshots": ["makes one before each update"],
+    "ask.language": ["the language of omarchy"],
+    "ask.hibernate": ["hibernation is"],
+    "ask.lid": ["closing the lid"],
+    "ask.fingerprint": ["finger"],
+    "ask.printers": ["printer"],
+    "ask.agent": ["ai agent"],
+    "ask.dictation": ["dictation uses"],
+    "ask.files_app": ["folders open in"],
+    "ask.installed": [" is installed"],
+    "ask.app_version": [" is version", "no version", "its version"],
+    "ask.config": ["settings are in"],
+    "ask.icons": ["the icon set is"],
+    "ask.icon_sets": ["icon sets are installed"],
+    "ask.layout": [" uses the "],
+    "ask.turned": ["is upright"],
+    "ask.screen_here": ["on the screen"],
+    "ask.window": ["you are in"],
+    "ask.scratchpad": ["scratchpad"],
+    "ask.night_times": ["night light"],
+    "ask.alerts_kept": ["notifications"],
+    "ask.quiet_keeps": ["do not disturb"],
+    "ask.alerts": ["from the last day"],
+    "ask.gestures": ["fingers"],
+    "ask.weather_place": ["the weather is for"],
 }
 
 OMARCHY = r"""
@@ -286,6 +327,9 @@ esac
     "nmcli": """
 case "$*" in
   "radio wifi") way enabled disabled ;;
+  *"NAME,TYPE connection show") printf '%s\\n' Home:802-11-wireless Office:802-11-wireless 'Wired connection 1:802-3-ethernet' ;;
+  *"TYPE,STATE,DEVICE device") way 'ethernet:unavailable:enp3s0' 'ethernet:connected:enp3s0' ;;
+  *"device wifi list --rescan no") printf '%s\\n' '*:70:wlan0:Home' ':55:wlan0:Cafe Guest' ;;
   *"connection show --active") way '8a1c3a52-0000-4000-8000-000000000001:vpn:work' '' ;;
   *"device wifi"*) echo '*:70:wlan0:Home' ;;
   *" device") printf 'wifi\nethernet\n' ;;
@@ -329,6 +373,8 @@ esac
 case "$*" in
   *list-timers*makase-*) way '[]' '[{"next":4102444800000000,"left":null,"last":0,"passed":0,"unit":"makase-shutdown.timer","activates":"makase-shutdown.service"}]' ;;
   *list-timers*) echo '[]' ;;
+  "is-active sshd") way inactive active ;;
+  "is-active ufw") echo active ;;
 esac
 """,
     "gio": """
@@ -343,16 +389,24 @@ esac
     "free": """
 echo '               total        used        free      shared  buff/cache   available'
 echo 'Mem:     33360936960  9663676416  2147483648   536870912 21549776896 23622320128'
+echo 'Swap:     8589934592  1073741824  7516192768'
 """,
     "cat": """
 case "$1" in
   /proc/uptime) echo '19620.15 70000.00' ;;
+  /etc/ufw/ufw.conf) echo ENABLED=yes ;;
+  /proc/stat)
+    # Each look is a moment later. A quarter of the time in between was work.
+    n=$(($(/bin/cat "$work/looks" 2>/dev/null || echo 0) + 1)) && echo "$n" > "$work/looks"
+    echo "cpu  $((n * 25)) 0 0 $((n * 75)) 0 0 0 0 0 0" ;;
   *) exec /bin/cat "$@" ;;
 esac
 """,
     "grep": """
 case "$*" in
   *dmi*) printf '%s\\n' '/sys/class/dmi/id/sys_vendor:Framework' '/sys/class/dmi/id/product_name:Laptop 13' ;;
+  *"full system upgrade"*) echo '[2026-12-20T10:11:12+0100] [PACMAN] starting full system upgrade' ;;
+  *power_supply*) printf '%s\\n' /sys/class/power_supply/BAT0/energy_full:46000000 /sys/class/power_supply/BAT0/energy_full_design:50000000 /sys/class/power_supply/BAT0/cycle_count:212 ;;
   *hwmon*) printf '%s\\n' /sys/class/hwmon/hwmon3/name:coretemp /sys/class/hwmon/hwmon3/temp1_input:54000 ;;
   *) exec /usr/bin/grep "$@" ;;
 esac
@@ -376,13 +430,51 @@ esac
     "timedatectl": "echo Europe/Oslo\n",
     "bluetoothctl": """
 case "$*" in
+  "devices Paired") printf '%s\\n' 'Device 00:11:22:33:44:55 Sony WH-1000XM4' 'Device 00:11:22:33:44:66 MX Master 3' ;;
   "devices Connected") echo 'Device 00:11:22:33:44:55 Sony WH-1000XM4' ;;
   info*) printf 'Name: Sony WH-1000XM4\\n\\tBattery Percentage: 0x50 (80)\\n' ;;
 esac
 """,
     "omarchy-update-available": "echo 'omarchy 4.6.2-1 -> 4.6.3-1'\n",
     "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
-    "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
+    "ip": """
+case "$*" in
+  *address) echo '[{"ifname":"wlan0","link_type":"ether","address":"3c:21:9c:10:20:30","operstate":"UP"}]' ;;
+  *) echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]' ;;
+esac
+""",
+    "tailscale": """echo '{"BackendState":"Running"}'\n""",
+    "lsblk": """
+case "$*" in
+  *-J*) echo '{"blockdevices":[{"name":"nvme0n1","size":1000204886016,"type":"disk","tran":"nvme","model":"Samsung SSD 990"},{"name":"sda","size":64000000000,"type":"disk","tran":"usb","model":"SanDisk Ultra"}]}' ;;
+  *) printf 'crypt\\npart\\ndisk\\n' ;;
+esac
+""",
+    "findmnt": "echo /dev/mapper/root\n",
+    "omarchy-channel-current": "echo stable\n",
+    "omarchy-language": "echo en\n",
+    "omarchy-hibernation-available": "",
+    "omarchy-hw-fingerprint": "",
+    "fprintd-list": "echo ' - #0: right-index-finger'\n",
+    "lpstat": """
+case "$*" in
+  -e) printf 'Brother\\nEpson\\n' ;;
+  -d) echo 'system default destination: Brother' ;;
+esac
+""",
+    "snapper": "echo snapper 0.12\n",
+    "omarchy-default-agent": "echo claude\n",
+    "xdg-mime": "echo org.gnome.Nautilus.desktop\n",
+    "pacman": """
+case "$*" in
+  "-Qo "*) echo "$2 is owned by app 3.0.4-1" ;;
+  *) exit 1 ;;
+esac
+""",
+    "omarchy-icons-current": "echo Yaru-blue\n",
+    "omarchy-icons-list": "printf 'Yaru\\nYaru-blue\\nPapirus\\n'\n",
+    "omarchy-hyprland-workspace-layout-current": "echo dwindle\n",
+    "omarchy-weather-location": "echo Bergen\n",
 }
 
 

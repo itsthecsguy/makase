@@ -28,6 +28,7 @@ use crate::switch::{flag, Switch};
 use crate::system::{words, Paths, System};
 use crate::timers;
 
+mod menus;
 mod ways;
 
 /// What the words of a request make of it.
@@ -1068,6 +1069,23 @@ fn asks_without_a_verb(text: &str) -> bool {
     is_told && !is_its_name && !is_set && !has(ORDERS) && beside(text, topic).is_empty()
 }
 
+/// The entries of the menu, the newest Omarchy's first, for "where is the setting for
+/// the mouse speed". `None` for what is no setting.
+pub fn menus_for(request: &str) -> Option<&'static [&'static str]> {
+    menus::ids(menus::looked_for(&plain(request))?)
+}
+
+/// The same for "how do I" of something nothing here can do.
+pub fn menus_of(what: &str) -> Option<&'static [&'static str]> {
+    menus::ids(what)
+}
+
+/// The key of a panel that holds the settings somebody looks for.
+pub fn panel_for(request: &str, listing: &str) -> Option<String> {
+    let text = plain(request);
+    ways::known(menus::looked_for(&text)?, listing)
+}
+
 /// The keys for something, by what people call it, by the order of a card that
 /// has one, or by what Omarchy says each key does.
 pub fn known_keys(what: &str, listing: &str) -> Option<String> {
@@ -1177,7 +1195,7 @@ pub fn keys_for(what: &str, listing: &str) -> Option<String> {
     }
     keys.truncate(2);
     let more = if does.ends_with(" 1") { ", and so on" } else { "" };
-    Some(format!("{does}: {}{more}", keys.join(" or ").replace(" / ", " or ")))
+    Some(format!("{does}: {}{more}", ways::in_words(&keys.join(" or ").replace(" / ", " or "))))
 }
 
 /// What one chord does now.
@@ -3266,8 +3284,8 @@ mod tests {
             ("what theme am i using", "The theme is Tokyo Night."),
             ("what theme is this", "The theme is Tokyo Night."),
             ("which themes do i have", "2 themes are installed: Nord, Tokyo Night. The one in use is Tokyo Night."),
-            ("how much memory is being used", "12 GB of 16 GB of memory is free."),
-            ("how much ram is free", "12 GB of 16 GB of memory is free."),
+            ("how much memory is being used", "12 GB of 16 GB of memory is free. 25% is in use."),
+            ("how much ram is free", "12 GB of 16 GB of memory is free. 25% is in use."),
             ("what's my ip address", "This computer is 192.168.1.23 on its network."),
             ("is bluetooth on?", "Bluetooth is on."),
             ("what's my volume at", "The volume is 45%."),
@@ -3286,7 +3304,7 @@ mod tests {
             ("is super+ctrl+y taken", "SUPER + CTRL + Y does nothing yet."),
             ("what key opens the browser", "Browser: SUPER SHIFT + RETURN or SUPER SHIFT + B"),
             ("what closes a window", "Close window: SUPER + W or SUPER + Q"),
-            ("which key mutes the sound", "Mute: XF86AudioMute"),
+            ("which key mutes the sound", "Mute: the mute key"),
             ("how do i reset the zoom", "Zoom in: SUPER CTRL + Z. Reset zoom: SUPER CTRL ALT + Z"),
             ("how do i check my battery", "Show battery remaining: SUPER CTRL ALT + B"),
             ("which desktop environment is this", "This is Omarchy 4.6.2-1."),

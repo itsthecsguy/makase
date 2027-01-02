@@ -26,6 +26,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
+mod here;
+
 /// Cities that are no time zone, and countries. Two columns with tabs: name, zone.
 const CITIES: &str = include_str!("data/cities.tsv");
 
@@ -41,6 +43,11 @@ const ON_ENTER: &[(&str, &str, &str)] = &[
         "ask.weather",
         "Press Enter to ask wttr.in for the weather, and geo.omarchy.org for the place if none is set.",
         "Asking for the weather",
+    ),
+    (
+        "ask.weather_place",
+        "Press Enter to see where the weather is for. If no place is set, that asks geo.omarchy.org.",
+        "Looking for the place",
     ),
     ("ask.updates", "Press Enter to look for updates. That takes a few seconds.", "Looking for updates"),
     ("ask.wifi_password", "Press Enter to see the Wi-Fi password.", "Reading the password"),
@@ -213,7 +220,7 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "ask.updates" => updates(sys)?,
         "ask.day" => days::answer(given).ok_or("that is no day Makase can count to")?,
         "ask.sum" => sums::answer(given).ok_or("that is no sum Makase can work out")?,
-        _ => return unknown(deed),
+        _ => here::tell(deed.card, given, sys, paths).unwrap_or_else(|| unknown(deed))?,
     };
     Ok(Told {
         text,
@@ -276,7 +283,7 @@ fn memory(sys: &dyn System) -> Result<String, String> {
         return Err("Makase could not read how much memory is free.".into());
     };
     let size = |bytes: f64| amount(bytes / f64::from(1 << 30), "GB");
-    Ok(format!("{} of {} of memory is free.", size(left), size(all)))
+    Ok(format!("{} of {} of memory is free. {:.0}% is in use.", size(left), size(all), 100.0 * (1.0 - left / all.max(1.0))))
 }
 
 /// `3.7 GB` and `33 GB`.
@@ -795,26 +802,73 @@ fn one_spaced(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-// A question changes nothing, so the rest has nothing to do.
+// A question changes nothing. The place of the weather is the one thing here that
+// somebody can set.
 
-pub fn plan(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Planned, String> {
-    unknown(deed)
+/// What `back` calls the place of the weather.
+const PLACE: &str = "weather";
+
+pub fn plan(deed: &Deed, _sys: &dyn System, paths: &Paths) -> Result<Planned, String> {
+    let set = here::weather_set(paths);
+    match deed.card.id {
+        "weather.place" => {
+            let name = here::place_named(deed.with.first().ok_or("Which place?")?)?;
+            let is_set = set.is_some_and(|set| set["name"].as_str().is_some_and(|now| now.to_lowercase() == name.to_lowercase()));
+            Ok(Planned {
+                already: is_set.then(|| format!("The weather is for {name} already.")),
+                detail: format!("omarchy-weather-location --set {name}"),
+                says: vec![name],
+                ..Planned::default()
+            })
+        }
+        "weather.here" => Ok(Planned {
+            already: set.is_none().then(|| "No place is set, so Omarchy takes the one this computer seems to be in already.".into()),
+            detail: "omarchy-weather-location --clear".into(),
+            ..Planned::default()
+        }),
+        _ => unknown(deed),
+    }
 }
 
-pub fn way_back(_deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Back, String> {
-    Ok(Back::None)
+pub fn way_back(deed: &Deed, _sys: &dyn System, paths: &Paths) -> Result<Back, String> {
+    Ok(match deed.card.id {
+        "weather.place" | "weather.here" => Back::Deed {
+            owner: crate::cards::Owner::Fact.name().into(),
+            what: PLACE.into(),
+            on: None,
+            was: here::weather_set(paths).unwrap_or(Value::Null),
+        },
+        _ => Back::None,
+    })
 }
 
-pub fn run(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
-    unknown(deed)
+pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String> {
+    match deed.card.id {
+        "weather.place" => {
+            let name = here::place_named(deed.with.first().ok_or("Which place?")?)?;
+            set_place(vec!["--set".into(), name], sys)?;
+        }
+        "weather.here" => set_place(vec!["--clear".into()], sys)?,
+        _ => return unknown(deed),
+    }
+    Ok(Done::default())
 }
 
-pub fn knows(_what: &str) -> bool {
-    false
+fn set_place(args: Vec<String>, sys: &dyn System) -> Result<(), String> {
+    let out = sys.run("omarchy-weather-location", &args).map_err(|_| "This Omarchy has no place for the weather.")?;
+    out.ok.then_some(()).ok_or_else(|| "Omarchy did not take that place for the weather.".into())
 }
 
-pub fn back(_what: &str, _on: Option<&WindowId>, _was: &Value, _sys: &dyn System, _paths: &Paths) -> Result<(), String> {
-    Err("a question changes nothing that could go back".into())
+pub fn knows(what: &str) -> bool {
+    what == PLACE
+}
+
+pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
+    if what != PLACE {
+        return Err("a question changes nothing that could go back".into());
+    }
+    let args = if was.is_null() { Some(vec!["--clear".into()]) } else { here::place_args(was) };
+    set_place(args.ok_or("The place the weather was for is not known.")?, sys)
 }
 
 #[cfg(test)]
@@ -1055,7 +1109,7 @@ mod tests {
             "free -b",
             "       gesamt  benutzt\nSpeicher: 6198468608 1400000000 2100000000 30000000 2700000000 4004855808\nSwap: 0 0 0\n",
         );
-        assert_eq!(text(&kit, "ask.memory"), "3.7 GB of 5.8 GB of memory is free.");
+        assert_eq!(text(&kit, "ask.memory"), "3.7 GB of 5.8 GB of memory is free. 36% is in use.");
         kit.sys.missing("free");
         assert!(text(&kit, "ask.memory").starts_with("error: "));
     }
