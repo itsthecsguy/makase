@@ -348,6 +348,8 @@ impl Words<'_> {
                 "other" => next == "than",
                 "but" => {
                     let not = next == "not" && !is_one(self.at(at + 2), "off all too completely fully that so b4 before until till entirely quite");
+                    // "Quieter but not silent" says how far, and is no exception.
+                    let not = not && !(is_one(self.at(at + 2), "silent mute muted black gone") && self.all.len() <= at + 4);
                     let all = (at.saturating_sub(4)..at).any(|at| is_one(self.at(at), "everything everyone everybody all anything every any"));
                     let names = !is_one(next, "i im its it dont please keep make turn not then also only if leave") && self.all.len() <= at + 4;
                     let lets = next == "let" && (at + 2..self.all.len()).any(|at| is_one(self.at(at), "through in ring call"));
@@ -809,7 +811,10 @@ impl Words<'_> {
         // "Ping me" asks for a reminder, and "no pings" is about notifications.
         // "Close Firefox, it is eating my fps" says why.
         let is_why = |at: usize| (1..at).any(|at| is_one(self.at(at), "its it because since cuz"));
-        let is_absent = |at: &usize| is_one(self.at(*at), ABSENT) && self.at(*at) != "pings" && self.at(at + 1) != "me" && !is_why(*at);
+        // "This screen is a torch" and "like a flashlight" say how bright it is.
+        let is_like =
+            |at: usize| at > 2 && is_one(self.at(at - 1), "a the") && is_one(self.at(at - 2), "is like") && (0..at).any(|at| is_one(self.at(at), "screen display monitor"));
+        let is_absent = |at: &usize| !is_like(*at) && is_one(self.at(*at), ABSENT) && self.at(*at) != "pings" && self.at(at + 1) != "me" && !is_why(*at);
         (0..self.all.len()).find(is_absent).map(|at| self.at(at))
     }
 }
@@ -1242,6 +1247,10 @@ mod tests {
         assert_eq!(cannot("lights off in the living room", false), device("lights"));
         assert_eq!(cannot("switch the lights on", false), device("lights"));
         assert_eq!(cannot("turn vsync off", false).as_deref(), Some("Makase has nothing for \"vsync\"."));
+        assert_eq!(cannot("turn on the torch", false).as_deref(), Some("Makase has nothing for \"torch\"."));
+        assert_eq!(cannot("this screen is a torch", false), None);
+        assert_eq!(cannot("quieter but not silent", false), None);
+        assert_eq!(cannot("close everything but not spotify", false).as_deref(), Some(SPARES));
     }
 
     #[test]

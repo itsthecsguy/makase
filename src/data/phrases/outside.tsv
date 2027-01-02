@@ -767,6 +767,7 @@ sound.unmute	say	[take off|drop] [the|my|this] [mute|muting|silence] (<ofsound>)
 sound.unmute	say	[quit|take away|lift|undo|remove|stop|end|cancel|exit|leave|clear] (the|my|this) [mute|muting|silence] (<ofsound>)
 sound.unmute	say	[put|take|get] <my> [sound|audio|speakers|<computer>] (back) out of [mute|silence|silent mode]
 sound.unmute	may	[i hear nothing|i don't hear anything|i can't hear anything|i do not hear anything|i hear no sound|there is no sound|there's no sound] [unmute|unmute it|turn it on|turn it back on|turn the sound on|is it muted|put the sound on|is it on mute|is the sound off]
+sound.unmute	may	(the|my|all) [sound|audio] is (completely|suddenly|totally|all) gone
 panel.sound	may	[nothing|no sound|no audio|no music] [comes|is coming|coming|is playing|plays] (out) [of|from|through|in] <my> [speakers|headphones|speaker|headset|<computer>|earbuds]
 sound.up	may	(i hear nothing|i can't hear anything|i don't hear anything|nothing comes out|i hear no sound|there is no sound) <my> <level> [is|must be|could be|might be|seems to be|seems] (maybe|probably|perhaps|almost|nearly|near|at about|on) (at) [zero|0|the bottom|the minimum] (bring it up|turn it up|raise it|put it up|make it louder|up please|louder)
 sound.mute	say	[take|put] <my> [sound|audio] away

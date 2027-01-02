@@ -66,6 +66,7 @@ FILLED = {
     "rate": "60",
     "turn": "left",
     "output": "headphones",
+    "input": "usb mic",
     "city": "tokyo",
     "sum": "15% of 80",
 }
