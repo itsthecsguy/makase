@@ -2653,8 +2653,9 @@ fn alone_here<'a>(windows: &'a [Option<Window>; 2], here: &Here) -> Option<[&'a 
     (tiled == 2 && a.id != b.id && !a.floating && !b.floating && a.full + b.full == 0).then_some([a, b])
 }
 
-/// Two things that should stand beside each other. Two apps that are both open come
-/// to this workspace, and everything else is opened from left to right.
+/// Two things that should stand beside each other. One that is open comes to this
+/// workspace, and one that is not is opened. Where a new window lands is for the
+/// layout.
 fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     let pair::Pair { left, right, on_screens } = pair::of(request)?;
     let opens = |reading: &Reading| reading.card.is_some_and(|card| (is_an_opening(card) || card.id == "panel.calendar") && !has_text(card));
@@ -2706,8 +2707,13 @@ fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Readin
         [only] => part_read(phrases, only, here),
         orders => listed(phrases, orders, here),
     };
+    // A window that comes here or opens lands to the right of the one in use. So one
+    // that was here first ends up on the left, and that may not be its side.
+    let is_side = |word: &str| ["left", "right", "half"].contains(&phrase::plain(word).as_str());
+    let named = request.split(' ').any(is_side) || request.to_lowercase().contains("one side");
+    let is_swapped = !on_screens && named && places[1].is_some() && places[0] != now && (places[0].is_none() || places[1] == now);
     reading.map(|reading| Reading {
-        evidence: Evidence::Likely,
+        evidence: if is_swapped { Evidence::Guess } else { Evidence::Likely },
         ..reading
     })
 }
@@ -8040,6 +8046,9 @@ open.search	may	look for {text}
                     panic!("{request} {windows:?}")
                 };
                 assert_eq!(reading.title, wanted, "{request} {windows:?}");
+                // Painter was there first, so Catcher lands on its right.
+                let is_swapped = request.contains("left") && wanted.ends_with("Open Catcher") && windows.len() == 1;
+                assert_eq!(reading.evidence == Evidence::Guess, is_swapped, "{request} {windows:?}");
             }
         }
     }
