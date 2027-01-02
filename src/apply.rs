@@ -7,6 +7,7 @@ use crate::deed::{self, Deed, Done};
 use crate::desk;
 use crate::enter;
 use crate::files;
+use crate::follow;
 use crate::hypr;
 use crate::journal::{self, Back, Entry, Undo, Way, Window};
 use crate::lua;
@@ -1244,6 +1245,7 @@ fn carry_out<'a>(plan: &'a Plan, mut ready: Vec<Ready<'a>>, noted: &RefCell<Vec<
     let note = note.or_else(|| plan.steps.iter().find_map(|step| not_in_effect(&step.action, &config.look, sys, paths)));
     let entry = Entry {
         window,
+        did: follow::kept(&plan.actions()),
         ..Entry::new(plan.id.clone(), &kept_summary(plan), ways)
     };
     Ok(Applied {

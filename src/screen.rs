@@ -485,6 +485,65 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     }
 }
 
+/// The sound outputs besides the one called `name`. With one left, "the other one" is
+/// that.
+pub fn other_outputs(name: &str, sys: &dyn System) -> Took {
+    let Ok(all) = sinks(sys) else { return Took::No };
+    let others = all.into_iter().filter(|sink| sink.name != name);
+    let mut others: Vec<Value> = others.map(|sink| Value { id: sink.name, says: sink.says }).collect();
+    match others.len() {
+        0 => Took::Says("There is no other sound output here.".into()),
+        1 => Took::Yes(others.remove(0)),
+        _ => Took::Which(others),
+    }
+}
+
+/// The size or the rate next to the one the screen has, for "more" and "a bit less".
+/// A size keeps the shape of the picture if one does.
+pub fn next_to(card: &str, up: bool, sys: &dyn System) -> Took {
+    let Some(screen) = in_use(sys) else { return Took::No };
+    let end = |what: &str| Took::Says(format!("This is the {what} that the screen can do."));
+    if card == "screen.rate" {
+        let (now, rates) = (rate_of(&screen.rate), screen.rates(screen.size));
+        let found = match up {
+            true => rates.iter().rfind(|rate| rate_of(rate) > now + 0.5),
+            false => rates.iter().find(|rate| rate_of(rate) < now - 0.5),
+        };
+        return match found {
+            Some(rate) => Took::Yes(Value {
+                id: rate.to_string(),
+                says: hz(rate),
+            }),
+            None => end(if up { "highest rate" } else { "lowest rate" }),
+        };
+    }
+    let dots = |size: &[u32; 2]| u64::from(size[0]) * u64::from(size[1]);
+    let all = screen.sizes();
+    let beside = |fits: &dyn Fn(&[u32; 2]) -> bool| match up {
+        true => all.iter().rfind(|size| dots(size) > dots(&screen.size) && fits(size)).copied(),
+        false => all.iter().find(|size| dots(size) < dots(&screen.size) && fits(size)).copied(),
+    };
+    let shape = |size: &[u32; 2]| f64::from(size[0]) / f64::from(size[1]);
+    let same = |size: &[u32; 2]| (shape(size) - shape(&screen.size)).abs() < 0.02;
+    match beside(&same).or_else(|| beside(&|_| true)) {
+        Some(size) => Took::Yes(Value {
+            id: spelled(size),
+            says: spelled(size),
+        }),
+        None => end(if up { "largest size" } else { "smallest size" }),
+    }
+}
+
+/// The change of the screen that goes back unless somebody keeps it, and how many
+/// seconds are left, for a box that was opened after it was made.
+pub fn waiting(sys: &dyn System, paths: &Paths) -> Option<(String, u32)> {
+    let last = journal::newest(paths)?;
+    let is_screen = |back: &Back| matches!(back, Back::Deed { owner, what, .. } if owner == Owner::Screen.name() && what == SCREEN);
+    // The timer started a moment before the change was noted.
+    let left = u64::from(KEEP).checked_sub(journal::now().saturating_sub(last.at) + 1).filter(|left| *left > 0)?;
+    (last.back.iter().any(is_screen) && is_active(TIMER, sys)).then_some((last.id, left as u32))
+}
+
 /// What is used "for sound" or "as the audio output".
 fn without_purpose(text: &str) -> Option<&str> {
     let (what, purpose) = [" for ", " as "].iter().find_map(|join| text.rsplit_once(join))?;
@@ -2303,6 +2362,38 @@ mod tests {
             };
             assert!(!changes, "{request}");
         }
+    }
+
+    #[test]
+    fn the_other_output_is_one_that_is_not_in_use() {
+        let desk = desk();
+        let hdmi = "alsa_output.pci-0000_01_00.1.hdmi-stereo";
+        assert!(matches!(other_outputs(hdmi, &desk), Took::Which(others) if others.len() == 2 && others.iter().all(|other| other.id != hdmi)));
+        desk.sinks.borrow_mut().as_array_mut().unwrap().remove(0);
+        assert!(matches!(other_outputs(hdmi, &desk), Took::Yes(other) if other.says == "Sony WH-1000XM4"));
+        desk.sinks.borrow_mut().as_array_mut().unwrap().remove(1);
+        assert_eq!(took(other_outputs(hdmi, &desk)), "There is no other sound output here.");
+    }
+
+    #[test]
+    fn more_of_the_screen_is_the_next_size_or_rate() {
+        let desk = desk();
+        assert_eq!(took(next_to("screen.size", false, &desk)), "=1920x1080");
+        assert_eq!(took(next_to("screen.rate", false, &desk)), "=59.95");
+        assert_eq!(took(next_to("screen.rate", true, &desk)), "This is the highest rate that the screen can do.");
+        // None larger has the same shape.
+        assert_eq!(took(next_to("screen.size", true, &desk)), "=3440x1440");
+    }
+
+    #[test]
+    fn a_box_that_is_opened_again_hears_of_a_change_that_waits() {
+        let (desk, paths) = (desk(), paths());
+        assert_eq!(waiting(&desk, &paths), None);
+        let (_, way) = does("screen.size", "1920x1080", "a", &desk, &paths).unwrap();
+        let (id, left) = waiting(&desk, &paths).unwrap();
+        assert!(id == "a" && (1..KEEP).contains(&left), "{left}");
+        undo(&way, &desk, &paths).unwrap();
+        assert_eq!(waiting(&desk, &paths), None);
     }
 
     #[test]

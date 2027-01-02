@@ -689,7 +689,8 @@ window.even	may	(split|share) [the screen|the space|the room|<them>|the windows|
 window.even	may	give <a few> windows (here) [the same size|the same space|the same room|equal space|equal room|half the screen each|half each]
 window.even	may	give <them> [the same size|the same space|equal space|equal room|half the screen each|half each]
 window.split	say	split [<window>|the windows|these windows|the screen] the other way (around|round)
-window.split	may	(split|tile|arrange|lay) (<w>|<them>|the windows|these windows|the screen) (out) the other way (around|round)
+window.split	may	[split|tile|arrange|lay] (<w>|<them>|the windows|these windows|the screen) (out) the other way (around|round)
+window.split	may	[<window>|the windows|these windows] the other way (around|round)
 window.split	may	[flip|rotate|turn|toggle|change|switch|reverse|swap] (the|this|my) [split|splits|split direction|tiling direction|direction of the split|window split|split orientation|orientation of the split|orientation of the windows|window orientation] (around|round|direction|the other way|by 90 degrees|90 degrees)
 window.split	may	[flip|rotate|turn] (the|this|my|these) [layout|tiles|tiling|windows] (around|round|the other way|by 90 degrees|90 degrees)
 window.split	may	[toggle split|togglesplit|split direction|opposite split]
