@@ -178,7 +178,8 @@ fn main() {
 /// minute" does not end by itself. So each says what is not in it.
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
     if event["event"] == "proposal" && event["unsure"] == false {
-        if let Some(left) = leaves_out(request, event["card"].as_str()) {
+        let other = || guard::other_choice(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
+        if let Some(left) = leaves_out(request, event["card"].as_str()).or_else(other) {
             left.write(&mut event);
         }
     }
