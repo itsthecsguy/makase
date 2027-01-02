@@ -464,7 +464,20 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
             }
         }
     }
-    out.join(" ")
+    // "Wake me up in 9 minutes" went into the text as "me up".
+    let out = out.join(" ");
+    if !found {
+        return out;
+    }
+    [
+        ("wake me up ", "remind me "),
+        ("Wake me up ", "Remind me "),
+        ("wake me ", "remind me "),
+        ("Wake me ", "Remind me "),
+    ]
+    .iter()
+    .find(|(from, _)| out.contains(from))
+    .map_or(out.clone(), |(from, to)| out.replacen(from, to, 1))
 }
 
 /// A time as it is said, and what comes with it.
@@ -698,7 +711,10 @@ mod tests {
     fn a_time_in_words_is_read_as_the_clock_shows_it() {
         for (typed, wanted) in [
             ("remind me at half past 5 to leave", "remind me in 164 minutes to leave"),
-            ("could you wake me at half past three for my programme", "could you wake me in 44 minutes for my programme"),
+            (
+                "could you wake me at half past three for my programme",
+                "could you remind me in 44 minutes for my programme",
+            ),
             ("remind me at quarter to five to pick up the kids", "remind me in 119 minutes to pick up the kids"),
             ("tell me at a quarter to 4 that i have to leave", "tell me in 59 minutes that i have to leave"),
             ("remind me at ten past six to eat", "remind me in 204 minutes to eat"),

@@ -411,7 +411,7 @@ const RULES: &[Rule] = &[
     rule("glass.off", &[&["through"], &["see"], &["stop no"], &["window windows editor terminal browser"]], &["wallpaper background desktop"]),
     rule("record.stop", &[&["filming recording"], &["finished done enough"]], &["stop"]),
     rule("pick.color", &[&["color colour"], &["pick grab sample"], &["picture photo image page window", SCREEN]], &["off out"]),
-    rule("font.pick", &[&["font fonts letter lettering typeface"], &["different other another new ugly hate hideous awful"]], &["type change pick choose swap"]),
+    rule("font.pick", &[&["font fonts letter lettering typeface"], &["ugly hate hideous awful type"]], &["different other another new change pick choose swap"]),
     rule("panel.calendar", &[&["clock"], &["show see up bring big"]], &["where"]),
     rule("power.save", &[&["battery"], &["last longer stretch"]], &["make longer almost nearly empty low dying"]),
     rule("power.save", &[&["fan fans"], &["calm quiet quieter slow slower down"]], &[]),
@@ -455,6 +455,10 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     // "Night light off again I need to judge the colors", and "the sun is in my
     // eyes give me the light one". Nothing is between the two in a chat.
     let why = |at: &usize| says_why(&words[*at..]) || words.len() > at + 2 && words.ends_with(&["at", "night"]) && says_why(&words[*at..words.len() - 2]);
+    // Only a computer that is slow gets restarted for it.
+    if let ["restart" | "reboot", "it" | "this", rest @ ..] = words {
+        return (rest.contains(&"slow") && says_why(rest)).then_some("restart");
+    }
     let order = (2..words.len()).rev().filter(why).find_map(|at| said(&words[..at]));
     order.or_else(|| {
         (2..words.len())
@@ -663,6 +667,8 @@ fn said(words: &[&str]) -> Option<&'static str> {
     // The one that says how far goes before the step.
     match found[..] {
         // To refresh a theme is to load the same one once more.
+        // "One Dark" is the name of a theme.
+        ["theme.dark" | "theme.light"] if ["1", "one"].contains(&words[0]) => None,
         ["theme.any"] if words.contains(&"refresh") => None,
         // Who wants to see them gets the list.
         ["theme.any"] if words.contains(&"themes") && ["show", "see", "pick", "choose"].iter().any(|word| words.contains(word)) => Some("theme.pick"),
@@ -759,7 +765,7 @@ fn powered(words: &[&str]) -> Option<&'static str> {
     const MAY: &str = "good off down shut shutdown power it all everything im going to bed done finished finish home see you tomorrow then and ya reboot restart again sleep off";
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     let known = |word: &&str| [IDLE, MAY].iter().any(|list| list.split_whitespace().any(|one| one == *word)) || NIGHT.contains(word);
-    // "Restart" alone may be for Wi-Fi or the sound, and a question follows.
+    // "Restart it" may be for Wi-Fi or the sound, and a question follows.
     if !(2..=12).contains(&words.len()) || !words.iter().all(|word| known(&word)) || has(&["rather", "can", "should"]) && has(&["i"]) {
         return None;
     }
@@ -772,7 +778,7 @@ fn powered(words: &[&str]) -> Option<&'static str> {
     let named = has(COMPUTER) && !is_it;
     let off = has(&["turn", "switch", "power"]) && has(&["off"]) || pair(&["shut"], "down") || pair(&["shut"], "it") || has(&["shutdown"]);
     if has(&["restart", "reboot"]) {
-        return (!has(&["off", "down", "sleep"]) && !is_it).then_some("restart");
+        return (!has(&["off", "down", "sleep"]) && named).then_some("restart");
     }
     if off {
         return (!has(&["sleep", "again"]) && (named || leaves)).then_some("shutdown");
@@ -1024,6 +1030,7 @@ mod tests {
             ("the screen keeps going black stop it from going black", "awake.on"),
             ("turn it off night", "shutdown"),
             ("the computer restart please", "restart"),
+            ("restart it its being so slow", "restart"),
             ("the computer to sleep", "sleep"),
             ("what color is that i need the hex", "pick.color"),
             ("how much longer do the eggs need", "reminders.show"),
@@ -1111,6 +1118,12 @@ mod tests {
             "mouse at max speed",
             "the music when i lock the screen",
             "turn it off",
+            "restart it",
+            "restart",
+            "the wifi is stuck give it a restart",
+            "steam is frozen restart it",
+            "one dark",
+            "different font",
             "turn it off on my computer",
             "do not restart the computer",
             "the screen is too strong make it 40",
