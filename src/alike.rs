@@ -7,10 +7,11 @@
 
 use crate::cards::{self, Card, Slot, Way};
 use crate::find::{split, told};
-use crate::phrase;
+use crate::phrase::{self, Phrase, Spoken};
 use crate::pick;
 use crate::request;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::ops::Range;
 
 const LIKE: &[&str] = &[include_str!("data/like.tsv"), include_str!("data/like-0.8.tsv")];
 
@@ -25,8 +26,8 @@ const SPELLED: usize = 20;
 
 /// The words that say something in a title, a phrase or a line.
 struct Line {
-    /// Their places in `Alike::weights`.
-    words: Vec<usize>,
+    /// Where its words are in `Alike::said`.
+    words: Range<u32>,
     /// What they weigh together.
     weight: f32,
 }
@@ -36,16 +37,83 @@ struct Known {
     card: &'static Card,
     /// It has a slot that can hold anything. Only `pick` is shown such a card.
     is_open: bool,
-    lines: Vec<Line>,
+    /// Where its lines are in `Alike::lines`.
+    lines: Range<usize>,
 }
 
-/// The words of every card. There are thousands of lines, and each key the user
-/// types goes through them, so a word is a number here.
+/// The words of every card. There are tens of thousands of lines, and each key
+/// the user types goes through them, so a word is a number here. The lines and
+/// their words are in one piece each, as a list for every line took most of the
+/// time and the memory.
 pub struct Alike {
     cards: Vec<Known>,
-    words: HashMap<String, usize>,
+    lines: Vec<Line>,
+    /// The words of all lines, by their places in `weights`.
+    said: Vec<u32>,
+    words: HashMap<String, u32>,
     /// How much a word says.
     weights: Vec<f32>,
+}
+
+/// The words by their places, as they are met.
+#[derive(Default)]
+struct Words {
+    places: HashMap<String, u32>,
+    /// The places for a word of the phrases, by its number. Most of them are in
+    /// hundreds of lines.
+    known: Vec<Option<Vec<u32>>>,
+}
+
+impl Words {
+    /// The places of what a text says. Each word of it can be looked at alone,
+    /// since a space ends a word in `split` too.
+    fn of(&mut self, text: &str) -> Vec<u32> {
+        let place = |word| {
+            let next = self.places.len() as u32;
+            *self.places.entry(word).or_insert(next)
+        };
+        about(text).into_iter().map(place).collect()
+    }
+
+    fn add(&mut self, word: &Spoken, line: &mut Vec<u32>) {
+        let Some(number) = word.number else {
+            line.extend(self.of(&word.text));
+            return;
+        };
+        if self.known.len() <= number {
+            self.known.resize(phrase::numbers().max(number + 1), None);
+        }
+        if self.known[number].is_none() {
+            self.known[number] = Some(self.of(&word.text));
+        }
+        line.extend(self.known[number].iter().flatten());
+    }
+}
+
+/// The lines of one card, each once.
+#[derive(Default)]
+struct Lines {
+    words: Vec<u32>,
+    ends: Vec<Range<usize>>,
+}
+
+impl Lines {
+    fn add(&mut self, line: &mut Vec<u32>) {
+        line.sort_unstable();
+        line.dedup();
+        let start = self.words.len();
+        self.words.append(line);
+        if start < self.words.len() {
+            self.ends.push(start..self.words.len());
+        }
+    }
+
+    fn each_once(&mut self) -> impl Iterator<Item = &[u32]> {
+        let of = |line: &Range<usize>| &self.words[line.clone()];
+        self.ends.sort_unstable_by(|one, other| of(one).cmp(of(other)));
+        self.ends.dedup_by(|one, other| of(one) == of(other));
+        self.ends.iter().map(of)
+    }
 }
 
 impl Alike {
@@ -58,49 +126,61 @@ impl Alike {
         for (card, line) in LIKE.iter().flat_map(|file| file.lines()).filter_map(|line| line.split_once('\t')) {
             like.entry(card).or_default().push(line);
         }
-        let mut words: HashMap<String, usize> = HashMap::new();
-        let know = |card: &'static Card| {
-            let phrases = phrase::all().iter().filter(|phrase| phrase.card.id == card.id);
-            let title = card.slots.iter().fold(card.title.to_string(), |title, (name, _)| title.replace(&format!("{{{name}}}"), ""));
-            let texts = std::iter::once(title)
-                .chain(phrases.flat_map(|phrase| phrase::spelled(phrase, SPELLED)))
-                .chain(like.get(card.id).into_iter().flatten().map(|line| line.to_string()));
-            let mut lines: HashSet<Vec<usize>> = HashSet::new();
-            for text in texts {
-                let mut line: Vec<usize> = about(&text)
-                    .into_iter()
-                    .map(|word| {
-                        let next = words.len();
-                        *words.entry(word).or_insert(next)
-                    })
-                    .collect();
-                line.sort_unstable();
-                line.dedup();
-                lines.insert(line);
-            }
-            lines.retain(|line| !line.is_empty());
-            (card, lines)
-        };
-        let cards: Vec<_> = cards.map(know).collect();
-        let mut has = vec![0.0; words.len()];
-        for (_, lines) in &cards {
-            for word in lines.iter().flatten().collect::<HashSet<_>>() {
-                has[*word] += 1.0;
-            }
+        let mut phrases: HashMap<&str, Vec<&Phrase>> = HashMap::new();
+        for phrase in phrase::all() {
+            phrases.entry(phrase.card.id).or_default().push(phrase);
         }
-        let all = cards.len() as f32;
-        let weights: Vec<f32> = has.into_iter().map(|cards: f32| (1.0 + all / cards).ln()).collect();
-        let weigh = |words: Vec<usize>| Line {
-            weight: words.iter().map(|word| weights[*word]).sum(),
+        let mut words = Words::default();
+        let (mut known, mut ends, mut said) = (Vec::new(), Vec::new(), Vec::new());
+        // How many cards have a word, and the last one that was counted for it.
+        let mut has: Vec<(f32, usize)> = Vec::new();
+        let mut line = Vec::new();
+        for card in cards {
+            let mut lines = Lines::default();
+            let title = card.slots.iter().fold(card.title.to_string(), |title, (name, _)| title.replace(&format!("{{{name}}}"), ""));
+            lines.add(&mut words.of(&title));
+            for phrase in phrases.get(card.id).into_iter().flatten() {
+                phrase::each_spelled(phrase, SPELLED, &mut |spoken| {
+                    spoken.iter().for_each(|word| words.add(word, &mut line));
+                    lines.add(&mut line);
+                });
+            }
+            for text in like.get(card.id).into_iter().flatten() {
+                lines.add(&mut words.of(text));
+            }
+            let first = ends.len();
+            has.resize(words.places.len(), (0.0, usize::MAX));
+            for line in lines.each_once() {
+                for word in line {
+                    let (cards, last) = &mut has[*word as usize];
+                    if *last != known.len() {
+                        (*cards, *last) = (*cards + 1.0, known.len());
+                    }
+                }
+                let start = said.len() as u32;
+                said.extend_from_slice(line);
+                ends.push(start..said.len() as u32);
+            }
+            known.push(Known {
+                card,
+                is_open: card.slots.iter().any(|(_, slot)| is_open(*slot)),
+                lines: first..ends.len(),
+            });
+        }
+        let all = known.len() as f32;
+        let weights: Vec<f32> = has.into_iter().map(|(cards, _)| (1.0 + all / cards).ln()).collect();
+        said.shrink_to_fit();
+        let weigh = |words: Range<u32>| Line {
+            weight: said[words.start as usize..words.end as usize].iter().map(|word| weights[*word as usize]).sum(),
             words,
         };
-        let known = |(card, lines): (_, HashSet<Vec<usize>>)| Known {
-            card,
-            is_open: card.slots.iter().any(|(_, slot)| is_open(*slot)),
-            lines: lines.into_iter().map(weigh).collect(),
-        };
-        let cards = cards.into_iter().map(known).collect();
-        Alike { cards, words, weights }
+        Alike {
+            cards: known,
+            lines: ends.into_iter().map(weigh).collect(),
+            said,
+            words: words.places,
+            weights,
+        }
     }
 
     /// The cards that come nearest, those with an open slot too. `pick` shows
@@ -121,9 +201,10 @@ impl Alike {
         let meant = || {
             let near = self.words.iter().filter(|(right, _)| request::is_near(word, right));
             // The one that says most, and always the same of two.
-            near.max_by(|(a, x), (b, y)| self.weights[**x].total_cmp(&self.weights[**y]).then(b.cmp(a)))
+            near.max_by(|(a, x), (b, y)| self.weights[**x as usize].total_cmp(&self.weights[**y as usize]).then(b.cmp(a)))
         };
-        self.words.get(word).copied().or_else(|| request::is_no_word(word).then(meant).flatten().map(|(_, at)| *at))
+        let at = self.words.get(word).or_else(|| request::is_no_word(word).then(meant).flatten().map(|(_, at)| at));
+        at.map(|at| *at as usize)
     }
 
     fn all_scores(&self, request: &str) -> Vec<(f32, &Known)> {
@@ -140,10 +221,11 @@ impl Alike {
         }
         let score = |known: &Known| {
             let near = |line: &Line| {
-                let common: f32 = line.words.iter().map(|word| in_request[*word]).sum();
+                let words = &self.said[line.words.start as usize..line.words.end as usize];
+                let common: f32 = words.iter().map(|word| in_request[*word as usize]).sum();
                 2.0 * common / (of_request + line.weight).max(f32::EPSILON)
             };
-            let best = known.lines.iter().map(near).fold(0.0, f32::max);
+            let best = self.lines[known.lines.clone()].iter().map(near).fold(0.0, f32::max);
             let takes_number = known.card.slots.iter().any(|(_, slot)| matches!(slot, Slot::Number { .. } | Slot::Percent { .. }));
             let gains = if has_number && takes_number { NUMBER } else { 0.0 };
             let loses = if goes_against(&ways, known.card.way) { OTHER_WAY } else { 0.0 };
@@ -237,6 +319,7 @@ pub fn opposed(request: &str, label: &str) -> bool {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     /// Every card there is, without those that only tests have.
     pub fn deck() -> Vec<&'static Card> {
@@ -310,6 +393,37 @@ pub mod tests {
         assert!(alike.nearest("turn the screen of this window to the left").len() <= crate::pick::NEAR);
     }
 
+    /// The table looks at each word of a phrase once. What it has for a card is the
+    /// same as when each line is read whole.
+    #[test]
+    fn a_card_has_each_line_of_its_phrases_once() {
+        let alike = alike();
+        let names: HashMap<u32, &str> = alike.words.iter().map(|(word, at)| (*at, word.as_str())).collect();
+        let sorted = |mut line: Vec<String>| {
+            line.sort();
+            line
+        };
+        for known in alike.cards.iter().step_by(7) {
+            let card = known.card;
+            let title = card.slots.iter().fold(card.title.to_string(), |title, (name, _)| title.replace(&format!("{{{name}}}"), ""));
+            let phrases = phrase::all().iter().filter(|phrase| phrase.card.id == card.id);
+            let own = LIKE.iter().flat_map(|file| file.lines()).filter_map(|line| line.strip_prefix(card.id)?.strip_prefix('\t'));
+            let texts = phrases.flat_map(|phrase| phrase::spelled(phrase, SPELLED)).chain([title]).chain(own.map(String::from));
+            let whole: HashSet<Vec<String>> = texts.map(|text| sorted(about(&text))).filter(|line| !line.is_empty()).collect();
+            let lines = &alike.lines[known.lines.clone()];
+            let told = |line: &Line| {
+                sorted(
+                    alike.said[line.words.start as usize..line.words.end as usize]
+                        .iter()
+                        .map(|at| names[at].to_string())
+                        .collect(),
+                )
+            };
+            assert_eq!(lines.len(), whole.len(), "{}", card.id);
+            assert_eq!(lines.iter().map(told).collect::<HashSet<_>>(), whole, "{}", card.id);
+        }
+    }
+
     #[test]
     fn a_slip_still_finds_its_card() {
         let alike = alike();
@@ -324,7 +438,7 @@ pub mod tests {
         }
         // Real words stay what they are, and no word is near these.
         for right in ["form", "stark", "zzyzx"] {
-            assert_eq!(alike.place_of(right), alike.words.get(right).copied(), "{right}");
+            assert_eq!(alike.place_of(right).map(|at| at as u32), alike.words.get(right).copied(), "{right}");
         }
     }
 

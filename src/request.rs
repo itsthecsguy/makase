@@ -825,6 +825,13 @@ pub fn is_heard(word: &str) -> bool {
     !plain || knows(word) || word.strip_suffix('s').is_some_and(knows) || is_slip()
 }
 
+/// Reads the lists of words. A session does it while its first request is typed.
+pub fn get_ready() {
+    is_real("");
+    is_misspelt("");
+    known_words();
+}
+
 /// Words and program names that are one letter away from a common word.
 /// `train/slips.py` goes through every such slip and writes down the real ones.
 fn is_real(word: &str) -> bool {

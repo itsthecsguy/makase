@@ -1329,7 +1329,7 @@ struct Cursor {
     theme: String,
     /// Makase's line in the user's file, before the change and after it.
     line: Option<Line>,
-    /// The size it got. A release before 0.8.1 does not say.
+    /// The size it got. A release before 0.8.0 does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     to: Option<u32>,
 }

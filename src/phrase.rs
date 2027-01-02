@@ -25,6 +25,7 @@ use crate::request;
 use crate::sift::{self, Asked, Bits, Sieve};
 use crate::slot::{self, Took};
 use crate::{days, facts, screen, timers};
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -48,9 +49,9 @@ pub struct Phrase {
     pub kind: Kind,
     /// The place of the slot that an `ask` phrase leaves empty.
     pub empty: Option<usize>,
-    parts: Vec<Part>,
+    parts: Box<[Part]>,
     /// The words it can start with. `None` if a slot can come first.
-    starts: Option<Vec<&'static Word>>,
+    starts: Option<Box<[&'static Word]>>,
     /// What a request needs to fit from end to end, and to fit in any order.
     whole: Sieve,
     loose: Sieve,
@@ -91,7 +92,8 @@ pub enum Fits {
 }
 
 /// The phrases are read once and stay for good, and so do the words and the
-/// choices that many of them share.
+/// choices that many of them share. There are far more than 100,000 parts, so one
+/// is no larger than it has to be, and no list of them has room to spare.
 #[derive(Debug, Clone, Copy)]
 enum Part {
     Word(&'static Word),
@@ -100,20 +102,22 @@ enum Part {
     /// The place of a slot in the card's list.
     Slot(usize),
     /// The same with what the phrase fills it with.
-    Filled(usize, &'static str),
+    Filled(&'static (usize, &'static str)),
 }
 
 #[derive(Debug)]
 struct Ways {
-    ways: Vec<Vec<Part>>,
+    ways: Box<[Box<[Part]>]>,
+    /// How many ways there are to say it, with the choices inside each of them.
+    count: usize,
     /// See `words_of`.
     words: [Needs; 2],
 }
 
 impl std::ops::Deref for Ways {
-    type Target = [Vec<Part>];
+    type Target = [Box<[Part]>];
 
-    fn deref(&self) -> &[Vec<Part>] {
+    fn deref(&self) -> &[Box<[Part]>] {
         &self.ways
     }
 }
@@ -169,9 +173,11 @@ const BEFORE_OFF: &[&str] = &["turn", "switch", "shut", "power"];
 /// How many words of one request may be put right. With three it is a guess.
 pub const SLIPS: usize = 2;
 
+/// The number of the next new word.
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
 impl Word {
     fn new(text: &str) -> Word {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let plain = plain(text);
         Word {
             number: NEXT.fetch_add(1, Ordering::Relaxed),
@@ -217,7 +223,12 @@ fn is_swapped(one: &str, other: &str) -> bool {
 /// out here, and the tests fail for it.
 pub fn all() -> &'static [Phrase] {
     static ALL: OnceLock<Vec<Phrase>> = OnceLock::new();
-    ALL.get_or_init(|| cards::PHRASES.iter().flat_map(|file| read(file, &cards::find)).flatten().collect())
+    ALL.get_or_init(|| {
+        // The first card with an id, as in `cards::find`.
+        let mut ids: HashMap<&str, &'static Card> = HashMap::new();
+        cards::all().for_each(|card| _ = ids.entry(card.id).or_insert(card));
+        cards::PHRASES.iter().flat_map(|file| read(file, &|id| ids.get(id).copied())).flatten().collect()
+    })
 }
 
 /// Where the phrases with a word are in `all`.
@@ -225,14 +236,14 @@ pub fn all() -> &'static [Phrase] {
 struct Places {
     /// By the word a phrase can start with. One that may be two words is there by
     /// every first half of it.
-    starts: HashMap<&'static str, Vec<usize>>,
+    starts: HashMap<&'static str, Vec<u32>>,
     /// The ones that can start with a slot.
-    open: Vec<usize>,
+    open: Vec<u32>,
     /// By each word that says something, for the ones without a slot. Every other
     /// word of a phrase is there too, with none.
-    words: HashMap<&'static str, Vec<usize>>,
+    words: HashMap<&'static str, Vec<u32>>,
     /// The ones with a slot.
-    slots: Vec<usize>,
+    slots: Vec<u32>,
 }
 
 fn places() -> &'static Places {
@@ -240,15 +251,21 @@ fn places() -> &'static Places {
     PLACES.get_or_init(|| placed(all()))
 }
 
+/// Reads the phrases and finds the places of their words. A session does it while
+/// its first request is typed.
+pub fn get_ready() {
+    places();
+}
+
 /// A word and where it is in the phrases, in two ways.
-type Used = (&'static Word, [Vec<usize>; 2]);
+type Used = (&'static Word, [Vec<u32>; 2]);
 
 fn placed(phrases: &'static [Phrase]) -> Places {
     let mut places = Places::default();
     // By the number of a word first, as that needs no look at its letters.
     // Each has the phrases that start with it, and the ones for `Places::words`.
     let mut words: Vec<Option<Used>> = Vec::new();
-    let mut note = |word: &'static Word, which: usize, at: Option<usize>| {
+    let mut note = |word: &'static Word, which: usize, at: Option<u32>| {
         if words.len() <= word.number {
             words.resize_with(word.number + 1, || None);
         }
@@ -257,7 +274,7 @@ fn placed(phrases: &'static [Phrase]) -> Places {
             known[which].push(at);
         }
     };
-    for (at, phrase) in phrases.iter().enumerate() {
+    for (at, phrase) in (0..).zip(phrases) {
         match &phrase.starts {
             Some(starts) => starts.iter().for_each(|word| note(word, 0, Some(at))),
             None => places.open.push(at),
@@ -275,6 +292,7 @@ fn placed(phrases: &'static [Phrase]) -> Places {
             .for_each(|start| places.starts.entry(start).or_default().extend(&starts));
         places.words.entry(&word.plain).or_default().extend(all);
     }
+    places.starts.values_mut().chain(places.words.values_mut()).for_each(Vec::shrink_to_fit);
     places
 }
 
@@ -304,7 +322,7 @@ pub fn starting<'a>(phrases: &'a [Phrase], said: &Said, mend: usize) -> Vec<&'a 
         lists.extend(meant.0.iter().map(|word| places.starts.get(*word)));
     }
     let found = merged(&lists);
-    found.into_iter().map(|at| &phrases[at]).filter(|phrase| phrase.whole.lets(asked, 0)).collect()
+    found.into_iter().map(|at| &phrases[at as usize]).filter(|phrase| phrase.whole.lets(asked, 0)).collect()
 }
 
 /// The same for `in_any_order`.
@@ -330,15 +348,15 @@ pub fn with_words<'a>(phrases: &'a [Phrase], said: &Said) -> Vec<&'a Phrase> {
         ];
         ways.map(|way| places.words.get(way?.as_str()))
     };
-    let count = |lists: &[Option<&Vec<usize>>; 5]| lists.iter().flatten().map(|list| list.len()).sum::<usize>();
+    let count = |lists: &[Option<&Vec<u32>>; 5]| lists.iter().flatten().map(|list| list.len()).sum::<usize>();
     let rarest = left.iter().map(with).min_by_key(count).unwrap_or_default();
     let found = merged(&[&rarest[..], &[Some(&places.slots)]].concat());
-    found.into_iter().map(|at| &phrases[at]).filter(may).collect()
+    found.into_iter().map(|at| &phrases[at as usize]).filter(may).collect()
 }
 
 /// These lists as one, in order and with each place once.
-fn merged(lists: &[Option<&Vec<usize>>]) -> Vec<usize> {
-    let mut all: Vec<usize> = lists.iter().flatten().flat_map(|list| list.iter().copied()).collect();
+fn merged(lists: &[Option<&Vec<u32>>]) -> Vec<u32> {
+    let mut all: Vec<u32> = lists.iter().flatten().flat_map(|list| list.iter().copied()).collect();
     all.sort_unstable();
     all.dedup();
     all
@@ -424,8 +442,8 @@ fn compile(card: &'static Card, kind: Kind, text: &str, lists: &Lists) -> Result
         card,
         kind,
         empty,
-        parts,
-        starts,
+        parts: parts.into(),
+        starts: starts.map(Vec::into),
         whole,
         loose,
     })
@@ -458,7 +476,7 @@ fn words_of(part: &Part, which: usize) -> Needs {
 
 /// The same for a choice. One word of each way is enough to tell, the one that
 /// says the most. Nothing has to be there when one way has no such word.
-fn words_of_ways(ways: &[Vec<Part>], which: usize) -> Needs {
+fn words_of_ways(ways: &[Box<[Part]>], which: usize) -> Needs {
     let mut all = Needs { has: 0, need: Some(0) };
     for way in ways {
         let words = way.iter().map(|part| words_of(part, which));
@@ -500,7 +518,7 @@ fn times(parts: &[Part], slot: usize) -> (usize, usize) {
     parts.iter().fold((0, 0), |(least, most), part| {
         let (a, b) = match part {
             Part::Word(_) => (0, 0),
-            Part::Slot(at) | Part::Filled(at, _) => (usize::from(*at == slot), usize::from(*at == slot)),
+            Part::Slot(at) | Part::Filled((at, _)) => (usize::from(*at == slot), usize::from(*at == slot)),
             Part::Ways(ways) => {
                 let each = || ways.iter().map(|way| times(way, slot));
                 (each().map(|(least, _)| least).min().unwrap_or(0), each().map(|(_, most)| most).max().unwrap_or(0))
@@ -559,14 +577,15 @@ impl Reader<'_, '_> {
             let inside = &rest[1..end];
             match first {
                 '{' => parts.push(match inside.split_once('=') {
-                    Some((name, value)) => Part::Filled(self.slot(name)?, self.value(name, value)?),
+                    Some((name, value)) => Part::Filled(Box::leak(Box::new((self.slot(name)?, self.value(name, value)?)))),
                     None => Part::Slot(self.slot(inside)?),
                 }),
                 '<' => parts.extend(self.list(inside, deep)?),
                 _ => {
                     let ways = self.ways(inside, first == '(', deep)?;
                     let words = [WHOLE, LOOSE].map(|which| words_of_ways(&ways, which));
-                    parts.push(Part::Ways(Box::leak(Box::new(Ways { ways, words }))));
+                    let count = ways.iter().fold(0, |all: usize, way| all.saturating_add(count(way, self.card.slots)));
+                    parts.push(Part::Ways(Box::leak(Box::new(Ways { ways, count, words }))));
                 }
             }
             rest = rest[end + 1..].trim_start();
@@ -626,7 +645,7 @@ impl Reader<'_, '_> {
         Ok(parts)
     }
 
-    fn ways(&self, inside: &str, or_none: bool, deep: usize) -> Result<Vec<Vec<Part>>, String> {
+    fn ways(&self, inside: &str, or_none: bool, deep: usize) -> Result<Box<[Box<[Part]>]>, String> {
         if inside.contains(['[', '(']) {
             return Err("a choice is inside a choice. Make it a list".into());
         }
@@ -636,12 +655,12 @@ impl Reader<'_, '_> {
             if way.is_empty() {
                 return Err("a choice has an empty way".into());
             }
-            ways.push(way);
+            ways.push(way.into());
         }
         if or_none {
-            ways.push(Vec::new());
+            ways.push(Box::default());
         }
-        Ok(ways)
+        Ok(ways.into())
     }
 }
 
@@ -980,11 +999,11 @@ impl Loose<'_> {
             Part::Ways(ways) => {
                 let next = Then { parts, then };
                 // The ways that say nothing are all the same.
-                let is_idle = |way: &&Vec<Part>| way.iter().all(|part| matches!(part, Part::Word(word) if word.idle));
-                ways.iter().filter(|way| !is_idle(way)).any(|way| self.rest(way, Some(&next))) || ways.iter().any(|way| is_idle(&way)) && self.rest(parts, then)
+                let is_idle = |way: &[Part]| way.iter().all(|part| matches!(part, Part::Word(word) if word.idle));
+                ways.iter().filter(|way| !is_idle(way)).any(|way| self.rest(way, Some(&next))) || ways.iter().any(|way| is_idle(way)) && self.rest(parts, then)
             }
             Part::Slot(slot) => self.slot(*slot, parts, then),
-            Part::Filled(slot, value) => {
+            Part::Filled((slot, value)) => {
                 let value = Value {
                     id: value.to_string(),
                     says: value.to_string(),
@@ -1056,7 +1075,7 @@ impl Held<'_> {
                 ways.iter().any(|way| self.rest(way, Some(&next), at))
             }
             Part::Slot(slot) => self.slot(*slot, parts, then, at),
-            Part::Filled(slot, value) => {
+            Part::Filled((slot, value)) => {
                 let value = Value {
                     id: value.to_string(),
                     says: value.to_string(),
@@ -1136,30 +1155,41 @@ impl Held<'_> {
     }
 }
 
-/// Every request a phrase without an open slot allows, for the checks. At most
-/// `most`, spread over all there are. Empty for a phrase with an open slot,
-/// such as the name of an app. A number stands for its lowest and its highest.
-pub fn spelled(phrase: &Phrase, most: usize) -> Vec<String> {
+/// A word of a request that is spelled out. `number` is that of the word in the
+/// phrase, which has the same text each time. What fills a slot has none.
+pub struct Spoken {
+    pub number: Option<usize>,
+    pub text: Cow<'static, str>,
+}
+
+/// Shows every request a phrase without an open slot allows. At most `most`,
+/// spread over all there are. None for a phrase with an open slot, such as the
+/// name of an app. A number stands for its lowest and its highest.
+pub fn each_spelled(phrase: &Phrase, most: usize, see: &mut dyn FnMut(&[Spoken])) {
     let slots = phrase.card.slots;
     let count = count(&phrase.parts, slots);
     let some = count.min(most);
     let step = count / some.max(1);
-    (0..some)
-        .map(|n| {
-            let mut words = Vec::new();
-            // The first words change with every number, so equal steps alone
-            // could give the same ones each time.
-            nth(&phrase.parts, slots, n * step + n % step, &mut words);
-            words.join(" ")
-        })
-        .collect()
+    let mut words = Vec::new();
+    for n in 0..some {
+        words.clear();
+        // The first words change with every number, so equal steps alone could
+        // give the same ones each time.
+        nth(&phrase.parts, slots, n * step + n % step, &mut words);
+        see(&words);
+    }
+}
+
+/// How many words a phrase can have as `number`.
+pub fn numbers() -> usize {
+    NEXT.load(Ordering::Relaxed)
 }
 
 type Slots = [(&'static str, Slot)];
 
 /// What a slot can be, or nothing for an open one.
-fn choices(slot: Slot) -> Vec<String> {
-    let some = |list: &[&str]| list.iter().map(|one| one.to_string()).collect();
+fn choices(slot: Slot) -> Vec<Cow<'static, str>> {
+    let some = |list: &[&'static str]| list.iter().map(|one| Cow::Borrowed(*one)).collect();
     match slot {
         Slot::Side => some(slot::SIDES),
         Slot::Length => some(timers::LENGTHS),
@@ -1168,7 +1198,7 @@ fn choices(slot: Slot) -> Vec<String> {
         Slot::Turn => some(screen::TURNS),
         Slot::City => some(facts::SAMPLES),
         Slot::When => some(days::SAMPLES),
-        Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string(), max.to_string()],
+        Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string().into(), max.to_string().into()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.
         Slot::Size | Slot::Rate | Slot::Output | Slot::Sum | Slot::Reminder => Vec::new(),
@@ -1184,20 +1214,23 @@ fn ways(part: &Part, slots: &Slots) -> usize {
     match part {
         Part::Word(_) | Part::Filled(..) => 1,
         Part::Slot(at) => choices(slots[*at].1).len(),
-        Part::Ways(ways) => ways.iter().fold(0, |all, way| all.saturating_add(count(way, slots))),
+        Part::Ways(ways) => ways.count,
     }
 }
 
 /// Writes down the way with number `n`.
-fn nth(parts: &[Part], slots: &Slots, mut n: usize, words: &mut Vec<String>) {
+fn nth(parts: &[Part], slots: &Slots, mut n: usize, words: &mut Vec<Spoken>) {
     for part in parts {
         let here = ways(part, slots);
         let mut at = n % here;
         n /= here;
         match part {
-            Part::Word(word) => words.push(word.text.clone()),
+            Part::Word(word) => words.push(Spoken {
+                number: Some(word.number),
+                text: word.text.as_str().into(),
+            }),
             Part::Filled(..) => {}
-            Part::Slot(slot) => words.extend(choices(slots[*slot].1).into_iter().nth(at)),
+            Part::Slot(slot) => words.extend(choices(slots[*slot].1).into_iter().nth(at).map(|text| Spoken { number: None, text })),
             Part::Ways(ways) => {
                 for way in ways.iter() {
                     let of = count(way, slots);
@@ -1210,6 +1243,16 @@ fn nth(parts: &[Part], slots: &Slots, mut n: usize, words: &mut Vec<String>) {
             }
         }
     }
+}
+
+/// The same requests as lines, for the checks.
+#[cfg(test)]
+pub fn spelled(phrase: &Phrase, most: usize) -> Vec<String> {
+    let mut all = Vec::new();
+    each_spelled(phrase, most, &mut |words| {
+        all.push(words.iter().map(|word| &*word.text).collect::<Vec<_>>().join(" "));
+    });
+    all
 }
 
 #[cfg(test)]

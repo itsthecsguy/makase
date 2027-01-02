@@ -82,7 +82,7 @@ use crate::rows::Rows;
 use crate::screen;
 use crate::setup::{self, ModelState};
 use crate::slot::{self, Took};
-use crate::system::{Paths, RealSystem, StopsReads, System};
+use crate::system::{Paths, RealSystem, StopsReads, System, Told};
 use crate::talkback::{self, Completed, Open};
 use crate::timers;
 use crate::typing::{self, Key, Pace};
@@ -203,6 +203,12 @@ pub enum Behind {
 impl Behind {
     fn is_newer(&self) -> bool {
         matches!(self, Behind::Words(..))
+    }
+
+    /// Whether the answer to `request` is of no use any more. A space behind it
+    /// asks for the same words again, and the reply to them is kept.
+    fn is_other_than(&self, request: &str) -> bool {
+        matches!(self, Behind::Words(words, _) if words != request)
     }
 }
 
@@ -655,6 +661,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// What the desktop has, as it was at the last look.
 struct Known<'a> {
     sys: &'a dyn System,
+    /// What it said since the request came, or its first letters a moment ago.
+    told: Told<'a>,
+    /// The words that was for.
+    told_for: String,
     paths: Paths,
     sources: Sources,
     mark: Option<String>,
@@ -670,6 +680,8 @@ impl<'a> Known<'a> {
         let read = lists::read_at(sys, &paths, mark.clone())?;
         Ok(Known {
             sys,
+            told: Told::new(sys),
+            told_for: String::new(),
             mark: mark_for(&read.lists, mark),
             sources,
             looked: Instant::now(),
@@ -685,9 +697,19 @@ impl<'a> Known<'a> {
             lists: &self.lists,
             catalog: &self.catalog,
             apps: &self.apps,
-            sys: self.sys,
+            sys: &self.told,
             paths: &self.paths,
         }
+    }
+
+    /// Forgets what the desktop said, unless these are more letters of the same
+    /// request and it was only a moment ago.
+    fn look_again(&mut self, asked: &Asked) {
+        let goes_on = asked.typing.is_some() && !self.told_for.is_empty() && (asked.text.starts_with(&self.told_for) || self.told_for.starts_with(asked.text));
+        if !goes_on || !self.told.is_fresh() {
+            self.told.forget();
+        }
+        self.told_for = asked.text.into();
     }
 
     /// Reads again what has changed since the last look: a theme, a font, an app
@@ -1195,12 +1217,16 @@ impl<'a> Desk<'a> {
     /// model. `at` is as in `with_model`.
     fn finish(&mut self, asked: &Asked, quick: Result<Option<Quick>, String>, at: [Instant; 2], kept: bool, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
         let takes_model = matches!(quick, Ok(None));
-        let mut rows = self.rows_for(asked, takes_model);
-        let has_rows = rows.is_some();
         let waits = |key: &Key| !key.wait(asked.text, &self.known.lists, self.reading).is_zero();
+        let at_once = takes_model && !asked.typing.as_ref().is_some_and(waits);
+        // The model need not wait for the keys of this desktop. They can come while
+        // it runs.
+        let late = at_once && asked.rows > 0 && self.rows.as_mut().is_some_and(Rows::waits);
+        let mut rows = if late { None } else { self.rows_for(asked, takes_model) };
+        let has_rows = rows.is_some();
         // The model starts at once, and the box would draw the rows meanwhile.
         // That takes the CPU from the model, and the plan comes later for it.
-        if !takes_model || asked.typing.as_ref().is_some_and(waits) {
+        if !at_once {
             tell_rows(&mut rows, &mut self.shown, tell);
         }
         let event = match quick? {
@@ -1220,9 +1246,19 @@ impl<'a> Desk<'a> {
                     if begun.elapsed() >= ROWS_WAIT {
                         tell_rows(&mut rows, &mut sent, tell);
                     }
-                    look(Duration::ZERO).is_newer()
+                    look(Duration::ZERO).is_other_than(asked.text)
                 };
-                let answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                let mut answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                if let (true, Ok((event, _))) = (late, &mut answer) {
+                    if let Some(all) = &mut self.rows {
+                        all.waited(begun.elapsed());
+                    }
+                    rows = self.rows_for(asked, true);
+                    // What the search found is for a box without rows.
+                    if let (Some(_), Some(event)) = (&rows, event.as_object_mut()) {
+                        event.shift_remove("found");
+                    }
+                }
                 // They are of no use once there are newer words.
                 if !matches!(&answer, Err(why) if why == model::STOPPED) {
                     tell_rows(&mut rows, &mut sent, tell);
@@ -1276,6 +1312,7 @@ impl Answers for Desk<'_> {
         let started = Instant::now();
         // These were for other words.
         self.shown = None;
+        self.known.look_again(asked);
         let kept = self.known.refresh()?;
         let listed = Instant::now();
         let last = self.last_plan(asked.after);
@@ -1307,6 +1344,7 @@ impl Answers for Desk<'_> {
     }
 
     fn pick(&mut self, seq: u64, of: u64, row: usize, look: &mut Look) -> Result<Option<Value>, String> {
+        self.known.told.forget();
         self.known.refresh()?;
         let Some(row) = self.shown.as_ref().filter(|shown| shown.seq == of).and_then(|shown| shown.rows.get(row)) else {
             return Ok(None);
@@ -1919,10 +1957,11 @@ mod tests {
         let mut newer = |_| {
             looks += 1;
             assert!(looks < 200, "a newer request does not end the wait");
-            if looks < 4 {
-                Behind::Nothing
-            } else {
-                Behind::Words("tokyo night".into(), Instant::now())
+            match looks {
+                1 => Behind::Nothing,
+                // The same one again does not.
+                2 | 3 => Behind::Words(FOR_MODEL.into(), Instant::now()),
+                _ => Behind::Words("tokyo night".into(), Instant::now()),
             }
         };
         let stopped = desk.ask(&asks_for(3, FOR_MODEL, 0), &mut newer, &mut |_| ());
@@ -1986,6 +2025,38 @@ mod tests {
         );
         // More than the box can show is never asked for.
         assert_eq!(told(Script::of(&[&line(99)]), &mut desk)[0]["rows"], find::ROWS);
+    }
+
+    /// Reading it, its rows and its plan look at the same outputs.
+    #[test]
+    fn a_request_asks_for_the_outputs_once() {
+        let kit = Kit::new();
+        let list = "env LC_ALL=C pactl -f json list sinks";
+        let sink = |name: &str, says: &str| json!({ "index": 1, "name": name, "description": says, "properties": {} });
+        kit.sys
+            .reply(list, &json!([sink("alsa_output.pci", "Speakers"), sink("alsa_output.hdmi", "LG TV")]).to_string());
+        let mut desk = desk(&kit);
+        let asked = || kit.sys.calls.borrow().iter().filter(|call| *call == list).count();
+        for (seq, times) in [(1, 1), (2, 2)] {
+            let (event, _) = answer(&mut desk, &asks_for(seq, "play music on the tv", 3));
+            assert_eq!(event.unwrap()["summary"], "Play sound on LG TV");
+            assert_eq!(asked(), times);
+        }
+        // So do its letters, but not those of another one.
+        let start = Instant::now();
+        let mut pace = typing::Pace::new();
+        let mut typed = |seq: u64, text: &str| {
+            let typing = Some(pace.key(start, text.len()));
+            answer(&mut desk, &Asked { typing, ..asks_for(seq, text, 3) }).0.ok();
+            asked()
+        };
+        typed(3, "mute");
+        assert_eq!([typed(4, "play music on the tv"), typed(5, "play music on the tv and mute")], [3, 3]);
+        typed(6, "mute");
+        assert_eq!(typed(7, "play music on the tv"), 4);
+        let before = asked();
+        answer(&mut desk, &asks_for(8, "play music on the tv", 3)).0.unwrap();
+        assert_eq!(asked(), before + 1, "a request that is not typed looks anew");
     }
 
     /// Drawing them takes the CPU from the model.

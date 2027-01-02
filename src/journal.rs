@@ -184,7 +184,7 @@ enum Record {
         left: usize,
     },
     /// See `Entry::became`. It comes a moment after the change, when the box has
-    /// its answer. A release before 0.8.1 skips this record.
+    /// its answer. A release before 0.8.0 skips this record.
     Became {
         id: String,
         undo: Undo,
@@ -288,7 +288,7 @@ pub fn newest(paths: &Paths) -> Option<Entry> {
         match serde_json::from_slice::<Record>(line) {
             Ok(Record::Applied(entry)) => return Some(entry).filter(|entry| !entry.setup && !gone.contains(&entry.id)),
             Ok(Record::Undone { id } | Record::PartUndone { id, .. }) => gone.push(id),
-            Err(_) => {}
+            Ok(Record::Became { .. }) | Err(_) => {}
         }
     }
     None
