@@ -2516,6 +2516,8 @@ mod tests {
         boxed: Cell<bool>,
         /// The keyboard is with `0xa` on the other screen.
         astray: Cell<bool>,
+        /// The tab that is shown of a group.
+        front: RefCell<String>,
         /// What goes on after the change.
         started: RefCell<Vec<String>>,
         keys: RefCell<String>,
@@ -2546,6 +2548,7 @@ mod tests {
                 left: Cell::new(false),
                 boxed: Cell::new(false),
                 astray: Cell::new(false),
+                front: RefCell::default(),
                 started: RefCell::default(),
                 keys: RefCell::new(SUPER_W.into()),
                 sent: RefCell::default(),
@@ -2962,7 +2965,7 @@ mod tests {
                 }
                 "active" => {
                     let index: usize = Desk::field(rest, "index").unwrap().parse().unwrap();
-                    assert!((1..=tabs.len()).contains(&index), "{rest}");
+                    *self.front.borrow_mut() = tabs[index - 1].clone();
                 }
                 _ => panic!("{verb}"),
             }
@@ -2984,7 +2987,9 @@ mod tests {
                 .find(|other| touches(other) && !other.group.is_empty())
                 .map(|other| other.group.clone());
             if let Some(mut tabs) = tabs {
-                tabs.push(address.into());
+                let front = tabs.iter().position(|tab| *tab == *self.front.borrow());
+                tabs.insert(front.map_or(tabs.len(), |front| front + 1), address.into());
+                *self.front.borrow_mut() = address.into();
                 self.group(&tabs.iter().map(String::as_str).collect::<Vec<_>>());
                 // The one that came in has the keyboard.
                 self.left.set(address != "0xa");

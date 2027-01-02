@@ -281,13 +281,72 @@ fn gather(to: &WindowId, from: &[WindowId], sys: &dyn System) -> Result<(), Stri
     Ok(())
 }
 
-/// Puts a tab in front and gives it the keyboard.
-fn show(id: &WindowId, sys: &dyn System) -> Result<(), String> {
-    let window = again(id, sys)?;
+/// Puts the tabs back in the order they had. One that comes in goes behind the tab
+/// that is shown, so each goes out and in again behind the one before it.
+fn in_order(tabs: &[WindowId], sys: &dyn System) -> Result<(), String> {
+    for two in tabs.windows(2) {
+        let group = again(&two[0], sys)?.group;
+        let place = |id: &WindowId| group.iter().position(|one| *one == id.address);
+        if place(&two[1]) == place(&two[0]).map(|at| at + 1) {
+            continue;
+        }
+        leave(&two[1], sys)?;
+        front(&again(&two[0], sys)?, sys)?;
+        gather(&two[0], std::slice::from_ref(&two[1]), sys)?;
+    }
+    Ok(())
+}
+
+/// Shows this tab of its group.
+fn front(window: &Window, sys: &dyn System) -> Result<(), String> {
+    let id = &window.id;
     if let Some(at) = window.group.iter().position(|one| *one == id.address).filter(|_| window.group.len() > 1) {
         hypr::tell(&format!("hl.dsp.group.active({{index={},window=\"{}\"}})", at + 1, hypr::at(id)?), sys)?;
     }
+    Ok(())
+}
+
+/// Puts a tab in front and gives it the keyboard.
+fn show(id: &WindowId, sys: &dyn System) -> Result<(), String> {
+    front(&again(id, sys)?, sys)?;
     bring_to_front(id, sys)
+}
+
+/// Gives windows that were tabs the places they had. Hyprland puts them where the
+/// layout would put new ones, so they change with each other, or go over to the
+/// side where they were.
+fn settle(places: &[(WindowId, [i64; 2], [i64; 2])], sys: &dyn System) -> Result<(), String> {
+    /// The tabs of a group have a bar above them.
+    const BAR: i64 = 32;
+    let is_at = |window: &Window, at: [i64; 2]| (window.at[0] - at[0]).abs() <= CLOSE_BY && (window.at[1] - at[1]).abs() <= BAR;
+    for _ in 0..places.len() {
+        for (id, at, size) in places {
+            let Some(window) = hypr::again(id, sys)?.filter(|window| !window.floating && !is_at(window, *at)) else {
+                continue;
+            };
+            let others = beside(&window, sys)?;
+            if let Some(other) = others.iter().find(|other| is_at(other, *at)) {
+                swap_with(&other.id, id, sys)?;
+                continue;
+            }
+            let middle = [0, 1].map(|axis| at[axis] + size[axis] / 2);
+            let is_over = |other: &&Window| (0..2).all(|axis| (other.at[axis]..other.at[axis] + other.size[axis]).contains(&middle[axis]));
+            if let Some(side) = others.iter().find(is_over).and_then(|other| toward(&window, other)) {
+                // No place that is quite the old one is no reason to stop.
+                let _ = hypr::tell(&lua("move", &format!("direction=\"{side}\","), id)?, sys);
+            }
+        }
+    }
+    for (id, _, size) in places {
+        if hypr::again(id, sys)?.is_some() {
+            let was = Was {
+                size: Some(*size),
+                ..Was::default()
+            };
+            tile_back(id, &was, sys)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn back(what: &str, id: &WindowId, was: &Value, sys: &dyn System) -> Result<(), String> {
@@ -308,8 +367,10 @@ pub fn back(what: &str, id: &WindowId, was: &Value, sys: &dyn System) -> Result<
         }
         let has_group = |one: &&WindowId| again(one, sys).is_ok_and(|window| !window.group.is_empty());
         let to = tabs.iter().find(has_group).or(tabs.first()).ok_or(GONE)?.clone();
+        let order = tabs.clone();
         tabs.retain(|tab| *tab != to);
         gather(&to, &tabs, sys)?;
+        in_order(&order, sys)?;
         return show(id, sys);
     }
     for one in before.joined.iter().rev() {
@@ -322,16 +383,7 @@ pub fn back(what: &str, id: &WindowId, was: &Value, sys: &dyn System) -> Result<
             set(made, false, sys)?;
         }
     }
-    for (one, at, size) in &before.places {
-        if is_there(one)? {
-            let was = Was {
-                at: Some(*at),
-                size: Some(*size),
-                ..Was::default()
-            };
-            tile_back(one, &was, sys)?;
-        }
-    }
+    settle(&before.places, sys)?;
     bring_to_front(id, sys)
 }
 
