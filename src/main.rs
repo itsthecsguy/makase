@@ -1346,6 +1346,7 @@ mod tests {
         ] {
             assert!(sure(request), "{request}");
         }
+        assert_eq!(card("actually don't shut down, cancel it"), Some("power.keep"));
         // A list with a timer keeps its time.
         assert!(sure("mute the sound and shut down in 20 minutes"));
         // The other part is for the model, and a guess would leave it out.
