@@ -164,6 +164,8 @@ fn read(words: &[&str], wall: i64) -> Option<When> {
         return Some(at);
     }
     match words {
+        ["week", "number"] | ["calendar", "week"] => return Some(When::Week),
+        ["this", "month" | "year" | "week"] => return None,
         ["week" | "calendar", rest @ ..] if THIS_WEEK.contains(&rest.join(" ").as_str()) => return Some(When::Week),
         // "How long ago was december 1" asks for the one that has been.
         ["since", rest @ ..] | ["ago" | "it", "was", rest @ ..] | ["was", "it", rest @ ..] | ["was", rest @ ..] => {

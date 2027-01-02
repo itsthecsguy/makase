@@ -411,7 +411,7 @@ fn is_key(chord: &str) -> bool {
 /// A question that words of the topics turn up in by chance. "What's 17 times
 /// 23" and "what time is it in Tokyo" were both told the time here.
 fn is_beyond(text: &str) -> bool {
-    const NOW: &str = "what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
+    const NOW: &str = "or what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
         do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
         already really just still then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
@@ -1761,7 +1761,8 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
     }
     // "Is the charger connected" and "do i need to plug in soon"
     let is_need = starts(&["do", "i", "need"]) || starts(&["should", "i"]);
-    if said.len() <= 8 && (has("charger") && has("connected plugged in need on working") && ["is", "do", "should"].contains(&said[0]) || is_need && has("plug charge recharge")) {
+    let is_power = has("charger") || matches!(said, ["is", _, "power" | "charging", "cable" | "cord" | "adapter", ..]);
+    if said.len() <= 8 && (is_power && has("connected plugged in need on working") && ["is", "do", "should"].contains(&said[0]) || is_need && has("plug charge recharge")) {
         return Some(Battery);
     }
     if said.len() <= 8 && has("remember") && (has("anything something") || starts(&["what", "do", "i"])) {
@@ -1839,7 +1840,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Power, "battery saver saving performance balanced eco profile mode plan full power"),
     (
         Battery,
-        "life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
+        "cable adapter cord connected should life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
          run runs unplugged more fully enough ok okay nearly almost empty soon when without charger need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
@@ -1883,7 +1884,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Screenshots, "where saved save saves stored store go goes kept keep put folder end located screenshot screenshots find files take taken"),
     (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there ready waiting due install"),
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
-    (Now, "a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday late january december time date day week month year clock hour todays today's"),
+    (Now, "a or monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday late january december time date day week month year clock hour todays today's"),
     (Disk, "doing enough any much space free full left room storage hard drive disk used available size big gb gigabytes"),
     (Memory, "doing enough ram use used using usage free left available full gb gigabytes being now currently"),
     (Address, "address local computer network wifi wi-fi internet now current"),
@@ -2768,6 +2769,16 @@ mod tests {
             lists: &lists,
         };
         assert_eq!(desk.tells(Topic::Network).unwrap(), "You are on the Wi-Fi network Cafe, with a signal of 70%.");
+    }
+
+    #[test]
+    fn a_day_out_of_two_and_the_charger_are_told() {
+        for question in ["is it wednesday or thursday today", "is it saturday or sunday"] {
+            assert!(reply(question).is_some_and(|told| told.starts_with("It is ")), "{question}: {:?}", reply(question));
+        }
+        for question in ["is the charger connected", "is the power cable in", "do i need to plug in soon"] {
+            assert!(reply(question).is_some_and(|told| told.starts_with("The battery ")), "{question}: {:?}", reply(question));
+        }
     }
 
     #[test]

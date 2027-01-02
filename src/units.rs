@@ -85,6 +85,16 @@ fn amount(words: &[&str]) -> Option<(f64, Unit)> {
             Some((count, unit(name)?))
         }
         [count, name] => Some((number(count)?, unit(name)?)),
+        // "5 feet 11" and "1 hour 20 minutes". The second one is a part of the first.
+        [count, name, more @ ..] if more.len() <= 3 => {
+            let (kind, name, size) = unit(name)?;
+            let more = more.strip_prefix(&["and"]).unwrap_or(more);
+            let (rest, (other, _, part)) = match more {
+                [inches] if name == "feet" => (number(inches)?, unit("inches")?),
+                _ => amount(more)?,
+            };
+            (kind == other && kind != Heat && part < size).then_some((number(count)? + rest * part / size, (kind, name, size)))
+        }
         _ => None,
     }
 }
@@ -146,6 +156,8 @@ mod tests {
     fn a_unit_is_told_in_another() {
         for (text, wanted) in [
             ("5 miles in km", "5 miles is 8.047 km."),
+            ("5 feet 11 in cm", "5.917 feet is 180.3 cm."),
+            ("1 hour 20 minutes in minutes", "1.333 hours is 80 minutes."),
             ("km is 5 miles", "5 miles is 8.047 km."),
             ("km are in 5 miles", "5 miles is 8.047 km."),
             ("minutes are in 3 days", "3 days is 4320 minutes."),

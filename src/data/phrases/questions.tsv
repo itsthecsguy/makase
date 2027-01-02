@@ -18,6 +18,7 @@ ask.weather	say	<tell> the weather (now|today|outside)
 ask.weather	say	[weather|current weather|weather now|weather today|weather outside]
 ask.weather	say	<what> the (current) temperature outside (now|today)
 ask.weather	say	how [warm|cold|hot|windy|chilly|freezing|wet|humid|nice] is it [outside|out|out there|outside today|outside now]
+ask.weather	may	[freezing|chilly|warm|cold|hot] [outside|out] (now|today)
 ask.weather	say	is it [warm|cold|hot|windy|chilly|freezing|icy|wet|cloudy|nice|humid|foggy|cool|stormy] (still) [outside|out|out there|today]
 ask.weather	may	<what> it like [outside|out|out there]
 ask.disk	say	how much <space> [is left|is free|do i have|do i have left|is available|is there]
@@ -239,7 +240,7 @@ ask.city	say	how many hours [between here and|to|from] {city}
 ask.city	may	(the) [time|hour|clock|local time] <there> {city} (now|right now|currently)
 ask.city	may	<what> the [hour|clock|time over there] in {city}
 ask.city	may	{city} (local|current) time
-ask.city	may	[can i call|is it too late to call|is it too early to call|is it too late to ring|is it too early to ring|is it too late to text|should i call|is it ok to call|is anyone awake in|are they awake in|are people awake in] {city} (now|right now|yet|already)
+ask.city	may	[can i call|is it too late to call|is it too early to call|is it too late to ring|is it too early to ring|is it too late to text|should i call|is it ok to call|is it too late to call my brother in|is it too late to call my sister in|is it too late to call my mom in|is it too late to call my parents in|is it too late to call someone in|is anyone awake in|are they awake in|are people awake in] {city} (now|right now|yet|already)
 # More sums, and units.
 ask.sum	say	how [much|many] {sum}
 ask.sum	say	[convert|turn] {sum}
@@ -254,7 +255,7 @@ ask.wifi	say	how [strong|good|bad] is <my> [signal|connection|wi-fi connection|i
 ask.wifi	may	how is <my> [wi-fi|signal|connection|reception] (here)
 ask.wifi_password	say	<what> [my|the|this] <network> <code> [here|again|in here|at home]
 # The screens that are on.
-beamer	list	[projector|beamer|tv|television|second screen|second monitor|second display|other screen|other monitor|other display|external screen|external monitor|external display|hdmi|hdmi screen|big screen|extra screen]
+beamer	list	[projector|beamer|tv|television|second screen|second monitor|second display|other screen|other monitor|other display|external screen|external monitor|external display|hdmi|hdmi screen|monitor|big screen|extra screen]
 seen	list	[connected|plugged in|detected|on|there|found|being picked up|picked up|being detected|showing up|recognized|recognised|hooked up|seen|working|active|linked|attached]
 ask.screens	say	[is|are] <my> <beamer> (still|even|actually|already) <seen> (now|right now|yet)
 ask.screens	say	is (there) [a|an|another|any] [<beamer>|screen|monitor|display] <seen>
@@ -288,9 +289,13 @@ ask.day	may	[what|which] {when} [it|this|we in]
 ask.day	say	how <long> [left|are left|is left|do i have left|are there left|remain] {when}
 ask.day	say	what was {when} date
 ask.city	say	[what|which] hour is it <there> {city} (now|right now)
+ask.weather	may	is it still [raining|snowing|sunny|windy|cloudy] (outside|out|now)
 ask.weather	may	[raining|snowing|sunny|windy|cloudy] (outside|out|now|right now|out there)
 ask.uptime	may	(when was) (the) last time [i|it|<my> <computer>] [rebooted|restarted|was restarted|was rebooted|booted]
 ask.uptime	may	did [i|it|<my> <computer>] [restart|reboot] (<my> <computer>) (today|yesterday|this week|last night|recently|overnight)
 ask.updates	may	when should i update (omarchy|<my> <computer>)
 ask.updates	say	(is there) anything new to [update|upgrade|install] for [omarchy|<my> <computer>|the system]
 ask.devices	say	<what> [paired|connected|linked] [to|with] <my> [<computer>|thing] (now|right now)
+ask.day	may	(what's|what is) the {when}
+ask.devices	say	<what> plugged [into|in to] <my> [<computer>|thing]
+ask.output	say	am i on (the|my) [headset|headphones|speakers|earbuds]
