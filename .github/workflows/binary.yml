@@ -132,7 +132,8 @@ jobs:
           jq -c '[.reply, .sureness]' here.jsonl > here.txt
           "qemu-$ARCH" -cpu "$cpu" "$BINARY" eval two.jsonl > oldest.jsonl
           jq -c '[.reply, .sureness]' oldest.jsonl | tee oldest.txt
-          [ "$(wc -l < oldest.txt)" = 2 ] && cmp here.txt oldest.txt
+          [ "$(wc -l < oldest.txt)" = 2 ]
+          cmp here.txt oldest.txt
           [ "$(tail -n 1 oldest.jsonl | jq -r .kernel)" = "$kernel" ]
 
   passed:
