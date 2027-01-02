@@ -2511,6 +2511,7 @@ mod tests {
             ("cancel the timer", "shut down", "Cancel the shutdown", "makase-shutdown"),
             ("cancel the coffee timer", "the one that shuts down", "Cancel the shutdown", "makase-shutdown"),
             ("cancel the coffee timer", "green tea", "Cancel \"green tea\"", "omarchy-reminder-20m-2"),
+            ("cancel the coffee timer", "just tea", "Cancel \"tea\"", "omarchy-reminder-20m-1"),
             ("add 5 minutes to the timer", "shutdown", "Add 5 minutes to the shutdown", "makase-shutdown"),
         ] {
             let mut desk = desk(&kit);
