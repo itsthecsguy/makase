@@ -413,9 +413,7 @@ fn copies(text: &str, action: &Action) -> bool {
             let named = ["reminder ", "dock pin ", "dock unpin ", "theme install ", "theme bg set "]
                 .iter()
                 .any(|start| line.starts_with(start));
-            named
-                && argv.last().is_some_and(|word| there(word))
-                && (!line.starts_with("reminder") || ["remind", "alarm", "wake me", "tell me", "ping me"].iter().any(|word| text.contains(word)))
+            named && argv.last().is_some_and(|word| there(word)) && (!line.starts_with("reminder") || text.contains("remind"))
         }
         Action::Bind { label, .. } => there(label),
         _ => false,

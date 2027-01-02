@@ -384,7 +384,7 @@ fn wants_a_reader(all: &[String]) -> bool {
 fn is_own(text: &[String]) -> bool {
     const KEPT: &str = "file files folder folders document documents doc docs pdf pdfs photo photos picture pictures image images scan scans resume cv invoice invoices receipt receipts mail mails \
         email emails message messages note notes contact contacts calendar chat chats download downloads screenshot screenshots recording recordings passport contract spreadsheet presentation \
-        shift shifts rota roster timetable schedule appointment appointments booking bookings bill bills payslip payslips homework grades tickets orders prescription prescriptions";
+        shift shifts rota roster timetable schedule appointment appointments booking bookings bill bills payslip payslips homework grades tickets orders prescription prescriptions letter letters";
     const OPEN: &str = "page tab site website document file pdf window text folder email mail";
     let text = match text {
         [place, rest @ ..] if one_of(place, "in on through inside") => rest,
@@ -556,10 +556,11 @@ pub fn place_of_all(request: &str) -> Option<String> {
     Some(all[from.unwrap_or(at)..=at].join(" ").trim_end_matches([',', '.', '!', '?']).to_string())
 }
 
-/// "Wake me up at 7". A reminder is a note on the screen, and that may wake
-/// nobody, so its plan is one to read.
+/// "Wake me up at 7", which the model reads as "remind me at 7 to wake up". A
+/// reminder is a note on the screen, and that may wake nobody, so its plan is one
+/// to read.
 pub fn wants_to_wake(request: &str) -> bool {
-    words(request).windows(2).any(|pair| pair[0] == "wake" && pair[1] == "me")
+    words(request).windows(2).any(|pair| pair[0] == "wake" && ["me", "up"].contains(&pair[1].as_str()))
 }
 
 /// "Mute the sound at 10" is about a time, and the model read a volume of 10%.
@@ -703,6 +704,10 @@ fn searched(request: &str, all: &[String], reading: Reading) -> Read {
         return Read::Out(FIND_OUT.into());
     }
     if is_own(&said) {
+        return Read::Out(OWN_THINGS.into());
+    }
+    // "Find my tax return" is for something they have.
+    if said.len() > 1 && said[0] == "my" && all[..before].iter().any(|word| word == "find") {
         return Read::Out(OWN_THINGS.into());
     }
     // "Look up my grandma's birthday" may be about something of their own. "My

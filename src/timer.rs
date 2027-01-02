@@ -93,6 +93,11 @@ fn call(typed: &[&str], said: &[String]) -> Option<usize> {
         .windows(2)
         .position(|pair| pair[1] == "me" && (pair[0] == "wake" || is_time && TELLS.contains(&pair[0].as_str())))?;
     let (front, rest) = (&said[..at], &said[at + 2..]);
+    // "Tell me a joke at 5" wants something told.
+    let names = said[at] != "wake"
+        && rest
+            .first()
+            .is_some_and(|word| !["at", "in", "by", "around", "to", "that", "about", "after", "tomorrow", "tonight", "when", "please"].contains(&word.as_str()));
     let is_led = front.iter().all(|word| LEADS.contains(&word.as_str()))
         // "In 25 minutes tell me" and "the nurse comes at 3, tell me at 2".
         || front.first().is_some_and(|word| ["in", "at", "after", "tomorrow", "tonight"].contains(&word.as_str()))
@@ -100,7 +105,7 @@ fn call(typed: &[&str], said: &[String]) -> Option<usize> {
     let is_odd = rest.iter().any(|word| ELSE.contains(&word.as_str())) || rest.windows(2).any(|pair| pair == ["day", "after"]);
     // "Wake me at 7, no, at 8".
     let is_anew = (at..typed.len()).any(|at| said[at] == "no" && typed[at - 1].ends_with(','));
-    (is_led && !is_odd && !is_anew).then_some(at)
+    (is_led && !is_odd && !is_anew && !names).then_some(at)
 }
 
 /// True for a request with such a "wake me" or "tell me" in it.
@@ -357,7 +362,9 @@ pub fn unsaid(request: &str) -> Option<(u32, String)> {
     ];
     let typed: Vec<&str> = request.split(' ').filter(|word| !word.is_empty()).collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
-    if request.ends_with('?') || said.iter().any(|word| OTHER.contains(&word.as_str()) || word.starts_with("remind")) {
+    // "Tell me in 10 minutes to eat" is a reminder, which the model reads.
+    let is_call = call(&typed, &said).is_some();
+    if is_call || request.ends_with('?') || said.iter().any(|word| OTHER.contains(&word.as_str()) || word.starts_with("remind")) {
         return None;
     }
     // "A 24 hour clock" is a way to show the time.
@@ -441,6 +448,7 @@ mod tests {
             ("wake me at 7, no, at 8", "wake me at 7, no, at 8"),
             ("shut down at 22:00 and wake me at 7", "shut down at 22:00 and wake me at 7"),
             ("my note says wake me at 7", "my note says wake me at 7"),
+            ("tell me a joke at 5", "tell me a joke at 5"),
         ] {
             assert_eq!(in_digits(typed), wanted);
         }
