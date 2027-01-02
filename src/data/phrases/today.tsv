@@ -1998,8 +1998,6 @@ pick.color	may	[what's|what is|give me|get me|tell me|find|find out] the [hex|he
 pick.color	say	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> from <my> <screen>
 pick.color	may	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> [off|on] <my> <screen>
 pick.color	may	(let me) [pick|grab|sample] [it|that|this] [off|from] <my> <screen>
-text.bigger	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) [bigger|larger]
-text.smaller	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) smaller
 light.up	may	screen up
 light.down	may	screen down
 panel.wifi	say	[forget|delete|remove] [this|that|the|a|my] [<wf>|<wf> network|network]
@@ -2022,5 +2020,3 @@ update.system	say	bring <my> <this pc> up to date
 time.zone	say	[change|set|pick|choose|switch|fix|adjust] <my> [time zone|timezone]
 time.zone	may	<my> [time zone|timezone] (is wrong|settings)
 time.zone	say	<open> (the|my) [time zone|timezone] (settings|menu|list)
-text.bigger	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [small|tiny]
-text.smaller	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [big|large|huge]

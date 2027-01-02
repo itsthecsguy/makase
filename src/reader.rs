@@ -21,6 +21,7 @@ use crate::slot;
 use crate::sums;
 use crate::system::{Paths, System};
 use crate::talkback;
+use crate::values;
 use crate::wish;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -691,7 +692,14 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     }
     match one(phrases, &request, here) {
         Read::No => {}
+        // A panel is for what no card of its own sets, see `valued`.
+        Read::One(reading) if reading.evidence == Evidence::Likely && is_value_panel(&reading) => {
+            return valued(phrases, &request, here).unwrap_or(Read::One(reading));
+        }
         read => return read,
+    }
+    if let Some(read) = valued(phrases, &request, here) {
+        return read;
     }
     if let Some(read @ (Read::One(_) | Read::Out(_))) = with_hz_apart(&request).map(|request| one(phrases, &request, here)) {
         return read;
@@ -744,6 +752,31 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     match others(phrases, &request, here) {
         Read::No => talkback::needs(phrases, &request, here),
         read => read,
+    }
+}
+
+fn is_value_panel(reading: &Reading) -> bool {
+    reading.card.is_some_and(|card| ["panel.screen", "panel.sound"].contains(&card.id))
+}
+
+/// A request about a value in an unusual order of words, see `values`. A question
+/// about what it leaves open keeps the request as it was typed.
+fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
+    let request = written_out(request).unwrap_or_else(|| request.into());
+    let order = values::plainly(&request, here)?;
+    let read = match one(phrases, &order, here) {
+        Read::One(reading) if is_value_panel(&reading) => return None,
+        Read::One(reading) => Read::One(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }),
+        Read::No => talkback::needs(phrases, &order, here),
+        read => read,
+    };
+    match read {
+        Read::No => None,
+        Read::Needs(open) => Some(Read::Needs(talkback::Open { said: request, ..open })),
+        read => Some(read),
     }
 }
 

@@ -197,6 +197,11 @@ const BETWEEN: &str = "between around empty extra wasted";
 const CLEAR: &str = "transparent seethrough translucent transparency";
 const SOLID: &str = "solid opaque";
 
+/// True for a word that may stand beside any wish and changes none.
+pub fn is_idle(word: &str) -> bool {
+    IDLE.split_whitespace().any(|idle| idle == word)
+}
+
 /// A card, and what a wish for it has: a word of each list in the first part.
 /// It may have any of the words in the second part too.
 struct Rule {

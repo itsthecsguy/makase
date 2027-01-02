@@ -18,6 +18,8 @@ pub enum Pick {
     Colored(Hue),
     TextBigger,
     TextSmaller,
+    /// The size that things had before it was changed last.
+    UsualSize,
     GapsWider,
     GapsNarrower,
     /// Omarchy 4.6 has more ways to show a dock than the switch of 4.5.
@@ -63,7 +65,7 @@ const CALLED: &[(&str, &[Hue])] = &[
 ];
 
 /// The sizes `omarchy display text size` takes. One step is 1.
-const SIZES: std::ops::RangeInclusive<i64> = 9..=20;
+pub const SIZES: std::ops::RangeInclusive<i64> = 9..=20;
 
 /// The actions here, or why not. The reason is a sentence for the user.
 pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
@@ -76,6 +78,7 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::GapsNarrower => return Ok(gaps("down")),
         Pick::TextBigger => text_size(1, here)?,
         Pick::TextSmaller => text_size(-1, here)?,
+        Pick::UsualSize => usual_size(here)?,
         Pick::DockShown => dock(true, here),
         Pick::DockHidden => dock(false, here),
     };
@@ -308,8 +311,36 @@ fn rgb(text: &str) -> Option<[u32; 3]> {
     Some([part(0)?, part(2)?, part(4)?])
 }
 
+/// What puts the size of things back. The last change of it tells whether that
+/// was the letters or all of the screen. Without one, only the letters have a
+/// size that is the usual one everywhere.
+fn usual_size(here: &Here) -> Result<Vec<String>, String> {
+    let changes = journal::changes(here.paths);
+    let mut undo = changes.iter().rev().flat_map(|entry| entry.undo.iter().rev());
+    let sizes = |argv: &&Vec<String>| argv.starts_with(&words(&["display", "text", "size"])) || argv.starts_with(&words(&["hyprland", "monitor", "scaling"]));
+    let back = undo.find_map(|undo| match undo {
+        Undo::Run { argv } => Some(argv).filter(sizes),
+        _ => None,
+    });
+    if let Some(argv) = back {
+        return Ok(argv.clone());
+    }
+    match text_now(here) {
+        Some(now) if now != USUAL => Ok(words(&["display", "text", "size", "reset"])),
+        _ => Err("Makase has changed no size, and the text has its usual one. For the size of everything, type \"scale\" and a number from 1 to 4.".into()),
+    }
+}
+
+/// The size of the letters when nobody set one.
+const USUAL: i64 = 12;
+
+/// How big the letters are now.
+pub fn text_now(here: &Here) -> Option<i64> {
+    size_kept(here.paths).or_else(|| size_now(here.sys))
+}
+
 fn text_size(step: i64, here: &Here) -> Result<Vec<String>, String> {
-    let now = size_kept(here.paths).or_else(|| size_now(here.sys)).ok_or("Makase could not read how big the text is.")?;
+    let now = text_now(here).ok_or("Makase could not read how big the text is.")?;
     let size = now + step;
     if !SIZES.contains(&size) {
         return Err(format!("The text is as {} as it gets.", if step > 0 { "big" } else { "small" }));
@@ -321,7 +352,6 @@ fn text_size(step: i64, here: &Here) -> Result<Vec<String>, String> {
 /// command itself takes 100 ms, as it asks the terminal and GTK for theirs too.
 /// An Omarchy whose command has other words for it may keep it elsewhere.
 fn size_kept(paths: &Paths) -> Option<i64> {
-    const USUAL: i64 = 12;
     let command = paths.bins().find_map(|bin| std::fs::read_to_string(bin.join("omarchy-display-text-size")).ok())?;
     if !["shell.toml", "[font]", "base-size", "12 (default)"].iter().all(|word| command.contains(word)) {
         return None;

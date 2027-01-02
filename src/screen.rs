@@ -279,6 +279,13 @@ pub fn size(words: &[&str], sys: &dyn System) -> Took {
     }
 }
 
+/// Whether these words are a size, with or without a rate. It asks nobody.
+pub fn is_size(words: &[String]) -> bool {
+    let text = words.join(" ");
+    let size = with_rate(&text).map_or(text.as_str(), |(size, _)| size);
+    Size::of(size).is_some()
+}
+
 /// The rates of a size for the user, the slowest first.
 fn rates_of(screen: &Screen, size: [u32; 2]) -> String {
     let mut all: Vec<String> = screen.rates(size).into_iter().rev().map(hz).collect();
@@ -510,6 +517,16 @@ const MAKERS: &[&str] = &[
     "sony", "bose", "jbl", "sennheiser", "jabra", "beats", "sonos", "marshall", "logitech", "razer", "steelseries", "hyperx", "corsair", "focusrite",
     "scarlett", "anker", "soundcore", "audeze", "beyerdynamic", "akg", "harman", "edifier", "creative",
 ];
+
+/// True for a word that can name an output: a kind of device, or a maker.
+pub fn is_output(word: &str) -> bool {
+    word == "builtin" || [EARS, ALOUD, PLUGS, MAKERS].iter().any(|list| list.contains(&word))
+}
+
+/// True for a word that names one and nothing else.
+pub fn is_speaker(word: &str) -> bool {
+    EARS.contains(&word) || ALOUD.contains(&word)
+}
 
 /// A way for the sound to come out.
 struct Sink {
@@ -1266,6 +1283,8 @@ fn cursor_to(deed: &Deed, now: u32) -> Result<Option<u32>, String> {
     })
 }
 
+/// What Omarchy sets.
+pub const CURSOR_USUAL: i64 = 24;
 pub const CURSOR_MIN: i64 = 12;
 pub const CURSOR_MAX: i64 = 128;
 

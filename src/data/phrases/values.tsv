@@ -119,3 +119,40 @@ sound.output	may	[i want|let me|i'd like] (to) have [the sound|my music|the musi
 sound.output	may	[i want|i'd like] (the|my) <noise> (to come|to play) {output}
 sound.output	may	listen {output}
 sound.output	may	play on <my> {output}
+
+# One picture on all screens, or one for each
+beamer	list	[projector|tv|television|second screen|other screen|external screen|second monitor|other monitor|external monitor|big screen]
+screen.mirror	say	[mirror|duplicate|clone] <my> [screen|display|desktop|laptop screen]
+screen.mirror	say	[mirror|duplicate|clone] <my> [screen|display|desktop|laptop screen] [to|on|onto] <my> <beamer>
+screen.mirror	say	[turn on|start|enable] [mirroring|screen mirroring]
+screen.mirror	may	[show|put] the same (thing|picture) on [both|all|both my|all my] [screens|monitors|displays]
+screen.extend	say	extend <my> [screen|display|desktop|screens|displays]
+screen.extend	say	extend <my> [screen|display|desktop] [to|on|onto] <my> <beamer>
+screen.extend	say	[stop|turn off|end|disable] [mirroring|screen mirroring]
+screen.extend	say	[stop mirroring|unmirror] <my> [screen|screens|display|displays]
+screen.extend	may	use <my> <beamer> as [a second|an extra|a separate] [screen|desktop|monitor|display]
+
+# The size of the letters. There is one for all of them, so who asks for the
+# terminal reads "everywhere".
+area	list	[terminal|editor|menus|menu|apps|windows|bar]
+letters	list	[text|font|fonts|font size|text size|letters|lettering|writing|print|characters]
+text.set	say	[set|change|put|turn|increase|decrease|raise|lower] <my> [text size|font size|text|font] (up|down) to {n}
+text.set	say	<make> <my> [text size|font size] {n}
+text.set	say	<my> [text size|font size] (to|at) {n}
+text.bigger_all	say	<make> <my> <letters> in <my> <area> (<bit>) [bigger|larger]
+text.smaller_all	say	<make> <my> <letters> in <my> <area> (<bit>) smaller
+text.bigger_all	may	<my> <letters> in <my> <area> [is|are|looks|look] <far> too [small|tiny]
+text.smaller_all	may	<my> <letters> in <my> <area> [is|are|looks|look] <far> too [big|large|huge]
+text.bigger_all	say	<my> <area> <letters> (<bit>) [bigger|larger]
+text.bigger_all	say	[bigger|larger] <letters> in <my> <area>
+text.bigger_all	say	[bigger|larger] <area> <letters>
+text.bigger_all	say	<make> <my> <area> <letters> (<bit>) [bigger|larger]
+text.smaller_all	say	<my> <area> <letters> (<bit>) smaller
+text.smaller_all	say	smaller <letters> in <my> <area>
+text.smaller_all	say	smaller <area> <letters>
+text.smaller_all	say	<make> <my> <area> <letters> (<bit>) smaller
+
+# Back to how big things were
+size.usual	say	[put|set|bring] (everything|the size of things|the scale|the screen) back to [the usual|the normal|its usual|its normal|normal|the original] [size|scale]
+size.usual	say	everything back to [the usual|the normal|its usual|its normal|normal] size
+size.usual	may	(the) [scale|scaling|size of everything] back to [normal|what it was|how it was]

@@ -1,8 +1,13 @@
 //! Cards with deeds of `screen.rs`. Their phrases are in `src/data/phrases/values.tsv`.
 
-use super::today::{card, cuts, with};
+use super::today::{card, cuts, reads, with};
 use super::*;
+use crate::look::Pick;
 use crate::screen::{CURSOR_MAX, CURSOR_MIN};
+
+/// What `omarchy display text size` takes.
+const TEXT_MIN: i64 = *crate::look::SIZES.start();
+const TEXT_MAX: i64 = *crate::look::SIZES.end();
 
 const SCREEN: How = How::Do(Owner::Screen);
 
@@ -16,4 +21,12 @@ pub const CARDS: &[Card] = &[
     card("cursor.smaller", "Make the cursor smaller", "The cursor is smaller.", SCREEN, Way::Down, &["cursor"]),
     with(&[("n", Slot::Number { min: CURSOR_MIN, max: CURSOR_MAX })], card("cursor.set", "Set the cursor to {n}", "The cursor is at {n}.", SCREEN, Way::Set, &["cursor"])),
     with(&[("output", Slot::Output)], card("sound.output", "Play sound on {output}", "The sound comes from {output}.", SCREEN, Way::Set, &["sound", "output"])),
+    // Omarchy's own command for it. It is for a laptop with a second screen.
+    Card { at_most: Enter::Twice, ..card("screen.mirror", "Show the laptop screen on every other screen", "All screens show the same.", How::Cmd("hyprland monitor internal mirror on"), Way::On, &["screen", "monitor"]) },
+    Card { at_most: Enter::Twice, ..card("screen.extend", "Stop mirroring, so that each screen has its own windows", "Each screen has its own windows.", How::Cmd("hyprland monitor internal mirror off"), Way::Off, &["screen", "monitor"]) },
+    with(&[("n", Slot::Number { min: TEXT_MIN, max: TEXT_MAX })], reads("text.set", "Set the text size to {n}", "The text size is {n}.", How::Cmd("display text size {}"), Way::Set, &["text"])),
+    // The size is one for all. Who names the terminal reads that here.
+    reads("text.bigger_all", "Make the text bigger everywhere", "The text is bigger everywhere.", How::Look(Pick::TextBigger), Way::Up, &["text"]),
+    reads("text.smaller_all", "Make the text smaller everywhere", "The text is smaller everywhere.", How::Look(Pick::TextSmaller), Way::Down, &["text"]),
+    Card { at_most: Enter::Twice, ..card("size.usual", "Put the size of things back", "The size is back.", How::Look(Pick::UsualSize), Way::Back, &["text", "screen"]) },
 ];
