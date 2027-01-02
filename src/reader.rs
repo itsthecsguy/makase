@@ -825,6 +825,9 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         read => return read,
     }
     let request = for_each(&request).unwrap_or(request);
+    if is_taken_back(&request) {
+        return Read::Out(crate::guard::SAID_NOT_TO.into());
+    }
     match corrected(phrases, &request, here) {
         Read::No => {}
         read => return read,
@@ -871,6 +874,9 @@ fn loosely(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
         "what", "whats", "which", "who", "whos", "where", "wheres", "when", "why", "how", "is", "are", "am", "was", "has", "does", "did", "do", "should",
     ];
     let asks = |first: &String| ASKS.contains(&first.as_str()) && !plain.join(" ").starts_with("do not disturb");
+    if let Some(reading) = turned_round(phrases, request, here) {
+        return Some(reading);
+    }
     if plain.first().is_some_and(asks) {
         return None;
     }
@@ -897,6 +903,110 @@ fn loosely(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
         let moves = |card: &cards::Card| ["window.", "app.", "ws.", "open.", "focus."].iter().any(|of| card.id.starts_with(of));
         (!found.card.is_none_or(moves) && may_be_guessed(&found)).then(|| guessed(found))
     })
+}
+
+/// "Shut down, actually no, leave it on" and "close it, wait, nothing". The end
+/// takes the order back and names no other one.
+fn is_taken_back(request: &str) -> bool {
+    const NOES: &[&str] = &[
+        "no", "nope", "nah", "wait", "actually", "oh", "ah", "oops", "sorry", "hmm", "but", "please", "just", "on", "second",
+    ];
+    const ENDS: &[&str] = &[
+        "leave it",
+        "leave it on",
+        "leave it open",
+        "leave it as it is",
+        "leave it like it is",
+        "leave it like that",
+        "leave it running",
+        "leave that",
+        "keep it",
+        "keep it on",
+        "keep it open",
+        "keep it as it is",
+        "keep it like this",
+        "keep it like that",
+        "dont",
+        "do not",
+        "dont do it",
+        "dont do that",
+        "not yet",
+        "not now",
+        "nothing",
+        "forget it",
+        "forget that",
+        "forget about it",
+        "never mind",
+        "nevermind",
+    ];
+    let words: Vec<&str> = request.split(' ').collect();
+    let is_marked = |at: &usize| words[at - 1].ends_with([',', '.', ';', '!', '?']);
+    (1..words.len()).filter(is_marked).any(|at| {
+        let plain: Vec<String> = words[at..]
+            .iter()
+            .map(|word| phrase::plain(close_edge(open_edge(word))))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let noes = plain.iter().take_while(|word| NOES.contains(&word.as_str())).count();
+        let end = plain[noes..].join(" ");
+        // "Turn the lamp off, leave it on" has no "no", and says two things.
+        ENDS.contains(&end.as_str()) && (noes > 0 || !end.starts_with("leave") && !end.starts_with("keep"))
+    })
+}
+
+/// One order that stands behind what it is about, or behind a question: "the sound
+/// settings i need", "where are my photos, show me the pictures folder", "not this
+/// song, the one before".
+fn turned_round(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    const LAST: &[(&str, &str)] = &[
+        (" where can i open", "show me the"),
+        (" where can i find", "open"),
+        (" where can i see", "open"),
+        (" i want to know", "tell me"),
+        (" i want to see", "show me"),
+        (" i want to open", "open"),
+        (" i need", "i need"),
+        (" i want", "i want"),
+    ];
+    const FIRST: &[(&str, &str)] = &[("i only want ", "i want"), ("i only need ", "i need"), ("i just want ", "i want")];
+    let parts = parts(request);
+    let plain = |part: &String| part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    let all: Vec<String> = parts.iter().map(plain).collect();
+    let order = |text: &str| {
+        let found = plainly(phrases, text, here).or_else(|| reworded(phrases, text, here, &mut None).map(|(reading, _)| reading));
+        found
+            .filter(|reading| !reading.card.is_some_and(has_text) && !reading.actions.is_empty() && may_be_guessed(reading))
+            .map(guessed)
+    };
+    match &all[..] {
+        [part] => {
+            let last = LAST.iter().find_map(|(end, verb)| part.strip_suffix(end).map(|thing| format!("{verb} {thing}")));
+            let first = || FIRST.iter().find_map(|(start, verb)| part.strip_prefix(start).map(|thing| format!("{verb} {thing}")));
+            let text = last.or_else(first)?;
+            order(&text).or_else(|| in_other_words(phrases, &text, here).filter(may_be_guessed))
+        }
+        [first, then] => {
+            let words: Vec<&str> = first.split(' ').collect();
+            let is_song = words.iter().any(|word| ["song", "track"].contains(word));
+            let dislikes = first.starts_with("not this") || first.contains("dont like") || first.contains("hate");
+            let has = |list: &[&str]| then.split(' ').any(|word| list.contains(&word));
+            if is_song && (dislikes || first.contains("before")) {
+                if has(&["before", "previous", "back", "again"]) {
+                    return order("previous song");
+                }
+                if dislikes && has(&["next", "other", "another", "skip", "over", "different"]) {
+                    return order("next song");
+                }
+            }
+            // The order says what the question is after.
+            let asks = ["where", "wheres"].contains(&words[0]);
+            if asks && then.split(' ').next().is_some_and(starts_an_order) && !points(then) {
+                return order(then);
+            }
+            None
+        }
+        _ => None,
+    }
 }
 
 /// What a guess may do. Nothing is closed or ended by one.
@@ -6835,6 +6945,39 @@ open.search	may	look for {text}
         ] {
             assert_eq!(real(request, &desktop()), None, "{request}");
         }
+    }
+
+    #[test]
+    fn an_order_that_is_taken_back_plans_nothing() {
+        let kit = desktop();
+        let back = |request: &str| read(request, &kit.here()) == Read::Out(crate::guard::SAID_NOT_TO.into());
+        for request in [
+            "shut down, actually no leave it on",
+            "mute the sound, no wait, leave it on",
+            "restart the computer... wait no, nothing",
+            "lock it, no, dont",
+            "open firefox, ah no, leave it",
+        ] {
+            assert!(back(request), "{request}");
+        }
+        for request in ["volume to 40, no, 50", "mute the sound, leave it on", "close this, no, the other one", "lock the screen"] {
+            assert!(!back(request), "{request}");
+        }
+    }
+
+    #[test]
+    fn an_order_may_stand_behind_what_it_is_about() {
+        let kit = desktop();
+        for (request, id) in [
+            ("settings of sound where can i open", "panel.sound"),
+            ("where are all my photos, show me the pictures folder", "open.folder"),
+            ("not this song, the one before", "media.prev"),
+            ("this song i dont like, jump over", "media.next"),
+        ] {
+            assert_eq!(real(request, &kit), Some((id, Evidence::Guess)), "{request}");
+        }
+        assert_eq!(real("where can i buy milk", &kit), None);
+        assert_eq!(real("my dog i need to walk", &kit), None);
     }
 
     #[test]
