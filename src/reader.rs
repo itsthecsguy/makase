@@ -1167,7 +1167,11 @@ fn wished(words: &[&str]) -> Vec<String> {
     }
     // "Make the sound stop", "make the bar go away".
     for ends in [&["stop"][..], &["go", "away"], &["disappear"], &["shut", "up"], &["be", "quiet"]] {
-        if let Some([thing @ ..]) = words.strip_prefix(&["make"]).and_then(|rest| rest.strip_suffix(ends)).filter(|thing| !thing.is_empty()) {
+        if let Some([thing @ ..]) = words
+            .strip_prefix(&["make"])
+            .and_then(|rest| rest.strip_suffix(ends))
+            .filter(|thing| !thing.is_empty() && *thing != ["everything"])
+        {
             let thing = thing.join(" ");
             return ["turn off", "mute", "stop", "hide"].iter().map(|verb| format!("{verb} {thing}")).collect();
         }
@@ -2244,6 +2248,12 @@ fn is_remark(part: &str) -> bool {
     // "I like this song" is no wish, and neither is "I don't need it".
     match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["i", "like" | "love", ..] | ["love" | "loving", "this", ..] if words.len() < 8 && !has_an_order(&words) => return true,
+        // "So I can sleep" is what the order is for.
+        ["i" | "we" | "he" | "she" | "they" | "people" | "everyone", "can", next, ..]
+            if !["barely", "hardly"].contains(&next) && !has_an_order(&words) && !words.iter().any(|word| WHEN.contains(&word.as_str())) =>
+        {
+            return true
+        }
         ["i", "dont", "need", "it" | "that" | "this", ..] if words.len() < 9 && !has_an_order(&words) && !words.iter().any(|word| WHEN.contains(&word.as_str())) => return true,
         _ => {}
     }
@@ -4059,5 +4069,102 @@ open.search	may	look for {text}
             line("nothing of this"),
             json!({ "text": "nothing of this", "card": null, "evidence": null, "values": null, "actions": null, "which": [], "out": null })
         );
+    }
+
+    /// The real cards, on a desktop with a few apps.
+    #[test]
+    fn long_courtesy_changes_nothing() {
+        for polite in [
+            "hi there, would you mind turning down the volume for me please",
+            "hello, i would really like it if you could turn down the volume",
+            "can you do me a favour and turn down the volume",
+            "if its not too much trouble could you turn down the volume",
+            "Good evening. Please be so kind as to turn down the volume.",
+            "sorry to bother you but can you turn down the volume",
+            "I'd love for you to turn down the volume",
+            "is there any way you could turn down the volume",
+            "hey siri turn down the volume",
+            "Dear computer, turn down the volume, thank you very much",
+            "would you be able to turn down the volume so i can sleep",
+        ] {
+            say_all(&[(polite, "Turn the volume down")]);
+        }
+    }
+
+    #[test]
+    fn what_is_taken_back_is_not_done() {
+        say_all(&[
+            ("volume to 40, no, 50", "Set the volume to 50%"),
+            ("open spotify, no wait, firefox", "Open Firefox"),
+            ("turn off the wifi, i mean the bluetooth", "Turn Bluetooth off"),
+            ("move the bar to the left, no, to the right", "Move the bar to the right"),
+            ("no i said louder", "Turn the volume up"),
+            ("mute the mic, not the speakers", "Mute the microphone"),
+            // These want both, make an exception, or do not say what to do.
+            ("no gaps, no animations", "Turn window gaps off\nTurn animations off"),
+            ("mute everything but not spotify", "no"),
+            ("open firefox, i mean close it", "no"),
+            ("not that, i meant the microphone", "no"),
+            ("do not disturb", "Turn do not disturb on"),
+        ]);
+    }
+
+    #[test]
+    fn a_list_needs_no_commas() {
+        say_all(&[
+            ("no bar no gaps no animations", "Hide the bar\nTurn window gaps off\nTurn animations off"),
+            ("volume up brightness down", "Turn the volume up\nMake the screen darker"),
+            ("turn off wifi bluetooth and notifications", "Turn Wi-Fi off\nTurn Bluetooth off\nTurn do not disturb on"),
+            ("set brightness and volume to 50", "Set the brightness to 50%\nSet the volume to 50%"),
+            ("turn the volume and the brightness down", "Turn the volume down\nMake the screen darker"),
+            ("start firefox as well as spotify", "Open Firefox\nOpen Spotify"),
+            ("i don't want gaps or animations", "Turn window gaps off\nTurn animations off"),
+            // Here the slip is in the verb for both.
+            ("turn of wify and blutooth", "Turn Wi-Fi off\nTurn Bluetooth off"),
+            // One thing with two names is no list.
+            ("turn off notification sounds", "no"),
+            ("open firefox settings", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_complaint_is_an_order() {
+        say_all(&[
+            ("why is it so loud", "Turn the volume down"),
+            ("the screen is so dim", "Make the screen brighter"),
+            ("i think it's too loud", "Turn the volume down"),
+            ("it's a bit too loud for my taste, could you lower it", "Turn the volume down"),
+            ("the volume's too low", "Turn the volume up"),
+            ("the screen is so beautiful", "no"),
+            ("it isn't too loud", "no"),
+            ("do you think the screen is too bright", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_remark_is_no_second_order() {
+        say_all(&[
+            ("turn off the wifi, i dont need it right now", "Turn Wi-Fi off"),
+            ("pause the music for a sec, my mom's calling", "Pause the music"),
+            ("love this song, turn it up", "Turn the volume up"),
+            ("close the curtains", "no"),
+            ("lock the front door, i'm going out", "no"),
+            ("i don't want the wifi to turn off", "no"),
+            ("i want the bar gone at night", "no"),
+            ("make everything go away", "no"),
+        ]);
+    }
+
+    #[test]
+    fn the_model_gets_the_order_alone() {
+        for (request, wanted) in [
+            ("hi there, could you make the borders thinner, my eyes hurt", "make the borders thinner"),
+            ("no gaps no borders no rounding", "no gaps, no borders, no rounding"),
+            ("neither gaps nor borders", "no gaps, no borders"),
+            ("remind me to call mom, she's sick", "remind me to call mom, she's sick"),
+            ("use the Nord theme", "use the Nord theme"),
+        ] {
+            assert_eq!(tidied(request), wanted, "{request}");
+        }
     }
 }
