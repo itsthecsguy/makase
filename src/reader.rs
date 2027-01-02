@@ -708,7 +708,13 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     }
     match for_how_long(phrases, &request, here) {
         // "For a while and lock". `mixed` names the part that needs an end.
-        Read::No if parts(&request).iter().any(|part| matches!(for_how_long(phrases, part, here), Read::Needs(_))) => return Read::No,
+        Read::No
+            if parts(&request)
+                .iter()
+                .any(|part| one(phrases, part, here) == Read::No && matches!(for_how_long(phrases, part, here), Read::Needs(_))) =>
+        {
+            return Read::No
+        }
         Read::No => {}
         read => return read,
     }
@@ -795,6 +801,10 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let Some(at) = (1..words.len()).rev().find(|at| ["for", "until", "till", "til", "all"].contains(&words[*at].as_str())) else {
         return Read::No;
     };
+    // "Do not disturb till 3, I'm writing" has an end and then a reason.
+    if request.split(' ').rev().take(words.len() - at).skip(1).any(|word| word.ends_with([',', '.', ';'])) {
+        return Read::No;
+    }
     let (before, word, rest) = (words[..at].join(" "), words[at].as_str(), words[at + 1..].join(" "));
     let rest = rest.strip_prefix("just ").unwrap_or(&rest);
     let is_number = word == "for" && rest.parse::<f64>().is_ok();
@@ -1408,6 +1418,17 @@ fn contrasted(request: &str) -> Option<String> {
     let (at, long) = (1..said.len()).find_map(|at| NOT.iter().find(|not| said[at..].starts_with(not)).map(|not| (at, not.len())))?;
     let (kept, other) = (&said[..at], &said[at + long..]);
     let is_order = |word: &&str| ORDERS.contains(word) || MORE.contains(word) || WHEN.contains(word);
+    // "Turn the song down, not off" says twice which way.
+    const LESS: &[&str] = &["down", "lower", "dim", "quieter", "softer", "darker", "smaller"];
+    let is_less = kept.iter().any(|word| LESS.contains(word)) && !kept.iter().any(|word| ["dont", "not", "never"].contains(word));
+    if is_less
+        && matches!(
+            other,
+            ["off"] | ["completely"] | ["all", "the", "way"] | ["completely", "off"] | ["all", "the", "way", "off"]
+        )
+    {
+        return Some(words[..at].join(" "));
+    }
     // To mute the sound but not the alarm is more than Makase can do.
     const SOUNDS: &[&str] = &[
         "alarm",
@@ -2826,15 +2847,23 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
         return None;
     }
     // These end or silence more than the thing they are named for.
-    const WIDE: &[&str] = &["power.later", "close.", "plane.", "quiet.", "lock", "sound.mute"];
+    const WIDE: &[&str] = &["power.later", "close.", "plane.", "quiet.", "lock"];
     for order in &orders {
-        let Read::One(Reading { card: Some(card), .. }) = one(phrases, order, here) else {
-            return None;
-        };
+        let Read::One(reading) = one(phrases, order, here) else { return None };
+        let card = reading.card?;
         // A theme brings its own wallpaper.
         let is_wide = WIDE.iter().any(|wide| card.id.starts_with(wide)) || card.things.contains(&"theme");
         // To mute the microphone leaves everything that one hears.
-        let is_heard = |stay: &String| card.id.starts_with("mic.") && ["sound", "speaker", "speakers", "music", "audio"].iter().any(|word| stay.contains(word));
+        let is_heard = |stay: &String| {
+            ["sound", "speaker", "music", "audio", "song", "video", "podcast", "movie", "film", "call"]
+                .iter()
+                .any(|word| stay.contains(word))
+        };
+        // A computer that sleeps or is off keeps nothing going.
+        let ends = reading
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::Cmd { argv } if argv.iter().any(|word| word.contains("system."))));
         // "Close Firefox but keep Spotify" ends one of two apps.
         let is_app = |stay: &String| {
             stay.split(' ')
@@ -2843,7 +2872,8 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
         };
         let is_other = |stay: &String| match card.id {
             "close.app" => is_app(stay),
-            _ => !is_wide && (is_heard(stay) || cover::names_another(stay, card)),
+            _ if card.id.starts_with("mic.") && is_heard(stay) => true,
+            _ => !is_wide && !ends && !(card.things.contains(&"sound") && is_heard(stay)) && cover::names_another(stay, card),
         };
         if !stays.iter().all(|stay| is_other(stay)) {
             return None;
@@ -3327,6 +3357,11 @@ fn is_remark(part: &str) -> bool {
         [.., last] if is_time_for(last, &words) && cover::names_nothing(part) => return true,
         ["i", "dont", "need", "it" | "that" | "this", ..] if words.len() < 9 && !has_an_order(&words) && !words.iter().any(|word| WHEN.contains(&word.as_str())) => return true,
         _ => {}
+    }
+    // "Battery is at 10, save power".
+    let small: Vec<&str> = words.iter().map(String::as_str).filter(|word| !["the", "my", "only", "percent"].contains(word)).collect();
+    if let ["battery", "is" | "at", number] | ["battery", "is", "at" | "down" | "under" | "below", number] = small[..] {
+        return number.trim_end_matches('%').bytes().all(|byte| byte.is_ascii_digit());
     }
     if part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(|word| MORE_THAN_A_REMARK.contains(&word.as_str())) || has_an_order(&words) {
         return false;
@@ -3829,6 +3864,15 @@ fn there(part: &str, before: &Reading) -> Option<String> {
         "go to it",
         "switch to it",
     ];
+    // "Go to workspace 3 and open Firefox there".
+    if before.card.is_some_and(|card| card.id == "ws.go") {
+        let order = part.strip_suffix(" there")?;
+        return order
+            .split(' ')
+            .next()
+            .filter(|verb| ["open", "start", "launch"].contains(&verb.to_lowercase().as_str()))
+            .map(|_| order.into());
+    }
     let card = before.card.filter(|_| THERE.contains(&part.to_lowercase().as_str()))?;
     match (card.id, &before.values[..]) {
         ("window.to_ws", [number]) | ("app.to_ws", [_, number]) => Some(format!("go to workspace {}", number.id)),
@@ -5196,6 +5240,9 @@ open.search	may	look for {text}
             ("hide the bar but keep the dock", "Hide the bar"),
             ("mute the sound but keep the music playing", "no"),
             ("turn on dark mode but keep the wallpaper on", "no"),
+            ("turn off bluetooth but keep the wifi on and mute", "Turn Bluetooth off + Mute the sound"),
+            ("turn the sound down but not off", "Turn the volume down"),
+            ("close firefox but keep spotify", "Close Firefox"),
         ]);
     }
 

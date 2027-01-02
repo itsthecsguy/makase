@@ -2236,6 +2236,9 @@ mod tests {
     #[test]
     fn a_question_can_be_dropped_and_an_answer_can_go_on() {
         let kit = Kit::new();
+        for (zone, time) in [("Europe/London", "03:01"), ("Asia/Tokyo", "12:01")] {
+            kit.sys.reply(&format!("env TZ={zone} date +%H:%M on %A"), &format!("{time} on Friday\n"));
+        }
         let mut desk = desk(&kit);
         let typed = |text: &'static str| Asked {
             typing: Some(Pace::new().key(Instant::now(), text.len())),
@@ -2259,8 +2262,8 @@ mod tests {
         desk.asking = Some(Asking::new(Asks::More("set the volume".into()), None));
         assert_eq!(say(&mut desk, &asks_for(6, "40", 0))["summary"], "Volume: 40%");
         // The time in another place goes on to the next place, and a name alone does not.
-        assert!(say(&mut desk, &asks_for(7, "what time is it in london", 0))["text"].as_str().unwrap().contains("London"));
-        assert!(say(&mut desk, &asks_for(8, "and in tokyo", 0))["text"].as_str().unwrap().contains("Tokyo"));
+        assert!(say(&mut desk, &asks_for(7, "what time is it in london", 0))["text"].as_str().unwrap().contains("03:01"));
+        assert!(say(&mut desk, &asks_for(8, "and in tokyo", 0))["text"].as_str().unwrap().contains("12:01"));
         assert!(!say(&mut desk, &asks_for(9, "tokyo night", 0)).to_string().contains("Asia/Tokyo"));
     }
 
