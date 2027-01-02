@@ -43,7 +43,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 212 of them. The first 148 were each asked for at least once on Omarchy 4.6.3 in a virtual machine. The 64 that came later, most of them for windows, ran only against a stand-in desktop. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 215 of them. The first 148 were each asked for at least once on Omarchy 4.6.3 in a virtual machine. The 67 that came later, most of them for windows, ran only against a stand-in desktop. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -96,7 +96,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 212 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 215 of them in four tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, and opening things. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs` and `src/outside.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -328,7 +328,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 399 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 416 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -431,7 +431,7 @@ A plan from the cards gets a warning in one case only, when a step of a list can
 
 `src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting. What is only said around a question does not count, such as "at the moment" or the remark in "I'm about to join a call, is my mic muted".
 
-A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, and where screenshots go. Open windows are told by app and workspace, without their titles, because a title may be private.
+A question needs no verb. "Battery percentage" and "mic status" ask as well, as long as every word is for the thing or for how it is. It can also be about what is open, which workspace this is, how many screens there are, whether the screen is being recorded, where screenshots go, how much of the disk is free, how much memory is in use and what the IP address is. The address is the one a way out of this network would start from, read with `ip route get`, which sends nothing. Open windows are told by app and workspace, without their titles, because a title may be private.
 
 Words of a topic also turn up by chance. "What's 17 times 23" and "what time is it in Tokyo" were told the time here until 0.6.1. Now the time is only the answer when every word of the question is in a list, such as "what's today's date" or "what time is it on my laptop". A word nobody thought of gets a needless refusal. A sum, another place and the number of notifications get the sentence that Makase only answers questions about how the desktop is set.
 
@@ -963,7 +963,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 212 cards, in four tables
+src/cards/       the 215 cards, in four tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
@@ -1222,23 +1222,25 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 277 | 270 |
+| Right | 277 | 272 |
 | Right, with a warning | 5 | 8 |
-| Wrong, with a warning | 1 | 2 |
+| Wrong, with a warning | 2 | 3 |
 | Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 17 | 19 |
+| No plan where one was wanted | 16 | 16 |
 
 - Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 4 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
-- Of those without a plan, 14 and 12 ask for something Makase does not do yet, such as the weather or the trash.
+- Of those without a plan, 13 and 9 ask for something Makase does not do yet, such as the weather or the trash.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
-- Three requests of half b got a second right answer after the plans were read. Without that it has 274 right and 4 wrong without a warning. The head of the file says which ones and why.
+- Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
 - These are the numbers of an x86-64 server. This build has not been counted on an Apple CPU or on aarch64.
 
-A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up, and the next count needs another one.
+A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
-The cards answer 399 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well, and the last build needs a count on another one.
+
+The cards answer 416 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
