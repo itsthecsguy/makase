@@ -512,7 +512,8 @@ Item {
     hold.stop()
     root.opened = false
     // Nobody is asked any more, and the change goes back by itself.
-    root.keepId = root.backId = ""
+    root.keepId = ""
+    root.backId = ""
     if (root.secret) root.reset()
     root.setAside()
     root.judge("")

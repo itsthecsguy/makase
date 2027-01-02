@@ -169,6 +169,11 @@ COMMAND_LINES = [
     'root.run(["keep", root.keepId],',
     'root.keepId = ""',
     "root.keepId = root.lastApplied",
+    # The same id, once something was typed behind the question.
+    'root.run(["keep", root.backId],',
+    "root.backId = root.keepId",
+    'root.backId = ""',
+    'if (args[0] !== "apply") root.backId = ""',
     # Three fixed words, whatever was typed around them.
     'root.run(["misses", "on"],',
     'root.run(["misses", "off"],',
@@ -193,7 +198,7 @@ COMMAND_LINES = [
 # Unless the listed text ends inside a statement, a name or a closing brace must
 # follow, so that no `.concat(text)` can.
 allowed = "(?:" + "|".join(map(re.escape, COMMAND_LINES)) + r")(?:(?<=[,{&|])|(?=\s*[\w}]))"
-guarded = r"\b(?:run|command|exec|execDetached|openUrlExternally|root\.binary|args|arguments|queued|openRow)\b|\b(?:planId|keepId)\s*\+?=(?!=)|\bproc\s*\["
+guarded = r"\b(?:run|command|exec|execDetached|openUrlExternally|root\.binary|args|arguments|queued|openRow)\b|\b(?:planId|keepId|backId)\s*\+?=(?!=)|\bproc\s*\["
 quoted = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
 for file in sorted(plugin.glob("ui/*.qml")):
     code = re.sub(r"^\s*//[^\n\u2028\u2029]*", "", file.read_text(), flags=re.M)
@@ -241,9 +246,13 @@ if qml.count('root.run(["undo"]') != 2 or 'root.run(["undo"]' not in submit or '
     problems.append("Makase.qml: `undo` must start from Enter in submit() and from Escape in putBack(), and nowhere else")
 if qml.count("putBack()") != 2 or 'Keys.onEscapePressed: root.keepId !== "" ? root.putBack() : root.dismiss()' not in qml:
     problems.append("Makase.qml: Escape puts back only a change that waits to be kept")
-if not count('root.run(["keep"', submit) or "if (now - root.movedAt >= 400) root.run([\"keep\", root.keepId]" not in submit:
-    problems.append("Makase.qml: `keep` must start in one place, from an Enter in submit() that came after the question could be read")
-if 'root.keepId = ""' not in function("reset") or 'root.keepId = ""' not in function("close") or qml.count("root.keepId = root.lastApplied") != 1:
+if not count('root.run(["keep", root.keepId]', submit) or "if (now - root.movedAt >= 400) root.run([\"keep\", root.keepId]" not in submit:
+    problems.append("Makase.qml: `keep` must start from an Enter in submit() that came after the question could be read")
+# The other way is a yes that was typed, which takes long enough to have read it.
+typed_yes = re.search(r"\n    if \(root\.keeps\(text\)\) \{(.*?)\n    \}\n", submit, re.S)
+if qml.count('root.run(["keep"') != 2 or not typed_yes or not count('root.run(["keep", root.backId]', typed_yes.group(1)) or 'return root.backId !== "" && /^(yes|' not in function("keeps"):
+    problems.append("Makase.qml: `keep` must start from an empty line or from a typed yes, and nowhere else")
+if 'root.keepId = ""' not in function("reset") or 'root.keepId = ""' not in function("close") or qml.count("root.keepId = root.lastApplied") != 1 or 'root.backId = ""' not in function("close") or 'root.backId = ""' not in function("open"):
     problems.append("Makase.qml: a change is kept only while the box asks about it")
 # A secret is on screen and nowhere else.
 if qml.count("root.secret = true") or "root.secret = false" not in function("reset") or "if (root.secret) root.reset()" not in function("close"):
