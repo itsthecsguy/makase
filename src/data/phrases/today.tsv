@@ -2304,6 +2304,91 @@ panel.wifi	may	<spot> (the|a|that) <knob> [for|of] <my> [<wf>|network|<wf> netwo
 panel.sound	may	<spot> (the|a|that) <knob> [for|of] <my> [sound|audio|speakers|microphone|sound output]
 panel.bluetooth	may	<spot> (the|a|that) <knob> [for|of] <my> <blue>
 panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [resolution|refresh rate|screens|monitors|second screen]
+# The same kind of question with words left out, or with "or not" at its end.
+this one	list	[it|this|this one|this thing|that thing|the thing|my <computer>|the <computer>|this <computer>|<computer>]
+or not	list	[or not|or no|or what|or isn't it|or is it not]
+cordless	list	[headphones|headset|earphones|earbuds|ear-buds|buds|airpods|bluetooth speaker|bluetooth mouse|bluetooth keyboard|wireless mouse|wireless keyboard|controller|gamepad]
+outing	list	[train|train ride|bus ride|flight|trip|journey|ride|drive|way home|way back|meeting|call|lecture|class|lesson|movie|film|evening|day|night|shift|whole day|rest of the day|rest of the evening]
+more-of	list	[other|another|better|stronger|free|open|different|more|any other|any more|any better|any free|any open|a better|a free|a different|a stronger|some other]
+panel.power	may	[plugged in|charging|on charge|on the charger|on mains|on battery] <or not>
+panel.power	may	[charger|charging cable|power cable|power cord] [in|on|plugged in|connected] (<or not>)
+panel.power	may	[charger|charging cable|power cable|power cord] in or out
+panel.power	may	is (the|my) [charger|charging cable|power cable|power cord|cable] (still|even) [in|plugged in|connected] (<or not>|properly|yet)
+panel.power	may	(running) [on battery|on mains|on the charger|plugged in|charging] or [plugged in|on battery|on mains|on the charger|not|charging]
+panel.power	may	[will|can|does] [<this one>|the battery|it|my battery] [make it|last|get|hold] [through|until|till|to] (the|my|a) (end of) (the|my) <outing>
+panel.power	may	<this one> [plugged in|charging|on charge|on the charger] (<or not>)
+panel.power	may	[did i|have i] (already|even|really) [plug|plugged] <this one> in (already|yet|properly|or not)
+panel.power	may	did i [remember|forget] to plug <this one> in
+panel.power	may	[did i|have i] (already|even|really) [plug|plugged] in (the|my|this) [<computer>|charger] (already|yet|properly|or not)
+panel.power	may	(is|when is|when will) <this one> (be) (already|fully) [charged|full|fully charged] (yet|already|again|up)
+panel.power	may	will <this one> [die|run out|go flat|go dead|last|make it|hold|hold out] (on me|for) (much) (soon|longer|today|tonight|until tonight|till tonight|all day|all night|through the day|the day|the evening|the night|a while)
+panel.power	may	[do i have|have i got|is there|have we got|do we have] enough <juice> (left) (for|until|till|to get through|to last) (the|a|my|this) <outing>
+panel.bluetooth	may	how [much battery|much charge|much juice|much power|full|charged|empty] (do|does|is|are|have) (my|the|these|this) <cordless> (still) (have|got|left|have left)
+panel.bluetooth	may	how [much battery|much charge|much juice|much power] is (still) left [in|on|for] (my|the|these|this) <cordless>
+panel.bluetooth	may	[is|are] (my|the|these|this) <cordless> (still|even|already|almost|nearly) [full|charged|empty|dead|flat|low|dying|charging|on|working] (yet|already|again)
+panel.bluetooth	may	(my|the) <cordless> battery (level|percentage|status|charge)
+panel.bluetooth	may	[battery|battery level|battery percentage|battery status|charge] [of|on|in|for] (my|the|these) <cordless>
+panel.bluetooth	may	[is|are] (my|the|this|these) [mouse|keyboard|<cordless>] (still|even|already) [connected|paired|linked] (or not|yet|properly|over bluetooth|by bluetooth)
+what-of	list	[what is|what's|whats|which speaker is|what speaker is|what device is|where is]
+panel.sound	may	<what-of> (the|my|this|that|all the) [sound|audio|music|it] [coming|playing|going] (out) [of|from|through|on|to]
+panel.wifi	may	[is there|are there|do i have|do we have|have we got] <more-of> [<wf>|wifis|<wf> network|<wf> networks|network|networks|hotspot|hotspots|connection|connections] (here|around here|around|nearby|near me|in range|i can use|to use|to join|to connect to)
+panel.wifi	may	any [other|better|free|open] [<wf>|wifis|<wf> networks|<wf> network|networks|network|hotspots] (here|around here|around|nearby|near me|in range)
+panel.wifi	may	[am i|are we|is this|is it] (still|already|really|even) (on|using|connected to) (the|my|our) [hotspot|phone hotspot|phone's hotspot|mobile hotspot|guest wifi|guest network|home wifi|home network|work wifi|office wifi|school wifi|right wifi|right network|wrong wifi|wrong network] (or not|again)
+panel.wifi	may	(the|my|this) [<wf>|network|internet] is [connected|on|working|up] or [no|not|off|down]
+panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [<screen>|brightness|screen size|second monitor]
+panel.screen	may	[what|how] [size|big|large|wide] is <my> [<screen>|other screen|second screen|external screen]
+# Makase does not look for updates itself. Omarchy does as its update starts, and asks first.
+this pc here	list	[this|it|me|my <computer>|the <computer>|this <computer>|the system|my system|this system|this thing|omarchy|this one]
+fresh	list	[new|pending|available|system|software|omarchy|newer|more]
+waits-there	list	[available|waiting|ready|ready to install|to install|to do|to run|pending|out|out there|today|now|right now|yet]
+update.system	may	[is there|are there|do i have|do we have|have i got|got|has it got|does it have] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
+update.system	may	[is there|are there|do i have|do we have|have i got|got] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
+update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
+update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
+update.system	may	(is there|are there|do i have|have i got|got) [something|anything|things] to [update|upgrade] (<waits-there>)
+update.system	may	(an|any|the) [update|updates] is there (any|some|one) (for) (<this pc here>)
+update.system	may	should i (do an|do the|run the|run an|install the|install an) [update|upgrade|updates] (now|today|again)
+update.system	may	[does|do] [<this pc here>|i|we] (still) need (to) (get|have|do|run|install) (an|any|some|the|a|new) [update|updates|updating|upgrade] (anything|something|now|again|today)
+update.system	may	[is|are] [<this pc here>|everything|it all|omarchy] (all|still|fully|completely|really) [up to date|up-to-date|updated|out of date|outdated] (or not|now|yet|still)
+update.system	may	[am i|are we|is this|is it] (still|really) (running|using|on) the [latest|newest|most recent] (version|release|one|omarchy|version of omarchy|omarchy version)
+update.system	may	is there (already) a [newer|new|later|more recent] [version|release|omarchy] (of this|of omarchy|of the system) (out|available|for this|for me|yet|already)
+update.system	may	[see|check|look|find out|tell me] [if|whether] [there is|there's|there are|theres|i have|it has|i need|it needs] (any|an|a|some) (<fresh>) [update|updates] (<waits-there>) (for) (<this pc here>)
+# What the machine is and how long it has been running, Omarchy tells in a window of its own.
+innards	list	[processor|cpu|graphics card|gpu|video card|graphics|chip|hardware|specs|kernel|specifications]
+about.show	say	<show> (the|me the) [system info|system information|hardware info|computer info|about window|about page|about screen]
+about.show	say	<open> the [about window|about page|about screen|system info|system information]
+about.show	may	[about this computer|about this laptop|about this pc|about this machine|system info|system information|computer specs|system specs|hardware info|neofetch|fastfetch]
+about.show	may	how old is [this|my|the] [<computer>|system|thing|installation|install]
+about.show	may	(tell me|show me) [what|what kind of|what sort of|which|what type of] [<computer>|hardware|machine] [is this|do i have|have i got|am i on|am i using|this is|i have] (here)
+about.show	may	(tell me|show me) [what|which|what kind of] <innards> [is in here|is in this|is in this thing|is in this <computer>|do i have|have i got|does this have|does this thing have|does it have|does this <computer> have|is this|am i running|i have|this has]
+about.show	may	(tell me|show me) [what are|what's|what is|show|show me|what kind of] (the|my) <innards> [of|in|on|for] [this|my|the] (<computer>|thing|system) (again)
+about.show	may	(tell me|show me) [what are|show|show me|check] (the|my) [specs|specifications|hardware] (again)
+about.show	may	how long (already) [has|is|have] (this|my|the|it) (<computer>|thing|system) (been) (already) [on|running|up|switched on|turned on|awake] (for|now|already|without a restart)
+about.show	may	when did i last [restart|reboot|turn this off|switch this off|shut this down|shut down] (this|my|the|it) (<computer>|thing)
+about.show	may	when was <this pc here> last [restarted|rebooted|turned off|switched off|shut down]
+about.show	may	what is the uptime
+about.show	may	how [much|long is the] uptime
+about.show	may	how [long|many days|many hours] (is it|has it been) since (the|my) last [restart|reboot|shutdown|boot]
+about.show	may	how many [days|hours|weeks] has <this pc here> been [on|running|up|switched on]
+about.show	may	[uptime|my uptime]
+# Every key with what it does.
+keys.show	may	(where can i|where do i|where could i|can i|how can i|i want to|i need to|let me|show me where i can) (see|find|look up|check|find out|know) [which|what] [key|keys|button|buttons|shortcuts] [do|does] [what|which|what on here|what here|what thing]
+keys.show	may	[show me|tell me|show] [which|what] [key|keys|button|buttons|shortcuts] [do|does] what (here|on here)
+keys.show	may	[is there|have you got|do you have|where is] (a|an|the) [list|overview|table|page|cheat-sheet] [of|with|for] (all|all of) (the|my) [<hotkeys>|buttons] (somewhere|anywhere|here|i can see|to look at|to print)
+keys.show	may	what do (all) [these|those|the|all the|all these] [keys|buttons|shortcuts|hotkeys] do (here|on here)
+keys.show	may	what does [each|every] [key|button|shortcut] do (here|on here)
+keys.show	may	what are all [the|these|those|my] [keys|buttons|shortcuts] (for|called|again)
+keys.show	may	i (always|keep|have) [forgot|forget|forgetting|forgotten] (all|all of) (the|my|these|those) <hotkeys> (where|how) (can|do) (i) (look them up|see them|find them)
+# What was copied, with the order at the end.
+panel.clipboard	may	what i (have|had|just) [copied|copy] (before|earlier|just now|last|last time|a moment ago|a while ago|yesterday) [show|show me|give me|give it back|get me|i need|i want|i need it|i need it back|i want it back|bring it back]
+panel.clipboard	may	i (have|had|just) copied [something|a thing|some text|some words|a link|a number|an address|it|this] (before|earlier|earlier today|a while ago|a minute ago|just now|yesterday|this morning) (and|but) (now) (i|where is it) (need|want|lost|can't find|cannot find|cant find) (it|that) (back|again|now)
+panel.clipboard	may	(where is|where's|where did|where has|i need|i want) (the|that) [thing|text|link|stuff|sentence|address|number] (that) i (have|just) copied (go|gone|before|earlier|just now|yesterday|back|again)
+panel.clipboard	may	(the|that) [thing|text|link|sentence|address|number] (that) i (have|just) copied (before|earlier|just now|yesterday|this morning|today) [i need it|i need it back|i need it again|i want it back|where is it|where did it go|show me|give it back]
+panel.clipboard	may	can i (still) [see|get|find|have] (back) [what|the thing|the text|things|something|stuff] i (have) copied (before|earlier|yesterday|this morning|last) (back|again)
+alerts.show	may	[anything|something] [new|happen|happened|i missed|come in] <while-away>
+alerts.show	may	[did|has|have] [anything|something|much] [happen|happened|change|changed] <while-away>
+alerts.show	may	[did|has|have] [anyone|anybody|someone|somebody] [write|wrote|written|message|messaged|text|texted|contact|contacted] (to) me (yet|<while-away>)
+reminders.show	may	[did i|have i|do i have|is there|have i got] (already) (set|made|make|got) (a|an|any|the|my) <ticker> (set) for [today|tonight|tomorrow|later|later today|this evening|this afternoon|the morning|tomorrow morning|tonight already]
 nth	list	[1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|13th|14th|15th|16th|17th|18th|19th|20th|21st|22nd|23rd|24th|25th|26th|27th|28th|29th|30th|31st|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1|2|3|4|5|6|7|8|9|10]
 month	list	[january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec]
 weekday	list	[what|which] [day|weekday|week day|day of the week]
