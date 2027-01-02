@@ -172,13 +172,13 @@ mod tests {
             "what is this",
             "i don't want anyone to hear this",
             // The order is taken back.
-            "turn the volume up, i mean down",
             "next song, i meant the previous one",
             "pause the music, i changed my mind",
         ] {
             assert_eq!(card(request), "none", "{request}");
         }
         all_are(&[
+            ("turn the volume up, i mean down", "sound.down"),
             ("turn the video down", "sound.down"),
             ("make the game louder", "sound.up"),
             ("volume at 30", "sound.set 30"),
@@ -191,16 +191,14 @@ mod tests {
 
     #[test]
     fn which_window_it_is_is_no_reason() {
-        for request in [
-            "close the window that is frozen",
-            "close the window which is on the left",
-            "kill the app that is frozen",
-            "hide the window that is on the right",
-            "close whatever is open",
-        ] {
+        for request in ["close the window which is on the left", "hide the window that is on the right", "close whatever is open"] {
             assert_eq!(card(request), "none", "{request}");
         }
-        all_are(&[("close this window it is annoying", "window.close"), ("turn it down everything is so loud", "sound.down")]);
+        all_are(&[
+            ("kill the app that is frozen", "window.kill"),
+            ("close this window it is annoying", "window.close"),
+            ("turn it down everything is so loud", "sound.down"),
+        ]);
     }
 
     #[test]

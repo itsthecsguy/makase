@@ -25,6 +25,10 @@ const ACCOUNTS: &str = "Makase cannot change an account or pay for it.";
 const BUYS: &str = "Makase cannot buy, order or book anything.";
 const DOWNLOADS: &str = "Makase cannot download anything.";
 const BLOCKS: &str = "Makase cannot block a site, an app or a person.";
+const PASSWORDS: &str = "Makase cannot see, keep or delete saved passwords.";
+const OTHER_WINDOW: &str = "Makase does that for the window in use or for an app by its name. Go to the other window first, for example: go to the window on the left";
+const WHICH_APP: &str = "Makase cannot tell which window that is. Say the name of the app, or go to it and type: close this window";
+const OTHER_SCREEN: &str = "Makase can turn off every screen, or the one of the laptop. It cannot turn off one other screen.";
 const PLAYS: &str = "Makase can pause the music and go on with it, but it cannot pick what plays.";
 pub const INSIDE: &str = "Makase cannot work inside another app or on a page. It changes the desktop around it.";
 const RECORDS: &str = "Makase records the screen. It cannot record sound alone.";
@@ -48,7 +52,7 @@ const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement att
 /// Things in other programs, games and the machine that nothing here changes.
 const ABSENT: &str =
     "vsync dlss fsr ray raytracing fps framerate fov hyperthreading overclock overclocking undervolt undervolting bios uefi rgb led polling bass treble equalizer equaliser eq subtitle \
-     caption widget adblock ping latency playlist spelling crosshair autocorrect spellcheck";
+     caption hotspot tethering telemetry registry antivirus firewall widget adblock ping latency playlist spelling crosshair autocorrect spellcheck";
 
 /// Names for what can be mute, and the words around them.
 const HEARD: &str = "sound audio volume speaker loudspeaker music song track tune mic microphone me myself it this that them everything all computer laptop pc machine system desktop notification notif \
@@ -178,7 +182,12 @@ impl Words<'_> {
             _ => false,
         };
         // "When it's this bright" tells why.
-        let is_why = || ["its", "it", "theres"].contains(&next) && (at + 2..at + 4).any(|at| is_one(self.at(at), "this so too like"));
+        let is_why = || {
+            ["its", "it", "theres"].contains(&next)
+            // "If it gets too loud" waits for it.
+            && !is_one(after, "gets goes becomes starts stops turns")
+            && (at + 2..at + 4).any(|at| is_one(self.at(at), "this so too like"))
+        };
         let is_mild = is_one(
             next,
             "you possible needed necessary not im i we ive so youre ready convenient thats and or please ever even in at",
@@ -192,7 +201,9 @@ impl Words<'_> {
             "whenever" => !is_one(next, "you possible convenient") && !next.is_empty(),
             "if" => {
                 let asks = is_one(before, "see check know tell wonder as even ask what");
-                is_mine() || !asks && (next == "i" || !is_mild && !is_why()) && !(next == "that" && is_one(after, "is works helps makes")) && !(next == "theres" && after == "a")
+                is_mine()
+                    || next == "it" && is_one(after, "gets goes becomes starts stops turns")
+                    || !asks && (next == "i" || !is_mild && !is_why()) && !(next == "that" && is_one(after, "is works helps makes")) && !(next == "theres" && after == "a")
             }
             "while" => next == "on" && after == "battery",
             "unless" => true,
@@ -502,6 +513,39 @@ impl Words<'_> {
         None
     }
 
+    /// A window or a screen beside the one in use: "close the one on the left",
+    /// "turn the second monitor off".
+    fn beside_this(&self) -> Option<&'static str> {
+        const SIDES: &str = "left right other second external first third main primary secondary middle big top bottom";
+        const WINDOWS: &str = "window one app program";
+        const SCREENS: &str = "screen monitor display";
+        let side_of = |at: usize| {
+            let behind = is_one(self.at(at + 1), "on to at") && self.at(at + 2) == "the" && is_one(self.at(at + 3), SIDES);
+            behind || is_one(self.before(at), SIDES) && !(at > 1 && is_one(self.at(at - 2), "laptop internal"))
+        };
+        let names = |list: &str| (1..self.all.len()).any(|at| is_one(self.at(at), list) && side_of(at));
+        let whole = self.has("only laptop internal built use");
+        if self
+            .verbs("close quit kill minimize minimise hide maximize maximise float pin shrink enlarge")
+            .next()
+            .is_some()
+            && names(WINDOWS)
+        {
+            return Some(OTHER_WINDOW);
+        }
+        // "Close the game" names no app, and any window could be meant.
+        let is_unnamed = |verb: usize| {
+            let object = self.object(verb);
+            let text: Vec<&str> = object.map(|at| self.at(at)).collect();
+            matches!(text[..], [one] if is_one(one, "game video movie film document photo picture presentation"))
+        };
+        if self.verbs("close quit exit kill minimize minimise").any(is_unnamed) {
+            return Some(WHICH_APP);
+        }
+        let turns_off = self.verbs("turn switch shut power cut").next().is_some() && self.has("off down") || self.verbs("disable kill blank").next().is_some();
+        (turns_off && names(SCREENS) && !whole && !self.has("brightness volume sound light")).then_some(OTHER_SCREEN)
+    }
+
     /// A word for something that nothing here has.
     fn absent(&self) -> Option<&str> {
         // "Ping me" asks for a reminder, and "no pings" is about notifications.
@@ -554,6 +598,13 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if let Some(why) = words.is_for_one() {
         return Some(why.into());
     }
+    if let Some(why) = words.beside_this() {
+        return Some(why.into());
+    }
+    let keeps = "remove delete erase forget export import save store show find see";
+    if words.has("password") && !words.has("wifi network manager app file pdf") && words.verbs(keeps).next().is_some() {
+        return Some(PASSWORDS.into());
+    }
     if let Some(device) = words.device() {
         return Some(format!("Makase only works on this desktop. It cannot control the {device}."));
     }
@@ -564,6 +615,44 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
         return Some(format!("Makase has nothing for \"{word}\"."));
     }
     (!timed && words.is_for_later() && !words.has("tell ping know say poke beep")).then(|| LATER.into())
+}
+
+/// "Lock the screen in 20 minutes" is for once, and no time to lock after.
+pub fn is_once_later(request: &str) -> bool {
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    let is_in = (1..said.words.len()).any(|at| words.at(at) == "in" && is_count(words.at(at + 1)) && is_one(words.at(at + 2), "minute min hour hr"));
+    let starts = words.verbs("lock sleep suspend turn switch shut").next().is_some();
+    starts && is_in && words.is_for_later() && !words.has("idle inactive inactivity away nothing nobody always")
+}
+
+/// Another program than the ones Linux has, which a request asks to install.
+pub fn not_on_linux(request: &str) -> Option<String> {
+    const NOT: &[(&str, &str)] = &[
+        ("photoshop", "Photoshop"),
+        ("illustrator", "Illustrator"),
+        ("lightroom", "Lightroom"),
+        ("indesign", "InDesign"),
+        ("premiere pro", "Premiere Pro"),
+        ("after effects", "After Effects"),
+        ("adobe", "Adobe's programs"),
+        ("itunes", "iTunes"),
+        ("imovie", "iMovie"),
+        ("garageband", "GarageBand"),
+        ("final cut", "Final Cut"),
+        ("logic pro", "Logic Pro"),
+        ("fortnite", "Fortnite"),
+        ("valorant", "Valorant"),
+        ("league of legends", "League of Legends"),
+        ("notepad++", "Notepad++"),
+    ];
+    let text = request.to_lowercase();
+    let asks = ["install", "get", "download", "set up", "add"].iter().any(|verb| text.contains(verb));
+    let found = NOT.iter().find(|(name, _)| text.contains(name)).filter(|_| asks)?;
+    Some(format!("There is no version of {} for Linux, so Omarchy cannot install it.", found.1))
 }
 
 /// Whether a key is to do something in one program: "remap w to jump in
@@ -585,7 +674,10 @@ pub fn only_forbids(request: &str) -> bool {
     };
     let starts = words.starts();
     let forbids = |at: usize| is_one(words.at(at), "dont never") || words.at(at) == "do" && words.at(at + 1) == "not" && words.at(at + 2) != "disturb";
-    matches!(starts[..], [(start, _)] if forbids(start) && !words.order_behind(start + 1))
+    // "Whatever you do, don't mute me".
+    let lead = request.to_lowercase().starts_with("whatever you do").then_some(3);
+    let first = |start: usize| lead.map_or(start, |end| (end..said.words.len()).next().unwrap_or(start));
+    matches!(starts[..], [(start, _)] | [(start, _), (_, _)] if (starts.len() == 1 || lead.is_some()) && forbids(first(start)) && !words.order_behind(first(start) + 1))
 }
 
 /// Where the request asks for a reminder. "Note to self, buy bread" does, too.
@@ -727,6 +819,31 @@ mod tests {
         assert_eq!(cannot("lights off in the living room", false), device("lights"));
         assert_eq!(cannot("switch the lights on", false), device("lights"));
         assert_eq!(cannot("turn vsync off", false).as_deref(), Some("Makase has nothing for \"vsync\"."));
+    }
+
+    #[test]
+    fn another_window_another_screen_and_a_password_are_seen() {
+        all_say(OTHER_WINDOW, &["close the window on the left", "minimize the other window", "close the one on the right"]);
+        all_say(OTHER_SCREEN, &["shut the left screen off", "turn off the second monitor"]);
+        all_say(WHICH_APP, &["close the game", "quit the video"]);
+        all_say(PASSWORDS, &["remove all my passwords from the browser"]);
+        all_say(WAITS, &["lower the volume if it gets too loud"]);
+        for request in [
+            "close this window",
+            "turn the laptop screen off",
+            "move this window to the left",
+            "change my password",
+            "close the left sidebar in files",
+        ] {
+            assert_ne!(cannot(request, false).as_deref(), Some(OTHER_WINDOW), "{request}");
+            assert_ne!(cannot(request, false).as_deref(), Some(OTHER_SCREEN), "{request}");
+            assert_ne!(cannot(request, false).as_deref(), Some(PASSWORDS), "{request}");
+        }
+        assert!(only_forbids("whatever you do dont mute me"));
+        assert!(!only_forbids("whatever you do dont mute me, just turn it down"));
+        assert!(is_once_later("lock the screen in 20 minutes"));
+        assert!(!is_once_later("lock the screen after 20 minutes"));
+        assert!(not_on_linux("install photoshop").is_some() && not_on_linux("install gimp").is_none());
     }
 
     /// These can be done, or they say why and not when.

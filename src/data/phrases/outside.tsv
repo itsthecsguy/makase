@@ -746,3 +746,5 @@ dictation	say	(let me|i want to|i need to|i'd like to|i'd rather) [dictate|type 
 dictation	may	[dictation|voice typing|speech to text|voice to text|dictate|dictation mode|dictation on|voice input] (on|please|now|start)
 dictation	may	[listen and type|listen and write|i talk you type|i'll talk you type|i speak you write|i talk and you type|i speak you type|type while i talk|write while i talk|write while i speak|type while i speak]
 dictation	may	[my hands hurt|i can't type|i'm too lazy to type|i don't want to type|i hate typing] [let me talk|let me speak|let me dictate|i'll talk|dictate|start dictation|i want to talk]
+sound.set	may	[turn|put|set|crank|bring|take] it (back) [up|down] to {n}
+charge.full	say	fully charge <my> [battery|<computer>] (today|for today|tonight|this time|for the trip|for tomorrow)

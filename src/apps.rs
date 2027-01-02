@@ -1210,6 +1210,18 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         "open.apps" => summon("apps", paths),
         "open.store" => summon("install", paths),
         "open.site" if is_id(with) => open_app(with, paths),
+        "open.site_full" => {
+            let site = Deed {
+                card: cards::find("open.site").ok_or("no such card")?,
+                with: deed.with,
+                on: deed.on,
+            };
+            let mut work = work(&site, sys, paths)?;
+            if let Job::Start { then, .. } = &mut work.job {
+                *then = Some("window.full");
+            }
+            work
+        }
         "open.site" => {
             let known = bind::WEBAPP_ALIASES.iter().find(|(.., link)| *link == with);
             let (_, label, link) = known.ok_or("that is not a site Makase knows")?;

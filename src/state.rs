@@ -1014,6 +1014,7 @@ pub enum Topic {
     Screenshots,
     Updates,
     Music,
+    Disk,
 }
 
 use Topic::*;
@@ -1389,6 +1390,23 @@ const NAMED: &[(Topic, &[&str])] = &[
             "the date",
         ],
     ),
+    (
+        Disk,
+        &[
+            "disk",
+            "disk space",
+            "disk full",
+            "free space",
+            "space left",
+            "storage",
+            "storage left",
+            "hard drive",
+            "drive full",
+            "ssd",
+            "room left",
+            "much space",
+        ],
+    ),
     (Touchscreen, &["touchscreen", "touch screen"]),
     (Touchpad, &["touchpad", "trackpad", "touchpad on", "touchpad off", "touchpad disabled"]),
     (Switched(Switch::Suspend), &["suspend menu", "suspend"]),
@@ -1491,6 +1509,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there"),
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
     (Now, "time date day week month year clock hour todays today's"),
+    (Disk, "space free full left room storage hard drive disk used available size big gb gigabytes"),
     (Touchpad, "track-pad touch-pad working"),
     (Touchscreen, "screen working"),
     (Switched(Switch::Bar), "screen top visible hidden shown taskbar"),
@@ -1971,6 +1990,18 @@ impl Desktop<'_> {
                 let card = cards::find("media.what")?;
                 deed::tell(&deed::Deed { card, with: &[], on: None }, self.sys, self.paths).ok()?.text
             }
+            Disk => {
+                let text = self
+                    .sys
+                    .ask("df", &["-Pk".into(), self.paths.home.to_string_lossy().into_owned()])
+                    .ok()
+                    .filter(|out| out.ok)?
+                    .stdout;
+                let fields: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
+                // In blocks of 1024 bytes: all of it, what is used and what is free.
+                let size = |at: usize| Some(fields.get(at)?.parse::<u64>().ok()? * 1024 / 1_000_000_000);
+                format!("{} GB of {} GB are free on the disk.", size(3)?, size(1)?)
+            }
             Updates => "Makase does not look for updates of Omarchy. To open the update, type: update omarchy".into(),
             Touchpad | Touchscreen => {
                 let kind = if topic == Touchpad { "touchpad" } else { "touchscreen" };
@@ -2036,6 +2067,7 @@ impl Desktop<'_> {
                 Screenshots => "where the screenshots are",
                 Updates => "the updates",
                 Music => "what is playing",
+                Disk => "how full the disk is",
                 _ => "that",
             }
             .into(),

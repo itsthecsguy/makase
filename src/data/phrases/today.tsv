@@ -1997,3 +1997,40 @@ share.file	say	[share|send|airdrop|beam] [a|some|this|the|my|these] [file|files|
 share.file	say	(let me|i want to) [share|send] (a|some) [file|files]
 share.file	say	[transfer|copy|get|move] [a|some|this|the|my|these] [file|files|photo|photos|picture|pictures] to <other> [phone|iphone|android|tablet|ipad|other computer|other laptop]
 share.file	may	[file sharing|share files|airdrop|send to <other> phone]
+awake.off	say	<my> [<screen>|<computer>] [may|can] [switch off|switch itself off|turn itself off|lock itself] (again|by itself|on its own|by itself again|now)
+awake.off	say	let <my> [<screen>|<computer>] [turn off|switch off|lock] (by itself|on its own) (again)
+shot.area	say	[grab|get|take|snap|copy|cut] (me) (a|one) [bit|part|piece|section|corner|area|region] of <my> <screen>
+shot.area	say	[grab|get|snap|snip|capture|cut out] (a) [part|piece|bit|area|region] of (what's on|what is on) <my> <screen>
+hue	list	[color|colour|orange|red|blue|green|yellow|purple|pink|brown|gray|grey|shade]
+pick.color	may	[what|which] [hex|hex code|color code|rgb|rgb value|color value] is [this|that|it] (<hue>)
+pick.color	may	[what's|what is|give me|get me|tell me|find|find out] the [hex|hex code|color code|rgb|rgb value|color value] (of|for) [this|that|the] (<color>) (on <my> <screen>|here|there)
+pick.color	say	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> [off|from|on] <my> <screen>
+pick.color	may	(let me) [pick|grab|sample] [it|that|this] [off|from] <my> <screen>
+text.bigger	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) [bigger|larger]
+text.smaller	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) smaller
+light.up	may	screen up
+light.down	may	screen down
+panel.wifi	say	[forget|delete|remove] [this|that|the|a|my] [<wf>|<wf> network|network]
+panel.wifi	say	[connect|connect me|get on|switch] to (my|the) (phone's|phones|phone) hotspot
+panel.wifi	may	[what's|what is|show|show me|tell me] my [ip|ip address|local ip|local ip address]
+panel.screen	say	[set|change|switch|put|make] <my> [screen resolution|display resolution|monitor resolution|resolution|refresh rate|screen size] (of <my> <screen>) (to) [720p|1080p|1440p|4k|2k|full hd|60|120|144|165|240|60 hz|120 hz|144 hz|165 hz|240 hz|60hz|120hz|144hz|165hz|240hz]
+panel.screen	say	[lower|raise|increase|decrease|reduce] <my> (screen|display|monitor) [resolution|refresh rate]
+panel.screen	may	(project|show|display) (to|on) (the) [second screen|external screen|other screen|projector|tv] only
+panel.screen	may	[move|rotate|flip|turn] <my> [second|external|other] [screen|monitor] (to the left|to the right|around)
+panel.screen	may	make the [left|right|second|external|other|big] [screen|monitor|display] <my> [main|primary|first|default] (one|screen|monitor|display)
+quiet.on	may	[focus assist|focus mode|quiet hours|silent hours|concentration mode|presentation mode] (on)
+quiet.on	say	<on> [focus assist|focus mode|quiet hours|silent hours|concentration mode|presentation mode]
+quiet.off	may	[focus assist|focus mode|quiet hours|silent hours|concentration mode|presentation mode] off
+quiet.off	say	[<off>|end|stop|leave|exit] [focus assist|quiet hours|silent hours|concentration mode|presentation mode]
+this pc	list	[<computer>|system|desktop|omarchy|windows|everything]
+update.system	say	[update|upgrade] <my> <this pc>
+update.system	say	[run|start|do|open|launch] (the|a|an) (<this pc>) [update|updates|upgrade]
+update.system	say	[install|get|run|download|apply] (me) (the|all|all the|any|my) (latest|new|newest|pending|available) [updates|system updates|software updates]
+update.system	say	(check|look) for (new|any|system|software|<this pc>) updates
+update.system	may	[system|software|<this pc>] [update|updates|upgrade]
+update.system	say	bring <my> <this pc> up to date
+time.zone	say	[change|set|pick|choose|switch|fix|adjust] <my> [time zone|timezone]
+time.zone	may	<my> [time zone|timezone] (is wrong|settings)
+time.zone	say	<open> (the|my) [time zone|timezone] (settings|menu|list)
+text.bigger	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [small|tiny]
+text.smaller	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [big|large|huge]

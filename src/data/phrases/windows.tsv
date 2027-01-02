@@ -950,3 +950,9 @@ window.max	may	[take up|fill up|use up|use] the [whole|entire] screen
 window.kill	may	[close|quit|end|kill|stop] [whatever|whichever] [window|app|program] is <hung>
 ws.last	may	<go> to the other <workspace>
 ws.last	may	[go back and forth|alternate] between (the|my) last (two|2) [workspaces|desktops]
+window.unfull	may	[make|turn] <w> (back) (into) a [normal|regular|ordinary] window (again) not (a) [<full>|maximised|maximized]
+window.even	may	make <w> [fill|take|take up|use|cover] (only|just) half (of) (the|my) screen
+window.list	may	(show|show me|list|see|let me see|give me|tell me) [all my open windows|all of my open windows|all the open windows|everything open|everything that's open|everything that is open|all that is open|all open apps|my open apps|the open apps|all my open apps]
+window.list	may	[which|what] [windows|apps|programs] [do i have open|are open|have i got open|are open here] (right now|at the moment|currently|now)
+window.last	may	alt tab (me) (back) (to the) [last|previous|other] [app|window|one]
+window.pin	may	[keep|put|stick|pin|hold] <w> [on top of|above|over] [all the rest|the rest|all of the others|all the other windows|all the others|all other windows|all windows]

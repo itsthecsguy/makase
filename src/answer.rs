@@ -535,7 +535,7 @@ fn doubt_of_left(left: &Left) -> Option<Doubt> {
 const FALLBACKS: &[(&str, &[&str], bool)] = &[
     ("trigger.capture.screenrecord", &["rec", "film", "captur", "clip", "cast", "video", "footage"], false),
     (
-        "remove.package",
+        "remove.",
         &[
             "unins", "remov", "delet", "rid", "throw", "kick", "purg", "drop", "wipe", "trash", "ditch", "nuke", "get", "take",
         ],
@@ -569,15 +569,24 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         if is_elsewhere {
             return Some(cover::INSIDE.into());
         }
+        if cover::is_once_later(text) && cover::is_timed(actions) {
+            return cover::cannot(text, false);
+        }
         // "Add a calculator widget" came out as the list of packages.
         let is_package = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route == "install.package"));
+        if let Some(why) = cover::not_on_linux(text).filter(|_| actions.iter().any(is_package)) {
+            return Some(why);
+        }
         let widget = plain(text).into_iter().find(|word| ["widget", "widgets"].contains(&word.as_str()));
         return widget.filter(|_| actions.iter().any(is_package)).map(|word| format!("Makase has nothing for \"{word}\"."));
     }
     // A setting such as "keep the pointer still when windows change" is about the
     // condition, and the model being unsure of it changes nothing there.
     let are_settings = actions.iter().all(|action| matches!(action, Action::Set { .. }));
-    let is_timed = (!guessed || are_settings) && cover::is_timed(actions);
+    let is_timed = (!guessed || are_settings) && cover::is_timed(actions) && !cover::is_once_later(text);
+    if let Some(why) = cover::not_on_linux(text) {
+        return Some(why);
+    }
     if let Some(why) = cover::cannot(text, is_timed) {
         // "Take a screenshot and mail it to Lena" gets its first half, and the
         // box names the other.
