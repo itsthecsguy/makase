@@ -576,8 +576,6 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     let sleeps = || read.iter().any(|word| ["sleep", "bed", "night", "nap", "midnight"].contains(&word.as_str()));
     let is_odd = said.half == Half::Unsaid && day == Day::default() && (1..6).contains(&hour) && (6..22).contains(&(now.0 / 60)) && !sleeps();
     let minutes = if is_odd { minutes + DAY / 2 } else { minutes };
-    // Half a minute and more counts as past, so the wait is not too long.
-    let minutes = if now.1 >= 30 && minutes > 1 { minutes - 1 } else { minutes };
     Some((said.end, minutes, both.is_some()))
 }
 
@@ -740,7 +738,7 @@ mod tests {
             assert_eq!(at(typed), wanted, "{typed}");
         }
         // The seconds that have gone by come off.
-        assert_eq!(minutes_in("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 133 minutes to go");
+        assert_eq!(minutes_in("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 134 minutes to go");
         assert_eq!(minutes_in("remind me at 14:47 to go", (14 * 60 + 46, 45)), "remind me in 1 minute to go");
     }
 

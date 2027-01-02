@@ -18,12 +18,12 @@ use crate::bind;
 /// What holds a sentence together, and the verbs that say no more than "do it".
 const SMALL: &str = "a an the to of in on at for with and or by from as into onto through via than then also so but because since is am are was were be been being it its them they their \
      this that these those there here i im ive id me my mine myself you your u we us our can could would will should shall may might must do does did done doing have has had having if \
-     what which how who please pls plz thanks thx thank hey hi hello ok okay yo makase omarchy now just really simply actually maybe kindly \
+     what which how who please pls plz thanks thx thank hey hi hello ok okay yo makase omarchy now just really simply actually maybe kindly possible \
      make makes making made set sets setting turn turned turning switch switched switching put change changed changing give gives get gets got getting let lets use using used want wants wanted need needs \
      needed like liked prefer pick choose select see look looks looking seem seems feel feels think try go goes going come comes take bring keep keeps kept leave adjust tweak configure apply start run mode toggle option feature function thing things stuff way";
 
 /// The computer itself is where all of this happens: "louder on this laptop".
-const PLACE: &str = "computer laptop pc machine system notebook screen display monitor";
+const PLACE: &str = "computer laptop mac macbook pc machine system notebook screen display monitor";
 
 /// How much, and how somebody feels about it.
 const AMOUNT: &str = "a bit notch tad touch little slightly slight somewhat some much more most less least lot lots very way too even quite super totally completely fully entirely all whole entire any again back \
@@ -77,6 +77,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("shell shell toggle", "", "panel setting pick choose select see list menu connect pair device manage"),
     ("shell shell toggle omarchy.clipboard", "", "history copied copy paste pasted last"),
     ("shell shell toggle omarchy.emojis", "", "picker insert type find add"),
+    ("shell shell toggle omarchy.network", "", "join connect guest"),
     ("shell shell toggle omarchy.audio", "", "output input mixer different other another"),
     ("shell shell toggle omarchy.bluetooth", "", "headphone headset speaker mouse keyboard controller earbud new"),
     ("shell shell toggle omarchy.clock", "", "month week date day"),
@@ -118,7 +119,11 @@ const SAYS: &[(&str, &str, &str)] = &[
     ),
     ("toggle nightlight", "", "night warm blue filter eye evening"),
     ("brightness display", "", "percent full max maximum min minimum half lowest highest level dark bright"),
-    ("brightness keyboard", "", "percent full max maximum min minimum backlit glow glowing lit dark"),
+    (
+        "brightness keyboard",
+        "",
+        "behind under key percent full max maximum min minimum backlit glow glowing lit dark",
+    ),
     (
         "audio output",
         "",
@@ -139,7 +144,7 @@ const SAYS: &[(&str, &str, &str)] = &[
     (
         "capture screenshot",
         "screenshot shot shoot snapshot picture image capture snap snip grab photo screengrab screencap",
-        "region area part piece section rectangle full select selection clipboard copy save file disk only",
+        "region area part piece section rectangle full select selected selection clipboard copy save file disk only",
     ),
     ("capture screenshot windows", "", "active current focused one single"),
     (
@@ -162,8 +167,8 @@ const SAYS: &[(&str, &str, &str)] = &[
     ("system lock", "lock", "locked away desk leaving"),
     ("system reboot", "restart restarting reboot rebooting cycle", ""),
     // "Power down" is a phrase in `NOTHING`, for it is not a way, and that leaves a star.
-    ("system shutdown", "shut shutdown off down poweroff *", "power"),
-    ("system logout", "log logout sign signout exit quit end", "out off"),
+    ("system shutdown", "shut shutdown off down poweroff *", "power day"),
+    ("system logout", "log logout sign signout exit quit end session", "out off close"),
     ("restart", "", "restart restarting restarted reset reload reloading relaunch reconnect service up"),
     ("restart shell", "shell bar dock notification clock clipboard emoji wallpaper background", "desktop"),
     ("menu summon", "", "open menu"),
@@ -300,7 +305,10 @@ const TELLS: &[(&str, &str)] = &[
         "full fullscreen whole entire all everything screen display monitor desktop",
     ),
     ("capture screenshot windows", "window app"),
-    ("capture screenshot region", "region area part piece section rectangle select selection portion corner crop"),
+    (
+        "capture screenshot region",
+        "region area part piece section rectangle select selected selection portion corner crop",
+    ),
     ("hyprland workspace layout default floating", "float floating"),
     ("hyprland workspace layout default scrolling", "scroll scrolling column"),
     ("hyprland workspace layout default dwindle", "dwindle tile tiled tiling split normal default standard"),
@@ -701,6 +709,9 @@ impl Said {
         let all_named = does.iter().all(is_named);
         let used = |(at, word): &(usize, &String)| {
             if in_a_remark.contains(&self.part[*at]) || all_named && one_of(word, PLACE) {
+                return true;
+            }
+            if self.is_a_network(*at, does) {
                 return true;
             }
             // "A screenshot of this window" is not one of the whole screen.

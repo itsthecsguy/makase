@@ -863,6 +863,8 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
         Some(Doubt::Not)
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
+    } else if let Some(part) = guard::no_install(text, &understood.actions) {
+        Some(Doubt::Left(part))
     } else if let Some(part) = guard::second_wish(text).filter(|_| is_one_thing(&understood.actions)) {
         Some(Doubt::Left(part))
     } else {

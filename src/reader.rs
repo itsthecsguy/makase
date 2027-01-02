@@ -2731,7 +2731,20 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
     // In "I want to write something down, lock the screen" the two do not go
     // together. Only an opening is for what is said before it.
     let is_aim = |(at, part): (usize, &String)| at < order && says_what_for(part) && !is_an_opening(card);
-    (others.iter().all(|part| is_beside(part)) && !parts.iter().enumerate().any(is_aim)).then(|| guessed(reading))
+    if !others.iter().all(|part| is_beside(part)) || parts.iter().enumerate().any(is_aim) {
+        return None;
+    }
+    // "Lock the screen, a student is coming in" has a mark between the order and why.
+    let marked = request.split([',', '.', ';', '!', '?']).filter(|part| part.contains(char::is_alphanumeric)).count() == parts.len();
+    let tells_why = |part: &&String| part.split(' ').count() > 2 && cover::names_nothing(part) && !part.contains(|c: char| c.is_ascii_digit());
+    let is_sure = reading.evidence == Evidence::Whole && orders.len() == 1 && marked && others.iter().all(tells_why);
+    Some(match is_sure {
+        true => Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        },
+        false => guessed(reading),
+    })
 }
 
 /// "Can I have others" and "give me something else".
@@ -9140,9 +9153,13 @@ open.search	may	look for {text}
         ] {
             assert_eq!(real(request, &kit).map(|(id, _)| id), Some(card), "{request}");
         }
-        // No phrase has these words, so the box says that it is not sure.
-        for request in ["turn off the wifi i want to focus", "battery saver please, no plug anywhere near me"] {
-            assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(Evidence::Guess), "{request}");
+        // With no mark between the two the box says that it is not sure.
+        for (request, evidence) in [
+            ("turn off the wifi i want to focus", Evidence::Guess),
+            ("battery saver please, no plug anywhere near me", Evidence::Likely),
+            ("mute the sound, a student is coming in", Evidence::Likely),
+        ] {
+            assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(evidence), "{request}");
         }
     }
 

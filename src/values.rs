@@ -1282,7 +1282,9 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
     let before = at.checked_sub(1).map_or("", |at| order[at].as_str());
     let up = any("up brighter brighten raise increase boost bump higher more", order);
     let down = any("down darker dimmer dim darken lower decrease reduce drop less", order);
-    let is_step = before == "by" || has("up down", before) || order[at + 1..].iter().any(|word| has("brighter darker dimmer more less up down higher lower", word));
+    // "Turn up the volume 20" is no volume of 20, which may be less than it is.
+    let is_more = || order[..at].iter().any(|word| has("up down raise increase boost bump lower decrease reduce drop", word)) && has("brightness volume sound", before);
+    let is_step = before == "by" || has("up down", before) || is_more() || order[at + 1..].iter().any(|word| has("brighter darker dimmer more less up down higher lower", word));
     // "Volume thirty five percent".
     if !is_step
         && !any("is", order)

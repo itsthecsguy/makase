@@ -1545,7 +1545,12 @@ pub fn comes_at(argv: &[String]) -> Option<String> {
     // Nothing here can look whether that is so.
     let depends = text.iter().flat_map(|text| text.split(' ')).any(|word| ["if", "unless"].contains(&word));
     // "Email Jonas when it goes off" is only a text here.
-    let sends = |text: &String| ["email", "mail", "message", "send", "post", "text", "reply"].contains(&text.split(' ').next().unwrap_or_default().to_lowercase().as_str());
+    let verbs = ["email", "mail", "message", "send", "post", "text", "reply"];
+    let sends = |text: &String| {
+        let words: Vec<String> = text.to_lowercase().split(' ').map(String::from).collect();
+        // "Leave and text home" has it behind the first thing.
+        (0..words.len()).any(|at| verbs.contains(&words[at].as_str()) && (at == 0 || ["and", "then"].contains(&words[at - 1].as_str())))
+    };
     Some(match depends {
         true => format!("It comes at {time} in any case, because Makase cannot check the condition."),
         false if text.iter().any(sends) => format!("It comes at {time}. Makase sends nothing itself."),
@@ -1685,6 +1690,8 @@ mod tests {
     fn a_plan_for_a_reminder_says_when_it_comes_and_what_it_does_not_do() {
         let says = |text: &str| comes_at(&["reminder", "20", text].map(String::from)).unwrap();
         assert!(says("call him").starts_with("It comes at ") && !says("call him").contains("Makase"));
+        assert!(says("leave and text home").ends_with("Makase sends nothing itself."));
+        assert!(!says("read the text").contains("Makase"));
         assert!(says("call him, if he has not called").contains("in any case"));
         assert!(says("email Jonas").ends_with("Makase sends nothing itself."));
         assert_eq!(comes_at(&["reminder", "show"].map(String::from)), None);
