@@ -112,7 +112,7 @@ mod tests {
             ("nobody can hear me in the meeting", "mic.unmute"),
             ("make sure nobody can hear me", "mic.mute"),
             ("play the sound through the speakers instead", "panel.sound"),
-            ("which speaker is it using", "panel.sound"),
+            ("which speaker is it using", "ask.output"),
             // By that much, and not to it.
             ("volume down 10", "none"),
             ("volume up 20", "none"),

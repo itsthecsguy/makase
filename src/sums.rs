@@ -5,6 +5,7 @@
 
 use crate::cards::Value;
 use crate::slot::{number_word, Took};
+use crate::units;
 
 /// The most brackets and minus signs in each other.
 const DEEPEST: usize = 30;
@@ -29,7 +30,11 @@ pub fn has_brackets(request: &str) -> bool {
 /// reads. Words that are no sum from end to end are `Took::No`, so "what is the
 /// capital of France" is left to others.
 pub fn sum(words: &[&str]) -> Took {
-    if !is_sum(words) {
+    if !is_sum(words) && !(2..=8).contains(&words.len()) {
+        return Took::No;
+    }
+    let text = words.join(" ");
+    if !is_sum(words) && units::answer(bare(&text)).is_none() && under_a_root(bare(&text)).is_none() && share(bare(&text)).is_none() {
         return Took::No;
     }
     let typed = bare(&words.join(" ")).to_string();
@@ -39,6 +44,20 @@ pub fn sum(words: &[&str]) -> Took {
 /// "15% of 80 is 12." `None` for what is no sum.
 pub fn answer(typed: &str) -> Option<String> {
     let typed = bare(typed);
+    if let Some(turned) = units::answer(typed) {
+        return Some(turned);
+    }
+    if let Some(number) = under_a_root(typed) {
+        return Some(format!(
+            "{typed} is {}{}.",
+            if number.sqrt().fract() == 0.0 { "" } else { "about " },
+            units::shown(number.sqrt())
+        ));
+    }
+    if let Some((part, all)) = share(typed) {
+        let about = part * 100.0 / all;
+        return Some(format!("{} is {} percent of {}.", units::shown(part), units::shown(about), units::shown(all)));
+    }
     Some(match worked_out(typed)? {
         Ok(result) => format!("{typed} is {}.", result.shown()),
         Err(Fault::Zero) => "Nothing can be divided by zero.".into(),
@@ -48,12 +67,90 @@ pub fn answer(typed: &str) -> Option<String> {
 
 /// A sum without the marks that end a sentence.
 fn bare(text: &str) -> &str {
-    text.trim().trim_end_matches(['?', '!', '.', ',', ':', '=', ' '])
+    let text = text.trim().trim_end_matches(['?', '!', '.', ',', ':', '=', ' ']);
+    // Every sum comes out as a decimal.
+    text.strip_suffix(" as a decimal").unwrap_or(text)
+}
+
+/// The part and the whole of "40 as a percent of 250", "percent is 30 of 120" and
+/// "percent of 120 is 30". The last two stand behind "what".
+fn share(text: &str) -> Option<(f64, f64)> {
+    let text = text.to_lowercase().replace("percentage", "percent").replace('%', " percent").replace("  ", " ");
+    let (part, all) = match text.strip_prefix("percent ") {
+        Some(rest) => match rest.strip_prefix("of ") {
+            Some(rest) => rest.split_once(" is ").map(|(all, part)| (part, all))?,
+            None => rest.strip_prefix("is ")?.split_once(" of ")?,
+        },
+        None => [" as a percent of ", " as percent of ", " in percent of ", " is what percent of "]
+            .iter()
+            .find_map(|between| text.split_once(between))?,
+    };
+    let number = |text: &str| text.trim().parse::<f64>().ok().filter(|number| number.is_finite() && *number >= 0.0 && *number < 1e15);
+    Some((number(part)?, number(all).filter(|all| *all > 0.0)?))
+}
+
+/// The number of "square root of 144". Most roots are no fraction.
+fn under_a_root(text: &str) -> Option<f64> {
+    let text = text.to_lowercase();
+    let text = text.strip_prefix("the ").unwrap_or(&text);
+    let number = ["square root of ", "sqrt of ", "sqrt ", "root of "].iter().find_map(|lead| text.strip_prefix(lead))?;
+    number.parse().ok().filter(|number: &f64| number.is_finite() && *number >= 0.0 && *number < 1e15)
+}
+
+/// Sums that start with what to do: the words, what stands between the two numbers,
+/// and the sign for that.
+const LEADS: &[(&str, &[&str], &str)] = &[
+    ("split ", &[" by ", " between ", " among ", " into "], "/"),
+    ("divide ", &[" by ", " between "], "/"),
+    ("multiply ", &[" by ", " with "], "*"),
+    ("add ", &[" and ", " to "], "+"),
+    ("subtract ", &[" from "], "-"),
+    ("take ", &[" off ", " from ", " away from "], "-"),
+    ("tip of ", &[" on "], "of"),
+    ("a ", &[" of "], "*"),
+    ("the sum of ", &[" and "], "+"),
+];
+
+/// "Split 86 by 4" with its sign, "86 / 4". `None` for what starts otherwise.
+fn with_its_sign(text: &str) -> Option<String> {
+    let text = text.to_lowercase();
+    // "240 split three ways" and "90 split between 4".
+    let text = match text.split_once(" split ") {
+        Some((all, how)) if !all.is_empty() => {
+            let how = how.trim_end_matches(" people").trim_start_matches("in ").trim_start_matches("into ");
+            match how.ends_with(" ways") || how.starts_with("by ") || how.starts_with("between ") {
+                true => format!("split {all} {how}"),
+                false => text.clone(),
+            }
+        }
+        _ => text,
+    };
+    let (_, between, sign) = LEADS.iter().find(|(lead, ..)| text.starts_with(lead))?;
+    let rest = LEADS.iter().find_map(|(lead, ..)| text.strip_prefix(lead))?;
+    // "Split 90 4 ways".
+    let rest = rest.trim_end_matches(" people");
+    let rest = rest
+        .strip_suffix(" ways")
+        .and_then(|rest| rest.rsplit_once(' '))
+        .map_or(rest.into(), |(all, ways)| format!("{all} by {ways}"));
+    let (one, other) = between.iter().find_map(|word| rest.split_once(word))?;
+    // "Subtract 30 from 100" has the numbers the other way round, and "add 20
+    // percent to 85" means 20 percent of the 85.
+    let is_share = one.ends_with('%') || one.ends_with("percent");
+    Some(if *sign == "-" || *sign == "+" && is_share {
+        format!("{other} {sign} {one}")
+    } else {
+        format!("{one} {sign} {other}")
+    })
 }
 
 fn is_sum(words: &[&str]) -> bool {
     // This is asked for many runs of words, and most start with another word.
-    let starts = |word: &str| word.starts_with(|c: char| c.is_ascii_digit() || "(.-\u{2212}".contains(c)) || spelled(&word.to_lowercase()).is_some();
+    let starts = |word: &str| {
+        word.starts_with(|c: char| c.is_ascii_digit() || "(.-\u{2212}".contains(c))
+            || spelled(&word.to_lowercase()).is_some()
+            || LEADS.iter().any(|(lead, ..)| lead.starts_with(&word.to_lowercase()))
+    };
     words.first().is_some_and(|word| starts(word)) && !words.iter().any(|word| is_date_or_size(word)) && worked_out(bare(&words.join(" "))).is_some()
 }
 
@@ -86,6 +183,7 @@ enum Token {
     /// "30% off 89".
     Off,
     Squared,
+    Power,
     Open,
     Close,
 }
@@ -104,8 +202,16 @@ fn worked_out(text: &str) -> Option<Result_> {
     if text.len() > LONGEST {
         return None;
     }
+    if let Some(text) = with_its_sign(text) {
+        return worked_out(&text);
+    }
     let tokens = tokens(text)?;
-    let joins = |token: &Token| matches!(token, Token::Plus | Token::Minus | Token::Times | Token::Over | Token::Of | Token::Off | Token::Squared);
+    let joins = |token: &Token| {
+        matches!(
+            token,
+            Token::Plus | Token::Minus | Token::Times | Token::Over | Token::Of | Token::Off | Token::Squared | Token::Power
+        )
+    };
     let numbers = tokens.iter().filter(|token| matches!(token, Token::Number(_) | Token::Squared)).count();
     if numbers < 2 || !tokens.iter().any(joins) {
         return None;
@@ -131,16 +237,47 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
             let length = run(&char::is_alphabetic);
             match &rest[..length] {
                 "plus" => out.push(Token::Plus),
-                "minus" => out.push(Token::Minus),
+                "minus" | "less" => out.push(Token::Minus),
                 "times" | "x" => out.push(Token::Times),
                 "percent" => out.push(Token::Percent),
                 "of" => out.push(Token::Of),
                 "off" => out.push(Token::Off),
                 "squared" => out.push(Token::Squared),
+                "cubed" => {
+                    out.push(Token::Power);
+                    out.push(Token::Number(Ratio { top: 3, bottom: 1 }));
+                }
+                // "Three quarters of 88".
+                part @ ("thirds" | "quarters" | "fifths" | "tenths") if matches!(out.last(), Some(Token::Number(_))) => {
+                    out.push(Token::Times);
+                    out.push(Token::Number(spelled(part.trim_end_matches('s'))?));
+                }
+                "dozen" if matches!(out.last(), Some(Token::Number(_))) => {
+                    out.push(Token::Times);
+                    out.push(Token::Number(Ratio { top: 12, bottom: 1 }));
+                }
                 // "A 20% tip on 54" is that part of it.
-                "tip" => {
+                "tip" | "tax" | "vat" | "fee" | "interest" | "commission" => {
+                    // "120 plus 20 percent vat" says what the share is for.
+                    if rest[length..].trim().is_empty() && out.last() == Some(&Token::Percent) {
+                        rest = "";
+                        continue;
+                    }
                     rest = rest[length..].strip_prefix(" on ")?;
                     out.push(Token::Of);
+                    continue;
+                }
+                "to" => {
+                    out.push(Token::Power);
+                    if let Some(more) = rest[length..].strip_prefix(" the power of ") {
+                        rest = more;
+                        continue;
+                    }
+                    // "2 to the 8th".
+                    let power = rest[length..].strip_prefix(" the ")?.trim_end_matches(" power");
+                    let power = ["st", "nd", "rd", "th"].iter().find_map(|end| power.strip_suffix(end))?;
+                    out.push(Token::Number(number(power)?));
+                    rest = "";
                     continue;
                 }
                 word @ ("divided" | "multiplied") => {
@@ -172,6 +309,7 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
                 '-' | '\u{2212}' | '\u{2013}' => out.push(Token::Minus),
                 '*' | '\u{d7}' => out.push(Token::Times),
                 '/' | '\u{f7}' => out.push(Token::Over),
+                '^' => out.push(Token::Power),
                 '%' => out.push(Token::Percent),
                 '(' => out.push(Token::Open),
                 ')' => out.push(Token::Close),
@@ -188,7 +326,7 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
 /// A number in words, and "half".
 fn spelled(word: &str) -> Option<Ratio> {
     const TEENS: &[&str] = &["thirteen", "fourteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-    const PARTS: &[(&str, i128)] = &[("half", 2), ("quarter", 4)];
+    const PARTS: &[(&str, i128)] = &[("half", 2), ("third", 3), ("quarter", 4), ("fifth", 5), ("tenth", 10)];
     let teen = TEENS.iter().position(|teen| *teen == word).map(|at| [13, 14, 16, 17, 18, 19][at]);
     let whole = teen.or_else(|| number_word(word)?.parse().ok());
     let part = PARTS.iter().find(|(name, _)| *name == word).map(|(_, bottom)| *bottom);
@@ -246,6 +384,10 @@ impl Reader<'_> {
     fn sum(&mut self, deep: usize) -> Option<Result_> {
         let mut left = self.product(deep)?;
         loop {
+            if let Some(more) = self.share_on_top() {
+                left = both(left, Ok(more), Ratio::times);
+                continue;
+            }
             left = if self.next_is(Token::Plus) {
                 both(left, self.product(deep)?, Ratio::plus)
             } else if self.next_is(Token::Minus) {
@@ -254,6 +396,22 @@ impl Reader<'_> {
                 return Some(left);
             };
         }
+    }
+
+    /// What "plus 19%" and "minus 10%" multiply by. A till and a phone take the
+    /// percentage of what stands before it.
+    fn share_on_top(&mut self) -> Option<Ratio> {
+        let (sign, part) = match self.tokens.get(self.at..self.at + 3)? {
+            [sign @ (Token::Plus | Token::Minus), Token::Number(part), Token::Percent] => (sign, *part),
+            _ => return None,
+        };
+        if matches!(self.tokens.get(self.at + 3), Some(Token::Of | Token::Off)) {
+            return None;
+        }
+        let part = part.over(Ratio { top: 100, bottom: 1 }).ok()?;
+        let part = if *sign == Token::Plus { part } else { part.turned() };
+        self.at += 3;
+        part.plus(Ratio { top: 1, bottom: 1 }).ok()
     }
 
     fn product(&mut self, deep: usize) -> Option<Result_> {
@@ -272,8 +430,8 @@ impl Reader<'_> {
         }
     }
 
-    /// A number, a sum in brackets, or a part of one: "15% of 80". A percentage
-    /// of nothing could mean two things in `100 + 10%`, so it is none.
+    /// A number, a sum in brackets, or a part of one: "15% of 80". The
+    /// percentage in `100 + 10%` is read before this, see `share_on_top`.
     fn one(&mut self, deep: usize) -> Option<Result_> {
         if deep > DEEPEST {
             return None;
@@ -294,6 +452,12 @@ impl Reader<'_> {
         };
         if self.next_is(Token::Squared) {
             return Some(both(value, value, Ratio::times));
+        }
+        if self.next_is(Token::Power) {
+            let Some(Token::Number(power)) = self.tokens.get(self.at) else { return None };
+            self.at += 1;
+            let times = usize::try_from(power.top).ok().filter(|times| power.bottom == 1 && *times <= 200)?;
+            return Some((0..times).try_fold(Ratio { top: 1, bottom: 1 }, |all, _| all.times(value?)));
         }
         if !self.next_is(Token::Percent) {
             return Some(value);
@@ -452,7 +616,30 @@ mod tests {
             ("7 * 6 = ?", "42"),
             ("half of 378", "189"),
             ("3/4 of 200", "150"),
-            ("a quarter of 20", "no"),
+            ("a quarter of 20", "5"),
+            ("100 + 10%", "110"),
+            ("80 minus 25 percent", "60"),
+            ("3 to the power of 4", "81"),
+            ("2^10 - 1", "1023"),
+            ("19 percent tax on 200", "38"),
+            ("split 90 by 4", "22.5"),
+            ("split 90 3 ways", "30"),
+            ("add 340 and 89", "429"),
+            ("a third of 90", "30"),
+            ("add 20 percent to 85", "102"),
+            ("subtract 15% from 200", "170"),
+            ("subtract 30 from 100", "70"),
+            ("take 20% off 85", "68"),
+            ("tip of 18% on 50", "9"),
+            ("12 dozen", "144"),
+            ("9 cubed", "729"),
+            ("split 60 between 3 people", "20"),
+            ("250 less 30 percent", "175"),
+            ("three quarters of 88", "66"),
+            ("two thirds of 90", "60"),
+            ("1/8 as a decimal", "0.125"),
+            ("2 to the 8th", "256"),
+            ("2 to the 8th power", "256"),
             ("quarter of 20", "5"),
             ("30 percent off 89", "62.3"),
             ("30% off 89 + 1", "63.3"),
@@ -480,7 +667,6 @@ mod tests {
             "(5)",
             "5%",
             "15% of",
-            "100 + 10%",
             "3 +",
             "* 3",
             "3 4",
@@ -537,6 +723,36 @@ mod tests {
             "(remind me in 5 minutes)",
         ] {
             assert!(!has_brackets(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_part_is_told_in_percent() {
+        for text in ["40 as a percent of 250", "percent is 40 of 250", "percent of 250 is 40", "40 is what percent of 250"] {
+            assert_eq!(answer(text).as_deref(), Some("40 is 16 percent of 250."), "{text}");
+        }
+        assert_eq!((share("percent of 0 is 4"), share("percent is the battery of 5")), (None, None));
+    }
+
+    #[test]
+    fn what_a_share_is_for_changes_nothing() {
+        assert_eq!(worked_out("120 plus 20 percent vat"), worked_out("120 plus 20 percent"));
+        assert!(worked_out("120 plus 20 percent vat").is_some());
+    }
+
+    /// "In 3 hours" is a time as well, and here it is none.
+    #[test]
+    fn minutes_in_three_hours_are_a_sum() {
+        let kit = Kit::new();
+        for text in [
+            "how many minutes in 3 hours",
+            "how many days in a year",
+            "what percent is 30 of 120",
+            "what is 40 as a percent of 250",
+            "how many weeks are in a year",
+        ] {
+            let Read::One(reading) = reader::read(text, &kit.here()) else { panic!("{text}") };
+            assert_eq!(reading.card.unwrap().id, "ask.sum", "{text}");
         }
     }
 

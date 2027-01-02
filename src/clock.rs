@@ -35,8 +35,13 @@ fn local(unix: u64) -> Option<[u64; 16]> {
 }
 
 /// How many seconds the clocks here are ahead of Greenwich at a unix time.
-fn ahead(unix: u64) -> i64 {
+pub fn ahead(unix: u64) -> i64 {
     local(unix).map_or(0, |tm| tm[5] as i64)
+}
+
+/// What the clock here shows at a unix time, in seconds since 1970 began here.
+pub fn wall(unix: u64) -> Option<i64> {
+    local(unix).map(|tm| unix as i64 + tm[5] as i64)
 }
 
 /// How many seconds the clocks here go forward between two unix times. That is an

@@ -232,6 +232,8 @@ pub enum Slot {
     City,
     /// Numbers to work out. The only other slot that is not held to a few words.
     Sum,
+    /// A day, a time of day, or how long from now.
+    When,
 }
 
 /// A filled slot.

@@ -44,9 +44,9 @@ const IDLE: &str = "through a an the my this that these those some any to of in 
 const WAYS: &[Way] = &[
     way("lock, locks", "screen leave before locked", "Lock the screen", &["Lock system"]).not("app window keyboard"),
     way("copy paste", "text words selected selection", "", &["Universal copy", "Universal paste"]),
-    way("copy", "text words selected selection copies", "", &["Universal copy"]),
+    way("copy", "text words selected selection copies terminal console line lines link url address paragraph sentence", "", &["Universal copy"]),
     way("copies", "text words selected selection", "", &["Universal copy"]),
-    way("paste, pastes", "text words copied", "", &["Universal paste"]),
+    way("paste, pastes", "text words copied terminal console link url", "", &["Universal paste"]),
     way("cut, cuts", "text words selected selection", "", &["Universal cut"]),
     way("select all, select everything, selects all, selects everything", "text", "", &["Select all"]),
     way(
@@ -72,6 +72,12 @@ const WAYS: &[Way] = &[
          programs, switch program, change windows, cycle windows, next window, to other window, switches windows, switches apps, toggle windows, toggle apps, \
          cycle apps, cycles windows, flip windows",
         "focus cursor",
+        "",
+        &["Focus on next window", "Focus on previous window"],
+    ),
+    way(
+        "move between window, move between app, jump between window, jump between app, hop between window, jump next window, jump other window",
+        "focus cursor move jump hop",
         "",
         &["Focus on next window", "Focus on previous window"],
     ),
@@ -393,6 +399,13 @@ const WAYS: &[Way] = &[
         "numbers sums math maths calculate calculations something find",
         "",
         &["Calculator"],
+    ),
+    way(
+        "stop timer, cancel timer, close timer, clear timer, remove timer, delete timer, stop alarm, cancel alarm, clear alarm, remove alarm, delete alarm, \
+         cancel reminder, clear reminder, remove reminder, delete reminder, stop reminder",
+        "stop cancel close clear remove delete timer alarm reminder running turn off",
+        "To stop all of them, type: cancel the reminders. The key for it",
+        &["Clear reminders"],
     ),
     way(
         "set timer, set alarm, start timer, set reminder, make reminder, create reminder, add reminder, new reminder, timer, get reminder",

@@ -16,6 +16,7 @@ mod catalog;
 mod clock;
 mod courtesy;
 mod cover;
+mod days;
 mod deed;
 mod desk;
 // Only the model is given guesses.
@@ -73,6 +74,7 @@ mod threads;
 mod timers;
 mod turn;
 mod typing;
+mod units;
 mod window;
 mod wire;
 mod wish;
