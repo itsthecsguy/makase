@@ -284,6 +284,11 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     if words.len() > 20 {
         return None;
     }
+    // "You don't need to change the theme" asks for nothing.
+    let may_leave_it = words.iter().any(|word| ["need", "have", "bother", "leave", "keep", "necessary"].contains(word));
+    if may_leave_it && crate::cover::wants_nothing(&words.join(" ")) {
+        return None;
+    }
     // "Why is the text so small, make it bigger" ends in an order.
     let words = match words {
         ["why", rest @ ..] if rest.iter().any(|word| ["make", "fix", "change", "turn", "remove", "hide"].contains(word)) => rest,
@@ -544,6 +549,8 @@ mod tests {
             "make the text bigger in firefox",
             "make the text bigger at night",
             "dont make the text bigger",
+            "you dont need to change the theme",
+            "no need to make the text bigger",
             "never dim the screen",
             "dim the screen when i leave",
             "dim the screen at night",

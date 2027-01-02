@@ -564,6 +564,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     let guessed = is_unsure(&understood.timing);
     let in_doubt = doubt.is_some();
     let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
+    // The model was sure of Retro 82 for "you don't need to change the theme".
+    if cover::wants_nothing(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
         if is_elsewhere {
@@ -571,6 +575,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         }
         if cover::is_once_later(text) && cover::is_timed(actions) {
             return cover::cannot(text, false);
+        }
+        if let Some(why) = cover::surely_cannot(text) {
+            return Some(why.into());
         }
         // "Add a calculator widget" came out as the list of packages.
         let is_package = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route == "install.package"));
@@ -594,10 +601,25 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
         return (!is_named).then_some(why);
     }
+    // A question back is no answer to "please don't restart now".
+    let asks_back = actions.iter().any(|action| matches!(action, Action::Ask { .. }));
+    // "I don't like this wallpaper" and "I don't need the bar" do ask for something.
+    let complains = ["i don't ", "i dont ", "i do not "].iter().any(|start| text.to_lowercase().contains(start));
+    if asks_back && !complains && cover::only_forbids(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
     if says_nothing(actions) {
         return None;
     }
-    if doubt == Some(&Doubt::Not) && negated(text, actions) && cover::only_forbids(text) {
+    // "Do not turn off the bluetooth, my mouse needs it" came out as turning it off.
+    let ends_it = |action: &Action| match action {
+        Action::Cmd { argv } => argv.last().is_some_and(|last| ["off", "disable", "hidden", "close"].contains(&last.as_str())),
+        Action::Set { to, .. } => to == "off",
+        _ => false,
+    };
+    let says_off = || plain(text).iter().any(|word| ["off", "disable", "hide", "close"].contains(&word.as_str()));
+    let does_it = says_off() && actions.iter().any(ends_it);
+    if doubt == Some(&Doubt::Not) && (negated(text, actions) || does_it) && cover::only_forbids(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
     // The list of packages is what the model falls back to for "add milk to my
@@ -951,7 +973,13 @@ impl Desk<'_> {
                 let timing = understood.timing;
                 Ok((self.planned(&request, understood)?, timing, By::Model))
             }
-            Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
+            // "Make this photo black and white" was refused for want of a picture
+            // called black.
+            Err(Failed::Refused(why, timing)) => match cover::cannot(&request, false) {
+                Some(why) => Ok((self.found(&request, json!({ "event": "handoff", "reason": why })), timing, By::Model)),
+                None => Err(why),
+            },
+            Err(Failed::Model(why) | Failed::Reply(why, ..)) => Err(why),
         }
     }
 
@@ -1101,6 +1129,10 @@ mod tests {
             ("mute notifications except discord", "toggle notification silencing on", 1.0),
             ("lock the front door", "system lock", 0.99),
             ("hang up", "reminder 10 hang-up", 0.99),
+            ("do not turn off the bluetooth, my mouse needs it", "bluetooth power off", 0.99),
+            ("no need to lock it, i'm only grabbing water", "toggle idle stay-awake", 0.8),
+            ("rounded corners just on the laptop display", "hyprland corners rounded", 1.0),
+            ("turn up the contrast of this photo and save it", "capture screenshot fullscreen save", 0.8),
             ("turn off ads", "menu summon remove.package", 0.99),
             ("use the webcam mic", "menu summon trigger.capture.screenrecord.webcam", 0.99),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),
