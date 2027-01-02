@@ -375,7 +375,7 @@ ask.model	may	<my> <computer> [model|brand|make]
 ask.model	say	[what|which] model [is this|do i have]
 ask.model	say	who [made|makes|built] <my> <computer>
 ask.model	may	is this [a|an] [thinkpad|macbook|dell|framework|lenovo|hp|asus|acer|xps|surface|framework laptop]
-spec	list	[specs|spec|specifications|hardware|system info|system information|hardware info|components]
+spec	list	[specs|spec|specifications|hardware|components]
 ask.parts	say	(<what>) (<tell>) <my> (<computer>) <spec>
 ask.parts	say	[what are|what're] <my> (<computer>) <spec>
 ask.parts	say	[what are|what's|what is] the <spec> [of|in|for|on] <my> [<computer>|thing]
@@ -392,7 +392,6 @@ ask.city	say	is {city} [ahead|behind|ahead of|behind] (of) (us|me|here)
 ask.city	say	(<what>) (the) [hour|current hour] <there> {city} (now|right now)
 ask.time_here	say	[when|if] <its> {when} in {city} <what> the time here
 ask.time_there	say	[when|if] <its> {when} here <what> the time <there> {city}
-ask.day	may	<what> {when}
 ask.weather	say	is it (still) [warm|cold|hot|windy|chilly|freezing|icy|wet|cloudy|nice|humid|foggy|cool|stormy|raining|snowing|sunny] [outside|out|out there] [today|now|right now|at the moment]
 ask.weather	may	[how's|how is] it [outside|out|out there] (today|now|right now)
 ask.wifi	say	<what> <my> [signal|connection|wi-fi signal|reception|wi-fi] like (here|in here|now)

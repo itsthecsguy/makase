@@ -488,3 +488,19 @@ sound.input	pick another mic
 sound.input	speak into the desk microphone
 sound.input	not this mic but the other
 sound.input	my voice should come from the yeti
+ask.model	which laptop did i buy
+ask.model	what make and model is this machine
+ask.model	the name of my notebook
+ask.model	is this a thinkpad or a dell
+ask.model	who built this pc
+ask.model	what hardware model do i have
+ask.model	the brand of this laptop
+ask.model	what sort of machine am i typing on
+ask.parts	what is under the hood
+ask.parts	list the hardware in here
+ask.parts	give me the specifications
+ask.parts	what specs does my laptop have
+ask.parts	tell me all about this machine
+ask.parts	how powerful is this computer
+ask.parts	which components are inside
+ask.parts	what is this pc made of

@@ -698,7 +698,9 @@ pub fn asked(typed: &str) -> Asked {
     // "Where can i find my recordings" is no way to do something.
     let finds = after(text, &["where can i", "where do i"]).is_some_and(|rest| after(rest, &["find", "see", "look for"]).is_some());
     let unplugs = text.contains(" i unplug") && topic(text) == Some(Battery);
-    if asks_if_it_fits(text) || unplugs || finds && matches!(topic(text), Some(Recordings | Downloads | Screenshots)) {
+    // "Can I make it two hours on this battery".
+    let lasts = text.starts_with("can i ") && ["on battery", "on this battery", "on the battery", "on this charge"].iter().any(|on| text.contains(on));
+    if asks_if_it_fits(text) || unplugs || lasts || finds && matches!(topic(text), Some(Recordings | Downloads | Screenshots)) {
         return Asked::State;
     }
     if is_beyond(text) || is_about_a_number(text) {
@@ -709,6 +711,7 @@ pub fn asked(typed: &str) -> Asked {
     if [
         "what can you do",
         "what can i do",
+        "what else can you do",
         "what can i ask",
         "what can i say",
         "what can i type",
@@ -2330,7 +2333,11 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     {
         return "Makase cannot tell that.".into();
     }
-    if topic == Battery && told.ends_with(" left.") && (text.starts_with("is ") || text.contains(" is ")) && ["charging", "plugged"].iter().any(|word| text.contains(word)) {
+    if topic == Battery
+        && told.ends_with(" left.")
+        && (text.starts_with("is ") || text.starts_with("am i ") || text.contains(" is "))
+        && ["charging", "plugged"].iter().any(|word| text.contains(word))
+    {
         return format!("It is not charging. {told}");
     }
     // What is off has no connection, so that is told too.

@@ -874,6 +874,8 @@ fn in_english(words: &[&str], asks: bool) -> Option<Vec<String>> {
         // "How late it is in Moscow" and "the screen is how bright".
         ["how", much, "it", "is", ref rest @ ..] => join(&[&["how", much, "is", "it"], rest]),
         [ref thing @ .., is @ ("is" | "are"), "how", much] if (1..=3).contains(&thing.len()) && !OPENS.contains(&thing[0]) => join(&[&["how", much, is], thing]),
+        // "What's 30 days from now".
+        ["what", "is", number, long @ ("day" | "days" | "week" | "weeks" | "month" | "months"), "from", "now"] => vec!["what", "day", "is", number, long, "from", "now"],
         // "How many is 15 kilometers in miles".
         ["how", "many", "is", number, ref rest @ ..] if is_number(number) => join(&[&["how", "much", "is", number], rest]),
         // "How many days has February".

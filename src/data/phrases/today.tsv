@@ -1697,6 +1697,7 @@ panel.sound	say	[show|open] (the|my) [speakers|sound devices|audio devices|sound
 panel.power	say	<see> <my> [power|battery] [settings|panel|options|controls]
 panel.power	say	[power|battery] [settings|panel|options|controls]
 panel.power	say	<see> <my> power [profiles|modes]
+panel.power	may	(<my>) battery [health|condition]
 panel.power	say	[where are|where do i find|where can i find|where can i change] <my> [power|battery] settings
 panel.power	may	[change|pick|choose] <my> [power profile|power mode|power settings]
 panel.screen	say	<see> <my> [<screen>|screens|monitors|displays] <pane>
@@ -1767,6 +1768,7 @@ keys.show	say	teach me <my> [shortcuts|keyboard shortcuts|hotkeys]
 keys.show	may	what are (the|all the|all|my) [keys|key combos|key combinations|shortcuts|hotkeys] (again|for this|i can use|there are)
 keys.show	say	[show|show me|see|list|open] (the|my|all|all the|all my) [key|keyboard] [combos|combinations|commands|shortcuts|bindings]
 keys.show	may	cheat-sheet
+keys.show	say	list of (the|my|all|all the) <hotkeys>
 keys.show	may	<hotkeys>
 keys.show	say	<hotkeys> [list|menu|overview]
 
