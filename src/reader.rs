@@ -1123,7 +1123,9 @@ fn in_any_order(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Readi
     let mut found: Vec<Found> = Vec::new();
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     // "Put the game down" moves it, and "another layout" asks which.
-    if has(&["another"]) || words[0] == "put" && has(&["up", "down"]) {
+    // "This picture" is one that Makase does not know, and "a third" is no 3.
+    let is_this = has(&["picture", "image", "photo"]) && has(&["this", "that"]);
+    if is_this || has(&["another", "third", "quarter"]) || words[0] == "put" && has(&["up", "down"]) {
         return None;
     }
     let (is_thing, opens) = (is_a_thing(words), has(&["open", "start", "launch", "run"]));
@@ -2744,6 +2746,7 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         &["look", "up"],
         &["look", "for"],
         &["search"],
+        &["search", "me"],
         &["search", "for"],
         &["search", "up"],
         &["get", "me"],
@@ -2759,7 +2762,6 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         &["with", "google"],
         &["in", "google"],
         &["using", "google"],
-        &["at", "google"],
         &["in", "the", "web"],
         &["in", "the", "internet"],
         &["in", "internet"],
@@ -2784,15 +2786,16 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         return is_text.then(|| ("the web", format!("{text} {}", page.join(" "))));
     }
     // "Open youtube and search for jazz" is one search, and not one of the web.
-    if let ["open", "youtube", "and", rest @ ..] | ["go", "to", "youtube", "and", rest @ ..] = &plain[..] {
+    if let ["open", site @ ("youtube" | "google"), "and", rest @ ..] | ["go", "to", site @ ("youtube" | "google"), "and", rest @ ..] = &plain[..] {
         let verb = FINDS
             .iter()
-            .chain(SHOWS)
+            .chain(SHOWS.iter().filter(|_| *site == "youtube"))
             .filter(|verb| rest.len() > verb.len() && rest.starts_with(verb))
             .map(|verb| verb.len())
             .max()?;
         let text = words[words.len() - rest.len() + verb..].join(" ");
-        return (request::parts(&text).len() == 1).then_some(("youtube", text));
+        let place = if *site == "youtube" { "youtube" } else { "the web" };
+        return (request::parts(&text).len() == 1).then_some((place, text));
     }
     // "Search in google cheap flights" and "find pasta in youtube". The place may
     // come before what to look for and behind it, and many say "in" for "on".
@@ -5731,6 +5734,8 @@ open.search	may	look for {text}
             ("show me my calendar online", "no"),
             ("get me back online", "Turn Wi-Fi on"),
             ("open youtube and search for jazz", "Search YouTube for jazz"),
+            ("open google and search for train times", "Search the web for train times"),
+            ("search for jobs at google", "Search the web for jobs at google"),
             ("go to youtube and play some jazz please", "Search YouTube for some jazz"),
             ("open youtube and mute the sound", "Mute the sound + Open YouTube"),
             ("where are my screenshots", "Open the Screenshots folder"),
@@ -6465,6 +6470,8 @@ open.search	may	look for {text}
             "dont turn of the sound",
             "my cursor is too big",
             "the sound must not be off",
+            // It asks for the lock, and "the screen locks after 10 minutes" for none.
+            "lock the screen after 10 minutes",
         ] {
             assert_eq!(real(request, &kit).filter(|(_, evidence)| *evidence == Evidence::Guess), None, "{request}");
         }

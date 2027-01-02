@@ -542,10 +542,16 @@ const IDLE: &[&str] = &[
 /// Nobody asks for one of these with the word for many, or the other way round.
 const COUNTS: &[&str] = &["window", "app", "workspace", "screen", "theme", "tab", "gap"];
 
+/// "The screen locks after 10 minutes" tells what happens, and "lock the screen
+/// after 10 minutes" asks for it.
+const TOLD: &[&str] = &[
+    "lock", "sleep", "turn", "switch", "shut", "fall", "keep", "stop", "start", "close", "open", "play", "pause", "mute", "hide", "show", "move", "blank",
+];
+
 /// Whether these two say the same but for an "s": "notification" and
 /// "notifications". One window and all windows are not the same.
 fn is_same_thing(one: &str, other: &str) -> bool {
-    let is_many = |many: &str, one: &str| one.len() > 3 && many.strip_suffix('s') == Some(one) && !COUNTS.contains(&one);
+    let is_many = |many: &str, one: &str| one.len() > 3 && many.strip_suffix('s') == Some(one) && !COUNTS.contains(&one) && !TOLD.contains(&one);
     one == other || is_many(one, other) || is_many(other, one)
 }
 

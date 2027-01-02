@@ -495,8 +495,9 @@ impl Words<'_> {
         let Some(verb) = self.verbs(VERBS).next().filter(|verb| !self.has(PLACES) && is_edit(verb)) else {
             return false;
         };
-        // "Turn the image into text" reads the text off the screen.
-        if self.has("into") && self.has("text") {
+        // "Turn the image into text" reads the text off the screen, and "set the
+        // wallpaper to that picture" is for the desktop.
+        if self.has("into") && self.has("text") || self.has("wallpaper") {
             return false;
         }
         if self.has("bold italic underlined") && !self.has("text font terminal") || self.at(verb) == "sort" && self.has("column row") {
@@ -524,6 +525,10 @@ impl Words<'_> {
         let first = |list: &str| self.verbs(list).find(|verb| verb + 1 < self.all.len());
         // A speed test is in the menu, and a program can start at every login.
         if self.has("speed login startup boot") || self.all.iter().any(|word| request::is_slip(word, &["speed"])) {
+            return false;
+        }
+        // Python is in the menu.
+        if self.all.iter().any(|word| word == "install") && self.has("python") {
             return false;
         }
         let of_code = |verb: usize| {
@@ -1341,12 +1346,14 @@ mod tests {
         );
         for request in [
             "make this picture my wallpaper",
+            "set the wallpaper to that pic of my dog",
             "take a picture of the screen",
             "make photo of the screen",
             "turn the image into text",
             "make the video full screen",
             "put this document on the other monitor",
             "install docker",
+            "install python",
             "run a speed test",
             "push this window to the left",
             "pull up the calendar",

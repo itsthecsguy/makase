@@ -187,7 +187,7 @@ fn main() {
 /// minute" does not end by itself. So each says what is not in it.
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
     if event["event"] == "proposal" && event["unsure"] == false {
-        if let Some(left) = keeps_no_time(request, event["card"].as_str()) {
+        if let Some(left) = leaves_out(request, event["card"].as_str()) {
             left.write(&mut event);
         }
     }
@@ -204,15 +204,21 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
     event
 }
 
-/// What a card leaves out that turns something on or off for a while. A card of
-/// its own for that, such as `quiet.stays`, may also have read "until i'm done".
-fn keeps_no_time(request: &str, card: Option<&str>) -> Option<Doubt> {
+/// What a card leaves out that turns something on or off for a while, or changes
+/// everything where one place was named. A card of its own for a while, such as
+/// `quiet.stays`, may also have read "until i'm done".
+fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     // A card with a timer ends by itself, and it read the time.
     let card = cards::find(card?).filter(|card| !matches!(card.how, How::Do(Owner::Timer)))?;
     let stays = ["quiet.stays", "awake.stays", "night.usual"].contains(&card.id);
     let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
     let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
-    let left = guard::span(request).filter(|_| stays || ends && !place);
+    let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
+    let left = if all_at_once {
+        guard::place_of_all(request)
+    } else {
+        guard::span(request).filter(|_| stays || ends && !place)
+    };
     left.map(Doubt::Left).or(stays.then_some(Doubt::Guess))
 }
 
@@ -227,12 +233,12 @@ fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
 }
 
 /// "Turn the wifi off for 10 minutes" as the cards read the rest of it. Only for
-/// what `keeps_no_time` then says something about.
+/// what `leaves_out` then says something about.
 fn without_time(request: &str, here: &Here) -> Read {
     let Some(span) = guard::span(request) else { return Read::No };
     let rest = request.replacen(&span, "", 1);
     match read_cards(rest.trim(), here) {
-        Read::One(reading) if reading.evidence != Evidence::Guess && keeps_no_time(request, reading.card.map(|card| card.id)).is_some() => Read::One(reading),
+        Read::One(reading) if reading.evidence != Evidence::Guess && leaves_out(request, reading.card.map(|card| card.id)).is_some() => Read::One(reading),
         _ => Read::No,
     }
 }
@@ -1309,20 +1315,46 @@ mod tests {
             ("pause the music for a while", "media.pause", "for a while"),
             ("turn off the wifi for 10 minutes", "net.wifi_off", "for 10 minutes"),
         ] {
-            assert_eq!(
-                (card(request), keeps_no_time(request, card(request))),
-                (Some(id), Some(Doubt::Left(left.into()))),
-                "{request}"
-            );
+            assert_eq!((card(request), leaves_out(request, card(request))), (Some(id), Some(Doubt::Left(left.into()))), "{request}");
         }
-        assert_eq!(keeps_no_time("do not disturb until i get back", Some("quiet.stays")), Some(Doubt::Guess));
+        assert_eq!(leaves_out("do not disturb until i get back", Some("quiet.stays")), Some(Doubt::Guess));
         // This one has a timer.
         assert_eq!(card("no notifications for 30 minutes"), Some("quiet.for"));
-        assert_eq!(keeps_no_time("no notifications for 30 minutes", Some("quiet.for")), None);
-        assert_eq!(keeps_no_time("mute the sound", Some("sound.mute")), None);
-        assert_eq!(keeps_no_time("go to workspace 3 for a second", Some("ws.go")), None);
+        assert_eq!(leaves_out("no notifications for 30 minutes", Some("quiet.for")), None);
+        assert_eq!(leaves_out("mute the sound", Some("sound.mute")), None);
+        let terminal = Some(Doubt::Left("in the terminal".into()));
+        assert_eq!(leaves_out("bigger text in the terminal please", Some("text.bigger")), terminal);
+        assert_eq!(leaves_out("make the text bigger", Some("text.bigger")), None);
+        assert_eq!(leaves_out("hide the bar", Some("bar.hide")), None);
+        assert_eq!(leaves_out("go to workspace 3 for a second", Some("ws.go")), None);
         let event = shortcut("mute the sound, nah", &kit.here()).unwrap().unwrap();
         assert_eq!(event["text"], guard::SAID_NOT_TO);
+        let sure = |request: &str| matches!(read_cards(request, &kit.here()), Read::One(reading) if reading.evidence != Evidence::Guess);
+        for request in [
+            "i might close this window",
+            "i could close this window",
+            "i would mute the sound",
+            "i can't close this window",
+        ] {
+            assert!(!sure(request), "{request}");
+        }
+        for request in [
+            "can you close this window",
+            "i would like to mute the sound",
+            "force this window to close",
+            "i have muted myself by accident, unmute me",
+        ] {
+            assert!(sure(request), "{request}");
+        }
+        // Each has a sentence that says why not, and the cards only guessed.
+        for request in [
+            "mute the meeting",
+            "turn off animations when on battery",
+            "make this picture my wallpaper",
+            "call the office",
+        ] {
+            assert!(matches!(read_cards(request, &kit.here()), Read::No), "{request}");
+        }
     }
 
     /// The plan of a request with a card, as `outcome` makes and saves it.
