@@ -956,7 +956,19 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
         // Chrome and Steam have an entry of their own in the menu.
-        "app.remove" => match reading.values.first().and_then(|app| own_removal(&app.says)) {
+        "app.install" => match reading.values.first().and_then(crate::apps::more::install_route) {
+            Some(route) => Read::One(Reading {
+                actions: vec![Action::Cmd {
+                    argv: ["menu", "summon", route].map(String::from).to_vec(),
+                }],
+                ..reading
+            }),
+            None => Read::One(reading),
+        },
+        "app.remove" => match reading.values.first().and_then(|app| {
+            let is_web = here.apps.get(&app.id).is_some_and(|app| app.web.is_some());
+            own_removal(&app.says).or(is_web.then_some("remove.webapp"))
+        }) {
             Some(route) => Read::One(Reading {
                 actions: vec![Action::Cmd {
                     argv: ["menu", "summon", route].map(String::from).to_vec(),
@@ -6225,6 +6237,7 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         // The ones no other slot is taken for stand beside the themes.
         Slot::File | Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
         Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::Input | Slot::City | Slot::Sum | Slot::When => 3,
+        Slot::Named(_) => 0,
         Slot::Reminder => 4,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
@@ -10083,7 +10096,7 @@ open.search	may	look for {text}
                 "open the videos folder and the pictures one next to each other",
                 "Open the Videos folder\nOpen the Pictures folder",
             ),
-            ("email on the left and calendar on the right please", "Open Gmail\nOpen Google Calendar"),
+            ("email on the left and calendar on the right please", "Open HEY\nOpen Google Calendar"),
             ("this desktop is a mess, close everything on it", "Close every window on this workspace"),
             ("send the right window to the other screen", "Move the right window to the other screen"),
             ("the right one is too small", "Make the right window bigger"),

@@ -1,6 +1,7 @@
 //! Cards with deeds of `apps.rs`. Their phrases are in `src/data/phrases/open.tsv`.
 
 use super::*;
+use crate::apps::more::{BROWSERS, CONFIGS, EDITORS, MENUS, TERMINALS_SET};
 
 const APP: &[(&str, Slot)] = &[("app", Slot::App)];
 const SITE: &[(&str, Slot)] = &[("site", Slot::Site)];
@@ -32,6 +33,29 @@ const fn with(slots: &'static [(&'static str, Slot)], card: Card) -> Card {
 /// For one that sends words of the request out, or shows something to read first.
 const fn read(card: Card) -> Card {
     Card { at_most: Enter::Read, ..card }
+}
+
+/// Another program for links, the terminal or text. Undo has what it was.
+const fn default(id: &'static str, title: &'static str, done: &'static str, slots: &'static [(&'static str, Slot)]) -> Card {
+    Card {
+        effect: Effect::Back,
+        at_most: Enter::Read,
+        leaves: Leaves::Stays,
+        way: Way::Set,
+        slots,
+        ..opens(id, title, done, &["app", "site", "text", "settings"])
+    }
+}
+
+/// An entry of Omarchy's menu that installs or removes something, in a window of its own.
+const fn entry(id: &'static str, title: &'static str, done: &'static str, line: &'static str) -> Card {
+    Card {
+        how: How::Cmd(line),
+        effect: Effect::Asks,
+        at_most: Enter::Twice,
+        leaves: Leaves::First,
+        ..opens(id, title, done, &["app", "site"])
+    }
 }
 
 pub const CARDS: &[Card] = &[
@@ -94,6 +118,111 @@ pub const CARDS: &[Card] = &[
         TEXT,
         opens("open.videos", "Search YouTube for {text}", "Searched YouTube for {text}.", &["search", "site"]),
     )),
+    opens("open.calendar", "Open the calendar with your week", "Opened the calendar.", &["calendar", "site"]),
+    opens("open.new_mail", "Open a new email", "Opened a new email.", &["app", "site"]),
+    opens("open.post", "Open a new post on X", "Opened a new post on X.", &["site"]),
+    opens("open.passwords", "Open the password manager", "Opened the password manager.", &["app", "password"]),
+    opens("open.manual", "Open the Omarchy manual", "Opened the Omarchy manual.", &["site"]),
+    opens("open.community", "Open the Omarchy community", "Opened the Omarchy community.", &["site"]),
+    opens("open.tmux", "Open the terminal with tmux", "Opened the terminal with tmux.", &["app"]),
+    opens("open.versions", "Open a list of the apps and their versions", "Opened the list of versions.", &["app"]),
+    opens(
+        "open.files_here",
+        "Open the file manager where the terminal is",
+        "Opened the file manager.",
+        &["app", "file", "folder"],
+    ),
+    opens("open.terminal_here", "Open a terminal in the same folder", "Opened a terminal.", &["app", "folder"]),
+    with(
+        &[("file", Slot::Named(CONFIGS))],
+        opens("open.config", "Edit {file}", "Opened {file} in the editor.", &["file", "settings", "text"]),
+    ),
+    Card {
+        leaves: Leaves::First,
+        ..with(
+            &[("menu", Slot::Named(MENUS))],
+            opens("open.part", "Open the {menu} menu", "Opened the {menu} menu.", &["settings", "app"]),
+        )
+    },
+    default(
+        "default.browser",
+        "Make {app} the default browser",
+        "{app} is the default browser.",
+        &[("app", Slot::Named(BROWSERS))],
+    ),
+    default(
+        "default.terminal",
+        "Make {app} the default terminal",
+        "{app} is the default terminal.",
+        &[("app", Slot::Named(TERMINALS_SET))],
+    ),
+    default(
+        "default.editor",
+        "Make {app} the default editor",
+        "{app} is the default editor.",
+        &[("app", Slot::Named(EDITORS))],
+    ),
+    // Chrome and Steam have an entry of their own in the menu, see `reader.rs`. For the
+    // others it is the list of all packages, where the user types the name.
+    with(
+        APP,
+        entry(
+            "app.install",
+            "Open the way to install {app}",
+            "Opened the way to install {app}.",
+            "menu summon install.package",
+        ),
+    ),
+    with(
+        TEXT,
+        entry(
+            "app.look_up",
+            "Open the packages to find {text} and install it",
+            "Opened the list of packages.",
+            "menu summon install.package",
+        ),
+    ),
+    entry(
+        "app.find",
+        "Open the list of packages to install",
+        "Opened the list of packages.",
+        "menu summon install.package",
+    ),
+    entry(
+        "app.aur",
+        "Open the list of AUR packages to install",
+        "Opened the list of AUR packages.",
+        "menu summon install.aur",
+    ),
+    entry(
+        "app.drop",
+        "Open the list of packages to remove",
+        "Opened the list of packages.",
+        "menu summon remove.package",
+    ),
+    entry("web.install", "Make a web app of a site", "Opened the way to add a web app.", "menu summon install.webapp"),
+    entry("web.remove", "Remove a web app", "Opened the list of web apps.", "menu summon remove.webapp"),
+    entry(
+        "tui.install",
+        "Add a terminal program to the apps",
+        "Opened the way to add a terminal program.",
+        "menu summon install.tui",
+    ),
+    entry(
+        "tui.remove",
+        "Remove a terminal program from the apps",
+        "Opened the list of terminal programs.",
+        "menu summon remove.tui",
+    ),
+    with(
+        APP,
+        Card {
+            how: How::Tell(Owner::Apps),
+            leaves: Leaves::Stays,
+            way: Way::Show,
+            ..opens("ask.version", "Which version of {app} this is", "", &["app"])
+        },
+    ),
     // Omarchy's own list, where the user picks it. A close is not meant.
     with(
         APP,

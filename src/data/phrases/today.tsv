@@ -2444,3 +2444,9 @@ wall.pick	may	[use|set|put|want|take] (one|some|any) (of) my [own] [photos|pictu
 wall.pick	may	[use|set|put|take] [one|some|any] of my [photos|pictures|images] (as|for|on) (the|my|a) [background|wallpaper|desktop]
 restart	may	(a) quick [restart|reboot] (please)
 reminders.clear	may	(the|my) [timer|timers|alarm|alarms] off (please)
+# What was copied, as something to find again.
+copied-it	list	[something|what|the thing|things|stuff|the stuff|the text|text|a thing|one of the things|a link|the link|that link|that thing|the last thing|everything|an address|the address|that text|some text|the last thing that]
+when-then	list	(before|earlier|earlier today|a while ago|a minute ago|just now|yesterday|this morning|last|today|a moment ago|an hour ago|recently|a few minutes ago|a bit ago)
+panel.clipboard	say	[find|look for|look up|search for|search|dig up|get|get me|get back|find me|find again|bring back|pull up|open|help me find|go back to|see|show|show me] (me) <copied-it> (that) i [copied|have copied|had copied|just copied|once copied|cut] <when-then>
+panel.clipboard	may	[i want to|i need to|i have to|let me|can i|i'd like to|help me] [find|look for|get|see|get back|find again|reuse|paste] <copied-it> (that) i [copied|have copied|had copied|just copied|cut] <when-then>
+panel.clipboard	say	[search|look in|look through|go through|browse|check] (my|the) [clipboard|clipboard history|copy history|old copies]

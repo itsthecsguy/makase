@@ -19,6 +19,8 @@ use crate::menu;
 use crate::request;
 use crate::system::{env, folder_of, is_hidden, words, Paths, System};
 use crate::window;
+
+pub mod more;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -108,7 +110,7 @@ impl Shelf {
         &self.apps
     }
 
-    fn get(&self, id: &str) -> Option<&App> {
+    pub fn get(&self, id: &str) -> Option<&App> {
         self.apps.iter().find(|app| app.id == id)
     }
 
@@ -1338,6 +1340,9 @@ pub fn folder_named(words: &[&str]) -> Option<cards::Value> {
 pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
     let (name, is_behind) = match words {
         [hidden] if hidden.starts_with('.') => (hidden.trim_end_matches('/').to_string(), false),
+        [path] if path.starts_with('/') => return folder_anywhere(path),
+        ["folder" | "directory", path] if path.starts_with('/') => return folder_anywhere(path),
+        [path, "folder" | "directory"] if path.starts_with('/') => return folder_anywhere(path),
         [path] => (path.strip_prefix("~/")?.trim_end_matches('/').to_string(), false),
         ["folder" | "directory", "called" | "named", name @ ..] => (name.join(" "), true),
         // One word behind it is its name, also of one that is not there.
@@ -1379,6 +1384,19 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
         (None, _) if is_a_name(&name) => Some(value(&format!("~/{name}"), &name)),
         _ => None,
     }
+}
+
+/// A folder outside of the home folder, by its whole path, such as `/tmp`. `work` says
+/// when it is not there.
+fn folder_anywhere(path: &str) -> Option<cards::Value> {
+    let bare = path.trim_end_matches('/');
+    let bare = if bare.is_empty() { "/" } else { bare };
+    is_whole_path(bare).then(|| value(bare, &shown(bare)))
+}
+
+fn is_whole_path(path: &str) -> bool {
+    let parts = Path::new(path).components();
+    path.starts_with('/') && !path.contains(char::is_control) && parts.skip(1).all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
 /// Whether "the stems folder" has a name for a folder in it. "The last folder"
@@ -1459,6 +1477,11 @@ fn folder_of_slot(with: &str, sys: &dyn System, paths: &Paths) -> Result<(String
         }
         let why = format!("There is no folder called {says} in the home folder.");
         return Ok((says, path.ok_or(why)));
+    }
+    if with.starts_with('/') {
+        let says = shown(with);
+        let path = Some(PathBuf::from(with)).filter(|path| is_whole_path(with) && path.is_dir());
+        return Ok((says.clone(), path.ok_or(format!("There is no folder {says} on this computer."))));
     }
     let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
     Ok((
@@ -1558,6 +1581,8 @@ enum Job {
         /// The card of `window.rs` for the window once it is there.
         then: Option<&'static str>,
     },
+    /// A command of Omarchy's that puts nothing on the screen.
+    Set(Vec<String>),
     Go(Window),
     Close(Vec<Window>),
 }
@@ -1568,6 +1593,8 @@ struct Work {
     says: Option<String>,
     about: Option<String>,
     at_most: Option<Enter>,
+    /// Here it costs more than the card says.
+    effect: Option<cards::Effect>,
     job: Job,
 }
 
@@ -1577,6 +1604,7 @@ impl Work {
             says: None,
             about: None,
             at_most: None,
+            effect: None,
             job,
         }
     }
@@ -1716,16 +1744,7 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         // Omarchy's own key for the terminal says where it starts in the same way.
         "open.terminal_in" => {
             let (name, path) = folder_of_slot(with, sys, paths)?;
-            let open = |path: PathBuf| {
-                let start = |path: &str| ["uwsm-app", "--", "xdg-terminal-exec", &format!("--dir={path}")].map(String::from).to_vec();
-                Work::new(Job::Start {
-                    line: start(&path.to_string_lossy()),
-                    reads: Some(start(&short(&path, paths))[2..].join(" ")),
-                    new: New::Any,
-                    then: None,
-                })
-            };
-            path.map_or_else(Work::nothing, open).says(name)
+            path.map_or_else(Work::nothing, |path| terminal_at(&path, paths)).says(name)
         }
         "open.shot" => match newest(&screenshots(&env, sys, paths), is_picture) {
             Some(file) => Work::show(&file, paths),
@@ -1740,7 +1759,20 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             None => Work::nothing("There is no download yet."),
         },
         "focus.app" | "close.app" => windows_of(deed, with, sys, paths)?,
-        other => return Err(format!("`{other}` is not something that opens")),
+        other => match more::work(deed, sys, paths)? {
+            Some(work) => work,
+            None => return Err(format!("`{other}` is not something that opens")),
+        },
+    })
+}
+
+fn terminal_at(path: &Path, paths: &Paths) -> Work {
+    let start = |path: &str| ["uwsm-app", "--", "xdg-terminal-exec", &format!("--dir={path}")].map(String::from).to_vec();
+    Work::new(Job::Start {
+        line: start(&path.to_string_lossy()),
+        reads: Some(start(&short(path, paths))[2..].join(" ")),
+        new: New::Any,
+        then: None,
     })
 }
 
@@ -2403,11 +2435,12 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             .collect(),
         about: work.about,
         at_most: work.at_most,
+        effect: work.effect,
         ..Planned::default()
     };
     match work.job {
         Job::Nothing(why) => planned.already = Some(why),
-        Job::Menu(line) => planned.detail = line.join(" "),
+        Job::Menu(line) | Job::Set(line) => planned.detail = line.join(" "),
         Job::Start { line, reads, .. } => planned.detail = reads.unwrap_or_else(|| line.join(" ")).chars().filter(is_seen).collect(),
         Job::Go(window) => {
             planned.detail = lua("focus", "", &window.id)?;
@@ -2429,6 +2462,8 @@ fn opening(deed: &Deed, says: &str) -> String {
         "open.search" | "open.videos" => "Opening a search".into(),
         "open.address" => "Opening an address".into(),
         "open.activity" => "Opening the list of what is running".into(),
+        "open.versions" => "Opening the list of versions".into(),
+        "open.config" => format!("Opening {says}"),
         "open.full" | "open.max" | "open.float" => format!("Opening {says}"),
         _ => {
             let values: Vec<cards::Value> = deed.with.iter().map(|id| value(id, says)).collect();
@@ -2442,8 +2477,11 @@ const FOCUS: &str = "focus";
 
 pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
     let work = work(deed, sys, paths)?;
+    if deed.card.id.starts_with("default.") && !matches!(work.job, Job::Nothing(_)) {
+        return Ok(more::default_back(deed.card.id, sys));
+    }
     Ok(match work.job {
-        Job::Nothing(_) | Job::Close(_) | Job::Menu(_) => Back::None,
+        Job::Nothing(_) | Job::Close(_) | Job::Menu(_) | Job::Set(_) => Back::None,
         Job::Start { .. } => Back::Nothing {
             says: format!("{} cannot be undone. Close it with SUPER + W.", opening(deed, &work.says.unwrap_or_default())),
         },
@@ -2491,6 +2529,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             return Ok(Done::default());
         }
         Job::Start { line, new, then, .. } => start(&line, &new, then, sys, paths)?,
+        Job::Set(line) => return more::set(&line, sys).map(|()| Done::default()),
         Job::Go(window) => go(&window, sys)?,
         Job::Close(windows) => return close(&windows, &work.says.unwrap_or_default(), sys).map(|()| Done::default()),
     }
@@ -2756,10 +2795,13 @@ fn close(windows: &[Window], name: &str, sys: &dyn System) -> Result<(), String>
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, FOCUS)
+    matches!(what, FOCUS | more::DEFAULT)
 }
 
 pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
+    if what == more::DEFAULT {
+        return more::set_back(was, sys);
+    }
     if what != FOCUS {
         return Err("that is not something Makase can take back".into());
     }
@@ -2788,7 +2830,10 @@ pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _p
     }
 }
 
-pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
+pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
+    if let ("ask.version", [id]) = (deed.card.id, deed.with) {
+        return more::version(id, sys, paths).map(|text| Told { text, secret: false });
+    }
     Err(format!("`{}` is no question", deed.card.id))
 }
 
@@ -2817,8 +2862,24 @@ pub fn instead(reading: &Reading, here: &Here) -> Vec<Row> {
 /// The place in the menu that installs an app. The row opens the menu around
 /// it, so nothing is installed by that.
 fn installs(app: &cards::Value, paths: &Paths) -> Option<Row> {
-    let mut names = vec![squash(&app.says), squash(stem(&app.id))];
-    names.extend(nicknames().filter(|(_, id, _)| *id == app.id).map(|(name, ..)| squash(name)));
+    let (id, name) = install_entry(&app.says, &app.id, paths)?;
+    let (around, _) = id.rsplit_once('.')?;
+    Some(Row {
+        open: Some(format!("menu:{around}")),
+        ..Row::new(Place::Menu, name)
+    })
+}
+
+/// All that an app is called, without spaces and capitals.
+fn all_names(says: &str, app: &str) -> Vec<String> {
+    let called = nicknames().filter(|(_, id, _)| *id == app).map(|(name, ..)| squash(name));
+    [squash(says), squash(stem(app))].into_iter().chain(called).collect()
+}
+
+/// The entry of the menu that installs an app, and where it is, such as
+/// `Install > Browser > Zen`.
+fn install_entry(says: &str, app: &str, paths: &Paths) -> Option<(String, String)> {
+    let names = all_names(says, app);
     let menu = menu::entries(paths);
     let get = |id: &str| menu.iter().find(|(other, _)| other == id).map(|(_, entry)| entry);
     let (id, _) = menu.iter().find(|(id, entry)| {
@@ -2830,10 +2891,7 @@ fn installs(app: &cards::Value, paths: &Paths) -> Option<Row> {
     get(around).filter(|entry| !entry.runs)?;
     let parts: Vec<&str> = id.split('.').collect();
     let labels: Option<Vec<&str>> = (1..=parts.len()).map(|n| get(&parts[..n].join(".")).map(|entry| entry.label.as_str())).collect();
-    Some(Row {
-        open: Some(format!("menu:{around}")),
-        ..Row::new(Place::Menu, labels?.join(" > "))
-    })
+    Some((id.clone(), labels?.join(" > ")))
 }
 
 #[cfg(test)]

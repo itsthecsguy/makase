@@ -1,8 +1,9 @@
 //! What fills the slots of a phrase.
 
 use crate::apps;
-use crate::cards::{Here, Slot, Value};
+use crate::cards::{Here, Names, Slot, Value};
 use crate::request;
+use crate::system::Paths;
 use crate::{days, facts, fast, screen, sums, timers};
 
 pub enum Took {
@@ -155,7 +156,7 @@ const TERMINALS: &[&str] = &[
     "org.wezfurlong.wezterm.desktop",
 ];
 const MAIL: &[&str] = &["email", "emails", "mail", "mails", "e-mail", "e-mails", "inbox", "mailbox", "email app", "mail app"];
-const MAIL_APPS: &[&str] = &[
+pub const MAIL_APPS: &[&str] = &[
     "thunderbird.desktop",
     "org.mozilla.Thunderbird.desktop",
     "betterbird.desktop",
@@ -164,7 +165,7 @@ const MAIL_APPS: &[&str] = &[
     "proton-mail.desktop",
 ];
 /// Where mail is read in a browser. HEY comes with Omarchy, and Omarchy's own key
-/// for mail opens it. So it counts last, and still before a site without an app.
+/// for mail opens it. So it counts last, and it is what is left when there is no app.
 const MAIL_SITES: &[&str] = &["gmail", "protonmail", "outlook", "fastmail", "yahoomail", "hey"];
 
 fn named(app: &apps::App) -> Value {
@@ -189,7 +190,7 @@ fn kind_named(text: &str, here: &Here) -> Option<Value> {
         [] => return None,
         [only] => only,
         _ => {
-            let set = set_for(kind, here)?;
+            let set = set_for(kind, here.paths)?;
             there.into_iter().find(|app| app.id == set)?
         }
     };
@@ -198,8 +199,8 @@ fn kind_named(text: &str, here: &Here) -> Option<Value> {
 
 /// The browser, the mail app or the terminal the user set, from the files that
 /// `xdg-settings` and `xdg-terminal-exec` read.
-fn set_for(kind: &str, here: &Here) -> Option<String> {
-    let read = |file: &str| std::fs::read_to_string(here.paths.omarchy_dir.with_file_name(file)).unwrap_or_default();
+pub fn set_for(kind: &str, paths: &Paths) -> Option<String> {
+    let read = |file: &str| std::fs::read_to_string(paths.omarchy_dir.with_file_name(file)).unwrap_or_default();
     let opens = |what: &str| {
         let text = read("mimeapps.list");
         let line = text.lines().find_map(|line| line.strip_prefix(what))?;
@@ -224,7 +225,7 @@ fn mail_named(text: &str, here: &Here) -> Option<Value> {
     }
     let all = || MAIL_SITES.iter().filter_map(|name| apps::site_named(&[name], here.apps));
     // The one of an app is the name of its file, and any other an address.
-    all().find(|site| site.id.ends_with(".desktop")).or_else(|| all().next())
+    all().find(|site| site.id.ends_with(".desktop")).or_else(|| apps::site_named(&["hey"], here.apps))
 }
 
 /// The one of `names` that was typed with a slip in it, such as `dowloads`.
@@ -302,7 +303,24 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         Slot::City => facts::city(words),
         Slot::Sum => sums::sum(words),
         Slot::When => days::when(words),
+        Slot::Named(names) => yes(one_of(&text, names)),
     }
+}
+
+/// The one of a short list with this name. A slip in a longer word is put right when
+/// only one is near.
+fn one_of(text: &str, names: Names) -> Option<Value> {
+    let text = text.to_lowercase();
+    let is = |text: &str| names.iter().find(|(.., words)| words.contains(&text));
+    let slip = || {
+        let all: Vec<&str> = names.iter().flat_map(|(.., words)| words.iter().copied()).filter(|word| word.len() > 4).collect();
+        is(slipped(&text, &all)?)
+    };
+    let (id, says, _) = is(&text).or_else(slip)?;
+    Some(Value {
+        id: id.to_string(),
+        says: says.to_string(),
+    })
 }
 
 /// True for "my computer for invoices", which is no search of the web.
@@ -376,6 +394,7 @@ pub fn is_put_right(slot: Slot, words: &[&str], value: &Value, here: &Here) -> b
         Slot::Site => apps::site_named(words, here.apps).is_none(),
         Slot::Folder => apps::folder_named(words).or_else(|| apps::folder_at_home(words, here.paths)).is_none(),
         Slot::Side => !SIDES.contains(&text.as_str()),
+        Slot::Named(names) => !names.iter().any(|(.., words)| words.contains(&text.as_str())),
         _ => false,
     }
 }
@@ -516,10 +535,10 @@ mod tests {
     }
 
     #[test]
-    fn mail_is_a_web_app_that_is_there_or_gmail() {
+    fn mail_is_a_web_app_that_is_there_or_hey() {
         let mut kit = Kit::new();
         let mail = |kit: &Kit| mail_named("email", &kit.here()).map(|site| site.says);
-        assert_eq!(mail(&kit).as_deref(), Some("Gmail"));
+        assert_eq!(mail(&kit).as_deref(), Some("HEY"));
         kit.apps = apps::Shelf::of(vec![app("Fastmail.desktop", Some("https://app.fastmail.com"))]);
         assert_eq!(mail(&kit).as_deref(), Some("Fastmail"));
         kit.apps = apps::Shelf::of(vec![app("thunderbird.desktop", None)]);

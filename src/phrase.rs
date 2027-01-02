@@ -632,6 +632,10 @@ impl Reader<'_, '_> {
             let is_known = apps::folder_named(&[value]).is_some();
             return is_known.then(|| &*String::from(value).leak()).ok_or(format!("{{{name}}} does not take {value}"));
         }
+        if let Slot::Named(names) = self.card.slots[self.slot(name)?].1 {
+            let known = names.iter().find(|(id, ..)| *id == value);
+            return known.map(|(id, ..)| *id).ok_or(format!("{{{name}}} does not take {value}"));
+        }
         let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
             return Err(format!("{{{name}}} takes no number"));
         };
@@ -688,8 +692,16 @@ pub struct Said<'a> {
     filled: RefCell<Vec<(Slot, Runs)>>,
 }
 
-/// The value that a phrase fills a slot with. A folder has a name of its own.
+/// The value that a phrase fills a slot with. A folder has a name of its own, and so
+/// has one of a short list.
 fn given(slot: Slot, value: &str) -> Value {
+    if let Slot::Named(names) = slot {
+        let says = names.iter().find(|(id, ..)| *id == value).map_or(value, |(_, says, _)| says);
+        return Value {
+            id: value.to_string(),
+            says: says.to_string(),
+        };
+    }
     let folder = || apps::folder_named(&[value]).filter(|_| slot == Slot::Folder);
     folder().unwrap_or_else(|| Value {
         id: value.to_string(),
@@ -1219,6 +1231,7 @@ fn choices(slot: Slot) -> Vec<Cow<'static, str>> {
         Slot::Turn => some(screen::TURNS),
         Slot::City => some(facts::SAMPLES),
         Slot::When => some(days::SAMPLES),
+        Slot::Named(names) => names.iter().map(|(.., words)| Cow::Borrowed(words[0])).collect(),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string().into(), max.to_string().into()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::File | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.

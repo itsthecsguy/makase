@@ -239,7 +239,12 @@ pub enum Slot {
     Sum,
     /// A day, a time of day, or how long from now.
     When,
+    /// One of a short list, such as a menu of Omarchy's or an editor.
+    Named(Names),
 }
+
+/// What can be in a `Slot::Named`: the value, how it is called, and the words for it.
+pub type Names = &'static [(&'static str, &'static str, &'static [&'static str])];
 
 /// A filled slot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
