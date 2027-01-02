@@ -460,6 +460,17 @@ open.site_new	say	[open|launch|start] [a new window|a new browser window|another
 open.site_new	say	[open|launch|start] <my> {site} [as|using] <new window>
 open.site_new	may	<my> {site} in <new window>
 
+# A picture of the screen, for who does not call it a screenshot.
+snap	list	[picture|photo|image|pic|screenshot|shot|snap|capture]
+where-is-it	list	[where is|where's|wheres|where did|where has|open|show|show me|i want to see|let me see|can i see|find|what happened to]
+open.shot	may	<where-is-it> (the|that|my|this) <snap> (that) i (have) just [took|made|taken|grabbed|snapped] (of) (my|the|this|that) (screen|window|desktop|page|whole screen) (go|gone|end up)
+open.shot	may	<where-is-it> (the|that|my|this) (last) <snap> (that) i (have) (just) [took|made|taken|grabbed|snapped] of (my|the|this|that) [screen|window|desktop|whole screen] (go|gone|end up|just now|earlier|a minute ago)
+open.shot	may	<where-is-it> (the|that|my) (last) <snap> of (my|the|this) [screen|desktop] (go|gone|end up|just now|from just now)
+# Where Omarchy keeps what was filmed.
+filmed	list	[recording|recordings|screen recording|screen recordings|video of the screen|video of my screen|video i recorded|video i just recorded|video i made|video i just made|screen video|screen videos]
+open.folder	may	[where is|where's|wheres|where are|where did|where do|where can i find|where do i find|open|show|show me] (the|my|that|all my) <filmed> (go|gone|saved|end up|ended up|stored|kept|get saved|now) {folder=videos}
+open.folder	may	[where is|where's|wheres|where did|where can i find|where do i find|open|show me|look in] (the|my) [recycle bin|waste basket|wastebasket|rubbish bin|rubbish|garbage|garbage can|dustbin|paper bin|waste bin|deleted files|deleted things] (go|gone) {folder=trash}
+open.download	may	[where is|where's|wheres|where can i find|where do i find|show me|open|find|i can't find|i cant find] (the|that|my) [file|thing|document|pdf|picture|one] (that) i (have) (just) downloaded (just now|a moment ago|a minute ago|today|earlier)
 # What keeps the computer busy, warm or loud is in the list of what runs.
 hogs	list	[eating|eats|eat|using|uses|use|hogging|hogs|taking|takes|taking up|takes up|using up|draining|drains|slowing down|slows down|slowing|slows|clogging up|clogging]
 what-is	list	[what is|what's|whats|what]
@@ -475,6 +486,9 @@ open.activity	may	is <my> [<computer>|cpu|processor|thing] (running|getting|too|
 open.activity	may	how [hot|warm] is <my> [<computer>|cpu|processor] (running|getting)
 open.activity	may	<what-is> <my> [<computer>|thing] (so) [busy with|doing] (right now|now|all the time|in the background)
 open.activity	may	[open|show me|start|bring up|i want|i need] (the|a|that) [thing|program|app|window|place|list|tool|screen] (that|which|where) (shows|tells|says|shows me|tells me|i see|i can see|you can see) <what-is> [<hogs>|running|going on|slow] (up) (all|so much) (of) (<my> <chip>) (up|down)
+open.activity	may	[is something|is anything|is there something|is there anything] <hogs> (up) (all|so much|a lot|a lot of|too much) (of) <my> <chip> (up|down)
+open.activity	may	[what|what's|what is|which programs are|which apps are|what programs are|what apps are|what all is|is anything|is something|is there anything|are there programs|are there apps] (still) running [in|on] (the|my) [background|back]
+open.activity	may	(show me|show|check|tell me|see) [what's|what is|the|my|how high is] <my> [cpu|processor|<computer>|gpu|core|system] [temperature|temp|temps|temperatures|load|usage]
 # "Where is Firefox, bring it back" goes to it, and so does a question with a curse in it.
 gone	list	[where did|where has|where's|where is|wheres|where on earth is|where the hell is|where the heck is|where tf is|where the fuck is|where in the world is|where on earth did|where the hell did|where the heck did|where tf did]
 back-up	list	(bring it back|bring it back up|bring it up|bring it here|get it back|show me|show it|show it to me|find it|i can't find it|i can't see it|i need it|i want it back|i lost it|take me there|take me to it|go there)

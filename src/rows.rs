@@ -6,6 +6,7 @@
 use crate::action::{Action, OwnPlace};
 use crate::alike::{self, Alike};
 use crate::cards::{self, Card, Evidence, Here, Read, Reading, Slot, Value};
+use crate::cover;
 use crate::desk::{self, Entry};
 use crate::find::{split, told, Doc, Index, Place, Row, ROWS};
 use crate::reader;
@@ -24,6 +25,9 @@ const KEEPS_ITS_PLACE: f32 = 0.70;
 /// How long the first request waits for the keys. Most often they are there
 /// long before it. Without them there are rows all the same.
 const PATIENCE: Duration = Duration::from_millis(150);
+
+/// The card that searches the web.
+const SEARCHES: &str = "open.search";
 
 /// The card that opens an app.
 const OPENS_AN_APP: &str = "open.app";
@@ -103,6 +107,13 @@ impl Rows {
             Read::No | Read::Out(_) => Vec::new(),
         };
         let mut list = List::new(&planned);
+        // Makase says no to these, and a search may know.
+        if let Some(text) = for_the_web(request).filter(|_| planned.is_empty()) {
+            if let Some(card) = cards::find(SEARCHES) {
+                let value = Value { id: text.clone(), says: text };
+                list.card(1.0, card, Some(vec![value]), here);
+            }
+        }
         let scores = self.alike.as_ref().map(|alike| alike.scores(request)).unwrap_or_default();
         for (score, card) in scores.into_iter().take_while(|(score, _)| *score >= LOWEST_ROW) {
             list.card(score, card, values_in(request, card, here), here);
@@ -143,6 +154,47 @@ impl Rows {
             }
         }
     }
+}
+
+/// What to search the web for when a question is not about this desktop: a sum,
+/// a measure in another unit, the weather, the time in another place, or
+/// something to know. `None` for any other request. The row only offers the
+/// search, and nothing is sent until the user picks it.
+fn for_the_web(request: &str) -> Option<String> {
+    const LONGEST: usize = 14;
+    const WEATHER: &str = "weather forecast rain raining rains snow snowing sunny umbrella jacket sunset sunrise storm windy";
+    const OUTSIDE: &str = "warm hot cold freezing degrees temperature wet icy";
+    const PLUS: &str = "plus minus times x divided multiplied over percent % * / + - of";
+    const MEASURES: &str = "mm cm m km inch inches in foot feet ft yard yards mile miles mg g gram grams kg kilo kilos oz ounce ounces lb lbs pound pounds stone ml cl dl l litre \
+        litres liter liters cup cups pint pints gallon gallons tablespoon tablespoons teaspoon teaspoons celsius fahrenheit c f nm bar psi kb mb gb tb kilobytes megabytes gigabytes \
+        kilometer kilometers kilometre kilometres meter meters metre metres kmh mph euro euros dollar dollars usd eur gbp yen hours minutes seconds days weeks";
+    const LEADS: &str = "what whats what's who whos who's when whens when's where wheres where's how hows how's why which is are does did was were";
+    // Somebody here, this desktop, or a thing that was named before.
+    const HERE: &str = "i me my mine we our us you your it its this that these those they them he she here there makase omarchy computer laptop pc machine desktop system screen \
+        monitor display window windows workspace app apps program camera keyboard mouse printer battery charger wifi internet network bluetooth sound volume mic microphone theme font \
+        wallpaper background bar dock menu key keys shortcut shortcuts timer timers reminder reminders alarm notification notifications file files folder download downloads clipboard \
+        screenshot recording lock update updates music song playing cpu gpu fan disk password caps";
+    let words = split(request);
+    let is_in = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
+    let has = |list: &str| words.iter().any(|word| is_in(list, word));
+    let is_number = |word: &String| word.starts_with(|c: char| c.is_ascii_digit());
+    if words.len() < 2 || words.len() > LONGEST {
+        return None;
+    }
+    let asks = is_in(LEADS, &words[0]);
+    let numbers = words.iter().filter(|word| is_number(word)).count();
+    let measures = words.iter().filter(|word| is_in(MEASURES, word)).count();
+    let marks = request.chars().any(|c| "*/+%=\u{d7}\u{f7}".contains(c));
+    let only_sum = words.iter().all(|word| is_number(word) || is_in(PLUS, word) || is_in(MEASURES, word) || is_in("what whats what's is how much many calculate convert to and by the", word));
+    let is_sum = only_sum && (numbers > 1 && (marks || has(PLUS)) || numbers > 0 && measures > 1 || numbers > 0 && measures > 0 && asks);
+    let is_weather = has(WEATHER) && !has("remind when if") || has(OUTSIDE) && has("outside outdoors");
+    // "What time is it in Taipei", and not "in 5 minutes" or "in the bar".
+    let place = words.iter().position(|word| word == "in").map_or(&[][..], |at| &words[at + 1..]);
+    let is_place = !place.is_empty() && !place.iter().any(|word| is_number(word) || is_in(HERE, word));
+    let is_elsewhere = asks && is_place && words.iter().any(|word| word == "time");
+    let is_known = asks && !has(HERE) && cover::names_nothing(request) && !told(request).is_empty() && words.len() > 2;
+    let is_it = is_sum || is_weather || is_elsewhere || is_known;
+    is_it.then(|| request.trim().trim_end_matches(['?', '!', '.', ' ']).to_string())
 }
 
 /// The values of a card that stand in the request. `None` if one is not there or
@@ -596,5 +648,47 @@ pub mod tests {
         drop(Desktop::read(&kit.sys, &kit.paths));
         println!("the menu and the manual are read in {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
         assert!(at(0.5) < 2.0, "a search takes too long");
+    }
+
+    /// Makase has no answer to these, and offers the search beside its no.
+    #[test]
+    fn what_is_not_about_this_desktop_can_be_searched_for() {
+        for asked in [
+            "45 x 3.5",
+            "385 plus 21 percent",
+            "18% of 4200",
+            "what is 27.5 inch in mm",
+            "12 nm in foot pounds",
+            "350 fahrenheit in celsius",
+            "how many grams is 12 oz",
+            "what time is it in taipei",
+            "will it rain this afternoon",
+            "do i need an umbrella today",
+            "how hot is it outside",
+            "what does estoppel mean",
+            "how tall is the eiffel tower",
+            "how many days until march 15",
+        ] {
+            assert_eq!(for_the_web(asked).as_deref(), Some(asked), "{asked}");
+        }
+        for not in [
+            "volume 50%",
+            "10 minutes",
+            "move this window to workspace 3",
+            "what time is it",
+            "how hot is the cpu",
+            "what computer do i have",
+            "is it up",
+            "where is my phone",
+            "who is logged in on this laptop",
+            "what is the wifi called",
+            "remind me to take the umbrella",
+            "is the screen on",
+        ] {
+            assert_eq!(for_the_web(not), None, "{not}");
+        }
+        let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
+        let found = rows.find("what is 27.5 inch in mm?", ROWS, &kit.here());
+        assert_eq!((found[0].card.as_deref(), found[0].title.as_str()), (Some(SEARCHES), "Search the web for what is 27.5 inch in mm"));
     }
 }
