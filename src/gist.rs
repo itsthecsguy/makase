@@ -10,6 +10,7 @@
 //! A question, a condition and a "don't" are words left over like any other.
 
 use crate::cards::{self, Evidence, Here, Reading, Slot, Value};
+use crate::reader;
 use crate::slot::{self, Took};
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -122,12 +123,20 @@ pub fn read(words: &[&str], here: &Here) -> Option<Reading> {
     /// Nobody needs more words for one of these.
     const MOST: usize = 16;
     let words: Vec<String> = words.iter().map(|word| plain(word)).collect();
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mut words: Vec<&str> = words.iter().map(String::as_str).collect();
+    // "Put it right here" names no side.
+    let is_side = |at: usize| words[at] != "right" || !words.get(at + 1).is_some_and(|next| NO_SIDE.contains(next));
+    let sides: Vec<bool> = (0..words.len()).map(is_side).collect();
+    let mut side = sides.iter();
+    words.retain(|_| *side.next().unwrap_or(&true));
     let all = all();
-    if words.is_empty() || words.len() > MOST || all.asks.iter().any(|word| words.starts_with(word)) {
+    if words.is_empty() || words.len() > MOST || all.asks.iter().any(|word| words.starts_with(word)) || is_about_a_screen(&words) {
         return None;
     }
     let (app, rest) = app_in(&words, here)?;
+    if app.is_some() && reader::is_a_thing(&words) {
+        return None;
+    }
     let has_this = all.this.iter().any(|word| places(word, &rest).next().is_some());
     // How many words the best one needs, and what it is. Two that need as many
     // leave it open which one is meant.
@@ -152,6 +161,16 @@ pub fn read(words: &[&str], here: &Here) -> Option<Reading> {
     }
     let (card, values) = best?.1?;
     cards::act(cards::find(card)?, values, Evidence::Likely, here).ok()
+}
+
+/// The words that "right" makes stronger when they come after it.
+const NO_SIDE: &[&str] = &["here", "there", "now", "away", "up", "down", "back", "off", "out", "in", "on"];
+
+/// True for "make this screen bigger", which is about no window.
+fn is_about_a_screen(words: &[&str]) -> bool {
+    words
+        .windows(2)
+        .any(|pair| ["this", "that"].contains(&pair[0]) && ["screen", "display", "monitor"].contains(&pair[1]))
 }
 
 /// The app that is named, and the words with a gap where its name was. `None`
@@ -286,6 +305,19 @@ mod tests {
     fn a_word_about_something_else_leaves_it_to_the_others() {
         cards_of(&[
             ("close the one on the left", "-"),
+            ("put it right here", "-"),
+            ("bring this right up", "-"),
+            ("make this screen bigger", "-"),
+            ("this monitor should be on the right", "-"),
+            ("make this my main screen", "-"),
+            ("switch the main screen to the tv", "-"),
+            ("swap the left and right screen", "-"),
+            ("make the left window wider", "-"),
+            ("shut this down please", "-"),
+            ("go to the top of this window", "-"),
+            ("make this visible", "-"),
+            ("drag this here", "-"),
+            ("make the cursor bigger", "-"),
             ("close this document", "-"),
             ("make the text in this window bigger", "-"),
             ("put this picture on the other screen", "-"),
