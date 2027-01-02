@@ -2037,3 +2037,187 @@ time.zone	may	<my> [time zone|timezone] (is wrong|settings)
 time.zone	say	<open> (the|my) [time zone|timezone] (settings|menu|list)
 text.bigger	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [small|tiny]
 text.smaller	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [big|large|huge]
+# A time that a switch does not keep. The card says so, see `quiet.stays`.
+minutes	list	[minutes|minute|min|mins|hours|hour|h]
+count	list	[5|10|15|20|25|30|35|40|45|50|60|90|two|three|four|five|ten|fifteen|twenty|thirty|forty five|forty-five|2|3|4|6|8]
+span	list	[an hour|one hour|1 hour|the hour|the next hour|an hour or so|an hour or two|half an hour|the next half hour|a half hour|a quarter of an hour|a couple of hours|a few hours|the next few hours|the next couple of hours|1h|2h|30m|<count> <minutes>|the next <count> <minutes>]
+till	list	[until|till|til|up to]
+oclock	list	[1|2|3|4|5|6|7|8|9|10|11|12|noon|midnight|lunch|dinner|tomorrow|tomorrow morning|the morning|tonight|the evening|the meeting ends|the meeting is over|the call ends|the call is over|i'm done|i am done|i finish|i'm finished|i'm back|i get back] (am|pm|o'clock)
+busy	list	[pairing|in a meeting|i'm in a meeting|meeting|studying|i'm studying|working|i'm working|exam|i have an exam|presenting|i'm presenting|recording|i'm recording|streaming|interview|i have an interview|on a call|i'm on a call|call|i have a call|i have a meeting|coding|reading|writing|nap|i take a nap|i need to focus]
+howlong	list	[for <span>|<till> <oclock>|<span>|<busy> for <span>|<busy> <till> <oclock>]
+quiet.stays	say	[do not disturb|dnd|quiet mode|focus mode|silent mode] (mode) (on) <howlong>
+quiet.stays	say	<on> [do not disturb|dnd|quiet mode|focus mode|silent mode] (mode) <howlong>
+quiet.stays	say	[turn|switch|put] [do not disturb|dnd|quiet mode|focus mode|silent mode] (mode) on <howlong>
+quiet.stays	say	[don't|do not|nobody should|no one should] [bother|disturb|interrupt|distract|bug] (me) <howlong>
+quiet.stays	say	[<off>|silence|mute|pause|block|stop|disable|quiet|snooze|hold|hide|suppress|kill|cut|hush] (the|my|these|those|all|all my|all the|all these) <alerts> <howlong>
+quiet.stays	say	[turn|switch] (the|my|all|these) <alerts> off <howlong>
+quiet.stays	say	(the|my|all) <alerts> off <howlong>
+quiet.stays	say	[no|no more|zero] (new) [<alerts>|interruptions|distractions] <howlong>
+quiet.stays	say	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> <howlong>
+quiet.stays	may	[quiet|peace and quiet|focus|focus time|leave me alone|let me focus|let me work|let me concentrate|i need to focus|i want to focus|i need quiet|i want quiet] <howlong>
+awake.stays	say	keep <my> [<screen>|<computer>] [awake|on|alive] <howlong>
+awake.stays	say	[don't|do not] let <my> [<screen>|<computer>] [sleep|go to sleep|turn off|go dark|go black|lock] <howlong>
+awake.stays	say	[stop|keep|prevent] <my> [<screen>|<computer>] from [sleeping|going to sleep|turning off|going dark|going black|locking] <howlong>
+awake.stays	say	<my> [<screen>|<computer>] [shouldn't|should not|must not] [sleep|go to sleep|turn off|go dark|lock] <howlong>
+awake.stays	say	[stay awake|caffeine|don't sleep|do not sleep|don't go to sleep|no sleep] (mode) <howlong>
+awake.stays	may	keep it [awake|on] <howlong>
+
+# The popups in the corner, in words that name them by where they are or went.
+popup	list	[notification|popup|pop-up|message|alert|toast|banner|bubble|note|notice|thing]
+popups	list	[notifications|notification|popups|popup|pop-ups|pop-up|messages|alerts|alert|toasts|toast|banners|banner|bubbles|notices]
+incorner	list	[in the corner|in my corner|in that corner|in the top corner|in the top right|in the top right corner|in the right corner|in the upper corner|in the upper right|on the right|on <my> <screen>|up there|at the top]
+imissed	list	[i missed|i just missed|i didn't see|i did not see|i closed|i lost]
+just	list	(just|only just|has just|have just)
+went	list	[went away|disappeared|vanished|popped up|came|came in|came up|showed up|closed|flew by|went by|was there|appeared|was here|left|went|passed|flashed by|got closed|was on <my> <screen>]
+alerts.clear	say	[close|clear|dismiss|remove|delete|clean|clean up|hide|get rid of|take away|throw away|wipe|sweep away|kill] (all|all the|the|these|those|that|this|my|every) <popups> <incorner>
+alerts.clear	say	[close|clean|clean up|wipe|sweep away|throw away] (all|all the|the|these|those|my) [popups|pop-ups|toasts|banners|bubbles|notifications|alerts]
+alerts.clear	say	(the|these|those) <popups> <incorner> [close them|remove them|clear them|get rid of them|away|go away|close it|remove it|take them away]
+alerts.clear	may	[take|get] (all|all the|the|these|those|that) <popups> [away|off <my> <screen>|out of <my> way|out of the way]
+alerts.show	say	[show|show me|bring back|bring up|open|read|let me see|i want to see|see|get back|give me|display|repeat] (the|that|my|this) (last|latest|previous) <popup> (that|which) <just> <went>
+alerts.show	say	what was (the|that) <popup> (that|which) <just> <went>
+alerts.show	may	what [did|does] (the|that|the last) [notification|popup|pop-up|message|alert|toast|banner] [say|tell|want]
+alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [last|latest|previous|missed] [notification|popup|pop-up|message|alert|toast|banner] (<imissed>)
+alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [notification|popup|pop-up|message|alert|toast|banner] <imissed>
+alerts.show	may	(i) [missed|just missed|didn't see|did not see|closed|lost] (the|that|a) (last) [notification|popup|pop-up|message|alert|toast|banner] (show it again|show it|show me|what was it|what did it say|bring it back|show it to me|show me again)
+alerts.show	may	show (me) again the (last) [notification|notifications|popup|message|alert]
+quiet.on	may	(the|these|those|all these) <alerts> [are in my way|get in my way|are everywhere|are covering my work|cover my work|keep coming]
+quiet.on	may	[so many|too many] <alerts>
+quiet.off	may	[i|you] can be [disturbed|bothered|interrupted|reached|pinged] (again|now)
+quiet.off	may	<alerts> can [bother|disturb|reach] me (again|now)
+
+# Night light with a number. Omarchy has one warmth for it.
+kelvins	list	[2000k {n=2000}|2200k {n=2200}|2500k {n=2500}|2700k {n=2700}|2800k {n=2800}|3000k {n=3000}|3200k {n=3200}|3300k {n=3300}|3400k {n=3400}|3500k {n=3500}|3600k {n=3600}|3700k {n=3700}|3800k {n=3800}|4000k {n=4000}|4200k {n=4200}|4300k {n=4300}|4500k {n=4500}|4800k {n=4800}|5000k {n=5000}|5200k {n=5200}|5500k {n=5500}|6000k {n=6000}|6500k {n=6500}]
+temp	list	(at|to|with|on|of|about|around|temperature|at about) {n} (kelvin|k|degrees)
+night.usual	say	<my> <night> (please|now|on) <temp>
+night.usual	say	<my> <night> (please|now|on) (at|to|with|on|about|around) <kelvins>
+night.usual	say	[<on>|set|put|use|start|give me|i want|i need] <my> <night> (on|please) <temp>
+night.usual	say	[<on>|set|put|use|start|give me|i want|i need] <my> <night> (on|please) (at|to|with|on|about|around) <kelvins>
+night.usual	say	[turn|switch|put|set] <my> <night> on <temp>
+night.usual	say	[turn|switch|put|set] <my> <night> on (at|to|with|on|about|around) <kelvins>
+night.usual	say	[warm|warmer] [<screen>|light|colors|colours] <temp>
+night.usual	say	[warm|warmer] [<screen>|light|colors|colours] (at|to|with|on|about|around) <kelvins>
+night.usual	say	<make> <my> [<screen>|colors|colours|light] [warm|warmer] <temp>
+night.usual	say	<make> <my> [<screen>|colors|colours|light] [warm|warmer] (at|to|with|on|about|around) <kelvins>
+night.usual	say	[set|put|change|make] <my> [<screen>|color|colour] temperature (to|at) {n} (kelvin|k)
+night.usual	say	[set|put|change|make] <my> [<screen>|color|colour] temperature (to|at) <kelvins>
+night.usual	say	[<screen>|color|colour] temperature (to|at) {n} (kelvin|k)
+night.usual	say	[<screen>|color|colour] temperature (to|at) <kelvins>
+night.on	say	[put|set|give me|i need|i'd like|activate] <my> <night> (now|please|on)
+
+# The look
+contrast	list	[contrast|difference between text and background]
+strongly	list	[more|the most|most|a lot of|lots of|high|higher|the highest|highest|strong|stronger|the strongest|strongest|good|better|best|the best|enough|great|big|maximum|max|very high]
+atheme	list	(show|show me|list|a|the|an|some|any|my|another|use a|use the|use|give me a|give me the|i want a|i need a|i want the|i need the|find me a|is there a|put a|pick a|pick the|choose a|set a|switch to a|switch to the|i want|i need|give me|find)
+theme.pick	say	<atheme> [theme|themes|look|color scheme|colour scheme|colors|colours] [with|of|that has|that have|that is|in] (a|the) <strongly> <contrast>
+theme.pick	say	<atheme> <strongly> <contrast> [theme|themes|colors|colours|look|color scheme|colour scheme|mode]
+theme.pick	say	<atheme> [theme|themes|color scheme|colors] [with|that has] <strongly> contrast [there is|you have|i have|available|possible]
+theme.pick	may	(i want|i need|give me) [more|higher|high|better|stronger|maximum] contrast (for my eyes|on <my> <screen>|everywhere|please)
+theme.pick	say	<atheme> [theme|color scheme] [that is|that's] [easy|easier|good|better|best] [to read|for reading|on the eyes|for my eyes|for old eyes|for bad eyes|for the eyes]
+theme.pick	say	<atheme> [theme|themes|color scheme] for [reading|coding|writing|working|work|programming|old eyes|bad eyes|tired eyes|sunlight|outside] (with <strongly> contrast)
+theme.pick	say	<atheme> [theme|color scheme] i can [read|see] (better|well|easily)
+theme.dark	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [dark|darker|black] background (please|everywhere|on everything|<atnight>)
+theme.dark	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] dark (mode|colors)
+theme.dark	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) dark
+theme.light	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) light
+theme.light	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] [light|white|bright] (mode|colors)
+theme.light	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [light|lighter|white] background (please|everywhere|on everything)
+theme.set	may	(i'd like|put|put on|maybe|perhaps|how about|what about|try|give me|load|set|like|with) (the|me) {theme} (theme|then|please|maybe|again|instead|for a change|for today|for now)
+theme.set	may	(i want|give me|maybe) something [lighter|darker|light|dark|bright|brighter|calm|calmer|warm|warmer|different|new|else|nicer|softer] [maybe|perhaps|like|such as|for example|say|how about|what about|i think|try] {theme}
+theme.set	say	[put|load|set|give me|i'd like|i want|i need|maybe] (the) theme {theme}
+theme.set	say	[change|switch|set] <my> theme [for|by|into|in|with|on] {theme}
+font.set	may	(i'd like|put|put on|maybe|perhaps|how about|what about|try|give me|load|set|with) (the|me) {font} (font|then|please|maybe|again|instead|for a change)
+font.set	say	[put|load|give me|i'd like|i want|maybe] (the|a) font {font}
+font.set	say	[change|switch|set|put] <my> [font|letters|letter type|type of letter|typeface|text font] [for|by|into|in|with|to] (the) {font} (font)
+motion.off	may	[<off>|stop|no|no more|remove|kill|without|hide|lose|i don't want|i don't like|get rid of|skip|drop|ditch] (the|that|this|these|those|any|all|all the|my) (little|small|tiny|stupid|silly|annoying|slow|fancy|opening|closing|window|windows|jumpy|sliding|zooming|popping) [animation|animations|effect|effects|movement|transition|transitions] <uponthat>
+uponthat	list	(when|whenever|as|each time|every time|for|of|on|that plays when|that happens when|if|while) [windows open|a window opens|a window is opened|i open a window|i open windows|i open something|i open an app|apps open|an app opens|windows close|a window closes|i close a window|i close windows|windows open and close|windows open or close|windows open or move|windows move|i move a window|opening windows|opening a window|closing windows|opening and closing windows|i switch workspaces|i change workspaces|i switch workspace|i change workspace|switching workspaces|changing workspaces|windows|the windows|my windows|apps|menus|workspaces]
+motion.off	may	windows should [open|close|open and close|appear] without (any|the|an) [animation|animations|effect|effects]
+motion.off	say	(the) [effects|animations|transitions] [off|gone|away|out]
+pixels	list	(i want|i need|i use|give me|to use|so i have|for|to have|so i get|i'd like) [every pixel|all the pixels|each pixel|the space|all the space|all space|more space|the room|more room|all the room|the whole screen|all of the screen|every inch|the full screen|all my screen]
+gaps.off	say	[kill|lose|nuke|drop|ditch|delete|scrap|remove|no|no more|zero|<off>|get rid of|without|close|eliminate|take away|take out] <my> (stupid|damn|ugly|silly) <gaps> (please) <pixels>
+gaps.off	say	[kill|nuke|scrap|delete|eliminate|take away|take out|close up] <my> (stupid|damn|ugly|silly) <gaps>
+gaps.off	say	<gaps> [off|away|gone|out] <pixels>
+gaps.off	may	i [hate|can't stand|don't like|dislike|do not like] <my> <gaps> (remove them|turn them off|kill them|take them away|get rid of them)
+bar.hide	say	[hide|kill|lose|drop|ditch|remove|no|<off>|get rid of|without] <my> <bar> (please) <pixels>
+dock.hide	say	[hide|kill|lose|drop|ditch|remove|no|<off>|get rid of|without] <my> dock (please) <pixels>
+onnew	list	[on|with|in] <my> (new|big|huge|external|4k|hi-dpi|hidpi|high-res|big new|new big|new 4k|wide|ultrawide|large) [<screen>|<computer>|tv]
+scale.up	may	everything [is|looks|seems|got|became] <far> (so|too|very|really|super) [small|tiny|little] <onnew>
+scale.up	may	<entire> [is|looks|seems] <far> (so|too|very|really|super) [small|tiny|little] <onnew>
+scale.down	may	everything [is|looks|seems|got|became] <far> (so|too|very|really|super) [big|huge|large|giant|enormous] <onnew>
+text.bigger	may	<my> <letters> [is|are|looks|look] <far> (so|too|very|really|super) [small|tiny|little] <onnew>
+
+# The words in the bar and in a terminal grow with the rest of the text.
+words-in	list	[terminal|terminals|console|shell|bar|menu|menus|launcher|notifications]
+bump	list	[bump it|bump it up|make it bigger|make them bigger|make it larger|increase it|raise it|enlarge it|make that bigger|up it|more|bigger please|fix it|fix that|can't read it|i can't read it|i can't read|i can't read that|bigger]
+drop-it	list	[drop it|make it smaller|make them smaller|decrease it|lower it|reduce it|shrink it|smaller please|fix it|smaller]
+text.bigger	say	[<make> <my>|increase <my>|raise <my>|bump up <my>|enlarge <my>|i want|i need|i want <my>|i need <my>|give me] [bigger|larger] <letters> [in|for|on|of|inside] <my> <words-in>
+text.bigger	say	[bigger|larger] <letters> [in|for|on|of|inside] <my> <words-in>
+text.bigger	say	[increase|raise|bump|bump up|enlarge|up|grow|turn up] <my> <letters> [in|for|on|of|inside] <my> <words-in>
+text.bigger	say	<my> <letters> [bigger|larger] [in|for|on|of|inside] <my> <words-in>
+text.bigger	say	<my> <letters> [in|for|on|of|inside] <my> <words-in> (<bit>) [bigger|larger]
+text.bigger	say	(<make>) <my> <words-in> <letters> (<bit>) [bigger|larger]
+text.bigger	say	[bigger|larger] <words-in> [text|font|letters|fonts|font size|text size]
+text.bigger	may	<my> <letters> [in|for|on|of|inside] <my> <words-in> [is|are|looks|look] (<quite>) [small|tiny|little] (<toread>) (<bump>)
+text.bigger	may	<my> <words-in> <letters> [is|are|looks|look] (<quite>) [small|tiny|little] (<toread>) (<bump>)
+text.bigger	may	<my> [clock|time] (in <my> <bar>|on <my> <bar>) [is|looks] (<quite>) [small|tiny|little] (<toread>) (<bump>)
+text.bigger	may	<make> <my> [clock|time] (in <my> <bar>|on <my> <bar>) (<bit>) [bigger|larger]
+text.bigger	may	[bigger|larger] clock
+text.smaller	say	[smaller] <letters> [in|for|on|of|inside] <my> <words-in>
+text.smaller	say	[<make> <my>|i want|i need|give me] smaller <letters> [in|for|on|of|inside] <my> <words-in>
+text.smaller	say	[decrease|lower|reduce|shrink] <my> <letters> [in|for|on|of|inside] <my> <words-in>
+text.smaller	say	<my> <letters> smaller [in|for|on|of|inside] <my> <words-in>
+text.smaller	say	<my> <letters> [in|for|on|of|inside] <my> <words-in> (<bit>) smaller
+text.smaller	say	(<make>) <my> <words-in> <letters> (<bit>) smaller
+text.smaller	may	<my> <letters> [in|for|on|of|inside] <my> <words-in> [is|are|looks|look] (<quite>) [big|huge|large|giant] (<drop-it>)
+text.smaller	may	<my> <words-in> <letters> [is|are|looks|look] (<quite>) [big|huge|large|giant] (<drop-it>)
+text.bigger	say	[<make> <my> <letters>|go|put <my> <letters>|turn <my> <letters>] [one|a|1] (<letters>) size [up|bigger|larger]
+text.bigger	say	[one|a|1] [font|text|letter] size [up|bigger|larger]
+text.smaller	say	[<make> <my> <letters>|go|put <my> <letters>|turn <my> <letters>] [one|a|1] (<letters>) size [down|smaller]
+text.smaller	say	[one|a|1] [font|text|letter] size [down|smaller]
+
+# What is behind the words of a terminal. All windows go together in Omarchy.
+glass.off	say	<make> <my> terminal (window|windows|background) (completely|fully|totally|all) [solid|opaque|not <clear>|less <clear>|not so <clear>]
+glass.off	say	(a|the) [solid|opaque] (background|color|colour) [behind|in|for|on|of|under] <my> [terminal|terminals|text in the terminal|terminal text]
+glass.off	say	[give|i want|i need|put|use|set] (<my> terminal) (a|the) [solid|opaque] (terminal) background (behind|in|for|on|under) (<my> terminal)
+glass.off	say	[solid|opaque] terminal (background|window|windows)
+glass.off	say	terminal (background|window) [solid|opaque]
+glass.off	say	[<off>|remove|get rid of|no|no more|without|kill|lose|stop] <my> (terminal) [transparency|see-through] [in|of|on|for] <my> [terminal|terminals]
+glass.off	say	[<off>|remove|get rid of|no|no more|without|kill|lose] <my> terminal transparency
+glass.off	say	<my> terminal [transparency|see-through] off
+glass.off	say	(make|i want|i need|give me|put) <my> terminal [without|with no] [transparency|see-through]
+glass.off	may	<my> terminal is <far> (too|so) <clear>
+glass.off	may	i can see (the wallpaper|the background|stuff|things|my wallpaper|other windows) [through|behind] <my> terminal
+glass.on	say	<make> <my> terminal (window|windows|background) (<bit>) <clear>
+glass.on	say	(i want|i need|give me) (a|the) <clear> [terminal|terminals|terminal background]
+glass.on	may	(i want to|let me|i want|i'd like to) see (the|my) [wallpaper|background|desktop|picture] [through|behind] <my> [windows|terminal]
+
+# Power
+load	list	[i'm compiling|compiling|big compile|big compile coming|rendering|i'm rendering|i'm gaming|gaming|i will play a game|i'm going to play|game time|heavy work|heavy work coming|big build|big build coming|building|training a model|video export|exporting a video|for the build|for the game|for the render|for compiling|for gaming]
+power.fast	say	[performance|high performance|full performance|max performance|maximum performance] (mode|profile|power) (on|please) <load>
+power.fast	may	[full power|full speed|max speed|maximum speed|top speed|max power|maximum power|all the power|all power|turbo|boost] (please|now|mode) (<load>)
+power.fast	may	(give it|give me|use|i need|i want|run with|put) (all|all the|the most|the maximum|everything|as much) [power|speed|performance] (possible|you can|you have|you've got|there is|as possible|as you can|it has)
+power.fast	may	[give it all you have|give it everything|give it all you've got|as much power as possible|as much power as you can]
+power.save	may	<my> [battery|charge|power] [must|has to|needs to|should|will have to] last (longer|all day|the whole day|the day|until tonight|until the evening|the flight|the whole flight|the trip|the whole trip|for hours|a long time|as long as possible|until i get home|until i'm home|a few hours|the train ride)
+power.save	may	[no charger|no charger here|i have no charger|i forgot my charger|no plug here|no power here|no outlet here|there is no plug|there's no plug] [save power|save battery|save the battery|save my battery|power saver|battery saver|use less power|low power]
+power.save	say	[save the battery|save battery|save my battery|save power|battery saver|power saver|low power] (mode|please) [no charger|no charger here|i have no charger|i forgot my charger|i have no charger here|no plug here|no outlet here|i'm on the train|i'm on a plane|i'm travelling|i'm traveling|until i get home]
+power.save	may	<my> [fan|fans] [is|are] (<quite>) [loud|noisy|noisier|crazy] [less power|less power please|use less power|make it quiet|make it quieter|make them quiet|slow down|save power]
+
+# The screen that goes dark by itself
+after	list	[after|within|every|in] (only|just|like|about) [a few minutes|a couple of minutes|a minute|one minute|two minutes|some minutes|few minutes|five minutes|ten minutes|a while|some time|a few seconds|a few moments|5 minutes|10 minutes|2 minutes|3 minutes|15 minutes|half an hour]
+quitit	list	(stop that|stop it|stop this|prevent that|make it stop|fix that|fix it|fix this|keep it on|i don't want that|please stop|i don't like that|i hate that|no more|don't do that|that should stop|can you stop that)
+awake.on	say	<my> [<screen>|<computer>] [always|keeps|still|constantly] [going|turning|switching|shutting|falling|goes|turns|switches|shuts|falls|locking|locks|sleeping|sleeps|dimming|dims] (black|dark|off|blank|to sleep|asleep|itself|itself off) <after> <quitit>
+awake.on	say	<my> [<screen>|<computer>] [goes|turns|switches|shuts|falls|locks|sleeps|dims|gets] (black|dark|off|blank|to sleep|asleep|itself|itself off) <after> <quitit>
+awake.on	say	[stop|keep|prevent] <my> [<screen>|<computer>] (from) [going|turning|switching|shutting|falling|locking|sleeping|dimming] (black|dark|off|blank|to sleep|asleep|itself|itself off) <after>
+awake.on	may	[don't|do not|never] let it (go to) [sleep|turn off|go black|go dark|fall asleep|switch off] [big download|i'm downloading|i'm downloading something|i'm downloading a big file|a download is running|there's a download|something is running|it's compiling|it's working|i'm watching|i'm reading|i'm cooking|i'm presenting]
+awake.off	may	it [can|may] [turn off|switch off|go dark|go black|lock|lock itself|turn itself off|dim|go to sleep|sleep] (by itself|on its own|automatically) (again|now)
+awake.off	may	<my> <screen> [can|may] [go dark|go black|dim|lock|blank|turn off] (by itself|on its own|automatically) (again|now)
+lock	say	block <my> [<screen>|<computer>|session]
+lock	say	[lock|block] <my> [<screen>|<computer>] [i go|i'm going|i will go|going|i am going|i have to go|off] [to lunch|for lunch|for a coffee|for coffee|out|home|to a meeting|away|to the toilet|to the bathroom|eat|to eat]
+
+# A video of the screen. The choices that open have one for the sound.
+withsound	list	[with|and] (the|my|some) [sound|audio|voice|microphone|mic|sound on|audio on|sound too|system sound|music|webcam|camera|my face]
+record.start	say	[record|film|capture] <my> <screen> <withsound>
+record.start	say	[record|film|shoot] <my> (whole|entire) desktop (<withsound>)
+record.start	say	[make|take|do|shoot|film|record|start|get|create|capture|i want|i need|i want to make|i want to take] (a|the|one) [video|recording|movie|film|clip|screencast] (of|from|on) <my> (whole) <screen> (<withsound>)
+record.start	say	[start|begin] [filming|capturing|recording] (<my> <screen>) (<withsound>)
+record.start	say	[screen recording|screen record|screencast] <withsound>
+record.start	say	[make|take|do|start|i want|i need] (a|the) [screen video|screen recording|screencast|screen capture video] (<withsound>)
