@@ -2314,7 +2314,7 @@ panel.power	may	[plugged in|charging|on charge|on the charger|on mains|on batter
 panel.power	may	[charger|charging cable|power cable|power cord] [in|on|plugged in|connected] (<or not>)
 panel.power	may	[charger|charging cable|power cable|power cord] in or out
 panel.power	may	is (the|my) [charger|charging cable|power cable|power cord|cable] (still|even) [in|plugged in|connected] (<or not>|properly|yet)
-panel.power	may	(is it|am i|are we) (running) [on battery|on mains|on the charger|plugged in|charging] or [plugged in|on battery|on mains|on the charger|not|charging]
+panel.power	may	(running) [on battery|on mains|on the charger|plugged in|charging] or [plugged in|on battery|on mains|on the charger|not|charging]
 panel.power	may	[will|can|does] [<this one>|the battery|it|my battery] [make it|last|get|hold] [through|until|till|to] (the|my|a) (end of) (the|my) <outing>
 panel.power	may	<this one> [plugged in|charging|on charge|on the charger] (<or not>)
 panel.power	may	[did i|have i] (already|even|really) [plug|plugged] <this one> in (already|yet|properly|or not)
