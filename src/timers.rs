@@ -1253,6 +1253,24 @@ pub fn told_which(read: Read, here: &Here) -> Read {
     }
 }
 
+/// "Don't cancel the timer", which asks for nothing. Without this it reads like a text
+/// to be reminded of.
+pub fn stays(request: &str) -> bool {
+    const ENDS: &[&str] = &[
+        "cancel", "stop", "delete", "remove", "clear", "end", "kill", "drop", "turn", "switch", "reset", "restart", "pause", "change", "move", "touch",
+    ];
+    const RINGS: &[&str] = &["timer", "timers", "reminder", "reminders", "alarm", "alarms", "countdown"];
+    let small = request.to_lowercase().replace('\u{2019}', "'");
+    let words: Vec<&str> = small.split_whitespace().filter(|word| *word != "please").collect();
+    let rest = match words[..] {
+        ["don't" | "dont" | "never", ref rest @ ..] | ["do", "not", ref rest @ ..] => rest,
+        _ => return false,
+    };
+    let more = |word: &&str| ["and", "but", "then"].contains(word) || word.ends_with(',');
+    let last = rest.iter().rev().find(|word| !["off", "yet", "now"].contains(word));
+    rest.len() > 1 && ENDS.contains(&rest[0]) && !rest.iter().any(more) && last.is_some_and(|word| RINGS.contains(&word.trim_end_matches(['.', '!'])))
+}
+
 /// How a sentence calls what a request did not name.
 pub fn called(said: &str) -> &str {
     match said {
@@ -2651,6 +2669,41 @@ mod tests {
             desk.plan("timer.stop", &["omarchy-reminder-9m-9"]).already.unwrap().split(" Set: ").next(),
             Some("That one is not set any more.")
         );
+    }
+
+    #[test]
+    fn several_timers_are_rows_and_a_word_picks_one() {
+        let kit = Kit::new();
+        let at = journal::now() + 3600;
+        let reminders = |all: Value| kit.sys.reply("omarchy reminder show --json", &json!({ "reminders": all }).to_string());
+        let list = |all: Value| kit.sys.reply("systemctl --user list-timers --all --output=json makase-*.timer", &all.to_string());
+        let pasta = json!({ "unit": "omarchy-reminder-20m-1", "message": "pasta", "minutes": 20, "at": at });
+        reminders(json!([pasta]));
+        list(json!([]));
+        let Read::One(reading) = crate::read_cards("cancel the timer", &kit.here()) else {
+            panic!("there is only one")
+        };
+        assert_eq!((reading.title.as_str(), reading.done.as_str()), ("Cancel \"pasta\"", "Canceled \"pasta\"."));
+        list(json!([{ "unit": "makase-shutdown.timer", "next": (at + 60) * 1_000_000 }]));
+        let Read::Which(readings) = crate::read_cards("cancel the timer", &kit.here()) else {
+            panic!("there are two")
+        };
+        assert!(readings[0].title.starts_with("Cancel \"pasta\" at ") && readings[1].title.starts_with("Cancel the shutdown at "));
+        for (answer, unit) in [("the shutdown", SHUTDOWN), ("the pasta", "omarchy-reminder-20m-1"), ("the second one", SHUTDOWN)] {
+            assert_eq!(crate::talkback::chosen(answer, &readings).unwrap().values[0].id, unit, "{answer}");
+        }
+        // More time is for the pasta.
+        assert!(matches!(crate::read_cards("add 5 minutes to the timer", &kit.here()), Read::One(reading) if reading.title == "Add 5 minutes to \"pasta\""));
+    }
+
+    #[test]
+    fn a_timer_that_is_to_stay_is_left_alone() {
+        for request in ["don't cancel the timer", "Do not stop my timers!", "dont turn the alarm off"] {
+            assert!(stays(request), "{request}");
+        }
+        for request in ["cancel the timer", "don't remind me", "don't stop the music", "don't cancel the timer, add 5 minutes"] {
+            assert!(!stays(request), "{request}");
+        }
     }
 
     #[test]
