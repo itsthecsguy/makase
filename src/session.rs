@@ -1701,7 +1701,7 @@ mod tests {
             lists: kit.lists.clone(),
             stamp: model::stamp(),
         }));
-        let (event, before) = answer(&mut desk, &asks_for(3, "how do i go to firefox", 3));
+        let (event, before) = answer(&mut desk, &asks_for(3, "where is my firefox window", 3));
         let event = event.unwrap();
         assert_eq!((&event["event"], &event["rows"][0]["title"]), (&json!("question"), &json!("Open Firefox")));
         assert_eq!(before[0]["event"], "matches");

@@ -199,6 +199,20 @@ fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value 
         let has_to = left > 0 && words[left - 1].eq_ignore_ascii_case("to");
         Doubt::Left(words[left - usize::from(has_to)..].join(" ")).write(&mut event);
     }
+    // "Get rid of steam" may be for good.
+    if let (true, Some(closed)) = (
+        request.to_lowercase().starts_with("get rid of "),
+        event["text"].as_str().and_then(|text| text.strip_suffix(" is not open.")),
+    ) {
+        event["text"] = format!("{closed} is not open. To take it off this computer, type: uninstall {closed}").into();
+    }
+    // "Open word" opens another program, and the user reads that first.
+    if event["event"] == "proposal" && event["unsure"] == false && event["about"].is_null() {
+        if let Some(about) = apps::stands_in(request, event["detail"].as_str().unwrap_or("")) {
+            event["about"] = about.into();
+            event["once"] = false.into();
+        }
+    }
     event
 }
 

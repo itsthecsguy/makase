@@ -884,6 +884,16 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     const WHICH_MUSIC: &str = "Makase does not know what played before. To go on with what is loaded, type: play the music";
     let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let words: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // "Open Notion and write down the plan" wants it written there.
+    if reading.card.is_none() && reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.write")) {
+        return Read::No;
+    }
+    // "I need the PDF and the essay side by side" wants two windows. The file
+    // manager puts no files there.
+    let is_looked_for = |action: &Action| matches!(action, Action::Do { card, .. } if card == "open.look");
+    if words.windows(3).any(|three| three[0] == "side" && three[1] == "by" && three[2] == "side") && reading.actions.iter().any(is_looked_for) {
+        return Read::No;
+    }
     match reading.card.map_or("", |card| card.id) {
         "ws.go" => match one_workspace_on(&words).map(|way| one(phrases, &format!("{way} workspace"), here)) {
             Some(Read::One(next)) => Read::One(next),
@@ -909,19 +919,39 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             let text = reading.values.first().map_or("", |value| value.id.as_str());
             let text: Vec<String> = text.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
             let text: Vec<&str> = text.iter().map(String::as_str).collect();
-            if matches!(text[..], ["the" | "that" | "my", "button" | "tab" | "cell" | "paragraph" | "line" | "word", ..]) {
+            // "Look up the word serendipity" is for a dictionary.
+            let defines = words.starts_with(&["look", "up"]) && matches!(text[..], [_, "word", _]);
+            if !defines && matches!(text[..], ["the" | "that" | "my", "button" | "tab" | "cell" | "paragraph" | "line" | "word", ..]) {
                 return Read::Out(cover::INSIDE.into());
             }
             if let Some(both) = with_an_order_behind(phrases, request, here) {
                 return Read::One(both);
             }
-            Read::One(reading)
+            // "Search on eBay" says where and not what for.
+            let on_it = match text[..] {
+                ["on" | "in", ref site @ ..] if (1..4).contains(&site.len()) => one(phrases, &format!("open {}", site.join(" ")), here),
+                _ => Read::No,
+            };
+            match on_it {
+                Read::One(open) if open.card.is_some_and(|card| card.id == "open.site") => Read::One(guessed(open)),
+                _ => Read::One(reading),
+            }
         }
         // "YouTube on the big screen" looks for nothing.
         "open.videos" if reading.values.first().is_some_and(|text| is_a_place(&text.id)) => match one(phrases, "open youtube", here) {
             Read::One(open) => Read::One(guessed(open)),
             _ => Read::No,
         },
+        // "Bring the calculator up" opens it when it has no window. "Where is it" asks.
+        "focus.app"
+            if !words
+                .iter()
+                .take(2)
+                .any(|word| ["where", "where's", "wheres", "find", "lost", "can't", "cant", "cannot", "is", "which", "what"].contains(word)) =>
+        {
+            let open = || cards::act(cards::find("open.app")?, reading.values.clone(), reading.evidence.min(Evidence::Likely), here).ok();
+            Read::One(if has_no_window(&reading, here) { open().unwrap_or(reading) } else { reading })
+        }
         // "I want to have WhatsApp on here" says nothing of its size.
         "app.max" if !words.iter().any(|word| SIZES.contains(word)) => match reading.values.first().map(|app| one(phrases, &format!("open {}", app.says), here)) {
             Some(Read::One(open)) => Read::One(guessed(open)),
@@ -4901,7 +4931,31 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         const SITE: &[&str] = &["page", "site", "website", "app", "please", "for", "is", "and", "or", "in", "on", "not", "open"];
         let text = words[page.len()..].join(" ");
         let is_text = !SITE.contains(&plain[page.len()]) && request::parts(&text).len() == 1;
-        return is_text.then(|| ("the web", format!("{text} {}", page.join(" "))));
+        return is_text.then(|| ("the web", format!("{text} on {}", page.join(" "))));
+    }
+    // "Directions to the airport" and "show me the route to Utrecht".
+    let way = plain
+        .windows(2)
+        .position(|two| ["directions", "route"].contains(&two[0]) && two[1] == "to")
+        .filter(|at| *at < 5);
+    if let Some(at) = way.filter(|at| at + 2 < plain.len()) {
+        const LEADS: &[&str] = &[
+            "show", "give", "get", "find", "me", "look", "up", "open", "the", "a", "i", "need", "want", "for", "search", "driving", "walking",
+        ];
+        let text = words[at + 2..].join(" ");
+        let fits = plain[..at].iter().all(|word| LEADS.contains(word)) && request::parts(&text).len() == 1;
+        return fits.then(|| ("the web", format!("{text} on google maps")));
+    }
+    // "Open the wikipedia page about bees".
+    const ABOUT: &[&str] = &["about", "on", "for", "of"];
+    let paged = plain.iter().position(|word| *word == "wikipedia").filter(|at| *at < 4);
+    if let Some(at) =
+        paged.filter(|at| plain.get(at + 1).is_some_and(|word| ["page", "article", "entry"].contains(word)) && plain.get(at + 2).is_some_and(|word| ABOUT.contains(word)))
+    {
+        const LEADS: &[&str] = &["open", "find", "show", "me", "get", "the", "a", "read", "go", "to", "up", "pull", "bring"];
+        let text = words[at + 3..].join(" ");
+        let fits = !text.is_empty() && plain[..at].iter().all(|word| LEADS.contains(word)) && request::parts(&text).len() == 1;
+        return fits.then(|| ("the web", format!("{text} on wikipedia")));
     }
     // "Open youtube and search for jazz" is one search, and not one of the web.
     if let ["open", site @ ("youtube" | "google"), "and", rest @ ..] | ["go", "to", site @ ("youtube" | "google"), "and", rest @ ..] = &plain[..] {
@@ -4918,7 +4972,7 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
     // "Search in google cheap flights" and "find pasta in youtube". The place may
     // come before what to look for and behind it, and many say "in" for "on".
     const IN: &[&str] = &["in", "on", "at", "with", "using", "through", "via"];
-    const OWN: &[&str] = &["google", "web", "internet", "online", "duckduckgo", "bing", "net"];
+    const OWN: &[&str] = &["google", "web", "internet", "online", "net"];
     const OTHERS: &[&str] = &[
         "github",
         "gitlab",
@@ -4939,6 +4993,23 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
     ];
     let is_site = |site: &str| OTHERS.contains(&site) || matches!(slot::take(Slot::Site, &site.split(' ').collect::<Vec<_>>(), here), slot::Took::Yes(_));
     let without_the = |at: usize| at + usize::from(plain.get(at) == Some(&"the"));
+    // "Go on ebay and search for a bike rack".
+    let goes = [&["open"][..], &["go", "to"], &["go", "on"]].into_iter().find(|goes| plain.starts_with(goes));
+    if let Some(from) = goes.map(|goes| without_the(goes.len())) {
+        let and = (from + 1..from + 3).find(|at| plain.get(*at) == Some(&"and") && is_site(&plain[from..*at].join(" ")));
+        let verb = |at: usize| {
+            FINDS
+                .iter()
+                .filter(|verb| plain.len() > at + verb.len() && plain[at..].starts_with(verb))
+                .map(|verb| verb.len())
+                .max()
+        };
+        if let Some((and, verb)) = and.and_then(|and| Some((and, verb(and + 1)?))) {
+            let text = words[and + 1 + verb..].join(" ");
+            let site = words[from..and].join(" ");
+            return (request::parts(&text).len() == 1).then(|| ("the web", format!("{text} on {site}")));
+        }
+    }
     let verb = FINDS.iter().filter(|verb| plain.len() > verb.len() && plain.starts_with(verb)).map(|verb| verb.len()).max();
     if let Some(at) = verb.or((plain[0] == "look").then_some(1)).filter(|at| plain.get(*at).is_some_and(|word| IN.contains(word))) {
         let from = without_the(at + 1);
@@ -4953,7 +5024,15 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
                 _ if ["site", "website", "page", "app"].contains(&text.as_str()) => None,
                 "youtube" => Some(("youtube", text)),
                 site if OWN.contains(&site) => Some(("the web", text)),
-                _ => Some(("the web", format!("{text} {}", words[from..to].join(" ")))),
+                // "Look at the map to see where the hospital is" wants the hospital.
+                "map" | "maps" | "google maps" if text.starts_with("to ") => {
+                    let what = ["to see where ", "to find out where ", "to check where ", "to find ", "to look for "];
+                    let what = what.iter().find_map(|aim| text.strip_prefix(aim))?;
+                    Some(("the web", format!("{} on google maps", what.strip_suffix(" is").unwrap_or(what))))
+                }
+                // "Look at Amazon to see what it costs" opens Amazon.
+                _ if text.starts_with("to ") => return None,
+                _ => Some(("the web", format!("{text} on {}", words[from..to].join(" ")))),
             };
             return found.filter(|(_, text)| request::parts(text).len() == 1);
         }
@@ -4973,7 +5052,7 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
             (Some(to), Some("")) if plain[0] == "google" => Some(("the web", text(to))),
             (Some(to), Some("youtube")) => Some(("youtube", text(to))),
             (Some(to), Some(site)) if OWN.contains(&site) => Some(("the web", text(to))),
-            (Some(to), Some(site)) if is_site(site) => Some(("the web", format!("{} {}", text(to), words[from..to].join(" ")))),
+            (Some(to), Some(site)) if is_site(site) => Some(("the web", format!("{} on {}", text(to), words[from..to].join(" ")))),
             _ => None,
         };
         if let Some((place, text)) = found {
@@ -5451,10 +5530,14 @@ fn there_or_new(readings: &[Reading], here: &Here) -> Option<Reading> {
     if there.values != new.values {
         return None;
     }
+    Some(if has_no_window(there, here) { new.clone() } else { there.clone() })
+}
+
+/// Whether the app to go to is there and has no window.
+fn has_no_window(there: &Reading, here: &Here) -> bool {
     let with: Vec<String> = there.values.iter().map(|value| value.id.clone()).collect();
-    let deed = Deed::of("focus.app", &with, None).ok()?;
-    let has_none = deed::plan(&deed, here.sys, here.paths).is_ok_and(|plan| plan.already.is_some_and(|why| why.ends_with("is not open.")));
-    Some(if has_none { new.clone() } else { there.clone() })
+    let plan = Deed::of("focus.app", &with, None).and_then(|deed| deed::plan(&deed, here.sys, here.paths));
+    plan.is_ok_and(|plan| plan.already.is_some_and(|why| why.ends_with("is not open.")))
 }
 
 /// "Toggle full screen" is a request to leave it for a window that has it.
@@ -7160,6 +7243,10 @@ fn is_a_plain_word(phrase: &Phrase, fit: &Fit, words: &[&str], here: &Here) -> b
     if phrase.card.id == "open.site" && fit.literal == 0 && matches!(words, [word] if is_word(&phrase::plain(word))) {
         return true;
     }
+    // "I want to code, open Firefox" says why.
+    if phrase.card.id == "open.app" && matches!(words, [first, .., to, word] if first.eq_ignore_ascii_case("i") && *to == "to" && apps::is_plain(&phrase::plain(word))) {
+        return true;
+    }
     let is_plain = matches!(words, [word] if apps::is_plain(&phrase::plain(word)));
     is_a_name(phrase.card, fit) && fit.values.iter().any(|app| is_plain || here.apps.needs_a_verb(&app.id))
 }
@@ -8349,10 +8436,10 @@ open.search	may	look for {text}
             ("yt search for cats", "Search YouTube for cats"),
             ("search on youtube for cats", "Search YouTube for cats"),
             ("on youtube search for cats", "Search YouTube for cats"),
-            ("search the arch wiki for bluetooth", "Search the web for bluetooth arch wiki"),
+            ("search the arch wiki for bluetooth", "Search the web for bluetooth on arch wiki"),
             ("search google for cats", "Search the web for cats"),
             ("google for cats", "Search the web for cats"),
-            ("search duckduckgo for cats", "Search the web for cats"),
+            ("search duckduckgo for cats", "Search the web for cats on duckduckgo"),
             ("find usb cables on amazon", "Search the web for usb cables on amazon"),
             ("search for cats", "Search the web for cats"),
             ("yt", "Open YouTube"),
@@ -8380,6 +8467,18 @@ open.search	may	look for {text}
             ("don't turn it off", "no"),
             ("don't close it, close it", "no"),
             ("turn on do not disturb", "Turn do not disturb on"),
+        ]);
+    }
+
+    #[test]
+    fn the_way_to_a_place_is_looked_for_on_the_map() {
+        say_all(&[
+            ("directions to the airport", "Search the web for the airport on google maps"),
+            ("show me the route to utrecht", "Search the web for utrecht on google maps"),
+            ("look at the map to see where the hospital is", "Search the web for the hospital on google maps"),
+            ("search on ebay", "Open eBay"),
+            ("search wikipedia", "Open Wikipedia"),
+            ("i need the pdf and the essay side by side", "no"),
         ]);
     }
 

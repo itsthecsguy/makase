@@ -302,7 +302,7 @@ open.videos	say	<seek> [in|on|at|inside] (the) youtube (for|about) {text}
 open.videos	say	[find me|show me|put|put me|play|play me|watch] [in|on] youtube {text}
 open.videos	may	[i want|i want to|i need|i need to|let me|i wanna] [see|watch|look at|find] (a|some|the) [video|videos|clip|clips] (about|of|on|with|from) {text}
 open.videos	say	[go to|go in|go on|open|open up|start|launch|enter|enter in|enter on|enter to] youtube and [search|search for|look for|look up|find|play|put|watch|put on] {text}
-open.search	say	<seek> [in|on|with|using|at] (the) [google|web|internet|net|browser|duckduckgo|bing] (for|about) {text}
+open.search	say	<seek> [in|on|with|using|at] (the) [google|web|internet|net|browser] (for|about) {text}
 open.search	say	[use|open|open up|go to|go in|go on|enter|enter in|enter to] google (to|and) [find|search|search for|look for|look up] {text}
 open.search	say	[make|do|run|start] (a|an) (quick) [search|google search|web search|internet search] (in google|on google|on the web|online|on the internet) [for|about|of|on] {text}
 open.search	may	[search me|search for me|search online for me|google me|google for|google for me|google for me|look up for me|find for me online|web search about] {text}
@@ -406,7 +406,7 @@ open.app	may	[is there|do you have|do i have|have i got] <a> <thing> <for it> (m
 open.app	may	i [need|want] <a> <thing> <for it> (my|the|some) {app}
 open.site	may	[<open>|<where>] <a> <thing> [for|with|where i read|where i check|where i see|where i get|to read|to check|to see] (my|the|all my) {site}
 open.folder	may	[<open>|<where>] <a> <thing> [for|with|where i keep|where i have|where i put|where i save] (my|the|all my|all the) {folder} (are|go|is)
-open.folder	may	[<open>|<where>] <a> <thing> [to look at|to see|to view|to watch|to show|for looking at|for viewing|where i can see|where i see|where i look at|where i can look at|where i find|where i can find|that shows] (my|the|all my|all the|some) {folder}
+open.folder	may	[<open>|<where>] <a> <thing> [to look at|to see|to view|to show|for looking at|for viewing|where i can see|where i see|where i look at|where i can look at|where i find|where i can find|that shows] (my|the|all my|all the|some) {folder}
 open.files	may	[<open>|<where>] <a> <thing> [for|with|to see|to look at|to find|to manage|where i see|where i can see|where i find|where i can find|that shows] (all) (my|the) [files|files and folders|folders|stuff]
 open.music	may	[<open>|<where>] <a> <thing> [for|to listen to|where i listen to|where i can listen to|where i play|that plays|to play|i listen to|i use for|i use to listen to|for playing|for listening to] (my|the|some) [music|songs|tunes]
 open.browser	may	[<open>|<where>] <a> <thing> [for|to go on|where i go on|to browse|to surf|for browsing|where i look at|i use for] (the|my) [internet|web|websites]
@@ -487,7 +487,6 @@ open.activity	may	[why is|why's|how come] (it|everything|this|this thing|<my> <c
 focus.app	may	[which|what] [workspace|desktop|space|desk] has (the|my) {app} (window) (on|in|open) (it)
 # What the user keeps on the disk. Makase opens the place where it can be found.
 open.look	say	[open|start] the [file manager|files] [to look for|to find|and look for|and find] {file}
-open.look	say	[look|search] [on|in|through] (my|the) [files|disk|folders|hard drive|computer] for {file}
 open.look	may	[find|find me|help me find|look for|search|search for|i'm looking for|im looking for|i am looking for|i can't find|i cant find|i cannot find|i lost|i've lost|ive lost|i have lost] {file}
 open.look	may	[where is|where's|wheres|where are|where did i put|where did i save|where did i leave|where have i put|where can i find|where do i find] {file}
 open.look	may	[open|open up|show me|pull up|bring up|get me|i want to see|i want to open|i need to see|i need to open|go to|spotlight search for|spotlight] {file}
@@ -535,3 +534,64 @@ open.app	may	[can i use|can we use|may i use] <my> {app} (<here>)
 open.apps	may	[show me|tell me|see] [what|which] [apps|applications|programs] [i can use|i can open|i have|there are|we have|are installed|are here] (<here>)
 open.site	may	find {site}
 open.activity	may	[what is|what's|whats] [making|slowing] this (thing|whole thing) (so|down) (slow|so slow|laggy)
+# The screenshot by what it shows, and the web by the way in.
+shot	list	[picture|photo|pic|image|shot|capture|snap|screenshot|screen shot|screen grab]
+of screen	list	(of|from) (the|my|this) (whole) (screen|desktop|display|window)
+open.shot	may	[where is|where's|wheres|where did|find|open|show me|show|get me|i can't find|i need|look at] [the|that|my] (last) <shot> (that) (i) (just) [took|made|grabbed|captured|did] (just now|a moment ago|a minute ago|earlier) <of screen> (go|end up)
+open.shot	may	[where is|where's|wheres|where did|find|open|show me|show|get me|i can't find|i need|look at] [the|that|my] (last) <shot> (that) (i) (just) [took|made|grabbed|captured] <of screen> [just now|a moment ago|a minute ago|earlier|before]
+open.shot	may	[where is|where's|wheres|find|open|show me|show|get me|look at] [the|that|my] (last|latest) <shot> of (the|my|this) [screen|desktop|display|window]
+# More ways onto the web.
+open.browser	may	[i want|let me|put me|get me|take me|bring me|i need to go|i want to go|i need to be|i want to be|can i go|can i get|i'd like to go] [on|onto|on to|to] (the) [internet|web|net|world wide web]
+open.browser	may	[i need|i want|give me|get me|open] (a|the) [something|thing|way|place] to [go on the internet|get on the internet|look things up|look something up|browse|surf] (with|on)
+open.browser	may	[i want to|i need to|let me|i have to|i gotta] [look things up|look something up|check something|read something] (on the internet|on the web|online)
+# Into an account or an app.
+open.site	may	[get|let|take|bring|log|sign] me [in|into|in to|onto] (the|my) {site} (account|website|site|page)
+open.site	may	[i need to|i want to|i have to|let me] [get|go|log|sign|hop|jump] [in|into|in to|onto|on] (the|my) {site} (account|website|site|page)
+open.site	may	[i need|i want] (the|my) {site} (site|website|page) (open) [for a sec|for a second|for a minute|for a moment|quickly|real quick]
+open.app	may	[get|let|take|bring] me (back) [in|into|in to|onto] (the|my) {app}
+open.app	may	[i need to|i want to|i have to|let me] [get|go|log|sign|hop|jump] [in|into|in to|onto|on] (the|my) {app}
+open.app	may	[i need|i want] (the|my) {app} (open) [for a sec|for a second|for a minute|for a moment|quickly|real quick]
+# A place to write, by what somebody is about to write.
+spot	list	[somewhere|something|a place|a spot|some place|someplace|a thing|an app|a program|a notepad|a page|a window|a pad|an empty page]
+writes	list	[write|type|jot|put|note|scribble|scribble down|write down|jot down|type down|note down|put down|type up|write up|type in|paste|keep]
+wrote	list	[this|that|it|these|them|something|some things|things|stuff|notes|a note|a quick note|an order|the order|orders|a list|the list|my list|a shopping list|a recipe|the recipe|an address|the address|a number|the number|a phone number|the phone number|a name|the names|names|some numbers|numbers|measurements|the measurements|an idea|ideas|my ideas|a thought|my thoughts|thoughts|a message|a few lines|a few words|a few things|a couple of things|some text|text|a plan|the plan|lyrics|some lyrics|minutes|the minutes|what he says|what she says|what they say|what i hear]
+open.editor	may	(i) [need|want|'d like|'m looking for|gotta have|have to have] <spot> [to|where i can|i can|that i can|so i can|for me to] (quickly|just|quick) <writes> <wrote> (down|in|on|up|with) (for later|quickly|real quick|before i forget)
+open.editor	may	[give me|get me|open|open up|find me|show me|is there|bring up] <spot> [to|where i can|i can|that i can|so i can|for me to] (quickly|just) <writes> <wrote> (down|in|on|up|with) (for later|quickly|real quick|before i forget)
+open.editor	may	[where can i|where do i|where could i|where should i|let me|i need to|i want to|i have to|i gotta] (quickly|just|quick) [jot|type|note|scribble|write|put] <wrote> down (for later|quickly|real quick|before i forget)
+open.editor	may	[where can i|where do i|where could i|where should i] (quickly|just) [jot down|type|note down|scribble|type up|type down|paste] <wrote> (for later|quickly|real quick|before i forget)
+open.editor	may	<spot> [to|where i can] (quickly|just) <writes> <wrote> (down|in|on|with)
+# What somebody looks for on the computer. Makase opens the place where it can be found.
+mydisk	list	[<computer>|files|file|folders|disk|hard drive|hard disk|home folder|drive]
+open.look_for	say	[search|search in|search on|search through|look in|look on|look through|look around|check|go through] (all) [my|the|this] <mydisk> for (a|an|the|my|some|any|anything about|anything with|anything called) {text}
+open.look_for	say	[find|find me|search|search for|look for|show me|list|get me|where are|i need|i want to see|is there|are there|do i have] (me) (all) (the|my|any|a) [file|files|documents|document|pdfs|pdf|folders|folder] [with|that have|that has|containing|called|named|about|that contain|that contains|that say|that says|that mention|ending in|ending with|starting with|that start with|that end in|that end with|from] (the word|the name|the words) {text}
+open.files	may	[find|find me|look for|i need|i want to find|i need to find|help me find] [a file|some files|a document|one of my files|a file of mine]
+open.editor	may	[make|write|start|i need to make|i want to make|i need to write|i want to write|let me make|let me write] (a|my|the) (quick|new|short) [list|shopping list|to-do list|todo list|packing list|grocery list|to do list]
+open.app	may	[start|start up|begin] (a|another|the) [game|game of|round of|new game of] {app}
+open.app	may	<open> <my> {app} [thing|thingy|tool|software|programme]
+# "I want to chat with my sister". The names in nicknames.tsv end in "with".
+person	list	[sister|brother|mum|mom|mother|dad|father|wife|husband|son|daughter|friend|friends|family|partner|girlfriend|boyfriend|boss|team|colleague|colleagues|grandma|grandpa|cousin|aunt|uncle|kids|teacher|neighbour|neighbor]
+open.app	may	[i want to|i need to|i wanna|i'd like to|let me|can i] {app} [my|our|a|some|the] <person>
+# What to write down. Makase opens the place for it and says that it writes nothing.
+open.write	say	(can you|quickly|just) [write down|note down|jot down|scribble down|take down|note to self] (that|this|a note|a quick note|somewhere that|somewhere|for me) {text}
+open.write	say	[make|take|write|add|leave] (me) (a|another) (quick) [note|memo] [that|saying|about|of|that says|to self|with] {text}
+# An app for what somebody is about to do.
+open.app	may	[what|which] [app|program|thing|tool] [can i use to|do i use to|should i use to|lets me|can|is for|is used to|do i use for|can i use for] (my|a|the|some) {app} (with) (<here>)
+open.app	may	what [can i use to|do i use to|should i use to|can i use for|do i use for] (my|a|the|some) {app} (<here>)
+open.app	may	[something|an app|a program|a tool] [to|for|that can|where i can|so i can] (my|a|the|some) {app} [with|on|in]
+open.app	may	[i want to|i need to|i'd like to|i would like to|i wanna|let me|can i|help me|i have to|i gotta] {app}
+open.app	may	[open|join|start|get me in|get me into|i need to join|i have to join|i want to join|let me join|i need to get in] (a|an|my|the|our) {app} [meeting|call|session|chat|room]
+open.app	may	[join|i need to join|i have to join|i want to join|let me join] (a|an|my|the|our) {app}
+open.site	may	[open|join|start|get me in|get me into|i need to join|i have to join|i want to join|let me join|i need to get in] (a|an|my|the|our) {site} [meeting|call|session|chat|room]
+open.app	may	<open> <my> {app} [library|store|shop|home|main window]
+open.site	may	[let's see|lets see|let me see|see|check|look] [what's new|whats new|what is new|what's up|what's going on|what's happening] on (the|my) {site}
+open.app	may	[i want to|i'd like to|let me] see myself (on|in|with) (the|my) {app}
+open.music	may	(give me|i need|i want|open|get me|find me) [something|an app|a program] to [listen to|play] (my|some) [music|songs] [with|on|in]
+open.browser	may	[open|go to|visit|load] [a website|a web site|a site|some website|a page|a web page|websites]
+open.browser	say	throw open <a> <web>
+open.terminal	say	throw open <a> <term>
+open.look	may	{file} [where is it|where is that|where did it go|where did i put it|find it|show me|open it]
+open.app	may	[what|which] [app|program|thing|tool] [opens|reads|plays|edits|shows|makes|does] (my|a|the|some) {app} (<here>)
+open.look	say	[open|show|show me|bring up] the [file manager|files|file browser|file explorer] [and search for|to search for|and look for|and find|so i can find] {file}
+open.look	may	[get|get out|give me|grab|dig out|dig up|i need|i want|let me see|let me find|help me look for] {file}
+open.site	may	search [on|in] (the|my) {site}
+open.site	may	search {site}
