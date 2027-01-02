@@ -223,13 +223,13 @@ place.swap	may	[the|my] [mouse|cursor|pointer] goes the wrong way between <both 
 most	list	[possible|it gets|it'll get|it will get|it can be|it can get|it goes|it'll go|it will go|it can go|you can|you can go|you can make it|humanly possible|it allows]
 turned	list	[rotation|orientation|rotate]
 light.set	may	(as|so) bright as <most> (please) {n=100}
-light.set	may	(<make>|i want|i need) (<my> [<screen>|display]|it|this|everything) (to be) as bright as <most> (please) {n=100}
+light.set	may	(<make>|i want|i need) (<my> <screen>|it|this|everything) (to be) as bright as <most> (please) {n=100}
 light.set	may	(as|so) [dim|dark|low] as <most> (please) {n=1}
-light.set	may	(<make>|i want|i need) (<my> [<screen>|display]|it|this|everything) (to be) as [dim|dark|low] as <most> (please) {n=1}
+light.set	may	(<make>|i want|i need) (<my> <screen>|it|this|everything) (to be) as [dim|dark|low] as <most> (please) {n=1}
 light.set	may	(i want|set|put) (<my> <screen>) [at|on|to] [full|max|maximum|full power|the highest|the brightest] [brightness|setting|level] (please) {n=100}
 light.set	may	(i want|set|put) (<my> <screen>) [at|on|to] [lowest|min|minimum|the lowest|the dimmest|the darkest] [brightness|setting|level] (please) {n=1}
-light.set	may	(<make>|set|put|turn) (<my> <screen> [to|on]) the brightest (setting|level|it can be|it goes) {n=100}
-light.set	may	(<make>|set|put|turn) (<my> <screen> [to|on]) the [dimmest|darkest] (setting|level|it can be|it goes) {n=1}
+light.set	may	(<make>|set|put|turn) (<my> <screen> to|<my> <screen> on) the brightest (setting|level|it can be|it goes) {n=100}
+light.set	may	(<make>|set|put|turn) (<my> <screen> to|<my> <screen> on) the [dimmest|darkest] (setting|level|it can be|it goes) {n=1}
 screen.turn	say	[reset|undo|clear|remove|cancel] <my> (<screen>) <turned> (of <my> <screen>|on <my> <screen>) {turn=landscape}
 screen.turn	may	[return|set|turn|put|bring] <my> <screen> (back) to [zero|no|normal|its normal|the normal|the default|default] <turned> {turn=landscape}
 screen.turn	may	[turn|put|rotate] <my> <screen> back [upright|to normal|the way it was|the right way|the right way up] {turn=landscape}
