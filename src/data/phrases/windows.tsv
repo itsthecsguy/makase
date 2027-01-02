@@ -1199,3 +1199,224 @@ panel.screen	may	[set|change|switch|put|run|make] (<my>) (second|external|other|
 panel.screen	may	(now|suddenly) [everything|the screen|my screen|the picture|the display|it all|the monitor] [is|went|has gone|turned|looks|got] [sideways|upside down|on its side|the wrong way up|the wrong way round|rotated]
 panel.screen	may	[my|the] [screen|display|monitor|picture] is [sideways|upside down|on its side|the wrong way up|rotated]
 panel.screen	may	[turn|rotate|flip|put] (<my>) <screen> [the right way up|the right way round|upright|back upright|to portrait|to landscape|into portrait|90 degrees|by 90 degrees]
+
+# A window by what is in its title.
+having	list	[with|that has|which has|that says|that shows|showing|called|named|titled|where i have|where i was reading|where i was writing|where i was editing|where i was watching|where i was doing|where i was working on|that i have|with the title]
+to win	list	[go to|go back to|go over to|switch to|switch back to|switch over to|jump to|jump back to|change to|flip to|hop to|take me to|take me back to|bring me to|bring me back to|get me to|focus|focus on|move to|bring up|bring back|pull up|open up|i want|i need|i want to see|let me see|show me|show|find|find me|locate|look for|where is|where's|where did|which is|get|bring|put|pull]
+window.titled	say	[go to|switch to|jump to] the [window|app] [with|that has|called] {text}
+window.titled	say	[find|bring up] the window [with|that has|called] {text}
+window.titled	may	<to win> [the|my|that] [window|app|program|one] <having> {text}
+window.titled	may	<to win> [the|my|that] [window|app|program] (that is|that's|which is) about {text}
+window.titled	may	<go> (back|over) to [the|my|that] <workspace> [with|that has|which has|where i have|that i have|where] {text}
+window.titled	may	[which|what] <workspace> has {text}
+window.titled	may	[which|what] [window|app|one] (is|has) the one with {text}
+window.titled	may	[which|what] window has {text}
+
+# The terminal is one app, whatever it is called on this computer.
+term	list	[terminal|console] (window)
+window.terminal	say	[go to|go back to|switch to|switch back to|jump to|take me to|focus|focus on] (the|my) open <term>
+window.terminal	say	[where is|where's|where did] (the|my) [terminal window|terminal go|open terminal]
+window.terminal	may	[where did|where has|where'd|where is|where's] (the|my|that) <term> [go|gone|disappear to|end up|hiding] (to)
+window.terminal	may	(i|i've|i have) [lost|can't find|cannot find|can't see] (the|my|that) <term> (anymore|any more) (where is it|where did it go|bring it back)
+window.terminal	may	[where|what happened to|find] (is) (the|my|that) <term>
+window.terminal	may	[show|show me|bring back|bring up|go to|go back to|get back|give me back|switch to|take me to] (the|my|that) <term> [i had|i had open|i was using|i was in|that was open|that is open|that's open|from before]
+window.terminal	may	(my|the) <term> [is gone|disappeared|vanished] (where is it|bring it back)
+
+# The window of an app that cannot be seen.
+on earth	list	[tf|the hell|the heck|on earth|the fuck|in the world|exactly]
+back again	list	[bring it back|bring it back up|bring it up|get it back|i want it back|where is it|where did it go|show it|show it to me|open it|go to it|find it]
+focus.app	may	where <on earth> [is|did|has] <my> {app} <win> (go|gone)
+focus.app	may	[where is|where's|where did|where has|where'd] <my> {app} <win> [go|gone|disappear to|disappeared to] (to) (<back again>)
+focus.app	may	[i can't find|i cannot find|i can't see|i lost|i've lost|i have lost|can't find|lost] <my> {app} <win> (anymore|any more) (<back again>)
+focus.app	may	<my> {app} <win> [is gone|disappeared|vanished|has gone|went away] (<back again>)
+focus.app	may	[take me|go|bring me|switch|jump] (back|over) to where <my> {app} <win> is
+focus.app	may	[what|which] <workspace> [has|is] <my> {app} <win> (on|in|open) (it)
+focus.app	may	[show|show me|bring back|go to|go back to|switch to|take me to] <my> {app} <win> [i had|i had open|i was using|i was in|that was open|that is open|that's open|from before]
+
+# This window or an app at one half of the screen.
+half left	list	(the) left (hand) [half|side|part] (of) (the|my) (screen|display|monitor)
+half right	list	(the) right (hand) [half|side|part] (of) (the|my) (screen|display|monitor)
+fills	list	[take|take up|use|use up|fill|fill up|cover|cover up|go to|go on|go in|be on|be in|sit on|sit in|stay on|snap to|stick to|occupy|have|get]
+window.left	say	[make|let|have] <window> [take|fill|use|take up] the left half of the screen
+window.right	say	[make|let|have] <window> [take|fill|use|take up] the right half of the screen
+window.left	may	[make|let|have|get|i want|i need] [<w>|<described>] (to) <fills> <half left>
+window.right	may	[make|let|have|get|i want|i need] [<w>|<described>] (to) <fills> <half right>
+window.left	may	[<w>|<described>] [on|in|to|should be on|should take|should fill|goes on|goes to] <half left>
+window.right	may	[<w>|<described>] [on|in|to|should be on|should take|should fill|goes on|goes to] <half right>
+window.left	may	[fill|use|take|take up] <half left> [with|for] <w>
+window.right	may	[fill|use|take|take up] <half right> [with|for] <w>
+app.left	may	[make|let|have|get|i want|i need] <my> {app} <win> (to) <fills> <half left>
+app.right	may	[make|let|have|get|i want|i need] <my> {app} <win> (to) <fills> <half right>
+app.right	may	[put|have|keep|i want|move|place] <w> on <half left> (and) (put) <my> {app} <win> on <half right>
+app.left	may	[put|have|keep|i want|move|place] <w> on <half right> (and) (put) <my> {app} <win> on <half left>
+app.right	may	[put|have|i want|move|place] <w> on the left (and) (put) <my> {app} <win> on the right
+app.left	may	[put|have|i want|move|place] <w> on the right (and) (put) <my> {app} <win> on the left
+app.right	may	[put|have|i want|move|place] <my> {app} <win> on the right (side) (and) (put) <w> on the left (side)
+app.left	may	[put|have|i want|move|place] <my> {app} <win> on the left (side) (and) (put) <w> on the right (side)
+
+# An app beside this window comes to this workspace.
+beside	list	[next to|beside|alongside|right next to|side by side with|on the right of|to the right of|on the left of|to the left of|together with]
+app.here	say	[bring|pull|put] <my> {app} window next to this [window|one]
+app.here	may	[bring|pull|put|get|have|move|drag|show|place|i want] <my> {app} <win> (up|over|here) <beside> [<w>|<described>|what i have here|what i'm doing]
+app.to_next	say	<move> <my> {app} window <to> the next <workspace>
+app.to_next	say	<move> the {app} window one <workspace> (further|over|to the right)
+app.to_next	may	<move> <my> {app} <win> (over|along|on) <to> [the|my|that] [next|following|other] [<workspace>|one]
+app.to_next	may	<move> <my> {app} <win> one <workspace> (over|along|up|forward|further|to the right)
+app.to_prev	say	<move> <my> {app} window <to> the previous <workspace>
+app.to_prev	say	<move> the {app} window one <workspace> [back|to the left]
+app.to_prev	may	<move> <my> {app} <win> (over|back) <to> [the|my] [previous|prior|last] [<workspace>|one]
+app.to_prev	may	<move> <my> {app} <win> (back) one <workspace> [back|down|to the left]
+app.to_empty	say	<move> <my> {app} window <to> [an empty|a new|a free] <workspace>
+app.to_empty	say	give the {app} window its own <workspace>
+app.to_empty	may	<move> <my> {app} <win> (over|away|off) <to> (an|a|the next|the first|some) [empty|new|free|fresh|clean|blank|unused|separate|different|another|its own] [<workspace>|one]
+app.to_empty	may	<move> <my> {app} <win> (over|away|off) <to> [another|its own|some other] <workspace>
+app.to_empty	may	give <my> {app} <win> [its own|a|an empty|a new|a separate|its very own] <workspace> (of its own|to itself)
+window.to_empty	may	<move> <w> (over|away|off) <to> (the) other <workspace>
+app.pin	may	[put|have|make|let|keep|open|show] <my> {app} <win> [float|floating|hovering|hover] [<on top>|above this|over this|on top of this|on top of this window|over the other window|over the others|over everything]
+app.pin	may	[put|keep|have|show|leave] <my> {app} <win> [<on top>|above this|over this|on top of this|on top of this window|over the other window|over my other windows]
+app.pin	may	[keep|have|leave|show|put|i want] <my> {app} <win> [visible|in view|in sight|where i can see it|visible on every workspace|visible on all workspaces|visible everywhere] (all the time|always|at all times)
+
+# The video, the picture and the like, which is the window in use.
+clip	list	(the|this|my|that|a) (little|small|tiny|big|large|whole) [video|movie|film|clip|game|player|picture|call|stream|show|document|page|chat] (window|player)
+stays	list	(so|so that) (it|that it) [stays in view|stays visible|stays on top|is always visible|is always there|follows me|goes with me|comes with me|comes along|stays|stays there|is on every workspace|shows on every workspace]
+everywhere	list	(on|across|in) [every|all|all my|all the|each] [workspace|workspaces|desktop|desktops|space|spaces]
+window.pin	may	[pin|keep|stick|hold|put|leave] [<w>|<clip>|<described>] (always) (<on top>|up|up there|floating|visible|in view) <stays> (<everywhere>|when i switch|when i change workspace|when i switch workspaces)
+window.pin	may	[pin|keep|stick|hold|leave|show|have|i want] [<clip>|<described>] (always) (<on top>|visible|in view|floating|floating <on top>) (on|across|in) [every|all|all my|all the|each] [workspace|workspaces|desktop|desktops|space|spaces]
+window.pin	may	[pin|keep|stick|hold|leave] [<w>|<clip>|<described>] (always) [<on top>|in front|visible|in view] while i [type|work|write|read|do this|do other things|do something else|watch|play|code|browse|look something up|take notes]
+window.pin	may	pin <clip>
+window.max	may	[i want|i need|i'd like|make|let|have] <clip> to (fill|cover|take up|use) the (whole|entire|full) [screen|display|monitor]
+window.max	may	[i want|i need|i'd like|make|let|have] <clip> [fill|cover|take up|use] (up) (all of) the (whole|entire|full) [screen|display|monitor]
+window.max	may	[zoom|blow up|enlarge|expand|stretch|grow|scale|size] [<w>|<clip>|<described>] (up|out) [to fill|to cover|to|so it fills|until it fills|over] the (whole|entire|full) [screen|display|monitor]
+window.full	may	[make|put|get|set|play|show] <clip> (go|in|into|to|be|on) <full>
+window.full	may	<clip> (in|to|on) <full>
+window.full	may	<full> (for|on) <clip>
+window.float	may	[make|let|have|get] <clip> [float|floating|hover]
+window.bigger	may	[make|get] <clip> (<bit>|much|a lot) [bigger|larger]
+window.bigger	may	[i need|i want|give me|i'd like|can i have] (<bit>|some|a lot|much) more [room|space] (here) [for|to read|in|to see] [<w>|<clip>|<described>]
+window.max	may	just [<window>|this one|this] (and) (nothing else|nothing more|please)
+window.max	may	only [<window>|this one] (and) (nothing else|please)
+window.max	may	[hide|put away|minimize|minimise|clear away] everything [but|except|except for|apart from|other than] [<w>|what i'm in|the one i'm in]
+window.max	may	[hide|put away|clear away] the other windows
+
+# Floating that should end, and one that goes.
+window.tile	may	[stop|quit|no more] <w> (from) [floating|hovering|drifting|flying] (around|about|everywhere)
+window.tile	say	stop <window> floating around
+window.tile	may	<w> [shouldn't|should not|doesn't need to] [float|hover] (around|anymore|any more)
+window.close	may	[this one|this window|this app|this program|that one] can (go|close|be closed) (now)
+window.close	may	(i'm|i am) (all) [done|finished] (with|here) [this one|this window|this app] (now)
+
+# The room two windows share.
+window.even	may	make the columns [equal|even|the same width|the same size|equally wide]
+window.even	may	(the) columns [equal|even|the same width]
+window.beside	may	[can i|could i|i want to|let me|i'd like to|i need to] [have|see|get|view] (both|both the|the two|these two|both of these|both my|all my) windows (visible|open|on screen|on the screen|showing) [at once|at the same time|together|side by side|next to each other]
+window.beside	may	[can i|could i|i want to|let me|i need to] [have|see|get|view] [both|them|both of them|them both|these two|the two] (visible|on screen|on the screen|showing) [at once|at the same time|together]
+window.beside	may	[split|share|divide] (the|my) [screen|display|monitor|space] [between|for|with|among] [these two|the two|both|them|these|these two windows|the two windows|both windows|my two windows|these windows]
+window.beside	may	[these two|both windows|the two windows|these two windows|both] (next to each other|side by side) (please) not (one) [above|below|on top of|under|over] (the other|each other)
+window.stacked	may	(put|i want|make|have) (them|these|these two|both|the windows|the two windows) one [above|on top of|over|below|under] the other (please) (not|instead of|rather than) (next to each other|side by side|beside each other)
+window.stacked	may	(put|i want|make|have) (them|these|these two|both|the windows|the two windows) [above each other|on top of each other] (please) (not|instead of|rather than) (next to each other|side by side|beside each other)
+window.list	may	[show|show me|give me|open|see|i want|let me see] (an|the) overview (of) (all|all of) (my|the) (open) (windows|apps|programs|workspaces)
+window.list	may	(an) overview of (all) (my|the) (open) [windows|apps]
+window.this	say	[what|which] [window|app|program] [is this|am i in]
+window.this	say	[what|what's|what is] the name of this [window|app|program]
+window.this	may	[what|which] [window|app|program|application] (is this|am i in|am i using|is open here|is in front|is this one|do i have here) (right now|now|at the moment|called)
+window.this	may	[what is|what's|how is] (this|the current) [window|app|program|application] (called|named|again)
+window.group	say	[group|stack|put|combine|merge|collect] (these|the|my|all|both|all my|all these|the two|these two) windows [as|into|in|in to] tabs
+window.group	say	[make|turn] (these|the|my) windows into tabs
+window.group	may	[group|stack|put|combine|merge|collect|arrange|show|have|keep|i want|open|join] (these|the|my|all|both|all my|all the|all these|the two|these two) (windows|apps|ones|two) (here) (together) [as|into|in|in to|like|behind] (one|a) (set of|group of|bunch of|row of) (window with) tabs
+window.group	may	[make|turn|change|convert] (these|the|my|all|both|all my|all these|the two|these two|them) (windows|apps|two) [into|to|in] (a set of|a group of|a) [tabs|tabbed group|group|tabbed window]
+window.group	may	make (a) [tabs|tab group|tabbed group|window group|group] (out) [of|from|with|for] (these|the|my|all|both|all my|all these|the two|these two) (windows|apps)
+window.group	may	[group|ungroup] (these|the|my|all|both|all my|all these|the two|these two|this) [windows|window|apps|together]
+window.group	may	[take|get|pull|move|remove] <w> [out of|from|into|in] [the|a|this|that] (window|tab|tabbed) group
+window.group	may	[tabbed|tab] [layout|mode|view|windows]
+window.group	may	[use|switch to|turn on|i want|give me] (a|the) [tabbed|tabs] [layout|mode|view|windows]
+ws.next	may	[next|following] <workspace> [along|over|on|up|please]
+ws.empty	may	get [these|all these|all my|all the|the|my|all of these] windows [out of my way|out of the way|out of sight|off my screen|off the screen]
+window.to_screen	may	<move> [<w>|<described>|<clip>] (over|across) <to> [the|my|that] (big|large) beamer
+app.to_screen	may	<move> <my> {app} <win> (over|across) <to> [the|my|that] (big|large) beamer
+
+# The same picture on both screens.
+beamers	list	[the|my|a|that] (<which>) [projector|beamer|tv|telly|television|other screen|second screen|big screen|external screen|external monitor|other monitor|second monitor|external display|other display|second display]
+screen.mirror	say	[mirror|duplicate] (my|the|this) [screen|display|laptop|laptop screen] [to|on|onto] the [projector|beamer|tv|other screen|external monitor|second screen]
+screen.mirror	say	[show|display] the same [thing|picture|image] on [both|all|the two] [screens|displays|monitors]
+screen.mirror	may	[mirror|duplicate|copy|clone|repeat] (my|the|this) (laptop|laptop's) [screen|display|laptop|picture|desktop] (over) [to|on|onto|with] <beamers> (as well|too|also)
+screen.mirror	may	[show|put|display|have|i want|get] [what's on my screen|what is on my screen|what's on this screen|what i see|what i see here|what i have here|what's here|my screen|this screen|my laptop screen|the same|the same thing|the same picture|my laptop] (also) [on|onto|to] <beamers> [as well|too|also]
+screen.mirror	may	[show|put|display|have|get] [what's on my screen|what is on my screen|what's on this screen|what i see here|what i see|the same thing|the same picture|the same] (also) [on|onto|to] <beamers>
+screen.mirror	may	[mirror|duplicate|clone] (my|the|both) [screen|screens|display|displays|monitor|monitors]
+screen.mirror	may	[turn on|enable|start] (screen|display|monitor) mirroring
+
+# What a second list of practice left open.
+window.titled	may	i [had|have] [a|the|my|this] [window|app|page] (open) [with|about|called|that has|that says] {text}
+window.titled	may	(where|where's|where is) [the|my|that] window i [had|have] (open) [with|about] {text}
+focus.app	may	where [have you|did you|did i|have i] [put|hidden|hide|left|leave|lost|lose] <my> {app} <win>
+focus.app	may	<my> {app} <win> has [vanished|disappeared|gone|gone missing|got lost] (<back again>)
+ws.empty	may	<go> to (the|a|some) <workspace> [with nothing on it|with nothing in it|with no windows|with no windows on it|without windows|that has nothing on it|where nothing is open]
+ws.empty	may	[clear|clean|empty] (the|my) [screen|desktop|view]
+ws.empty	may	[hide|put away|clear away] [all this|all of this|all that|it all|the lot|all these|all of these|all my stuff|everything here|everything on the screen|everything on my screen|what i'm doing] (quick|quickly|fast)
+ws.last	may	[bring|get|put|show|give me] (me) (all) [my|the] windows (back) [back|again]
+ws.last	may	bring back (all) [my|the] windows
+ws.last	may	[bring|get|put] everything back (again|on the screen|on screen)
+screen.mirror	may	[put|show|have|get|see] (my|the|this) screen (also) [on|onto|to] <beamers> (as well|too|also)
+screen.mirror	may	[copy|clone|repeat] (my|the|this) (laptop) [picture|image|screen|display] (over) [to|on|onto] <beamers>
+screen.mirror	may	[copy|clone|repeat] (my|the|this) (laptop) [picture|image|screen|display] (over) [to|on|onto] the [monitor|display]
+screen.apart	say	[stop|turn off|end|disable] [screen mirroring|display mirroring|mirroring the screen|mirroring my screen]
+screen.apart	say	[stop|turn off|end|disable] mirroring (the|my) [screens|displays|laptop screen]
+screen.apart	may	[stop|turn off|end|disable|no|no more|quit] [mirroring|the mirroring|mirroring this|mirroring it|duplicating|the mirror]
+screen.apart	may	[extend|expand] (the|my) [screen|screens|display|displays|desktop|picture] (over|across|to|onto) (both|both screens|the other screen|the second screen|the monitor|the projector|two screens) (instead of mirroring|instead of mirroring it|instead|do not mirror|don't mirror)
+screen.apart	may	[don't|do not] mirror (my|the) [screen|screens|display|displays|laptop]
+screen.apart	may	[i want|show|have|use|put] [something else|something different|different things|another picture|different pictures|its own picture] on [the other screen|each screen|both screens|the second screen|the projector|the beamer|the tv]
+window.even	may	[make|set|resize|shrink|have|get] <w> (to) [half|half of|half the size of] (of) (the|my) [screen|width|display|monitor]
+window.even	may	<w> should (only|just) [take|fill|use|be|cover] (up) half (of) (the|my) [screen|width|display|monitor]
+window.bigger	may	[i can hardly|i can barely|i can't|i cannot] [see|read] <w> (it's|its|it is) [so|too|very|way too] [small|tiny|little]
+window.bigger	may	[blow|scale|size] <w> up (<bit>)
+window.bigger	may	[i need|i want|give me] (<bit>|some) more [room|space] (here) [for|to] [write|writing|type|typing|read|reading]
+window.float	may	[i want to|i need to|let me|i'd like to|can i] [drag|move|pull|place] <w> (around) [with my mouse|with the mouse|by hand|myself|freely|where i like|with the trackpad|with the touchpad]
+window.unfull	may	(the|this|my) [window|app|video|game|browser|page] (went|is|has gone|got|is stuck) (in|to|into) <full> (and|now) [i can't get back|i cannot get back|i can't get out|i can't get it back|how do i get back|how do i get out|i don't know how to get out|get me out|get me back]
+window.at_left	may	move (over) to the [one|window] [on|to] (the|my) left
+window.at_right	may	move (over) to the [one|window] [on|to] (the|my) right
+window.close	may	[shut|close|turn] [this one|that one|this program] down
+window.kill	may	nothing [is responding|responds|works|is working|happens] in <window>
+window.swap	may	the left (one|window) [should be|has to be|must be|belongs|goes|should go] (on|to) the right (and the right one on the left|and the other on the left|and the other way around|and the other way round)
+window.swap	may	the right (one|window) [should be|has to be|must be|belongs|goes|should go] (on|to) the left (and the left one on the right|and the other on the right|and the other way around|and the other way round)
+window.stacked	may	[put|have|i want|place] [one|a] window [above|on top of|over|below|under|underneath] the other (one|window)
+window.beside	may	[lay|set|line|put|arrange|spread] <a few> windows [out|up] [side by side|next to each other|beside each other|in columns]
+window.corner	say	[put|move|place] <window> in the [corner|top left corner|top right corner|bottom left corner|bottom right corner]
+window.corner	say	[put|move|place] <window> in a corner of the screen
+window.corner	may	[put|move|place|stick|park|have|keep|tuck|send|drop|i want|snap|let] [<w>|<clip>|<described>] (float|floating|sit|down|up|over) [in|into|to|at|on] (the|a|one) (very) (left|right|top|bottom|upper|lower) (left|right|hand) corner (of) (the|my) (screen|display|monitor)
+window.corner	may	[put|move|place|stick|park|have|keep|send|drop|snap] [<w>|<clip>|<described>] (float|floating|over|up|down) [in|into|to|at|on] the [top|bottom|upper|lower] [left|right|left part|right part] (of) (the|my) (screen|display|monitor)
+app.wider	say	make <my> {app} <win> (<bit>|much|a lot) wider
+app.wider	say	widen the {app} window
+app.wider	may	[widen|stretch] <my> {app} <win> (<bit>)
+app.wider	may	<my> {app} <win> is <far> too [narrow|thin|slim]
+app.narrower	say	make <my> {app} <win> (<bit>|much|a lot) narrower
+app.narrower	say	narrow the {app} window
+app.narrower	may	make <my> {app} <win> (<bit>|much|a lot) less wide
+app.narrower	may	<my> {app} <win> is <far> too wide
+
+# What a third list left open.
+window.titled	may	[which|what] (one|ones) (of these|of them|of my windows|of the windows) (has|have) {text}
+window.last	may	[go to|go back to|switch to|switch over to|switch back to|take me to|take me back to|get me back to|bring back|show me|back to|where is|where's] the [document|page|file|thing|text|letter|article|sheet|note|email|message|video] i [was|was just] [editing|reading|writing|watching|looking at|working on|typing|in|on|typing in] (before|just now|a moment ago|earlier)
+window.restore	may	[get|bring|give me|put] [that|the|my] window back (that|which) i [put away|hid|minimized|minimised|stashed|tucked away]
+window.restore	may	[where are|where did|show|show me|bring back|get back] (the|my|all the) windows (that) i [hid|put away|minimized|minimised] (go)
+window.next	may	go [round|around|through] (all) (the|my|all the|all my) (open) [windows|apps]
+window.beside	may	(let me|i want to|i need to|i have to|help me) compare [<them>|the two windows|these windows|these two windows|both windows|the windows]
+window.beside	may	[make|have|keep|get] [<them>|the two windows|these two windows|both windows] visible (at once|at the same time|together|next to each other)
+window.beside	may	[line|put|lay] [<them>|the two windows|these two windows|both windows] up (next to each other|side by side)
+window.stacked	may	split [<w>|<them>|the screen|the windows|my screen] [top and bottom|into top and bottom|above and below]
+window.float	may	pop <clip> (out)
+doc	list	(the|my|this|that) [bill|document|letter|spreadsheet|sheet|page|form|table|essay|text|report|invoice|pdf|website|site|article|recipe|homework|email|mail|notes|budget|list|work|other window|window|browser]
+app.pin	may	[put|have|let|keep|i want|make|show|leave] <my> {app} <win> (float|floating|hover|hovering|sit|stay|always) [on top of|over|above|in front of] <doc>
+window.to_screen	may	<move> [<w>|<described>|<clip>] (over) <to> (the) <screen> (number) [2|two|1|one]
+window.to_screen	may	<move> <clip> (over|up) <to> [the|my|that] [<other>|<certain>|<named>]
+screen.next	may	<go> (over) to <screen> (number) [2|two]
+focus.app	may	(the) <workspace> with (the|my) {app} (on it|in it|open)
+here.close	may	[close|shut|quit] [the lot|them both|both|both of them|both windows|both of these|both the windows|these two|these two windows|the two windows]
+window.min	may	[put|set|leave|keep] <w> (to|on|off to) [one|the] side (for later|for now|for a bit|for a moment)
+window.min	may	[park|hide|stash|tuck] <w> (away) [somewhere|somewhere safe|out of the way|where nobody sees it|from view] (for later|for now)
+window.min	may	hide <w> from (my|the) [boss|kids|mum|mom|wife|husband|colleagues|everyone|people|view|others]
+window.list	may	[list|show|show me|tell me|see] [what's open|all that's running|everything running|everything that's running]
+window.list	may	[what's|what is] on [the other|the others|my other|all my|all the|each of my|every] [<workspace>|workspaces|desktops]
+window.list	may	[which|what] [workspaces|desktops] [are in use|have windows|have something on them|am i using|are used|have windows on them|are not empty]
+screen.mirror	may	[show|put|have|get] (my|the|this) laptop screen (also) [on|onto|to] <beamers> (as well|too|also)
+screen.mirror	may	[the same|same] [picture|image|thing] on <beamers> as [on here|here|on this|on my laptop|on the laptop|on this screen|on my screen]
+screen.mirror	may	[can|let|make|have] <beamers> show [what i see|what's here|what i have here|the same|the same thing|the same picture|what's on my screen|what's on my laptop|my screen]
+screen.mirror	may	i want [everyone|everybody|them|people|the class|the room|the others] to see my screen on <beamers>

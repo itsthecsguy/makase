@@ -22,7 +22,7 @@ const LEAD: &[&str] = &[
 ];
 /// What ties a name to its side.
 const TIE: &[&str] = &[
-    "on", "to", "in", "at", "onto", "goes", "go", "should", "be", "is", "over", "the", "my", "one", "upper", "hand", "far",
+    "on", "to", "in", "at", "onto", "take", "takes", "fill", "fills", "use", "uses", "goes", "go", "should", "be", "is", "over", "the", "my", "one", "upper", "hand", "far",
 ];
 /// What may stand behind a side.
 const BEHIND: &[&str] = &[
@@ -42,7 +42,34 @@ const TOGETHER: &[&[&str]] = &[
     &["next", "to", "one", "another"],
     &["next", "to", "eachother"],
     &["at", "the", "same", "time"],
+    &["at", "once"],
     &["on", "one", "screen"],
+    &["on", "the", "same", "screen"],
+    &["on", "screen"],
+    &["on", "the", "screen"],
+    &["on", "my", "screen"],
+    &["in", "split", "screen"],
+    &["in", "split", "view"],
+    &["half", "and", "half"],
+];
+/// "Split the screen with Firefox on the left and my notes on the right".
+const SPLITS: &[&[&str]] = &[
+    &["split", "the", "screen"],
+    &["split", "my", "screen"],
+    &["split", "screen"],
+    &["split", "view"],
+    &["share", "the", "screen"],
+    &["divide", "the", "screen"],
+];
+/// "Next to it" and the like, behind the second of two things.
+const BY_IT: &[&[&str]] = &[
+    &["next", "to", "it"],
+    &["next", "to", "that"],
+    &["beside", "it"],
+    &["alongside", "it"],
+    &["alongside"],
+    &["to", "the", "right", "of", "it"],
+    &["on", "the", "right", "of", "it"],
 ];
 
 fn words(request: &str) -> Vec<String> {
@@ -73,7 +100,13 @@ fn name(words: &[String]) -> Option<String> {
     let from = words.iter().position(|word| !is(ARTICLES, word) && !is(JOINS, word))?;
     let to = words.iter().rposition(|word| !is(JOINS, word))?;
     let name = &words[from..=to];
-    (name.len() <= 4 && !name.iter().any(|word| is(NO_NAME, word) || is(JOINS, word))).then(|| name.join(" "))
+    let name = (name.len() <= 4 && !name.iter().any(|word| is(NO_NAME, word) || is(JOINS, word))).then(|| name.join(" "))?;
+    // The panel with the calendar lies over the windows. It has no side to be on.
+    Some(if ["calendar", "calender"].contains(&name.as_str()) {
+        "google calendar".into()
+    } else {
+        name
+    })
 }
 
 /// Where the request names a side, as the words it takes with what ties it to a
@@ -107,6 +140,9 @@ pub fn of(request: &str) -> Option<Pair> {
     if all.len() > MOST {
         return None;
     }
+    let starts = |all: &[String], words: &[&str]| all.len() > words.len() && all.iter().zip(words).all(|(one, other)| one == other);
+    let split = SPLITS.iter().find(|split| starts(all, split)).map(|split| split.len());
+    let all = split.map_or(all, |at| &all[at + usize::from(["with", "between", "into", "for", ","].contains(&all[at].as_str()))..]);
     // "The left half of the screen" is none.
     let is_screen = |two: &[String]| ["left", "right", "hand"].contains(&two[0].as_str()) && ["screen", "monitor", "display"].contains(&two[1].as_str());
     let on_screens = all.windows(2).any(is_screen);
@@ -142,12 +178,34 @@ pub fn of(request: &str) -> Option<Pair> {
             }
         });
     }
+    // "Obsidian to the left of Firefox".
+    if let Some(at) = all
+        .windows(4)
+        .position(|four| ["to", "on"].contains(&four[0].as_str()) && four[1] == "the" && ["left", "right"].contains(&four[2].as_str()) && four[3] == "of")
+    {
+        let (one, other) = (&all[..at], &all[at + 4..]);
+        return if all[at + 2] == "left" { pair(one, other) } else { pair(other, one) };
+    }
+    // "Get Firefox up and put my notes next to it".
+    let by_it = BY_IT
+        .iter()
+        .find(|end| all.len() > end.len() && all.iter().rev().zip(end.iter().rev()).all(|(one, other)| one == other));
+    if let Some(end) = by_it {
+        let names = &all[..all.len() - end.len()];
+        let at = names.iter().position(|word| is(JOINS, word))?;
+        let first = names[..at].iter().rposition(|word| word != "up").map_or(&names[..0], |last| &names[..=last]);
+        let other = names[at..]
+            .iter()
+            .position(|word| !is(JOINS, word) && !is(LEAD, word))
+            .map_or(&names[..0], |next| &names[at + next..]);
+        return pair(first, other);
+    }
     let all: Vec<String> = all.iter().filter(|word| !["please", "pls", "both"].contains(&word.as_str())).cloned().collect();
     let end = TOGETHER
         .iter()
         .find(|end| all.len() > end.len() && all.iter().rev().zip(end.iter().rev()).all(|(one, other)| one == other));
-    if let Some(end) = end {
-        let names = &all[..all.len() - end.len()];
+    if end.is_some() || split.is_some() {
+        let names = &all[..all.len() - end.map_or(0, |end| end.len())];
         let at = names.iter().position(|word| is(JOINS, word))?;
         return pair(&names[..at], &names[at + 1..]);
     }
@@ -176,7 +234,7 @@ mod tests {
         for (request, left, right) in [
             ("browser left notes right", "browser", "notes"),
             ("docs on the left youtube on the right", "docs", "youtube"),
-            ("I want the email on the left and the calendar on the right", "email", "calendar"),
+            ("I want the email on the left and the calendar on the right", "email", "google calendar"),
             ("put my notes on the right half, and firefox on the left half of the screen please", "firefox", "notes"),
             ("Could I have the news on one side and my letter on the other", "news", "letter"),
             ("on the left the terminal and on the right my browser", "terminal", "browser"),
@@ -187,6 +245,14 @@ mod tests {
             ("open the videos folder and the pictures one next to each other", "videos folder", "pictures folder"),
             ("firefox next to obsidian", "firefox", "obsidian"),
             ("side by side firefox & obsidian", "firefox", "obsidian"),
+            ("get firefox up and put my notes next to it", "firefox", "notes"),
+            ("open spotify, and have discord beside it", "spotify", "discord"),
+            ("split the screen with spotify on the left and discord on the right", "spotify", "discord"),
+            ("split the screen between firefox and my notes", "firefox", "notes"),
+            ("i want firefox and obsidian on the same screen", "firefox", "obsidian"),
+            ("put obsidian to the left of firefox", "obsidian", "firefox"),
+            ("firefox on the right of obsidian", "obsidian", "firefox"),
+            ("put calendar and mail side by side", "google calendar", "mail"),
             ("firefox to the left screen, obsidian to the right", "firefox", "obsidian"),
         ] {
             let pair = Pair {
@@ -212,6 +278,11 @@ mod tests {
             "put firefox, spotify and obsidian side by side",
             "focus the window next to this one",
             "left and right",
+            "split the screen",
+            "split the screen between these two",
+            "make this window take the left half",
+            "put this next to it",
+            "put this to the left of firefox",
         ] {
             assert_eq!(of(request), None, "{request}");
         }
