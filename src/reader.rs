@@ -7341,7 +7341,7 @@ pub fn is_a_thing(words: &[&str]) -> bool {
     const THINGS: &[&str] = &["cursor", "code", "text", "characters", "fonts", "clock", "disks"];
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
     let has = |words: &[&str]| plain.iter().any(|word| words.contains(&word.as_str()));
-    let names = |pair: &[String]| ["the", "my", "this", "that", "a"].contains(&pair[0].as_str()) && THINGS.contains(&pair[1].as_str());
+    let names = |pair: &[String]| ["the", "my", "your", "our", "this", "that", "a"].contains(&pair[0].as_str()) && THINGS.contains(&pair[1].as_str());
     let is_file = has(&["files"]) && has(&["hide", "restore", "recover", "lost"]);
     !has(&["window", "app", "program", "editor"]) && (is_file || plain.windows(2).any(names))
 }
@@ -8807,6 +8807,8 @@ open.search	may	look for {text}
             ("put spotify in the dock", "no"),
             ("put firefox in the dock", "no"),
             ("make the cursor bigger", "Make the cursor bigger"),
+            // Cursor is an app as well, but "your cursor" is the arrow.
+            ("put your cursor to 30", "Set the cursor to 30"),
             ("my cursor is stuck", "no"),
             ("restore my files", "no"),
             ("change my cursor", "no"),
