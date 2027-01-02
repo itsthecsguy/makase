@@ -3725,7 +3725,7 @@ fn says_how_it_is(request: &str) -> bool {
     let has = |list: &[&str]| plain.iter().any(|word| list.contains(&word.as_str()));
     let is_one_sentence = !request.trim_end_matches(['.', '!', '?', ' ']).contains([',', '.', ';', '!', '?', ':']);
     let Some((last, before)) = plain.split_last() else { return false };
-    let asks = before.first().is_none_or(|first| ORDERS.contains(&first.as_str())) || has(&["want", "need", "please", "can", "could", "would", "will", "lets"]);
+    let asks = before.first().is_none_or(|first| ORDERS.contains(&first.as_str())) || has(&["want", "need", "please", "can", "could", "would", "will", "lets", "whatever"]);
     is_one_sentence
         && !asks
         && LAST.contains(&last.as_str())

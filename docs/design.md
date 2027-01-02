@@ -1390,7 +1390,7 @@ Times in three virtual machines, in turn with 0.6.1. Medians in milliseconds, 0.
 Two builds with all parts of 0.8.0 in them ran with the real box on Omarchy 4.6.3, where a script pressed the keys. The first got 68 requests and the second 80. In the first, most of the 11 about windows came to nothing, because the script had left a menu open. They are not the last build.
 
 - Reminders and timers: two at once, five minutes more, ten minutes less, a new time, one cancelled by its name, one started again, and all of them cleared. Undo brought back what it offers to bring back. One for a minute later was gone from the list when that minute was over.
-- "10 minutes and another for 20" became one reminder with the text "20". It had a warning, and it takes two Enters.
+- "10 minutes and another for 20" became one reminder with the text "20", with a warning. It is two reminders now, and that has not run there.
 - Do not disturb for an hour and until a time, 20 minutes longer, and a shutdown that was set, asked about and called off.
 - The cursor, the text size, another sound output and the trash did what they say, and undo brought the first three back. A text size at its default is written out as 12 after an undo.
 - 20 questions about the computer got an answer without Enter. The weather, the Wi-Fi password and the last notification waited for Enter, and the script did not go on from there.

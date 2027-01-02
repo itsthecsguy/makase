@@ -223,7 +223,7 @@ pub fn deletes_files(request: &str) -> bool {
 pub fn says_near(all: &[String]) -> bool {
     const IS: &str = "is are was were am i'm we're it's that's its thats im he's she's they're you're feels getting so very too pretty this close";
     let [before @ .., last] = all else { return false };
-    last == "close" && before.iter().any(|word| one_of(word, IS) && !one_of(word, "this close")) && !has(&before.to_vec(), "want window can to please let")
+    last == "close" && before.iter().any(|word| one_of(word, IS) && !one_of(word, "this close")) && !has(&before.to_vec(), "want window can to please let whatever")
 }
 
 /// "The movie is called play" and "the button says mute the sound". What

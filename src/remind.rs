@@ -1028,8 +1028,17 @@ pub fn part(part: &str) -> Option<Reading> {
 /// 20 minutes" and "20 past 7 bath time give me a shout". The other words are its
 /// text, and the plan is a guess.
 pub fn unsaid(request: &str) -> Option<Reading> {
-    let set = unsaid_at(request, clock::now()?, &clock::passing)?;
-    (1.0..=1440.0).contains(&set.minutes).then(|| reading(&[set], Evidence::Guess))
+    let now = clock::now()?;
+    let fits = |set: &Set| (1.0..=1440.0).contains(&set.minutes);
+    // "10 minutes and another for 20".
+    if request.contains(" another ") {
+        let sets = all_at(&format!("set a timer for {request}"), now, &clock::passing);
+        if let Some(sets) = sets.filter(|sets| sets.len() > 1 && sets.iter().all(fits)) {
+            return Some(reading(&sets, Evidence::Guess));
+        }
+    }
+    let set = unsaid_at(request, now, &clock::passing)?;
+    fits(&set).then(|| reading(&[set], Evidence::Guess))
 }
 
 fn unsaid_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Set> {
