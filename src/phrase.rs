@@ -1220,6 +1220,18 @@ mod tests {
 
     const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
+    /// The second list of that name would not be read, and its phrases say less.
+    #[test]
+    fn a_file_names_each_list_once() {
+        for file in cards::PHRASES {
+            let mut names: Vec<&str> = file.lines().filter_map(list).map(|(name, _)| name).collect();
+            let many = names.len();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), many, "{:?}", file.lines().next());
+        }
+    }
+
     /// A card for these slots, and a phrase of it.
     fn made(slots: &'static [(&'static str, Slot)], text: &str) -> Result<Phrase, String> {
         let card = Box::leak(Box::new(Card {

@@ -191,12 +191,14 @@ fn main() {
 /// The plan for "set the resolution to 1080p" opens the panel of the screen and
 /// no more, and "make this half the width" takes one step. "Mute the sound for a
 /// minute" does not end by itself. So each says what is not in it.
-fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
+fn left_to_do(request: &str, mut event: serde_json::Value, sys: &dyn System) -> serde_json::Value {
     if event["event"] == "proposal" && event["unsure"] == false {
         let other = || guard::second_wish(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
-        if let Some(left) = leaves_out(request, event["card"].as_str()).or_else(other) {
+        // Where one is set, all of them is that one.
+        let is_all = || event["card"] == "reminders.clear" && timers::is_one_set(sys);
+        if let Some(left) = leaves_out(request, event["card"].as_str()).filter(|_| !is_all()).or_else(other) {
             left.write(&mut event);
-        } else if guard::wants_to_wake(request) && !event["title"].as_str().is_some_and(|title| title.contains("Wake you up")) {
+        } else if guard::wants_to_wake(request) && !event["summary"].as_str().is_some_and(|plan| plan.contains("Wake you up")) {
             // `wake.at` rings. Any other reminder is a note that may wake nobody.
             Doubt::Guess.write(&mut event);
         }
@@ -256,7 +258,7 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
 /// as for any other request.
 fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, String> {
     match by_words(request, here)? {
-        None => Ok(by_card(read_cards(request, here), here)?.map(|event| left_to_do(request, event))),
+        None => Ok(by_card(read_cards(request, here), here)?.map(|event| left_to_do(request, event, here.sys))),
         event => Ok(event),
     }
 }
@@ -289,8 +291,28 @@ fn read_cards(request: &str, here: &Here) -> Read {
             return told;
         }
     }
+    // "How long do the eggs have" and "which speakers is it playing on" get an answer
+    // from `state`, and no window to look it up in.
+    let asks = || {
+        let first = request.split_whitespace().next().unwrap_or("").to_lowercase();
+        ["how", "what", "what's", "whats", "which", "where"].contains(&first.as_str())
+    };
+    let is_told = |card: &cards::Card| ["reminders.show", "panel.sound"].contains(&card.id);
+    let read = match read {
+        Read::One(reading) if reading.evidence != Evidence::Whole && reading.card.is_some_and(is_told) && asks() => Read::No,
+        read => read,
+    };
     let read = match guard::held(request, read) {
         Read::No => remind::read(request, here),
+        read => read,
+    };
+    let read = match read {
+        Read::No => match reader::a_timer(request) {
+            Some(reading) => Read::One(reading),
+            // The model takes what is left for a new one.
+            None if guard::is_about_one_reminder(request) => Read::Out(guard::ONE_REMINDER.into()),
+            None => Read::No,
+        },
         read => read,
     };
     let read = match read {
@@ -593,7 +615,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     // The model file is never opened for these two.
     let quick = match by_words(request, &here)? {
         Some(event) => Some((event, By::Words)),
-        None => by_card(read_cards(request, &here), &here)?.map(|event| (left_to_do(request, event), By::Cards)),
+        None => by_card(read_cards(request, &here), &here)?.map(|event| (left_to_do(request, event, here.sys), By::Cards)),
     };
     if let Some((event, by)) = quick {
         println!("{event}");
@@ -1283,14 +1305,15 @@ mod tests {
 
     #[test]
     fn a_number_that_the_panel_does_not_set_is_named() {
+        let kit = cards::tests::Kit::new();
         let plan = json!({ "event": "proposal", "card": "panel.screen", "once": true });
-        assert_eq!(left_to_do("set the resolution to 1080p", plan.clone())["left"], "to 1080p");
-        assert_eq!(left_to_do("change my resolution", plan.clone()), plan);
+        assert_eq!(left_to_do("set the resolution to 1080p", plan.clone(), &kit.sys)["left"], "to 1080p");
+        assert_eq!(left_to_do("change my resolution", plan.clone(), &kit.sys), plan);
         let step = json!({ "event": "proposal", "card": "window.narrower", "once": true });
-        assert_eq!(left_to_do("make this half the width", step.clone())["left"], "half the width");
-        assert_eq!(left_to_do("make this less wide", step.clone()), step);
+        assert_eq!(left_to_do("make this half the width", step.clone(), &kit.sys)["left"], "half the width");
+        assert_eq!(left_to_do("make this less wide", step.clone(), &kit.sys), step);
         let other = json!({ "event": "proposal", "card": "sound.set" });
-        assert_eq!(left_to_do("volume to 20", other.clone()), other);
+        assert_eq!(left_to_do("volume to 20", other.clone(), &kit.sys), other);
     }
 
     /// What the cards make of a request: the actions, or the sentence.
@@ -1329,6 +1352,21 @@ mod tests {
             ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
             ("right window is too narrow", "side.wider"),
             ("i was about to mute the sound", "no"),
+            ("i'm in class for an hour, mute notifications", "quiet.for"),
+            ("mute the mic but not the sound", "audio input muted on"),
+            ("rotate the picture clockwise", "screen.turn"),
+            ("do not disturb in 10 minutes", "Makase can remind you later, but it cannot do this at a later time"),
+            ("turn on the tv", "no"),
+            ("can i have the video on the whole screen", "no"),
+            ("take a video on my whole screen", "menu summon trigger.capture.screenrecord"),
+            ("10 minutes", "no"),
+            ("pasta, 11 minutes", "? reminder 11 pasta"),
+            ("ping me in 15 minutes", "reminder 15"),
+            ("in 20 minutes tell me to check the oven", "reminder 20 check the oven"),
+            ("set a timer for 10 minutes and another for 20", "reminder 10 + reminder 20"),
+            ("timer 20 min then another 5 min", "reminder 20 + reminder 25"),
+            ("airplane mode for an hour", "no"),
+            ("take that reminder away", guard::ONE_REMINDER),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
             ("scrap the dentist reminder", "timer.stop"),

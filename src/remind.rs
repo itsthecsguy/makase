@@ -1037,7 +1037,7 @@ fn unsaid_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Op
     const OTHER: &str = "every each ago last until till before after ahead back forward left away long how what when if off down more less add extend extra longer cancel delete scrap forget \
         drop remove clear stop pause resume skip turn switch mute lock shut play open close show timer alarm move make change is are was has took takes lasts need needs have within only don't dont \
         not no keep put go from rewind restart sleep search find push snooze shutdown disturb quiet silence wait same again but block book order buy run send charge ban limit use allow download \
-        record film watch wake remind reminder reminders";
+        record film watch wake remind reminder reminders size mode slept worked waited airplane";
     // What asks for a sound at the end of it, and what stands between.
     const CALLS: &str = "beep ring buzz shout ping tell say alert clock another countdown nudge remember";
     const AROUND: &str = "in and another 1 a an the for then beep ring buzz start clock give me shout tell let know ping please pls set its it's it done up now countdown alert say that to at about one of \

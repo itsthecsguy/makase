@@ -24,6 +24,35 @@ const ONE_SCREEN: &str = "Makase changes this for every screen. It cannot do tha
 const ONE_WORKSPACE: &str = "Makase changes this for every workspace. It cannot do that for one workspace alone.";
 const EDITS: &str = "Makase cannot edit a picture, a video or a document.";
 const RUNS: &str = "Makase does not run commands or touch files.";
+/// The sentences about a part of the request, such as a condition or one app. The
+/// others are about all of it.
+const OF_A_PART: &[&str] = &[
+    WAITS,
+    REPEATS,
+    LATER,
+    SPARES,
+    ONE_SOUND,
+    ONE_SENDER,
+    ONE_APP,
+    ONE_SCREEN,
+    ONE_WORKSPACE,
+    ONE_SIDE,
+    OTHER_WINDOW,
+];
+
+/// Whether a card with this id may have read past what the sentence is about. These
+/// cards take in a picture, a send or a move that is for the screen, the sound or a
+/// timer: "rotate the picture", "send the sound to the tv", "move the timer".
+pub fn is_read_past(why: &str, card: &str) -> bool {
+    const TAKEN_IN: &[&str] = &["screen.", "cursor.", "timer.", "text.", "sound.output"];
+    OF_A_PART.contains(&why) || !TAKEN_IN.iter().any(|of| card.starts_with(of))
+}
+
+/// True for the sentence about an exception.
+pub fn is_exception(why: &str) -> bool {
+    why == SPARES
+}
+
 const LOCKS: &str = "Makase can lock the screen and nothing else.";
 const ARRANGES: &str = "Makase cannot change where a screen is beside another one.";
 const WORKSPACES: &str = "Makase cannot rename, swap or remove a workspace.";

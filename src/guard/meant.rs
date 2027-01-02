@@ -96,7 +96,7 @@ pub fn is_called_off(plain: &[String], apart: &dyn Fn(usize) -> bool, needs_it: 
 /// "Scrap the dentist reminder", "add 10 minutes to the timer" and "take that
 /// reminder away". The cards do these. What they cannot read, the model takes for a
 /// new one.
-fn is_about_one_reminder(request: &str) -> bool {
+pub fn is_about_one_reminder(request: &str) -> bool {
     const ONE: &str = "reminder timer alarm countdown";
     const MANY: &str = "reminders timers alarms";
     const ENDS: &str = "delete remove cancel clear scrap drop forget kill stop ditch erase wipe end bin lose scratch axe deactivate disable";

@@ -972,6 +972,11 @@ fn all_set(sys: &dyn System) -> Result<Vec<Reminder>, String> {
     Ok(all)
 }
 
+/// True if there is one reminder and no more.
+pub fn is_one_set(sys: &dyn System) -> bool {
+    all_set(sys).is_ok_and(|all| all.len() == 1)
+}
+
 /// The one that is meant, or a sentence for the user when that cannot be told.
 fn one_of(said: Option<&String>, sys: &dyn System) -> Result<Result<Reminder, String>, String> {
     let (said, all) = (said.ok_or("no reminder was named")?.as_str(), all_set(sys)?);

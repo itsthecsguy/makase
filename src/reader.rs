@@ -1108,6 +1108,18 @@ fn valued(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
     }
 }
 
+/// An order that words alone made a question, or a start that became an end:
+/// "turn on the tv" asks for no list of screens, "10 minutes" is no time of day, and
+/// "do not disturb in 10 minutes" is for later.
+fn reads_too_much(plain: &[String], reading: &Reading) -> bool {
+    const ASKS_FOR: &[&str] = &["show", "tell", "give", "check", "find", "see", "read", "list", "get"];
+    let Some(card) = reading.card else { return false };
+    let first = plain.first().map_or("", String::as_str);
+    let orders = starts_an_order(first) && !ASKS_FOR.contains(&first);
+    let has = |said: &str| plain.iter().any(|word| word == said);
+    card.id == "ask.day" || card.id.starts_with("ask.") && orders || card.id.starts_with("quiet.for") && has("in") && !has("for") && !has("until")
+}
+
 /// What is left of a request that no rule reads as it stands: its words in
 /// another order, or one order beside something that only tells. The plan is a
 /// guess, so the box says that it is not sure and waits for a second Enter.
@@ -1132,8 +1144,8 @@ fn loosely(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
         .or_else(|| at_the_end_of_the_day(phrases, &parts(request), here))
         .or_else(|| opened_again(phrases, &parts(request), here))
         .or_else(|| with_the_verb_last(phrases, request, here))
-        .or_else(|| part_by_part(phrases, &parts(request), here))
-        .or_else(|| a_timer(request));
+        .or_else(|| part_by_part(phrases, &parts(request), here));
+    let found = found.filter(|reading| !reads_too_much(&plain, reading));
     // "The text in the terminal is tiny, make it bigger" without the place.
     found.or_else(|| {
         let short = without_place(request)?;
@@ -1610,7 +1622,7 @@ fn a_reminder(part: &str) -> Option<Reading> {
 }
 
 /// "Pasta, 11 minutes".
-fn a_timer(request: &str) -> Option<Reading> {
+pub fn a_timer(request: &str) -> Option<Reading> {
     remind::unsaid(written_out(request).as_deref().unwrap_or(request))
 }
 
@@ -4836,6 +4848,13 @@ fn without_what_stays(phrases: &[Phrase], parts: &[String], here: &Here) -> Opti
     }
 }
 
+/// True if a part of the request names what is left as it is: "keep the music
+/// playing" and "but not the sound". What the reader then plans leaves that alone.
+pub fn says_what_stays(request: &str) -> bool {
+    let low = request.to_lowercase();
+    low.contains(" but not ") || parts(request).iter().any(|part| is_to_stay(part) || is_a_no(part))
+}
+
 /// True for "keep the music playing", "leave the wifi on" and "the music stays on".
 fn is_to_stay(part: &str) -> bool {
     const STATES: &[&str] = &["on", "playing", "running", "going", "alone", "open"];
@@ -6111,6 +6130,12 @@ fn joined(all: Vec<Part>) -> Option<Reading> {
         if again.is_none_or(|before| before.said == new.said && new.reading.card.is_some_and(is_a_step)) {
             kept.push(new);
         }
+    }
+    // "A timer for 10 minutes and another for 20" sets two, and `remind` reads both.
+    let sets = |part: &Part| matches!(part.reading.actions[..], [Action::Cmd { ref argv }] if argv[0] == "reminder" && argv.len() > 1);
+    let changes = |part: &Part| part.reading.card.is_some_and(|card| card.id.starts_with("timer."));
+    if kept.iter().any(sets) && kept.iter().any(changes) {
+        return None;
     }
     // An answer and a change do not fit in one event.
     if kept.iter().any(|part| part.reading.actions.is_empty()) {
@@ -8422,7 +8447,6 @@ open.search	may	look for {text}
         };
         assert_eq!(read("mute and wake me at 4 and lock it"), Some((3, Evidence::Likely)));
         assert_eq!(read("mute everything and remind me in 15 minutes to call the vet"), Some((2, Evidence::Likely)));
-        assert_eq!(read("pasta, 11 minutes"), Some((1, Evidence::Guess)));
         assert_eq!(read("use a 24 hour clock"), None);
         assert_eq!(read("12 hour clock with am and pm"), None);
         // One reminder alone is for the model.

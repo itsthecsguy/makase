@@ -419,7 +419,6 @@ const RULES: &[Rule] = &[
     rule("font.pick", &[&["font fonts letter lettering typeface"], &["ugly hate hideous awful type"]], &["different other another new change pick choose swap"]),
     rule("panel.calendar", &[&["clock"], &["show see up bring big"]], &["where"]),
     rule("power.save", &[&["battery"], &["last longer stretch"]], &["make longer almost nearly empty low dying"]),
-    rule("power.save", &[&["fan fans"], &["calm quiet quieter slow slower down"]], &[]),
     rule("awake.on", &[&[SCREEN, "it computer laptop pc"], &["stop prevent no dont never"], &["black blank blanking dark off asleep sleep sleeping dimming"], &["going go goes turning falling fall blanking dimming sleeping"]], &["let to from few couple five 5 10 minutes mins every itself"]),
     rule("awake.on", &[&["dont never"], &["let"], &["sleep asleep blank"]], &["go fall to"]),
     rule("awake.off", &[&["let may allow"], &["sleep sleeping"], &["again normal normally usual"]], &["like as"]),

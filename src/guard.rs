@@ -19,7 +19,7 @@ use crate::switch::plain;
 
 mod meant;
 
-pub use meant::{clears_more, in_full, skipped_part, BOTH_WAYS, TOLD};
+pub use meant::{clears_more, in_full, is_about_one_reminder, skipped_part, BOTH_WAYS, ONE_REMINDER, TOLD};
 
 const NO_COMMAND: &str = "Makase has no command for that.";
 pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
@@ -552,7 +552,6 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
         "joking",
         "kidding",
         "jk",
-        "a joke",
         "i joked",
         "never mind",
         "nevermind",
@@ -603,6 +602,7 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
         "leave it as is",
         "leave it alone",
         "leave it be",
+        "a joke",
         "leave it on",
         "keep it",
         "its ok",
@@ -946,6 +946,14 @@ pub fn held(request: &str, read: Read) -> Read {
     if reading.card.is_some_and(|card| card.id == "open.search") {
         return searched(request, all, reading);
     }
+    // "Can I have the video on the whole screen" is about how large it plays.
+    const MAKES: &str = "record recording recorded filming capture capturing take make shoot start begin screencast";
+    let is_large = all
+        .windows(3)
+        .any(|three| three[0] == "on" && one_of(&three[1], "the my whole full entire") && one_of(&three[2], "whole full entire screen"));
+    if reading.card.is_some_and(|card| card.id == "record.start") && is_large && !all.iter().any(|word| one_of(word, MAKES)) {
+        return Read::No;
+    }
     // "Download the new Firefox" opened the downloads and Firefox.
     const FETCHES: &str = "download upload update upgrade uninstall delete send print rename share email copy move";
     if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) {
@@ -991,8 +999,13 @@ pub fn held(request: &str, read: Read) -> Read {
         return guess(reading);
     }
     // A condition, one app alone or an exception that a card read past.
-    if reading.evidence == Evidence::Likely && !reading.actions.iter().any(opens) && cover::cannot(request, reader::has_a_time(&reading)).is_some() {
-        return guess(reading);
+    // In "the microphone off but not the sound" the reader has looked at what stays.
+    if reading.evidence == Evidence::Likely && !reading.actions.iter().any(opens) {
+        let card = reading.card.map_or("", |card| card.id);
+        let why = cover::cannot(request, reader::has_a_time(&reading));
+        if why.is_some_and(|why| cover::is_read_past(&why, card) && !(cover::is_exception(&why) && reader::says_what_stays(request))) {
+            return guess(reading);
+        }
     }
     Read::One(reading)
 }
@@ -1154,6 +1167,7 @@ mod tests {
             "turn it up, it's fine if it's loud",
             "search for i changed my mind",
             "play just kidding",
+            "tell me a joke",
             "remind me in 5 minutes to cancel",
             "turn off bluetooth, i don't need it",
             "stop the music, it's ok we are done",
