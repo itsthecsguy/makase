@@ -371,8 +371,8 @@ mod tests {
                 How::Do(_) => do_(card.id),
                 How::Cmd(line) => cmd(&line.replace("{}", sample)),
                 How::Switch(switch, on) => Action::Cmd { argv: switch.spelled(on) },
-                How::Set(key, to) => Action::Set {
-                    key: key.into(),
+                How::Set(keys, to) => Action::Set {
+                    key: keys.split(' ').next().unwrap_or(keys).into(),
                     to: to.replace("{}", sample),
                 },
                 // A question runs nothing, and a look is a theme or a size of text.

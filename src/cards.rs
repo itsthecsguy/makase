@@ -47,7 +47,8 @@ pub struct Card {
 pub enum How {
     /// The words of a command in `policy`. `{}` is the value of the first slot.
     Cmd(&'static str),
-    /// A setting and its value. `{}` as above.
+    /// A setting and its value. `{}` as above. Two with a space between them get the
+    /// same one.
     Set(&'static str, &'static str),
     /// A switch and the way it should be.
     Switch(Switch, bool),
@@ -390,10 +391,13 @@ fn fixed(card: &Card, values: &[Value]) -> Vec<Action> {
             // A value with a space in it is still one word of the command.
             argv: line.split(' ').map(|word| word.replace("{}", first)).collect(),
         }],
-        How::Set(key, to) => vec![Action::Set {
-            key: key.into(),
-            to: to.replace("{}", first),
-        }],
+        How::Set(keys, to) => keys
+            .split(' ')
+            .map(|key| Action::Set {
+                key: key.into(),
+                to: to.replace("{}", first),
+            })
+            .collect(),
         How::Switch(switch, on) => vec![Action::Cmd { argv: switch.spelled(on) }],
         How::Do(_) => vec![Action::Do {
             card: card.id.into(),

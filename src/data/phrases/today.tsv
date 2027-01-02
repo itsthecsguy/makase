@@ -138,6 +138,14 @@ sound.down	may	you're too loud
 sound.down	may	not that loud
 sound.down	may	tone it down
 sound.down	may	<my> [sound|volume|music|video|audio|song|speakers] [is|are] (so|really|very) loud
+sound.more	say	[turn|bump|crank|bring] <my> [volume|sound] up (by) {n}
+sound.more	say	turn up <my> [volume|sound] by {n}
+sound.more	say	[raise|increase|boost] <my> [volume|sound] by {n}
+sound.more	say	[volume|sound] up (by) {n}
+sound.less	say	[turn|bring] <my> [volume|sound] down (by) {n}
+sound.less	say	turn down <my> [volume|sound] by {n}
+sound.less	say	[lower|reduce|decrease] <my> [volume|sound] by {n}
+sound.less	say	[volume|sound] down (by) {n}
 sound.set	say	[set|turn|put|change] <my> [volume|sound|sound volume] to {n}
 sound.set	say	[turn|bring] <my> [volume|sound] [up|down] to {n}
 sound.set	say	turn [up|down] <my> [volume|sound] to {n}
@@ -817,6 +825,12 @@ gaps.on	say	[give|leave] <my> windows some [space|room|air] (between them)
 gaps.on	say	[leave|put|add|i want|give me] (some|a little) [space|room|gaps] between <my> windows
 allgaps	list	[gaps|window gaps|gap size|window gap size|gaps around windows|gaps around my windows|gaps around the windows|space around windows|space around my windows|space around the windows]
 between	list	[gaps between windows|gaps between the windows|gaps between my windows|gap between windows|gap between the windows|space between windows|space between the windows|space between my windows|spaces between windows|spaces between the windows|spaces between my windows|spacing between windows|spacing between the windows|spacing between my windows|room between windows|room between the windows|room between my windows|window spacing]
+gaps.set	say	[set|put|change] <my> <allgaps> [to|at] {n}
+gaps.set	say	<allgaps> (to|at) {n}
+gaps.more	say	<make> <my> <allgaps> {n} [bigger|wider|larger]
+gaps.more	say	increase <my> <allgaps> by {n}
+gaps.less	say	<make> <my> <allgaps> {n} [smaller|narrower|tighter]
+gaps.less	say	[reduce|decrease] <my> <allgaps> by {n}
 gaps.half	say	[halve|half] <my> [<allgaps>|<between>]
 gaps.half	say	<make> <my> [<allgaps>|<between>] half [as big|as wide|as large|the size]
 gaps.half	say	[cut|reduce] <my> [<allgaps>|<between>] [in half|by half]

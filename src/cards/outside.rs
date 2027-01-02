@@ -116,8 +116,8 @@ mod tests {
             ("play the sound through the speakers instead", "panel.sound"),
             ("which speaker is it using", "ask.output"),
             // By that much, and not to it.
-            ("volume down 10", "none"),
-            ("volume up 20", "none"),
+            ("volume down 10", "sound.less 10"),
+            ("volume up 20", "sound.more 20"),
             ("turn the volume up by half", "none"),
             ("volume at about half", "sound.set 50"),
             // It asks how things are.

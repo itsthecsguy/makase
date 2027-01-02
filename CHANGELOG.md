@@ -8,6 +8,7 @@ Makase can now change the resolution, turn do not disturb on for a while, shut d
 
 - **The screen.** "Set the resolution to 1080p", "1080p at 60 Hz", "rotate the screen to the left". The change goes back after 15 seconds unless you press Enter to keep it. Esc takes it back at once. It cannot be part of a list.
 - **Cursor, sound output and microphone.** "Make the cursor bigger", "play music on the TV", "switch to my headphones", "use the usb mic". The ones about sound opened the sound panel in 0.7.0.
+- **The microphone, and by how much.** "Mic to 80" and "lower my mic" set how loud the microphone is, and "what is my mic level" tells it. "Turn up the volume 20", "a bit quieter, maybe 10 less", "the text 20 percent bigger" and "half the gaps" count from how it is now.
 - **For a while, or later.** "Do not disturb for an hour", "do not disturb until 5pm", "shut down in 20 minutes", "don't shut down" and "wake me at 7". After you set do not disturb or a shutdown, "make it 2 hours" and "cancel it" are about that timer. "Notifications off for an hour" ends by itself now too. A restart or a logout ends the timers. A shutdown whose time passes while the computer sleeps does not happen.
 - **Reminders that are set.** "Add 5 minutes to the timer", "move the reminder to 6pm", "cancel the pasta timer" and "how long is left on the timer". If several fit, Makase asks which one. "Cancel the timer" ends whatever is set, a shutdown or an alarm too, and undo sets it again. "What timers do I have" lists all of them. In 0.7.0 you could only clear all reminders.
 - **Timers in more words.** "Ping me in 40", "1h20 timer, render", "quarter to three", "timers for 5, 10 and 15 minutes". The plan says at what time the reminder comes.
@@ -18,7 +19,7 @@ Makase can now change the resolution, turn do not disturb on for a while, shut d
 - **What it cannot do.** "Mute everyone in the meeting" and "make the font on slide 4 bigger" get one sentence that says so, and no plan.
 - **Longer lists.** "Open firefox and set the gaps to 12" works, and so do other lists that mix what Makase reads by itself with what the model reads. A part that nothing reads is named, and the plan takes two Enters.
 - **Going on from a change.** After "make the cursor bigger" type "a bit less", after "wake me at 7" type "make it 8", and after "switch to my headphones" type "the other one". It works in a box you open again within five minutes, too.
-- **Undo keeps what you did by hand.** If you have set the theme, the font, the bar, the sound output or the cursor another way since, undo leaves it and says so. An exact volume and the window gaps still go back to the old value.
+- **Undo keeps what you did by hand.** If you have set the theme, the font, the bar, the volume, the window gaps, the sound output or the cursor another way since, undo leaves it and says so.
 - **The box comes back.** Omarchy starts its shell again for a new font, and the box used to be gone without a word. Now it comes back after a few seconds and says how it ended.
 - **When something is wrong.** "That's not what I wanted" tells you what the last change was and how to take it back. "My computer is slow" and "there is no sound" show where to look.
 

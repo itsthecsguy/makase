@@ -73,6 +73,9 @@ pub(super) const fn with(slots: Slots, card: Card) -> Card {
 
 const SIDE: Slots = &[("side", Slot::Side)];
 
+/// Both the gaps between windows and the one at the edge of the screen.
+const GAPS: &str = "general.gaps_in general.gaps_out";
+
 /// One line for each card, to read it as the table it is.
 #[rustfmt::skip]
 pub const CARDS: &[Card] = &[
@@ -82,6 +85,8 @@ pub const CARDS: &[Card] = &[
     card("sound.up", "Turn the volume up", "Turned the volume up.", How::Cmd("audio output volume raise"), Way::Up, &["sound"]),
     card("sound.down", "Turn the volume down", "Turned the volume down.", How::Cmd("audio output volume lower"), Way::Down, &["sound"]),
     with(&[("n", Slot::Percent { min: 0, max: 100 })], card("sound.set", "Set the volume to {n}%", "The volume is {n}%.", How::Set("audio.volume", "{}%"), Way::Set, &["sound"])),
+    with(&[("n", Slot::Percent { min: 1, max: 100 })], card("sound.more", "Turn the volume up by {n}%", "The volume is up by {n}%.", How::Set("audio.volume", "up {}%"), Way::Up, &["sound"])),
+    with(&[("n", Slot::Percent { min: 1, max: 100 })], card("sound.less", "Turn the volume down by {n}%", "The volume is down by {n}%.", How::Set("audio.volume", "down {}%"), Way::Down, &["sound"])),
     free("sound.next", "Use the next sound output", "Switched to the next sound output.", How::Cmd("audio output switch"), Way::Next, &["sound", "output"]),
     card("mic.mute", "Mute the microphone", "Muted the microphone.", How::Switch(Switch::Microphone, true), Way::Off, &["microphone"]),
     card("mic.unmute", "Unmute the microphone", "The microphone is on.", How::Switch(Switch::Microphone, false), Way::On, &["microphone"]),
@@ -116,6 +121,9 @@ pub const CARDS: &[Card] = &[
     card("gaps.on", "Turn window gaps on", "Window gaps are on.", How::Switch(Switch::Gaps, true), Way::On, &["gaps"]),
     card("gaps.wider", "Make the window gaps wider", "The gaps are wider.", How::Look(Pick::GapsWider), Way::Up, &["gaps"]),
     card("gaps.narrower", "Make the window gaps narrower", "The gaps are narrower.", How::Look(Pick::GapsNarrower), Way::Down, &["gaps"]),
+    with(&[("n", Slot::Number { min: 0, max: 50 })], card("gaps.set", "Set the window gaps to {n}", "The window gaps are {n} wide.", How::Set(GAPS, "{}"), Way::Set, &["gaps"])),
+    with(&[("n", Slot::Number { min: 1, max: 50 })], card("gaps.more", "Make the window gaps {n} wider", "The gaps are {n} wider.", How::Set(GAPS, "up {}"), Way::Up, &["gaps"])),
+    with(&[("n", Slot::Number { min: 1, max: 50 })], card("gaps.less", "Make the window gaps {n} narrower", "The gaps are {n} narrower.", How::Set(GAPS, "down {}"), Way::Down, &["gaps"])),
     card("gaps.half", "Halve the window gaps", "The gaps are half as wide.", How::Look(Pick::GapsHalf), Way::Down, &["gaps"]),
     card("gaps.double", "Double the window gaps", "The gaps are twice as wide.", How::Look(Pick::GapsDouble), Way::Up, &["gaps"]),
     card("gaps.apart", "Put more space between the windows", "The windows are further apart.", How::Set("general.gaps_in", "up"), Way::Up, &["gaps"]),

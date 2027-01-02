@@ -520,3 +520,43 @@ gaps.double	double the room between my windows
 gaps.double	make the gaps double
 gaps.double	twice as much gap
 gaps.double	window gaps twice the size
+sound.more	volume up by 10
+sound.more	15 percent louder
+sound.more	add 10 to the volume
+sound.more	turn it up 20
+sound.more	raise the sound 5 points
+sound.more	a bit more sound, maybe 10
+sound.more	bump the volume by 5
+sound.more	loudness plus 10
+sound.less	volume down by 10
+sound.less	15 percent quieter
+sound.less	take 10 off the volume
+sound.less	turn it down 20
+sound.less	lower the sound 5 points
+sound.less	less sound, maybe 10
+sound.less	drop the volume by 5
+sound.less	loudness minus 10
+gaps.set	gaps at 10
+gaps.set	gap size 12 pixels
+gaps.set	the gaps should be 8
+gaps.set	window gaps exactly 5
+gaps.set	use gaps of 15
+gaps.set	make every gap 6
+gaps.set	gaps 0
+gaps.set	set all gaps to twenty
+gaps.more	gaps 4 wider
+gaps.more	add 5 pixels to the gaps
+gaps.more	2 more pixels of gap
+gaps.more	increase the gap by 3
+gaps.more	gaps plus 5
+gaps.more	widen the gaps by 10
+gaps.more	gaps up 4
+gaps.more	5 px more gap
+gaps.less	gaps 4 narrower
+gaps.less	take 5 pixels off the gaps
+gaps.less	2 pixels less gap
+gaps.less	decrease the gap by 3
+gaps.less	gaps minus 5
+gaps.less	tighten the gaps by 10
+gaps.less	gaps down 4
+gaps.less	5 px less gap
