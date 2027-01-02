@@ -70,32 +70,9 @@ fn two_times(plain: &[String]) -> Option<String> {
     Some(format!("one of {} and {}", plain[at - 1], plain[at + 1]))
 }
 
-/// Programs that people ask for by name, with what opens in their place. Somebody
-/// who gets Writer for Word has to read that it is not Word.
-const STAND_INS: &[(&str, &str, &str)] = &[
-    ("word", "Word", "writer"),
-    ("excel", "Excel", "calc"),
-    ("powerpoint", "PowerPoint", "impress"),
-    ("photoshop", "Photoshop", "gimp pinta krita"),
-    ("paint", "Paint", "gimp pinta krita"),
-    ("acrobat", "Acrobat", "evince"),
-];
-
-/// "Word itself" for a plan that opens LibreOffice Writer.
-fn stands_in(request: &str, detail: &str) -> Option<String> {
-    let all = words(request);
-    let detail = detail.to_lowercase();
-    // "A word document" and "a paint program" name a kind.
-    let is_kind = |at: usize| all.get(at + 1).is_some_and(|next| one_of(next, "document documents doc file processor program app"));
-    let named = |name: &str| (0..all.len()).any(|at| all[at] == name && !is_kind(at));
-    let (_, says, _) = STAND_INS
-        .iter()
-        .find(|(name, _, opens)| named(name) && opens.split(' ').any(|opens| detail.contains(opens)))?;
-    Some(format!("{says} itself"))
-}
-
-/// "Google scholar itself" for "search google scholar for". Makase puts such a name
-/// into a search of the web, and that finds little of what only the site has.
+/// "Library catalogue itself" for "search the library catalogue for". Makase puts a
+/// name it does not know into a search of the web, and that finds little of what
+/// only the site has. A site it knows has an address of its own.
 fn place_of_search(request: &str) -> Option<String> {
     // What these have, a search of the web finds too.
     const FOUND: &str = "web internet net google duckduckgo bing wikipedia reddit imdb amazon ebay etsy github stackoverflow youtube archwiki online computer";
@@ -159,12 +136,11 @@ fn beside(request: &str, detail: &str) -> Option<String> {
 /// What the plan of `card`, which runs what `detail` says, leaves out.
 pub fn left_by(request: &str, card: Option<&str>, detail: &str) -> Option<String> {
     let music = || which_music(request).or_else(|| own_music(request)).filter(|_| card == Some("media.play"));
-    let searched = || place_of_search(request).filter(|_| card == Some("open.search"));
+    let searched = || place_of_search(request).filter(|_| card == Some("open.search") && detail.contains("google.com/search"));
     // "At 3 to call mum and at 5 to eat" has both in its plan.
     second_time(request)
         .filter(|_| detail.matches("omarchy reminder ").count() == 1)
         .or_else(music)
         .or_else(searched)
-        .or_else(|| stands_in(request, detail))
         .or_else(|| beside(request, detail))
 }

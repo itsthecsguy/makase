@@ -1716,11 +1716,11 @@ mod tests {
             assert_eq!(left_by(request, None, "omarchy reminder 530 x").as_deref(), left, "{request}");
         }
         assert_eq!(music("put my playlist on").as_deref(), Some("my playlist"));
-        let search = |request: &str| left_by(request, Some("open.search"), "");
+        let web = "omarchy-launch-browser https://www.google.com/search?q=x";
+        let search = |request: &str| left_by(request, Some("open.search"), web);
         for (request, left) in [
-            ("search google scholar for proportionality test", Some("google scholar itself")),
             ("search the library catalogue for dune", Some("library catalogue itself")),
-            ("search Pubmed for hand hygiene", Some("Pubmed itself")),
+            ("search Bibsys for hand hygiene", Some("Bibsys itself")),
             ("search wikipedia for the battle of hastings", None),
             ("search stack overflow for borrow checker error", None),
             ("search the web for cheap flights", None),
@@ -1728,16 +1728,9 @@ mod tests {
         ] {
             assert_eq!(search(request).as_deref(), left, "{request}");
         }
-        for (request, detail, left) in [
-            ("open word", "gtk-launch libreoffice-writer.desktop", Some("Word itself")),
-            ("open photoshop", "gtk-launch gimp.desktop", Some("Photoshop itself")),
-            ("start excel please", "gtk-launch libreoffice-calc.desktop", Some("Excel itself")),
-            ("open a word document", "gtk-launch libreoffice-writer.desktop", None),
-            ("open writer", "gtk-launch libreoffice-writer.desktop", None),
-            ("open word", "gtk-launch word.desktop", None),
-        ] {
-            assert_eq!(left_by(request, Some("open.app"), detail).as_deref(), left, "{request}");
-        }
+        // The plan goes to the site itself.
+        let scholar = "omarchy-launch-browser https://scholar.google.com/scholar?q=x";
+        assert_eq!(left_by("search google scholar for proportionality test", Some("open.search"), scholar), None);
         let panel = "omarchy shell shell toggle omarchy.clock";
         assert_eq!(left_by("put calendar and mail side by side", None, panel).as_deref(), Some("side by side"));
         assert_eq!(left_by("put calendar and mail side by side", None, "omarchy launch browser"), None);

@@ -182,7 +182,11 @@ fn main() {
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
     if event["event"] == "proposal" && event["unsure"] == false {
         let other = || guard::second_wish(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
-        let by_card = guard::left_by(request, event["card"].as_str(), event["detail"].as_str().unwrap_or("")).map(Doubt::Left);
+        // The plan says by itself that a site is not searched.
+        let told = event["about"].as_str().is_some_and(|about| about.starts_with("This searches the web"));
+        let by_card = guard::left_by(request, event["card"].as_str(), event["detail"].as_str().unwrap_or(""))
+            .filter(|_| !told)
+            .map(Doubt::Left);
         if let Some(left) = by_card.or_else(|| leaves_out(request, event["card"].as_str())).or_else(other) {
             left.write(&mut event);
         } else if guard::wants_to_wake(request) {
