@@ -243,7 +243,14 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    match guard::held(request, reader::read(request, here)) {
+    let read = reader::read(request, here);
+    // "Find out my IP address" is no search when a card has the answer.
+    if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
+        if let Some(told) = answer::told_by(guard::order(&request.to_lowercase()), here) {
+            return told;
+        }
+    }
+    match guard::held(request, read) {
         Read::No => without_time(request, here),
         read => read,
     }
@@ -1267,6 +1274,26 @@ mod tests {
         let kit = cards::tests::Kit::new();
         let event = |picked| from_card(&reader::read("flip the test switch", &kit.here()), picked, &kit.here()).unwrap().unwrap();
         assert_eq!((&event(true)["picked"], &event(false)["picked"]), (&json!(true), &json!(false)));
+    }
+
+    #[test]
+    fn what_a_card_can_tell_is_not_searched_on_the_web() {
+        let kit = kit();
+        for (request, id) in [
+            ("find out the weather", "ask.weather"),
+            ("look up what time it is in london", "ask.city"),
+            ("find out what 12 times 12 is", "ask.sum"),
+            ("please look up 15 percent of 80", "ask.sum"),
+            ("find out which gpu i have", "ask.graphics"),
+            ("look up my ip address", "ask.address"),
+            ("find out my wifi password", "ask.wifi_password"),
+            ("find out how tall the eiffel tower is", "open.search"),
+            ("look up the weather in bergen", "open.search"),
+            ("search the web for the weather", "open.search"),
+        ] {
+            let Read::One(reading) = read_cards(request, &kit.here()) else { panic!("{request}") };
+            assert_eq!(reading.card.map(|card| card.id), Some(id), "{request}");
+        }
     }
 
     #[test]

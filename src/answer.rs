@@ -809,6 +809,24 @@ pub enum By {
     Pick,
 }
 
+/// The card that answers what somebody asks how to see: "find out my IP address".
+pub fn told_by(what: &str, here: &Here) -> Option<Read> {
+    const SEES: &[&str] = &["find out", "look up", "find", "see", "check", "know", "tell", "get", "view", "look at", "read"];
+    let rest = SEES.iter().find_map(|sees| what.strip_prefix(sees)?.strip_prefix(' '))?;
+    // "Which GPU I have" in the order of a question.
+    let asked = ["i have", "i am on", "i'm on"].iter().find_map(|end| {
+        let front = rest.strip_suffix(end)?;
+        Some(format!("{front}{}", if *end == "i have" { "do i have" } else { "am i on" }))
+    });
+    // "What 12 times 12 is".
+    let asked = asked.or_else(|| Some(format!("what is {}", rest.strip_prefix("what ")?.strip_suffix(" is")?)));
+    let ways = [asked.unwrap_or_else(|| rest.to_string()), format!("what is {rest}"), format!("show me {rest}")];
+    ways.iter().map(|way| crate::read_cards(way, here)).find(|read| {
+        let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
+        matches!(read, Read::One(reading) if tells(reading))
+    })
+}
+
 /// What it takes to answer one request.
 pub struct Desk<'a> {
     pub model: &'a Model,
@@ -869,7 +887,7 @@ impl Desk<'_> {
         }
         // "How do I know which GPU I have" has the order of no question.
         if matches!(question, Asked::What | Asked::State) && state::topic(request).is_none() {
-            if let Some(read) = self.told_by(&format!("know {}", state::plain(request))) {
+            if let Some(read) = told_by(&format!("know {}", state::plain(request)), &self.here) {
                 if let Some(event) = self.by_card(&read)? {
                     return Ok((event, Timing::default()));
                 }
@@ -901,7 +919,7 @@ impl Desk<'_> {
             }
             Asked::HowTo(what) => {
                 // "How do I find out my IP address" wants the address.
-                if let Some(read) = self.told_by(&what) {
+                if let Some(read) = told_by(&what, &self.here) {
                     if let Some(event) = self.by_card(&read)? {
                         return Ok((event, Timing::default()));
                     }
@@ -1006,22 +1024,6 @@ impl Desk<'_> {
             }
         }
         Ok(Some(event))
-    }
-
-    /// The card that answers what somebody asks how to see: "find out my IP address".
-    fn told_by(&self, what: &str) -> Option<Read> {
-        const SEES: &[&str] = &["find out", "look up", "find", "see", "check", "know", "tell", "get", "view", "look at", "read"];
-        let rest = SEES.iter().find_map(|sees| what.strip_prefix(sees)?.strip_prefix(' '))?;
-        // "Which GPU I have" in the order of a question.
-        let asked = ["i have", "i am on", "i'm on"].iter().find_map(|end| {
-            let front = rest.strip_suffix(end)?;
-            Some(format!("{front}{}", if *end == "i have" { "do i have" } else { "am i on" }))
-        });
-        let ways = [asked.unwrap_or_else(|| rest.to_string()), format!("what is {rest}"), format!("show me {rest}")];
-        ways.iter().map(|way| crate::read_cards(way, &self.here)).find(|read| {
-            let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
-            matches!(read, Read::One(reading) if tells(reading))
-        })
     }
 
     /// An answer that is private or takes long waits for Enter, and then the

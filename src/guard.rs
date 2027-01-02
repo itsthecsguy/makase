@@ -327,6 +327,18 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
 /// Words in front of an order.
 const POLITE: &str = "please pls plz can could would will you u hey hi ok okay makase just now i i'd id want wanna need like to let let's lets me and then quickly kindly";
 
+/// The request without the polite words in front.
+pub fn order(request: &str) -> &str {
+    let mut rest = request.trim();
+    while let Some((first, more)) = rest.split_once(' ') {
+        if !one_of(first.trim_end_matches(','), POLITE) {
+            break;
+        }
+        rest = more.trim_start();
+    }
+    rest
+}
+
 /// "Why is my fan so loud" and "what makes it slow". "Why not lock the screen"
 /// is an order.
 fn asks_why(all: &[String]) -> bool {
@@ -490,7 +502,7 @@ fn moves_another(all: &[String]) -> bool {
 /// "I just muted the mic" and "I might close this window" tell something. "I
 /// would like" and "I just want" ask.
 fn is_told(all: &[String]) -> bool {
-    const DONE: &str = "muted unmuted closed paused stopped turned opened locked switched changed hid moved disabled enabled";
+    const DONE: &str = "muted unmuted closed paused stopped turned opened locked switched changed hid moved disabled enabled set emptied";
     const ASKS: &str = "like love want prefer need rather use appreciate be have wish enjoy";
     let [who, rest @ ..] = all else { return false };
     if !one_of(who, "i we he she they i've we've somebody someone") {
