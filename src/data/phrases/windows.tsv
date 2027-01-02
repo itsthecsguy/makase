@@ -456,6 +456,7 @@ ws.last	may	(go) back to (the|my) previous <workspace>
 ws.last	say	[return|return me|get back] to (the|my) previous <workspace>
 ws.prev	say	[show|show me] the previous <workspace>
 ws.prev	may	previous <workspace>
+ws.prev	may	(the) <workspace> before this (one)
 ws.prev	may	move (over) to the previous <workspace>
 ws.last	may	move back to the previous <workspace>
 ws.prev	may	one <workspace> [back|to the left]

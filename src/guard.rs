@@ -324,6 +324,10 @@ fn is_own(text: &[String]) -> bool {
     const KEPT: &str = "file files folder folders document documents doc docs pdf pdfs photo photos picture pictures image images scan scans resume cv invoice invoices receipt receipts mail mails \
         email emails message messages note notes contact contacts calendar chat chats download downloads screenshot screenshots recording recordings passport contract spreadsheet presentation";
     const OPEN: &str = "page tab site website document file pdf window text folder email mail";
+    let text = match text {
+        [place, rest @ ..] if one_of(place, "in on through inside") => rest,
+        _ => text,
+    };
     match text {
         [this, thing, ..] if one_of(this, "this current open") => one_of(thing, OPEN),
         [whose, rest @ ..] if one_of(whose, "my our") => rest.iter().take(3).any(|word| one_of(word, KEPT)),
@@ -768,6 +772,7 @@ mod tests {
             ("search for what is eating my cpu", FIND_OUT),
             ("search for my passport scan", OWN_THINGS),
             ("search this page for the word budget", OWN_THINGS),
+            ("search in this tab for price", OWN_THINGS),
             ("search for the invoice from march", OWN_THINGS),
             // The desktop knows these.
             ("find out my ip address", "no"),
@@ -836,6 +841,7 @@ mod tests {
             ("back to my previous workspace", "ws.last"),
             ("go to the previous workspace", "ws.prev"),
             ("previous workspace", "ws.prev"),
+            ("the workspace before this one", "ws.prev"),
             ("go back one workspace", "ws.prev"),
         ] {
             let Read::One(reading) = crate::reader::read(request, &kit.here()) else {
