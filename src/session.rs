@@ -49,7 +49,12 @@
 //! A few answers wait for Enter, because they are private or take long. A
 //! request that is still typed gets `on_enter` in place of one, with the words
 //! to show meanwhile, and the box asks again without `typing`. A private answer
-//! has `"secret":true`, and the box keeps it nowhere.
+//! has `"secret":true`, and the box keeps it nowhere. The session goes on
+//! reading while it waits for such an answer.
+//!
+//! After a question of Makase's, such as "Which way?", the next request may be
+//! the answer. One event of a session may have a sentence in `also`, which is
+//! about something that ended without Makase, and not about the request.
 //!
 //! A session only plans. `makase apply` and `makase undo` stay processes of
 //! their own, because they must outlive the box.
@@ -69,8 +74,9 @@ use crate::model::{self, Model, Timing};
 use crate::pick;
 use crate::rows::Rows;
 use crate::setup::{self, ModelState};
-use crate::system::{Paths, System};
+use crate::system::{Paths, RealSystem, System};
 use crate::talkback::{self, Open};
+use crate::timers;
 use crate::typing::{self, Key, Pace};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -371,11 +377,16 @@ pub trait Answers {
     /// in. Then this may be the error `model::STOPPED`.
     fn ask(&mut self, asked: &Asked, look: &mut Look, tell: &mut Tell) -> Result<Value, String>;
     /// The event for a row of the request `of`. `None` when its rows are gone.
-    fn pick(&mut self, seq: u64, of: u64, row: usize) -> Result<Option<Value>, String>;
+    /// `look` is as for `ask`.
+    fn pick(&mut self, seq: u64, of: u64, row: usize, look: &mut Look) -> Result<Option<Value>, String>;
     /// The user gave up on a request.
     fn missed(&mut self, text: &str, why: Why, near: &[String]);
     /// Whether the box should send `missed`.
     fn wants_misses(&self) -> bool;
+    /// A sentence to show beside the next answer. There is one at most once.
+    fn also(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// What one line asks for: an event to print, or the end of the session.
@@ -421,9 +432,10 @@ fn respond(line: &str, key: impl FnOnce(&str) -> Key, desk: &mut dyn Answers, lo
             let (Some(of), Some(row)) = (number("of"), number("row")) else {
                 return Some(error(seq, "a pick needs numbers in `of` and `row`"));
             };
-            Some(match desk.pick(number_of_it, of, usize::try_from(row).unwrap_or(usize::MAX)) {
+            Some(match desk.pick(number_of_it, of, usize::try_from(row).unwrap_or(usize::MAX), look) {
                 Ok(Some(event)) => with_seq(event, seq),
                 Ok(None) => skipped(seq),
+                Err(message) if message == model::STOPPED => skipped(seq),
                 Err(message) => error(seq, &message),
             })
         }
@@ -478,8 +490,13 @@ pub fn serve(input: &mut dyn Input, out: &mut dyn Write, idle: Duration, desk: &
                 }
             },
         };
-        if event.get("seq").is_some() && desk.wants_misses() {
-            event["misses"] = true.into();
+        if event.get("seq").is_some() {
+            if desk.wants_misses() {
+                event["misses"] = true.into();
+            }
+            if let Some(also) = desk.also() {
+                event["also"] = also.into();
+            }
         }
         // The box may be gone. Then there is no one left to answer.
         if !is_heard || !say(&event) || needs_model(&event) {
@@ -693,6 +710,33 @@ fn tell_rows(rows: &mut Option<Shown>, sent: &mut Option<Shown>, tell: &mut Tell
     }
 }
 
+/// A question of Makase's that the next request may answer.
+struct Asking {
+    open: Open,
+    since: Instant,
+    /// The plan that was applied last when it was asked. With another one since
+    /// then it has its answer.
+    after: Option<String>,
+}
+
+/// After this long nobody has the question in mind.
+const ASKS_FOR: Duration = Duration::from_secs(60);
+
+/// Works out an answer that is private or takes long, in a thread of its own.
+type Slow = Arc<dyn Fn(&Read, &Paths) -> Result<Option<Value>, String> + Send + Sync>;
+
+/// Such an answer needs nothing but the desktop itself.
+fn answer_slowly(read: &Read, paths: &Paths) -> Result<Option<Value>, String> {
+    let here = Here {
+        lists: &Lists::default(),
+        catalog: &Catalog::from_json(r#"{"commands":[]}"#)?,
+        apps: &Shelf::empty(),
+        sys: &RealSystem,
+        paths,
+    };
+    crate::from_card(read, false, &here)
+}
+
 /// Everything a request needs that outlasts it.
 struct Desk<'a> {
     known: Known<'a>,
@@ -702,8 +746,11 @@ struct Desk<'a> {
     rows: Option<Rows>,
     shown: Option<Shown>,
     /// What Makase asked last, and the next request may answer.
-    // place: follow-and-lists sets it, for one request and 60 s.
-    open: Option<Open>,
+    asking: Option<Asking>,
+    /// `None` gives those answers at once, with the desktop of `known`.
+    slow: Option<Slow>,
+    /// What ended without Makase, once the thread that looks has found it.
+    lost: Option<JoinHandle<Option<String>>>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
     /// How many milliseconds the model took for the last reply.
@@ -715,9 +762,12 @@ impl<'a> Desk<'a> {
         let sources = Sources::from_env(&paths);
         let known = Known::read(sys, paths, sources)?;
         let (paths, lists) = (known.paths.clone(), known.lists.clone());
+        let ours = paths.clone();
         Ok(Desk {
             mind: Mind::Loading(Loading::start(move |is_over| Ready::prime(&paths, &lists, is_over))),
             near: Near::soon(),
+            slow: Some(Arc::new(answer_slowly)),
+            lost: std::thread::Builder::new().spawn(move || timers::lost(&RealSystem, &ours)).ok(),
             rows: Some(Rows::soon()),
             ..Desk::of(known)
         })
@@ -731,17 +781,24 @@ impl<'a> Desk<'a> {
             near: Near::later(),
             rows: None,
             shown: None,
-            open: None,
+            asking: None,
+            slow: None,
+            lost: None,
             planned: Vec::new(),
             reading: 0.0,
         }
     }
 
-    /// What there is for a request without the model. `typing` is true while it
-    /// is still typed.
-    fn without_model(&mut self, request: &str, last: Option<&str>, typing: bool) -> Result<Option<Quick>, String> {
+    /// What there is for a request without the model.
+    fn without_model(&mut self, asked: &Asked, look: &mut Look) -> Result<Option<Quick>, String> {
+        let (request, last, typing) = (asked.text, asked.after, asked.typing.is_some());
+        let is_open = |asking: &Asking| asking.since.elapsed() < ASKS_FOR && asking.after.as_deref() == last;
+        let asking = self.asking.take().filter(is_open);
         let here = self.known.here();
-        let before = last.and_then(|last| applied(&mut self.planned, last));
+        let open = asking.as_ref().map(|asking| &asking.open);
+        // The question is newer than the last change, so "left" is about that.
+        let mut read = talkback::goes_on(request, open, &here);
+        let before = last.filter(|_| read.is_none()).and_then(|last| applied(&mut self.planned, last));
         let on = match before.and_then(|actions| follow::follow(request, actions)) {
             Some(Follow::Actions(actions)) => {
                 let basis = if follow::turns(&actions) { Basis::LIKELY } else { Basis::WHOLE };
@@ -750,23 +807,64 @@ impl<'a> Desk<'a> {
             Some(Follow::Say(text)) => Some(crate::answer::answer(text)),
             None => None,
         };
-        if let Some(event) = on {
-            return Ok(Some((event, By::Follow, Vec::new())));
-        }
-        if let Some((event, rows)) = talkback::answers(request, &here) {
-            return Ok(Some((event, By::Follow, rows)));
-        }
-        let read = match talkback::goes_on(request, self.open.as_ref(), &here) {
-            Some(read) => read,
-            None => match crate::by_words(request, &here)? {
-                Some(event) => return Ok(Some((event, By::Words, Vec::new()))),
-                None => crate::read_cards(request, &here),
-            },
+        let others = match (on, &read) {
+            (Some(event), _) => Some((event, By::Follow, Vec::new())),
+            (None, None) => talkback::answers(request, &here).map(|(event, rows)| (event, By::Follow, rows)),
+            (None, Some(_)) => None,
         };
+        let others = match others {
+            None if read.is_none() => crate::by_words(request, &here)?.map(|event| (event, By::Words, Vec::new())),
+            others => others,
+        };
+        if read.is_none() && others.is_none() {
+            read = Some(match crate::read_cards(request, &here) {
+                Read::No => talkback::typed_on(request, open, &here).unwrap_or(Read::No),
+                read => read,
+            });
+        }
+        // Each version of an answer that is still typed looks at the question, and
+        // only one that is asked with Enter uses it up. One that is out of range
+        // can be put right.
+        self.asking = asking.filter(|_| typing || matches!(read, Some(Read::Out(_))));
+        let Some(read) = read else { return Ok(others) };
+        // The box does not ask again when Enter comes on a question it has by then.
+        if let Read::Needs(open) = &read {
+            self.asking = Some(Asking {
+                open: open.clone(),
+                since: Instant::now(),
+                after: last.map(String::from),
+            });
+        }
         if let Some(event) = facts::on_enter(&read).filter(|_| typing) {
             return Ok(Some((event, By::Cards, Vec::new())));
         }
+        if let Some(event) = self.slowly(&read, look) {
+            return Ok(event?.map(|event| (event, By::Cards, Vec::new())));
+        }
         Ok(from_card(&read, false, &here)?.map(|(event, rows)| (event, By::Cards, rows)))
+    }
+
+    /// The event for an answer that is private or takes long, and `None` for any
+    /// other. A newer request ends the wait for it. Then the thread goes on alone,
+    /// and nobody hears what it found.
+    fn slowly(&self, read: &Read, look: &mut Look) -> Option<Result<Option<Value>, String>> {
+        let slow = self.slow.clone().filter(|_| facts::on_enter(read).is_some())?;
+        let (give, done) = mpsc::channel();
+        let (read, paths) = (read.clone(), self.known.paths.clone());
+        let thread = std::thread::Builder::new().spawn(move || {
+            let _ = give.send(slow(&read, &paths));
+        });
+        if let Err(why) = thread {
+            return Some(Err(format!("could not start to look: {why}")));
+        }
+        loop {
+            match done.recv_timeout(LOOK) {
+                Ok(event) => return Some(event),
+                Err(RecvTimeoutError::Timeout) if look(Duration::ZERO).is_newer() => return Some(Err(model::STOPPED.into())),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Some(Err("the answer did not come".into())),
+            }
+        }
     }
 
     /// The rows for a request, if the box wants some and there are any.
@@ -865,6 +963,7 @@ impl<'a> Desk<'a> {
         ready.suit(here.lists);
         let loaded = Instant::now();
         self.near.typing = asked.typing.is_some();
+        self.near.slow = None;
         self.near.cards = match pick::can(&ready.model) {
             true => self.rows.get_or_insert_with(Rows::soon).nearest(request, &here),
             false => Vec::new(),
@@ -924,7 +1023,10 @@ impl<'a> Desk<'a> {
                     tell_rows(&mut rows, &mut sent, tell);
                 }
                 self.shown = sent.or(self.shown.take());
-                let (event, rows) = answer?;
+                let (mut event, rows) = answer?;
+                if let Some(slow) = self.near.slow.take().and_then(|read| self.slowly(&read, look)) {
+                    event = slow?.unwrap_or(event);
+                }
                 // The box shows these in place of the ones it had, so a pick is for them.
                 if event.get("rows").is_some() {
                     self.shown = Some(Shown { seq: asked.seq, rows });
@@ -954,11 +1056,11 @@ impl Answers for Desk<'_> {
         self.shown = None;
         let kept = self.known.refresh()?;
         let listed = Instant::now();
-        let quick = self.without_model(asked.text, asked.after, asked.typing.is_some());
+        let quick = self.without_model(asked, look);
         self.finish(asked, quick, [started, listed], kept, look, tell)
     }
 
-    fn pick(&mut self, seq: u64, of: u64, row: usize) -> Result<Option<Value>, String> {
+    fn pick(&mut self, seq: u64, of: u64, row: usize, look: &mut Look) -> Result<Option<Value>, String> {
         self.known.refresh()?;
         let Some(row) = self.shown.as_ref().filter(|shown| shown.seq == of).and_then(|shown| shown.rows.get(row)) else {
             return Ok(None);
@@ -968,6 +1070,9 @@ impl Answers for Desk<'_> {
             Some(card) => {
                 // The desktop may have changed since the row was made.
                 let read = cards::act(card, row.values.clone(), Evidence::Whole, &here).map_or_else(Read::Out, Read::One);
+                if let Some(event) = self.slowly(&read, look) {
+                    return event;
+                }
                 let Some(told) = from_card(&read, true, &here)? else { return Ok(None) };
                 told
             }
@@ -992,6 +1097,11 @@ impl Answers for Desk<'_> {
     fn wants_misses(&self) -> bool {
         misses::is_on(&self.known.paths)
     }
+
+    fn also(&mut self) -> Option<String> {
+        let found = self.lost.take_if(|thread| thread.is_finished())?;
+        found.join().ok().flatten()
+    }
 }
 
 /// `makase session [--idle-secs N]`.
@@ -1015,8 +1125,6 @@ pub fn run(args: &[String], sys: &dyn System) -> Result<(), String> {
     }
     setup::check_for_updates_in_background(&paths);
     let mut desk = Desk::open(sys, paths)?;
-    // place: follow-and-lists asks `timers::lost` in a thread. Its sentence goes
-    // out as `also` with the first event that ends a request.
     let stdout = std::io::stdout();
     serve(&mut Stdin, &mut stdout.lock(), idle, &mut desk);
     Ok(())
@@ -1034,7 +1142,7 @@ mod tests {
         fn ask(&mut self, asked: &Asked, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
             self.0(asked, look, tell)
         }
-        fn pick(&mut self, _seq: u64, _of: u64, _row: usize) -> Result<Option<Value>, String> {
+        fn pick(&mut self, _seq: u64, _of: u64, _row: usize, _look: &mut Look) -> Result<Option<Value>, String> {
             Ok(None)
         }
         fn missed(&mut self, _text: &str, _why: Why, _near: &[String]) {}
@@ -1498,6 +1606,11 @@ mod tests {
         (event, before)
     }
 
+    /// The same for a row.
+    fn pick(desk: &mut Desk, seq: u64, of: u64, row: usize) -> Result<Option<Value>, String> {
+        desk.pick(seq, of, row, &mut |_| Behind::Nothing)
+    }
+
     fn flip(kit: &Kit) -> Row {
         let card = cards::find("test.flip").unwrap();
         Row::of(&cards::act(card, Vec::new(), Evidence::Whole, &kit.here()).unwrap())
@@ -1707,7 +1820,7 @@ mod tests {
         let quick = Ok(Some((event, By::Cards, rows)));
         desk.finish(&asks_for(7, "flip", 0), quick, [now, now], true, &mut |_| Behind::Nothing, &mut |_| ())
             .unwrap();
-        let picked = desk.pick(8, 7, 1).unwrap().unwrap();
+        let picked = pick(&mut desk, 8, 7, 1).unwrap().unwrap();
         assert_eq!((&picked["card"], &picked["picked"]), (&json!("test.flip"), &json!(true)));
     }
 
@@ -1792,15 +1905,15 @@ mod tests {
         };
         let rows = vec![page, flip(&kit), own];
         desk.shown = Some(Shown { seq: 7, rows });
-        let card = desk.pick(8, 7, 1).unwrap().unwrap();
+        let card = pick(&mut desk, 8, 7, 1).unwrap().unwrap();
         assert_eq!((&card["event"], &card["card"], &card["picked"]), (&json!("proposal"), &json!("test.flip"), &json!(true)));
-        let own = desk.pick(9, 7, 2).unwrap().unwrap();
+        let own = pick(&mut desk, 9, 7, 2).unwrap().unwrap();
         assert_eq!((&own["detail"], &own["picked"]), (&json!("omarchy theme set Nord"), &json!(true)));
         // `makase open` is for a page. The last row is behind the end.
-        assert_eq!((desk.pick(10, 7, 0), desk.pick(11, 7, 3)), (Ok(None), Ok(None)));
+        assert_eq!((pick(&mut desk, 10, 7, 0), pick(&mut desk, 11, 7, 3)), (Ok(None), Ok(None)));
         // How it is now counts, and not how it was when the row was made.
         kit.sys.reply("test state", "flipped");
-        assert_eq!(desk.pick(12, 7, 1).unwrap().unwrap()["text"], "The test switch is flipped already.");
+        assert_eq!(pick(&mut desk, 12, 7, 1).unwrap().unwrap()["text"], "The test switch is flipped already.");
     }
 
     #[test]
@@ -1823,7 +1936,7 @@ mod tests {
         desk.shown = shown();
         answer(&mut desk, &asks_for(8, FOR_MODEL, 3)).1.pop().unwrap();
         assert_eq!(desk.shown.as_ref().unwrap().seq, 8);
-        assert_eq!(desk.pick(9, 1, 0), Ok(None));
+        assert_eq!(desk.pick(9, 1, 0, &mut |_| Behind::Nothing), Ok(None));
     }
 
     #[test]
@@ -1895,7 +2008,7 @@ mod tests {
             fn ask(&mut self, _: &Asked, _: &mut Look, _: &mut Tell) -> Result<Value, String> {
                 panic!("nothing was asked")
             }
-            fn pick(&mut self, _: u64, _: u64, _: usize) -> Result<Option<Value>, String> {
+            fn pick(&mut self, _: u64, _: u64, _: usize, _: &mut Look) -> Result<Option<Value>, String> {
                 panic!("nothing was picked")
             }
             fn missed(&mut self, text: &str, why: Why, near: &[String]) {
@@ -1942,5 +2055,166 @@ mod tests {
         desk.known.looked = Instant::now() - LOOK_AGAIN;
         kit.sys.fail("omarchy commands --all --json", "");
         assert!(desk.known.refresh().is_err() && desk.known.refresh().is_err());
+    }
+
+    /// "Which way?", "left".
+    #[test]
+    fn the_answer_to_a_question_fills_its_slot() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let typed = |text: &'static str| Asked {
+            typing: Some(Pace::new().key(Instant::now(), text.len())),
+            ..asks_for(1, text, 0)
+        };
+        let mut say = |asked: &Asked| {
+            desk.mind = Mind::Gone;
+            desk.without_model(asked, &mut |_| Behind::Nothing).unwrap().map(|(event, ..)| event)
+        };
+        let turns = |event: Option<Value>| event.is_some_and(|event| event["card"] == "test.turn" && event["once"] == false);
+        // The box has the question before Enter, and does not ask for it again.
+        for question in [typed("turn the test switch"), asks_for(1, "turn the test switch", 0)] {
+            assert_eq!(say(&question).unwrap()["text"], "Which side?");
+            // No version on the way to the answer uses the question up.
+            for text in ["to the", "left", "to the left"] {
+                assert_eq!(turns(say(&typed(text))), text != "to the", "{text}");
+            }
+            assert!(turns(say(&asks_for(2, "left", 0))));
+            assert!(!turns(say(&asks_for(3, "left", 0))), "it was for one request");
+        }
+        // Anything else is a request of its own, and ends the question.
+        say(&asks_for(4, "turn the test switch", 0));
+        assert_eq!(say(&asks_for(5, CLEAR, 0)).unwrap()["card"], "test.flip");
+        assert!(!turns(say(&asks_for(6, "left", 0))));
+        // So does a plan that was applied meanwhile, and a minute.
+        say(&asks_for(7, "turn the test switch", 0));
+        let after = Asked {
+            after: Some("1f"),
+            ..asks_for(8, "left", 0)
+        };
+        assert!(!turns(say(&after)));
+        say(&asks_for(9, "turn the test switch", 0));
+        desk.asking.as_mut().unwrap().since = Instant::now().checked_sub(ASKS_FOR).unwrap();
+        let late = desk.without_model(&asks_for(10, "left", 0), &mut |_| Behind::Nothing).unwrap();
+        assert!(!turns(late.map(|(event, ..)| event)));
+    }
+
+    /// "Left" could be the bar, which was moved before the question.
+    #[test]
+    fn the_question_is_newer_than_the_last_change() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let bar = Action::Cmd {
+            argv: ["bar", "position", "top"].map(String::from).to_vec(),
+        };
+        desk.planned.push(("1f".into(), vec![bar]));
+        let mut say = |text: &'static str| {
+            let asked = Asked {
+                after: Some("1f"),
+                ..asks_for(1, text, 0)
+            };
+            desk.without_model(&asked, &mut |_| Behind::Nothing).unwrap().map(|(event, ..)| event).unwrap_or_default()
+        };
+        say("turn the test switch");
+        assert_eq!(say("left")["card"], "test.turn");
+        assert_eq!(say("left")["detail"], "omarchy bar position left");
+        // Typed on behind the question, which is still in the box.
+        say("turn the test switch");
+        assert_eq!(say("turn the test switch twice")["card"], Value::Null);
+        say("turn the test switch");
+        assert_eq!(say("turn the test switch: left")["card"], "test.turn");
+    }
+
+    /// The weather can take 8 seconds.
+    #[test]
+    fn a_newer_request_ends_the_wait_for_a_slow_answer() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let (let_go, held) = mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        desk.slow = Some(Arc::new(move |_, _| {
+            let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(20));
+            Ok(Some(json!({ "event": "question", "text": "sesame", "secret": true })))
+        }));
+        let secret = asks_for(1, "what is the test word", 0);
+        let started = Instant::now();
+        let mut looks = 0;
+        let mut newer = |_| {
+            looks += 1;
+            if looks < 3 {
+                Behind::Nothing
+            } else {
+                Behind::Words("more".into(), Instant::now())
+            }
+        };
+        assert_eq!(desk.ask(&secret, &mut newer, &mut |_| ()), Err(model::STOPPED.into()));
+        desk.shown = Some(Shown {
+            seq: 1,
+            rows: vec![Row::of(&cards::act(cards::find("test.secret").unwrap(), Vec::new(), Evidence::Whole, &kit.here()).unwrap())],
+        });
+        assert_eq!(desk.pick(2, 1, 0, &mut newer), Err(model::STOPPED.into()));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        // Nobody asks on this thread, and the answer comes when it is there.
+        assert!(!kit.sys.ran("test state"));
+        drop(let_go);
+        let event = desk.ask(&secret, &mut |_| Behind::Nothing, &mut |_| ()).unwrap();
+        assert_eq!((&event["text"], &event["secret"]), (&json!("sesame"), &json!(true)));
+        // Before Enter there is no answer, however quick it is.
+        let typed = Asked {
+            typing: Some(Pace::new().key(Instant::now(), secret.text.len())),
+            ..secret
+        };
+        assert_eq!(desk.ask(&typed, &mut |_| Behind::Nothing, &mut |_| ()).unwrap()["on_enter"], "Reading the test word");
+    }
+
+    /// The same in a question that the model's side answers.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn a_slow_answer_to_how_do_i_is_given_by_the_session() {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy menu keybindings --print", "SUPER + F → Full screen\n");
+        let mut desk = desk(&kit);
+        desk.near.leaves_slow = true;
+        desk.slow = Some(Arc::new(|_, _| Ok(Some(json!({ "event": "question", "text": "sesame", "secret": true })))));
+        desk.mind = Mind::Ready(Box::new(Ready {
+            model: Model,
+            grammar: StaticGrammar::of(1, &kit.lists),
+            lists: kit.lists.clone(),
+            stamp: model::stamp(),
+        }));
+        let (event, _) = answer(&mut desk, &asks_for(1, "how do i see the test word", 0));
+        assert_eq!(event.unwrap()["text"], "sesame");
+        assert!(!kit.sys.ran("test state"));
+    }
+
+    #[test]
+    fn what_ended_without_makase_is_said_once() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        desk.lost = Some(std::thread::spawn(|| Some("Do not disturb is still on.".into())));
+        while !desk.lost.as_ref().unwrap().is_finished() {
+            std::thread::yield_now();
+        }
+        let events = told(Script::of(&["not json\n", &ask(1, CLEAR), &ask(2, CLEAR)]), &mut desk);
+        let also: Vec<Option<&str>> = events.iter().map(|event| event.get("also").and_then(Value::as_str)).collect();
+        assert_eq!(also, [None, Some("Do not disturb is still on."), None]);
+        // A session does not wait for it.
+        let (let_go, held) = mpsc::channel::<()>();
+        desk.lost = Some(std::thread::spawn(move || held.recv().ok().map(|()| String::new())));
+        assert_eq!(desk.also(), None);
+        drop(let_go);
+    }
+
+    /// The rows under a complaint can be taken like any others.
+    #[test]
+    fn a_complaint_has_rows_and_no_plan() {
+        let kit = Kit::new();
+        let mut desk = desk(&kit);
+        let (event, _) = answer(&mut desk, &asks_for(3, "there is no sound", 0));
+        let event = event.unwrap();
+        assert_eq!(
+            (&event["event"], &event["rows"][0]["card"], event.get("id")),
+            (&json!("question"), &json!("panel.sound"), None)
+        );
+        assert_eq!(pick(&mut desk, 4, 3, 0).unwrap().unwrap()["card"], "panel.sound");
     }
 }

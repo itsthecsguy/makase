@@ -1,10 +1,17 @@
 //! What goes on from something Makase said: an answer to its question, or
 //! "that's not what I wanted".
 
-use crate::cards::{Card, Here, Read, Slot, Value};
-use crate::find::Row;
+use crate::answer;
+use crate::cards::{self, Card, Evidence, Here, Read, Slot, Value};
+use crate::find::{self, Place, Row};
+use crate::journal;
+use crate::menu;
 use crate::phrase::{self, Fits, Kind, Phrase, Said};
 use crate::reader;
+use crate::slash;
+use crate::slot::{self, Took};
+use crate::switch::Switch;
+use serde_json::json;
 
 /// A card with one slot that the request does not fill, such as which way for
 /// "rotate the screen".
@@ -15,6 +22,8 @@ pub struct Open {
     pub values: Vec<Value>,
     /// The place of the slot that is empty.
     pub empty: usize,
+    /// The request itself. It may name the day, and the user may type on behind it.
+    pub said: String,
 }
 
 impl Open {
@@ -53,6 +62,7 @@ pub fn needs(phrases: &[Phrase], request: &str, here: &Here) -> Read {
                     card: phrase.card,
                     values: fit.values,
                     empty,
+                    said: request.to_string(),
                 })),
                 Some(Fits::Out(why)) => return Read::Out(why),
                 None => {}
@@ -68,24 +78,415 @@ pub fn needs(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     Read::No
 }
 
-// place: follow-and-lists fills the two below.
-
 /// The card of `open` with the words of this request in its empty slot. `None`
 /// for a request that is no answer to the question.
-pub fn goes_on(_request: &str, _open: Option<&Open>, _here: &Here) -> Option<Read> {
+pub fn goes_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read> {
+    let open = open.filter(|open| behind(request, open).is_none())?;
+    answered(request, open, here)
+}
+
+/// The same for an answer that stands behind the question: "shut down later 10
+/// minutes". The box leaves the words there. The cards read all of it first.
+pub fn typed_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read> {
+    let open = open?;
+    answered(&behind(request, open)?, open, here)
+}
+
+/// What stands behind the words of the question, if the request starts with them.
+fn behind(request: &str, open: &Open) -> Option<String> {
+    let (said, words) = (reader::words_of(&open.said), reader::words_of(request));
+    let is_same = |(one, other): (&&str, &&str)| phrase::plain(one) == phrase::plain(other);
+    (words.len() > said.len() && said.iter().zip(&words).all(is_same)).then(|| words[said.len()..].join(" "))
+}
+
+fn answered(request: &str, open: &Open, here: &Here) -> Option<Read> {
+    /// "Turn it to the left", "in 10 minutes", "make it 60".
+    const LEADS: &[&str] = &[
+        "no", "to", "the", "at", "in", "on", "for", "by", "until", "till", "turn", "rotate", "flip", "make", "set", "it",
+    ];
+    let (_, slot) = open.card.slots[open.empty];
+    // A text takes everything, and nobody could go on to something else.
+    if slot == Slot::Text || slash::is(request) {
+        return None;
+    }
+    let words = reader::words_of(request);
+    let words = reader::bare(&words)[0].words;
+    let other = other_card(open.card.id).and_then(cards::find);
+    let leads = words.iter().take_while(|word| LEADS.contains(&phrase::plain(word).as_str())).count();
+    for at in 0..=leads.min(words.len().saturating_sub(1)) {
+        let words = &words[at..];
+        let first = words.first().map(|word| phrase::plain(word)).unwrap_or_default();
+        // "At 10" is no answer of 10 minutes, and "in 10" none of 10 o'clock.
+        let is_other = match slot {
+            Slot::Length => ["at", "until", "till", "by"].contains(&first.as_str()),
+            // An alarm is "for 7" as well.
+            Slot::Clock => first == "in" || first == "for" && open.card.id != "wake.at",
+            _ => false,
+        };
+        // "At what time?" and "60" is a slip, and not an hour.
+        let is_number = |words: &[&str]| matches!(words, [word] if word.parse::<f64>().is_ok());
+        let other = other.filter(|_| is_other || slot != Slot::Clock || !is_number(words));
+        // "Wake me at 7" is a time for waking and for nothing else.
+        let is_waking = open.card.id != "wake.at" && ["wake", "get", "me", "be", "am", "up"].contains(&first.as_str());
+        if is_waking {
+            return None;
+        }
+        let cards = [Some(open.card).filter(|card| !is_other || card.id == "wake.at"), other];
+        for card in cards.into_iter().flatten() {
+            let slot = card.slots[if card.id == open.card.id { open.empty } else { 0 }].1;
+            for words in ways_to_say(card, slot, &words[usize::from(is_other && card.id != "wake.at")..], &open.said) {
+                let values = match slot::take(slot, &words, here) {
+                    Took::No => continue,
+                    Took::Yes(value) => vec![value],
+                    Took::Which(values) => values,
+                    Took::Out => return Some(Read::Out(slot::range(slot, card.things))),
+                    Took::Says(why) => return Some(Read::Out(why)),
+                };
+                return Some(filled(card, open, values, here));
+            }
+        }
+        if is_other {
+            return None;
+        }
+    }
     None
+}
+
+/// The card that does the same with a length for a time of day, or the other way
+/// around. "For how long?" can get "until 5", and "at what time?" "in an hour".
+fn other_card(id: &str) -> Option<&'static str> {
+    const PAIRS: &[(&str, &str)] = &[("quiet.for", "quiet.for_until"), ("power.later", "power.later_at")];
+    PAIRS.iter().find_map(|&(one, other)| match id {
+        _ if id == one => Some(other),
+        _ if id == other => Some(one),
+        _ => None,
+    })
+}
+
+/// The day that a question about the time names already, as `clock` reads it
+/// behind a time. "Shut down tomorrow" and "11pm" is not today.
+fn day_in(said: &str) -> Option<&'static str> {
+    const DAYS: &[(&str, &str)] = &[
+        ("tomorrow morning", "tomorrow morning"),
+        ("early tomorrow", "tomorrow morning"),
+        ("tomorrow afternoon", "tomorrow afternoon"),
+        ("tomorrow evening", "tomorrow evening"),
+        ("tomorrow night", "tomorrow night"),
+        ("tomorrow", "tomorrow"),
+        ("tonight", "tonight"),
+        ("this morning", "this morning"),
+        ("this afternoon", "this afternoon"),
+        ("this evening", "this evening"),
+        ("in the morning", "in the morning"),
+    ];
+    let said: Vec<String> = said.split(' ').map(phrase::plain).collect();
+    let said = format!(" {} ", said.join(" "));
+    DAYS.iter().find(|(day, _)| said.contains(&format!(" {day} "))).map(|(_, day)| *day)
+}
+
+/// The answer as it was typed, and with what the question makes clear.
+fn ways_to_say<'a>(card: &Card, slot: Slot, words: &[&'a str], said: &str) -> Vec<Vec<&'a str>> {
+    let is_number = matches!(words, [word] if word.parse::<f64>().is_ok() || slot::number_word(&word.to_lowercase()).is_some());
+    let typed = || words.to_vec();
+    match slot {
+        Slot::Clock => times_to_say(card, words, said),
+        Slot::Length if is_number => vec![typed(), [words, &["minutes"]].concat()],
+        // Alone "max", "90" and "normal" could be about anything.
+        Slot::Rate => vec![typed(), [&["rate"], words].concat()],
+        Slot::Size => vec![typed(), [&["resolution"], words].concat()],
+        Slot::Turn => vec![typed(), [&["screen"], words].concat()],
+        _ => vec![typed()],
+    }
+}
+
+fn times_to_say<'a>(card: &Card, words: &[&'a str], said: &str) -> Vec<Vec<&'a str>> {
+    let names_a_day = words.iter().any(|word| ["tomorrow", "today", "tonight", "this"].contains(&phrase::plain(word).as_str()));
+    let wakes = card.id == "wake.at";
+    let days: &[&[&str]] = match day_in(said).filter(|_| !names_a_day) {
+        None => &[&[]],
+        // Nobody gets up at 18:00 for a "6".
+        Some("tomorrow") if wakes => &[&["tomorrow", "morning"], &["tomorrow"]],
+        Some("tomorrow") => &[&["tomorrow"]],
+        Some("tomorrow morning") => &[&["tomorrow", "morning"], &["tomorrow"]],
+        Some("tomorrow afternoon") => &[&["tomorrow", "afternoon"], &["tomorrow"]],
+        Some("tomorrow evening") => &[&["tomorrow", "evening"], &["tomorrow"]],
+        Some("tomorrow night") => &[&["tomorrow", "night"], &["tomorrow"]],
+        Some("tonight") => &[&["tonight"], &[]],
+        Some("this morning") => &[&["this", "morning"], &[]],
+        Some("this afternoon") => &[&["this", "afternoon"], &[]],
+        Some("this evening") => &[&["this", "evening"], &[]],
+        Some(_) => &[&["in", "the", "morning"], &[]],
+    };
+    // "7" is 7 in the morning for somebody who wants to wake up.
+    let fronts: &[&[&str]] = if wakes {
+        &[&["me", "up", "at"], &["me", "up"], &["me", "up", "in"], &[], &["at"]]
+    } else {
+        &[&[], &["at"]]
+    };
+    let ways = days.iter().flat_map(|day| fronts.iter().map(move |front| [*front, words, *day].concat()));
+    let more = [&["me", "up"], words, &["minutes"]].concat();
+    ways.chain((wakes && words.len() == 2).then_some(more)).collect()
+}
+
+/// The card with each of these values in its empty slot. The user said only half
+/// of it, so the plan is to be read first.
+fn filled(card: &'static Card, open: &Open, values: Vec<Value>, here: &Here) -> Read {
+    let act = |value: Value| {
+        let mut all = if card.id == open.card.id { open.values.clone() } else { Vec::new() };
+        all.insert(open.empty.min(all.len()), value);
+        cards::act(card, all, Evidence::Likely, here)
+    };
+    let mut readings = Vec::new();
+    for value in values {
+        match act(value) {
+            Ok(reading) => readings.push(reading),
+            Err(why) => return Read::Out(why),
+        }
+    }
+    match readings.len() {
+        1 => Read::One(readings.remove(0)),
+        _ => Read::Which(readings),
+    }
 }
 
 /// The event for a request that says something is wrong and names no change, and
 /// the rows in it with what they do.
-pub fn answers(_request: &str, _here: &Here) -> Option<(serde_json::Value, Vec<Row>)> {
-    None
+pub fn answers(request: &str, here: &Here) -> Option<(serde_json::Value, Vec<Row>)> {
+    let words = reader::words_of(request);
+    let words: Vec<String> = reader::bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).filter(|word| !word.is_empty()).collect();
+    if is_a_regret(&words) {
+        return Some((answer::answer(&last_change(here)), Vec::new()));
+    }
+    let (text, rows) = help(request, &words, here)?;
+    let event = json!({ "event": "question", "text": text, "rows": rows });
+    (!rows.is_empty()).then_some((event, rows))
+}
+
+/// True for words that only say that the last change was not wanted.
+fn is_a_regret(words: &[&str]) -> bool {
+    const NOT: &[&str] = &[
+        "not",
+        "thats not",
+        "that is not",
+        "that isnt",
+        "that was not",
+        "that wasnt",
+        "this is not",
+        "this isnt",
+        "this was not",
+        "its not",
+        "it is not",
+        "it was not",
+    ];
+    const WANTED: &[&str] = &[
+        "what i wanted",
+        "what i want",
+        "what i meant",
+        "what i asked for",
+        "what i asked",
+        "what i said",
+        "it",
+        "right",
+    ];
+    const IS: &[&str] = &["", "thats", "that is", "that was", "this is", "this was", "it was", "you did"];
+    // `plain` makes a digit of "one".
+    const WRONG: &[&str] = &["wrong", "the wrong 1", "the wrong thing", "a mistake"];
+    const WHOLE: &[&str] = &[
+        "oops",
+        "whoops",
+        "wrong 1",
+        "not that 1",
+        "not this 1",
+        "i didnt want that",
+        "i didnt want this",
+        "i did not want that",
+        "i didnt mean that",
+        "i did not mean that",
+        "i didnt mean to do that",
+        "i didnt ask for that",
+        "i did not ask for that",
+        "you got it wrong",
+    ];
+    const LEADS: &[&str] = &["no", "wait", "hmm", "oh", "oops", "whoops"];
+    // "That's wrong, undo it" is for the box to do, and it knows only "undo".
+    let ends: &[&[&str]] = &[&["undo", "it"], &["undo", "that"], &["undo", "this"], &["undo"]];
+    let words = ends.iter().find_map(|end| words.strip_suffix(*end)).filter(|rest| !rest.is_empty()).unwrap_or(words);
+    let leads = words.iter().take_while(|word| LEADS.contains(word)).count().min(words.len().saturating_sub(1));
+    let line = words[leads..].join(" ");
+    let says = |starts: &[&str], ends: &[&str]| starts.iter().any(|start| line.strip_prefix(start).is_some_and(|rest| ends.contains(&rest.trim_start())));
+    WHOLE.contains(&line.as_str()) || says(NOT, WANTED) || says(IS, WRONG)
+}
+
+/// A session never undoes, so this only says how to.
+fn last_change(here: &Here) -> String {
+    let Some(last) = journal::changes(here.paths).pop() else {
+        return "Makase has changed nothing that it could take back.".into();
+    };
+    let did = last.summary.lines().collect::<Vec<_>>().join(", ");
+    match last.ways().iter().any(journal::Way::goes_back) {
+        true => format!("The last change was \"{did}\". To take it back, type undo."),
+        false => format!("The last change was \"{did}\". Makase has no undo for it."),
+    }
+}
+
+/// Small words around what is wrong.
+const SMALL: &[&str] = &[
+    "my", "the", "this", "a", "an", "is", "are", "its", "it", "so", "very", "really", "too", "super", "been", "has", "gotten", "getting", "got", "runs", "running", "feels",
+];
+
+/// Where to look for what is wrong, or for something Makase does not do. These are
+/// rows to pick from and never a plan, because nobody said what to change.
+fn help(request: &str, words: &[&str], here: &Here) -> Option<(&'static str, Vec<Row>)> {
+    const CANNOT: &str = "Makase cannot do that itself. This may help.";
+    let all = |lists: &[&[&str]]| words.iter().all(|word| lists.iter().any(|list| list.contains(word)));
+    let any = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    let card = |id: &str| {
+        cards::find(id)
+            .and_then(|card| cards::act(card, Vec::new(), Evidence::Likely, here).ok())
+            .map(|reading| Row::of(&reading))
+    };
+
+    const COMPUTER: &[&str] = &["computer", "laptop", "pc", "machine", "system", "desktop", "everything"];
+    const SLOW: &[&str] = &["slow", "sluggish", "laggy", "lagging", "lags", "crawling"];
+    const SINCE: &[&str] = &["today", "now", "lately", "again", "always", "suddenly", "sometimes", "since", "update"];
+    if any(COMPUTER) && any(SLOW) && all(&[SMALL, COMPUTER, SLOW, SINCE]) {
+        return Some(("This may show why, or help.", ["open.activity", "power.fast"].into_iter().filter_map(card).collect()));
+    }
+    const SOUND: &[&str] = &["sound", "audio"];
+    const NONE: &[&str] = &["no", "theres", "there", "i", "have", "get", "hear", "dont", "any", "at", "all", "anymore", "coming", "out"];
+    // "No sound for now" is an order.
+    let is_for_now = request.to_lowercase().contains("for now");
+    if !is_for_now && any(SOUND) && any(&["no", "dont"]) && all(&[SMALL, SOUND, NONE]) {
+        let is_muted = Switch::Speakers.is_on(here.sys) == Some(true);
+        let rows = ["panel.sound", "sound.unmute", "sound.restart"].into_iter().filter(|id| is_muted || *id != "sound.unmute");
+        return Some(("This may help.", rows.filter_map(card).collect()));
+    }
+
+    // Words of somebody who wants one of the things below to work. With any other
+    // word, such as "remind" or "super", the request is about something else.
+    const WANTS: &[&str] = &[
+        "i",
+        "im",
+        "to",
+        "on",
+        "off",
+        "with",
+        "from",
+        "for",
+        "and",
+        "how",
+        "do",
+        "can",
+        "not",
+        "no",
+        "isnt",
+        "wont",
+        "cant",
+        "cannot",
+        "doesnt",
+        "dont",
+        "does",
+        "set",
+        "setup",
+        "up",
+        "add",
+        "connect",
+        "connected",
+        "connecting",
+        "pair",
+        "see",
+        "show",
+        "showing",
+        "work",
+        "working",
+        "works",
+        "stopped",
+        "broken",
+        "use",
+        "get",
+        "new",
+        "need",
+        "want",
+        "document",
+        "file",
+        "files",
+        "page",
+        "pdf",
+        "photo",
+        "photos",
+        "picture",
+        "pictures",
+        "video",
+        "videos",
+        "send",
+        "transfer",
+        "copy",
+        "turn",
+        "switch",
+        "enable",
+        "disable",
+        "check",
+        "settings",
+        "configure",
+        "offline",
+        "found",
+        "will",
+        "computer",
+        "laptop",
+    ];
+    const PRINTER: &[&str] = &["printer", "printers", "print", "printing", "prints"];
+    const FIREWALL: &[&str] = &["firewall", "ufw"];
+    const PHONE: &[&str] = &["phone", "iphone", "android", "smartphone"];
+    const PORT: &[&str] = &["open", "close", "port", "ports", "block", "blocks", "blocked", "blocking", "allow", "through", "in"];
+    let about = |things: &[&str], more: &[&str]| any(things) && all(&[SMALL, WANTS, things, more]);
+    let is_number = |word: &&&str| word.bytes().all(|byte| byte.is_ascii_digit());
+    let ports: Vec<&str> = words.iter().filter(is_number).copied().chain(PORT.iter().copied()).collect();
+    let rows = if about(PRINTER, &[]) {
+        let settings = here.apps.all().iter().find(|app| app.id.contains("system-config-printer"));
+        let settings = settings.and_then(|app| {
+            let value = Value {
+                id: app.id.clone(),
+                says: app.name.clone(),
+            };
+            cards::act(cards::find("open.app")?, vec![value], Evidence::Likely, here).ok()
+        });
+        let page = page("faq#how-do-i-add-a-printer", "FAQ > How do I add a printer?");
+        settings.iter().map(Row::of).chain([page]).collect()
+    } else if about(FIREWALL, &ports) {
+        let page = page("networking#the-firewall", "Networking > The firewall");
+        entry("setup.security", here).into_iter().chain([page]).collect()
+    } else if about(PHONE, &[]) {
+        let page = page("guis#localsend", "GUIs > LocalSend");
+        entry("trigger.share", here).into_iter().chain([page]).chain(card("panel.bluetooth")).collect()
+    } else {
+        return None;
+    };
+    // "Connect my phone" has a card, and that does it.
+    (crate::read_cards(request, here) == Read::No).then_some((CANNOT, rows))
+}
+
+fn page(name: &str, title: &str) -> Row {
+    Row {
+        open: Some(format!("manual:{name}")),
+        ..Row::new(Place::Manual, title.into())
+    }
+}
+
+/// An entry of the menu, if this desktop has it.
+fn entry(id: &str, here: &Here) -> Option<Row> {
+    let (opens, path) = find::around(id, &menu::entries(here.paths))?;
+    Some(Row {
+        open: Some(format!("menu:{opens}")),
+        ..Row::new(Place::Menu, path.join(" > "))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cards::tests::Kit;
+    use crate::menu::tests::{with_menu, MENU_4_6};
 
     #[test]
     fn a_phrase_that_leaves_a_slot_empty_asks_for_it() {
@@ -102,5 +503,241 @@ mod tests {
         // With the side it is an order, and with more words it is nothing.
         assert!(matches!(read("turn the test switch to the left"), Read::One(reading) if reading.card.unwrap().id == "test.turn"));
         assert_eq!(read("turn the test switch twice"), Read::No);
+    }
+
+    fn open(card: &str, slot: Slot) -> Open {
+        // A card of a later piece, with the slot this is about.
+        let slots: &'static [(&'static str, Slot)] = Box::leak(Box::new([("value", slot)]));
+        let id: &'static str = Box::leak(card.to_string().into_boxed_str());
+        let card = Card {
+            id,
+            title: "Do it {value}",
+            slots,
+            ..*cards::find("test.flip").unwrap()
+        };
+        Open {
+            card: Box::leak(Box::new(card)),
+            values: Vec::new(),
+            empty: 0,
+            said: "do it".into(),
+        }
+    }
+
+    #[test]
+    fn an_answer_is_the_value_and_little_else() {
+        let kit = Kit::new();
+        let says = |open: &Open, request: &str| match goes_on(request, Some(open), &kit.here()) {
+            Some(Read::One(reading)) => {
+                assert_eq!(reading.evidence, Evidence::Likely, "{request}");
+                reading.title
+            }
+            Some(Read::Out(why)) => why,
+            other => format!("{other:?}"),
+        };
+        let side = open("any.side", Slot::Side);
+        for request in ["left", "Left.", "to the left", "no, to the left please", "turn it to the left"] {
+            assert_eq!(says(&side, request), "Do it left", "{request}");
+        }
+        let length = open("any.length", Slot::Length);
+        for request in ["10 minutes", "for 10 minutes", "10", "in 10 minutes please"] {
+            assert_eq!(says(&length, request), "Do it 10 minutes", "{request}");
+        }
+        assert_eq!(says(&length, "30 hours"), "That can be from 1 minute to 24 hours.");
+        let number = open("any.number", Slot::Number { min: 1, max: 9 });
+        assert_eq!(says(&number, "to 4"), "Do it 4");
+        assert!(says(&number, "40").contains('9'), "the range");
+        let clock = open("any.clock", Slot::Clock);
+        for request in ["at 7 am", "7 am", "7:00 am"] {
+            // It may name the day too.
+            assert!(says(&clock, request).starts_with("Do it 07:00"), "{request}");
+        }
+        assert!(says(&open("wake.at", Slot::Clock), "7").starts_with("Do it "));
+        for (open, request) in [
+            (&side, "move the bar to the left"),
+            (&side, "to the"),
+            (&length, "/theme 10"),
+            (&length, "volume 10"),
+            (&number, "flip the test switch"),
+        ] {
+            assert_eq!(goes_on(request, Some(open), &kit.here()), None, "{request}");
+        }
+        assert_eq!(goes_on("anything", Some(&self::open("any.text", Slot::Text)), &kit.here()), None);
+        assert_eq!(goes_on("left", None, &kit.here()), None);
+    }
+
+    /// The questions of the cards that ship, and what people say next.
+    #[test]
+    fn an_answer_keeps_what_the_question_said() {
+        let kit = Kit::new();
+        let says = |question: &str, request: &str| {
+            let Read::Needs(open) = reader::read(question, &kit.here()) else { panic!("{question}") };
+            let read = goes_on(request, Some(&open), &kit.here()).or_else(|| typed_on(request, Some(&open), &kit.here()));
+            match read {
+                Some(Read::One(reading)) => format!("{} {}", reading.card.unwrap().id, reading.values[0].says),
+                Some(Read::Which(readings)) => format!("{} of them", readings.len()),
+                Some(Read::Out(why)) => why,
+                _ => "no".into(),
+            }
+        };
+        for (question, request, wanted) in [
+            // The day stands in the question alone.
+            ("shut down tomorrow", "11pm", "power.later_at 23:00 tomorrow"),
+            ("shut down tomorrow", "at 11pm", "power.later_at 23:00 tomorrow"),
+            ("shut down tomorrow evening", "8", "power.later_at 20:00 tomorrow"),
+            ("shut down tomorrow evening", "at 9 in the morning", "power.later_at 09:00 tomorrow"),
+            ("do not disturb until tomorrow", "9", "quiet.for_until 09:00 tomorrow"),
+            ("do not disturb until tomorrow", "until 9", "quiet.for_until 09:00 tomorrow"),
+            ("wake me tomorrow", "6", "wake.at 06:00 tomorrow"),
+            ("wake me tomorrow", "7:30", "wake.at 07:30 tomorrow"),
+            ("wake me up early tomorrow", "at 5", "wake.at 05:00 tomorrow"),
+            ("set an alarm for tomorrow", "tomorrow at 8", "wake.at 08:00 tomorrow"),
+            ("set an alarm for tomorrow", "for 8", "wake.at 08:00 tomorrow"),
+            // A length for a time, and a time for a length.
+            ("do not disturb for a while", "10", "quiet.for 10 minutes"),
+            ("do not disturb for a while", "two", "quiet.for 2 minutes"),
+            ("do not disturb for a while", "an hour", "quiet.for 1 hour"),
+            ("shut down later", "in 2 hours", "power.later 2 hours"),
+            ("shut down later", "30 hours", "That can be from 1 minute to 24 hours."),
+            ("shut down later", "tomorrow at 7 am", "power.later_at 07:00 tomorrow"),
+            ("shut down tonight", "in 20 minutes", "power.later 20 minutes"),
+            ("shut down tonight", "in 20", "power.later 20 minutes"),
+            ("shut down tonight", "60", "no"),
+            ("shut down later", "wake me at 7", "no"),
+            ("shut down tonight", "wake me up at 7", "no"),
+            ("do not disturb tonight", "get me up at 7", "no"),
+            // Behind the question, where the box leaves the words.
+            ("shut down later", "shut down later 10 minutes", "power.later 10 minutes"),
+            ("Shut down later", "shut down later, in 10 minutes", "power.later 10 minutes"),
+            ("wake me tomorrow", "wake me tomorrow at 6", "wake.at 06:00 tomorrow"),
+            ("shut down later", "shut down later and open firefox", "no"),
+            ("rotate the screen", "left", "screen.turn to the left"),
+            ("rotate the screen", "90", "screen.turn to the left"),
+            ("rotate the screen", "back to normal", "screen.turn upright"),
+            ("rotate the screen", "portrait", "2 of them"),
+            ("rotate the screen", "no", "no"),
+            ("rotate the screen", "off", "no"),
+            ("rotate the screen", "make it bigger", "no"),
+        ] {
+            assert_eq!(says(question, request), wanted, "{question}: {request}");
+        }
+        // Which one it is depends on the time of day, and not on which kind.
+        for (question, request, card, time) in [
+            ("shut down later", "at 10", "power.later_at", ":00"),
+            ("do not disturb for a while", "until 5", "quiet.for_until", ":00"),
+            ("shut down tonight", "11", "power.later_at", "23:00"),
+            ("wake me up", "7", "wake.at", "07:00"),
+            ("wake me up", "in 20 minutes", "wake.at", ":"),
+            ("wake me up", "20 minutes", "wake.at", ":"),
+        ] {
+            let said = says(question, request);
+            assert!(said.starts_with(card) && said.contains(time), "{question}: {request}: {said}");
+        }
+    }
+
+    #[test]
+    fn a_regret_names_the_last_change() {
+        let kit = Kit::new();
+        let says = |request: &str| {
+            answers(request, &kit.here()).map(|(event, rows)| {
+                assert!(rows.is_empty() && event["kind"] == "answer");
+                event["text"].as_str().unwrap().to_string()
+            })
+        };
+        assert_eq!(says("that's not what I wanted").unwrap(), "Makase has changed nothing that it could take back.");
+        let undo = journal::Undo::Run { argv: vec!["theme".into()] };
+        let add = |id: &str, summary: &str, undo: journal::Undo| {
+            journal::record_applied(&kit.paths, journal::Entry::new(id.into(), summary, vec![undo.into()]), &[]).unwrap();
+        };
+        add("1", "Theme: Nord\nBar: left", undo);
+        for request in [
+            "that's not what I wanted",
+            "No, that is not what I meant!",
+            "that's wrong",
+            "oops",
+            "oops, that was a mistake",
+            "I didn't want that",
+            "wrong one",
+            "not it",
+            "not that one",
+            "that's not right, undo it",
+        ] {
+            assert_eq!(
+                says(request).unwrap(),
+                "The last change was \"Theme: Nord, Bar: left\". To take it back, type undo.",
+                "{request}"
+            );
+        }
+        add("2", "Restart the sound", journal::Undo::None);
+        assert!(says("oops").unwrap().ends_with("Makase has no undo for it."));
+        for request in [
+            "no",
+            "that",
+            "right",
+            "not",
+            "what i wanted",
+            "that's wrong, make it blue",
+            "turn it right",
+            "i don't like this wallpaper",
+            "what is wrong",
+            "not now",
+        ] {
+            assert_eq!(says(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn what_is_wrong_has_a_place_to_go() {
+        let mut kit = Kit::new();
+        kit.paths = with_menu(MENU_4_6);
+        let rows = |request: &str| {
+            let (event, rows) = answers(request, &kit.here())?;
+            assert_eq!(
+                (&event["event"], event.get("kind"), rows.len() <= find::ROWS),
+                (&json!("question"), None, true),
+                "{request}"
+            );
+            // The box can open each of them, or the session knows what it does.
+            for row in &rows {
+                assert!(row.open.as_deref().is_none_or(|open| find::opening(open, &kit.paths).is_ok()), "{row:?}");
+                assert!(row.open.is_some() || !row.actions.is_empty(), "{row:?}");
+            }
+            Some(rows.into_iter().map(|row| row.card.or(row.open).unwrap()).collect::<Vec<_>>())
+        };
+        let (fast, sound) = (["open.activity", "power.fast"], ["panel.sound", "sound.restart"]);
+        for request in ["my computer is slow", "This laptop is so slow!", "my pc is really laggy", "everything is slow today"] {
+            assert_eq!(rows(request).unwrap(), fast, "{request}");
+        }
+        for request in ["there is no sound", "no sound", "I have no audio", "i don't hear any sound"] {
+            assert_eq!(rows(request).unwrap(), sound, "{request}");
+        }
+        let (printer, phone) = (["manual:faq#how-do-i-add-a-printer"], ["menu:trigger.share", "manual:guis#localsend", "panel.bluetooth"]);
+        for request in ["my printer doesn't work", "set up a printer", "I can't print"] {
+            assert_eq!(rows(request).unwrap(), printer, "{request}");
+        }
+        for request in ["turn off the firewall", "the firewall blocks port 8080", "is the firewall on"] {
+            assert_eq!(rows(request).unwrap(), ["menu:setup.security", "manual:networking#the-firewall"], "{request}");
+        }
+        for request in ["my phone isn't showing up", "get photos from my phone"] {
+            assert_eq!(rows(request).unwrap(), phone, "{request}");
+        }
+        for request in [
+            "my computer is slow, close firefox",
+            "slow down the pointer",
+            "make everything slow",
+            "no sound in full screen",
+            "no sound for now",
+            "restart the sound",
+            "print screen",
+            "remind me to call the printer shop",
+            "bind super p to the printer settings",
+            "connect my phone",
+        ] {
+            assert_eq!(rows(request), None, "{request}");
+        }
+        // Muted is the first thing to look at.
+        kit.sys
+            .reply("omarchy audio output sink", "speaker")
+            .reply("env LC_ALL=C pactl get-sink-mute speaker", "Mute: yes");
+        assert_eq!(answers("no sound", &kit.here()).unwrap().1[1].card.as_deref(), Some("sound.unmute"));
     }
 }

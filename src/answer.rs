@@ -11,12 +11,13 @@ use crate::model::{Model, Timing};
 use crate::notices::{self, Sorted};
 use crate::plan::{changes, is_half};
 use crate::policy::Tier;
+use crate::reader::Piece;
 use crate::request::{self, Request};
 use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock, facts, pick};
+use crate::{about, bind, clock, facts, fast, pick, reader, slash};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -63,6 +64,20 @@ fn is_unsure(timing: &Timing) -> bool {
 
 fn says_nothing(actions: &[Action]) -> bool {
     actions.is_empty() || actions.iter().any(is_talk)
+}
+
+/// True for a plan of the model's that nothing speaks against.
+fn is_clear(text: &str, understood: &Result<Understood, Failed>) -> bool {
+    understood
+        .as_ref()
+        .is_ok_and(|understood| !says_nothing(&understood.actions) && doubt(text, understood).is_none())
+}
+
+/// True if all that the cards want is in the plan of the model's.
+fn agrees(pieces: &[Piece], understood: &Result<Understood, Failed>) -> bool {
+    let Ok(understood) = understood else { return false };
+    let has = |action: &Action| understood.actions.contains(action);
+    pieces.iter().all(|piece| !matches!(piece, Piece::Card(reading) if !reading.actions.iter().all(has)))
 }
 
 /// Adds the actions that are not there yet.
@@ -547,6 +562,9 @@ pub struct Near {
     pub cards: Vec<&'static Card>,
     /// The request is still typed, so a private answer has to wait.
     pub typing: bool,
+    /// The session gives the answers that take long itself. It finds them in `slow`.
+    pub leaves_slow: bool,
+    pub slow: Option<Read>,
     reading: Option<std::thread::JoinHandle<Option<String>>>,
     keys: OnceCell<Option<String>>,
     index: OnceCell<Index>,
@@ -564,6 +582,8 @@ impl Near {
             reading: None,
             cards: Vec::new(),
             typing: false,
+            leaves_slow: false,
+            slow: None,
             keys: OnceCell::new(),
             index: OnceCell::new(),
         }
@@ -572,6 +592,7 @@ impl Near {
     pub fn soon() -> Near {
         Near {
             reading: std::thread::Builder::new().spawn(|| read_keys(&RealSystem)).ok(),
+            leaves_slow: true,
             ..Near::later()
         }
     }
@@ -606,6 +627,7 @@ impl Near {
                     keys: OnceCell::from(Some(keys)),
                     cards: std::mem::take(&mut self.cards),
                     typing: self.typing,
+                    leaves_slow: self.leaves_slow,
                     ..Near::later()
                 };
             }
@@ -731,7 +753,7 @@ impl Desk<'_> {
                 Ok((event, Timing::default()))
             }
             Asked::What => {
-                let event = self.found(request, answer("Makase only answers questions about how this desktop is set."));
+                let event = self.found(request, answer("Makase cannot answer that."));
                 Ok((event, Timing::default()))
             }
             Asked::State => self.state(request),
@@ -764,10 +786,15 @@ impl Desk<'_> {
         Ok(Some(event))
     }
 
-    fn by_card(&self, read: &Read) -> Result<Option<Value>, String> {
-        match facts::on_enter(read).filter(|_| self.near.typing) {
+    /// An answer that is private or takes long waits for Enter, and then the
+    /// session gets it, so that it can hear a newer request meanwhile.
+    fn by_card(&mut self, read: &Read) -> Result<Option<Value>, String> {
+        match facts::on_enter(read).filter(|_| self.near.typing || self.near.leaves_slow) {
             None => crate::by_card(read.clone(), &self.here),
-            waits => Ok(waits),
+            waits => {
+                self.near.slow = (!self.near.typing).then(|| read.clone());
+                Ok(waits)
+            }
         }
     }
 
@@ -813,7 +840,31 @@ impl Desk<'_> {
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
         let asked = &crate::reader::written_out(asked).unwrap_or_else(|| asked.into());
         let request = in_minutes(asked);
+        let pieces = Some(asked.as_str()).filter(|asked| fast::enabled() && !slash::is(asked));
+        let mut pieces = pieces.and_then(|asked| reader::mixed(asked, &self.here));
+        // The model was never taught these, so it is not asked about the whole. It
+        // reads past a question and says nothing.
+        let is_own = |piece: &Piece| match piece {
+            Piece::Card(reading) => reading.actions.iter().any(Action::is_own),
+            Piece::Left(_) => true,
+            Piece::Other { .. } => false,
+        };
+        if pieces.iter().flatten().any(is_own) {
+            if let Some((event, timing)) = self.mixed(asked, pieces.take().unwrap_or_default())? {
+                return Ok((event, timing, By::Model));
+            }
+        }
         let understood = self.understand(&request);
+        // What it reads in one piece it reads best. Where it is not sure, leaves
+        // something out or wants another thing than a card, the cards take their parts.
+        let is_clear = is_clear(&request, &understood);
+        if let Some(pieces) = pieces.filter(|pieces| !is_clear || !agrees(pieces, &understood)) {
+            if let Some((event, timing)) = self.mixed(asked, pieces)? {
+                if !is_clear || !event["unsure"].is_string() {
+                    return Ok((event, timing, By::Model));
+                }
+            }
+        }
         if let Some((event, timing)) = self.picked(asked, &understood)? {
             return Ok((event, timing, By::Pick));
         }
@@ -824,6 +875,86 @@ impl Desk<'_> {
             }
             Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
         }
+    }
+
+    /// The plan for a list with parts for the cards and parts for the model. A part
+    /// that nothing reads is named beside what can be done. `None` if the parts do
+    /// not make a plan.
+    fn mixed(&mut self, request: &str, pieces: Vec<Piece>) -> Result<Option<(Value, Timing)>, String> {
+        let Here { catalog, sys, .. } = self.here;
+        let mut timing = Timing {
+            sureness: 1.0,
+            ..Timing::default()
+        };
+        let (mut readings, mut left): (Vec<Reading>, Vec<String>) = (Vec::new(), Vec::new());
+        let last = pieces.len() - 1;
+        for (at, piece) in pieces.into_iter().enumerate() {
+            let (typed, part) = match piece {
+                Piece::Card(reading) => {
+                    readings.push(reading);
+                    continue;
+                }
+                Piece::Other { asked, said } => (in_minutes(&asked), said),
+                Piece::Left(part) => {
+                    left.push(part);
+                    continue;
+                }
+            };
+            let understood = match self.understand(&typed) {
+                Ok(understood) => understood,
+                Err(Failed::Model(why)) => return Err(why),
+                Err(Failed::Reply(_, _, more) | Failed::Refused(_, more)) => {
+                    timing.add(&more);
+                    left.push(part);
+                    continue;
+                }
+            };
+            timing.add(&understood.timing);
+            // The parts behind it may be what to remind of.
+            if at < last && understood.actions.iter().any(request::is_reminder) {
+                return Ok(None);
+            }
+            let is_clear = !says_nothing(&understood.actions) && doubt(&typed, &understood).is_none();
+            let actions = match is_clear {
+                true => fit::fit(&typed, notices::settled(&typed, understood.actions, sys), catalog).unwrap_or_default(),
+                false => Vec::new(),
+            };
+            if says_nothing(&actions) {
+                left.push(part);
+                continue;
+            }
+            readings.push(Reading {
+                card: None,
+                values: Vec::new(),
+                actions,
+                title: String::new(),
+                done: String::new(),
+                evidence: Evidence::Likely,
+            });
+        }
+        let Some(actions) = reader::together(readings) else { return Ok(None) };
+        let doubt = match left.is_empty() {
+            true => negated(request, &actions).then_some(Doubt::Not),
+            false => Some(Doubt::Left(left.join(", "))),
+        };
+        let basis = if doubt.is_some() { Basis::GUESS } else { Basis::LIKELY };
+        // What this Omarchy lacks is said of the whole, as for any other list.
+        let Ok(mut event) = crate::outcome(&actions, &basis, catalog, sys) else {
+            return Ok(None);
+        };
+        match (event["event"].as_str(), doubt) {
+            (Some("proposal"), Some(doubt)) => doubt.write(&mut event),
+            (Some("proposal"), None) => {}
+            // All of it is so already, or the parts cannot run in one plan.
+            (Some("question"), _) => {
+                let text = event["text"].as_str().unwrap_or_default();
+                if !left.is_empty() {
+                    event["text"] = format!("{text} This leaves out \"{}\".", left.join(", ")).into();
+                }
+            }
+            _ => return Ok(None),
+        }
+        Ok(Some((event, timing)))
     }
 
     /// The plan of the card that the model picks, for a request it has no sure
@@ -843,7 +974,12 @@ impl Desk<'_> {
         let Ok(reading) = cards::act(picked.card, picked.values, Evidence::Guess, &self.here) else {
             return Ok(None);
         };
-        let read = Read::One(reading);
+        let read = match Read::One(reading) {
+            // A guess shows nothing private and asks nobody on the internet. The
+            // user takes the row.
+            Read::One(reading) if facts::on_enter(&Read::One(reading.clone())).is_some() => Read::Which(vec![reading]),
+            read => read,
+        };
         let event = self.by_card(&read)?;
         if event.as_ref().is_some_and(|event| event.get("rows").is_some()) {
             self.rows = crate::rows_for(&read, &self.here);
@@ -1271,5 +1407,66 @@ mod tests {
         // Kept replies make no plan for words that are out of date.
         let stopped = model.unless(&mut || true, || read(three, &lists("White")));
         assert!(matches!(stopped, Err(Failed::Model(why)) if why == crate::model::STOPPED));
+    }
+
+    /// A list of two kinds, with a desk whose model gives no reply to anything.
+    #[cfg(not(feature = "llama"))]
+    #[test]
+    fn a_part_that_nothing_reads_is_named_beside_the_rest() {
+        let kit = crate::cards::tests::Kit::new();
+        kit.sys.reply("test state", "flat");
+        let mut desk = Desk {
+            model: &Model,
+            grammar: &StaticGrammar::of(1, &kit.lists),
+            here: kit.here(),
+            near: &mut Near::later(),
+            has_rows: true,
+            rows: Vec::new(),
+        };
+        let flip = || Piece::Card(cards::act(cards::find("test.flip").unwrap(), Vec::new(), Evidence::Whole, &kit.here()).unwrap());
+        let other = |part: &str| Piece::Other {
+            asked: part.into(),
+            said: part.into(),
+        };
+        // Notifications are read without the model.
+        let (event, _) = desk
+            .mixed("flip the test switch and clear notifications", vec![flip(), other("clear notifications")])
+            .unwrap()
+            .unwrap();
+        let steps: Vec<&str> = event["steps"].as_array().unwrap().iter().map(|step| step["detail"].as_str().unwrap()).collect();
+        assert_eq!((steps.len(), steps[0], &event["unsure"], &event["once"]), (2, "test flip", &json!(false), &json!(false)));
+        // A question has no place in a plan, and nobody asks the model about it.
+        let asks = || vec![flip(), Piece::Left("what time is it".into())];
+        let (event, _) = desk.mixed("flip the test switch and what time is it", asks()).unwrap().unwrap();
+        assert_eq!(
+            (&event["unsure"], &event["left"], &event["once"]),
+            (&json!("left"), &json!("what time is it"), &json!(false))
+        );
+        kit.sys.reply("test state", "flipped");
+        let (event, _) = desk.mixed("flip the test switch and what time is it", asks()).unwrap().unwrap();
+        assert_eq!(event["text"], "The test switch is flipped already. This leaves out \"what time is it\".");
+        kit.sys.reply("test state", "flat");
+        // At login only programs start, so the rest of that part is left out.
+        let later = "at login clear notifications";
+        let (event, _) = desk.mixed(later, vec![flip(), other(later)]).unwrap_or_default().unwrap_or_default();
+        assert!(event.is_null() || event["left"] == later, "{event}");
+        // Nobody can do a list whose model does not run.
+        assert!(desk.mixed("", vec![flip(), other("set the gaps to 12")]).is_err());
+    }
+
+    #[test]
+    fn a_plan_is_clear_when_nothing_speaks_against_it() {
+        let lock = || vec![cmd("system lock")];
+        assert!(is_clear("lock the screen", &Ok(understood(lock(), None))));
+        assert!(!is_clear("lock the screen and order a pizza", &Ok(understood(lock(), Some("order a pizza")))));
+        assert!(!is_clear("lock the screen", &Ok(understood(Vec::new(), None))));
+        assert!(!is_clear("lock the screen", &Err(Failed::Refused("No.".into(), Timing::default()))));
+        let kit = crate::cards::tests::Kit::new();
+        let card = Piece::Card(cards::act(cards::find("lock").unwrap(), Vec::new(), Evidence::Whole, &kit.here()).unwrap());
+        assert!(agrees(
+            std::slice::from_ref(&card),
+            &Ok(understood(vec![cmd("bar position left"), cmd("system lock")], None))
+        ));
+        assert!(!agrees(&[card], &Ok(understood(vec![cmd("bar position left")], None))));
     }
 }

@@ -6,6 +6,7 @@ use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
 use crate::cover;
 use crate::deed::{self, Deed};
+use crate::enter;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
@@ -312,11 +313,7 @@ pub fn read(request: &str, here: &Here) -> Read {
 }
 
 fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
-    let request = request.split_whitespace().collect::<Vec<_>>().join(" ").replace(" per cent", "%");
-    let is_yt = |word: &str| close_edge(open_edge(word)).eq_ignore_ascii_case("yt");
-    let called = request.split(' ').skip(request::greeting(&request));
-    let called: Vec<&str> = called.map(|word| if is_yt(word) { "youtube" } else { word }).collect();
-    let request = called.join(" ");
+    let request = called(request);
     if let Some((place, text)) = searched(&request, here) {
         match one(phrases, &format!("search {place} for {text}"), here) {
             // "My files" is no text for a search, and "the web for my files" is none either.
@@ -343,6 +340,15 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::No => talkback::needs(phrases, &request, here),
         read => read,
     }
+}
+
+/// The request in one line, without the greeting in front of it.
+fn called(request: &str) -> String {
+    let request = request.split_whitespace().collect::<Vec<_>>().join(" ").replace(" per cent", "%");
+    let is_yt = |word: &str| close_edge(open_edge(word)).eq_ignore_ascii_case("yt");
+    let called = request.split(' ').skip(request::greeting(&request));
+    let called: Vec<&str> = called.map(|word| if is_yt(word) { "youtube" } else { word }).collect();
+    called.join(" ")
 }
 
 /// The request in other words that mean the same, and what the cards make of
@@ -1642,6 +1648,165 @@ fn is_window(part: &Part) -> bool {
     part.reading.card.is_some_and(|card| card.id.starts_with("window."))
 }
 
+/// One part of a list that the cards cannot read whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    Card(Reading),
+    /// No card fits these words, so the model gets them alone. In `asked` they have
+    /// the verb of the part before, when they have none.
+    Other {
+        asked: String,
+        said: String,
+    },
+    /// A question, or an order with a value missing. Neither has a place in a plan,
+    /// so it only says that this was left out.
+    Left(String),
+}
+
+/// A list with parts for the cards and parts for the model: "open Firefox and set
+/// the gaps to 12". `None` for anything else, and for a list whose parts say
+/// something about each other. Alone they would mean something else.
+pub fn mixed(request: &str, here: &Here) -> Option<Vec<Piece>> {
+    mixed_with(phrase::all(), request, here)
+}
+
+fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piece>> {
+    /// What points at another part.
+    const BOUND: &[&str] = &[
+        "it",
+        "them",
+        "that",
+        "there",
+        "these",
+        "those",
+        "ones",
+        "both",
+        "instead",
+        "between",
+        "swap",
+        "respectively",
+    ];
+    /// What says when or what not, for this part or for all of them. A card that
+    /// reads the whole part knows, as in "do not disturb until 5".
+    const TURNS: &[&str] = &[
+        "if", "when", "whenever", "while", "unless", "until", "till", "before", "after", "every", "except", "only", "not", "dont", "never", "without",
+    ];
+    /// "But keep the Wi-Fi" asks for no change, and "off and on again" is one order.
+    const STAYS: &[&str] = &["keep", "leave", "on", "off", "back", "again"];
+    const SHARED: &[&[&str]] = &[
+        &["turn", "off"],
+        &["turn", "on"],
+        &["switch", "off"],
+        &["switch", "on"],
+        &["disable"],
+        &["enable"],
+        &["hide"],
+        &["show"],
+        &["no"],
+        &["turn", "up"],
+        &["turn", "down"],
+        &["increase"],
+        &["decrease"],
+        &["reduce"],
+        &["raise"],
+        &["lower"],
+    ];
+    const VERBS: &[&str] = &[
+        "change", "increase", "decrease", "reduce", "bind", "unbind", "install", "remove", "remind", "add", "round", "give", "apply", "double", "halve",
+    ];
+    let request = called(request);
+    let plain_words = |part: &str| part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect::<Vec<_>>();
+    let is_courtesy = |part: &String| BEFORE.iter().chain(BEHIND).any(|said| plain_words(part).iter().map(String::as_str).eq(said.split(' ')));
+    // "It's dark in here, open Firefox and ..." asks for nothing with its first part.
+    let parts: Vec<String> = parts(&request)
+        .into_iter()
+        .filter(|part| !is_courtesy(part) && !(is_remark(part) && cover::names_nothing(part)))
+        .collect();
+    let said: Vec<Vec<String>> = parts.iter().map(|part| plain_words(part)).collect();
+    let is_bound = |words: &Vec<String>| words.iter().any(|word| BOUND.contains(&word.as_str()));
+    // `plain` makes a digit of this one.
+    let points = |part: &String| part.to_lowercase().split(' ').any(|word| word == "one");
+    if !(2..=MOST).contains(&parts.len()) {
+        return None;
+    }
+    let mut pieces = Vec::new();
+    // The part before, with its verb.
+    let mut before: Vec<String> = Vec::new();
+    for (at, (part, words)) in parts.iter().zip(&said).enumerate() {
+        let is_last = at + 1 == parts.len();
+        // What only may be an order is left to the model. "Wifi" alone opens the
+        // panel, and in "wifi and blur off" nobody asks for that.
+        let card =
+            part_of(phrases, part, &before, here).filter(|(reading, full)| reading.evidence == Evidence::Whole || held(phrases, &full.join(" "), here, Kind::Say) != Read::No);
+        // An answer and a change do not fit in one event. In "what time is it" the
+        // "it" points at nothing.
+        if let Some((_, full)) = card.as_ref().filter(|(reading, _)| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)))) {
+            before.clone_from(full);
+            pieces.push(Piece::Left(part.clone()));
+            continue;
+        }
+        if is_bound(words) || points(part) {
+            return None;
+        }
+        if let Some((reading, full)) = card {
+            // "Search for cats and dogs" goes on behind the "and".
+            if reading.actions.is_empty() || !is_last && reading.card.is_some_and(has_text) {
+                return None;
+            }
+            before = full;
+            pieces.push(Piece::Card(reading));
+            continue;
+        }
+        if words.iter().any(|word| TURNS.contains(&word.as_str())) {
+            return None;
+        }
+        if matches!(talkback::needs(phrases, part, here), Read::Needs(_)) {
+            before = part.split(' ').map(String::from).collect();
+            pieces.push(Piece::Left(part.clone()));
+            continue;
+        }
+        let first = words.iter().map(String::as_str).find(|word| !POLITE.contains(word)).unwrap_or_default();
+        if STAYS.contains(&first) {
+            return None;
+        }
+        let has_verb = [ORDERS, MORE, VERBS].iter().any(|list| list.contains(&first)) || part.contains(|c: char| c.is_ascii_digit());
+        let shared = before.iter().map(|word| phrase::plain(word)).collect::<Vec<_>>();
+        let shared = SHARED
+            .iter()
+            .find(|verb| !has_verb && shared.len() > verb.len() && shared.iter().map(String::as_str).take(verb.len()).eq(verb.iter().copied()));
+        let full = match shared {
+            Some(verb) => format!("{} {part}", verb.join(" ")),
+            // It may get its verb or its value from the part behind it.
+            None if !has_verb && !is_last => return None,
+            None => part.clone(),
+        };
+        before = full.split(' ').map(String::from).collect();
+        pieces.push(Piece::Other { asked: full, said: part.clone() });
+    }
+    let count = |is: fn(&Piece) -> bool| pieces.iter().filter(|piece| is(piece)).count();
+    let (cards, left) = (count(|piece| matches!(piece, Piece::Card(_))), count(|piece| matches!(piece, Piece::Left(_))));
+    (cards + left > 0 && cards < pieces.len() && left < pieces.len()).then_some(pieces)
+}
+
+/// The actions of all parts in the order they have to run. A reading without a
+/// card is what the model made of a part. `None` if the parts do not go together.
+pub fn together(readings: Vec<Reading>) -> Option<Vec<Action>> {
+    for (at, new) in readings.iter().enumerate() {
+        let is_same_place = |before: &Reading| {
+            let places = || before.actions.iter().filter_map(place);
+            new.actions.iter().filter_map(place).any(|new| places().any(|before| before == new))
+        };
+        let quarrels = |before: &Reading| match before.card.is_some() && new.card.is_some() {
+            true => quarrel(before, new),
+            false => is_same_place(before),
+        };
+        if readings[..at].iter().any(quarrels) {
+            return None;
+        }
+    }
+    Some(in_turn(readings)?.into_iter().flat_map(|reading| reading.actions).collect())
+}
+
 /// The parts in the order they have to run, or `None` if they get in each
 /// other's way. What the box has to be gone for comes last.
 fn in_turn(readings: Vec<Reading>) -> Option<Vec<Reading>> {
@@ -1651,7 +1816,10 @@ fn in_turn(readings: Vec<Reading>) -> Option<Vec<Reading>> {
             .card
             .is_some_and(|card| card.leaves == Leaves::Goes || ["focus.app", "close.app", "window.close", "window.kill"].contains(&card.id))
     };
-    let stays = |reading: &Reading| reading.card.is_some_and(|card| card.leaves == Leaves::Stays);
+    let stays = |reading: &Reading| match reading.card {
+        Some(card) => card.leaves == Leaves::Stays,
+        None => reading.actions.iter().all(|action| enter::leaves(action) == Leaves::Stays),
+    };
     let moves = |reading: &Reading| reading.card.is_some_and(|card| card.leaves == Leaves::Goes && !is_an_opening(card));
     for (at, reading) in readings.iter().enumerate() {
         let before = &readings[..at];
@@ -2960,5 +3128,85 @@ open.search	may	look for {text}
             json!({ "text": "nothing of this", "card": null, "evidence": null, "values": null, "actions": null, "which": [], "out": null, "needs": null })
         );
         assert_eq!(line("turn the test switch")["needs"], "test.turn");
+    }
+
+    #[test]
+    fn a_list_of_two_kinds_is_taken_apart() {
+        let kit = Kit::new();
+        // What a card reads stands in brackets.
+        let pieces = |request: &str| {
+            let pieces = mixed(request, &kit.here())?;
+            let told = pieces.into_iter().map(|piece| match piece {
+                Piece::Card(reading) => format!("[{}]", reading.card.unwrap().id),
+                Piece::Other { asked, .. } => asked,
+                Piece::Left(part) => format!("({part})"),
+            });
+            Some(told.collect::<Vec<_>>().join(" + "))
+        };
+        for (request, wanted) in [
+            ("flip the test switch and set the gaps to 12", "[test.flip] + set the gaps to 12"),
+            ("Set the gaps to 12, then flip the test switch please", "Set the gaps to 12 + [test.flip]"),
+            ("flip the test switch and order a pizza", "[test.flip] + order a pizza"),
+            ("gaps 12 and flip the test switch", "gaps 12 + [test.flip]"),
+            ("turn off bluetooth and blur", "[bt.off] + turn off blur"),
+            ("thanks. flip the test switch. set the border to 3", "[test.flip] + set the border to 3"),
+            ("it's so late, flip the test switch and set the border to 3", "[test.flip] + set the border to 3"),
+            // A card that reads a "not" or an "until" knows what it is for.
+            ("do not disturb for an hour and set the gaps to 12", "[quiet.for] + set the gaps to 12"),
+            ("set the gaps to 12 and do not disturb until 5", "set the gaps to 12 + [quiet.for_until]"),
+            // An answer and a change, and a change that lacks its value.
+            ("what is the test word and set the gaps to 12", "(what is the test word) + set the gaps to 12"),
+            ("flip the test switch, what time is it in tokyo", "[test.flip] + (what time is it in tokyo)"),
+            ("flip the test switch and tell me the test word", "[test.flip] + (tell me the test word)"),
+            ("turn the test switch and set the gaps to 12", "(turn the test switch) + set the gaps to 12"),
+        ] {
+            assert_eq!(pieces(request).as_deref(), Some(wanted), "{request}");
+        }
+        for request in [
+            // One of a kind, and one thing.
+            "flip the test switch and mute the sound",
+            "set the gaps to 12 and order a pizza",
+            "flip the test switch",
+            // A part that is about another one, or says when or what not.
+            "flip the test switch and make it 12 wide",
+            "flip the test switch when the battery is low and set the gaps to 12",
+            "don't flip the test switch and set the gaps to 12",
+            "flip the test switch and set the border to another one",
+            // The end may be for both.
+            "the blur and bluetooth off",
+            "search the web for cats and order a pizza",
+            // What stays as it is, and one order in two halves.
+            "turn off bluetooth but keep the gaps",
+            "turn the computer off and on again",
+            "what is the test word and turn the test switch",
+        ] {
+            assert_eq!(pieces(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn the_parts_of_both_kinds_run_in_turn() {
+        let kit = Kit::new();
+        let card = |id: &str| cards::act(cards::find(id).unwrap(), Vec::new(), Evidence::Whole, &kit.here()).unwrap();
+        let cmd = |line: &str| Action::Cmd {
+            argv: line.split(' ').map(String::from).collect(),
+        };
+        let model = |line: &str| Reading {
+            card: None,
+            actions: vec![cmd(line)],
+            ..card("test.flip")
+        };
+        let flip = card("test.flip").actions[0].clone();
+        assert_eq!(
+            together(vec![card("test.flip"), model("bar position left")]),
+            Some(vec![flip.clone(), cmd("bar position left")])
+        );
+        // The lock comes last, whoever read it.
+        let lock = cmd("system lock");
+        assert_eq!(together(vec![card("lock"), model("bar position left")]), Some(vec![cmd("bar position left"), lock.clone()]));
+        assert_eq!(together(vec![model("system lock"), card("test.flip")]), Some(vec![flip, lock]));
+        // One thing in two ways, and the screen for two things.
+        assert_eq!(together(vec![card("sound.up"), model("audio output volume lower")]), None);
+        assert_eq!(together(vec![card("lock"), model("capture screenshot region")]), None);
     }
 }

@@ -589,8 +589,6 @@ fn forget(paths: &Paths) {
 /// A sentence when do not disturb was to end and its timer is gone, as after a
 /// restart. It comes once, because the note goes with it. `session` asks once, as
 /// the box opens.
-// The merger takes this out once `session` asks.
-#[allow(dead_code)]
 pub fn lost(sys: &dyn System, paths: &Paths) -> Option<String> {
     /// So many seconds may pass between the note and its timer.
     const SETTING: u64 = 10;
