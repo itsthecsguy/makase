@@ -887,7 +887,7 @@ impl Desk<'_> {
             ..Timing::default()
         };
         let (mut readings, mut left): (Vec<Reading>, Vec<String>) = (Vec::new(), Vec::new());
-        let (last, mut is_guess) = (pieces.len() - 1, false);
+        let last = pieces.len() - 1;
         for (at, piece) in pieces.into_iter().enumerate() {
             let (typed, part) = match piece {
                 Piece::Card(reading) => {
@@ -900,27 +900,27 @@ impl Desk<'_> {
                     continue;
                 }
             };
-            let understood = self.understand(&typed);
-            let actions = match is_clear(&typed, &understood).then_some(&understood) {
-                // The parts behind it may be what to remind of.
-                Some(Ok(plan)) if at < last && plan.actions.iter().any(request::is_reminder) => return Ok(None),
-                Some(Ok(plan)) => fit::fit(&typed, notices::settled(&typed, plan.actions.clone(), sys), catalog).unwrap_or_default(),
-                _ => Vec::new(),
-            };
-            match understood {
-                Ok(Understood { timing: more, .. }) | Err(Failed::Reply(_, _, more) | Failed::Refused(_, more)) => timing.add(&more),
+            let understood = match self.understand(&typed) {
+                Ok(understood) => understood,
                 Err(Failed::Model(why)) => return Err(why),
-            }
-            if says_nothing(&actions) {
-                // "Text a bit smaller" may be an order for a card, and nothing else
-                // knows what to do with it.
-                match crate::read_cards(&typed, &self.here) {
-                    Read::One(reading) if !says_nothing(&reading.actions) => {
-                        readings.push(reading);
-                        is_guess = true;
-                    }
-                    _ => left.push(part),
+                Err(Failed::Reply(_, _, more) | Failed::Refused(_, more)) => {
+                    timing.add(&more);
+                    left.push(part);
+                    continue;
                 }
+            };
+            timing.add(&understood.timing);
+            // The parts behind it may be what to remind of.
+            if at < last && understood.actions.iter().any(request::is_reminder) {
+                return Ok(None);
+            }
+            let is_clear = !says_nothing(&understood.actions) && doubt(&typed, &understood).is_none();
+            let actions = match is_clear {
+                true => fit::fit(&typed, notices::settled(&typed, understood.actions, sys), catalog).unwrap_or_default(),
+                false => Vec::new(),
+            };
+            if says_nothing(&actions) {
+                left.push(part);
                 continue;
             }
             readings.push(Reading {
@@ -934,7 +934,7 @@ impl Desk<'_> {
         }
         let Some(actions) = reader::together(readings) else { return Ok(None) };
         let doubt = match left.is_empty() {
-            true => negated(request, &actions).then_some(Doubt::Not).or(is_guess.then_some(Doubt::Guess)),
+            true => negated(request, &actions).then_some(Doubt::Not),
             false => Some(Doubt::Left(left.join(", "))),
         };
         let basis = if doubt.is_some() { Basis::GUESS } else { Basis::LIKELY };
