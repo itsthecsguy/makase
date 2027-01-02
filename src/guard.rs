@@ -468,7 +468,9 @@ pub fn is_taken_back(request: &str) -> bool {
     let is_apart = |at: usize| (1..plain.len()).contains(&at) && (all[at - 1].ends_with([',', '.', ';', '!', '…', ':', '-', '–', '—']) || plain[at].is_empty());
     let has_text = plain.iter().find(|word| !one_of(word, POLITE)).is_none_or(|first| one_of(first, TEXTS));
     let start = plain.len() - run;
-    if start > 0 && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
+    // "Turn the screen off if I don't".
+    let goes_on = start > 0 && one_of(&plain[start - 1], "i you we he she they who") && plain.get(start).is_some_and(|word| one_of(word, "dont don't"));
+    if start > 0 && !goes_on && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
         // "Turn on light mode oh no" needs no comma.
         return !has_text || (start..plain.len()).any(is_apart);
     }
