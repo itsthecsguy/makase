@@ -986,7 +986,7 @@ pub fn not_why(question: &str, topic: Topic, told: &str) -> String {
     match topic {
         Now => WHY.into(),
         // "Why is the fan so loud".
-        Volume | Brightness if !more.is_empty() => WHY.into(),
+        Volume | Brightness if !["", "why"].contains(&more.as_str()) => WHY.into(),
         _ if crate::cover::names_nothing(&more) => format!("{WHY} {told}"),
         _ => WHY.into(),
     }
@@ -1001,7 +1001,7 @@ pub fn is_about_here(what: &str) -> bool {
         return false;
     };
     let mine = question.split(' ').any(|word| ["my", "this", "i", "me"].contains(&word));
-    let more = !beside(&question, topic).is_empty();
+    let more = beside(&question, topic).iter().any(|word| *word != "why");
     // "Why the fan is so loud" is about no volume.
     !more || (mine || question.starts_with("why the ")) && !matches!(topic, Volume | Brightness)
 }
