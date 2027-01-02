@@ -46,6 +46,9 @@ pub fn back(text: &str) -> Option<&'static str> {
     // "That was not what I wanted. Put it back as it was."
     let (text, regrets) = match text.trim_end_matches(['.', '!', '?']).rsplit_once(['.', '!', '?', ',']) {
         Some((before, last)) if is_a_regret(before) => (last, true),
+        Some((before, last)) if takes_back(&bare(last).join(" ")) && before.split_whitespace().count() < 7 && !before.split_whitespace().any(crate::reader::starts_an_order) => {
+            (last, false)
+        }
         // "Undo that please, whatever I did" says the same twice.
         Some((before, last)) if takes_back(&bare(before).join(" ")) && (bare(last).join(" ").contains("did") || takes_back(&bare(last).join(" "))) => (before, false),
         _ => (text, false),
@@ -141,8 +144,8 @@ pub fn back(text: &str) -> Option<&'static str> {
 /// "undo the last one", "make it like it was before", "i liked it better before".
 fn takes_back(line: &str) -> bool {
     const COURTESY: &[&str] = &[
-        "please", "pls", "plz", "ok", "okay", "no", "nah", "nope", "oops", "whoops", "hmm", "hm", "ah", "oh", "sorry", "wait", "can", "could", "would", "you", "we", "i", "want",
-        "wanna", "to", "id", "i'd", "like", "need", "lets", "let's", "just", "now", "thanks",
+        "please", "pls", "plz", "ok", "okay", "no", "nah", "nope", "oops", "whoops", "hmm", "hm", "ah", "oh", "sorry", "wait", "can", "could", "would", "you", "u", "we", "i",
+        "want", "wanna", "to", "id", "i'd", "like", "need", "lets", "let's", "just", "now", "thanks",
     ];
     const UNDO: &[&str] = &["undo", "revert", "reverse", "rollback"];
     // What the last change is called, with every other word left out.
@@ -189,6 +192,8 @@ fn takes_back(line: &str) -> bool {
         "that whatever did",
         "it whatever did",
         "what was that",
+        "everything",
+        "undo",
     ];
     const SMALL: &[&str] = &["the", "my", "your", "you", "i", "just", "again", "now", "there", "all"];
     let words: Vec<&str> = line.split(' ').collect();
@@ -220,7 +225,24 @@ fn takes_back(line: &str) -> bool {
     let liked = ["i liked ", "i preferred ", "liked ", "preferred "]
         .iter()
         .any(|start| line.trim_start().starts_with(start));
-    let was_nicer = ["it", "that", "this", "everything"].contains(&rest[0]) && rest.get(1) == Some(&"was") && rest.iter().any(|word| is_liked(&word));
+    let was_nicer = ["it", "that", "this", "everything"].contains(&rest[0]) && rest.get(1) == Some(&"was") && rest.iter().any(|word| is_liked(word));
+    if matches!(rest, ["prefer" | "preferred" | "liked" | "miss", "how" | "what" | "the", .., "was"]) {
+        return true;
+    }
+    // "Put it all back" and "nah put the old theme back".
+    if matches!(
+        rest,
+        ["put" | "turn" | "set" | "change" | "bring", "it" | "that", "all", "back"] | ["put" | "turn" | "set" | "change", "everything" | "all", "back"]
+    ) {
+        return true;
+    }
+    const LOOKS: &[&str] = &["theme", "wallpaper", "background", "font", "look", "colors", "colours", "color", "colour"];
+    let named = rest.iter().position(|word| LOOKS.contains(word));
+    let is_old = named.is_some_and(|at| at > 1 && ["old", "previous", "former"].contains(&rest[at - 1]) && at + 2 >= rest.len());
+    let had = named.is_some_and(|at| matches!(&rest[at + 1..], ["i" | "we", "had"] | ["i" | "we", "had", "before"] | ["from", "before"] | ["before"]));
+    if rest.len() < 9 && rest.contains(&"back") && (is_old || had) {
+        return true;
+    }
     let before = [" before ", " how it was ", " the way it was ", " the old one ", " the other one "]
         .iter()
         .any(|old| line.contains(old));
@@ -254,6 +276,10 @@ fn takes_back(line: &str) -> bool {
         "as i had it",
         "like i had it",
         "the previous state",
+        "the previous setting",
+        "the previous settings",
+        "the old setting",
+        "the old settings",
         "the state before",
         "the old state",
         "the last state",
@@ -319,6 +345,9 @@ fn is_a_regret(text: &str) -> bool {
         "looks bad",
         "looks weird",
         "looks strange",
+        "changed my mind",
+        "dont want",
+        "don't want",
     ];
     let line = text.to_lowercase().replace('\u{2019}', "'");
     line.split_whitespace().count() <= 12 && SAYS.iter().any(|says| line.contains(says))
@@ -432,6 +461,19 @@ fn numbered(action: &Action, said: &str) -> Option<Action> {
     }
 }
 
+/// "I don't need it anymore" right behind a timer is about the timer.
+fn is_not_needed(line: &str) -> bool {
+    let line = line.replace('\'', "");
+    let rest = ["i dont need ", "dont need ", "i do not need ", "i no longer need ", "no longer need "]
+        .iter()
+        .find_map(|start| line.strip_prefix(start));
+    rest.is_some_and(|rest| {
+        ["it", "that"]
+            .iter()
+            .any(|it| ["", " anymore", " any more", " now"].iter().any(|end| rest == format!("{it}{end}")))
+    })
+}
+
 /// How a timer that was just set goes on: with another time, or with none. Turning
 /// do not disturb on goes on to an end for it.
 fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
@@ -446,7 +488,7 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
     let line = said.join(" ");
     const ENDS: &[&str] = &["turn", "switch", "cancel", "end", "stop", "call", "drop", "forget", "dont", "don't"];
     let what = said.iter().skip(1).all(|word| ["it", "that", "off", "this", "again"].contains(&word.as_str()));
-    if ENDS.contains(&said[0].as_str()) && what && (!["turn", "switch", "call"].contains(&said[0].as_str()) || line.contains("off")) || line == "off" {
+    if ENDS.contains(&said[0].as_str()) && what && (!["turn", "switch", "call"].contains(&said[0].as_str()) || line.contains("off")) || line == "off" || is_not_needed(&line) {
         return Some(Follow::Card(ends, Vec::new()));
     }
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
@@ -536,7 +578,7 @@ fn reminded(said: &[String], last: &[Action]) -> Option<Follow> {
         "off" => rest.is_empty(),
         _ => false,
     };
-    if is_end && rest.iter().all(|word| small.contains(word)) {
+    if is_end && rest.iter().all(|word| small.contains(word)) || is_not_needed(&said.join(" ")) {
         return Some(Follow::Card("timer.stop", vec![which()]));
     }
     if let Some(more) = by_more(&words).filter(|more| *more != 0) {
@@ -637,6 +679,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("window.beside", "window.stacked"),
     ("window.split", "window.split"),
     ("ws.next", "ws.prev"),
+    ("net.wifi_on", "net.wifi_off"),
 ];
 
 /// How a change goes on that Makase made itself: the cursor, the screen, the sound
@@ -677,6 +720,18 @@ fn deeds(said: &[String], last: &[Action]) -> Option<Follow> {
         ("media.next" | "media.prev", Some(Step::On)) => return card_of(if card == "media.next" { "media.next" } else { "media.prev" }),
         ("media.next", Some(Step::Other)) => return card_of("media.prev"),
         ("media.next", _) if is_before => return card_of("media.prev"),
+        ("net.wifi_on" | "net.wifi_off", _) => {
+            let rest: Vec<&str> = said
+                .iter()
+                .map(String::as_str)
+                .filter(|word| !["turn", "switch", "it", "that", "back", "again"].contains(word))
+                .collect();
+            match rest[..] {
+                ["on"] => return card_of("net.wifi_on"),
+                ["off"] => return card_of("net.wifi_off"),
+                _ => {}
+            }
+        }
         ("window.float" | "window.tile" | "window.center", Some(Step::Bigger)) => return card_of("window.bigger"),
         ("window.float" | "window.tile" | "window.center", Some(Step::Smaller)) => return card_of("window.smaller"),
         _ => {}
@@ -1039,8 +1094,8 @@ fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
             });
         }
         "none" | "zero" | "none at all" | "no gaps" | "nothing" => return all(last, |action| numbered(action, "0")),
-        "back to how it was" | "go back" | "put it back" | "back to normal" | "change it back" | "never mind" | "nevermind" | "back" | "i don't like it" | "i dont like it"
-        | "no more" | "no further" => {
+        "back to how it was" | "the old one" | "old one" | "go back" | "put it back" | "back to normal" | "change it back" | "never mind" | "nevermind" | "back"
+        | "i don't like it" | "i dont like it" | "no more" | "no further" => {
             return Some(Follow::Say(BACK));
         }
         "more" | "a bit more" | "a little more" | "bit more" | "some more" | "more of that" | "further" | "a bit further" | "again" | "once more" | "one more time"
@@ -1086,6 +1141,15 @@ fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
         }
         _ => {}
     }
+    // "Bring them back" behind something that was turned off.
+    let is_off = |action: &Action| match action {
+        Action::Cmd { argv } if switch::of(argv).is_some_and(|(switch, _)| *argv == switch.spelled(false)) => true,
+        _ => value(action) == Some("off"),
+    };
+    let brings = ["bring", "get", "put", "i want"]
+        .iter()
+        .any(|verb| [" it back", " them back"].iter().any(|it| line == format!("{verb}{it}")));
+    let said = if brings && last.iter().all(is_off) { &["on".to_string()] } else { said };
     // "Turn it off", "off again" and "turn that back on".
     let small = ["turn", "it", "that", "them", "back", "again", "switch", "make"];
     let rest: Vec<&str> = said.iter().map(String::as_str).filter(|word| !small.contains(word)).collect();
@@ -1198,6 +1262,13 @@ mod tests {
             "back as before please",
             "i did not want this, return it",
             "ctrl z",
+            "nope dont want that, revert",
+            "i changed my mind, undo",
+            "put it all back",
+            "restore the previous setting",
+            "i prefer how it was",
+            "nah put the old theme back",
+            "go back to the theme i had before",
         ] {
             assert_eq!(back(yes), Some(BACK), "{yes}");
         }
@@ -1237,6 +1308,7 @@ mod tests {
             (cmd("bar position bottom"), "the other side", cmd("bar position top")),
             (cmd("toggle nightlight on"), "nope, turn it off", cmd("toggle nightlight off")),
             (cmd("audio input muted on"), "unmute it again", cmd("audio input muted off")),
+            (cmd("hyprland window gaps off"), "bring them back", cmd("hyprland window gaps on")),
             (set("general.gaps_in", "10"), "none", set("general.gaps_in", "0")),
         ] {
             assert_eq!(follow(text, &[last]), Some(Follow::Actions(vec![next])), "{text}");
@@ -1246,6 +1318,7 @@ mod tests {
             ("media.next", "no, the one before", "media.prev"),
             ("window.bigger", "a lot more", "window.bigger"),
             ("window.float", "and bigger", "window.bigger"),
+            ("net.wifi_off", "ok back on", "net.wifi_on"),
         ] {
             assert_eq!(follow(text, &[deed(last)]), Some(Follow::Card(next, Vec::new())), "{text}");
         }
