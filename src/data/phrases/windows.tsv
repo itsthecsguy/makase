@@ -839,7 +839,8 @@ window.at_left	may	[focus|focus on|move focus|move the focus|move my focus|switc
 window.at_right	say	[go|switch|jump|hop|take me|focus|focus on|move focus|move the focus|move my focus|switch focus|change focus|shift focus|look at|select|activate|use] (over) (to) the [window|one|app] [on|to] (the|my) right
 window.at_right	may	(go|switch|jump|hop|take me|move|focus|focus on|move over) (over) (to) the right [window|one|tile]
 window.at_right	may	[focus|focus on|move focus|move the focus|move my focus|switch focus|change focus|shift focus] (to|on) (the) right
-window.at_top	may	[go|switch|jump|hop|take me|move|focus|focus on|move focus|move the focus|switch focus|look at|select] (up) (to) the [window|one|app] [above|above this|above this one|on top|at the top|up top]
+window.at_top	may	[go|switch|jump|hop|take me|focus|focus on|move focus|move the focus|switch focus|look at|select] (up) (to) the [window|one|app] [above|above this|above this one|on top|at the top|up top]
+window.at_top	may	move (up) to the [window|one|app] [above|above this|above this one|on top|at the top|up top]
 window.at_top	may	(go|switch|jump|take me|move|focus|focus on) (to) the [top|upper] window
 window.at_top	may	[move focus|move the focus|move my focus|switch focus|focus] up
 window.at_bottom	may	[go|switch|jump|hop|take me|move|focus|focus on|move focus|move the focus|switch focus|look at|select] (down) (to) the [window|one|app] [below|below this|below this one|underneath|at the bottom|under this one]
