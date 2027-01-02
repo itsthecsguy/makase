@@ -552,9 +552,11 @@ class Session:
         self.seq = 0
 
     def ask(self, request):
-        """The final event, and the actions of its plan."""
+        """The final event, and the actions of its plan. "a >> b" asks for b while the box shows what came of a."""
+        before, _, request = request.rpartition(" >> ")
+        after = {"after": self.ask(before)[0].get("id")} if before else {}
         self.seq += 1
-        self.child.stdin.write(json.dumps({"op": "ask", "seq": self.seq, "text": request}) + "\n")
+        self.child.stdin.write(json.dumps({"op": "ask", "seq": self.seq, "text": request, **after}) + "\n")
         for line in self.child.stdout:
             event = json.loads(line)
             if event.get("seq") == self.seq and event["event"] in ("proposal", "question", "handoff", "error"):
