@@ -801,7 +801,7 @@ dictation	say	i want to [dictate|write with my voice|type with my voice|write by
 dictation	may	[i speak and you write|i speak and you type|i talk and you write|i say it and you write it|write down my words|type my words|listen and write it down]
 keylight.up	say	[put|give|i need|i want|more|give me|i want some|i need some|put some] (the|some|more) light [in|on|to|under|behind|for] <my> [keyboard|keys]
 # One word for what is wanted, and the panel has the rest.
-panel.sound	may	[sound|volume|audio|speakers|speaker] (please)
+panel.sound	may	[sound|audio|speakers|speaker] (please)
 media.pause	may	<off> <my> [radio|background|spotify|youtube] [music|playback|songs]
 media.pause	may	[turn|switch|shut] <my> [radio|background|spotify|youtube] [music|playback|songs] off
 media.pause	may	<halt> <my> [radio|background|spotify|youtube] [music|playback|songs]
@@ -813,5 +813,5 @@ sound.mute	may	[shh|shhh|shhhh|shush|sh|keep quiet|keep it quiet|be quiet|be qui
 sound.up	may	[louder|volume up|music louder|sound louder|make it louder|turn it up|music up] than [this|now|that]
 sound.down	may	[quieter|volume down|music quieter|sound quieter|make it quieter|turn it down|softer] than [this|now|that]
 panel.sound	may	(i|i can) hear nothing [in|on|through|from|out of] <my> [headphones|headset|earphones|earbuds|airpods|speakers|speaker]
-sound.mute	may	shut [everything|it all|it|this thing|that thing|this|that|all of it|<my> <computer>] up (please|now)
-sound.unmute	may	[no sound|there's no sound|there is no sound|i have no sound|i get no sound|i hear no sound|no audio] [help|suddenly|anymore|all of a sudden|what happened|at all help|at all suddenly|at all anymore|coming out]
+sound.mute	may	shut [everything|it all|all of it|<my> <computer>] up (please|now)
+sound.unmute	may	[no sound|there's no sound|there is no sound|i have no sound|i get no sound|i hear no sound|no audio] [help|suddenly|all of a sudden|what happened|at all help|at all suddenly]

@@ -465,6 +465,10 @@ fn text_behind(timed: &str) -> Option<String> {
     let mut all = (0..typed.len()).filter(|at| word(*at) == "in" && word(at + 1).parse::<u32>().is_ok() && word(at + 2).starts_with("minute"));
     let at = all.next().filter(|_| all.next().is_none())?;
     let call = (0..typed.len()).find(|at| word(*at) == "remind" && word(at + 1) == "me")?;
+    // The model reads "in 1364 minutes remind me of the meeting" as no time at all.
+    if at == 0 && call == 3 && word(1).len() > 3 && typed.len() > 5 {
+        return Some(format!("remind me in {} minutes {}", word(1), typed[5..].join(" ")));
+    }
     let time = format!("remind me in {} minutes", word(at + 1));
     if call + 2 == at && call == 0 && typed[at + 2].ends_with(',') {
         let text = &typed[at + 3..];
@@ -684,7 +688,7 @@ fn phrase(read: &[String], typed: &[&str], start: usize, day: Day, now: (u32, u3
     let bare = word(at).trim_start_matches('@');
     let named = matches!(bare, "noon" | "midday" | "midnight");
     // "look at 5 photos" is not a time, and "the 3pm call" says which call.
-    let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and"].contains(&word(at));
+    let ends = |at: usize| at >= read.len() || typed[at - 1].ends_with([',', '.', ';', '!']) || ["to", "about", "that", "for", "and", "remind"].contains(&word(at));
     // "At 10 to 5 to leave", but not "at 10 to 5 people", and "8 to 9" is an hour.
     let minutes_to = bare.parse().ok().filter(|n| (led || glued) && [5, 10, 15, 20, 25].contains(n) && word(at + 1) == "to");
     let to = minutes_to
@@ -746,6 +750,7 @@ mod tests {
             ("remind me @5pm to leave", "remind me in 134 minutes to leave"),
             ("remind me 5pm to leave", "remind me in 134 minutes to leave"),
             ("at 5pm remind me to leave", "in 134 minutes remind me to leave"),
+            ("at 5 remind me to leave", "in 134 minutes remind me to leave"),
             ("remind me at 5 p.m. to leave", "remind me in 134 minutes to leave"),
             ("set a reminder at midnight to sleep", "set a reminder in 554 minutes to sleep"),
             ("set a reminder for 6pm", "set a reminder in 194 minutes"),
@@ -770,6 +775,7 @@ mod tests {
             ("remind me at 5pm to leave and at 6pm to eat", "remind me in 134 minutes to leave and in 194 minutes to eat"),
             ("remind me at 5pm about the 6pm call", "remind me in 134 minutes about the 6pm call"),
             ("remind me at 5pm that it starts at 6", "remind me in 134 minutes that it starts at 6"),
+            ("tomorrow at 10 remind me of the meeting", "remind me in 1154 minutes of the meeting"),
             ("remind me at 5pm, to leave", "remind me in 134 minutes, to leave"),
             // The half of the day that is said goes before the rule for tomorrow.
             ("remind me tomorrow morning at 6 to run", "remind me in 914 minutes to run"),

@@ -23,8 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// The longest reminder, in minutes. The end of tomorrow is less than 48 hours away.
-const LONGEST: f64 = 2879.0;
+const LONGEST: f64 = crate::policy::LONGEST_REMINDER as f64;
 /// One of `talk::QUESTIONS`.
 const WHEN: &str = "In how many minutes?";
 /// Two of `talk::REASONS`.

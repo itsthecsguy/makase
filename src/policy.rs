@@ -557,6 +557,8 @@ pub fn check(rule: &Rule, argv: &[String]) -> Result<(), String> {
                     return Err(format!("`{value}` is not one of: {}", choices.join(", ")));
                 }
             }
+            // The model was trained on 1440, so its rule stays. Tomorrow may end later.
+            Arg::Int { min, .. } if rule.prefix == ["reminder"] => check_int(value, *min, LONGEST_REMINDER)?,
             Arg::Int { min, max } => check_int(value, *min, *max)?,
             Arg::IntOr { min, max, word } => {
                 if value != word {
@@ -591,6 +593,10 @@ pub fn check(rule: &Rule, argv: &[String]) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// In minutes. At 3 in the morning 9 o'clock tomorrow is 30 hours away, and the end of
+/// tomorrow is always less than 48.
+pub const LONGEST_REMINDER: i64 = 48 * 60 - 1;
 
 fn check_int(value: &str, min: i64, max: i64) -> Result<(), String> {
     match value.parse::<i64>() {
@@ -682,9 +688,10 @@ mod tests {
         for bad in ["brightness display +40%", "reminder +5", "display text size +14", "reminder -5"] {
             assert!(verdict(bad).is_err(), "{bad}");
         }
-        for ok in ["brightness display 40%", "reminder 5", "display text size 14", "display text size reset"] {
+        for ok in ["brightness display 40%", "reminder 5", "display text size 14", "display text size reset", "reminder 2879"] {
             assert_eq!(verdict(ok), Ok(()), "{ok}");
         }
+        assert!(verdict("reminder 2880").is_err());
     }
 
     #[test]

@@ -383,7 +383,7 @@ const RULES: &[Rule] = &[
     rule("sound.unmute", &[&["mute"], &["off remove quit stop end undo lift without no cancel leave"]], &[SOUND, "take"]),
     rule("mic.mute", &[&[MIC], &["off mute silence silent"]], &[]),
     rule("mic.unmute", &[&[MIC], &["on unmute"]], &["back"]),
-    rule("media.pause", &[&["music song playback"], &["pause stop halt"]], &["playing"]),
+    rule("media.pause", &[&["music song playback"], &["pause stop halt hold"]], &["playing"]),
     rule("media.next", &[&["song track"], &["next skip following"]], &[]),
     rule("media.prev", &[&["song track"], &["previous before earlier last"]], &["again back play hear listen"]),
     rule("power.fast", &[&["performance speed"], &["max maximum full high highest top"]], &["mode profile power"]),
@@ -652,8 +652,8 @@ fn says_why(words: &[&str]) -> bool {
 /// one starts the wish.
 fn tells(before: &[&str], next: &str) -> bool {
     const ORDERS: &[&str] = &[
-        "make", "turn", "switch", "put", "give", "gimme", "set", "can", "could", "please", "show", "hide", "stop", "let", "get", "change", "dim", "take", "record", "mute", "and",
-        "but", "so",
+        "make", "turn", "switch", "put", "give", "gimme", "set", "can", "could", "please", "show", "hide", "stop", "let", "get", "change", "dim", "take", "record", "mute",
+        "pause", "hold", "and", "but", "so",
     ];
     let more = before
         .iter()
@@ -717,6 +717,7 @@ fn said(words: &[&str]) -> Option<&'static str> {
     if may_leave_it && crate::cover::wants_nothing(&words.join(" ")) {
         return None;
     }
+    let told = words;
     // "Why is the text so small, make it bigger" ends in an order.
     let words = match words {
         ["why", rest @ ..] if rest.iter().any(|word| ["make", "fix", "change", "turn", "remove", "hide"].contains(word)) => rest,
@@ -795,6 +796,10 @@ fn said(words: &[&str]) -> Option<&'static str> {
         // "One Dark" is the name of a theme.
         ["theme.dark" | "theme.light"] if ["1", "one"].contains(&words[0]) => None,
         ["theme.any"] if words.contains(&"refresh") => None,
+        // "It never goes to sleep" is no wish to keep it awake.
+        // "The volume is at max, that's too much".
+        ["sound.set=100"] if told.windows(2).any(|pair| *pair == ["too", "much"]) => Some("sound.down"),
+        ["awake.on"] if words.windows(2).any(|pair| pair[0] == "never" && ["goes", "sleeps", "falls"].contains(&pair[1])) => None,
         // "Turn bluetooth on and turn it off" is no restart.
         ["wifi.restart" | "bluetooth.restart" | "sound.restart"] if !comes_back(&words) => None,
         // Who wants to see them gets the list.
@@ -893,7 +898,11 @@ pub fn is_too_light(words: &[&str]) -> bool {
     const LOOK: &str = "theme background mode colors colours look";
     const HURTS: &str = "too hurts hurt hurting burns burning blinds blinding kills killing";
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
-    let known = |word: &&str| [LIGHT, LOOK, HURTS, IDLE, "eyes stop everything everywhere screen"].iter().any(|list| has_word(list, word));
+    let known = |word: &&str| {
+        [LIGHT, LOOK, HURTS, IDLE, "eyes stop everything everywhere screen dark darker"]
+            .iter()
+            .any(|list| has_word(list, word))
+    };
     // "This is too white" names no lamp.
     let is_white = words.contains(&"white") && (has("its this thats everything everywhere all it") || words.len() < 5) && !words.contains(&"not");
     has(LIGHT) && (has(LOOK) || is_white) && has(HURTS) && words.iter().all(known)
@@ -1224,6 +1233,8 @@ mod tests {
             ("the screen shouldnt go off during the movie", "awake.on"),
             ("it keeps locking me out make it stop", "awake.on"),
             ("dont turn off the computer", "none"),
+            ("it never goes to sleep", "none"),
+            ("the volume is at max thats too much", "sound.down"),
             ("the lamp keeps going off stop it", "none"),
             ("the headphones dont work turn bluetooth off and back on", "bluetooth.restart"),
             ("the wifi is so slow turn it off and on", "wifi.restart"),

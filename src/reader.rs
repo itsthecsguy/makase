@@ -1354,6 +1354,11 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::No => {}
         read => return read,
     }
+    // "Timer: 30 minutes, nap" has a name behind it, and no order to sleep.
+    let is_order = |text: &str| held(phrases, text, here, Kind::Say) != Read::No || has_an_order(&told_words(text));
+    if let Some((minutes, text)) = timer::labeled(&request).filter(|(_, text)| !is_order(text) && cover::names_nothing(text)) {
+        return Read::One(reminding(minutes, &text, Evidence::Likely));
+    }
     match several(phrases, &parts(&request), here) {
         Read::No => {}
         Read::One(reading) if is_a_text_before_more(&reading) => return Read::One(guessed(reading)),
@@ -2653,6 +2658,10 @@ fn part_read(phrases: &[Phrase], part: &str, here: &Here) -> Option<Reading> {
 /// part is an order, and the others tell something in whatever words.
 fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &Here) -> Option<Reading> {
     if !(2..=5).contains(&parts.len()) {
+        return None;
+    }
+    // "Wi-Fi goes off all the time, stop it" wants it to stay on.
+    if parts.last().is_some_and(|order| order.to_lowercase().starts_with("stop ") && points(order)) && parts[..parts.len() - 1].iter().any(|part| goes_off(part)) {
         return None;
     }
     // "The gaps are gone, bring them back" and "the bar bothers me, hide it".
@@ -5141,6 +5150,8 @@ fn leaves_it(part: &str) -> bool {
     match &words[..] {
         // "Ah no, leave it" takes the order back.
         ["leave", "it" | "them" | "that" | "this"] => false,
+        // "The volume is fine but the screen is too bright".
+        [thing @ .., "is" | "are", "fine" | "ok" | "okay" | "good" | "perfect" | "great"] => (1..4).contains(&thing.len()),
         ["leave", "the" | "my" | "it" | "them", ..] => !is_full,
         ["leave", _, .., last] => ENDS.contains(last) && !is_full,
         ["keep", "the" | "my" | "it" | "them", .., last] => ENDS.contains(last) && *last != "on" && *last != "open",
@@ -5282,6 +5293,9 @@ fn without_noes(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
 /// in its place, if the first part names one thing and no more.
 fn pointed(phrases: &[Phrase], remark: &str, order: &str, here: &Here) -> Option<Reading> {
     let full = with_named(order, &cover::only_thing(remark)?)?;
+    if goes_off(remark) && order.to_lowercase().starts_with("stop ") {
+        return None;
+    }
     match held(phrases, &full, here, Kind::Say) {
         Read::One(reading) => Some(Reading {
             evidence: Evidence::Likely,
@@ -5289,6 +5303,13 @@ fn pointed(phrases: &[Phrase], remark: &str, order: &str, here: &Here) -> Option
         }),
         _ => None,
     }
+}
+
+/// "Wi-Fi goes off all the time" tells what should not be.
+fn goes_off(part: &str) -> bool {
+    let words = told_words(part);
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(&word.as_str()));
+    has(&["goes", "going", "turns", "turning", "switches", "switching", "shuts", "shutting", "keeps"]) && has(&["off", "away", "out", "disconnecting", "dropping", "cutting"])
 }
 
 /// What is wrong and then "fix it". It is the cure that the first part has a
@@ -5344,6 +5365,9 @@ fn repeated(phrases: &[Phrase], remark: &str, order: &str, here: &Here) -> Optio
     };
     // "This song is annoying, make it stop" is no order for the next one.
     if rest == ["it", "stop"] && reading.card.is_some_and(|card| card.id.starts_with("media.")) {
+        return None;
+    }
+    if goes_off(remark) && reading.card.is_some_and(|card| card.way == Way::Off) {
         return None;
     }
     let fits = reading
@@ -6764,6 +6788,7 @@ open.search	may	look for {text}
 
     #[test]
     fn mute_behind_a_stop_is_an_order_of_its_own() {
+        assert_eq!(short("wifi goes off all the time, stop it"), "no");
         let title = |request: &str| match made(request) {
             Read::One(reading) => reading.title,
             _ => String::new(),

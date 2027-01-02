@@ -9,9 +9,7 @@ use crate::cover;
 use crate::hints::{close_edge, open_edge};
 use crate::phrase::plain;
 
-/// The longest reminder, in minutes. At 3 in the morning 9 o'clock tomorrow is 30
-/// hours away, and the end of tomorrow is always less than 48.
-const LONGEST: u32 = 48 * 60 - 1;
+const LONGEST: u32 = crate::policy::LONGEST_REMINDER as u32;
 
 /// One word as it is compared. "Twelve" is 12 here too.
 fn small(word: &str) -> String {
@@ -462,8 +460,10 @@ pub fn labeled(request: &str) -> Option<(u32, String)> {
     const NAMES: &[&str] = &["timer", "timers", "alarm", "countdown", "reminder"];
     // Any of these makes more of it than a name.
     const MORE: &[&str] = &[
-        "every", "each", "when", "if", "until", "till", "before", "after", "then", "and", "or", "not", "dont", "no", "cancel", "stop", "to", "from", "longer", "more", "left",
-        "turn", "open", "mute", "play", "close", "lock", "remind", "at", "by", "tomorrow", "twice", "again", "instead", "wait",
+        "extend", "shorten", "pause", "resume", "reset", "restart", "change", "delete", "remove", "clear", "check", "show", "snooze", "skip", "end", "move", "push", "kill",
+        "first", "last", "other", "second", "both", "two", "running", "current", "every", "each", "when", "if", "until", "till", "before", "after", "then", "and", "or", "not",
+        "dont", "no", "cancel", "stop", "to", "from", "longer", "more", "left", "turn", "open", "mute", "play", "close", "lock", "remind", "at", "by", "tomorrow", "twice",
+        "again", "instead", "wait",
     ];
     let typed: Vec<&str> = request.split(' ').filter(|word| !word.is_empty()).collect();
     let said: Vec<String> = typed.iter().map(|word| small(word)).collect();
@@ -474,6 +474,15 @@ pub fn labeled(request: &str) -> Option<(u32, String)> {
     let (start, end) = if at > name { (name, at + long) } else { (at, name + 1) };
     let between = if at > name { &words[name + 1..at] } else { &words[at + long..name] };
     let rest = &words[end..];
+    // "Pasta timer 9 minutes" has the name in front.
+    let front = words[..start].iter().take_while(|word| SETS.contains(word)).count();
+    if rest.is_empty() && at > name && (1..4).contains(&(start - front)) && between.iter().all(|word| ["for", "of", "in", "on"].contains(word)) {
+        let called = &words[front..start];
+        let is_name = called
+            .iter()
+            .all(|word| !MORE.contains(word) && !SETS.contains(word) && !["this", "that", "my", "is", "much", "how", "long"].contains(word) && word.len() > 2);
+        return (is_name && cover::names_nothing(&called.join(" "))).then(|| (minutes, close_edge(&typed[front..start].join(" ")).to_string()));
+    }
     if !words[..start].iter().all(|word| SETS.contains(word))
         || !between.iter().all(|word| ["for", "of", "in", "on", "with", "about"].contains(word))
         || rest.is_empty()
@@ -485,7 +494,7 @@ pub fn labeled(request: &str) -> Option<(u32, String)> {
     }
     let skip = rest
         .iter()
-        .take_while(|word| ["for", "the", "my", "called", "named", "labeled", "labelled", "about", "on", "its"].contains(word))
+        .take_while(|word| ["please", "pls", "for", "the", "my", "called", "named", "labeled", "labelled", "about", "on", "its"].contains(word))
         .count();
     let text = close_edge(&typed[end + skip..].join(" ")).to_string();
     let why = ["please", "pls", "thanks", "now", "i", "im", "ive", "quick"].contains(&rest.get(skip).copied().unwrap_or(""));
@@ -567,11 +576,16 @@ mod tests {
             ("start a 90 min timer for the bulk ferment", 90, "bulk ferment"),
             ("5 min timer, tea", 5, "tea"),
             ("timer 20 min bread", 20, "bread"),
+            ("pasta timer 9 min", 9, "pasta"),
+            ("timer: 30 minutes, nap", 30, "nap"),
         ] {
             assert_eq!(labeled(typed), Some((minutes, text.to_string())), "{typed}");
         }
         for typed in [
             "set a timer for 10 minutes",
+            "extend my timer 10 minutes",
+            "extend timer 10 minutes",
+            "last timer 10 minutes",
             "timer 10 minutes and mute the sound",
             "timer 5 minutes and another for 10",
             "cancel the 10 minute timer for the eggs",
