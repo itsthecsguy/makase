@@ -62,8 +62,8 @@ jobs:
       - name: Shell scripts
         run: shellcheck install.sh tools/*.sh train/sync.sh hf/upload.sh plugin/bin/makase
 
-  # It reads some 200,000 requests. The release build takes 5 to 10 minutes for
-  # them and the debug build more than 30. No model is needed.
+  # It reads some 210,000 requests. The release build took 8 minutes for them on
+  # this kind of machine and the debug build more than 30. No model is needed.
   words:
     name: The words of the cards
     runs-on: ubuntu-24.04
