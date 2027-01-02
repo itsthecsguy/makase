@@ -332,7 +332,7 @@ ask.weather	may	do i need gloves (now|outside|today)
 ask.sum	may	what {sum}
 ask.updates	say	[do i have|have i got|is this] the [latest|newest] [version|omarchy|version of omarchy|omarchy version]
 ask.day	say	how <long> [between|from] [today|now] [and|to|till|until] {when}
-ask.day	say	if i [leave|start|go|begin|stop|drive off|set off|head out] {when} what time [is it|will it be|is that] (then)
+ask.day	say	if i [leave|start|go|begin|drive off|set off|head out] {when} what time [is it|will it be|is that] (then)
 ask.weather	say	is it (still) [raining|snowing|sunny] [outside|out|out there] (now|right now)
 callto	list	[can i|can i still|should i|is it ok to|is it okay to|is it too late to|is it too early to|is it a good time to]
 ring	list	[call|phone|ring|text|message]
