@@ -463,7 +463,7 @@ pub fn is_taken_back(request: &str) -> bool {
         let goes_on = || one_of(&plain[at - 1], GOES_ON);
         match back {
             Some(Back::Clear) => is_apart(at) || !has_text && !goes_on(),
-            Some(Back::Apart) => (is_apart(at) && orders || one_of(end[0], "or no actually wait")) && !has_text,
+            Some(Back::Apart) => (is_apart(at) && orders || one_of(end[0], "or no actually wait") && !one_of(&plain[at - 1], "to into on in")) && !has_text,
             None => false,
         }
     })
@@ -635,6 +635,7 @@ pub fn second_wish(request: &str) -> Option<String> {
 /// and "right" is no courtesy there. "From the left to the right" names one.
 fn other_side(request: &str) -> Option<String> {
     const SIDES: &str = "left right top bottom";
+    const WAYS: &[&str] = &["brighter darker", "louder quieter", "bigger smaller", "up down"];
     let all: Vec<&str> = request.split_whitespace().collect();
     let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
     let last = plain.iter().rposition(|word| !one_of(word, "please pls thanks"))?;
@@ -642,7 +643,8 @@ fn other_side(request: &str) -> Option<String> {
     let before = (last - small).checked_sub(1)?;
     let joined = one_of(&plain[before], "and then");
     let side = if joined { before.checked_sub(1)? } else { before };
-    let is_two = one_of(&plain[last], SIDES) && one_of(&plain[side], SIDES) && plain[last] != plain[side];
+    let both = |list: &str| one_of(&plain[last], list) && one_of(&plain[side], list);
+    let is_two = (both(SIDES) || WAYS.iter().any(|ways| both(ways))) && plain[last] != plain[side];
     (is_two && (joined || all[side].ends_with(','))).then(|| all[side + 1..=last].join(" ").trim_end_matches(['.', '!', ',']).to_string())
 }
 
@@ -989,6 +991,7 @@ mod tests {
             "please don't",
             "stop",
             "make it stop",
+            "put my song into wait",
             "turn it up, it's fine if it's loud",
             "search for i changed my mind",
             "play just kidding",
@@ -1028,6 +1031,7 @@ mod tests {
         for (request, other) in [
             ("put the bar on the left and right", Some("and right")),
             ("move the bar to the bottom, right", Some("right")),
+            ("brighter and darker", Some("and darker")),
             ("move the bar to the left and to the right please", Some("and to the right")),
             ("move the bar from the left to the right", None),
             ("put the bar on the right, right", None),
