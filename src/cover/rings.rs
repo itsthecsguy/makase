@@ -152,14 +152,19 @@ pub fn no_package(request: &str, actions: &[Action]) -> Option<&'static str> {
 /// The only region it knows is one of the screen, to take a picture of, and for a
 /// region with a country it took the keyboard of that country.
 pub fn no_such_thing(request: &str, actions: &[Action]) -> Option<&'static str> {
-    const LOOKS: &str = "glass glassy transparent translucent see see-through seethrough solid opaque blur blurry blurred frosted clear dark darker light lighter color colored colour coloured \
+    const LOOKS: &str =
+        "glass glassy transparent translucent see see-through seethrough solid opaque blur blurry blurred frosted clear dark darker light lighter color colored colour coloured \
          background look style big bigger larger small smaller tiny thin thinner thick thicker round rounded rounder flat";
     const CLEAR: &str = "glass glassy transparent translucent see-through seethrough blur blurry blurred frosted";
     const KEYS: &str = "keyboard key keys layout language type typing letters";
     const PICTURES: &str = "screenshot shot shoot snapshot picture image capture snap snip grab photo screengrab screencap clip cut crop select copy save screen area part";
     let said = Said::new(request);
     let has = |list: &str| said.words.iter().any(|word| is_one(word, list));
-    let runs = |start: &[&str]| actions.iter().any(|action| matches!(action, Action::Cmd { argv } if argv.iter().take(start.len()).eq(start.iter())));
+    let runs = |start: &[&str]| {
+        actions
+            .iter()
+            .any(|action| matches!(action, Action::Cmd { argv } if argv.iter().take(start.len()).eq(start.iter())))
+    };
     let pins_a_look = |action: &Action| matches!(action, Action::Cmd { argv } if matches!(&argv[..], [dock, pin, app] if dock == "dock" && pin.ends_with("pin") && is_one(app, LOOKS) && !crate::apps::is_known(app)));
     let hides = || (runs(&["dock", "visibility"]) || runs(&["dock", "autohide"])) && has(CLEAR) && !has("hide hidden show");
     if has("dock") && !has("pin unpin") && (actions.iter().any(pins_a_look) || hides()) {
@@ -472,7 +477,11 @@ mod tests {
         ] {
             assert_eq!(no_such_thing(request, &pin(app)), Some(DOCK_LOOK), "{request}");
         }
-        for (request, app) in [("pin glassy to the dock", "glassy"), ("put firefox in the dock", "firefox"), ("add spotify to the dock", "spotify")] {
+        for (request, app) in [
+            ("pin glassy to the dock", "glassy"),
+            ("put firefox in the dock", "firefox"),
+            ("add spotify to the dock", "spotify"),
+        ] {
             assert_eq!(no_such_thing(request, &pin(app)), None, "{request}");
         }
         let shot = [cmd(&["capture", "screenshot", "region"])];
