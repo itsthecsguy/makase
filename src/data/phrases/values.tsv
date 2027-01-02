@@ -144,7 +144,7 @@ letters	list	[text|font|fonts|font size|text size|letters|lettering|writing|prin
 text.set	say	[set|change|put|turn|increase|decrease|raise|lower] <my> [text size|font size|text|font] (up|down) to {n}
 text.set	say	<make> <my> [text size|font size] {n}
 text.set	say	[set|change|put|turn] <my> <area> [text size|font size|text|font] to {n}
-text.set	say	<my> <area> [text size|font size] (to|at) {n}
+text.set	say	<my> <area> [text size|font size|text|font|letters] (to|at) {n}
 text.set	say	<my> [text size|font size] (to|at) {n}
 text.bigger_all	say	<make> <my> <letters> in <my> <area> (<bit>) [bigger|larger]
 text.smaller_all	say	<make> <my> <letters> in <my> <area> (<bit>) smaller
