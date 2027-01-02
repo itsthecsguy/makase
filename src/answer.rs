@@ -614,7 +614,7 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         // rest says how long.
         let lower = text.to_lowercase();
         let front = [" until ", " till ", " while "].iter().find_map(|word| lower.split_once(word)).map(|(front, _)| front);
-        if lower.starts_with("note to self") || front.is_some_and(|front| cover::left_over(front, actions).is_empty()) {
+        if actions.iter().all(request::is_reminder) && cover::asks_for_a_reminder(text) || front.is_some_and(|front| cover::left_over(front, actions).is_empty()) {
             return true;
         }
         // The parts of a list are read on their own, and the sureness is of the whole.

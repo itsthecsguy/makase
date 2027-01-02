@@ -518,9 +518,7 @@ impl Words<'_> {
 pub fn cannot(request: &str, timed: bool) -> Option<String> {
     let said = Said::new(request);
     // What a reminder says belongs to the user.
-    let reminds = said.words.iter().position(|word| is_one(word, REMINDS) || request::is_slip(word, &["remind", "reminder"]));
-    // "Note to self, buy bread".
-    let reminds = reminds.or_else(|| said.words.windows(2).position(|two| two[0] == "note" && two[1] == "to"));
+    let reminds = reminds_at(&said);
     let text = reminds.and_then(|at| (at..said.words.len()).find(|at| ["to", "that", "about"].contains(&said.words[*at].as_str())));
     let end = match text {
         // "Every monday" behind the text still says how often.
@@ -588,6 +586,17 @@ pub fn only_forbids(request: &str) -> bool {
     let starts = words.starts();
     let forbids = |at: usize| is_one(words.at(at), "dont never") || words.at(at) == "do" && words.at(at + 1) == "not" && words.at(at + 2) != "disturb";
     matches!(starts[..], [(start, _)] if forbids(start) && !words.order_behind(start + 1))
+}
+
+/// Where the request asks for a reminder. "Note to self, buy bread" does, too.
+fn reminds_at(said: &Said) -> Option<usize> {
+    let asks = |word: &String| is_one(word, REMINDS) || request::is_slip(word, &["remind", "reminder"]);
+    let notes = || said.words.windows(2).position(|two| two[0] == "note" && two[1] == "to");
+    said.words.iter().position(asks).or_else(notes)
+}
+
+pub fn asks_for_a_reminder(request: &str) -> bool {
+    reminds_at(&Said::new(request)).is_some()
 }
 
 /// Whether the request names a time or asks for a reminder.
