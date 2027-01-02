@@ -90,7 +90,12 @@ pub fn range(slot: Slot, things: &[&str]) -> String {
         Slot::Percent { min, max } => (min, max, "%"),
         _ => return "Makase cannot use that value.".into(),
     };
-    const NAMES: &[(&str, &str)] = &[("workspace", "Workspaces go"), ("sound", "The volume goes"), ("brightness", "The brightness goes")];
+    const NAMES: &[(&str, &str)] = &[
+        ("workspace", "Workspaces go"),
+        ("sound", "The volume goes"),
+        ("brightness", "The brightness goes"),
+        ("text", "The text size goes"),
+    ];
     let named = NAMES.iter().find(|(thing, _)| things.contains(thing));
     format!("{} from {min}{unit} to {max}{unit}.", named.map_or("Give a number", |(_, name)| name))
 }

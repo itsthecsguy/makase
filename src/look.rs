@@ -18,6 +18,10 @@ pub enum Pick {
     Colored(Hue),
     TextBigger,
     TextSmaller,
+    /// The size that things had before it was changed last.
+    UsualSize,
+    /// The same for the scale of the screen alone.
+    UsualScale,
     GapsWider,
     GapsNarrower,
     /// Omarchy 4.6 has more ways to show a dock than the switch of 4.5.
@@ -63,7 +67,7 @@ const CALLED: &[(&str, &[Hue])] = &[
 ];
 
 /// The sizes `omarchy display text size` takes. One step is 1.
-const SIZES: std::ops::RangeInclusive<i64> = 9..=20;
+pub const SIZES: std::ops::RangeInclusive<i64> = 9..=20;
 
 /// The actions here, or why not. The reason is a sentence for the user.
 pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
@@ -76,6 +80,8 @@ pub fn resolve(pick: Pick, here: &Here) -> Result<Vec<Action>, String> {
         Pick::GapsNarrower => return Ok(gaps("down")),
         Pick::TextBigger => text_size(1, here)?,
         Pick::TextSmaller => text_size(-1, here)?,
+        Pick::UsualSize => usual_size(here)?,
+        Pick::UsualScale => changed_back(here, &[SCALE]).ok_or("Makase has not changed the scale. To set one, type \"scale\" and a number from 1 to 4.")?,
         Pick::DockShown => dock(true, here),
         Pick::DockHidden => dock(false, here),
     };
@@ -308,8 +314,42 @@ fn rgb(text: &str) -> Option<[u32; 3]> {
     Some([part(0)?, part(2)?, part(4)?])
 }
 
+const TEXT: &[&str] = &["display", "text", "size"];
+const SCALE: &[&str] = &["hyprland", "monitor", "scaling"];
+
+/// What takes back the last change that one of these commands made.
+fn changed_back(here: &Here, commands: &[&[&str]]) -> Option<Vec<String>> {
+    let changes = journal::changes(here.paths);
+    let mut undo = changes.iter().rev().flat_map(|entry| entry.undo.iter().rev());
+    undo.find_map(|undo| match undo {
+        Undo::Run { argv } => commands.iter().any(|command| argv.starts_with(&words(command))).then(|| argv.clone()),
+        _ => None,
+    })
+}
+
+/// What puts the size of things back. The last change of it tells whether that
+/// was the letters or all of the screen. Without one, only the letters have a
+/// size that is the usual one everywhere.
+fn usual_size(here: &Here) -> Result<Vec<String>, String> {
+    if let Some(argv) = changed_back(here, &[TEXT, SCALE]) {
+        return Ok(argv);
+    }
+    match text_now(here) {
+        Some(now) if now != USUAL => Ok(words(&["display", "text", "size", "reset"])),
+        _ => Err("Makase has changed no size, and the text has its usual one. For the size of everything, type \"scale\" and a number from 1 to 4.".into()),
+    }
+}
+
+/// The size of the letters when nobody set one.
+const USUAL: i64 = 12;
+
+/// How big the letters are now.
+pub fn text_now(here: &Here) -> Option<i64> {
+    size_kept(here.paths).or_else(|| size_now(here.sys))
+}
+
 fn text_size(step: i64, here: &Here) -> Result<Vec<String>, String> {
-    let now = size_kept(here.paths).or_else(|| size_now(here.sys)).ok_or("Makase could not read how big the text is.")?;
+    let now = text_now(here).ok_or("Makase could not read how big the text is.")?;
     let size = now + step;
     if !SIZES.contains(&size) {
         return Err(format!("The text is as {} as it gets.", if step > 0 { "big" } else { "small" }));
@@ -321,7 +361,6 @@ fn text_size(step: i64, here: &Here) -> Result<Vec<String>, String> {
 /// command itself takes 100 ms, as it asks the terminal and GTK for theirs too.
 /// An Omarchy whose command has other words for it may keep it elsewhere.
 fn size_kept(paths: &Paths) -> Option<i64> {
-    const USUAL: i64 = 12;
     let command = paths.bins().find_map(|bin| std::fs::read_to_string(bin.join("omarchy-display-text-size")).ok())?;
     if !["shell.toml", "[font]", "base-size", "12 (default)"].iter().all(|word| command.contains(word)) {
         return None;
@@ -402,17 +441,39 @@ mod tests {
 
     /// Notes that Makase changed the theme from `before` to another one.
     fn changed_from(before: &str, id: &str, kit: &Kit) {
+        took_down(set_theme(before), id, kit);
+    }
+
+    /// A change that this command takes back.
+    fn took_down(argv: Vec<String>, id: &str, kit: &Kit) {
         let entry = Entry {
             id: id.into(),
             at: 1,
             summary: "Use a light theme".into(),
-            undo: vec![Undo::Run { argv: set_theme(before) }],
+            undo: vec![Undo::Run { argv }],
             back: Vec::new(),
             setup: false,
             window: None,
             failed: 0,
         };
         journal::record_applied(&kit.paths, entry, &[]).unwrap();
+    }
+
+    #[test]
+    fn the_size_goes_back_to_what_it_was_before() {
+        let kit = desktop(STOCK, "Nord");
+        kit.sys.reply("omarchy display text size", "text size: 15 px\n");
+        // Nobody knows the scale of this screen, and the letters have a usual size.
+        assert!(picked(Pick::UsualScale, &kit).starts_with("Makase has not changed the scale."));
+        assert_eq!(picked(Pick::UsualSize, &kit), "display text size reset");
+        took_down(words(&["hyprland", "monitor", "scaling", "1.25"]), "a1", &kit);
+        assert_eq!(picked(Pick::UsualSize, &kit), "hyprland monitor scaling 1.25");
+        took_down(words(&["display", "text", "size", "13"]), "a2", &kit);
+        assert_eq!(picked(Pick::UsualSize, &kit), "display text size 13");
+        assert_eq!(picked(Pick::UsualScale, &kit), "hyprland monitor scaling 1.25");
+        let kit = desktop(STOCK, "Nord");
+        kit.sys.reply("omarchy display text size", "text size: 12 (default) px\n");
+        assert!(picked(Pick::UsualSize, &kit).starts_with("Makase has changed no size"));
     }
 
     #[test]

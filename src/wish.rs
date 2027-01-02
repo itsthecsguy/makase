@@ -231,6 +231,11 @@ const QUIETER: &str = "quieter lower down decrease reduce softer less";
 const MIC: &str = "microphone mic";
 const MUSIC: &str = "music song track";
 
+/// True for a word that may stand beside any wish and changes none.
+pub fn is_idle(word: &str) -> bool {
+    IDLE.split_whitespace().any(|idle| idle == word)
+}
+
 /// A card, and what a wish for it has: a word of each list in the first part.
 /// It may have any of the words in the second part too.
 struct Rule {
@@ -290,7 +295,7 @@ const RULES: &[Rule] = &[
     rule("borders.off", &[&["border borders"], &[OFF]], &[WINDOWS, "around"]),
     rule("borders.off", &[&["outline outlines frame frames lines"], &[OFF], &["windows"]], &["around colored coloured border borders"]),
     rule("borders.on", &[&["border borders"], &[ON]], &[WINDOWS, "around"]),
-    rule("borders.thick", &[&["border borders"], &["thicker thick wider fatter bolder", BIGGER]], &[WINDOWS, "around"]),
+    rule("borders.thick", &[&["border borders"], &["thicker thick wider fatter bolder", BIGGER]], &[WINDOWS, "around see"]),
     rule("borders.thin", &[&["border borders"], &["thinner thin narrower slimmer", SMALLER]], &[WINDOWS, "around"]),
     rule("corners.sharp", &[&[SQUARE], &[CORNERS, "windows"]], &[WINDOWS]),
     rule("corners.sharp", &[&[ROUND], &[CORNERS, "rounding"], &[OFF]], &[WINDOWS]),
