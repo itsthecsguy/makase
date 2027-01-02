@@ -332,7 +332,35 @@ pub fn in_full(request: &str) -> Option<String> {
         .or_else(|| said_anew(request))
         .or_else(|| same_way_too(request))
         .or_else(|| without_what_stays(request))
+        .or_else(|| less_orange(request))
         .or_else(|| with_the(request))
+}
+
+/// "The screen is all orange, put it back to normal" and "turn the orange thing
+/// off". What makes a screen orange is the night light. Every word has to be for
+/// that, as "the orange theme" and "orange borders" are something else.
+pub fn less_orange(request: &str) -> Option<String> {
+    const WARM: &str = "orange yellow yellowish orangey amber orange-ish yellow-ish orangeish";
+    const CURES: &str = "normal off rid away fix white less back stop remove undo lose";
+    const AROUND: &str = "the my this that it it's its is are was all so very too really quite bit a little looks look looking turned gone went got has have get make put set turn switch take bring change can could \
+        would you i please pls screen display monitor picture everything whole thing color colour colors colours glow tint shade filter light again to as how before now just of out and like why be want don't dont not \
+        suddenly some somehow here me for much way weird strange on";
+    let said = words(request);
+    let is_known = |word: &String| [WARM, CURES, AROUND].iter().any(|list| one_of(word, list));
+    // "Turn the orange light on" wants it, and "not orange" does not.
+    let wants = said.iter().any(|word| one_of(word, "on like want")) && !has(&said, "not don't dont");
+    (has(&said, WARM) && has(&said, CURES) && !wants && said.iter().all(is_known)).then(|| "turn the night light off".into())
+}
+
+/// "My screen is black and white, make it normal" says what is wrong, and that is
+/// no full screen. "Ok enough, back to normal" may be.
+pub fn is_no_full_screen(request: &str) -> bool {
+    const LOOKS: &str = "screen display monitor picture everything all colors colours it text letters";
+    const FULL: &str = "full fullscreen full-screen big huge large whole entire fills filling covers covering bar f11 video game movie film maximized maximised stuck alone else";
+    let parts: Vec<Words> = request.to_lowercase().split([',', '.', ';', '!']).map(words).filter(|part| !part.is_empty()).collect();
+    let [wrong, .., _] = &parts[..] else { return false };
+    let tells = has(wrong, "is are looks look went turned gone got has isn't");
+    tells && has(wrong, LOOKS) && !has(&words(request), FULL)
 }
 
 /// "Right window is too narrow" with its "the". Without it the complaint was read

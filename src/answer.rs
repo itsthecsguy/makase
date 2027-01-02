@@ -784,7 +784,14 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
         Some(Doubt::Left(part))
     } else {
         let is_off = only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions);
-        if understood.lost || understood.strays || is_off || guard::only_tells(text) || guard::wants_to_wake(text) || guard::mutes_at(text, &understood.actions) {
+        if understood.lost
+            || understood.strays
+            || is_off
+            || guard::only_tells(text)
+            || guard::reminds_again(text, &understood.actions)
+            || guard::wants_to_wake(text)
+            || guard::mutes_at(text, &understood.actions)
+        {
             return Some(Doubt::Guess);
         }
         let copied = understood.actions.iter().all(|action| copies(text, action));
