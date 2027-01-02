@@ -896,7 +896,15 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             if let Some(both) = with_an_order_behind(phrases, request, here) {
                 return Read::One(both);
             }
-            Read::One(reading)
+            // "Search on eBay" says where and not what for.
+            let on_it = match text[..] {
+                ["on" | "in", ref site @ ..] if (1..4).contains(&site.len()) => one(phrases, &format!("open {}", site.join(" ")), here),
+                _ => Read::No,
+            };
+            match on_it {
+                Read::One(open) if open.card.is_some_and(|card| card.id == "open.site") => Read::One(guessed(open)),
+                _ => Read::One(reading),
+            }
         }
         // "YouTube on the big screen" looks for nothing.
         "open.videos" if reading.values.first().is_some_and(|text| is_a_place(&text.id)) => match one(phrases, "open youtube", here) {
