@@ -22,11 +22,13 @@
 use crate::cards::{self, Card, Here, Slot, Value};
 use crate::fast;
 use crate::request;
+use crate::sift::{self, Asked, Bits, Sieve};
 use crate::slot::{self, Took};
 use crate::{facts, screen, timers};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,9 +50,10 @@ pub struct Phrase {
     pub empty: Option<usize>,
     parts: Vec<Part>,
     /// The words it can start with. `None` if a slot can come first.
-    starts: Option<Vec<Word>>,
-    /// A bit for the first letter of each of those, see `bit`.
-    letters: u64,
+    starts: Option<Vec<&'static Word>>,
+    /// What a request needs to fit from end to end, and to fit in any order.
+    whole: Sieve,
+    loose: Sieve,
 }
 
 impl Phrase {
@@ -65,13 +68,8 @@ impl Phrase {
         if mend > 0 && said.odd.first() == Some(&true) {
             return true;
         }
-        said.plain.first().is_some_and(|first| self.letters & bit(first) != 0) && starts.iter().any(|word| word.takes(&said.plain[..said.plain.len().min(2)]).is_some())
+        starts.iter().any(|word| word.takes(&said.plain[..said.plain.len().min(2)]).is_some())
     }
-}
-
-/// The first letter of a word as one of 64 bits. Two letters may share one.
-fn bit(word: &str) -> u64 {
-    word.bytes().next().map_or(u64::MAX, |letter| 1 << (letter & 63))
 }
 
 /// A phrase that fits.
@@ -92,19 +90,47 @@ pub enum Fits {
     Out(String),
 }
 
-#[derive(Debug, Clone)]
+/// The phrases are read once and stay for good, and so do the words and the
+/// choices that many of them share.
+#[derive(Debug, Clone, Copy)]
 enum Part {
-    Word(Word),
+    Word(&'static Word),
     /// One of these ways. One of them may be empty.
-    Ways(Vec<Vec<Part>>),
+    Ways(&'static Ways),
     /// The place of a slot in the card's list.
     Slot(usize),
     /// The same with what the phrase fills it with.
     Filled(usize, &'static str),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
+struct Ways {
+    ways: Vec<Vec<Part>>,
+    /// See `words_of`.
+    words: [Needs; 2],
+}
+
+impl std::ops::Deref for Ways {
+    type Target = [Vec<Part>];
+
+    fn deref(&self) -> &[Vec<Part>] {
+        &self.ways
+    }
+}
+
+/// The words of a part: all of them, and the ones of which a request has to have
+/// one, if it has to.
+#[derive(Debug, Clone, Copy, Default)]
+struct Needs {
+    has: Bits,
+    need: Option<Bits>,
+}
+
+#[derive(Debug)]
 struct Word {
+    /// No other word has it.
+    number: usize,
+    bit: Bits,
     text: String,
     /// As it is compared, see `plain`.
     plain: String,
@@ -122,7 +148,9 @@ pub fn plain(word: &str) -> String {
         return digits.to_string();
     }
     // A dash on its own, or a number below zero, says something else without it.
-    if word.len() > 1 && !word.trim_start_matches('-').bytes().all(|byte| byte.is_ascii_digit()) {
+    if word.is_ascii() && !word.contains(['-', '\'']) {
+        word
+    } else if word.len() > 1 && !word.trim_start_matches('-').bytes().all(|byte| byte.is_ascii_digit()) {
         word.replace(['-', '\'', '\u{2019}'], "")
     } else {
         word
@@ -143,8 +171,11 @@ pub const SLIPS: usize = 2;
 
 impl Word {
     fn new(text: &str) -> Word {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let plain = plain(text);
         Word {
+            number: NEXT.fetch_add(1, Ordering::Relaxed),
+            bit: sift::bit(&[&plain]),
             splits: text.contains('-') || plain == "wifi",
             idle: IDLE.contains(&plain.as_str()),
             text: text.into(),
@@ -164,8 +195,11 @@ impl Word {
     /// Whether `typed` is this word with a slip in it. It has to be a word that
     /// nobody uses, see `Said::odd`.
     fn is_meant_by(&self, typed: &str) -> bool {
+        if !request::is_near(typed, &self.plain) {
+            return false;
+        }
         let is_kept = KEEP.contains(&self.plain.as_str()) && !(SWAPS.contains(&self.plain.as_str()) && is_swapped(typed, &self.plain));
-        !KEEP.contains(&typed) && !is_kept && request::is_near(typed, &self.plain)
+        !KEEP.contains(&typed) && !is_kept
     }
 }
 
@@ -186,14 +220,156 @@ pub fn all() -> &'static [Phrase] {
     ALL.get_or_init(|| cards::PHRASES.iter().flat_map(|file| read(file, &cards::find)).flatten().collect())
 }
 
+/// Where the phrases with a word are in `all`.
+#[derive(Default)]
+struct Places {
+    /// By the word a phrase can start with. One that may be two words is there by
+    /// every first half of it.
+    starts: HashMap<&'static str, Vec<usize>>,
+    /// The ones that can start with a slot.
+    open: Vec<usize>,
+    /// By each word that says something, for the ones without a slot. Every other
+    /// word of a phrase is there too, with none.
+    words: HashMap<&'static str, Vec<usize>>,
+    /// The ones with a slot.
+    slots: Vec<usize>,
+}
+
+fn places() -> &'static Places {
+    static PLACES: OnceLock<Places> = OnceLock::new();
+    PLACES.get_or_init(|| placed(all()))
+}
+
+/// A word and where it is in the phrases, in two ways.
+type Used = (&'static Word, [Vec<usize>; 2]);
+
+fn placed(phrases: &'static [Phrase]) -> Places {
+    let mut places = Places::default();
+    // By the number of a word first, as that needs no look at its letters.
+    // Each has the phrases that start with it, and the ones for `Places::words`.
+    let mut words: Vec<Option<Used>> = Vec::new();
+    let mut note = |word: &'static Word, which: usize, at: Option<usize>| {
+        if words.len() <= word.number {
+            words.resize_with(word.number + 1, || None);
+        }
+        let (_, known) = words[word.number].get_or_insert_with(|| (word, Default::default()));
+        if let Some(at) = at.filter(|at| known[which].last() != Some(at)) {
+            known[which].push(at);
+        }
+    };
+    for (at, phrase) in phrases.iter().enumerate() {
+        match &phrase.starts {
+            Some(starts) => starts.iter().for_each(|word| note(word, 0, Some(at))),
+            None => places.open.push(at),
+        }
+        let has_slot = !phrase.card.slots.is_empty();
+        if has_slot {
+            places.slots.push(at);
+        }
+        each_word(&phrase.parts, &mut |word| note(word, 1, (!has_slot && !word.idle).then_some(at)));
+    }
+    for (word, [starts, all]) in words.into_iter().flatten() {
+        let halves = word.plain.char_indices().skip(1).filter(|_| word.splits).map(|(end, _)| &word.plain[..end]);
+        halves
+            .chain([word.plain.as_str()])
+            .for_each(|start| places.starts.entry(start).or_default().extend(&starts));
+        places.words.entry(&word.plain).or_default().extend(all);
+    }
+    places
+}
+
+fn each_word(parts: &[Part], see: &mut dyn FnMut(&'static Word)) {
+    for part in parts {
+        match part {
+            Part::Word(word) => see(word),
+            Part::Ways(ways) => ways.iter().for_each(|way| each_word(way, see)),
+            Part::Slot(_) | Part::Filled(..) => {}
+        }
+    }
+}
+
+/// The phrases that `every` may find something for, in the order they have. The
+/// rest of `phrases` cannot fit.
+pub fn starting<'a>(phrases: &'a [Phrase], said: &Said, mend: usize) -> Vec<&'a Phrase> {
+    if !std::ptr::eq(phrases, all()) {
+        return phrases.iter().filter(|phrase| phrase.whole.lets(&said.asked, mend)).collect();
+    }
+    let Some(first) = said.plain.first() else { return Vec::new() };
+    let places = places();
+    let mut lists = vec![places.starts.get(first.as_str()), Some(&places.open)];
+    let mut asked = &said.asked;
+    if mend > 0 {
+        let meant = said.meant.get_or_init(|| said.meant_words());
+        asked = &meant.1;
+        lists.extend(meant.0.iter().map(|word| places.starts.get(*word)));
+    }
+    let found = merged(&lists);
+    found.into_iter().map(|at| &phrases[at]).filter(|phrase| phrase.whole.lets(asked, 0)).collect()
+}
+
+/// The same for `in_any_order`.
+pub fn with_words<'a>(phrases: &'a [Phrase], said: &Said) -> Vec<&'a Phrase> {
+    let left: Vec<usize> = (0..said.plain.len()).filter(|at| !said.is_idle(*at)).collect();
+    let asked = Asked::loosely(&said.plain, &left);
+    let may = |phrase: &&Phrase| phrase.loose.lets(&asked, 0);
+    if !std::ptr::eq(phrases, all()) {
+        return phrases.iter().filter(may).collect();
+    }
+    let places = places();
+    // A phrase without a slot has every word of the request that says something.
+    // So the ones with the rarest of them are enough.
+    let with = |at: &usize| {
+        let word = &said.plain[*at];
+        let pair = |at: usize| Some(format!("{}{}", said.plain.get(at)?, said.plain.get(at + 1)?));
+        let ways = [
+            Some(word.clone()),
+            Some(format!("{word}s")),
+            word.strip_suffix('s').map(String::from),
+            pair(*at),
+            at.checked_sub(1).and_then(pair),
+        ];
+        ways.map(|way| places.words.get(way?.as_str()))
+    };
+    let count = |lists: &[Option<&Vec<usize>>; 5]| lists.iter().flatten().map(|list| list.len()).sum::<usize>();
+    let rarest = left.iter().map(with).min_by_key(count).unwrap_or_default();
+    let found = merged(&[&rarest[..], &[Some(&places.slots)]].concat());
+    found.into_iter().map(|at| &phrases[at]).filter(may).collect()
+}
+
+/// These lists as one, in order and with each place once.
+fn merged(lists: &[Option<&Vec<usize>>]) -> Vec<usize> {
+    let mut all: Vec<usize> = lists.iter().flatten().flat_map(|list| list.iter().copied()).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 /// Finds a card by its id.
 type Find<'a> = &'a dyn Fn(&str) -> Option<&'static Card>;
 
 /// The phrases of one file, or why a line of it is none.
 pub fn read(file: &str, find: Find) -> Vec<Result<Phrase, String>> {
-    let lists: Vec<(&str, &str)> = cards::SHARED.lines().chain(file.lines()).filter_map(list).collect();
+    let lists = Lists::new(cards::SHARED.lines().chain(file.lines()).filter_map(list).collect());
     let lines = file.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#') && list(line).is_none());
     lines.map(|line| phrase(line, &lists, find).map_err(|why| format!("{line}: {why}"))).collect()
+}
+
+/// The lists a phrase may name, and what was read for the phrases before it.
+struct Lists<'a> {
+    lists: Vec<(&'a str, &'a str)>,
+    words: RefCell<HashMap<String, &'static Word>>,
+    /// The lists without a slot, as those are the same for every card.
+    read: RefCell<HashMap<&'a str, Vec<Part>>>,
+}
+
+impl<'a> Lists<'a> {
+    fn new(lists: Vec<(&'a str, &'a str)>) -> Lists<'a> {
+        Lists {
+            lists,
+            words: RefCell::default(),
+            read: RefCell::default(),
+        }
+    }
 }
 
 /// The name and the words of a line that is a list.
@@ -204,7 +380,7 @@ fn list(line: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn phrase(line: &str, lists: &[(&str, &str)], find: Find) -> Result<Phrase, String> {
+fn phrase(line: &str, lists: &Lists, find: Find) -> Result<Phrase, String> {
     let [id, kind, text] = line.split('\t').collect::<Vec<_>>()[..] else {
         return Err("needs three columns with tabs".into());
     };
@@ -218,7 +394,7 @@ fn phrase(line: &str, lists: &[(&str, &str)], find: Find) -> Result<Phrase, Stri
     compile(card, kind, text, lists)
 }
 
-fn compile(card: &'static Card, kind: Kind, text: &str, lists: &[(&str, &str)]) -> Result<Phrase, String> {
+fn compile(card: &'static Card, kind: Kind, text: &str, lists: &Lists) -> Result<Phrase, String> {
     let parts = Reader { card, lists }.parts(text, 0)?;
     let text_at = card.slots.iter().position(|(_, slot)| *slot == Slot::Text);
     let mut empty = None;
@@ -243,25 +419,64 @@ fn compile(card: &'static Card, kind: Kind, text: &str, lists: &[(&str, &str)]) 
     }
     let mut starts = Some(Vec::new());
     first_words(&parts, &mut starts);
-    let letters = starts.iter().flatten().fold(0, |all, word| all | bit(&word.plain));
+    let (whole, loose) = (sieve(&parts, card, WHOLE, longest), sieve(&parts, card, LOOSE, longest_loose));
     Ok(Phrase {
         card,
         kind,
         empty,
         parts,
         starts,
-        letters,
+        whole,
+        loose,
     })
+}
+
+/// Which words count when a phrase is held against a request: all of them from end
+/// to end, and the ones that say something when they may stand in any order.
+const WHOLE: usize = 0;
+const LOOSE: usize = 1;
+
+fn sieve(parts: &[Part], card: &Card, which: usize, longest: fn(Slot) -> usize) -> Sieve {
+    let words: Vec<Needs> = parts.iter().map(|part| words_of(part, which)).collect();
+    let room = card.slots.iter().fold(0_usize, |all, (_, slot)| all.saturating_add(longest(*slot)));
+    let has = words.iter().fold(0, |all, part| all | part.has);
+    let mut splits = false;
+    each_word(parts, &mut |word| splits |= word.splits);
+    Sieve::new(words.iter().filter_map(|part| part.need).collect(), has, splits, room)
+}
+
+fn words_of(part: &Part, which: usize) -> Needs {
+    match part {
+        Part::Word(word) if which == WHOLE || !word.idle => Needs {
+            has: word.bit,
+            need: Some(word.bit),
+        },
+        Part::Ways(ways) => ways.words[which],
+        Part::Word(_) | Part::Slot(_) | Part::Filled(..) => Needs::default(),
+    }
+}
+
+/// The same for a choice. One word of each way is enough to tell, the one that
+/// says the most. Nothing has to be there when one way has no such word.
+fn words_of_ways(ways: &[Vec<Part>], which: usize) -> Needs {
+    let mut all = Needs { has: 0, need: Some(0) };
+    for way in ways {
+        let words = way.iter().map(|part| words_of(part, which));
+        all.has |= words.clone().fold(0, |all, part| all | part.has);
+        let need = words.filter_map(|part| part.need).min_by_key(|need| need.count_ones());
+        all.need = all.need.and_then(|all| Some(all | need?));
+    }
+    all
 }
 
 /// Adds the words these parts can start with, and says whether they can all be
 /// left out. `into` is `None` once a slot can come first.
-fn first_words(parts: &[Part], into: &mut Option<Vec<Word>>) -> bool {
+fn first_words(parts: &[Part], into: &mut Option<Vec<&'static Word>>) -> bool {
     for part in parts {
         let is_over = match part {
             Part::Word(word) => {
-                if let Some(into) = into.as_mut().filter(|into| !into.iter().any(|other| other.text == word.text)) {
-                    into.push(word.clone());
+                if let Some(into) = into.as_mut().filter(|into| !into.iter().any(|other| other.number == word.number)) {
+                    into.push(word);
                 }
                 true
             }
@@ -304,13 +519,21 @@ fn least_words(parts: &[Part]) -> usize {
     parts.iter().map(of).sum()
 }
 
-/// Turns the text of a phrase into its parts.
-struct Reader<'a> {
-    card: &'static Card,
-    lists: &'a [(&'a str, &'a str)],
+fn has_slot(parts: &[Part]) -> bool {
+    parts.iter().any(|part| match part {
+        Part::Word(_) => false,
+        Part::Ways(ways) => ways.iter().any(|way| has_slot(way)),
+        Part::Slot(_) | Part::Filled(..) => true,
+    })
 }
 
-impl Reader<'_> {
+/// Turns the text of a phrase into its parts.
+struct Reader<'a, 'b> {
+    card: &'static Card,
+    lists: &'b Lists<'a>,
+}
+
+impl Reader<'_, '_> {
     /// `deep` is how many lists this text is in. One that uses itself would
     /// never end.
     fn parts(&self, text: &str, deep: usize) -> Result<Vec<Part>, String> {
@@ -332,7 +555,7 @@ impl Reader<'_> {
                     continue;
                 }
             };
-            let end = rest.find(close).ok_or(format!("{name} has no end"))?;
+            let end = rest.find(close).ok_or_else(|| format!("{name} has no end"))?;
             let inside = &rest[1..end];
             match first {
                 '{' => parts.push(match inside.split_once('=') {
@@ -340,19 +563,28 @@ impl Reader<'_> {
                     None => Part::Slot(self.slot(inside)?),
                 }),
                 '<' => parts.extend(self.list(inside, deep)?),
-                _ => parts.push(Part::Ways(self.ways(inside, first == '(', deep)?)),
+                _ => {
+                    let ways = self.ways(inside, first == '(', deep)?;
+                    let words = [WHOLE, LOOSE].map(|which| words_of_ways(&ways, which));
+                    parts.push(Part::Ways(Box::leak(Box::new(Ways { ways, words }))));
+                }
             }
             rest = rest[end + 1..].trim_start();
         }
         Ok(parts)
     }
 
-    fn word(&self, word: &str) -> Result<Word, String> {
+    fn word(&self, word: &str) -> Result<&'static Word, String> {
+        if let Some(known) = self.lists.words.borrow().get(word) {
+            return Ok(known);
+        }
         let known = |c: char| c.is_alphanumeric() && !c.is_uppercase() || c == '\'' || c == '-';
         if !word.chars().all(known) {
             return Err(format!("`{word}` has a capital or punctuation in it"));
         }
-        Ok(Word::new(word))
+        let new: &Word = Box::leak(Box::new(Word::new(word)));
+        self.lists.words.borrow_mut().insert(word.into(), new);
+        Ok(new)
     }
 
     fn slot(&self, name: &str) -> Result<usize, String> {
@@ -375,9 +607,16 @@ impl Reader<'_> {
     }
 
     fn list(&self, name: &str, deep: usize) -> Result<Vec<Part>, String> {
+        if let Some(known) = self.lists.read.borrow().get(name) {
+            return Ok(known.clone());
+        }
         // The file's own list counts before a shared one.
-        let (_, words) = self.lists.iter().rev().find(|(list, _)| *list == name).ok_or(format!("no list <{name}>"))?;
-        self.parts(words, deep + 1)
+        let (name, words) = self.lists.lists.iter().rev().find(|(list, _)| *list == name).ok_or_else(|| format!("no list <{name}>"))?;
+        let parts = self.parts(words, deep + 1)?;
+        if !has_slot(&parts) {
+            self.lists.read.borrow_mut().insert(name, parts.clone());
+        }
+        Ok(parts)
     }
 
     fn ways(&self, inside: &str, or_none: bool, deep: usize) -> Result<Vec<Vec<Part>>, String> {
@@ -405,6 +644,11 @@ pub struct Said<'a> {
     plain: Vec<String>,
     /// Which words nobody uses. Only those can have a slip in them.
     odd: Vec<bool>,
+    /// The same words for `starting`.
+    asked: Asked,
+    /// What the first word may be a slip of, and the words with all that each of
+    /// them may be a slip of.
+    meant: OnceCell<(Vec<&'static str>, Asked)>,
     here: &'a Here<'a>,
     /// What a run of words fills a slot with. Many phrases ask the same.
     filled: RefCell<Vec<(Slot, Runs)>>,
@@ -421,8 +665,53 @@ enum Filled {
     Says(String),
 }
 
+/// What was looked up for a request.
+#[derive(Default)]
+struct Kept {
+    /// What words fill a slot with, for each slot.
+    filled: Vec<(Slot, HashMap<String, Rc<Filled>>)>,
+    /// The words of the phrases that a word may be a slip of.
+    near: HashMap<String, Rc<[&'static str]>>,
+}
+
+thread_local! {
+    /// For the whole of one request. Its parts are read in many ways, and a name
+    /// is looked up among all apps each time.
+    static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
+}
+
+/// Starts or ends one request. What fills a slot stays the same until it ends.
+pub fn keep(is_on: bool) {
+    KEPT.set(is_on.then(Kept::default));
+}
+
+fn near(typed: &str) -> Rc<[&'static str]> {
+    if let Some(known) = KEPT.with_borrow(|kept| kept.as_ref()?.near.get(typed).cloned()) {
+        return known;
+    }
+    let found: Rc<[&str]> = places().words.keys().copied().filter(|word| request::is_near(typed, word)).collect();
+    KEPT.with_borrow_mut(|kept| kept.as_mut().map(|kept| kept.near.insert(typed.into(), Rc::clone(&found))));
+    found
+}
+
 /// The longest name of anything, in words. Free text has no such limit.
 const LONGEST_NAME: usize = 8;
+
+/// The most words a slot is held against.
+fn longest(slot: Slot) -> usize {
+    match slot {
+        Slot::Text | Slot::Sum => usize::MAX,
+        _ => LONGEST_NAME,
+    }
+}
+
+/// The same when the words may stand in any order.
+fn longest_loose(slot: Slot) -> usize {
+    match slot {
+        Slot::Number { .. } | Slot::Percent { .. } | Slot::Side => 1,
+        _ => 3,
+    }
+}
 
 impl<'a> Said<'a> {
     /// The words come without the punctuation around them. A slot gets its
@@ -432,6 +721,8 @@ impl<'a> Said<'a> {
         Said {
             words,
             odd: plain.iter().map(|word| request::is_no_word(word)).collect(),
+            asked: Asked::new(&plain),
+            meant: OnceCell::new(),
             plain,
             here,
             filled: RefCell::default(),
@@ -444,21 +735,60 @@ impl<'a> Said<'a> {
             filled.push((slot, HashMap::new()));
             filled.len() - 1
         });
-        let found = filled[at].1.entry((start, end)).or_insert_with(|| {
-            let words = &self.words[start..end];
-            Rc::new(match slot::take(slot, words, self.here) {
-                Took::Yes(value) => Filled::Yes(vec![value]),
-                Took::Which(values) => Filled::Yes(values),
-                Took::Out => Filled::Out,
-                Took::Says(why) => Filled::Says(why),
-                Took::No if slot == Slot::App => match slot::apps(words, self.here) {
-                    some if some.is_empty() => Filled::No,
-                    several => Filled::Yes(several),
-                },
-                Took::No => Filled::No,
-            })
-        });
+        let found = filled[at].1.entry((start, end)).or_insert_with(|| self.fill_kept(slot, &self.words[start..end]));
         Rc::clone(found)
+    }
+
+    /// From `KEPT`, if the same words were asked for in another part of the request.
+    fn fill_kept(&self, slot: Slot, words: &[&str]) -> Rc<Filled> {
+        let text = words.join(" ");
+        let known = KEPT.with_borrow(|kept| kept.as_ref()?.filled.iter().find(|(other, _)| *other == slot)?.1.get(&text).cloned());
+        if let Some(known) = known {
+            return known;
+        }
+        let found = Rc::new(self.fill_anew(slot, words));
+        KEPT.with_borrow_mut(|kept| {
+            let Some(Kept { filled: kept, .. }) = kept else { return };
+            let at = kept.iter().position(|(other, _)| *other == slot).unwrap_or_else(|| {
+                kept.push((slot, HashMap::new()));
+                kept.len() - 1
+            });
+            kept[at].1.insert(text, Rc::clone(&found));
+        });
+        found
+    }
+
+    fn fill_anew(&self, slot: Slot, words: &[&str]) -> Filled {
+        match slot::take(slot, words, self.here) {
+            Took::Yes(value) => Filled::Yes(vec![value]),
+            Took::Which(values) => Filled::Yes(values),
+            Took::Out => Filled::Out,
+            Took::Says(why) => Filled::Says(why),
+            Took::No if slot == Slot::App => match slot::apps(words, self.here) {
+                some if some.is_empty() => Filled::No,
+                several => Filled::Yes(several),
+            },
+            Took::No => Filled::No,
+        }
+    }
+
+    /// See `meant`.
+    fn meant_words(&self) -> (Vec<&'static str>, Asked) {
+        let mut asked = self.asked.clone();
+        let mut first = Vec::new();
+        for at in 0..self.plain.len() {
+            if self.odd[at] {
+                let near = near(&self.plain[at]);
+                near.iter().for_each(|word| asked.add(at, sift::bit(&[word])));
+                if at == 0 {
+                    first = near.to_vec();
+                }
+            }
+            if self.is_of_for_off(at) {
+                asked.add(at, sift::bit(&["off"]));
+            }
+        }
+        (first, asked)
     }
 
     /// How many words could be put right. Without one there is no need to look.
@@ -481,11 +811,14 @@ impl<'a> Said<'a> {
         self.plain[at] == "on" && !SWITCHES.contains(&before) && self.plain.get(at + 1).is_some_and(|next| PLACE.contains(&next.as_str()))
     }
 
-    /// How many of the words say something, see `IDLE`.
+    /// True for a word that says nothing, see `IDLE`.
+    fn is_idle(&self, at: usize) -> bool {
+        IDLE.contains(&self.plain[at].as_str()) || self.is_a_place(at)
+    }
+
+    /// How many of the words say something.
     pub fn telling(&self) -> usize {
-        (0..self.plain.len())
-            .filter(|at| !IDLE.contains(&self.plain[*at].as_str()) && !self.is_a_place(*at))
-            .count()
+        (0..self.plain.len()).filter(|at| !self.is_idle(*at)).count()
     }
 
     /// True for a word that names something on this desktop. It is no slip.
@@ -562,8 +895,7 @@ pub fn in_any_order(phrase: &Phrase, said: &Said) -> Option<Fit> {
     if phrase.takes_text() {
         return None;
     }
-    let idle = |at: usize| IDLE.contains(&said.plain[at].as_str()) || said.is_a_place(at);
-    let left: Vec<bool> = (0..said.plain.len()).map(|at| !idle(at)).collect();
+    let left: Vec<bool> = (0..said.plain.len()).map(|at| !said.is_idle(at)).collect();
     let mut loose = Loose {
         slots: phrase.card.slots,
         said,
@@ -657,10 +989,7 @@ impl Loose<'_> {
     }
 
     fn slot(&mut self, slot: usize, parts: &[Part], then: Option<&Then>) -> bool {
-        let most = match self.slots[slot].1 {
-            Slot::Number { .. } | Slot::Percent { .. } | Slot::Side => 1,
-            _ => 3,
-        };
+        let most = longest_loose(self.slots[slot].1);
         for start in 0..self.left.len() {
             let run = self.left[start..].iter().take(most).take_while(|left| **left).count();
             for end in (start + 1..=start + run).rev() {
@@ -772,7 +1101,7 @@ impl Held<'_> {
     fn slot(&mut self, slot: usize, parts: &[Part], then: Option<&Then>, at: usize) -> bool {
         let kind = self.card.slots[slot].1;
         let all = self.said.words.len();
-        let last = if matches!(kind, Slot::Text | Slot::Sum) { all } else { all.min(at + LONGEST_NAME) };
+        let last = all.min(at.saturating_add(longest(kind)));
         (at + 1..=last).rev().any(|end| {
             let filled = self.said.fill(kind, at, end);
             match &*filled {
@@ -861,7 +1190,7 @@ fn nth(parts: &[Part], slots: &Slots, mut n: usize, words: &mut Vec<String>) {
             Part::Filled(..) => {}
             Part::Slot(slot) => words.extend(choices(slots[*slot].1).into_iter().nth(at)),
             Part::Ways(ways) => {
-                for way in ways {
+                for way in ways.iter() {
                     let of = count(way, slots);
                     if at < of {
                         nth(way, slots, at, words);
@@ -889,7 +1218,7 @@ mod tests {
             ..*cards::find("test.flip").unwrap()
         }));
         let lists: Vec<(&str, &str)> = cards::SHARED.lines().chain(["round\tlist\t<round>"]).filter_map(list).collect();
-        compile(card, Kind::Say, text, &lists)
+        compile(card, Kind::Say, text, &Lists::new(lists))
     }
 
     /// What a request makes of a phrase as it was typed.
@@ -1096,6 +1425,47 @@ mod tests {
         assert_eq!(starts(NUMBER, "(go to) {n}"), None);
         assert_eq!(starts(NUMBER, "[all {n=10}|workspace {n}]").as_deref(), Some("all workspace"));
         assert!(fit("full-screen please", "full screen please") && fit("(the) wi-fi", "wi fi"));
+    }
+
+    /// `starting` and `with_words` only save time. No phrase that fits is left out.
+    #[test]
+    fn no_phrase_that_fits_is_left_out() {
+        let kit = Kit::new();
+        let here = kit.here();
+        let typed = [
+            "turn of the wi fi",
+            "trun teh volum up",
+            "make this windw full scren",
+            "the music in pause put",
+            "notification silence please",
+            "go to workspace 14",
+            "opne firefox on workspce 3",
+            "screenshots folder open",
+            "search the web for red shoes in my size and nothing else at all",
+            "full screen this",
+            "gaps no more",
+            "3",
+        ];
+        let spelled = all().iter().step_by(61).flat_map(|phrase| spelled(phrase, 2));
+        let labeled = include_str!("../train/typos.jsonl").lines().step_by(9);
+        let labeled = labeled.map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["request"].as_str().unwrap().to_string());
+        for request in typed.iter().map(|typed| typed.to_string()).chain(spelled).chain(labeled) {
+            let words: Vec<&str> = request.split(' ').collect();
+            let said = Said::new(&words, &here);
+            let is_in = |some: &[&Phrase], one: &Phrase| some.iter().any(|other| std::ptr::eq(*other, one));
+            for mend in 0..=SLIPS {
+                let some = starting(all(), &said, mend);
+                for phrase in all().iter().filter(|phrase| !every(phrase, &said, mend).is_empty()) {
+                    assert!(is_in(&some, phrase), "{} is left out of `{request}` with {mend}", phrase.card.id);
+                }
+            }
+            let some = with_words(all(), &said);
+            for phrase in all().iter().filter(|phrase| in_any_order(phrase, &said).is_some_and(|fit| fit.literal > 0)) {
+                assert!(is_in(&some, phrase), "{} is left out of `{request}` in any order", phrase.card.id);
+            }
+            let in_order = |some: &[&Phrase]| some.windows(2).all(|pair| std::ptr::from_ref(pair[0]) < std::ptr::from_ref(pair[1]));
+            assert!(in_order(&starting(all(), &said, 0)) && in_order(&some), "{request}");
+        }
     }
 
     #[test]

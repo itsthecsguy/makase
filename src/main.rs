@@ -58,6 +58,7 @@ mod screen;
 mod session;
 mod settings;
 mod setup;
+mod sift;
 mod slash;
 mod slot;
 mod state;

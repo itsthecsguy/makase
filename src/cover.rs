@@ -1218,7 +1218,13 @@ impl Said {
         let mut all = Vec::new();
         let mut at = 0;
         while at < self.words.len() {
+            let first = self.words[at].as_str();
+            let one = first.strip_suffix('s');
             let is = |name: &str| {
+                // Most names start with another word, and there are hundreds.
+                if !name.starts_with(first) && one != Some(name) {
+                    return 0;
+                }
                 let parts: Vec<&str> = name.split(' ').collect();
                 let Some(here) = self.words.get(at..at + parts.len()) else { return 0 };
                 let (Some(last), Some(said)) = (parts.last(), here.last()) else { return 0 };

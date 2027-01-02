@@ -19,12 +19,14 @@ use crate::plan::MOST;
 use crate::request;
 use crate::slot;
 use crate::sums;
-use crate::system::{Paths, System};
+use crate::system::{App, Output, Paths, System};
 use crate::talkback;
 use crate::wish;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::io;
+use std::sync::OnceLock;
 
 /// What people say before a request and after it, and mean nothing by. In the
 /// form `phrase::plain` gives. "Again", "always", "never", "every", "all",
@@ -739,9 +741,68 @@ pub fn read(request: &str, here: &Here) -> Read {
 
 fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     SEEN.set(Some(HashMap::new()));
-    let read = read_in_turn(phrases, request, here);
+    phrase::keep(true);
+    let sys = Told::new(here.sys);
+    let read = read_in_turn(phrases, request, &Here { sys: &sys, ..*here });
+    phrase::keep(false);
     SEEN.set(None);
     read
+}
+
+/// The desktop as it was when a request first asked. The parts of a request ask
+/// the same many times, and each answer may take a process of its own. Nothing is
+/// changed or started while a request is read.
+struct Told<'a> {
+    sys: &'a dyn System,
+    asked: RefCell<HashMap<Vec<String>, Output>>,
+    hypr: RefCell<HashMap<String, String>>,
+}
+
+impl<'a> Told<'a> {
+    fn new(sys: &'a dyn System) -> Told<'a> {
+        Told {
+            sys,
+            asked: RefCell::default(),
+            hypr: RefCell::default(),
+        }
+    }
+}
+
+impl System for Told<'_> {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.sys.run(program, args)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        let line = [&[program.to_string()], args].concat();
+        if let Some(out) = self.asked.borrow().get(&line) {
+            return Ok(out.clone());
+        }
+        let out = self.sys.ask(program, args)?;
+        self.asked.borrow_mut().insert(line, out.clone());
+        Ok(out)
+    }
+
+    fn hypr(&self, request: &str) -> io::Result<String> {
+        if let Some(said) = self.hypr.borrow().get(request) {
+            return Ok(said.clone());
+        }
+        let said = self.sys.hypr(request)?;
+        self.hypr.borrow_mut().insert(request.into(), said.clone());
+        Ok(said)
+    }
+
+    fn has_bluetooth(&self) -> bool {
+        self.sys.has_bluetooth()
+    }
+
+    fn is_open(&self, app: &App) -> bool {
+        self.sys.is_open(app)
+    }
+
+    fn warmth(&self) -> Option<u32> {
+        self.sys.warmth()
+    }
 }
 
 fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
@@ -1145,7 +1206,10 @@ fn in_any_order(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Readi
             && !(is_step && has_slot(|slot| matches!(slot, Slot::Number { .. } | Slot::Percent { .. })))
     };
     // A `may` phrase is often what is wrong: "the volume is low" asks for more.
-    for phrase in phrases.iter().filter(|phrase| phrase.kind == Kind::Say && fits(phrase.card)) {
+    for phrase in phrase::with_words(phrases, &said)
+        .into_iter()
+        .filter(|phrase| phrase.kind == Kind::Say && fits(phrase.card))
+    {
         if let Some(fit) = phrase::in_any_order(phrase, &said).filter(|fit| fit.literal > 0) {
             add(&mut found, Found::new(phrase, fit, words.len(), true));
         }
@@ -3093,7 +3157,7 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
         for (way, said) in ways.iter().zip(&said) {
             let mut found: Vec<Found> = Vec::new();
             let takes = |phrase: &&Phrase| phrase.kind <= kind && !(way.cuts && phrase.takes_text());
-            for phrase in phrases.iter().filter(takes) {
+            for phrase in phrase::starting(phrases, said, mend).into_iter().filter(takes) {
                 for fits in phrase::every(phrase, said, mend) {
                     match fits {
                         Fits::Out(why) => {
@@ -3162,25 +3226,44 @@ pub fn bare<'a, 'b>(words: &'b [&'a str]) -> Vec<Bare<'a, 'b>> {
     ways
 }
 
+/// What is said, each by the one of its words that is looked at first. These
+/// lists are long, and every part of a request is held against them.
+type ByWord = HashMap<&'static str, Vec<Vec<&'static str>>>;
+
+fn by_word(list: &[&'static str], of: fn(&[&'static str]) -> &'static str) -> ByWord {
+    let mut all = ByWord::new();
+    for said in list.iter().map(|said| said.split(' ').collect::<Vec<_>>()) {
+        all.entry(of(&said)).or_default().push(said);
+    }
+    all
+}
+
 /// Where a request starts and ends without the courtesy around it. `behind` is
-/// what counts as courtesy at its end.
+/// what counts as courtesy at its end, `BEHIND` or `BEHIND_TEXT`.
 fn without_courtesy(words: &[&str], behind: &[&str]) -> (usize, usize) {
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
     let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+    static LISTS: OnceLock<[ByWord; 3]> = OnceLock::new();
+    let [front_words, back_words, text_words] = LISTS.get_or_init(|| {
+        let first = |said: &[&'static str]| said[0];
+        let last = |said: &[&'static str]| said[said.len() - 1];
+        [by_word(BEFORE, first), by_word(BEHIND, last), by_word(BEHIND_TEXT, last)]
+    });
+    let back_words = if behind == BEHIND_TEXT { text_words } else { back_words };
     // How many words are courtesy at one end. Something has to be left.
-    let count = |list: &[&str], is: &dyn Fn(&[&str]) -> bool, all: usize| {
-        let said = list.iter().map(|said| said.split(' ').collect::<Vec<_>>());
+    let count = |list: &ByWord, at: Option<&&str>, is: &dyn Fn(&[&str]) -> bool, all: usize| {
+        let said = at.and_then(|word| list.get(word)).into_iter().flatten();
         said.filter(|said| said.len() < all && is(said)).map(|said| said.len()).max().unwrap_or(0)
     };
     let (mut start, mut end) = (0, words.len());
     loop {
         let left = &plain[start..end];
-        let front = count(BEFORE, &|said| left.starts_with(said), left.len());
+        let front = count(front_words, left.first(), &|said| left.starts_with(said), left.len());
         let front = front.max(Some(courtesy::front(left)).filter(|front| *front < left.len()).unwrap_or(0));
         let front = front.max(usize::from(
             matches!(left, [word, next, ..] if ALONE.contains(word) && *word != "no" && ORDERS.contains(next)),
         ));
-        let back = count(behind, &|said| left.ends_with(said), left.len());
+        let back = count(back_words, left.last(), &|said| left.ends_with(said), left.len());
         if front > 0 {
             start += front;
         } else if back > 0 {
@@ -6483,5 +6566,18 @@ open.search	may	look for {text}
         ] {
             assert_eq!(real(request, &kit).filter(|(_, evidence)| *evidence == Evidence::Guess), None, "{request}");
         }
+    }
+
+    #[test]
+    fn a_request_asks_the_desktop_once() {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy display text size", "text size: 14 px\n");
+        let request = "the writing on here is small, i cant read it, make the text bigger and make the text bigger please";
+        let asked = || kit.sys.calls.borrow().iter().filter(|call| *call == "omarchy display text size").count();
+        read(request, &kit.here());
+        assert_eq!(asked(), 1);
+        // The next one sees what has changed since.
+        read(request, &kit.here());
+        assert_eq!(asked(), 2);
     }
 }
