@@ -12,6 +12,7 @@ use crate::action::Action;
 use crate::cards::{Evidence, Read, Reading};
 use crate::cover;
 use crate::notices;
+use crate::pair;
 use crate::reader;
 use crate::request::{distance, parts};
 use crate::state;
@@ -929,7 +930,8 @@ pub fn held(request: &str, read: Read) -> Read {
     }
     // "Download the new Firefox" opened the downloads and Firefox.
     const FETCHES: &str = "download upload update upgrade uninstall delete send print rename share email copy move";
-    if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) {
+    // "Email on the left and calendar on the right" names two things to open.
+    if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) && pair::of(request).is_none() {
         return Read::No;
     }
     if asks_why(all) {
@@ -1590,6 +1592,15 @@ mod tests {
             ("google what is using port 3000", "Search the web for what is using port 3000"),
             ("search the web for my passport", "Search the web for my passport"),
             ("search for wifi routers", "Search the web for wifi routers"),
+        ]);
+    }
+
+    #[test]
+    fn email_is_also_a_thing_with_a_side() {
+        come_to(&[
+            ("email on the left and calendar on the right please", "Open Gmail + Open Google Calendar"),
+            ("email and calendar side by side", "Open Gmail + Open Google Calendar"),
+            ("download the new firefox", "no"),
         ]);
     }
 
