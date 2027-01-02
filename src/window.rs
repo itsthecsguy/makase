@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+mod group;
+
 const NO_WINDOW: &str = "There is no window to change.";
 const NO_EMPTY: &str = "Every workspace has a window on it.";
 const LAST: &str = "This is the last workspace.";
@@ -72,9 +74,20 @@ const OF_SIDES: &[(&str, &str)] = &[
     ("side.to_screen", "window.to_screen"),
 ];
 
+/// The cards with a number of pixels in them, and the card that goes the same way by
+/// a step.
+const BY_PIXELS: &[(&str, &str)] = &[
+    ("window.bigger_by", "window.bigger"),
+    ("window.smaller_by", "window.smaller"),
+    ("window.wider_by", "window.wider"),
+    ("window.narrower_by", "window.narrower"),
+    ("window.taller_by", "window.taller"),
+    ("window.shorter_by", "window.shorter"),
+];
+
 /// What a deed does, whichever window it is about.
 fn act(deed: &Deed) -> &'static str {
-    OF_APPS.iter().chain(OF_SIDES).find(|(card, _)| *card == deed.card.id).map_or(deed.card.id, |(_, act)| act)
+    OF_APPS.iter().chain(OF_SIDES).chain(BY_PIXELS).find(|(card, _)| *card == deed.card.id).map_or(deed.card.id, |(_, act)| act)
 }
 
 /// The side of the window a deed is about.
@@ -137,6 +150,21 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             ..planned
         });
     }
+    if deed.card.id == RESTORE_ALL {
+        let windows = minimized(sys)?;
+        if windows.is_empty() {
+            return Ok(Planned {
+                already: Some("No window is minimized.".into()),
+                ..planned
+            });
+        }
+        let lines: Result<Vec<String>, String> = windows.iter().map(|window| Ok(out_of_the_dock(window, sys)?.lua)).collect();
+        return Ok(Planned {
+            detail: lines?.join("\n"),
+            about: Some(names_of(&windows)),
+            ..planned
+        });
+    }
     let name = match app_of(deed) {
         Some(app) => match apps::name_here(app, paths) {
             Ok(name) => Some(name),
@@ -161,13 +189,25 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     };
     let already = nothing_to_do(deed, &window, sys, paths)?.map(|why| about_it(why, deed, name.as_deref()));
     let detail = if already.is_some() { String::new() } else { detail(deed, &window, sys, paths)? };
+    let named = group::named(deed, &window).or_else(|| named(deed, &window));
     Ok(Planned {
         detail,
+        named: named.filter(|_| already.is_none()),
         about: Some(window.shown()),
         on: Some(window.id),
         already,
         ..planned
     })
+}
+
+/// The card that floats or tiles a window, whichever it is not, says which.
+fn named(deed: &Deed, window: &Window) -> Option<(String, String)> {
+    let (title, done) = match deed.card.id {
+        "window.float_flip" if window.floating => ("Tile this window", "The window is tiled."),
+        "window.float_flip" => ("Let this window float", "The window floats."),
+        _ => return None,
+    };
+    Some((title.into(), done.into()))
 }
 
 /// "This window is on workspace 5 already" is about the app that was named, or about
@@ -205,7 +245,19 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
     if deed.card.id == CLEAR {
         return Ok(Back::None);
     }
+    if deed.card.id == RESTORE_ALL {
+        let ids: Vec<WindowId> = minimized(sys)?.into_iter().map(|window| window.id).collect();
+        return Ok(back_as("hide", None, json!({ "windows": ids })));
+    }
     let window = find(deed, sys, paths)??;
+    if group::changes(deed.card.id) {
+        return group::way_back(deed, &window, sys);
+    }
+    if deed.card.id == SAVE_WIDTH {
+        let file = width_file(&window, paths)?;
+        let before = std::fs::read_to_string(file).ok().and_then(|text| width_in(&text));
+        return Ok(back_as("width", Some(window.id.clone()), json!({ "workspace": window.workspace, "saved": before })));
+    }
     if turns_the_split(deed) {
         return Ok(back_as("split", Some(window.id.clone()), json!({ "full": window.full })));
     }
@@ -227,6 +279,14 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
     if deed.card.id == CLEAR {
         return clear(sys);
     }
+    if deed.card.id == RESTORE_ALL {
+        let windows = minimized(sys)?;
+        if windows.is_empty() {
+            return Err("No window is minimized.".into());
+        }
+        windows.iter().try_for_each(|window| make(&out_of_the_dock(window, sys)?, &window.id, sys))?;
+        return Ok(Done::default());
+    }
     let window = find(deed, sys, paths)??;
     if let Some(why) = nothing_to_do(deed, &window, sys, paths)? {
         let name = app_of(deed).and_then(|app| apps::name_here(app, paths).ok());
@@ -234,6 +294,12 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             note: Some(about_it(why, deed, name.as_deref())),
             ..Default::default()
         });
+    }
+    if group::changes(deed.card.id) {
+        return group::run(deed, &window, sys).map(|()| Done::default());
+    }
+    if deed.card.id == SAVE_WIDTH {
+        return save_width(&window, sys, paths).map(|()| Done::default());
     }
     let mut way = was(act(deed), &window, sys)?;
     let changed = clear_the_way(deed, &window, sys).and_then(|()| {
@@ -251,6 +317,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
         Ok(other) => Ok(Done {
             // `way_back` could not know this yet.
             back: way.filter(|_| swapped || window.full > 0).map(|way| back_of(deed, &window, &Was { other, ..way })),
+            note: short_of(deed, &window, sys, paths)?,
             ..Default::default()
         }),
         Err(why) => {
@@ -281,12 +348,36 @@ fn back_as(what: &str, on: Option<WindowId>, was: Value) -> Back {
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, "at" | "was" | "swap" | "split" | "scratch")
+    matches!(what, "at" | "was" | "swap" | "split" | "scratch" | "width" | "hide" | "tabs_in" | "tabs_out")
 }
 
-pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
+pub fn back(what: &str, on: Option<&WindowId>, was: &Value, sys: &dyn System, paths: &Paths) -> Result<(), String> {
     const UNREADABLE: &str = "the journal does not say how it was";
     match (what, on) {
+        ("tabs_in" | "tabs_out", Some(id)) => group::back(what, id, was, sys),
+        ("width", Some(id)) => {
+            let window = Window {
+                workspace: was["workspace"].as_i64().ok_or(UNREADABLE)?,
+                ..again(id, sys)?
+            };
+            let file = width_file(&window, paths)?;
+            match was["saved"].as_i64() {
+                Some(width) => std::fs::write(file, format!("{width}\n")),
+                None => std::fs::remove_file(file),
+            }
+            .map_err(|why| format!("could not put the saved width back: {why}"))
+        }
+        ("hide", _) => {
+            let ids: Vec<WindowId> = serde_json::from_value(was["windows"].clone()).map_err(|_| UNREADABLE)?;
+            for id in &ids {
+                // One that closed since stays closed.
+                if hypr::again(id, sys)?.is_some_and(|window| !window.is_minimized()) {
+                    let to = format!("workspace=\"{MINIMIZED}\",follow=false,");
+                    make(&turn("move", &to, id, |now| now.workspace_name == MINIMIZED)?, id, sys)?;
+                }
+            }
+            Ok(())
+        }
         ("at", _) => go_back(&serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?, sys),
         ("was" | "swap", Some(id)) => {
             let was: Was = serde_json::from_value(was.clone()).map_err(|_| UNREADABLE)?;
@@ -348,17 +439,50 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "window.this" => hypr::active(sys)?.map_or("You are in no window.".into(), |window| format!("You are in this window:\n{}", window.shown())),
         "window.group" => {
             let keys = crate::desk::keys(sys, paths).and_then(|listing| crate::state::known_keys("group windows", &listing));
-            let keys = keys.map_or(String::new(), |keys| format!(" There is a key for it. {keys}"));
-            format!("Makase cannot make tabs of windows.{keys}")
+            let keys = keys.map_or(String::new(), |keys| format!(" There is a key for it too. {keys}"));
+            format!("To make tabs of the windows here, type: group the windows here.{keys}")
         }
+        "window.minimized" => {
+            let windows = minimized(sys)?;
+            match windows.len() {
+                0 => "No window is minimized.".into(),
+                _ => format!("Minimized now:\n{}", lines(&windows, &|_| String::new())),
+            }
+        }
+        "window.size" | "window.is_full" | "window.is_float" | "window.is_tab" => match hypr::active(sys)? {
+            None => "You are in no window.".into(),
+            Some(window) if deed.card.id == "window.is_tab" => group::told(&window, sys)?,
+            Some(window) => how_it_is(deed.card.id, &window),
+        },
         "window.corner" => "Makase cannot put a window in a corner. It can let a window float, put it in the center, keep it on top, or move it to the left or right.".into(),
         card => return Err(format!("`{card}` is no question about windows")),
     };
     // Titles can hold anything, and nobody needs to keep them.
     Ok(Told {
         text,
-        secret: !["ws.which", "window.group", "window.corner"].contains(&deed.card.id),
+        secret: !["ws.which", "window.group", "window.corner", "window.size", "window.is_full", "window.is_float"].contains(&deed.card.id),
     })
+}
+
+/// How large the window in use is, and how it stands on the screen.
+fn how_it_is(card: &str, window: &Window) -> String {
+    let [width, height] = window.size;
+    match card {
+        "window.size" => format!("This window is {width} pixels wide and {height} pixels high."),
+        "window.is_full" => match (window.full, window.told_full) {
+            (2, _) => "Yes, this window is full screen.",
+            (1, _) => "This window is maximized. It fills the screen beside the bar.",
+            (_, 2) => "No, this window is in its tile. The app was told that it is full screen.",
+            _ => "No, this window is not full screen.",
+        }
+        .into(),
+        _ => match (window.floating, window.pinned) {
+            (true, true) => "Yes, this window floats, and it stays on top on every workspace.",
+            (true, false) => "Yes, this window floats.",
+            _ => "No, this window is tiled.",
+        }
+        .into(),
+    }
 }
 
 /// The window of a deed, or why there is none.
@@ -372,11 +496,32 @@ fn find(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Result<Window, S
     let restores = act(deed) == "window.restore";
     let found = match deed.on {
         Some(id) => return Ok(hypr::again(id, sys)?.ok_or(GONE.into())),
+        // It is on every workspace, and another one may be in use.
+        None if act(deed) == "window.unpop" => {
+            let here = hypr::active(sys)?;
+            let is_out = |window: &Window| window.pinned || window.is_popped();
+            match here {
+                Some(here) if !is_out(&here) => Some(hypr::windows(sys)?.into_iter().find(is_out).unwrap_or(here)),
+                here => here,
+            }
+        }
         // The one used last of those.
         None if restores => hypr::windows(sys)?.into_iter().find(|window| window.workspace_name == MINIMIZED),
         None => hypr::active(sys)?,
     };
     Ok(found.ok_or(if restores { "No window is minimized." } else { NO_WINDOW }.into()))
+}
+
+/// Brings back every minimized window, each to the workspace it came from.
+const RESTORE_ALL: &str = "all.restore";
+
+fn minimized(sys: &dyn System) -> Result<Vec<Window>, String> {
+    Ok(hypr::windows(sys)?.into_iter().filter(Window::is_minimized).collect())
+}
+
+fn out_of_the_dock(window: &Window, sys: &dyn System) -> Result<Turn, String> {
+    let to = window.came_from().map_or_else(|| hypr::workspace(sys), Ok)?;
+    turn("move", &format!("workspace=\"{to}\",follow=false,"), &window.id, move |now| now.workspace == to)
 }
 
 /// Closes every window of the workspace in use.
@@ -425,7 +570,8 @@ fn clear(sys: &dyn System) -> Result<Done, String> {
 /// The one window that is farthest to a side of the workspace in use. Where two
 /// are as far, nobody can tell which one is meant.
 fn at_side(side: &str, sys: &dyn System) -> Result<Result<Window, String>, String> {
-    let here = all_here(sys)?;
+    let mut here = all_here(sys)?;
+    here.retain(|window| !window.hidden);
     if here.len() < 2 {
         return Ok(Err(if here.is_empty() { NO_WINDOW } else { "There is only one window here." }.into()));
     }
@@ -533,6 +679,12 @@ fn ask(request: &str, sys: &dyn System) -> Result<Value, String> {
 fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
     let flat = window.full == 0;
     let hidden = window.workspace <= 0;
+    if group::changes(deed.card.id) {
+        return group::nothing_to_do(deed, window, sys);
+    }
+    if WIDTHS.contains(&deed.card.id) {
+        return no_new_size(deed, window, sys, paths);
+    }
     let why = match act(deed) {
         "window.full" if window.full == 2 => "This window is full screen already.",
         "window.unfull" if flat => "This window is not full screen.",
@@ -549,6 +701,10 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         "window.tile" if flat && !window.floating => "This window is tiled already.",
         "window.pin" if flat && window.pinned => "This window stays on top already.",
         "window.unpin" if !window.pinned => "This window is not kept on top.",
+        "window.pop" if flat && window.pinned => "This window is popped out already.",
+        "window.unpop" if !window.pinned && !window.is_popped() => "No window is popped out.",
+        "window.tiled_full" if flat && window.told_full == 2 => "The app in this window fills its tile as if it were full screen already.",
+        "window.tiled_unfull" if window.told_full != 2 || !flat => "This app was not told to fill its tile.",
         "window.center" if flat && window.floating && is_centered(window, sys)? => "This window is in the center already.",
         "window.bigger" | "window.smaller" if !window.floating && beside(window, sys)?.is_empty() => "This is the only tiled window here, so it has all the room.",
         act @ ("window.wider" | "window.narrower" | "window.taller" | "window.shorter") if flat && !window.floating && !has_beside(window, axis_of(act), sys)? => match act {
@@ -627,6 +783,17 @@ fn leave_full(window: &Window) -> Result<Turn, String> {
 fn fill(id: &WindowId, full: u8) -> Result<Turn, String> {
     let mode = if full == 1 { "maximized" } else { "fullscreen" };
     turn("fullscreen", &format!("mode=\"{mode}\",action=\"set\","), id, move |now| now.full == full)
+}
+
+/// Tells the app that it is full screen, or not, and leaves the window in its tile.
+fn tell_full(id: &WindowId, on: bool) -> Result<Turn, String> {
+    let told = if on { 2 } else { 0 };
+    turn("fullscreen_state", &format!("internal=0,client={told},"), id, move |now| now.full == 0 && now.told_full == told)
+}
+
+/// Omarchy marks a window it popped out with a tag.
+fn mark_popped(id: &WindowId, on: bool) -> Result<Turn, String> {
+    turn("tag", &format!("tag=\"{}pop\",", if on { '+' } else { '-' }), id, move |now| now.is_popped() == on)
 }
 
 fn float(id: &WindowId, on: bool) -> Result<Turn, String> {
@@ -734,6 +901,27 @@ fn turns(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resul
             turns
         }
         "window.unpin" => vec![pin(id, false)?],
+        // As Omarchy's own command does it, and never larger than the screen.
+        "window.pop" => {
+            let [_, room] = room_of(window, sys)?;
+            let [width, height] = [0, 1].map(|axis| POPPED[axis].min((room[axis] * 0.9) as i64));
+            let mut turns = on_if(!window.floating, float(id, true)?);
+            turns.push(turn("resize", &format!("x={width},y={height},"), id, |_| true)?);
+            turns.push(turn("center", "", id, |_| true)?);
+            turns.extend(on_if(!window.pinned, pin(id, true)?));
+            turns.push(turn("alter_zorder", "mode=\"top\",", id, |_| true)?);
+            turns.push(mark_popped(id, true)?);
+            turns
+        }
+        "window.unpop" => {
+            let mut turns = on_if(window.pinned, pin(id, false)?);
+            turns.extend(on_if(window.floating, float(id, false)?));
+            turns.extend(on_if(window.is_popped(), mark_popped(id, false)?));
+            turns
+        }
+        "window.float_flip" => vec![float(id, !window.floating)?],
+        "window.tiled_full" => vec![tell_full(id, true)?],
+        "window.tiled_unfull" => vec![tell_full(id, false)?],
         // A tiled window has its place from the layout, so it floats first. Where
         // the center is depends on the screen, so `change` looks itself.
         "window.center" => {
@@ -806,6 +994,23 @@ fn on_if(needed: bool, turn: Turn) -> Vec<Turn> {
 /// The lines as the user may read them before they run.
 fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let card = act(deed);
+    if group::changes(card) {
+        return group::detail(deed, window, sys);
+    }
+    if card == SAVE_WIDTH {
+        // Omarchy's command takes the window in use. The address is checked like any other.
+        hypr::at(&window.id)?;
+        return Ok(format!("{WIDTH} save"));
+    }
+    if WIDTHS.contains(&card) {
+        let mut lines: Vec<String> = first(card, window)?.into_iter().map(|turn| turn.lua).collect();
+        let to = new_size(deed, window, sys, paths)?;
+        lines.extend(sizing(window, to)?);
+        if floats_for(deed, window) {
+            lines.push("It floats from then on, as the layout has a size for every tile.".into());
+        }
+        return Ok(lines.join("\n"));
+    }
     let mut lines: Vec<String> = first(card, window)?.into_iter().map(|turn| turn.lua).collect();
     if card == "window.min" {
         // The address goes to a command here.
@@ -882,6 +1087,13 @@ fn change(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
         }
         "window.min" => minimize(id, sys),
         "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" => resize(deed, id, sys),
+        "window.width" | "window.height" | "window.share" | "window.sized" | "window.width_back" => {
+            let to = new_size(deed, window, sys, paths)?;
+            if floats_for(deed, window) {
+                make(&float(id, true)?, id, sys)?;
+            }
+            set_size(id, to, sys)
+        }
         "window.even" => {
             let [axis, by] = lacks(window, sys)?;
             let is_even = by.abs() <= 2 * CLOSE_BY || stretch(id, axis as usize, by / 2, sys)?;
@@ -928,7 +1140,7 @@ fn toward(side: &str) -> String {
 /// moves them all, and keeps this order.
 fn tiles(sys: &dyn System) -> Result<Vec<Window>, String> {
     let mut tiles = hypr::windows(sys)?;
-    tiles.retain(|window| !window.floating);
+    tiles.retain(|window| !window.floating && !window.hidden);
     tiles.sort_by_key(|window| (window.workspace, window.at));
     Ok(tiles)
 }
@@ -1051,7 +1263,7 @@ fn screen_at(side: &str, window: &Window, sys: &dyn System) -> Result<Option<Mon
 
 /// The other tiled windows on the same workspace.
 fn beside(window: &Window, sys: &dyn System) -> Result<Vec<Window>, String> {
-    let is_beside = |other: &Window| other.workspace == window.workspace && !other.floating && other.id != window.id;
+    let is_beside = |other: &Window| other.workspace == window.workspace && !other.floating && !other.hidden && other.id != window.id;
     Ok(hypr::windows(sys)?.into_iter().filter(is_beside).collect())
 }
 
@@ -1100,17 +1312,24 @@ fn near(one: [i64; 2], other: [i64; 2]) -> bool {
     (0..2).all(|axis| (one[axis] - other[axis]).abs() <= CLOSE_BY)
 }
 
-/// Whether the window is in the middle of what the bar leaves of its screen.
-fn is_centered(window: &Window, sys: &dyn System) -> Result<bool, String> {
+/// Where the room begins that the bar leaves of the screen of a window, and how
+/// large it is.
+fn room_of(window: &Window, sys: &dyn System) -> Result<[[f64; 2]; 2], String> {
     let screen = hypr::monitors(sys)?.into_iter().find(|screen| screen.id == window.monitor);
     let screen = screen.ok_or("Hyprland did not say where the screen of that window is")?;
     let mut room = screen.size.map(|side| side as f64 / screen.scale);
     if screen.turn % 2 == 1 {
         room.reverse();
     }
+    let begins = [0, 1].map(|axis| (screen.at[axis] + screen.reserved[axis]) as f64);
+    Ok([begins, [0, 1].map(|axis| room[axis] - (screen.reserved[axis] + screen.reserved[axis + 2]) as f64)])
+}
+
+/// Whether the window is in the middle of what the bar leaves of its screen.
+fn is_centered(window: &Window, sys: &dyn System) -> Result<bool, String> {
+    let [begins, room] = room_of(window, sys)?;
     Ok((0..2).all(|axis| {
-        let taken = screen.reserved[axis] - screen.reserved[axis + 2];
-        let middle = screen.at[axis] as f64 + (room[axis] + taken as f64) / 2.0;
+        let middle = begins[axis] + room[axis] / 2.0;
         (window.at[axis] as f64 + window.size[axis] as f64 / 2.0 - middle).abs() <= CLOSE_BY as f64
     }))
 }
@@ -1139,11 +1358,160 @@ fn step(deed: &Deed, window: &Window, sys: &dyn System) -> Result<Turn, String> 
 }
 
 fn by(deed: &Deed) -> i64 {
+    let is_told = BY_PIXELS.iter().any(|(card, _)| *card == deed.card.id);
+    // It may come from a saved plan, so the range is checked again.
+    let pixels = || last(deed).parse().ok().filter(|by| (1..=MOST_PIXELS).contains(by));
+    let step = if is_told { pixels().unwrap_or(STEP) } else { STEP };
     if ["window.bigger", "window.wider", "window.taller"].contains(&act(deed)) {
-        STEP
+        step
     } else {
-        -STEP
+        -step
     }
+}
+
+/// The cards that give a window a size of its own.
+const WIDTHS: &[&str] = &["window.width", "window.height", "window.share", "window.sized", "window.width_back"];
+/// No window is larger than this, in pixels.
+pub const MOST_PIXELS: i64 = 10_000;
+/// The size Omarchy gives a window it pops out.
+const POPPED: [i64; 2] = [1300, 900];
+const SAVE_WIDTH: &str = "window.width_save";
+const WIDTH: &str = "omarchy-hyprland-window-width";
+
+/// The width and the height a window should get. `None` for one that stays.
+fn new_size(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<[Option<i64>; 2], String> {
+    let number = |text: &str, most: i64| text.parse().ok().filter(|n| (1..=most).contains(n)).ok_or("That is no size for a window.");
+    let with = last(deed);
+    Ok(match deed.card.id {
+        "window.width" => [Some(number(with, MOST_PIXELS)?), None],
+        "window.height" => [None, Some(number(with, MOST_PIXELS)?)],
+        "window.share" => {
+            let [_, room] = room_of(window, sys)?;
+            [Some((room[0] * number(with, 100)? as f64 / 100.0) as i64), None]
+        }
+        "window.sized" => {
+            let (width, height) = with.split_once('x').ok_or("That is no size for a window.")?;
+            [Some(number(width, MOST_PIXELS)?), Some(number(height, MOST_PIXELS)?)]
+        }
+        _ => {
+            let text = std::fs::read_to_string(width_file(window, paths)?).unwrap_or_default();
+            [Some(width_in(&text).ok_or(NO_WIDTH)?), None]
+        }
+    })
+}
+
+const NO_WIDTH: &str = "No width was saved for this app on this workspace. To save one, type: save this window width";
+
+/// True if a tile has to float for it. The layout gives a tile only one of the two.
+fn floats_for(deed: &Deed, window: &Window) -> bool {
+    deed.card.id == "window.sized" && !window.floating
+}
+
+fn no_new_size(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
+    let to = match new_size(deed, window, sys, paths) {
+        Err(why) if why == NO_WIDTH => return Ok(Some(why)),
+        to => to?,
+    };
+    // A full screen window does not tell its own size.
+    if window.full > 0 {
+        return Ok(None);
+    }
+    let is_so = |axis: usize| to[axis].is_none_or(|to| (to - window.size[axis]).abs() <= CLOSE_BY);
+    if !floats_for(deed, window) && is_so(0) && is_so(1) {
+        let [width, height] = window.size;
+        return Ok(Some(match deed.card.id {
+            "window.width_back" => "This window has its saved width already.".into(),
+            "window.height" => format!("This window is {height} pixels high already."),
+            "window.sized" => format!("This window is {width} by {height} pixels already."),
+            _ => format!("This window is {width} pixels wide already."),
+        }));
+    }
+    if window.floating || floats_for(deed, window) {
+        return Ok(None);
+    }
+    let axis = usize::from(to[0].is_none());
+    Ok((!has_beside(window, axis, sys)?).then(|| {
+        let place = if axis == 0 { "beside" } else { "above or below" };
+        format!("No window is {place} this one, so it has all the room there is. To give it a size of its own, type: let this window float")
+    }))
+}
+
+/// The line that gives a window its new size, as it is tried first.
+fn sizing(window: &Window, to: [Option<i64>; 2]) -> Result<Vec<String>, String> {
+    let [width, height] = [0, 1].map(|axis| to[axis].unwrap_or(window.size[axis]));
+    if window.floating {
+        return Ok(vec![lua("resize", &format!("x={width},y={height},"), &window.id)?]);
+    }
+    if to.iter().all(Option::is_some) {
+        return Ok(vec![float(&window.id, true)?.lua, lua("resize", &format!("x={width},y={height},"), &window.id)?]);
+    }
+    Ok(vec![lua("resize", &relative([width - window.size[0], height - window.size[1]]), &window.id)?])
+}
+
+fn set_size(id: &WindowId, to: [Option<i64>; 2], sys: &dyn System) -> Result<(), String> {
+    let window = again(id, sys)?;
+    let wanted = [0, 1].map(|axis| to[axis].unwrap_or(window.size[axis]));
+    if near(window.size, wanted) {
+        return Ok(());
+    }
+    let changed = if window.floating {
+        hypr::tell(&lua("resize", &format!("x={},y={},", wanted[0], wanted[1]), id)?, sys)?;
+        hypr::wait(|| again(id, sys), |now| now.size != window.size)?
+    } else {
+        let axis = usize::from(to[0].is_none());
+        stretch(id, axis, wanted[axis] - window.size[axis], sys)?
+    };
+    changed.then_some(()).ok_or("This window does not get another size here.".into())
+}
+
+/// What is said when a window got a part of the way to its size. An app may not get
+/// smaller than it wants, and a tile needs room beside it.
+fn short_of(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Result<Option<String>, String> {
+    let to = if WIDTHS.contains(&deed.card.id) {
+        new_size(deed, window, sys, paths)?
+    } else if BY_PIXELS.iter().any(|(card, _)| *card == deed.card.id) && is_one_way(deed) && window.full == 0 {
+        let axis = axis_of(act(deed));
+        let to = window.size[axis] + by(deed);
+        if axis == 0 {
+            [Some(to), None]
+        } else {
+            [None, Some(to)]
+        }
+    } else {
+        return Ok(None);
+    };
+    let is_there = |now: &Window| (0..2).all(|axis| to[axis].is_none_or(|to| (to - now.size[axis]).abs() <= 2 * CLOSE_BY));
+    if hypr::wait(|| again(&window.id, sys), is_there)? {
+        return Ok(None);
+    }
+    let [width, height] = again(&window.id, sys)?.size;
+    Ok(Some(match to {
+        [_, None] => format!("It is {width} pixels wide now. It does not get closer than that here."),
+        [None, _] => format!("It is {height} pixels high now. It does not get closer than that here."),
+        _ => format!("It is {width} by {height} pixels now. It does not get closer than that here."),
+    }))
+}
+
+/// Where Omarchy keeps the width of this app on this workspace.
+fn width_file(window: &Window, paths: &Paths) -> Result<std::path::PathBuf, String> {
+    let name = [&window.id.class, &window.title].into_iter().find(|name| !name.is_empty()).ok_or("That window has no name to save a width for.")?;
+    let name = format!("workspace-{}-{name}.width", window.workspace).replace(['/', '\n'], "_");
+    Ok(paths.omarchy_state.join("windows").join(name))
+}
+
+fn width_in(text: &str) -> Option<i64> {
+    text.trim().parse().ok().filter(|width| (1..=MOST_PIXELS).contains(width))
+}
+
+/// Has Omarchy save the width of the window in use, and sees that it did.
+fn save_width(window: &Window, sys: &dyn System, paths: &Paths) -> Result<(), String> {
+    if !is_active(&window.id, sys)? {
+        return Err("Another window is in use now, and only its width can be saved.".into());
+    }
+    let out = sys.run(WIDTH, &["save".to_string()]).map_err(|why| format!("could not start {WIDTH}: {why}"))?;
+    let saved = std::fs::read_to_string(width_file(window, paths)?).ok().and_then(|text| width_in(&text));
+    let is_saved = out.ok && saved == Some(window.size[0]);
+    is_saved.then_some(()).ok_or("Omarchy did not save the width of this window.".into())
 }
 
 /// True for a card that changes only the width or only the height.
@@ -1305,6 +1673,12 @@ struct Was {
     workspace: Option<Space>,
     #[serde(skip_serializing_if = "Option::is_none")]
     opacity: Option<[f64; 2]>,
+    /// It had the tag of a window that Omarchy popped out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    popped: Option<bool>,
+    /// What the app was told about full screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    told_full: Option<u8>,
     /// The window it changed places with.
     #[serde(skip_serializing_if = "Option::is_none")]
     other: Option<Other>,
@@ -1355,11 +1729,23 @@ fn was(card: &str, window: &Window, sys: &dyn System) -> Result<Option<Was>, Str
             ..full
         },
         // A size and a place mean nothing without it.
-        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" | "window.even" => Was {
+        "window.float" | "window.center" | "window.bigger" | "window.smaller" | "window.wider" | "window.narrower" | "window.taller" | "window.shorter" | "window.even" | "window.width" | "window.height" | "window.share" | "window.sized"
+        | "window.width_back" => Was {
             floating: Some(window.floating),
             ..placed
         },
-        "window.tile" => Was {
+        "window.pop" | "window.unpop" => Was {
+            floating: Some(window.floating),
+            pinned: Some(window.pinned),
+            workspace: Space::of(window),
+            popped: Some(window.is_popped()),
+            ..placed
+        },
+        "window.tiled_full" | "window.tiled_unfull" => Was {
+            told_full: Some(window.told_full),
+            ..full
+        },
+        "window.tile" | "window.float_flip" => Was {
             floating: Some(window.floating),
             pinned: Some(window.pinned),
             ..placed
@@ -1413,6 +1799,16 @@ fn put_back(id: &WindowId, was: &Was, swapped: bool, sys: &dyn System) -> Result
     if let Some(full) = was.full.filter(|full| *full > 0) {
         if again(id, sys)?.full != full {
             make(&fill(id, full)?, id, sys)?;
+        }
+    }
+    if let Some(on) = was.told_full.map(|told| told == 2).filter(|_| was.full == Some(0)) {
+        if (again(id, sys)?.told_full == 2) != on {
+            make(&tell_full(id, on)?, id, sys)?;
+        }
+    }
+    if let Some(on) = was.popped {
+        if again(id, sys)?.is_popped() != on {
+            make(&mark_popped(id, on)?, id, sys)?;
         }
     }
     if let Some(to) = was.opacity {
@@ -1586,6 +1982,10 @@ fn leads_to_a_window(deed: &Deed) -> bool {
     const WAYS: &[&str] = &[
         "window.last",
         "window.next",
+        "window.prev",
+        "window.tab_next",
+        "window.tab_prev",
+        "window.tab_go",
         "window.at_left",
         "window.at_right",
         "window.at_top",
@@ -1748,19 +2148,26 @@ fn other_window(deed: &Deed, sys: &dyn System) -> Result<Result<Window, String>,
     }
     let here = hypr::active(sys)?;
     let mut all = hypr::windows(sys)?;
+    if let Some(here) = here.as_ref().filter(|_| group::leads_to_a_tab(deed.card.id)) {
+        return group::tab(deed, here, sys);
+    }
     // A hidden workspace would lie over this one.
     all.retain(|window| window.workspace > 0 && here.as_ref().is_none_or(|here| here.id != window.id));
     let last = all.first().cloned().ok_or("There is no other window.".to_string());
     let Some(here) = here else {
         return Ok(if deed.card.id == "window.last" { last } else { Err(NO_WINDOW.into()) });
     };
-    let beside = all.iter().filter(|window| window.workspace == here.workspace);
+    let beside = all.iter().filter(|window| window.workspace == here.workspace && !window.hidden);
     let side = match deed.card.id {
         "window.last" => return Ok(last),
-        "window.next" => {
+        way @ ("window.next" | "window.prev") => {
             let mut beside: Vec<&Window> = beside.collect();
             beside.sort_by_key(|window| (window.at, window.id.address.clone()));
-            let after = beside.iter().find(|window| (window.at, &window.id.address) > (here.at, &here.id.address));
+            if way == "window.prev" {
+                beside.reverse();
+            }
+            let is_past = |window: &Window| (window.at, &window.id.address) > (here.at, &here.id.address);
+            let after = beside.iter().find(|window| is_past(window) == (way == "window.next"));
             // Alone on its workspace, the next one is the one from before.
             return Ok(after.or(beside.first()).map_or(last, |window| Ok((*window).clone())));
         }

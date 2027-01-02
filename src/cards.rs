@@ -214,6 +214,12 @@ pub enum Slot {
         min: i64,
         max: i64,
     },
+    /// A length on the screen: "800", "800 px" or "800 pixels".
+    Pixels {
+        min: i64,
+    },
+    /// The width and the height of a window: "1280x720" or "1280 by 720".
+    Area,
     /// `left`, `right`, `top` or `bottom`.
     Side,
     /// How long something goes on, or how long until it starts.

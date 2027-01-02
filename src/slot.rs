@@ -3,6 +3,7 @@
 use crate::apps;
 use crate::cards::{Here, Slot, Value};
 use crate::request;
+use crate::window::MOST_PIXELS;
 use crate::{days, facts, fast, screen, sums, timers};
 
 pub enum Took {
@@ -85,6 +86,9 @@ fn share(word: &str) -> Option<&'static str> {
 
 /// The range of a number, in words for the user. `things` are those of the card.
 pub fn range(slot: Slot, things: &[&str]) -> String {
+    if let Slot::Pixels { min } = slot {
+        return format!("Give a number of pixels from {min} to {MOST_PIXELS}.");
+    }
     let (min, max, unit) = match slot {
         Slot::Number { min, max } => (min, max, ""),
         Slot::Percent { min, max } => (min, max, "%"),
@@ -252,6 +256,8 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             [word, "%" | "percent"] => number(share(word).unwrap_or(word), slot),
             _ => Took::No,
         },
+        Slot::Pixels { .. } => pixels(words, slot),
+        Slot::Area => area(words),
         Slot::Side => {
             let side = SIDES.iter().find(|side| text.eq_ignore_ascii_case(side)).copied();
             yes(name(side.or_else(|| slipped(&text, SIDES)).map(String::from)))
@@ -377,6 +383,40 @@ pub fn is_put_right(slot: Slot, words: &[&str], value: &Value, here: &Here) -> b
         Slot::Folder => apps::folder_named(words).or_else(|| apps::folder_at_home(words, here.paths)).is_none(),
         Slot::Side => !SIDES.contains(&text.as_str()),
         _ => false,
+    }
+}
+
+fn pixels(words: &[&str], slot: Slot) -> Took {
+    const UNITS: &[&str] = &["pixels", "pixel", "px", "pixles"];
+    let Slot::Pixels { min } = slot else { return Took::No };
+    let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let digits = match &lower[..] {
+        [one] => one.strip_suffix("px").unwrap_or(one),
+        [one, unit] if UNITS.contains(&unit.as_str()) => one,
+        _ => return Took::No,
+    };
+    // "A hundred pixels".
+    let digits = if digits == "hundred" { "100" } else { digits };
+    number(digits, Slot::Number { min, max: MOST_PIXELS })
+}
+
+/// A width and a height with "x" or "by" between them.
+fn area(words: &[&str]) -> Took {
+    const LEAST: i64 = 50;
+    let mut text = words.join(" ").to_lowercase();
+    for unit in [" pixels", " px", "px"] {
+        text = text.replace(unit, "");
+    }
+    let text = text.replace(" by ", "x").replace(['*', '\u{d7}'], "x").replace(' ', "");
+    let Some((width, height)) = text.split_once('x') else { return Took::No };
+    let side = |digits: &str| digits.parse::<i64>().ok().filter(|_| digits.bytes().all(|byte| byte.is_ascii_digit()));
+    match (side(width), side(height)) {
+        (Some(width), Some(height)) if [width, height].iter().all(|side| (LEAST..=MOST_PIXELS).contains(side)) => Took::Yes(Value {
+            id: format!("{width}x{height}"),
+            says: format!("{width} by {height}"),
+        }),
+        (Some(_), Some(_)) => Took::Says(format!("A window can have from {LEAST} to {MOST_PIXELS} pixels each way.")),
+        _ => Took::No,
     }
 }
 

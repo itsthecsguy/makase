@@ -600,3 +600,243 @@ ask.parts	tell me all about this machine
 ask.parts	how powerful is this computer
 ask.parts	which components are inside
 ask.parts	what is this pc made of
+window.float_flip	toggle floating for this one
+window.float_flip	switch it between tiled and floating
+window.float_flip	flip the floating state
+window.float_flip	float it or tile it, the other one
+window.float_flip	change between float and tile
+window.float_flip	toggle the tiling of this window
+window.float_flip	floating on and off
+window.float_flip	swap floating for tiled
+window.pop	pop this window out
+window.pop	a window that follows me around
+window.pop	float it and keep it on top everywhere
+window.pop	take the video with me to every workspace
+window.pop	detach this so it stays with me
+window.pop	pop out
+window.pop	pinned floating window
+window.pop	make a pop-out of this
+window.unpop	put the popped out window back
+window.unpop	unpop it
+window.unpop	pop it back in
+window.unpop	no more pop-out
+window.unpop	the window should stop following me
+window.unpop	end the popout
+window.unpop	back into its tile with the popped one
+window.unpop	it should not float on every workspace anymore
+window.tiled_full	full screen but keep the tile
+window.tiled_full	the video should fill only its window
+window.tiled_full	tiled full screen
+window.tiled_full	fake full screen
+window.tiled_full	let the app think it is full screen
+window.tiled_full	full screen inside the window
+window.tiled_full	windowed full screen
+window.tiled_full	hide the browser buttons but keep the layout
+window.tiled_unfull	leave tiled full screen
+window.tiled_unfull	stop the fake full screen
+window.tiled_unfull	the app should not think it is full screen
+window.tiled_unfull	end windowed full screen
+window.tiled_unfull	show the browser buttons again in this tile
+window.tiled_unfull	out of the full screen inside the tile
+window.tiled_unfull	no tiled full screen
+window.tiled_unfull	turn the pretend full screen off
+window.width	make it 800 pixels wide
+window.width	a width of 1000 px
+window.width	set the window width to 1200
+window.width	this should be 640 wide
+window.width	window width 900
+window.width	exactly 1100 pixels from left to right
+window.width	give it a width in pixels
+window.width	resize the width to a number
+window.height	make it 600 pixels tall
+window.height	a height of 500 px
+window.height	set the window height to 700
+window.height	this should be 480 high
+window.height	window height 720
+window.height	exactly 640 pixels from top to bottom
+window.height	give it a height in pixels
+window.height	resize the height to a number
+window.share	half of the screen for this window
+window.share	make it a third of the screen
+window.share	70 percent of the width
+window.share	this should take up a quarter of the screen
+window.share	use 60% of the screen
+window.share	two thirds for this one
+window.share	set it to forty percent wide
+window.share	three quarters of the width
+window.sized	resize it to 1280 by 720
+window.sized	a window of 800x600
+window.sized	make this exactly 1024 by 768
+window.sized	window size 1600x900
+window.sized	give it a fixed size in pixels
+window.sized	1920x1080 window for my recording
+window.sized	the window should measure 640 by 480
+window.sized	set both width and height
+window.width_save	remember this width
+window.width_save	save the width of the window
+window.width_save	keep this width for later
+window.width_save	store how wide it is
+window.width_save	note the window width
+window.width_save	this width should be the saved one
+window.width_save	i like this width, remember it
+window.width_save	save window width
+window.width_back	restore the saved width
+window.width_back	go back to my saved window width
+window.width_back	as wide as i saved it
+window.width_back	use the stored width
+window.width_back	the same width as before
+window.width_back	load the width i kept
+window.width_back	bring back the old width
+window.width_back	restore window width
+window.tabs	group these windows
+window.tabs	windows as tabs
+window.tabs	tabbed windows
+window.tabs	stack the windows in one place as tabs
+window.tabs	put two windows in one tab group
+window.tabs	combine the windows into tabs
+window.tabs	one window with tabs for all of these
+window.tabs	collect everything here in a tab group
+window.group_on	start a window group
+window.group_on	turn this window into a group
+window.group_on	new tab group
+window.group_on	make a group here
+window.group_on	begin a group with this window
+window.group_on	enable window grouping
+window.group_on	i want to open the next ones as tabs of this
+window.group_on	create a group of windows
+window.group_flip	toggle window grouping
+window.group_flip	toggle the group
+window.group_flip	switch grouping on or off
+window.group_flip	group toggle
+window.group_flip	flip the window group
+window.group_flip	grouping on and off
+window.group_flip	toggle tabs for this window
+window.group_flip	toggle tab group
+window.ungroup	ungroup the windows
+window.ungroup	break up the group
+window.ungroup	dissolve the tab group
+window.ungroup	no more tabs, separate windows
+window.ungroup	stop grouping
+window.ungroup	split the tabs into windows again
+window.ungroup	take the group apart
+window.ungroup	undo the grouping
+window.join	put this window in the group
+window.join	add it to the tab group
+window.join	join the group
+window.join	make this a tab of the group
+window.join	merge this window into the group
+window.join	this one belongs in the group
+window.join	get this window into the tabs
+window.join	move it into the tab group
+window.leave_group	take it out of the group
+window.leave_group	remove this window from the group
+window.leave_group	pull this tab out
+window.leave_group	leave the group
+window.leave_group	this tab should be its own window
+window.leave_group	move the window out of its group
+window.leave_group	detach this tab from the others
+window.leave_group	only this one leaves the tabs
+window.prev	go one window back
+window.prev	cycle windows backwards
+window.prev	the window before this one in the row
+window.prev	alt tab the other way
+window.prev	cycle in reverse
+window.prev	back one window
+window.prev	go through the windows in the other direction
+window.prev	shift alt tab
+window.tab_next	next tab in the group
+window.tab_next	flip between windows in a group
+window.tab_next	cycle the tabs in my window group
+window.tab_next	the other tab of this group
+window.tab_next	next grouped window
+window.tab_next	switch tabs in the group
+window.tab_next	on to the next one in this group
+window.tab_next	go through the group
+window.tab_prev	previous tab in the group
+window.tab_prev	one tab back in the group
+window.tab_prev	the tab before this in the group
+window.tab_prev	previous grouped window
+window.tab_prev	back through the group
+window.tab_prev	last tab of the group again
+window.tab_prev	cycle the group backwards
+window.tab_prev	group tab to the left
+window.tab_go	second tab of this group
+window.tab_go	show tab 4 in the group
+window.tab_go	group tab 3
+window.tab_go	the first window in the group
+window.tab_go	jump to tab number two of the group
+window.tab_go	select the fifth tab here
+window.tab_go	go to group window 1
+window.tab_go	third one in the group
+all.restore	restore everything i minimized
+all.restore	bring back all minimized windows
+all.restore	unminimize all
+all.restore	empty the dock again, show them all
+all.restore	every hidden window should come back
+all.restore	get all my windows out of the dock
+all.restore	show all the windows i hid
+all.restore	all of the minimized ones back
+window.size	how wide is this window
+window.size	how big is this window
+window.size	what size is the current window
+window.size	the height of this window in pixels
+window.size	window dimensions
+window.size	how many pixels does this window have
+window.size	measure this window
+window.size	tell me the window width
+window.is_full	is this window full screen
+window.is_full	am i in full screen
+window.is_full	is anything full screen here
+window.is_full	did this go full screen
+window.is_full	is full screen on
+window.is_full	is this maximized
+window.is_full	check if it is full screen
+window.is_full	is it in full screen mode
+window.is_float	is this window floating
+window.is_float	is this one tiled
+window.is_float	does this window float
+window.is_float	is this window pinned
+window.is_float	floating or tiled, which is it
+window.is_float	is it on top of the others
+window.is_float	is this a floating window
+window.is_float	is the window popped out
+window.is_tab	is this window in a group
+window.is_tab	how many tabs are in this group
+window.is_tab	which windows are in this group
+window.is_tab	is this grouped
+window.is_tab	what tabs does the group have
+window.is_tab	am i in a tab group
+window.is_tab	list the tabs here
+window.is_tab	are these windows grouped
+window.minimized	what windows are minimized
+window.minimized	did i minimize anything
+window.minimized	list the minimized windows
+window.minimized	what is in the dock right now that i hid
+window.minimized	how many windows did i hide
+window.minimized	are there hidden windows
+window.minimized	which apps did i put away
+window.minimized	anything minimized
+window.group	how do window groups work
+window.group	what is a window group
+window.group	can windows be tabs
+window.group	what are tab groups
+window.group	tell me about tabbed windows
+window.group	does omarchy have window tabs
+window.group	explain grouping of windows
+window.group	is there something like tabs for windows
+square.on	a single window should be square
+square.on	make a lone window square
+square.on	square shape when there is one window
+square.on	square aspect on
+square.on	one window is too wide on my ultrawide
+square.on	don't stretch a window over the whole width
+square.on	use a square for one window alone
+square.on	keep the only window square
+square.off	stop making single windows square
+square.off	one window alone should fill the screen
+square.off	square aspect off
+square.off	no square windows
+square.off	why is my only window square, stop that
+square.off	let a lone window use the full width
+square.off	turn the square shape off
+square.off	a single window should use all the space

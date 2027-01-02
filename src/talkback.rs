@@ -38,6 +38,8 @@ impl Open {
             (_, Slot::Turn) => "Which way?",
             (_, Slot::Side) => "Which side?",
             (_, Slot::Size) => "Which size?",
+            (_, Slot::Area) => "How wide and how high, in pixels?",
+            (_, Slot::Pixels { .. }) => "How many pixels?",
             (_, Slot::Rate) => "How many Hz?",
             (_, Slot::City) => "Which city?",
             (_, Slot::App) => "Which app?",

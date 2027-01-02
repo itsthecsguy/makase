@@ -6223,7 +6223,7 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         Slot::Site => 2,
         Slot::Text => 4,
         // The ones no other slot is taken for stand beside the themes.
-        Slot::File | Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
+        Slot::File | Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } | Slot::Pixels { .. } | Slot::Area => 3,
         Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::Input | Slot::City | Slot::Sum | Slot::When => 3,
         Slot::Reminder => 4,
     };

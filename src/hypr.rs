@@ -32,10 +32,18 @@ pub struct Window {
     pub pinned: bool,
     /// 0 for no, 1 for one that fills the screen beside the bar, 2 for full screen.
     pub full: u8,
+    /// The same as the app was told, 2 for full screen. "Tiled full screen" tells
+    /// it so and leaves the window in its tile.
+    pub told_full: u8,
     pub at: [i64; 2],
     pub size: [i64; 2],
     /// Omarchy notes here where a minimized window came from.
     pub tags: Vec<String>,
+    /// The addresses of the windows that are tabs in one place with this one, from
+    /// left to right and with its own. Empty for a window in no group.
+    pub group: Vec<String>,
+    /// A tab behind another one. It has the place of its group and nobody sees it.
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -68,6 +76,11 @@ pub const MINIMIZED: &str = "special:minimized";
 const CAME_FROM: &str = "omarchy-minimized-from-";
 
 impl Window {
+    /// True for one that Omarchy popped out of the tiles.
+    pub fn is_popped(&self) -> bool {
+        self.tags.iter().any(|tag| tag.trim_end_matches('*') == "pop")
+    }
+
     pub fn is_minimized(&self) -> bool {
         self.workspace_name == MINIMIZED
     }
@@ -123,9 +136,12 @@ fn window(from: &Value) -> Option<Window> {
         floating: from["floating"] == true,
         pinned: from["pinned"] == true,
         full: small(&from["fullscreen"]),
+        told_full: small(&from["fullscreenClient"]),
         at: pair(&from["at"]),
         size: pair(&from["size"]),
         tags: texts(&from["tags"]),
+        group: texts(&from["grouped"]),
+        hidden: from["hidden"] == true,
     })
 }
 
@@ -141,7 +157,13 @@ pub fn windows(sys: &dyn System) -> Result<Vec<Window>, String> {
     let mut all: Vec<&Value> = all.iter().filter(|window| window["mapped"] != false).collect();
     // One that never had the keyboard has -1 and comes last.
     all.sort_by_key(|window| window["focusHistoryID"].as_u64().unwrap_or(u64::MAX));
-    Ok(all.into_iter().filter_map(window).collect())
+    let mut all: Vec<Window> = all.into_iter().filter_map(window).collect();
+    // Hyprland shows the tab of a group that was used last.
+    for at in 0..all.len() {
+        let (before, rest) = all.split_at_mut(at);
+        rest[0].hidden |= before.iter().any(|other| other.group.contains(&rest[0].id.address));
+    }
+    Ok(all)
 }
 
 pub fn monitors(sys: &dyn System) -> Result<Vec<Monitor>, String> {

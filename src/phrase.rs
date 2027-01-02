@@ -1220,6 +1220,8 @@ fn choices(slot: Slot) -> Vec<Cow<'static, str>> {
         Slot::City => some(facts::SAMPLES),
         Slot::When => some(days::SAMPLES),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string().into(), max.to_string().into()],
+        Slot::Pixels { .. } => some(&["300", "300px", "300 pixels"]),
+        Slot::Area => some(&["800x600", "800 by 600"]),
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::File | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.
         Slot::Size | Slot::Rate | Slot::Output | Slot::Input | Slot::Sum | Slot::Reminder => Vec::new(),

@@ -358,6 +358,13 @@ pub mod tests {
             "quiet.left",
             "quiet.off_at",
             "timer.left_of",
+            "window.bigger_by",
+            "window.smaller_by",
+            "window.wider_by",
+            "window.narrower_by",
+            "window.taller_by",
+            "window.shorter_by",
+            "window.join_side",
             // `remind` makes it, from a request with a day in it.
             "remind.on",
         ];

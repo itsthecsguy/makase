@@ -72,3 +72,14 @@ window.even	-	none	equal|equally|same size|evenly|even|same width|half each|fift
 window.split	-	any	split; other way|flip|rotate|turn|vertical|horizontal|vertically|horizontally|direction|toggle|opposite	change|switch|from|around|round|windows|window|screen|way|instead
 window.close	-	one	close|shut|done with|finished with|rid of	please|using|looking|ive
 window.kill	close.app	one	frozen|froze|locked up|locks up|hung|unresponsive|not responding|isnt responding|stopped responding|stopped working|crashed|wont close|cant close|cannot close|doesnt close|wont quit|wont respond|force	close|quit|kill|end|stop|completely|totally|me|again|keeps|stuck|rid|and|stopped
+window.tabs	-	none	group|grouped|tabs|tabbed; windows|both|these|them|all|apps; make|put|turn|combine|collect|merge|want|show|join|gather|bundle|together	<windows>|into|in|one|as|group|tab
+window.ungroup	-	any	ungroup|ungrouped|break up|split up|dissolve|disband|take apart; group|windows|tabs|these|them|all	<windows>|again|tab|window|groups
+window.leave_group	-	one	group|tab group; out|remove|leave|off|detach	take|get|move|pull|tab|window|other|others
+window.tab_next	-	none	group|grouped; next|cycle|through|following|other|switch	<go>|tab|tabs|window|windows|one
+window.tab_prev	-	none	group|grouped; previous|prior|before|backwards	<go>|tab|tabs|window|windows|one
+window.width_save	-	any	width|wide; save|remember|store|keep|memorize	later|next|time|window|app|this|how
+window.width_back	-	any	width; saved|stored|restore|old|remembered	back|go|window|app|use|get|bring|this|make
+window.pop	-	one	pop|popped|float|floating; every workspace|all workspaces|follow|follows|everywhere|pinned|pin	out|stay|stays|keep|at|all|once|same|time|workspaces|top|always
+window.tiled_full	-	any	<full>; tile|tiled|windowed|fake|pretend|inside	keep|its|only|but|inside|mode|app|video|without|leaving|within
+all.restore	-	none	minimized|minimised|hid|hidden; all|everything|every; bring|back|open|show|restore|get|want|need	<again>|windows|window|from|up|dock|apps|them
+window.float_flip	-	any	toggle|flip|switch|change; floating|float; tiled|tiling|toggle|tile	between|mode|window|state

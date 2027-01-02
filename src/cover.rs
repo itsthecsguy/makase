@@ -43,6 +43,7 @@ pub const THINGS: &[(&str, &[&str])] = &[
             "this app",
             "this program",
             "current app",
+            "pane",
             "full screen",
             "fullscreen",
             "maximize",

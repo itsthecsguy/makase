@@ -1991,14 +1991,6 @@ window.this	tell me what i am looking at
 window.this	which program is in front
 window.this	what is the title of this window
 window.this	is this the browser or something else
-window.group	group these windows
-window.group	windows as tabs
-window.group	tabbed windows
-window.group	stack the windows in one place as tabs
-window.group	put two windows in one tab group
-window.group	ungroup the windows
-window.group	take it out of the group
-window.group	flip between windows in a group
 window.corner	put the window in the corner
 window.corner	a small video in the bottom right
 window.corner	top left corner

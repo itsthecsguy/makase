@@ -364,6 +364,7 @@ mod tests {
         for card in cards::all() {
             let sample = match card.slots.first().map(|(_, slot)| slot) {
                 Some(Slot::Side) => "left",
+                Some(Slot::Pixels { .. }) => "300",
                 Some(Slot::Number { min, .. } | Slot::Percent { min, .. }) => &min.to_string(),
                 _ => "nord",
             };

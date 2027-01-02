@@ -14,6 +14,13 @@ const SIDE: &[(&str, Slot)] = &[("side", Slot::Side)];
 const SIDE_NUMBER: &[(&str, Slot)] = &[("side", Slot::Side), ("n", Slot::Number { min: 1, max: 10 })];
 const APP_SIDE: &[(&str, Slot)] = &[("app", Slot::App), ("side", Slot::Side)];
 const TEXT: &[(&str, Slot)] = &[("text", Slot::Text)];
+/// Twenty tabs are more than anybody can tell apart.
+const TAB: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 20 })];
+/// A step, and a size a window can have.
+const BY: &[(&str, Slot)] = &[("n", Slot::Pixels { min: 1 })];
+const TO: &[(&str, Slot)] = &[("n", Slot::Pixels { min: 50 })];
+const SHARE: &[(&str, Slot)] = &[("n", Slot::Percent { min: 5, max: 100 })];
+const AREA: &[(&str, Slot)] = &[("size", Slot::Area)];
 const NUMBER: &[(&str, Slot)] = &[("n", Slot::Number { min: 1, max: 10 })];
 
 /// A change to one window that undo reverses.
@@ -77,6 +84,11 @@ const fn to_window(id: &'static str, way: Way, title: &'static str, done: &'stat
     }
 }
 
+/// A change to this window with one value in it.
+const fn by(slots: &'static [(&'static str, Slot)], card: Card) -> Card {
+    Card { slots, ..card }
+}
+
 /// A question about the windows.
 const fn asks(id: &'static str, title: &'static str) -> Card {
     Card {
@@ -103,8 +115,19 @@ pub const CARDS: &[Card] = &[
     },
     window("window.min", Way::Off, "Minimize this window", "Minimized the window."),
     window("window.restore", Way::Show, "Bring back the minimized window", "The window is back."),
+    window("all.restore", Way::Show, "Bring back every minimized window", "Brought back the minimized windows."),
     window("window.float", Way::On, "Let this window float", "The window floats."),
     window("window.tile", Way::Off, "Tile this window", "The window is tiled."),
+    window("window.float_flip", Way::Next, "Switch this window between floating and tiled", "Switched between floating and tiled."),
+    window("window.pop", Way::On, "Pop this window out, on top on every workspace", "The window is popped out."),
+    window("window.unpop", Way::Off, "Put the popped out window back", "The window is back in its tile."),
+    window(
+        "window.tiled_full",
+        Way::On,
+        "Full screen inside the tile of this window",
+        "The app fills its tile as if it were full screen.",
+    ),
+    window("window.tiled_unfull", Way::Off, "Leave full screen inside the tile", "The app is no longer told that it is full screen."),
     window("window.pin", Way::On, "Keep this window on top", "The window stays on top."),
     window("window.unpin", Way::Off, "Stop keeping this window on top", "The window no longer stays on top."),
     window("window.center", Way::Set, "Center this window", "Centered the window."),
@@ -114,6 +137,18 @@ pub const CARDS: &[Card] = &[
     window("window.narrower", Way::Down, "Make this window narrower", "The window is narrower."),
     window("window.taller", Way::Up, "Make this window taller", "The window is taller."),
     window("window.shorter", Way::Down, "Make this window shorter", "The window is shorter."),
+    by(BY, window("window.bigger_by", Way::Up, "Make this window {n} pixels bigger", "The window is bigger.")),
+    by(BY, window("window.smaller_by", Way::Down, "Make this window {n} pixels smaller", "The window is smaller.")),
+    by(BY, window("window.wider_by", Way::Up, "Make this window {n} pixels wider", "The window is wider.")),
+    by(BY, window("window.narrower_by", Way::Down, "Make this window {n} pixels narrower", "The window is narrower.")),
+    by(BY, window("window.taller_by", Way::Up, "Make this window {n} pixels taller", "The window is taller.")),
+    by(BY, window("window.shorter_by", Way::Down, "Make this window {n} pixels shorter", "The window is shorter.")),
+    by(TO, window("window.width", Way::Set, "Make this window {n} pixels wide", "The window has its new width.")),
+    by(TO, window("window.height", Way::Set, "Make this window {n} pixels high", "The window has its new height.")),
+    by(SHARE, window("window.share", Way::Set, "Make this window {n}% of the screen wide", "The window has its new width.")),
+    by(AREA, window("window.sized", Way::Set, "Make this window {size} pixels", "The window has its new size.")),
+    window("window.width_save", Way::Set, "Save the width of this window", "Saved the width. To get it back later, type: restore the window width"),
+    window("window.width_back", Way::Back, "Give this window its saved width", "The window has its saved width."),
     window("window.even", Way::Set, "Give both windows here the same size", "The windows have the same size."),
     window("window.split", Way::Next, "Turn the split of this window the other way", "The split goes the other way."),
     window("window.beside", Way::Set, "Put the windows here side by side", "The windows are side by side."),
@@ -124,6 +159,21 @@ pub const CARDS: &[Card] = &[
         "The windows are one above the other.",
     ),
     window("window.swap", Way::Next, "Swap this window with the other one here", "The windows changed places."),
+    window("window.tabs", Way::On, "Group the windows here as tabs", "The windows are tabs in one place."),
+    window(
+        "window.group_on",
+        Way::On,
+        "Make this window a group",
+        "The window is a group. A window that opens beside it becomes a tab.",
+    ),
+    window("window.group_flip", Way::Next, "Start or break up a group of windows", "Switched the group of this window."),
+    window("window.ungroup", Way::Off, "Break up this group of windows", "The windows are out of the group."),
+    window("window.join", Way::On, "Move this window into the group here", "The window is a tab of the group."),
+    by(
+        SIDE,
+        window("window.join_side", Way::On, "Make this window a tab of the {side} one", "The window is a tab of the {side} one."),
+    ),
+    window("window.leave_group", Way::Off, "Take this window out of its group", "The window is out of the group."),
     window("window.left", Way::Left, "Swap this window with the one on the left", "The window moved to the left."),
     window("window.right", Way::Right, "Swap this window with the one on the right", "The window moved to the right."),
     window("window.up", Way::Up, "Swap this window with the one above", "The window moved up."),
@@ -226,6 +276,10 @@ pub const CARDS: &[Card] = &[
     },
     to_window("window.last", Way::Back, "Go to the window from before", "This is the window from before."),
     to_window("window.next", Way::Next, "Go to the next window", "This is the next window."),
+    to_window("window.prev", Way::Back, "Go to the window before this one", "This is the window before."),
+    to_window("window.tab_next", Way::Next, "Go to the next tab of this group", "This is the next tab."),
+    to_window("window.tab_prev", Way::Back, "Go to the previous tab of this group", "This is the tab before."),
+    by(TAB, to_window("window.tab_go", Way::Set, "Go to tab {n} of this group", "This is tab {n}.")),
     to_window("window.at_left", Way::Left, "Go to the window on the left", "This is the window on the left."),
     to_window("window.at_right", Way::Right, "Go to the window on the right", "This is the window on the right."),
     to_window("window.at_top", Way::Up, "Go to the window above", "This is the window above."),
@@ -239,6 +293,11 @@ pub const CARDS: &[Card] = &[
     to_window("window.terminal", Way::Show, "Go to the terminal window", "This is the terminal window."),
     asks("window.list", "Say which windows are open"),
     asks("window.this", "Say which window this is"),
+    asks("window.size", "Say how large this window is"),
+    asks("window.is_full", "Say whether this window is full screen"),
+    asks("window.is_float", "Say whether this window floats"),
+    asks("window.is_tab", "Say whether this window is in a group"),
+    asks("window.minimized", "Say which windows are minimized"),
     asks("window.group", "Say how windows become tabs"),
     asks("window.corner", "Say where a window can go"),
     Card {
@@ -249,6 +308,14 @@ pub const CARDS: &[Card] = &[
         things: WORKSPACE,
         slots: NUMBER,
         ..asks("ws.what", "Say what is on workspace {n}")
+    },
+    Card {
+        how: How::Switch(Switch::Square, true),
+        ..window("square.on", Way::On, "Make a window on its own square", "A window on its own is square.")
+    },
+    Card {
+        how: How::Switch(Switch::Square, false),
+        ..window("square.off", Way::Off, "Let a window on its own fill the screen", "A window on its own fills the screen.")
     },
     window("window.glass", Way::On, "Make this window see-through", "The window is see-through."),
     window("window.solid", Way::Off, "Make this window solid", "The window is solid."),
