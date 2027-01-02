@@ -239,7 +239,8 @@ impl Words<'_> {
             "from" if self.at(at + 1) == "now" => (at.saturating_sub(3)..at).any(|at| is_one(self.at(at), "minute min hour hr second sec")),
             "at" | "after" | "by" | "from" => is_clock(self.at(at + 1), self.at(at + 2)),
             "in" => {
-                let far = (at + 2..at + 5).find(|at| is_one(self.at(*at), "minute min hour hr second sec day"));
+                // "Show the time in 12 hour format" is about the clock itself.
+                let far = (at + 2..at + 5).find(|&at| is_one(self.at(at), "minute min hour hr second sec day") && !is_one(self.at(at + 1), "format clock style time notation"));
                 is_count(self.at(at + 1)) && far.is_some_and(|far| (at + 2..far).all(|at| is_count(self.at(at)) || is_one(self.at(at), "of and hour minute")))
             }
             _ => false,

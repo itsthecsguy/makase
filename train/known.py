@@ -21,6 +21,10 @@ SWITCHES = [
 # differs from its label has to go, unless this binary does not have the card.
 RIGHT = {
     "turn off wifi": ("net.wifi_off", "the label is from before Makase could turn Wi-Fi off"),
+    "set refresh rate to 120hz": ("panel.screen", "the card opens the panel, and the box says that the number is not in the plan"),
+    "set the resolution to 4k": ("panel.screen", "the same"),
+    "set the resoltion to 4k": ("panel.screen", "the same"),
+    "set refredh rate to 120hz": ("panel.screen", "the same"),
     "dark mode": ("theme.dark", "the card picks a theme, or says that this one is dark already"),
 }
 DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"

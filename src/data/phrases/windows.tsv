@@ -467,6 +467,7 @@ ws.last	say	<go> back to the last <workspace>
 ws.last	say	<go> (back) to the <workspace> [i was on|i was on before|i came from|from before]
 ws.last	say	<go> (back) to my last <workspace>
 ws.last	may	last <workspace>
+ws.last	may	<go> (back) to my other <workspace>
 ws.last	may	move back to the last <workspace>
 ws.last	may	<go> to the last <workspace>
 ws.last	say	<go> back to the (other) <workspace> i (just) [came from|was on|left]
@@ -698,7 +699,9 @@ window.stacked	may	stack (<a few>) windows (on top of each other|vertically|one 
 window.stacked	may	stack <them> (vertically)
 window.stacked	may	[arrange|lay out|tile|split] <a few> windows [vertically|in rows|top and bottom]
 window.stacked	may	<a few> windows (should be) [one above the other|above each other|on top of each other]
-window.swap	say	[swap|switch|exchange|trade] [these|the|both|these two|the two|both the|my|my two|both of the|both of these] windows (around|round|over|places|with each other)
+window.swap	say	[swap|exchange|trade] [these|the|both|these two|the two|both the|my|my two|both of the|both of these] windows (around|round|over|places|with each other)
+window.swap	say	switch [both|these two|the two|both the|my two|both of the|both of these] windows (around|round|over|places|with each other)
+window.swap	say	switch [these|the|my] windows [around|round|over|places|with each other]
 window.swap	may	[swap|exchange] (<them>) (around|round|over|places|sides|with each other)
 window.swap	may	[switch|flip|trade] <them> (around|round|over|places|sides)
 window.swap	may	[swap|switch|trade|change|exchange] [places|sides|window places|window positions|the positions of the windows]

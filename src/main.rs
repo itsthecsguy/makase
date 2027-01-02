@@ -173,12 +173,24 @@ fn main() {
     }
 }
 
+/// The plan for "set the resolution to 1080p" opens the panel of the screen and
+/// no more. So it says that the number is not in it.
+fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
+    let words: Vec<&str> = request.split_whitespace().collect();
+    let number = words.iter().position(|word| word.starts_with(|c: char| c.is_ascii_digit()));
+    if let (Some("panel.screen"), Some(number)) = (event["card"].as_str(), number) {
+        let from = number.saturating_sub(usize::from(number > 0 && words[number - 1].eq_ignore_ascii_case("to")));
+        Doubt::Left(words[from..].join(" ")).write(&mut event);
+    }
+    event
+}
+
 /// The event for a request that needs no model, or `None` when the model
 /// should read it. See `slash`, `fast` and `reader`. A plan is built and saved
 /// as for any other request.
 fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, String> {
     match by_words(request, here)? {
-        None => by_card(read_cards(request, here), here),
+        None => Ok(by_card(read_cards(request, here), here)?.map(|event| left_to_do(request, event))),
         event => Ok(event),
     }
 }
@@ -460,7 +472,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     // The model file is never opened for these two.
     let quick = match by_words(request, &here)? {
         Some(event) => Some((event, By::Words)),
-        None => by_card(read_cards(request, &here), &here)?.map(|event| (event, By::Cards)),
+        None => by_card(read_cards(request, &here), &here)?.map(|event| (left_to_do(request, event), By::Cards)),
     };
     if let Some((event, by)) = quick {
         println!("{event}");
@@ -1114,6 +1126,15 @@ mod tests {
         kit.sys.reply("test state", "flipped");
         let event = shortcut("flip the test switch", &here).unwrap().unwrap();
         assert_eq!(event["text"], "The test switch is flipped already.");
+    }
+
+    #[test]
+    fn a_number_that_the_panel_does_not_set_is_named() {
+        let plan = json!({ "event": "proposal", "card": "panel.screen", "once": true });
+        assert_eq!(left_to_do("set the resolution to 1080p", plan.clone())["left"], "to 1080p");
+        assert_eq!(left_to_do("change my resolution", plan.clone()), plan);
+        let other = json!({ "event": "proposal", "card": "sound.set" });
+        assert_eq!(left_to_do("volume to 20", other.clone()), other);
     }
 
     #[test]

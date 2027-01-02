@@ -184,7 +184,7 @@ pub const CARDS: &[Card] = &[
     opens("theme.pick", "Open the list of themes", "Opened the list of themes.", How::Cmd("menu summon appearance.theme"), Way::Open, &["theme"]),
     opens("wall.pick", "Open the list of backgrounds", "Opened the list of backgrounds.", How::Cmd("menu summon appearance.background"), Way::Open, &["wallpaper"]),
     opens("font.pick", "Open the list of fonts", "Opened the list of fonts.", How::Cmd("menu summon appearance.font"), Way::Open, &["font"]),
-    Card { at_most: Enter::Twice, ..opens("update.system", "Open the update", "Opened the update.", How::Cmd("menu summon update.omarchy"), Way::Open, &["computer"]) },
+    Card { effect: Effect::Asks, at_most: Enter::Twice, ..opens("update.system", "Open the update", "Opened the update.", How::Cmd("menu summon update.omarchy"), Way::Open, &["computer"]) },
     opens("time.zone", "Open the list of time zones", "Opened the list of time zones.", How::Cmd("menu summon update.timezone"), Way::Open, &["time"]),
     opens("share.file", "Share a file", "Opened the way to share a file.", How::Cmd("menu summon trigger.share.file"), Way::Open, &["file"]),
     cuts("wifi.restart", "Restart Wi-Fi", "Restarted Wi-Fi.", How::Cmd("restart wifi"), Way::Set, &["wifi"]),

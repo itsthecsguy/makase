@@ -1015,6 +1015,8 @@ pub enum Topic {
     Updates,
     Music,
     Disk,
+    Memory,
+    Address,
 }
 
 use Topic::*;
@@ -1407,6 +1409,8 @@ const NAMED: &[(Topic, &[&str])] = &[
             "much space",
         ],
     ),
+    (Memory, &["memory", "ram", "memory used", "ram used", "memory free", "ram free", "memory left", "ram left"]),
+    (Address, &["ip", "ip address", "local ip", "local ip address"]),
     (Touchscreen, &["touchscreen", "touch screen"]),
     (Touchpad, &["touchpad", "trackpad", "touchpad on", "touchpad off", "touchpad disabled"]),
     (Switched(Switch::Suspend), &["suspend menu", "suspend"]),
@@ -1510,6 +1514,8 @@ const TELLS: &[(Topic, &str)] = &[
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
     (Now, "time date day week month year clock hour todays today's"),
     (Disk, "space free full left room storage hard drive disk used available size big gb gigabytes"),
+    (Memory, "ram use used using usage free left available full gb gigabytes being now currently"),
+    (Address, "address local computer network wifi wi-fi internet now current"),
     (Touchpad, "track-pad touch-pad working"),
     (Touchscreen, "screen working"),
     (Switched(Switch::Bar), "screen top visible hidden shown taskbar"),
@@ -2002,6 +2008,21 @@ impl Desktop<'_> {
                 let size = |at: usize| Some(fields.get(at)?.parse::<u64>().ok()? * 1024 / 1_000_000_000);
                 format!("{} GB of {} GB are free on the disk.", size(3)?, size(1)?)
             }
+            Memory => {
+                let text = self.run("cat", "/proc/meminfo")?;
+                let size = |name: &str| {
+                    let line = text.lines().find_map(|line| line.strip_prefix(name))?;
+                    Some(line.split_whitespace().next()?.parse::<f64>().ok()? * 1024.0 / 1_073_741_824.0)
+                };
+                let (all, free) = (size("MemTotal:")?, size("MemAvailable:")?);
+                format!("{:.1} GB of {all:.1} GB of memory are in use.", all - free)
+            }
+            // The one that a way out of this network starts from. Nothing is sent.
+            Address => {
+                let text = self.run("ip", "-4 route get 1.1.1.1")?;
+                let address = text.split_whitespace().skip_while(|word| *word != "src").nth(1)?;
+                format!("The IP address of this computer is {address}. Sites often see another one.")
+            }
             Updates => "Makase does not look for updates of Omarchy. To open the update, type: update omarchy".into(),
             Touchpad | Touchscreen => {
                 let kind = if topic == Touchpad { "touchpad" } else { "touchscreen" };
@@ -2068,6 +2089,8 @@ impl Desktop<'_> {
                 Updates => "the updates",
                 Music => "what is playing",
                 Disk => "how full the disk is",
+                Memory => "how much memory is in use",
+                Address => "the IP address",
                 _ => "that",
             }
             .into(),
@@ -2091,6 +2114,11 @@ mod tests {
     fn desktop() -> (FakeSystem, Paths, Lists) {
         let sys = FakeSystem::default();
         for (line, out) in [
+            (
+                "cat /proc/meminfo",
+                "MemTotal:       16777216 kB\nMemFree:         1048576 kB\nMemAvailable:   12582912 kB\n",
+            ),
+            ("ip -4 route get 1.1.1.1", "1.1.1.1 via 192.168.1.1 dev wlan0 src 192.168.1.23 uid 1000\n    cache\n"),
             ("omarchy theme current", "Tokyo Night\n"),
             ("omarchy font current", "JetBrainsMono Nerd Font\n"),
             ("omarchy theme bg current", "Sunset Lake\n"),
@@ -2192,6 +2220,9 @@ mod tests {
             ("what theme am i using", "The theme is Tokyo Night."),
             ("what theme is this", "The theme is Tokyo Night."),
             ("which themes do i have", "2 themes are installed: Nord, Tokyo Night. The one in use is Tokyo Night."),
+            ("how much memory is being used", "4.0 GB of 16.0 GB of memory are in use."),
+            ("how much ram is free", "4.0 GB of 16.0 GB of memory are in use."),
+            ("what's my ip address", "The IP address of this computer is 192.168.1.23. Sites often see another one."),
             ("is bluetooth on?", "Bluetooth is on."),
             ("what's my volume at", "The volume is 45%."),
             ("how loud is it", "The volume is 45%."),
@@ -2623,7 +2654,6 @@ mod tests {
     #[test]
     fn what_the_words_do_not_settle_is_left_open() {
         for question in [
-            "what's my ip address",
             "who wrote linux",
             "what is a workspace",
             "explain to me what a workspace is",

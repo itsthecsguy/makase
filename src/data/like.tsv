@@ -1894,3 +1894,27 @@ share.file	send a document to another computer
 share.file	share with someone nearby
 share.file	beam a video over
 share.file	move my pictures to the tablet
+update.system	get the newest omarchy
+update.system	is there a newer version to install
+update.system	my system is out of date
+update.system	patch my computer
+update.system	fetch the latest packages
+update.system	keep the system current
+update.system	upgrade everything on here
+update.system	make sure i have the latest version
+time.zone	i moved to another country
+time.zone	the clock is an hour off
+time.zone	i am in tokyo now
+time.zone	fix the time after a flight
+time.zone	set the region for the clock
+time.zone	change where i live for the time
+time.zone	use new york time
+time.zone	my clock shows the wrong hour
+open.site_full	youtube over the whole screen
+open.site_full	a site without any borders
+open.site_full	watch netflix in full
+open.site_full	give the web page the entire display
+open.site_full	open twitch as big as it goes
+open.site_full	show the website with nothing around it
+open.site_full	put a page on all of the screen
+open.site_full	browse a site with no bar
