@@ -958,6 +958,25 @@ impl<'a> Desk<'a> {
         Some(last.id)
     }
 
+    /// What was asked or done about a timer just now, and whether with Enter.
+    fn on_timers(&self, last: Option<&str>) -> Option<(timers::Subject, bool)> {
+        let done = last.and_then(|last| self.planned.iter().find(|(id, _)| id == last));
+        let asked = || self.timed.as_ref().filter(|(_, at, _)| at.elapsed() < ASKS_FOR);
+        done.and_then(|(_, did)| timers::Subject::done(did))
+            .map(|on| (on, true))
+            .or_else(|| asked().map(|(on, _, is_done)| (on.clone(), *is_done)))
+    }
+
+    /// The answer of the model, and no shutdown right behind something about a timer. That
+    /// was "the shutdown" in other words, because the cards read each order to shut down.
+    fn no_shutdown_now(&self, event: Value, last: Option<&str>) -> Value {
+        let is_one = event["detail"].as_str().is_some_and(|runs| runs.contains("omarchy system shutdown"));
+        if is_one && self.on_timers(last).is_some() {
+            return crate::answer::answer(timers::NO_SHUTDOWN_NOW);
+        }
+        event
+    }
+
     /// What there is for a request without the model.
     fn without_model(&mut self, asked: &Asked, look: &mut Look) -> Result<Option<Quick>, String> {
         let (request, last, typing) = (asked.text, asked.after, asked.typing.is_some());
@@ -970,15 +989,11 @@ impl<'a> Desk<'a> {
             read = talkback::chosen(request, readings).or_else(|| timers::chosen(request, readings, &here)).map(Read::One);
         }
         if read.is_none() {
-            let (on, is_done) = match last.and_then(|last| applied(&mut self.planned, last)).and_then(timers::Subject::done) {
-                Some(done) => (Some(done), true),
-                None => self
-                    .timed
-                    .as_ref()
-                    .filter(|timed| timed.1.elapsed() < ASKS_FOR)
-                    .map_or((None, false), |timed| (Some(timed.0.clone()), timed.2)),
-            };
-            read = on.and_then(|on| timers::for_the_shutdown(request, &on, is_done, &here));
+            let on = self.on_timers(last);
+            read = on.and_then(|(on, is_done)| {
+                let one = || timers::another(request, &on, &here).filter(|_| is_done).map(Read::One);
+                timers::for_the_shutdown(request, &on, is_done, &here).or_else(one)
+            });
         }
         if let Some(Asks::Told(told)) = asking.as_ref().map(|asking| &asking.asks) {
             read = talkback::asks_on(request, told, &here);
@@ -1071,7 +1086,8 @@ impl<'a> Desk<'a> {
         let read = read.map(|read| timers::told_which(read, &here));
         match read.as_ref().and_then(timers::Subject::of) {
             Some(on) => self.timed = Some((on, Instant::now(), !typing)),
-            None if !typing => self.timed = None,
+            None if !typing && (read.is_some() || others.is_some()) => self.timed = None,
+            // `with_model` asks for it.
             None => {}
         }
         let Some(read) = read else { return Ok(others) };
@@ -1294,7 +1310,11 @@ impl<'a> Desk<'a> {
                     tell_rows(&mut rows, &mut sent, tell);
                 }
                 self.shown = sent.or(self.shown.take());
-                let (mut event, rows) = answer?;
+                let (event, rows) = answer?;
+                let mut event = self.no_shutdown_now(event, asked.after);
+                if asked.typing.is_none() {
+                    self.timed = None;
+                }
                 let asks = self.near.asks.take().and_then(|read| Asks::of(&read, asked.text));
                 let asks = asks.or_else(|| {
                     let is_when = event["event"] == "question" && event["text"] == crate::request::WHEN;
@@ -2544,8 +2564,14 @@ mod tests {
         };
         desk.planned.push(("1f".into(), vec![did]));
         assert!(say(&mut desk, "shutdown", Some("1f"))["text"].as_str().unwrap().starts_with("No shutdown is set. "));
+        // The model may take such an answer for an order.
+        let now = json!({ "event": "proposal", "detail": "omarchy system shutdown" });
+        assert_eq!(desk.no_shutdown_now(now.clone(), Some("1f"))["text"], timers::NO_SHUTDOWN_NOW);
+        say(&mut desk, "cancel the timer", None);
+        assert_eq!(desk.no_shutdown_now(now.clone(), None)["text"], timers::NO_SHUTDOWN_NOW);
         // After something else it is an order again.
         say(&mut desk, "volume 40", None);
+        assert_eq!(desk.no_shutdown_now(now.clone(), None), now);
         assert_ne!(say(&mut desk, "shutdown", None)["event"], "question");
     }
 

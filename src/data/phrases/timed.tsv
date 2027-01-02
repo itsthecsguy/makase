@@ -37,6 +37,7 @@ quiet.longer	may	[keep|leave] <my> <dnd> on for {more}
 quiet.longer	say	[extend|prolong] <my> <dnd> [by|for] {more}
 quiet.longer_by	say	[extend|prolong] <my> <dnd> [by|for] {length}
 quiet.longer_by	say	[make|let] <my> <dnd> {length} longer
+quiet.longer_by	say	add {length} [to|on] <my> <dnd>
 bit-longer	list	[longer|a bit longer|a little longer|a little bit longer|a while longer|some more time|a bit more time]
 quiet.longer_by	ask	<hush> (for) <bit-longer>
 quiet.longer_by	ask	[keep|leave] <my> <dnd> on (for) <bit-longer>
@@ -177,6 +178,8 @@ power.longer	may	[delay|postpone] <the-halt> {length}
 power.longer	say	[make|let] <the-halt> (happen|come) {length} later
 power.longer	may	[give|add] <the-halt> {length} more
 power.longer	may	wait {length} more before <the-halt>
+power.longer	say	[add|give] {length} [to|on] <the-halt>
+power.longer	say	give <the-halt> {length}
 power.when	say	when [does|will|is] <my> <computer> (going to) [shut down|turn off|switch off|power off|shut off]
 power.when	say	is <my> <computer> (still) going to [shut down|turn off|switch off|power off|shut off] (soon|tonight|today|by itself)
 power.when	say	[will|do|are] you (going to) [shut down|turn off|switch off|power off] (soon|tonight|today|by yourself)

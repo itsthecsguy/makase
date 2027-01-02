@@ -1669,6 +1669,26 @@ pub fn for_the_shutdown(request: &str, after: &Subject, is_done: bool, here: &He
     Some(cards::act(card, values, Evidence::Likely, here).map_or_else(Read::Out, Read::One))
 }
 
+/// For a request about timers that the model took for an order to shut down.
+pub const NO_SHUTDOWN_NOW: &str = "Makase is not sure what you meant, so nothing was planned. To turn the computer off now, type: shut down the computer";
+
+/// "No, the 30 minute one" right after a change of a timer: the same for another one.
+pub fn another(request: &str, after: &Subject, here: &Here) -> Option<Reading> {
+    let (name, leads, tails) = answer_of(request);
+    let is_name = !name.is_empty() && !leads.is_empty() && !tails.is_empty() && changes_one(after.card);
+    let all = every(here.sys, here.paths).ok().filter(|_| is_name)?;
+    let [one] = &named(&name.join(" "), &all)[..] else { return None };
+    let reading = Reading {
+        card: Some(after.card),
+        values: after.values.clone(),
+        actions: Vec::new(),
+        title: String::new(),
+        done: String::new(),
+        evidence: Evidence::Likely,
+    };
+    about(one, one.name(), &reading, after.card, here)
+}
+
 /// A change of a timer, or a question about one, that the next words may go on from.
 #[derive(Debug, Clone)]
 pub struct Subject {
@@ -1693,16 +1713,30 @@ impl Subject {
     /// The same for a plan that was applied.
     pub fn done(actions: &[Action]) -> Option<Subject> {
         actions.iter().find_map(|action| match action {
-            Action::Do { card, with, .. } if is_about_timers(card) => Some(Subject {
-                card: cards::find(card)?,
-                values: with.iter().map(|id| Filled { id: id.clone(), says: id.clone() }).collect(),
-            }),
+            Action::Do { card, with, .. } if is_about_timers(card) => {
+                let card = cards::find(card)?;
+                let values = with.iter().zip(card.slots).map(|(id, (_, slot))| Filled {
+                    id: id.clone(),
+                    says: in_words(*slot, id),
+                });
+                Some(Subject { card, values: values.collect() })
+            }
             Action::Cmd { argv } if argv == &["reminder", "clear"] => Some(Subject {
                 card: cards::find("reminders.clear")?,
                 values: Vec::new(),
             }),
             _ => None,
         })
+    }
+}
+
+/// A value as the sentences of a plan say it. What was done notes only the id.
+fn in_words(slot: Slot, id: &str) -> String {
+    let number = id.parse::<u64>().ok();
+    match (slot, number) {
+        (Slot::Length | Slot::More, Some(seconds)) => spoken_minutes((seconds / 60) as u32),
+        (Slot::Clock, Some(at)) => day_and_time(at),
+        _ => id.into(),
     }
 }
 
@@ -2826,6 +2860,34 @@ mod tests {
     }
 
     #[test]
+    fn the_same_change_goes_to_another_timer() {
+        let kit = Kit::new();
+        let desk = desk();
+        let here = Here {
+            sys: &desk,
+            paths: &desk.paths,
+            ..kit.here()
+        };
+        remind(&desk, "30", "green tea");
+        remind(&desk, "40", "tea with anna");
+        let on = Subject::done(&[Action::Do {
+            card: "timer.longer".into(),
+            with: words(&["300", "last"]),
+            on: None,
+        }])
+        .unwrap();
+        for (request, wanted) in [
+            ("the 30 minute one", "Add 5 minutes to \"green tea\""),
+            ("no, i meant the anna one", "Add 5 minutes to \"tea with anna\""),
+            ("the tea one", "no"),
+            ("green tea", "no"),
+            ("another one", "no"),
+        ] {
+            assert_eq!(another(request, &on, &here).map_or("no".into(), |reading| reading.title), wanted, "{request}");
+        }
+    }
+
+    #[test]
     fn a_timer_that_is_set_is_set_to_another_length() {
         let kit = Kit::new();
         let desk = desk();
@@ -3746,6 +3808,10 @@ mod tests {
             ("shut down tomorrow", "needs power.later_at"),
             ("shut the computer down tomorrow", "needs power.later_at"),
             ("shut down the computer tonight", "needs power.later_at"),
+            // These were reminders about the shutdown.
+            ("add 20 minutes to the shutdown timer", "power.longer"),
+            ("give the shutdown 10 minutes", "power.longer"),
+            ("add 5 minutes to do not disturb", "quiet.longer_by"),
             ("don't shut down", "power.keep"),
             ("don't shut down tonight", "power.keep"),
             ("don't shut down in 20 minutes", "power.keep_in"),
