@@ -327,7 +327,9 @@ pub fn cannot(request: &str) -> Option<String> {
     }
     // "Set two timers, 5 and 10 minutes" came out as one.
     let several = pair(&["two", "three", "2", "3", "both"], &["timers", "reminders", "alarms"]);
-    if several && ["set", "start", "make", "give", "add", "two", "three", "2", "3"].contains(&words[0]) {
+    // "5 min for the intro and 20 for the talk" says which is which.
+    let named = words.windows(2).any(|pair| pair[0] == "for" && !is_number(pair[1]));
+    if several && !named && ["set", "start", "make", "give", "add", "two", "three", "2", "3"].contains(&words[0]) {
         return Some("Makase sets them one by one. Type it like this: timer 5 minutes and timer 10 minutes".into());
     }
     if now().is_some_and(|now| lacks_its_time(request, now)) {

@@ -710,6 +710,8 @@ fn said(words: &[&str]) -> Option<&'static str> {
         // "One Dark" is the name of a theme.
         ["theme.dark" | "theme.light"] if ["1", "one"].contains(&words[0]) => None,
         ["theme.any"] if words.contains(&"refresh") => None,
+        // "Turn bluetooth on and turn it off" is no restart.
+        ["wifi.restart" | "bluetooth.restart" | "sound.restart"] if !comes_back(&words) => None,
         // Who wants to see them gets the list.
         ["theme.any"] if words.contains(&"themes") && ["show", "see", "pick", "choose"].iter().any(|word| words.contains(word)) => Some("theme.pick"),
         // "Cut the text" is about what it says.
@@ -783,6 +785,12 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         (false, "quarter") => "light.set=quarter",
         (false, _) => "light.set=50",
     })
+}
+
+/// "Off and on", and "on and off again".
+fn comes_back(words: &[&str]) -> bool {
+    let off = words.iter().position(|word| ["off", "of"].contains(word));
+    off < words.iter().rposition(|word| *word == "on") || words.iter().any(|word| ["again", "then", "back"].contains(word))
 }
 
 /// "The white background is too much for my eyes". White is a theme too, and this
@@ -1343,6 +1351,7 @@ mod tests {
             "i cant see the sun",
             "turn the wifi off again",
             "turn the wifi off and bluetooth on",
+            "turn on bluetooth and turn off bluetooth",
             "i like the white background",
             "turn the sound on again",
             "different colors in the terminal",
