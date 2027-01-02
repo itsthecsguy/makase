@@ -1999,6 +1999,9 @@ fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
 
 fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
     let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
+    if let Some(request) = toggled(&words, here) {
+        return held(phrases, request, here, kind);
+    }
     // "Dark mode?" may ask how it is. "Can you go dark?" does not.
     let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');
     let asks = asks && !words.windows(2).any(|pair| pair[1].eq_ignore_ascii_case("you"));
@@ -2019,6 +2022,7 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
                             out.get_or_insert(why);
                         }
                         Fits::Yes(fit) if is_a_plain_word(phrase, &fit, way.words, here) => {}
+                        Fits::Yes(_) if is_of_an_app(phrase.card) && is_a_thing(way.words) => {}
                         Fits::Yes(fit) => add(&mut found, Found::new(phrase, fit, way.words.len(), asks)),
                     }
                 }
@@ -2204,6 +2208,20 @@ fn there_or_new(readings: &[Reading], here: &Here) -> Option<Reading> {
     let deed = Deed::of("focus.app", &with, None).ok()?;
     let has_none = deed::plan(&deed, here.sys, here.paths).is_ok_and(|plan| plan.already.is_some_and(|why| why.ends_with("is not open.")));
     Some(if has_none { new.clone() } else { there.clone() })
+}
+
+/// "Toggle full screen" is a request to leave it for a window that has it.
+fn toggled(words: &[&str], here: &Here) -> Option<&'static str> {
+    let text = words.join(" ").to_lowercase().replace('-', " ").replace("fullscreen", "full screen");
+    if !matches!(text.trim_end_matches(" mode"), "toggle full screen" | "toggle the full screen") {
+        return None;
+    }
+    let leaves = Deed::of("window.unfull", &[], None).and_then(|deed| deed::plan(&deed, here.sys, here.paths));
+    Some(if leaves.is_ok_and(|plan| plan.already.is_none()) {
+        "leave full screen"
+    } else {
+        "full screen"
+    })
 }
 
 /// "Put Spotify on workspace 5" opens it there when it has no window to move, and
@@ -3123,6 +3141,9 @@ fn there(part: &str, before: &Reading) -> Option<String> {
         "follow it",
         "follow",
         "go with it",
+        "take me with it",
+        "take me along",
+        "bring me along",
         "go to it",
         "switch to it",
     ];
@@ -3454,6 +3475,23 @@ fn is_a_plain_word(phrase: &Phrase, fit: &Fit, words: &[&str], here: &Here) -> b
     }
     let is_plain = matches!(words, [word] if apps::is_plain(&phrase::plain(word)));
     is_a_name(phrase.card, fit) && fit.values.iter().any(|app| is_plain || here.apps.needs_a_verb(&app.id))
+}
+
+/// A card for the window of an app, or one that ends the app.
+fn is_of_an_app(card: &cards::Card) -> bool {
+    card.id.starts_with("app.") || ["close.app", "focus.app"].contains(&card.id)
+}
+
+/// True for "make the cursor bigger" and "restore my files". Cursor and Files are
+/// apps as well, but a request like these is about the thing. "The Cursor window"
+/// is about the app.
+pub fn is_a_thing(words: &[&str]) -> bool {
+    const THINGS: &[&str] = &["cursor", "code", "text", "characters", "fonts", "clock", "disks"];
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    let has = |words: &[&str]| plain.iter().any(|word| words.contains(&word.as_str()));
+    let names = |pair: &[String]| ["the", "my", "this", "that", "a"].contains(&pair[0].as_str()) && THINGS.contains(&pair[1].as_str());
+    let is_file = has(&["files"]) && has(&["hide", "restore", "recover", "lost"]);
+    !has(&["window", "app", "program", "editor"]) && (is_file || plain.windows(2).any(names))
 }
 
 /// True if there is nothing in the request but the name of an app.
@@ -4634,7 +4672,23 @@ open.search	may	look for {text}
             ("which desktop am i on", "Say which workspace this is"),
             ("move firefox to workspace 2 and go there", "Move Firefox to workspace 2\nGo to workspace 2"),
             ("firefox on workspace 2 and calculator on 3", "Move Firefox to workspace 2\nMove Calculator to workspace 3"),
+            ("toggle full screen", "Make this window full screen"),
+            ("close what froze", "End this program by force"),
+            ("switch focus to the other window", "Go to the next window"),
+            ("stop this from staying on top", "Stop keeping this window on top"),
+            ("move focus to firefox", "Go to Firefox"),
+            ("get rid of this window for now", "Minimize this window"),
+            ("don't let this window go behind others", "Keep this window on top"),
+            ("firefox to 2 and take me with it", "no"),
+            ("move firefox over to 2 and take me with it", "Move Firefox to workspace 2\nGo to workspace 2"),
+            ("change window", "Go to the next window"),
             // None of these is about a window.
+            ("put spotify in the dock", "no"),
+            ("put firefox in the dock", "no"),
+            ("make the cursor bigger", "no"),
+            ("my cursor is stuck", "no"),
+            ("restore my files", "no"),
+            ("change my cursor", "no"),
             ("don't minimize everything", "no"),
             ("make the bar wider", "no"),
             ("bind alt tab to the last window", "no"),

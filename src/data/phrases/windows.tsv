@@ -548,7 +548,7 @@ window.unfull	may	[exit|leave|stop|end|quit|close|escape|cancel|undo|kill|drop|g
 window.unfull	may	[take|get|bring|pull|break] [me|us|<w>] out of (the|this) <full> (view|again)
 window.unfull	may	[out of|outta|no more|end] (the) <full> (now|please)
 window.unfull	may	[make|turn] <w> (back) (into) a [normal|regular|ordinary] window (again)
-window.unfull	may	[go|get|switch|change|take me|bring me|put <w>|bring <w>|turn <w>] (back) (to|into) (a|the) [windowed|window|normal window|normal view|regular window|normal size|regular size] (mode|view) (again)
+window.unfull	may	[go|get|switch|change|take me|bring me|put <w>|bring <w>|turn <w>] (back) (to|into) (a|the) [windowed|window mode|window view|normal window|normal view|regular window|normal size|regular size] (mode|view) (again)
 window.unfull	may	(back to) [windowed|windowed mode|window mode]
 window.unfull	may	[restore down|unmaximize|unmaximise|un-maximize|un-maximise|unmax|unfullscreen|un-fullscreen|un-full-screen] (<w>)
 window.unfull	may	[make|put|get|bring] <w> (back) (to) [normal|normal sized|normal-sized|regular|regular sized|its normal self] (again)
@@ -584,7 +584,7 @@ window.pin	may	[keep|show|put|pin|stick|make|have|want] <w> (visible|stay|stay v
 window.pin	may	(i want) <w> on [every|all|all my] [workspace|workspaces|desktop|desktops]
 window.pin	may	<w> [follows|should follow|follow] me (everywhere|around|to every workspace|to every desktop|across workspaces|across desktops)
 window.pin	may	[have|let|make] <w> follow me (everywhere|around|to every workspace|to every desktop|across workspaces|across desktops)
-window.pin	may	[keep|pin|float|leave|have|put] the [video|movie|film|clip|game|call|chat|player|picture] (window|player) (always|floating) <on top>
+window.pin	may	[keep|pin|float|leave|have|put] [the|this|my|that] [video|movie|film|clip|game|call|chat|player|picture] (window|player) (always|floating) <on top>
 window.pin	may	[picture in picture|picture-in-picture|pip mode|always-on-top]
 window.pin	may	[turn on|enable|use|set] always on top (for <w>)
 window.unpin	may	[turn off|disable|stop|no|no more|cancel|undo|remove] always on top (for <w>)
@@ -750,7 +750,8 @@ app.here	say	[bring|pull|move|drag|grab|fetch|summon|send] <my> {app} <win> (ove
 app.here	may	[bring|pull|move|get|put|drag|grab|fetch|call|summon|take|have|send|i want|i need] <my> {app} <win> (over|back) <here>
 app.min	say	[minimize|minimise] <my> {app} <win>
 app.min	may	[hide|put away|tuck away|stash|stow|min] <my> {app} <win> (for now|for a bit|for later|for a while)
-app.min	may	[put|tuck|stash] <my> {app} <win> [away|aside|in the dock|down in the dock|into the dock|in the background] (for now|for later)
+# Not "put Spotify in the dock", which pins it there.
+app.min	may	[put|tuck|stash] <my> {app} <win> [away|aside|in the background] (for now|for later)
 app.min	may	[get|move|take] <my> {app} <win> out of [the way|my way|sight|my sight|my face|view]
 app.min	may	send <my> {app} <win> to the [dock|background]
 app.full	say	[make|put|have|let|get|show|set] <my> {app} <win> (go|be|in|into|to) <full>
@@ -808,7 +809,8 @@ window.next	may	<go> (on|over) to the other one
 window.next	may	(the) [next|other] [window|app|program|application]
 window.next	may	[switch|change|cycle|cycle through|rotate through|tab through|flip through|go through|toggle|alternate] (between) (the|my|all my|all the|these|open|my open|the open) [windows|window|apps|programs]
 window.next	may	focus (on) (the|my) [next|other] [window|app]
-window.next	may	[switch|change|move|shift|jump] (the|my) [focus|window focus|keyboard|cursor] (to) (the) (next|other) (window|app)
+window.next	may	[switch|change|move|shift|jump] (the|my) [focus|window focus]
+window.next	may	[switch|change|move|shift|jump] (the|my) [focus|window focus|keyboard|cursor|mouse|pointer] to (the) [next|other] [window|app|one]
 window.at_left	say	[go|switch|jump|hop|take me|focus|focus on|move focus|move the focus|move my focus|switch focus|change focus|shift focus|look at|select|activate|use] (over) (to) the [window|one|app] [on|to] (the|my) left
 window.at_left	may	(go|switch|jump|hop|take me|move|focus|focus on|move over) (over) (to) the left [window|one|tile]
 window.at_left	may	[focus|focus on|move focus|move the focus|move my focus|switch focus|change focus|shift focus] (to|on) (the) left
@@ -860,7 +862,9 @@ ws.empty	may	<go> (to) (a|an) [different|unused|spare] empty <workspace>
 ws.empty	may	[add|create|make|open|start|spin up] (me) (a|an|another|one more) (new|extra|fresh|second) (virtual) [workspace|desktop]
 screen.next	may	<go> (over|across|back) (to|onto|on) [the|my] [<other>|<certain>|<named>]
 screen.next	may	[move|put|send|bring|get|jump] (the|my) [mouse|cursor|pointer|mouse pointer|mouse cursor|focus|keyboard|keyboard focus] (over|across|back) [to|on|onto] [the|my] [<other>|<certain>|<named>]
-screen.next	may	[focus|focus on|use|i want to use|i want to work on|work on|select] [the|my] [<other>|<named>]
+# "Use the laptop screen" turns that one on.
+screen.next	may	[use|i want to use] [the|my] <other>
+screen.next	may	[focus|focus on|i want to work on|work on|select] [the|my] [<other>|<named>]
 screen.next	may	<go> (over|across) to the <screen> [on the left|on the right|to the left|to the right]
 window.taller	say	increase the height of <window>
 window.shorter	say	reduce the height of <window>
@@ -885,7 +889,7 @@ ws.which	say	tell me the number of this <workspace>
 ws.what	say	what windows are on <workspace> {n}
 app.to_screen	say	i want <my> {app} <win> on [the|my] other [screen|display|monitor]
 app.here	say	i want <my> {app} <win> on this <workspace>
-app.min	say	put <my> {app} <win> in the dock
+app.min	say	[minimize|minimise] <my> {app} <win> [to|into] the dock
 app.max	say	[make|let] <my> {app} <win> fill the screen
 app.float	say	let <my> {app} <win> float [freely|around]
 app.pin	say	always keep <my> {app} <win> <on top>
@@ -907,3 +911,42 @@ app.here	may	[bring|pull|move|drag|grab|fetch|get] <my> {app} <win> (back|over) 
 focus.app	may	[unhide|un-hide|unminimize|unminimise|un-minimize|restore] <my> {app} <win>
 focus.app	may	<go> to the <workspace> [where {app} is|{app} is on|with {app}|that has {app}] (on it)
 window.to_scratch	may	[stash|hide|tuck|drop|stick|keep] <w> (away) [in|on|onto|into] (the|my) [scratchpad|scratch pad|scratch workspace]
+window.close	may	shut [<window>|this thing] down
+window.kill	may	[close|quit|end|kill|stop] (the) [what|whatever|window that|app that|program that|one that|thing that] (is|has|just|keeps) <hung>
+window.min	may	<move> <w> (down) [to|in|into] the dock
+window.min	may	get <w> off (of) (my|the) [screen|desktop]
+window.up	may	<move> <w> [in|on|to] the top half (of the screen)
+window.down	may	<move> <w> [in|on|to] the bottom half (of the screen)
+window.left	may	align <w> (to the) left
+window.right	may	align <w> (to the) right
+window.unpin	may	[stop|prevent|keep] <w> from [being|staying|sitting|floating] (always) <on top> (all the time)
+window.unpin	may	always on top off
+window.restore	may	i [minimized|minimised|hid] (something|this|it|a window|my window|the window|an app) [by accident|by mistake|accidentally]
+ws.last	may	(<go>) back to the other <workspace>
+ws.empty	may	hide my windows
+ws.empty	may	[clear|clean] [everything|all windows|all the windows] (off|from|out of) (my|the) [screen|desktop]
+focus.app	may	<go> to (the|my) {app} <workspace>
+focus.app	may	<go> to where {app} is
+focus.app	may	[move|switch|change|shift|put] (the|my) focus [to|on] <my> {app} <win>
+focus.app	may	[bring|put|get|pull] <my> {app} <win> (up) [to the front|to the top|to the foreground|in the foreground]
+focus.app	may	<my> {app} <win> to the front
+window.min	say	get rid of <window> [for now|for a bit|for a while|for a moment|for a minute|for a second|for later]
+window.left	may	[left half|snap to the left|snap to left] (of the screen|of my screen)
+window.right	may	[right half|snap to the right|snap to right] (of the screen|of my screen)
+window.left	may	<move> <w> (over) [one|a] [spot|place|position|slot|tile] (over) [left|to the left]
+window.right	may	<move> <w> (over) [one|a] [spot|place|position|slot|tile] (over) [right|to the right]
+window.tile	may	stop floating <w>
+window.unfull	may	make <w> windowed (again)
+window.restore	may	(i want|i need|get me|give me) [my|the|that] window back (again|now)
+window.smaller	may	<w> [takes|is taking|covers|is covering] (up) too much (of the|of my) [space|room|screen]
+window.stacked	may	(one|a) window [above|on top of|over|below|under|underneath] the other (one|window)
+window.pin	may	keep <w> floating (always) <on top>
+window.pin	may	[don't let|never let] <w> [go|get|be|fall|hide|end up] [behind|under|underneath|below] (the|any) [others|other windows|anything|everything|windows|other window]
+window.unpin	may	[let|allow] <w> (to) [go|get|be|fall] (back) [behind|under|underneath|below] (the|any) [others|other windows|everything|windows] (again)
+window.to_ws	may	[quietly|silently] <move> <w> <to> <workspace> (number) {n}
+window.kill	may	(it is|it's|is|just) [not responding|unresponsive]
+window.last	may	<go> back to (my|the) other [window|app|program]
+window.max	may	[take up|fill up|use up|use] the [whole|entire] screen
+window.kill	may	[close|quit|end|kill|stop] [whatever|whichever] [window|app|program] is <hung>
+ws.last	may	<go> to the other <workspace>
+ws.last	may	[go back and forth|alternate] between (the|my) last (two|2) [workspaces|desktops]
