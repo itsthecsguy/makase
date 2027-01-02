@@ -407,7 +407,7 @@ const OPENS: &[&str] = &["open", "show", "go", "get", "take", "bring", "visit", 
 /// "What is the capital of Peru, look it up".
 fn looked_up(parts: &[Vec<&str>]) -> Option<String> {
     const ASKS: &[&str] = &["what", "whats", "who", "whos", "when", "where", "how", "which", "why", "is", "are", "does", "did", "can"];
-    const OWN: &[&str] = &["my", "this", "i", "here", "me"];
+    const OWN: &[&str] = &["my", "this", "here", "me", "have", "had", "left", "it"];
     let [question, order] = parts else { return None };
     let order: Vec<&str> = order
         .iter()
@@ -439,7 +439,22 @@ fn lost(parts: &[Vec<&str>], names: &dyn Fn(&str) -> Names) -> Option<String> {
         &["i", "cannot", "find"],
         &["i", "cant", "see"],
     ];
-    const BEHIND: &[&str] = &["go", "gone", "went", "window", "app", "somewhere", "now", "disappear", "disappeared", "again", "anymore"];
+    const BEHIND: &[&str] = &[
+        "go",
+        "gone",
+        "went",
+        "window",
+        "app",
+        "somewhere",
+        "now",
+        "disappear",
+        "disappeared",
+        "vanished",
+        "is",
+        "has",
+        "again",
+        "anymore",
+    ];
     // The rest says no more than that it should come back, or how it was.
     const TELLS: &[&str] = &["i", "it", "its", "ive", "they", "theyre", "we", "somebody", "someone"];
     const ENDS: &[&str] = &[
@@ -466,7 +481,8 @@ fn lost(parts: &[Vec<&str>], names: &dyn Fn(&str) -> Names) -> Option<String> {
     if rest.is_empty() || !rest.iter().all(fits) {
         return None;
     }
-    let start = LOST.iter().find(|start| question.starts_with(start))?.len();
+    let is_gone = question.last().is_some_and(|last| ["gone", "vanished", "disappeared"].contains(last));
+    let start = LOST.iter().find(|start| question.starts_with(start)).map(|start| start.len()).or(is_gone.then_some(0))?;
     let thing: Vec<&str> = question[start..]
         .iter()
         .copied()

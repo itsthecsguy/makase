@@ -122,7 +122,8 @@ close.app	may	{app} [won't close|won't respond|isn't responding|stopped respondi
 close.app	may	i'm not using {app} (anymore|right now)
 close.app	may	i no longer [need|want|use] {app}
 focus.app	say	<to> <my> {app} <window>
-focus.app	say	[focus|focus on|bring up|bring back] <my> {app} <window>
+focus.app	say	[focus|focus on|bring back] <my> {app} <window>
+focus.app	may	bring up <my> {app} <window>
 focus.app	say	bring <my> {app} [to the front|forward|up]
 focus.app	may	[where is|where's|wheres|find] {app} <window>
 focus.app	say	let me [see|look at] <my> {app} [window|app]
@@ -143,8 +144,7 @@ open.app	say	get <my> {app} [open|running|going|up]
 open.app	may	[i want to|let me|let's] [use|open] <my> {app}
 open.app	may	[i want|i'd like|can i have|put on|use] <my> {app}
 open.app	may	[go on|go into] {app}
-open.app	say	bring up <a> {app} <window>
-open.app	may	call up <a> {app} <window>
+open.app	may	[bring|call] up <a> {app} <window>
 open.app	say	[get|give] me (the|a|my) {app} (app|window)
 open.app	say	start (up|running) {app}
 open.app	may	[i want to|i need to|let me] [work|write|draw|edit|play|check|look] (in|on|with|at) (the|my) {app}
@@ -183,7 +183,7 @@ open.site	may	[look at|i want to use|use|let's see|let me check] <my> {site}
 open.site	say	i want to [watch|use|read|check] {site}
 open.site	may	[open|open up|check|read|see|show|show me|bring up|pull up|get|go to|look at|start|launch] (the|my) {site}
 open.site	may	[do i have|any|check for] (new) {site}
-open.site	say	[go|get|take me|bring me] [on|to|onto|over to] (the) {site} [website|site|page|homepage]
+open.site	say	[go|get|get me|take me|bring me] [on|to|onto|over to] (the) {site} [website|site|page|homepage]
 open.videos	say	[search|look on] youtube for {text}
 open.videos	say	[find|search for|look for|show me|play] [a youtube video|youtube videos|a video on youtube|videos on youtube] [about|of|on|for] {text}
 open.videos	may	[find|look for|show me] [a video|videos] [about|of|on] {text}
@@ -399,7 +399,7 @@ open.app	may	[open|show me|check|see] (the|my) [notes|chats|messages|playlist|pl
 open.app	may	[listen to|play] (my|some|the) [music|songs|playlist|playlists] [in|on|with|from] {app}
 # A thing by what it is for: "open the thing for sums". The names are in nicknames.tsv.
 thing	list	[thing|thingy|app|application|program|programme|tool|one|something|software|page|place]
-for it	list	[for|for doing|to|to do|to do the|where i do|where i can|where i|where you can|where you|that can|that does|to make|for making|that lets me|so i can|with which i|i use for|i use to|i do my|so that i can]
+for it	list	[for|for doing|to|to do|to do the|where i do|where i can|where i|where you can|where you|that can|that does|that|to make|for making|that lets me|so i can|with which i|i use for|i use to|i do my|so that i can]
 where	list	[where is|where's]
 open.app	may	[<open>|<where>] <a> <thing> <for it> (my|the|some) {app}
 open.app	may	[is there|do you have|do i have|have i got] <a> <thing> <for it> (my|the|some) {app}
@@ -505,3 +505,7 @@ open.browser	say	i need to [go online|use the internet|use the web|get online|go
 # The place to look in is at the end, and the web is the only one there is.
 open.search	may	look for {text}
 open.videos	say	[find me|show me|get me|look for|i want|put on] [a video|videos|some videos|a clip|clips] (about|of|on|for|with) {text}
+open.app	may	[can i use|can we use|may i use] <my> {app} (<here>)
+open.apps	may	[show me|tell me|see] [what|which] [apps|applications|programs] [i can use|i can open|i have|there are|we have|are installed|are here] (<here>)
+open.site	may	find {site}
+open.activity	may	[what is|what's|whats] [making|slowing] this (thing|whole thing) (so|down) (slow|so slow|laggy)

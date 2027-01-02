@@ -650,3 +650,60 @@ print settings	system-config-printer.desktop	Print Settings
 printer setup	system-config-printer.desktop	Print Settings
 printing settings	system-config-printer.desktop	Print Settings
 printer app	system-config-printer.desktop	Print Settings
+plays videos	mpv.desktop	mpv
+plays movies	mpv.desktop	mpv
+plays films	mpv.desktop	mpv
+plays videos	vlc.desktop	VLC
+plays movies	vlc.desktop	VLC
+plays films	vlc.desktop	VLC
+record my voice	org.gnome.SoundRecorder.desktop	Sound Recorder
+record voice	org.gnome.SoundRecorder.desktop	Sound Recorder
+voice recording	org.gnome.SoundRecorder.desktop	Sound Recorder
+voice memos	org.gnome.SoundRecorder.desktop	Sound Recorder
+record sound	org.gnome.SoundRecorder.desktop	Sound Recorder
+record myself talking	org.gnome.SoundRecorder.desktop	Sound Recorder
+video calls	Zoom.desktop	Zoom
+video call	Zoom.desktop	Zoom
+video calling	Zoom.desktop	Zoom
+make video calls	Zoom.desktop	Zoom
+video chat	Zoom.desktop	Zoom
+video meetings	Zoom.desktop	Zoom
+video calls	us.zoom.Zoom.desktop	Zoom
+video call	us.zoom.Zoom.desktop	Zoom
+video calling	us.zoom.Zoom.desktop	Zoom
+make video calls	us.zoom.Zoom.desktop	Zoom
+video chat	us.zoom.Zoom.desktop	Zoom
+video meetings	us.zoom.Zoom.desktop	Zoom
+draw	com.github.PintaProject.Pinta.desktop	Pinta
+draw on	com.github.PintaProject.Pinta.desktop	Pinta
+drawing	com.github.PintaProject.Pinta.desktop	Pinta
+sketch	com.github.PintaProject.Pinta.desktop	Pinta
+sketching	com.github.PintaProject.Pinta.desktop	Pinta
+paint something	com.github.PintaProject.Pinta.desktop	Pinta
+draw	org.kde.krita.desktop	Krita
+draw on	org.kde.krita.desktop	Krita
+drawing	org.kde.krita.desktop	Krita
+sketch	org.kde.krita.desktop	Krita
+sketching	org.kde.krita.desktop	Krita
+paint something	org.kde.krita.desktop	Krita
+draw	gimp.desktop	GIMP
+draw on	gimp.desktop	GIMP
+drawing	gimp.desktop	GIMP
+sketch	gimp.desktop	GIMP
+sketching	gimp.desktop	GIMP
+paint something	gimp.desktop	GIMP
+new document	libreoffice-writer.desktop	LibreOffice Writer
+blank document	libreoffice-writer.desktop	LibreOffice Writer
+empty document	libreoffice-writer.desktop	LibreOffice Writer
+new letter	libreoffice-writer.desktop	LibreOffice Writer
+blank page	libreoffice-writer.desktop	LibreOffice Writer
+new word document	libreoffice-writer.desktop	LibreOffice Writer
+new spreadsheet	libreoffice-calc.desktop	LibreOffice Calc
+blank spreadsheet	libreoffice-calc.desktop	LibreOffice Calc
+empty spreadsheet	libreoffice-calc.desktop	LibreOffice Calc
+new excel sheet	libreoffice-calc.desktop	LibreOffice Calc
+new presentation	libreoffice-impress.desktop	LibreOffice Impress
+blank presentation	libreoffice-impress.desktop	LibreOffice Impress
+chat	signal-desktop.desktop	Signal
+chat	signal.desktop	Signal
+chat	WhatsApp.desktop	WhatsApp

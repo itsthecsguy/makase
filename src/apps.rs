@@ -1860,26 +1860,7 @@ pub fn is_kept(words: &[&str]) -> bool {
     ];
     // What comes behind the name of a thing, and not what makes another thing of it.
     const GOES_ON: &[&str] = &[
-        "called",
-        "named",
-        "with",
-        "from",
-        "about",
-        "for",
-        "i",
-        "i've",
-        "ive",
-        "we",
-        "that",
-        "where",
-        "of",
-        "on",
-        "in",
-        "to",
-        "somewhere",
-        "again",
-        "please",
-        "last",
+        "called", "named", "with", "from", "about", "for", "i", "i've", "ive", "we", "that", "where", "of", "on", "in", "to", "again", "please", "last",
     ];
     // A file does not get these from a file manager that only opens.
     const DEEDS: &[&str] = &[
@@ -4326,6 +4307,11 @@ mod tests {
         for (request, order) in [
             ("where did my spotify go, bring it back up", "focus.app spotify.desktop"),
             ("i lost the browser somewhere, bring it back", "focus.app firefox.desktop"),
+            ("spotify has vanished, get it back", "focus.app spotify.desktop"),
+            ("i've lost the spreadsheet somewhere, find it", "focus.app libreoffice-calc.desktop"),
+            ("how do i make pancakes, google it", "open.search how do i make pancakes"),
+            ("find youtube", "open.site https://youtube.com"),
+            ("open a blank document", "open.app libreoffice-writer.desktop"),
             ("where's the calculator, i had it open", "open.app org.gnome.Calculator.desktop"),
             ("where are my photos, i had them yesterday", "open.folder pictures"),
             ("open my bank, rabobank.nl", "open.address https://rabobank.nl"),
