@@ -1471,3 +1471,23 @@ window.beside	may	(can i|could i|let me|i want to|i'd like to|i need to|i want|i
 window.left	may	[<w>|<it>] [should be|should go|goes|belongs|has to be|has to go|needs to be|must be] [on|to] the left (side|half)
 window.right	may	[<w>|<it>] [should be|should go|goes|belongs|has to be|has to go|needs to be|must be] [on|to] the right (side|half)
 window.restore	may	[show me|show|open] the [hidden|minimized|minimised] [window|one|app] [again|back|please]
+all.close	say	[close|shut] everything (down) [i have open|that's open|that is open|i've got open|that i have open] (down)
+all.close	say	[shut|close] down everything [i have open|that's open|that is open|i've got open|that i have open]
+all.close	may	(there are|i have|i've got|way) too many [things|windows|apps|programs] (are) (open) [close|shut|quit] [them all|all of them|all|everything]
+all.close	may	[get rid of|throw away|throw out] [all|all of] [these|those|the|my] (open) [windows|apps|programs]
+focus.app	may	back to <my> {app} (window|app)
+app.max	may	(i) [only|just] [want|need|want to see|need to see] <my> {app} <win> [on the screen|on screen|and nothing else]
+window.to_empty	may	<move> <w> off this <workspace>
+window.max	may	[hide|put away|clear away] all (the|my) other windows
+window.max	may	let me have <w> alone (on) (the) (screen)
+window.max	may	[fit|stretch|expand|scale] <w> (out) to (fit) the <screen>
+window.max	may	<w> [doesn't fit|does not fit|won't fit|is too big for|hangs off|sticks out of|runs off] (on|in|into|onto) (the|my) <screen>
+window.max	may	(half of|part of|the bottom of|the top of|the edge of|the side of) <w> is [off the <screen>|outside the <screen>|cut off|not visible|off screen]
+window.max	may	i [can't|cannot] see [the bottom|the top|the edge|the end|all|the whole|half|the rest] (of) <w>
+ws.empty	may	[open|open up|make|set up|start] a [clean|empty|fresh|blank|new] <workspace> (for me|for this|please)
+ws.empty	may	[somewhere|someplace] [empty|clean|fresh|new] (please)
+window.unpin	may	take <w> off the top
+window.swap	may	[turn|swap|switch] [them|these|these two] [around|round|the other way round|the other way around]
+window.beside	may	split (it|this|the screen|the windows) [down the middle|in the middle|into two columns|in two columns]
+window.beside	may	[two|2] columns (please)
+window.smaller	may	<window> is [huge|enormous|massive|giant|gigantic]

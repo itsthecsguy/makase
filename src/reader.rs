@@ -878,6 +878,8 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
+        // "Too many tabs, close this one" is about a tab.
+        "window.close" | "all.close" if words.iter().any(|word| ["tab", "tabs"].contains(word)) => Read::No,
         // "I closed the wrong window, bring it back" is about no minimized one.
         "window.restore" if words.iter().any(|word| ["closed", "close", "shut", "quit"].contains(word)) => Read::Out(WAS_CLOSED.into()),
         // "The white balance is wrong" is no theme.
@@ -2699,8 +2701,12 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
     };
     let card = reading.card?;
     // Free text and a name alone would take words that are for something else.
-    let of_others = |(at, part): (usize, &String)| at == order || cover::names_nothing(&without_windows(part));
-    let is_this_window = || card.things.first() == Some(&"window") && points_here(&parts[order]) && parts.iter().enumerate().all(of_others);
+    let has_tabs = |part: &str| part.split(' ').any(|word| ["tab", "tabs"].contains(&phrase::plain(word).as_str()));
+    let of_others = |(at, part): (usize, &String)| at == order || !has_tabs(part) && cover::names_nothing(&without_windows(part));
+    // "I copy from one window to the other, put them side by side" names them.
+    let has_windows = |(at, part): (usize, &String)| at != order && part.split(' ').any(|word| ["windows", "window"].contains(&phrase::plain(word).as_str()));
+    let is_here = || points_here(&parts[order]) || card.id == "window.beside" && parts.iter().enumerate().any(has_windows);
+    let is_this_window = || card.things.first() == Some(&"window") && is_here() && parts.iter().enumerate().all(of_others);
     if has_text(card)
         || reading.actions.is_empty()
         || points(&parts[order])
@@ -5255,9 +5261,9 @@ fn points(order: &str) -> bool {
 }
 
 /// A remark without the words for windows and where they are. "Too many windows"
-/// and "my desktop is a mess" are about nothing else.
+/// and "my desktop is a mess" are about nothing else. A tab is inside of one.
 fn without_windows(part: &str) -> String {
-    const WINDOWS: &[&str] = &["window", "windows", "apps", "programs", "desktop", "desktops", "workspace", "workspaces", "screen", "tabs"];
+    const WINDOWS: &[&str] = &["window", "windows", "apps", "programs", "desktop", "desktops", "workspace", "workspaces", "screen"];
     part.split(' ')
         .filter(|word| !WINDOWS.contains(&phrase::plain(word).as_str()))
         .collect::<Vec<_>>()
@@ -8369,6 +8375,7 @@ open.search	may	look for {text}
             // These are about something else, or about some windows only.
             ("this song is bad, close this", "no"),
             ("the bar is ugly, hide this", "no"),
+            ("too many tabs, close this one", "no"),
             ("close every window i don't need", "no"),
             ("close everything else", "no"),
             ("go back to the other desktop where the recipe was", "Go back to the last workspace Guess"),
