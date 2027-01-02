@@ -259,6 +259,17 @@ fn without_time(request: &str, here: &Here) -> Read {
     }
 }
 
+/// "Zoom call in 5 minutes, open Zoom" as the cards read what is behind the comma.
+fn without_reason(request: &str, here: &Here) -> Read {
+    match cover::without_what_is_soon(request).map(|rest| reader::read(rest, here)) {
+        Some(Read::One(reading)) if reading.evidence > Evidence::Guess => Read::One(cards::Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }),
+        _ => Read::No,
+    }
+}
+
 /// What the cards make of a request. Nothing with `MAKASE_FAST=off`, and
 /// nothing of a slash command.
 fn read_cards(request: &str, here: &Here) -> Read {
@@ -268,13 +279,20 @@ fn read_cards(request: &str, here: &Here) -> Read {
     let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
     let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
     match guard::held(request, read) {
-        Read::No => without_time(request, here),
-        // "Close the tabs I read" guesses at the window, "mute the tab" at all of the
-        // sound, and "play the playlist for the party" at what is loaded. Any other guess keeps its plan and its warning.
-        Read::One(reading) if reading.evidence == Evidence::Guess => match cover::cannot(request, false) {
-            Some(why) if [cover::INSIDE, cover::ONE_SOUND, cover::PLAYS].contains(&why.as_str()) => Read::Out(why),
-            _ => Read::One(reading),
+        Read::No => match without_time(request, here) {
+            Read::No => without_reason(request, here),
+            read => read,
         },
+        // "Close the tabs I read" guesses at the window, "mute the tab" at all of the
+        // sound, and "mute it as soon as the lecture starts" at now. A guess with any other
+        // sentence keeps its plan and its warning.
+        Read::One(reading) => {
+            let is_guess = reading.evidence == Evidence::Guess;
+            match cover::cannot(request, false) {
+                Some(why) if cover::outweighs(&why, reading.card.map_or("", |card| card.id), is_guess) => Read::Out(why),
+                _ => Read::One(reading),
+            }
+        }
         read => read,
     }
 }

@@ -493,7 +493,7 @@ fn wants_muted(switch: Switch, text: &str) -> Option<bool> {
             let about = switch == Microphone || has(&part, Speakers.named());
             if starts("unmut") || starts("unmmut") || starts("un-mut") || starts("unsilenc") || about && (has(&part, &["enable"]) || turned(&part, "on")) {
                 Some(false)
-            } else if starts("mut") || starts("silenc") || about && has(&part, &["disable", "quiet", "off"]) {
+            } else if starts("mut") || starts("silenc") || about && has(&part, &["disable", "quiet", "off", "kill", "cut"]) {
                 Some(true)
             } else {
                 None
