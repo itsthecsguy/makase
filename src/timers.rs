@@ -1414,7 +1414,7 @@ pub fn others(read: &Read, here: &Here) -> Option<Vec<Reading>> {
 /// The one of `readings` that an answer to "which one?" names, such as "green tea", "the
 /// 30 minute one" or "the shutdown". Which timers there are is looked up again.
 pub fn chosen(request: &str, readings: &[Reading], here: &Here) -> Option<Reading> {
-    let unit = |reading: &Reading| Some(reading.values.last()?.id.clone()).filter(|_| reading.card.is_some_and(changes_one));
+    let unit = |reading: &Reading| reading.values.last().filter(|_| reading.card.is_some_and(changes_one)).map(|value| value.id.clone());
     let units: Vec<String> = readings.iter().filter_map(unit).collect();
     let (words, ..) = answer_of(request);
     if units.is_empty() || words.is_empty() {
@@ -2704,6 +2704,7 @@ mod tests {
         for (request, card, which) in [
             ("make the pasta timer a bit longer", "timer.longer", "pasta"),
             ("make the timer longer", "timer.longer", ONLY),
+            ("snooze the timer for a bit", "timer.longer", ONLY),
             ("give the pasta timer some more time", "timer.longer", "pasta"),
             ("make the pasta timer a little shorter", "timer.shorter", "pasta"),
             ("do not disturb for a bit longer", "quiet.longer_by", ""),

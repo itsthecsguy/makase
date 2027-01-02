@@ -273,8 +273,8 @@ timer.more	say	(the|my) {which} <ring> [needs|takes|gets|should get] {more}
 timer.more	may	(the|my) {which} <ring> {more}
 timer.more	may	<the-ring> {more} {which=the only one}
 timer.longer	may	add {length} to {which}
-timer.longer	ask	[delay|postpone|extend|prolong|lengthen|snooze] <the-ring> {which=the only one}
-timer.longer	ask	[delay|postpone|extend|prolong|lengthen|snooze] {which} <ring>
+timer.longer	ask	[delay|postpone|extend|prolong|lengthen|snooze] <the-ring> (for) (<a-bit>) {which=the only one}
+timer.longer	ask	[delay|postpone|extend|prolong|lengthen|snooze] {which} <ring> (for) (<a-bit>)
 a-bit	list	[a bit|a little|a little bit|a tad|slightly|somewhat|some|a while]
 timer.longer	ask	[make|let|keep] <the-ring> (run|last|go on|going|running) (for) (<a-bit>) longer {which=the only one}
 timer.longer	ask	[make|let|keep] {which} <ring> (run|last|go on|going|running) (for) (<a-bit>) longer
