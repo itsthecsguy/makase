@@ -575,8 +575,8 @@ open.app	may	[i want to|i need to|i wanna|i'd like to|let me|can i] {app} [my|ou
 open.write	say	(can you|quickly|just) [write down|note down|jot down|scribble down|take down|note to self] (that|this|a note|a quick note|somewhere that|somewhere|for me) {text}
 open.write	say	[make|take|write|add|leave] (me) (a|another) (quick) [note|memo] [that|saying|about|of|that says|to self|with] {text}
 # An app for what somebody is about to do.
-open.app	may	[what|which] [app|program|thing|tool] [can i use to|do i use to|should i use to|lets me|can|is for|is used to|do i use for|can i use for] (my|a|the|some) {app} (here|with) <here>
-open.app	may	what [can i use to|do i use to|should i use to|can i use for|do i use for] (my|a|the|some) {app} <here>
+open.app	may	[what|which] [app|program|thing|tool] [can i use to|do i use to|should i use to|lets me|can|is for|is used to|do i use for|can i use for] (my|a|the|some) {app} (with) (<here>)
+open.app	may	what [can i use to|do i use to|should i use to|can i use for|do i use for] (my|a|the|some) {app} (<here>)
 open.app	may	[something|an app|a program|a tool] [to|for|that can|where i can|so i can] (my|a|the|some) {app} [with|on|in]
 open.app	may	[i want to|i need to|i'd like to|i would like to|i wanna|let me|can i|help me|i have to|i gotta] {app}
 open.app	may	[open|join|start|get me in|get me into|i need to join|i have to join|i want to join|let me join|i need to get in] (a|an|my|the|our) {app} [meeting|call|session|chat|room]
@@ -590,3 +590,8 @@ open.browser	may	[open|go to|visit|load] [a website|a web site|a site|some websi
 open.browser	say	throw open <a> <web>
 open.terminal	say	throw open <a> <term>
 open.look	may	{file} [where is it|where is that|where did it go|where did i put it|find it|show me|open it]
+open.app	may	[what|which] [app|program|thing|tool] [opens|reads|plays|edits|shows|makes|does] (my|a|the|some) {app} (<here>)
+open.look	say	[open|show|show me|bring up] the [file manager|files|file browser|file explorer] [and search for|to search for|and look for|and find|so i can find] {file}
+open.look	may	[get|get out|give me|grab|dig out|dig up|i need|i want|let me see|let me find|help me look for] {file}
+open.site	say	search [on|in] (the|my) {site}
+open.site	may	search {site}

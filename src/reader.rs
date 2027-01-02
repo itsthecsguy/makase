@@ -4346,6 +4346,19 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         let is_text = !SITE.contains(&plain[page.len()]) && request::parts(&text).len() == 1;
         return is_text.then(|| ("the web", format!("{text} on {}", page.join(" "))));
     }
+    // "Directions to the airport" and "show me the route to Utrecht".
+    let way = plain
+        .windows(2)
+        .position(|two| ["directions", "route"].contains(&two[0]) && two[1] == "to")
+        .filter(|at| *at < 5);
+    if let Some(at) = way.filter(|at| at + 2 < plain.len()) {
+        const LEADS: &[&str] = &[
+            "show", "give", "get", "find", "me", "look", "up", "open", "the", "a", "i", "need", "want", "for", "search", "driving", "walking",
+        ];
+        let text = words[at + 2..].join(" ");
+        let fits = plain[..at].iter().all(|word| LEADS.contains(word)) && request::parts(&text).len() == 1;
+        return fits.then(|| ("the web", format!("{text} on google maps")));
+    }
     // "Open the wikipedia page about bees".
     const ABOUT: &[&str] = &["about", "on", "for", "of"];
     let paged = plain.iter().position(|word| *word == "wikipedia").filter(|at| *at < 4);
@@ -4424,7 +4437,13 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
                 _ if ["site", "website", "page", "app"].contains(&text.as_str()) => None,
                 "youtube" => Some(("youtube", text)),
                 site if OWN.contains(&site) => Some(("the web", text)),
-                // "Look at the map to see where the hospital is" looks at the map.
+                // "Look at the map to see where the hospital is" wants the hospital.
+                "map" | "maps" | "google maps" if text.starts_with("to ") => {
+                    let what = ["to see where ", "to find out where ", "to check where ", "to find ", "to look for "];
+                    let what = what.iter().find_map(|aim| text.strip_prefix(aim))?;
+                    Some(("the web", format!("{} on google maps", what.strip_suffix(" is").unwrap_or(what))))
+                }
+                // "Look at Amazon to see what it costs" opens Amazon.
                 _ if text.starts_with("to ") => return None,
                 _ => Some(("the web", format!("{text} on {}", words[from..to].join(" ")))),
             };
@@ -6499,6 +6518,10 @@ fn is_a_plain_word(phrase: &Phrase, fit: &Fit, words: &[&str], here: &Here) -> b
     if phrase.card.id == "open.site" && fit.literal == 0 && matches!(words, [word] if is_word(&phrase::plain(word))) {
         return true;
     }
+    // "I want to code, open Firefox" says why.
+    if phrase.card.id == "open.app" && matches!(words, [first, .., to, word] if first.eq_ignore_ascii_case("i") && *to == "to" && apps::is_plain(&phrase::plain(word))) {
+        return true;
+    }
     let is_plain = matches!(words, [word] if apps::is_plain(&phrase::plain(word)));
     is_a_name(phrase.card, fit) && fit.values.iter().any(|app| is_plain || here.apps.needs_a_verb(&app.id))
 }
@@ -7708,6 +7731,17 @@ open.search	may	look for {text}
             ("don't turn it off", "no"),
             ("don't close it, close it", "no"),
             ("turn on do not disturb", "Turn do not disturb on"),
+        ]);
+    }
+
+    #[test]
+    fn the_way_to_a_place_is_looked_for_on_the_map() {
+        say_all(&[
+            ("directions to the airport", "Search the web for the airport on google maps"),
+            ("show me the route to utrecht", "Search the web for utrecht on google maps"),
+            ("look at the map to see where the hospital is", "Search the web for the hospital on google maps"),
+            ("search on ebay", "Open eBay"),
+            ("search wikipedia", "Open Wikipedia"),
         ]);
     }
 

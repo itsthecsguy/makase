@@ -843,6 +843,8 @@ const SITES: &[(&str, &str)] = &[
     ("meet", "googlemeet"),
     ("microsoftteams", "teams"),
     ("news", "googlenews"),
+    ("newspaper", "googlenews"),
+    ("newspapers", "googlenews"),
     ("photos", "googlephotos"),
     ("prime", "primevideo"),
     ("sheets", "googlesheets"),
@@ -1988,6 +1990,10 @@ pub fn is_kept(words: &[&str]) -> bool {
         ["all", "of", ref rest @ ..] | ["all", ref rest @ ..] => rest,
         _ => &small[..],
     };
+    // "Open homework" needs no "my".
+    if matches!(small, [only] if ["homework", "cv", "resume", "thesis", "essay", "payslip", "payslips", "timesheet"].contains(only)) {
+        return true;
+    }
     let [whose, rest @ ..] = small else { return false };
     if rest.is_empty() || words.len() > LONGEST_FILE || small.iter().any(|word| DEEDS.contains(word)) {
         return false;
