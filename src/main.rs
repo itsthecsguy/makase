@@ -264,6 +264,10 @@ fn read_cards(request: &str, here: &Here) -> Read {
             return read;
         }
     }
+    // "The night light, is it on" was taken for the order to turn it on.
+    if asks::of_a_thing(request).is_some() {
+        return asked_otherwise(request, here);
+    }
     let read = reader::read(request, here);
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {

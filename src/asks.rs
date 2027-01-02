@@ -766,10 +766,8 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
         }
     }
     // "The battery, is it full" names the thing first.
-    if let (1..=3, ["is" | "are", "it" | "they", how @ ..]) = (part.len(), words.get(first + 1..).unwrap_or(&[])) {
-        if (1..=3).contains(&how.len()) && !OPENS.contains(&part[0]) && how.iter().any(|word| is_state(word) || is_in("on off low loud", word)) {
-            return made(format!("is {} {}", with_the(part), how.join(" ")));
-        }
+    if let Some(asked) = named_first(words) {
+        return made(asked);
     }
     // "The battery, how full is it".
     if let Some(["how", how, "is", "it"]) = words.get(first + 1..) {
@@ -805,13 +803,33 @@ fn with_the(words: &[&str]) -> String {
     format!("{}{}", if is_named { "" } else { "the " }, words.join(" "))
 }
 
+/// "The night light, is it on" as "is the night light on".
+fn named_first(words: &[&str]) -> Option<String> {
+    let first = words.iter().position(|word| *word == ",").filter(|at| (1..=3).contains(at))?;
+    let part = &words[..first];
+    let ["is" | "are", "it" | "they", how @ ..] = &words[first + 1..] else { return None };
+    // "Lock, is it late" starts with an order.
+    let is_thing = ["the", "my", "this"].contains(&part[0]) || is_in("wifi wi-fi bluetooth sound battery mic microphone vpn dnd disk memory nightlight", part[0]);
+    let is_how = (1..=3).contains(&how.len()) && how.iter().any(|word| is_state(word) || is_in("on off low loud", word));
+    (is_thing && is_how).then(|| format!("is {} {}", with_the(part), how.join(" ")))
+}
+
+/// The question in "the night light, is it on". No card may take it for an order.
+pub fn of_a_thing(request: &str) -> Option<String> {
+    if request.len() > LONGEST || !request.contains([',', '?', '.', ':']) {
+        return None;
+    }
+    let words = words_of(request);
+    named_first(&words.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
 /// The first of the other ways that the desktop has a whole answer to. `None` if the
 /// question has one as it is.
 pub fn by_topic(request: &str) -> Option<String> {
     if state::is_told(request) {
         return None;
     }
-    otherwise(request).into_iter().find(|way| state::is_told(way))
+    otherwise(request).into_iter().find(|way| state::is_told(way)).or_else(|| of_a_thing(request))
 }
 
 #[cfg(test)]
@@ -941,6 +959,15 @@ mod tests {
             ("i cant find my screenshots", "where are my screenshots"),
         ] {
             assert!(otherwise(request).iter().any(|way| way == wanted), "{request}: {:?}", otherwise(request));
+        }
+    }
+
+    #[test]
+    fn a_thing_that_is_named_first_is_asked_about() {
+        assert_eq!(of_a_thing("the night light, is it on").as_deref(), Some("is the night light on"));
+        assert_eq!(of_a_thing("Bluetooth, is it on?").as_deref(), Some("is the bluetooth on"));
+        for request in ["lock the screen, is it late", "turn the night light on", "night light, on", "the bar, put it on top"] {
+            assert_eq!(of_a_thing(request), None, "{request}");
         }
     }
 

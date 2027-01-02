@@ -76,7 +76,7 @@ ask.city	say	what date is it in {city}
 ask.city	say	<what> the (current|local) time (now|right now) in {city}
 ask.city	say	<tell> [the time|the current time|what time it is] in {city}
 ask.city	say	(current|local) time in {city}
-ask.city	say	what day is it in {city}
+ask.city	say	[what|which] [day|date] is it in {city} (today|now|right now)
 ask.city	say	how late is it in {city}
 ask.city	may	{city} time
 ask.city	ask	what time is it in another [city|country|time zone]
