@@ -1391,6 +1391,14 @@ open.terminal_full	give me a big terminal
 open.terminal_full	command line across the entire display
 open.terminal_full	terminal without bar or borders
 open.terminal_full	launch a terminal that covers everything
+open.terminal_in	a shell in my projects
+open.terminal_in	command line where my documents are
+open.terminal_in	console in this folder
+open.terminal_in	start the terminal inside a directory
+open.terminal_in	terminal at the downloads
+open.terminal_in	get a prompt in the music folder
+open.terminal_in	run commands in a folder
+open.terminal_in	cd to my documents
 open.terminal	give me a shell
 open.terminal	command line
 open.terminal	i want to run a command
@@ -1439,6 +1447,14 @@ open.private	don't save what i visit
 open.private	search for a present secretly
 open.private	a browser without history
 open.private	incognito
+open.site_new	a fresh window for youtube
+open.site_new	github in another window
+open.site_new	open the site apart from the rest
+open.site_new	a second window with wikipedia
+open.site_new	reddit in its own window
+open.site_new	put gmail in a separate window
+open.site_new	new browser window with the docs
+open.site_new	hacker news next to my tabs
 open.site	go to youtube
 open.site	show me github
 open.site	take me to wikipedia
