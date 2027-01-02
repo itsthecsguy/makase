@@ -318,7 +318,7 @@ const TEXT: &[&str] = &["display", "text", "size"];
 const SCALE: &[&str] = &["hyprland", "monitor", "scaling"];
 
 /// What takes back the last change that one of these commands made.
-fn changed_back(here: &Here, commands: &[&[&str]]) -> Option<Vec<String>> {
+pub fn changed_back(here: &Here, commands: &[&[&str]]) -> Option<Vec<String>> {
     let changes = journal::changes(here.paths);
     let mut undo = changes.iter().rev().flat_map(|entry| entry.undo.iter().rev());
     undo.find_map(|undo| match undo {

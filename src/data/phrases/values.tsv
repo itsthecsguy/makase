@@ -111,8 +111,8 @@ sound.output	may	put <my> <noise> {output}
 sound.output	say	[set|switch|change|move] <my> [sound|audio] [output|device|output device] {output}
 sound.output	say	[use|select] <my> {output} [for|as] (the|my) [sound|audio|music|sound output|audio output|output]
 sound.output	may	[use|select] {output} (instead)
-sound.output	may	[switch to|change to|put it on] {output} (instead)
-sound.output	say	[switch|change|move] (over|back) to {output}
+sound.output	may	[switch to|change to|swap to|put it on] {output} (instead)
+sound.output	say	[switch|change|move|swap|go] (over|back) to {output}
 sound.output	say	<my> [sound|audio] output {output}
 sound.output	may	<my> [sound|audio] {output}
 sound.output	may	(the|my) music {output}
@@ -174,3 +174,15 @@ scale.usual	say	(put|set|bring) <my> [scale|scaling|display scale] back (to norm
 scale.usual	say	reset <my> [scale|scaling|display scale]
 text.bigger_all	may	<my> <area> <letters> [is|are|looks|look] <far> (too|very) [small|tiny] (<make> it bigger)
 text.smaller_all	may	<my> <area> <letters> [is|are|looks|look] <far> (too|very) [big|large|huge] (<make> it smaller)
+
+# The microphone in use. {input} takes "to the headset" from a phrase that names
+# a microphone. The others need the word for it in the slot.
+mics	list	[mic|microphone|input|audio input|sound input|microphone input|mic input|input device|recording device]
+sound.input	say	[switch|change|set|move] <my> <mics> {input}
+sound.input	say	[switch|change] to {input}
+sound.input	say	use {input} (instead)
+sound.input	say	<my> <mics> {input}
+sound.input	say	<my> <mics> back {input}
+sound.input	may	[take|pick|choose|select] {input}
+sound.input	may	[talk|speak] [through|into|with] {input}
+sound.input	may	{input}

@@ -732,7 +732,7 @@ Open and close: an installed app, the terminal, browser, file manager, editor or
 
 The music player: play, pause, next, previous, skip by seconds, and what is playing.
 
-Outside of Omarchy's commands: Wi-Fi on and off, disconnecting a VPN of the network settings, the screen off until a key is pressed, a charge limit for the battery where the kernel offers one, and dictation. Since 0.8.0 also the size, the rate and the turn of the screen in use, the size of the cursor, the sound output by name, do not disturb for a while, a shutdown later, a reminder to wake up, airplane mode and the trash.
+Outside of Omarchy's commands: Wi-Fi on and off, disconnecting a VPN of the network settings, the screen off until a key is pressed, a charge limit for the battery where the kernel offers one, and dictation. Since 0.8.0 also the size, the rate and the turn of the screen in use, the size of the cursor, the sound output and the microphone by name, do not disturb for a while, a shutdown later, a reminder to wake up, airplane mode and the trash.
 
 Questions, which change nothing: how the desktop is set, which key does something, what is open, and [the ten cards](#questions) for the weather, the disk, the memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums.
 
@@ -1079,7 +1079,7 @@ src/window.rs    changes a window, goes to workspaces and screens
 src/apps.rs      finds, opens and closes apps, sites and folders
 src/media.rs     the music player
 src/outside.rs   Wi-Fi, VPN, screen off, the charge limit and dictation
-src/screen.rs    size, rate and turn of the screen, the cursor, the sound output
+src/screen.rs    size, rate and turn of the screen, the cursor, the sound output, the microphone
 src/timers.rs    what happens later or for a while, a change of a reminder, airplane mode and the trash
 src/remind.rs    a new reminder or timer, read without the model
 src/facts.rs     the answers of the question cards
@@ -1397,7 +1397,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 17. The six cards that came last, on a real Omarchy. They clear and show notifications, turn on the night light for a request with a number, leave do not disturb or stay awake on for a request with a time, and open a full screen terminal.
 18. Another sealed test. Nobody has run 0.7.0 or 0.8.0 on requests that were written after it was done.
 19. The merged build of 0.8.0 in the real box. Each part ran there on a build of its own.
-20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, and a sound output that is not made up.
+20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, a sound output that is not made up, and another microphone.
 
 ## Not built yet
 

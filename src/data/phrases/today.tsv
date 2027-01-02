@@ -2140,26 +2140,26 @@ text.bigger	may	<my> <letters> [is|are|looks|look] <far> (so|too|very|really|sup
 words-in	list	[terminal|terminals|console|shell|bar|menu|menus|launcher|notifications]
 bump	list	[bump it|bump it up|make it bigger|make them bigger|make it larger|increase it|raise it|enlarge it|make that bigger|up it|more|bigger please|fix it|fix that|can't read it|i can't read it|i can't read|i can't read that|bigger]
 drop-it	list	[drop it|make it smaller|make them smaller|decrease it|lower it|reduce it|shrink it|smaller please|fix it|smaller]
-text.bigger	say	[<make> <my>|increase <my>|raise <my>|bump up <my>|enlarge <my>|i want|i need|i want <my>|i need <my>|give me] [bigger|larger] <letters> [in|for|on|of|inside] <my> <words-in>
-text.bigger	say	[bigger|larger] <letters> [in|for|on|of|inside] <my> <words-in>
-text.bigger	say	[increase|raise|bump|bump up|enlarge|up|grow|turn up] <my> <letters> [in|for|on|of|inside] <my> <words-in>
-text.bigger	say	<my> <letters> [bigger|larger] [in|for|on|of|inside] <my> <words-in>
-text.bigger	say	<my> <letters> [in|for|on|of|inside] <my> <words-in> (<bit>) [bigger|larger]
-text.bigger	say	(<make>) <my> <words-in> <letters> (<bit>) [bigger|larger]
-text.bigger	say	[bigger|larger] <words-in> [text|font|letters|fonts|font size|text size]
-text.bigger	may	<my> <letters> [in|for|on|of|inside] <my> <words-in> [is|are|looks|look] (<quite>) [small|tiny|little] (<toread>) (<bump>)
-text.bigger	may	<my> <words-in> <letters> [is|are|looks|look] (<quite>) [small|tiny|little] (<toread>) (<bump>)
+text.bigger_all	say	[<make> <my>|increase <my>|raise <my>|bump up <my>|enlarge <my>|i want|i need|i want <my>|i need <my>|give me] [bigger|larger] <letters> [in|for|on|of|inside] <my> <words-in>
+text.bigger_all	say	[bigger|larger] <letters> [in|for|on|of|inside] <my> <words-in>
+text.bigger_all	say	[increase|raise|bump|bump up|enlarge|up|grow|turn up] <my> <letters> [in|for|on|of|inside] <my> <words-in>
+text.bigger_all	say	<my> <letters> [bigger|larger] [in|for|on|of|inside] <my> <words-in>
+text.bigger_all	say	<my> <letters> [in|for|on|of|inside] <my> <words-in> (<bit>) [bigger|larger]
+text.bigger_all	say	(<make>) <my> <words-in> <letters> (<bit>) [bigger|larger]
+text.bigger_all	say	[bigger|larger] <words-in> [text|font|letters|fonts|font size|text size]
+text.bigger_all	may	<my> <letters> [in|for|on|of|inside] <my> <words-in> [is|are|looks|look] (<quite>) [small|tiny|little] (<toread>) (<bump>)
+text.bigger_all	may	<my> <words-in> <letters> [is|are|looks|look] (<quite>) [small|tiny|little] (<toread>) (<bump>)
 text.bigger	may	<my> [clock|time] (in <my> <bar>|on <my> <bar>) [is|looks] (<quite>) [small|tiny|little] (<toread>) (<bump>)
 text.bigger	may	<make> <my> [clock|time] (in <my> <bar>|on <my> <bar>) (<bit>) [bigger|larger]
 text.bigger	may	[bigger|larger] clock
-text.smaller	say	[smaller] <letters> [in|for|on|of|inside] <my> <words-in>
-text.smaller	say	[<make> <my>|i want|i need|give me] smaller <letters> [in|for|on|of|inside] <my> <words-in>
-text.smaller	say	[decrease|lower|reduce|shrink] <my> <letters> [in|for|on|of|inside] <my> <words-in>
-text.smaller	say	<my> <letters> smaller [in|for|on|of|inside] <my> <words-in>
-text.smaller	say	<my> <letters> [in|for|on|of|inside] <my> <words-in> (<bit>) smaller
-text.smaller	say	(<make>) <my> <words-in> <letters> (<bit>) smaller
-text.smaller	may	<my> <letters> [in|for|on|of|inside] <my> <words-in> [is|are|looks|look] (<quite>) [big|huge|large|giant] (<drop-it>)
-text.smaller	may	<my> <words-in> <letters> [is|are|looks|look] (<quite>) [big|huge|large|giant] (<drop-it>)
+text.smaller_all	say	[smaller] <letters> [in|for|on|of|inside] <my> <words-in>
+text.smaller_all	say	[<make> <my>|i want|i need|give me] smaller <letters> [in|for|on|of|inside] <my> <words-in>
+text.smaller_all	say	[decrease|lower|reduce|shrink] <my> <letters> [in|for|on|of|inside] <my> <words-in>
+text.smaller_all	say	<my> <letters> smaller [in|for|on|of|inside] <my> <words-in>
+text.smaller_all	say	<my> <letters> [in|for|on|of|inside] <my> <words-in> (<bit>) smaller
+text.smaller_all	say	(<make>) <my> <words-in> <letters> (<bit>) smaller
+text.smaller_all	may	<my> <letters> [in|for|on|of|inside] <my> <words-in> [is|are|looks|look] (<quite>) [big|huge|large|giant] (<drop-it>)
+text.smaller_all	may	<my> <words-in> <letters> [is|are|looks|look] (<quite>) [big|huge|large|giant] (<drop-it>)
 text.bigger	say	[<make> <my> <letters>|go|put <my> <letters>|turn <my> <letters>] [one|a|1] (<letters>) size [up|bigger|larger]
 text.bigger	say	[one|a|1] [font|text|letter] size [up|bigger|larger]
 text.smaller	say	[<make> <my> <letters>|go|put <my> <letters>|turn <my> <letters>] [one|a|1] (<letters>) size [down|smaller]

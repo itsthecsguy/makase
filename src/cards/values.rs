@@ -21,6 +21,7 @@ pub const CARDS: &[Card] = &[
     card("cursor.smaller", "Make the cursor smaller", "The cursor is smaller.", SCREEN, Way::Down, &["cursor"]),
     with(&[("n", Slot::Number { min: CURSOR_MIN, max: CURSOR_MAX })], card("cursor.set", "Set the cursor to {n}", "The cursor is at {n}.", SCREEN, Way::Set, &["cursor"])),
     with(&[("output", Slot::Output)], card("sound.output", "Play sound on {output}", "The sound comes from {output}.", SCREEN, Way::Set, &["sound", "output"])),
+    with(&[("input", Slot::Input)], card("sound.input", "Use {input} as the microphone", "The microphone in use is {input}.", SCREEN, Way::Set, &["microphone"])),
     // Omarchy's own command for it. It is for a laptop with a second screen.
     Card { at_most: Enter::Twice, ..card("screen.mirror", "Show the laptop screen on every other screen", "All screens show the same.", How::Cmd("hyprland monitor internal mirror on"), Way::On, &["screen", "monitor"]) },
     Card { at_most: Enter::Twice, ..cuts("screen.extend", "Stop mirroring, so that each screen has its own windows", "Each screen has its own windows.", How::Cmd("hyprland monitor internal mirror off"), Way::Off, &["screen", "monitor"]) },
