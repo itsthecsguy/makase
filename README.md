@@ -38,7 +38,7 @@ Makase reads most everyday requests by itself, from about 48,000 wordings it kno
 
 Nothing you type is sent to Makase. Three kinds of request go out to somebody else, and all of them wait for your Enter.
 
-- "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" does it at YouTube. The plan shows the address first.
+- "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" or "search amazon for a desk lamp" does it at the site you name. The plan shows the address first.
 - "What's the weather" asks wttr.in, through Omarchy's own command. That sends the place in Omarchy's settings and not your words. Without a place there, the command first asks geo.omarchy.org where the computer is.
 - "Are there any updates" asks the servers of Arch and Omarchy, through Omarchy's own command.
 
@@ -117,7 +117,7 @@ Use your own words. "Help" in the box gives you a few to start with. These are e
 | Other windows | "put these side by side", "swap the two windows", "minimize spotify", "move firefox to workspace 2", "bring back the minimized window" |
 | Workspaces and screens | "go to workspace 3", "next workspace", "go to an empty workspace", "go to the other screen" |
 | Apps, sites and folders | "open firefox and spotify", "go to slack", "close spotify", "open github.com", "open my downloads", "open the last screenshot", "open a private window" |
-| The web | "search for red shoes", "search youtube for lofi" |
+| The web | "search for red shoes", "search youtube for lofi", "search amazon for a desk lamp", and about 40 more sites |
 | Music | "pause the music", "next song", "skip ahead 30 seconds", "what song is this" |
 | Sound | "volume 40", "turn it up by 10", "mute the sound", "mute the microphone", "mic to 80", "play music on the tv", "switch to my headphones", "use the usb mic" |
 | Looks | "tokyo night", "a green theme", "use a light theme", "next background", "set the font to hack nerd font", "make the text bigger", "round corners", "no gaps", "turn off animations" |

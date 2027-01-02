@@ -727,6 +727,23 @@ fn is_for_another_wish(text: &str, argv: &[String]) -> bool {
     lacks || pins_nothing || entry.is_some_and(|entry| !names_entry(entry))
 }
 
+/// "Bluetooth goes off all the time stop it" came out as Bluetooth off, and "it never
+/// goes to sleep" as staying awake. Both plan what the request complains about.
+fn is_the_trouble(text: &str, actions: &[Action]) -> bool {
+    let said = plain(text);
+    let said: Vec<&str> = said.iter().map(String::as_str).collect();
+    let has = |list: &[&str]| said.iter().any(|word| list.contains(word));
+    let ends_in = |list: &[&str]| {
+        actions
+            .iter()
+            .any(|action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|last| list.contains(&last.as_str()))))
+    };
+    let wants_an_end = matches!(said[..], [.., "stop", "it" | "that" | "this"]);
+    let goes_off = has(&["goes", "turns", "switches", "shuts", "keeps"]) && has(&["off"]);
+    let never_sleeps = said.windows(2).any(|pair| pair[0] == "never" && ["goes", "sleeps", "falls"].contains(&pair[1]));
+    wants_an_end && goes_off && ends_in(&["off", "mute"]) || never_sleeps && ends_in(&["stay-awake"])
+}
+
 /// Why there is no plan, for a request that asks for something Makase cannot do
 /// or that the model only guessed at. `None` leaves the reply as it is.
 fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option<String> {
@@ -746,6 +763,9 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         .or_else(|| cover::no_such_thing(text, actions))
     {
         return Some(why.into());
+    }
+    if is_the_trouble(text, actions) {
+        return Some(NO_IDEA.into());
     }
     if !says_nothing(actions) && !in_doubt && !is_fallback {
         if let Some(why) = cover::stays_as_set(text).filter(|_| actions.iter().any(request::is_reminder)) {
@@ -795,6 +815,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let rest = |part: &String| text.to_lowercase().replacen(&part.to_lowercase(), "", 1);
         let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
         return (!is_named).then_some(why);
+    }
+    // "I'm cold, don't turn the fan off" came out as keeping the screen awake.
+    if in_doubt && cover::only_forbids(text) && leaves_as_is(text) {
+        return Some(guard::SAID_NOT_TO.into());
     }
     // A question back is no answer to "please don't restart now", and neither is
     // "not sure what you meant".
@@ -892,6 +916,34 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         left.is_empty() || is_near && cover::is_asked_for(text, actions, &left) || actions.iter().all(|action| copies(text, action))
     };
     (guessed && !asks_for_it()).then(|| no_idea().into())
+}
+
+/// Whether what is forbidden takes no change to keep off. "Don't lock the screen"
+/// does, because the screen locks on its own.
+fn leaves_as_is(text: &str) -> bool {
+    const VERBS: &[&str] = &["turn", "switch", "mute", "unmute", "close", "quit", "restart", "reboot", "raise", "lower", "pause"];
+    const ON_ITS_OWN: &[&str] = &[
+        "screen",
+        "screens",
+        "monitor",
+        "display",
+        "lock",
+        "sleep",
+        "suspend",
+        "idle",
+        "awake",
+        "light",
+        "login",
+        "startup",
+        "boot",
+        "automatically",
+        "itself",
+    ];
+    let all = plain(text);
+    let forbids = all
+        .windows(2)
+        .any(|two| ["don't", "dont", "never", "not"].contains(&two[0].as_str()) && VERBS.contains(&two[1].as_str()));
+    forbids && !all.iter().any(|word| ON_ITS_OWN.contains(&word.as_str()))
 }
 
 /// True if all of it changes one thing. Of "bar left" and "bar right" the plan
@@ -1027,6 +1079,47 @@ impl Near {
         let keys = self.keys.get().and_then(|keys| keys.as_deref());
         self.index.get_or_init(|| Index::new(paths, keys)).search(text)
     }
+}
+
+/// Whether a question back, or a reason, is about something that the request does
+/// not name. The model asked "Which app?" for a sign that is on no key.
+fn is_beside(request: &str, said: &str) -> bool {
+    const ABOUT: &[(&str, &[&str])] = &[
+        (
+            "Which theme?",
+            &["them", "look", "dark", "light", "style", "mode", "skin", "color", "colour", "appear", "white", "black"],
+        ),
+        (
+            "What should it do?",
+            &["key", "bind", "super", "ctrl", "control", "alt", "button", "map", "press", "shortcut", "+"],
+        ),
+        (
+            "Which keys?",
+            &["key", "bind", "super", "ctrl", "control", "alt", "button", "map", "press", "shortcut", "+"],
+        ),
+        ("Escape, Ctrl, Super or Backspace?", &["caps", "lock", "key", "map"]),
+        (
+            "Which app?",
+            &[
+                "app", "program", "open", "start", "launch", "run", "install", "remove", "pin", "dock", "key", "close", "default",
+            ],
+        ),
+        (
+            "In how many minutes?",
+            &[
+                "remind", "timer", "alarm", "minute", "hour", "wake", "ping", "tell", "nudge", "note", "later", "shout", "poke", "beep",
+            ],
+        ),
+        ("Which image?", &["image", "picture", "photo", "background", "wallpaper", "backdrop"]),
+        ("Makase can close this window", &["clos", "quit", "kill", "exit", "hide", "end", "shut", "rid"]),
+    ];
+    let said = said.trim_start_matches("Not sure what you meant. ");
+    let all = plain(request);
+    let about = ABOUT.iter().find(|(start, _)| said.starts_with(start));
+    about.is_some_and(|(_, starts)| {
+        !all.iter()
+            .any(|word| starts.iter().any(|start| word.starts_with(start) || *start == "+" && word.contains('+')))
+    })
 }
 
 /// What answered a request. `MAKASE_TIMING` and `makase eval` name it.
@@ -1383,7 +1476,10 @@ impl Desk<'_> {
                 let text = format!("Makase could not read {}.", Desktop::called(topic));
                 self.found(request, answer(&text))
             }
-            None => self.found(request, answer("Makase cannot answer that.")),
+            None => {
+                let files = cover::cannot(request, false).filter(|why| why == cover::NO_SEARCH);
+                self.found(request, answer(files.as_deref().unwrap_or("Makase cannot answer that.")))
+            }
         };
         Ok((event, timing))
     }
@@ -1566,6 +1662,31 @@ impl Desk<'_> {
         }))
     }
 
+    /// "Open the browser and preheat the oven": the cards read one part, and
+    /// nothing reads the other. Says which, in place of a reason that fits neither.
+    fn names_the_part(&self, request: &str, why: &str) -> Option<String> {
+        let is_plain = why == NO_IDEA || why == NOTHING || why == RUNS || why == crate::talk::told("Makase does not open apps or files.");
+        let parts = request::parts(request);
+        if !is_plain || parts.len() < 2 || parts.len() > 3 {
+            return None;
+        }
+        let reads = |part: &String| matches!(crate::read_cards(part, &self.here), Read::One(reading) if reading.evidence > Evidence::Guess && !reading.actions.is_empty());
+        // "The colors look orange" tells something and is no part to do.
+        let tells = |part: &String| {
+            plain(part)
+                .first()
+                .is_none_or(|first| ["the", "my", "this", "that", "i", "i'm", "im", "it", "it's", "its", "a", "an", "too", "so", "many", "way"].contains(&first.as_str()))
+        };
+        let (done, left): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| reads(part));
+        // One word says too little to be called a part.
+        match left[..] {
+            [left] if !done.is_empty() && left.split_whitespace().count() > 1 && !tells(left) => {
+                Some(format!("Makase does not know how to do this part: {left}. Ask for the rest on its own."))
+            }
+            _ => None,
+        }
+    }
+
     /// The event for what the model understood.
     fn planned(&mut self, request: &str, understood: Understood) -> Result<Value, String> {
         let Here { catalog, sys, .. } = self.here;
@@ -1609,8 +1730,18 @@ impl Desk<'_> {
             event["reason"] = NOTHING.into();
         } else if kind == "handoff" && event["reason"] == RUNS && is_on_a_page(request) {
             event["reason"] = cover::INSIDE.into();
+        } else if kind == "handoff" && is_beside(request, event["reason"].as_str().unwrap_or("")) {
+            event["reason"] = NO_IDEA.into();
+        } else if unsure && kind == "question" && is_beside(request, event["text"].as_str().unwrap_or("")) {
+            event = json!({ "event": "handoff", "reason": NO_IDEA });
         } else if unsure && kind == "question" && event["text"] != request::WHAT {
             event["text"] = format!("{NOT_SURE} {}", event["text"].as_str().unwrap_or("")).into();
+        }
+        let kind = event["event"].as_str().unwrap_or("").to_string();
+        if kind == "handoff" {
+            if let Some(why) = self.names_the_part(request, event["reason"].as_str().unwrap_or("")) {
+                event["reason"] = why.into();
+            }
         }
         // With no idea at all the question back is no help on its own.
         let blank = kind == "question" && event["text"] == request::WHAT;
@@ -1635,6 +1766,19 @@ impl Desk<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_is_about_what_was_said() {
+        assert!(is_beside("i need a § sign", "Which app?"));
+        assert!(is_beside("where can i see what does what", "What should it do?"));
+        assert!(!is_beside("make the letters bigger", "What size, from 9 to 20?"));
+        assert!(!is_beside("nicer wallpaper", "Which image?"));
+        assert!(!is_beside("open something for notes", "Which app?"));
+        assert!(!is_beside(
+            "close some of them",
+            "Makase can close this window, an app by its name or every window, but not some of them."
+        ));
+    }
 
     fn cmd(line: &str) -> Action {
         Action::Cmd {
@@ -1740,6 +1884,9 @@ mod tests {
             ("bring the window with the council minutes to the front", "reminder 30 council", 0.8),
             ("don't stop the recording", "menu summon trigger.capture.screenrecord.stop", 0.8),
             ("warm the soup", "toggle idle stay-awake", 0.8),
+            ("bluetooth goes off all the time stop it", "bluetooth power off", 1.0),
+            ("my mic turns itself off all the time stop that", "audio input mute", 0.8),
+            ("the computer never sleeps", "toggle idle stay-awake", 1.0),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),
             ("let people reach me again", "reminder 100 reach", 0.3),
             ("give vlc its own volume", "menu summon install.package", 0.99),
@@ -1797,6 +1944,8 @@ mod tests {
             ("turn on the night light", "toggle nightlight on", 0.7),
             // A word more than the plan has a use for.
             ("no popups while im presenting", "toggle notification silencing on", 0.75),
+            ("never let it sleep", "toggle idle stay-awake", 1.0),
+            ("bluetooth keeps turning on, switch it off", "bluetooth power off", 1.0),
             ("get me docker", "menu summon install.package", 0.7),
             ("my friend said i should update it", "menu summon update.omarchy", 0.8),
             ("my eyes hurt, warm the screen up", "toggle nightlight on", 0.8),

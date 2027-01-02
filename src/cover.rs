@@ -24,8 +24,8 @@ mod stays;
 
 pub use back::takes_back;
 pub use cannot::{
-    asks_for_a_reminder, cannot, has_an_exception, is_exception, is_key_of_a_program, is_once_later, is_read_past, is_timed, names_a_time, not_on_linux, only_forbids,
-    stays_as_set, surely_cannot, wants_nothing, INSIDE, ONE_SOUND, PLAYS,
+    asks_for_a_reminder, cannot, has_an_exception, is_exception, is_key_of_a_program, is_once_later, is_read_past, is_timed, names_a_time, not_on_linux, only_forbids, outweighs,
+    stays_as_set, surely_cannot, wants_nothing, without_what_is_soon, INSIDE, NO_SEARCH, PLAYS,
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
 pub use plainly::{only_the_other_screen, other_screen, plainly};
@@ -1700,7 +1700,9 @@ impl Said {
         let every = |three: &&[String]| ["every", "each"].contains(&three[0].as_str()) && (is_unit(&three[1]) || is_unit(&three[2]));
         let second = |three: &&[String]| ["and", "or", "then"].contains(&three[0].as_str()) && three[1] == "in" && three[2].starts_with(|c: char| c.is_ascii_digit());
         let again = self.words.windows(3).find(|three| every(three) || second(three) && count < 2);
-        again.filter(|_| count > 0).map(|three| three[0].clone())
+        // "Remind me to drink water every hour" ends there.
+        let last = self.words.windows(2).last().filter(|two| ["every", "each"].contains(&two[0].as_str()) && is_unit(&two[1]));
+        again.or(last).filter(|_| count > 0).map(|words| words[0].clone())
     }
 
     /// The "off" of "turn off the screen when I leave", when the plan is to
@@ -2116,6 +2118,7 @@ mod tests {
             ("keep the bar on the left", &["bar position left"], ""),
             ("let the screen go dark but don't lock", &["toggle idle stay-awake"], "dark"),
             ("remind me every hour to drink water", &["reminder 60 drink"], "every"),
+            ("remind me to drink water every hour", &["reminder 60 drink"], "every"),
             ("remind me every 20 minutes to stand up", &["reminder 20 stand"], "every"),
             ("remind me in 5 minutes and in 10 minutes", &["reminder 5"], "and"),
             ("remind me in 5 minutes and in 10 minutes", &["reminder 5", "reminder 10"], ""),

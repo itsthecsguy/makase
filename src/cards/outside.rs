@@ -188,6 +188,10 @@ mod tests {
             ("go back to the start", "media.start"),
             ("who sings this one", "media.what"),
             ("pause the music player", "media.pause"),
+            ("turn the radio music off", "media.pause"),
+            ("can they still hear me? kill the mic", "mic.mute"),
+            ("shut everything up", "sound.mute"),
+            ("sound", "panel.sound"),
         ]);
     }
 

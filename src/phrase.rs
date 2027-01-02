@@ -6,7 +6,7 @@
 //! - `[a|b]` is one of these and `(a|b)` is one of these or nothing. They do
 //!   not nest in what one line writes. Each way may be several words.
 //! - `{n}` is a slot of the card. `{n=100}` fills it and takes no word, for "turn
-//!   the volume all the way up".
+//!   the volume all the way up". A side and a folder can be filled too.
 //! - `<window>` is a list of words from `shared.tsv`, or from a line
 //!   `window list ...` in the same file. A list may use other lists.
 //! - Everything is in small letters, with no punctuation but `'` and `-`.
@@ -615,7 +615,7 @@ impl Reader<'_, '_> {
         at.ok_or(format!("the card has no slot {{{name}}}"))
     }
 
-    /// A number or a side for a slot, if the slot takes it.
+    /// A number, a side or a folder for a slot, if the slot takes it.
     fn value(&self, name: &str, value: &str) -> Result<&'static str, String> {
         if self.card.slots[self.slot(name)?].1 == Slot::Side {
             let side = slot::SIDES.iter().find(|side| **side == value);
@@ -627,6 +627,10 @@ impl Reader<'_, '_> {
                 .into_iter()
                 .find(|one| *one == value)
                 .ok_or(format!("{{{name}}} does not take {value}"));
+        }
+        if self.card.slots[self.slot(name)?].1 == Slot::Folder {
+            let is_known = apps::folder_named(&[value]).is_some();
+            return is_known.then(|| &*String::from(value).leak()).ok_or(format!("{{{name}}} does not take {value}"));
         }
         let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
             return Err(format!("{{{name}}} takes no number"));
@@ -682,6 +686,15 @@ pub struct Said<'a> {
     here: &'a Here<'a>,
     /// What a run of words fills a slot with. Many phrases ask the same.
     filled: RefCell<Vec<(Slot, Runs)>>,
+}
+
+/// The value that a phrase fills a slot with. A folder has a name of its own.
+fn given(slot: Slot, value: &str) -> Value {
+    let folder = || apps::folder_named(&[value]).filter(|_| slot == Slot::Folder);
+    folder().unwrap_or_else(|| Value {
+        id: value.to_string(),
+        says: timers::called(value).to_string(),
+    })
 }
 
 /// By where a run of words starts and ends.
@@ -1018,10 +1031,7 @@ impl Loose<'_> {
             }
             Part::Slot(slot) => self.slot(*slot, parts, then),
             Part::Filled((slot, value)) => {
-                let value = Value {
-                    id: value.to_string(),
-                    says: timers::called(value).to_string(),
-                };
+                let value = given(self.slots[*slot].1, value);
                 self.values[*slot] = Some(Rc::new(Filled::Yes(vec![value])));
                 self.rest(parts, then)
             }
@@ -1090,10 +1100,7 @@ impl Held<'_> {
             }
             Part::Slot(slot) => self.slot(*slot, parts, then, at),
             Part::Filled((slot, value)) => {
-                let value = Value {
-                    id: value.to_string(),
-                    says: timers::called(value).to_string(),
-                };
+                let value = given(self.card.slots[*slot].1, value);
                 self.values[*slot] = Some(Rc::new(Filled::Yes(vec![value])));
                 self.rest(parts, then, at)
             }

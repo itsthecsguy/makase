@@ -40,6 +40,11 @@ pub const CARDS: &[Card] = &[
     opens("open.browser", "Open the browser", "Opened the browser.", &["app"]),
     opens("open.files", "Open the file manager", "Opened the file manager.", &["app", "file"]),
     opens("open.editor", "Open the editor", "Opened the editor.", &["app", "text"]),
+    // The user types the words, and the plan says so.
+    read(with(
+        TEXT,
+        opens("open.write", "Open the editor to write down {text}", "Opened the editor.", &["app", "text"]),
+    )),
     opens("open.music", "Open the music app", "Opened the music app.", &["app", "music"]),
     opens("open.private", "Open a private browser window", "Opened a private browser window.", &["app", "window"]),
     opens("open.activity", "Show what is running", "Opened the list of what is running.", &["app", "memory"]),
@@ -50,6 +55,10 @@ pub const CARDS: &[Card] = &[
     with(APP, opens("open.full", "Open {app} full screen", "Opened {app}.", &["app", "window"])),
     with(APP, opens("open.max", "Open {app} and fill the screen with it", "Opened {app}.", &["app", "window"])),
     with(APP, opens("open.float", "Open {app} and let it float", "Opened {app}.", &["app", "window"])),
+    Card {
+        leaves: Leaves::First,
+        ..opens("open.menu", "Open the Omarchy menu", "Opened the Omarchy menu.", &[])
+    },
     Card {
         leaves: Leaves::First,
         ..opens("open.settings", "Open Omarchy's setup menu", "Opened the setup menu.", &["settings"])
@@ -68,6 +77,10 @@ pub const CARDS: &[Card] = &[
         FILE,
         opens("open.look", "Open the file manager to look for {file}", "Opened the file manager.", &["file", "folder"]),
     ),
+    read(with(
+        TEXT,
+        opens("open.look_for", "Open the file manager to look for {text}", "Opened the file manager.", &["file", "folder"]),
+    )),
     with(
         FOLDER,
         opens("open.terminal_in", "Open a terminal in the {folder} folder", "Opened a terminal.", &["app", "folder"]),

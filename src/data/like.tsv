@@ -1439,6 +1439,22 @@ open.look	i cannot find my essay
 open.look	open my cv
 open.look	find the presentation from last week
 open.look	where did i save the report
+open.look_for	search my computer for the insurance number
+open.look_for	find files with holiday in the name
+open.look_for	look through my folders for the lease
+open.look_for	find a document named minutes
+open.look_for	list all files that contain the word budget
+open.look_for	look on my disk for old backups
+open.look_for	find pdfs about gardening
+open.look_for	search this laptop for anything about school
+open.write	write down the wifi code
+open.write	note down what the doctor said
+open.write	make a note that the bin goes out on friday
+open.write	jot down a phone number
+open.write	take a note of the serial number
+open.write	write down the measurements of the door
+open.write	note to self buy new batteries
+open.write	scribble down the address
 open.editor	write some code
 open.editor	edit a text file
 open.editor	code editor
@@ -2017,3 +2033,20 @@ open.apps	everything that is installed on here
 media.play	go on from where we stopped
 panel.emoji	the emoji thing
 quiet.on	i am about to give a talk
+about.show	what kind of computer is this
+about.show	how old is this computer
+about.show	what is inside this machine
+about.show	the processor and the graphics card
+about.show	system information
+about.show	how long has it been running
+about.show	show the specs of this laptop
+about.show	hardware info
+about.show	when was it last restarted
+open.menu	the omarchy menu
+open.menu	open the main menu
+open.menu	show me the menu
+open.menu	bring up the big menu
+open.menu	where did the menu go
+open.menu	i want to see the menu
+open.menu	the menu with everything in it
+open.menu	get the menu on the screen

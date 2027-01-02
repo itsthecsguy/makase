@@ -271,7 +271,7 @@ media.next	may	[skip|pass on|next|skip past|get past] [this one|it|this] (now|al
 media.next	say	[next|skip to the next|go to the next|play the next] [podcast|show|radio|album|playlist] [episode|song|track]
 media.next	may	[go next|go to next|play next|next up]
 media.next	may	on to the next (one|<song>)
-media.next	may	[forward|one] <song> (forward|ahead|further|on)
+media.next	may	one <song> (forward|ahead|further|on)
 media.next	may	[go|skip|jump|move] [1|a|one] (<song>) [ahead|forward|on|further]
 media.next	may	[hit|press|push|click] (the) [next|skip] (button)
 media.next	say	what [comes|song comes|plays] next play it
@@ -812,3 +812,18 @@ ask.mic_level	say	how [loud|high|sensitive] is <my> [mic|microphone|mic level|mi
 ask.mic_level	say	how [loud|high] is <my> [mic|microphone] set to
 ask.mic_level	say	[mic|microphone|mic level|microphone level|mic volume|microphone volume] [level|percentage|percent]
 ask.mic_level	say	(at) what [level|volume|gain|percentage] is <my> [mic|microphone] (at|on|set to)
+# One word for what is wanted, and the panel has the rest.
+panel.sound	may	[sound|audio|speakers|speaker] (please)
+media.pause	may	<off> <my> [radio|background|spotify|youtube] [music|playback|songs]
+media.pause	may	[turn|switch|shut] <my> [radio|background|spotify|youtube] [music|playback|songs] off
+media.pause	may	<halt> <my> [radio|background|spotify|youtube] [music|playback|songs]
+media.pause	may	[music|radio|song|podcast|video] [pause|stop|quiet|silence]
+media.next	may	[hit|press|push|click|tap] (the) next (button) (on|in) (<player>)
+media.next	may	next (one|song|track|video) [on|in] <player>
+media.prev	may	(the) [previous|last] [song|track] was [better|nicer|good]
+sound.mute	may	[shh|shhh|shhhh|shush|sh|keep quiet|keep it quiet|be quiet|be quiet please|quiet now] (please)
+sound.up	may	[louder|volume up|music louder|sound louder|make it louder|turn it up|music up] than [this|now|that]
+sound.down	may	[quieter|volume down|music quieter|sound quieter|make it quieter|turn it down|softer] than [this|now|that]
+panel.sound	may	(i|i can) hear nothing [in|on|through|from|out of] <my> [headphones|headset|earphones|earbuds|airpods|speakers|speaker]
+sound.mute	may	shut [everything|it all|all of it|<my> <computer>] up (please|now)
+sound.unmute	may	[no sound|there's no sound|there is no sound|i have no sound|i get no sound|i hear no sound|no audio] [help|suddenly|all of a sudden|what happened|at all help|at all suddenly]

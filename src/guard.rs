@@ -144,14 +144,18 @@ fn closing(part: &Words) -> Option<usize> {
     part.iter().position(|word| one_of(word, CLOSE))
 }
 
-/// Where a part asks to close every window. "Close all windows but this one"
-/// and "close all firefox windows" do not.
+/// Where a part asks to close every window. "Close all windows but this one",
+/// "close all firefox windows" and "close all the windows I don't need" do not.
 fn close_all(part: &Words) -> Option<usize> {
-    const NOT_ALL: &str = "except but other others workspace current focused active besides apart monitor screen minimized hidden";
+    const SOME: &str =
+        "else need needed use used using unused touched opened looked old older since yesterday ago don't dont haven't havent didn't didnt isn't isnt aren't arent not";
+    const NOT_ALL: &str = "except but other others workspace current focused active besides apart monitor screen minimized hidden tab tabs";
     const BETWEEN: &str = "open opened running of the my these those them single this at once now please down up out";
     const WINDOWS: &str = "window windows app apps application applications program programs things thing stuff";
     let at = closing(part)?;
-    if has(part, NOT_ALL) {
+    // "Close all windows, I don't need them anymore" tells why.
+    let tells_why = part.windows(2).any(|two| one_of(&two[0], "need needed use using") && one_of(&two[1], "them any"));
+    if has(part, NOT_ALL) || !tells_why && has(&part[at..].to_vec(), SOME) {
         return None;
     }
     if has(part, "everything") {
@@ -242,6 +246,17 @@ fn is_everywhere(action: &Action) -> bool {
     }
 }
 
+/// Why `actions` do something else with the thing that was named.
+fn takes_it_for_another(request: &str, actions: &[Action]) -> Option<&'static str> {
+    [
+        (meant::records_anew(request, actions), meant::OLD_RECORDING),
+        (meant::wants_the_camera(request, actions), meant::NO_CAMERA),
+        (meant::reminds_somebody_else(request, actions), meant::NOT_YOU),
+    ]
+    .into_iter()
+    .find_map(|(is, why)| is.then_some(why))
+}
+
 /// What the user gets instead of `actions`, or `None` when they fit `text`.
 pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     let handoff = |reason: &str| Some(Action::Handoff { reason: reason.into() });
@@ -276,6 +291,9 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
         if let Some(why) = meant::names_both_sides(&all, actions) {
             return handoff(why);
         }
+    }
+    if let Some(why) = takes_it_for_another(text, actions) {
+        return handoff(why);
     }
     let removes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route.starts_with("remove.")));
     if actions.iter().any(removes) && meant::deletes_files(text) {
@@ -424,7 +442,7 @@ fn is_about_this_computer(text: &[String]) -> bool {
     const INSIDE: &str = "port process processes cpu gpu ram memory disk wifi wi-fi network battery fan fans driver drivers kernel service services app apps program programs package packages mic microphone \
         camera webcam printer usb drive storage space computer laptop pc machine";
     const DOES: &str = "using uses use used eats eating hogging hogs running runs runs drains draining blocking blocks listening taking takes connected slow slows slowing open installed left owns holds locking crashed \
-        crashes crashing woke wakes waking keeps";
+        crashes crashing woke wakes waking keeps loud noisy hot warm";
     const ADVICE: &str = "best better good cheapest how should to can";
     let asks = text.first().is_some_and(|word| one_of(word, ASKS));
     let has = |list: &str| text.iter().any(|word| one_of(word, list));
@@ -946,6 +964,10 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
         NOT_SURE
     } else if card.starts_with("media.") && meant::presses_a_button(&all) {
         cover::INSIDE
+    } else if card == "media.play" && meant::plays_a_film(&all) {
+        cover::PLAYS
+    } else if let Some(why) = takes_it_for_another(request, actions) {
+        why
     } else {
         let waits = meant::first_waits(request).and_then(|order| cover::cannot(&order, false));
         let both = || meant::names_both_sides(&all, actions).map(String::from);
@@ -1470,6 +1492,9 @@ mod tests {
                 "close all windows on this workspace",
                 "close everything but firefox",
                 "close all firefox windows",
+                "close everything else",
+                "close all the windows i dont need",
+                "close every window that i haven't used since yesterday",
                 "quit",
             ],
         );
@@ -1669,6 +1694,20 @@ mod tests {
                 "Open the file manager to look for the video we made at the birthday",
             ),
             ("look up the phone number of my mother", OWN_THINGS),
+            ("look for an email from tax office", OWN_THINGS),
+            ("look for the folder holiday 2024", OWN_THINGS),
+            ("search for invoice 2291", OWN_THINGS),
+            ("search the page for refund", OWN_THINGS),
+            ("look up marias number", "? Search the web for marias number"),
+            ("look up the lyrics of that song", web::SHOWN),
+            ("google the error on my screen", web::SHOWN),
+            ("look up that actor", web::SHOWN),
+            ("search for my airpods", web::HOUSE),
+            ("find the charger", web::HOUSE),
+            ("search for a letter of complaint", "Search the web for a letter of complaint"),
+            ("search for the file manager of omarchy", "Search the web for the file manager of omarchy"),
+            ("look up the phone number of the town hall", "Search the web for the phone number of the town hall"),
+            ("find out why the fan is so loud", FIND_OUT),
             ("where do i find the degree sign", LETTERS),
             ("i need an é, where do i find special characters", LETTERS),
         ]);
@@ -1732,6 +1771,31 @@ mod tests {
         assert!(!reminds_again("remind me at 3 to call mum and at 5 to eat", &two));
         let detail = "omarchy reminder 300 call mum\nomarchy reminder 420 eat";
         assert_eq!(left_by("remind me at 3 to call mum and at 5 to eat", None, detail), None);
+        for (request, left) in [
+            ("remind me at 8 and 20 to take my pill", Some("one of 8 and 20")),
+            ("remind me in 569 minutes and 21 to take the drops", Some("and 21")),
+            ("remind me in 5 minutes and 30 seconds to eat", None),
+            ("remind me in 1 hour and 30 minutes to eat", None),
+            ("remind me at 5 and 2 people come", None),
+        ] {
+            assert_eq!(left_by(request, None, "omarchy reminder 530 x").as_deref(), left, "{request}");
+        }
+        assert_eq!(music("put my playlist on").as_deref(), Some("my playlist"));
+        let web = "omarchy-launch-browser https://www.google.com/search?q=x";
+        let search = |request: &str| left_by(request, Some("open.search"), web);
+        for (request, left) in [
+            ("search the library catalogue for dune", Some("library catalogue itself")),
+            ("search Bibsys for hand hygiene", Some("Bibsys itself")),
+            ("search wikipedia for the battle of hastings", None),
+            ("search stack overflow for borrow checker error", None),
+            ("search the web for cheap flights", None),
+            ("search for a letter of complaint for a shop", None),
+        ] {
+            assert_eq!(search(request).as_deref(), left, "{request}");
+        }
+        // The plan goes to the site itself.
+        let scholar = "omarchy-launch-browser https://scholar.google.com/scholar?q=x";
+        assert_eq!(left_by("search google scholar for proportionality test", Some("open.search"), scholar), None);
         let panel = "omarchy shell shell toggle omarchy.clock";
         assert_eq!(left_by("put calendar and mail side by side", None, panel).as_deref(), Some("side by side"));
         assert_eq!(left_by("put calendar and mail side by side", None, "omarchy launch browser"), None);
@@ -1755,8 +1819,8 @@ mod tests {
             ("find in google how tall is the eiffel tower", "Search the web for how tall is the eiffel tower"),
             ("search in the web for cheap hotels", "Search the web for cheap hotels"),
             ("find lofi beats in youtube", "Search YouTube for lofi beats"),
-            ("look in wikipedia for the roman empire", "Search the web for the roman empire wikipedia"),
-            ("search in reddit best budget laptop", "Search the web for best budget laptop reddit"),
+            ("look in wikipedia for the roman empire", "Search the web for the roman empire on wikipedia"),
+            ("search in reddit best budget laptop", "Search the web for best budget laptop on reddit"),
             ("look for running shoes in amazon", "Search the web for running shoes in amazon"),
             // A place of another kind stays.
             ("search for jobs in lisbon", "Search the web for jobs in lisbon"),

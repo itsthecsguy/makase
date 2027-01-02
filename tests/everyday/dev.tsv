@@ -11,6 +11,8 @@
 # without a card for it. Wi-Fi and Bluetooth off is what that mode does.
 # One want of half a got `sound.output` with 0.8.0, which switches to the output the
 # request names. Before, a card could only open the panel or take the next output.
+# The graphics card got a second answer as well. The page about this computer names
+# it too.
 # half	request	wants	note
 a	mute my mic	card:mic.mute	call
 b	my mic needs to be on, people can't hear me	card:mic.unmute	call
@@ -237,7 +239,7 @@ b	Enable the trackpad	card:touchpad.on	train
 a	Disable the touchscreen	do:{"type":"cmd","argv":["toggle","touchscreen","off"]}	train
 a	what's my ip address	card:ask.address	train, step 3
 a	how much memory is being used	card:ask.memory	train, step 3
-a	What graphics card do I have	card:ask.graphics	train, step 3
+a	What graphics card do I have	card:ask.graphics | card:about.show	train, step 3
 b	show running processes	card:open.activity	train
 a	Open the task manager	card:open.activity	train
 b	surprise me with a new theme	card:theme.any	looks

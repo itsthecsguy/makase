@@ -381,6 +381,44 @@ pub fn is_known(word: &str) -> bool {
     word.len() > 3 && !is_plain(word) && (known().any.contains_key(word) || bind::webapp(word).is_some())
 }
 
+/// Programs of other systems that people name, and that one of `nicknames.tsv`
+/// stands in for.
+const ABROAD: &[(&[&str], &str)] = &[
+    (&["word"], "Word"),
+    (&["excel"], "Excel"),
+    (&["powerpoint"], "PowerPoint"),
+    (&["power", "point"], "PowerPoint"),
+    (&["photoshop"], "Photoshop"),
+    (&["lightroom"], "Lightroom"),
+    (&["paint"], "Paint"),
+    (&["acrobat"], "Acrobat"),
+    (&["adobe", "reader"], "Adobe Reader"),
+    (&["photo", "booth"], "Photo Booth"),
+];
+
+/// Says that the app of a plan is not the one that was named: "open word" opens
+/// LibreOffice Writer. `detail` is the line that starts it.
+pub fn stands_in(request: &str, detail: &str) -> Option<String> {
+    let said: Vec<String> = request.split_whitespace().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
+    let said: Vec<&str> = said.iter().map(String::as_str).collect();
+    let lines: Vec<&str> = detail.lines().filter_map(|line| line.split(' ').next_back()).collect();
+    let told = ABROAD.iter().filter_map(|(name, label)| {
+        let at = said.windows(name.len()).position(|words| words == *name)?;
+        // "A word processor" and "the paint app" name no program, nor does "paint something".
+        let goes_on = said.get(at + name.len());
+        let is_word = ["word", "paint"].contains(&name[0]);
+        if is_word && goes_on.is_some_and(|next| !["please", "pls", "and", "for", "on", "in", "document", "now", "then", "again"].contains(next))
+            || is_word && at == 0 && said.len() > 1
+        {
+            return None;
+        }
+        let (_, says) = known().called.get(&name.concat())?.iter().find(|(id, _)| lines.contains(id))?;
+        Some(format!("{label} is not on this computer. This is {says}."))
+    });
+    let told: Vec<String> = told.collect();
+    (!told.is_empty()).then(|| told.join("\n"))
+}
+
 /// What to call an app that is not here.
 fn name_of(id: &str) -> String {
     nicknames()
@@ -1266,8 +1304,10 @@ fn encoded(text: &str, keeps: fn(u8) -> bool) -> String {
 const SEARCH: usize = 300;
 
 /// The address of a search. The words are one value in it, whatever they hold.
+/// They go where `{}` is, or at the end.
 fn search(start: &str, text: &str) -> String {
-    format!("{start}{}", encoded(text, |byte| byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte)))
+    let (front, end) = start.split_once("{}").unwrap_or((start, ""));
+    format!("{front}{}{end}", encoded(text, |byte| byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte)))
 }
 
 /// A folder of the user's: the words for it, its name, and what `xdg-user-dir`
@@ -1300,6 +1340,8 @@ pub fn folder_at_home(words: &[&str], paths: &Paths) -> Option<cards::Value> {
         [hidden] if hidden.starts_with('.') => (hidden.trim_end_matches('/').to_string(), false),
         [path] => (path.strip_prefix("~/")?.trim_end_matches('/').to_string(), false),
         ["folder" | "directory", "called" | "named", name @ ..] => (name.join(" "), true),
+        // One word behind it is its name, also of one that is not there.
+        ["folder" | "directory", name] => (name.to_string(), true),
         ["folder" | "directory", name @ ..] => (name.join(" "), false),
         [name @ .., "folder" | "directory" | "dir"] => (name.join(" "), true),
         _ => return None,
@@ -1419,7 +1461,14 @@ fn folder_of_slot(with: &str, sys: &dyn System, paths: &Paths) -> Result<(String
         return Ok((says, path.ok_or(why)));
     }
     let (_, name, _) = FOLDERS.iter().find(|(names, ..)| names[0] == with).ok_or("that is not a folder Makase knows")?;
-    Ok((name.to_string(), folder(with, sys, paths).ok_or_else(|| format!("There is no {name} folder here."))))
+    Ok((
+        name.to_string(),
+        folder(with, sys, paths).ok_or_else(|| match *name {
+            // It comes with the first file that is thrown away.
+            "Trash" => "The trash is empty. Nothing was thrown away yet.".into(),
+            _ => format!("There is no {name} folder here."),
+        }),
+    ))
 }
 
 /// Where a folder is, or `None` when it is not there.
@@ -1580,7 +1629,7 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
         // Omarchy 4.5 has only the second.
         "open.files" if has_command("omarchy-launch-files", paths) => Work::start(&["omarchy-launch-files"], New::Any),
         "open.files" => Work::start(&["omarchy-launch-nautilus"], New::Any),
-        "open.look" => {
+        "open.look" | "open.look_for" => {
             let files = Deed {
                 card: cards::find("open.files").ok_or("no such card")?,
                 with: &[],
@@ -1592,6 +1641,10 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
         }
         "open.editor" => Work::start(&["omarchy-launch-editor"], New::Any),
+        "open.write" => Work {
+            about: Some("Makase cannot write in it. The words are for you to type there.".into()),
+            ..Work::start(&["omarchy-launch-editor"], New::Any).says(shown(with))
+        },
         "open.music" => Work::start(&["omarchy-launch-spotify"], New::Music),
         "open.private" => Work::start(&["omarchy-launch-browser", "--private"], New::Browser { tab: false }),
         "open.activity" => Work::start(&["omarchy-launch-tui", "btop"], New::Any),
@@ -1603,6 +1656,8 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
             work
         }
+        // The menu itself is no entry of it.
+        "open.menu" => Work::new(Job::Menu(words(&["omarchy", "menu", "summon", "root"]))),
         "open.settings" => summon("setup", paths),
         "open.apps" => summon("apps", paths),
         "open.store" => summon("install", paths),
@@ -1852,6 +1907,7 @@ pub fn is_kept(words: &[&str]) -> bool {
         "certificate",
         "photos",
         "pictures",
+        "pics",
         "videos",
     ];
     const MADE: &[&str] = &[
@@ -1929,6 +1985,17 @@ pub fn is_kept(words: &[&str]) -> bool {
     ];
     let small: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
     let small: Vec<&str> = small.iter().map(String::as_str).collect();
+    // "Budget.xlsx" and "holiday plan.docx".
+    const ENDINGS: &[&str] = &[
+        "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub", "zip", "jpg", "jpeg", "png", "mp3", "wav", "mp4", "mkv",
+    ];
+    let is_named = small
+        .last()
+        .and_then(|word| word.rsplit_once('.'))
+        .is_some_and(|(name, ending)| !name.is_empty() && !name.contains('/') && ENDINGS.contains(&ending));
+    if is_named && words.len() < 5 && !small.iter().any(|word| DEEDS.contains(word)) {
+        return true;
+    }
     let small = match small[..] {
         ["all", "of", ref rest @ ..] | ["all", ref rest @ ..] => rest,
         _ => &small[..],
@@ -1941,6 +2008,10 @@ pub fn is_kept(words: &[&str]) -> bool {
     if matches!(small, [file] | ["the" | "my" | "that", file] | ["the" | "my" | "that", "file", file] if is_file(file)) {
         return true;
     }
+    // "Open homework" needs no "my".
+    if matches!(small, [only] if ["homework", "cv", "resume", "thesis", "essay", "payslip", "payslips", "timesheet"].contains(only)) {
+        return true;
+    }
     let [whose, rest @ ..] = small else { return false };
     if rest.is_empty() || words.len() > LONGEST_FILE || small.iter().any(|word| DEEDS.contains(word)) {
         return false;
@@ -1949,7 +2020,7 @@ pub fn is_kept(words: &[&str]) -> bool {
     const USUAL: &[&str] = &["downloads", "documents", "pictures", "photos", "videos", "music", "screenshots", "desktop"];
     let is_usual = |at: usize| {
         let stands_alone = at == 0 || ["the", "my", "all", "with", "of"].contains(&rest[at - 1]);
-        stands_alone && USUAL.contains(&rest[at]) && rest.get(at + 1).is_none_or(|next| !["from", "about"].contains(next))
+        stands_alone && USUAL.contains(&rest[at]) && rest.get(at + 1).is_none_or(|next| !["from", "about", "of"].contains(next))
     };
     if (0..rest.len().min(4)).any(is_usual) {
         return false;
@@ -2045,6 +2116,74 @@ fn is_no_search(words: &[&str]) -> bool {
 /// The start of a search on YouTube.
 const VIDEOS: &str = "https://www.youtube.com/results?search_query=";
 
+/// The start of a search of the web.
+const WEB: &str = "https://www.google.com/search?q=";
+
+/// Sites that take a search in their address: the name as in `site`, and the
+/// address up to the words. A few have something behind the words, after `{}`.
+const SEARCHES: &[(&str, &str)] = &[
+    ("Amazon", "https://www.amazon.com/s?k="),
+    ("Arch Wiki", "https://wiki.archlinux.org/index.php?search="),
+    ("AUR", "https://aur.archlinux.org/packages?K="),
+    ("BBC", "https://www.bbc.co.uk/search?q="),
+    ("BBC News", "https://www.bbc.co.uk/search?q="),
+    ("Bing", "https://www.bing.com/search?q="),
+    ("Discogs", "https://www.discogs.com/search/?q="),
+    ("DuckDuckGo", "https://duckduckgo.com/?q="),
+    ("eBay", "https://www.ebay.com/sch/i.html?_nkw="),
+    ("Etsy", "https://www.etsy.com/search?q="),
+    ("GitHub", "https://github.com/search?type=repositories&q="),
+    ("Google Images", "https://www.google.com/search?udm=2&q="),
+    ("Google Maps", "https://www.google.com/maps/search/?api=1&query="),
+    ("Google News", "https://news.google.com/search?q="),
+    ("Google Scholar", "https://scholar.google.com/scholar?q="),
+    ("IKEA", "https://www.ikea.com/us/en/search/?q="),
+    ("IMDb", "https://www.imdb.com/find/?q="),
+    ("Internet Archive", "https://archive.org/search?query="),
+    ("JSTOR", "https://www.jstor.org/action/doBasicSearch?Query="),
+    ("Marktplaats", "https://www.marktplaats.nl/q/{}/"),
+    ("NHS", "https://www.nhs.uk/search/results?q="),
+    ("Pinterest", "https://www.pinterest.com/search/pins/?q="),
+    ("PubMed", "https://pubmed.ncbi.nlm.nih.gov/?term="),
+    ("Reddit", "https://www.reddit.com/search/?q="),
+    ("Semantic Scholar", "https://www.semanticscholar.org/search?q="),
+    ("SoundCloud", "https://soundcloud.com/search?q="),
+    ("Spotify", "https://open.spotify.com/search/"),
+    ("Stack Overflow", "https://stackoverflow.com/search?q="),
+    ("Steam", "https://store.steampowered.com/search/?term="),
+    ("TikTok", "https://www.tiktok.com/search?q="),
+    ("Twitch", "https://www.twitch.tv/search?term="),
+    ("Ultimate Guitar", "https://www.ultimate-guitar.com/search.php?search_type=title&value="),
+    ("Urban Dictionary", "https://www.urbandictionary.com/define.php?term="),
+    ("Vinted", "https://www.vinted.com/catalog?search_text="),
+    ("Walmart", "https://www.walmart.com/search?q="),
+    ("Wikipedia", "https://en.wikipedia.org/w/index.php?search="),
+    ("Wiktionary", "https://en.wiktionary.org/w/index.php?search="),
+    ("YouTube Music", "https://music.youtube.com/search?q="),
+];
+
+/// What to look for and the site to look on: "desk lamps on amazon". Only the end
+/// says where. "Articles on medium" and "the photos on my phone" stay whole.
+fn on_a_site(text: &str) -> Option<(&str, &'static str)> {
+    let words: Vec<&str> = text.split(' ').collect();
+    let at = words.iter().rposition(|word| ["on", "in", "using"].iter().any(|way| word.eq_ignore_ascii_case(way)))?;
+    let named = match words.get(at + 1)? {
+        the if the.eq_ignore_ascii_case("the") => &words[at + 2..],
+        _ => &words[at + 1..],
+    };
+    let name = squash(&named.concat());
+    if at == 0 || name.is_empty() || words[0] == "to" {
+        return None;
+    }
+    let by_name = SEARCHES.iter().map(|(label, _)| *label).find(|label| squash(label) == name);
+    // "Keep", "x" and "medium" are words as well.
+    let is_a_word = || name.len() < 4 || is_plain(&name) || ["medium", "threads", "prime", "slides", "dictionary"].contains(&name.as_str());
+    let takes_one = |label: &str| SEARCHES.iter().any(|(other, _)| *other == label);
+    let label = by_name.or_else(|| site(named).map(|(label, _)| label).filter(|label| takes_one(label) || !is_a_word()))?;
+    let end = words[..at].iter().map(|word| word.len() + 1).sum::<usize>() - 1;
+    Some((&text[..end], label))
+}
+
 /// A search of the web. What the text wants to have searched may be a page or an
 /// app, and what it asks about may be this computer. Google knows neither.
 fn search_for(text: &str) -> Work {
@@ -2061,6 +2200,16 @@ fn search_for(text: &str) -> Work {
         let work = look_up(VIDEOS, video);
         let says = work.says.as_ref().map(|says| format!("{says} on YouTube"));
         return Work { says, ..work };
+    }
+    if let Some((what, site)) = on_a_site(text) {
+        let start = SEARCHES.iter().find(|(label, _)| *label == site).map(|(_, start)| *start);
+        let work = look_up(start.unwrap_or(WEB), if start.is_some() { what } else { text });
+        let says = Some(format!("{} on {site}", shown(what)));
+        // The other sites are for the user to search.
+        let about = start
+            .is_none()
+            .then(|| format!("This searches the web with Google. Makase cannot search on {site} itself."));
+        return Work { says, about, ..work };
     }
     let small = text.to_lowercase();
     let words: Vec<&str> = small.split(' ').collect();
@@ -2107,7 +2256,7 @@ fn search_for(text: &str) -> Work {
     if is_no_search(&words) {
         return Work::nothing("Makase can search the web. It cannot find things on this desktop or around the house.").says(shown(text));
     }
-    let work = look_up("https://www.google.com/search?q=", text);
+    let work = look_up(WEB, text);
     // "Find out which process is using port 3000". The web cannot tell.
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     let is_here =
@@ -3031,7 +3180,7 @@ mod tests {
             ("need to do some math, calculator pls", "org.gnome.Calculator.desktop"),
             ("let me do some calculations", "org.gnome.Calculator.desktop"),
             ("i'd like to write a letter", "libreoffice-writer.desktop"),
-            ("something to edit pictures with", "gimp.desktop"),
+            ("something to edit pictures with", "com.github.PintaProject.Pinta.desktop"),
             ("open the password manager", "1password.desktop"),
             ("could i please have spotify", "spotify.desktop"),
             ("i need firefox for my homework", "firefox.desktop"),
@@ -3157,6 +3306,52 @@ mod tests {
         }
         for (name, slug) in SITES {
             assert!(bind::webapp(slug).is_some() && *name == squash(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn another_app_than_the_one_named_is_told() {
+        let line = "uwsm-app -- libreoffice-writer.desktop";
+        let told = Some("Word is not on this computer. This is LibreOffice Writer.".to_string());
+        for request in ["open word", "Open Word, please", "open the browser and word"] {
+            assert_eq!(stands_in(request, line), told, "{request}");
+        }
+        for request in ["open the word processor", "open writer", "word of the day"] {
+            assert_eq!(stands_in(request, line), None, "{request}");
+        }
+        assert_eq!(stands_in("open word", "uwsm-app -- Word.desktop"), None);
+        for (name, _) in ABROAD {
+            assert!(known().called.contains_key(&name.concat()), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_on_the_computer_is_not_looked_for_on_the_web() {
+        let kit = with_four();
+        for (request, does) in [
+            ("find files with contract in the name", "open.look_for contract in the name"),
+            ("search my computer for invoices", "open.look_for invoices"),
+            ("find all the photos from last summer", "open.look all the photos from last summer"),
+            ("open budget.xlsx", "open.look budget.xlsx"),
+            ("find a file", "open.files"),
+            ("find pictures of cats", "open.search pictures of cats"),
+            ("search google scholar for owls", "open.search owls on google scholar"),
+            ("open ebay and search for a bike rack", "open.search a bike rack on ebay"),
+            ("open the wikipedia page about bees", "open.search bees on wikipedia"),
+            ("where is the picture i just took of the screen", "open.shot"),
+            ("i need somewhere to type down an order", "open.editor"),
+            ("write down: order 2 chains", "open.write order 2 chains"),
+            ("i need to join a zoom call", "open.app Zoom.desktop"),
+            ("i want to code something", "open.app code.desktop"),
+            ("put on a film", "open.app mpv.desktop"),
+            ("lets see whats new on reddit", "open.site https://reddit.com"),
+            ("i want on the internet", "open.browser"),
+            ("get me into gmail", "open.site https://mail.google.com"),
+            ("bring the calculator up", "open.app org.gnome.Calculator.desktop"),
+            ("where is my calculator", "focus.app org.gnome.Calculator.desktop"),
+            ("zoom call in 5 min, open the browser", "open.browser"),
+        ] {
+            assert_eq!(done(&kit, request), [does], "{request}");
         }
     }
 
@@ -3467,6 +3662,21 @@ mod tests {
         for text in ["this page for price", "the word price in this document", "in my notes for milk"] {
             assert!(kit.plan("open.search", &[text]).unwrap().already.is_some(), "{text}");
         }
+        // A site that takes a search in its address gets it, and any other one is told.
+        for (text, link) in [
+            ("owls on google scholar", "https://scholar.google.com/scholar?q=owls"),
+            ("a red lamp on Amazon", "https://www.amazon.com/s?k=a%20red%20lamp"),
+            ("a table on marktplaats", "https://www.marktplaats.nl/q/a%20table/"),
+            ("a cafe on the map", "https://www.google.com/maps/search/?api=1&query=a%20cafe"),
+            ("owls on duckduckgo", "https://duckduckgo.com/?q=owls"),
+            ("jobs at amazon", "https://www.google.com/search?q=jobs%20at%20amazon"),
+            ("best headphones reddit", "https://www.google.com/search?q=best%20headphones%20reddit"),
+        ] {
+            let planned = kit.plan("open.search", &[text]).unwrap();
+            assert_eq!((planned.detail, planned.about), (format!("omarchy-launch-browser {link}"), None), "{text}");
+        }
+        let planned = kit.plan("open.search", &["flights on skyscanner"]).unwrap();
+        assert!(planned.detail.ends_with("=flights%20on%20skyscanner") && planned.about.is_some_and(|about| about.contains("Skyscanner")));
         let planned = |text| kit.plan("open.search", &[text]).unwrap();
         for text in ["which process is using port 3000", "what is filling my disk"] {
             assert_eq!(planned(text).at_most, Some(Enter::Twice), "{text}");

@@ -217,7 +217,11 @@ fn left_to_do(request: &str, mut event: serde_json::Value, sys: &dyn System) -> 
         let other = || guard::second_wish(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
         // Where one is set, all of them is that one.
         let is_all = || event["card"] == "reminders.clear" && timers::is_one_set(sys);
-        let by_card = guard::left_by(request, event["card"].as_str(), event["detail"].as_str().unwrap_or("")).map(Doubt::Left);
+        // The plan says by itself that a site is not searched.
+        let told = event["about"].as_str().is_some_and(|about| about.starts_with("This searches the web"));
+        let by_card = guard::left_by(request, event["card"].as_str(), event["detail"].as_str().unwrap_or(""))
+            .filter(|_| !told)
+            .map(Doubt::Left);
         if let Some(left) = by_card.or_else(|| leaves_out(request, event["card"].as_str()).filter(|_| !is_all())).or_else(other) {
             left.write(&mut event);
         } else if guard::wants_to_wake(request) && !event["summary"].as_str().is_some_and(|plan| plan.contains("Wake you up")) {
@@ -234,6 +238,20 @@ fn left_to_do(request: &str, mut event: serde_json::Value, sys: &dyn System) -> 
     if let (Some("proposal"), Some(left)) = (event["event"].as_str(), words.iter().position(is_left)) {
         let has_to = left > 0 && words[left - 1].eq_ignore_ascii_case("to");
         Doubt::Left(words[left - usize::from(has_to)..].join(" ")).write(&mut event);
+    }
+    // "Get rid of steam" may be for good.
+    if let (true, Some(closed)) = (
+        request.to_lowercase().starts_with("get rid of "),
+        event["text"].as_str().and_then(|text| text.strip_suffix(" is not open.")),
+    ) {
+        event["text"] = format!("{closed} is not open. To take it off this computer, type: uninstall {closed}").into();
+    }
+    // "Open word" opens another program, and the user reads that first.
+    if event["event"] == "proposal" && event["unsure"] == false && event["about"].is_null() {
+        if let Some(about) = apps::stands_in(request, event["detail"].as_str().unwrap_or("")) {
+            event["about"] = about.into();
+            event["once"] = false.into();
+        }
     }
     event
 }
@@ -292,6 +310,17 @@ fn without_time(request: &str, here: &Here) -> Read {
     let rest = request.replacen(&span, "", 1);
     match read_cards(rest.trim(), here) {
         Read::One(reading) if reading.evidence != Evidence::Guess && leaves_out(request, reading.card.map(|card| card.id)).is_some() => Read::One(reading),
+        _ => Read::No,
+    }
+}
+
+/// "Zoom call in 5 minutes, open Zoom" as the cards read what is behind the comma.
+fn without_reason(request: &str, here: &Here) -> Read {
+    match cover::without_what_is_soon(request).map(|rest| reader::read(rest, here)) {
+        Some(Read::One(reading)) if reading.evidence > Evidence::Guess => Read::One(cards::Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }),
         _ => Read::No,
     }
 }
@@ -378,13 +407,20 @@ fn read_cards(request: &str, here: &Here) -> Read {
         read => read,
     };
     let read = match read {
-        Read::No => without_time(request, here),
-        // "Close the tabs I read" guesses at the window, "mute the tab" at all of the
-        // sound, and "play the playlist for the party" at what is loaded. Any other guess keeps its plan and its warning.
-        Read::One(reading) if reading.evidence == Evidence::Guess => match cover::cannot(request, false) {
-            Some(why) if [cover::INSIDE, cover::ONE_SOUND, cover::PLAYS].contains(&why.as_str()) => Read::Out(why),
-            _ => Read::One(reading),
+        Read::No => match without_time(request, here) {
+            Read::No => without_reason(request, here),
+            read => read,
         },
+        // "Close the tabs I read" guesses at the window, "mute the tab" at all of the
+        // sound, and "mute it as soon as the lecture starts" at now. A guess with any other
+        // sentence keeps its plan and its warning.
+        Read::One(reading) => {
+            let is_guess = reading.evidence == Evidence::Guess;
+            match cover::cannot(request, false) {
+                Some(why) if cover::outweighs(&why, reading.card.map_or("", |card| card.id), is_guess) => Read::Out(why),
+                _ => Read::One(reading),
+            }
+        }
         read => read,
     };
     // "Skip the ad" reads like an order for this desktop and may be none. A plan for the
