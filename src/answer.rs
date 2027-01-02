@@ -691,6 +691,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
         return (!is_named).then_some(why);
     }
+    // "I'm cold, don't turn the fan off" came out as keeping the screen awake.
+    if in_doubt && cover::only_forbids(text) && leaves_as_is(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
     // A question back is no answer to "please don't restart now", and neither is
     // "not sure what you meant".
     let gives_nothing = says_nothing(actions);
@@ -757,6 +761,34 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         left.is_empty() || is_near && cover::is_asked_for(text, actions, &left) || actions.iter().all(|action| copies(text, action))
     };
     (guessed && !asks_for_it()).then(|| no_idea().into())
+}
+
+/// Whether what is forbidden takes no change to keep off. "Don't lock the screen"
+/// does, because the screen locks on its own.
+fn leaves_as_is(text: &str) -> bool {
+    const VERBS: &[&str] = &["turn", "switch", "mute", "unmute", "close", "quit", "restart", "reboot", "raise", "lower", "pause"];
+    const ON_ITS_OWN: &[&str] = &[
+        "screen",
+        "screens",
+        "monitor",
+        "display",
+        "lock",
+        "sleep",
+        "suspend",
+        "idle",
+        "awake",
+        "light",
+        "login",
+        "startup",
+        "boot",
+        "automatically",
+        "itself",
+    ];
+    let all = plain(text);
+    let forbids = all
+        .windows(2)
+        .any(|two| ["don't", "dont", "never", "not"].contains(&two[0].as_str()) && VERBS.contains(&two[1].as_str()));
+    forbids && !all.iter().any(|word| ON_ITS_OWN.contains(&word.as_str()))
 }
 
 /// True if all of it changes one thing. Of "bar left" and "bar right" the plan
@@ -1160,10 +1192,18 @@ impl Desk<'_> {
             return None;
         }
         let reads = |part: &String| matches!(crate::read_cards(part, &self.here), Read::One(reading) if reading.evidence > Evidence::Guess && !reading.actions.is_empty());
+        // "The colors look orange" tells something and is no part to do.
+        let tells = |part: &String| {
+            plain(part)
+                .first()
+                .is_none_or(|first| ["the", "my", "this", "that", "i", "i'm", "im", "it", "it's", "its", "a", "an"].contains(&first.as_str()))
+        };
         let (done, left): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| reads(part));
         // One word says too little to be called a part.
         match left[..] {
-            [left] if !done.is_empty() && left.split_whitespace().count() > 1 => Some(format!("Makase does not know how to do this part: {left}. Ask for the rest on its own.")),
+            [left] if !done.is_empty() && left.split_whitespace().count() > 1 && !tells(left) => {
+                Some(format!("Makase does not know how to do this part: {left}. Ask for the rest on its own."))
+            }
             _ => None,
         }
     }

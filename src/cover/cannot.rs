@@ -175,7 +175,11 @@ impl Words<'_> {
 
     /// "When I plug in my headphones turn the volume to 30", with no comma.
     fn order_behind(&self, at: usize) -> bool {
-        (at + 2..self.all.len()).any(|at| is_one(self.at(at), ORDERS) && !is_one(self.before(at), "i to you we they it and or dont not never"))
+        // "If nobody uses it turn the screen off". In "make it start" the "it" does.
+        let is_done = |at: usize| {
+            self.before(at) == "it" && is_one(self.at(at), "turn switch shut lock mute put") && !is_one(self.at(at.saturating_sub(2)), "make let have see want if when once")
+        };
+        (at + 2..self.all.len()).any(|at| is_one(self.at(at), ORDERS) && (is_done(at) || !is_one(self.before(at), "i to you we they it and or dont not never")))
     }
 
     /// Whether the part that starts there tells something and orders nothing.
@@ -260,7 +264,9 @@ impl Words<'_> {
                 && self.starts().iter().any(|(start, _)| *start == at)
                 && (is_one(next, "do does did") || is_one(next, "will should is are was were") && !self.order_behind(at))
         };
-        if is_there() || is_limit() || is_which() || asks_when() {
+        // "Remind me when it's 5" says at what time.
+        let is_hour = next == "its" && after.starts_with(|c: char| c.is_ascii_digit());
+        if is_hour || is_there() || is_limit() || is_which() || asks_when() {
             return false;
         }
         match word {
@@ -296,7 +302,8 @@ impl Words<'_> {
             "moment" | "minute" | "second" | "instant" => before == "the" && is_one(next, SUBJECTS) && !is_one(self.at(at.saturating_sub(2)), "at for in of by"),
             "after" => {
                 let is_one_song = is_one(before, "one song track look right") || is_one(next, "this it") && is_one(after, "one and");
-                !is_one_song && !after.is_empty() && is_one(next, "the this my a it each every i we he she they someone somebody") && !is_clock(next, after)
+                let is_place = (at + 2..at + 5).any(|at| is_one(self.at(at), "paragraph page chapter heading sentence slide line word table"));
+                !is_one_song && !is_place && !after.is_empty() && is_one(next, "the this my a it each every i we he she they someone somebody") && !is_clock(next, after)
             }
             _ => false,
         }
@@ -375,20 +382,18 @@ impl Words<'_> {
 
     /// Windows or apps that only somebody can tell apart: "close every window I
     /// haven't used since yesterday", "close the oldest one".
-    fn picks_windows(&self) -> bool {
+    fn picks_windows(&self) -> Option<&'static str> {
         const MANY: &str = "windows apps programs everything all ones";
         const AGES: &str = "oldest newest unused idle empty inactive duplicate unimportant unneeded";
         // "Close everything I have open" means every window.
         const WHOLE: &str = "open opened running here screen see workspace desktop it them enough done all";
         const TIMES: &str = "today yesterday earlier ago last since morning week first hour minute";
         let many = |at: usize| MANY.split(' ').any(|word| word == self.at(at));
-        self.verbs("close quit exit kill minimize minimise hide shut end").any(|verb| {
+        self.verbs("close quit exit kill minimize minimise hide shut end").find_map(|verb| {
             let end = (verb..self.all.len()).find(|at| self.part[*at] != self.part[verb]).unwrap_or(self.all.len());
-            let Some(at) = (verb + 1..end).rev().find(|at| many(*at) || is_one(self.at(*at), "window app program one")) else {
-                return false;
-            };
+            let at = (verb + 1..end).rev().find(|at| many(*at) || is_one(self.at(*at), "window app program one"))?;
             if (verb + 1..at).any(|at| is_one(self.at(at), AGES)) {
-                return true;
+                return Some(SOME_WINDOWS);
             }
             let says = |list: &str| (at + 1..end).any(|at| is_one(self.at(at), list));
             let (who, does) = (self.at(at + 1), self.at(at + 2));
@@ -402,7 +407,13 @@ impl Words<'_> {
                 _ => false,
             };
             let is_many = many(at) || (verb + 1..at).any(|at| is_one(self.at(at), "every each all"));
-            is_many && clause && (!says(WHOLE) || says(TIMES))
+            let whole = says(WHOLE) && !says(TIMES);
+            // "Close the window that is frozen" and "close the window with the recipe".
+            let is_told_apart = !is_many && is_one(who, "that thats which with where about") && at + 2 < end && is_one(self.at(at), "window app program");
+            if whole {
+                return None;
+            }
+            is_told_apart.then_some(WHICH_APP).or((is_many && clause).then_some(SOME_WINDOWS))
         })
     }
 
@@ -757,7 +768,9 @@ impl Words<'_> {
         // "Turn off bluetooth on my phone".
         let on_it =
             (2..self.all.len()).find(|at| is_one(self.at(*at), "phone iphone tablet ipad watch car") && is_one(self.before(*at), "my the") && is_one(self.at(at - 2), "on of"));
-        if let Some(at) = on_it.filter(|_| !self.has("sound audio music")) {
+        // "I'm on the phone" says why.
+        let calls = |at: &usize| at.checked_sub(3).is_some_and(|at| is_one(self.at(at), "im am is are be was"));
+        if let Some(at) = on_it.filter(|at| !calls(at) && !self.has("sound audio music")) {
             return Some(self.at(at).into());
         }
         // "Volume down and the phone also on silent".
@@ -782,7 +795,7 @@ impl Words<'_> {
             };
             self.has("on off") && self.verbs("turn switch put").any(turns)
         };
-        if in_room && self.has("temperature") {
+        if in_room && self.has("temperature warmer colder cooler hotter") {
             return Some("heating".into());
         }
         (in_room && self.has("light lamp") || all_lights()).then(|| "lights".into())
@@ -895,7 +908,11 @@ impl Words<'_> {
         let tells = first("tell").is_some_and(|verb| !is_one(self.at(verb + 1), "me us makase it") && verb + 2 < end);
         let lets = (1..end.saturating_sub(1)).any(|at| self.at(at) == "let" && !is_one(self.at(at + 1), "me us") && (at + 2..at + 5).any(|at| self.at(at) == "know"));
         let lets = lets || self.at(0) == "let" && !is_one(self.at(1), "me us") && (2..5).any(|at| self.at(at) == "know");
-        if tells || lets || first("email message").is_some_and(|verb| any("to", verb)) {
+        if tells
+            || lets
+            || first("email message").is_some_and(|verb| any("to", verb))
+            || first("email mail text forward upload").is_some_and(|verb| verb + 2 == end && is_one(self.at(end - 1), "it this that them"))
+        {
             return Some(SENDS);
         }
         // "Write down: the code is 4411".
@@ -1088,7 +1105,10 @@ impl Words<'_> {
             first("copy paste undo redo").is_some_and(|verb| (verb + 1..end).any(|at| is_one(self.at(at), "in into") && (at + 1..at + 4).any(|at| is_one(self.at(at), papers))));
         // "Add dentist friday at 10" is for the calendar.
         let dates = first("add").is_some_and(|verb| self.has("calendar") && any(SPANS, verb));
-        if steps || hangs_up || writes_in || dates {
+        // "Put a footnote after the second paragraph" and "like the first video".
+        let in_text = self.has("margin footnote paragraph bullet") && !self.has("window gap screen") || first("highlight underline indent").is_some_and(|verb| !bare(verb));
+        let likes = first("like rate").is_some_and(|verb| names(verb, "video post comment photo"));
+        if steps || hangs_up || writes_in || dates || in_text || likes {
             return Some(INSIDE);
         }
         if first("record").is_some_and(|verb| any("voice sound audio microphone mic song music myself", verb) && !any("screen with", verb)) {
@@ -1207,8 +1227,8 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if !timed && words.repeats() {
         return Some(REPEATS.into());
     }
-    if reminds.is_none() && words.picks_windows() {
-        return Some(if words.spares_what_is_not() { SPARES } else { SOME_WINDOWS }.into());
+    if let Some(why) = words.picks_windows().filter(|_| reminds.is_none()) {
+        return Some(if words.spares_what_is_not() { SPARES } else { why }.into());
     }
     // "Sound off but not the alarm" asks for no alarm.
     let is_spared = reminds.is_some_and(|at| (at.saturating_sub(3)..at).any(|at| is_one(words.at(at), "not except keep but")) && is_one(words.at(at), "alarm timer reminder"));
@@ -1280,6 +1300,18 @@ fn names_a_moment(all: &[String]) -> bool {
             .any(|word| word.starts_with(|c: char| c.is_ascii_digit()) || is_one(word, "noon midnight tonight tomorrow lunch"))
 }
 
+/// What is behind the comma of "Zoom call in 5 minutes, open Zoom".
+pub fn without_what_is_soon(request: &str) -> Option<&str> {
+    let (_, rest) = request.split_once(',')?;
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    let (start, end) = *words.starts().first()?;
+    words.is_appointment(start, end).then_some(rest.trim())
+}
+
 /// Whether the sentence of `cannot` is worth more than the plan of a card.
 pub fn outweighs(why: &str, card: &str, is_guess: bool) -> bool {
     // The file manager is open for a search of its own.
@@ -1289,7 +1321,7 @@ pub fn outweighs(why: &str, card: &str, is_guess: bool) -> bool {
     if why == CLEANS || why == SOME_WINDOWS {
         return true;
     }
-    is_guess && [INSIDE, ONE_SOUND, PLAYS, WAITS, REPEATS, SPARES].contains(&why)
+    is_guess && [INSIDE, NOTES, ONE_SOUND, PLAYS, WAITS, REPEATS, SPARES].contains(&why)
 }
 
 /// The same for a plan that nothing speaks against. A few wishes are clear enough
@@ -1377,7 +1409,7 @@ pub fn only_forbids(request: &str) -> bool {
     if let Some(at) = told.filter(|at| *at > 0) {
         let front = (0..at).all(|at| is_one(words.at(at), "no nah nope hey wait stop oh ok please"))
             || is_one(words.at(0), "im its ive") && !(1..at).any(|at| is_one(words.at(at), ORDERS));
-        let does = (at + 1..at + 4).any(|at| is_one(words.at(at), ORDERS) || is_one(words.at(at), "sleep log quit end update"));
+        let does = (at + 1..at + 3).any(|at| is_one(words.at(at), ORDERS) || is_one(words.at(at), "sleep log quit end update"));
         let others = starts.iter().filter(|(start, _)| *start > at);
         if front && does && !words.order_behind(at + 1) && others.into_iter().all(|(start, _)| words.is_remark(*start)) {
             return true;
@@ -1922,6 +1954,7 @@ mod tests {
                 "close the oldest window",
             ],
         );
+        all_say(WHICH_APP, &["close the window thats frozen", "close the window with the recipe"]);
         all_say(SPARES, &["close everything that isnt firefox"]);
         all_say(
             NO_SEARCH,
@@ -1965,9 +1998,24 @@ mod tests {
         ] {
             assert_eq!(cannot(request, false), None, "{request}");
         }
+        assert_eq!(without_what_is_soon("zoom call in 5 min, open zoom"), Some("open zoom"));
+        assert_eq!(without_what_is_soon("volume down, open zoom"), None);
         all_say(LATER, &["in 10 minutes mute the sound", "tonight at 9 shut down"]);
-        all_say(WAITS, &["lock the screen the moment i walk away", "remind me to take my tablets when i get home"]);
-        for request in ["when does my meeting start", "at the moment the wifi is slow restart it", "12 nm in foot pounds"] {
+        all_say(
+            WAITS,
+            &[
+                "lock the screen the moment i walk away",
+                "if nobody uses it turn the screen off",
+                "remind me to take my tablets when i get home",
+            ],
+        );
+        for request in [
+            "when does my meeting start",
+            "remind me when its 5",
+            "im on the phone dont play anything",
+            "at the moment the wifi is slow restart it",
+            "12 nm in foot pounds",
+        ] {
             assert_eq!(cannot(request, false), None, "{request}");
         }
     }
@@ -1997,6 +2045,9 @@ mod tests {
             INSIDE,
             &[
                 "save my project first",
+                "highlight this line",
+                "put a footnote after the second paragraph",
+                "like the first video",
                 "go back one page",
                 "open the third link",
                 "hang up",
