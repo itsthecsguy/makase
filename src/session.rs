@@ -798,7 +798,7 @@ struct Desk<'a> {
     /// `None` gives those answers at once, with the desktop of `known`.
     slow: Option<Slow>,
     /// What ended without Makase, once the thread that looks has found it.
-    lost: Option<JoinHandle<Option<String>>>,
+    lost: Option<JoinHandle<Option<timers::Lost>>>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
     /// How many milliseconds the model took for the last reply.
@@ -1192,10 +1192,9 @@ impl Answers for Desk<'_> {
 
     fn also(&mut self) -> Option<String> {
         let found = self.lost.take_if(|thread| thread.is_finished())?;
-        let says = found.join().ok().flatten()?;
+        let timers::Lost { says, set } = found.join().ok().flatten()?;
         // Not before it is on its way to the user. A box may close without an answer.
-        timers::forget(&self.known.paths);
-        Some(says)
+        timers::forget_lost(set, &self.known.paths).then_some(says)
     }
 }
 
@@ -2289,16 +2288,26 @@ mod tests {
     fn what_ended_without_makase_is_said_once() {
         let kit = Kit::new();
         let mut desk = desk(&kit);
-        desk.lost = Some(std::thread::spawn(|| Some("Do not disturb is still on.".into())));
-        while !desk.lost.as_ref().unwrap().is_finished() {
-            std::thread::yield_now();
-        }
+        std::fs::create_dir_all(&kit.paths.state_dir).unwrap();
+        std::fs::write(kit.paths.state_dir.join("quiet.json"), r#"{"set":7}"#).unwrap();
+        let found = |set: u64| {
+            let says = || "Do not disturb is still on.".into();
+            let thread = std::thread::spawn(move || Some(timers::Lost { says: says(), set }));
+            while !thread.is_finished() {
+                std::thread::yield_now();
+            }
+            Some(thread)
+        };
+        // A new timer was set since then.
+        desk.lost = found(6);
+        assert_eq!(desk.also(), None);
+        desk.lost = found(7);
         let events = told(Script::of(&["not json\n", &ask(1, CLEAR), &ask(2, CLEAR)]), &mut desk);
         let also: Vec<Option<&str>> = events.iter().map(|event| event.get("also").and_then(Value::as_str)).collect();
         assert_eq!(also, [None, Some("Do not disturb is still on."), None]);
         // A session does not wait for it.
         let (let_go, held) = mpsc::channel::<()>();
-        desk.lost = Some(std::thread::spawn(move || held.recv().ok().map(|()| String::new())));
+        desk.lost = Some(std::thread::spawn(move || held.recv().ok().map(|()| timers::Lost { says: String::new(), set: 0 })));
         assert_eq!(desk.also(), None);
         drop(let_go);
     }

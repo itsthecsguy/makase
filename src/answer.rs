@@ -86,6 +86,15 @@ fn agrees(pieces: &[Piece], understood: &Result<Understood, Failed>) -> bool {
     pieces.iter().all(|piece| !matches!(piece, Piece::Card(reading) if !reading.actions.iter().all(has)))
 }
 
+/// What becomes of a card that the model picked. A guess shows nothing private and
+/// asks nobody on the internet. The user takes the row.
+fn of_a_guess(reading: Reading) -> Read {
+    match Read::One(reading.clone()) {
+        read if facts::on_enter(&read).is_some() => Read::Which(vec![reading]),
+        read => read,
+    }
+}
+
 /// Adds the actions that are not there yet.
 fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
     for action in actions {
@@ -1232,12 +1241,7 @@ impl Desk<'_> {
         let Ok(reading) = cards::act(picked.card, picked.values, Evidence::Guess, &self.here) else {
             return Ok(None);
         };
-        let read = match Read::One(reading) {
-            // A guess shows nothing private and asks nobody on the internet. The
-            // user takes the row.
-            Read::One(reading) if facts::on_enter(&Read::One(reading.clone())).is_some() => Read::Which(vec![reading]),
-            read => read,
-        };
+        let read = of_a_guess(reading);
         let event = self.by_card(&read)?;
         if event.as_ref().is_some_and(|event| event.get("rows").is_some()) {
             self.rows = crate::rows_for(&read, &self.here);
@@ -1808,6 +1812,20 @@ mod tests {
         assert!(event.is_null() || event["left"] == later, "{event}");
         // Nobody can do a list whose model does not run.
         assert!(desk.mixed("", vec![flip(), other("set the gaps to 12")]).is_err());
+    }
+
+    /// Every card whose answer is private or goes over the internet.
+    #[test]
+    fn a_guess_of_the_model_never_shows_the_password() {
+        let kit = crate::cards::tests::Kit::new();
+        for id in ["ask.wifi_password", "ask.notification", "ask.weather"] {
+            let reading = cards::act(cards::find(id).unwrap(), Vec::new(), Evidence::Guess, &kit.here()).unwrap();
+            let read = of_a_guess(reading);
+            let event = crate::by_card(read.clone(), &kit.here()).unwrap().unwrap();
+            assert_eq!((&event["text"], &event["rows"][0]["card"]), (&json!("Which one?"), &json!(id)));
+            assert!(matches!(&read, Read::Which(rows) if rows.len() == 1) && event.get("secret").is_none());
+        }
+        assert!(kit.sys.calls.borrow().is_empty(), "nobody was asked");
     }
 
     #[test]

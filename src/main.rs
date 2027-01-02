@@ -1066,7 +1066,8 @@ fn applied(id: &str, unread: bool, sys: &dyn System, paths: &Paths, sources: &So
     if !is_same {
         // What asked for two presses before still does.
         plan.enter = enter::of(&plan, Basis::LIKELY.evidence, None, true).min(saved.enter);
-        plan.done = saved.done.filter(|_| plan.does_all_it_says());
+        let now = if let [step] = plan.steps.as_slice() { step.done.clone() } else { None };
+        plan.done = saved.done.filter(|_| plan.does_all_it_says()).map(|said| now.unwrap_or(said));
         plan::save(paths, &plan)?;
         return Ok(proposal(&plan, &Basis::LIKELY, true));
     }
@@ -1543,6 +1544,30 @@ mod tests {
         // What its card says of it in the end is still true.
         let done = run(false, &kit).unwrap();
         assert_eq!((done["event"].as_str(), done["done"].as_str()), (Some("applied"), said));
+    }
+
+    /// It was made the evening before, and then it was "tomorrow".
+    #[test]
+    fn a_time_of_day_is_told_anew_after_midnight() {
+        let kit = kit();
+        kit.sys.reply("omarchy-shell notifications isDnd", "off\n");
+        kit.sys.reply("systemctl --user list-timers --all --output=json makase-quiet.timer", "[]");
+        let until = Action::Do {
+            card: "quiet.for_until".into(),
+            with: vec![(journal::now() + 1800).to_string()],
+            on: None,
+        };
+        let Outcome::Plan(mut plan) = plan::build("ab12", &[until], &kit.catalog, &kit.sys, &kit.paths).unwrap() else {
+            panic!("no plan")
+        };
+        let now = plan.steps[0].done.clone().unwrap();
+        let before = |text: &str| text.replacen(':', "+1 day:", 1);
+        (plan.steps[0].summary, plan.steps[0].detail) = (before(&plan.summary), before(&plan.detail));
+        plan.done = Some("Do not disturb is on until 07:00 tomorrow.".into());
+        plan::save(&kit.paths, &plan).unwrap();
+        assert_eq!(run(false, &kit).unwrap()["changed"], true);
+        assert!(now.starts_with("Do not disturb is on until "), "{now}");
+        assert_eq!(plan::load(&kit.paths, "ab12").unwrap().done, Some(now));
     }
 
     #[test]
