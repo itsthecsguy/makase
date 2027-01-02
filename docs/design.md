@@ -464,6 +464,12 @@ Some more are put into plainer words before the cards read them. "It's too brigh
 
 Three plans say what they leave out. "Cancel the timer" clears every reminder, "skip the intro" jumps ahead by 30 seconds, and "in a new window" is up to the browser. A reminder for a request with no time in it asks for the minutes.
 
+`src/guard/web.rs` looks at every search. It is a clear order when the request names the web or a site, says "search" or "look up", or asks for "a" thing, as in "find me a banana bread recipe". Any other search gets a warning. "Find out when the next full moon is" is one, because nobody named the web. What is the user's own gets a sentence and no search, such as "find out who keeps mailing me", "find the file worksheet_past_tense" or "the video we made".
+
+`src/guard/left.rs` names more that the plan of a card leaves out. "Put the music on that I played last Friday" only goes on with what is loaded, and so does "play the radio". "Remind me at 6 and again at 7" reminds once. In "calendar and mail side by side" the calendar is a panel, and a panel takes no side. "Volume 30 on the headphones and 50 on the speakers" sets one volume twice, so it gets a warning as well.
+
+"The screen is all orange, put it back to normal" turns the night light off. "Black and white, make it normal" came out as leaving full screen, and now it gets no plan.
+
 An order can also be taken back with the reason behind it, as in "restart, no forget it, I haven't saved".
 
 ### Questions
@@ -983,7 +989,7 @@ src/hints.rs     the words, web addresses and file names a reply may copy from t
 src/prompt.rs    the prompt, in the exact form the model was trained on
 src/wire.rs      the model's reply formats, JSON and compact
 src/guard.rs     words a request needs for a shutdown and other changes with a cost
-src/guard/       sentences that fit a plan they do not ask for
+src/guard/       sentences that fit a plan they do not ask for, searches, and what is left out
 src/about.rs     whether a plan is about what the request names
 src/notices.rs   requests about notifications, which the model does not know
 src/answer.rs    one request from the words to the event, and when a plan is a guess

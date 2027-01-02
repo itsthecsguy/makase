@@ -908,6 +908,12 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
     Some(why.into())
 }
 
+/// Two steps that set the same thing to something else. Only the last one stays.
+fn sets_it_twice(actions: &[Action]) -> bool {
+    let same = |one: &Action, other: &Action| matches!((one, other), (Action::Set { key, to }, Action::Set { key: again, to: then }) if key == again && to != then);
+    actions.iter().enumerate().any(|(at, one)| actions[..at].iter().any(|before| same(before, one)))
+}
+
 /// What the cards made of a request, held against what it asks for. A phrase
 /// may take in words that want something else, and then the plan is a guess,
 /// or there is none and a sentence says why.
@@ -940,7 +946,8 @@ pub fn held(request: &str, read: Read) -> Read {
     if all.len() > 1 && one_of(&all[0], FETCHES) && reading.actions.iter().all(opens) {
         return Read::No;
     }
-    if asks_why(all) {
+    // "Volume 30 on the headphones and 50 on the speakers" sets one thing twice.
+    if asks_why(all) || sets_it_twice(&reading.actions) {
         return guess(reading);
     }
     let done: Vec<&str> = reading
@@ -983,7 +990,13 @@ pub fn held(request: &str, read: Read) -> Read {
     if reading.evidence == Evidence::Likely && !reading.actions.iter().any(opens) && cover::cannot(request, false).is_some() {
         return guess(reading);
     }
-    Read::One(reading)
+    // The words say what is wrong, and the order was worked out from that.
+    let evidence = if meant::less_orange(request).is_some() {
+        reading.evidence.min(Evidence::Likely)
+    } else {
+        reading.evidence
+    };
+    Read::One(Reading { evidence, ..reading })
 }
 
 #[cfg(test)]
@@ -1598,6 +1611,16 @@ mod tests {
         for no in ["use the orange theme", "make the borders orange", "turn the orange light on", "i don't want an orange bar"] {
             assert_eq!(in_full(no), None, "{no}");
         }
+    }
+
+    #[test]
+    fn one_thing_set_twice_is_a_guess() {
+        let volume = |to: &str| Action::Set {
+            key: "audio.volume".into(),
+            to: to.into(),
+        };
+        assert!(sets_it_twice(&[volume("30%"), volume("50%")]));
+        assert!(!sets_it_twice(&[volume("30%"), cmd("system lock")]));
     }
 
     #[test]

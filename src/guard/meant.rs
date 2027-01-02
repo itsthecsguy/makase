@@ -339,7 +339,7 @@ pub fn in_full(request: &str) -> Option<String> {
 /// "The screen is all orange, put it back to normal" and "turn the orange thing
 /// off". What makes a screen orange is the night light. Every word has to be for
 /// that, as "the orange theme" and "orange borders" are something else.
-fn less_orange(request: &str) -> Option<String> {
+pub fn less_orange(request: &str) -> Option<String> {
     const WARM: &str = "orange yellow yellowish orangey amber orange-ish yellow-ish orangeish";
     const CURES: &str = "normal off rid away fix white less back stop remove undo lose";
     const AROUND: &str = "the my this that it it's its is are was all so very too really quite bit a little looks look looking turned gone went got has have get make put set turn switch take bring change can could \

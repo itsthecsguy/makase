@@ -233,7 +233,7 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     } else if all_at_once {
         guard::place_of_all(request)
     } else {
-        guard::span(request).filter(|_| stays || ends && !place)
+        guard::span(request).filter(|_| stays || ends && !place || card.id == "window.glass")
     };
     left.map(Doubt::Left).or(stays.then_some(Doubt::Guess))
 }
