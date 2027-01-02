@@ -485,6 +485,9 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             _ => runs(format!("omarchy-shell notifications {call}")),
         };
     }
+    if let Some(entry) = menu(card, paths) {
+        return entry.map_or_else(|| already(NEWER), |id| runs(format!("omarchy menu summon {id}")));
+    }
     match card {
         "layout.next" | "layout.back" if layouts(sys, paths).len().max(methods(paths)) < 2 => already(ONE_LAYOUT),
         "layout.next" => runs("omarchy-input-method cycle next".into()),
@@ -494,11 +497,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             Err(why) => already(&why),
         },
         "wall.folder" => runs("omarchy-theme-bg-install".into()),
-        // The model cannot write these two, and its list of menus stays as it is.
-        "icons.pick" | "font.more" => match menu(card, paths) {
-            Some(id) => runs(format!("omarchy menu summon {id}")),
-            None => already(NEWER),
-        },
+        "keys.tmux" => runs(TMUX.into()),
         "theme.next" | "theme.before" => {
             let (_, to) = theme_by(step(card), sys)?;
             let named = Some((format!("Use the theme {to}"), format!("The theme is {to}.")));
@@ -525,11 +524,24 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     }
 }
 
-/// The menu entry a card opens, if this Omarchy has it.
-fn menu(card: &str, paths: &Paths) -> Option<String> {
-    crate::menu::entry_here(if card == "icons.pick" { "appearance.icons" } else { "install.style.font" }, paths)
+/// The entries of Omarchy's menu that the model cannot write. Its own list stays
+/// as it is.
+const MENUS: &[(&str, &str)] = &[
+    ("icons.pick", "appearance.icons"),
+    ("icons.more", "install.style.icons"),
+    ("font.more", "install.style.font"),
+    ("brand.saver", "appearance.branding.screensaver"),
+    ("brand.about", "appearance.branding.about"),
+    ("keys.herdr", "learn.herdr-keybindings"),
+];
+
+/// The menu entry a card opens, and whether this Omarchy has it.
+fn menu(card: &str, paths: &Paths) -> Option<Option<String>> {
+    let (_, id) = MENUS.iter().find(|(known, _)| *known == card)?;
+    Some(crate::menu::entry_here(id, paths))
 }
 
+const TMUX: &str = "omarchy-menu-tmux-keybindings";
 const MORE_THEMES: &str = "https://omarchy.org/themes/";
 
 pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
@@ -557,7 +569,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
             let (_, now, most) = keylight(sys)?;
             deed_back("light", json!({ "was": now, "to": light_wanted(deed, most)? }))
         }
-        "wall.folder" | "theme.more" | "icons.pick" | "font.more" => Back::Nothing {
+        _ if card == "wall.folder" || card == "theme.more" || card == "keys.tmux" || menu(card, paths).is_some() => Back::Nothing {
             says: "That only opened something. Close it with SUPER + W.".into(),
         },
         "alerts.drop" => Back::Nothing {
@@ -592,6 +604,10 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
         done(out, "Omarchy did not answer")?;
         return if none { Err(NO_ALERT.into()) } else { Ok(Done::default()) };
     }
+    if let Some(entry) = menu(card, paths) {
+        done(sys.run("omarchy", &words(&["menu", "summon", &entry.ok_or(NEWER)?])), "The menu did not open")?;
+        return Ok(Done { opened: true, ..Done::default() });
+    }
     match card {
         "layout.next" => cycle("next", sys)?,
         "layout.back" => cycle("back", sys)?,
@@ -600,9 +616,8 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             done(sys.launch("omarchy-theme-bg-install", &[]), "The folder did not open")?;
             return Ok(Done { opened: true, ..Done::default() });
         }
-        "icons.pick" | "font.more" => {
-            let id = menu(card, paths).ok_or(NEWER)?;
-            done(sys.run("omarchy", &words(&["menu", "summon", &id])), "The menu did not open")?;
+        "keys.tmux" => {
+            done(sys.launch(TMUX, &[]), "The list did not open")?;
             return Ok(Done { opened: true, ..Done::default() });
         }
         "theme.next" | "theme.before" => set_theme(&theme_by(step(card), sys)?.1, sys)?,
@@ -694,6 +709,8 @@ fn deed_back(what: &str, was: Value) -> Back {
 
 const GESTURES: &str = "Three fingers to the left or right go to the previous or next workspace, up opens the AI console and down the Omarchy menu. \
                         Four fingers to the left or right take the window along, and down makes it full screen.";
+const NO_GESTURES: &str = "Makase has no switch for the swipes. To turn them off, open ~/.config/hypr/hyprland.lua and take the two dashes away in front of \
+                           omarchy_default_gestures = false.";
 const KEPT: &str = "Omarchy keeps notifications for a day. To see the last few again, type: show my notifications";
 const HELD: &str = "Do not disturb deletes nothing. It holds notifications back and keeps them for a day, and \"show my notifications\" brings the last few up. \
                     Emergency alerts, codes you asked for and Omarchy's own notices still show.";
@@ -726,6 +743,8 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         },
         "ask.gestures" if !gestures(paths) => "Omarchy's gestures came with 4.6.".into(),
         "ask.gestures" => GESTURES.into(),
+        "ask.no_gestures" if !gestures(paths) => "This Omarchy has no touchpad swipes to turn off.".into(),
+        "ask.no_gestures" => NO_GESTURES.into(),
         "ask.kept" => KEPT.into(),
         "ask.held" => HELD.into(),
         "ask.keylight" => match keylight(sys) {

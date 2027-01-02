@@ -36,6 +36,18 @@ chinese	list	[chinese|pinyin|mandarin|simplified chinese]
 write	list	[type|write|type in|write in|type with]
 swipes	list	[swipes|gestures|touchpad gestures|trackpad gestures|touchpad swipes|trackpad swipes|finger gestures|three finger swipes|swipe gestures]
 
+tiles	list	[windows|the windows|my windows|tiles|the tiles|my tiles]
+notices	list	[notifications|notification|alerts|popups|pop-ups|messages|notices|toasts|banners]
+
+gaps.on	say	[bring back|put back|add|put|i want|give me|i'd like|leave|get back|restore] (the|some|a bit of|a little|a little bit of) [padding|spacing|margin|margins|breathing space|space|gap|gaps] [around|between] <tiles>
+gaps.on	say	[bring back|put back|i want|give me|restore] (the|some|a bit of|a little) (window) [padding|margins] (back|again)
+gaps.off	say	[remove|get rid of|take away|drop|no|lose|i don't want] (the|all the|any|all) [padding|spacing|margin|margins|space|gap|gaps] [around|between] <tiles>
+corners.round	say	[round off|smooth|soften|smooth out] <my> [corners|window corners|corners of my windows|corners of the windows|corners of all windows]
+bar.hide	say	[hide|remove|get rid of|take away] [the|that|this] [strip|bar|panel|row] [across|along|at] the top (of the screen|of my screen)
+alerts.show	say	[bring back|show|show me|get back|let me see|i want to see|pull up|list] (the|my|all|all the) <notices> (that) i (have|'ve) [missed|just missed|had|got|closed|dismissed]
+alerts.show	say	[show|show me|open|bring up|let me see] (the|my) [notification|alert|popup] [history|log|list|archive]
+alerts.show	say	[show|show me|open|bring up|let me see] (the|my) [old|past|earlier|previous|recent|missed|silenced|hidden] <notices>
+
 icons.arcade	say	<want> (the) arcade <iconset>
 icons.arcade	say	(the) arcade <iconset>
 icons.arcade	say	[change|switch|set] <my> <iconset> to (the) arcade (set|pack|ones|icons)
@@ -83,6 +95,18 @@ icons.pick	say	[different|other] (app) icons (please)
 icons.pick	may	i [don't like|hate|am tired of] (the|my|these) (app) icons
 icons.pick	may	can i [change|switch] (the|my) (app) icons
 icons.pick	may	[icons|app icons]
+icons.more	say	install (a|an|another|a new|a different|an extra|some|more|new|other) [icons|icon set|icon sets|icon theme|icon themes|icon pack|icon packs]
+icons.more	say	[get|find|download|add|i need|look for] [more|new|other|extra|additional|some more|some new] [icons|icon sets|icon themes|icon packs|app icons]
+icons.more	say	[get|download|add|find|look for] [a new|another|an extra|a] [icon set|icon theme|icon pack]
+icons.more	say	where (can|do) i [get|find|download] (more|new|other|extra|some|some more) [icons|icon sets|icon themes|icon packs]
+icons.more	say	how do i [get|install|add|download] (a|more|new|another|other) [icons|icon set|icon sets|icon theme|icon pack|icon packs]
+icons.more	say	are there [more|other|any other|any more] [icon sets|icon themes|icon packs]
+icons.more	say	[which|what] [icon sets|icon themes|icon packs] can i [install|download|get|add]
+icons.more	say	let me [install|add|download] (a|another|a new|more|some) [icons|icon set|icon theme|icon pack|icon packs]
+icons.more	say	i want to [install|add|download] (a|another|a new|more|some) [icons|icon set|icon theme|icon pack|icon packs]
+icons.more	say	more [icons|icon sets|icon packs|icon themes]
+icons.more	say	[open|show] the icon sets [to install|i can install]
+icons.more	say	icon [installer|store]
 dock.glassy	say	<make> <my> dock (<bit>) <glassy>
 dock.glassy	say	(a) <glassy> dock
 dock.glassy	say	[i want|give me|i'd like|use] a <glassy> dock
@@ -588,6 +612,56 @@ input.edit	say	[configure|set up|customize] (the|my) [mouse|touchpad|trackpad|po
 input.edit	say	let me [configure|set up|customize|adjust] (the|my) [mouse|touchpad|trackpad|pointer]
 input.edit	say	i want to [configure|set up|customize|adjust] (the|my) [mouse|touchpad|trackpad|pointer]
 input.edit	say	[edit|open] the file [for|with] (the|my) [mouse|touchpad|trackpad|input|keyboard and mouse] (settings)
+keys.tmux	say	[show|show me|see|list|open|what are] (the|my|all the|all) tmux [keys|shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|commands|cheat sheet|cheatsheet|keymap]
+keys.tmux	say	[show|show me|see|list|open|what are] (the|my|all the|all) [keys|shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|commands|cheat sheet|cheatsheet] [for|of|in] tmux
+keys.tmux	say	tmux [keys|shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|cheat sheet|cheatsheet|help|keymap]
+keys.tmux	say	[what|which] [keys|shortcuts] (do i|can i|does) (press|use|have) [in|for|with] tmux
+keys.tmux	say	[what|which] [keys|shortcuts] does tmux [have|use]
+keys.tmux	say	how do i use tmux
+keys.tmux	say	how do i split (a|the) (pane|window) in tmux
+keys.tmux	say	i [forgot|don't know|can't remember] (the|my) tmux [keys|shortcuts]
+keys.tmux	say	i [forgot|don't know|can't remember] (the|my) [keys|shortcuts] [for|of|in] tmux
+keys.tmux	say	help (me) with tmux
+keys.tmux	say	(a|the) cheat sheet for tmux
+keys.tmux	say	teach me tmux
+keys.tmux	say	(the) keys [for|of] tmux
+keys.herdr	say	[show|show me|see|list|open|what are] (the|my|all the|all) herdr [keys|shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|commands|cheat sheet|cheatsheet|keymap]
+keys.herdr	say	[show|show me|see|list|open|what are] (the|my|all the|all) [keys|shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|commands|cheat sheet|cheatsheet] [for|of|in] herdr
+keys.herdr	say	herdr [keys|shortcuts|keyboard shortcuts|hotkeys|key-bindings|keybinds|cheat sheet|cheatsheet|help|keymap]
+keys.herdr	say	[what|which] [keys|shortcuts] (do i|can i|does) (press|use|have) [in|for|with] herdr
+keys.herdr	say	[what|which] [keys|shortcuts] does herdr [have|use]
+keys.herdr	say	how do i use herdr
+keys.herdr	say	i [forgot|don't know|can't remember] (the|my) herdr [keys|shortcuts]
+keys.herdr	say	i [forgot|don't know|can't remember] (the|my) [keys|shortcuts] [for|of|in] herdr
+keys.herdr	say	help (me) with herdr
+keys.herdr	say	(a|the) cheat sheet for herdr
+keys.herdr	say	teach me herdr
+keys.herdr	say	(the) keys [for|of] herdr
+brand.saver	say	<edit> (the|my) [text|words|picture|image|logo|look] [of|on|in|for] (the|my) screensaver
+brand.saver	say	<edit> (the|my) screensaver (text|words|picture|image|logo|look)
+brand.saver	say	[put|show|write|have|display] (my|our|the|a) (own|company|family) [name|logo|text|words|picture|initials|message|nickname] [on|in] (the|my) screensaver
+brand.saver	say	[use|set] (my|our|a|the) (own|company) [logo|text|picture|image|photo] [as|for|on] (the|my) screensaver
+brand.saver	say	<make> (the|my) screensaver [say|show|display] (something else|something different|my name|my logo|my own text|a picture)
+brand.saver	say	[screensaver|screen saver] [text|logo|branding|picture|image]
+brand.saver	say	[reset|restore] (the|my) screensaver [text|logo|picture|image|look]
+brand.saver	say	i want (my|our|a) (own) [name|logo|text|picture] on (the|my) screensaver
+brand.saver	say	let me <edit> (the|my) [screensaver|screensaver text|screensaver picture]
+brand.saver	say	[can i|how do i|how can i|where do i] <edit> (the|my) [screensaver|screensaver text|screensaver picture|screensaver logo|text of the screensaver]
+brand.saver	say	(the|my) screensaver should [say|show] (something else|my name|my logo|my own text)
+brand.saver	say	[open|show] the screensaver [branding|text|menu]
+brand.saver	say	[personalize|brand] (the|my) screensaver
+brand.about	say	<edit> (the|my) [logo|text|picture|image|look] [of|on|in|for] (the|my) about [window|screen|page|box]
+brand.about	say	<edit> (the|my) about [logo|text|picture|image|window|screen|page]
+brand.about	say	[put|show|write|have|display] (my|our|the|a) (own|company) [name|logo|text|picture|image] [on|in] (the|my) about [window|screen|page|box]
+brand.about	say	[use|set] (my|our|a|the) (own|company) [logo|text|picture|image] [as|for|on|in] (the|my) about [window|screen|page|logo]
+brand.about	say	about [window|screen|page] [text|logo|branding|picture|image]
+brand.about	say	about [logo|branding|text]
+brand.about	say	[reset|restore] (the|my) about [text|logo|picture|image|window|screen|page]
+brand.about	say	i want (my|our|a) (own) [name|logo|text|picture] [on|in] (the|my) about [window|screen|page]
+brand.about	say	let me <edit> (the|my) about [logo|text|picture|window|screen|page]
+brand.about	say	[can i|how do i|how can i|where do i] <edit> (the|my) about [logo|text|picture|window|screen|page]
+brand.about	say	[open|show] the about branding
+brand.about	say	[personalize|brand] (the|my) about [window|screen|page]
 keys.edit	say	<edit> (the|my|some) (own|omarchy|hyprland) <binds>
 keys.edit	say	let me <edit> (the|my|some) (own|omarchy|hyprland) <binds>
 keys.edit	say	[i want to|i'd like to|i need to|how do i|how can i|can i|where do i|where can i] <edit> (the|my|a|some) (own|omarchy|hyprland) [<binds>|shortcut|keyboard shortcut|hotkey]
@@ -804,6 +878,19 @@ ask.gestures	say	what can i do with [three fingers|four fingers] (on the touchpa
 ask.gestures	say	how do i swipe (between workspaces|to another workspace|to the next workspace)
 ask.gestures	say	can i swipe between workspaces
 ask.gestures	say	does [the touchpad|my touchpad|the trackpad|omarchy] have [swipes|gestures]
+ask.no_gestures	say	<off> (the|my|all|all the) <swipes>
+ask.no_gestures	say	[turn|switch] (the|my|all|all the) <swipes> off
+ask.no_gestures	say	[disable|stop|remove|get rid of|kill|block|ignore] (the|my|all|all the) <swipes>
+ask.no_gestures	say	(the|my) <swipes> off
+ask.no_gestures	say	no (more) <swipes>
+ask.no_gestures	say	i don't [want|need|like|use] (the|my|any) <swipes>
+ask.no_gestures	say	how do i [turn off|disable|stop|switch off] (the|my) <swipes>
+ask.no_gestures	say	<off> [three|four|3|4] finger [swiping|swipe|swipes|gestures|gesture]
+ask.no_gestures	say	<off> swiping between workspaces
+ask.no_gestures	say	[don't|do not|stop] [change|changing|switch|switching] workspaces when i swipe
+ask.no_gestures	say	i keep [swiping|changing workspaces] by [accident|mistake]
+ask.no_gestures	say	[stop|disable] [swiping|swipe] (between workspaces|with three fingers|on the touchpad|on the trackpad)
+ask.no_gestures	say	can i [turn off|disable] (the|my) <swipes>
 ask.kept	say	how long (are|do) (old|past|my|the|old) [<alerts>|popups] [kept|saved|stored|remembered|stay|last|stay around|stay in the history] (for)
 ask.kept	say	how long [does it|does omarchy|do you|does the computer] [keep|save|store|remember] (old|past|my|the) <alerts>
 ask.kept	say	how long is (the|my) notification history (kept|saved|stored)

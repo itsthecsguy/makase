@@ -89,3 +89,15 @@ show my keyboard shortcuts	keys.show
 switch to another theme	theme.any
 next wallpaper	wall.next
 clear my notifications	alerts.clear
+show the tmux keys	keys.tmux
+open the herdr keys	keys.herdr
+change the screensaver text	brand.saver
+put my name on the screensaver	brand.saver
+edit the about logo	brand.about
+install a new icon pack	icons.more
+turn off three finger swipes	ask.no_gestures
+disable the trackpad gestures	ask.no_gestures
+bring back some padding around the tiles	gaps.on
+round off the window corners	corners.round
+hide the strip across the top	bar.hide
+bring back the notices i missed	alerts.show
