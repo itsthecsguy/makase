@@ -4340,6 +4340,9 @@ open.search	may	look for {text}
             ("mkae this windw full screen", "window.full Likely"),
             ("mkae this windw full scren", "no"),
             ("turn of the bluetoth", "bt.off Likely"),
+            // No order to shut the laptop down.
+            ("turn the volume on the laptop up", "sound.up Whole"),
+            ("turn the bluetooth on my laptop off", "bt.off Whole"),
             ("move the bar to the rigth", "bar.place=right Likely"),
             // In a short word only two swapped letters are a slip.
             ("lokc", "lock Likely"),

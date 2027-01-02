@@ -20,16 +20,16 @@ const RINGS: &str = "Makase can set a timer, but it cannot do something else whe
 /// Verbs that change how something looks, sounds or stands.
 const CHANGES: &str =
     "make change set turn switch put add remove increase decrease raise lower enlarge shrink resize center centre align rotate highlight underline delete hide color colour \
-     replace insert swap crop give use reduce get crank mute unmute dim brighten";
+     replace insert swap crop give use reduce get crank mute unmute dim brighten double halve blur";
 
 /// The small words in front of a noun.
 const LEADS: &str =
-    "the a an my our your his her their this that these those all every each first second third fourth fifth last next previous whole new old big small front back left right top bottom 1 2 3 4 5 6 7 8 9 10";
+    "the a an my our your his her their this that these those all every each first second third fourth fifth last next previous whole new old big small front back left right top bottom other video 1 2 3 4 5 6 7 8 9 10";
 
 /// What holds text and pictures in another program.
 const PAPERS: &str =
     "slide slideshow page paragraph chapter heading headline title caption footer footnote header column row cell table chart graph spreadsheet presentation deck document doc \
-     essay email mail article pdf poem resume cv report diagram figure layer newsletter invoice";
+     essay email mail article pdf poem resume cv report diagram figure layer newsletter invoice poster flyer brochure";
 /// Parts of these. None of them is ever a window of its own.
 const PARTS: &str = "heading headline paragraph footnote subtitle column row cell layer";
 /// The places of this desktop. "Put the slides on the other screen" moves a window.
@@ -37,8 +37,13 @@ const DESK: &str = "window workspace monitor screen display fullscreen desktop b
 
 /// People that somebody is in a call or a room with.
 const FOLK: &str = "everyone everybody people person participant guest presenter audience class student teacher professor colleague coworker boss client customer team crowd caller host attendee \
-     moderator others him her";
+     moderator guy woman lady man kid others him her";
 const CALLS: &str = "call meeting class classroom lesson lecture webinar conference zoom teams meet discord lobby channel chat server huddle session standup";
+
+/// Whose a computer can be when it is not this one.
+const FAMILY: &str =
+    "wife husband partner mom mum mother dad father son daughter kid child brother sister grandma grandpa friend neighbor neighbour roommate boss colleague coworker client \
+     guest";
 
 /// Machines with a sound or a screen of their own.
 const MACHINES: &str = "tv telly television projector beamer soundbar stereo radio receiver phone iphone tablet ipad alexa console xbox playstation ps5 switch chromecast";
@@ -74,7 +79,8 @@ impl Words<'_> {
         }
         let louder = self.part_has(part, "up down louder quieter softer loud quiet") || is_one(verb, "lower raise");
         let of_folk = self.part_has(part, sounds) && self.placed(part, "of for from", FOLK).is_some();
-        of_folk || louder && folk.is_some_and(|at| object.start == at)
+        let first = object.clone().find(|at| !is_one(self.at(*at), LEADS));
+        of_folk || louder && folk.is_some() && folk == first
     }
 
     /// A part of a page or a slide, or something on one.
@@ -87,7 +93,18 @@ impl Words<'_> {
             return false;
         }
         let parts = self.object(part.0).any(|at| is_one(self.at(at), PARTS) || self.at(at) == "slide" && at > part.0 + 1);
-        parts || self.placed(part, "on in of at from around under above below inside behind", PAPERS).is_some()
+        // "Turn the page background yellow", "change the background of my video call".
+        let of_a_page = (part.0..part.1).any(|at| is_one(self.at(at), PAPERS) && is_one(self.at(at + 1), "background color colour font text margin"));
+        let in_a_call = self.part_has(part, "background") && self.placed(part, "in of for on", CALLS).is_some();
+        // "Set this photo as the wallpaper" is for the desktop, and so is a brighter screen.
+        let is_photo = self
+            .object(part.0)
+            .any(|at| is_one(self.at(at), "photo photograph selfie") || is_one(self.at(at), "picture image") && is_one(self.at(at + 1), "brighter darker sharper lighter"))
+            && !is_one(self.at(part.0), "set use put change add get turn")
+            && !self.part_has(part, "background wallpaper");
+        let is_profile =
+            (part.0..part.1).any(|at| self.at(at) == "profile" && is_one(self.at(at + 1), "picture photo pic image") || self.at(at) == "status" && self.before(at) == "my");
+        parts || of_a_page || in_a_call || is_photo || is_profile || self.placed(part, "on in of at from around under above below inside behind", PAPERS).is_some()
     }
 
     /// The sound or the light of another machine, or a room with its own.
@@ -98,6 +115,11 @@ impl Words<'_> {
         }
         if self.placed(part, "with use using", "remote").is_some() || verb == "use" && self.part_has(part, "remote") {
             return Some("a remote".into());
+        }
+        // "Put my phone on silent".
+        let is_put_on = verb == "put" && self.part_has(part, "silent mute vibrate disturb dnd airplane charge charger");
+        if let Some(at) = self.object(part.0).next().filter(|at| is_put_on && is_one(self.at(*at), MACHINES)) {
+            return Some(format!("the {}", self.at(at)));
         }
         let adjusts = self.part_has(part, "volume sound audio brightness channel bass louder quieter brighter dimmer") || is_one(verb, "mute unmute");
         // "Switch the sound to the tv" is another output, and "put it on the tv" a screen.
@@ -117,6 +139,13 @@ impl Words<'_> {
         let is_screen = part.1 - part.0 <= 4 && is_one(verb, "dim lower turn") && !self.part_has(part, "on off");
         let names_a_key = self.part_has(part, "keyboard key");
         lights.filter(|_| !is_screen && !names_a_key).map(|_| "the lights".into())
+    }
+
+    /// "Turn off my wife's laptop" is no order for this one.
+    fn is_another_computer(&self, part: (usize, usize)) -> bool {
+        let owned = |at: usize| is_one(self.before(at), FAMILY) || is_one(self.before(at), "other another second his her their");
+        let orders = "turn switch shut power restart reboot lock unlock suspend hibernate log sleep wake put start close";
+        is_one(self.at(part.0), orders) && (part.0 + 1..part.1).any(|at| is_one(self.at(at), "computer laptop pc machine macbook notebook desktop") && owned(at))
     }
 
     /// "Get the window back that I just closed", "undo closing the tab".
@@ -141,6 +170,10 @@ impl Words<'_> {
         }
         Some(if self.part_has(part, "tab page site website browser") { CLOSED_TAB } else { CLOSED })
     }
+}
+
+fn not_ours(what: &str) -> String {
+    format!("Makase only works on this desktop. It cannot control {what}.")
 }
 
 /// What a request is about, if that is no part of this desktop, in one sentence.
@@ -168,11 +201,14 @@ pub fn elsewhere(request: &str) -> Option<String> {
         if words.is_for_people(part) || of_somebody(request, part.0, &words) {
             return Some(PEOPLE.into());
         }
+        if words.is_another_computer(part) {
+            return Some(not_ours("another computer"));
+        }
         if words.is_on_paper(part) {
             return Some(INSIDE.into());
         }
         if let Some(what) = words.is_of_a_machine(part) {
-            return Some(format!("Makase only works on this desktop. It cannot control {what}."));
+            return Some(not_ours(&what));
         }
         words.is_gone(part).map(String::from)
     };
@@ -194,10 +230,14 @@ fn of_somebody(request: &str, start: usize, words: &Words) -> bool {
     if !is_one(words.at(start), "turn make set lower raise crank reduce increase mute unmute") {
         return false;
     }
+    let sounds = "volume mic microphone voice audio sound camera";
+    if words.all.windows(2).any(|two| is_one(&two[0], "his her their") && is_one(&two[1], sounds)) {
+        return true;
+    }
     let typed: Vec<String> = request.split_whitespace().map(|word| word.to_lowercase().replace('\u{2019}', "'")).collect();
     typed.windows(2).any(|two| {
         let owner = two[0].strip_suffix("'s").filter(|owner| !owner.is_empty());
-        let has = is_one(two[1].trim_end_matches([',', '.', '!']), "volume mic microphone voice audio sound camera");
+        let has = is_one(two[1].trim_end_matches([',', '.', '!']), sounds);
         has && owner.is_some_and(|owner| !is_one(owner, OURS) && !crate::apps::is_known(owner))
     })
 }
@@ -216,7 +256,8 @@ fn ends_with_a_timer(words: &Words) -> bool {
     };
     let ends_all = |part: (usize, usize)| {
         words.before(part.0) == "then"
-            && (is_one(words.at(part.0), "shutdown reboot restart suspend hibernate logout") && part.1 - part.0 <= 3
+            && (is_one(words.at(part.0), "put send go") && words.part_has(part, "sleep hibernate")
+                || is_one(words.at(part.0), "shutdown reboot restart suspend hibernate logout") && part.1 - part.0 <= 3
                 || is_one(words.at(part.0), "shut turn switch power log")
                     && words.part_has(part, "down off out")
                     && words.part_has(part, "computer laptop pc machine system everything me it down"))
@@ -269,6 +310,9 @@ mod tests {
                 "turn off everyone's camera",
                 "make the mic of the guest quieter",
                 "mute everybody on this call, they are so loud",
+                "silence the guy who keeps coughing",
+                "make the other person louder",
+                "turn his mic off",
             ],
         );
         none_say(&[
@@ -297,6 +341,12 @@ mod tests {
                 "put a border around the table",
                 "make the heading smaller",
                 "delete the second paragraph",
+                "turn the page background yellow",
+                "blur the background in the meeting",
+                "change the background of my video call",
+                "double the line spacing in my essay",
+                "make this photo brighter",
+                "change my profile picture",
             ],
         );
         none_say(&[
@@ -310,6 +360,10 @@ mod tests {
             "open the document",
             "change the background",
             "put a border around the window",
+            "set this photo as my background",
+            "make the picture bigger",
+            "blur the background of the windows",
+            "hide the status bar",
         ]);
     }
 
@@ -322,6 +376,9 @@ mod tests {
             ("turn down the radio in the living room", "what is in the living room"),
             ("dim the lights in the room", "what is in the room"),
             ("set the lights to 30 percent", "the lights"),
+            ("put my phone on silent", "the phone"),
+            ("turn off my wifes laptop", "another computer"),
+            ("turn off the other computer", "another computer"),
         ] {
             all_say(&format!("Makase only works on this desktop. It cannot control {what}."), &[request]);
         }
@@ -332,6 +389,8 @@ mod tests {
             "turn up the volume of the headphones",
             "turn off the keyboard lights",
             "dim the lights",
+            "turn off my laptop",
+            "lock this computer",
             "turn the screen brightness down",
         ]);
         assert!(may_be_elsewhere("dim the lights"));
@@ -367,6 +426,7 @@ mod tests {
             &[
                 "set a 20 minute timer and email Jonas when it goes off",
                 "20 minute timer then shut down the pc",
+                "set a timer for 30 minutes then put the laptop to sleep",
                 "timer for 10 minutes, turn the music off when it rings",
             ],
         );

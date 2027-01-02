@@ -1420,6 +1420,12 @@ mod tests {
             ("give vlc its own volume", "menu summon install.package", 0.99),
             ("add a calculator widget", "menu summon install.package", 0.99),
             ("add 5 minutes to the timer", "reminder 5", 0.99),
+            ("battery ok for a 2 hour movie?", "reminder 120 battery", 0.6),
+            ("change the channel", "menu summon update.channel.dev", 0.99),
+            ("keep the screen on unless i walk away", "toggle idle stay-awake", 1.0),
+            ("stay awake but only if it is plugged in", "toggle idle stay-awake", 0.8),
+            ("mute everyone in the meeting", "audio output volume mute-toggle", 1.0),
+            ("turn off my wifes laptop", "system shutdown", 1.0),
         ] {
             assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
         }

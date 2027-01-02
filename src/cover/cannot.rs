@@ -446,7 +446,9 @@ impl Words<'_> {
         }
         let moves = |verb: usize| any("window workspace monitor screen reminder", verb);
         if first("cancel move reschedule postpone delay push schedule accept decline confirm shift add put create").is_some_and(|verb| {
-            !moves(verb) && (names(verb, "appointment meeting lunch dinner breakfast interview event birthday") || any("calendar", verb) && any("to in on into", verb))
+            !moves(verb)
+                && (names(verb, "appointment meeting lunch dinner breakfast interview event birthday standup invite invitation")
+                    || any("calendar", verb) && any("to in on into", verb))
         }) {
             return Some(CALENDAR);
         }
