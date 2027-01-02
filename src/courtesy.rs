@@ -225,20 +225,7 @@ pub fn corrected(request: &str) -> Option<Corrected> {
         "wait actually",
     ];
     /// And these only behind a mark. "No gaps no borders" is a list.
-    const MARKED: &[&str] = &[
-        "no",
-        "nope",
-        "wait",
-        "sorry",
-        "actually",
-        "oops",
-        "nah",
-        "rather",
-        "make that",
-        "make it",
-        "correction",
-        "oh no",
-    ];
+    const MARKED: &[&str] = &["no", "nope", "wait", "sorry", "actually", "oops", "nah", "rather", "correction", "oh no"];
     /// A "no" with no mark behind it takes something back only in front of these.
     /// "Mute the sound, no notifications" wants both.
     const GOES_ON: &[&str] = &["to", "at", "on", "in", "up", "down", "left", "right", "off", "top", "bottom", "the", "make", "only", "just"];
@@ -268,6 +255,15 @@ pub fn corrected(request: &str) -> Option<Corrected> {
         "wait no",
         "wait i meant",
         "i was talking about",
+        "i asked for",
+        "i asked you to",
+        "i told you to",
+        "i wanted",
+        "i wanted you to",
+        "i said to",
+        "what i wanted was",
+        "what i want is",
+        "i was asking for",
     ];
     let words: Vec<&str> = request.split(' ').collect();
     let said: Vec<String> = words.iter().map(|word| plain(close_edge(open_edge(word)))).collect();
@@ -288,6 +284,11 @@ pub fn corrected(request: &str) -> Option<Corrected> {
                 .is_some_and(|next| GOES_ON.contains(next) || next.starts_with(|c: char| c.is_ascii_digit()))
         };
         let is_back = is_marked(at - 1) && (said[at] != "no" || is_marked(at) || goes_on());
+        // "Make the text bigger no smaller".
+        const OTHER: &[&str] = &[
+            "bigger", "smaller", "louder", "quieter", "brighter", "darker", "left", "right", "top", "bottom", "up", "down", "higher", "lower",
+        ];
+        let is_back = is_back || said[at] == "no" && at + 2 == said.len() && at > 1 && OTHER.contains(&said[at + 1]) && said[0] != "no";
         let long = starts(&said[at..], CLEAR).max(if is_back { starts(&said[at..], MARKED) } else { 0 });
         let behind = at + long;
         (long > 0 && behind < words.len()).then(|| Corrected {
@@ -299,7 +300,7 @@ pub fn corrected(request: &str) -> Option<Corrected> {
 
 /// The verb of "turning" and "closing", if it is one of `verbs`.
 pub fn verb_of<'a>(doing: &str, verbs: &[&'a str]) -> Option<&'a str> {
-    let stem = doing.strip_suffix("ing").filter(|stem| stem.len() > 1)?;
+    let stem = doing.strip_suffix("ing").or_else(|| doing.strip_suffix("in")).filter(|stem| stem.len() > 1)?;
     let doubled = {
         let letters: Vec<char> = stem.chars().collect();
         letters.len() > 2 && letters[letters.len() - 1] == letters[letters.len() - 2]
