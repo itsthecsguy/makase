@@ -20,7 +20,7 @@ const RINGS: &str = "Makase can set a timer, but it cannot do something else whe
 /// Verbs that change how something looks, sounds or stands.
 const CHANGES: &str =
     "make change set turn switch put add remove increase decrease raise lower enlarge shrink resize center centre align rotate highlight underline delete hide color colour \
-     replace insert swap crop give use reduce get crank mute unmute dim brighten double halve blur";
+     replace insert swap crop give use reduce get crank mute unmute dim brighten double halve blur split";
 
 /// The small words in front of a noun.
 const LEADS: &str =
@@ -29,7 +29,7 @@ const LEADS: &str =
 /// What holds text and pictures in another program.
 const PAPERS: &str =
     "slide slideshow page paragraph chapter heading headline title caption footer footnote header column row cell table chart graph spreadsheet presentation deck document doc \
-     essay email mail article pdf poem resume cv report diagram figure layer newsletter invoice poster flyer brochure";
+     essay email mail article pdf poem resume cv report diagram figure layer newsletter invoice poster flyer brochure website webpage";
 /// Parts of these. None of them is ever a window of its own.
 const PARTS: &str = "heading headline paragraph footnote subtitle column row cell layer";
 /// The places of this desktop. "Put the slides on the other screen" moves a window.
@@ -121,7 +121,10 @@ impl Words<'_> {
         if let Some(at) = self.object(part.0).next().filter(|at| is_put_on && is_one(self.at(*at), MACHINES)) {
             return Some(format!("the {}", self.at(at)));
         }
-        let adjusts = self.part_has(part, "volume sound audio brightness channel bass louder quieter brighter dimmer") || is_one(verb, "mute unmute");
+        let adjusts = self.part_has(
+            part,
+            "volume sound audio wifi bluetooth notification brightness channel bass louder quieter brighter dimmer",
+        ) || is_one(verb, "mute unmute");
         // "Switch the sound to the tv" is another output, and "put it on the tv" a screen.
         if adjusts && !is_one(verb, "put switch use") {
             if let Some(at) = self.placed(part, "on of for from", MACHINES) {
@@ -145,7 +148,24 @@ impl Words<'_> {
     fn is_another_computer(&self, part: (usize, usize)) -> bool {
         let owned = |at: usize| is_one(self.before(at), FAMILY) || is_one(self.before(at), "other another second his her their");
         let orders = "turn switch shut power restart reboot lock unlock suspend hibernate log sleep wake put start close";
-        is_one(self.at(part.0), orders) && (part.0 + 1..part.1).any(|at| is_one(self.at(at), "computer laptop pc machine macbook notebook desktop") && owned(at))
+        let is_server = self.object(part.0).any(|at| self.at(at) == "server");
+        is_one(self.at(part.0), orders) && is_server
+            || is_one(self.at(part.0), orders) && (part.0 + 1..part.1).any(|at| is_one(self.at(at), "computer laptop pc machine macbook notebook desktop") && owned(at))
+    }
+
+    /// "Put the baby to sleep".
+    fn is_for_a_sleeper(&self, part: (usize, usize)) -> bool {
+        let who = self
+            .object(part.0)
+            .next()
+            .is_some_and(|at| is_one(self.at(at), FAMILY) || is_one(self.at(at), "baby toddler him her them kiddo dog cat"));
+        is_one(self.at(part.0), "put get send") && who && self.part_has(part, "sleep bed up awake")
+    }
+
+    /// "Switch off the coffee machine".
+    fn is_an_appliance(&self, part: (usize, usize)) -> bool {
+        const KINDS: &str = "coffee espresso washing drying sewing fax answering slot ice";
+        (part.0 + 1..part.1).any(|at| self.at(at) == "machine" && is_one(self.before(at), KINDS))
     }
 
     /// "Get the window back that I just closed", "undo closing the tab".
@@ -203,6 +223,12 @@ pub fn elsewhere(request: &str) -> Option<String> {
         }
         if words.is_another_computer(part) {
             return Some(not_ours("another computer"));
+        }
+        if words.is_for_a_sleeper(part) {
+            return Some("Makase only works on this desktop. It cannot do that for a person.".into());
+        }
+        if words.is_an_appliance(part) {
+            return Some(not_ours("that machine"));
         }
         if words.is_on_paper(part) {
             return Some(INSIDE.into());
@@ -276,13 +302,18 @@ pub fn may_be_elsewhere(request: &str) -> bool {
     let has = |list: &str| said.words.iter().any(|word| is_one(word, list));
     let skips = has("ad advert advertisement commercial") && has("skip past over through forward fastforward");
     let lights = said.words.iter().any(|word| word == "lights") && !has("keyboard key night screen display brightness");
-    skips || lights
+    // The size of the text is for every window.
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    let one_app = has("text font letters") && has("bigger smaller larger") && words.placed((0, said.words.len()), "in of inside", "terminal editor browser app").is_some();
+    skips || lights || one_app
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
 
     fn all_say(why: &str, requests: &[&str]) {
         for request in requests {
@@ -379,6 +410,9 @@ mod tests {
             ("put my phone on silent", "the phone"),
             ("turn off my wifes laptop", "another computer"),
             ("turn off the other computer", "another computer"),
+            ("shut down the server", "another computer"),
+            ("switch off the coffee machine", "that machine"),
+            ("turn off bluetooth on my phone", "the phone"),
         ] {
             all_say(&format!("Makase only works on this desktop. It cannot control {what}."), &[request]);
         }
@@ -393,6 +427,18 @@ mod tests {
             "lock this computer",
             "turn the screen brightness down",
         ]);
+        all_say(
+            "Makase only works on this desktop. It cannot do that for a person.",
+            &["put the baby to sleep", "send him to bed"],
+        );
+        none_say(&[
+            "put the computer to sleep",
+            "wake me up in 20 minutes",
+            "shut down this machine",
+            "turn off bluetooth, my phone connects to it",
+        ]);
+        assert!(may_be_elsewhere("make the text in the terminal bigger"));
+        assert!(!may_be_elsewhere("make the text bigger"));
         assert!(may_be_elsewhere("dim the lights"));
         assert!(!may_be_elsewhere("turn off the keyboard lights"));
     }
@@ -443,6 +489,22 @@ mod tests {
     #[test]
     fn a_list_with_an_order_for_the_desktop_is_read_on() {
         none_say(&["lock the screen and mute everyone in the meeting", "make the heading bigger and dim the screen"]);
+    }
+
+    #[test]
+    fn the_cards_say_so_and_take_no_laptop_for_an_order() {
+        let kit = crate::cards::tests::Kit::new();
+        let read = |text: &str| crate::read_cards(text, &kit.here());
+        let card = |text: &str| match read(text) {
+            crate::cards::Read::One(reading) => (reading.card.map_or("a list", |card| card.id), reading.evidence),
+            other => panic!("{text}: {other:?}"),
+        };
+        use crate::cards::Evidence::{Guess, Whole};
+        // Taken apart behind "on" these shut the laptop down.
+        assert_eq!(card("turn the volume on the laptop down"), ("sound.down", Whole));
+        assert_eq!(card("turn the bluetooth on my laptop off"), ("bt.off", Whole));
+        assert_eq!(card("skip the ad"), ("media.ahead", Guess));
+        assert_eq!(read("get the window back that i just closed"), crate::cards::Read::Out(CLOSED.into()));
     }
 
     #[test]

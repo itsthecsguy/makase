@@ -409,6 +409,13 @@ impl Words<'_> {
                 return Some(SIGNS_IN);
             }
         }
+        // "Log Petra out" is no end of this session.
+        if first("log sign").is_some_and(|verb| {
+            let end = (verb + 1..end).find(|at| is_one(self.at(*at), "in out off"));
+            end.is_some_and(|end| end > verb + 1 && (verb + 1..end).all(|at| !is_one(self.at(at), "me us myself the my this me from computer session of")))
+        }) {
+            return Some(SIGNS_IN);
+        }
         // "Tell Sarah I am late" and "let my neighbour know".
         let tells = first("tell").is_some_and(|verb| !is_one(self.at(verb + 1), "me us makase it") && verb + 2 < end);
         let lets = (1..end.saturating_sub(1)).any(|at| self.at(at) == "let" && !is_one(self.at(at + 1), "me us") && (at + 2..at + 5).any(|at| self.at(at) == "know"));
