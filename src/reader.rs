@@ -926,12 +926,10 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
     // "Bigger text".
     const MORE_OF: &[&str] = &["bigger", "smaller", "larger", "louder", "quieter", "brighter", "darker"];
     if let [more, thing @ ..] = words {
-        let fits = MORE_OF.contains(more) && (1..4).contains(&thing.len());
-        if let Some(found) = Some(format!("make the {} {more}", thing.join(" ")))
-            .filter(|_| fits)
-            .and_then(|text| order(&text, Kind::Say))
-        {
-            return Some(found);
+        if MORE_OF.contains(more) && (1..4).contains(&thing.len()) {
+            if let Some(found) = order(&format!("make the {} {more}", thing.join(" ")), Kind::Say) {
+                return Some(found);
+            }
         }
     }
     let wishes = wished(words);
@@ -1327,7 +1325,7 @@ fn wished(words: &[&str]) -> Vec<String> {
     }
     // "Make the sound stop", "make the bar go away".
     for ends in [&["stop"][..], &["go", "away"], &["disappear"], &["shut", "up"], &["be", "quiet"]] {
-        if let Some([thing @ ..]) = words.strip_prefix(&["make"]).and_then(|rest| rest.strip_suffix(ends)).filter(|thing| !thing.is_empty()) {
+        if let Some(thing) = words.strip_prefix(&["make"]).and_then(|rest| rest.strip_suffix(ends)).filter(|thing| !thing.is_empty()) {
             let thing = thing.join(" ");
             return ["turn off", "mute", "stop", "hide"].iter().map(|verb| format!("{verb} {thing}")).collect();
         }

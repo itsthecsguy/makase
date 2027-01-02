@@ -122,7 +122,7 @@ const WANTS: &[&str] = &[
 fn starts(words: &[&str], list: &[&str]) -> usize {
     let long = |one: &&str| one.split(' ').count();
     let fits = |one: &&&str| one.split(' ').enumerate().all(|(at, word)| words.get(at) == Some(&word));
-    list.iter().filter(fits).map(|one| long(one)).max().unwrap_or(0)
+    list.iter().filter(fits).map(long).max().unwrap_or(0)
 }
 
 /// How many words in front only ask nicely: "could you possibly", "I'd really
