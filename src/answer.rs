@@ -584,6 +584,12 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
         if let Some(why) = cover::not_on_linux(text).filter(|_| actions.iter().any(is_package)) {
             return Some(why);
         }
+        // "Download this video" opened it too.
+        if plain(text).iter().any(|word| word == "download") && actions.iter().any(is_package) {
+            if let Some(why) = cover::cannot(text, false) {
+                return Some(why);
+            }
+        }
         let widget = plain(text).into_iter().find(|word| ["widget", "widgets"].contains(&word.as_str()));
         return widget.filter(|_| actions.iter().any(is_package)).map(|word| format!("Makase has nothing for \"{word}\"."));
     }
@@ -667,7 +673,8 @@ fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     } else if let Some(part) = &understood.left {
         Some(Doubt::Left(part.clone()))
     } else {
-        if understood.lost || understood.strays || only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions) {
+        let is_off = only_complains(text, &understood.actions) || guard::misses_a_screen(text, &understood.actions);
+        if understood.lost || understood.strays || is_off || guard::only_tells(text) || guard::mutes_at(text, &understood.actions) {
             return Some(Doubt::Guess);
         }
         let copied = understood.actions.iter().all(|action| copies(text, action));
