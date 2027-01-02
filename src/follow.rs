@@ -736,6 +736,12 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
     if last.is_empty() || last.len() > 1 && crate::plan::changes(last) > 1 || said.len() > 6 {
         return None;
     }
+    // "Wake me at 7" says all of it and is another alarm. "No, wake me at 7" is the
+    // same one at another time.
+    let corrects = text.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|word| ["no", "instead", "rather", "actually"].contains(&word));
+    if !corrects && timers::wakes(&said.iter().map(String::as_str).collect::<Vec<_>>()) {
+        return None;
+    }
     let next = timed(&said, last).or_else(|| reminded(&said, last)).or_else(|| deeds(&said, last));
     // "Keep it" is no name of a sound output, so the words that may be one come last.
     let is_open = matches!(&next, Some(Follow::Words(..))) && step(&said).is_none();
@@ -1070,7 +1076,21 @@ mod tests {
             let said = then(text, last);
             assert!(said.starts_with("timer.move ") && [" last", &at].iter().any(|end| said.ends_with(end)), "{text}: {said}");
         }
-        for text in ["turn it up", "cancel my meeting", "make it 99"] {
+        assert!(then("no, wake me at 6", wake()).starts_with("timer.move "));
+        for text in [
+            "turn it up",
+            "cancel my meeting",
+            "make it 99",
+            "wake me at 7",
+            "wake me up at 7:30",
+            "get me up at 6",
+            "wake me in 20 minutes",
+            "set an alarm for 8",
+            "set a timer for 20 minutes",
+            "alarm at 8",
+            "remind me at 8",
+            "timer 10 minutes",
+        ] {
             assert_eq!(then(text, wake()), "None", "{text}");
         }
     }
