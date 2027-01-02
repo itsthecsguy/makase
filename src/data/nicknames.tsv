@@ -707,3 +707,90 @@ blank presentation	libreoffice-impress.desktop	LibreOffice Impress
 chat	signal-desktop.desktop	Signal
 chat	signal.desktop	Signal
 chat	WhatsApp.desktop	WhatsApp
+record my guitar	org.audacityteam.Audacity.desktop	Audacity
+record guitar	org.audacityteam.Audacity.desktop	Audacity
+record my piano	org.audacityteam.Audacity.desktop	Audacity
+record piano	org.audacityteam.Audacity.desktop	Audacity
+record drums	org.audacityteam.Audacity.desktop	Audacity
+record my drums	org.audacityteam.Audacity.desktop	Audacity
+record my bass	org.audacityteam.Audacity.desktop	Audacity
+record a riff	org.audacityteam.Audacity.desktop	Audacity
+record my singing	org.audacityteam.Audacity.desktop	Audacity
+record vocals	org.audacityteam.Audacity.desktop	Audacity
+record my band	org.audacityteam.Audacity.desktop	Audacity
+record a demo	org.audacityteam.Audacity.desktop	Audacity
+record an instrument	org.audacityteam.Audacity.desktop	Audacity
+record my violin	org.audacityteam.Audacity.desktop	Audacity
+record a podcast	org.audacityteam.Audacity.desktop	Audacity
+record audio	org.audacityteam.Audacity.desktop	Audacity
+recording audio	org.audacityteam.Audacity.desktop	Audacity
+edit audio	org.audacityteam.Audacity.desktop	Audacity
+edit sound	org.audacityteam.Audacity.desktop	Audacity
+cut audio	org.audacityteam.Audacity.desktop	Audacity
+audio editor	org.audacityteam.Audacity.desktop	Audacity
+sound editor	org.audacityteam.Audacity.desktop	Audacity
+edit a recording	org.audacityteam.Audacity.desktop	Audacity
+edit a podcast	org.audacityteam.Audacity.desktop	Audacity
+record my guitar	audacity.desktop	Audacity
+record guitar	audacity.desktop	Audacity
+record my piano	audacity.desktop	Audacity
+record piano	audacity.desktop	Audacity
+record drums	audacity.desktop	Audacity
+record my drums	audacity.desktop	Audacity
+record my bass	audacity.desktop	Audacity
+record a riff	audacity.desktop	Audacity
+record my singing	audacity.desktop	Audacity
+record vocals	audacity.desktop	Audacity
+record my band	audacity.desktop	Audacity
+record a demo	audacity.desktop	Audacity
+record an instrument	audacity.desktop	Audacity
+record my violin	audacity.desktop	Audacity
+record a podcast	audacity.desktop	Audacity
+record audio	audacity.desktop	Audacity
+recording audio	audacity.desktop	Audacity
+edit audio	audacity.desktop	Audacity
+edit sound	audacity.desktop	Audacity
+cut audio	audacity.desktop	Audacity
+audio editor	audacity.desktop	Audacity
+sound editor	audacity.desktop	Audacity
+edit a recording	audacity.desktop	Audacity
+edit a podcast	audacity.desktop	Audacity
+record my guitar	cockos-reaper.desktop	REAPER
+record my guitar	ardour.desktop	Ardour
+record my piano	cockos-reaper.desktop	REAPER
+record my piano	ardour.desktop	Ardour
+record drums	cockos-reaper.desktop	REAPER
+record drums	ardour.desktop	Ardour
+record vocals	cockos-reaper.desktop	REAPER
+record vocals	ardour.desktop	Ardour
+record my band	cockos-reaper.desktop	REAPER
+record my band	ardour.desktop	Ardour
+record a demo	cockos-reaper.desktop	REAPER
+record a demo	ardour.desktop	Ardour
+safari	Safari.desktop	Safari
+internet explorer	Internet Explorer.desktop	Internet Explorer
+garageband	GarageBand.desktop	GarageBand
+imovie	iMovie.desktop	iMovie
+final cut	Final Cut Pro.desktop	Final Cut Pro
+logic pro	Logic Pro.desktop	Logic Pro
+imessage	Messages.desktop	iMessage
+facetime	FaceTime.desktop	FaceTime
+wordpad	WordPad.desktop	WordPad
+windows media player	Windows Media Player.desktop	Windows Media Player
+winamp	Winamp.desktop	Winamp
+winrar	WinRAR.desktop	WinRAR
+ccleaner	CCleaner.desktop	CCleaner
+plex	plex-desktop.desktop	Plex
+jellyfin	org.jellyfin.JellyfinDesktop.desktop	Jellyfin
+hydrogen	org.hydrogenmusic.Hydrogen.desktop	Hydrogen
+sibelius	Sibelius.desktop	Sibelius
+guitar pro	Guitar Pro.desktop	Guitar Pro
+spss	SPSS.desktop	SPSS
+stata	Stata.desktop	Stata
+endnote	EndNote.desktop	EndNote
+protonvpn	protonvpn-app.desktop	Proton VPN
+cura	com.ultimaker.cura.desktop	UltiMaker Cura
+sketchup	SketchUp.desktop	SketchUp
+capcut	CapCut.desktop	CapCut
+kindle	Kindle.desktop	Kindle
+putty	putty.desktop	PuTTY

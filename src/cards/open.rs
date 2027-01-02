@@ -69,6 +69,10 @@ pub const CARDS: &[Card] = &[
         opens("open.look", "Open the file manager to look for {file}", "Opened the file manager.", &["file", "folder"]),
     ),
     with(
+        TEXT,
+        opens("open.look_for", "Open the file manager to look for {text}", "Opened the file manager.", &["file", "folder"]),
+    ),
+    with(
         FOLDER,
         opens("open.terminal_in", "Open a terminal in the {folder} folder", "Opened a terminal.", &["app", "folder"]),
     ),
