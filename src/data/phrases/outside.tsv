@@ -752,9 +752,13 @@ charge.full	say	fully charge <my> [battery|<computer>] (today|for today|tonight|
 airs	list	[<playing>|song|songs|tunes|radio]
 media.pause	say	[put|set|leave] <my> <airs> [in|on|to|into] [pause|stop|hold|standby|wait]
 media.pause	say	make [stop|pause] <my> <airs>
-media.pause	may	(the|my) [music|song|video|movie] [pause it|stop it|make it stop|pause that|stop that|put it on pause]
+media.pause	may	(the|my) [music|song|video|movie] [pause it|stop it|make it stop|pause that|stop that|put it on pause] <awhile>
 media.next	may	put (on) (the|a|another) [next|other|different|following] [one|song|track]
 media.next	may	put (on) another (one|song|track)
+bad	list	[awful|bad|boring|terrible|horrible|annoying|ugly|sad|too slow|too long|too loud|old|not good|not nice|rubbish|trash]
+media.next	may	this (song|track|one|tune) is (so|very|really|too) <bad> [give me another|another|another one|next|next one|change it|give me another one|put another|put another one|play another|play something else|something else|skip it|skip]
+media.prev	may	[back to|go back to|put back|play] the other <song>
+media.prev	may	i want (to) (hear|play|listen to) (again) the [song|track|tune] [from before|from earlier|before|i had before]
 media.prev	may	put (on) (again|back) (the|that|my) <former> [song|track|tune|one] (again|back|once more|one more time)
 media.prev	may	[put|play|give me|i want] (on) (again) the [song|track|tune] [from before|from earlier|i had before|i heard before|that just played|that was on|that just finished|before] (again)
 media.prev	may	again the <former> [song|track|tune]
@@ -763,6 +767,7 @@ sound.unmute	say	[take off|drop] [the|my|this] [mute|muting|silence] (<ofsound>)
 sound.unmute	say	[quit|take away|lift|undo|remove|stop|end|cancel|exit|leave|clear] (the|my|this) [mute|muting|silence] (<ofsound>)
 sound.unmute	say	[put|take|get] <my> [sound|audio|speakers|<computer>] (back) out of [mute|silence|silent mode]
 sound.unmute	may	[i hear nothing|i don't hear anything|i can't hear anything|i do not hear anything|i hear no sound|there is no sound|there's no sound] [unmute|unmute it|turn it on|turn it back on|turn the sound on|is it muted|put the sound on|is it on mute|is the sound off]
+panel.sound	may	[nothing|no sound|no audio|no music] [comes|is coming|coming|is playing|plays] (out) [of|from|through|in] <my> [speakers|headphones|speaker|headset|<computer>|earbuds]
 sound.up	may	(i hear nothing|i can't hear anything|i don't hear anything|nothing comes out|i hear no sound|there is no sound) <my> <level> [is|must be|could be|might be|seems to be|seems] (maybe|probably|perhaps|almost|nearly|near|at about|on) (at) [zero|0|the bottom|the minimum] (bring it up|turn it up|raise it|put it up|make it louder|up please|louder)
 sound.mute	say	[take|put] <my> [sound|audio] away
 sound.mute	say	take away <my> [sound|audio]
@@ -772,10 +777,12 @@ loudest	list	[loud as it goes|loud as it gets|loud as possible|loud as it can|lo
 sound.set	may	(<carry> it|play it|play|<carry> <my> <level>|i want it|blast it) (as|to the|the|at the) <loudest> (please) {n=100}
 sound.set	may	[full|max|maximum|top] [blast|volume|sound] (please) {n=100}
 charge.limit_to	say	[only|just] charge (<my>) (<battery>|<computer>|it) [to|up to|until|till|as far as] {n}
-charge.limit_to	say	charge (<my>) (<battery>|<computer>|it) (only|just|not further than|no further than|no more than|at most|max) [until|till|til|as far as|up to] {n}
-charge.limit_to	say	<battery> (only|just) [until|till|til|up to] {n}
+charge.limit_to	say	charge (<my>) (<battery>|<computer>|it) (only|just|not further than|no further than|no more than|at most|max) [until|till|til|as far as|up to] {n} (only|max|maximum|at most|not more|please)
+charge.limit_to	say	<battery> (only|just) [until|till|til|up to] {n} (only|max|maximum|at most|not more|please)
 charge.limit_to	say	stop (<my>) (<battery>) (charging) [when it is at|when it's at|when it gets to|once it is at|once it's at|when it has|as soon as it hits] {n}
 charge.limit_to	say	[don't|do not] charge (<my>) (<battery>|<computer>|it) [until full but to|fully only to|full only to|to the top only to|to 100 only to] {n}
+travel	list	[i'm travelling|i'm traveling|i travel tomorrow|i fly tomorrow|i have a trip|i have a trip tomorrow|i have a flight|i have a long day|i'm going on a trip|i need it tomorrow|i leave tomorrow|long trip|long day tomorrow]
+charge.full	say	[charge|fill|fill up|load] <my> [<battery>|<computer>] [completely|fully|to the top|all the way|to full] <travel>
 charge.full	say	charge (<my>) (<battery>|<computer>|it) to full (i'm travelling|i'm traveling|i travel tomorrow|i have a trip|i have a flight|i'm going on a trip|i need it tomorrow)
 dictation	say	[type|write|put down] (the|my|this|a|some) [word|words|text|message|sentence|letter|email|note|document] [with|by|using] (my) [voice|speech] (please)
 dictation	say	[type|write] [with|by|using] (my) [voice|speech|talking|speaking|dictation]

@@ -130,7 +130,7 @@ pub const CARDS: &[Card] = &[
     card("night.on", "Turn the night light on", "The night light is on.", How::Switch(Switch::NightLight, true), Way::On, &["nightlight"]),
     card("night.off", "Turn the night light off", "The night light is off.", How::Switch(Switch::NightLight, false), Way::Off, &["nightlight"]),
     // For "night light at 4000". Omarchy has one warmth for it.
-    with(&[("n", Slot::Number { min: 1000, max: 10000 })], reads("night.usual", "Turn the night light on at its usual warmth, not at {n}", "The night light is on at its usual warmth.", How::Switch(Switch::NightLight, true), Way::On, &["nightlight"])),
+    with(&[("n", Slot::Number { min: 1000, max: 10000 })], Card { at_most: Enter::Twice, ..card("night.usual", "Turn the night light on at its usual warmth, not at {n}", "The night light is on at its usual warmth.", How::Switch(Switch::NightLight, true), Way::On, &["nightlight"]) }),
     // Undo cannot put the brightness back on a screen that does not tell its own.
     reads("light.up", "Make the screen brighter", "The screen is brighter.", How::Cmd("brightness display +10%"), Way::Up, &["brightness", "screen"]),
     reads("light.down", "Make the screen darker", "The screen is darker.", How::Cmd("brightness display 10%-"), Way::Down, &["brightness", "screen"]),
@@ -140,7 +140,7 @@ pub const CARDS: &[Card] = &[
     free("keylight.off", "Turn the keyboard light off", "The keyboard light is off.", How::Cmd("brightness keyboard off"), Way::Off, &["keylight"]),
     card("awake.on", "Keep the screen awake", "The screen stays awake.", How::Cmd("toggle idle stay-awake"), Way::On, &["sleep", "screen"]),
     card("awake.off", "Let the screen sleep", "The screen may sleep again.", How::Cmd("toggle idle allow-idle"), Way::Off, &["sleep", "screen"]),
-    reads("awake.stays", "Keep the screen awake. It stays awake until you turn that off", "The screen stays awake until you turn that off.", How::Cmd("toggle idle stay-awake"), Way::On, &["sleep", "screen"]),
+    Card { at_most: Enter::Twice, ..card("awake.stays", "Keep the screen awake. It stays awake until you turn that off", "The screen stays awake until you turn that off.", How::Cmd("toggle idle stay-awake"), Way::On, &["sleep", "screen"]) },
     opens("saver.start", "Start the screensaver", "Started the screensaver.", How::Cmd("launch screensaver"), Way::Open, &["screensaver"]),
     opens("lock", "Lock the screen", "Locked the screen.", How::Cmd("system lock"), Way::Close, &["lock", "screen"]),
     Card { at_most: Enter::Twice, ..opens("sleep", "Put the computer to sleep", "Put the computer to sleep.", How::Cmd("menu summon system.suspend"), Way::Off, &["sleep", "computer"]) },
@@ -177,8 +177,8 @@ pub const CARDS: &[Card] = &[
     // others that mean it.
     card("quiet.on", "Turn do not disturb on", "Do not disturb is on.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]),
     card("quiet.off", "Turn do not disturb off", "Do not disturb is off.", How::Switch(Switch::DoNotDisturb, false), Way::Off, &["quiet", "notification"]),
-    // For "no notifications for an hour". The switch keeps no time, so the plan says it.
-    reads("quiet.stays", "Turn do not disturb on. It stays on until you turn it off", "Do not disturb is on until you turn it off.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]),
+    // For "no notifications for an hour". The switch keeps no time. The plan says so and waits for a second Enter.
+    Card { at_most: Enter::Twice, ..card("quiet.stays", "Turn do not disturb on. It stays on until you turn it off", "Do not disturb is on until you turn it off.", How::Switch(Switch::DoNotDisturb, true), Way::On, &["quiet", "notification"]) },
     free("alerts.clear", "Clear the notifications", "Cleared the notifications.", How::Cmd("shell notifications dismissAll"), Way::Close, &["notification"]),
     opens("alerts.show", "Show the last notifications", "Showed the last notifications.", How::Cmd("shell notifications showHistory"), Way::Show, &["notification"]),
     card("pointer.faster", "Make the mouse faster", "The mouse is faster.", How::Set("input.sensitivity", "up"), Way::Up, &["cursor"]),
@@ -353,10 +353,12 @@ mod tests {
             ("do not disturb until 5", "quiet.stays"),
             ("no popups for the next 20 minutes", "quiet.stays"),
             ("dnd on for 2 hours", "quiet.stays"),
+            ("dnd on, pairing for the next hour", "quiet.stays"),
             ("notifications off", "quiet.on"),
             ("keep the screen awake for 3 hours", "awake.stays"),
             ("keep the screen awake", "awake.on"),
             ("night light at 4000", "night.usual=4000"),
+            ("warmer screen, 3500k", "night.usual=3500"),
             ("set the color temperature to 3500 kelvin", "night.usual=3500"),
         ]);
     }

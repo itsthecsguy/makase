@@ -2043,7 +2043,8 @@ count	list	[5|10|15|20|25|30|35|40|45|50|60|90|two|three|four|five|ten|fifteen|t
 span	list	[an hour|one hour|1 hour|the hour|the next hour|an hour or so|an hour or two|half an hour|the next half hour|a half hour|a quarter of an hour|a couple of hours|a few hours|the next few hours|the next couple of hours|1h|2h|30m|<count> <minutes>|the next <count> <minutes>]
 till	list	[until|till|til|up to]
 oclock	list	[1|2|3|4|5|6|7|8|9|10|11|12|noon|midnight|lunch|dinner|tomorrow|tomorrow morning|the morning|tonight|the evening|the meeting ends|the meeting is over|the call ends|the call is over|i'm done|i am done|i finish|i'm finished|i'm back|i get back] (am|pm|o'clock)
-howlong	list	[for <span>|<till> <oclock>|<span>]
+busy	list	[pairing|in a meeting|i'm in a meeting|meeting|studying|i'm studying|working|i'm working|exam|i have an exam|presenting|i'm presenting|recording|i'm recording|streaming|interview|i have an interview|on a call|i'm on a call|call|i have a call|i have a meeting|coding|reading|writing|nap|i take a nap|i need to focus]
+howlong	list	[for <span>|<till> <oclock>|<span>|<busy> for <span>|<busy> <till> <oclock>]
 quiet.stays	say	[do not disturb|dnd|quiet mode|focus mode|silent mode] (mode) (on) <howlong>
 quiet.stays	say	<on> [do not disturb|dnd|quiet mode|focus mode|silent mode] (mode) <howlong>
 quiet.stays	say	[turn|switch|put] [do not disturb|dnd|quiet mode|focus mode|silent mode] (mode) on <howlong>
@@ -2085,28 +2086,39 @@ quiet.off	may	[i|you] can be [disturbed|bothered|interrupted|reached|pinged] (ag
 quiet.off	may	<alerts> can [bother|disturb|reach] me (again|now)
 
 # Night light with a number. Omarchy has one warmth for it.
+kelvins	list	[2000k {n=2000}|2200k {n=2200}|2500k {n=2500}|2700k {n=2700}|2800k {n=2800}|3000k {n=3000}|3200k {n=3200}|3300k {n=3300}|3400k {n=3400}|3500k {n=3500}|3600k {n=3600}|3700k {n=3700}|3800k {n=3800}|4000k {n=4000}|4200k {n=4200}|4300k {n=4300}|4500k {n=4500}|4800k {n=4800}|5000k {n=5000}|5200k {n=5200}|5500k {n=5500}|6000k {n=6000}|6500k {n=6500}]
 temp	list	(at|to|with|on|of|about|around|temperature|at about) {n} (kelvin|k|degrees)
 night.usual	say	<my> <night> (please|now|on) <temp>
+night.usual	say	<my> <night> (please|now|on) (at|to|with|on|about|around) <kelvins>
 night.usual	say	[<on>|set|put|use|start|give me|i want|i need] <my> <night> (on|please) <temp>
+night.usual	say	[<on>|set|put|use|start|give me|i want|i need] <my> <night> (on|please) (at|to|with|on|about|around) <kelvins>
 night.usual	say	[turn|switch|put|set] <my> <night> on <temp>
+night.usual	say	[turn|switch|put|set] <my> <night> on (at|to|with|on|about|around) <kelvins>
 night.usual	say	[warm|warmer] [<screen>|light|colors|colours] <temp>
+night.usual	say	[warm|warmer] [<screen>|light|colors|colours] (at|to|with|on|about|around) <kelvins>
 night.usual	say	<make> <my> [<screen>|colors|colours|light] [warm|warmer] <temp>
+night.usual	say	<make> <my> [<screen>|colors|colours|light] [warm|warmer] (at|to|with|on|about|around) <kelvins>
 night.usual	say	[set|put|change|make] <my> [<screen>|color|colour] temperature (to|at) {n} (kelvin|k)
+night.usual	say	[set|put|change|make] <my> [<screen>|color|colour] temperature (to|at) <kelvins>
 night.usual	say	[<screen>|color|colour] temperature (to|at) {n} (kelvin|k)
+night.usual	say	[<screen>|color|colour] temperature (to|at) <kelvins>
 night.on	say	[put|set|give me|i need|i'd like|activate] <my> <night> (now|please|on)
 
 # The look
 contrast	list	[contrast|difference between text and background]
 strongly	list	[more|the most|most|a lot of|lots of|high|higher|the highest|highest|strong|stronger|the strongest|strongest|good|better|best|the best|enough|great|big|maximum|max|very high]
-atheme	list	(a|the|an|some|any|my|another|use a|use the|use|give me a|give me the|i want a|i need a|i want the|i need the|find me a|is there a|put a|pick a|pick the|choose a|set a|switch to a|switch to the|i want|i need|give me|find)
+atheme	list	(show|show me|list|a|the|an|some|any|my|another|use a|use the|use|give me a|give me the|i want a|i need a|i want the|i need the|find me a|is there a|put a|pick a|pick the|choose a|set a|switch to a|switch to the|i want|i need|give me|find)
 theme.pick	say	<atheme> [theme|themes|look|color scheme|colour scheme|colors|colours] [with|of|that has|that have|that is|in] (a|the) <strongly> <contrast>
 theme.pick	say	<atheme> <strongly> <contrast> [theme|themes|colors|colours|look|color scheme|colour scheme|mode]
 theme.pick	say	<atheme> [theme|themes|color scheme|colors] [with|that has] <strongly> contrast [there is|you have|i have|available|possible]
 theme.pick	may	(i want|i need|give me) [more|higher|high|better|stronger|maximum] contrast (for my eyes|on <my> <screen>|everywhere|please)
 theme.pick	say	<atheme> [theme|color scheme] [that is|that's] [easy|easier|good|better|best] [to read|for reading|on the eyes|for my eyes|for old eyes|for bad eyes|for the eyes]
+theme.pick	say	<atheme> [theme|themes|color scheme] for [reading|coding|writing|working|work|programming|old eyes|bad eyes|tired eyes|sunlight|outside] (with <strongly> contrast)
 theme.pick	say	<atheme> [theme|color scheme] i can [read|see] (better|well|easily)
-theme.dark	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [dark|darker|black] background (please|everywhere|on everything)
+theme.dark	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [dark|darker|black] background (please|everywhere|on everything|<atnight>)
 theme.dark	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] dark (mode|colors)
+theme.dark	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) dark
+theme.light	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) light
 theme.light	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] [light|white|bright] (mode|colors)
 theme.light	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [light|lighter|white] background (please|everywhere|on everything)
 theme.set	may	(i'd like|put|put on|maybe|perhaps|how about|what about|try|give me|load|set|like|with) (the|me) {theme} (theme|then|please|maybe|again|instead|for a change|for today|for now)
@@ -2171,6 +2183,7 @@ glass.off	say	terminal (background|window) [solid|opaque]
 glass.off	say	[<off>|remove|get rid of|no|no more|without|kill|lose|stop] <my> (terminal) [transparency|see-through] [in|of|on|for] <my> [terminal|terminals]
 glass.off	say	[<off>|remove|get rid of|no|no more|without|kill|lose] <my> terminal transparency
 glass.off	say	<my> terminal [transparency|see-through] off
+glass.off	say	(make|i want|i need|give me|put) <my> terminal [without|with no] [transparency|see-through]
 glass.off	may	<my> terminal is <far> (too|so) <clear>
 glass.off	may	i can see (the wallpaper|the background|stuff|things|my wallpaper|other windows) [through|behind] <my> terminal
 glass.on	say	<make> <my> terminal (window|windows|background) (<bit>) <clear>
@@ -2186,8 +2199,6 @@ power.fast	may	[give it all you have|give it everything|give it all you've got|a
 power.save	may	<my> [battery|charge|power] [must|has to|needs to|should|will have to] last (longer|all day|the whole day|the day|until tonight|until the evening|the flight|the whole flight|the trip|the whole trip|for hours|a long time|as long as possible|until i get home|until i'm home|a few hours|the train ride)
 power.save	may	[no charger|no charger here|i have no charger|i forgot my charger|no plug here|no power here|no outlet here|there is no plug|there's no plug] [save power|save battery|save the battery|save my battery|power saver|battery saver|use less power|low power]
 power.save	say	[save the battery|save battery|save my battery|save power|battery saver|power saver|low power] (mode|please) [no charger|no charger here|i have no charger|i forgot my charger|i have no charger here|no plug here|no outlet here|i'm on the train|i'm on a plane|i'm travelling|i'm traveling|until i get home]
-power.save	may	[quiet|quieten|silence|slow down|calm|calm down] <my> [fan|fans]
-power.save	may	<make> <my> [fan|fans] [quiet|quieter|slower|silent|less loud|shut up|stop]
 power.save	may	<my> [fan|fans] [is|are] (<quite>) [loud|noisy|noisier|crazy] [less power|less power please|use less power|make it quiet|make it quieter|make them quiet|slow down|save power]
 
 # The screen that goes dark by itself
@@ -2205,6 +2216,7 @@ lock	say	[lock|block] <my> [<screen>|<computer>] [i go|i'm going|i will go|going
 # A video of the screen. The choices that open have one for the sound.
 withsound	list	[with|and] (the|my|some) [sound|audio|voice|microphone|mic|sound on|audio on|sound too|system sound|music|webcam|camera|my face]
 record.start	say	[record|film|capture] <my> <screen> <withsound>
+record.start	say	[record|film|shoot] <my> (whole|entire) desktop (<withsound>)
 record.start	say	[make|take|do|shoot|film|record|start|get|create|capture|i want|i need|i want to make|i want to take] (a|the|one) [video|recording|movie|film|clip|screencast] (of|from|on) <my> (whole) <screen> (<withsound>)
 record.start	say	[start|begin] [filming|capturing|recording] (<my> <screen>) (<withsound>)
 record.start	say	[screen recording|screen record|screencast] <withsound>
