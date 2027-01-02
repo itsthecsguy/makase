@@ -29,6 +29,9 @@ const REASONS: &[&str] = &[
     "my eyes are burning",
     "my eyes hurt",
     "my eyes",
+    "my old eyes",
+    "old eyes",
+    "bad eyes",
     "its late",
     "it is late",
     "its so late",
@@ -471,12 +474,34 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     if words.len() > MOST {
         return None;
     }
-    if let Some(found) = asks_which(words).or_else(|| said(words)) {
+    if let Some(found) = asks_which(words)
+        .or_else(|| said(words))
+        .or_else(|| and_not_the_other(words))
+        .or_else(|| falls_asleep(words))
+    {
         return Some(found);
     }
     // "Night light off again I need to judge the colors", and "the sun is in my
     // eyes give me the light one". Nothing is between the two in a chat.
     let why = |at: &usize| says_why(&words[*at..]) || words.len() > at + 2 && words.ends_with(&["at", "night"]) && says_why(&words[*at..words.len() - 2]);
+    // "The headphones don't work, turn Bluetooth off and back on", and "the Wi-Fi is so
+    // slow, turn it off and on", which names it in front.
+    if let Some(at) = words.iter().position(|word| ["turn", "switch"].contains(word)).filter(|at| (2..8).contains(at)) {
+        let things: Vec<&str> = words[..at].iter().filter(|word| has_word("wifi internet bluetooth sound audio", word)).copied().collect();
+        let named = |word: &&'_ str| if *word == "it" && things.len() == 1 { things[0].to_string() } else { word.to_string() };
+        let named: Vec<String> = words[at..].iter().map(named).collect();
+        let asks = words[..at].iter().any(|word| has_word("when if every after until before then and", word)) || is_question(words);
+        if let Some(found @ ("wifi.restart" | "bluetooth.restart" | "sound.restart")) = said(&named.iter().map(String::as_str).collect::<Vec<_>>()).filter(|_| !asks) {
+            return Some(found);
+        }
+    }
+    if let ["its" | "it", slow @ .., "restart" | "reboot", "it" | "this"] = words {
+        return (slow.contains(&"slow")
+            && slow
+                .iter()
+                .all(|word| ["is", "so", "too", "very", "really", "slow", "again", "and", "please"].contains(word)))
+        .then_some("restart");
+    }
     // Only a computer that is slow gets restarted for it.
     if let ["restart" | "reboot", "it" | "this", rest @ ..] = words {
         return (rest.contains(&"slow") && says_why(rest)).then_some("restart");
@@ -487,6 +512,66 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
             .filter(|at| tells(&words[..*at], words[*at]))
             .find_map(|at| said(&words[at + usize::from(["and", "but", "so"].contains(&words[at]))..]))
     })
+}
+
+/// "Everything dark and not white" and "quieter, not louder". What is behind the "not"
+/// is the other way, so it says the same once more.
+fn and_not_the_other(words: &[&str]) -> Option<&'static str> {
+    const OTHERS: &[(&str, &str)] = &[
+        ("theme.dark", "white light lighter bright brighter"),
+        ("theme.light", "dark darker black"),
+        ("light.up", "dark darker dim dimmer"),
+        ("light.down", "bright brighter"),
+        ("night.on", "blue bluish cold"),
+        ("night.off", "orange yellow red warm"),
+        ("sound.up", "quiet quieter"),
+        ("sound.down", "loud louder"),
+        ("text.bigger", "small smaller tiny"),
+        ("text.smaller", "big bigger huge"),
+    ];
+    let at = words.iter().position(|word| ["not", "instead", "rather"].contains(word)).filter(|at| *at > 0)?;
+    let (order, other) = (&words[..at], &words[at + 1..]);
+    let other = match (words[at], other) {
+        ("not", other) | ("instead", ["of", other @ ..]) | ("rather", ["than", other @ ..]) => other,
+        _ => return None,
+    };
+    let order = order.strip_suffix(&["and"]).unwrap_or(order);
+    let found = said(order).or_else(|| {
+        // "Everything black" is a dark desktop.
+        let dark = order.iter().any(|word| ["black", "dark"].contains(word))
+            && order
+                .iter()
+                .all(|word| ["black", "dark", "theme", "everything", "background", "screen"].contains(word) || has_word(IDLE, word));
+        dark.then_some("theme.dark")
+    })?;
+    let found = if found == "theme.black" { "theme.dark" } else { found };
+    let (_, ways) = OTHERS.iter().find(|(card, _)| *card == found)?;
+    let names = |list: &str| other.iter().any(|word| has_word(list, word));
+    (names(ways)
+        && other
+            .iter()
+            .all(|word| [*ways, IDLE, THEME, "stuff one theme background like"].iter().any(|list| has_word(list, word))))
+    .then_some(found)
+}
+
+/// "This thing went to sleep again, stop it from doing that" and "the screen shouldn't
+/// go off during the film". What it does, and that it should not.
+fn falls_asleep(words: &[&str]) -> Option<&'static str> {
+    const WHAT: &str = "screen display monitor computer laptop pc machine thing it this";
+    const SLEEPS: &str = "sleep asleep sleeping sleeps black blank blanks dims dimming dark locks locking off";
+    const DOES: &str = "go goes going went gone turn turns turning turned fall falls falling fell get gets getting switch switches switching switched shut shuts shutting locking";
+    const STOP: &str = "stop prevent shouldnt dont quit";
+    const MAY: &str = "again always keeps keep constantly while during film movie video show match game lecture presentation reading watching cooking download downloads downloading from doing that happen happening \
+        want like hate out itself own by every few minutes after second seconds not should so often";
+    let has = |list: &str| words.iter().any(|word| has_word(list, word));
+    let known = |word: &&str| [WHAT, SLEEPS, DOES, STOP, MAY, IDLE].iter().any(|list| has_word(list, word));
+    // "It" alone goes black, falls asleep or locks, and a lamp goes off.
+    let is_screen = has("screen display monitor computer laptop pc machine") || !has("off dark") && has("it this its");
+    let does = has(DOES) || has("dims dimming locks locking blanks sleeps sleeping");
+    let first = words.iter().position(|word| has_word(SLEEPS, word))?;
+    // "Stop it, go to sleep" and "turn the screen off and don't ask again" want it.
+    let wants = matches!(words[0], "go" | "put" | "turn" | "switch" | "shut" | "lock" | "let" | "dont" | "never") || words[..first].ends_with(&["please", "go", "to"]);
+    (is_screen && does && has(STOP) && !wants && words.len() > 3 && words.len() < 18 && words.iter().all(known)).then_some("awake.on")
 }
 
 /// The most words a wish has with its reason.
@@ -736,9 +821,15 @@ fn said(words: &[&str]) -> Option<&'static str> {
 /// `words` are as for `read`. "Volume to half" is 50% and "to a quarter" is 25%, and phrases read those.
 pub fn measured(words: &[&str]) -> Option<&'static str> {
     const PARTS: &str = "half halve halves halved double doubled twice third quarter";
-    const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough everything more less";
+    const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough everything more less only times times2";
     const SOUNDS: &str = "sound volume audio music song speakers headphones loud louder quiet quieter";
     const LIGHTS: &str = "brightness screen display monitor bright brighter dim dimmer dark darker backlight";
+    // "The volume times two".
+    let twice: Vec<&str> = match words.windows(2).position(|pair| pair[0] == "times" && ["2", "two"].contains(&pair[1])) {
+        Some(at) => [&words[..at], &["double"], &words[at + 2..]].concat(),
+        None => words.to_vec(),
+    };
+    let words = &twice[..];
     let part = words.iter().position(|word| has_word(PARTS, word))?;
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
     let pair = |first: &str, then: &str| words[part.saturating_sub(1)..].windows(2).any(|pair| has_word(first, pair[0]) && has_word(then, pair[1]));
@@ -751,7 +842,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
     let after = words.get(part + 1).copied().unwrap_or("");
     let before = part.checked_sub(1).map_or("", |at| words[at]);
     let to = ["to", "at"].contains(&before) || before == "a" && part > 1 && ["to", "at"].contains(&words[part - 2]);
-    let of_now = pair("of", "what its it the my this that") || has("currently") || pair("than", "now");
+    let of_now = pair("of", "what its it the my this that") || pair("what", "it its") || has("currently") || pair("than", "now");
     // "Half the screen" is a place on it.
     let is_level = sound || has("brightness backlight bright brighter dim dimmer dark darker");
     let how = match words[part] {
@@ -760,13 +851,15 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         "half" if pair("than", "half") => "50",
         // "Twice as loud as it should be" wants half of it.
         "twice" | "double" if has("should") => "half",
-        "twice" if after != "as" && after != "the" => return None,
+        "twice" if after != "as" && after != "the" && !(after == "what" && of_now) => return None,
         "twice" | "double" | "doubled" if pair("as", "quiet dim dark") => "half",
         "twice" | "double" | "doubled" => "double",
         "half" if pair("as", "quiet dim dark") => return None,
         "half" if before == "by" && has("up raise increase louder brighter") => "more",
         "half" if of_now || ["in", "by"].contains(&before) || after == "as" || !to && ["the", "my", "this"].contains(&after) => "half",
         "halve" | "halved" | "halves" => "half",
+        // "Go down to half brightness". The phrases have the plain ones.
+        "half" if to && has("go") => "50",
         "third" if of_now => "third",
         "quarter" if of_now => "quarter",
         _ => return None,
@@ -800,8 +893,10 @@ pub fn is_too_light(words: &[&str]) -> bool {
     const LOOK: &str = "theme background mode colors colours look";
     const HURTS: &str = "too hurts hurt hurting burns burning blinds blinding kills killing";
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
-    let known = |word: &&str| [LIGHT, LOOK, HURTS, IDLE, "eyes stop"].iter().any(|list| has_word(list, word));
-    has(LIGHT) && has(LOOK) && has(HURTS) && words.iter().all(known)
+    let known = |word: &&str| [LIGHT, LOOK, HURTS, IDLE, "eyes stop everything everywhere screen"].iter().any(|list| has_word(list, word));
+    // "This is too white" names no lamp.
+    let is_white = words.contains(&"white") && (has("its this thats everything everywhere all it") || words.len() < 5) && !words.contains(&"not");
+    has(LIGHT) && (has(LOOK) || is_white) && has(HURTS) && words.iter().all(known)
 }
 
 /// "I can't see a thing with the sun coming in" and "I am outside and can't read
@@ -929,7 +1024,8 @@ fn pictured(words: &[&str]) -> Option<&'static str> {
 fn powered(words: &[&str]) -> Option<&'static str> {
     const COMPUTER: &[&str] = &["computer", "laptop", "pc", "machine"];
     const NIGHT: &[&str] = &["night", "goodnight", "gn", "bed", "nighty", "bye", "goodbye"];
-    const MAY: &str = "good off down shut shutdown power it all everything im going to bed done finished finish home see you tomorrow then and ya reboot restart again sleep off";
+    const MAY: &str =
+        "good off down shut shutdown power it all everything im going heading leaving to bed done finished finish home see you tomorrow then and ya reboot restart again sleep off";
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     let known = |word: &&str| [IDLE, MAY].iter().any(|list| list.split_whitespace().any(|one| one == *word)) || NIGHT.contains(word);
     // "Restart it" may be for Wi-Fi or the sound, and a question follows.
@@ -939,11 +1035,16 @@ fn powered(words: &[&str]) -> Option<&'static str> {
     let pair = |first: &[&str], then: &str| words.windows(2).any(|pair| first.contains(&pair[0]) && pair[1] == then);
     // "That night thing" is the night light.
     let says_bye = words.last().is_some_and(|last| NIGHT.contains(last)) && !pair(&["at", "by", "every"], words[words.len() - 1]) && !has(&["that", "this", "thing"]);
-    let leaves = says_bye || has(&["tomorrow"]) || has(&["done", "finished", "finish"]) || pair(&["going"], "home");
+    let leaves = says_bye || has(&["tomorrow", "leaving"]) || has(&["done", "finished", "finish"]) || pair(&["going", "heading"], "home");
     // "Turn it off on my computer" is about something else.
     let is_it = has(&["it"]) && has(COMPUTER);
     let named = has(COMPUTER) && !is_it;
-    let off = has(&["turn", "switch", "power"]) && has(&["off"]) || pair(&["shut"], "down") || pair(&["shut"], "it") || has(&["shutdown"]);
+    let off = has(&["turn", "switch", "power"]) && has(&["off"])
+        || pair(&["shut"], "down")
+        || pair(&["shut"], "it")
+        || has(&["shutdown"])
+        || pair(COMPUTER, "off")
+        || pair(&["everything", "all"], "off");
     if has(&["restart", "reboot"]) {
         return (!has(&["off", "down", "sleep"]) && named).then_some("restart");
     }
@@ -1112,6 +1213,24 @@ mod tests {
     #[test]
     fn a_wish_is_read_in_any_order() {
         for (request, id) in [
+            // What it should not be says the same once more.
+            ("i want everything dark not white", "theme.dark"),
+            ("everything black instead of white", "theme.dark"),
+            ("quieter please not louder", "sound.down"),
+            ("quieter and not silent and dark", "none"),
+            ("this is too white", "theme.dark"),
+            // It goes dark, and should not.
+            ("this thing went to sleep again stop it from doing that", "awake.on"),
+            ("the screen shouldnt go off during the movie", "awake.on"),
+            ("it keeps locking me out make it stop", "awake.on"),
+            ("dont turn off the computer", "none"),
+            ("the lamp keeps going off stop it", "none"),
+            ("the headphones dont work turn bluetooth off and back on", "bluetooth.restart"),
+            ("the wifi is so slow turn it off and on", "wifi.restart"),
+            ("the wifi is slow turn it off", "none"),
+            ("im leaving turn it off", "shutdown"),
+            ("computer off please", "shutdown"),
+            ("its so slow reboot it", "restart"),
             ("up the font size", "text.bigger"),
             ("the font is so tiny make it bigger", "text.bigger"),
             ("why is the font so tiny make it bigger", "text.bigger"),
@@ -1370,6 +1489,8 @@ mod tests {
         for (request, id) in [
             ("make the sound half of what it is now", "sound.set=half"),
             ("cut the volume in half", "sound.set=half"),
+            ("volume times two", "sound.set=double"),
+            ("go down to half brightness", "light.set=50"),
             ("half the volume please", "sound.set=half"),
             ("halve the volume", "sound.set=half"),
             ("bring the brightness down by half", "light.set=half"),

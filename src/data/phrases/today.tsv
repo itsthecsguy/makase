@@ -2314,3 +2314,16 @@ panel.calendar	may	<weekday> is (the) <nth> (of) <month>
 panel.calendar	may	<weekday> is <month> (the) <nth>
 panel.calendar	may	<weekday> [does|will] (the) <nth> (of) (<month>) [fall on|be|land on]
 panel.clipboard	may	what did i copy [before this|before that|before this one|before that one|just before|before the last one|first]
+# One word for what is wanted, and the panel has the rest.
+panel.screen	may	[brightness|screen brightness|display|screen] (please)
+quiet.on	may	[don't|do not|stop] [bother|bothering|disturb|disturbing|interrupt|interrupting|distract|distracting|bug|bugging|annoying|spamming|pestering] me with (all|all the|the|all these|these|those|your|so many) [<alerts>|messages|bubbles] (<forawhile>)
+quiet.on	may	[can you|could you|please] stop [these|those|the] [bubbles|messages|popups|banners] (in|at|on) (the) [top|bottom|upper] [right|left] (corner)
+alerts.clear	may	[dismiss|close|hide|clear] [this|that|the|it's] (last) [notification|popup|message|alert|banner]
+theme.dark	may	not (so|too|this|that|as) white (please|on my eyes)
+theme.light	may	not (so|too|this|that|as) [dark|black] theme (please)
+media.pause	may	[too loud|so loud|way too loud|it's too loud|it's loud] [pause it|pause this|stop it playing|pause]
+quiet.on	may	(i) [don't|do not] (want to|wanna|need to) see (any|my|the|these|those) (new) [<alerts>|messages|bubbles] (right now|now|for now|at the moment|today|please|for a while|for a bit)
+quiet.off	may	[i'm|i am|we're|we are] [done|finished|through] with (my|the|this|our) [meeting|call|presentation|movie|film|class|lecture|exam|lesson|demo|recording|stream] (turn|switch|put) (my|the) <alerts> (back) [on|again] (again|please)
+night.off	may	[night mode off|turn off night mode|turn night mode off|switch off night mode|no night mode]
+restart	may	[restart|reboot] [now|pls|asap|right now|already] (please)
+bar.show	may	(i) [don't|can't|cannot|no longer] see (the|my) (top) bar (anymore|any more|at the top)

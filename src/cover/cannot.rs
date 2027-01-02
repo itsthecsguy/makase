@@ -859,6 +859,13 @@ impl Words<'_> {
         if self.verbs("play").any(picks) && !self.has("youtube yt") {
             return Some(PLAYS);
         }
+        // "Put on some lofi" names a kind of music, and no program to install.
+        const KINDS: &str = "jazz lofi lo-fi techno house metal rock punk pop disco funk soul blues reggae rap hiphop hip-hop trap dubstep ambient classical folk country \
+             indie grunge salsa opera edm trance dnb synthwave chillout kpop k-pop bossa";
+        let kind = |verb: usize| self.at(verb + 1) == "on" && (verb + 2..end).any(|at| is_one(self.at(at), KINDS));
+        if first("put throw stick chuck").is_some_and(kind) && !self.has("youtube yt spotify theme wallpaper background font") {
+            return Some(PLAYS);
+        }
         let plays = |verb: usize| {
             !self.object(verb).any(|at| {
                 is_one(
@@ -1372,7 +1379,7 @@ mod tests {
         all_say(BUYS, &["order a pizza"]);
         all_say(DOWNLOADS, &["download cs2"]);
         all_say(BLOCKS, &["block instagram for 2 hrs", "block ads"]);
-        all_say(PLAYS, &["play some jazz", "like this song"]);
+        all_say(PLAYS, &["play some jazz", "put on some lofi", "like this song"]);
         all_say(RECORDS, &["record my voice"]);
         all_say(FILES, &["delete the pdfs in downloads", "save my document", "make a new folder called recipes"]);
         all_say(PRINTS, &["print this page", "scan the letter on the printer", "print my ticket, two copies"]);

@@ -1406,6 +1406,19 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     }
 }
 
+/// "Can they still hear me?" beside "kill the mic" says why.
+fn is_heard(words: &[String]) -> bool {
+    let words: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .filter(|word| !["still", "now", "all", "maybe", "even", "really"].contains(word))
+        .collect();
+    matches!(
+        words[..],
+        ["can" | "could" | "do", .., "hear" | "see", "me" | "us"] | ["can" | "could" | "do", .., "hear" | "see", "me" | "us", "here" | "typing" | "talking"]
+    ) && words.len() < 8
+}
+
 /// "My class starts in ten minutes, warn me then".
 fn soon_told(parts: &[String]) -> Option<Reading> {
     let [event, order] = parts else { return None };
@@ -1580,7 +1593,8 @@ fn loosely(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
         .or_else(|| opened_again(phrases, &parts(request), here))
         .or_else(|| with_the_verb_last(phrases, request, here))
         .or_else(|| part_by_part(phrases, &parts(request), here))
-        .or_else(|| a_timer(request));
+        .or_else(|| a_timer(request))
+        .or_else(|| timer::labeled(request).map(|(minutes, text)| reminding(minutes, &text, Evidence::Likely)));
     // "The text in the terminal is tiny, make it bigger" without the place.
     found.or_else(|| {
         let short = without_place(request)?;
@@ -3402,6 +3416,7 @@ fn look(request: &str, here: &Here) -> Read {
 fn until(words: &[&str], here: &Here) -> Option<&'static str> {
     let at = words.iter().position(|word| ["until", "till", "til"].contains(word))?;
     let (order, end) = (&words[..at], &words[at + 1..]);
+    let order = order.strip_suffix(&["from", "now"]).unwrap_or(order);
     if order.is_empty() || end.is_empty() || end.len() > 10 || end.iter().any(|word| ["and", "then", "not", "dont"].contains(word)) {
         return None;
     }
@@ -5846,7 +5861,7 @@ fn is_aside(part: &str) -> bool {
         "sleeping", "asleep", "talking", "over", "here", "died", "fell",
     ];
     let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
-    if is_back_soon(&words) || is_about_to_start(&words) {
+    if is_back_soon(&words) || is_about_to_start(&words) || is_heard(&words) {
         return true;
     }
     // "Turn it up, I mean down" and "I changed my mind" take the order back.
@@ -6207,7 +6222,10 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
         (Some(on), Some(off)) => off.way == Way::Off && on.things == off.things,
         _ => false,
     };
-    if !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole && !may_go(reading)) {
+    // "Stop the music and mute" has an order of its own, and no "stop mute".
+    const DOES: &[&str] = &["mute", "unmute", "silence", "pause", "resume", "lock", "restart", "reboot", "suspend"];
+    let is_order = alone.is_some() && words.len() == 1 && DOES.contains(&phrase::plain(&words[0]).as_str());
+    if !is_order && !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole && !may_go(reading)) {
         for end in (1..before.len()).rev() {
             let full = [&before[..end], &words].concat();
             match one(phrases, &full.join(" "), here) {
@@ -6219,7 +6237,7 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
         }
     }
     // "Turn of wifi and bluetooth" has a slip in the verb they share.
-    if alone.is_some() && held(phrases, part, here, Kind::Say) == Read::No {
+    if !is_order && alone.is_some() && held(phrases, part, here, Kind::Say) == Read::No {
         for end in (1..before.len()).rev() {
             let full = [&before[..end], &words].concat();
             if let Read::One(reading) = held(phrases, &full.join(" "), here, Kind::Say) {
@@ -6742,6 +6760,16 @@ open.search	may	look for {text}
         for (request, wanted) in wanted {
             assert_eq!(short(request), *wanted, "{request}");
         }
+    }
+
+    #[test]
+    fn mute_behind_a_stop_is_an_order_of_its_own() {
+        let title = |request: &str| match made(request) {
+            Read::One(reading) => reading.title,
+            _ => String::new(),
+        };
+        assert_eq!(title("stop the music and mute"), "Pause the music\nMute the sound");
+        assert_eq!(title("turn off wifi and bluetooth"), "Turn Wi-Fi off\nTurn Bluetooth off");
     }
 
     /// What is forbidden, told or taken back is no order, and no rule may drop the
