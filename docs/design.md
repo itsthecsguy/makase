@@ -1266,15 +1266,15 @@ Times on an AMD EPYC 7763, for 12 requests that a card reads and 12 that need th
 
 | | Half a | Half b |
 |---|---|---|
-| Right | 276 | 272 |
-| Right, with a warning | 6 | 8 |
-| Wrong, with a warning | 2 | 4 |
+| Right | 274 | 272 |
+| Right, with a warning | 7 | 9 |
+| Wrong, with a warning | 2 | 5 |
 | Wrong, without a warning | 0 | 1 |
 | Of all wrong ones, those the first Enter runs | 0 | 0 |
-| No plan where one was wanted | 16 | 15 |
+| No plan where one was wanted | 17 | 13 |
 
-- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 1 in half a and 3 in half b. So 5 and 5 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
-- Of those without a plan, 13 and 9 ask for something Makase does not do yet, such as the weather or the trash.
+- Most of the right ones with a warning are requests nothing fits. A plan with a warning is right there, as the user is told. That is so for 2 in half a and 3 in half b. So 5 and 6 plans carry a warning they do not need. Most requests that nothing fits get an honest answer now and no plan.
+- Of those without a plan, 13 and 7 ask for something Makase does not do yet, such as the trash. One in half a is "move this window to the left". On the stand-in desktop it is on the left already, and Makase says so.
 - "Play the sound through the hdmi" is the one without a warning. It opens the panel where the output can be picked, and the request wanted it switched.
 - When half b was still blind, it had 251 right and 8 wrong without a warning.
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.

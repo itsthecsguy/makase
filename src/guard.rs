@@ -706,9 +706,9 @@ fn searched(request: &str, all: &[String], reading: Reading) -> Read {
     if is_own(&said) {
         return Read::Out(OWN_THINGS.into());
     }
-    // "Find my tax return" is for something they have.
+    // "Find my tax return" is for something they have, and so is "find my keys".
     if said.len() > 1 && said[0] == "my" && all[..before].iter().any(|word| word == "find") {
-        return Read::Out(OWN_THINGS.into());
+        return Read::Out("Makase can search the web. It cannot find your files or things around the house.".into());
     }
     // "Look up my grandma's birthday" may be about something of their own. "My
     // Chemical Romance" is what somebody searches for.
