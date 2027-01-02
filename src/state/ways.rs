@@ -44,9 +44,9 @@ const IDLE: &str = "through a an the my this that these those some any to of in 
 const WAYS: &[Way] = &[
     way("lock, locks", "screen leave before locked", "Lock the screen", &["Lock system"]).not("app window keyboard"),
     way("copy paste", "text words selected selection", "", &["Universal copy", "Universal paste"]),
-    way("copy", "text words selected selection copies", "", &["Universal copy"]),
+    way("copy", "text words selected selection copies terminal console line lines link url address paragraph sentence", "", &["Universal copy"]),
     way("copies", "text words selected selection", "", &["Universal copy"]),
-    way("paste, pastes", "text words copied", "", &["Universal paste"]),
+    way("paste, pastes", "text words copied terminal console link url", "", &["Universal paste"]),
     way("cut, cuts", "text words selected selection", "", &["Universal cut"]),
     way("select all, select everything, selects all, selects everything", "text", "", &["Select all"]),
     way(

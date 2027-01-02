@@ -275,7 +275,7 @@ open.folder	say	[open|show|show me|see|list] the [contents|content|files] [of|in
 open.folder	may	[what's|what is|what do i have|what have i got|anything new] in <my> {folder} (folder|directory)
 open.apps	say	[where are|where do i find|where can i find] (all) (my|the) [apps|applications|programs]
 open.activity	may	[what is|what's|whats] [using|eating|hogging|draining|killing|taking up] (all|so much|so much of|all of|up) <my> [battery|power|juice|cpu|memory|ram|processor]
-open.activity	may	[what is|what's|whats] <my> [cpu|processor|ram|memory] (up to|doing)
+open.activity	may	[what is|what's|whats] <my> [cpu|processor|ram|memory] [up to|doing]
 open.settings	may	<open> (the|my) [device manager|device settings|pc settings|computer settings|hardware settings|control center]
 focus.app	may	[where did|where has] <my> {app} <window> [go|gone|disappear to|end up]
 focus.app	may	where'd <my> {app} <window> go

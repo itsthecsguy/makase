@@ -2020,7 +2020,7 @@ update.system	say	(check|look) for (new|any|system|software|<this pc>) updates
 update.system	may	[system|software|<this pc>] [update|updates|upgrade]
 update.system	say	bring <my> <this pc> up to date
 time.zone	say	[change|set|pick|choose|switch|fix|adjust] <my> [time zone|timezone]
-time.zone	may	<my> [time zone|timezone] (is wrong|settings)
+time.zone	may	<my> [time zone|timezone] [is wrong|settings]
 time.zone	say	<open> (the|my) [time zone|timezone] (settings|menu|list)
 text.bigger	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [small|tiny]
 text.smaller	may	<my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] [is|are|looks|look] <far> too [big|large|huge]

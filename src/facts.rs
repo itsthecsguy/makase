@@ -8,6 +8,8 @@
 //! without letters that nobody sees.
 
 use crate::cards::{Read, Value as Filled};
+use crate::clock;
+use crate::days;
 use crate::deed::{Deed, Done, Planned, Told};
 use crate::grammar::Lists;
 use crate::hypr::WindowId;
@@ -17,6 +19,7 @@ use crate::request::spoken_minutes;
 use crate::slot::Took;
 use crate::state::{Desktop, Topic};
 use crate::sums;
+use crate::switch::{flag, Switch};
 use crate::system::{words, Output, Paths, System};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -39,6 +42,7 @@ const ON_ENTER: &[(&str, &str, &str)] = &[
         "Press Enter to ask wttr.in for the weather, and geo.omarchy.org for the place if none is set.",
         "Asking for the weather",
     ),
+    ("ask.updates", "Press Enter to look for updates. That takes a few seconds.", "Looking for updates"),
     ("ask.wifi_password", "Press Enter to see the Wi-Fi password.", "Reading the password"),
     ("ask.notification", "Press Enter to see the last notification.", "Reading the last notification"),
     #[cfg(test)]
@@ -179,6 +183,17 @@ pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String
         "ask.wifi_password" => wifi_password(sys)?,
         "ask.city" => time_in(given, sys)?,
         "ask.notification" => last_notification(paths, journal::now()),
+        "ask.heat" => heat(sys)?,
+        "ask.uptime" => uptime(sys, journal::now())?,
+        "ask.processor" => processor(sys)?,
+        "ask.name" => name(sys)?,
+        "ask.kernel" => kernel(sys)?,
+        "ask.zone" => zone(sys)?,
+        "ask.output" => sound_goes(sys)?,
+        "ask.input" => sound_comes(sys)?,
+        "ask.devices" => devices(sys)?,
+        "ask.updates" => updates(sys)?,
+        "ask.day" => days::answer(given).ok_or("that is no day Makase can count to")?,
         "ask.sum" => sums::answer(given).ok_or("that is no sum Makase can work out")?,
         _ => return unknown(deed),
     };
@@ -266,6 +281,189 @@ fn graphics(sys: &dyn System) -> Result<String, String> {
         [] => "Makase found no graphics chip with a name.".into(),
         [one] => format!("The graphics chip is {one}."),
         several => format!("This computer has {} graphics chips: {}.", several.len(), several.join(" and ")),
+    })
+}
+
+/// Every sensor has a folder here, and none has a number higher than this in practice.
+const SENSORS: usize = 20;
+
+/// What the sensors of the kernel say. Each has a name, and its first number is the
+/// warmest spot of what it is for, in thousandths of a degree.
+fn heat(sys: &dyn System) -> Result<String, String> {
+    const PROCESSOR: &[&str] = &["coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal", "x86_pkg_temp", "macsmc_hwmon"];
+    const GRAPHICS: &[&str] = &["amdgpu", "radeon", "nouveau", "xe", "i915"];
+    // Somewhere on the board.
+    const BOARD: &[&str] = &["acpitz", "thinkpad", "dell_smm", "asus", "framework_laptop", "cros_ec", "soc_thermal"];
+    let folders = (0..SENSORS).flat_map(|n| ["name", "temp1_input"].map(|file| format!("/sys/class/hwmon/hwmon{n}/{file}")));
+    let args: Vec<String> = ["-s".to_string(), "-H".into(), String::new()].into_iter().chain(folders).collect();
+    // It fails for the folders that are not there, and reads the others.
+    let said = sys.ask("grep", &args).map(|out| out.stdout).unwrap_or_default();
+    let file = |folder: &str, file: &str| said.lines().find_map(|line| line.strip_prefix(&format!("{folder}/{file}:"))).map(str::trim);
+    let warmest = |names: &[&str]| {
+        let all = (0..SENSORS).map(|n| format!("/sys/class/hwmon/hwmon{n}"));
+        let of_these = all.filter(|folder| file(folder, "name").is_some_and(|name| names.contains(&name)));
+        // A sensor that sleeps says 0 or less.
+        of_these
+            .filter_map(|folder| file(&folder, "temp1_input")?.parse::<i64>().ok())
+            .filter(|heat| (1_000..150_000).contains(heat))
+            .max()
+    };
+    let shown = |heat: i64| {
+        let heat = heat as f64 / 1000.0;
+        format!("{heat:.0} \u{b0}C, which is {:.0} \u{b0}F", heat * 1.8 + 32.0)
+    };
+    let hot = |heat: i64| if heat >= 90_000 { " That is hot." } else { "" };
+    Ok(match (warmest(PROCESSOR), warmest(GRAPHICS), warmest(BOARD)) {
+        (Some(cpu), Some(gpu), _) => format!(
+            "The processor is at {}. The graphics chip is at {:.0} \u{b0}C.{}",
+            shown(cpu),
+            gpu as f64 / 1000.0,
+            hot(cpu.max(gpu))
+        ),
+        (Some(cpu), None, _) => format!("The processor is at {}.{}", shown(cpu), hot(cpu)),
+        (None, _, Some(board)) => format!("The inside of this computer is at {}.{}", shown(board), hot(board)),
+        (None, Some(gpu), None) => format!("The graphics chip is at {}.{}", shown(gpu), hot(gpu)),
+        (None, None, None) => "This computer has no sensor that says how hot it is.".into(),
+    })
+}
+
+/// How long the computer has been on, with the time it slept.
+fn uptime(sys: &dyn System, now: u64) -> Result<String, String> {
+    let said = read("cat", &["/proc/uptime"], sys);
+    let seconds = said.as_deref().and_then(|said| said.split_whitespace().next()?.parse::<f64>().ok());
+    let seconds = seconds.ok_or("Makase could not read how long this computer has been on.")? as u64;
+    let long = match seconds / 60 {
+        0 => "less than a minute".into(),
+        minutes if minutes < 2 * 24 * 60 => spoken_minutes(minutes as u32),
+        minutes => format!("{} days", minutes / (24 * 60)),
+    };
+    let since = clock::wall(now.saturating_sub(seconds)).map_or(String::new(), |wall| format!(", since {}", days::moment(wall)));
+    Ok(format!("This computer has been on for {long}{since}."))
+}
+
+/// The field of a program that writes one on each line, such as `lscpu`.
+fn field<'a>(said: &'a str, name: &str) -> Option<&'a str> {
+    said.lines()
+        .find_map(|line| line.trim_start().strip_prefix(name)?.strip_prefix(':'))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+fn processor(sys: &dyn System) -> Result<String, String> {
+    let said = read("env", &["LC_ALL=C", "lscpu"], sys).ok_or("Makase could not read which processor this computer has.")?;
+    let number = |name: &str| field(&said, name).and_then(|value| value.parse::<u32>().ok());
+    let name = field(&said, "Model name")
+        .filter(|name| *name != "-")
+        .map_or("The processor".into(), |name| format!("The processor is {}. It", clean(name)));
+    let threads = number("CPU(s)").ok_or("Makase could not read which processor this computer has.")?;
+    // Some have more than one kind of core, and then this is for the kind named first.
+    let cores = number("Core(s) per socket").zip(number("Socket(s)")).map(|(cores, sockets)| cores * sockets);
+    Ok(match cores.filter(|cores| (1..=threads).contains(cores)) {
+        Some(cores) if cores != threads => format!("{name} has {cores} cores and {threads} threads."),
+        _ => format!("{name} has {threads} cores."),
+    })
+}
+
+fn name(sys: &dyn System) -> Result<String, String> {
+    let line = |program: &str, arg: &str| read(program, &[arg], sys).map(|said| clean(said.trim())).filter(|name| !name.is_empty());
+    let name = line("uname", "-n").ok_or("Makase could not read the name of this computer.")?;
+    Ok(match line("id", "-un") {
+        Some(user) => format!("This computer is called {name}, and you are signed in as {user}."),
+        None => format!("This computer is called {name}."),
+    })
+}
+
+fn kernel(sys: &dyn System) -> Result<String, String> {
+    let said = read("uname", &["-r"], sys).map(|said| clean(said.trim())).filter(|said| !said.is_empty());
+    Ok(format!("The kernel is Linux {}.", said.ok_or("Makase could not read the version of the kernel.")?))
+}
+
+fn zone(sys: &dyn System) -> Result<String, String> {
+    let said = read("timedatectl", &["show", "--property=Timezone", "--value"], sys).map(|said| said.trim().to_string());
+    let zone = said.filter(|zone| is_zone(zone)).ok_or("Makase could not read the time zone.")?;
+    Ok(format!("This computer is in the time zone {zone}, {}.", from_utc(clock::ahead(journal::now()))))
+}
+
+/// "2 hours ahead of UTC".
+fn from_utc(ahead: i64) -> String {
+    match ahead / 60 {
+        0 => "the same as UTC".into(),
+        minutes => format!("{} {} UTC", spoken_minutes(minutes.unsigned_abs() as u32), if minutes > 0 { "ahead of" } else { "behind" }),
+    }
+}
+
+/// What the sound server calls one of its ends.
+fn sound_end(kind: &str, sys: &dyn System) -> Option<String> {
+    let name = read("pactl", &[&format!("get-default-{kind}")], sys)?;
+    let all = read("env", &["LC_ALL=C", "pactl", "-f", "json", "list", &format!("{kind}s")], sys)?;
+    let all: Vec<Value> = serde_json::from_str(&all).ok()?;
+    let one = all.iter().find(|one| one["name"] == name.trim())?;
+    let text = |value: &Value| value.as_str().map(clean).filter(|text| !text.is_empty() && text != "(null)");
+    // The plug in use says more: "Headphones" and "Speaker" are one sound card.
+    let port = one["ports"].as_array().and_then(|ports| ports.iter().find(|port| port["name"] == one["active_port"]));
+    let port = port.and_then(|port| text(&port["description"]));
+    let says = text(&one["description"])?;
+    Some(port.filter(|port| !says.contains(port.as_str())).map_or(says.clone(), |port| format!("{says}, {port}")))
+}
+
+fn sound_goes(sys: &dyn System) -> Result<String, String> {
+    let name = sound_end("sink", sys).ok_or("Makase could not read where the sound comes out.")?;
+    let muted = if Switch::Speakers.is_on(sys) == Some(true) { " It is muted." } else { "" };
+    Ok(format!("The sound comes out of {name}.{muted}"))
+}
+
+fn sound_comes(sys: &dyn System) -> Result<String, String> {
+    let name = sound_end("source", sys).ok_or("Makase could not read which microphone is in use.")?;
+    // Without a microphone it is what the speakers play.
+    if name.starts_with("Monitor of ") {
+        return Ok("No microphone is connected.".into());
+    }
+    let muted = if Switch::Microphone.is_on(sys) == Some(true) { " It is muted." } else { "" };
+    Ok(format!("The microphone in use is {name}.{muted}"))
+}
+
+/// What is connected over Bluetooth, with the charge of the ones that say it. A
+/// cable has no list that a person would know the names in.
+fn devices(sys: &dyn System) -> Result<String, String> {
+    const CABLE: &str = "Makase cannot tell what is on a cable.";
+    if !sys.has_bluetooth() {
+        return Ok(format!("This computer has no Bluetooth. {CABLE}"));
+    }
+    if flag(sys, &["bluetooth", "power", "is-on"]) == Some(false) {
+        return Ok(format!("Bluetooth is off, so nothing is connected over it. {CABLE}"));
+    }
+    let said = read("bluetoothctl", &["devices", "Connected"], sys).ok_or("Makase could not read what is connected over Bluetooth.")?;
+    let one = |line: &str| {
+        let (address, name) = line.trim().strip_prefix("Device ")?.split_once(' ')?;
+        let is_address = address.len() == 17 && address.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b':');
+        let about = is_address.then(|| read("bluetoothctl", &["info", address], sys)).flatten().unwrap_or_default();
+        // `Battery Percentage: 0x50 (80)`
+        let charge = field(&about, "Battery Percentage")
+            .and_then(|charge| charge.split_once('(')?.1.strip_suffix(')'))
+            .filter(|charge| charge.parse::<u8>().is_ok());
+        let name = shortened(name, 60);
+        Some(charge.map_or(name.clone(), |charge| format!("{name} with {charge}% battery")))
+    };
+    // Each is asked about on its own.
+    let all: Vec<String> = said.lines().filter_map(one).take(6).collect();
+    Ok(match &all[..] {
+        [] => format!("Nothing is connected over Bluetooth. {CABLE}"),
+        all => format!("Connected over Bluetooth: {}. {CABLE}", all.join(", ")),
+    })
+}
+
+/// Omarchy's own check. It asks the servers of Arch and Omarchy, and changes nothing.
+fn updates(sys: &dyn System) -> Result<String, String> {
+    const NO: &str = "Omarchy could not look for updates. Is this computer online?";
+    let out = sys.ask("omarchy-update-available", &[]).map_err(|_| "Makase could not ask Omarchy for updates.")?;
+    let lines: Vec<&str> = out.stdout.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    Ok(match lines[..] {
+        ["Omarchy is up to date"] => "Omarchy is up to date.".into(),
+        [] => NO.into(),
+        _ if !out.ok => NO.into(),
+        // `omarchy 4.6.2-1 -> 4.6.3-1`
+        [line] => format!("An update is ready: {}. To install it, type: update omarchy", shortened(line, 80)),
+        _ => format!("{} updates are ready. To install them, type: update omarchy", lines.len()),
     })
 }
 
@@ -379,11 +577,26 @@ fn time_in(zone: &str, sys: &dyn System) -> Result<String, String> {
     if !is_zone(zone) {
         return Err("Makase does not know the time there.".into());
     }
-    let said = read("env", &[&format!("TZ={zone}"), "date", "+%H:%M on %A"], sys).unwrap_or_default();
-    match said.trim() {
-        "" => Err("Makase could not read the time there.".into()),
-        time => Ok(format!("It is {time} there, in the time zone {zone}.")),
-    }
+    let said = read("env", &[&format!("TZ={zone}"), "date", "+%H:%M on %A %z"], sys).unwrap_or_default();
+    let Some((time, offset)) = said.trim().rsplit_once(' ') else {
+        return Err("Makase could not read the time there.".into());
+    };
+    let apart = minutes_of(offset).map(|there| there - clock::ahead(journal::now()) / 60);
+    let apart = match apart {
+        None => String::new(),
+        Some(0) => ", the same time as here".into(),
+        Some(apart) => format!(", {} {} here", spoken_minutes(apart.unsigned_abs() as u32), if apart > 0 { "ahead of" } else { "behind" }),
+    };
+    Ok(format!("It is {time} there{apart}, in the time zone {zone}."))
+}
+
+/// The minutes of `+0530`.
+fn minutes_of(offset: &str) -> Option<i64> {
+    let digits = offset
+        .strip_prefix(['+', '-'])
+        .filter(|digits| digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_digit()))?;
+    let minutes = digits[..2].parse::<i64>().ok()? * 60 + digits[2..].parse::<i64>().ok()?;
+    Some(if offset.starts_with('-') { -minutes } else { minutes })
 }
 
 /// Omarchy keeps the ones on the screen in one file and those of the last day
@@ -551,6 +764,20 @@ mod tests {
             ("what time is it in birmingham", "2 of them"),
             ("what time is it in another city", "ask.city?"),
             ("what is 15% of 80", "ask.sum=15% of 80"),
+            ("split 86 by 4", "ask.sum=split 86 by 4"),
+            ("how many km is 5 miles", "ask.sum=km is 5 miles"),
+            ("20 c in fahrenheit", "ask.sum=20 c in fahrenheit"),
+            ("how many days until march 31", "ask.day=march 31"),
+            ("how long till noon?", "ask.day=noon"),
+            ("what time will it be in 3 hours", "ask.day=in 3 hours"),
+            ("is tomorrow a saturday", "ask.day=tomorrow"),
+            ("how hot is this thing running", "ask.heat"),
+            ("how long has this computer been on", "ask.uptime"),
+            ("which output is the sound going through", "ask.output"),
+            ("is the clicker connected", "ask.devices"),
+            ("any updates waiting?", "ask.updates"),
+            ("what timezone am i in", "ask.zone"),
+            ("how many hours ahead is tokyo", "ask.city=Asia/Tokyo"),
         ] {
             assert_eq!(card_of(request), wanted, "{request}");
             // What is asked before the cards leaves it to them.
@@ -624,10 +851,17 @@ mod tests {
     #[test]
     fn a_time_names_its_zone() {
         let kit = Kit::new();
-        kit.sys.reply("env TZ=Asia/Tokyo date +%H:%M on %A", "11:01 on Friday\n");
+        kit.sys.reply("env TZ=Asia/Tokyo date +%H:%M on %A %z", "11:01 on Friday +0900\n");
+        // How far apart they are depends on where this runs.
+        let text = told(&kit, "ask.city", &["Asia/Tokyo"]).unwrap().text;
+        assert!(
+            text.starts_with("It is 11:01 on Friday there, ") && text.ends_with("here, in the time zone Asia/Tokyo."),
+            "{text}"
+        );
+        assert_eq!((minutes_of("+0530"), minutes_of("-0330"), minutes_of("")), (Some(330), Some(-210), None));
         assert_eq!(
-            told(&kit, "ask.city", &["Asia/Tokyo"]).unwrap().text,
-            "It is 11:01 on Friday there, in the time zone Asia/Tokyo."
+            (from_utc(3600), from_utc(-12_600), from_utc(0)),
+            ("1 hour ahead of UTC".into(), "3 hours 30 minutes behind UTC".into(), "the same as UTC".into())
         );
         // `date` would say what time it is in UTC.
         assert!(told(&kit, "ask.city", &["Asia/Nowhere"]).is_err());
@@ -679,6 +913,96 @@ mod tests {
         assert_eq!(text(&kit, "ask.memory"), "3.7 GB of 5.8 GB of memory is free.");
         kit.sys.missing("free");
         assert!(text(&kit, "ask.memory").starts_with("error: "));
+    }
+
+    #[test]
+    fn the_sensors_say_how_hot_it_is() {
+        let kit = Kit::new();
+        let sensor = |n: u32, name: &str, heat: &str| format!("/sys/class/hwmon/hwmon{n}/name:{name}\n/sys/class/hwmon/hwmon{n}/temp1_input:{heat}\n");
+        let asks = "grep -s -H  ".to_string()
+            + &(0..SENSORS)
+                .map(|n| format!("/sys/class/hwmon/hwmon{n}/name /sys/class/hwmon/hwmon{n}/temp1_input"))
+                .collect::<Vec<_>>()
+                .join(" ");
+        let heat = |said: &str| {
+            kit.sys.reply(&asks, said);
+            text(&kit, "ask.heat")
+        };
+        let board = sensor(0, "acpitz", "47000");
+        assert_eq!(heat(&board), "The inside of this computer is at 47 \u{b0}C, which is 117 \u{b0}F.");
+        let both = board + &sensor(1, "amdgpu", "41000") + &sensor(12, "k10temp", "54625");
+        assert_eq!(heat(&both), "The processor is at 55 \u{b0}C, which is 130 \u{b0}F. The graphics chip is at 41 \u{b0}C.");
+        assert!(heat(&sensor(2, "coretemp", "97000")).ends_with(" That is hot."));
+        assert_eq!(heat(&sensor(2, "nvme", "38000")), "This computer has no sensor that says how hot it is.");
+    }
+
+    #[test]
+    fn the_computer_is_described() {
+        let kit = Kit::new();
+        kit.sys.reply("cat /proc/uptime", "19620.15 70000.00\n");
+        assert!(text(&kit, "ask.uptime").starts_with("This computer has been on for 5 hours 27 minutes, since "));
+        kit.sys.reply("cat /proc/uptime", "432000.15 1\n");
+        assert!(text(&kit, "ask.uptime").starts_with("This computer has been on for 5 days, since "));
+        let lscpu = "CPU(s):  12\n  On-line CPU(s) list: 0-11\nModel name:  Intel(R) Core(TM) i7\nCore(s) per socket:  10\nSocket(s):  1\n";
+        kit.sys.reply("env LC_ALL=C lscpu", lscpu);
+        assert_eq!(text(&kit, "ask.processor"), "The processor is Intel(R) Core(TM) i7. It has 10 cores and 12 threads.");
+        kit.sys.reply("env LC_ALL=C lscpu", "CPU(s): 8\nModel name: -\nCore(s) per socket: -\n");
+        assert_eq!(text(&kit, "ask.processor"), "The processor has 8 cores.");
+        kit.sys.reply("uname -n", "desk\n").reply("id -un", "sam\n").reply("uname -r", "6.18.2-arch1-1\n");
+        assert_eq!(text(&kit, "ask.name"), "This computer is called desk, and you are signed in as sam.");
+        assert_eq!(text(&kit, "ask.kernel"), "The kernel is Linux 6.18.2-arch1-1.");
+        assert!(text(&kit, "ask.zone").starts_with("error: "));
+    }
+
+    #[test]
+    fn what_the_sound_goes_through_is_named() {
+        let kit = Kit::new();
+        kit.sys.reply("pactl get-default-sink", "card\n").reply(
+            "env LC_ALL=C pactl -f json list sinks",
+            r#"[{"name":"hdmi","description":"TV","ports":[]},{"name":"card","description":"Built-in Audio","active_port":"b","ports":[{"name":"a","description":"Speaker"},{"name":"b","description":"Headphones"}]}]"#,
+        );
+        assert_eq!(text(&kit, "ask.output"), "The sound comes out of Built-in Audio, Headphones.");
+        assert!(text(&kit, "ask.input").starts_with("error: "));
+        let sources = "env LC_ALL=C pactl -f json list sources";
+        kit.sys
+            .reply("pactl get-default-source", "mic\n")
+            .reply(sources, r#"[{"name":"mic","description":"Webcam","ports":[]}]"#);
+        assert_eq!(text(&kit, "ask.input"), "The microphone in use is Webcam.");
+        kit.sys.reply(sources, r#"[{"name":"mic","description":"Monitor of TV","ports":[]}]"#);
+        assert_eq!(text(&kit, "ask.input"), "No microphone is connected.");
+    }
+
+    #[test]
+    fn what_is_connected_over_bluetooth_is_named() {
+        let kit = Kit::new();
+        kit.sys.reply(
+            "bluetoothctl devices Connected",
+            "Device 00:11:22:33:44:55 Sony\u{202e} XM4\nDevice AA:BB:CC:DD:EE:FF Mouse\n",
+        );
+        kit.sys.reply("bluetoothctl info 00:11:22:33:44:55", "\tName: Sony XM4\n\tBattery Percentage: 0x50 (80)\n");
+        assert_eq!(
+            text(&kit, "ask.devices"),
+            "Connected over Bluetooth: Sony XM4 with 80% battery, Mouse. Makase cannot tell what is on a cable."
+        );
+        kit.sys.reply("bluetoothctl devices Connected", "");
+        assert!(text(&kit, "ask.devices").starts_with("Nothing is connected over Bluetooth."));
+        kit.sys.no_bluetooth.set(true);
+        assert!(text(&kit, "ask.devices").starts_with("This computer has no Bluetooth."));
+    }
+
+    #[test]
+    fn omarchy_looks_for_updates() {
+        let kit = Kit::new();
+        let check = "omarchy-update-available";
+        kit.sys.reply(check, "omarchy 4.6.2-1 -> 4.6.3-1\n");
+        assert_eq!(
+            text(&kit, "ask.updates"),
+            "An update is ready: omarchy 4.6.2-1 -> 4.6.3-1. To install it, type: update omarchy"
+        );
+        kit.sys.reply(check, "Omarchy is up to date\n");
+        assert_eq!(text(&kit, "ask.updates"), "Omarchy is up to date.");
+        kit.sys.fail(check, "Could not check for Omarchy updates\n");
+        assert_eq!(text(&kit, "ask.updates"), "Omarchy could not look for updates. Is this computer online?");
     }
 
     #[test]

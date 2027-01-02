@@ -23,7 +23,7 @@ use crate::cards::{self, Card, Here, Slot, Value};
 use crate::fast;
 use crate::request;
 use crate::slot::{self, Took};
-use crate::{facts, screen, timers};
+use crate::{days, facts, screen, timers};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -662,6 +662,7 @@ fn choices(slot: Slot) -> Vec<String> {
         Slot::Clock => some(timers::CLOCKS),
         Slot::Turn => some(screen::TURNS),
         Slot::City => some(facts::SAMPLES),
+        Slot::When => some(days::SAMPLES),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string(), max.to_string()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.

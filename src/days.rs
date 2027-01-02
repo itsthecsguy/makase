@@ -1,0 +1,450 @@
+//! Days and times to count to: "how many days until march 31", "what time is it
+//! in 50 minutes" and "what day is the 24th".
+//!
+//! The card is `ask.day`, and it fills `Slot::When`. It counts on the calendar and
+//! on the clock of this computer, and asks nobody.
+
+use crate::cards::Value;
+use crate::clock;
+use crate::request::{length_of, spoken_minutes};
+use crate::slot::{number_word, Took};
+
+/// Ways to say one, for the checks.
+pub const SAMPLES: &[&str] = &["march 31", "in 50 minutes", "next friday"];
+
+const DAY: i64 = 24 * 60 * 60;
+/// Nobody asks about more than this, in days.
+const FAR: i64 = 400 * 366;
+
+const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// Days with a name that are on the same date every year.
+const FEASTS: &[(&[&str], &str, u32, u32)] = &[
+    (&["christmas", "xmas", "christmas day", "xmas day"], "Christmas", 12, 25),
+    (&["christmas eve", "xmas eve"], "Christmas Eve", 12, 24),
+    (&["boxing day"], "Boxing Day", 12, 26),
+    (&["new years eve", "new year's eve"], "New Year's Eve", 12, 31),
+    (
+        &["new year", "new years", "new year's", "new years day", "new year's day", "the new year"],
+        "New Year",
+        1,
+        1,
+    ),
+    (&["halloween"], "Halloween", 10, 31),
+    (&["valentines day", "valentine's day", "valentines"], "Valentine's Day", 2, 14),
+    (&["st patricks day", "st patrick's day"], "St Patrick's Day", 3, 17),
+    (&["leap day"], "Leap day", 2, 29),
+];
+
+/// What a text stands for.
+#[derive(Debug, Clone, PartialEq)]
+enum When {
+    /// A day, counted from 1970, and what it is called if the date alone does not say it.
+    Day(i64, Option<String>),
+    /// So many minutes from now.
+    After(i64),
+    /// A time of day, so many minutes from now.
+    Clock(i64),
+}
+
+/// "march 31", "next friday", "in 50 minutes", "half past nine". The id is the text
+/// as it was typed, because an answer counts from the moment it is given.
+pub fn when(words: &[&str]) -> Took {
+    let Some(wall) = clock::wall(crate::journal::now()) else { return Took::No };
+    match read(words, wall) {
+        Some(_) => {
+            let typed = words.join(" ");
+            Took::Yes(Value { id: typed.clone(), says: typed })
+        }
+        None => Took::No,
+    }
+}
+
+/// The sentence for it. `None` for a text that is none.
+pub fn answer(typed: &str) -> Option<String> {
+    let words: Vec<&str> = typed.split_whitespace().collect();
+    let now = crate::journal::now();
+    let wall = clock::wall(now)?;
+    let found = read(&words, wall)?;
+    // The clocks may change before then.
+    let later = |minutes: i64| match found {
+        When::After(_) => clock::wall(now.saturating_add_signed(minutes * 60)),
+        _ => None,
+    };
+    Some(told(&found, wall, later))
+}
+
+/// `wall` is what the clock here shows, in seconds since 1970 began here.
+fn told(when: &When, wall: i64, later: impl Fn(i64) -> Option<i64>) -> String {
+    let today = wall.div_euclid(DAY);
+    match when {
+        When::Day(day, name) => {
+            let date = match name {
+                Some(name) => format!("{name} is on {}", date_of(*day)),
+                None => format!("That is {}", date_of(*day)),
+            };
+            match day - today {
+                0 if name.is_none() => format!("Today is {}.", date_of(*day)),
+                0 => format!("{date}. That is today."),
+                ahead @ 1.. => format!("{date}, {} from now.", days(ahead)),
+                back => format!("{date}, {} ago.", days(-back)),
+            }
+        }
+        When::Clock(minutes) => {
+            let at = wall - wall.rem_euclid(60) + minutes * 60;
+            let day = if at.div_euclid(DAY) > today { " tomorrow" } else { "" };
+            format!("It is {} until {}{day}.", spoken_minutes(*minutes as u32), time(at))
+        }
+        When::After(minutes) => {
+            let at = later(*minutes).unwrap_or(wall + minutes * 60);
+            let on = if at.div_euclid(DAY) == today {
+                String::new()
+            } else {
+                format!(" on {}", date_of(at.div_euclid(DAY)))
+            };
+            match minutes {
+                0.. => format!("In {} it is {}{on}.", spoken_minutes(*minutes as u32), time(at)),
+                _ => format!("{} ago it was {}{on}.", spoken_minutes(-*minutes as u32), time(at)),
+            }
+        }
+    }
+}
+
+/// "14:05 on Friday, 1 January 2027", for what the clock on the wall shows.
+pub fn moment(wall: i64) -> String {
+    format!("{} on {}", time(wall), date_of(wall.div_euclid(DAY)))
+}
+
+fn time(wall: i64) -> String {
+    format!("{:02}:{:02}", wall.rem_euclid(DAY) / 3600, wall.rem_euclid(3600) / 60)
+}
+
+/// "1 day" and "89 days, which is 12 weeks and 5 days".
+fn days(n: i64) -> String {
+    let some = |n: i64, unit: &str| if n == 1 { format!("1 {unit}") } else { format!("{n} {unit}s") };
+    match (n / 7, n % 7) {
+        (0 | 1, _) => some(n, "day"),
+        (weeks, 0) => format!("{} or {}", some(n, "day"), some(weeks, "week")),
+        (weeks, rest) => format!("{} or {} and {}", some(n, "day"), some(weeks, "week"), some(rest, "day")),
+    }
+}
+
+fn read(words: &[&str], wall: i64) -> Option<When> {
+    let text = words.join(" ").to_lowercase().replace('\u{2019}', "'");
+    let text = text.trim_end_matches(['?', '!', '.', ',']).replace(',', "");
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let words = match words[..] {
+        [] => return None,
+        // "On friday" and "on the 24th".
+        ["on", ref rest @ ..] if !rest.is_empty() => rest,
+        _ => &words[..],
+    };
+    let today = wall.div_euclid(DAY);
+    if let Some(at) = span(words, today) {
+        return Some(at);
+    }
+    if let Some((day, name)) = day(words, today) {
+        return Some(When::Day(day, name));
+    }
+    let second = wall.rem_euclid(DAY);
+    // A number alone is an hour, as in "until 5".
+    let wait = clock::wait_for(words, ((second / 60) as u32, (second % 60) as u32))?;
+    Some(When::Clock(i64::from(wait)))
+}
+
+/// "In 10 days", "50 minutes from now" and "2 weeks ago".
+fn span(words: &[&str], today: i64) -> Option<When> {
+    let (length, sign) = match words {
+        ["in" | "after", length @ ..] => (length, 1),
+        [length @ .., "from", "now" | "today"] | [length @ .., "later"] => (length, 1),
+        [length @ .., "ago"] => (length, -1),
+        _ => return None,
+    };
+    let length = length.strip_suffix(&["time"]).unwrap_or(length);
+    if let [count, unit] = length {
+        let count = match *count {
+            "a" | "an" | "one" => Some(1),
+            word => number_word(word).unwrap_or(word).parse::<i64>().ok().filter(|n| (0..=FAR).contains(n)),
+        };
+        // "A week's time".
+        let unit = unit.trim_end_matches("'s").trim_end_matches('\'').trim_end_matches('s');
+        let months = |n: i64| {
+            let (year, month, date) = date(today);
+            let at = year * 12 + i64::from(month) - 1 + sign * n;
+            let (year, month) = (at.div_euclid(12), at.rem_euclid(12) as u32 + 1);
+            number_of(year, month, date.min(length_of_month(year, month)))
+        };
+        let day = match unit {
+            "day" => Some(today + sign * count?),
+            "week" => Some(today + sign * count? * 7),
+            "fortnight" => Some(today + sign * count? * 14),
+            "month" => months(count?),
+            "year" => months(count? * 12),
+            _ => None,
+        };
+        if let Some(day) = day.filter(|day| (day - today).abs() <= FAR) {
+            return Some(When::Day(day, None));
+        }
+    }
+    let minutes = length_of(&length.join(" "))?.round() as i64;
+    (1..=FAR * 24 * 60).contains(&minutes).then_some(When::After(sign * minutes))
+}
+
+/// A day of the calendar, and its name.
+fn day(words: &[&str], today: i64) -> Option<(i64, Option<String>)> {
+    let text = words.join(" ");
+    let weekday = |word: &str| {
+        WEEKDAYS
+            .iter()
+            .position(|name| name.eq_ignore_ascii_case(word) || word.len() >= 3 && word.trim_end_matches('.').len() <= 4 && starts(name, word))
+    };
+    let (this_year, this_month, this_date) = date(today);
+    // The next such date. Today is one.
+    let next = |month: u32, date: u32| (this_year..this_year + 9).filter_map(|year| number_of(year, month, date)).find(|day| *day >= today);
+    match text.as_str() {
+        "today" => return Some((today, None)),
+        "tomorrow" => return Some((today + 1, None)),
+        "yesterday" => return Some((today - 1, None)),
+        "the day after tomorrow" | "day after tomorrow" | "overmorrow" => return Some((today + 2, None)),
+        "the day before yesterday" => return Some((today - 2, None)),
+        "the weekend" | "weekend" | "the next weekend" | "next weekend" => return Some((today + (5 - of_week(today)).rem_euclid(7), None)),
+        "easter" | "easter sunday" => {
+            let day = (this_year..).take(2).map(easter).find(|day| *day >= today)?;
+            return Some((day, Some("Easter".into())));
+        }
+        _ => {}
+    }
+    if let Some((_, name, month, date)) = FEASTS.iter().find(|(names, ..)| names.contains(&text.as_str())) {
+        return Some((next(*month, *date)?, Some((*name).into())));
+    }
+    match words {
+        [day] | ["next" | "this" | "coming", day] | ["the", "next" | "coming", day] => {
+            if let Some(day) = weekday(day) {
+                // On a Friday, "friday" is the one in a week.
+                let ahead = (day as i64 - of_week(today) - 1).rem_euclid(7) + 1;
+                return Some((today + ahead, None));
+            }
+        }
+        ["last", day] => {
+            let day = weekday(day)?;
+            return Some((today - (of_week(today) - day as i64 - 1).rem_euclid(7) - 1, None));
+        }
+        _ => {}
+    }
+    if let [iso] = words {
+        let parts: Vec<&str> = iso.split('-').collect();
+        if let [year, month, date] = parts[..] {
+            if year.len() == 4 {
+                return Some((number_of(year.parse().ok()?, month.parse().ok()?, date.parse().ok()?)?, None));
+            }
+        }
+    }
+    // "The 24th" is the next one.
+    if let ["the", one] = words {
+        let date = ordinal(one)?;
+        let months = (0..3).map(|more| this_month - 1 + more + u32::from(date < this_date));
+        return months
+            .filter_map(|month| number_of(this_year + i64::from(month / 12), month % 12 + 1, date))
+            .next()
+            .map(|day| (day, None));
+    }
+    let (rest, year) = match words {
+        [rest @ .., year] if year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit()) => (rest, year.parse::<i64>().ok()),
+        _ => (words, None),
+    };
+    let rest: Vec<&str> = rest.iter().copied().filter(|word| !["the", "of"].contains(word)).collect();
+    let (month, date) = match rest[..] {
+        // "May" alone is another word too often, and a question has it in a place of its own.
+        [month] => (month_of(month)?, 1),
+        [one, other] => match (month_of(one), month_of(other)) {
+            (Some(month), None) => (month, date_in(other)?),
+            (None, Some(month)) => (month, date_in(one)?),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let day = match year {
+        Some(year) => number_of(year, month, date)?,
+        None => next(month, date)?,
+    };
+    ((day - today).abs() <= FAR).then_some((day, None))
+}
+
+fn starts(name: &str, word: &str) -> bool {
+    let word = word.trim_end_matches('.');
+    name.get(..word.len()).is_some_and(|start| start.eq_ignore_ascii_case(word))
+}
+
+fn month_of(word: &str) -> Option<u32> {
+    let at = MONTHS
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case(word) || word == "sept" || word.trim_end_matches('.').len() == 3 && starts(name, word))?;
+    Some(if word == "sept" { 9 } else { at as u32 + 1 })
+}
+
+/// "24th" and "first".
+fn ordinal(word: &str) -> Option<u32> {
+    const WORDS: &[&str] = &["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+    if let Some(at) = WORDS.iter().position(|one| *one == word) {
+        return Some(at as u32 + 1);
+    }
+    let digits = ["st", "nd", "rd", "th"].iter().find_map(|end| word.strip_suffix(end))?;
+    digits.parse().ok().filter(|date| (1..=31).contains(date))
+}
+
+fn date_in(word: &str) -> Option<u32> {
+    ordinal(word).or_else(|| word.trim_end_matches('.').parse().ok().filter(|date| (1..=31).contains(date)))
+}
+
+/// Monday is 0. The first day of 1970 was a Thursday.
+fn of_week(day: i64) -> i64 {
+    (day + 3).rem_euclid(7)
+}
+
+fn date_of(day: i64) -> String {
+    let (year, month, date) = date(day);
+    format!("{}, {date} {} {year}", WEEKDAYS[of_week(day) as usize], MONTHS[month as usize - 1])
+}
+
+/// The year, the month and the day of the month. The count is in eras of 400
+/// years that start in March, so that a leap day is the last one of its year.
+fn date(day: i64) -> (i64, u32, u32) {
+    let day = day + 719_468;
+    let (era, of_era) = (day.div_euclid(146_097), day.rem_euclid(146_097));
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let month = (5 * of_year + 2) / 153;
+    let date = of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    (year + era * 400 + i64::from(month <= 2), month as u32, date as u32)
+}
+
+/// `None` for a day that is on no calendar, such as 30 February.
+fn number_of(year: i64, month: u32, date: u32) -> Option<i64> {
+    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=length_of_month(year, month)).contains(&date) {
+        return None;
+    }
+    let (month, date) = (i64::from(month), i64::from(date));
+    let from_march = year - i64::from(month <= 2);
+    let (era, of_era) = (from_march.div_euclid(400), from_march.rem_euclid(400));
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + date - 1;
+    Some(era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468)
+}
+
+fn length_of_month(year: i64, month: u32) -> u32 {
+    match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// Easter Sunday of the western churches.
+fn easter(year: i64) -> i64 {
+    let (a, b, c) = (year % 19, year / 100, year % 100);
+    let d = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30;
+    let e = (32 + 2 * (b % 4) + 2 * (c / 4) - d - c % 4) % 7;
+    let m = (a + 11 * d + 22 * e) / 451;
+    let at = d + e - 7 * m + 114;
+    number_of(year, (at / 31) as u32, (at % 31 + 1) as u32).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Friday, 1 January 2027, 20:10:30.
+    fn wall() -> i64 {
+        number_of(2027, 1, 1).unwrap() * DAY + 20 * 3600 + 10 * 60 + 30
+    }
+
+    fn says(text: &str) -> String {
+        let words: Vec<&str> = text.split(' ').collect();
+        read(&words, wall()).map_or("no".into(), |when| told(&when, wall(), |_| None))
+    }
+
+    #[test]
+    fn days_are_counted_on_the_calendar() {
+        for (day, wanted) in [(0, (1970, 1, 1)), (11_016, (2000, 2, 29)), (-1, (1969, 12, 31)), (20_819, (2027, 1, 1))] {
+            assert_eq!(date(day), wanted);
+        }
+        for day in (-200_000..200_000).step_by(97) {
+            let (year, month, date) = date(day);
+            assert_eq!(number_of(year, month, date), Some(day));
+        }
+        assert_eq!((number_of(2027, 2, 29), number_of(2028, 2, 29).is_some()), (None, true));
+        for (year, month, date) in [(2026, 4, 5), (2027, 3, 28), (2028, 4, 16), (2038, 4, 25)] {
+            assert_eq!(Some(easter(year)), number_of(year, month, date));
+        }
+    }
+
+    #[test]
+    fn a_day_or_a_time_is_told_with_how_far_it_is() {
+        for (text, wanted) in [
+            ("march 31", "That is Wednesday, 31 March 2027, 89 days or 12 weeks and 5 days from now."),
+            ("the 31st of March", "That is Wednesday, 31 March 2027, 89 days or 12 weeks and 5 days from now."),
+            ("31 mar 2027?", "That is Wednesday, 31 March 2027, 89 days or 12 weeks and 5 days from now."),
+            ("2027-01-02", "That is Saturday, 2 January 2027, 1 day from now."),
+            ("december 31", "That is Friday, 31 December 2027, 364 days or 52 weeks from now."),
+            ("december 31, 2026", "That is Thursday, 31 December 2026, 1 day ago."),
+            ("christmas", "Christmas is on Saturday, 25 December 2027, 358 days or 51 weeks and 1 day from now."),
+            ("new year", "New Year is on Friday, 1 January 2027. That is today."),
+            ("easter", "Easter is on Sunday, 28 March 2027, 86 days or 12 weeks and 2 days from now."),
+            ("the 24th", "That is Sunday, 24 January 2027, 23 days or 3 weeks and 2 days from now."),
+            ("today", "Today is Friday, 1 January 2027."),
+            ("tomorrow", "That is Saturday, 2 January 2027, 1 day from now."),
+            ("next friday", "That is Friday, 8 January 2027, 7 days from now."),
+            ("monday", "That is Monday, 4 January 2027, 3 days from now."),
+            ("last thursday", "That is Thursday, 31 December 2026, 1 day ago."),
+            ("the weekend", "That is Saturday, 2 January 2027, 1 day from now."),
+            ("in 10 days", "That is Monday, 11 January 2027, 10 days from now."),
+            ("two weeks ago", "That is Friday, 18 December 2026, 14 days or 2 weeks ago."),
+            ("in a month", "That is Monday, 1 February 2027, 31 days or 4 weeks and 3 days from now."),
+            ("in 50 minutes", "In 50 minutes it is 21:00."),
+            ("3 hours from now", "In 3 hours it is 23:10."),
+            ("in 5 hours", "In 5 hours it is 01:10 on Saturday, 2 January 2027."),
+            ("2 hours ago", "2 hours ago it was 18:10."),
+            ("21:30", "It is 1 hour 20 minutes until 21:30."),
+            ("5", "It is 8 hours 50 minutes until 05:00 tomorrow."),
+            ("noon", "It is 15 hours 50 minutes until 12:00 tomorrow."),
+        ] {
+            assert_eq!(says(text), wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn other_words_are_no_day() {
+        for text in [
+            "my birthday",
+            "february 30",
+            "the 32nd",
+            "the bar",
+            "in the bar",
+            "in tokyo",
+            "mars",
+            "the party",
+            "",
+            "in 9999999999 days",
+            "march 31 and april 2",
+            "friday night",
+            "the 2nd screen",
+        ] {
+            assert_eq!(says(text), "no", "{text}");
+        }
+    }
+}

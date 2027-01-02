@@ -20,7 +20,7 @@ use crate::hypr;
 use crate::look;
 use crate::media::clean;
 use crate::outside;
-use crate::request::{is_near, is_no_word, is_slip};
+use crate::request::{is_near, is_no_word, is_slip, spoken_minutes};
 use crate::settings;
 use crate::slot::Took;
 use crate::switch::{flag, Switch};
@@ -107,13 +107,15 @@ pub fn plain(text: &str) -> String {
     while out.len() > 1
         && [
             "hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "and", "please", "makase", "omarchy", "wait", "quick", "question", "yo", "hmm", "sorry", "excuse", "btw",
+            "morning", "evening", "afternoon", "hiya", "heya", "oh", "ah", "err", "erm", "well", "also", "oi",
         ]
         .contains(&out[0].as_str())
         // "Makase version" is about Makase.
         && !(out[0] == "makase" && out[1] == "version")
     {
-        // "Excuse me" is two words.
-        let more = usize::from(out[0] == "excuse" && out[1] == "me" && out.len() > 2);
+        // "Excuse me" is two words, and so is "good morning".
+        let pair = (out[0].as_str(), out[1].as_str());
+        let more = usize::from(matches!(pair, ("excuse", "me")) && out.len() > 2);
         out.drain(..=more);
     }
     let gone = first - out.len();
@@ -411,7 +413,7 @@ fn is_key(chord: &str) -> bool {
 fn is_beyond(text: &str) -> bool {
     const NOW: &str = "what which how is the it late time times date day today todays now current currently local here exactly exact right rn of in this week month year \
         do does you i have got please pls and on computer laptop pc machine desktop system screen clock moment at tell me to know makase omarchy again actually \
-        already really just still then so anyway my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
+        already really just still then so anyway a monday tuesday wednesday thursday friday saturday sunday weekend weekday holiday january december my your say says show give check can could would quick quickly thanks thank mate buddy bro dude man";
     const OPERATORS: &[&str] = &["times", "plus", "minus", "over", "divided", "multiplied", "x", "*", "/", "+", "-", "of", "^"];
     const AROUND: &str = "what is how much calculate compute work out the sum product by percent equals equal to = please pls tell me";
     let said: Vec<&str> = text.split(' ').collect();
@@ -761,6 +763,12 @@ pub fn asked(typed: &str) -> Asked {
     // on?" has nothing in it to change to.
     if !opens {
         let bare = |word: &str| ["on", "off", "size", "muted", "enabled", "disabled", "hidden", "now", "the", "my", "current", "level"].contains(&word) || topic(word).is_some();
+        // "Battery ok for a 2 hour movie?" has nothing in it to change either.
+        let is_fact = |word: &str| matches!(topic(word), Some(Battery | Disk | Memory | Heat | Uptime | Processor | Address));
+        let tells = is_fact(first) || ["enough", "much", "still"].contains(&first) && text.split(' ').any(is_fact);
+        if asks && tells {
+            return Asked::State;
+        }
         let known = asks && topic(text).is_some() && text.split(' ').all(bare);
         return if known { Asked::State } else { Asked::Change };
     }
@@ -853,7 +861,7 @@ fn asks_without_a_verb(text: &str) -> bool {
     }
     let has = |list: &str| said.iter().any(|word| list.split(' ').any(|one| one == *word));
     let shows = ["show", "see", "check", "view"].contains(&said[0]);
-    let is_told = has(HOW) && !(shows && has("percentage")) || matches!(topic, Battery | Now | Version) && !said.contains(&"show");
+    let is_told = has(HOW) && !(shows && has("percentage")) || matches!(topic, Battery | Now | Version | Heat | Uptime | Kernel | Zone) && !said.contains(&"show");
     let is_set = said.iter().any(|word| word.chars().any(|c| c.is_ascii_digit()));
     // Whether it is on is not its name.
     let is_its_name = has("name") && matches!(topic, Switched(_) | Bluetooth);
@@ -1086,6 +1094,16 @@ pub enum Topic {
     Shutdown,
     Mode,
     Vpn,
+    Heat,
+    Uptime,
+    Processor,
+    Name,
+    Kernel,
+    Zone,
+    Output,
+    Input,
+    Devices,
+    Recordings,
 }
 
 use Topic::*;
@@ -1299,6 +1317,143 @@ const NAMED: &[(Topic, &[&str])] = &[
         ],
     ),
     (Makase, &["makase version", "version makase"]),
+    (
+        Heat,
+        &[
+            "temperature",
+            "temperatures",
+            "temp",
+            "temps",
+            "overheating",
+            "hot computer",
+            "hot laptop",
+            "hot cpu",
+            "hot processor",
+            "hot gpu",
+            "warm computer",
+            "warm laptop",
+            "warm cpu",
+            "how hot",
+            "how warm",
+            "cpu temp",
+            "gpu temp",
+        ],
+    ),
+    (
+        Uptime,
+        &[
+            "uptime",
+            "how long computer on",
+            "how long laptop on",
+            "how long computer running",
+            "how long laptop running",
+            "how long computer up",
+            "last restart",
+            "last restarted",
+            "last reboot",
+            "last rebooted",
+            "last boot",
+            "last booted",
+            "when restart",
+            "when reboot",
+            "when boot",
+            "last turned on",
+            "last shut down",
+            "since when computer",
+            "since when laptop",
+        ],
+    ),
+    (Processor, &["processor", "cpu", "cores", "threads"]),
+    (
+        Name,
+        &[
+            "hostname",
+            "username",
+            "user name",
+            "computer name",
+            "computer called",
+            "laptop called",
+            "which user",
+            "what user",
+            "logged in",
+            "signed in",
+            "name computer",
+            "name laptop",
+        ],
+    ),
+    (Kernel, &["kernel", "kernel version", "linux version", "linux kernel"]),
+    (Zone, &["time zone", "timezone"]),
+    (
+        Output,
+        &[
+            "sound output",
+            "audio output",
+            "which output",
+            "what output",
+            "which speakers",
+            "which speaker",
+            "what speakers",
+            "what speaker",
+            "output device",
+            "sound coming",
+            "audio coming",
+            "sound go",
+            "sound going",
+            "music coming",
+            "music going",
+            "sound headphones",
+            "sound through",
+            "sound device",
+            "audio device",
+            "where sound",
+            "where audio",
+            "where music",
+        ],
+    ),
+    (
+        Input,
+        &[
+            "which mic",
+            "what mic",
+            "which microphone",
+            "what microphone",
+            "audio input",
+            "sound input",
+            "input device",
+            "which input",
+            "what input",
+        ],
+    ),
+    (
+        Devices,
+        &[
+            "bluetooth devices",
+            "devices connected",
+            "devices paired",
+            "headphones connected",
+            "headset connected",
+            "mouse connected",
+            "keyboard connected",
+            "bluetooth connected",
+            "connected bluetooth",
+            "anything connected",
+        ],
+    ),
+    (
+        Recordings,
+        &[
+            "where recordings",
+            "where recording",
+            "where recorded",
+            "recordings saved",
+            "recording saved",
+            "recordings stored",
+            "recordings go",
+            "recordings folder",
+            "where screencasts",
+            "where video saved",
+        ],
+    ),
     (Airplane, &["airplane mode", "aeroplane mode", "flight mode"]),
     (
         Shutdown,
@@ -1352,9 +1507,16 @@ const NAMED: &[(Topic, &[&str])] = &[
             "monitor detected",
             "external monitor",
             "second monitor",
+            "other monitor",
+            "which monitors",
+            "which screens",
+            "what monitors",
+            "what screens",
+            "monitor plugged in",
+            "screen plugged in",
         ],
     ),
-    (Reminders, &["reminder", "reminders", "reminders set", "timer", "timers"]),
+    (Reminders, &["reminder", "reminders", "reminders set", "timer", "timers", "alarm", "alarms", "countdown"]),
     (
         Music,
         &[
@@ -1495,6 +1657,14 @@ const NAMED: &[(Topic, &[&str])] = &[
             "ssd",
             "room left",
             "much space",
+            "enough space",
+            "enough room",
+            "space for",
+            "room for",
+            "there space",
+            "there room",
+            "have space",
+            "have room",
         ],
     ),
     (Memory, &["memory", "ram", "memory used", "ram used", "memory free", "ram free", "memory left", "ram left"]),
@@ -1521,6 +1691,9 @@ pub fn topic(question: &str) -> Option<Topic> {
         ["is" | "are", .., "browser" | "terminal" | "editor", "open" | "running"] => return Some(Windows),
         _ => {}
     }
+    if let Some(topic) = topic_by_form(&said) {
+        return Some(topic);
+    }
     // On its own it is a question, and in "what is my screen time" it is not.
     if ["time", "date"].contains(&text.as_str()) {
         return Some(Now);
@@ -1532,6 +1705,67 @@ pub fn topic(question: &str) -> Option<Topic> {
         let right = |word: &str| names().find(|name| !is_fine(word) && is_no_word(word) && is_near(word, name)).unwrap_or(word).to_string();
         topic_by(&text.split(' ').map(right).collect::<Vec<_>>().join(" "))
     })
+}
+
+/// Questions whose form says what they are about, with any name for the thing.
+fn topic_by_form(said: &[&str]) -> Option<Topic> {
+    let has = |list: &str| said.iter().any(|word| list.split_whitespace().any(|one| one == *word));
+    let starts = |lead: &[&str]| said.starts_with(lead);
+    const SCREENS: &str = "screen screens monitor monitors display displays projector beamer tv television hdmi";
+    const NETS: &str = "wifi wi-fi network internet online vpn ethernet lan server web wireless router cable power charger adapter";
+    const LINKED: &str = "connected paired plugged detected linked recognized recognised hooked";
+    // "How long left on the logo one" and "how long for the pasta". What has a charge
+    // or fills up is no timer.
+    const LASTING: &str = "battery charge charging charged power juice disk space storage laptop computer plug unplugged full ram memory screen screensaver lock sleep idle \
+        video song movie film track download update meeting is ago restart reboot uptime";
+    let is_long = starts(&["how", "long"]) || starts(&["how", "much", "time"]) || starts(&["how", "much", "longer"]) || starts(&["how", "many", "minutes"]);
+    if is_long && !has(LASTING) && (has("left remaining") || matches!(said, [_, _, "for" | "on", "the" | "my", ..]) && said.len() <= 7 || said == ["how", "much", "longer"]) {
+        return Some(Reminders);
+    }
+    // "Is it tuesday" is told with the date.
+    if let ["is", "it" | "today", day] | ["is", "it", "a", day] | ["is", "it", day, "today"] | ["is", "today", "a", day] = said {
+        if [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+            "weekend",
+            "weekday",
+            "holiday",
+            "late",
+            "january",
+            "december",
+        ]
+        .contains(day)
+        {
+            return Some(Now);
+        }
+    }
+    if matches!(said, ["what", "is", "the" | "my" | "its", "percent" | "percentage" | "charge"] | ["percent" | "percentage"]) {
+        return Some(Battery);
+    }
+    if has("where") && has("recording recordings recorded screencast screencasts screenrecording screenrecordings") {
+        return Some(Recordings);
+    }
+    let is_asked = ["is", "are", "did"].contains(&said[0]);
+    if is_asked && has(LINKED) && !has(NETS) && said.len() <= 8 {
+        return if has(SCREENS) {
+            Some(Resolution)
+        } else if has("connected paired linked") || has("headphones headset mouse keyboard controller earbuds") {
+            // "Am I connected" and "is it connected" are about the network.
+            (!matches!(said, ["is" | "are", "it" | "this" | "we" | "you", ..])).then_some(Devices)
+        } else {
+            None
+        };
+    }
+    // "How much battery do my headphones have"
+    if has("battery charge charged charging") && has("headphones headset earbuds earphones airpods buds mouse keyboard controller gamepad speaker pen stylus clicker phone") {
+        return Some(Devices);
+    }
+    None
 }
 
 /// Words that any question may have, and that ask for nothing more.
@@ -1580,7 +1814,7 @@ const TELLS: &[(Topic, &str)] = &[
     (
         Battery,
         "life high low level left remaining remain percent percentage charge charged charging charges full empty long last lasts time hours hour minutes until till juice power plugged in dead dies die \
-         run runs unplugged more",
+         run runs unplugged more fully enough ok okay nearly almost empty soon need needs plug last lasting good rest day charger",
     ),
     (BatteryLimit, "limit charging charge stop stops stopping capped full 80 80%"),
     (Makase, "version release number installed"),
@@ -1595,15 +1829,33 @@ const TELLS: &[(Topic, &str)] = &[
     (Scaling, "big high level screen display monitor percent percentage factor zoom"),
     (
         Resolution,
-        "high screen display monitor monitors screens displays refresh rate hz hertz pixels wide native fps many connected plugged hooked attached detected external second",
+        "high screen display monitor monitors screens displays refresh rate hz hertz pixels wide native fps many connected plugged hooked attached detected external second \
+         other found seen recognized recognised there hdmi",
     ),
-    (Reminders, "many set pending coming upcoming active"),
+    (
+        Reminders,
+        "many set pending coming upcoming active long longer until till left time next when go goes off ring rings remaining more minutes minute hours hour ends end finish done over there have long",
+    ),
+    (Heat, "hot warm cpu processor gpu graphics card computer laptop fan temp too very getting inside core degrees overheated overheats celsius fahrenheit"),
+    (Uptime, "long last when since start started boot booted reboot rebooted restart restarted turned been restarting shut"),
+    (Processor, "cpu processor cores core threads name model inside many chip fast intel amd ryzen arm installed"),
+    (Name, "host user account login name called logged signed who whose network"),
+    (Kernel, "linux kernel version newest"),
+    (Zone, "zone timezone"),
+    (
+        Output,
+        "sound audio music output device speaker speakers headphones headset earbuds airpods hdmi coming come comes going go goes through out playing play plays where default laptop tv monitor screen built-in \
+         bluetooth into selected picked",
+    ),
+    (Input, "mic microphone input audio sound device default listening listens listen picked selected recording record talking speaking into headset webcam"),
+    (Devices, "connected paired bluetooth device devices headphones headset mouse keyboard still over by via hooked linked battery charge"),
+    (Recordings, "where saved save saves stored store go goes kept keep put folder end located screen recording recordings recorded record screencast screencasts video videos find files file"),
     (Music, "music song track tune artist album band singer sing sings singing sang play plays playing title listening hearing spotify who made by"),
     (Workspace, "number many open virtual desktop desktops"),
     (Windows, "many open opened windows window apps app programs program workspace workspaces"),
     (Recording, "started stopped start stop recording recorded record screen screenrecording capture captured desktop"),
     (Screenshots, "where saved save saves stored store go goes kept keep put folder end located screenshot screenshots find files take taken"),
-    (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there"),
+    (Updates, "update updates up-to-date date available new newer newest latest version outdated pending there ready waiting due install"),
     (ClockStyle, "12 24 12-hour 24-hour hour format seconds bar show shows am pm"),
     (Now, "time date day week month year clock hour todays today's"),
     (Disk, "space free full left room storage hard drive disk used available size big gb gigabytes"),
@@ -1657,18 +1909,43 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
     text.split(' ').filter(|word| !is_known(word)).collect()
 }
 
+/// A question without what the thing is wanted for, which stands at its end.
+fn without_purpose(text: &str) -> String {
+    let words: Vec<&str> = text.split(' ').collect();
+    let at = (2..words.len()).find(|at| ["for", "so", "if", "before", "until", "till", "through", "while", "during", "because"].contains(&words[*at]));
+    match at {
+        // "How much memory is used for files" asks what it is used for.
+        Some(at) if words[at] != "for" || !["used", "needed"].contains(&words[at - 1]) => words[..at].join(" "),
+        _ => text.into(),
+    }
+}
+
 /// What the desktop told, and that it is not all that was asked for when the
 /// question has words the sentence says nothing about.
 pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     let text = plain(question);
+    // What it is for changes nothing: "is there space for the holiday photos".
+    let text = match topic {
+        Battery | Disk | Memory => without_purpose(&text),
+        _ => text,
+    };
+    match topic {
+        // These say what they leave out, whatever the thing is called.
+        Devices | Reminders if text.split(' ').count() <= 10 && !text.starts_with("why ") => return told.into(),
+        // The projector and the TV are screens, and each screen is named.
+        Resolution if topic_by_form(&text.split(' ').collect::<Vec<_>>()) == Some(Resolution) => {
+            let others = if told.contains(" screens are on") { "" } else { " No other screen is on." };
+            return format!("{told}{others}");
+        }
+        Address if text.split(' ').any(|word| ["public", "external", "outside"].contains(&word)) => {
+            return format!("{told} Sites see another one, which Makase cannot tell.");
+        }
+        _ => {}
+    }
     // "Is this Tokyo Night" and "is Firefox open" are answered by the name.
     let names: Vec<String> = split(told);
     let mut more = beside(&text, topic);
     more.retain(|word| matches!(topic, Switched(_)) || word.len() < 3 || !names.contains(&word.to_string()));
-    // Nor does it say where the recordings are.
-    if topic == Recording && text.starts_with("where ") {
-        return "Makase cannot tell that.".into();
-    }
     // Which microphone it is has nothing to do with whether it is on.
     if matches!(topic, Switched(_))
         && ["which ", "what "].iter().any(|lead| text.starts_with(lead))
@@ -1809,6 +2086,29 @@ fn list(all: &[String]) -> String {
     }
 }
 
+/// The reminders with the time each has left, the next one first: "tea in 4 minutes
+/// at 14:09". `None` if Omarchy does not say when they are.
+fn waiting(said: &serde_json::Value) -> Option<String> {
+    let all = said["reminders"].as_array().filter(|all| !all.is_empty())?;
+    let one = |one: &serde_json::Value| {
+        let (left, at) = (one["remainingSeconds"].as_i64()?.max(0), clean(one["atTime"].as_str()?));
+        let label: String = clean(one["label"].as_str()?).chars().take(60).collect();
+        let left = match left {
+            0..60 => "less than a minute".into(),
+            left => spoken_minutes((left as u32).div_ceil(60)),
+        };
+        Some((one["remainingSeconds"].as_i64()?, format!("\"{label}\" in {left} at {at}")))
+    };
+    let mut all: Vec<(i64, String)> = all.iter().map(one).collect::<Option<_>>()?;
+    all.sort();
+    let more = all.len().saturating_sub(6);
+    let mut told: Vec<String> = all.into_iter().take(6).map(|(_, says)| says).collect();
+    if more > 0 {
+        told.push(format!("{more} more"));
+    }
+    Some(list(&told))
+}
+
 /// The open windows by workspace. Only the app is named, as a title may be private.
 fn opened(windows: &[hypr::Window]) -> String {
     // `org.gnome.Nautilus` is Nautilus, and `chrome-web.whatsapp.com__-Default` is a page.
@@ -1867,6 +2167,12 @@ impl Desktop<'_> {
 
     fn json(&self, program: &str, args: &str) -> Option<serde_json::Value> {
         serde_json::from_str(&self.run(program, args)?).ok()
+    }
+
+    /// What a card of `facts.rs` or `media.rs` answers.
+    fn card(&self, id: &str) -> Option<String> {
+        let card = cards::find(id)?;
+        Some(deed::tell(&deed::Deed { card, with: &[], on: None }, self.sys, self.paths).ok()?.text)
     }
 
     fn setting(&self, key: &str) -> Option<String> {
@@ -2063,11 +2369,16 @@ impl Desktop<'_> {
                     n => format!("{n} screens are on: {}.", all.join(", and ")),
                 }
             }
-            Reminders => match self.json("omarchy", "reminder show --json")?["count"].as_u64()? {
-                0 => "No reminders are set.".into(),
-                1 => "One reminder is set. To see it, type: show the reminders".into(),
-                n => format!("{n} reminders are set. To see them, type: show the reminders"),
-            },
+            Reminders => {
+                let said = self.json("omarchy", "reminder show --json")?;
+                match (said["count"].as_u64()?, waiting(&said)) {
+                    (0, _) => "No reminders are set.".into(),
+                    (1, Some(one)) => format!("One reminder is set: {one}."),
+                    (n, Some(all)) => format!("{n} reminders are set: {all}."),
+                    (1, None) => "One reminder is set. To see it, type: show the reminders".into(),
+                    (n, None) => format!("{n} reminders are set. To see them, type: show the reminders"),
+                }
+            }
             ClockStyle => {
                 let format = self.says("bar get omarchy.clock format")?;
                 let hours = if format.contains("AP") || format.contains("ap") { "12-hour" } else { "24-hour" };
@@ -2110,39 +2421,25 @@ impl Desktop<'_> {
                 let path = apps::folder("screenshots", self.sys, self.paths)?;
                 format!("Screenshots are in {}.", apps::short(&path, self.paths))
             }
-            // The card for it tells the same.
-            Music => {
-                let card = cards::find("media.what")?;
-                deed::tell(&deed::Deed { card, with: &[], on: None }, self.sys, self.paths).ok()?.text
+            // The cards for these tell the same.
+            Music => self.card("media.what")?,
+            Disk => self.card("ask.disk")?,
+            Memory => self.card("ask.memory")?,
+            Address => self.card("ask.address")?,
+            Heat => self.card("ask.heat")?,
+            Uptime => self.card("ask.uptime")?,
+            Processor => self.card("ask.processor")?,
+            Name => self.card("ask.name")?,
+            Kernel => self.card("ask.kernel")?,
+            Zone => self.card("ask.zone")?,
+            Output => self.card("ask.output")?,
+            Input => self.card("ask.input")?,
+            Devices => self.card("ask.devices")?,
+            Recordings => {
+                let path = apps::folder("videos", self.sys, self.paths)?;
+                format!("Screen recordings are in {}.", apps::short(&path, self.paths))
             }
-            Disk => {
-                let text = self
-                    .sys
-                    .ask("df", &["-Pk".into(), self.paths.home.to_string_lossy().into_owned()])
-                    .ok()
-                    .filter(|out| out.ok)?
-                    .stdout;
-                let fields: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
-                // In blocks of 1024 bytes: all of it, what is used and what is free.
-                let size = |at: usize| Some(fields.get(at)?.parse::<u64>().ok()? * 1024 / 1_000_000_000);
-                format!("{} GB of {} GB are free on the disk.", size(3)?, size(1)?)
-            }
-            Memory => {
-                let text = self.run("cat", "/proc/meminfo")?;
-                let size = |name: &str| {
-                    let line = text.lines().find_map(|line| line.strip_prefix(name))?;
-                    Some(line.split_whitespace().next()?.parse::<f64>().ok()? * 1024.0 / 1_073_741_824.0)
-                };
-                let (all, free) = (size("MemTotal:")?, size("MemAvailable:")?);
-                format!("{:.1} GB of {all:.1} GB of memory are in use.", all - free)
-            }
-            // The one that a way out of this network starts from. Nothing is sent.
-            Address => {
-                let text = self.run("ip", "-4 route get 1.1.1.1")?;
-                let address = text.split_whitespace().skip_while(|word| *word != "src").nth(1)?;
-                format!("The IP address of this computer is {address}. Sites often see another one.")
-            }
-            Updates => "Makase does not look for updates of Omarchy. To open the update, type: update omarchy".into(),
+            Updates => "To see whether updates are ready, type: any updates. To install them, type: update omarchy".into(),
             Touchpad | Touchscreen => {
                 let kind = if topic == Touchpad { "touchpad" } else { "touchscreen" };
                 self.says(&format!("hw {kind}"))?;
@@ -2214,6 +2511,16 @@ impl Desktop<'_> {
                 Music => "what is playing",
                 Disk => "how full the disk is",
                 Memory => "how much memory is in use",
+                Heat => "how hot this computer is",
+                Uptime => "how long this computer has been on",
+                Processor => "which processor this computer has",
+                Name => "the name of this computer",
+                Kernel => "the version of the kernel",
+                Zone => "the time zone",
+                Output => "where the sound comes out",
+                Input => "which microphone is in use",
+                Devices => "what is connected over Bluetooth",
+                Recordings => "where the recordings are",
                 Address => "the IP address",
                 _ => "that",
             }
@@ -2240,10 +2547,10 @@ mod tests {
         let sys = FakeSystem::default();
         for (line, out) in [
             (
-                "cat /proc/meminfo",
-                "MemTotal:       16777216 kB\nMemFree:         1048576 kB\nMemAvailable:   12582912 kB\n",
+                "free -b",
+                "       total  used\nMem: 17179869184 4294967296 1073741824 30000000 12884901888 12884901888\nSwap: 0 0 0\n",
             ),
-            ("ip -4 route get 1.1.1.1", "1.1.1.1 via 192.168.1.1 dev wlan0 src 192.168.1.23 uid 1000\n    cache\n"),
+            ("ip -4 -j route get 1.1.1.1", "[{\"dst\":\"1.1.1.1\",\"dev\":\"wlan0\",\"prefsrc\":\"192.168.1.23\"}]"),
             ("omarchy theme current", "Tokyo Night\n"),
             ("omarchy font current", "JetBrainsMono Nerd Font\n"),
             ("omarchy theme bg current", "Sunset Lake\n"),
@@ -2339,6 +2646,49 @@ mod tests {
     }
 
     #[test]
+    fn a_question_is_known_by_its_form() {
+        for (question, wanted) in [
+            ("is the projector connected", Some(Resolution)),
+            ("is the tv plugged in", Some(Resolution)),
+            ("is my new clicker connected", Some(Devices)),
+            ("how much battery do my headphones have", Some(Devices)),
+            ("is the charger plugged in", Some(Battery)),
+            ("am i connected", Some(Network)),
+            ("is it connected", Some(Network)),
+            ("how long left on the logo one", Some(Reminders)),
+            ("how long for the pasta", Some(Reminders)),
+            ("how long will the battery last", Some(Battery)),
+            ("is it tuesday", Some(Now)),
+            ("whats the percent", Some(Battery)),
+            ("is there space for the holiday photos", Some(Disk)),
+            ("where are my recordings saved", Some(Recordings)),
+        ] {
+            assert_eq!(topic(question), wanted, "{question}");
+        }
+        for question in [
+            "battery ok for a 2 hour movie?",
+            "morning, how much battery have i got",
+            "evening, is the battery low",
+            "enough disk for this?",
+        ] {
+            assert_eq!(asked(question), Asked::State, "{question}");
+        }
+        assert_eq!(reply("is there space for the holiday photos"), None);
+        assert_eq!(reply("battery ok for a 2 hour movie?").as_deref(), Some("The battery is at 82%, with 4h 10m left."));
+        assert_eq!(reply("is the beamer connected").as_deref(), Some("eDP-1 is 2880 by 1800 at 120 Hz. No other screen is on."));
+    }
+
+    #[test]
+    fn reminders_are_told_with_the_time_they_have_left() {
+        let one = |label: &str, left: i64, at: &str| serde_json::json!({ "label": label, "remainingSeconds": left, "atTime": at });
+        let said = |all: Vec<serde_json::Value>| waiting(&serde_json::json!({ "count": all.len(), "reminders": all }));
+        let all = said(vec![one("logo", 2100, "14:35"), one("tea", 40, "14:01")]);
+        assert_eq!(all.as_deref(), Some("\"tea\" in less than a minute at 14:01 and \"logo\" in 35 minutes at 14:35"));
+        assert_eq!(said(Vec::new()), None);
+        assert!(said((0..9).map(|n| one("x", n * 60, "14:00")).collect()).unwrap().ends_with("and 3 more"));
+    }
+
+    #[test]
     fn the_weather_of_another_place_is_a_question() {
         for question in [
             "weather on mars",
@@ -2401,9 +2751,9 @@ mod tests {
             ("what theme am i using", "The theme is Tokyo Night."),
             ("what theme is this", "The theme is Tokyo Night."),
             ("which themes do i have", "2 themes are installed: Nord, Tokyo Night. The one in use is Tokyo Night."),
-            ("how much memory is being used", "4.0 GB of 16.0 GB of memory are in use."),
-            ("how much ram is free", "4.0 GB of 16.0 GB of memory are in use."),
-            ("what's my ip address", "The IP address of this computer is 192.168.1.23. Sites often see another one."),
+            ("how much memory is being used", "12 GB of 16 GB of memory is free."),
+            ("how much ram is free", "12 GB of 16 GB of memory is free."),
+            ("what's my ip address", "This computer is 192.168.1.23 on its network."),
             ("is bluetooth on?", "Bluetooth is on."),
             ("what's my volume at", "The volume is 45%."),
             ("how loud is it", "The volume is 45%."),
@@ -2867,8 +3217,12 @@ mod tests {
         for (topic, _) in NAMED {
             // These read how a command ends, and a stand-in ends well.
             // What is said of updates and of this version is always true.
+            // That nothing warm, near or on a network was found is an answer as well.
             // The switches have a test of their own.
-            if !matches!(topic, Bluetooth | Animations | Switched(_) | Gaps | Recording | Updates | Makase | Vpn) {
+            if !matches!(
+                topic,
+                Bluetooth | Animations | Switched(_) | Gaps | Recording | Updates | Makase | Vpn | Heat | Devices | Address
+            ) {
                 assert_eq!(desk.tells(*topic), None, "{topic:?}");
             }
             assert!(!Desktop::called(*topic).is_empty());
