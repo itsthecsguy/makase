@@ -488,3 +488,35 @@ sound.input	pick another mic
 sound.input	speak into the desk microphone
 sound.input	not this mic but the other
 sound.input	my voice should come from the yeti
+mic.set	my microphone level at 70 percent
+mic.set	turn up my mic gain
+mic.set	they say my mic is too quiet
+mic.set	input volume 80
+mic.set	lower the microphone by 10
+mic.set	the mic clips, less gain
+mic.set	half the mic volume
+mic.set	they cannot hear me well, raise my microphone
+ask.mic_level	how loud is my microphone
+ask.mic_level	what is the mic gain now
+ask.mic_level	is my mic level high enough
+ask.mic_level	show me the input volume
+ask.mic_level	at what percent is the microphone
+ask.mic_level	check my mic level
+ask.mic_level	how sensitive is the mic
+ask.mic_level	microphone volume right now
+gaps.half	cut the gaps in half
+gaps.half	half as much space between windows
+gaps.half	gaps at half of what they are
+gaps.half	halve the spacing
+gaps.half	gaps half the size
+gaps.half	half the gaps please
+gaps.half	reduce the gaps by half
+gaps.half	window gaps half as wide
+gaps.double	twice the space between windows
+gaps.double	gaps two times as wide
+gaps.double	double the spacing
+gaps.double	gaps twice as large
+gaps.double	double the room between my windows
+gaps.double	make the gaps double
+gaps.double	twice as much gap
+gaps.double	window gaps twice the size

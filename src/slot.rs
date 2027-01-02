@@ -93,6 +93,7 @@ pub fn range(slot: Slot, things: &[&str]) -> String {
     const NAMES: &[(&str, &str)] = &[
         ("workspace", "Workspaces go"),
         ("sound", "The volume goes"),
+        ("microphone", "The microphone goes"),
         ("brightness", "The brightness goes"),
         ("text", "The text size goes"),
     ];

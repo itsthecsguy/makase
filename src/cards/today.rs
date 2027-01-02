@@ -116,6 +116,8 @@ pub const CARDS: &[Card] = &[
     card("gaps.on", "Turn window gaps on", "Window gaps are on.", How::Switch(Switch::Gaps, true), Way::On, &["gaps"]),
     card("gaps.wider", "Make the window gaps wider", "The gaps are wider.", How::Look(Pick::GapsWider), Way::Up, &["gaps"]),
     card("gaps.narrower", "Make the window gaps narrower", "The gaps are narrower.", How::Look(Pick::GapsNarrower), Way::Down, &["gaps"]),
+    card("gaps.half", "Halve the window gaps", "The gaps are half as wide.", How::Look(Pick::GapsHalf), Way::Down, &["gaps"]),
+    card("gaps.double", "Double the window gaps", "The gaps are twice as wide.", How::Look(Pick::GapsDouble), Way::Up, &["gaps"]),
     card("gaps.apart", "Put more space between the windows", "The windows are further apart.", How::Set("general.gaps_in", "up"), Way::Up, &["gaps"]),
     card("gaps.closer", "Put less space between the windows", "The windows are closer together.", How::Set("general.gaps_in", "down"), Way::Down, &["gaps"]),
     card("borders.off", "Hide the window borders", "The window borders are gone.", How::Set("general.border_size", "0"), Way::Off, &["window"]),

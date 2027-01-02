@@ -817,6 +817,11 @@ gaps.on	say	[give|leave] <my> windows some [space|room|air] (between them)
 gaps.on	say	[leave|put|add|i want|give me] (some|a little) [space|room|gaps] between <my> windows
 allgaps	list	[gaps|window gaps|gap size|window gap size|gaps around windows|gaps around my windows|gaps around the windows|space around windows|space around my windows|space around the windows]
 between	list	[gaps between windows|gaps between the windows|gaps between my windows|gap between windows|gap between the windows|space between windows|space between the windows|space between my windows|spaces between windows|spaces between the windows|spaces between my windows|spacing between windows|spacing between the windows|spacing between my windows|room between windows|room between the windows|room between my windows|window spacing]
+gaps.half	say	[halve|half] <my> [<allgaps>|<between>]
+gaps.half	say	<make> <my> [<allgaps>|<between>] half [as big|as wide|as large|the size]
+gaps.half	say	[cut|reduce] <my> [<allgaps>|<between>] [in half|by half]
+gaps.double	say	double <my> [<allgaps>|<between>]
+gaps.double	say	<make> <my> [<allgaps>|<between>] [twice as big|twice as wide|twice as large|twice the size|double the size]
 gaps.apart	say	<make> <my> <between> (<bit>|much|even) [bigger|larger|wider]
 gaps.apart	say	(<bit>|much|even) [bigger|larger|wider] <between>
 gaps.apart	say	[increase|raise|widen|enlarge|grow|bump up|expand] <my> <between> (<bit>)

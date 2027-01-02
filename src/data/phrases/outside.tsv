@@ -799,3 +799,16 @@ dictation	say	[use|i use|let me use|i want to use] (my) [voice|speech] [to|for] 
 dictation	say	i want to [dictate|write with my voice|type with my voice|write by voice|type by voice|say it and you write|speak and you write|talk and you write|talk and you type]
 dictation	may	[i speak and you write|i speak and you type|i talk and you write|i say it and you write it|write down my words|type my words|listen and write it down]
 keylight.up	say	[put|give|i need|i want|more|give me|i want some|i need some|put some] (the|some|more) light [in|on|to|under|behind|for] <my> [keyboard|keys]
+
+# How loud the microphone is. By how much it should change is in src/level.rs.
+mic level	list	[mic|microphone|mike|mic level|microphone level|mic volume|microphone volume|mic gain|microphone gain|input level|input volume|input gain|mic input]
+mic.set	say	[set|turn|put|change|bring] <my> <mic level> [to|at|on|up to|down to] {n}
+mic.set	say	<my> <mic level> (to|at) {n}
+mic.set	say	[raise|lower|increase|reduce|decrease|boost] <my> <mic level> to {n}
+mic.set	say	<make> <my> <mic level> {n}
+mic.set	say	[set|turn|put|bring] the [level|volume|gain] of <my> [mic|microphone] to {n}
+ask.mic_level	say	[what is|what's|show|show me|check|tell me] <my> [mic level|microphone level|mic volume|microphone volume|mic gain|microphone gain|input level|input volume|input gain] (now|right now|at|set to|on)
+ask.mic_level	say	how [loud|high|sensitive] is <my> [mic|microphone|mic level|microphone level|mic volume|microphone volume|mic gain|input level|input volume] (now|right now|set)
+ask.mic_level	say	how [loud|high] is <my> [mic|microphone] set to
+ask.mic_level	say	[mic|microphone|mic level|microphone level|mic volume|microphone volume] [level|percentage|percent]
+ask.mic_level	say	(at) what [level|volume|gain|percentage] is <my> [mic|microphone] (at|on|set to)

@@ -15,6 +15,7 @@ use crate::guard;
 use crate::hints::{close_edge, open_edge};
 use crate::hypr;
 use crate::lists::{self, Sources};
+use crate::level;
 use crate::look;
 use crate::opening;
 use crate::pair;
@@ -5021,7 +5022,28 @@ fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read
             return Read::Out(why);
         }
     }
-    Read::No
+    by_how_much(phrases, request, here, kind)
+}
+
+/// "Turn up the volume 20", "mic to 80" and "half the gaps". See `level`.
+fn by_how_much(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
+    let (id, value) = match level::read(request, here) {
+        None => return Read::No,
+        Some(level::Level::Out(why)) => return Read::Out(why),
+        Some(level::Level::Near(order)) => {
+            return match held(phrases, order, here, kind) {
+                Read::One(reading) => Read::One(guessed(reading)),
+                read => read,
+            }
+        }
+        Some(level::Level::Card(id, value)) => (id, value),
+    };
+    let values = value.into_iter().map(|value| cards::Value { id: value.clone(), says: value });
+    match cards::find(id).map(|card| cards::act(card, values.collect(), Evidence::Likely, here)) {
+        Some(Ok(reading)) => Read::One(reading),
+        Some(Err(why)) => Read::Out(why),
+        None => Read::No,
+    }
 }
 
 /// "It's freezing in here" is about the room. Without the last two words it is

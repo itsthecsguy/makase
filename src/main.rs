@@ -37,6 +37,7 @@ mod hints;
 mod hypr;
 mod journal;
 mod lists;
+mod level;
 mod look;
 mod lua;
 mod media;

@@ -1059,7 +1059,7 @@ fn is_told(before: &[&str]) -> bool {
 }
 
 /// A question is for an answer: "is the bar hidden", "should I use a dark theme".
-fn is_question(words: &[&str]) -> bool {
+pub fn is_question(words: &[&str]) -> bool {
     const ASKS: &[&str] = &[
         "is", "are", "am", "do", "does", "did", "has", "what", "whats", "which", "how", "when", "where", "who", "should",
     ];

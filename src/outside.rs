@@ -74,6 +74,17 @@ pub fn plan(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Planned, St
                 ..planned.clone()
             })
         }
+        "mic.set" => {
+            let (to, now) = (mic_wanted(deed)?, mic_level(sys)?);
+            if now == to {
+                return already(&format!("The microphone is at {to}% already."));
+            }
+            Ok(Planned {
+                detail: format!("wpctl {}", mic_words(to).join(" ")),
+                about: Some(format!("It is at {now}% now.")),
+                ..planned.clone()
+            })
+        }
         "dictation" => match sys.ask("omarchy-default-dictation", &[]) {
             Err(why) if why.kind() == ErrorKind::NotFound => already("Dictation needs Omarchy 4.6."),
             Ok(out) if out.ok && !out.stdout.trim().is_empty() => runs("omarchy-dictation start".into()),
@@ -96,6 +107,7 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
             // Two batteries that are not set the same. No command does that.
             _ => Back::None,
         },
+        "mic.set" => deed_back(MIC, json!({ "level": mic_level(sys)?, "to": mic_wanted(deed)? })),
         "dictation" => Back::Nothing {
             says: "Undo does not stop dictation. Press the dictation key for that.".into(),
         },
@@ -112,6 +124,11 @@ pub fn run(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Done, String
         "charge.limit_to" if percent(deed)? == Some(FULL) => return Err("At 100% there is no limit.".into()),
         "charge.limit" | "charge.limit_to" => set_limit("on", sys)?,
         "charge.full" => set_limit("off", sys)?,
+        "mic.set" => {
+            set_mic(mic_wanted(deed)?, sys)?;
+            let note = (Switch::Microphone.is_on(sys) == Some(true)).then(|| "It is still muted.".into());
+            return Ok(Done { note, ..Done::default() });
+        }
         "dictation" => dictate(sys)?,
         id => return Err(format!("`{id}` is nothing that is done outside Omarchy")),
     }
@@ -189,7 +206,7 @@ pub fn is_turned<'a>(switch: Switch, on: bool, sys: &'a dyn System) -> Box<dyn F
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, "wifi" | "vpn" | "charge" | SWITCH)
+    matches!(what, "wifi" | "vpn" | "charge" | MIC | SWITCH)
 }
 
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -206,6 +223,10 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _
         "charge" => match was["limit"].as_str() {
             Some(limit @ ("on" | "off" | "once")) => set_limit(limit, sys),
             _ => Err("How charging was limited is not known.".into()),
+        },
+        MIC => match was["level"].as_i64().filter(|level| (0..=MIC_MOST).contains(level)) {
+            Some(level) => set_mic(level, sys),
+            None => Err("How loud the microphone was is not known.".into()),
         },
         SWITCH => {
             let line = |name: &str| serde_json::from_value::<Vec<String>>(was[name].clone()).map_err(|_| "How that was set before is not known.");
@@ -226,8 +247,57 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _
     }
 }
 
-pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
-    Err(format!("`{}` is no question", deed.card.id))
+pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
+    if deed.card.id != "ask.mic_level" {
+        return Err(format!("`{}` is no question", deed.card.id));
+    }
+    let muted = if Switch::Microphone.is_on(sys) == Some(true) { ", and it is muted" } else { "" };
+    Ok(Told {
+        text: format!("The microphone is at {}%{muted}.", mic_level(sys)?),
+        secret: false,
+    })
+}
+
+/// The level of the microphone in use.
+const MIC: &str = "mic";
+/// The sound server goes above 100%, and the level may be up there already.
+const MIC_MOST: i64 = 150;
+
+fn mic_wanted(deed: &Deed) -> Result<i64, String> {
+    let wanted = deed.with.first().and_then(|said| said.parse().ok()).filter(|n| (0..=FULL).contains(n));
+    wanted.ok_or_else(|| "The microphone goes from 0% to 100%.".into())
+}
+
+/// How loud the microphone is, in percent. It says so while it is muted too.
+pub fn mic_level(sys: &dyn System) -> Result<i64, String> {
+    let out = sys.ask("wpctl", &words(&["get-volume", "@DEFAULT_AUDIO_SOURCE@"])).ok().filter(|out| out.ok);
+    let level: Option<f64> = out.and_then(|out| out.stdout.trim().strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok());
+    // With no microphone wpctl prints an error and still ends well.
+    level.map(|level| (level * 100.0).round() as i64).ok_or_else(|| "There is no microphone in use.".into())
+}
+
+fn mic_words(to: i64) -> Vec<String> {
+    words(&["set-volume", "@DEFAULT_AUDIO_SOURCE@", &format!("{to}%")])
+}
+
+fn set_mic(to: i64, sys: &dyn System) -> Result<(), String> {
+    done(sys.run("wpctl", &mic_words(to)), "The level of the microphone did not change")?;
+    if wait(SOON, || Ok((mic_level(sys)? - to).abs() <= 1))? {
+        Ok(())
+    } else {
+        Err("The level of the microphone did not change.".into())
+    }
+}
+
+/// Why undo leaves the microphone alone: somebody set another level since.
+pub fn changed_since(back: &Back, sys: &dyn System) -> Option<String> {
+    let Back::Deed { owner, what, was, .. } = back else { return None };
+    if owner != Owner::Outside.name() || what != MIC {
+        return None;
+    }
+    let (had, got) = (was["level"].as_i64()?, was["to"].as_i64()?);
+    let now = mic_level(sys).ok()?;
+    (![had, got].iter().any(|one| (one - now).abs() <= 1)).then(|| "The level of the microphone was changed since, so it stays as it is".into())
 }
 
 fn deed_back(what: &str, was: Value) -> Back {
@@ -454,6 +524,8 @@ mod tests {
 
     /// A computer that does what it is told, unless it is `stuck`.
     struct Desk {
+        /// The level of the microphone. Below 0 there is none.
+        mic: Cell<i64>,
         wifi: Cell<bool>,
         has_wifi: bool,
         /// The id of each VPN and whether it is up.
@@ -470,6 +542,7 @@ mod tests {
 
     fn desk() -> Desk {
         Desk {
+            mic: Cell::new(40),
             wifi: Cell::new(true),
             has_wifi: true,
             vpns: RefCell::new(vec![(WORK, "Work\\: Oslo", true), (HOME, "home", true)]),
@@ -523,6 +596,12 @@ mod tests {
                     },
                     other => panic!("{other:?}"),
                 },
+                ("wpctl", ["get-volume", "@DEFAULT_AUDIO_SOURCE@"]) if self.mic.get() < 0 => ok(String::new()),
+                ("wpctl", ["get-volume", "@DEFAULT_AUDIO_SOURCE@"]) => ok(format!("Volume: {:.2}\n", self.mic.get() as f64 / 100.0)),
+                ("wpctl", ["set-volume", "@DEFAULT_AUDIO_SOURCE@", to]) => {
+                    self.mic.set(to.trim_end_matches('%').parse().unwrap());
+                    ok(String::new())
+                }
                 ("omarchy-battery-limit", ["status"]) if self.limit.borrow().is_empty() => Err(ErrorKind::NotFound.into()),
                 ("omarchy-battery-limit", ["status"]) => ok(format!("{}\n", self.limit.borrow())),
                 ("omarchy-battery-limit", [to]) => {
@@ -819,6 +898,28 @@ mod tests {
         assert_eq!(deaf.apply("dictation").unwrap_err(), "Dictation did not start: No available microphone");
         let old = Desk { dictation: "4.5", ..self::desk() };
         assert_eq!(old.already("dictation"), "Dictation needs Omarchy 4.6.");
+    }
+
+    #[test]
+    fn the_microphone_gets_a_level_and_goes_back_unless_it_was_set_since() {
+        let (desk, paths, to) = (desk(), temp_paths(), [String::from("70")]);
+        let deed = Deed::of("mic.set", &to, None).unwrap();
+        let planned = plan(&deed, &desk, &paths).unwrap();
+        assert_eq!((planned.already, planned.about.as_deref()), (None, Some("It is at 40% now.")));
+        let way = way_back(&deed, &desk, &paths).unwrap();
+        run(&deed, &desk, &paths).unwrap();
+        assert_eq!(desk.mic.get(), 70);
+        assert_eq!(plan(&deed, &desk, &paths).unwrap().already.as_deref(), Some("The microphone is at 70% already."));
+        assert_eq!(changed_since(&way, &desk), None);
+        desk.mic.set(20);
+        assert!(changed_since(&way, &desk).is_some());
+        desk.mic.set(70);
+        let Back::Deed { what, was, .. } = &way else { panic!("{way:?}") };
+        back(what, None, was, &desk, &paths).unwrap();
+        assert_eq!(desk.mic.get(), 40);
+        assert_eq!(changed_since(&way, &desk), None);
+        desk.mic.set(-1);
+        assert_eq!(plan(&deed, &desk, &paths).unwrap_err(), "There is no microphone in use.");
     }
 
     #[test]
