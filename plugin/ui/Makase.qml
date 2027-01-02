@@ -260,7 +260,7 @@ Item {
   }
 
   function isUndo(text) {
-    return /^\/?(undo|revert)(\s+(that|it|change|last(\s+change)?|the\s+last\s+change))?[.!?]*$/i.test(text)
+    return /^(\/|((ok|okay|oh|no|oops|whoops|please|pls)[,!.]?\s+)*)(undo|revert)(\s+(that|it|this|change|last(\s+(change|one|thing))?|(the|my)\s+last\s+(change|one|thing)))?(,?\s+(please|pls|thanks))?[.!?]*$/i.test(text)
   }
 
   // `/misses on`, `off` and `clear` change something, so they run as a command.
