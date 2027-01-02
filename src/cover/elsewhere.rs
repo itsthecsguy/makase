@@ -205,7 +205,18 @@ pub fn elsewhere(request: &str) -> Option<String> {
 /// The same for a list in which another order is for the desktop. Read part by part,
 /// "mute everyone in the meeting" behind a timer would mute this computer.
 pub fn partly_elsewhere(request: &str) -> Option<String> {
-    found(request, true).map(|why| format!("{why} Ask for the rest alone."))
+    let why = found(request, true)?;
+    // In "mute Jonas, his mic is so loud" there is no rest to ask for.
+    let said = Said::new(request);
+    let words = Words {
+        all: &said.words,
+        part: &said.part,
+    };
+    let orders = |part: &(usize, usize)| crate::reader::starts_an_order(words.at(part.0)) || words.part_has(*part, "timer alarm countdown");
+    Some(match words.starts().iter().filter(|part| orders(part)).count() {
+        0 | 1 => why,
+        _ => format!("{why} Ask for the rest alone."),
+    })
 }
 
 fn found(request: &str, in_part: bool) -> Option<String> {
@@ -508,6 +519,7 @@ mod tests {
         for request in ["set a timer for 25 minutes and mute everyone in the call", "make the heading bigger and dim the screen"] {
             assert!(partly_elsewhere(request).is_some_and(|why| why.ends_with("Ask for the rest alone.")), "{request}");
         }
+        assert_eq!(partly_elsewhere("mute Jonas, his mic is so loud").as_deref(), Some(PEOPLE));
         for request in [
             "remind me in 20 minutes to check the oven and turn off the lights in the kitchen",
             "set a timer for 5 minutes and mute the sound",
