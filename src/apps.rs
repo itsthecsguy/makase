@@ -1121,11 +1121,6 @@ enum Job {
     Nothing(String),
     /// A menu of Omarchy's, which is no window.
     Menu(Vec<String>),
-    /// A window of an app gets another workspace, as `window.to_ws` does it.
-    Place {
-        window: WindowId,
-        to: String,
-    },
     Start {
         line: Vec<String>,
         /// The line as the user reads it, when that is another one.
@@ -1211,7 +1206,6 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
             work
         }
-        "open.move" => to_workspace(deed, with, sys, paths)?,
         "open.settings" => summon("setup", paths),
         "open.apps" => summon("apps", paths),
         "open.store" => summon("install", paths),
@@ -1286,23 +1280,6 @@ fn summon(id: &str, paths: &Paths) -> Work {
         return Work::nothing("This Omarchy has no such menu.");
     }
     Work::new(Job::Menu(words(&["omarchy", "menu", "summon", id])))
-}
-
-/// Moves the window of an app to a workspace. Of several it is the one used last.
-fn to_workspace(deed: &Deed, id: &str, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
-    let to = deed.with.get(1).cloned().unwrap_or_default();
-    let focus = cards::find("focus.app").ok_or("there is no card for going to an app")?;
-    let work = windows_of(&Deed { card: focus, ..*deed }, id, sys, paths)?;
-    let window = match &work.job {
-        Job::Go(window) => window.id.clone(),
-        // It is the one in use.
-        Job::Nothing(why) if why.ends_with("is the app you are in.") => hypr::active(sys)?.ok_or(GONE)?.id,
-        _ => return Ok(work),
-    };
-    Ok(Work {
-        job: Job::Place { window, to },
-        ..work
-    })
 }
 
 /// The app with this file, or the answer that it is not installed.
@@ -1428,10 +1405,6 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
     match work.job {
         Job::Nothing(why) => planned.already = Some(why),
         Job::Menu(line) => planned.detail = line.join(" "),
-        Job::Place { window, to } => {
-            let there = window::plan(&Deed::of(TO_WORKSPACE, &[to], Some(&window))?, sys, paths)?;
-            (planned.detail, planned.about, planned.on, planned.already) = (there.detail, there.about, there.on, there.already);
-        }
         Job::Start { line, reads, .. } => planned.detail = reads.unwrap_or_else(|| line.join(" ")).chars().filter(is_seen).collect(),
         Job::Go(window) => {
             planned.detail = lua("focus", "", &window.id)?;
@@ -1461,9 +1434,6 @@ fn opening(deed: &Deed, says: &str) -> String {
     }
 }
 
-/// The card that moves a window to a workspace.
-const TO_WORKSPACE: &str = "window.to_ws";
-
 /// `what` of the way back from going to another window.
 const FOCUS: &str = "focus";
 
@@ -1471,16 +1441,41 @@ pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, St
     let work = work(deed, sys, paths)?;
     Ok(match work.job {
         Job::Nothing(_) | Job::Close(_) | Job::Menu(_) => Back::None,
-        Job::Place { window, to } => window::way_back(&Deed::of(TO_WORKSPACE, &[to], Some(&window))?, sys, paths)?,
         Job::Start { .. } => Back::Nothing {
             says: format!("{} cannot be undone. Close it with SUPER + W.", opening(deed, &work.says.unwrap_or_default())),
         },
-        Job::Go(window) => Back::Deed {
-            owner: cards::Owner::Apps.name().into(),
-            what: FOCUS.into(),
-            on: hypr::active(sys)?.map(|window| window.id),
-            was: json!({ "workspace": hypr::workspace(sys)?, "minimized": window.is_minimized().then_some(window.id) }),
-        },
+        Job::Go(window) => way_back_from(&window, sys)?,
+    })
+}
+
+/// The way back from a window that the user is about to go to.
+pub fn way_back_from(window: &Window, sys: &dyn System) -> Result<Back, String> {
+    Ok(Back::Deed {
+        owner: cards::Owner::Apps.name().into(),
+        what: FOCUS.into(),
+        on: hypr::active(sys)?.map(|window| window.id),
+        was: json!({ "workspace": hypr::workspace(sys)?, "minimized": window.is_minimized().then_some(&window.id) }),
+    })
+}
+
+/// What an app on this computer is called. Or its name and that it is not here.
+pub fn name_here(id: &str, paths: &Paths) -> Result<String, (String, String)> {
+    let missing = || (name_of(id), format!("{} is not installed.", name_of(id)));
+    app(id, paths).map(|entry| entry.app.name).map_err(|_| missing())
+}
+
+/// The window of an app that was used last, or why there is none.
+pub fn window_of(id: &str, sys: &dyn System, paths: &Paths) -> Result<Result<Window, String>, String> {
+    let Ok(entry) = app(id, paths) else {
+        return Ok(Err(format!("{} is not installed.", name_of(id))));
+    };
+    let classes = entry.classes(sys, paths);
+    let mut windows = hypr::windows(sys)?;
+    windows.retain(|window| has_class(&classes, window));
+    let name = &entry.app.name;
+    Ok(match of_this_app(&entry, windows, command_line) {
+        None => Err(format!("Makase cannot tell which window is the one of {name}.")),
+        Some(windows) => windows.into_iter().next().ok_or(format!("{name} is not open.")),
     })
 }
 
@@ -1492,7 +1487,6 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             launch(&line, sys)?;
             return Ok(Done::default());
         }
-        Job::Place { window, to } => return window::run(&Deed::of(TO_WORKSPACE, &[to], Some(&window))?, sys, paths),
         Job::Start { line, new, then, .. } => start(&line, &new, then, sys, paths)?,
         Job::Go(window) => go(&window, sys)?,
         Job::Close(windows) => return close(&windows, &work.says.unwrap_or_default(), sys).map(|()| Done::default()),
@@ -1723,7 +1717,8 @@ fn follow(awaited: &Awaited, time: &dyn Fn() -> Duration, rest: &dyn Fn(), sys: 
     Ok(Ended::Late)
 }
 
-fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
+/// Goes to a window that is there.
+pub fn go(window: &Window, sys: &dyn System) -> Result<(), String> {
     if window.is_minimized() {
         // Going to it where it is would lay the hidden workspace over the screen.
         let to = window.came_from().map_or_else(|| hypr::workspace(sys), Ok)?;
@@ -1797,11 +1792,12 @@ pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, Stri
 /// Rows for a card that came to an answer and no plan: to open the app that is
 /// not open, or the menu that installs it.
 pub fn instead(reading: &Reading, here: &Here) -> Vec<Row> {
-    let (Some(card), [app, ..]) = (reading.card, reading.values.as_slice()) else {
+    let (Some(card), Some(app)) = (reading.card, reading.values.first()) else {
         return Vec::new();
     };
-    match (card.id, here.apps.get(&app.id)) {
-        ("focus.app" | "open.move", Some(_)) => {
+    let id = if card.id.starts_with("app.") { "focus.app" } else { card.id };
+    match (id, here.apps.get(&app.id)) {
+        ("focus.app", Some(_)) => {
             let open = cards::find("open.app").map(|open| cards::act(open, vec![app.clone()], Evidence::Likely, here));
             open.and_then(Result::ok).iter().map(Row::of).collect()
         }
@@ -2191,19 +2187,16 @@ mod tests {
     fn an_app_gets_a_workspace() {
         let kit = with_four();
         for request in ["put spotify on workspace 5", "move spotify to workspace five", "open spotify and move it to workspace 5"] {
-            assert_eq!(done(&kit, request), ["open.move spotify.desktop 5"], "{request}");
+            assert_eq!(done(&kit, request), ["app.to_ws spotify.desktop 5"], "{request}");
         }
         // One without a window opens there.
         assert_eq!(done(&kit, "i want obsidian on workspace 5"), ["ws.go 5", "open.app obsidian.desktop"]);
         assert_eq!(
             done(&kit, "firefox on workspace 2 and spotify on 4"),
-            ["open.move firefox.desktop 2", "open.move spotify.desktop 4"]
+            ["app.to_ws firefox.desktop 2", "app.to_ws spotify.desktop 4"]
         );
         // Two cannot, as the workspace in use changes for each.
         assert!(done(&kit, "obsidian on workspace 2 and calculator on 4").is_empty());
-        let planned = kit.plan("open.move", &["obsidian.desktop", "5"]).unwrap();
-        assert_eq!(planned.already.as_deref(), Some("Obsidian is not open."));
-        assert!(kit.plan("open.move", &["spotify.desktop", "99"]).is_err());
     }
 
     #[test]

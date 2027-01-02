@@ -3,7 +3,6 @@
 use super::*;
 
 const APP: &[(&str, Slot)] = &[("app", Slot::App)];
-const PLACE: &[(&str, Slot)] = &[("app", Slot::App), ("n", Slot::Number { min: 1, max: 10 })];
 const SITE: &[(&str, Slot)] = &[("site", Slot::Site)];
 const ADDRESS: &[(&str, Slot)] = &[("address", Slot::Address)];
 const FOLDER: &[(&str, Slot)] = &[("folder", Slot::Folder)];
@@ -49,14 +48,6 @@ pub const CARDS: &[Card] = &[
     with(APP, opens("open.full", "Open {app} full screen", "Opened {app}.", &["app", "window"])),
     with(APP, opens("open.max", "Open {app} and fill the screen with it", "Opened {app}.", &["app", "window"])),
     with(APP, opens("open.float", "Open {app} and let it float", "Opened {app}.", &["app", "window"])),
-    with(
-        PLACE,
-        Card {
-            effect: Effect::Back,
-            leaves: Leaves::Stays,
-            ..opens("open.move", "Move {app} to workspace {n}", "{app} is on workspace {n}.", &["app", "window", "workspace"])
-        },
-    ),
     Card {
         leaves: Leaves::First,
         ..opens("open.settings", "Open Omarchy's setup menu", "Opened the setup menu.", &["settings"])

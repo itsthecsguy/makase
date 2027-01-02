@@ -14,8 +14,6 @@ full	list	[full-screen|full-screen mode|the whole screen]
 maxed	list	[maximized|full width|maximised]
 floats	list	[floating|in a floating window|as a floating window]
 turn it	list	[and make it|and then make it|then make it|and put it in|and put it|and set it to|and switch it to|and have it|and get it|and|in|on|as]
-desk	list	[workspace|desktop|ws|space|virtual desktop]
-move	list	[move|send|put|shift|throw|bring|take|push|drag]
 open.terminal	say	<at> <a> <term> <window>
 open.terminal	say	open <a> shell
 open.terminal	may	[terminal|new terminal|console|command line]
@@ -228,9 +226,6 @@ open.max	say	<open> <my> {app} maximized
 open.float	say	<open> <my> {app} <turn it> <floats>
 open.float	say	<open> <my> {app} [and|then|and then] [float it|let it float|make it float]
 open.float	say	<open> <my> {app} floating
-open.move	say	<move> <my> {app} <window> (over) [to|on|onto|in|into] <desk> (number) {n}
-open.move	say	<move> <my> {app} <window> [to|on|onto] the {n} <desk>
-open.move	may	<move> <my> {app} <window> (over) [to|onto] (number) {n}
 open.settings	say	<open> (the|my|omarchy|system|all|all the) [settings|preferences|control panel|system settings|control center|setup menu|settings menu|settings app]
 open.settings	say	[show|show me|go to|take me to|bring up|get me to] (the|my|omarchy|system|all|all the) [settings|preferences|control panel|system settings|setup menu|settings menu]
 open.settings	may	(the|my|omarchy|system) [settings|preferences|control panel|system settings|settings menu|setup menu]
@@ -273,7 +268,6 @@ open.app	may	[get me|take me|let me] (back) into {app}
 open.app	may	[play|watch|do|read|listen to] something [on|in|with] {app}
 open.app	may	<open> {app} in (a|the|my) (new|separate) [terminal|console|terminal window]
 open.max	may	{app} maximized
-open.move	may	{app} [to|onto] <desk> (number) {n}
 open.folder	say	see <my> {folder} (folder|directory)
 open.folder	say	where [can|do|could|might|would|should] i [find|see|look at|look for] <my> {folder} (folder|directory)
 open.folder	say	[open|show|show me|see|list] the [contents|content|files] [of|in] <my> {folder} (folder|directory)

@@ -1,0 +1,306 @@
+//! What a request about windows comes to when no phrase fits it.
+//!
+//! People have more ways to ask for a window than anybody can write down. So
+//! here the order of the words does not count. Each card in `data/gists.tsv` has
+//! groups of words,
+//! and a request needs one of every group. And every other word has to be one
+//! that changes nothing, such as "please", or one that belongs to the card. With
+//! a single word left over there is no reading, and the model gets the request.
+//!
+//! A question, a condition and a "don't" are words left over like any other.
+
+use crate::cards::{self, Evidence, Here, Reading, Slot, Value};
+use crate::slot::{self, Took};
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+/// The words for each card. The file says how it is written.
+const GISTS: &str = include_str!("data/gists.tsv");
+
+/// Which window a request has to name.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum About {
+    /// This one, or an app by its name.
+    One,
+    /// The same, and it may also be left out.
+    Any,
+    /// None, as the card is about no single window.
+    Nobody,
+}
+
+/// Words that do the same. One of them may be several words.
+type Group = Vec<Vec<&'static str>>;
+
+#[derive(Debug)]
+struct Gist {
+    card: &'static str,
+    /// The card for the window of an app.
+    of_app: Option<&'static str>,
+    about: About,
+    /// One of each has to be there.
+    needs: Vec<Group>,
+    /// And these may be.
+    may: Group,
+}
+
+#[derive(Debug, Default)]
+struct All {
+    gists: Vec<Gist>,
+    /// Words that change nothing.
+    plain: Group,
+    /// Words for the window in use.
+    this: Group,
+    /// A request that starts like this asks something, or has a condition.
+    asks: Group,
+}
+
+fn all() -> &'static All {
+    static ALL: OnceLock<All> = OnceLock::new();
+    ALL.get_or_init(|| load(GISTS).unwrap_or_default())
+}
+
+/// The tests fail for a line that cannot be read.
+fn load(text: &'static str) -> Result<All, String> {
+    let mut lists: HashMap<&str, Group> = HashMap::new();
+    let mut gists = Vec::new();
+    for line in text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let group = |words: &'static str| -> Result<Group, String> {
+            let mut group = Group::new();
+            for word in words.split('|').map(str::trim).filter(|word| !word.is_empty()) {
+                match word.strip_prefix('<').and_then(|word| word.strip_suffix('>')) {
+                    Some(name) => group.extend(lists.get(name).ok_or(format!("no list {name}: {line}"))?.iter().cloned()),
+                    None => group.push(word.split(' ').collect()),
+                }
+            }
+            Ok(group)
+        };
+        match line.split('\t').collect::<Vec<_>>()[..] {
+            [name, "list", words] => {
+                let words = group(words)?;
+                lists.insert(name, words);
+            }
+            [card, of_app, about, needs, may] => gists.push(Gist {
+                card,
+                of_app: Some(of_app).filter(|card| *card != "-"),
+                about: match about {
+                    "one" => About::One,
+                    "any" => About::Any,
+                    "none" => About::Nobody,
+                    _ => return Err(format!("no such window: {line}")),
+                },
+                needs: needs.split(';').map(group).collect::<Result<_, _>>()?,
+                may: group(may)?,
+            }),
+            _ => return Err(format!("needs three columns or five: {line}")),
+        }
+    }
+    let mut take = |name: &str| lists.remove(name).ok_or(format!("no list {name}"));
+    Ok(All {
+        gists,
+        plain: take("plain")?,
+        this: take("this")?,
+        asks: take("asks")?,
+    })
+}
+
+/// A word as it is compared, in small letters and without its dashes and
+/// apostrophes. "One" stays a word, as "this one" is no number.
+fn plain(word: &str) -> String {
+    word.to_lowercase().replace(['-', '\'', '\u{2019}'], "")
+}
+
+/// True for the group that stands for a number.
+fn is_number(group: &Group) -> bool {
+    matches!(&group[..], [word] if word[..] == ["#"])
+}
+
+/// A card and the values for its slots.
+type Meant = (&'static str, Vec<Value>);
+
+/// The card that is meant, if the whole request is about a window.
+pub fn read(words: &[&str], here: &Here) -> Option<Reading> {
+    /// Nobody needs more words for one of these.
+    const MOST: usize = 16;
+    let words: Vec<String> = words.iter().map(|word| plain(word)).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let all = all();
+    if words.is_empty() || words.len() > MOST || all.asks.iter().any(|word| words.starts_with(word)) {
+        return None;
+    }
+    let (app, rest) = app_in(&words, here)?;
+    let has_this = all.this.iter().any(|word| places(word, &rest).next().is_some());
+    // How many words the best one needs, and what it is. Two that need as many
+    // leave it open which one is meant.
+    let mut best: Option<(usize, Option<Meant>)> = None;
+    for gist in &all.gists {
+        let card = match (&app, gist.about) {
+            (Some(_), About::Nobody) => continue,
+            (Some(_), _) => match gist.of_app {
+                Some(card) => card,
+                None => continue,
+            },
+            (None, About::One) if !has_this => continue,
+            (None, _) => gist.card,
+        };
+        let Some((needs, number)) = covers(gist, &rest, here) else { continue };
+        let values = || app.iter().cloned().chain(number).collect();
+        best = match best {
+            Some((most, other)) if most == needs => Some((most, other.filter(|(other, _)| *other == card))),
+            Some((most, other)) if most > needs => Some((most, other)),
+            _ => Some((needs, Some((card, values())))),
+        };
+    }
+    let (card, values) = best?.1?;
+    cards::act(cards::find(card)?, values, Evidence::Likely, here).ok()
+}
+
+/// The app that is named, and the words with a gap where its name was. `None`
+/// with two of them, as then it is not clear which one is meant.
+fn app_in<'a>(words: &[&'a str], here: &Here) -> Option<(Option<Value>, Vec<&'a str>)> {
+    let all = all();
+    let groups = || all.gists.iter().flat_map(|gist| gist.needs.iter().chain([&gist.may])).chain([&all.plain, &all.this]);
+    let ours: HashSet<&str> = groups().flatten().flatten().copied().collect();
+    let mut rest = words.to_vec();
+    let mut app = None;
+    for long in (1..=3).rev() {
+        for from in 0..(words.len() + 1).saturating_sub(long) {
+            let name = &rest[from..from + long];
+            if name.iter().any(|word| word.is_empty() || ours.contains(word)) {
+                continue;
+            }
+            if let Took::Yes(value) = slot::take(Slot::App, name, here) {
+                if app.replace(value).is_some() {
+                    return None;
+                }
+                rest[from..from + long].fill("");
+            }
+        }
+    }
+    Some((app, rest))
+}
+
+/// Where these words stand in the request.
+fn places<'a>(said: &'a [&str], words: &'a [&str]) -> impl Iterator<Item = usize> + 'a {
+    (0..(words.len() + 1).saturating_sub(said.len())).filter(|from| words[*from..].starts_with(said))
+}
+
+/// How many words the groups of a card take, and the number if there should be one.
+/// `None` when a word is left over or one is missing.
+fn covers(gist: &Gist, words: &[&str], here: &Here) -> Option<(usize, Option<Value>)> {
+    let mut left: Vec<bool> = words.iter().map(|word| !word.is_empty()).collect();
+    let mut number = None;
+    let mark = |group: &Group, left: &mut [bool]| {
+        let mut found = false;
+        for said in group {
+            for from in places(said, words) {
+                left[from..from + said.len()].fill(false);
+                found = true;
+            }
+        }
+        found
+    };
+    for group in &gist.needs {
+        if is_number(group) {
+            let value = |word: &str| match slot::take(Slot::Number { min: 1, max: 10 }, &[word], here) {
+                Took::Yes(value) => Some(value),
+                _ => None,
+            };
+            let mut all: Vec<(usize, Value)> = words.iter().enumerate().filter_map(|(at, word)| Some((at, value(word)?))).collect();
+            // In "move this one to workspace 4" the first is none.
+            if all.len() > 1 {
+                all.retain(|(at, _)| words[*at] != "one");
+            }
+            let [(at, value)] = &all[..] else { return None };
+            left[*at] = false;
+            number = Some(value.clone());
+        } else if !mark(group, &mut left) {
+            return None;
+        }
+    }
+    let needs = left.iter().zip(words).filter(|(left, word)| !**left && !word.is_empty()).count();
+    mark(&gist.may, &mut left);
+    mark(&all().plain, &mut left);
+    if gist.about != About::Nobody {
+        mark(&all().this, &mut left);
+    }
+    (!left.contains(&true)).then_some((needs, number))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::tests::Kit;
+
+    /// The card for each of these, or a dash for none.
+    fn cards_of(wanted: &[(&str, &str)]) {
+        let kit = Kit::new();
+        for (request, wanted) in wanted {
+            let reading = read(&request.split(' ').collect::<Vec<_>>(), &kit.here());
+            let card = reading.as_ref().and_then(|reading| reading.card).map_or("-", |card| card.id);
+            assert_eq!(card, *wanted, "{request}");
+            assert!(reading.is_none_or(|reading| reading.evidence == Evidence::Likely), "{request}");
+        }
+    }
+
+    #[test]
+    fn every_line_of_the_file_is_read_and_names_cards_that_are_there() {
+        let all = load(GISTS).unwrap();
+        assert!(all.gists.len() > 40);
+        for gist in &all.gists {
+            for card in [Some(gist.card), gist.of_app].into_iter().flatten() {
+                assert!(cards::find(card).is_some(), "{card}");
+            }
+            assert!(gist.needs.iter().all(|group| !group.is_empty()), "{}", gist.card);
+            assert!(
+                gist.about == About::One || gist.needs.len() > 1 || !gist.needs[0].iter().any(|word| word.len() == 1 && word[0].len() < 4),
+                "{}",
+                gist.card
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_about_a_window_is_read_in_any_order_of_words() {
+        cards_of(&[
+            ("i'd like this on the tv please", "window.to_screen"),
+            ("this needs to be on the big monitor", "window.to_screen"),
+            ("i want this one to live on desktop 4", "window.to_ws"),
+            ("on desktop 4 is where i want to go", "-"),
+            ("desktop 4 show me", "ws.go"),
+            ("fullscreen off please", "window.unfull"),
+            ("get me out of this full screen thing", "window.unfull"),
+            ("windows should be one above the other", "window.stacked"),
+            ("turn the windows so they're stacked", "window.stacked"),
+            ("this should always be above the rest", "window.pin"),
+            ("it keeps staying on top stop that", "window.unpin"),
+            ("this thing locked up on me", "window.kill"),
+            ("this window is tiny", "window.bigger"),
+            ("can you make this tiny", "window.smaller"),
+            ("shrink the height of this", "window.shorter"),
+            ("resize this window to be bigger", "window.bigger"),
+            ("esc full screen", "window.unfull"),
+        ]);
+    }
+
+    #[test]
+    fn a_word_about_something_else_leaves_it_to_the_others() {
+        cards_of(&[
+            ("close the one on the left", "-"),
+            ("close this document", "-"),
+            ("make the text in this window bigger", "-"),
+            ("put this picture on the other screen", "-"),
+            ("put the bar on the other screen", "-"),
+            ("is this window on top", "-"),
+            ("if this window is frozen close it", "-"),
+            ("every window should be full screen", "-"),
+            ("clean up my desktop", "-"),
+            ("make the left screen the main one", "-"),
+            ("close the full screen app", "-"),
+            ("put that dock on the left", "-"),
+            ("this window is not full screen", "-"),
+            ("this does not stay on top", "-"),
+            ("make it bigger and smaller", "-"),
+            ("", "-"),
+        ]);
+    }
+}
