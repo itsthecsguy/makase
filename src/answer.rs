@@ -1073,7 +1073,10 @@ impl Desk<'_> {
             Piece::Left(_) => true,
             Piece::Other { .. } => false,
         };
-        if pieces.iter().flatten().any(is_own) {
+        // Two reminders are two requests. In one piece the second is in the text of the first.
+        let is_reminder = |piece: &Piece| matches!(piece, Piece::Other { asked, .. } if cover::asks_for_a_reminder(asked));
+        let is_each = pieces.as_ref().is_some_and(|pieces| pieces.iter().all(is_reminder));
+        if is_each || pieces.iter().flatten().any(is_own) {
             if let Some((event, timing)) = self.mixed(asked, pieces.take().unwrap_or_default())? {
                 return Ok((event, timing, By::Model));
             }
@@ -1119,7 +1122,12 @@ impl Desk<'_> {
         };
         let (mut readings, mut left): (Vec<Reading>, Vec<String>) = (Vec::new(), Vec::new());
         let last = pieces.len() - 1;
-        let is_timed = |piece: &Piece| matches!(piece, Piece::Card(reading) if reader::has_a_time(reading));
+        let is_timed = |piece: &Piece| match piece {
+            Piece::Card(reading) => reader::has_a_time(reading),
+            // The next of two reminders, see `reader::mixed`.
+            Piece::Other { asked, .. } => cover::asks_for_a_reminder(asked),
+            Piece::Left(_) => false,
+        };
         let ends_there: Vec<bool> = pieces.iter().skip(1).map(is_timed).collect();
         for (at, piece) in pieces.into_iter().enumerate() {
             let (typed, part) = match piece {
