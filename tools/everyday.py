@@ -244,8 +244,9 @@ case "$*" in
   "default editor") echo nvim ;;
   "reminder show --json")
     now=$(date +%s)
-    pasta='{"unit":"omarchy-reminder-20m-1","message":"pasta","minutes":20,"at":'$((now + 720))'}'
-    laundry='{"unit":"omarchy-reminder-60m-2","message":"laundry","minutes":60,"at":'$((now + 2400))'}'
+    clock() { date -d "@$((now + $1))" +%H:%M 2>/dev/null || date -r "$((now + $1))" +%H:%M; }
+    pasta='{"unit":"omarchy-reminder-20m-1","message":"pasta","label":"pasta","minutes":20,"remainingSeconds":720,"atTime":"'$(clock 720)'","at":'$((now + 720))'}'
+    laundry='{"unit":"omarchy-reminder-60m-2","message":"laundry","label":"laundry","minutes":60,"remainingSeconds":2400,"atTime":"'$(clock 2400)'","at":'$((now + 2400))'}'
     way '{"count":1,"reminders":['"$pasta"']}' '{"count":2,"reminders":['"$pasta,$laundry"']}' ;;
   "hw touchpad") echo "a touchpad" ;;
   "hw touchscreen") echo "a touchscreen" ;;

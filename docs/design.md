@@ -518,6 +518,10 @@ Ten cards ask about more than settings: the weather, the disk, the memory, the g
 - `src/sums.rs` works with fractions and not with floating point. It says "about" before a decimal that does not end.
 - "What did the last notification say" gets the text in the box. "Show my notifications" still puts the last few back on screen, as in 0.7.0.
 
+Since 0.8.0 the computer also answers questions about days, sums and units without the network. `src/days.rs` counts on the calendar: a date, the weekday of a day, how far away it is, the days between two dates or in a month, and when something ends that starts at 7:15 and takes 12 hours. `src/sums.rs` works out sums and `src/units.rs` turns one unit into another. Money of two countries is no unit, because the rate is not on this computer, and Makase says so.
+
+`src/asks.rs` puts a question that no card reads into words that one has. "I got 3 boxes at 6.95 each, what does that come to" becomes "what is 3 * 6.95", and "the battery, is it full?" becomes "is the battery full". A story with numbers has to be understood to its end. "I have 500 and spend half, what is left" is not, so it gets no answer. The new words go to the cards and the topics, and only an answer of theirs counts.
+
 "How do I" is answered with the key when there is one, from `omarchy menu keybindings --print`. People and Omarchy often use other words for a thing, such as "copy" and "Universal copy". `src/state/ways.rs` has a table that joins them. An entry only fits when it has every word of the question, so "restart the wifi" is not answered with the system menu. After the table come the cards, which know a key for some of what they do, and then the names of the keys. Shutting down, restarting and logging out name the system menu instead of a plan, as long as the table has the words. Without a key it shows the plan, unless that plan is a guess. Then Makase says that it cannot tell how.
 
 ### Where to look
@@ -1083,6 +1087,9 @@ src/screen.rs    size, rate and turn of the screen, the cursor, the sound output
 src/timers.rs    what happens later or for a while, a change of a reminder, airplane mode and the trash
 src/remind.rs    a new reminder or timer, read without the model
 src/facts.rs     the answers of the question cards
+src/days.rs      dates, weekdays and how far away they are
+src/units.rs     one unit in another
+src/asks.rs      questions in other words than the cards have
 src/sums.rs      works out a sum
 src/talkback.rs  what a card still has to be told
 src/pick.rs      the second prompt, where the model picks one of five cards

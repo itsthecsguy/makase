@@ -928,6 +928,10 @@ impl Desk<'_> {
     /// One request through the model and the planner. Returns the event that
     /// goes to the box. A plan is saved on the way, as the one on screen.
     pub fn answer(&mut self, request: &str) -> Result<(Value, Timing, By), String> {
+        if asks::is_exchange(request) {
+            let event = answer("Makase does not know exchange rates. They are not on this computer.");
+            return Ok((event, Timing::default(), By::Desktop));
+        }
         if let Some(way) = asks::by_topic(request) {
             return self.question(&way, Asked::State).map(|(event, timing)| (event, timing, By::Desktop));
         }
@@ -1140,7 +1144,7 @@ impl Desk<'_> {
             }
         };
         // The card looks for them, which takes a moment.
-        if topic == Some(Topic::Updates) && state::is_told(request) {
+        if topic == Some(Topic::Updates) && state::is_told(request) && !state::plain(request).starts_with("what is new") {
             if let Some(event) = self.by_card(&crate::read_cards("any updates", &self.here))? {
                 return Ok((event, timing));
             }

@@ -124,7 +124,19 @@ pub fn answer(text: &str) -> Option<String> {
         }
         _ => text,
     };
-    let words: Vec<&str> = text.split_whitespace().filter(|word| !["about", "roughly"].contains(word)).collect();
+    // "3 and a half cups".
+    let text = match text.split_once(" and a half ") {
+        Some((count, rest)) if count.bytes().all(|byte| byte.is_ascii_digit()) => format!("{count}.5 {rest}"),
+        _ => text,
+    };
+    let mut words: Vec<&str> = text.split_whitespace().filter(|word| !["about", "roughly"].contains(word)).collect();
+    // "6 ounces of chocolate in grams". What it is of changes no weight.
+    let to = words.iter().rposition(|word| ["in", "to", "into"].contains(word));
+    if let (Some(of), Some(to)) = (words.iter().position(|word| *word == "of"), to) {
+        if (2..=3).contains(&(to.saturating_sub(of))) && amount(&words[..of]).is_some() {
+            words.drain(of..to);
+        }
+    }
     // "Km is 5 miles" stands behind "how many", and "5 miles in km" on its own.
     let (from, to) = (1..words.len()).find_map(|at| {
         let (front, back) = (&words[..at], &words[at + 1..]);
@@ -190,6 +202,8 @@ mod tests {
             ("half a cup in ml", "0.5 cups is 118.3 ml."),
             ("180 lbs to kg", "180 pounds is 81.65 kg."),
             ("1.5 tb in gb", "1.5 TB is 1500 GB."),
+            ("6 ounces of chocolate in grams", "6 ounces is 170.1 g."),
+            ("3 and a half cups in ml", "3.5 cups is 828.1 ml."),
         ] {
             assert_eq!(answer(text).as_deref(), Some(wanted), "{text}");
         }
@@ -197,6 +211,7 @@ mod tests {
             "5 miles",
             "km",
             "5 miles in kg",
+            "2 cups of flour in grams",
             "5 miles in the bar",
             "100 usd in euros",
             "apps in 3 windows",

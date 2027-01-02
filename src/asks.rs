@@ -71,7 +71,7 @@ pub fn counted(request: &str) -> Option<String> {
         .filter_map(|(at, word)| amount(word, at.checked_sub(1).map(|at| words[at])))
         .collect();
     let words: Vec<&str> = sums.iter().map(String::as_str).filter(|word| *word != "about").collect();
-    ends().or_else(|| sum_of(&words).map(|sum| format!("what is {sum}")))
+    ends().or_else(|| leaps(&words)).or_else(|| sum_of(&words).map(|sum| format!("what is {sum}")))
 }
 
 /// A number without its currency. "20 percent" and "20%" stay two words.
@@ -265,6 +265,13 @@ fn items(words: &[&str], is_asked: bool) -> Option<String> {
         if let Some(each) = each.iter().find(|each| rest.starts_with(each)) {
             is_firm = true;
             rest = &rest[each.len()..];
+        } else if let ["an" | "a" | "per", unit @ ("hour" | "day" | "week" | "month" | "night"), ..] = rest {
+            // "6 hours at 14.50 an hour". Of days it would be another sum.
+            if !what.iter().any(|word| word.trim_end_matches('s') == *unit) {
+                return None;
+            }
+            is_firm = true;
+            rest = &rest[2..];
         } else if *of == "for" {
             // "3 boxes for 10" may be the price of all three.
             return None;
@@ -334,7 +341,7 @@ fn cheaper(words: &[&str], is_asked: bool) -> Option<String> {
     let first = words.iter().position(|word| is_number(word))?;
     let costs = ["costs", "cost", "is", "was", "for", "at", "of"];
     let (before, rest) = (&words[..first], &words[first + 1..]);
-    if before.len() > 5 || !before.last().is_some_and(|word| costs.contains(word)) || before.iter().any(|word| *word == ",") {
+    if before.len() > 5 || !before.last().is_some_and(|word| costs.contains(word)) || before.contains(&",") {
         return None;
     }
     let skip = rest.iter().take_while(|word| is_in("and , but with now it is there are i get minus at", word)).count();
@@ -353,6 +360,14 @@ fn between(words: &[&str]) -> Option<String> {
     let (is_split, words) = match words {
         ["split" | "divide" | "share", rest @ ..] => (true, rest),
         _ => (false, words),
+    };
+    let shared: Vec<&str>;
+    let (is_split, words) = match words {
+        [all, "split" | "shared" | "divided", rest @ ..] => {
+            shared = [&[*all], rest].concat();
+            (true, &shared[..])
+        }
+        _ => (is_split, words),
     };
     match words {
         [all, "between" | "among" | "for" | "by" | "with", "the" | "us", count, who @ ..] | [all, "between" | "among" | "by" | "with", count, who @ ..]
@@ -382,13 +397,33 @@ fn turned_round(words: &[&str]) -> Option<String> {
     is_plain_sum(rest).then(|| rest.join(" "))
 }
 
+/// "Is 2028 a leap year". The days of the year tell.
+fn leaps(words: &[&str]) -> Option<String> {
+    match words {
+        ["is" | "was" | "will", year, "a", "leap", "year"] | ["will", year, "be", "a", "leap", "year"] if year.len() == 4 && is_number(year) => {
+            Some(format!("how many days in {year}"))
+        }
+        _ => None,
+    }
+}
+
+/// Whether somebody wants one money in another: "45 dollars in euros".
+pub fn is_exchange(request: &str) -> bool {
+    let words = words_of(request);
+    let is_money = |word: &str| is_in(MONEY, word) || is_in("yen pounds krona kroner rupees pesos jpy cad aud sek nok dkk inr", word);
+    words
+        .windows(3)
+        .any(|run| is_money(&run[0]) && ["in", "to", "into"].contains(&run[1].as_str()) && is_money(&run[2]))
+        && words.iter().any(|word| is_number(word) || ["a", "one"].contains(&word.as_str()))
+}
+
 /// Numbers and signs, and nothing that the sums do not read themselves.
 fn is_plain_sum(words: &[&str]) -> bool {
-    let is_sign = |word: &str| is_in("times plus minus x * / + - divided by multiplied", word);
+    let is_sign = |word: &str| is_in("times plus minus x * / + - divided by multiplied percent of", word);
     words.len() >= 3
-        && is_number(words[0])
+        && is_number(words[0].trim_end_matches('%'))
         && words.last().is_some_and(|word| is_number(word))
-        && words.iter().all(|word| is_number(word) || is_sign(word))
+        && words.iter().all(|word| is_number(word.trim_end_matches('%')) || is_sign(word))
         && words.iter().any(|word| is_sign(word))
 }
 
@@ -582,13 +617,18 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
     let text = words.join(" ");
     let made = |text: String| Some(text.split(' ').map(String::from).collect());
     let has = |list: &str| words.iter().any(|word| is_in(list, word));
+    if let ["i", "cant" | "can't" | "cannot" | "couldn't", "find", "my" | "the", thing @ ("screenshots" | "recordings" | "downloads")] = words {
+        return made(format!("where are my {thing}"));
+    }
     // "Picture of the screen" is what a screenshot is called by who has no word for it.
     for shot in ["picture", "photo", "image", "pic"] {
-        for of in ["of the screen", "of my screen"] {
-            if words[0] == "where" && text.contains(&format!("{shot} {of}")) {
-                return made("where is my last screenshot".into());
-            }
+        let is_shot = ["of the screen", "of my screen"].iter().any(|of| text.contains(of)) && has(shot);
+        if words[0] == "where" && is_shot {
+            return made("where is my last screenshot".into());
         }
+    }
+    if matches!(words, ["where", "is" | "did", ..]) && (has("screenshot") || text.contains("screen shot")) && has("go is") && !has("saved stored folder folders kept") {
+        return made("where is my last screenshot".into());
     }
     if text.contains("screenshot") && text.ends_with("where is it") || text.contains("screenshot") && text.ends_with("where did it go") {
         return made("where is my last screenshot".into());
@@ -605,7 +645,7 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
         return (words.len() > 4 && has("internet wifi wi-fi network connection")).then(|| owned(&["am", "i", "online"]));
     }
     // "Is this thing nearly full". Only the disk fills up.
-    if let ["is", "this" | "the" | "my", "thing" | "computer" | "laptop" | "pc" | "machine", rest @ ..] | ["is", "it", rest @ ..] = words {
+    if let ["is", "this" | "the" | "my", "thing" | "computer" | "laptop" | "pc" | "machine", rest @ ..] = words {
         if matches!(rest, ["full"]) || matches!(rest, [much, "full"] if is_in(FULL, much)) {
             return made("is my disk full".into());
         }
@@ -665,6 +705,12 @@ fn in_order(words: &[&str]) -> Option<Vec<String>> {
     if let (1..=3, ["is" | "are", "it" | "they", how @ ..]) = (part.len(), words.get(first + 1..).unwrap_or(&[])) {
         if (1..=3).contains(&how.len()) && !OPENS.contains(&part[0]) && how.iter().any(|word| is_state(word) || is_in("on off low loud", word)) {
             return made(format!("is {} {}", with_the(part), how.join(" ")));
+        }
+    }
+    // "The battery, how full is it".
+    if let Some(["how", how, "is", "it"]) = words.get(first + 1..) {
+        if (1..=3).contains(&part.len()) && !OPENS.contains(&part[0]) {
+            return made(format!("how {how} is {}", with_the(part)));
         }
     }
     // "Wifi is connected or no" and "the memory is full? The computer is slow".
@@ -729,9 +775,26 @@ mod tests {
             ("7 x 8 is 56 right?", "7 x 8"),
             ("is 9 times 7 63", "9 times 7"),
             ("price went from 40 to 50, how many percent is that", "10 as a percent of 40"),
+            ("i work 6 hours at 14.50 an hour, what does that make", "6 * 14.50"),
+            ("120 euros shared between 5 people", "120 / 5"),
+            ("is 15 percent of 80 12", "15 percent of 80"),
             ("whats 1.5 litres over 8 hours in ml an hour", "1500 / 8"),
         ] {
             assert_eq!(counted(request), Some(format!("what is {wanted}")), "{request}");
+        }
+    }
+
+    #[test]
+    fn a_leap_year_and_money_of_two_countries_are_known() {
+        assert_eq!(counted("is 2028 a leap year").as_deref(), Some("how many days in 2028"));
+        assert_eq!(counted("was 1900 a leap year").as_deref(), Some("how many days in 1900"));
+        for (request, is) in [
+            ("45 dollars in euros", true),
+            ("whats 100 usd to eur", true),
+            ("5 pounds in kg", false),
+            ("open my euros sheet", false),
+        ] {
+            assert_eq!(is_exchange(request), is, "{request}");
         }
     }
 
@@ -766,6 +829,7 @@ mod tests {
             "take a screenshot in 5 seconds",
             "split the screen between 2 windows",
             "how much is 3 boxes",
+            "i work 6 days at 14.50 an hour, what does that make",
             "a timer for 5 minutes and one for 10",
             "open 3 terminals at 50 each",
             "wake me at 7",
@@ -800,6 +864,10 @@ mod tests {
             ("what's the time in sydney and what date", "what is the time in sydney"),
             ("my neighbour says I am on the wrong wifi, which one am I on", "which wifi am i on"),
             ("what day is it even", "what day is it"),
+            ("the battery, how full is it", "how full is the battery"),
+            ("where did that screen shot go", "where is my last screenshot"),
+            ("where is the picture i just took of my screen", "where is my last screenshot"),
+            ("i cant find my screenshots", "where are my screenshots"),
         ] {
             assert!(otherwise(request).iter().any(|way| way == wanted), "{request}: {:?}", otherwise(request));
         }
@@ -809,6 +877,7 @@ mod tests {
     fn what_could_change_the_answer_stays() {
         for request in [
             "what time is it in paris, texas",
+            "is it full",
             "which gpu do i have",
             "how long does the update take",
             "how long do i have",
