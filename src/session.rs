@@ -967,8 +967,8 @@ impl<'a> Desk<'a> {
             .or_else(|| asked().map(|(on, _, is_done)| (on.clone(), *is_done)))
     }
 
-    /// The answer of the model, and no shutdown right behind something about a timer. That
-    /// was "the shutdown" in other words, because the cards read each order to shut down.
+    /// An answer that no card gave, and no shutdown right behind something about a timer.
+    /// That was "the shutdown" in other words, because the cards read each order to shut down.
     fn no_shutdown_now(&self, event: Value, last: Option<&str>) -> Value {
         let is_one = event["detail"].as_str().is_some_and(|runs| runs.contains("omarchy system shutdown"));
         if is_one && self.on_timers(last).is_some() {
@@ -1079,6 +1079,12 @@ impl<'a> Desk<'a> {
                 read => read,
             });
         }
+        // "Shutdow" and "turn it off" right behind something about a timer are no order.
+        let is_shutdown = |read: &Read| matches!(read, Read::One(read) if read.card.is_some_and(|card| card.id == "shutdown"));
+        if read.as_ref().is_some_and(is_shutdown) && !timers::orders_a_shutdown(request) && self.on_timers(last).is_some() {
+            read = Some(Read::Out(timers::NO_SHUTDOWN_NOW.into()));
+        }
+        let others = others.map(|(event, by, rows)| (self.no_shutdown_now(event, last), by, rows));
         // Each version of an answer that is still typed looks at the question, and
         // only one that is asked with Enter uses it up. One that is out of range
         // can be put right.
@@ -2567,6 +2573,11 @@ mod tests {
         // The model may take such an answer for an order.
         let now = json!({ "event": "proposal", "detail": "omarchy system shutdown" });
         assert_eq!(desk.no_shutdown_now(now.clone(), Some("1f"))["text"], timers::NO_SHUTDOWN_NOW);
+        for text in ["shutdow", "shutdwon", "turn it off"] {
+            let event = say(&mut desk, text, Some("1f"));
+            assert!(!event["detail"].as_str().unwrap_or_default().contains("system shutdown"), "{text}: {event}");
+        }
+        assert_eq!(say(&mut desk, "shut down the computer", Some("1f"))["detail"], "omarchy system shutdown");
         say(&mut desk, "cancel the timer", None);
         assert_eq!(desk.no_shutdown_now(now.clone(), None)["text"], timers::NO_SHUTDOWN_NOW);
         // After something else it is an order again.
