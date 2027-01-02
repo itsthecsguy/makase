@@ -22,7 +22,12 @@ const ONE_APP: &str = "Makase changes this for the whole desktop. It cannot do t
 const ONE_SCREEN: &str = "Makase changes this for every screen. It cannot do that for one screen alone.";
 const ONE_WORKSPACE: &str = "Makase changes this for every workspace. It cannot do that for one workspace alone.";
 const EDITS: &str = "Makase cannot edit a picture, a video or a document.";
-const RUNS: &str = "Makase does not run commands, tests or scripts.";
+const RUNS: &str = "Makase does not run commands or touch files.";
+const LOCKS: &str = "Makase can lock the screen and nothing else.";
+const ARRANGES: &str = "Makase cannot change where a screen is beside another one.";
+const WORKSPACES: &str = "Makase cannot rename, swap or remove a workspace.";
+const KEYBOARD: &str = "Makase cannot turn a keyboard off.";
+const ONE_SIDE: &str = "Makase changes the sound of both sides. It cannot do that for one side alone.";
 const SENDS: &str = "Makase cannot send, post or share anything, and it cannot call anybody.";
 const SIGNS_IN: &str = "Makase cannot sign in or out of a site or an app.";
 const ACCOUNTS: &str = "Makase cannot change an account or pay for it.";
@@ -56,7 +61,7 @@ const ROOMS: &str = "kitchen bedroom bathroom garage garden hallway basement att
 /// Things in other programs, games and the machine that nothing here changes.
 const ABSENT: &str =
     "vsync dlss fsr ray raytracing fps framerate fov hyperthreading overclock overclocking undervolt undervolting bios uefi rgb led polling bass treble equalizer equaliser eq subtitle \
-     caption hotspot tethering telemetry registry antivirus firewall widget adblock ping latency playlist spelling crosshair autocorrect spellcheck";
+     caption hotspot tethering telemetry registry antivirus firewall widget adblock ping latency playlist spelling crosshair autocorrect spellcheck flashlight torch ringtone numpad stopwatch";
 
 /// Names for what can be mute, and the words around them.
 const HEARD: &str = "sound audio volume speaker loudspeaker music song track tune mic microphone me myself it this that them everything all computer laptop pc machine system desktop notification notif \
@@ -273,6 +278,14 @@ impl Words<'_> {
             "from" if self.at(at + 1) == "now" => (at.saturating_sub(3)..at).any(|at| is_one(self.at(at), "minute min hour hr second sec")),
             "at" if is_one(self.at(at + 1), "half quarter") => is_one(self.at(at + 2), "past to"),
             "at" if self.before(at) == "tonight" => is_count(self.at(at + 1)),
+            // "Shut down at 11". The volume at 11 is no time.
+            "at" if self.at(at + 1).parse::<u8>().is_ok_and(|hour| hour <= 24) && (at + 2 == self.all.len() || self.part[at + 2] != self.part[at]) => {
+                let from = (0..at).rev().take_while(|other| self.part[*other] == self.part[at]).last().unwrap_or(at);
+                let says = |list: &str| self.all[from..at].iter().any(|word| is_one(word, list));
+                let has_no_value =
+                    !says("volume vol sound brightness gap text font size opacity scale scaling speed border light temperature charge charging battery limit percent screensaver");
+                has_no_value && says("shut lock restart reboot sleep suspend off on mute unmute pause play open close start switch")
+            }
             "at" | "after" | "by" | "from" => is_clock(self.at(at + 1), self.at(at + 2)),
             "in" => {
                 // "Show the time in 12 hour format" is about the clock itself.
@@ -414,6 +427,11 @@ impl Words<'_> {
         if !looks {
             return None;
         }
+        // "Can the big monitor have square corners".
+        let has_own = |at: usize| is_one(self.at(at), SCREENS) && is_one(self.before(at), SIDES) && is_one(self.at(at + 1), "have has get gets needs need");
+        if (1..self.all.len()).any(has_own) {
+            return Some(ONE_SCREEN);
+        }
         for at in (0..self.all.len()).filter(|at| is_one(self.at(*at), "on in for")) {
             let end =
                 (at + 1..self.all.len()).find(|other| !is_one(self.at(*other), "the my this that a one only just each every laptop internal") && !is_one(self.at(*other), SIDES));
@@ -432,16 +450,42 @@ impl Words<'_> {
         None
     }
 
+    /// A thing of this computer that stays as it is, whatever somebody says.
+    fn is_fixed(&self) -> Option<&'static str> {
+        const SCREENS: &str = "screen monitor display";
+        let object = |list: &str| self.verbs(list).next().map(|verb| self.object(verb).map(|at| self.at(at)).collect::<Vec<_>>());
+        let ends = |list: &str, things: &str| object(list).is_some_and(|object| object.last().is_some_and(|last| is_one(last, things)));
+        let near = |ways: &str, things: &str| (1..self.all.len()).any(|at| is_one(self.at(at), things) && is_one(self.before(at), ways));
+        if ends("lock", "keyboard dock bar volume brightness file folder app bathroom theme wallpaper") {
+            return Some(LOCKS);
+        }
+        if ends("swap put move place arrange", SCREENS)
+            && (self.has("left right above below beside order") || ends("swap", SCREENS))
+            && !self.has("bar dock window brightness sleep")
+        {
+            return Some(ARRANGES);
+        }
+        if ends("swap rename name delete remove merge", "workspace") {
+            return Some(WORKSPACES);
+        }
+        if ends("disable", "keyboard") || ends("turn switch", "keyboard") && self.has("off") && !self.has("light backlight lights glow") {
+            return Some(KEYBOARD);
+        }
+        near("left right", "ear earbud speaker channel").then_some(ONE_SIDE)
+    }
+
     /// Work on what a picture or a document shows, and not on its window.
     fn edits(&self) -> bool {
         const VERBS: &str = "make turn change set put add remove crop blur adjust increase decrease raise lower sharpen brighten darken edit fix rotate flip insert replace format align sort merge \
-             split invert highlight trim cut bump reduce colour color";
+             split invert highlight trim cut bump reduce take colour color";
         const PICTURES: &str = "photo picture image photograph selfie";
         const PAPERS: &str =
             "slide slideshow presentation spreadsheet excel sheet table document doc pdf email mail letter essay article paragraph sentence heading cell footnote video clip";
         const PLACES: &str = "fullscreen full screen window monitor workspace desktop side corner";
         let end = self.all.len();
-        let Some(verb) = self.verbs(VERBS).next().filter(|_| !self.has(PLACES)) else {
+        // "Take a picture" makes one, and "take the red out of this picture" does not.
+        let is_edit = |verb: &usize| self.at(*verb) != "take" || self.has("out off away");
+        let Some(verb) = self.verbs(VERBS).next().filter(|verb| !self.has(PLACES) && is_edit(verb)) else {
             return false;
         };
         // "Turn the image into text" reads the text off the screen.
@@ -488,7 +532,7 @@ impl Words<'_> {
     }
 
     fn device(&self) -> Option<String> {
-        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror");
+        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake");
         let mut found = verbs.filter_map(|verb| {
             self.object(verb)
                 .find(|at| is_one(self.at(*at), DEVICES) && !is_one(self.at(at + 1), "mode app setting layout show series"))
@@ -496,6 +540,12 @@ impl Words<'_> {
         });
         // A camera app and a phone app can be opened.
         if let Some((_, at)) = found.find(|(verb, at)| !(self.at(*verb) == "open" && is_one(self.at(*at), "camera phone webcam printer scanner"))) {
+            return Some(self.at(at).into());
+        }
+        // "Turn off bluetooth on my phone".
+        let on_it =
+            (2..self.all.len()).find(|at| is_one(self.at(*at), "phone iphone tablet ipad watch car") && is_one(self.before(*at), "my the") && is_one(self.at(at - 2), "on of"));
+        if let Some(at) = on_it.filter(|_| !self.has("sound audio music")) {
             return Some(self.at(at).into());
         }
         let first = self.starts().first().map_or(0, |(start, _)| *start);
@@ -640,6 +690,10 @@ impl Words<'_> {
                 )
             })
         };
+        // "Read this text out loud" and "read me the news".
+        if first("read").is_some_and(|verb| self.has("loud aloud") || self.at(verb + 1) == "me" && verb + 2 < end) {
+            return Some(INSIDE);
+        }
         if first("select").is_some_and(|verb| names(verb, "text word line paragraph page everything all") || is_one(self.at(verb + 1), "all everything")) {
             return Some(INSIDE);
         }
@@ -745,7 +799,7 @@ pub fn cannot(request: &str, timed: bool) -> Option<String> {
     if words.spares() {
         return Some(SPARES.into());
     }
-    if let Some(why) = words.is_for_one_place().or_else(|| words.is_for_one()) {
+    if let Some(why) = words.is_for_one_place().or_else(|| words.is_fixed()).or_else(|| words.is_for_one()) {
         return Some(why.into());
     }
     if let Some(why) = words.beside_this() {
@@ -784,7 +838,11 @@ pub fn surely_cannot(request: &str) -> Option<&'static str> {
     if reminds_at(&said).is_some() {
         return None;
     }
-    words.is_for_one_place().or_else(|| words.edits().then_some(EDITS)).or_else(|| words.runs().then_some(RUNS))
+    words
+        .is_for_one_place()
+        .or_else(|| words.is_fixed())
+        .or_else(|| words.edits().then_some(EDITS))
+        .or_else(|| words.runs().then_some(RUNS))
 }
 
 /// "Lock the screen in 20 minutes" is for once, and no time to lock after.
@@ -1011,6 +1069,7 @@ mod tests {
         all_say(ACCOUNTS, &["delete my instagram account"]);
         all_say(BLOCKS, &["keep my kids off youtube"]);
         all_say(FILES, &["shrink this picture to 2 mb", "remove the password from this pdf"]);
+        all_say(INSIDE, &["read this text out loud", "turn the volume to 50 and read me the news"]);
         all_say(BUYS, &["order a pizza"]);
         all_say(DOWNLOADS, &["download cs2"]);
         all_say(BLOCKS, &["block instagram for 2 hrs", "block ads"]);
@@ -1146,6 +1205,7 @@ mod tests {
                 "another wallpaper on my second screen",
                 "set a different theme for each monitor",
                 "hide the bar only on the tv",
+                "can the big monitor have square corners",
             ],
         );
         all_say(ONE_WORKSPACE, &["no animations on workspace 3", "turn off the gaps on this workspace only"]);
@@ -1183,6 +1243,7 @@ mod tests {
             EDITS,
             &[
                 "make this photo black and white",
+                "take the red eyes out of this photo",
                 "put more brightness in this photo",
                 "remove the background from this image",
                 "make the title of this slide bigger",
@@ -1263,6 +1324,34 @@ mod tests {
             "change the theme but leave the wallpaper as it is",
         ] {
             assert!(!wants_nothing(request), "{request}");
+        }
+    }
+
+    #[test]
+    fn what_stays_as_it_is_on_this_computer_is_seen() {
+        all_say(LOCKS, &["lock the dock", "lock the keyboard so the kid can play"]);
+        all_say(ARRANGES, &["swap the two screens", "put my second monitor on the left of the laptop"]);
+        all_say(WORKSPACES, &["delete this workspace", "rename workspace"]);
+        all_say(KEYBOARD, &["turn off the keyboard", "disable the internal keyboard"]);
+        all_say(ONE_SIDE, &["play sound on the left ear only", "no sound from the left speaker"]);
+        all_say(LATER, &["shut down at 11", "lock the screen at eight"]);
+        assert!(cannot("turn off bluetooth on my phone", false).is_some_and(|why| why.ends_with("the phone.")));
+        for request in [
+            "lock the screen",
+            "lock it",
+            "lock the scren please",
+            "move this window to the left screen",
+            "move everything to the other screen",
+            "put the bar on the left",
+            "move the dock to the right of the screen",
+            "turn off the keyboard light",
+            "swap the windows",
+            "go to another workspace",
+            "volume at 11",
+            "turn the sound on at 20",
+            "play the sound on my phone speaker",
+        ] {
+            assert_eq!(cannot(request, false), None, "{request}");
         }
     }
 }

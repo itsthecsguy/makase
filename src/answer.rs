@@ -965,7 +965,13 @@ impl Desk<'_> {
                 let timing = understood.timing;
                 Ok((self.planned(&request, understood)?, timing, By::Model))
             }
-            Err(Failed::Model(why) | Failed::Reply(why, ..) | Failed::Refused(why, _)) => Err(why),
+            // "Make this photo black and white" was refused for want of a picture
+            // called black.
+            Err(Failed::Refused(why, timing)) => match cover::cannot(&request, false) {
+                Some(why) => Ok((self.found(&request, json!({ "event": "handoff", "reason": why })), timing, By::Model)),
+                None => Err(why),
+            },
+            Err(Failed::Model(why) | Failed::Reply(why, ..)) => Err(why),
         }
     }
 
