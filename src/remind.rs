@@ -1029,6 +1029,11 @@ fn order_for_later(request: &str, now: (u32, u32)) -> Option<String> {
 }
 
 fn later(request: &str, now: (u32, u32), here: &Here) -> Option<String> {
+    // "Show the clock in 24h" is about how it looks.
+    let says = |list: &str| request.split_whitespace().any(|word| crate::request::in_list(list, &word.to_lowercase()));
+    if says("clock format") && says("12h 24h 12hr 24hr 12 24") {
+        return None;
+    }
     let order = order_for_later(request, now)?;
     let first = order.split(' ').next().unwrap_or_default();
     let starts = reader::starts_an_order(first) || ["do", "don't", "dnd", "no", "silence"].contains(&first.to_lowercase().as_str());

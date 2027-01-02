@@ -115,7 +115,7 @@ const ENDS_A_NAME: &str = "in on at for from while when because since so until a
 const LOOKS: &str = "gap border corner rounding animation blur shadow transparency opacity transparent opaque wallpaper background theme colour color nightlight light";
 
 /// Words that start an order.
-const ORDERS: &str = "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put dim shut restart move change go launch bring take tell remind notify ping power suspend beep warn";
+pub(super) const ORDERS: &str = "turn switch make set mute unmute lower raise pause play stop start open close show hide lock put dim shut restart move change go launch bring take tell remind notify ping power suspend beep warn";
 
 /// Words that ask for a reminder.
 const REMINDS: &str = "remind reminder timer alarm wake nudge countdown poke beep shout yell buzz";
@@ -186,7 +186,7 @@ impl Words<'_> {
     /// Whether what goes with the word there is an order. "The screen goes dark
     /// when I watch a film" tells what is wrong, and nothing is to wait.
     fn is_ordered(&self, at: usize) -> bool {
-        const TELLS: &str = "the my this that it its these those there a an he she they we im ive when if once whenever because since whats why how what is are does do did have";
+        const TELLS: &str = "nothing something everything the my this that it its these those there a an he she they we im ive when if once whenever because since whats why how what is are does do did have";
         // "The wifi keeps dropping every hour, restart it."
         const AILS: &str = "keeps is isnt wont stops drops cuts goes disconnects turns gets";
         let starts = self.starts();
@@ -248,7 +248,8 @@ impl Words<'_> {
 
     pub(super) fn waits_at(&self, at: usize) -> bool {
         // What somebody does at a moment, and not for a while: "when I open Steam".
-        const EVENTS: &str = "plug unplug open dock undock walk leave close connect disconnect start get come finish press hold switch launch stop click arrive step hit tap go \
+        const EVENTS: &str =
+            "plug unplug open dock undock walk leave close connect disconnect start get come finish press hold switch launch stop click arrive land step hit tap go \
              quit exit join pick fall put";
         const STATES: &str = "battery plugged charging away home work back gone done monitor docked";
         const SUBJECTS: &str = "the my this that it its a an he she they we someone somebody anyone anybody everyone nobody people no there all any your our i";
@@ -611,6 +612,11 @@ impl Words<'_> {
         if self.has("into") && self.has("text") || self.has("wallpaper") {
             return false;
         }
+        // "The same picture on both", and "the pictures from my phone on here", which
+        // is about files.
+        if self.has("same") || self.has("phone camera usb card stick") && self.has("from") {
+            return false;
+        }
         if self.has("bold italic underlined") && !self.has("text font terminal") || self.at(verb) == "sort" && self.has("column row") {
             return true;
         }
@@ -655,6 +661,10 @@ impl Words<'_> {
     }
 
     fn device(&self) -> Option<String> {
+        // "Change the wifi to the one of my phone" picks a network.
+        if self.has("wifi hotspot network") && self.has("to") && self.has("phone iphone tablet") && !self.has("off") {
+            return None;
+        }
         let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute calm charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake update");
         // "Lock it, getting coffee" is about no machine.
         let is_device = |at: usize| is_one(self.at(at), DEVICES) && (!is_one(self.at(at), "coffee washing") || is_one(self.at(at + 1), "machine maker"));
@@ -1312,7 +1322,11 @@ pub fn wants_nothing(request: &str) -> bool {
         // "Leave the wifi alone, just asking if it works".
         others.into_iter().all(|(start, _)| words.is_remark(start) || is_one(words.at(start), "dont never asking"))
     };
-    let needless = (0..said.words.len()).find_map(|at| NEEDLESS.iter().find(|phrase| has_phrase(at, phrase)).map(|phrase| at + phrase.len()));
+    // "If I don't touch it" is a condition.
+    let is_if = |at: usize| (at.saturating_sub(3)..at).any(|at| is_one(words.at(at), "if when while until unless"));
+    let needless = (0..said.words.len())
+        .filter(|at| !is_if(*at))
+        .find_map(|at| NEEDLESS.iter().find(|phrase| has_phrase(at, phrase)).map(|phrase| at + phrase.len()));
     if let Some(verb) = needless {
         return !is_one(words.at(verb), "see hear have be look know get keep use read type press stay me us")
             && !words.at(verb).is_empty()

@@ -116,6 +116,10 @@ impl Words<'_> {
         if self.placed(part, "with use using", "remote").is_some() || verb == "use" && self.part_has(part, "remote") {
             return Some("a remote".into());
         }
+        // "Change the wifi to the one of my phone" picks a network.
+        if self.part_has(part, "wifi network internet") && self.part_has(part, "to") {
+            return None;
+        }
         // "Put my phone on silent".
         let is_put_on = verb == "put" && self.part_has(part, "silent mute vibrate disturb dnd airplane charge charger");
         if let Some(at) = self.object(part.0).next().filter(|at| is_put_on && is_one(self.at(*at), MACHINES)) {
