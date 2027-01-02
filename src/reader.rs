@@ -1757,13 +1757,13 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
             pieces.push(Piece::Card(reading));
             continue;
         }
-        if words.iter().any(|word| TURNS.contains(&word.as_str())) {
-            return None;
-        }
         if matches!(talkback::needs(phrases, part, here), Read::Needs(_)) {
             before = part.split(' ').map(String::from).collect();
             pieces.push(Piece::Left(part.clone()));
             continue;
+        }
+        if words.iter().any(|word| TURNS.contains(&word.as_str())) {
+            return None;
         }
         let first = words.iter().map(String::as_str).find(|word| !POLITE.contains(word)).unwrap_or_default();
         if STAYS.contains(&first) {
@@ -3159,6 +3159,7 @@ open.search	may	look for {text}
             ("flip the test switch, what time is it in tokyo", "[test.flip] + (what time is it in tokyo)"),
             ("flip the test switch and tell me the test word", "[test.flip] + (tell me the test word)"),
             ("turn the test switch and set the gaps to 12", "(turn the test switch) + set the gaps to 12"),
+            ("do not disturb for a while and set the gaps to 12", "(do not disturb for a while) + set the gaps to 12"),
         ] {
             assert_eq!(pieces(request).as_deref(), Some(wanted), "{request}");
         }

@@ -133,7 +133,7 @@ What the user types is never changed by a card, and no card looks at what a wind
 - The model reads the whole list first. When it is sure, leaves nothing out and has what the cards read, its plan stays. Otherwise the cards take their parts, and the model gets each other part alone. It was never taught the cards of 0.7.0 and later, so for a list with one of those it only gets the parts.
 - A part that nothing reads, a question, and an order with a value missing have no place in the plan. The box names them as left out, and the plan takes two Enters.
 - A part with "it" or "them", or one that says when or what not, is never read alone. Then the list goes to the model whole, as before. A card that reads all of such a part may have it, as in "do not disturb until 5 and set the gaps to 12".
-- What needs the screen or closes the box comes last, whoever read it. Two parts about the same thing make no plan this way.
+- In a plan made from the parts, what needs the screen or closes the box comes last, whoever read it. Two parts about the same thing make no plan this way.
 - A question or a refusal at the front of a list is still answered alone. "What's the weather and turn off bluetooth" says nothing about Bluetooth.
 
 ### Which Enter
