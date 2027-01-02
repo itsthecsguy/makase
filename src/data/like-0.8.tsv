@@ -281,3 +281,11 @@ timer.pause	let the timer go on
 timer.pause	resume the countdown
 timer.pause	halt the timer and go on later
 timer.pause	take a break from the timer
+power.no_at	restart tonight at 3
+power.no_at	lock the screen at five
+power.no_at	put the laptop to sleep at midnight
+power.no_at	reboot at noon
+power.no_at	suspend at half past ten
+power.no_at	log me out at 6
+power.no_at	screen off at 11
+power.no_at	lock up when it is 9

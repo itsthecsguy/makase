@@ -42,6 +42,8 @@ pub const CARDS: &[Card] = &[
     Card { effect: Effect::Free, ..card("power.keep", "Call off the shutdown", "The shutdown is called off.", TIMER, Way::On, POWER) },
     with(LENGTH, Card { effect: Effect::Free, at_most: Enter::Read, ..card("power.keep_in", "Call off the shutdown", "The shutdown is called off.", TIMER, Way::On, POWER) }),
     with(CLOCK, Card { effect: Effect::Free, at_most: Enter::Read, ..card("power.keep_at", "Call off the shutdown", "The shutdown is called off.", TIMER, Way::On, POWER) }),
+    with(CLOCK, Card { things: POWER, ..tells("power.no_at", "Whether that can wait until {clock}") }),
+    with(LENGTH, Card { things: POWER, ..tells("power.no_in", "Whether that can wait {length}") }),
     with(CLOCK, card("wake.at", "Wake you up at {clock}", "A reminder wakes you at {clock}. Keep the computer on and awake.", TIMER, Way::Set, &["reminder"])),
     with(WHICH, one("timer.stop", "Cancel one reminder", "The reminder is canceled.", Way::Off)),
     with(MORE_WHICH, one("timer.more", "Add {more} to a reminder", "The reminder comes {more} later.", Way::Up)),

@@ -363,9 +363,12 @@ impl Reader<'_> {
             let side = slot::SIDES.iter().find(|side| **side == value);
             return side.copied().ok_or(format!("{{{name}}} does not take {value}"));
         }
-        // "Add 5 minutes" names none.
+        // "Add 5 minutes" names none, and "the one I just set" is the last.
         if self.card.slots[self.slot(name)?].1 == Slot::Reminder {
-            return Some(timers::ONLY).filter(|only| *only == value).ok_or(format!("{{{name}}} does not take {value}"));
+            return [timers::ONLY, "last", "next"]
+                .into_iter()
+                .find(|one| *one == value)
+                .ok_or(format!("{{{name}}} does not take {value}"));
         }
         let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
             return Err(format!("{{{name}}} takes no number"));

@@ -70,6 +70,8 @@ pub fn more(words: &[&str]) -> Took {
     // "An extra 5 minutes".
     match rest[..] {
         ["a" | "an" | "An" | "A", ref rest @ ..] if matches!(length(rest), Took::Yes(_)) => length(rest),
+        // "Another hour".
+        [unit] => length(&["one", unit]),
         _ => length(&rest),
     }
 }
@@ -122,6 +124,8 @@ pub fn which(words: &[&str]) -> Took {
         "it",
     ];
     const LEADS: &[&str] = &["the", "my", "that", "this", "about", "for", "to", "of", "called", "named"];
+    /// "Turn that timer off" names none.
+    const ORDERS: &[&str] = &["turn", "switch", "set", "start", "cancel", "stop", "never", "nevermind"];
     let words: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
     let mut rest = &words[words.iter().take_while(|word| LEADS.contains(&word.as_str())).count()..];
     // "The pasta one" and "the pasta anymore".
@@ -131,7 +135,7 @@ pub fn which(words: &[&str]) -> Took {
         }
         rest = before;
     }
-    if rest.is_empty() || rest.iter().any(|word| OTHER.contains(&word.as_str())) {
+    if rest.is_empty() || ORDERS.contains(&rest[0].as_str()) || rest.iter().any(|word| OTHER.contains(&word.as_str())) {
         return Took::No;
     }
     let name = rest.join(" ");
@@ -520,6 +524,7 @@ pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, Strin
             Err(why) => why,
         },
         "quiet.at" => "Makase cannot turn do not disturb on or off at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
+        "power.no_at" | "power.no_in" => "Makase can only shut the computer down at a later time. It cannot lock, restart or suspend it then. Type: shut down in 20 minutes".into(),
         "timer.pause" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
         _ => return unknown(deed),
     };
@@ -1068,8 +1073,11 @@ pub fn comes_at(argv: &[String]) -> Option<String> {
     let time = day_and_time(journal::now() + minutes * 60);
     // Nothing here can look whether that is so.
     let depends = text.iter().flat_map(|text| text.split(' ')).any(|word| ["if", "unless"].contains(&word));
+    // "Email Jonas when it goes off" is only a text here.
+    let sends = |text: &String| ["email", "mail", "message", "send", "post", "text", "reply"].contains(&text.split(' ').next().unwrap_or_default().to_lowercase().as_str());
     Some(match depends {
         true => format!("It comes at {time} in any case, because Makase cannot check the condition."),
+        false if text.iter().any(sends) => format!("It comes at {time}. Makase sends nothing itself."),
         false => format!("It comes at {time}."),
     })
 }
@@ -1200,6 +1208,15 @@ mod tests {
 
     fn split(text: &str) -> Vec<&str> {
         text.split(' ').collect()
+    }
+
+    #[test]
+    fn a_plan_for_a_reminder_says_when_it_comes_and_what_it_does_not_do() {
+        let says = |text: &str| comes_at(&["reminder", "20", text].map(String::from)).unwrap();
+        assert!(says("call him").starts_with("It comes at ") && !says("call him").contains("Makase"));
+        assert!(says("call him, if he has not called").contains("in any case"));
+        assert!(says("email Jonas").ends_with("Makase sends nothing itself."));
+        assert_eq!(comes_at(&["reminder", "show"].map(String::from)), None);
     }
 
     #[test]

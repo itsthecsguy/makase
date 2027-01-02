@@ -281,8 +281,12 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn clock(&self, at: usize) -> Option<(f64, usize)> {
-        let typed: Vec<&str> = self.words.typed.iter().map(String::as_str).collect();
-        let (minutes, end) = clock::time_at(&self.words.read, &typed, at, self.now)?;
+        // In "at 7 remind me" and "at 5 if it rains" the 7 and the 5 are no numbers of
+        // something, so the time is read without what comes behind it.
+        let cut = (at + 1..self.words.len()).find(|at| self.words.is_one(*at, &["if", "unless"]) || self.words.head(*at).is_some());
+        let cut = cut.unwrap_or(self.words.len());
+        let typed: Vec<&str> = self.words.typed[..cut].iter().map(String::as_str).collect();
+        let (minutes, end) = clock::time_at(&self.words.read[..cut], &typed, at, self.now)?;
         Some((f64::from((self.passing)(minutes)), end))
     }
 
@@ -549,17 +553,6 @@ impl Reader<'_> {
             return Some(set);
         }
         let (start, minutes) = self.ends_in_a_time(1, front)?;
-        let early = match words.length(end) {
-            _ if end == words.len() => 0.0,
-            Some((early, end)) => {
-                let end = words.eat(
-                    end,
-                    &["before", "before that", "before it", "earlier", "ahead", "in advance", "beforehand", "early", "before then"],
-                )?;
-                Some(early).filter(|early| end == words.len() && *early < minutes)?
-            }
-            None => return None,
-        };
         let has = &[
             "i have an",
             "i have a",
@@ -591,10 +584,25 @@ impl Reader<'_> {
             "i am",
         ];
         let first = words.eat(0, has).filter(|first| *first < start).unwrap_or(0);
-        Some(Set {
-            minutes: minutes - early,
-            text: words.text(first, start),
-        })
+        // "My flight is at 9".
+        let last = start - usize::from(start > first + 1 && words.is_one(start - 1, &["is", "are"]));
+        let text = words.text(first, last);
+        // "We meet at noon, remind me at half past eleven" has a time of its own.
+        if let Some((minutes, _)) = self.when(end, false).filter(|(_, ends)| *ends == words.len()) {
+            return Some(Set { minutes, text });
+        }
+        let early = match words.length(end) {
+            _ if end == words.len() => 0.0,
+            Some((early, end)) => {
+                let end = words.eat(
+                    end,
+                    &["before", "before that", "before it", "earlier", "ahead", "in advance", "beforehand", "early", "before then"],
+                )?;
+                Some(early).filter(|early| end == words.len() && *early < minutes)?
+            }
+            None => return None,
+        };
+        Some(Set { minutes: minutes - early, text })
     }
 
     /// Where a time starts between `start` and `end` that reaches the end.
@@ -625,9 +633,7 @@ impl Reader<'_> {
         }
         let at = (3..words.len()).find(|at| words.head(*at).is_some())?;
         let end = words.head(at)?;
-        // Without the words behind it, "by 4" is a time and no number of something.
-        let asked = words.part(0, at);
-        let (minutes, front, rest) = match (Reader { words: &asked, ..*self }).ends_in_a_time(2, at) {
+        let (minutes, front, rest) = match self.ends_in_a_time(2, at) {
             Some((front, minutes)) => (minutes, front, end),
             None => {
                 let (minutes, rest) = self.when(end, false)?;
@@ -735,6 +741,8 @@ impl Reader<'_> {
         let first = (0..words.len()).find(|at| {
             is_pomodoro && words.at(*at).parse::<u32>().is_ok()
                 || words.length(*at).is_some()
+                // "Two timers, 6 and 9 minutes".
+                || words.at(*at).parse::<u32>().is_ok() && words.at(at + 1) == "and"
                 || words.number(*at).is_some() && !words.is_one(at + 1, &["timers", "reminders", "countdowns"]) && at + 1 < words.len()
         })?;
         let lead = &words.read[..first];
@@ -773,6 +781,11 @@ impl Reader<'_> {
             }
         }
         if starts.len() < 2 || starts.len() > 5 || !is_named && !starts[1..].iter().all(|(_, waits)| *waits) {
+            return None;
+        }
+        // In "1 and 2 hours" the 1 is no minute.
+        let is_long = words.read.iter().any(|word| word.contains("hour") || word.ends_with("hr") || word.ends_with("hrs"));
+        if is_long && starts.iter().any(|(start, _)| words.length(*start).is_none()) {
             return None;
         }
         let (mut sets, mut before) = (Vec::<Set>::new(), 0.0);
@@ -944,6 +957,10 @@ mod tests {
             ("remind me 5 min before 3pm about the standup", "9 the standup"),
             ("i have a call at 4, remind me 10 minutes before", "64 call"),
             ("i need to leave at 5, remind me", "134 leave"),
+            ("my flight is at 9pm, remind me 3 hours before", "194 flight"),
+            ("we're meeting at 5, remind me at half past four", "104 we're meeting"),
+            ("at 7 remind me to preheat the oven", "254 preheat the oven"),
+            ("remind me at 5 if the parcel hasn't come", "134 if the parcel hasn't come"),
             ("reminder 17:45 gym", "179 gym"),
             ("set a reminder for 16:20, pick up the parcel", "94 pick up the parcel"),
         ] {
@@ -995,6 +1012,9 @@ mod tests {
             ("remind me in 10 minutes and again in 20 minutes to check the oven", "10 check the oven; 20 check the oven"),
             ("remind me in an hour and ten minutes to refill the meter", "70 refill the meter"),
             ("timer for an hour and 10 minutes", "70"),
+            ("two timers please, 6 and 9 minutes", "6; 9"),
+            ("set a timer for 8 and one for 12 minutes", "8; 12"),
+            ("two timers, 1 and 2 hours", "no"),
             ("set two timers, 1 hour and 10 minutes", "60; 10"),
             ("remind me in 3/4 of an hour to eat", "45 eat"),
             ("remind me at 5 about the gym and the towel", "134 the gym and the towel"),
