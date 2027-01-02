@@ -612,9 +612,10 @@ impl Request {
         let led = |time: &Length| {
             let (_, last) = spans(&self.text).into_iter().find(|(from, to)| *from <= time.start && time.start < *to)?;
             let behind = || words[last..].iter().map(|word| close_edge(open_edge(word)));
-            let tells = behind().any(|word| ["remind", "tell", "ping", "warn", "nudge", "alert"].contains(&word));
+            let tells = behind().any(|word| ["remind", "tell", "ping", "warn", "nudge", "alert", "shout", "poke", "heads"].contains(&word));
+            let asks = |word: &str| ASKS.contains(&word) || ["give", "a", "shout", "poke", "heads", "up"].contains(&word);
             let at = if time.start > 1 { time.start - 1 } else { time.end };
-            (time.after_in && tells && (at < time.start) == (time.end == last) && behind().all(|word| ASKS.contains(&word))).then_some((at, at))
+            (time.after_in && tells && (at < time.start) == (time.end == last) && behind().all(asks)).then_some((at, at))
         };
         let place = match argv.get(2) {
             Some(text) => self.place_of(text),
@@ -1908,6 +1909,7 @@ mod tests {
             ("my shift ends in 20 minutes, tell me", "20 my shift ends"),
             ("the cake is done in 20 minutes, remind me please", "20 the cake is done"),
             ("in 20 minutes the nurse comes, remind me", "20 the nurse comes"),
+            ("the washing machine is done in 20 minutes, give me a nudge", "20 the washing machine is done"),
             ("set a timer for 20 minutes", "20"),
             ("give me a poke in 20 minutes please", "20"),
             ("remind me in 20 minutes", "20"),

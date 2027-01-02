@@ -106,7 +106,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 39,700 phrases, and with up to 400 ways to about 431,000. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 1.5 ms on an ARM one, and 13 ms for the slowest.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 39,700 phrases, and with up to 400 ways to about 431,000. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. On 1,200 practice requests the cards took 1.0 ms on average on an x86-64 server and 1.6 ms on an ARM one, and 9 and 13 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -446,7 +446,7 @@ A plan from the cards gets a warning too, when the card did not take in all that
 - It asks why something is so, names one screen where the change is for all, or has a condition or an exception that Makase cannot do.
 - It names one place where the change is for everything, as in "bigger text in the terminal". Makase has one text size for all of it.
 - It only tells what somebody did or might do, such as "I just muted the mic".
-- No phrase fits, and the cards tried twice more. They look for one clear order beside parts that only tell something, and for a phrase with the same words in another order. If Makase has a sentence that says why it cannot do the request, such a guess gives way to it. The same goes for any other guess of a card, as in "close the tabs I haven't looked at".
+- No phrase fits, and the cards tried twice more. They look for one clear order beside parts that only tell something, and for a phrase with the same words in another order. If Makase has a sentence that says why it cannot do the request, such a guess gives way to it. Any other guess of a card gives way only to three sentences: that it is inside another app, that the sound is of one app, and that Makase cannot pick what plays. So "close the tabs I haven't looked at" closes no window.
 
 What else a card leaves out is meant to be a reason. "Set the time zone to Lisbon" is an exception without a warning. It opens the list of zones, and Lisbon has to be picked there.
 
