@@ -169,6 +169,7 @@ mod tests {
             "what's that number again",
             "don't go over 50",
             "make the screen dark",
+            "what is this",
             "i don't want anyone to hear this",
             // The order is taken back.
             "turn the volume up, i mean down",
@@ -190,10 +191,16 @@ mod tests {
 
     #[test]
     fn which_window_it_is_is_no_reason() {
-        for request in ["close the window that is frozen", "kill the app that is frozen", "hide the window that is on the right", "close whatever is open"] {
+        for request in [
+            "close the window that is frozen",
+            "close the window which is on the left",
+            "kill the app that is frozen",
+            "hide the window that is on the right",
+            "close whatever is open",
+        ] {
             assert_eq!(card(request), "none", "{request}");
         }
-        all_are(&[("close this window i saved it", "window.close")]);
+        all_are(&[("close this window it is annoying", "window.close"), ("turn it down everything is so loud", "sound.down")]);
     }
 
     #[test]

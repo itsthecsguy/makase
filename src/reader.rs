@@ -693,18 +693,32 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     // "Pause the music dad is asleep". Any word may start that.
     const IS: &[&str] = &["is", "are", "has", "keeps"];
     const WHICH: &[&str] = &["that", "that's", "thats", "which", "who"];
-    const OPEN: &[&str] = &["window", "windows", "app", "apps", "program", "programs", "tab", "one", "ones", "thing", "everything", "anything"];
+    const OPEN: &[&str] = &[
+        "window",
+        "windows",
+        "app",
+        "apps",
+        "program",
+        "programs",
+        "tab",
+        "one",
+        "ones",
+        "thing",
+        "everything",
+        "anything",
+    ];
     const NOES: &[&str] = &["dont", "don't"];
     const JUST: &[&str] = &["just", "only", "instead", "rather"];
     let words: Vec<&str> = request.split(' ').collect();
-    let small: Vec<String> = words.iter().map(|word| close_edge(word).to_lowercase()).collect();
+    let low: Vec<String> = words.iter().map(|word| close_edge(word).to_lowercase()).collect();
     for at in 1..words.len() {
         let (before, after) = (words[..at].join(" "), words[at..].join(" "));
-        let small = small[at].as_str();
+        let small = low[at].as_str();
         let told_first = at > 1 && [ORDERS, POLITE, MORE].iter().any(|list| list.contains(&small)) && is_remark(&before);
         let is = at + 2 < words.len() && IS.contains(&words[at + 1].to_lowercase().as_str());
         // "Close the window that is frozen" says which window.
-        let says_which = WHICH.contains(&small) && OPEN.contains(&phrase::plain(close_edge(words[at - 1])).as_str()) || small == "whatever";
+        let names_one = |at: usize| WHICH.contains(&low[at].as_str()) && OPEN.contains(&low[at - 1].as_str());
+        let says_which = small == "whatever" || (at..words.len()).any(names_one);
         let told_last = at + 1 < words.len() && !says_which && (REMARKS.contains(&small) || is) && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
         let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
