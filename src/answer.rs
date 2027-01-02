@@ -73,6 +73,13 @@ fn is_clear(text: &str, understood: &Result<Understood, Failed>) -> bool {
         .is_ok_and(|understood| !says_nothing(&understood.actions) && doubt(text, understood).is_none())
 }
 
+/// True if all that the cards want is in the plan of the model's.
+fn agrees(pieces: &[Piece], understood: &Result<Understood, Failed>) -> bool {
+    let Ok(understood) = understood else { return false };
+    let has = |action: &Action| understood.actions.contains(action);
+    pieces.iter().all(|piece| !matches!(piece, Piece::Card(reading) if !reading.actions.iter().all(has)))
+}
+
 /// Adds the actions that are not there yet.
 fn add(all: &mut Vec<Action>, actions: Vec<Action>) {
     for action in actions {
@@ -840,7 +847,7 @@ impl Desk<'_> {
         let is_own = |piece: &Piece| match piece {
             Piece::Card(reading) => reading.actions.iter().any(Action::is_own),
             Piece::Left(_) => true,
-            Piece::Other(_) => false,
+            Piece::Other { .. } => false,
         };
         if pieces.iter().flatten().any(is_own) {
             if let Some((event, timing)) = self.mixed(asked, pieces.take().unwrap_or_default())? {
@@ -848,11 +855,14 @@ impl Desk<'_> {
             }
         }
         let understood = self.understand(&request);
-        // What it reads in one piece it reads best. Where it is not sure, or leaves
-        // something out, the cards take their parts.
-        if let Some(pieces) = pieces.filter(|_| !is_clear(&request, &understood)) {
+        // What it reads in one piece it reads best. Where it is not sure, leaves
+        // something out or wants another thing than a card, the cards take their parts.
+        let is_clear = is_clear(&request, &understood);
+        if let Some(pieces) = pieces.filter(|pieces| !is_clear || !agrees(pieces, &understood)) {
             if let Some((event, timing)) = self.mixed(asked, pieces)? {
-                return Ok((event, timing, By::Model));
+                if !is_clear || !event["unsure"].is_string() {
+                    return Ok((event, timing, By::Model));
+                }
             }
         }
         if let Some((event, timing)) = self.picked(asked, &understood)? {
@@ -879,18 +889,17 @@ impl Desk<'_> {
         let (mut readings, mut left): (Vec<Reading>, Vec<String>) = (Vec::new(), Vec::new());
         let last = pieces.len() - 1;
         for (at, piece) in pieces.into_iter().enumerate() {
-            let part = match piece {
+            let (typed, part) = match piece {
                 Piece::Card(reading) => {
                     readings.push(reading);
                     continue;
                 }
-                Piece::Other(part) => part,
+                Piece::Other { asked, said } => (in_minutes(&asked), said),
                 Piece::Left(part) => {
                     left.push(part);
                     continue;
                 }
             };
-            let typed = in_minutes(&part);
             let understood = match self.understand(&typed) {
                 Ok(understood) => understood,
                 Err(Failed::Model(why)) => return Err(why),
@@ -1415,7 +1424,10 @@ mod tests {
             rows: Vec::new(),
         };
         let flip = || Piece::Card(cards::act(cards::find("test.flip").unwrap(), Vec::new(), Evidence::Whole, &kit.here()).unwrap());
-        let other = |part: &str| Piece::Other(part.into());
+        let other = |part: &str| Piece::Other {
+            asked: part.into(),
+            said: part.into(),
+        };
         // Notifications are read without the model.
         let (event, _) = desk
             .mixed("flip the test switch and clear notifications", vec![flip(), other("clear notifications")])
@@ -1449,5 +1461,12 @@ mod tests {
         assert!(!is_clear("lock the screen and order a pizza", &Ok(understood(lock(), Some("order a pizza")))));
         assert!(!is_clear("lock the screen", &Ok(understood(Vec::new(), None))));
         assert!(!is_clear("lock the screen", &Err(Failed::Refused("No.".into(), Timing::default()))));
+        let kit = crate::cards::tests::Kit::new();
+        let card = Piece::Card(cards::act(cards::find("lock").unwrap(), Vec::new(), Evidence::Whole, &kit.here()).unwrap());
+        assert!(agrees(
+            std::slice::from_ref(&card),
+            &Ok(understood(vec![cmd("bar position left"), cmd("system lock")], None))
+        ));
+        assert!(!agrees(&[card], &Ok(understood(vec![cmd("bar position left")], None))));
     }
 }

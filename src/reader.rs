@@ -1652,8 +1652,12 @@ fn is_window(part: &Part) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
     Card(Reading),
-    /// No card fits these words, so the model gets them alone.
-    Other(String),
+    /// No card fits these words, so the model gets them alone. In `asked` they have
+    /// the verb of the part before, when they have none.
+    Other {
+        asked: String,
+        said: String,
+    },
     /// A question, or an order with a value missing. Neither has a place in a plan,
     /// so it only says that this was left out.
     Left(String),
@@ -1699,6 +1703,13 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
         &["hide"],
         &["show"],
         &["no"],
+        &["turn", "up"],
+        &["turn", "down"],
+        &["increase"],
+        &["decrease"],
+        &["reduce"],
+        &["raise"],
+        &["lower"],
     ];
     const VERBS: &[&str] = &[
         "change", "increase", "decrease", "reduce", "bind", "unbind", "install", "remove", "remind", "add", "round", "give", "apply", "double", "halve",
@@ -1715,7 +1726,7 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
     let is_bound = |words: &Vec<String>| words.iter().any(|word| BOUND.contains(&word.as_str()));
     // `plain` makes a digit of this one.
     let points = |part: &String| part.to_lowercase().split(' ').any(|word| word == "one");
-    if !(2..=MOST).contains(&parts.len()) || said.iter().any(is_bound) || parts.iter().any(points) {
+    if !(2..=MOST).contains(&parts.len()) {
         return None;
     }
     let mut pieces = Vec::new();
@@ -1727,18 +1738,23 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
         // panel, and in "wifi and blur off" nobody asks for that.
         let card =
             part_of(phrases, part, &before, here).filter(|(reading, full)| reading.evidence == Evidence::Whole || held(phrases, &full.join(" "), here, Kind::Say) != Read::No);
+        // An answer and a change do not fit in one event. In "what time is it" the
+        // "it" points at nothing.
+        if let Some((_, full)) = card.as_ref().filter(|(reading, _)| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)))) {
+            before.clone_from(full);
+            pieces.push(Piece::Left(part.clone()));
+            continue;
+        }
+        if is_bound(words) || points(part) {
+            return None;
+        }
         if let Some((reading, full)) = card {
             // "Search for cats and dogs" goes on behind the "and".
-            if !is_last && reading.card.is_some_and(has_text) {
-                return None;
-            }
-            // An answer and a change do not fit in one event.
-            let is_question = reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
-            if reading.actions.is_empty() && !is_question {
+            if reading.actions.is_empty() || !is_last && reading.card.is_some_and(has_text) {
                 return None;
             }
             before = full;
-            pieces.push(if is_question { Piece::Left(part.clone()) } else { Piece::Card(reading) });
+            pieces.push(Piece::Card(reading));
             continue;
         }
         if words.iter().any(|word| TURNS.contains(&word.as_str())) {
@@ -1765,7 +1781,7 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
             None => part.clone(),
         };
         before = full.split(' ').map(String::from).collect();
-        pieces.push(Piece::Other(full));
+        pieces.push(Piece::Other { asked: full, said: part.clone() });
     }
     let count = |is: fn(&Piece) -> bool| pieces.iter().filter(|piece| is(piece)).count();
     let (cards, left) = (count(|piece| matches!(piece, Piece::Card(_))), count(|piece| matches!(piece, Piece::Left(_))));
@@ -3122,7 +3138,7 @@ open.search	may	look for {text}
             let pieces = mixed(request, &kit.here())?;
             let told = pieces.into_iter().map(|piece| match piece {
                 Piece::Card(reading) => format!("[{}]", reading.card.unwrap().id),
-                Piece::Other(part) => part,
+                Piece::Other { asked, .. } => asked,
                 Piece::Left(part) => format!("({part})"),
             });
             Some(told.collect::<Vec<_>>().join(" + "))
@@ -3140,6 +3156,7 @@ open.search	may	look for {text}
             ("set the gaps to 12 and do not disturb until 5", "set the gaps to 12 + [quiet.for_until]"),
             // An answer and a change, and a change that lacks its value.
             ("what is the test word and set the gaps to 12", "(what is the test word) + set the gaps to 12"),
+            ("flip the test switch, what time is it in tokyo", "[test.flip] + (what time is it in tokyo)"),
             ("flip the test switch and tell me the test word", "[test.flip] + (tell me the test word)"),
             ("turn the test switch and set the gaps to 12", "(turn the test switch) + set the gaps to 12"),
         ] {

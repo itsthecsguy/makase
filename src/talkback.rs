@@ -125,6 +125,11 @@ fn answered(request: &str, open: &Open, here: &Here) -> Option<Read> {
         // "At what time?" and "60" is a slip, and not an hour.
         let is_number = |words: &[&str]| matches!(words, [word] if word.parse::<f64>().is_ok());
         let other = other.filter(|_| is_other || slot != Slot::Clock || !is_number(words));
+        // "Wake me at 7" is a time for waking and for nothing else.
+        let is_waking = open.card.id != "wake.at" && ["wake", "get", "me", "be", "am", "up"].contains(&first.as_str());
+        if is_waking {
+            return None;
+        }
         let cards = [Some(open.card).filter(|card| !is_other || card.id == "wake.at"), other];
         for card in cards.into_iter().flatten() {
             let slot = card.slots[if card.id == open.card.id { open.empty } else { 0 }].1;
@@ -595,6 +600,9 @@ mod tests {
             ("shut down tonight", "in 20 minutes", "power.later 20 minutes"),
             ("shut down tonight", "in 20", "power.later 20 minutes"),
             ("shut down tonight", "60", "no"),
+            ("shut down later", "wake me at 7", "no"),
+            ("shut down tonight", "wake me up at 7", "no"),
+            ("do not disturb tonight", "get me up at 7", "no"),
             // Behind the question, where the box leaves the words.
             ("shut down later", "shut down later 10 minutes", "power.later 10 minutes"),
             ("Shut down later", "shut down later, in 10 minutes", "power.later 10 minutes"),
