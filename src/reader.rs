@@ -2894,6 +2894,10 @@ fn is_remark(part: &str) -> bool {
     ];
     const ASKS: &[&str] = &["what", "whats", "which", "who", "whose", "where", "when", "why", "how", "is", "are", "if"];
     let words = with_its_is(part);
+    // "I changed my mind" takes the order back.
+    if words.iter().any(|word| word == "changed") && words.iter().any(|word| word == "mind") {
+        return false;
+    }
     // "I need a break" wants nothing that is here.
     if words.join(" ").starts_with("i need ") && words.len() < 6 && cover::names_nothing(part) && !has_an_order(&words) {
         return ["a", "an", "some", "to", "more"].contains(&words[2].as_str());
