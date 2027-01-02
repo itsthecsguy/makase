@@ -75,7 +75,7 @@ use crate::model::{self, Model, Timing};
 use crate::pick;
 use crate::rows::Rows;
 use crate::setup::{self, ModelState};
-use crate::system::{Paths, RealSystem, StopsReads, System};
+use crate::system::{Paths, RealSystem, StopsReads, System, Told};
 use crate::talkback::{self, Completed, Open};
 use crate::timers;
 use crate::typing::{self, Key, Pace};
@@ -635,6 +635,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// What the desktop has, as it was at the last look.
 struct Known<'a> {
     sys: &'a dyn System,
+    /// What it said since the request came.
+    told: Told<'a>,
     paths: Paths,
     sources: Sources,
     mark: Option<String>,
@@ -650,6 +652,7 @@ impl<'a> Known<'a> {
         let read = lists::read_at(sys, &paths, mark.clone())?;
         Ok(Known {
             sys,
+            told: Told::new(sys),
             mark: mark_for(&read.lists, mark),
             sources,
             looked: Instant::now(),
@@ -665,7 +668,7 @@ impl<'a> Known<'a> {
             lists: &self.lists,
             catalog: &self.catalog,
             apps: &self.apps,
-            sys: self.sys,
+            sys: &self.told,
             paths: &self.paths,
         }
     }
@@ -674,6 +677,7 @@ impl<'a> Known<'a> {
     /// or an Omarchy update. An unreadable mark means asking Omarchy, as `ask`
     /// does. True when Omarchy was not asked.
     fn refresh(&mut self) -> Result<bool, String> {
+        self.told.forget();
         if self.looked.elapsed() < LOOK_AGAIN {
             return Ok(true);
         }
@@ -1086,12 +1090,16 @@ impl<'a> Desk<'a> {
     /// model. `at` is as in `with_model`.
     fn finish(&mut self, asked: &Asked, quick: Result<Option<Quick>, String>, at: [Instant; 2], kept: bool, look: &mut Look, tell: &mut Tell) -> Result<Value, String> {
         let takes_model = matches!(quick, Ok(None));
-        let mut rows = self.rows_for(asked, takes_model);
-        let has_rows = rows.is_some();
         let waits = |key: &Key| !key.wait(asked.text, &self.known.lists, self.reading).is_zero();
+        let at_once = takes_model && !asked.typing.as_ref().is_some_and(waits);
+        // The model need not wait for the keys of this desktop. They can come while
+        // it runs.
+        let late = at_once && asked.rows > 0 && self.rows.as_mut().is_some_and(Rows::waits);
+        let mut rows = if late { None } else { self.rows_for(asked, takes_model) };
+        let has_rows = rows.is_some();
         // The model starts at once, and the box would draw the rows meanwhile.
         // That takes the CPU from the model, and the plan comes later for it.
-        if !takes_model || asked.typing.as_ref().is_some_and(waits) {
+        if !at_once {
             tell_rows(&mut rows, &mut self.shown, tell);
         }
         let event = match quick? {
@@ -1113,7 +1121,17 @@ impl<'a> Desk<'a> {
                     }
                     look(Duration::ZERO).is_newer()
                 };
-                let answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                let mut answer = self.with_model(asked, has_rows, at, kept, &mut newer);
+                if let (true, Ok((event, _))) = (late, &mut answer) {
+                    if let Some(all) = &mut self.rows {
+                        all.waited(begun.elapsed());
+                    }
+                    rows = self.rows_for(asked, true);
+                    // What the search found is for a box without rows.
+                    if let (Some(_), Some(event)) = (&rows, event.as_object_mut()) {
+                        event.shift_remove("found");
+                    }
+                }
                 // They are of no use once there are newer words.
                 if !matches!(&answer, Err(why) if why == model::STOPPED) {
                     tell_rows(&mut rows, &mut sent, tell);
@@ -1866,6 +1884,23 @@ mod tests {
         );
         // More than the box can show is never asked for.
         assert_eq!(told(Script::of(&[&line(99)]), &mut desk)[0]["rows"], find::ROWS);
+    }
+
+    /// Reading it, its rows and its plan look at the same outputs.
+    #[test]
+    fn a_request_asks_for_the_outputs_once() {
+        let kit = Kit::new();
+        let list = "env LC_ALL=C pactl -f json list sinks";
+        let sink = |name: &str, says: &str| json!({ "index": 1, "name": name, "description": says, "properties": {} });
+        kit.sys
+            .reply(list, &json!([sink("alsa_output.pci", "Speakers"), sink("alsa_output.hdmi", "LG TV")]).to_string());
+        let mut desk = desk(&kit);
+        let asked = || kit.sys.calls.borrow().iter().filter(|call| *call == list).count();
+        for (seq, times) in [(1, 1), (2, 2)] {
+            let (event, _) = answer(&mut desk, &asks_for(seq, "play music on the tv", 3));
+            assert_eq!(event.unwrap()["summary"], "Play sound on LG TV");
+            assert_eq!(asked(), times);
+        }
     }
 
     /// Drawing them takes the CPU from the model.

@@ -2,6 +2,8 @@
 //! fake and nothing is ever handed to a shell.
 
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -86,6 +88,101 @@ pub trait System {
     /// for it. It goes on when this process ends.
     fn detach(&self, _program: &str, _args: &[String]) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// The desktop as it was when a request first asked. The parts of a request ask
+/// the same many times, and each answer may take a process of its own. Nothing is
+/// changed or started while a request is read and planned.
+pub struct Told<'a> {
+    sys: &'a dyn System,
+    asked: RefCell<HashMap<Vec<String>, Output>>,
+    hypr: RefCell<HashMap<String, String>>,
+}
+
+impl<'a> Told<'a> {
+    pub fn new(sys: &'a dyn System) -> Told<'a> {
+        Told {
+            sys,
+            asked: RefCell::default(),
+            hypr: RefCell::default(),
+        }
+    }
+
+    /// The next request sees what has changed since.
+    pub fn forget(&self) {
+        self.asked.borrow_mut().clear();
+        self.hypr.borrow_mut().clear();
+    }
+}
+
+impl System for Told<'_> {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.sys.run(program, args)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        let line = [&[program.to_string()], args].concat();
+        if let Some(out) = self.asked.borrow().get(&line) {
+            return Ok(out.clone());
+        }
+        let out = self.sys.ask(program, args)?;
+        self.asked.borrow_mut().insert(line, out.clone());
+        Ok(out)
+    }
+
+    fn has_bluetooth(&self) -> bool {
+        self.sys.has_bluetooth()
+    }
+
+    fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.sys.launch(program, args)
+    }
+
+    fn is_open(&self, app: &App) -> bool {
+        self.sys.is_open(app)
+    }
+
+    fn hypr(&self, request: &str) -> io::Result<String> {
+        // The others change something.
+        if !["j/", "getprop "].iter().any(|start| request.starts_with(start)) {
+            return self.sys.hypr(request);
+        }
+        if let Some(said) = self.hypr.borrow().get(request) {
+            return Ok(said.clone());
+        }
+        let said = self.sys.hypr(request)?;
+        self.hypr.borrow_mut().insert(request.into(), said.clone());
+        Ok(said)
+    }
+
+    fn begin(&self, program: &str, args: &[String]) -> io::Result<Job> {
+        self.sys.begin(program, args)
+    }
+
+    fn news(&self) -> Option<News> {
+        self.sys.news()
+    }
+
+    fn warmth(&self) -> Option<u32> {
+        self.sys.warmth()
+    }
+
+    fn detach(&self, program: &str, args: &[String]) -> io::Result<()> {
+        self.sys.detach(program, args)
+    }
+}
+
+/// Gives the memory back that a thread has used and freed. glibc keeps it for
+/// that thread, which is over.
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: it only takes memory that nobody has.
+        unsafe { malloc_trim(0) };
     }
 }
 
@@ -1645,6 +1742,24 @@ mod tests {
         std::fs::remove_dir_all(&switches).unwrap();
         std::fs::write(&switches, "").unwrap();
         assert!(bluetooth_in(&class));
+    }
+
+    #[test]
+    fn what_was_told_is_kept_until_it_is_forgotten() {
+        let sys = fake::FakeSystem::default();
+        sys.reply("pactl get-default-sink", "one\n");
+        let told = Told::new(&sys);
+        let ask = || told.ask("pactl", &words(&["get-default-sink"])).unwrap().stdout;
+        assert_eq!((ask(), ask()), ("one\n".into(), "one\n".into()));
+        assert_eq!(sys.calls.borrow().len(), 1);
+        // What may change something runs each time.
+        for _ in 0..2 {
+            told.run("pactl", &words(&["get-default-sink"])).unwrap();
+        }
+        assert_eq!(sys.calls.borrow().len(), 3);
+        told.forget();
+        sys.reply("pactl get-default-sink", "two\n");
+        assert_eq!(ask(), "two\n");
     }
 
     #[test]
