@@ -937,10 +937,12 @@ impl Desk<'_> {
                     }
                 }
                 // No key does "set the resolution to 1080p", and a card does. Nor does one
-                // answer what the card asks for.
+                // answer what the card asks for. "Close an app" and "cancel a timer" have
+                // a key all the same.
+                let has_no_key = |card: &crate::cards::Card| matches!(card.how, How::Do(Owner::Screen | Owner::Timer)) && card.id != "timer.stop";
                 let sets = match crate::read_cards(&what, &self.here) {
-                    Read::One(reading) => !reading.values.is_empty() && reading.card.is_some_and(|card| matches!(card.how, How::Do(Owner::Screen | Owner::Timer))),
-                    Read::Needs(_) => true,
+                    Read::One(reading) => !reading.values.is_empty() && reading.card.is_some_and(has_no_key),
+                    Read::Needs(open) => has_no_key(open.card),
                     _ => false,
                 };
                 if let Some(line) = if sets { None } else { self.keys_by_name(&what)? } {

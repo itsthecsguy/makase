@@ -126,6 +126,16 @@ pub fn which(words: &[&str]) -> Took {
         "in",
         "my",
         "project",
+        // "How much is left on the disk".
+        "disk",
+        "drive",
+        "ssd",
+        "storage",
+        "battery",
+        "memory",
+        "ram",
+        "phone",
+        "data",
     ];
     const LEADS: &[&str] = &["the", "my", "that", "this", "about", "for", "to", "of", "called", "named"];
     /// "Turn that timer off" names none.
@@ -143,7 +153,9 @@ pub fn which(words: &[&str]) -> Took {
         return Took::No;
     }
     let name = rest.join(" ");
-    Took::Yes(Filled { id: name.clone(), says: name })
+    // "Cancel a timer" names none either.
+    let id = if ["a", "an", "one"].contains(&name.as_str()) { ONLY.into() } else { name.clone() };
+    Took::Yes(Filled { id, says: name })
 }
 
 /// "7 am", "half past 7", "7 tomorrow". The id is the next such time as unix
@@ -1654,7 +1666,9 @@ mod tests {
             ("my 10 minute", "10 minute"),
             ("about the bins", "bins"),
             ("last", "last"),
+            ("a", ONLY),
             ("all", "no"),
+            ("the disk", "no"),
             ("the sleep", "no"),
             ("the", "no"),
             ("it", "no"),

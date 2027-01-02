@@ -404,7 +404,7 @@ const WAYS: &[Way] = &[
         "stop timer, cancel timer, close timer, clear timer, remove timer, delete timer, stop alarm, cancel alarm, clear alarm, remove alarm, delete alarm, \
          cancel reminder, clear reminder, remove reminder, delete reminder, stop reminder",
         "stop cancel close clear remove delete timer alarm reminder running turn off",
-        "To stop all of them, type: cancel the reminders. The key for it",
+        "To stop one of them, type its name, such as: cancel the tea timer. To stop all of them, type: cancel the reminders. The key for it",
         &["Clear reminders"],
     ),
     way(

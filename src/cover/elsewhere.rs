@@ -299,6 +299,10 @@ fn ends_with_a_timer(words: &Words) -> bool {
 /// the lights may be those of the room.
 pub fn may_be_elsewhere(request: &str) -> bool {
     let said = Said::new(request);
+    // "Remind me in 20 minutes to turn off the lights" only says it.
+    if reminds_at(&said).is_some() {
+        return false;
+    }
     let has = |list: &str| said.words.iter().any(|word| is_one(word, list));
     let skips = has("ad advert advertisement commercial") && has("skip past over through forward fastforward");
     let lights = said.words.iter().any(|word| word == "lights") && !has("keyboard key night screen display brightness");

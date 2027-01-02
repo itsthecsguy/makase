@@ -818,6 +818,10 @@ impl Reader<'_> {
         if is_long && bare > 0 && (is_apart || bare + 1 < starts.len()) {
             return None;
         }
+        // "Remind me in 10 minutes to buy 2 apples and 3 for Tom" counts apples.
+        if bare > 0 && starts[0].0 + 2 < starts[1].0 && lead.iter().any(|word| word == "remind") {
+            return None;
+        }
         let unit = if is_long { 60.0 } else { 1.0 };
         let (mut sets, mut before) = (Vec::<Set>::new(), 0.0);
         for (n, (start, waits)) in starts.iter().enumerate() {
@@ -861,10 +865,19 @@ fn read_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Opti
         return None;
     }
     let reader = Reader { words: &words, now, passing };
-    reader
+    let sets = reader
         .several()
         .or_else(|| reader.each_with_a_time())
-        .or_else(|| reader.one().or_else(|| reader.titled()).map(|set| vec![set]))
+        .or_else(|| reader.one().or_else(|| reader.titled()).map(|set| vec![set]))?;
+    // "20 min timer for the rice, 35 for the chicken" is no text with a number in it, and
+    // "a second one" is no second.
+    let counts = |set: &Set| set.text.contains(|c: char| c.is_ascii_digit());
+    if sets.len() == 1 && counts(&sets[0]) || sets.iter().any(|set| set.minutes < 1.0) {
+        let one = |part: &String| read_at(part, now, passing).filter(|sets| sets.len() == 1)?.pop();
+        let each = reader::each_timed(request).and_then(|each| each.iter().map(one).collect::<Option<Vec<Set>>>());
+        return Some(each.unwrap_or(sets));
+    }
+    Some(sets)
 }
 
 /// Whether a part of a text is an order of its own, as in "to call Sam and mute the
@@ -1120,6 +1133,9 @@ mod tests {
             ("i want to take a 20 minute nap, wake me", "20 wake up"),
             ("set two timers, 5 minutes and 10 minutes", "5; 10"),
             ("timer 5 min eggs and timer 12 min pasta", "5 eggs; 12 pasta"),
+            ("20 min timer for the rice, 35 for the chicken", "20 the rice; 35 the chicken"),
+            ("timer for 12 minutes and a second one for 25 minutes", "12; 25"),
+            ("remind me in 10 minutes to buy 2 apples and 3 for tom", "10 buy 2 apples and 3 for tom"),
             ("timer 5 min for tidying up, then 10 for teeth", "5 tidying up; 15 teeth"),
             ("pomodoro: 25 work then 5 break", "25 work; 30 break"),
             ("25 minutes of focus then a 5 minute break", "25 focus; 30 break"),

@@ -2341,7 +2341,7 @@ fn for_each(request: &str) -> Option<String> {
 /// "Remind me in 10 minutes to call mum and in an hour to leave" and "a timer for 5
 /// minutes and one for 15" as a request for each of them. In one piece the second
 /// time is a part of what to remind of. `None` if that is not so.
-fn each_timed(request: &str) -> Option<Vec<String>> {
+pub fn each_timed(request: &str) -> Option<Vec<String>> {
     const ONE: &[&str] = &["another", "one", "1", "a", "an", "second", "2nd", "third", "other", "the", "timer", "reminder", "also"];
     let parts = request::parts(request);
     let (first, others) = parts.split_first().filter(|(_, others)| !others.is_empty())?;
@@ -2368,8 +2368,10 @@ fn each_timed(request: &str) -> Option<Vec<String>> {
         return None;
     }
     let reminds = said.iter().any(|word| phrase::plain(word) == "remind");
-    let unit = length
-        .and_then(|length| length.last())
+    // "For 5" is a length as well, and its unit is the next word.
+    let has_unit = |long: &usize, at: usize| !is_digits(said[at + long - 1]);
+    let unit = (0..said.len())
+        .find_map(|at| length_at(&said[at..]).filter(|long| has_unit(long, at)).map(|long| said[at + long - 1]))
         .map_or("minutes", |unit| unit.trim_start_matches(|c: char| c.is_ascii_digit()));
     let full = |part: &String| {
         let words: Vec<&str> = part.split(' ').collect();

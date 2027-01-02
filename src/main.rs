@@ -226,9 +226,11 @@ fn read_cards(request: &str, here: &Here) -> Read {
         Read::No => remind::read(request, here),
         read => read,
     };
-    // "Skip the ad" reads like an order for this desktop and may be none.
+    // "Skip the ad" reads like an order for this desktop and may be none. A plan for the
+    // text says itself that the change is everywhere.
+    let says_so = |reading: &cards::Reading| reading.card.is_some_and(|card| card.id.ends_with("_all"));
     match read {
-        Read::One(reading) if cover::may_be_elsewhere(request) => Read::One(cards::Reading {
+        Read::One(reading) if cover::may_be_elsewhere(request) && !says_so(&reading) => Read::One(cards::Reading {
             evidence: cards::Evidence::Guess,
             ..reading
         }),
