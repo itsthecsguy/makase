@@ -503,6 +503,13 @@ fn deeds(said: &[String], last: &[Action]) -> Option<Follow> {
                 _ => about("sound.output", "on"),
             }
         }
+        "sound.input" => {
+            let is_other = step == Some(Step::Other) || matches!(words[..], ["other" | "next"] | ["other" | "next", "one" | "mic" | "microphone"]);
+            match is_other {
+                true => Some(Follow::Words("sound.input", vec!["other".into(), "mic".into()])),
+                false => about("sound.input", "to"),
+            }
+        }
         "screen.turn" => {
             let turn = match (step, with?.as_str()) {
                 (Some(Step::Other), "90") => "right",
@@ -1019,6 +1026,14 @@ mod tests {
             assert_eq!(then(text, tv()), want, "{text}");
         }
         assert_eq!(then("the other one", cmd("audio output switch")), "sound.next");
+        // And so does the microphone.
+        for (text, want) in [
+            ("the other one", "sound.input? other mic"),
+            ("no, the webcam", "sound.input? to webcam"),
+            ("keep it", STAYS),
+        ] {
+            assert_eq!(then(text, deed("sound.input", &["alsa_input.usb"])), want, "{text}");
+        }
     }
 
     #[test]
