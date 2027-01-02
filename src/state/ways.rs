@@ -148,7 +148,7 @@ const WAYS: &[Way] = &[
         "shut down, shutdown, power off, turn thing off, turn off computer, turn off laptop, turn off pc, turn off machine, turn computer off, turn laptop off, \
          switch off computer, switch off laptop, turn pc off, switch computer off, switch laptop off, power down, turn off system, shuts down, turns off \
          computer, switch off pc",
-        "safely down off",
+        "safely down off night",
         "Shut down is in the system menu",
         &["System menu"],
     )
@@ -345,6 +345,7 @@ const WAYS: &[Way] = &[
         "Type: bring back the minimized window",
         &[],
     ),
+    way("group window, group windows", "together tab tabs", "", &["Toggle window grouping"]),
     way(
         "drag window, move window around, move window mouse, move window freely, drag window around",
         "move drag mouse freely",

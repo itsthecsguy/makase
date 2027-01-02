@@ -338,6 +338,7 @@ fn without_manners(text: &str) -> Option<String> {
     }
     match words[..] {
         ["if" | "whether", "its" | "it's", _, ..] => Some(format!("is it {}", words[2..].join(" "))),
+        ["if" | "whether", "i'm" | "im", _, ..] => Some(format!("am i {}", words[2..].join(" "))),
         ["what" | "which" | "who" | "whose" | "where" | "how" | "why", _, ..] | ["when", "does" | "is" | "do" | "will" | "did", _, ..] => Some(rest.into()),
         ["whether" | "if", _, ..] => {
             let at = words.iter().position(|word| IS.contains(word))?;
@@ -565,6 +566,9 @@ pub fn asked(typed: &str) -> Asked {
         "where do i",
         "where can i",
     ];
+    if let Some(what) = after(text, &["what do i press for", "what do i hit for", "what should i press for"]).filter(|what| !what.is_empty()) {
+        return Asked::KeysFor(what.into());
+    }
     // "What is the proper way to shut down"
     let long = after(text, &["what is"])
         .and_then(|rest| rest.split_once(" way to "))
@@ -711,7 +715,7 @@ pub fn asked(typed: &str) -> Asked {
         return Asked::What;
     }
     // What a thing is or does. It has no value to tell.
-    if first == "what" && (["a", "an"].contains(&text.split(' ').nth(2).unwrap_or("")) || text.ends_with(" do") || text.ends_with(" mean")) {
+    if first == "what" && (text.split(' ').skip(1).take(2).any(|word| ["a", "an"].contains(&word)) || text.ends_with(" do") || text.ends_with(" mean")) {
         return Asked::What;
     }
     Asked::State
@@ -755,8 +759,15 @@ fn key_named(text: &str) -> Option<&str> {
 fn asks_without_a_verb(text: &str) -> bool {
     const HOW: &str = "status level percentage percent left remaining current life name number version reading strength signal";
     const ORDERS: &str = "on off up down in to set saver mode limit bar change need want use off all full 12 24";
+    if ["show me the time", "show me the date"].contains(&text) {
+        return true;
+    }
     let Some(topic) = topic(text) else { return false };
     let said: Vec<&str> = text.split(' ').collect();
+    // "Mic on or off", and not "turn the mic on or off".
+    if text.ends_with(" on or off") && !["turn", "switch", "toggle", "set"].contains(&said[0]) {
+        return beside(text, topic).is_empty();
+    }
     let has = |list: &str| said.iter().any(|word| list.split(' ').any(|one| one == *word));
     let shows = ["show", "see", "check", "view"].contains(&said[0]);
     let is_told = has(HOW) && !(shows && has("percentage")) || matches!(topic, Battery | Now | Version) && !said.contains(&"show");
@@ -999,7 +1010,20 @@ const NAMED: &[(Topic, &[&str])] = &[
     (BarBackground, &["bar background", "bar transparent", "bar glassy", "bar opaque"]),
     (Background, &["wallpaper", "background", "picture desktop", "image desktop", "photo desktop"]),
     (Switched(Switch::Bar), &["bar hidden", "bar shown", "bar visible", "bar showing", "bar on", "bar off"]),
-    (BarPosition, &["bar", "which side bar", "what side bar", "which edge bar", "where bar on"]),
+    (
+        BarPosition,
+        &[
+            "bar",
+            "which side bar",
+            "what side bar",
+            "which edge bar",
+            "where bar on",
+            "bar on left",
+            "bar on right",
+            "bar on top",
+            "bar on bottom",
+        ],
+    ),
     (
         DockVisibility,
         &[
@@ -1103,6 +1127,7 @@ const NAMED: &[(Topic, &[&str])] = &[
             "network",
             "internet",
             "online",
+            "offline",
             "ssid",
             "ethernet",
             "ethernet plugged in",
@@ -1269,6 +1294,7 @@ const NAMED: &[(Topic, &[&str])] = &[
         Recording,
         &[
             "i recording",
+            "we recording",
             "it recording",
             "recording stop",
             "screen recorded",
@@ -1326,7 +1352,7 @@ const NAMED: &[(Topic, &[&str])] = &[
             "which month",
             "which year",
             "which day",
-            "is today",
+            "what is today",
             "the time",
             "the date",
         ],
@@ -1370,7 +1396,7 @@ pub fn topic(question: &str) -> Option<Topic> {
 const ANY: &str =
     "thing stuff anything something many two three even myself rocking what which how is are was were am do does did has have had can could should would will be being been \
     the a an my your our this that these those there it i we you me us one ones of for to with by as and or in on at from \
-    now right currently current moment today still already really actually exactly just even ever anyway here again so \
+    i'm now right currently current moment today still already really actually exactly just even ever anyway here again so \
     set setting settings using use used uses active activated enabled disabled running turned switched \
     computer laptop pc machine desktop system omarchy makase \
     please pls thanks thank tell show know see check say says find out let want need \
@@ -2123,6 +2149,13 @@ mod tests {
             ("how do i reset the zoom", "Zoom in: SUPER CTRL + Z. Reset zoom: SUPER CTRL ALT + Z"),
             ("how do i check my battery", "Show battery remaining: SUPER CTRL ALT + B"),
             ("which desktop environment is this", "This is Omarchy 4.6.2-1."),
+            ("is the bar on the left", "The bar is at the top."),
+            ("mic on or off", "The microphone is muted."),
+            ("show me the time", "It is 14:05 on Thursday, 24 December 2026."),
+            ("what do i press for a screenshot", "Screenshot: PRINT or SUPER CTRL ALT + C"),
+            ("tell me if i'm muted", "The microphone is muted."),
+            ("how do i know which theme i'm on", "The theme is Tokyo Night."),
+            ("how do i group windows", "Toggle window grouping: SUPER + G"),
             ("which key is the app launcher", "Apps: SUPER ALT + SPACE"),
             ("what opens youtube", "YouTube: SUPER SHIFT + Y"),
             ("what shortcut takes a screenshot", "Screenshot: PRINT or SUPER CTRL ALT + C"),
@@ -2292,6 +2325,7 @@ mod tests {
             "mic name",
             "bluetooth name",
             "time left",
+            "turn the mic on or off",
         ] {
             assert_eq!(asked(request), Asked::Change, "{request}");
         }
@@ -2516,7 +2550,14 @@ mod tests {
 
     #[test]
     fn what_the_words_do_not_settle_is_left_open() {
-        for question in ["what's my ip address", "who wrote linux", "what is a workspace", "what if i turn off the wifi"] {
+        for question in [
+            "what's my ip address",
+            "who wrote linux",
+            "what is a workspace",
+            "explain to me what a workspace is",
+            "why is my laptop so slow today",
+            "what if i turn off the wifi",
+        ] {
             assert_eq!(reply(question), None, "{question}");
         }
     }
