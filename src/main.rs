@@ -270,6 +270,12 @@ fn read_cards(request: &str, here: &Here) -> Read {
         }),
         read => read,
     };
+    // "If nobody calls remind me in 30 minutes" has the condition in its text.
+    if let Read::One(reading) = &read {
+        if let Some(why) = cover::no_new_reminder(request, &reading.actions) {
+            return Read::Out(why.into());
+        }
+    }
     match read {
         Read::No => without_time(request, here),
         // "Set an alarm for 515" is not one in 515 minutes.
@@ -1372,6 +1378,8 @@ mod tests {
         assert_eq!(card("actually don't shut down, cancel it"), Some("power.keep"));
         // A list with a timer keeps its time.
         assert!(sure("mute the sound and shut down in 20 minutes"));
+        assert!(!sure("i have to leave at 5 remind me at 10 to"));
+        assert!(matches!(read_cards("if nobody calls remind me in 30 minutes", &kit.here()), Read::Out(_)));
         assert!(matches!(read_cards("the download is complete then shut down", &kit.here()), Read::Out(_)));
         // The other part is for the model, and a guess would leave it out.
         assert!(matches!(read_cards("output to headphones and volume 30", &kit.here()), Read::No));
