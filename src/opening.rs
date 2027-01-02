@@ -54,6 +54,8 @@ const VERBS: &[&str] = &[
     "want",
     "have",
     "can i have",
+    "would it be possible to have",
+    "is it possible to have",
     "could i have",
     "may i have",
     "might i have",
@@ -66,7 +68,7 @@ const VERBS: &[&str] = &[
     "starting",
 ];
 /// These move a window that is there.
-const MOVES: &[&str] = &["put", "move", "send", "throw", "stick", "keep", "have", "i want", "place"];
+const MOVES: &[&str] = &["put", "move", "send", "throw", "stick", "keep", "have", "i want", "place", "bring", "pull", "shift", "drag"];
 const BETWEEN: &[&str] = &["and", "then", "plus", "also", "with", "along", "both", "alongside", "together"];
 const AROUND: &[&str] = &[
     "the",
@@ -235,6 +237,42 @@ const AIMS: &[&str] = &[
     "my",
     "i",
 ];
+/// What many apps have. "Firefox settings" is not Firefox and the settings.
+const PARTS: &[&str] = &[
+    "settings",
+    "preferences",
+    "config",
+    "configuration",
+    "downloads",
+    "documents",
+    "music",
+    "videos",
+    "photos",
+    "pictures",
+    "notes",
+    "messages",
+    "mail",
+    "email",
+    "inbox",
+    "calendar",
+    "maps",
+    "home",
+    "desktop",
+    "trash",
+    "bin",
+    "apps",
+    "store",
+    "menu",
+    "chat",
+    "messenger",
+    "tab",
+    "help",
+    "wifi",
+    "network",
+    "bluetooth",
+    "sound",
+    "battery",
+];
 const PLACES: &[&str] = &["workspace", "desktop", "ws", "space"];
 
 /// The short orders that come to the same as a request, in their order. `None`
@@ -244,6 +282,13 @@ pub fn orders(request: &str, names: &dyn Fn(&str) -> Names, is_order: &dyn Fn(&s
     // "Default editor vscode" sets one.
     if words.len() > MOST || words.iter().any(|word| word == "default") {
         return None;
+    }
+    // "The calculator" says no more than "calculator".
+    if let [article, rest @ ..] = &words[..] {
+        let name = rest.join(" ");
+        if ["the", "my", "a", "an"].contains(&article.as_str()) && !rest.is_empty() && names(&name) != Names::Nothing {
+            return Some(vec![if ALONE.contains(&name.as_str()) { format!("open my {name}") } else { name }]);
+        }
     }
     if let [word] = &words[..] {
         return ALONE.contains(&word.as_str()).then(|| vec![format!("open my {word}")]);
@@ -486,10 +531,17 @@ fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>
     let (mut all, mut at) = (Vec::<String>::new(), 0);
     // True right behind a name.
     let mut beside = false;
+    // Where the last name ended.
+    let mut end = None;
     while at < words.len() {
         // A name first, as in "the terminal and My Notes".
         if let Some((name, long)) = name(&words[at..], names) {
+            let is_part = |name: &String| name.split(' ').next_back().is_some_and(|last| PARTS.contains(&last));
+            if end == Some(at) && (is_part(&name) || all.last().is_some_and(is_part)) {
+                return None;
+            }
             at += long;
+            end = Some(at);
             let before = all.last().filter(|_| beside);
             match before {
                 Some(_) if KINDS.contains(&name.as_str()) => {}
@@ -500,6 +552,16 @@ fn items(words: &[String], names: &dyn Fn(&str) -> Names) -> Option<(Vec<String>
             }
             beside = true;
             continue;
+        }
+        // "Two terminals and Firefox".
+        if let [n, names_of, ..] = &words[at..] {
+            let n: Option<usize> = crate::slot::number_word(n).unwrap_or(n).parse().ok().filter(|n| (2..=4).contains(n));
+            let name = names_of.strip_suffix('s').filter(|name| names(name) != Names::Nothing);
+            if let (Some(n), Some(name)) = (n, name) {
+                all.extend(vec![name.to_string(); n]);
+                (at, beside) = (at + 2, false);
+                continue;
+            }
         }
         let verb = verb(&words[at..], VERBS);
         let is_between = |word: &String| word == "," || BETWEEN.contains(&word.as_str()) || AROUND.contains(&word.as_str());
@@ -567,7 +629,7 @@ fn place(words: &[String]) -> (&[String], Option<String>) {
             // "Open Spotify and move it to workspace 4".
             let words = &words[..words.len() - long];
             let words = match words {
-                [before @ .., and, verb, it] if it == "it" && and == "and" && !before.is_empty() && MOVES.contains(&verb.as_str()) => before,
+                [before @ .., and, verb, it] if it == "it" && ["and", "then"].contains(&and.as_str()) && !before.is_empty() && MOVES.contains(&verb.as_str()) => before,
                 words => words,
             };
             (words, Some(place))
@@ -578,7 +640,9 @@ fn place(words: &[String]) -> (&[String], Option<String>) {
 
 /// True for "and move it" in these words.
 fn moves_it(words: &[String]) -> bool {
-    words.windows(3).any(|three| three[0] == "and" && MOVES.contains(&three[1].as_str()) && three[2] == "it")
+    words
+        .windows(3)
+        .any(|three| ["and", "then"].contains(&three[0].as_str()) && MOVES.contains(&three[1].as_str()) && three[2] == "it")
 }
 
 /// "A new workspace and", and what comes behind it.
@@ -603,26 +667,35 @@ fn is_number(word: &str) -> bool {
 /// for one only, as the workspace in use changes for it.
 fn placed(words: &[String], names: &dyn Fn(&str) -> Names, moves: bool) -> Option<Vec<String>> {
     let mut all: Vec<(String, String)> = Vec::new();
+    // "Firefox and Spotify to workspace 5" has one place for both.
+    let mut waiting: Vec<String> = Vec::new();
     let mut at = 0;
     while at < words.len() {
         let word = words[at].as_str();
         if let Some((name, long)) = name(&words[at..], names) {
             at += long;
-            let rest: Vec<&str> = words[at..].iter().map(String::as_str).filter(|word| *word != "the").collect();
-            let skipped = usize::from(words.get(at).is_some_and(|word| word == "the") || words.get(at + 1).is_some_and(|word| word == "the"));
+            waiting.push(name);
+            let (rest, ends): (Vec<&str>, Vec<usize>) = (at..words.len())
+                .filter(|at| !["the", "over"].contains(&words[*at].as_str()))
+                .map(|at| (words[at].as_str(), at + 1))
+                .unzip();
             let (n, long) = match rest[..] {
                 ["on" | "in" | "to" | "onto", place, "number", n, ..] if PLACES.contains(&place) && is_number(n) => (n, 4),
                 ["on" | "in" | "to" | "onto", place, n, ..] if PLACES.contains(&place) && is_number(n) => (n, 3),
                 ["on" | "in" | "to" | "onto", n, ..] if is_number(n) => (n, 2),
+                ["and" | ",", ..] if moves => continue,
                 _ => return None,
             };
-            all.push((name, n.to_string()));
-            at += long + skipped;
+            all.extend(waiting.drain(..).map(|name| (name, n.to_string())));
+            at = ends[long - 1];
         } else if word == "," || BETWEEN.contains(&word) || AROUND.contains(&word) {
             at += 1;
         } else {
             return None;
         }
+    }
+    if !waiting.is_empty() {
+        return None;
     }
     let runs = |name: &String| names(name) == Names::Runs;
     match &all[..] {

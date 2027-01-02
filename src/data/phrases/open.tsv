@@ -244,7 +244,7 @@ open.app	may	<open> <my> {app} [again|back up]
 open.app	may	[check|check on|look at|read|see] <my> {app} [messages|chats|chat|notifications|inbox]
 open.app	may	<open> <my> {app} [messages|chats|chat|messenger]
 open.app	may	[message|text|call|chat with|talk to|write|write to] [someone|somebody|my friends|friends|my friend|people|my mom|my family|mom|my dad] [on|in|with|over|using|via] {app}
-open.app	may	[put|turn|fire|boot|load|crank] (on|up) <my> {app}
+open.app	may	[turn on|fire|fire up|boot|boot up|load|load up] <my> {app}
 open.app	say	have {app} open
 open.app	say	have {app} [start|started|running|opened]
 open.app	may	[launch|load|boot|run|start|open] {app} (up) [real quick|quickly|quick|for a sec|for a second|once more]
@@ -268,7 +268,6 @@ open.store	say	open the menu to install [apps|an app|programs]
 open.store	say	[show me|where are|where do i find] (the|all the|all) apps i can [install|download|get]
 open.store	may	[app store|software store|software center|install menu]
 open.store	may	[install|download|get] [an app|apps|new apps|a new app|some apps|more apps|a program|new software|software|something new]
-open.app	may	{app} up
 open.app	may	[get me|take me|let me] (back) into {app}
 open.app	may	[play|watch|do|read|listen to] something [on|in|with] {app}
 open.app	may	<open> {app} in (a|the|my) (new|separate) [terminal|console|terminal window]
