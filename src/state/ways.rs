@@ -124,7 +124,7 @@ const WAYS: &[Way] = &[
         &["Former workspace"],
     ),
     way(
-        "focus next monitor, focus other monitor, focus other screen, switch monitor, jump other monitor, cursor other monitor, next monitor, move focus monitor, switch screen, other monitor, focus second screen",
+        "focus next monitor, focus other monitor, focus other screen, focus monitor, focus second monitor, switch monitor, jump other monitor, cursor other monitor, next monitor, move focus monitor, switch screen, other monitor, focus second screen",
         "focus switch jump cursor move second keyboard next external between",
         "",
         &["Focus on next monitor"],
@@ -167,7 +167,7 @@ const WAYS: &[Way] = &[
     way("hide bar, show bar, top bar, bring back bar, toggle bar, hide top bar", "hide show toggle bring top menu status gone", "", &["Toggle top bar"]).not("dock background"),
     way("window gaps, toggle gaps, remove gaps, gaps", "toggle remove turn off on space between", "", &["Toggle window gaps"]),
     way("close notification, clear notifications, dismiss all notifications, clear all notifications", "all clear dismiss close once", "", &["Dismiss all notifications"]),
-    way("monitor settings, display settings, monitor setting, resolution setting, display resolution, screen resolution, set resolution, monitor panel, display panel, refresh rate setting, arrange monitors", "settings setting panel resolution refresh rate arrange change set", "", &["Display"]),
+    way("monitor settings, display settings, monitor setting, resolution setting, display resolution, screen resolution, set resolution, set refresh rate, change refresh rate, monitor panel, display panel, refresh rate setting, arrange monitors", "settings setting panel resolution refresh rate arrange change set", "", &["Display"]),
     way("sound settings, audio settings, sound setting, audio panel, sound panel, volume settings, microphone settings, speaker settings", "settings setting panel volume mic microphone speaker", "", &["Audio"]),
     way("network settings, wifi settings, internet settings, network panel, wifi panel, wifi setting", "settings setting panel", "", &["Network"]),
     way("bluetooth settings, bluetooth panel, bluetooth menu, pair bluetooth, connect bluetooth, pair headphones, pair device, connect headphones", "settings setting panel pair connect headphones speaker mouse keyboard controller device devices menu add", "", &["Bluetooth"]),
@@ -567,6 +567,7 @@ const SAME: &[(&str, &str)] = &[
     ("themes", "theme"),
     ("shortcuts hotkey hotkeys keybinding keybindings keybind keybinds", "shortcut"),
     ("switches", "switch"),
+    ("focuses", "focus"),
     ("changes", "change"),
     ("uninstall uninstalls delete deletes removes", "remove"),
     ("download", "install"),
@@ -688,6 +689,10 @@ pub fn in_words(keys: &str) -> String {
         ("XF86PowerOff", "the power key"),
         ("XF86Eject", "the eject key"),
         ("XF86Display", "the display key"),
+        ("mouse_down", "the mouse wheel down"),
+        ("mouse_up", "the mouse wheel up"),
+        ("BRACKETLEFT", "["),
+        ("BRACKETRIGHT", "]"),
     ];
     NAMES.iter().fold(keys.to_string(), |keys, (name, says)| keys.replace(name, says))
 }

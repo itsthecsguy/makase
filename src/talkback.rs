@@ -42,6 +42,7 @@ impl Open {
             (_, Slot::City) => "Which city?",
             (_, Slot::App) => "Which app?",
             ("ws.go", _) => "Which workspace?",
+            ("weather.place", _) => "Which city?",
             (_, Slot::Number { .. } | Slot::Percent { .. }) => "What number?",
             _ => "Which one?",
         }

@@ -32,8 +32,8 @@ const MENUS: &[Way] = &[
     ),
     way(
         "mouse, touchpad, trackpad, pointer, cursor speed, scroll speed, scrolling speed, natural scrolling, scroll direction, key repeat, repeat rate, repeat delay, \
-         keyboard repeat, keyboard speed, caps lock, tap click, sensitivity",
-        "speed sensitivity faster slower acceleration scroll scrolling natural direction cursor pointer repeat rate delay repeats tap click clicking mouse touchpad \
+         keyboard repeat, keyboard speed, cursor fast, mouse fast, caps lock, tap click, sensitivity",
+        "speed fast moves sensitivity faster slower acceleration scroll scrolling natural direction cursor pointer repeat rate delay repeats tap click clicking mouse touchpad \
          trackpad keyboard caps lock input behavior fingers two finger",
         "",
         &["setup.input"],
@@ -205,7 +205,7 @@ const MENUS: &[Way] = &[
         "animations, animation, window effects",
         "turn on off effects disable enable",
         "",
-        &["appearance.animations-on", "appearance.animations-off", "appearance"],
+        &["appearance"],
     ),
     way(
         "boot logo, screensaver text, screensaver logo, screensaver picture, branding, about text",
@@ -336,7 +336,7 @@ pub fn looked_for(text: &str) -> Option<&str> {
     let rest = STARTS.iter().find_map(|start| text.strip_prefix(start))?;
     // A thing of its own may be anywhere. Its setting is in the menu.
     const SETS: &str = "setting settings option options preference preferences menu entry change adjust choose edit configure set pick select switch turn enable disable \
-        manage control setup update install remove add rename customize rebind remap toggle register enroll format formats reset test scan panel";
+        manage control get setup update install remove add rename customize rebind remap toggle register enroll format formats reset test scan panel";
     let is_menu = text.contains("which menu") || text.contains("what menu") || text.contains("the menu");
     (is_menu || rest.split(' ').any(|word| SETS.split_whitespace().any(|one| one == word))).then_some(rest)
 }

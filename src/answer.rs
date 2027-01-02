@@ -1369,7 +1369,10 @@ impl Desk<'_> {
             // One fact about the desktop is no answer to a whole story.
             // `wttr.in` is asked about here and now, and nothing else knows the weather.
             Asked::What | Asked::State if state::asks_for_weather(request) => {
-                let event = answer("Makase only knows the weather here and now. For that, type: weather. To set it to another city, type: set the weather place to Lisbon");
+                const HERE: &str = "Makase only knows the weather here and now. For that, type: weather";
+                let is_there = request.to_lowercase().split_whitespace().any(|word| ["in", "for", "at"].contains(&word));
+                let more = if is_there { ". To set it to another city, type: set the weather place to Lisbon" } else { "" };
+                let event = answer(&format!("{HERE}{more}"));
                 Ok((event, Timing::default()))
             }
             Asked::State if state::is_long(request) => {

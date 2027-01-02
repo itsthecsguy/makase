@@ -549,7 +549,9 @@ fn installed(given: &str, sys: &dyn System, paths: &Paths) -> Result<String, Str
 
 fn app_version(id: &str, sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let shelf = Shelf::read(paths);
-    let app = shelf.all().iter().find(|app| app.id == id).ok_or("That app is not here any more.")?;
+    let Some(app) = shelf.all().iter().find(|app| app.id == id) else {
+        return installed(id, sys, paths);
+    };
     if app.web.is_some() {
         return Ok(format!("{} is a web app, so it has no version here.", app.name));
     }
@@ -676,10 +678,13 @@ fn plugins(sys: &dyn System) -> Result<String, String> {
     }
     let on = |own: bool| all.iter().filter(move |one| one["enabled"] == true && (one["firstParty"] == true) == own);
     let added: Vec<String> = on(false).filter_map(|one| Some(shortened(one["name"].as_str().or(one["id"].as_str())?, 40))).collect();
-    let own = on(true).count();
+    let own = match on(true).count() {
+        1 => "one of Omarchy's own is on".to_string(),
+        own => format!("{own} of Omarchy's own are on"),
+    };
     Ok(match &added[..] {
-        [] => format!("No plugin of others is on. {own} of Omarchy's own are on."),
-        added => format!("Plugins that were added and are on: {}. {own} of Omarchy's own are on as well.", listed(added, 12)),
+        [] => format!("No plugin was added, or none of them is on, and {own}."),
+        added => format!("Plugins that were added and are on: {}. Besides them {own}.", listed(added, 12)),
     })
 }
 
@@ -935,7 +940,16 @@ mod tests {
 
     #[test]
     fn what_cannot_be_read_is_not_made_up() {
-        for id in ["ask.busy", "ask.swap", "ask.encrypted", "ask.language", "ask.layout", "ask.turned", "ask.mirrored", "ask.plugins"] {
+        for id in [
+            "ask.busy",
+            "ask.swap",
+            "ask.encrypted",
+            "ask.language",
+            "ask.layout",
+            "ask.turned",
+            "ask.mirrored",
+            "ask.plugins",
+        ] {
             let text = text(&Kit::new(), id);
             assert!(text.starts_with("error: Makase could not read"), "{id}: {text}");
         }

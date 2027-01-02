@@ -241,7 +241,7 @@ TOLD = {
     "ask.screen_here": ["on the screen"],
     "ask.mirrored": ["its own picture"],
     "ask.webcam": ["webcam is connected"],
-    "ask.plugins": ["own are on"],
+    "ask.plugins": ["own is on"],
     "ask.window": ["you are in"],
     "ask.scratchpad": ["scratchpad"],
     "ask.night_times": ["night light"],

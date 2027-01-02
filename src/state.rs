@@ -1073,6 +1073,9 @@ fn asks_without_a_verb(text: &str) -> bool {
 /// The same question as a card takes it, for one that no phrase of the cards fits.
 pub fn fact_asked(request: &str) -> Option<String> {
     let text = plain(request);
+    if let Some(place) = told::weather_wanted(&text) {
+        return Some(format!("set the weather place to {place}"));
+    }
     told::asked(&text).map(String::from).or_else(|| Some(format!("installed here {}", told::app_asked(&text)?)))
 }
 

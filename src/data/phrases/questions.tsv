@@ -536,7 +536,7 @@ ask.lid	say	what does <my> [lid|laptop lid|computer|laptop] do when (it's|it is|
 ask.lid	say	can i [close|shut] (<my>) [lid|laptop|laptop lid] (and|without|with) [keep it running|it going to sleep|it sleeping|music still playing|keep the music going|leave it on|a monitor connected|an external monitor]
 ask.lid	say	(<what>) (the) lid [setting|settings|behavior|behaviour|action]
 fp	list	[fingerprint|fingerprints|fingerprint login|fingerprint unlock|finger print|fingerprint reader|fingerprint sensor|fingerprint scanner|touch id]
-ask.fingerprint	say	is <my> <fp> [set up|on|enabled|registered|enrolled|configured|working|active|saved|supported|stored]
+ask.fingerprint	say	[is|are] (a|any) <my> <fp> [set up|on|enabled|registered|enrolled|configured|working|active|saved|supported|stored]
 ask.fingerprint	say	[do i|does this|does <my> <computer>|does it] have (a|an|any|my) <fp> (set up|registered|saved|enrolled)
 ask.fingerprint	say	[is there|have i got] (a|any) <fp> (set up|here|on this|in this|in here|on <my> <computer>)
 ask.fingerprint	say	can i [unlock|log in|sign in|unlock this|unlock it|unlock <my> <computer>|log into this] with <my> [finger|fingerprint|thumb]
@@ -654,14 +654,11 @@ ask.weather_place	say	is <my> <wx> for [here|the right place|the right city|my c
 moves	list	[set|change|switch|put|move|pin|point|update|fix]
 weather.place	say	<moves> <my> <wx> <town> [to|for|as] {place}
 weather.place	say	<moves> the <town> [of|for] <my> <wx> [to|as] {place}
-weather.place	say	use {place} [for|as the <town> for|as the <town> of] <my> <wx>
 weather.place	say	[make|have] <my> <wx> [show|use|be for|be about|follow] {place}
-weather.place	say	<moves> {place} as <my> <wx> <town>
 weather.place	say	<my> <wx> <town> should be {place}
 weather.place	say	[weather location|weather city|weather place] {place}
 weather.place	say	<moves> <my> <wx> to (the) <town> (of) {place}
 weather.place	say	<my> <wx> is [for|showing] the wrong <town> (i'm in|i am in|i live in|it should be|make it) {place}
-weather.place	say	i want the <wx> [for|of|from] {place} in the bar
 weather.place	may	point <my> <wx> [at|to] {place}
 weather.place	may	<moves> <my> <wx> [for|to] {place}
 weather.place	ask	<moves> <my> <wx> <town>
