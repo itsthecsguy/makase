@@ -37,7 +37,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 0.7.0 adds the cards, the rows while typing and one Enter for a clear request. It ran on Omarchy 4.6.3 in a virtual machine, and a build from before the last fixes on 4.5.0. No laptop has run it. See [what ran there](#070-in-virtual-machines).
 
-0.8.0 is not released. Its cards for the screen, the timers and the questions ran on Omarchy 4.6.3 in virtual machines, each part on a build of its own, and those for the screen on 4.5.0 too. The merged build has not run on a desktop yet.
+0.8.0 is not released. Its cards for the screen, the timers and the questions ran on Omarchy 4.6.3 in virtual machines, each part on a build of its own, and those for the screen on 4.5.0 too. Two merged builds ran on 4.6.3 after that. See [what ran there](#080-in-virtual-machines).
 
 0.4.4 ran on that laptop before its release, from a folder beside the installed 0.4.3. See [what ran on 4.6.1](#checked-on-a-real-omarchy-461-laptop). The update to it ran there right after the release.
 
@@ -45,7 +45,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 306 of them. 236 came with 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. Of the 70 of 0.8.0, 28 ran there before their part was merged. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 309 of them. 236 came with 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. Of the 73 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -98,7 +98,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 269 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 309 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs`, `src/outside.rs`, `src/screen.rs`, `src/timers.rs` and `src/facts.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 47,700 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 48,600 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -272,6 +272,7 @@ Through 0.5.1 the box waited 100 ms after each key and then asked. That wait was
 - The word is the most frequent one in the training phrases that starts that way, or else a word of an installed theme or font. `src/common.txt` has the list and `train/common.py` writes it.
 - A word that no known word starts like, such as the name of an app, could be over at any letter. It waits 100 ms too, or not at all when there are more than 150 ms between two letters.
 - When the letters come less than 110 ms apart, or faster than the model gave its last reply, every version waits 100 ms and the model does not read ahead. Most of that reading would be for nothing, because the next key comes before it is done. A session starts out this way, until the keys show that they are slower. One long pause does not count as slow typing.
+- A space behind a word does not stop the model. The request is the same with it.
 - Enter ends the wait. The box sends `go`.
 
 These rules decide when a version is worked out and never how. No version waits longer than it did in 0.5.1. The 100 ms count from when the key came. When it came while a command of Omarchy's ran, they count from the last time the session looked, which is earlier.
@@ -408,7 +409,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 436 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 455 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -1156,7 +1157,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 269 cards, in seven tables
+src/cards/       the 309 cards, in seven tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/sift.rs      which phrases are worth a try for a request
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
@@ -1440,6 +1441,20 @@ Times in three virtual machines, in turn with 0.6.1. Medians in milliseconds, 0.
 - At a slow key the plan for a request that needs the model comes 11 ms later than in 0.6.1. That has not been traced.
 - "Make the text bigger" is the slowest card after Enter, with a median of 152 ms.
 
+## 0.8.0 in virtual machines
+
+Two builds with all parts of 0.8.0 in them ran with the real box on Omarchy 4.6.3, where a script pressed the keys. The first got 68 requests and the second 80. In the first, most of the 11 about windows came to nothing, because the script had left a menu open. They are not the last build.
+
+- Reminders and timers: two at once, five minutes more, ten minutes less, a new time, one cancelled by its name, one started again, and all of them cleared. Undo brought back what it offers to bring back. One for a minute later was gone from the list when that minute was over.
+- "10 minutes and another for 20" became one reminder with the text "20". It had a warning, and it takes two Enters.
+- Do not disturb for an hour and until a time, 20 minutes longer, and a shutdown that was set, asked about and called off.
+- The cursor, the text size, another sound output and the trash did what they say, and undo brought the first three back. A text size at its default is written out as 12 after an undo.
+- 20 questions about the computer got an answer without Enter. The weather, the Wi-Fi password and the last notification waited for Enter, and the script did not go on from there.
+- "Mute the sound, nah", "close this window, no no" and "remind me about the tea in 5 minutes, scratch that" did nothing, with Enter pressed.
+- Windows were swapped, sent to workspace 3, made full screen, floated and closed, and undo put them back.
+- Airplane mode could not show anything, because that machine has no Wi-Fi and no Bluetooth.
+- The size, the rate and the turn of the screen were not asked for in these runs.
+
 ## The everyday requests
 
 `tests/everyday/dev.tsv` has 600 requests in everyday words with what each should come to. They were written for 0.7.0, in two halves. Half a could be read while the phrases were written. Half b was only counted for the first version of 0.7.0. Then its lines were read to find out why 8 plans were wrong without a warning, and five of them are tests now. So its counts are not blind any more, and neither half says how good the plans are for somebody new.
@@ -1462,7 +1477,17 @@ Times in three virtual machines, in turn with 0.6.1. Medians in milliseconds, 0.
 - Six requests of half b got a second right answer after the plans were read. Three of them ask for airplane mode, which turns Wi-Fi and Bluetooth off here. Without those three, half b has 3 wrong without a warning. The head of the file says which ones and why.
 - These are the numbers of an x86-64 server. On aarch64 one plan of half b has no warning where it has one here, so it is 273 and 8, and the rest is the same. This build has not been counted on an Apple CPU.
 
-0.8.0 was counted on x86-64 after its parts and the third repairs of 0.7.0 came together. Half a has 286 right, 6 right with a warning and none wrong. 8 have no plan. In two of these the screen is that way already on the stand-in desktop, which is the right answer. Half b has 279 right, 9 right with a warning, 3 wrong with one and none without, and 9 without a plan. The first Enter runs none of the wrong ones. Its cards answer 436 of the 2,189 labeled requests, none of them wrong. Nobody has counted this build on new requests.
+0.8.0 was counted on x86-64 with all its parts and the last repairs of 0.7.0 in it. The first Enter runs none of the wrong ones.
+
+| 0.8.0 | Half a | Half b |
+|---|---|---|
+| Right | 284 | 280 |
+| Right, with a warning | 7 | 9 |
+| Wrong, with a warning | 0 | 2 |
+| Wrong, without a warning | 0 | 0 |
+| No plan where one was wanted | 9 | 9 |
+
+In four of the 9 in half a the stand-in desktop is that way already, and Makase says so. That is the right answer. Two more ask for menu entries that the stand-in Omarchy does not have. Nobody has counted this build on new requests.
 
 A new set of 300 requests was scored on the build before the last fixes, by somebody who had not written the phrases. It had 199 right, 53 wrong with a warning, 5 wrong without one and 43 without a plan, and the first Enter ran none of the wrong ones. Its misses were then read and repaired by rule. All 5 now get the right plan or an honest answer, but that says nothing about new requests. The set is used up.
 
@@ -1470,8 +1495,9 @@ A second new set of 300 was scored the same way on a later build. It had 205 rig
 
 A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up.
 
-The cards answer 436 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 425. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 A fourth new set of 300 was scored on the build after that. It had 213 right, 22 of them with a warning, 8 wrong with a warning, 6 wrong without one and 73 without a plan. The first Enter ran none of the wrong ones. Its misses were repaired by rule too, together with those of 1,200 practice requests, and the set is used up. So the last build needs a count on another one.
+
+The cards answer 455 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 425. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
@@ -1516,7 +1542,7 @@ The set has been read now, so the next change to what Makase plans needs a new o
 16. What 0.7.0 does with a charge limit, dictation, a screen that is really off, and a second monitor that is not made up. The virtual machines have none of these.
 17. "Keep the screen awake for 3 hours" on a real Omarchy. It is the one card of 0.7.0 that no virtual machine could show.
 18. Another sealed test. Nobody has run 0.7.0 or 0.8.0 on requests that were written after it was done.
-19. All cards of 0.8.0 in the real box, in the merged build.
+19. The cards for the screen in the merged build of 0.8.0. They ran there on a build of their own.
 20. In 0.8.0, the size, the rate and the turn of a real screen, a laptop with a second screen, airplane mode with real Bluetooth, a sound output that is not made up, and another microphone.
 
 ## Not built yet

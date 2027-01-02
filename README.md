@@ -34,7 +34,7 @@ remind me in 10 min to call mom
 
 [What you can ask](#what-you-can-ask) has the whole list, and [what it does not do](#what-it-does-not-do) the rest.
 
-Makase reads most everyday requests by itself, from about 41,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
+Makase reads most everyday requests by itself, from about 48,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
 Nothing you type is sent to Makase. Three kinds of request go out to somebody else, and all of them wait for your Enter.
 
@@ -207,10 +207,10 @@ cargo test          # no model needed
 
 Version 0.8.0. Early, and tested as far as one person can test it.
 
-<!-- NUMBERS-0.8.0: put the final counts here, from the released commit: right, wrong with a warning, wrong without one, no plan, of how many requests, and whether anybody had seen those requests before. -->
-<!-- NUMBERS-0.8.0: say here on which Omarchy releases the released build ran in a virtual machine, and what it did there. -->
+<!-- NUMBERS-0.8.0: count again on the released commit, and say on which Omarchy releases that build ran. -->
 
-- **0.8.0 has not run on a laptop.** The screen, the timers and the questions each ran on Omarchy 4.6.3 in a virtual machine, on a build of their own before they were put together. The size, rate and rotation of a real screen, Bluetooth and a real battery are not tested there, because such a machine has none of them.
+- Of 600 everyday requests in the tests, it gets 580 right, 16 of them with a warning. 2 get a wrong plan with a warning, and 18 get no plan. None of the wrong ones runs on the first Enter. All 600 were looked at while 0.7.0 was made, so expect less for your own words.
+- **0.8.0 has not run on a laptop.** The screen, the timers and the questions each ran on Omarchy 4.6.3 in a virtual machine, on a build of their own before they were put together. Two builds with everything in them ran there too, where a script typed about 150 requests into the box. [The design notes](docs/design.md#080-in-virtual-machines) list what they did. The size, rate and rotation of a real screen, Bluetooth and a real battery are not tested there, because such a machine has none of them.
 - No computer with a graphics chip has shown the window that came with 0.6.0.
 - Install, the model download, plans, apply, undo and remove ran on a laptop with older releases, on Omarchy 4.5.0 and 4.6.1. 0.5.1 has a tag and never went out as an update, so an installed 0.5.0 goes straight to a later release.
 - No person has typed into the box of 0.5 or a later release on a computer of their own yet.
