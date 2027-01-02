@@ -152,9 +152,12 @@ impl Words<'_> {
     fn is_another_computer(&self, part: (usize, usize)) -> bool {
         let owned = |at: usize| is_one(self.before(at), FAMILY) || is_one(self.before(at), "other another second his her their");
         let orders = "turn switch shut power restart reboot lock unlock suspend hibernate log sleep wake put start close";
+        // "Put Spotify on the other desktop" is about a workspace.
+        let may_be = |at: usize| self.at(at) != "desktop" || is_one(self.at(part.0), "turn switch shut power restart reboot suspend hibernate");
         let is_server = self.object(part.0).any(|at| self.at(at) == "server");
         is_one(self.at(part.0), orders) && is_server
-            || is_one(self.at(part.0), orders) && (part.0 + 1..part.1).any(|at| is_one(self.at(at), "computer laptop pc machine macbook notebook desktop") && owned(at))
+            || is_one(self.at(part.0), orders)
+                && (part.0 + 1..part.1).any(|at| is_one(self.at(at), "computer laptop pc machine macbook notebook desktop") && owned(at) && may_be(at))
     }
 
     /// "Put the baby to sleep".
@@ -451,6 +454,7 @@ mod tests {
             "turn the volume down, the tv is on",
             "switch the sound to the tv",
             "put this window on the tv",
+            "put spotify on the other desktop",
             "turn up the volume of the headphones",
             "turn off the keyboard lights",
             "dim the lights",

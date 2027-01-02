@@ -424,7 +424,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 474 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 476 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -1565,7 +1565,7 @@ Two more new sets of 300 were scored on the build after that. One had 269 right,
 
 Another new set of 300 was scored on the build after that. It had 253 right, 16 of them with a warning, 4 wrong with a warning, 3 wrong without one and 40 without a plan. The first Enter ran one of the wrong ones. "Open word" opened LibreOffice Writer and did not say that Word is not there. Its misses were repaired by rule too, so it is used up, and the last build needs a count on another one.
 
-The cards answer 474 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 462. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+The cards answer 476 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 462. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 

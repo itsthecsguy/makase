@@ -897,6 +897,36 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     if reading.card.is_none() && parts(request).len() == 1 && looks() {
         return Read::No;
     }
+    if !timers::says_timer(request) {
+        // "Tell me when the download is done" and "stop the music after this one" name
+        // none that is set.
+        let is_named = |reading: &Reading| reading.values.last().is_some_and(|name| timers::is_set(&name.id, here.sys));
+        let id = reading.card.map_or("", |card| card.id);
+        if (id == "timer.stop" || id == "timer.left_of" && words.first() == Some(&"tell")) && !is_named(&reading) {
+            return Read::No;
+        }
+        // "Open the notes and delete the last one" is about a note. Alone it may be a timer.
+        let stops = |action: &Action| matches!(action, Action::Do { card, .. } if card == "timer.stop");
+        let is_last = request.to_lowercase().trim_end_matches(['.', '!', ' ']).ends_with(" one");
+        if is_last && reading.actions.iter().any(stops) {
+            return match reading.card {
+                Some(_) => Read::One(guessed(reading)),
+                None => Read::No,
+            };
+        }
+    }
+    // "The volume is at max, that's too much" says how it is.
+    if reading.card.is_some_and(|card| ["sound.set", "light.set"].contains(&card.id)) && words.contains(&"is") {
+        let way = match words.windows(2).find(|two| two[0] == "too").map(|two| two[1]) {
+            Some("much" | "loud" | "high" | "bright" | "strong") => Some(["turn the volume down", "make the screen darker"]),
+            Some("quiet" | "low" | "dark" | "little" | "dim") => Some(["turn the volume up", "make the screen brighter"]),
+            _ => None,
+        };
+        if let Some([sound, light]) = way {
+            let is_sound = reading.card.is_some_and(|card| card.id == "sound.set");
+            return one(phrases, if is_sound { sound } else { light }, here);
+        }
+    }
     // "Open Notion and write down the plan" wants it written there.
     if reading.card.is_none() && reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.write")) {
         return Read::No;
@@ -10958,6 +10988,31 @@ open.search	may	look for {text}
         }
         // A picture is taken last, and then the window would be gone.
         assert_eq!(real("take a screenshot then close this window", &kit), None);
+    }
+
+    #[test]
+    fn what_is_said_of_the_volume_or_of_a_note_is_no_order_for_it() {
+        let kit = desktop();
+        for (request, wanted) in [
+            ("the volume is at max thats too much", "sound.down"),
+            ("the volume is at 10 that's too quiet", "sound.up"),
+            ("set the volume to max", "sound.set"),
+            ("bluetooth should be off", "bt.off"),
+            ("no sound please", "sound.mute"),
+        ] {
+            let read = read(request, &kit.here());
+            assert!(
+                matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == wanted)),
+                "{request}: {read:?}"
+            );
+        }
+        for request in [
+            "open the notes and delete the last one",
+            "tell me when the download is done",
+            "stop the music after this one",
+        ] {
+            assert_eq!(read(request, &kit.here()), Read::No, "{request}");
+        }
     }
 
     #[test]

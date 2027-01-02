@@ -1451,6 +1451,18 @@ fn fitting(deed: &Deed, all: &[Reminder]) -> Result<Vec<Reminder>, String> {
     })
 }
 
+/// True for a request with a word for a timer in it.
+pub fn says_timer(request: &str) -> bool {
+    const SAYS: &[&str] = &["timer", "remind", "alarm", "countdown", "wake"];
+    let small = request.to_lowercase();
+    SAYS.iter().any(|word| small.contains(word))
+}
+
+/// True if a reminder with this name is set.
+pub fn is_set(said: &str, sys: &dyn System) -> bool {
+    all_set(sys).is_ok_and(|all| !named(said, &all).is_empty())
+}
+
 /// The name of a timer, which a row has in place of words.
 fn is_unit(said: &str) -> bool {
     is_reminder(said) || [SHUTDOWN, QUIET].contains(&said)

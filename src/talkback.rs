@@ -627,8 +627,8 @@ fn help(request: &str, words: &[&str], here: &Here) -> Option<(&'static str, Vec
     }
     const SOUND: &[&str] = &["sound", "audio"];
     const NONE: &[&str] = &["no", "theres", "there", "i", "have", "get", "hear", "dont", "any", "at", "all", "anymore", "coming", "out"];
-    // "No sound for now" is an order.
-    let is_for_now = request.to_lowercase().contains("for now");
+    // "No sound for now" and "no sound please" are orders.
+    let is_for_now = ["for now", "please", "pls"].iter().any(|end| request.to_lowercase().contains(end));
     if !is_for_now && any(SOUND) && any(&["no", "dont"]) && all(&[SMALL, SOUND, NONE]) {
         let is_muted = Switch::Speakers.is_on(here.sys) == Some(true);
         let rows = ["panel.sound", "sound.unmute", "sound.restart"].into_iter().filter(|id| is_muted || *id != "sound.unmute");

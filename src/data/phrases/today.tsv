@@ -1453,6 +1453,7 @@ blue	list	[blue-tooth|bt]
 bt.on	say	<on> <my> <blue>
 bt.on	say	[turn|switch] <my> <blue> (back) on
 bt.on	say	<blue> on
+bt.on	say	<my> <blue> [should be|needs to be|has to be|must be] on
 bt.on	say	<on> <blue> again
 bt.on	may	i need bluetooth (on)
 bt.on	say	[i need|i want] <blue> (on)
@@ -1460,6 +1461,7 @@ bt.on	say	get <blue> [going|running|on|working]
 bt.off	say	<off> <my> <blue>
 bt.off	say	[turn|switch] <my> <blue> off
 bt.off	say	<blue> off
+bt.off	say	<my> <blue> [should be|needs to be|has to be|must be] off
 bt.off	say	[disconnect|kill|stop] <my> <blue>
 bt.off	say	no <blue>
 bt.off	say	[cut|drop|end] <my> <blue> (connection)
