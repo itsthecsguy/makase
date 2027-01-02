@@ -620,7 +620,7 @@ impl Words<'_> {
     }
 
     fn device(&self) -> Option<String> {
-        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake");
+        let verbs = self.verbs("turn switch power lock unlock open close shut start stop make set dim mute calm charge lower raise crank max enable disable run speed slow quiet reboot restart find mirror put wake");
         let mut found = verbs.filter_map(|verb| {
             self.object(verb)
                 .find(|at| is_one(self.at(*at), DEVICES) && !is_one(self.at(at + 1), "mode app setting layout show series"))
@@ -1384,6 +1384,7 @@ mod tests {
         );
         let device = |name: &str| Some(format!("Makase only works on this desktop. It cannot control the {name}."));
         assert_eq!(cannot("turn the fan down its so loud", false), device("fan"));
+        assert_eq!(cannot("calm the fans down", false), device("fans"));
         assert_eq!(cannot("lights off in the living room", false), device("lights"));
         assert_eq!(cannot("switch the lights on", false), device("lights"));
         assert_eq!(cannot("turn vsync off", false).as_deref(), Some("Makase has nothing for \"vsync\"."));

@@ -340,6 +340,8 @@ fn read_cards(request: &str, here: &Here) -> Read {
     };
     let read = match read {
         Read::No => match reader::a_timer(request) {
+            // "Call it a day" and "message Sam in 20 minutes" have a length in them too.
+            Some(_) if cover::cannot(request, true).is_some() => Read::No,
             Some(reading) => Read::One(reading),
             // The model takes what is left for a new one.
             None if guard::is_about_one_reminder(request) => Read::Out(guard::ONE_REMINDER.into()),
@@ -1426,6 +1428,8 @@ mod tests {
             ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
             ("right window is too narrow", "side.wider"),
             ("i was about to mute the sound", "no"),
+            ("call it a day", "no"),
+            ("message Sam in 20 minutes", "no"),
             ("i'm in class for an hour, mute notifications", "quiet.for"),
             ("mute the mic but not the sound", "audio input muted on"),
             ("rotate the picture clockwise", "screen.turn"),
