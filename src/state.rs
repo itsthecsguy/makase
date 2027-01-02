@@ -2138,6 +2138,27 @@ fn asks_for(text: &str, topic: Topic) -> Option<&str> {
     }
 }
 
+const SAME: &str = "shows the same";
+
+/// The screens that show what another one does. Hyprland leaves them out of its
+/// short list.
+fn mirrors(sys: &dyn System) -> Vec<String> {
+    let all = sys.hypr("j/monitors all").ok().and_then(|said| serde_json::from_str::<Vec<serde_json::Value>>(&said).ok());
+    let is_one = |screen: &serde_json::Value| screen["disabled"] != true && screen["mirrorOf"].as_str().is_some_and(|of| !["", "none"].contains(&of));
+    let name = |screen: serde_json::Value| is_one(&screen).then(|| Some(clean(screen["name"].as_str()?)))?;
+    all.unwrap_or_default().into_iter().filter_map(name).collect()
+}
+
+/// What to add when only one screen is on.
+pub fn no_other_screen(told: &str) -> &'static str {
+    let is_more = told.contains(" screens are on") || told.contains(SAME);
+    if is_more {
+        ""
+    } else {
+        " No other screen is on."
+    }
+}
+
 /// A question without what the thing is wanted for, which stands at its end.
 fn without_purpose(text: &str) -> String {
     let words: Vec<&str> = text.split(' ').collect();
@@ -2167,7 +2188,7 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
         Devices | Reminders if text.split(' ').count() <= 10 && !text.starts_with("why ") => return told.into(),
         // The projector and the TV are screens, and each screen is named.
         Resolution if topic_by_form(&text.split(' ').collect::<Vec<_>>()) == Some(Resolution) => {
-            let others = if told.contains(" screens are on") { "" } else { " No other screen is on." };
+            let others = no_other_screen(&told);
             return format!("{told}{others}");
         }
         Address if text.split(' ').any(|word| ["public", "external", "outside"].contains(&word)) => {
@@ -2583,10 +2604,11 @@ impl Desktop<'_> {
                     Some(format!("{name} is {wide} by {high} at {} Hz", monitor["refreshRate"].as_f64()?.round()))
                 };
                 let all: Vec<String> = monitors.as_array()?.iter().filter_map(one).collect();
+                let same = mirrors(self.sys).into_iter().map(|name| format!(" {name} {SAME}.")).collect::<String>();
                 match all.len() {
                     0 => return None,
-                    1 => format!("{}.", all[0]),
-                    n => format!("{n} screens are on: {}.", all.join(", and ")),
+                    1 => format!("{}.{same}", all[0]),
+                    n => format!("{n} screens are on: {}.{same}", all.join(", and ")),
                 }
             }
             Reminders => timers::all_told(self.sys, self.paths).ok()?,
@@ -2906,6 +2928,19 @@ mod tests {
         assert_eq!(reply("is there space for the holiday photos"), None);
         assert_eq!(reply("battery ok for a 2 hour movie?").as_deref(), Some("The battery is at 82%, with 4h 10m left."));
         assert_eq!(reply("is the beamer connected").as_deref(), Some("eDP-1 is 2880 by 1800 at 120 Hz. No other screen is on."));
+    }
+
+    #[test]
+    fn a_screen_that_shows_the_same_is_on_too() {
+        let sys = FakeSystem::default();
+        assert!(mirrors(&sys).is_empty());
+        sys.reply(
+            "hypr j/monitors all",
+            r#"[{"name":"eDP-1","mirrorOf":"none"},{"name":"HDMI-A-1","mirrorOf":"0"},{"name":"DP-2","mirrorOf":"0","disabled":true}]"#,
+        );
+        assert_eq!(mirrors(&sys), ["HDMI-A-1"]);
+        assert_eq!(no_other_screen("eDP-1 is 1920 by 1080 at 60 Hz. HDMI-A-1 shows the same."), "");
+        assert_eq!(no_other_screen("eDP-1 is 1920 by 1080 at 60 Hz."), " No other screen is on.");
     }
 
     #[test]

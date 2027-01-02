@@ -1460,7 +1460,7 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
             }
         }
         for way in &mut ways {
-            if let Some(says) = screen::changed_since(&way.back, sys).or_else(|| timers::is_gone(&way.back, sys)) {
+            if let Some(says) = screen::changed_since(&way.back, sys).or_else(|| timers::is_gone(&way.back, sys, paths)) {
                 *way = Back::Nothing { says }.into();
                 is_changed = true;
             }

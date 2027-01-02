@@ -568,15 +568,15 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
             }
         },
         "wake" => {
-            let unit = was["unit"].as_str().filter(|unit| is_reminder(unit)).ok_or("Which reminder that was is not known.")?;
-            stop(unit, sys, paths)?;
+            let unit = was["unit"].as_str().map(|unit| name_now(unit, paths)).filter(|unit| is_reminder(unit));
+            stop(&unit.ok_or("Which reminder that was is not known.")?, sys, paths)?;
             show_reminders(sys);
             Ok(())
         }
         "reminder" => {
             let old = Option::<Reminder>::deserialize(&was["was"]).map_err(|_| unknown())?.ok_or_else(unknown)?;
-            let new = was["unit"].as_str();
-            if let Some(unit) = new.filter(|unit| is_reminder(unit) || old.unit == *unit) {
+            let new = was["unit"].as_str().map(|unit| name_now(unit, paths));
+            if let Some(unit) = new.as_deref().filter(|unit| is_reminder(unit) || old.unit == *unit) {
                 // It came by now, and the one before it would come a second time.
                 if ends_at(unit, sys)?.is_none() {
                     return Ok(());
@@ -1101,12 +1101,41 @@ pub fn set_since(runs: &[String], since: u64, sys: &dyn System) -> Option<Back> 
     Some(timer_back("wake", json!({ "unit": unit })))
 }
 
-/// The sentence for a reminder or an alarm that undo would take out, when it came
-/// by now or somebody took it out.
-pub fn is_gone(back: &Back, sys: &dyn System) -> Option<String> {
+/// The sentence for a reminder or an alarm that undo would take out or move back,
+/// when it came by now or somebody took it out.
+pub fn is_gone(back: &Back, sys: &dyn System, paths: &Paths) -> Option<String> {
     let Back::Deed { owner, what, was, .. } = back else { return None };
-    let unit = was["unit"].as_str().filter(|_| owner == Owner::Timer.name() && what == "wake")?;
-    ends_at(unit, sys).ok()?.is_none().then(|| "That reminder is not set any more".into())
+    let is_one = owner == Owner::Timer.name() && ["wake", "reminder"].contains(&what.as_str());
+    let unit = name_now(was["unit"].as_str().filter(|unit| is_one && is_reminder(unit))?, paths);
+    ends_at(&unit, sys).ok()?.is_none().then(|| "That reminder is not set any more".into())
+}
+
+// A reminder that undo sets again has a new name. The changes before that one still
+// hold the old name.
+
+fn names_file(paths: &Paths) -> PathBuf {
+    paths.state_dir.join("reminders.json")
+}
+
+/// Old names with the new ones, the oldest first.
+fn new_names(paths: &Paths) -> Vec<(String, String)> {
+    let read = std::fs::read_to_string(names_file(paths)).ok();
+    read.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+fn note_name(old: &str, new: &str, paths: &Paths) {
+    const MOST: usize = 100;
+    let mut all = new_names(paths);
+    all.push((old.into(), new.into()));
+    let from = all.len().saturating_sub(MOST);
+    // Without the note the next undo says that the reminder is not set any more.
+    let _ = private_dir(&paths.state_dir).and_then(|()| cache::write(&names_file(paths), &json!(all[from..]).to_string()));
+}
+
+/// The name a reminder has by now.
+fn name_now(unit: &str, paths: &Paths) -> String {
+    let later = |name: String, (old, new): (String, String)| if old == name { new } else { name };
+    new_names(paths).into_iter().fold(unit.into(), later)
 }
 
 fn wake(when: &When, sys: &dyn System, paths: &Paths) -> Result<Done, String> {
@@ -1206,7 +1235,7 @@ impl Reminder {
             SHUTDOWN if ends_at(SHUTDOWN, sys)?.is_some() => Ok(()),
             SHUTDOWN => start_again(Some(self.at), sys, paths),
             QUIET => Hush { on: true, until: Some(self.at) }.put_back(sys, paths),
-            _ if self.at > journal::now() => remind_at(self.at, self.text(), sys, paths).map(|_| ()),
+            _ if self.at > journal::now() => remind_at(self.at, self.text(), sys, paths).map(|new| note_name(&self.unit, &new, paths)),
             _ => Ok(()),
         }
     }
@@ -2092,6 +2121,30 @@ mod tests {
             assert_eq!(all_left(&desk), after, "{card} {with:?}");
             desk.undo(way).unwrap();
             assert_eq!(all_left(&desk), ["10 cook the Pasta", "20 laundry"], "{card} {with:?}");
+        }
+    }
+
+    #[test]
+    fn a_second_undo_finds_the_reminder_that_the_first_one_set_again() {
+        let pasta = || vec!["10 pasta".to_string(), "20 laundry".into()];
+        for (first, then) in [
+            (("timer.more", vec!["300", "pasta"]), ("timer.stop", vec!["pasta"])),
+            (("timer.more", vec!["300", "pasta"]), ("timer.more", vec!["600", "pasta"])),
+            (("timer.longer", vec!["3600", "pasta"]), ("timer.shorter", vec!["600", "pasta"])),
+        ] {
+            let desk = desk();
+            remind(&desk, "10", "pasta");
+            remind(&desk, "20", "laundry");
+            // Each change is taken back twice, and the last time by way of two new names.
+            for _ in 0..2 {
+                let one = desk.apply(first.0, &first.1).unwrap();
+                let between = all_left(&desk);
+                let other = desk.apply(then.0, &then.1).unwrap();
+                desk.undo(other).unwrap();
+                assert_eq!(all_left(&desk), between, "{first:?} {then:?}");
+                desk.undo(one).unwrap();
+                assert_eq!(all_left(&desk), pasta(), "{first:?} {then:?}");
+            }
         }
     }
 

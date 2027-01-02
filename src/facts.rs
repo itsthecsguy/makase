@@ -17,7 +17,7 @@ use crate::journal::{self, Back};
 use crate::media::clean;
 use crate::request::spoken_minutes;
 use crate::slot::Took;
-use crate::state::{Desktop, Topic};
+use crate::state::{no_other_screen, Desktop, Topic};
 use crate::sums;
 use crate::switch::{flag, Switch};
 use crate::system::{words, Output, Paths, System};
@@ -467,11 +467,7 @@ fn devices(sys: &dyn System) -> Result<String, String> {
 
 fn screens(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let told = on_desktop(Topic::Resolution, sys, paths).ok_or("Makase could not read which screens are on.")?;
-    Ok(if told.contains(" screens are on") {
-        told
-    } else {
-        format!("{told} No other screen is on.")
-    })
+    Ok(format!("{told}{}", no_other_screen(&told)))
 }
 
 /// What `state.rs` tells about a topic.

@@ -339,6 +339,7 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
         serde_json::from_str::<serde_json::Value>(&out.stdout).ok()?["enabled"].as_bool()
     };
     let is_still = || switch::flag(sys, &["hyprland", "toggle", "enabled", "no-animations"]);
+    let is_mirrored = || switch::flag(sys, &["hyprland", "toggle", "enabled", "internal-monitor-mirror"]);
     let prints = |line: &[&str]| sys.ask("omarchy", &words(line)).ok().filter(|out| out.ok).map(|out| out.stdout.trim().to_string());
     let said = argv.iter().map(String::as_str).collect::<Vec<_>>().join(" ");
     let (is_so, says) = match said.as_str() {
@@ -356,11 +357,9 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             prints(&["hyprland", "monitor", "scaling"])?.parse::<f64>().ok()? >= 4.0,
             "Everything is as big as it gets already",
         ),
+        "hyprland monitor internal mirror on" if is_mirrored() == Some(true) => (true, "The screens show the same already"),
         "hyprland monitor internal mirror on" => cannot_mirror(sys)?,
-        "hyprland monitor internal mirror off" => (
-            !switch::flag(sys, &["hyprland", "toggle", "enabled", "internal-monitor-mirror"])?,
-            "Mirroring is off already",
-        ),
+        "hyprland monitor internal mirror off" => (!is_mirrored()?, "Mirroring is off already"),
         // It closes itself again at once.
         "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
         // Omarchy waits 2 seconds for an adapter that is not there.
@@ -744,6 +743,8 @@ mod tests {
         assert_eq!(said("shell shell toggle omarchy.power"), "omarchy shell shell toggle omarchy.power");
         sys.no_battery.set(true);
         assert!(said("shell shell toggle omarchy.power").starts_with("This computer has no battery"));
+        let (extend, flag) = ("hyprland monitor internal mirror off", "omarchy hyprland toggle enabled internal-monitor-mirror");
+        sys.fail(flag, "");
         let mirror = "hyprland monitor internal mirror on";
         let runs = format!("omarchy {mirror}");
         for (screens, says) in [
@@ -757,11 +758,11 @@ mod tests {
             assert!(said(mirror).starts_with(says), "{screens} {}", said(mirror));
         }
         // Undo would turn it on.
-        let (extend, flag) = ("hyprland monitor internal mirror off", "omarchy hyprland toggle enabled internal-monitor-mirror");
         sys.reply(flag, "no such flag");
         assert_eq!(said(extend), format!("omarchy {extend}"));
         sys.reply(flag, "");
         assert_eq!(said(extend), format!("omarchy {extend}"));
+        assert_eq!(said(mirror), "The screens show the same already.");
         sys.fail(flag, "");
         assert_eq!(said(extend), "Mirroring is off already.");
     }
