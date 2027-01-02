@@ -753,6 +753,46 @@ class BoxTest(unittest.TestCase):
         QTest.qWait(PAUSE)
         self.assertEqual(self.box.asked[-1]["text"], "keep it")
 
+    def test_a_no_to_the_question_puts_it_back(self):
+        for words in ("no", "Nope.", "no thanks", "go back", "put it back", "change it back please", "don't keep it", "ndo", "do"):
+            self.setUp()
+            self.turned()
+            self.box.type(words)
+            QTest.qWait(PAUSE)
+            self.assertEqual(self.box.asked[1:], [], "nothing is planned for it")
+            self.box.enter()
+            self.assertEqual((self.box.ran, self.typed()), (["apply ab12", "undo"], ""), words)
+            self.box.finish({"event": "undone", "summary": "Turn the screen to the left"})
+            self.assertEqual((self.see("headline"), self.see("backId")), ("Reversed: Turn the screen to the left", ""))
+        # Without the question, and with more words, it is a request like any other.
+        self.setUp()
+        self.box.previews("go back")
+        self.setUp()
+        self.turned()
+        self.box.previews("go back to workspace 2")
+
+    def test_an_answer_that_comes_too_late_is_told_so(self):
+        over = "Nobody kept it, so it goes back to how it was."
+        for words in ("yes", "keep it", "nope"):
+            for typed_before in (False, True):
+                self.setUp()
+                self.turned()
+                if typed_before:
+                    self.box.type(words)
+                self.box.set("keepUntil", 1)
+                self.waits_for("tooLate", True)
+                if not typed_before:
+                    self.assertEqual(self.see("headline"), over)
+                    self.box.type(words)
+                QTest.qWait(READ)
+                self.box.enter()
+                self.assertEqual((self.box.ran, self.see("headline"), self.typed()), (["apply ab12"], over, ""), words)
+        # Only until something else was asked.
+        self.box.type("mute it")
+        self.box.enter()
+        self.box.type(" yes")
+        self.assertFalse(self.see("tooLate"))
+
     def test_a_box_opened_again_can_still_keep_a_change_of_the_screen(self):
         self.assertEqual(self.box.sent, [{"op": "waits", "seq": 0}])
         self.box.call("handleSession", json.dumps({"event": "waits", "id": "ab12", "left": 9, "seq": 0}))

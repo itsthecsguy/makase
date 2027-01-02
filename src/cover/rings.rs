@@ -6,7 +6,7 @@
 //! each word beside the text are looked at here, and the names that a list, a menu
 //! or a search was given.
 
-use super::cannot::{is_one, reminds_at, Words, FILES, SET, WAITS};
+use super::cannot::{is_one, reminds_at, Words, DOCK_LOOK, FILES, REGION, SET, WAITS};
 use super::*;
 
 const RINGS: &str = "reminder timer alarm countdown";
@@ -145,6 +145,28 @@ pub fn no_package(request: &str, actions: &[Action]) -> Option<&'static str> {
         (0..said.words.len()).any(is_from)
     };
     (actions.iter().any(removes) && !has("uninstall package app application program software") && (has(HELD) || from())).then_some(FILES)
+}
+
+/// Why a plan is for nothing of this sort. Of the dock the model knows where it is
+/// and what is pinned to it. So "make the dock glassy" pinned an app called glassy.
+/// The only region it knows is one of the screen, to take a picture of, and for a
+/// region with a country it took the keyboard of that country.
+pub fn no_such_thing(request: &str, actions: &[Action]) -> Option<&'static str> {
+    const LOOKS: &str = "glass glassy transparent translucent see see-through seethrough solid opaque blur blurry blurred frosted clear dark darker light lighter color colored colour coloured \
+         background look style big bigger larger small smaller tiny thin thinner thick thicker round rounded rounder flat";
+    const CLEAR: &str = "glass glassy transparent translucent see-through seethrough blur blurry blurred frosted";
+    const KEYS: &str = "keyboard key keys layout language type typing letters";
+    const PICTURES: &str = "screenshot shot shoot snapshot picture image capture snap snip grab photo screengrab screencap clip cut crop select copy save screen area part";
+    let said = Said::new(request);
+    let has = |list: &str| said.words.iter().any(|word| is_one(word, list));
+    let runs = |start: &[&str]| actions.iter().any(|action| matches!(action, Action::Cmd { argv } if argv.iter().take(start.len()).eq(start.iter())));
+    let pins_a_look = |action: &Action| matches!(action, Action::Cmd { argv } if matches!(&argv[..], [dock, pin, app] if dock == "dock" && pin.ends_with("pin") && is_one(app, LOOKS) && !crate::apps::is_known(app)));
+    let hides = || (runs(&["dock", "visibility"]) || runs(&["dock", "autohide"])) && has(CLEAR) && !has("hide hidden show");
+    if has("dock") && !has("pin unpin") && (actions.iter().any(pins_a_look) || hides()) {
+        return Some(DOCK_LOOK);
+    }
+    let sets_keys = || actions.iter().any(|action| matches!(action, Action::Set { key, .. } if key == "input.kb_layout"));
+    (has("region") && (runs(&["capture", "screenshot"]) && !has(PICTURES) || sets_keys() && !has(KEYS))).then_some(REGION)
 }
 
 /// A word of the request that a name, a text or a time of the plan does not
@@ -436,6 +458,40 @@ mod tests {
         for request in ["uninstall gimp", "remove spotify", "delete discord", "uninstall the calculator app", "get rid of ripgrep"] {
             assert_eq!(no_package(request, &[list()]), None, "{request}");
             assert_eq!(stray(request, list()), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_look_is_no_app_and_a_region_may_be_a_country() {
+        let pin = |app: &str| [cmd(&["dock", "pin", app])];
+        for (request, app) in [
+            ("make the dock glassy", "glassy"),
+            ("glassy dock", "glassy"),
+            ("give the dock a transparent background", "transparent"),
+            ("i want a smaller dock", "smaller"),
+        ] {
+            assert_eq!(no_such_thing(request, &pin(app)), Some(DOCK_LOOK), "{request}");
+        }
+        for (request, app) in [("pin glassy to the dock", "glassy"), ("put firefox in the dock", "firefox"), ("add spotify to the dock", "spotify")] {
+            assert_eq!(no_such_thing(request, &pin(app)), None, "{request}");
+        }
+        let shot = [cmd(&["capture", "screenshot", "region"])];
+        for request in ["change my region", "set the region to germany", "region settings"] {
+            assert_eq!(no_such_thing(request, &shot), Some(REGION), "{request}");
+        }
+        let keys = |to: &str| {
+            [Action::Set {
+                key: "input.kb_layout".into(),
+                to: to.into(),
+            }]
+        };
+        assert_eq!(no_such_thing("set my region to germany", &keys("de")), Some(REGION));
+        assert_eq!(no_such_thing("set the keyboard region to uk", &keys("gb")), None);
+        let hidden = [cmd(&["dock", "visibility", "hidden"])];
+        assert_eq!(no_such_thing("make the dock blurry", &hidden), Some(DOCK_LOOK));
+        assert_eq!(no_such_thing("hide the dock", &hidden), None);
+        for request in ["screenshot a region", "capture a region", "snip this region", "take a picture of a region", "grab an area"] {
+            assert_eq!(no_such_thing(request, &shot), None, "{request}");
         }
     }
 

@@ -1248,8 +1248,11 @@ fn carry_out<'a>(plan: &'a Plan, mut ready: Vec<Ready<'a>>, noted: &RefCell<Vec<
         };
         match landed {
             Ok(landed) => {
+                // Two windows swap in one step, and then the second one is there
+                // already. That is what the plan said, and no news.
+                let is_news = |note: &String| ways.is_empty() || !note.ends_with(" already.");
+                note = note.or(landed.note.filter(is_news));
                 ways.extend(landed.ways);
-                note = note.or(landed.note);
                 opened |= landed.shown;
                 keep = keep.or(landed.keep);
                 if let Some(app) = landed.opened {

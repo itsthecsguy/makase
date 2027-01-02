@@ -164,6 +164,8 @@ Item {
   // "Keep it" is still an answer then.
   property string backId: ""
   property int backIn: 0
+  // The time was up before anybody answered. A "yes" that comes now is for that.
+  property bool tooLate: false
   // What to show while an answer that takes long is on its way. It is on screen
   // as a sentence that asks for Enter until then. Empty for any other answer.
   property string waits: ""
@@ -249,8 +251,15 @@ Item {
 
   // Whether these words answer "Keep this?".
   function keeps(text) {
-    if (root.backId === "") return false
+    if (root.backId === "" && !root.tooLate) return false
     return /^(yes|yes please|yep|yeah|ok|okay|sure|looks good|(yes,? |ok,? |please )?keep( (it|this|that|the|new|screen|display|size|resolution|rate|refresh|way|like|please))*)[.!]*$/i.test(text)
+  }
+
+  // And whether they answer it with a no. An undo does too, and runs as one anyway.
+  // Right after a change of the screen the first letters of it can get lost.
+  function drops(text) {
+    return (root.backId !== "" || root.tooLate)
+      && /^(n?do|no|nope|nah|no thanks|no thank you|no,? don'?t|don'?t|don'?t keep (it|this|that)|cancel|(no,? |please )?(go|put|change|turn|switch|bring|set) (it |this |that |the screen )?back)( please)?[.!]*$/i.test(text)
   }
 
   function forgetPreview() {
@@ -292,6 +301,7 @@ Item {
     root.lastApplied = ""
     root.also = ""
     root.backId = ""
+    root.tooLate = false
     input.text = ""
     if (!root.opened && root.keeper) root.keeper.take(content)
     root.opened = true
@@ -403,11 +413,15 @@ Item {
     const left = Math.ceil((root.keepUntil - Date.now()) / 1000)
     if (root.backId !== "") {
       root.backIn = left
-      if (left <= 0) root.backId = ""
+      if (left <= 0) {
+        root.backId = ""
+        root.tooLate = true
+      }
     } else if (left > 0) {
       root.hint = strings.t("keep.hint").arg(left)
     } else {
       root.keepId = ""
+      root.tooLate = true
       root.note(strings.t("keep.over"), false)
     }
   }
@@ -613,6 +627,7 @@ Item {
     if (root.changing) {
       root.late = ""
       if (args[0] !== "apply") root.backId = ""
+      root.tooLate = false
       // Tried again, how that ends is what counts.
       if (root.words === root.asked) root.missed = ""
       root.words = root.asked
@@ -778,6 +793,20 @@ Item {
       return
     }
     if (root.phase === "busy" || root.phase === "setup") return
+    if (root.tooLate && (root.keeps(text) || root.drops(text))) {
+      root.forgetPreview()
+      root.tooLate = false
+      input.text = ""
+      root.note(strings.t("keep.over"), false)
+      return
+    }
+    if (root.drops(text)) {
+      root.forgetPreview()
+      root.asked = text
+      input.text = ""
+      root.putBack()
+      return
+    }
     if (root.keeps(text)) {
       root.forgetPreview()
       root.asked = text
@@ -823,10 +852,12 @@ Item {
       if (root.previewLine !== "" && root.previewForText === text) {
         const line = root.previewLine
         root.forgetPreview()
+        root.tooLate = false
         root.handle(line)
         return
       }
       root.forgetPreview()
+      root.tooLate = false
       root.asked = text
       root.judge(text)
       if (root.sessionFailed) {
@@ -1186,7 +1217,7 @@ Item {
     onTriggered: {
       const text = input.text.trim()
       if (root.waitingSession || root.phase !== "input") return
-      if (!root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text) || root.keeps(text)) {
+      if (!root.opened || root.sessionFailed || !sessionProc.running || text.length < 3 || root.isUndo(text) || root.keeps(text) || root.drops(text)) {
         root.dropRows()
         return
       }

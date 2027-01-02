@@ -29,7 +29,7 @@ pub use cannot::{
 };
 pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
 pub use plainly::{only_the_other_screen, other_screen, plainly};
-pub use rings::{comes_after, has_a_stray, no_new_reminder, no_package};
+pub use rings::{comes_after, has_a_stray, no_new_reminder, no_package, no_such_thing};
 pub use stays::{stays, Stays, AS_IT_IS};
 
 /// The things a request can be about, each with the words for it. The cards

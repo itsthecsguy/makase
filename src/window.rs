@@ -159,10 +159,7 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
         Ok(window) => window,
         Err(why) => return Ok(Planned { already: Some(why), ..planned }),
     };
-    let already = nothing_to_do(deed, &window, sys, paths)?;
-    // "This window is on workspace 5 already" is about the app here.
-    let already = already.map(|why| name.iter().fold(why, |why, name| why.replacen("This window", name, 1)));
-    let already = already.map(|why| if side_of(deed).is_some() { why.replacen("This window", "That window", 1) } else { why });
+    let already = nothing_to_do(deed, &window, sys, paths)?.map(|why| about_it(why, deed, name.as_deref()));
     let detail = if already.is_some() { String::new() } else { detail(deed, &window, sys, paths)? };
     Ok(Planned {
         detail,
@@ -171,6 +168,16 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
         already,
         ..planned
     })
+}
+
+/// "This window is on workspace 5 already" is about the app that was named, or about
+/// the window beside this one.
+fn about_it(why: String, deed: &Deed, name: Option<&str>) -> String {
+    match name {
+        Some(name) => why.replacen("This window", name, 1),
+        None if side_of(deed).is_some() => why.replacen("This window", "That window", 1),
+        None => why,
+    }
 }
 
 /// What the values of a deed are called. The first one of a card about an app is
@@ -222,8 +229,9 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
     }
     let window = find(deed, sys, paths)??;
     if let Some(why) = nothing_to_do(deed, &window, sys, paths)? {
+        let name = app_of(deed).and_then(|app| apps::name_here(app, paths).ok());
         return Ok(Done {
-            note: Some(why),
+            note: Some(about_it(why, deed, name.as_deref())),
             ..Default::default()
         });
     }
@@ -2954,6 +2962,33 @@ mod tests {
         assert_eq!(already("window.right", &[], &desk), "There is no other window here to swap with.");
         floating(&desk);
         assert_eq!(already("window.up", &[], &desk), "This window floats. Only tiled windows can be swapped.");
+    }
+
+    #[test]
+    fn two_windows_that_swap_in_one_step_get_no_news_about_the_second() {
+        use crate::action::Action;
+        const FIREFOX: &str = "firefox.desktop";
+        let to = |card: &str, app: &str| Action::Do {
+            card: card.into(),
+            with: words(&[app]),
+            on: None,
+        };
+        let commands = crate::catalog::Catalog::from_json(include_str!("../tests/fixtures/commands-4.5.0.json")).unwrap();
+        let note = |actions: &[Action], desk: &Desk| {
+            let crate::plan::Outcome::Plan(plan) = crate::plan::build("ab12", actions, &commands, desk, &desk.paths).unwrap() else {
+                panic!("no plan")
+            };
+            crate::apply::apply(&plan, desk, &desk.paths).unwrap().note
+        };
+        let desk = Desk::new();
+        let foot = desk.paths.app_dirs[0].join("foot.desktop");
+        std::fs::write(foot, "[Desktop Entry]\nType=Application\nName=Foot\nExec=foot\n").unwrap();
+        assert_eq!(note(&[to("app.right", FIREFOX), to("app.left", "foot.desktop")], &desk), None);
+        assert_eq!(desk.win("0xa").at[0], 640.0);
+        // Somebody moved it since the plan. The app has a name, so the note says it.
+        let with = words(&["foot.desktop"]);
+        let done = run(&Deed::of("app.left", &with, None).unwrap(), &desk, &desk.paths).unwrap();
+        assert_eq!(done.note.as_deref(), Some("Foot is on the left already."));
     }
 
     #[test]
