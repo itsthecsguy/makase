@@ -8,7 +8,9 @@ Not released yet.
 - **Cursor and sound output.** "Make the cursor bigger", "play music on the TV", "switch to my headphones". The last two opened the sound panel in 0.7.0.
 - **For a while, or later.** "Do not disturb for an hour", "shut down in 20 minutes", "don't shut down", "wake me at 7", airplane mode and "empty the trash". A restart or a logout ends the timers. A shutdown whose time passes while the computer sleeps does not happen.
 - **Questions.** The weather, disk space, memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums. The weather comes from wttr.in through Omarchy's own command, and only after Enter. The password and the notification also wait for Enter, and Makase writes them to no file. "Memory usage" opened the list of processes in 0.7.0 and now tells the numbers.
-- **Makase asks for what is missing.** "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". In 0.7.0 the second one turned it on with no end.
+- **Makase asks for what is missing.** "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". In 0.7.0 the second one turned it on with no end. The next thing you type may be the answer, such as "left" or "two hours". The words of the question are selected, so you can type right over them.
+- **Longer lists.** "Open firefox and set the gaps to 12" works, and so do other lists that mix what Makase reads by itself with what the model reads. A part that nothing reads is named, and the plan takes two Enters.
+- **When something is wrong.** "That's not what I wanted" tells you what the last change was and how to take it back. "My computer is slow" and "there is no sound" show where to look.
 
 ## 0.7.0
 

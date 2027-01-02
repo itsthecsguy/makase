@@ -270,7 +270,7 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             event
         }
         Read::Out(range) => answer::answer(range),
-        Read::Needs(open) => json!({ "event": "question", "text": open.question() }),
+        Read::Needs(open) => json!({ "event": "question", "text": open.question(), "asks": true }),
     }))
 }
 

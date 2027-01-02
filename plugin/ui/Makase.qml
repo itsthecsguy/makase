@@ -899,6 +899,8 @@ Item {
       root.note(String(event.text || ""), false)
       root.waits = root.asTyped ? String(event.on_enter || "") : ""
       root.secret = event.secret === true
+      // The answer takes the place of the words that brought the question.
+      if (event.asks === true) input.selectAll()
     } else if (event.event === "handoff") {
       // The reason is a sentence from the binary. It can quote a part of the
       // request, which the text shows as plain text.

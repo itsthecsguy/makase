@@ -53,7 +53,8 @@
 //! reading while it waits for such an answer.
 //!
 //! After a question of Makase's, such as "Which way?", the next request may be
-//! the answer. One event of a session may have a sentence in `also`, which is
+//! the answer. The event has `"asks":true`, and the box selects its words, so
+//! that the answer takes their place. One event of a session may have a sentence in `also`, which is
 //! about something that ended without Makase, and not about the request.
 //!
 //! A session only plans. `makase apply` and `makase undo` stay processes of
@@ -2073,7 +2074,8 @@ mod tests {
         let turns = |event: Option<Value>| event.is_some_and(|event| event["card"] == "test.turn" && event["once"] == false);
         // The box has the question before Enter, and does not ask for it again.
         for question in [typed("turn the test switch"), asks_for(1, "turn the test switch", 0)] {
-            assert_eq!(say(&question).unwrap()["text"], "Which side?");
+            let event = say(&question).unwrap();
+            assert_eq!((&event["text"], &event["asks"]), (&json!("Which side?"), &json!(true)));
             // No version on the way to the answer uses the question up.
             for text in ["to the", "left", "to the left"] {
                 assert_eq!(turns(say(&typed(text))), text != "to the", "{text}");

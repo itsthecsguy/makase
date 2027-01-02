@@ -113,18 +113,28 @@ window.float	say	[make|let|have] <it> float
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
 - When two cards fit, the one with more words of its own wins. When that does not settle it, the box asks which one.
-- If every part of a list fits a card, they become one plan, with up to eight steps. Only one of them may open something or close the box, and that has to come last.
+- If every part of a list fits a card, they become one plan, with up to eight steps. A list with parts for the cards and parts for the model is described [below](#lists-for-the-cards-and-the-model). Only one of them may open something or close the box, and that has to come last.
 - A reason beside a request changes nothing. "Mute the sound, my head hurts" only mutes. So "the text is too small, turn off the wifi" only turns off Wi-Fi.
 - "It" is the thing the part before names. Where that is no window, "it" is never the window in use. "Pause Spotify and close it" closes nothing. The same goes for a remark. "Spotify is annoying, close it" closes Spotify, and "this wallpaper is boring, next one" is no song.
 - Two parts about one window that take each other back, such as "minimize this and then bring it back", are left to the model. Full screen comes last in a list.
 - "Don't close it, just minimize it" minimizes. What is forbidden has to be about "it" or this window. "Don't open Firefox" alone is not for the cards.
 - If no phrase fits, the request is put into plainer words and held against the phrases once more. Short forms of a chat are written out, so "n" is "and" and "move this 2 workspace 4" is read, but the "n" of "super shift n" stays a key. "I want the bar hidden" becomes an order. Two sentences without a mark between them are taken apart when one is a remark and the other an order, as in "phone is ringing mute it". What is found that way always has to be read first.
-- A phrase with `ask` leaves one value empty, and the box asks for it. "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". These are looked at when nothing else fits.
+- A phrase with `ask` leaves one value empty, and the box asks for it. "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". These are looked at when nothing else fits. [The next request](#the-answer-to-a-question) may be the answer.
 - "My email" opens the mail app. Without one it opens the mail web app that is installed, such as HEY, or else Gmail. With two mail apps Makase asks which one, unless one is set for mail links.
 
 `tools/words-check.py` holds the cards against the 2,189 labeled requests of `train/` and spells out the phrases. A card that answers a labeled request differently needs a reason in that file. It also changes one word in each of them and checks that no other card answers. CI runs it.
 
 What the user types is never changed by a card, and no card looks at what a window or an app is called, apart from the names of installed apps.
+
+### Lists for the cards and the model
+
+"Open firefox and set the gaps to 12" has one part for the cards and one for the model. `reader::mixed` takes such a list apart.
+
+- The model reads the whole list first. When it is sure, leaves nothing out and has what the cards read, its plan stays. Otherwise the cards take their parts, and the model gets each other part alone. It was never taught the cards of 0.7.0 and later, so for a list with one of those it only gets the parts.
+- A part that nothing reads, a question, and an order with a value missing have no place in the plan. The box names them as left out, and the plan takes two Enters.
+- A part with "it" or "them", or one that says when or what not, is never read alone. Then the list goes to the model whole, as before. A card that reads all of such a part may have it, as in "do not disturb until 5 and set the gaps to 12".
+- What needs the screen or closes the box comes last, whoever read it. Two parts about the same thing make no plan this way.
+- A question or a refusal at the front of a list is still answered alone. "What's the weather and turn off bluetooth" says nothing about Bluetooth.
 
 ### Which Enter
 
@@ -186,7 +196,7 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 "Do not disturb for an hour", "shut down in 20 minutes" and "wake me at 7" are `src/timers.rs`. The first two are systemd user timers named `makase-quiet` and `makase-shutdown`, and the last is an Omarchy reminder. They wait for a time of day, because a count of seconds stands still while the computer sleeps. A restart or a logout ends them.
 
 - `makase-shutdown` does nothing when it is more than 60 seconds late. Whoever woke the computer up is at work then. Undo and "don't shut down" stop it.
-- `makase-quiet` does nothing when somebody has turned do not disturb off or on since.
+- `makase-quiet` does nothing when somebody has turned do not disturb off or on since. When a restart took the timer away, the next session says once that do not disturb is still on.
 - `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those.
 - The plan for the trash says how many files go, and comes back changed if that number did.
 - A reminder can be hidden by the screensaver, and the computer has to be awake. So "wake me" is a weak alarm, and the plan says so.
@@ -511,6 +521,20 @@ The list is `misses.jsonl`, with mode 0600. It holds 200 requests, and none olde
 ### Going on from the last change
 
 While the box shows what came of a change, the next request may go on from it. The box sends the id of that plan along, and the session keeps the last 16 plans it made. `src/follow.rs` knows "a bit more", "less", "the other way", "no, left", "make it 12" and "turn it off". Anything else is read as a request of its own. The session forgets its plans when it leaves. A follow-up that turns something on or off has to be on screen for 400 ms, because "it" may not be what the user thinks of. "Put it back how it was" is answered with "To reverse the last change, type undo."
+
+"That's not what I wanted" names the last change and says to type undo. "My computer is slow", "there is no sound", and words about a printer, the firewall or a phone get rows with the places to look. `src/talkback.rs` has all of these. They change nothing by themselves.
+
+### The answer to a question
+
+After a question such as "Which way?" the next request may be the answer, for one request and 60 seconds. The box selects its words, so the answer takes their place. An answer typed behind them works too, as in "shut down later 10 minutes".
+
+- The day in the question counts for the answer. "Shut down tomorrow" and then "11pm" is tomorrow at 11pm.
+- An answer out of range keeps the question open, so "30 hours" can be followed by "20 hours".
+- "In 2 hours" is taken for "At what time?", and "until 5" for "For how long?". Words about waking answer only the question about waking.
+- The question is newer than the last change, so it has the first claim on a word such as "left". When another change was made since, it is over.
+- The plan is at most `Likely`, so it has to be on screen before Enter applies it.
+
+Anything else is a request of its own. The session cannot tell whether Enter was pressed on a question that came while typing. So "rotate the screen", deleted without Enter, still makes "left" an answer for a minute.
 
 ### Switches
 

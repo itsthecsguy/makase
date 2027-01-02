@@ -634,6 +634,19 @@ class BoxTest(unittest.TestCase):
 
     TURNED = {"event": "applied", "id": "ab12", "summary": "Turn the screen to the left", "done": "The screen is turned to the left.", "undoable": True, "keep": 15}
 
+    def test_the_answer_to_a_question_takes_the_place_of_the_words(self):
+        for asks, typed in ((True, "left"), (False, "turn the screenleft")):
+            self.setUp()
+            self.box.previews("turn the screen")
+            self.reply({"event": "question", "text": "Which way?", **({"asks": True} if asks else {})})
+            self.assertEqual(self.field.property("selectedText"), "")
+            self.box.enter()
+            self.assertEqual((self.see("headline"), self.typed()), ("Which way?", "turn the screen"))
+            self.box.type("left")
+            self.assertEqual(self.typed(), typed)
+            QTest.qWait(PAUSE)
+            self.assertEqual(self.box.asked[-1]["text"], typed)
+
     def turned(self, seen=READ):
         """A change that goes back by itself was made, and the box asks about it."""
         self.previewed("confirm")

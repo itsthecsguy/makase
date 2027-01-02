@@ -323,7 +323,7 @@ text.bigger	say	<make> <my> <letters> (<bit>) [bigger|larger]
 text.bigger	say	[bigger|larger] [text|font|fonts|letters]
 text.bigger	say	[increase|raise|enlarge] <my> <letters>
 text.bigger	say	turn up <my> [text|font] size
-text.bigger	say	<letters> [bigger|larger]
+text.bigger	say	<letters> (<bit>) [bigger|larger]
 text.bigger	may	the [text|font] is too small
 text.bigger	may	i can't read [this|the text]
 text.bigger	say	[bump|turn] up <my> [text|font|text size|font size]
@@ -360,7 +360,7 @@ text.smaller	say	<make> <my> <letters> (<bit>) smaller
 text.smaller	say	smaller [text|font|fonts|letters]
 text.smaller	say	[decrease|reduce|lower|shrink] <my> <letters>
 text.smaller	say	turn down <my> [text|font] size
-text.smaller	say	<letters> smaller
+text.smaller	say	<letters> (<bit>) smaller
 text.smaller	may	the [text|font] is too [big|large]
 text.smaller	say	[decrease|reduce] the size of <my> [text|font|letters]
 text.smaller	say	<make> the [letters|writing|words] (<bit>) smaller
