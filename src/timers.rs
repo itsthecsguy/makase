@@ -32,12 +32,20 @@ const DAY: u32 = 24 * 60;
 /// Ways to say a length and a time, for the checks.
 pub const LENGTHS: &[&str] = &["10 minutes", "an hour"];
 pub const CLOCKS: &[&str] = &["7 am", "half past 7"];
+pub const MORE: &[&str] = &["5 more minutes", "another 10 minutes"];
 
 /// "an hour and a half", and "the next hour". The id is the length in seconds.
 pub fn length(words: &[&str]) -> Took {
     let is = |at: usize, word: &str| words.get(at).is_some_and(|said| said.eq_ignore_ascii_case(word));
     let (next, words) = if is(0, "the") && is(1, "next") { (true, &words[2..]) } else { (false, words) };
     let text = words.join(" ");
+    // "Shut down in 45" and "dnd for 90" are minutes. "For 2" may be hours.
+    let least = if is(0, "in") { 1 } else { 5 };
+    let counted = |n: &&str| n.len() < 4 && n.parse::<u32>().is_ok_and(|n| n >= least);
+    let text = match words {
+        [lead, n] if ["in", "for"].iter().any(|one| lead.eq_ignore_ascii_case(one)) && counted(n) => format!("{n} minutes"),
+        _ => text,
+    };
     let one = || length_of(&format!("1 {text}")).filter(|_| next && words.len() == 1);
     let Some(minutes) = length_of(&text).or_else(one) else { return Took::No };
     if !(1.0..=f64::from(DAY)).contains(&minutes) {
@@ -48,6 +56,94 @@ pub fn length(words: &[&str]) -> Took {
         id: (minutes * 60).to_string(),
         says: spoken_minutes(minutes),
     })
+}
+
+/// "5 more minutes", "another 5 minutes" and "5 minutes longer", with a word that says
+/// it is added to something.
+pub fn more(words: &[&str]) -> Took {
+    const ADDS: &[&str] = &["more", "another", "extra", "additional", "longer"];
+    let adds = |word: &&&str| ADDS.iter().any(|one| word.eq_ignore_ascii_case(one));
+    if words.iter().filter(adds).count() != 1 {
+        return Took::No;
+    }
+    let rest: Vec<&str> = words.iter().filter(|word| !adds(word)).copied().collect();
+    // "An extra 5 minutes".
+    match rest[..] {
+        ["a" | "an" | "An" | "A", ref rest @ ..] if matches!(length(rest), Took::Yes(_)) => length(rest),
+        // "Another hour", and no "more minutes".
+        [unit] if !unit.ends_with('s') => length(&["one", unit]),
+        _ => length(&rest),
+    }
+}
+
+/// The value of `Slot::Reminder` when the request names none.
+pub const ONLY: &str = "the only one";
+
+/// The words for one of the reminders that are set. Which one it is shows when the
+/// plan is made, because this is asked for every few words at each key.
+pub fn which(words: &[&str]) -> Took {
+    /// "All reminders" are no single one, and a shutdown has its own cards.
+    const OTHER: &[&str] = &[
+        "all",
+        "every",
+        "any",
+        "each",
+        "both",
+        "no",
+        "me",
+        "i",
+        "we",
+        "you",
+        "reminder",
+        "reminders",
+        "timer",
+        "timers",
+        "alarm",
+        "alarms",
+        "countdown",
+        "countdowns",
+        "shutdown",
+        "shut",
+        "off",
+        "sleep",
+        "airplane",
+        "disturb",
+        "dnd",
+        "screen",
+        "and",
+        "then",
+        "again",
+        "twice",
+        "when",
+        "if",
+        "except",
+        "or",
+        "not",
+        "notification",
+        "notifications",
+        "it",
+        // "Add 2 hours to the project in my time tracker".
+        "in",
+        "my",
+        "project",
+    ];
+    const LEADS: &[&str] = &["the", "my", "that", "this", "about", "for", "to", "of", "called", "named"];
+    /// "Turn that timer off" names none.
+    const ORDERS: &[&str] = &["turn", "switch", "set", "start", "cancel", "stop", "never", "nevermind"];
+    let words: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let mut rest = &words[words.iter().take_while(|word| LEADS.contains(&word.as_str())).count()..];
+    // "The pasta one" and "the pasta anymore".
+    while let [before @ .., last] = rest {
+        if before.is_empty() || !["one", "anymore"].contains(&last.as_str()) {
+            break;
+        }
+        rest = before;
+    }
+    if rest.is_empty() || ORDERS.contains(&rest[0].as_str()) || rest.iter().any(|word| OTHER.contains(&word.as_str())) {
+        return Took::No;
+    }
+    let name = rest.join(" ");
+    Took::Yes(Filled { id: name.clone(), says: name })
 }
 
 /// "7 am", "half past 7", "7 tomorrow". The id is the next such time as unix
@@ -65,8 +161,10 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
     let rest = waking(words);
     let (wakes, words) = (rest.is_some(), rest.unwrap_or(words));
     if let (true, Some((first, rest))) = (wakes, words.split_first()) {
-        // "Wake me in 20 minutes" is a time as well.
-        if let (true, Took::Yes(long)) = (first.eq_ignore_ascii_case("in"), length(rest)) {
+        // "Wake me in 20 minutes" is a time as well, and so is "wake me in 45".
+        let bare = || matches!(rest, [word] if word.len() < 4 && word.bytes().all(|byte| byte.is_ascii_digit()));
+        let long = if bare() { length(&[rest, &["minutes"]].concat()) } else { length(rest) };
+        if let (true, Took::Yes(long)) = (first.eq_ignore_ascii_case("in"), long) {
             let seconds: u64 = long.id.parse().unwrap_or_default();
             return Took::Yes(Filled {
                 id: (unix + seconds).to_string(),
@@ -74,10 +172,12 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
             });
         }
     }
-    let wait = |words: &[&str]| clock::wait_for(words, (time, second));
+    let wait = |words: &[&str]| clock::wait_for(words, (time, second)).or_else(|| clock::ends_the_day(words).then(|| DAY - time));
     // One that says "pm", "tonight" or "19:00" says more than waking does. At
     // noon and in the small hours people get up from a nap.
-    let early = || wait(&[words, &["in", "the", "morning"]].concat()).filter(|wait| wakes && (5..12).contains(&((time + wait) % DAY / 60)));
+    // So is "an alarm for 6 tomorrow", and the end of a quiet night.
+    let is_morning = wakes || words.iter().any(|word| word.eq_ignore_ascii_case("tomorrow"));
+    let early = || wait(&[words, &["in", "the", "morning"]].concat()).filter(|wait| is_morning && (5..12).contains(&((time + wait) % DAY / 60)));
     let Some(wait) = early().or_else(|| wait(words)) else { return Took::No };
     Took::Yes(Filled {
         id: clock::later(unix - u64::from(second), wait).to_string(),
@@ -196,6 +296,26 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                 ..Planned::default()
             })
         }
+        "quiet.longer" | "quiet.longer_by" => {
+            let (was, seconds) = (Hush::now(sys, paths)?, seconds_of(deed)?);
+            // Without an end to move it is as good as "for 20 minutes".
+            let (at, shown) = match was.until {
+                Some(until) => (until + seconds, format!("<{}>", day_and_time(until + seconds))),
+                None => (journal::now() + seconds, format!("<in {}>", spoken_seconds(seconds))),
+            };
+            let ends = day_and_time(at);
+            Ok(Planned {
+                says: vec![spoken_seconds(seconds)],
+                detail: format!("omarchy-shell notifications setDnd on\n{}", shown_timer(QUIET, &shown, QUIET_RUNS)),
+                about: Some(match was.until {
+                    Some(until) => format!("It ends at {ends}, and not at {}.", day_and_time(until)),
+                    None => format!("It ends at {ends}."),
+                }),
+                at_most: Some(Enter::Read),
+                ..Planned::default()
+            })
+        }
+        "timer.stop" | "timer.more" | "timer.longer" | "timer.shorter" | "timer.move" | "timer.reset" | "timer.again" => plan_reminder(deed, sys),
         "power.later" | "power.later_at" => {
             let Some(when) = when(deed)? else { return already(deed.with.to_vec(), PASSED) };
             let instead = ends_at(SHUTDOWN, sys)?.map(|at| format!(" This replaces the one at {}, and undo brings that one back.", day_and_time(at)));
@@ -207,6 +327,22 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
                     day_and_time(when.at),
                     instead.unwrap_or_default()
                 )),
+                ..Planned::default()
+            })
+        }
+        "power.longer" => {
+            let (was, seconds) = (ends_at(SHUTDOWN, sys)?, seconds_of(deed)?);
+            let says = vec![spoken_seconds(seconds)];
+            let Some(was) = was else { return already(says, "No shutdown is set.") };
+            let at = was + seconds;
+            if at > journal::now() + u64::from(DAY) * 60 {
+                return already(says, "A shutdown can be 24 hours away at most.");
+            }
+            let ends = day_and_time(at);
+            Ok(Planned {
+                says,
+                detail: shown_timer(SHUTDOWN, &format!("<{ends}>"), SHUTDOWN_RUNS),
+                about: Some(format!("The computer shuts down at {ends}, and not at {}. {NOT_SAVED}", day_and_time(was))),
                 ..Planned::default()
             })
         }
@@ -279,8 +415,9 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
 
 pub fn way_back(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Back, String> {
     Ok(match deed.card.id {
-        "quiet.for" | "quiet.for_until" => timer_back("quiet", json!(Hush::now(sys, paths)?)),
-        "power.later" | "power.later_at" => timer_back("shutdown", json!({ "until": ends_at(SHUTDOWN, sys)? })),
+        "quiet.for" | "quiet.for_until" | "quiet.longer" | "quiet.longer_by" => timer_back("quiet", json!(Hush::now(sys, paths)?)),
+        id if id.starts_with("timer.") => timer_back("reminder", json!({ "unit": null, "was": one_of(deed.with.last(), sys)?? })),
+        "power.later" | "power.later_at" | "power.longer" => timer_back("shutdown", json!({ "until": ends_at(SHUTDOWN, sys)? })),
         "power.keep" | "power.keep_in" | "power.keep_at" => Back::Nothing {
             says: "The shutdown was called off. Ask again if you want one.".into(),
         },
@@ -306,10 +443,22 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
             let (when, was) = (when(deed)?.ok_or(PASSED)?, Hush::now(sys, paths)?);
             hush_until(when.at, was.on, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
         }
+        "quiet.longer" | "quiet.longer_by" => {
+            let was = Hush::now(sys, paths)?;
+            let at = was.until.unwrap_or_else(journal::now) + seconds_of(deed)?;
+            hush_until(at, was.on, sys, paths).map_err(|why| or_else(why, was.put_back(sys, paths)))?;
+        }
+        id if id.starts_with("timer.") => return change_reminder(deed, sys),
         "power.later" | "power.later_at" => {
             let (when, was) = (when(deed)?.ok_or(PASSED)?, ends_at(SHUTDOWN, sys)?);
             stop(SHUTDOWN, sys)?;
             shut_down_at(when.at, sys).map_err(|why| or_else(why, start_again(was, sys)))?;
+        }
+        "power.longer" => {
+            let was = ends_at(SHUTDOWN, sys)?.ok_or("No shutdown is set.")?;
+            let at = was + seconds_of(deed)?;
+            stop(SHUTDOWN, sys)?;
+            shut_down_at(at, sys).map_err(|why| or_else(why, start_again(Some(was), sys)))?;
         }
         "power.keep" | "power.keep_in" | "power.keep_at" => stop(SHUTDOWN, sys)?,
         "wake.at" => return wake(&when(deed)?.ok_or(PASSED)?, sys),
@@ -344,7 +493,7 @@ pub fn run(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done, String>
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, "quiet" | "shutdown" | "wake" | "plane")
+    matches!(what, "quiet" | "shutdown" | "wake" | "reminder" | "plane")
 }
 
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, paths: &Paths) -> Result<(), String> {
@@ -366,6 +515,22 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
             show_reminders(sys);
             Ok(())
         }
+        "reminder" => {
+            let old = Option::<Reminder>::deserialize(&was["was"]).map_err(|_| unknown())?.ok_or_else(unknown)?;
+            if let Some(unit) = was["unit"].as_str() {
+                let unit = Some(unit).filter(|unit| is_reminder(unit)).ok_or_else(unknown)?;
+                // It came by now, and the one before it would come a second time.
+                if ends_at(unit, sys)?.is_none() {
+                    return Ok(());
+                }
+                stop(unit, sys)?;
+            }
+            if old.at > journal::now() {
+                remind_at(old.at, old.text(), sys)?;
+            }
+            show_reminders(sys);
+            Ok(())
+        }
         "plane" => {
             let radios = |name: &str| Option::<Radios>::deserialize(&was[name]).map_err(|_| unknown());
             let these = radios("these")?.ok_or_else(unknown)?;
@@ -376,8 +541,32 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, p
     }
 }
 
-pub fn tell(deed: &Deed, _sys: &dyn System, _paths: &Paths) -> Result<Told, String> {
-    unknown(deed)
+pub fn tell(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Told, String> {
+    let text = match deed.card.id {
+        "timer.left" => match &all_set(sys)?[..] {
+            [] => NONE_SET.into(),
+            some => left(some),
+        },
+        "timer.left_of" => match one_of(deed.with.last(), sys)? {
+            Ok(one) => left(&[one]),
+            Err(why) => why,
+        },
+        "quiet.at" => "Makase cannot turn do not disturb on at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
+        "quiet.off_at" => "Makase cannot turn do not disturb off at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
+        "quiet.left" => match Hush::now(sys, paths)? {
+            Hush { on: false, .. } => "Do not disturb is off.".into(),
+            Hush { until: Some(until), .. } => format!("Do not disturb is on until {}.", day_and_time(until)),
+            _ => "Do not disturb is on. It has no end, so it stays on until you turn it off.".into(),
+        },
+        "power.when" => match ends_at(SHUTDOWN, sys)? {
+            Some(at) => format!("The computer shuts down at {}. To stop that, type: don't shut down", day_and_time(at)),
+            None => "No shutdown is set.".into(),
+        },
+        "power.no_at" | "power.no_in" => "Makase can only shut the computer down at a later time. It cannot lock, restart or suspend it then. Type: shut down in 20 minutes".into(),
+        "timer.pause" | "timer.pause_of" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
+        _ => return unknown(deed),
+    };
+    Ok(Told { text, secret: false })
 }
 
 fn unknown<T>(deed: &Deed) -> Result<T, String> {
@@ -671,12 +860,18 @@ fn reminders(sys: &dyn System) -> Result<Vec<String>, String> {
     Ok(all.filter(|unit| is_reminder(unit)).collect())
 }
 
-/// Sets a reminder. Omarchy takes minutes, and does not say what it called it.
-fn wake(when: &When, sys: &dyn System) -> Result<Done, String> {
+/// Sets a reminder and gives the name of its timer. Omarchy takes minutes, and does
+/// not say what it called it.
+fn remind_at(at: u64, text: Option<&str>, sys: &dyn System) -> Result<String, String> {
     let before = reminders(sys)?;
-    let minutes = ((when.at.saturating_sub(journal::now()) + 30) / 60).max(1).to_string();
-    done(sys.run("omarchy", &words(&["reminder", &minutes, WAKE])), "The reminder was not set")?;
-    let new = reminders(sys)?.into_iter().find(|unit| !before.contains(unit)).ok_or("The reminder was not set.")?;
+    let minutes = ((at.saturating_sub(journal::now()) + 30) / 60).max(1).to_string();
+    let args: Vec<&str> = ["reminder", &minutes].into_iter().chain(text).collect();
+    done(sys.run("omarchy", &words(&args)), "The reminder was not set")?;
+    Ok(reminders(sys)?.into_iter().find(|unit| !before.contains(unit)).ok_or("The reminder was not set.")?)
+}
+
+fn wake(when: &When, sys: &dyn System) -> Result<Done, String> {
+    let new = remind_at(when.at, Some(WAKE), sys)?;
     Ok(Done {
         back: Some(timer_back("wake", json!({ "unit": new }))),
         ..Done::default()
@@ -686,6 +881,243 @@ fn wake(when: &When, sys: &dyn System) -> Result<Done, String> {
 /// The bar has a sign for reminders, which looks only when it is told to.
 fn show_reminders(sys: &dyn System) {
     let _ = sys.run("omarchy-shell", &words(&["-q", "omarchy.indicators", "refresh"]));
+}
+
+// The reminders that are set
+
+const NONE_SET: &str = "No reminder is set.";
+
+/// One of them, as Omarchy lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Reminder {
+    unit: String,
+    /// Empty for one without words.
+    #[serde(default)]
+    message: String,
+    /// How long it was to take when it was set.
+    #[serde(default)]
+    minutes: u32,
+    at: u64,
+}
+
+impl Reminder {
+    fn text(&self) -> Option<&str> {
+        Some(self.message.trim()).filter(|text| !text.is_empty())
+    }
+
+    /// `"pasta"`, or "the 10 minute timer".
+    fn name(&self) -> String {
+        match self.text() {
+            Some(text) => format!("\"{}\"", clean(text)),
+            None => format!("the timer of {}", spoken_minutes(self.minutes)),
+        }
+    }
+
+    fn shown(&self) -> String {
+        format!("{} at {}", self.name(), day_and_time(self.at))
+    }
+}
+
+/// All of them, the next one first.
+fn all_set(sys: &dyn System) -> Result<Vec<Reminder>, String> {
+    #[derive(Deserialize)]
+    struct Listed {
+        reminders: Vec<Reminder>,
+    }
+    let out = sys.ask("omarchy", &words(&["reminder", "show", "--json"])).ok().filter(|out| out.ok);
+    let listed: Option<Listed> = out.and_then(|out| serde_json::from_str(&out.stdout).ok());
+    let mut all = listed.ok_or("Omarchy did not say which reminders are set.")?.reminders;
+    all.retain(|one| is_reminder(&one.unit));
+    all.sort_by_key(|one| one.at);
+    Ok(all)
+}
+
+/// The one that is meant, or a sentence for the user when that cannot be told.
+fn one_of(said: Option<&String>, sys: &dyn System) -> Result<Result<Reminder, String>, String> {
+    let (said, all) = (said.ok_or("no reminder was named")?.as_str(), all_set(sys)?);
+    let named = match said {
+        ONLY => all.clone(),
+        _ => named(said, &all),
+    };
+    Ok(match &named[..] {
+        [one] => Ok(one.clone()),
+        [] if all.is_empty() => Err(NONE_SET.into()),
+        [] => Err(format!("No reminder for \"{}\" is set. Set: {}.", clean(said), shown_all(&all))),
+        several => Err(format!("{} reminders fit: {}. Name the one you mean.", several.len(), shown_all(several))),
+    })
+}
+
+fn shown_all(all: &[Reminder]) -> String {
+    const MOST: usize = 5;
+    let mut shown: Vec<String> = all.iter().take(MOST).map(Reminder::shown).collect();
+    if all.len() > MOST {
+        shown.push(format!("{} more", all.len() - MOST));
+    }
+    shown.join(", ")
+}
+
+/// Those with these words in their text, of this length or at this time.
+fn named(said: &str, all: &[Reminder]) -> Vec<Reminder> {
+    const SMALL: &[&str] = &["the", "my", "a", "an", "about", "for", "to", "of", "at", "one"];
+    let words: Vec<&str> = said.split(' ').filter(|word| !SMALL.contains(word)).collect();
+    let some = |fits: &dyn Fn(&Reminder) -> bool| all.iter().filter(|one| fits(one)).cloned().collect::<Vec<_>>();
+    match words[..] {
+        [] => return Vec::new(),
+        ["next" | "first"] => return all.first().cloned().into_iter().collect(),
+        // The name ends in the time it was set.
+        ["last" | "latest" | "newest"] => {
+            return all
+                .iter()
+                .max_by_key(|one| one.unit.rsplit('-').next().and_then(|at| at.parse::<u64>().ok()))
+                .cloned()
+                .into_iter()
+                .collect()
+        }
+        _ => {}
+    }
+    let is_same = |one: &str, other: &str| one == other || one.len().min(other.len()) > 2 && (one.starts_with(other) || other.starts_with(one));
+    let in_text = some(&|one| {
+        let text: Vec<String> = one.message.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(String::from).collect();
+        words.iter().all(|word| text.iter().any(|other| !other.is_empty() && is_same(word, other)))
+    });
+    if !in_text.is_empty() {
+        return in_text;
+    }
+    if let Some(minutes) = length_of(said) {
+        return some(&|one| f64::from(one.minutes) == minutes);
+    }
+    // "The 5pm one" is the one that comes when the clock shows that next.
+    match clock(&words) {
+        Took::Yes(time) => some(&|one| time.id.parse::<u64>().is_ok_and(|at| one.at.abs_diff(at) < 60)),
+        _ => Vec::new(),
+    }
+}
+
+/// How long they still take, in words.
+fn left(all: &[Reminder]) -> String {
+    const MOST: usize = 5;
+    let now = journal::now();
+    let wait = |one: &Reminder| match one.at.saturating_sub(now) {
+        seconds if seconds < 60 => "less than a minute".into(),
+        seconds => spoken_minutes(((seconds + 30) / 60) as u32),
+    };
+    let lines = all
+        .iter()
+        .take(MOST)
+        .map(|one| format!("{} comes in {}, at {}.", one.name(), wait(one), day_and_time(one.at)));
+    let more = all.len().checked_sub(MOST + 1).map(|more| format!("{} more are set.", more + 1));
+    let text = lines.chain(more).collect::<Vec<_>>().join(" ");
+    let first = text.chars().next().map(|first| first.to_uppercase().collect::<String>()).unwrap_or_default();
+    first + text.get(1..).unwrap_or_default()
+}
+
+/// The seconds in the first value of a card, which may come from a saved plan.
+fn seconds_of(deed: &Deed) -> Result<u64, String> {
+    let given = deed.with.first().and_then(|id| id.parse().ok());
+    given
+        .filter(|seconds| (60..=u64::from(DAY) * 60).contains(seconds))
+        .ok_or(format!("`{}` takes a length", deed.card.id))
+}
+
+fn spoken_seconds(seconds: u64) -> String {
+    spoken_minutes((seconds / 60) as u32)
+}
+
+/// When a reminder comes after the change, or why it cannot. `None` for one that goes.
+fn moved_to(deed: &Deed, one: &Reminder) -> Result<Option<u64>, String> {
+    let now = journal::now();
+    let at = match deed.card.id {
+        "timer.stop" => return Ok(None),
+        "timer.more" | "timer.longer" => one.at + seconds_of(deed)?,
+        "timer.shorter" => one.at.saturating_sub(seconds_of(deed)?),
+        "timer.reset" => now + seconds_of(deed)?,
+        "timer.again" => now + u64::from(one.minutes) * 60,
+        _ => deed.with[0].parse().map_err(|_| format!("`{}` is no time for that", deed.with[0]))?,
+    };
+    // Omarchy's own range.
+    if at < now + 30 {
+        return Err(format!(
+            "{} comes in {} already.",
+            one.shown(),
+            if one.at < now + 90 { "a minute".into() } else { spoken_seconds(one.at - now) }
+        ));
+    }
+    if at > now + u64::from(DAY) * 60 {
+        return Err("A reminder can be 24 hours away at most.".into());
+    }
+    Ok(Some(at))
+}
+
+fn plan_reminder(deed: &Deed, sys: &dyn System) -> Result<Planned, String> {
+    let mut says = deed.with.to_vec();
+    if deed.card.slots.len() > 1 {
+        says[0] = match deed.card.slots[0].1 {
+            Slot::Clock => deed.with[0].parse().ok().map_or(String::new(), day_and_time),
+            _ => spoken_seconds(seconds_of(deed)?),
+        };
+    }
+    let already = |says: Vec<String>, why: String| Planned {
+        says,
+        already: Some(why),
+        ..Planned::default()
+    };
+    let one = match one_of(deed.with.last(), sys)? {
+        Ok(one) => one,
+        Err(why) => return Ok(already(says, why)),
+    };
+    let to = match moved_to(deed, &one) {
+        Ok(to) => to,
+        Err(why) => return Ok(already(says, why)),
+    };
+    let stops = format!("systemctl --user stop {}.timer", one.unit);
+    let text = one.text().map_or(String::new(), |text| format!(" \"{}\"", clean(text)));
+    // A wait from now would be another one by the time Enter comes.
+    let fixed = !matches!(deed.card.id, "timer.reset" | "timer.again");
+    Ok(Planned {
+        says,
+        detail: match to {
+            None => stops,
+            Some(at) if fixed => format!("omarchy reminder <minutes until {}>{text}\n{stops}", day_and_time(at)),
+            Some(at) => format!("omarchy reminder {}{text}\n{stops}", (at - journal::now()) / 60),
+        },
+        about: Some(match to {
+            None => format!("This is {}.", one.shown()),
+            Some(at) => format!("This is {}. It comes at {} then.", one.shown(), day_and_time(at)),
+        }),
+        ..Planned::default()
+    })
+}
+
+/// The new one is set before the old one goes, so that there is always one.
+fn change_reminder(deed: &Deed, sys: &dyn System) -> Result<Done, String> {
+    let one = one_of(deed.with.last(), sys)??;
+    let new = match moved_to(deed, &one)? {
+        Some(at) => Some(remind_at(at, one.text(), sys)?),
+        None => None,
+    };
+    stop(&one.unit, sys).map_err(|why| or_else(why, new.as_deref().map_or(Ok(()), |new| stop(new, sys))))?;
+    show_reminders(sys);
+    Ok(Done {
+        back: Some(timer_back("reminder", json!({ "unit": new, "was": one }))),
+        ..Done::default()
+    })
+}
+
+/// "It comes at 15:10.", for the command that sets a reminder. The wait alone does not
+/// say which 3 o'clock was understood.
+pub fn comes_at(argv: &[String]) -> Option<String> {
+    let [reminder, minutes, text @ ..] = argv else { return None };
+    let minutes: u64 = minutes.parse().ok().filter(|_| reminder == "reminder")?;
+    let time = day_and_time(journal::now() + minutes * 60);
+    // Nothing here can look whether that is so.
+    let depends = text.iter().flat_map(|text| text.split(' ')).any(|word| ["if", "unless"].contains(&word));
+    // "Email Jonas when it goes off" is only a text here.
+    let sends = |text: &String| ["email", "mail", "message", "send", "post", "text", "reply"].contains(&text.split(' ').next().unwrap_or_default().to_lowercase().as_str());
+    Some(match depends {
+        true => format!("It comes at {time} in any case, because Makase cannot check the condition."),
+        false if text.iter().any(sends) => format!("It comes at {time}. Makase sends nothing itself."),
+        false => format!("It comes at {time}."),
+    })
 }
 
 // Airplane mode
@@ -817,6 +1249,15 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_for_a_reminder_says_when_it_comes_and_what_it_does_not_do() {
+        let says = |text: &str| comes_at(&["reminder", "20", text].map(String::from)).unwrap();
+        assert!(says("call him").starts_with("It comes at ") && !says("call him").contains("Makase"));
+        assert!(says("call him, if he has not called").contains("in any case"));
+        assert!(says("email Jonas").ends_with("Makase sends nothing itself."));
+        assert_eq!(comes_at(&["reminder", "show"].map(String::from)), None);
+    }
+
+    #[test]
     fn a_length_is_read_in_seconds() {
         for (text, id, says) in [
             ("10 minutes", "600", "10 minutes"),
@@ -915,6 +1356,8 @@ mod tests {
         quiet: Cell<bool>,
         /// The name of each, and its unix time.
         timers: RefCell<BTreeMap<String, u64>>,
+        /// What each reminder says, with those that are gone.
+        texts: RefCell<BTreeMap<String, String>>,
         wifi: Cell<bool>,
         bluetooth: Cell<bool>,
         has_bluetooth: bool,
@@ -931,6 +1374,7 @@ mod tests {
         Desk {
             quiet: Cell::new(false),
             timers: RefCell::default(),
+            texts: RefCell::default(),
             wifi: Cell::new(true),
             bluetooth: Cell::new(true),
             has_bluetooth: true,
@@ -983,10 +1427,17 @@ mod tests {
                     // systemd takes no second unit of one name.
                     ends(new, "")
                 }
-                ("omarchy", ["reminder", minutes, text]) => {
-                    assert_eq!(*text, WAKE);
+                ("omarchy", ["reminder", "show", "--json"]) => {
+                    let (timers, texts) = (self.timers.borrow(), self.texts.borrow());
+                    let all = timers.iter().filter(|(name, _)| is_reminder(name));
+                    let minutes = |name: &str| name["omarchy-reminder-".len()..].split('m').next().unwrap().parse::<u32>().unwrap();
+                    let all = all.map(|(name, at)| json!({ "unit": name, "message": texts.get(name), "minutes": minutes(name), "at": at, "label": "x" }));
+                    ends(true, &json!({ "count": 1, "reminders": all.collect::<Vec<_>>() }).to_string())
+                }
+                ("omarchy", ["reminder", minutes, text @ ..]) => {
                     let seconds = minutes.parse::<u64>().unwrap() * 60;
-                    let name = format!("omarchy-reminder-{minutes}m-{}", 100 + self.timers.borrow().len());
+                    let name = format!("omarchy-reminder-{minutes}m-{}", 100 + self.texts.borrow().len());
+                    self.texts.borrow_mut().insert(name.clone(), text.concat());
                     self.timers.borrow_mut().insert(name, journal::now() + seconds);
                     ends(true, "")
                 }
@@ -1022,6 +1473,15 @@ mod tests {
 
         fn about(&self, card: &str, with: &[&str]) -> String {
             self.plan(card, with).about.unwrap_or_default()
+        }
+
+        fn told(&self, card: &str, with: &[&str]) -> String {
+            let deed = Deed {
+                card: crate::cards::find(card).unwrap(),
+                with: &words(with),
+                on: None,
+            };
+            tell(&deed, self, &self.paths).unwrap().text
         }
 
         fn already(&self, card: &str) -> String {
@@ -1084,6 +1544,133 @@ mod tests {
 
         fn radios(&self) -> (bool, bool) {
             (self.wifi.get(), self.bluetooth.get())
+        }
+    }
+
+    /// The reminders that are set, as minutes until each and its text.
+    fn all_left(desk: &Desk) -> Vec<String> {
+        let now = journal::now();
+        all_set(desk)
+            .unwrap()
+            .iter()
+            .map(|one| format!("{} {}", (one.at - now + 30) / 60, one.message).trim_end().into())
+            .collect()
+    }
+
+    fn remind(desk: &Desk, minutes: &str, text: &str) {
+        desk.run("omarchy", &words(&["reminder", minutes, text])).unwrap();
+    }
+
+    #[test]
+    fn a_reminder_that_is_set_goes_moves_and_comes_back() {
+        for (card, with, after) in [
+            ("timer.stop", vec!["pasta"], vec!["20 laundry"]),
+            ("timer.stop", vec!["10 minute"], vec!["20 laundry"]),
+            ("timer.stop", vec!["next"], vec!["20 laundry"]),
+            ("timer.stop", vec!["last"], vec!["10 cook the Pasta"]),
+            ("timer.more", vec!["300", "pasta"], vec!["15 cook the Pasta", "20 laundry"]),
+            ("timer.longer", vec!["3600", "the laundry"], vec!["10 cook the Pasta", "80 laundry"]),
+            ("timer.shorter", vec!["300", "pasta"], vec!["5 cook the Pasta", "20 laundry"]),
+            ("timer.reset", vec!["1800", "pasta"], vec!["20 laundry", "30 cook the Pasta"]),
+            ("timer.again", vec!["pasta"], vec!["10 cook the Pasta", "20 laundry"]),
+        ] {
+            let desk = desk();
+            remind(&desk, "10", "cook the Pasta");
+            remind(&desk, "20", "laundry");
+            assert!(desk.about(card, &with).starts_with("This is \""), "{card}");
+            let way = desk.apply(card, &with).unwrap();
+            assert_eq!(all_left(&desk), after, "{card} {with:?}");
+            desk.undo(way).unwrap();
+            assert_eq!(all_left(&desk), ["10 cook the Pasta", "20 laundry"], "{card} {with:?}");
+        }
+    }
+
+    #[test]
+    fn a_reminder_moves_to_a_time_of_day() {
+        let desk = desk();
+        remind(&desk, "10", "");
+        let at = (journal::now() + 7200).to_string();
+        assert!(desk.about("timer.move", &[&at, ONLY]).starts_with("This is the timer of 10 minutes at "));
+        desk.apply("timer.move", &[&at, ONLY]).unwrap();
+        assert_eq!(all_left(&desk), ["120"]);
+    }
+
+    #[test]
+    fn a_reminder_that_cannot_be_told_is_asked_about() {
+        let desk = desk();
+        let already = |card: &str, with: &[&str]| desk.plan(card, with).already.unwrap();
+        assert_eq!(already("timer.stop", &["pasta"]), NONE_SET);
+        assert_eq!(already("timer.more", &["300", ONLY]), NONE_SET);
+        remind(&desk, "10", "pasta");
+        remind(&desk, "20", "pasta sauce");
+        assert!(already("timer.stop", &["laundry"]).starts_with("No reminder for \"laundry\" is set. Set: \"pasta\" at "));
+        assert!(already("timer.more", &["300", ONLY]).starts_with("2 reminders fit: \"pasta\" at "));
+        assert!(already("timer.shorter", &["900", "10 minute"]).contains("already"));
+        assert_eq!(already("timer.more", &["86400", "sauce"]), "A reminder can be 24 hours away at most.");
+    }
+
+    #[test]
+    fn an_undo_after_the_reminder_came_sets_no_second_one() {
+        let desk = desk();
+        remind(&desk, "10", "pasta");
+        let way = desk.apply("timer.more", &["300", ONLY]).unwrap();
+        desk.timers.borrow_mut().clear();
+        desk.undo(way).unwrap();
+        assert!(all_left(&desk).is_empty());
+    }
+
+    #[test]
+    fn what_is_left_is_told() {
+        let desk = desk();
+        let told = |card: &str, with: &[&str]| desk.told(card, with);
+        assert_eq!(told("timer.left", &[]), NONE_SET);
+        remind(&desk, "10", "pasta");
+        remind(&desk, "20", "");
+        let all = told("timer.left", &[]);
+        assert!(
+            all.starts_with("\"pasta\" comes in 10 minutes, at ") && all.contains(" The timer of 20 minutes comes in 20 minutes, at ") || all.contains(" the timer of 20"),
+            "{all}"
+        );
+        assert!(told("timer.left_of", &["the pasta"]).starts_with("\"pasta\" comes in 10 minutes, at "));
+        assert!(told("timer.left_of", &["eggs"]).starts_with("No reminder for \"eggs\" is set."));
+    }
+
+    #[test]
+    fn a_longer_quiet_goes_on_from_its_end() {
+        let desk = desk();
+        assert_eq!(desk.told("quiet.left", &[]), "Do not disturb is off.");
+        desk.apply("quiet.for", &["600"]).unwrap();
+        assert!(desk.told("quiet.left", &[]).starts_with("Do not disturb is on until "));
+        let way = desk.apply("quiet.longer", &["1200"]).unwrap();
+        assert_eq!(desk.left(QUIET), Some(1800));
+        desk.undo(way).unwrap();
+        assert_eq!(desk.left(QUIET), Some(600));
+    }
+
+    #[test]
+    fn words_for_one_reminder_and_for_more_time() {
+        for (text, id) in [
+            ("the pasta", "pasta"),
+            ("my 10 minute", "10 minute"),
+            ("about the bins", "bins"),
+            ("last", "last"),
+            ("all", "no"),
+            ("the sleep", "no"),
+            ("the", "no"),
+            ("it", "no"),
+        ] {
+            assert_eq!(said(which(&split(text))).0, id, "{text}");
+        }
+        for (text, id) in [
+            ("5 more minutes", "300"),
+            ("another 10 minutes", "600"),
+            ("an extra half hour", "1800"),
+            ("ten minutes longer", "600"),
+            ("5 minutes", "no"),
+            ("more", "no"),
+            ("5 more", "no"),
+        ] {
+            assert_eq!(said(more(&split(text))).0, id, "{text}");
         }
     }
 
@@ -1207,6 +1794,21 @@ mod tests {
             assert!(matches!(desk.apply(card, &[with]).unwrap(), Back::Nothing { .. }));
             assert_eq!(desk.left(SHUTDOWN), None);
         }
+    }
+
+    #[test]
+    fn a_shutdown_is_put_off() {
+        let desk = desk();
+        assert_eq!(desk.plan("power.longer", &["1200"]).already.as_deref(), Some("No shutdown is set."));
+        assert_eq!(desk.told("power.when", &[]), "No shutdown is set.");
+        desk.apply("power.later", &["2400"]).unwrap();
+        assert!(desk.told("power.when", &[]).starts_with("The computer shuts down at "));
+        assert!(desk.about("power.longer", &["1200"]).contains(", and not at "));
+        assert_eq!(desk.plan("power.longer", &["86400"]).already.as_deref(), Some("A shutdown can be 24 hours away at most."));
+        let way = desk.apply("power.longer", &["1200"]).unwrap();
+        assert_eq!(desk.left(SHUTDOWN), Some(3600));
+        desk.undo(way).unwrap();
+        assert_eq!(desk.left(SHUTDOWN), Some(2400));
     }
 
     /// The whole commands, for the plan shows only a part of them.

@@ -60,6 +60,8 @@ FILLED = {
     "side": "left",
     "length": "10 minutes",
     "clock": "7 am",
+    "more": "5 more minutes",
+    "which": "pasta",
     "size": "1920x1080",
     "rate": "60",
     "turn": "left",

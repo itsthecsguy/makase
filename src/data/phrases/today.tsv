@@ -1891,7 +1891,7 @@ quiet.off	say	[start showing|show me|show|give me] (the|my|all|all my) <alerts> 
 quiet.off	say	[bring|get] (the|my) <alerts> back
 quiet.off	say	let (the|my|all) <alerts> (come) through
 quiet.off	say	let (the|my|all) <alerts> (come) through again
-quiet.off	say	[i want|i need|i'd like|i would like] (to) (get|see|have|receive) (the|my) <alerts> [back|again|back on|on|on again]
+quiet.off	say	[i want|i need|i'd like|i would like] (to) (get|see|have|receive) (the|my) <alerts> [back|again|back on|on|on again|back on again]
 quiet.off	may	you [can|may] [show|send|give] (me) (the|my) <alerts> (again|now)
 quiet.off	may	you [can|may] [bother|disturb|interrupt|bug|notify|ping] me (again|now)
 quiet.off	may	(the|my) [meeting|call|presentation|movie|film|class|lecture] is [over|done|finished] (you can|you may) [show|show me|<alerts>|turn] (<alerts>|my <alerts>) (on|back on|again|please)

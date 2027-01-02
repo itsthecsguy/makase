@@ -51,6 +51,7 @@ mod plan;
 mod policy;
 mod prompt;
 mod reader;
+mod remind;
 mod renames;
 mod request;
 mod routes;
@@ -214,10 +215,12 @@ fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
 /// What the cards make of a request. Nothing with `MAKASE_FAST=off`, and
 /// nothing of a slash command.
 fn read_cards(request: &str, here: &Here) -> Read {
-    if fast::enabled() && !slash::is(request) {
-        reader::read(request, here)
-    } else {
-        Read::No
+    if !fast::enabled() || slash::is(request) {
+        return Read::No;
+    }
+    match reader::read(request, here) {
+        Read::No => remind::read(request, here),
+        read => read,
     }
 }
 

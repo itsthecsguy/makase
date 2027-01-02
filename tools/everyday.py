@@ -242,7 +242,15 @@ case "$*" in
   "default browser") echo Firefox ;;
   "default terminal") echo foot ;;
   "default editor") echo nvim ;;
-  "reminder show --json") cat "$work/reminders" ;;
+  "reminder show --json")
+    # As Omarchy prints them. The times count from now.
+    now=$(date +%s)
+    one() {
+      at=$((now + $4 * 60)) && clock=$(date -d "@$at" +%-H:%M 2>/dev/null || date -r "$at" +%-H:%M)
+      echo '{"unit":"omarchy-reminder-'$2'm-'$1'","minutes":'$2',"message":"'$3'","label":"'$3'","remaining":"'$4'm","remainingSeconds":'$(($4 * 60))',"at":'$at',"atTime":"'$clock'"}'
+    }
+    pasta=$(one 1 20 pasta 12) logo=$(one 2 50 "logo draft" 35) laundry=$(one 3 60 laundry 40)
+    way '{"count":1,"reminders":['"$pasta"']}' '{"count":3,"reminders":['"$pasta,$logo,$laundry"']}' ;;
   "hw touchpad") echo "a touchpad" ;;
   "hw touchscreen") echo "a touchscreen" ;;
 esac
@@ -382,13 +390,6 @@ SINKS = [
 ]
 
 
-# As `omarchy reminder show --json` prints them.
-REMINDERS = [
-    {"unit": "omarchy-reminder-20m-1", "minutes": 20, "message": "pasta", "label": "pasta", "remaining": "8m 0s", "remainingSeconds": 480, "atTime": "14:08"},
-    {"unit": "omarchy-reminder-50m-2", "minutes": 50, "message": "logo draft", "label": "logo draft", "remaining": "35m 0s", "remainingSeconds": 2100, "atTime": "14:35"},
-]
-
-
 def monitors():
     def one(number, name, workspace):
         return {
@@ -491,7 +492,6 @@ def desktop(work, themes=None, fonts=None):
     (work / "fonts").write_text("".join(f"{name}\n" for name in fonts))
     (work / "monitors").write_text(json.dumps(monitors()))
     (work / "sinks").write_text(json.dumps(SINKS))
-    (work / "reminders").write_text(json.dumps({"count": len(REMINDERS), "reminders": REMINDERS}))
     head = f'#!/usr/bin/env bash\nroot="{root}" work="{work}"\nis_b() {{ [ "$(cat "$work/state")" = b ]; }}\nway() {{ if is_b; then echo "$2"; else echo "$1"; fi; }}\n'
     for name, lines in PROGRAMS.items():
         (fake / name).write_text(head + lines)

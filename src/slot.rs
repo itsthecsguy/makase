@@ -284,6 +284,8 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             .or_else(|| apps::folder_named(&[slipped(&text, FOLDERS)?]))),
         Slot::Length => timers::length(words),
         Slot::Clock => timers::clock(words),
+        Slot::More => timers::more(words),
+        Slot::Reminder => timers::which(words),
         Slot::Size => screen::size(words, here.sys),
         Slot::Rate => screen::rate(words, here.sys),
         Slot::Turn => screen::turn(words),

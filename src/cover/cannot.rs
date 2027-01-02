@@ -14,7 +14,7 @@ use super::*;
 
 const WAITS: &str = "Makase acts right away. It cannot wait for something to happen first.";
 const REPEATS: &str = "Makase does a thing once, right away. It cannot repeat it or keep to a schedule.";
-const SET: &str = "Makase cannot change a reminder that is set. Type \"clear the reminders\", and then set a new one.";
+const SET: &str = "Makase did not read how to change the reminder. Type for example: add 5 minutes to the timer, move the reminder to 6pm, or cancel the timer";
 const LATER: &str = "Makase can remind you later, but it cannot do this at a later time.";
 const SPARES: &str = "Makase cannot make an exception. It can only do that for everything.";
 const ONE_SOUND: &str = "Makase changes the sound of the whole computer. It cannot do that for one app or one person.";
@@ -713,8 +713,23 @@ fn changes_a_reminder(words: &[String]) -> bool {
         "add",
         "take",
         "reschedule",
+        "bring",
+        "snooze",
+        "pause",
     ];
     let first = words.iter().position(|word| !is_one(word, "please can could you would"));
+    // "Make the laundry reminder half an hour later" and "start the timer again".
+    let is_ring = |at: usize| is_one(&words[at], "the my that this") && words[at + 1..].iter().take(3).any(|word| is_one(word, "reminder timer alarm countdown"));
+    let is_made = first.is_some_and(|at| is_one(&words[at], "make let start set give"));
+    // "The timer needs 5 more minutes".
+    let counts = words.iter().any(|word| is_count(word) && word != "a" || word.starts_with(|c: char| c.is_ascii_digit()));
+    if counts && first.is_some_and(is_ring) {
+        return true;
+    }
+    let is_moved = words.iter().any(|word| is_one(word, "later earlier longer shorter sooner again"));
+    if is_made && is_moved && (1..words.len().min(4)).any(is_ring) && !words.iter().any(|word| is_one(word, "to about that")) {
+        return true;
+    }
     let Some(at) = first.filter(|at| CHANGES.contains(&words[*at].as_str())) else {
         return false;
     };
@@ -724,8 +739,9 @@ fn changes_a_reminder(words: &[String]) -> bool {
         .first()
         .is_some_and(|word| word.starts_with(|c: char| c.is_ascii_digit()) || is_count(word) && word != "a");
     let counts = ["add", "take"].contains(&words[at].as_str());
-    let is_set = |two: &[String]| is_one(&two[0], "the my that this") && is_one(&two[1], "reminder timer alarm countdown");
-    (!counts || is_count_first) && rest.windows(2).take(6).any(is_set)
+    // "The reminder", and "the laundry reminder".
+    let is_set = |at: usize| is_one(&rest[at], "the my that this") && rest[at + 1..].iter().take(2).any(|word| is_one(word, "reminder timer alarm countdown"));
+    (!counts || is_count_first) && (0..rest.len().min(6)).any(is_set)
 }
 
 pub fn asks_for_a_reminder(request: &str) -> bool {
@@ -765,11 +781,14 @@ mod tests {
                 "extend the timer by 5 minutes",
                 "move my reminder to 6pm",
                 "please postpone the alarm",
+                "make the laundry reminder half an hour later",
+                "start the pasta timer again",
             ],
         );
         for request in [
             "add a reminder in 5 minutes",
             "set the timer to 5 minutes",
+            "set my timer for 10 minutes",
             "add a timer for 10 minutes",
             "remind me in 5 minutes to move my alarm",
             "move the window to workspace 5",

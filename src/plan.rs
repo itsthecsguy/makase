@@ -381,6 +381,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
             Ok(Step {
                 renamed: catalog.renamed(&argv),
                 runs,
+                about: timers::comes_at(&argv),
                 ..Step::new(policy::tier(rule, &argv), policy::summary(rule, &argv), detail, Action::Cmd { argv })
             })
         }

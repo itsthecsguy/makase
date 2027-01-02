@@ -54,7 +54,9 @@ picture	list	[<screen>|screen picture|picture on the screen]
 screen.turn	say	[turn|rotate|flip] <my> <picture> {turn}
 screen.turn	say	[turn|rotate|flip] [the|my|this] {turn}
 screen.turn	may	[rotate|flip] {turn}
-screen.turn	say	[put|set] <my> <picture> (in|into|on) {turn} (mode|orientation|position)
+screen.turn	say	[put|set] <my> <picture> [in|into|on] {turn} (mode|orientation|position)
+# "Put my screen left" may be about the window of a program with that name.
+screen.turn	may	[put|set] <my> <picture> {turn} (mode|orientation|position)
 screen.turn	say	[switch|change] <my> <picture> [to|into] {turn} (mode|orientation|position)
 screen.turn	say	make <my> <picture> {turn}
 screen.turn	say	{turn} [screen|display|monitor] [mode|orientation]
