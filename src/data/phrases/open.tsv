@@ -544,9 +544,13 @@ open.activity	may	[what is|what's|whats] [making|slowing] this (thing|whole thin
 # It comes off the computer.
 app.remove	say	[uninstall|deinstall|remove|delete] <my> {app} (app|program|application|completely|for good)
 app.remove	say	[uninstall|deinstall|remove|delete] the [app|program|application] (called|named) {app}
-app.remove	say	[uninstall|deinstall|remove|delete] <my> {app} [from|off] [my|this|the] [computer|laptop|pc|machine|system]
-app.remove	may	get rid of <my> {app} (app|program|completely|for good|forever)
+app.remove	say	[uninstall|deinstall|remove|delete] <my> {app} from [my|this|the] [computer|laptop|pc|machine|system]
+app.remove	say	get rid of <my> {app} (app|program|completely|for good|forever)
 app.remove	may	[throw|kick|take] <my> {app} off [my|this|the] [computer|laptop|pc|machine|system]
 app.remove	may	i [want|need|would like] <my> {app} [gone|uninstalled|removed] (for good|completely)
 open.max	say	<open> <my> {app} <turn it> [big|bigger|large|as big as possible]
 open.look	may	[i need|need|give me|where is|find] {file}
+open.folder	may	where (can) i [find|see|have|keep|put] (my|the|all my) {folder}
+open.browser	may	<open> (to|for) (me) (a|one) page new (in|on) (the) [internet|web|browser]
+open.private	may	<open> (to|for) (me) (a|one) [window|page|tab] [private|secret]
+open.shot	may	[open|show|show me|see] (the|my) last [picture|photo|image] (that) i [took|made]

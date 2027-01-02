@@ -1649,7 +1649,7 @@ mod tests {
             ("look up how many hours i worked last week", FIND_OUT),
             ("find out which of my friends is online", "no"),
             ("find the file worksheet_past_tense", OWN_THINGS),
-            ("find budget_2026_final.xlsx", OWN_THINGS),
+            ("find budget_2026_final.xlsx", "Open the file manager to look for budget_2026_final.xlsx"),
             ("find the tab with the train times", cover::INSIDE),
             (
                 "find the video we made at the birthday",

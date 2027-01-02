@@ -371,7 +371,8 @@ fn read_cards(request: &str, here: &Here) -> Read {
     };
     // "Skip the ad" reads like an order for this desktop and may be none. A plan for the
     // text says itself that the change is everywhere.
-    let says_so = |reading: &Reading| reading.card.is_some_and(|card| card.id.ends_with("_all"));
+    // The TV in "put this on the TV" is a screen of this computer.
+    let says_so = |reading: &Reading| reading.card.is_some_and(|card| card.id.ends_with("_all") || card.things.contains(&"monitor"));
     let read = match read {
         Read::One(reading) if cover::may_be_elsewhere(request) && !says_so(&reading) => Read::One(Reading {
             evidence: Evidence::Guess,

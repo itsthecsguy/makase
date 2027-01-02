@@ -1850,6 +1850,9 @@ pub fn is_kept(words: &[&str]) -> bool {
         "papers",
         "recordings",
         "certificate",
+        "photos",
+        "pictures",
+        "videos",
     ];
     const MADE: &[&str] = &[
         "saved",

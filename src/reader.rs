@@ -23,6 +23,7 @@ use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::remind;
 use crate::request;
+use crate::routes;
 use crate::screen;
 use crate::slot;
 use crate::sums;
@@ -883,6 +884,16 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
+        // Chrome and Steam have an entry of their own in the menu.
+        "app.remove" => match reading.values.first().and_then(|app| own_removal(&app.says)) {
+            Some(route) => Read::One(Reading {
+                actions: vec![Action::Cmd {
+                    argv: ["menu", "summon", route].map(String::from).to_vec(),
+                }],
+                ..reading
+            }),
+            None => Read::One(reading),
+        },
         // "The white balance is wrong" is no theme.
         "theme.set" if reading.values.first().is_some_and(|theme| names_something_else(&words, &theme.id)) => Read::No,
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
@@ -919,6 +930,18 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         },
         _ => Read::One(reading),
     }
+}
+
+/// The entry of Omarchy's menu that removes this app, such as Remove > Gaming > Steam.
+fn own_removal(app: &str) -> Option<&'static str> {
+    let words = |name: &str| -> Vec<String> { name.to_lowercase().split_whitespace().filter(|word| *word != "desktop").map(String::from).collect() };
+    let app = words(app);
+    let fits = |label: &str| label.split(" > ").nth(2).is_some_and(|name| words(name).iter().all(|word| app.contains(word)));
+    let all = routes::ROUTES
+        .iter()
+        .filter(|(id, label, _)| id.starts_with("remove.") && !id.contains(".development.") && fits(label));
+    // "Brave Origin" fits Brave as well.
+    all.max_by_key(|(_, label, _)| label.len()).map(|(id, ..)| *id)
 }
 
 /// "On the big screen" and "in a new window" say where, and name no video.
@@ -2842,7 +2865,9 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
         return None;
     }
     // An order that is clear alone stays clear beside what names nothing of the desktop.
-    let is_clear = matches!(held(phrases, &parts[order], here, Kind::Say), Read::One(_)) || reading.evidence == Evidence::Whole;
+    // And "this" is the window in use.
+    let is_window = card.id.starts_with("window.") && matches!(one(phrases, &parts[order], here), Read::One(_));
+    let is_clear = is_window || matches!(held(phrases, &parts[order], here, Kind::Say), Read::One(_)) || reading.evidence == Evidence::Whole;
     let says_why = |part: &&String| cover::names_nothing(&without_shows(part)) && !part.contains(|c: char| c.is_ascii_digit());
     Some(if is_clear && order == 0 && others.iter().all(says_why) {
         Reading {
@@ -2873,7 +2898,84 @@ fn is_what_for(part: &str) -> bool {
         "then", "left", "right", "top", "bottom", "middle", "half", "full", "max", "min", "one", "1", "ones", "other", "another", "next", "last", "first", "second", "third",
         "wrong", "instead", "too", "also", "to", "in", "at", "by", "from", "like", "every", "always", "never", "bit", "little", "much", "please",
     ];
+    // "Email Bob" and "keep the music" are orders, and "this is below" says how it should be.
+    const DOES: &[&str] = &[
+        "order",
+        "send",
+        "print",
+        "install",
+        "uninstall",
+        "remove",
+        "delete",
+        "download",
+        "upload",
+        "call",
+        "text",
+        "email",
+        "mail",
+        "write",
+        "read",
+        "book",
+        "buy",
+        "find",
+        "search",
+        "google",
+        "tell",
+        "add",
+        "create",
+        "connect",
+        "disconnect",
+        "check",
+        "translate",
+        "copy",
+        "paste",
+        "type",
+        "click",
+        "say",
+        "ask",
+        "watch",
+        "update",
+        "share",
+        "record",
+        "scroll",
+        "zoom",
+        "rename",
+        "rotate",
+        "flip",
+        "swap",
+        "feed",
+        "cook",
+        "log",
+        "sign",
+        "sort",
+        "run",
+        "launch",
+        "scan",
+        "draw",
+        "explain",
+        "cancel",
+        "forget",
+        "keep",
+        "leave",
+        "stop",
+        "remind",
+        "wake",
+        "use",
+        "try",
+        "mind",
+        "wait",
+        "order",
+        "pay",
+        "message",
+        "ring",
+        "post",
+        "save",
+    ];
+    const SIDES: &[&str] = &["below", "above", "underneath", "beside", "behind", "stacked", "under", "there", "here"];
     let words = told_words(part);
+    if words.first().is_some_and(|first| DOES.contains(&first.as_str())) || words.last().is_some_and(|last| SIDES.contains(&last.as_str())) {
+        return false;
+    }
     let is_more = |word: &String| MORE.contains(&word.as_str()) || WHEN.contains(&word.as_str()) || ORDERS.contains(&word.as_str()) || apps::is_known(word);
     (2..4).contains(&words.len()) && !words.iter().any(is_more) && !part.contains(|c: char| c.is_ascii_digit()) && cover::names_nothing(&without_shows(part))
 }
@@ -5477,6 +5579,20 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
                 })
             }
             _ => {}
+        }
+    }
+    // "I don't need Steam any more, remove it" takes it off the computer.
+    if let [remark, order] = parts {
+        const GOES: &[&str] = &["remove it", "uninstall it", "delete it", "remove that", "uninstall that", "delete that"];
+        let app = remark
+            .split(' ')
+            .find(|word| apps::is_known(&phrase::plain(word)))
+            .filter(|_| GOES.contains(&order.to_lowercase().as_str()));
+        if let Some(Read::One(reading)) = app.map(|app| one(phrases, &format!("uninstall {app}"), here)) {
+            return Read::One(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            });
         }
     }
     // "Suspend but keep the wifi on".
@@ -9372,7 +9488,7 @@ open.search	may	look for {text}
             ("night light off and open photos", "several", Evidence::Likely),
             ("open steam, i want to play", "open.app", Evidence::Likely),
             ("bluetooth off, i need to save battery", "bt.off", Evidence::Likely),
-            ("make this fullscreen, movie time", "window.full", Evidence::Guess),
+            ("make this fullscreen, movie time", "window.full", Evidence::Likely),
             ("pin this window, tutorial video", "window.pin", Evidence::Likely),
             ("workspace 3, the spreadsheet is there", "ws.go", Evidence::Likely),
             ("move this window to the other workspace, number 3", "window.to_ws", Evidence::Whole),
@@ -9386,7 +9502,7 @@ open.search	may	look for {text}
     }
 
     #[test]
-    fn an_order_beside_a_remark_in_any_words_is_a_guess() {
+    fn an_order_beside_a_remark_in_any_words_is_read() {
         let kit = Kit::new();
         for (request, card) in [
             ("kill the gaps, i want every pixel", "gaps.off"),
@@ -9401,9 +9517,9 @@ open.search	may	look for {text}
         ] {
             assert_eq!(real(request, &kit).map(|(id, _)| id), Some(card), "{request}");
         }
-        // No phrase has these words, so the box says that it is not sure.
+        // The order is clear alone, and what is beside it names nothing of the desktop.
         for request in ["turn off the wifi i want to focus", "battery saver please, no plug anywhere near me"] {
-            assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(Evidence::Guess), "{request}");
+            assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(Evidence::Likely), "{request}");
         }
     }
 
@@ -9481,7 +9597,7 @@ open.search	may	look for {text}
         for (request, id, evidence) in [
             ("bluetooth off, it keeps grabbing my 2.4 dongle", "bt.off", Evidence::Guess),
             ("turn off notifications, recording vocals", "quiet.on", Evidence::Likely),
-            ("open the text editor i need to write a list before i forget", "open.editor", Evidence::Guess),
+            ("open the text editor i need to write a list before i forget", "open.editor", Evidence::Likely),
             ("hide the top bar for the demo", "bar.hide", Evidence::Likely),
             ("that's me done for today, turn it off", "shutdown", Evidence::Guess),
             ("turn it off, night", "shutdown", Evidence::Likely),
@@ -9600,7 +9716,7 @@ open.search	may	look for {text}
             ("turn the wifi of and on again", "Restart Wi-Fi Whole"),
             ("turn bluetooth on and open its settings", "Turn Bluetooth on + Open the Bluetooth panel Likely"),
             ("no wifi here so turn it off", "Turn Wi-Fi off Guess"),
-            ("turn bluetooth off it always adds latency", "Turn Bluetooth off Guess"),
+            ("turn bluetooth off it always adds latency", "Turn Bluetooth off Likely"),
             ("white mode burns my eyes, the light theme is blinding", "Use a dark theme Likely"),
             ("sun is right on my screen, i cant read anything", "Make the screen brighter Likely"),
             ("its far too bright in here at this time of night", "Make the screen darker Likely"),

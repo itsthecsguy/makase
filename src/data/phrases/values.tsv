@@ -196,12 +196,15 @@ laptop.off	say	[turn|switch|shut|put] <my> <panel> off
 laptop.off	say	<my> <panel> off
 laptop.off	may	[only use|use only|just use|i only use|i only want|only|just] <my> <outer>
 laptop.off	may	use <my> <outer> only
+laptop.off	may	i use <my> [monitor|big one|external one|other one|<outer>]
 laptop.off	may	i [only|just] [use|need|want|look at|work on] <my> [big one|external one|other one|<outer>]
-laptop.on	say	<on> <my> <panel>
-laptop.on	say	[turn|switch|put] <my> <panel> (back) on (again)
+laptop.on	say	[turn on|turn back on|enable|activate|re-enable] <my> <panel>
+laptop.on	say	[turn|switch|put] <my> <panel> (back) on
 laptop.on	say	<my> <panel> (back) on
 laptop.on	may	use <my> <panel> again
 screen.mirror	say	[put|show|have] <my> <beamer> and <my> [laptop|laptop screen|computer|screen] on the same [picture|image|screen]
 screen.mirror	say	[put|show|have] <my> [laptop|laptop screen|computer|screen] and <my> <beamer> on the same [picture|image|screen]
 screen.mirror	say	(the) same [picture|image|thing] on <my> <beamer> and <my> [laptop|laptop screen|computer|screen]
 screen.mirror	say	(the) same [picture|image|thing] on [both|all|every] [screen|screens|monitors|displays]
+screen.mirror	may	[i want|i need|show|put] (to see) the same (thing|picture|image) [on|in] <my> [<beamer>|external one|big one]
+screen.extend	may	[stop|no longer|don't] [showing|putting|having|show|put|have] the same (thing|picture|image) on [both|all] (screens|monitors|displays|of them)

@@ -86,8 +86,9 @@ pub const CARDS: &[Card] = &[
         APP,
         Card {
             how: How::Cmd("menu summon remove.package"),
-            effect: Effect::Asks,
+            effect: Effect::Loses,
             at_most: Enter::Twice,
+            leaves: Leaves::First,
             ..opens("app.remove", "Open the menu to remove {app}", "Opened the menu to remove an app.", &["app"])
         },
     ),
